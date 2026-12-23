@@ -145,12 +145,12 @@ fn the_type_styles_are_the_token_styles() {
         let family = families[token["family"].as_str().unwrap()]
             .as_str()
             .unwrap();
-        // `.h1` has a letter spacing that GPUI cannot draw: its face is the derived face
-        // of the family with that spacing in its advances ("Geist Title").
-        let family = if name == "h1" {
-            format!("{family} Title")
-        } else {
-            family.to_owned()
+        // `.h1` and `.btitle` have a letter spacing that GPUI cannot draw: their faces are
+        // the faces of the family with that spacing in their advances.
+        let family = match name {
+            "h1" => format!("{family} Title"),
+            "book-title" => format!("{family} Display"),
+            _ => family.to_owned(),
         };
         assert_eq!(ours.family, family, "{name} family");
         assert_eq!(ours.size as f64, token["size"].as_f64().unwrap(), "{name}");

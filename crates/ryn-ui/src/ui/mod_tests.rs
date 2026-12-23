@@ -81,3 +81,15 @@ fn the_small_segmented_control_draws_its_line_under_its_items() {
     assert_eq!(style.corner_radii.top_left, Some(px(7.).into()));
     assert_eq!(style.padding.top, Some(px(1.).into()));
 }
+
+/// `.tnum` of `quire.css`: each digit has the same width, so numbers under each other line
+/// up. The text system of the headless tests has no such feature: the style shows it.
+#[test]
+fn a_number_has_tabular_figures() {
+    let t = Theme::default_theme();
+    for mut text in [div().tnum(), number(t, 13.), number_meta(t, 12.)] {
+        let style = text.text_style().clone().expect("a text style");
+        let features = style.font_features.expect("the features of the font");
+        assert_eq!(features.tag_value_list(), &[("tnum".to_owned(), 1)]);
+    }
+}

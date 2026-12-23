@@ -80,11 +80,12 @@ pub struct AddedFont {
 /// The families that the app needs for itself. A font that the reader adds cannot take
 /// one of these names: it would replace a face of the app. The name of a family has no
 /// case here.
-pub const RESERVED_FONT_FAMILIES: [&str; 16] = [
+pub const RESERVED_FONT_FAMILIES: [&str; 17] = [
     "Geist",                 // Not UI text: a font name.
     "Geist Oblique",         // Not UI text: a font name.
     "Geist Display",         // Not UI text: a font name.
     "Geist Title",           // Not UI text: a font name.
+    "Geist Sentence",        // Not UI text: a font name.
     "Literata",              // Not UI text: a font name.
     "Literata 14",           // Not UI text: a font name.
     "Literata Display",      // Not UI text: a font name.

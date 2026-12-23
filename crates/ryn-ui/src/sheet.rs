@@ -93,7 +93,7 @@ pub fn tick_foot(
     let ticked = foot_text.ticked;
     // A long summary wraps, so the buttons keep their whole labels inside the sheet.
     foot(t)
-        .child(ui::sm(t).flex_1().min_w_0().child(foot_text.summary))
+        .child(ui::sm(t).tnum().flex_1().min_w_0().child(foot_text.summary))
         .child(
             ui::button(foot_text.cancel, Kind::Normal)
                 .label(ryn_text::text!("ui-sheet-cancel"))

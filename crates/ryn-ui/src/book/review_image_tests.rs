@@ -79,6 +79,7 @@ fn card(review: &str, spoilers: bool) -> ReviewCard {
             },
         },
         ui_face: "Geist".into(),
+        title_face: crate::theme::HEADLINE_FACE.into(),
         book_face: crate::theme::BOOK_FACE.into(),
     }
 }

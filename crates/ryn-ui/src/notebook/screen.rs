@@ -381,10 +381,8 @@ impl LibraryWindow {
                     .flex_shrink()
                     .child(
                         div()
-                            .font_family(t.text.reader.family)
-                            .text_size(px(26.))
+                            .face(theme::HEADLINE_FACE, 26., 500.)
                             .line_height(px(32.))
-                            .font_weight(FontWeight(500.))
                             .text_color(c(t.colors.ink))
                             .child(book.title.clone()),
                     )

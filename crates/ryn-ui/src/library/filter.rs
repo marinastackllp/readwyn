@@ -1590,7 +1590,7 @@ impl LibraryWindow {
             div()
                 .mr(px(-4.))
                 .opacity(0.7)
-                .child(icon(Icon::Close, 10., c(colors.accent_ink)))
+                .child(icon(Icon::Close, 12., c(colors.accent_ink)))
         };
         // A chip takes its filter away: it is a button that says so, not a toggle that is
         // on. Flat review read a stray "pressed" after the line.
@@ -1784,6 +1784,7 @@ fn filter_count(t: &Theme, value: &str, count: u32) -> Div {
         .flex_none()
         .text_size(px(12.))
         .text_color(c(t.colors.ink_2))
+        .tnum()
         .child(state::grouped(count.into()))
 }
 

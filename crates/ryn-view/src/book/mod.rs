@@ -502,7 +502,19 @@ pub fn read_dates(read: &ReadRecord) -> String {
         (Some(start), None) => text!("book-read-since", date = day_month_year(start)),
         (None, Some(end)) => day_month_year(end),
         (Some(start), Some(end)) if year_of(start) == year_of(end) => {
-            format!("{} – {}", day_month(start), day_month_year(end))
+            // "2 – 12 Oct 2026" (`BookReread.dc.html`): the month once, and a read of one
+            // day has one date.
+            let first = match (
+                crate::format::date_parts(start),
+                crate::format::date_parts(end),
+            ) {
+                (Some(a), Some(b)) if a == b => return day_month_year(end),
+                (Some((day, month, _)), Some((_, end_month, _))) if month == end_month => {
+                    day.to_string()
+                }
+                _ => day_month(start),
+            };
+            format!("{first} – {}", day_month_year(end))
         }
         (Some(start), Some(end)) => {
             format!("{} – {}", day_month_year(start), day_month_year(end))

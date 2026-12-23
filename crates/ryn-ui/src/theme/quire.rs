@@ -7,18 +7,23 @@ use super::*;
 pub const UI_FACE: &str = "Geist";
 // Not UI text: a font family.
 pub const BOOK_FACE: &str = "Literata";
-/// The headlines of the cards of year in review (`.hd`): Literata at the optical size of
-/// 34 px, with the letter spacing of `.hd` (-0.015 em) in its advances (`crate::fonts`).
+/// The headlines of the cards of year in review (`.hd`) and the titles of books
+/// (`.btitle`): Literata at the optical size of 34 px, with their letter spacing
+/// (-0.015 em) in its advances (`crate::fonts`).
 /// Not UI text: a font family.
 pub const HEADLINE_FACE: &str = "Literata Display";
 /// The big numbers of the cards of year in review (`.huge`): Geist SemiBold with the
 /// letter spacing of `.huge` (-0.04 em) in its advances.
 /// Not UI text: a font family.
 pub const NUMBER_FACE: &str = "Geist Display";
-/// The titles of the screens (`.h1`): Geist SemiBold with the letter spacing of `.h1`
-/// (-0.02 em) in its advances.
+/// The titles of the screens (`.h1`), and the other large titles and figures: Geist
+/// SemiBold with the letter spacing of `.h1` (-0.02 em) in its advances.
 /// Not UI text: a font family.
 pub const TITLE_FACE: &str = "Geist Title";
+/// The sentences of the introduction (`.say`): Geist Medium with the letter spacing of
+/// `.say` (-0.01 em) in its advances.
+/// Not UI text: a font family.
+pub const SENTENCE_FACE: &str = "Geist Sentence";
 /// The kicker of a card (`.kick` of the year in review and of the review card): 12.5/17
 /// 600 in capitals, tracked 0.06 em. `KICKER.set` gives its letters; the review card draws
 /// them at its own size.
@@ -32,7 +37,7 @@ pub const KICKER: TextStyle = TextStyle {
 };
 
 pub mod ty {
-    use super::{BOOK_FACE, TITLE_FACE, TextStyle, UI_FACE};
+    use super::{BOOK_FACE, HEADLINE_FACE, TITLE_FACE, TextStyle, UI_FACE};
 
     const fn style(family: &'static str, size: f32, line_height: f32, weight: f32) -> TextStyle {
         TextStyle {
@@ -53,7 +58,7 @@ pub mod ty {
     pub const SM: TextStyle = style(UI_FACE, 12.5, 17.0, 400.0);
     pub const XS: TextStyle = style(UI_FACE, 11.5, 16.0, 400.0);
     /// The title of a book on its screen (`.btitle`).
-    pub const BOOK_TITLE: TextStyle = style(BOOK_FACE, 42.0, 48.0, 500.0);
+    pub const BOOK_TITLE: TextStyle = style(HEADLINE_FACE, 42.0, 48.0, 500.0);
     /// The reader page (`.prose` at the default size).
     pub const PROSE: TextStyle = style(BOOK_FACE, 19.0, 31.0, 400.0);
     /// A highlight in the notebook and on the book screen (`.quote`).

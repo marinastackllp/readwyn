@@ -65,6 +65,7 @@ impl Library3dView {
             )
             .child(
                 div()
+                    .tnum()
                     .text_size(px(12.5))
                     .text_color(c(if strong { colors.ink } else { colors.ink_2 }))
                     .child(state::book_count(self.screen.count)),
@@ -247,7 +248,7 @@ impl Library3dView {
             }
             Card::Tier { count, message } => Self::card_frame(t, "library3d-tier-card", 420.)
                 .gap(px(10.))
-                .child(ui::sm(t).child(count.clone()))
+                .child(ui::sm(t).tnum().child(count.clone()))
                 .child(
                     div()
                         .text_size(px(15.))
@@ -440,7 +441,14 @@ impl Library3dView {
                         .text_color(c(colors.ink_2))
                         .child(*label),
                 )
-                .child(div().flex_1().min_w_0().child(value.clone()).children(bar))
+                .child(
+                    div()
+                        .tnum()
+                        .flex_1()
+                        .min_w_0()
+                        .child(value.clone())
+                        .children(bar),
+                )
         });
         let primary = panel.primary;
         let main = ui::button("library3d-read", Kind::Primary)
@@ -504,9 +512,7 @@ impl Library3dView {
                     .child(
                         div()
                             .mt(px(6.))
-                            .face(t.text.display.family, 24., 500.)
-                            // Not UI text: a font family.
-                            .font_family("Literata")
+                            .face(crate::theme::HEADLINE_FACE, 24., 500.)
                             .line_height(px(30.))
                             .child(panel.title.clone()),
                     )

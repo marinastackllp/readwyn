@@ -615,7 +615,7 @@ impl LibraryWindow {
                 .border_1()
                 .border_dashed()
                 .border_color(c(colors.ctrl_line))
-                .child(icon(Icon::Folder, 18., c(colors.icon)))
+                .child(icon(Icon::FolderThin, 22., c(colors.icon)))
                 .child(
                     div()
                         .flex_1()
@@ -646,6 +646,7 @@ impl LibraryWindow {
             .gap(px(8.))
             .child(
                 ui::inp(t, false, false)
+                    .tnum()
                     .flex_1()
                     .min_w_0()
                     .child(icon(Icon::Folder, 14., c(colors.icon)))
