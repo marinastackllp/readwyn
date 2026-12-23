@@ -346,6 +346,22 @@ fn the_old_dutch_spelling_of_ij_is_read_as_ij() {
 }
 
 #[test]
+fn a_dutch_ordinal_with_e_is_read_as_a_word() {
+    for (text, spoken) in [
+        (
+            "in de 19e eeuw, de 3e verdieping",
+            "in de negentiende eeuw, de derde verdieping",
+        ),
+        ("een 19e-eeuws huis", "een negentiende-eeuws huis"),
+        ("de 1e, 2e en 100e", "de eerste, tweede en honderdste"),
+        ("de 10.001e bezoeker", "de 10.001e bezoeker"),
+        ("ongeveer 1e5 deeltjes", "ongeveer 1e5 deeltjes"),
+    ] {
+        assert_eq!(book_text(text, "nl-NL"), spoken);
+    }
+}
+
+#[test]
 fn an_english_ligature_is_two_letters() {
     assert_eq!(
         book_text("The Phœnicians traded with Cæsar.", "en-GB"),

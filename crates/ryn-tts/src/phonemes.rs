@@ -1407,7 +1407,11 @@ fn dutch_ordinals(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut i = 0;
     while i < chars.len() {
-        if chars[i].is_ascii_digit() && (i == 0 || !chars[i - 1].is_alphanumeric()) {
+        let inside_number = matches!(chars[..i], [.., d, '.' | ','] if d.is_ascii_digit());
+        if chars[i].is_ascii_digit()
+            && !inside_number
+            && (i == 0 || !chars[i - 1].is_alphanumeric())
+        {
             let start = i;
             while chars.get(i).is_some_and(char::is_ascii_digit) {
                 i += 1;
@@ -1418,7 +1422,8 @@ fn dutch_ordinals(text: &str) -> String {
                 end += 1;
             }
             let suffix: String = chars[i..end].iter().collect();
-            if matches!(suffix.as_str(), "ste" | "sten" | "de" | "den") {
+            let exponent = chars.get(end).is_some_and(char::is_ascii_digit);
+            if matches!(suffix.as_str(), "ste" | "sten" | "de" | "den" | "e") && !exponent {
                 match digits.parse().ok().and_then(crate::numbers::nl_ordinal) {
                     Some(word) => out.push_str(&word),
                     None => {
