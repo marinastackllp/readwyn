@@ -84,7 +84,6 @@ pub(crate) struct SevenZ<R = BufReader<File>> {
     archive: sevenz_rust2::Archive,
     source: R,
     password: Password,
-    threads: u32,
     kept: HashMap<usize, Vec<u8>>,
     info: Option<(usize, String)>,
     pub stats: Stats,
@@ -96,7 +95,7 @@ pub(crate) enum Archive {
     SevenZ(Box<SevenZ>),
 }
 
-fn malformed(what: &str, error: impl std::fmt::Display) -> FormatError {
+pub(crate) fn malformed(what: &str, error: impl std::fmt::Display) -> FormatError {
     FormatError::Malformed(format!("{what}: {error}"))
 }
 
@@ -637,7 +636,7 @@ fn read_7z<R: Read + Seek>(
     limits: &Limits,
 ) -> Result<(SevenZ<R>, Listing), FormatError> {
     let password = Password::empty();
-    let archive = sevenz_source::open_archive(&mut source, &password)?;
+    let archive = sevenz_source::open_archive(&mut source, file_len, &password)?;
     let mut listing = Listing::default();
     let mut infos: Vec<(String, usize)> = Vec::new();
     for (index, entry) in archive.files.iter().enumerate() {
@@ -667,12 +666,10 @@ fn read_7z<R: Read + Seek>(
     check_limits(&listing.pages, total, file_len, limits)?;
     let names: Vec<&str> = infos.iter().map(|(n, _)| n.as_str()).collect();
     let info = choose_comic_info(&names).map(|i| (infos[i].1, infos[i].0.clone()));
-    let threads = std::thread::available_parallelism().map_or(1, |n| n.get() as u32);
     let mut sevenz = SevenZ {
         archive,
         source,
         password,
-        threads,
         kept: HashMap::new(),
         info,
         stats: Stats::default(),
@@ -738,7 +735,8 @@ impl<R: Read + Seek> SevenZ<R> {
             let first = self.archive.stream_map.block_first_file_index[block];
             let mut offset = 0usize;
             let decoder = BlockDecoder::new(
-                self.threads,
+                // With more threads, each one has a dictionary and holds whole parts of the block.
+                1,
                 block,
                 &self.archive,
                 &self.password,

@@ -99,9 +99,13 @@ pub fn cb7(entries: &[(&str, Option<&[u8]>)], block: Packing, header: Option<Pac
             next
         }
     };
+    file_of(&body, &next)
+}
+
+pub fn file_of(body: &[u8], next: &[u8]) -> Vec<u8> {
     let mut start = (body.len() as u64).to_le_bytes().to_vec();
     start.extend((next.len() as u64).to_le_bytes());
-    start.extend(crc(&next));
+    start.extend(crc(next));
     let mut out = b"7z\xBC\xAF\x27\x1C\x00\x04".to_vec();
     out.extend(crc(&start));
     out.extend(start);
