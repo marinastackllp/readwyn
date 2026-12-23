@@ -87,8 +87,7 @@ const FEW_VALUES: usize = 8;
 /// shelves: the first [`FEW_VALUES`] values seen are an array on the stack, so a list of
 /// 10,000 books allocates no set for each book. Past them the values seen are a set, not a
 /// list: a book of a device can be on 200,000 shelves, and a search of a list for each
-/// value makes the work grow with the square of the values (`docs/security.md`, "A lookup
-/// in a list of the data uses a map or an index").
+/// value makes the work grow with the square of the values.
 fn count<'a>(map: &mut BTreeMap<&'a str, u32>, values: impl Iterator<Item = &'a str>) {
     let mut few = [""; FEW_VALUES];
     let mut known = 0;

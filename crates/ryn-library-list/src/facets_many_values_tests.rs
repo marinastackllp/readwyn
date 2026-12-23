@@ -81,7 +81,7 @@ fn sec_facets_count_each_value_of_a_book_once() {
 
 /// The shelves of one book must not make the count of the facets take time that grows
 /// with the square of the shelves: 4 times the shelves must take less than 8 times as
-/// long (`docs/security.md`, "A lookup in a list of the data uses a map or an index").
+/// long.
 #[test]
 fn sec_facets_of_a_book_on_many_shelves_scale_linearly() {
     // Warm up the allocator and the code.
