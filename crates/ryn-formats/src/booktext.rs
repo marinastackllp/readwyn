@@ -179,6 +179,7 @@ struct Open {
     name: String,
     skipped: bool,
     id: Option<String>,
+    anchor_name: Option<String>,
     start: usize,
     raw_start: usize,
     block: bool,
@@ -223,6 +224,7 @@ struct Builder<'v> {
     open_names: HashMap<String, usize>,
     visit: Option<Visitor<'v>>,
     math: Option<OpenFormula>,
+    anchor_names: HashMap<String, Extent>,
 }
 
 /// `case` is `epub:case` of an `epub:switch`: the reader shows its `epub:default`. An element that
@@ -290,6 +292,7 @@ impl Builder<'_> {
                     name,
                     skipped: true,
                     id: None,
+                    anchor_name: None,
                     start: 0,
                     raw_start: 0,
                     block: false,
@@ -311,12 +314,15 @@ impl Builder<'_> {
             .unwrap_or_default();
         let role = attribute(attrs, "role").unwrap_or_default();
         let id = attribute(attrs, "id").map(str::to_owned);
+        let anchor_name = attribute(attrs, "name")
+            .filter(|_| name == "a")
+            .map(str::to_owned);
         let link = match (name.as_str(), attribute(attrs, "href")) {
             ("a", Some(href)) => {
                 self.out.links.push(Link {
                     range: start..start,
                     href: href.to_owned(),
-                    id: id.clone(),
+                    id: id.clone().or_else(|| anchor_name.clone()),
                     noteref: types.contains(&"noteref") || role == "doc-noteref",
                     backlink: types.contains(&"backlink") || role == "doc-backlink",
                 });
@@ -362,6 +368,7 @@ impl Builder<'_> {
             name,
             skipped: false,
             id,
+            anchor_name,
             start,
             raw_start: self.out.raw.len(),
             block,
@@ -435,17 +442,22 @@ impl Builder<'_> {
                 self.math = None;
             }
         }
-        if let Some(id) = open.id {
-            let extent = Extent {
-                start,
-                end,
-                raw_start: open.raw_start,
-                raw_end: self.out.raw.len(),
-                block: open.block,
-            };
-            if self.out.elements.insert(id.clone(), extent).is_some() {
-                self.out.duplicated.insert(id);
-            }
+        let extent = Extent {
+            start,
+            end,
+            raw_start: open.raw_start,
+            raw_end: self.out.raw.len(),
+            block: open.block,
+        };
+        if let Some(name) = open.anchor_name {
+            self.anchor_names
+                .entry(name)
+                .or_insert_with(|| extent.clone());
+        }
+        if let Some(id) = open.id
+            && self.out.elements.insert(id.clone(), extent).is_some()
+        {
+            self.out.duplicated.insert(id);
         }
         if let Some(index) = open.link {
             self.out.links[index].range = start..end;
@@ -663,6 +675,7 @@ fn build_with(html: &str, visit: Option<Visitor<'_>>, file_text: bool, bytes: bo
         open_names: HashMap::new(),
         visit,
         math: None,
+        anchor_names: HashMap::new(),
     };
     let mut tokens = Tokenizer::new(html);
     while let Some(token) = tokens.next() {
@@ -701,6 +714,10 @@ fn build_with(html: &str, visit: Option<Visitor<'_>>, file_text: bool, bytes: bo
         builder.finish(open);
     }
     let mut out = builder.out;
+    // As in a browser, an ID goes before the name of an anchor.
+    for (name, extent) in builder.anchor_names {
+        out.elements.entry(name).or_insert(extent);
+    }
     if file_text {
         out.raw_to_text.push(out.chars.len());
     }

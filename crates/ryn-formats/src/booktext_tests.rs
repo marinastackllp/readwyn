@@ -428,6 +428,27 @@ fn a_note_is_read_without_its_backlink() {
 }
 
 #[test]
+fn the_name_of_an_old_anchor_is_a_target_if_no_element_has_it_as_its_id() {
+    let chapter = ChapterText::parse(
+        "<p>One</p><p><a name=\"n\"></a>Two</p><p><a name=\"x\">Three</a></p>\
+         <p id=\"x\">Four</p><p><a name=\"n\"></a>Five</p><p><a id=\"y\" name=\"y\">Six</a></p>\
+         <p><b name=\"z\">Seven</b></p>",
+    );
+    let text = |id| chapter.element(id).map(|r| chapter.slice(r));
+    assert_eq!(chapter.element("n"), Some(4..4));
+    assert_eq!(chapter.note("n", None).as_deref(), Some("Two"));
+    assert_eq!(text("x").as_deref(), Some("Four"));
+    assert_eq!(text("y").as_deref(), Some("Six"));
+    assert_eq!(chapter.element("z"), None);
+    let linked = ChapterText::parse(
+        "<p>See<a name=\"r\" epub:type=\"noteref\" href=\"#m\">1</a>.</p>\
+         <p><a name=\"m\" href=\"#r\">1</a> The note.</p>",
+    );
+    let reference = linked.links()[0].id.as_deref();
+    assert_eq!(linked.note("m", reference).as_deref(), Some("The note."));
+}
+
+#[test]
 fn a_range_carries_over_text_that_both_versions_share() {
     let kepub = ChapterText::parse(&paragraphs(&[
         "Wait\u{e2}\u{20ac}\u{a6} said she. Then he left.",

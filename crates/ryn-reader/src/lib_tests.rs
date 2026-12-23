@@ -71,6 +71,50 @@ fn the_ncx_toc_gives_titles_and_depths() {
     );
 }
 
+#[test]
+fn a_contents_entry_and_a_note_reference_go_to_an_old_anchor() {
+    use std::io::Write;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("old.epub");
+    let mut zip = zip::ZipWriter::new(fs::File::create(&path).unwrap());
+    let entries = [
+        (
+            "META-INF/container.xml",
+            "<container><rootfiles><rootfile full-path=\"c.opf\" media-type=\"application/oebps-package+xml\"/></rootfiles></container>",
+        ),
+        (
+            "c.opf",
+            "<package version=\"3.0\"><manifest><item id=\"n\" href=\"nav.xhtml\" properties=\"nav\" media-type=\"application/xhtml+xml\"/><item id=\"a\" href=\"a.xhtml\" media-type=\"application/xhtml+xml\"/></manifest><spine><itemref idref=\"a\"/></spine></package>",
+        ),
+        (
+            "nav.xhtml",
+            "<html xmlns:epub=\"http://www.idpf.org/2007/ops\"><body><nav epub:type=\"toc\"><ol><li><a href=\"a.xhtml#ch2\">Two</a></li></ol></nav></body></html>",
+        ),
+        (
+            "a.xhtml",
+            "<html xmlns:epub=\"http://www.idpf.org/2007/ops\"><body><h2>One</h2><h2><a name=\"ch2\"></a>Two</h2><p>See<a name=\"ref1\" epub:type=\"noteref\" href=\"#note1\">1</a></p><p><a name=\"note1\" href=\"#ref1\">1</a> The note.</p></body></html>",
+        ),
+    ];
+    for (name, content) in entries {
+        zip.start_file(name, zip::write::SimpleFileOptions::default())
+            .unwrap();
+        zip.write_all(content.as_bytes()).unwrap();
+    }
+    zip.finish().unwrap();
+    let doc = ReaderDoc::open(&path, dir.path()).unwrap();
+    let offsets: Vec<u32> = doc.toc().iter().map(|e| e.offset).collect();
+    assert_eq!(offsets, [4]);
+    let chapter = doc.chapter(0).unwrap();
+    let note = chapter.blocks.iter().find_map(|block| match block {
+        ryn_api::RenderBlock::Text(block) => block.inlines.iter().find_map(|run| match run {
+            ryn_api::Inline::Text(run) => run.link.as_ref()?.footnote.clone(),
+            _ => None,
+        }),
+        _ => None,
+    });
+    assert_eq!(note.as_deref(), Some("The note."));
+}
+
 fn book_with_bad_entries(dir: &Path) -> PathBuf {
     use std::io::Write;
     let path = dir.join("bad.epub");
