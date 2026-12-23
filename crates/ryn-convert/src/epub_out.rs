@@ -207,15 +207,20 @@ pub fn font_extension(bytes: &[u8]) -> &'static str {
 /// archive. Its home is `ryn_formats::refs`.
 pub use ryn_formats::refs::relative;
 
+/// Writes ` name="value"`, without the characters of `value` that XML cannot hold.
+pub(crate) fn attribute(name: &str, value: &str, out: &mut String) {
+    out.push(' ');
+    out.push_str(name);
+    out.push_str("=\"");
+    escape::write_attr(&xml_text(value), out);
+    out.push('"');
+}
+
 fn tag(out: &mut String, name: &str, attrs: &[(&str, &str)], text: Option<&str>) {
     out.push('<');
     out.push_str(name);
     for (n, v) in attrs {
-        out.push(' ');
-        out.push_str(n);
-        out.push_str("=\"");
-        escape::write_attr(&xml_text(v), out);
-        out.push('"');
+        attribute(n, v, out);
     }
     match text {
         Some(t) => {
@@ -438,14 +443,10 @@ impl Package {
         let mut out = String::from("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n");
         out.push_str("<package xmlns=\"http://www.idpf.org/2007/opf\" version=\"3.0\" unique-identifier=\"uid\"");
         if let Some(lang) = &m.lang {
-            out.push_str(" xml:lang=\"");
-            escape::write_attr(lang, &mut out);
-            out.push('"');
+            attribute("xml:lang", lang, &mut out);
         }
         if let Some(dir) = &m.direction {
-            out.push_str(" dir=\"");
-            escape::write_attr(dir, &mut out);
-            out.push('"');
+            attribute("dir", dir, &mut out);
         }
         out.push_str(">\n<metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\">\n");
         tag(&mut out, "dc:identifier", &[("id", "uid")], Some(&m.uid));
@@ -607,9 +608,7 @@ impl Package {
         escape::write_attr(ncx_id, &mut out);
         out.push('"');
         if let Some(p) = &self.page_progression {
-            out.push_str(" page-progression-direction=\"");
-            escape::write_attr(p, &mut out);
-            out.push('"');
+            attribute("page-progression-direction", p, &mut out);
         }
         out.push_str(">\n");
         for s in &self.spine {
@@ -650,11 +649,8 @@ impl Package {
             "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:epub=\"http://www.idpf.org/2007/ops\"",
         );
         if let Some(lang) = lang {
-            out.push_str(" xml:lang=\"");
-            escape::write_attr(lang, &mut out);
-            out.push_str("\" lang=\"");
-            escape::write_attr(lang, &mut out);
-            out.push('"');
+            attribute("xml:lang", lang, &mut out);
+            attribute("lang", lang, &mut out);
         }
         out.push_str(">\n<head>\n<meta charset=\"utf-8\"/>\n<title>");
         escape::write_text(&xml_text(title), &mut out);
@@ -730,9 +726,7 @@ impl Package {
             "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<ncx xmlns=\"http://www.daisy.org/z3986/2005/ncx/\" version=\"2005-1\"",
         );
         if let Some(lang) = lang {
-            out.push_str(" xml:lang=\"");
-            escape::write_attr(lang, &mut out);
-            out.push('"');
+            attribute("xml:lang", lang, &mut out);
         }
         out.push_str(">\n<head>\n");
         tag(

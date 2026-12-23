@@ -11,7 +11,10 @@ use super::refs::{Target, references, rewrite_css, rewrite_markup};
 use super::source::{Source, SourceItem};
 use super::{NewBook, overlay};
 use crate::ConvertError;
-use crate::epub_out::{Item, Metadata, Overlay, Package, SpineRef, TocEntry, media_type};
+use crate::epub_out::{
+    Item, Metadata, Overlay, Package, SpineRef, TocEntry, attribute, media_type,
+};
+use crate::html::xml_text;
 
 #[derive(Debug, Clone, Default)]
 pub struct MergeBook {
@@ -112,14 +115,11 @@ fn cover_page(title: &str, image: &str, lang: Option<&str>) -> String {
     );
     if let Some(lang) = lang {
         // The language comes from a source book: it is escaped like any value of a book.
-        out.push_str(" xml:lang=\"");
-        escape::write_attr(lang, &mut out);
-        out.push_str("\" lang=\"");
-        escape::write_attr(lang, &mut out);
-        out.push('"');
+        attribute("xml:lang", lang, &mut out);
+        attribute("lang", lang, &mut out);
     }
     out.push_str(">\n<head>\n<meta charset=\"utf-8\"/>\n<title>");
-    escape::write_text(title, &mut out);
+    escape::write_text(&xml_text(title), &mut out);
     // Not UI text: a text of the converted book file, not of the UI.
     out.push_str("</title>\n<style>html, body { margin: 0; padding: 0; height: 100%; text-align: center; } img { max-width: 100%; max-height: 100%; }</style>\n</head>\n<body epub:type=\"cover\">\n<img src=\"");
     out.push_str(&percent::encode_file_path(image));

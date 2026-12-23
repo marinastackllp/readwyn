@@ -58,3 +58,22 @@ fn sec_an_image_record_that_does_not_read_is_no_image() {
         [1]
     );
 }
+
+#[test]
+fn a_language_that_ends_with_a_nul_gives_well_formed_files() {
+    let text = b"<html><body><p>Zoo</p></body></html>";
+    let r0 = record0(1, text.len(), 1, &[], &[(524, b"en\0"), (503, b"Zoo Book")]);
+    let data = pdb("Zoo Book", b"BOOKMOBI", &[r0, text.to_vec()]);
+    let conversion = crate::convert(&data).unwrap();
+    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(conversion.epub)).unwrap();
+    for i in 0..zip.len() {
+        let mut file = zip.by_index(i).unwrap();
+        let mut text = String::new();
+        std::io::Read::read_to_string(&mut file, &mut text).unwrap();
+        assert!(
+            text.chars().all(ryn_parse::escape::is_xml_char),
+            "{}: {text:?}",
+            file.name()
+        );
+    }
+}

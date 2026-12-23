@@ -148,3 +148,33 @@ fn the_package_has_the_same_bytes_on_every_system() {
     assert!(!systems.is_empty());
     assert!(systems.iter().all(|&s| s == 3), "{systems:?}");
 }
+
+#[test]
+fn a_control_character_of_the_book_stays_out_of_each_attribute() {
+    let package = Package {
+        opf_name: "content.opf".into(),
+        metadata: Metadata {
+            lang: Some("en\0".into()),
+            direction: Some("ltr\u{1}".into()),
+            ..Metadata::default()
+        },
+        items: vec![Item {
+            id: "c1".into(),
+            href: "c1.xhtml".into(),
+            media_type: "application/xhtml+xml".into(),
+            properties: vec![],
+            fallback: None,
+            data: b"<html/>".to_vec(),
+        }],
+        page_progression: Some("rtl\u{1}".into()),
+        ..Package::default()
+    };
+    let bytes = package.write().unwrap();
+    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
+    for name in ["content.opf", "nav.xhtml", "toc.ncx"] {
+        let mut text = String::new();
+        std::io::Read::read_to_string(&mut zip.by_name(name).unwrap(), &mut text).unwrap();
+        assert!(text.chars().all(escape::is_xml_char), "{name}: {text:?}");
+        assert!(text.contains(" xml:lang=\"en\""), "{name}: {text}");
+    }
+}
