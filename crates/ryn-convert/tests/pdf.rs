@@ -488,3 +488,27 @@ fn a_list_keeps_the_numbers_that_hang_left_of_its_text() {
         }
     }
 }
+
+#[test]
+fn a_chinese_heading_of_two_lines_has_no_space_in_the_table_of_contents() {
+    let full = "aaaa bbbb cccc dddd eeee ffff gggg hhhh iiii jjjj kkkk llll mmmm nnnn";
+    let page = line("F2", 20.0, 40.0, 540.0, &"abcd".repeat(8))
+        + &line("F2", 20.0, 40.0, 516.0, "efg")
+        + &body(&[full; 12], 470.0);
+    let file = String::from_utf8_lossy(&pdf(&[page], &[], None)).replace(
+        "/Times-Italic /FirstChar 32 /LastChar 255",
+        "/Times-Italic /FirstChar 32 /LastChar 255 /ToUnicode 40 0 R",
+    );
+    // The letters "a" to "g" of the second font show 中华人民共和国.
+    let map = "1 begincodespacerange <00> <FF> endcodespacerange 7 beginbfchar \
+               <61> <4E2D> <62> <534E> <63> <4EBA> <64> <6C11> <65> <5171> <66> <548C> \
+               <67> <56FD> endbfchar";
+    let map = format!(
+        "40 0 obj\n<< /Length {} >>\nstream\n{map}\nendstream\nendobj\ntrailer",
+        map.len()
+    );
+    let conversion = convert(file.replace("trailer", &map).as_bytes()).unwrap();
+    let structure = inspect::epub_structure(&conversion.epub).unwrap();
+    let toc = &structure.inspection.toc;
+    assert_eq!(toc[0].0, "中华人民".repeat(8) + "共和国");
+}

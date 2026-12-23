@@ -6,6 +6,7 @@ use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 
 use ryn_parse::roman::roman;
+use ryn_text::line_break::breaks_between_characters;
 
 use super::layout::{Line, Piece, Script};
 
@@ -1546,7 +1547,7 @@ pub fn runs(block: &Block, dictionary: &Dictionary) -> Vec<Run> {
                     Some(joined) => push_piece(&mut out, &joined, piece),
                     None => {
                         push_piece(&mut out, text, piece);
-                        if !text.ends_with(['—', '\u{AD}']) {
+                        if !text.ends_with(['—', '\u{AD}']) && !joins_without_space(line, next) {
                             push_space(&mut out, piece, next.pieces.first());
                         }
                     }
@@ -1579,6 +1580,29 @@ pub fn runs(block: &Block, dictionary: &Dictionary) -> Vec<Run> {
     }
     out.retain(|r| !r.text.is_empty());
     out
+}
+
+/// The text of a block, as `runs` joins it.
+pub fn block_text(block: &Block, dictionary: &Dictionary) -> String {
+    let runs = runs(block, dictionary).into_iter();
+    runs.map(|run| run.text).collect()
+}
+
+/// Whether two lines join without a space: both sides are Chinese or Japanese. Chinese uses
+/// the quotation marks, the ellipsis, the dash, and the middle dot of Latin text, so the
+/// character beside them decides.
+fn joins_without_space(line: &Line, next: &Line) -> bool {
+    fn text(line: &Line) -> impl DoubleEndedIterator<Item = char> {
+        let pieces = line.pieces.iter();
+        let normal = pieces.filter(|p| p.script == Script::Normal);
+        let chars = normal.flat_map(|p| p.text.chars());
+        chars
+            .filter(|c| !c.is_whitespace() && !matches!(c, '“' | '”' | '‘' | '’' | '…' | '—' | '·'))
+    }
+    text(line)
+        .next_back()
+        .is_some_and(breaks_between_characters)
+        && text(next).next().is_some_and(breaks_between_characters)
 }
 
 /// The characters that can end a line as a hyphen. Some fonts draw the hyphen as a minus

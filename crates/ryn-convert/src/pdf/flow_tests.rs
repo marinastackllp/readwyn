@@ -462,6 +462,25 @@ fn large_page_numbers_go() {
     assert_eq!(left_texts(pages), [["the end"]; 3]);
 }
 
+#[test]
+fn chinese_and_japanese_lines_join_without_a_space() {
+    for (lines, joined) in [
+        (
+            ["他生活在中华人民共", "和国的首都"],
+            "他生活在中华人民共和国的首都",
+        ),
+        (["東京に行きまし", "た。"], "東京に行きました。"),
+        (["他说：“你好。”", "然后走了"], "他说：“你好。”然后走了"),
+        (["他想了想……", "“走吧”"], "他想了想……“走吧”"),
+        (["他是约翰·", "史密斯先生"], "他是约翰·史密斯先生"),
+        (["나는 학교에", "갔다"], "나는 학교에 갔다"),
+        (["the word “home”", "家 is"], "the word “home” 家 is"),
+        (["他在 Berlin", "工作"], "他在 Berlin 工作"),
+    ] {
+        assert_eq!(paragraph(&lines), joined);
+    }
+}
+
 /// The text of a book of these pages, each with 20 full lines, of which the last (the
 /// first) line is the given one, and the marks of its page numbers.
 fn text_over_pages(pages: &[(&str, &str, &[&str])]) -> String {

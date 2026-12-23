@@ -320,7 +320,7 @@ fn convert_with(bytes: &[u8], uid: impl FnOnce() -> String) -> Result<Converted,
             blocks
                 .iter()
                 .filter(|b| matches!(b.kind, Kind::Heading(_)))
-                .map(|b| b.lines.iter().map(Line::text).collect::<Vec<_>>().join(" "))
+                .map(|b| flow::block_text(b, &dictionary))
                 // The number of a chapter is not the title of the book.
                 .find(|text| !flow::is_page_number(text))
         })
@@ -541,14 +541,8 @@ fn convert_with(bytes: &[u8], uid: impl FnOnce() -> String) -> Result<Converted,
             if let Kind::Heading(level) = block.kind
                 && level <= 2
             {
-                let label = block
-                    .lines
-                    .iter()
-                    .map(Line::text)
-                    .collect::<Vec<_>>()
-                    .join(" ");
                 toc.push(TocEntry {
-                    label,
+                    label: flow::block_text(block, &dictionary),
                     href: format!("{}#{}", chapter_path(chapter_of[i]), anchor(i)),
                     children: Vec::new(),
                 });
