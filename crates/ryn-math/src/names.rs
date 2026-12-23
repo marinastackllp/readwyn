@@ -1,4 +1,5 @@
 use crate::Word;
+use crate::symbols::{Alphabet, Variant};
 use crate::tree::Kind;
 
 pub(crate) const MATH: &str = "math";
@@ -34,10 +35,6 @@ pub(crate) const SCRIPTLEVEL: &str = "scriptlevel";
 pub(crate) const WIDTH: &str = "width";
 pub(crate) const TRUE: &str = "true";
 pub(crate) const FALSE: &str = "false";
-pub(crate) const NORMAL: &str = "normal";
-pub(crate) const BOLD: &str = "bold";
-pub(crate) const ITALIC: &str = "italic";
-pub(crate) const BOLD_ITALIC: &str = "bold-italic";
 pub(crate) const BOX: &str = "box";
 pub(crate) const ROUNDEDBOX: &str = "roundedbox";
 pub(crate) const CIRCLE: &str = "circle";
@@ -49,6 +46,31 @@ pub(crate) const UPDIAGONALSTRIKE: &str = "updiagonalstrike";
 pub(crate) const DOWNDIAGONALSTRIKE: &str = "downdiagonalstrike";
 pub(crate) const HORIZONTALSTRIKE: &str = "horizontalstrike";
 pub(crate) const VERTICALSTRIKE: &str = "verticalstrike";
+
+pub(crate) fn variant(name: &str) -> Option<Variant> {
+    let (alphabet, bold, italic) = match name {
+        "normal" => (Alphabet::Plain, false, false),
+        "bold" => (Alphabet::Plain, true, false),
+        "italic" => (Alphabet::Plain, false, true),
+        "bold-italic" => (Alphabet::Plain, true, true),
+        DOUBLE_STRUCK => (Alphabet::DoubleStruck, false, false),
+        "script" => (Alphabet::Script, false, false),
+        "bold-script" => (Alphabet::Script, true, false),
+        "fraktur" => (Alphabet::Fraktur, false, false),
+        "bold-fraktur" => (Alphabet::Fraktur, true, false),
+        "sans-serif" => (Alphabet::SansSerif, false, false),
+        "bold-sans-serif" => (Alphabet::SansSerif, true, false),
+        "sans-serif-italic" => (Alphabet::SansSerif, false, true),
+        "sans-serif-bold-italic" => (Alphabet::SansSerif, true, true),
+        "monospace" => (Alphabet::Monospace, false, false),
+        _ => return None,
+    };
+    Some(Variant {
+        alphabet,
+        bold,
+        italic,
+    })
+}
 
 pub(crate) fn named_space(name: &str) -> Option<f32> {
     let eighteenths = match name {

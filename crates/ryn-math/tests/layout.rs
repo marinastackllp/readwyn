@@ -64,6 +64,89 @@ fn a_letter_is_italic_and_a_number_and_an_operator_are_upright() {
 }
 
 #[test]
+fn a_symbol_with_a_mathvariant_draws_as_the_character_of_its_alphabet() {
+    let upright = GlyphStyle::default();
+    for (element, variant, text, shown) in [
+        ("mi", "script", "L", "\u{2112}"),
+        ("mi", "script", "l", "\u{1D4C1}"),
+        ("mi", "bold-script", "L", "\u{1D4DB}"),
+        ("mi", "fraktur", "g", "\u{1D524}"),
+        ("mi", "fraktur", "R", "\u{211C}"),
+        ("mi", "bold-fraktur", "g", "\u{1D58C}"),
+        ("mi", "double-struck", "R", "\u{211D}"),
+        ("mi", "double-struck", "k", "\u{1D55C}"),
+        ("mi", "sans-serif", "T", "\u{1D5B3}"),
+        ("mi", "bold-sans-serif", "T", "\u{1D5E7}"),
+        ("mi", "sans-serif-italic", "T", "\u{1D61B}"),
+        ("mi", "sans-serif-bold-italic", "T", "\u{1D64F}"),
+        ("mi", "monospace", "z", "\u{1D6A3}"),
+        ("mn", "double-struck", "1", "\u{1D7D9}"),
+        ("mn", "monospace", "0", "\u{1D7F6}"),
+        ("mtext", "script", "L", "\u{2112}"),
+        ("mo", "script", "L", "\u{2112}"),
+    ] {
+        let b = draw(&format!(
+            "<math><{element} mathvariant=\"{variant}\">{text}</{element}><mi>L</mi></math>"
+        ));
+        let first = glyphs(&b)[0];
+        assert_eq!((first.0, first.4), (shown, upright), "{variant} {text}");
+    }
+}
+
+#[test]
+fn a_symbol_takes_the_mathvariant_of_the_style_around_it() {
+    let shown = |source: &str| {
+        let b = draw(source);
+        glyphs(&b)
+            .iter()
+            .map(|g| (g.0.to_owned(), g.4.italic, g.4.bold))
+            .collect::<Vec<_>>()
+    };
+    let of = |text: &str, italic, bold| (text.to_owned(), italic, bold);
+    assert_eq!(
+        shown(
+            "<math><mstyle mathvariant=\"script\"><mrow><mi>L</mi></mrow>\
+             <mi mathvariant=\"fraktur\">g</mi></mstyle><mi>L</mi></math>"
+        ),
+        [
+            of("\u{2112}", false, false),
+            of("\u{1D524}", false, false),
+            of("L", true, false)
+        ]
+    );
+    assert_eq!(
+        shown(
+            "<math mathvariant=\"bold\"><mn>0</mn><mstyle mathvariant=\"normal\"><mn>0</mn></mstyle></math>"
+        ),
+        [of("0", false, true), of("0", false, false)]
+    );
+}
+
+#[test]
+fn a_symbol_of_a_mathvariant_without_an_alphabet_has_its_weight_and_its_slant() {
+    let style = |source: &str| glyphs(&draw(&format!("<math>{source}</math>")))[0].4;
+    let of = |italic, bold| GlyphStyle { italic, bold };
+    assert_eq!(style("<mn mathvariant=\"bold\">0</mn>"), of(false, true));
+    assert_eq!(style("<mn mathvariant=\"italic\">0</mn>"), of(true, false));
+    assert_eq!(
+        style("<mtext mathvariant=\"bold-italic\">if</mtext>"),
+        of(true, true)
+    );
+    assert_eq!(
+        style("<mo mathvariant=\"bold-italic\">+</mo>"),
+        of(false, true)
+    );
+    let b = draw("<math><mtext mathvariant=\"sans-serif\">if</mtext></math>");
+    assert_eq!(glyph(&b, "if").4, of(false, false));
+    let alpha = |variant: &str| style(&format!("<mi mathvariant=\"{variant}\">\u{3B1}</mi>"));
+    assert_eq!(alpha("bold"), of(false, true));
+    assert_eq!(alpha("bold-italic"), of(true, true));
+    assert_eq!(alpha("sans-serif"), of(false, false));
+    assert_eq!(alpha("bold-sans-serif"), of(false, true));
+    assert_eq!(alpha("unknown"), of(true, false));
+}
+
+#[test]
 fn a_binary_operator_has_a_medium_space_and_a_relation_a_thick_space() {
     let b = draw("<math><mi>x</mi><mo>+</mo><mn>1</mn></math>");
     let x = glyph(&b, "x");
