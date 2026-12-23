@@ -84,6 +84,25 @@ pub struct Job {
 }
 
 impl Job {
+    /// A running job that has done nothing yet, of `total` books.
+    pub fn new(id: JobId, kind: JobKind, library: LibraryId, total: u32) -> Self {
+        Self {
+            id,
+            kind,
+            library,
+            state: JobState::Running,
+            done: 0,
+            total,
+            percent: 0,
+            current: None,
+            step: None,
+            seconds_left: None,
+            message: None,
+            warnings: Vec::new(),
+            problem_books: 0,
+        }
+    }
+
     pub fn runs(&self, kind: JobKind) -> bool {
         self.kind == kind && self.state == JobState::Running
     }

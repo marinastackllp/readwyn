@@ -310,21 +310,7 @@ impl Jobs {
             return Err(ApiError::invalid(text!("core-jobs-busy")));
         }
         let id = JobId(self.next.fetch_add(1, Ordering::SeqCst) + 1);
-        let slot = self.slot(Job {
-            id,
-            kind,
-            library: library.clone(),
-            state: JobState::Running,
-            done: 0,
-            total,
-            percent: 0,
-            current: None,
-            step: None,
-            seconds_left: None,
-            message: None,
-            warnings: Vec::new(),
-            problem_books: 0,
-        });
+        let slot = self.slot(Job::new(id, kind, library.clone(), total));
         *slot.on_caller.lock() = on_caller;
         list.push(slot.clone());
         Ok(slot)
@@ -349,21 +335,7 @@ impl Jobs {
     /// list shows the fault ([`Core::continue_handed_jobs`]).
     fn add_failed(&self, kind: JobKind, library: &LibraryId, message: String) {
         let id = JobId(self.next.fetch_add(1, Ordering::SeqCst) + 1);
-        let slot = self.slot(Job {
-            id,
-            kind,
-            library: library.clone(),
-            state: JobState::Running,
-            done: 0,
-            total: 0,
-            percent: 0,
-            current: None,
-            step: None,
-            seconds_left: None,
-            message: None,
-            warnings: Vec::new(),
-            problem_books: 0,
-        });
+        let slot = self.slot(Job::new(id, kind, library.clone(), 0));
         slot.finish(JobState::Failed, Some(message));
         self.list.lock().push(slot);
     }
