@@ -1,5 +1,3 @@
-//! The calls of Windows: input with `SendInput`, and the screen with GDI.
-
 use std::path::Path;
 use std::time::Duration;
 
@@ -32,7 +30,6 @@ use windows::core::{BOOL, PCWSTR};
 use crate::actions::{Action, Stroke};
 use crate::place::{self, Bounds};
 
-/// Screen pixels are pixels of the screen, whatever the scale of the display.
 pub fn physical_pixels() {
     // SAFETY: no preconditions; a second call fails harmlessly.
     let _ = unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
@@ -48,8 +45,6 @@ fn send(inputs: &[INPUT]) -> Result<(), String> {
     }
 }
 
-/// A relative move of the mouse by `dx`, `dy` (mickeys): Windows gives it to raw input, as
-/// the move of a real mouse.
 fn relative(dx: i32, dy: i32) -> INPUT {
     let mut input = mouse(MOUSEEVENTF_MOVE, 0);
     input.Anonymous.mi.dx = dx;
@@ -149,7 +144,6 @@ pub fn run(action: &Action) -> Result<(), String> {
             }
             Ok(())
         }
-        // One notch is 120 units of the wheel.
         Action::Scroll(n) => send(&[mouse(MOUSEEVENTF_WHEEL, n.saturating_mul(120))]),
         Action::Pause(d) => {
             std::thread::sleep(*d);
@@ -160,8 +154,7 @@ pub fn run(action: &Action) -> Result<(), String> {
     }
 }
 
-/// Sets the resolution of the main display to `width` × `height` for this session. The
-/// registry keeps the old resolution: a restart of the VM gives it back.
+/// The registry keeps the old resolution: a restart of the VM gives it back.
 fn display(width: u32, height: u32) -> Result<(), String> {
     let mut mode = DEVMODEW {
         dmSize: size_of::<DEVMODEW>() as u16,
@@ -190,7 +183,6 @@ fn display(width: u32, height: u32) -> Result<(), String> {
     }
 }
 
-/// The visible top-level windows.
 pub fn visible_windows() -> Result<Vec<HWND>, String> {
     let mut windows: Vec<HWND> = Vec::new();
     let list = &raw mut windows;
@@ -203,8 +195,6 @@ pub fn visible_windows() -> Result<Vec<HWND>, String> {
     Ok(windows)
 }
 
-/// The callback of `EnumWindows`: adds each visible window to the list that `list` points
-/// to.
 unsafe extern "system" fn collect(hwnd: HWND, list: LPARAM) -> BOOL {
     // SAFETY: `visible_windows` passes a pointer to its list, which outlives the
     // enumeration.
@@ -217,7 +207,6 @@ unsafe extern "system" fn collect(hwnd: HWND, list: LPARAM) -> BOOL {
     BOOL(1)
 }
 
-/// The client area of `hwnd` on the screen.
 fn client_bounds(hwnd: HWND) -> Option<Bounds> {
     let mut rect = RECT::default();
     let mut origin = POINT::default();
@@ -236,9 +225,6 @@ fn client_bounds(hwnd: HWND) -> Option<Bounds> {
     ))
 }
 
-/// Moves the window of the process `pid` that shows `content` (the bounds of a `CONTENT`
-/// line) up into the work area of the screen, over the taskbar (`place::lift`), and
-/// returns the content bounds after the move. A window on the work area stays.
 pub fn fit_in_work_area(pid: u32, content: Bounds) -> Result<Bounds, String> {
     let window = visible_windows()?.into_iter().find_map(|hwnd| {
         let mut owner = 0;
@@ -283,7 +269,6 @@ pub fn fit_in_work_area(pid: u32, content: Bounds) -> Result<Bounds, String> {
     Ok(place::lifted(content, up))
 }
 
-/// The bounds of the whole screen: the virtual screen of every display.
 fn screen() -> (i32, i32, i32, i32) {
     // SAFETY: no preconditions.
     unsafe {
@@ -296,7 +281,6 @@ fn screen() -> (i32, i32, i32, i32) {
     }
 }
 
-/// Writes the screen, or the part `bounds` (x, y, width, height), to a PNG file.
 pub fn shot(path: &Path, bounds: Option<(i32, i32, i32, i32)>) -> Result<(), String> {
     let (x, y, w, h) = bounds.unwrap_or_else(screen);
     if w <= 0 || h <= 0 {
@@ -341,7 +325,6 @@ pub fn shot(path: &Path, bounds: Option<(i32, i32, i32, i32)>) -> Result<(), Str
             return Err(format!("GetDIBits gave {lines} of {h} lines"));
         }
     }
-    // BGRA to RGBA, opaque.
     for px in pixels.chunks_exact_mut(4) {
         px.swap(0, 2);
         px[3] = 255;

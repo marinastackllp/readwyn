@@ -1,13 +1,9 @@
 use super::*;
 
-/// The work area of the screen of the captures, 1920 × 1200, over a taskbar of 48 px.
 const AREA: (i32, i32) = (0, 1152);
 
 #[test]
 fn a_window_under_the_taskbar_moves_up_into_the_work_area() {
-    // settings-libraries-command-line of the Tamil captures: the Settings window opened
-    // 500 px high in the middle of the screen (top 350), then grew to 953 px. Its bottom
-    // went past the taskbar and the bottom of the screen.
     let (top, bottom) = (350, 350 + 953);
     let up = lift(top, bottom, AREA.0, AREA.1);
     assert_eq!(up, 151);
@@ -33,7 +29,6 @@ fn a_window_taller_than_the_work_area_keeps_its_top_on_the_screen() {
 
 #[test]
 fn the_client_area_of_the_window_holds_the_content() {
-    // GPUI draws the title bar in the client area: the content starts under it.
     let content = (520, 382, 880, 960);
     assert!(holds_content((520, 350, 880, 992), content));
     assert!(

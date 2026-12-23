@@ -1,29 +1,9 @@
 //! `ryn-win-session`: runs in the desktop session of a Windows VM.
-//! `tools/readwyn-windows` starts it there with `run`.
-//!
-//! ```text
-//! ryn-win-session shot PATH [X Y WIDTH HEIGHT]   the screen, or a part of it, as a PNG
-//! ryn-win-session do ACTION...                   mouse and keyboard actions (`actions`)
-//! ryn-win-session capture BIN OUT THEME:SCREEN... the captures of the screens of the app
-//! ryn-win-session uia [TITLE]                    the UI Automation tree of a window (`uia`)
-//! ```
-//!
-//! `capture` starts BIN (the test binary `capture` of `ryn-ui`) for each screen with
-//! `RYN_CAPTURE=1`, waits for its last `CONTENT x y width height` line, and writes the
-//! content of the window to `OUT/<theme>-<screen>.png`, as `ryn-vnc capture` does. A
-//! window whose bottom is past the bottom of the screen or under the taskbar moves up
-//! into the work area first (`place`).
-//!
-//! `uia` prints the tree of the first visible window whose title contains TITLE (default
-//! `Readwyn`), as a screen reader sees it: one element of the control view per line.
 
-// The actions and the PNG writer run on Windows only; their tests run everywhere.
 #[cfg_attr(not(windows), allow(dead_code))]
 mod actions;
-// The place of a window of a capture; its tests run everywhere.
 #[cfg_attr(not(windows), allow(dead_code))]
 mod place;
-// The words of the UI Automation dump; their tests run everywhere.
 #[cfg_attr(not(windows), allow(dead_code))]
 mod uia;
 #[cfg(windows)]
@@ -42,7 +22,6 @@ fn main() {
     }
 }
 
-/// Writes RGBA pixels to a PNG file.
 #[cfg_attr(not(windows), allow(dead_code))]
 pub fn write_png(path: &Path, width: u32, height: u32, rgba: &[u8]) -> Result<(), String> {
     let file = std::fs::File::create(path).map_err(|e| format!("{}: {e}", path.display()))?;
@@ -82,7 +61,6 @@ fn run(args: &[String]) -> Result<(), String> {
     }
 }
 
-/// The captures of the screens `pairs` (`dark:library`).
 #[cfg(windows)]
 fn capture(bin: &Path, out: &Path, pairs: &[String]) -> Result<(), String> {
     use std::io::{BufRead, BufReader};
@@ -125,13 +103,11 @@ fn capture(bin: &Path, out: &Path, pairs: &[String]) -> Result<(), String> {
                 break;
             }
         }
-        // A Settings or About window prints its bounds after the library window; the
-        // window can also move once after it maps. The last bounds count.
+        // A Settings or About window prints its bounds after the library window, and a window can
+        // move once after it maps.
         std::thread::sleep(Duration::from_secs(3));
         let bounds = actions::content_bounds(&text()).or(bounds);
         let path = out.join(format!("{theme}-{screen}.png"));
-        // A window that grew past the bottom of the screen, or under the taskbar, moves
-        // up first: the capture shows the whole window (`place`).
         let bounds = bounds.map(|b| {
             let b = scaled(b, &text());
             match win::fit_in_work_area(child.id(), b) {
@@ -156,8 +132,6 @@ fn capture(bin: &Path, out: &Path, pairs: &[String]) -> Result<(), String> {
                 }
             },
             None => {
-                // A binary that Windows did not start ends at once: its status tells why
-                // (0xC0000135 a DLL not found, 0xC0000139 an entry point not found).
                 let ended = match child.try_wait() {
                     Ok(Some(status)) => format!(", ended with {:#X}", status.code().unwrap_or(0)),
                     _ => String::new(),
@@ -176,8 +150,7 @@ fn capture(bin: &Path, out: &Path, pairs: &[String]) -> Result<(), String> {
     }
 }
 
-/// The bounds in screen pixels: GPUI gives the bounds in points; the line `DISPLAY width`
-/// gives the width of the display in points.
+/// GPUI gives the bounds and the `DISPLAY` width in points.
 #[cfg(windows)]
 fn scaled(b: (i32, i32, i32, i32), log: &str) -> (i32, i32, i32, i32) {
     use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CXSCREEN};
