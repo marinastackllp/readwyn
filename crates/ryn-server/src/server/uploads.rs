@@ -18,8 +18,10 @@
 //!   once. If the call succeeds, the copy stays: the Mac applies the preview
 //!   (`ApplyDeviceSync`) and reads the changed files (`DeviceChanges`, `GetFile`) after the
 //!   call, and the server cannot see when the write-back of the Mac ends. The copy goes
-//!   when the same Mac makes its next such call with another copy (the Mac runs one sync at
-//!   a time), or when the Mac pairs again.
+//!   when the same Mac makes its next such call with another copy, or when the Mac pairs
+//!   again. If a write-back still reads the copy then, its next `DeviceChanges` or `GetFile`
+//!   fails with `server-device-copy-unknown`, and it writes nothing to that volume (the
+//!   e-reader or its card).
 //!
 //! When the last signed-in connection of a paired Mac closes, the server removes all the
 //! uploads of that Mac, and forgets its device previews and the notes of its device

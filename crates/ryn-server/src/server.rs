@@ -1774,5 +1774,9 @@ mod server_answers_of_calls_that_come_together_tests;
 mod server_device_copy_note_faults_tests;
 
 #[cfg(test)]
+#[path = "server_write_back_from_a_removed_copy_tests.rs"]
+mod server_write_back_from_a_removed_copy_tests;
+
+#[cfg(test)]
 #[path = "server_no_server_path_goes_to_another_mac_tests.rs"]
 mod server_no_server_path_goes_to_another_mac_tests;
