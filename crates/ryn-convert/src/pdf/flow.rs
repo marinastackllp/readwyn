@@ -1229,7 +1229,7 @@ pub fn runs(block: &Block, dictionary: &Dictionary) -> Vec<Run> {
             let last_piece = k + 1 == line.pieces.len();
             if last_piece && let Some(next) = next {
                 // Only a line that ends with a hyphen needs the text of the next line.
-                let joined = if ends_with_hyphen(text) {
+                let joined = if ends_with_hyphen(text) || text.trim_end().ends_with('–') {
                     join_hyphen(text, &next.text(), dictionary)
                 } else {
                     None
@@ -1281,10 +1281,31 @@ fn ends_with_hyphen(text: &str) -> bool {
 /// stays if the book writes the hyphenated form and not the joined form elsewhere, if
 /// the next part starts with a capital letter and the book does not write the joined
 /// form, or if both parts are words of the book with at least two letters and the joined
-/// form is not.
+/// form is not. The hyphen of a number ("1914-|1918", "COVID-|19", "20th-|century") and
+/// the en dash between two numbers stay too.
 fn join_hyphen(text: &str, next: &str, dictionary: &Dictionary) -> Option<String> {
     let trimmed = text.trim_end();
+    let next = next.trim_start();
+    if let Some(stem) = trimmed.strip_suffix('–') {
+        let range = stem.ends_with(char::is_numeric) && next.starts_with(char::is_numeric);
+        return range.then(|| trimmed.to_owned());
+    }
     let stem = trimmed.strip_suffix(HYPHENS)?;
+    let word = stem
+        .rsplit(|c: char| !c.is_alphanumeric())
+        .next()
+        .unwrap_or("");
+    if !word.is_empty() && next.starts_with(char::is_numeric) {
+        return Some(trimmed.to_owned());
+    }
+    if word.contains(char::is_numeric) && next.starts_with(char::is_alphabetic) {
+        // "a 20-|or 30-year loan": the hyphen leaves its word open, so a space follows it.
+        let open = next
+            .split_whitespace()
+            .nth(1)
+            .is_some_and(|w| w.starts_with(char::is_numeric));
+        return (!open).then(|| trimmed.to_owned());
+    }
     let last_word: String = stem
         .rsplit(|c: char| c.is_whitespace())
         .next()

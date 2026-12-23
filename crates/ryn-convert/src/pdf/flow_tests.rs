@@ -139,7 +139,11 @@ fn joins_hyphenated_words() {
         join_hyphen("Anglo-", "Saxon", &dict).as_deref(),
         Some("Anglo-")
     );
-    assert_eq!(join_hyphen("1914-", "1918", &dict), None);
+    assert_eq!(
+        join_hyphen("1914-", "1918", &dict).as_deref(),
+        Some("1914-")
+    );
+    assert_eq!(join_hyphen("1914 -", "1918", &dict), None);
     assert_eq!(
         join_hyphen("Loch Dhun\u{2212}", "bheagain na", &dict).as_deref(),
         Some("Loch Dhun")
@@ -215,4 +219,35 @@ fn the_second_half_of_a_split_word_is_not_a_word_of_the_book() {
         paragraph(&["her self was assured and self-", "assured she went"]),
         "her self was assured and self-assured she went"
     );
+}
+
+#[test]
+fn a_number_that_breaks_after_its_hyphen_gets_no_space() {
+    for (lines, joined) in [
+        (
+            ["the long war of 1914-", "1918 was over"],
+            "the long war of 1914-1918 was over",
+        ),
+        (
+            ["the long war of 1914–", "1918 was over"],
+            "the long war of 1914–1918 was over",
+        ),
+        (
+            ["the virus COVID-", "19 spread"],
+            "the virus COVID-19 spread",
+        ),
+        (
+            ["a girl, a 19-", "year-old, came"],
+            "a girl, a 19-year-old, came",
+        ),
+        (
+            ["late in the 20th-", "century city"],
+            "late in the 20th-century city",
+        ),
+        // The hyphen of a word that the text leaves open keeps its space.
+        (["a 20-", "or 30-year loan"], "a 20- or 30-year loan"),
+        (["in 1914 –", "1918 was far"], "in 1914 – 1918 was far"),
+    ] {
+        assert_eq!(paragraph(&lines), joined);
+    }
 }
