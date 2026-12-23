@@ -1473,6 +1473,12 @@ impl BookPlanner<'_> {
         true
     }
 
+    /// True if the device is a Kobo that keeps the collection `name` for itself: Readwyn
+    /// neither reads nor writes it (`ryn_kobo::collections::is_system_collection`).
+    fn device_keeps_collection(&self, name: &str) -> bool {
+        matches!(self.device, Ereader::Kobo(_)) && ryn_kobo::collections::is_system_collection(name)
+    }
+
     /// The shelf rows of `book`. A library shelf is a collection of the same name on the Kobo
     /// or the classic Kindle: a shelf that only the source has goes to the target
     /// ([`SyncItem::AddShelf`]), and a shelf that only the target has follows the merge option
@@ -1524,12 +1530,8 @@ impl BookPlanner<'_> {
             if self.leaves_out_collection(&collection) {
                 continue;
             }
-            // A Kobo keeps the collections `Wishlist` and `ReadingList` for itself
-            // (`docs/devices/kobo.md`): such a shelf stays in Readwyn, with the reason.
-            if self.direction == SyncDirection::ToDevice
-                && matches!(self.device, Ereader::Kobo(_))
-                && ryn_kobo::collections::is_system_collection(shelf)
-            {
+            // Such a shelf stays in Readwyn, with the reason.
+            if self.direction == SyncDirection::ToDevice && self.device_keeps_collection(shelf) {
                 self.left_out.push(LeftOutRow {
                     kind: LeftOutKind::Shelf,
                     book: Some(book),
@@ -1557,6 +1559,10 @@ impl BookPlanner<'_> {
                 continue;
             }
             if self.leaves_out_collection(shelf) {
+                continue;
+            }
+            // The Kobo cannot tell which books such a shelf has, so the book stays on it.
+            if self.direction == SyncDirection::FromDevice && self.device_keeps_collection(shelf) {
                 continue;
             }
             let action = match self.direction {

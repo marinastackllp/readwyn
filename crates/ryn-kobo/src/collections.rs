@@ -15,7 +15,8 @@
 //!   internal names `Wishlist` and `ReadingList` are collections of the device
 //!   ([`is_system_collection`]): Readwyn neither reads nor writes them, in any case. A
 //!   library shelf of such a name stays out of Readwyn → Device: the review lists it under
-//!   "Left out" with the reason ([`system_collection_reason`]).
+//!   "Left out" with the reason ([`system_collection_reason`]). Device → Readwyn never
+//!   takes a book off it.
 //!
 //! - Every database version from 51 on has the two tables. A database without them is a
 //!   layout that Readwyn does not know: the sync reads no collections from it and writes
