@@ -1,7 +1,5 @@
 use super::*;
 
-/// The folder of a test site: removed when the test ends, so it holds the
-/// temporary folder.
 struct Site(#[allow(dead_code)] tempfile::TempDir, PathBuf);
 
 fn site() -> Site {

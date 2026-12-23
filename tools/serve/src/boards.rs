@@ -1,22 +1,3 @@
-//! `ryn-serve --boards [PORT]`: serves the boards of the design system Quire
-//! (`design/quire/`) to a browser.
-//!
-//! `tools/view-boards [PORT]` runs it (default port 8750) and opens the canvas
-//! (`canvas.html`): each page of `design/quire/canvas.json` with its boards at their
-//! places, to pan and zoom as on the design canvas, in the Light or the Dark scheme.
-//! `/list` lists every board by its page. The server also gives what a board loads from
-//! the canvas:
-//!
-//! - `/_blob/<id>`: the picture `<id>`. The cover of a sample book is a file of
-//!   `design/quire/covers/`, which `ryn-make-brand covers` draws. Another picture (a view of
-//!   the 3D library) is not in git: it comes from `.design-cache/covers/` of the main
-//!   checkout, or from the folder that `RYN_BOARD_COVERS` names. The folder of the
-//!   repository is first, so a board never shows another picture for a cover that the
-//!   repository draws. A missing picture is a 404, and the board draws an empty box.
-//! - `support.js`: an empty script (the script of the canvas; a board draws without it).
-//! - `<Board>.dc.html?dark`: the board in the Dark scheme. Links from a board to another
-//!   board keep the scheme.
-
 use std::io::Write;
 use std::net::TcpStream;
 use std::path::{Path, PathBuf};
@@ -26,7 +7,6 @@ use ryn_parse::escape;
 
 struct Site {
     boards: PathBuf,
-    /// The folders of the pictures of `/_blob/<id>`, in the order of the search.
     pictures: [PathBuf; 2],
 }
 
@@ -56,11 +36,8 @@ pub fn main(args: &[String]) {
     crate::serve(listener, site, serve);
 }
 
-/// The covers of the sample books, from the root of the repository.
 const COVERS: &str = "design/quire/covers";
 
-/// The main checkout of the repository: the first entry of `git worktree list`. The
-/// pictures that are not in git are in its ignored `.design-cache/`, not in a worktree.
 fn main_checkout(repo: &Path) -> PathBuf {
     Command::new("git")
         .arg("-C")
@@ -96,9 +73,6 @@ const HTML: &str = "text/html; charset=utf-8";
 
 const CANVAS: &str = include_str!("canvas.html");
 
-/// The board in the Dark scheme. A board sets its scheme with the class `light` on its
-/// root (`win light`, `desk light`, `yr light`, and others): every class attribute gets
-/// `dark` for it. Links to other boards keep the scheme.
 fn dark(page: &str) -> String {
     let mut out = String::with_capacity(page.len() + 64);
     let mut rest = page;
@@ -118,7 +92,6 @@ fn dark(page: &str) -> String {
     out.replace(".dc.html\"", ".dc.html?dark\"")
 }
 
-/// The picture `id` of the first folder of `folders` that holds it, with its media type.
 fn picture(folders: &[PathBuf], id: &str) -> Option<(&'static str, Vec<u8>)> {
     folders.iter().find_map(|folder| {
         [
@@ -136,7 +109,7 @@ fn picture(folders: &[PathBuf], id: &str) -> Option<(&'static str, Vec<u8>)> {
 
 fn respond(site: &Site, path: &str, query: &str) -> (&'static str, &'static str, Vec<u8>) {
     let not_found = |what: &str| ("404 Not Found", "text/plain", what.as_bytes().to_vec());
-    // Only one level of names: a request never leaves the folders.
+    // Only the last name of the path: a request never leaves the folders.
     let name = path.rsplit('/').next().unwrap_or("");
     if path == "/" || path == "/index.html" {
         return ("200 OK", HTML, CANVAS.as_bytes().to_vec());
@@ -178,8 +151,6 @@ fn respond(site: &Site, path: &str, query: &str) -> (&'static str, &'static str,
     ("200 OK", kind, bytes)
 }
 
-/// The index: the boards of each page of the canvas, in their order on the canvas (top
-/// to bottom, then left to right).
 fn index(site: &Site) -> Option<String> {
     let text = std::fs::read_to_string(site.boards.join("canvas.json")).ok()?;
     let canvas: serde_json::Value = serde_json::from_str(&text).ok()?;
