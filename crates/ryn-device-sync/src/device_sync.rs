@@ -1329,7 +1329,7 @@ impl BookPlanner<'_> {
                     let action = match direction {
                         SyncDirection::FromDevice => Action::LibraryProgress {
                             percent: to.percent,
-                            at: to.last_read.unwrap_or(self.now),
+                            at: to.last_read.or(state.last_read).unwrap_or(self.now),
                             rest_estimate: device_book.rest_estimate_seconds,
                             was: (state.percent_read, state.last_read),
                         },

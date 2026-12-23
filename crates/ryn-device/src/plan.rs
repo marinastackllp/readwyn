@@ -184,7 +184,7 @@ pub fn plan_book(source: &Side, target: &Side) -> Vec<Change> {
         });
     }
     if let Some(progress) = to.progress
-        && from.progress.is_none_or(|p| !same_progress(p, progress))
+        && from.progress.is_none_or(|p| progress_differs(progress, p))
     {
         changes.push(Change::Progress {
             from: from.progress,
@@ -219,8 +219,11 @@ fn second(t: Option<Timestamp>) -> Option<i64> {
     t.map(|t| t.0.div_euclid(1000))
 }
 
-fn same_progress(a: Progress, b: Progress) -> bool {
-    a.percent == b.percent && second(a.last_read) == second(b.last_read)
+/// A source without a last-read time does not know when the reader read: only its percent
+/// counts.
+fn progress_differs(source: Progress, target: Progress) -> bool {
+    source.percent != target.percent
+        || (source.last_read.is_some() && second(source.last_read) != second(target.last_read))
 }
 
 #[cfg(test)]

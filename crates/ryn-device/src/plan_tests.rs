@@ -249,3 +249,20 @@ fn other_words_under_the_same_id_take_the_source_version_if_both_sides_give_them
     let unknown = side(vec![h("a", None, Yellow, 1)]);
     assert_eq!(plan_book(&unknown, &stored), []);
 }
+
+#[test]
+fn a_source_without_a_last_read_time_changes_only_another_percent() {
+    let at = |percent, last_read: Option<i64>| {
+        let mut side = side(Vec::new());
+        side.reading.progress = Some(Progress {
+            percent,
+            last_read: last_read.map(Timestamp),
+        });
+        side
+    };
+    let target = at(100, Some(5_000));
+    assert_eq!(plan_book(&at(100, None), &target), []);
+    assert_eq!(plan_book(&at(100, Some(9_000)), &target).len(), 1);
+    assert_eq!(plan_book(&at(100, Some(5_000)), &at(100, None)).len(), 1);
+    assert_eq!(plan_book(&at(60, None), &target).len(), 1);
+}

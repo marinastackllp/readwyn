@@ -1581,6 +1581,50 @@ fn a_book_with_a_decomposed_title_syncs_with_the_copy_of_the_recorded_path() {
 }
 
 #[test]
+fn a_kobo_book_without_a_last_read_date_does_not_move_the_last_read_date_of_the_library() {
+    let env = Env::new();
+    let lib = env.imported();
+    let mut dune = KoboBook::new("Books/Dune.epub", "Dune", "Frank Herbert");
+    dune.read_status = 1;
+    dune.percent_read = 40;
+    dune.date_last_read = Some("2024-07-01T09:30:00Z".into());
+    write_device(&env.kobo(), &[dune]);
+    let library = || {
+        let row = env.core.book(&lib, BookId(1)).unwrap().row;
+        (row.percent_read, row.last_read)
+    };
+    let progress_rows = || {
+        let rows = env.preview(&lib, SyncDirection::FromDevice).rows;
+        rows.into_iter()
+            .filter(|r| {
+                let progress = ryn_api::SyncField::Progress;
+                matches!(&r.item, SyncItem::Field { field, .. } if *field == progress)
+            })
+            .collect::<Vec<_>>()
+    };
+    let read_at = ts("2024-07-01T09:30:00Z");
+    env.sync(&lib, SyncDirection::FromDevice);
+    assert_eq!(library(), (Some(40.0), Some(read_at)));
+
+    for (status, percent) in [(1, 60), (2, 100)] {
+        let changed = kobo_db(&env)
+            .execute(
+                "UPDATE content SET ReadStatus = ?1, ___PercentRead = ?2, DateLastRead = NULL
+                 WHERE ContentType = 6",
+                [status, percent],
+            )
+            .unwrap();
+        assert_eq!(changed, 1);
+        assert_eq!(progress_rows().len(), 1, "{percent}");
+        env.sync(&lib, SyncDirection::FromDevice);
+        assert_eq!(library(), (Some(percent as f32), Some(read_at)));
+        assert!(progress_rows().is_empty(), "{:?}", progress_rows());
+        env.sync(&lib, SyncDirection::FromDevice);
+        assert_eq!(library(), (Some(percent as f32), Some(read_at)));
+    }
+}
+
+#[test]
 fn a_kobo_highlight_in_a_book_with_soft_hyphens_gets_its_place() {
     const TEXT: &str = "It was a won\u{ad}der\u{ad}ful\u{200b} day.";
     let env = Env::new();
