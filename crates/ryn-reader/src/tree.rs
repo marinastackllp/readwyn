@@ -2325,18 +2325,17 @@ impl<'a> Builder<'a> {
                 }
                 self.pending_space = None;
             } else if white_space == WhiteSpace::Pre {
-                // A space between two words can break the line; a space at the start of
-                // a line or after another space is a no-break space, so the layout keeps
-                // its room.
+                // A space between two words can break the line; the layout keeps the room
+                // of a space at the start of a line or after another space.
                 if c != '\r' {
                     self.pending_space = None;
                     let after_word = self.current.as_ref().is_some_and(|b| {
                         matches!(b.runs.last(), Some(Some(run))
                             if run.text.ends_with(|last: char| !last.is_whitespace()))
                     });
-                    let shown = if after_word { ' ' } else { '\u{a0}' };
-                    let ink = self.ink();
-                    self.push_char(shown, position, ink, None);
+                    let mut ink = self.ink();
+                    ink.style.keep_spaces = !after_word;
+                    self.push_char(c, position, ink, None);
                 }
             } else if has_text && self.pending_space.is_none() {
                 self.pending_space = Some((position, self.ink()));
@@ -2433,7 +2432,7 @@ impl<'a> Builder<'a> {
                 .text
                 .chars()
                 .skip(head)
-                .take_while(|c| *c == ' ')
+                .take_while(|c| matches!(c, ' ' | '\t'))
                 .count();
             if head < run.chars {
                 break;
@@ -2450,7 +2449,7 @@ impl<'a> Builder<'a> {
             .map_or(run.text.len(), |(byte, _)| byte);
         // The space of the markup between two bases of one `ruby` does not show, as in a
         // browser.
-        let between = start > open && run.text[..split].chars().all(|c| c == ' ');
+        let between = start > open && run.text[..split].chars().all(|c| matches!(c, ' ' | '\t'));
         if head > 0 && between {
             run.text.drain(..split);
             run.start += head;
