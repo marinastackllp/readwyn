@@ -223,7 +223,8 @@ fn footnotes_and_the_printed_page_come_with_the_capture() {
         captured.context.notes,
         vec![ryn_api::Footnote {
             label: "¹".into(),
-            text: "Said twice on purpose.".into()
+            text: "Said twice on purpose.".into(),
+            place: Some(ryn_api::LabelPlace::After(29)),
         }]
     );
     // Before the first page break, the book gives no printed page.

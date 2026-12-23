@@ -156,6 +156,7 @@ fn the_context_card_and_the_note_editor_stay_in_the_column() {
             notes: vec![Footnote {
                 label: "1".into(),
                 text: "“wadded”: padded, as clothes are with cotton wool. ".repeat(4),
+                place: None,
             }],
         });
     }

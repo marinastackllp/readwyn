@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use ryn_api::{
     Annotation, ApiResult, BookDetail, BookId, BookRow, DictionaryInfo, DictionaryState,
-    ExportFormat, HighlightColor, HighlightHits, LibraryId, MyWords, NotebookCounts,
+    ExportFormat, HighlightColor, HighlightHits, LabelPlace, LibraryId, MyWords, NotebookCounts,
     PlacedHighlight, ReaderBook, ReadingPosition, Timestamp, WordBook,
 };
 
@@ -792,7 +792,7 @@ pub fn context_display(annotation: &Annotation) -> Option<ContextDisplay> {
     let footnotes = context.notes.clone();
     if annotation.note.is_none() {
         let lead = format!("{before}{}{after}", annotation.text);
-        let (labels, rest_labels) = label_places(&footnotes, &lead, None);
+        let (labels, rest_labels) = label_places(context, &marked, &lead, None);
         return Some(ContextDisplay {
             lead,
             marked,
@@ -807,7 +807,10 @@ pub fn context_display(annotation: &Annotation) -> Option<ContextDisplay> {
     let rest = after[split..].trim_start();
     let lead = format!("{before}{}{}", annotation.text, &after[..split]);
     let rest = (!rest.is_empty()).then(|| rest.to_owned());
-    let (labels, rest_labels) = label_places(&footnotes, &lead, rest.as_deref());
+    let placed_rest = rest
+        .as_deref()
+        .map(|rest| (rest, marked.end + after.len() - rest.len()));
+    let (labels, rest_labels) = label_places(context, &marked, &lead, placed_rest);
     Some(ContextDisplay {
         lead,
         marked,
@@ -852,34 +855,39 @@ pub fn label_drawn(shown: &str) -> String {
         .collect()
 }
 
-/// The places of the labels of `footnotes` in `lead` and in `rest`. The footnotes come in
-/// the order of the text, so each label is searched after the label before it: first in
-/// `lead`, then in `rest`. A label that is in neither has no place.
+/// The places of the labels of the footnotes of `context` in `lead` and in `rest`, with the
+/// highlight at `marked` of `lead`. `rest` has its start in the whole display text. A label
+/// whose place the context does not know, or whose place holds another text, has no place.
 fn label_places(
-    footnotes: &[ryn_api::Footnote],
+    context: &ryn_api::AnnotationContext,
+    marked: &std::ops::Range<usize>,
     lead: &str,
-    rest: Option<&str>,
+    rest: Option<(&str, usize)>,
 ) -> (Vec<std::ops::Range<usize>>, Vec<std::ops::Range<usize>>) {
-    let find = |text: &str, from: usize, label: &str| -> Option<std::ops::Range<usize>> {
-        text.get(from..)?
-            .find(label)
-            .map(|at| from + at..from + at + label.len())
+    // A line break of the context is two in the display text.
+    let displayed = |text: &str, at: u32| {
+        let before = text.get(..at as usize)?;
+        Some(before.len() + before.matches('\n').count())
     };
     let (mut in_lead, mut in_rest) = (Vec::new(), Vec::new());
-    let mut lead_from = Some(0);
-    let mut rest_from = 0;
-    for note in footnotes {
+    for note in &context.notes {
         let label = label_in_text(&note.label);
-        if label.is_empty() {
+        let start = note.place.and_then(|place| match place {
+            LabelPlace::Before(at) => displayed(&context.before, at),
+            LabelPlace::Marked(at) => Some(marked.start + at as usize),
+            LabelPlace::After(at) => Some(marked.end + displayed(&context.after, at)?),
+        });
+        let Some(start) = start.filter(|_| !label.is_empty()) else {
             continue;
-        }
-        if let Some(range) = lead_from.and_then(|from| find(lead, from, &label)) {
-            lead_from = Some(range.end);
-            in_lead.push(range);
-        } else if let Some(range) = rest.and_then(|rest| find(rest, rest_from, &label)) {
-            lead_from = None;
-            rest_from = range.end;
-            in_rest.push(range);
+        };
+        let (text, start, places) = match rest {
+            Some((rest, from)) if start >= from => (rest, start - from, &mut in_rest),
+            _ => (lead, start, &mut in_lead),
+        };
+        let range = start..start + label.len();
+        let follows = |last: &std::ops::Range<usize>| last.end <= range.start;
+        if text.get(range.clone()) == Some(label.as_str()) && places.last().is_none_or(follows) {
+            places.push(range);
         }
     }
     (in_lead, in_rest)
