@@ -1031,11 +1031,8 @@ pub(crate) fn progress_to_send(
     Ok((base, remote_id, percent))
 }
 
-/// The service keeps the date read of the last read when a reread ends, so the date read there can
-/// be of a read before the open one.
-///
-/// The time of the last change ends only an open read. A read that starts and ends with the pull
-/// has no day: the next sync would send that time to the service as its date read.
+/// The date read of the service can be of a read before the open one. The time of the last change
+/// ends only an open read: the next sync would send it to the service as the date read.
 fn pulled_end(
     state: &ReadingState,
     local: &BookState,
