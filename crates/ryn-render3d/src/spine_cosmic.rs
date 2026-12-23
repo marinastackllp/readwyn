@@ -343,6 +343,30 @@ struct Glyph {
     y: f32,
 }
 
+fn shaped(system: &mut FontSystem, face: &Face, text: &str) -> ShapeLine {
+    let mut attrs = AttrsList::new(&face.attrs());
+    let line = ShapeLine::new(system, text, &attrs, Shaping::Advanced, 4);
+    if (face.style, face.stretch) == (Style::Normal, Stretch::Normal) {
+        return line;
+    }
+    // cosmic-text looks for a missing letter only in the fonts with the style and the stretch of
+    // the attributes. It reverses the parts of a right-to-left word that has two attributes.
+    let upright = face.attrs().style(Style::Normal).stretch(Stretch::Normal);
+    let mut missing = false;
+    for word in line.spans.iter().flat_map(|span| &span.words) {
+        if word.glyphs.iter().any(|g| g.glyph_id == 0) {
+            let start = word.glyphs.iter().map(|g| g.start).min();
+            let end = word.glyphs.iter().map(|g| g.end).max();
+            attrs.add_span(start.unwrap_or(0)..end.unwrap_or(0), &upright);
+            missing = true;
+        }
+    }
+    if !missing {
+        return line;
+    }
+    ShapeLine::new(system, text, &attrs, Shaping::Advanced, 4)
+}
+
 struct Line {
     glyphs: Vec<Glyph>,
     size: f64,
@@ -354,14 +378,7 @@ impl Line {
     /// `tracking` × `size` of space comes as the kern attribute of Core Text adds it: after every
     /// glyph, the last one too, and after a ligature once.
     fn new(cx: &mut Context, face: &Face, size: f64, text: &str, tracking: f64) -> Line {
-        let attrs = face.attrs();
-        let shaped = ShapeLine::new(
-            &mut cx.system,
-            text,
-            &AttrsList::new(&attrs),
-            Shaping::Advanced,
-            4,
-        );
+        let shaped = shaped(&mut cx.system, face, text);
         let mut lines = Vec::with_capacity(1);
         shaped.layout_to_buffer(
             &mut cx.scratch,
