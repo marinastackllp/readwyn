@@ -187,6 +187,7 @@ impl ColorSpace {
                     (ColorSpace::Rgb, _) if *n == 3 => {
                         alt.write(&[light, 255 - c[1], 255 - c[2]], out)
                     }
+                    (ColorSpace::Lab, _) => alt.write(&[light, 128, 128], out),
                     (_, 1) => alt.write(&[light], out),
                     (_, 3) => alt.write(&[light, light, light], out),
                     _ => alt.write(&[0, 0, 0, c[0]], out),

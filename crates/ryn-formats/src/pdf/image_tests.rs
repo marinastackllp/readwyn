@@ -244,3 +244,19 @@ fn full_ink_of_a_separation_over_gray_is_black() {
         [255, 255, 255, 0, 255, 255]
     );
 }
+
+#[test]
+fn paper_of_a_separation_over_lab_is_white() {
+    let image = decode(
+        "%PDF-1.4\n1 0 obj << /Subtype /Image /Width 2 /Height 1 /BitsPerComponent 1 \
+             /ColorSpace [/Separation /Spot [/Lab << /WhitePoint [0.95 1 1.09] >>] 0] \
+             /Length 1 >>\nstream\n\u{40}\nendstream endobj",
+    )
+    .unwrap();
+    let PdfImage::Pixels { data, .. } = image else {
+        panic!("pixels: {image:?}");
+    };
+    let (paper, ink) = data.split_at(3);
+    assert!(paper.iter().all(|v| *v >= 250), "the paper: {paper:?}");
+    assert!(ink.iter().all(|v| *v <= 5), "the ink: {ink:?}");
+}
