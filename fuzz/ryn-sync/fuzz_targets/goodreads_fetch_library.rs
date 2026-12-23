@@ -12,10 +12,6 @@ const AUTH_USER: &str =
 const EMPTY_LIST: &str =
     r#"<GoodreadsResponse><reviews start="0" end="0" total="0"></reviews></GoodreadsResponse>"#;
 
-// Input: one response body of `fetch_library`. If the input contains `<reviews`, it is
-// the first page of the review list (`parse_review`, the paging attributes); otherwise it
-// is the `/api/auth_user` response (the user id). A page after the first gets status 404,
-// so one run sends at most three requests.
 fuzz_target!(|data: &[u8]| {
     let is_list = data.windows(8).any(|w| w == b"<reviews");
     let fake = Arc::new(FakeHttp::new());

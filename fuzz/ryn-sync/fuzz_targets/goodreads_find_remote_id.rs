@@ -8,9 +8,6 @@ use ryn_sync::{Credentials, DeveloperKey, GoodreadsService, SyncService};
 
 const BASE: &str = "https://www.goodreads.com";
 
-// Input: the body of the `/book/isbn_to_id/` response. The service sends the request with
-// status 200 first, then again with status 500, so the error path that keeps part of the
-// body (`check_status`, `redact`) also runs.
 fuzz_target!(|data: &[u8]| {
     let key = DeveloperKey {
         key: "fuzz-key".to_owned(),
