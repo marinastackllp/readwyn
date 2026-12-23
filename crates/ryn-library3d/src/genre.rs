@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::ops::Range;
 use std::sync::OnceLock;
 
 use ryn_api::{Family, Genre};
@@ -125,26 +126,27 @@ impl Table {
         self.terms.get(key).map(|e| e.class)
     }
 
-    /// The class, the end, and the length of each term: in words, but in characters for a term in
-    /// Chinese or Japanese script.
-    fn inside(&self, key: &str) -> Vec<(Class, usize, usize)> {
+    fn inside(&self, key: &str) -> Vec<(Class, Range<usize>)> {
         let mut found = Vec::new();
-        let words: Vec<&str> = key.split(' ').collect();
-        for start in 0..words.len() {
-            for end in start + 1..=(start + self.max_words).min(words.len()) {
-                let candidate = words[start..end].join(" ");
-                if let Some(entry) = self.terms.get(&candidate)
+        let mut words: Vec<Range<usize>> = Vec::new();
+        for word in key.split(' ') {
+            let start = words.last().map_or(0, |w| w.end + 1);
+            words.push(start..start + word.len());
+        }
+        for (i, first) in words.iter().enumerate() {
+            for last in words[i..].iter().take(self.max_words) {
+                let span = first.start..last.end;
+                if let Some(entry) = self.terms.get(&key[span.clone()])
                     && !entry.exact
                 {
-                    found.push((entry.class, end, end - start));
+                    found.push((entry.class, span));
                 }
             }
         }
         if key.chars().any(is_cjk) {
             for (term, class) in &self.cjk {
-                if let Some(at) = key.find(term.as_str()) {
-                    let end = key[..at + term.len()].chars().count();
-                    found.push((*class, end, term.chars().count()));
+                for (at, _) in key.match_indices(term.as_str()) {
+                    found.push((*class, at..at + term.len()));
                 }
             }
         }
@@ -221,11 +223,11 @@ impl TagClass {
         }
     }
 
-    fn add_inside(&mut self, found: &[(Class, usize, usize)]) {
+    fn add_inside(&mut self, found: &[(Class, Range<usize>)]) {
         if let Some(Class::Genre(genre)) = found
             .iter()
             .filter(|(c, ..)| matches!(c, Class::Genre(g) if g.family() == Family::YoungReaders))
-            .min_by_key(|(_, end, len)| end - len)
+            .min_by_key(|(_, span)| span.start)
             .map(|(c, ..)| *c)
         {
             self.add_genre(genre);
@@ -233,12 +235,20 @@ impl TagClass {
         if let Some(Class::Genre(genre)) = found
             .iter()
             .filter(|(c, ..)| matches!(c, Class::Genre(g) if g.family() != Family::YoungReaders))
-            .max_by_key(|(_, end, len)| (*end, *len))
+            .max_by_key(|(_, span)| (span.end, span.len()))
             .map(|(c, ..)| *c)
         {
             self.add_genre(genre);
         }
-        if found.iter().any(|(c, ..)| *c == Class::Fiction) {
+        let in_nonfiction = |span: &Range<usize>| {
+            found.iter().any(|(c, outer)| {
+                *c == Class::Nonfiction && outer.start <= span.start && span.end <= outer.end
+            })
+        };
+        if found
+            .iter()
+            .any(|(c, span)| *c == Class::Fiction && !in_nonfiction(span))
+        {
             self.fiction = true;
         }
     }
