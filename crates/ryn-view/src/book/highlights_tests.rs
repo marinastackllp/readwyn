@@ -162,10 +162,15 @@ fn a_highlight_that_this_copy_does_not_have_names_its_source() {
 
 const LAYOUT_LIBRARY: &str = "reader-pages";
 
+fn chapter_paths(count: usize) -> Vec<String> {
+    (0..count).map(|c| format!("c{c}.xhtml")).collect()
+}
+
 fn layout_key(lengths: &[u32], width: f32) -> remembered::Key {
     remembered::Key {
         source: LAYOUT_LIBRARY.into(),
         book: 7,
+        paths: chapter_paths(lengths.len()),
         lengths: lengths.to_vec(),
         sizes: [width.to_bits(), 0, 0, 0, 0, 0],
         family: "Literata",
@@ -262,7 +267,7 @@ fn without_the_total_of_the_last_layout_the_page_is_the_estimate() {
 #[test]
 fn a_highlight_has_the_page_that_the_reader_kept_in_an_earlier_session() {
     let gulls = highlight_at(1, 650, PageNumber::Estimated { page: 2, of: 32 });
-    let kept = page_starts(&[100, 1000], &counted_layout(&[0, 1]));
+    let kept = page_starts(&chapter_paths(2), &[100, 1000], &counted_layout(&[0, 1]));
     assert_eq!(
         kept.chapters,
         vec![Some(vec![0]), Some(vec![0, 300, 600, 900])]
@@ -273,7 +278,7 @@ fn a_highlight_has_the_page_that_the_reader_kept_in_an_earlier_session() {
         with_reader_page(&gulls, pages.as_ref()).page,
         Some(PageNumber::Estimated { page: 4, of: 5 })
     );
-    let part = page_starts(&[100, 1000], &counted_layout(&[0]));
+    let part = page_starts(&chapter_paths(2), &[100, 1000], &counted_layout(&[0]));
     let pages = book_layout_pages(&library(), BookId(7), Some(&part));
     assert_eq!(
         with_reader_page(&gulls, pages.as_ref()).page,
@@ -303,8 +308,49 @@ fn the_pages_of_this_session_are_kept_once_counted() {
     remembered::put(layout_key(&[100, 1000], 1.0), &counted_layout(&[0, 1]));
     assert_eq!(
         session_page_starts(&library(), BookId(7)),
-        Some(page_starts(&[100, 1000], &counted_layout(&[0, 1])))
+        Some(page_starts(
+            &chapter_paths(2),
+            &[100, 1000],
+            &counted_layout(&[0, 1])
+        ))
     );
+}
+
+#[test]
+fn the_page_of_a_highlight_is_in_the_chapter_of_its_anchor() {
+    let mut counted = counted_layout(&[0, 1]);
+    counted.insert(
+        2,
+        CountedChapter {
+            starts: vec![0, 600],
+            notes: vec![],
+        },
+    );
+    let lengths = [100, 1000, 1000];
+    remembered::put(layout_key(&lengths, 1.0), &counted);
+    let kept = page_starts(&chapter_paths(3), &lengths, &counted);
+    let near = PageNumber::Estimated { page: 2, of: 32 };
+    let from_a_copy = Annotation {
+        chapter_index: Some(1),
+        ..highlight_at(2, 650, near.clone())
+    };
+    let mut from_another_file = from_a_copy.clone();
+    if let Some(anchor) = &mut from_another_file.anchor {
+        anchor.chapter = "other.xhtml".into();
+    }
+    for pages in [
+        reader_layout_pages(&library(), BookId(7)),
+        Some(ReaderLayoutPages::from_starts(&kept)),
+    ] {
+        assert_eq!(
+            with_reader_page(&from_a_copy, pages.as_ref()).page,
+            Some(PageNumber::Estimated { page: 7, of: 7 })
+        );
+        assert_eq!(
+            with_reader_page(&from_another_file, pages.as_ref()).page,
+            Some(near.clone())
+        );
+    }
 }
 
 #[test]
@@ -384,7 +430,7 @@ fn the_export_and_copy_all_give_the_page_that_the_list_shows() {
         assert!(text.contains("(~p. 2)"), "no layout is known:\n{text}");
     }
 
-    let kept = page_starts(&[100, 1000], &counted_layout(&[0, 1]));
+    let kept = page_starts(&chapter_paths(2), &[100, 1000], &counted_layout(&[0, 1]));
     let asked = state.page_starts_request(BookId(7)).expect("a library");
     state.apply_page_starts(asked, Some(kept));
     for text in texts(&state, &detail) {

@@ -150,6 +150,7 @@ pub fn highlight_sections<'a>(
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ReaderLayoutPages {
+    paths: Vec<String>,
     lengths: Vec<u32>,
     counted: HashMap<u32, CountedChapter>,
     /// `None`: the chapter is not counted yet.
@@ -157,12 +158,13 @@ pub struct ReaderLayoutPages {
 }
 
 pub fn reader_layout_pages(library: &LibraryId, book: BookId) -> Option<ReaderLayoutPages> {
-    let (lengths, counted) = remembered::last(&library.0, book.0)?;
-    let counts = (0..lengths.len() as u32)
+    let (key, counted) = remembered::last(&library.0, book.0)?;
+    let counts = (0..key.lengths.len() as u32)
         .map(|c| counted.get(&c).map(|k| k.starts.len()))
         .collect();
     Some(ReaderLayoutPages {
-        lengths,
+        paths: key.paths,
+        lengths: key.lengths,
         counted,
         counts,
     })
@@ -176,8 +178,13 @@ pub fn book_layout_pages(
     reader_layout_pages(library, book).or_else(|| kept.map(ReaderLayoutPages::from_starts))
 }
 
-pub fn page_starts(lengths: &[u32], counted: &HashMap<u32, CountedChapter>) -> PageStarts {
+pub fn page_starts(
+    paths: &[String],
+    lengths: &[u32],
+    counted: &HashMap<u32, CountedChapter>,
+) -> PageStarts {
     PageStarts {
+        paths: paths.to_vec(),
         lengths: lengths.to_vec(),
         chapters: (0..lengths.len() as u32)
             .map(|c| counted.get(&c).map(|k| k.starts.clone()))
@@ -186,8 +193,8 @@ pub fn page_starts(lengths: &[u32], counted: &HashMap<u32, CountedChapter>) -> P
 }
 
 pub fn session_page_starts(library: &LibraryId, book: BookId) -> Option<PageStarts> {
-    let (lengths, counted) = remembered::last_normal(&library.0, book.0)?;
-    let starts = page_starts(&lengths, &counted);
+    let (key, counted) = remembered::last_normal(&library.0, book.0)?;
+    let starts = page_starts(&key.paths, &key.lengths, &counted);
     starts
         .chapters
         .iter()
@@ -217,6 +224,7 @@ impl ReaderLayoutPages {
             .map(|c| counted.get(&c).map(|k| k.starts.len()))
             .collect();
         ReaderLayoutPages {
+            paths: starts.paths.clone(),
             lengths: starts.lengths.clone(),
             counted,
             counts,
@@ -225,7 +233,10 @@ impl ReaderLayoutPages {
 
     pub fn page(&self, annotation: &Annotation) -> Option<PageNumber> {
         let total = folio::total_pages(&self.counts)?;
-        let chapter = annotation.chapter_index?;
+        let chapter = match &annotation.anchor {
+            Some(_) => ryn_api::notebook::anchor_chapter(&self.paths, annotation)?,
+            None => annotation.chapter_index?,
+        };
         let counted = self.counted.get(&chapter)?;
         let offset = match &annotation.anchor {
             Some(anchor) => anchor.start,

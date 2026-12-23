@@ -338,6 +338,7 @@ pub mod remembered {
     pub struct Key {
         pub source: String,
         pub book: u64,
+        pub paths: Vec<String>,
         pub lengths: Vec<u32>,
         pub sizes: [u32; 6],
         pub family: &'static str,
@@ -367,24 +368,21 @@ pub mod remembered {
         })
     }
 
-    pub fn last(source: &str, book: u64) -> Option<(Vec<u32>, HashMap<u32, CountedChapter>)> {
+    pub fn last(source: &str, book: u64) -> Option<(Key, HashMap<u32, CountedChapter>)> {
         last_where(|k| k.source == source && k.book == book)
     }
 
-    pub fn last_normal(
-        source: &str,
-        book: u64,
-    ) -> Option<(Vec<u32>, HashMap<u32, CountedChapter>)> {
+    pub fn last_normal(source: &str, book: u64) -> Option<(Key, HashMap<u32, CountedChapter>)> {
         last_where(|k| k.source == source && k.book == book && !k.private)
     }
 
-    fn last_where(fits: impl Fn(&Key) -> bool) -> Option<(Vec<u32>, HashMap<u32, CountedChapter>)> {
+    fn last_where(fits: impl Fn(&Key) -> bool) -> Option<(Key, HashMap<u32, CountedChapter>)> {
         COUNTS.with(|c| {
             c.borrow()
                 .iter()
                 .rev()
                 .find(|(k, _)| fits(k))
-                .map(|(k, counts)| (k.lengths.clone(), counts.clone()))
+                .map(|(k, counts)| (k.clone(), counts.clone()))
         })
     }
 

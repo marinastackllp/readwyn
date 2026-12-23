@@ -407,6 +407,7 @@ impl ReaderModel {
                 Source::File(file) => format!("file:{}", file.0),
             },
             book: self.doc.book.book.0,
+            paths: self.doc.book.chapters.clone(),
             lengths: self.doc.book.chapter_lengths.clone(),
             sizes: [
                 key.width.to_bits(),

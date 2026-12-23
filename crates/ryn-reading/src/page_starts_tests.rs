@@ -2,6 +2,7 @@ use super::*;
 
 fn starts() -> PageStarts {
     PageStarts {
+        paths: vec!["c0.xhtml".into(), "c1.xhtml".into()],
         lengths: vec![100, 1000],
         chapters: vec![Some(vec![0]), Some(vec![0, 400, 800])],
     }
@@ -29,10 +30,20 @@ fn pages_out_of_their_limits_are_refused_and_not_read() {
     short.chapters.pop();
     assert!(write(&path, &short).is_err());
     let many = PageStarts {
+        paths: vec!["c0.xhtml".into()],
         lengths: vec![1],
         chapters: vec![Some(vec![0; ryn_api::MAX_PAGE_STARTS + 1])],
     };
     assert!(write(&path, &many).is_err());
+    let long = PageStarts {
+        paths: vec!["c".repeat(MAX_FILE_BYTES as usize)],
+        lengths: vec![1],
+        chapters: vec![Some(vec![0])],
+    };
+    assert!(write(&path, &long).is_err());
+    let mut unnamed = starts();
+    unnamed.paths.pop();
+    assert!(write(&path, &unnamed).is_err());
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(&path, serde_json::to_vec(&short).unwrap()).unwrap();
     assert_eq!(read(&path), None, "pages without an entry for each chapter");

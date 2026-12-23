@@ -252,6 +252,7 @@ fn remember_reader_layout() {
         remembered::Key {
             source: "home".into(),
             book: 3,
+            paths: vec!["c0.xhtml".into(), "c1.xhtml".into()],
             lengths: vec![100, 1000],
             sizes: [0; 6],
             family: "Literata",
