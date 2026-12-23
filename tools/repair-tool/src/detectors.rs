@@ -228,8 +228,9 @@ pub fn owner(context: &Context) -> Outcome {
 /// landings whose journey passed only at its second run (`ryn_land::journey::SECOND_RUN`):
 /// one finding, `journey-gate`, with a line for each. For a finding with a landing that the
 /// checked commit holds ([`landing_of`]), it counts only the lines whose checked merge holds
-/// the landing and is not the landing ([`after_landing`]); with no such line yet, it gives no
-/// verdict on that finding.
+/// the landing and is not the landing ([`after_landing`]). If they do not show the fault, and
+/// the check of the finding passed in none of them ([`check_passed`]), it gives no verdict on
+/// that finding.
 pub fn landings(context: &Context) -> Outcome {
     let mut outcome = Outcome::default();
     let path = context.state.join("landings.log");
@@ -272,17 +273,15 @@ pub fn landings(context: &Context) -> Outcome {
             .iter()
             .filter(|l| tips.contains(l.tip.as_str()))
             .collect();
-        if after.is_empty() {
+        let again = landings_found(&after, &command)
+            .into_iter()
+            .find(|seen| seen.name == finding.name);
+        if again.is_none() && !after.iter().any(|l| check_passed(l, &finding.name)) {
             let line = no_verdict_line("landings linux", &finding.name, landing);
             outcome.lines.push(line);
             no_verdict.push(finding.name.clone());
-            continue;
         }
-        found.extend(
-            landings_found(&after, &command)
-                .into_iter()
-                .filter(|seen| seen.name == finding.name),
-        );
+        found.extend(again);
     }
     outcome.found.extend(found);
     outcome
@@ -290,6 +289,23 @@ pub fn landings(context: &Context) -> Outcome {
         .push(Pass::except("landings", "linux", no_verdict));
     outcome.ran("landings", "any", 0);
     outcome
+}
+
+/// The name of the finding of a journey that passed only at its second run.
+fn journey_name() -> String {
+    format!("journey-{}", ryn_land::journey::JOURNEY)
+}
+
+/// True if the check of the finding `name` passed in `landing`: the journey, or each step
+/// up to the tests of the gate. A failed step can stop before it ran the test of `name`, and
+/// a landing of documents only runs no test.
+fn check_passed(landing: &parse::Landing, name: &str) -> bool {
+    use ryn_land::record;
+    if name == journey_name() {
+        return landing.journey.starts_with("pass");
+    }
+    let mut steps = record::QUICK.iter().chain(&record::GATE);
+    landing.macos != "skipped" && !steps.any(|s| landing.failed_checks.iter().any(|c| c == s))
 }
 
 /// The findings of the detector `landings` in the lines `lines` of the log of the landings.
@@ -325,7 +341,7 @@ fn landings_found(lines: &[&parse::Landing], command: &str) -> Vec<Observation> 
         .map(|l| format!("{} {} {}: journey {}", l.time, l.branch, l.tip, l.journey))
         .collect();
     if !late.is_empty() {
-        let name = format!("journey-{}", ryn_land::journey::JOURNEY);
+        let name = journey_name();
         found.push(
             Observation::new("landings", Kind::Unstable, "linux", &name, command).with_output(late),
         );
@@ -368,11 +384,11 @@ fn after_landing<'a>(tree: &Path, landing: &str, commits: &[&'a str]) -> BTreeSe
         .collect()
 }
 
-/// The line of a detector `what` that gives no verdict on the name `name`: no landing came
-/// after the landing commit of its finding yet.
+/// The line of a detector `what` that gives no verdict on the name `name`: no landing after
+/// the landing commit of its finding ran its check yet.
 fn no_verdict_line(what: &str, name: &str, landing: &str) -> String {
     format!(
-        "{what}: no verdict on {name}: no landing after its landing {} yet",
+        "{what}: no verdict on {name}: no landing after its landing {} ran its check yet",
         short(landing)
     )
 }
@@ -622,9 +638,16 @@ fn newest_landings(text: &str) -> String {
 /// The output of `tools/land check` with only the lines of the landings after the commit
 /// `landing` ([`after_landing`]): each line `COMMIT landed ...`, `macOS not checked: COMMIT
 /// ...`, and `journey not checked: COMMIT ...` of such a landing. None if no landing came
-/// after it yet.
+/// after it yet. A landing of documents only runs none of these checks: it does not count.
 fn window_after(tree: &Path, text: &str, landing: &str) -> Option<String> {
-    let landed = landed_commits(text);
+    let checked: Vec<&str> = text
+        .lines()
+        .filter(|l| {
+            !l.split_once(' ')
+                .is_some_and(|(_, rest)| rest.starts_with("landed (documents only)"))
+        })
+        .collect();
+    let landed = landed_commits(&checked.join("\n"));
     let landed: Vec<&str> = landed.iter().map(String::as_str).collect();
     let after = after_landing(tree, landing, &landed);
     if after.is_empty() {

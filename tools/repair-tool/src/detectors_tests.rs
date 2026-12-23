@@ -2070,13 +2070,13 @@ fn landings_log(landings: &[String], lines: &[(usize, &str, &str)]) -> String {
     lines
         .iter()
         .map(|(index, branch, test)| {
-            let (result, tests) = if test.is_empty() {
-                ("pass", "-")
+            let result = if test.is_empty() {
+                "pass\t-\t-".to_owned()
             } else {
-                ("fail", *test)
+                format!("fail\tnextest\t{test}")
             };
             format!(
-                "2026-12-17T1{index}:00:00Z\t{branch}\t{}\t{result}\tnextest\t{tests}\tpass\n",
+                "2026-12-17T1{index}:00:00Z\t{branch}\t{}\t{result}\tpass\n",
                 landings[*index]
             )
         })
@@ -2173,4 +2173,82 @@ fn a_landing_commit_that_main_does_not_hold_cuts_nothing() {
             assert_eq!(passed, ["all but []"], "{cut:?}, confirmed {confirm}");
         }
     }
+}
+
+/// The state of the landed finding `name` of `landings` after a run whose log has one line
+/// after the landing, with the fields `fields` from its result on.
+fn landed_after_line(name: &str, fields: &str) -> crate::finding::State {
+    let (_dir, repo, commits) = six_landings();
+    let ids = [("linux", name, Kind::Unstable)];
+    let state = landed_state("landings", &ids, &commits[2], false);
+    let line = format!("2026-12-17T13:00:00Z\tsid/c\t{}\t{fields}\n", commits[3]);
+    std::fs::write(state.path().join("landings.log"), line).expect("log");
+    let store = crate::store::Store::open(state.path()).expect("store");
+    let mut context = context(state.path());
+    context.tree = repo;
+    context.commit = "main".into();
+    let outcome = landings(&context);
+    let run = crate::store::Run {
+        main: "main".into(),
+        now: "t2".into(),
+        found: outcome.found,
+        passed: outcome.passed,
+    };
+    store.record(&run, &|_, _| true).expect("record");
+    state_of(
+        &store,
+        &crate::finding::id_of("landings", name, "linux", Kind::Unstable),
+    )
+}
+
+#[test]
+fn only_a_landing_whose_check_passed_confirms_a_landed_finding_of_landings() {
+    use crate::finding::State::{Confirmed, Landed};
+    let test = "ryn-a::checks t";
+    let journey = "journey-gate";
+    for (name, fields, state) in [
+        (test, "pass\t-\t-\tskipped\tskipped", Landed),
+        (test, "pass\t-\t-\tskipped", Landed),
+        (test, "fail\trepo-rules\t-\t-\t-", Landed),
+        (test, "fail\trepo-rules\trules docs::a\t-\t-", Landed),
+        (test, "fail\tnextest\t-\tpass\tpass", Landed),
+        (test, "fail\tnextest\tryn-a::checks t\tpass\tpass", Landed),
+        (test, "fail\tjourney\t-\tpass\tfail: step 2", Confirmed),
+        (test, "pass\t-\t-\tpass\tpass", Confirmed),
+        (journey, "pass\t-\t-\tskipped\tskipped", Landed),
+        (journey, "fail\tfmt\t-\t-\t-", Landed),
+        (journey, "pass\t-\t-\tpass\tnot-checked: no slot", Landed),
+        (journey, "pass\t-\t-\tpass\tpass", Confirmed),
+    ] {
+        assert_eq!(landed_after_line(name, fields), state, "{name}: {fields}");
+    }
+}
+
+/// A landing of documents only runs no macOS check and no journey.
+#[test]
+fn a_landing_of_documents_only_gives_no_verdict_on_a_landed_finding_of_land_check() {
+    let (_dir, repo, landings) = six_landings();
+    let state = landed_state("land-check", &LAND_CHECK_WINDOWS, &landings[3], false);
+    std::fs::create_dir_all(repo.join("tools")).expect("tools");
+    ryn_test_rules::script::write(
+        &repo.join("tools/land"),
+        &format!(
+            "#!/bin/sh\necho '{} landed (documents only)  Land x'\n",
+            &landings[4][..10]
+        ),
+    );
+    let mut context = context(state.path());
+    context.tree = repo;
+    let outcome = land_check(&context);
+    let verdicts: Vec<&String> = outcome
+        .lines
+        .iter()
+        .filter(|l| l.contains("no verdict"))
+        .collect();
+    assert_eq!(verdicts.len(), 3, "{:?}", outcome.lines);
+    assert!(
+        outcome.passed.iter().all(|p| p.system == "any"),
+        "{:?}",
+        outcome.passed
+    );
 }
