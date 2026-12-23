@@ -1,5 +1,5 @@
 //! A PNG page goes into the pages folder without the chunks that the window keeps beside
-//! the pixels (`ryn_formats::raster::png_for_window`, `docs/security.md`): the window
+//! the pixels (`ryn_formats::raster::png_for_window`): the window
 //! inflates the colour profile of a PNG and keeps each of its text chunks.
 
 use std::io::Write;

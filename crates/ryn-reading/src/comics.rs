@@ -1,5 +1,5 @@
 //! Comics: the page list of a comic archive, the reading copy, the pages that the page
-//! reader asks for, and the progress of a page (`docs/reading/comics.md`).
+//! reader asks for, and the progress of a page.
 //!
 //! The page list of each archive is a cache file: `<cache root>/<library>/comics/
 //! <hash>.json`. A CB7 or a CBT also has a reading copy, a CBZ with stored entries and
@@ -195,7 +195,7 @@ pub(crate) fn extract_page(
         .unwrap_or_else(|| "img".to_owned());
     let file = folder.join(format!("{index}.{extension}"));
     // An animated page is kept as the still picture of its first frame, a PNG: the window
-    // decodes each frame of an animation and keeps all of them (`docs/security.md`).
+    // decodes each frame of an animation and keeps all of them.
     let still = folder.join(format!("{index}.png"));
     for kept in [&file, &still] {
         if kept.is_file() {
@@ -229,8 +229,7 @@ pub(crate) fn extract_page(
     Ok(file)
 }
 
-/// Checks the bytes of a page before the page reader decodes them (`docs/security.md`,
-/// "Files from outside"):
+/// Checks the bytes of a page before the page reader decodes them:
 ///
 /// - A picture (JPEG, PNG, GIF, WebP, BMP, TIFF) has at most [`MAX_PAGE_PIXELS`] pixels
 ///   by its header, and its decoded frames take at most [`MAX_PAGE_DECODED_BYTES`]. A

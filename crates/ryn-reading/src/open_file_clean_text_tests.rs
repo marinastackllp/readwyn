@@ -1,5 +1,5 @@
 //! The name and the title of a file from the desktop get the clean text rule
-//! (`docs/security.md`, "Clean text").
+//! (`ryn_parse::clean`).
 
 use super::*;
 

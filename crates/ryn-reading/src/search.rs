@@ -1,5 +1,5 @@
 //! Find in the book: the matches of a query in one book and their context, for the
-//! reader's find bar. The rules of a match are in `docs/reading/search.md` and in `ryn_search`.
+//! reader's find bar. The rules of a match are in `ryn_search`.
 
 use ryn_api::{ApiError, ApiResult, BookId, BookMatch, BookSearch, LibraryId, MatchContext};
 use ryn_reader::ReaderDoc;
@@ -10,21 +10,20 @@ use crate::ReadingHost;
 pub(crate) const CONTEXT: usize = 40;
 
 /// The most matches of one call of `match_contexts`. The find bar asks for the rows in
-/// chunks of 32 (`docs/reading/search.md`, "How a search runs"). A client that sends more asks
-/// for a reply that the server would have to hold in memory at once. `docs/security.md`
-/// gives the rule.
+/// chunks of 32. A client that sends more asks for a reply that the server would have to
+/// hold in memory at once.
 pub(crate) const MAX_CONTEXTS: usize = 4096;
 
 /// The most characters of the text of one match in its context. A match is as long as
 /// its query; a row of the result list shows one line of it. The matches of a call come
 /// from the client, so a match from the start to the end of a chapter would copy the
 /// chapter once for each match. A longer match gives its first characters, and the
-/// context after them. `docs/security.md` gives the rule.
+/// context after them.
 pub(crate) const MAX_MATCH_CHARS: u32 = 1024;
 
 /// The text that Find reads in one chapter: the text that the reader shows. The markup can
 /// hide text between shown characters (the readings of ruby): Find leaves it out, so a
-/// query of shown text that spans it matches (`docs/reading/search.md`, rule 6).
+/// query of shown text that spans it matches.
 struct ShownText<'a> {
     chars: std::borrow::Cow<'a, [char]>,
     /// For each character of `chars`, its canonical-text position. Empty if the markup

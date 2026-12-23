@@ -1,7 +1,6 @@
 //! The copies of a book file from the desktop under faults of the computer: a copy that
-//! stops, and a copy whose write a kill stopped (`docs/storage.md`, "A book file from the
-//! desktop" and "Faults of the computer"). The tests of the opens and the closes over a core
-//! are in `crates/ryn-core/src/hosts/reading_open_file_faults_tests.rs`.
+//! stops, and a copy whose write a kill stopped. The tests of the opens and the closes
+//! over a core are in `crates/ryn-core/src/hosts/reading_open_file_faults_tests.rs`.
 
 use super::*;
 

@@ -22,7 +22,7 @@ impl dyn ReadingHost + '_ {
         // The query comes from a client, and `matches_query` compares it at each place of
         // each text: the cost of a search is the size of the texts times the length of the
         // query, while the store lock is held. A query over the limit is refused before
-        // the lock is taken. `docs/security.md` gives the rule.
+        // the lock is taken.
         check_query(query)?;
         // A fold keeps the number of characters (`ryn_search::fold`), so a
         // text with fewer characters than the query cannot hold it, and is not compared.
