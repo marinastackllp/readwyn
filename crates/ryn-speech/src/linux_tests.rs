@@ -262,6 +262,27 @@ fn the_voices_of_the_service_have_their_languages() {
 }
 
 #[test]
+fn a_language_without_a_region_speaks_in_the_voice_of_its_main_country() {
+    let service = FakeService::new(
+        &[
+            "English (Caribbean)\ten-029\tnone",
+            "English (Great Britain)\ten-gb\tnone",
+            "English (America)\ten-us\tnone",
+            "French (Belgium)\tfr-be\tnone",
+            "French (Switzerland)\tfr-ch\tnone",
+            "French (France)\tfr-fr\tnone",
+            "Portuguese (Brazil)\tpt-br\tnone",
+        ],
+        true,
+    );
+    let speaker = service.speaker();
+    let voice = |language| speaker.voice_for(language).map(|v| v.id);
+    assert_eq!(voice("en"), Some("English (America)".into()));
+    assert_eq!(voice("fr"), Some("French (France)".into()));
+    assert_eq!(voice("pt"), Some("Portuguese (Brazil)".into()));
+}
+
+#[test]
 fn a_speech_speaks_until_its_end_event() {
     let service = FakeService::new(VOICES, true);
     let speaker = service.speaker();

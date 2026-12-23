@@ -106,6 +106,23 @@ pub fn same_language(a: &str, b: &str) -> bool {
     !a.is_empty() && a == b
 }
 
+#[cfg(any(target_os = "linux", windows, test))]
+fn voice_of_language(voices: &[Voice], language: &str) -> Option<Voice> {
+    let tag = normalize_tag(language);
+    let primary = tag.split('-').next().unwrap_or_default();
+    let main = match primary {
+        "en" => "en-US".to_owned(),
+        _ => normalize_tag(&format!("{primary}-{primary}")),
+    };
+    let of_language = || voices.iter().filter(|v| same_language(&v.language, &tag));
+    of_language()
+        .find(|v| v.language == tag)
+        .or_else(|| of_language().find(|v| !has_region(&v.language)))
+        .or_else(|| of_language().find(|v| v.language == main))
+        .or_else(|| of_language().next())
+        .cloned()
+}
+
 pub struct Speech {
     speaker: Arc<dyn Speaker>,
     turn: Mutex<u64>,

@@ -9,7 +9,7 @@ use windows::Media::Playback::{MediaPlaybackState, MediaPlayer, MediaPlayerAudio
 use windows::Media::SpeechSynthesis::{SpeechSynthesizer, VoiceInformation};
 use windows::core::HSTRING;
 
-use crate::{Speaker, Voice, normalize_tag, same_language};
+use crate::{Speaker, Voice, normalize_tag, voice_of_language};
 
 const POLL: Duration = Duration::from_millis(20);
 const START_LIMIT: Duration = Duration::from_secs(3);
@@ -94,17 +94,12 @@ impl Speaker for WindowsSpeaker {
     }
 
     fn voice_for(&self, language: &str) -> Option<Voice> {
-        let wanted = normalize_tag(language);
         let default = SpeechSynthesizer::DefaultVoice()
             .ok()
             .as_ref()
             .and_then(voice_of);
-        let voices = self.voices();
-        let candidates = || default.iter().chain(voices.iter());
-        candidates()
-            .find(|v| v.language.eq_ignore_ascii_case(&wanted))
-            .or_else(|| candidates().find(|v| same_language(&v.language, &wanted)))
-            .cloned()
+        let voices: Vec<Voice> = default.into_iter().chain(self.voices()).collect();
+        voice_of_language(&voices, language)
     }
 
     fn default_language(&self) -> Option<String> {
