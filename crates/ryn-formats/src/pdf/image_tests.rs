@@ -220,3 +220,27 @@ fn the_rows_that_a_fax_image_does_not_declare_are_not_black() {
         );
     }
 }
+
+#[test]
+fn full_ink_of_a_separation_over_gray_is_black() {
+    let pixels = |space: &str| {
+        let source = format!(
+            "%PDF-1.4\n1 0 obj << /Subtype /Image /Width 2 /Height 1 /BitsPerComponent 1 \
+             /ColorSpace {space} /Length 1 >>\nstream\n\u{40}\nendstream endobj"
+        );
+        match decode(&source).unwrap().into_pixels() {
+            PdfImage::Pixels { data, .. } => data,
+            other => panic!("pixels: {other:?}"),
+        }
+    };
+    assert_eq!(pixels("[/Separation /Black /DeviceGray 0]"), [255, 0]);
+    assert_eq!(pixels("[/Separation /Black [/CalGray << >>] 0]"), [255, 0]);
+    assert_eq!(
+        pixels("[/Indexed [/Separation /Black /DeviceGray 0] 1 <00FF>]"),
+        [255, 0]
+    );
+    assert_eq!(
+        pixels("[/Indexed [/DeviceN [/Cyan /Magenta /Yellow] /DeviceRGB 0] 1 <000000FF0000>]"),
+        [255, 255, 255, 0, 255, 255]
+    );
+}

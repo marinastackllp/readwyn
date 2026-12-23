@@ -180,12 +180,15 @@ impl ColorSpace {
                 }
                 base.write(&entry[..(*n).min(4)], out);
             }
-            ColorSpace::Other(n, Some(alt)) if alt.components() == *n => alt.write(c, out),
-            ColorSpace::Other(_, Some(alt)) => {
-                let ink = 255 - c[0];
-                match alt.components() {
-                    1 => alt.write(&[ink], out),
-                    3 => alt.write(&[ink, ink, ink], out),
+            ColorSpace::Other(n, Some(alt)) => {
+                let light = 255 - c[0];
+                match (&**alt, alt.components()) {
+                    (ColorSpace::Cmyk, _) if *n == 4 => alt.write(c, out),
+                    (ColorSpace::Rgb, _) if *n == 3 => {
+                        alt.write(&[light, 255 - c[1], 255 - c[2]], out)
+                    }
+                    (_, 1) => alt.write(&[light], out),
+                    (_, 3) => alt.write(&[light, light, light], out),
                     _ => alt.write(&[0, 0, 0, c[0]], out),
                 }
             }
