@@ -378,7 +378,8 @@ health-panel-files-not-read = { $count ->
    *[other] { $shown } files are not read yet. The checks leave them out until this panel opens on { $name }.
 }
 # The note of the files that are not read yet, on the library of a server without the app
-# (ryn-server): it has no panel, and reads only the files that come in.
+# (ryn-server): it has no panel, and reads only the files that come in. Also on a library of
+# this computer, for the files that did not read.
 health-panel-files-not-read-headless = { $count ->
     [one] 1 file is not read yet. The checks leave it out.
    *[other] { $shown } files are not read yet. The checks leave them out.

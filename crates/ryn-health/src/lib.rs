@@ -371,7 +371,7 @@ impl dyn HealthHost + '_ {
                 .map_err(store_error)?;
             Ok((todo, store.blobs().clone()))
         })?;
-        let total = todo.len() as u32;
+        let mut kept = 0;
         let mut todo = todo.into_iter().peekable();
         while todo.peek().is_some() {
             let batch: Vec<files::Read> = todo
@@ -385,11 +385,16 @@ impl dyn HealthHost + '_ {
                     };
                     files::read(file, &blobs.path(&blob))
                 })
+                .filter(|read| !matches!(read, files::Read::Unread))
                 .collect();
+            if batch.is_empty() {
+                continue;
+            }
+            kept += batch.len() as u32;
             self.with_store(library, |store| files::keep(store, batch))?;
             self.known_health().forget(library);
         }
-        Ok(total)
+        Ok(kept)
     }
 
     pub fn set_not_duplicates_of(&self, library: &LibraryId, books: &[BookId]) -> ApiResult<()> {

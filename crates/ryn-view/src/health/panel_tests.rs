@@ -116,12 +116,25 @@ fn shows(unchecked: u32) -> crate::state::ViewState {
 #[test]
 fn the_reading_note_counts_the_files_left_while_this_mac_reads_them() {
     let mut state = shows(1204);
-    let reading = Some("Reading the files of the library: 1,204 left.");
-    assert_eq!(state.files_note().as_deref(), reading);
     state.health.checking_files = true;
+    let reading = Some("Reading the files of the library: 1,204 left.");
     assert_eq!(state.files_note().as_deref(), reading);
     state.health.health = Some(health(0));
     assert_eq!(state.files_note(), None);
+}
+
+#[test]
+fn a_file_that_does_not_read_on_this_mac_shows_no_reading_note() {
+    let library = ryn_api::LibraryId("books".into());
+    let mut state = shows(1);
+    state.library.current = Some(library.clone());
+    state.screen = crate::state::Screen::Health;
+    state.health.begin_check_files();
+    assert!(!state.apply_check_files(&library, 0));
+    assert_eq!(
+        state.files_note().as_deref(),
+        Some("1 file is not read yet. The checks leave it out.")
+    );
 }
 
 #[test]
