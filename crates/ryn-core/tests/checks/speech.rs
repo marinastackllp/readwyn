@@ -1,12 +1,15 @@
 #[path = "../support/mod.rs"]
 mod support;
 
+use std::path::Path;
 use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
 use ryn_api::calls::*;
-use ryn_api::{BookEdit, BookId, BookVoice, LibraryId, VoiceSource, WordBook};
+use ryn_api::{
+    BookEdit, BookId, BookVoice, BooksEdit, Format, LibraryId, Timestamp, VoiceSource, WordBook,
+};
 use ryn_core::{Core, Services};
 use ryn_speech::FakeSpeaker;
 use support::Env;
@@ -317,6 +320,101 @@ fn a_change_of_language_detects_the_voice_again() {
     let voice = core.book(&library, book).unwrap().voice;
     assert_eq!(voice.automatic.as_deref(), Some("en-GB"));
     assert_eq!(voice.source, Some(VoiceSource::Spelling));
+}
+
+fn away_and_back(file: &Path, while_away: impl FnOnce()) {
+    let aside = file.with_extension("aside");
+    std::fs::rename(file, &aside).unwrap();
+    while_away();
+    std::fs::rename(&aside, file).unwrap();
+}
+
+#[test]
+fn a_book_file_that_did_not_read_gives_the_voice_when_it_reads_again() {
+    let mut env = Env::new();
+    let library = env.core.create_library("Speech").unwrap().id;
+    let data = env.core.libraries().unwrap()[0].data_folder.clone();
+    let epub = ryn_fixtures::books::epub(&spec("Mythos", BRITISH, ""));
+    let blob: ryn_store::BlobRef = format!("{}.epub", ryn_hash::sha256_hex(&epub))
+        .parse()
+        .unwrap();
+    let file = data.join("blobs").join(blob.file_name());
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, &epub).unwrap();
+    let (book, at) = (BookId(1), Timestamp(support::START));
+    let events = [
+        ryn_store::Event::BookAdded {
+            book,
+            title: "Mythos".into(),
+            authors: vec!["An Author".into()],
+            added_at: at,
+        },
+        ryn_store::Event::FormatAdded {
+            book,
+            format: Format::Epub,
+            blob,
+            size: epub.len() as u64,
+            original_name: None,
+        },
+        ryn_store::Event::VoiceChosen {
+            book,
+            voice: Some("en-AU".into()),
+        },
+    ];
+    support::write_records(&data, at, &events);
+    env.restart();
+    let speaker = englishes();
+    let core = core(&env, &speaker);
+
+    away_and_back(&file, || {
+        let voice = core.book_voice(&library, book).unwrap();
+        assert_eq!(voice.automatic, None);
+        let words = WordBook {
+            library: library.clone(),
+            book,
+        };
+        assert_eq!(
+            spoken(&core, &speaker, "colour", Some(words)).as_deref(),
+            Some("en-AU.Karen")
+        );
+    });
+    let voice = core.book_voice(&library, book).unwrap();
+    assert_eq!(voice.automatic.as_deref(), Some("en-GB"));
+}
+
+#[test]
+fn a_change_of_language_while_the_book_file_does_not_read_detects_the_voice_later() {
+    let english = Some(Some("eng".to_owned()));
+    let one = |core: &Core, library: &LibraryId, book: BookId| {
+        let edit = BookEdit {
+            language: english.clone(),
+            ..BookEdit::default()
+        };
+        core.edit_details(library, book, &edit).unwrap();
+    };
+    let many = |core: &Core, library: &LibraryId, book: BookId| {
+        let edit = BooksEdit {
+            language: english.clone(),
+            ..BooksEdit::default()
+        };
+        core.edit_books(library, &[book], &edit).unwrap();
+    };
+    for change in [&one as &dyn Fn(&Core, &LibraryId, BookId), &many] {
+        let env = Env::new();
+        let core = core(&env, &englishes());
+        let mut tamil = spec("Mixed", BRITISH, "");
+        tamil.language = "ta".into();
+        let (library, book) = add(&env, &core, tamil);
+        let detail = core.book(&library, book).unwrap();
+        let file = detail.reading_epub().unwrap().path.clone();
+        away_and_back(&file, || {
+            change(&core, &library, book);
+            core.book_voice(&library, book).unwrap();
+        });
+        assert_eq!(core.book(&library, book).unwrap().row.languages[0], "eng");
+        let voice = core.book_voice(&library, book).unwrap();
+        assert_eq!(voice.automatic.as_deref(), Some("en-GB"));
+    }
 }
 
 #[test]

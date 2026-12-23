@@ -69,7 +69,7 @@ fn stored(blobs: &BlobStore, made: Made) -> ApiResult<Stored> {
         .put_bytes(&made.epub, Format::Epub.extension())
         .map_err(store_error)?;
     let path = blobs.path(&epub);
-    let metadata = ryn_formats::read_metadata(&path, Format::Epub).unwrap_or_default();
+    let (metadata, text) = voice::evidence(&path, Format::Epub)?;
     let mut authors: Vec<String> = made
         .authors
         .iter()
@@ -95,7 +95,6 @@ fn stored(blobs: &BlobStore, made: Made) -> ApiResult<Stored> {
         },
         None => None,
     };
-    let text = ryn_formats::extract_text(&path, Format::Epub).unwrap_or_default();
     let voice = voice::voice_event(
         BookId(0),
         languages.first().map(String::as_str),

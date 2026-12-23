@@ -1,41 +1,16 @@
-use std::path::Path;
-
 use ryn_api::conversion::{ConversionFailure, ConversionNote};
 use ryn_api::{ApiResult, BookId, ConversionReport, Format, LibraryId};
-use ryn_formats::{EmbeddedMetadata, FormatError};
+use ryn_formats::EmbeddedMetadata;
 use ryn_store::{BlobRef, BlobStore, Event, Store};
 
 use ryn_host::store::{lock_store, store_error};
+use ryn_host::voice::evidence;
 
 use crate::AddHost;
 
 pub(crate) use ryn_host::convert::{Outcome, convert_stored};
 
 const NOT_NEEDED_BATCH: usize = 256;
-
-/// A read that the disk failed is an error, so that no book keeps a voice from a text that did not
-/// read.
-fn converted_text(path: &Path) -> ApiResult<(EmbeddedMetadata, String)> {
-    let fault = |error: FormatError| match error {
-        FormatError::Io(e) => Err(ryn_host::config::io_error(path, e)),
-        _ => Ok(()),
-    };
-    let metadata = match ryn_formats::read_metadata(path, Format::Epub) {
-        Ok(metadata) => metadata,
-        Err(error) => {
-            fault(error)?;
-            EmbeddedMetadata::default()
-        }
-    };
-    let text = match ryn_formats::extract_text(path, Format::Epub) {
-        Ok(text) => text,
-        Err(error) => {
-            fault(error)?;
-            String::new()
-        }
-    };
-    Ok((metadata, text))
-}
 
 fn voice_record(
     host: &dyn AddHost,
@@ -138,7 +113,7 @@ impl dyn AddHost + '_ {
             // The voice record goes in the append of the conversion: a stop between two appends
             // would leave a converted book with no voice.
             let text = match &outcome {
-                Stored::Converted { blob, .. } => Some(converted_text(&blobs.path(blob))?),
+                Stored::Converted { blob, .. } => Some(evidence(&blobs.path(blob), Format::Epub)?),
                 Stored::NotNeeded | Stored::Failed(_) => None,
             };
             let mut store = lock_store(&store)?;

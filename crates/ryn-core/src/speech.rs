@@ -1,11 +1,9 @@
 use ryn_api::listen::is_voice_id;
 use ryn_api::{ApiResult, BookDetail, BookId, BookVoice, LibraryId, WordBook};
-use ryn_formats::EmbeddedMetadata;
 use ryn_speech::variety;
 use ryn_store::Event;
 
-use ryn_host::voice::language_code;
-pub(crate) use ryn_host::voice::voice_event;
+use ryn_host::voice::{detect_later, language_code};
 
 use crate::{Core, store_error};
 
@@ -71,7 +69,11 @@ impl Core {
         if !force && rules.is_some_and(|r| r >= variety::RULES) {
             return Ok(detail.voice);
         }
-        let event = detect(&detail);
+        let event = match detect(&detail) {
+            Ok(event) => event,
+            Err(_) if force => detect_later(&detail),
+            Err(_) => return Ok(detail.voice),
+        };
         self.with_store(library, |store| {
             ryn_host::store::append(store, vec![event])?;
             Ok(Core::detail(store, book)?.voice)
@@ -93,14 +95,10 @@ fn speech_tag(voice: &BookVoice, language: Option<&str>) -> Option<String> {
     tag.or(language).map(str::to_owned)
 }
 
-pub(crate) fn detect(detail: &BookDetail) -> Event {
-    let book = detail.row.id;
-    let language = detail.row.languages.first().map(String::as_str);
-    let isbn = detail.identifiers.get("isbn");
-    let Ok((format, path)) = ryn_add::books::text_file(detail) else {
-        return voice_event(book, language, isbn, &EmbeddedMetadata::default(), "");
-    };
-    let metadata = ryn_formats::read_metadata(&path, format).unwrap_or_default();
-    let text = ryn_formats::extract_text(&path, format).unwrap_or_default();
-    voice_event(book, language, isbn, &metadata, &text)
+fn detect(detail: &BookDetail) -> ApiResult<Event> {
+    ryn_host::voice::detect(detail, ryn_add::books::text_file(detail).ok())
+}
+
+pub(crate) fn detect_again(detail: &BookDetail) -> Event {
+    detect(detail).unwrap_or_else(|_| detect_later(detail))
 }
