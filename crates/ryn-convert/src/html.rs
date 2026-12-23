@@ -2100,6 +2100,7 @@ pub fn xml_text(text: &str) -> String {
 /// first. A phrasing element that holds a flow element is split around it (see the module
 /// documentation). Lists, tables, and definition lists get the wrappers that they need.
 fn fix(children: Vec<Node>, container: Model, copies: &mut Copies) -> Vec<Node> {
+    let children = close_column_groups(children);
     let mut out: Vec<Node> = Vec::with_capacity(children.len());
     for node in children {
         match node {
@@ -2128,6 +2129,31 @@ fn fix(children: Vec<Node>, container: Model, copies: &mut Copies) -> Vec<Node> 
         }
     }
     fit(out, container, copies)
+}
+
+/// HTML ends a `colgroup` without its end tag at the first node that is no `col`: the rest
+/// follows the `colgroup`. Each node moves only once, also from nested groups.
+fn close_column_groups(nodes: Vec<Node>) -> Vec<Node> {
+    let is_group = |n: &Node| matches!(n, Node::Element(e) if e.name == "colgroup");
+    if !nodes.iter().any(is_group) {
+        return nodes;
+    }
+    let mut out = Vec::with_capacity(nodes.len());
+    let mut rest = nodes;
+    rest.reverse();
+    while let Some(mut node) = rest.pop() {
+        if let Node::Element(e) = &mut node
+            && e.name == "colgroup"
+            && let Some(end) = e
+                .children
+                .iter()
+                .position(|c| !is_blank(c) && !matches!(c, Node::Element(c) if c.name == "col"))
+        {
+            rest.extend(e.children.drain(end..).rev());
+        }
+        out.push(node);
+    }
+    out
 }
 
 /// Applies the rule of a container whose content model is `container` to its children,

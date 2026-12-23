@@ -349,3 +349,18 @@ fn a_block_in_a_pre_keeps_its_lines() {
     let out = assert_same_text("<pre><p style=\"white-space: normal\">a\n b</p></pre>");
     assert!(out.contains("white-space: normal\">a"), "{out}");
 }
+
+#[test]
+fn a_column_group_without_its_end_tag_keeps_the_rows() {
+    let out =
+        assert_same_text("<table><colgroup width=\"50%\"><tr><td>First cell</td></tr></table>");
+    assert_eq!(
+        body(&out),
+        "<table><colgroup style=\"width: 50%\"></colgroup><tr><td>First cell</td>\n</tr>\n</table>"
+    );
+    assert_same_text("<table><colgroup><col><col><tr><td>a</td></tr></table>");
+    assert_same_text("<table><colgroup><col><colgroup><col><tbody><tr><td>a</td></table>");
+    assert_same_text("<table><tr><td>a</td></tr><colgroup><tr><td>b</td></tr></table>");
+    assert_same_text("<table><colgroup>loose<caption>title</caption></table>");
+    assert_same_text("<p>a<colgroup>b</colgroup>c</p><colgroup><tr><td>d</td></tr></colgroup>");
+}
