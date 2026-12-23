@@ -8,7 +8,7 @@
 use std::ops::Range;
 
 use gpui::{ElementId, ScrollStrategy, UniformListScrollHandle, uniform_list};
-use ryn_api::{BookId, Job, JobId, LibraryId};
+use ryn_api::{BookId, ImportInto, Job, JobId, LibraryId};
 use ryn_view::import::{CompareRequest, ImportForm, ImportRow, JobsFound, ScanApplied};
 use ryn_view::library;
 
@@ -299,6 +299,12 @@ impl LibraryWindow {
         let Some(request) = sheet.form.start_request(&typed) else {
             return;
         };
+        // The window shows the library of the import.
+        let stays = matches!(&request.into, ImportInto::Library(library)
+            if !self.state.is_other_library(library));
+        if !stays && self.asks_before_switch(cx) {
+            return;
+        }
         self.call(
             Some(ryn_text::text!("import-starting")),
             cx,

@@ -145,7 +145,7 @@ impl LibraryWindow {
             // "Readwyn frame": a live status names the library once the window is active and
             // its books came (`Self::follow_opened_library`).
             Change::OpenLibrary(library) => {
-                if self.state.library.current.as_ref() != Some(library) {
+                if self.state.is_other_library(library) && !self.asks_before_switch(cx) {
                     self.select_library(library.clone(), cx);
                     self.desk.opened_pending =
                         Some((library.clone(), self.state.library.rows_version));

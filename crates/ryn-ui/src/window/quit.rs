@@ -6,7 +6,9 @@
 //!
 //! The same quits ask "Discard N changes?" first while "Edit details" (of one book or of
 //! many books) has changes that the library does not have, as Escape and "Cancel" of the
-//! sheet do. The app does not quit after the answer: the user quits again.
+//! sheet do. The app does not quit after the answer: the user quits again. A step of the
+//! user that shows another library asks in the same way (`LibraryWindow::asks_before_switch`),
+//! and so does a change of the server in Settings (`crate::switch_may_go_on`).
 //!
 //! A restart of the app (`crate::restart`) asks the same questions, and "Stop and Quit"
 //! then starts the app again.
@@ -129,6 +131,33 @@ impl LibraryWindow {
             || self
                 .many_form()
                 .is_some_and(|form| form.needs_discard_confirm())
+    }
+
+    /// Whether a step of the user that shows another library must wait, because the switch
+    /// closes a sheet with changes that the library does not have
+    /// (`Self::close_library_sheets`). True asks "Discard N changes?" at the end of this
+    /// update: a reply of a call has no window. The user takes the step again after the
+    /// answer.
+    pub(crate) fn asks_before_switch(&mut self, cx: &mut Context<Self>) -> bool {
+        let asks = self.unsaved_details(cx);
+        if asks {
+            cx.defer(|cx| {
+                if let Some(window) = crate::library_window(cx) {
+                    let _ = window.update(cx, |view, window, cx| view.ask_discard(window, cx));
+                }
+            });
+        }
+        asks
+    }
+
+    /// Whether a change of the server in Settings may go on now: the libraries of another
+    /// server close the same sheets. False shows "Discard N changes?" in its place.
+    pub(crate) fn switch_may_go_on(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let asks = self.unsaved_details(cx);
+        if asks {
+            self.ask_discard(window, cx);
+        }
+        !asks
     }
 
     /// Shows "Discard N changes?" of the sheet with the changes, with the focus. A book file

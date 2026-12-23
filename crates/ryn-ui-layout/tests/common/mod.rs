@@ -574,6 +574,15 @@ impl ryn_api::PartialBackend for Fake {
     fn connected_macs(&self) -> ApiResult<ryn_api::ConnectedMacs> {
         Ok(self.macs.lock().unwrap().clone())
     }
+    fn connect_to(&self, _: &str) -> ApiResult<Connection> {
+        self.connection()
+    }
+    fn pair_with_code(&self, _: &str) -> ApiResult<Connection> {
+        self.connection()
+    }
+    fn use_this_mac(&self) -> ApiResult<Connection> {
+        self.connection()
+    }
     fn forget_server(&self, server_id: &str) -> ApiResult<Connection> {
         let refused = self.connection()?;
         if refused.refused_pin.as_deref() != Some(server_id) {

@@ -14,7 +14,7 @@ use ryn_ui::LibraryWindow;
 
 use crate::quit_while_importing::{alert_open, importing, open_shelf};
 
-const TYPED: &str = "A long description that the user typed.";
+pub const TYPED: &str = "A long description that the user typed.";
 
 /// "Edit details" of a book in a window with room for all its fields.
 fn sheet_of_one(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
@@ -35,7 +35,7 @@ fn sheet_over(
 }
 
 /// The user types a description, and does not save it.
-fn type_description(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
+pub fn type_description(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
     update(view, vcx, |v, _, cx| {
         v.edit_form_mut().expect("the sheet").values.description = TYPED.into();
         v.edit_changed(cx);
@@ -55,14 +55,14 @@ fn sheet_of_many(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut Visual
     (view, vcx)
 }
 
-fn click(vcx: &mut VisualTestContext, element: &'static str) {
+pub fn click(vcx: &mut VisualTestContext, element: &'static str) {
     let at = bounds(vcx, element).center();
     vcx.simulate_click(at, Modifiers::none());
     settle(vcx);
 }
 
 /// The sheet and its typed description are there, and the alert asks over them.
-fn asks_first(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
+pub fn asks_first(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
     view.read_with(vcx, |v, _| {
         assert!(v.edit_open(), "the sheet stays");
         assert!(v.discard_open(), "the app did not ask");

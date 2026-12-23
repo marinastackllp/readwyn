@@ -1576,10 +1576,16 @@ impl SettingsWindow {
         let Some(address) = actions::typed_address(&self.address_input.read(cx).text()) else {
             return;
         };
+        if !crate::switch_may_go_on(cx) {
+            return;
+        }
         self.connection_call(move |backend| actions::connect_to(backend, &address), cx);
     }
 
     pub(super) fn pair_with_code(&mut self, cx: &mut Context<Self>) {
+        if !crate::switch_may_go_on(cx) {
+            return;
+        }
         let code = actions::typed_code(&self.code_input.read(cx).text());
         self.code_input
             .update(cx, |input, cx| input.set_text("", cx));
@@ -1601,6 +1607,9 @@ impl SettingsWindow {
     }
 
     pub(super) fn use_this_mac(&mut self, cx: &mut Context<Self>) {
+        if !crate::switch_may_go_on(cx) {
+            return;
+        }
         self.state.choosing_another = false;
         self.connection_call(actions::use_this_mac, cx);
     }

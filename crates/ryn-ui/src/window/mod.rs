@@ -1163,8 +1163,8 @@ impl LibraryWindow {
         let Some(library) = self.state.library.libraries.get(index) else {
             return;
         };
-        if self.state.library.current.as_ref() != Some(&library.id) {
-            let id = library.id.clone();
+        let id = library.id.clone();
+        if self.state.is_other_library(&id) && !self.asks_before_switch(cx) {
             self.desk.menu = None;
             self.select_library(id, cx);
         }
