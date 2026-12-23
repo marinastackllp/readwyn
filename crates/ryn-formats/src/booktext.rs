@@ -139,6 +139,8 @@ pub struct ChapterText {
     page_breaks: Vec<(usize, String)>,
     /// Sorted ranges that do not touch or overlap.
     hidden: Vec<Range<usize>>,
+    /// Sorted by the start. A range can hold others.
+    hidden_elements: Vec<Range<usize>>,
     formulas: Vec<ChapterFormula>,
 }
 
@@ -240,13 +242,12 @@ pub fn footnote_aside(name: &str, attrs: &[(&str, String)]) -> bool {
         })
 }
 
-fn joined(mut ranges: Vec<Range<usize>>) -> Vec<Range<usize>> {
-    ranges.sort_by_key(|r| r.start);
-    let mut out: Vec<Range<usize>> = Vec::with_capacity(ranges.len());
-    for range in ranges {
+fn joined(sorted: &[Range<usize>]) -> Vec<Range<usize>> {
+    let mut out: Vec<Range<usize>> = Vec::with_capacity(sorted.len());
+    for range in sorted {
         match out.last_mut() {
             Some(last) if range.start <= last.end => last.end = last.end.max(range.end),
-            _ => out.push(range),
+            _ => out.push(range.clone()),
         }
     }
     out
@@ -450,7 +451,7 @@ impl Builder<'_> {
             self.out.links[index].range = start..end;
         }
         if open.hides && start < end {
-            self.out.hidden.push(start..end);
+            self.out.hidden_elements.push(start..end);
         }
         if let Some(label) = open.page_break {
             let label = label.unwrap_or_else(|| {
@@ -564,7 +565,6 @@ struct Rendered {
     limit: usize,
     steps: usize,
     more: bool,
-    shown: bool,
     last_space: bool,
     /// The label, and its start in `text` in bytes.
     labels: Vec<(Range<usize>, usize)>,
@@ -578,15 +578,13 @@ impl Rendered {
             limit,
             steps,
             more: false,
-            shown: false,
-            last_space: false,
+            last_space: true,
             labels: Vec::new(),
         }
     }
 
     fn shown(after_text: bool) -> Rendered {
         Rendered {
-            shown: true,
             last_space: !after_text,
             ..Rendered::new(usize::MAX, usize::MAX)
         }
@@ -613,6 +611,21 @@ impl Rendered {
             return true;
         }
         false
+    }
+}
+
+struct Hidden<'a> {
+    ranges: &'a [Range<usize>],
+    /// The element of a note. A book can hide its notes on the page, so the elements around it hide
+    /// no text of the note.
+    note: Option<Range<usize>>,
+}
+
+impl Hidden<'_> {
+    fn is_around_note(&self, hidden: &Range<usize>) -> bool {
+        self.note.as_ref().is_some_and(|note| {
+            hidden.start <= note.start && note.start < hidden.end && note.end <= hidden.end
+        })
     }
 }
 
@@ -691,7 +704,8 @@ fn build_with(html: &str, visit: Option<Visitor<'_>>, file_text: bool, bytes: bo
     if file_text {
         out.raw_to_text.push(out.chars.len());
     }
-    out.hidden = joined(std::mem::take(&mut out.hidden));
+    out.hidden_elements.sort_by_key(|h| h.start);
+    out.hidden = joined(&out.hidden_elements);
     out
 }
 
@@ -953,32 +967,36 @@ impl ChapterText {
     #[cfg(test)]
     fn render(&self, range: Range<usize>, skip: &dyn Fn(&Link) -> bool) -> String {
         let mut out = Rendered::new(usize::MAX, usize::MAX);
-        self.render_into(range, skip, &mut out);
+        let hidden = Hidden {
+            ranges: &[],
+            note: None,
+        };
+        self.render_into(range, skip, hidden, &mut out);
         out.text
     }
 
-    fn render_into(&self, range: Range<usize>, skip: &dyn Fn(&Link) -> bool, out: &mut Rendered) {
+    fn render_into(
+        &self,
+        range: Range<usize>,
+        skip: &dyn Fn(&Link) -> bool,
+        mut hidden: Hidden,
+        out: &mut Rendered,
+    ) {
         let end = range.end.min(self.chars.len());
         let mut at = range.start;
         // The links are in document order, so their starts never decrease.
         let mut next = self.links.partition_point(|l| l.range.start < at);
-        let mut hidden = if out.shown {
-            self.hidden.partition_point(|h| h.end <= at)
-        } else {
-            self.hidden.len()
-        };
         while at < end {
             if out.step() {
                 return;
             }
-            while self.hidden.get(hidden).is_some_and(|h| h.end <= at) {
-                hidden += 1;
-            }
-            if let Some(h) = self.hidden.get(hidden)
-                && h.start <= at
+            if let Some((first, rest)) = hidden.ranges.split_first()
+                && first.start <= at
             {
-                at = h.end;
-                hidden += 1;
+                hidden.ranges = rest;
+                if !hidden.is_around_note(first) {
+                    at = at.max(first.end);
+                }
                 continue;
             }
             while next < self.links.len() && self.links[next].range.start < at {
@@ -1017,7 +1035,7 @@ impl ChapterText {
             }
             let c = self.chars[at];
             let line = c == ' ' && self.breaks.contains(&at);
-            if out.shown && c == ' ' && out.last_space {
+            if c == ' ' && out.last_space {
                 if line && out.text.ends_with(' ') {
                     out.text.pop();
                     out.text.push('\n');
@@ -1075,7 +1093,12 @@ impl ChapterText {
         let (after_end, cut_after) = self.context_end(end);
         let keep = |_: &Link| false;
         let mut out = Rendered::shown(false);
-        self.render_into(before_start..start, &keep, &mut out);
+        self.render_into(
+            before_start..start,
+            &keep,
+            self.hidden_from(before_start),
+            &mut out,
+        );
         let mut before = out.text;
         let mut cut = 0;
         if cut_before {
@@ -1098,7 +1121,7 @@ impl ChapterText {
             })
             .collect();
         let mut out = Rendered::shown(true);
-        self.render_into(end..after_end, &keep, &mut out);
+        self.render_into(end..after_end, &keep, self.hidden_from(end), &mut out);
         let mut after = out.text;
         if cut_after {
             after.push('…');
@@ -1130,6 +1153,13 @@ impl ChapterText {
             before,
             after,
             notes,
+        }
+    }
+
+    fn hidden_from(&self, at: usize) -> Hidden<'_> {
+        Hidden {
+            ranges: &self.hidden[self.hidden.partition_point(|h| h.end <= at)..],
+            note: None,
         }
     }
 
@@ -1250,7 +1280,14 @@ impl ChapterText {
         };
         let given = NOTE_STEPS.min(*steps);
         let mut out = Rendered::new(MAX_NOTE, given);
-        self.render_into(range, &back, &mut out);
+        let first = self
+            .hidden_elements
+            .partition_point(|h| h.start < range.start);
+        let hidden = Hidden {
+            ranges: &self.hidden_elements[first..],
+            note: Some(extent.start..extent.end),
+        };
+        self.render_into(range, &back, hidden, &mut out);
         *steps -= given - out.steps;
         let text = out.text.trim();
         if text.is_empty() {
