@@ -983,13 +983,10 @@ impl BookPlanner<'_> {
         if self.direction == SyncDirection::FromDevice && !self.count_only {
             let stored = &known.captures;
             let complete = |id: &str| stored.get(id).is_some_and(|c| c.location.is_some());
-            let wanted: Vec<&DeviceAnnotation> = on_device
-                .iter()
-                .copied()
-                .filter(|a| {
+            let (wanted, captured_before): (Vec<&DeviceAnnotation>, Vec<&DeviceAnnotation>) =
+                on_device.iter().copied().partition(|a| {
                     !complete(&a.id) || by_id.get(a.id.as_str()).is_some_and(|c| new_words(c, a))
-                })
-                .collect();
+                });
             if !wanted.is_empty() {
                 let library_epub =
                     anchor_file(detail, epub)?.map(|f| (f.path.as_path(), f.content_hash.as_str()));
@@ -1003,7 +1000,7 @@ impl BookPlanner<'_> {
                         let (captures, texts) = kindle_capture(
                             kindle,
                             device_book,
-                            &wanted,
+                            (&wanted, &captured_before),
                             library_epub,
                             (&by_id, &group),
                             &mut self.finder,
@@ -1536,10 +1533,17 @@ impl BookPlanner<'_> {
     }
 }
 
+/// The captures of the highlights of one book on a Kindle: from the book's MOBI text, and
+/// for a highlight from `My Clippings.txt`, from its text in the library's EPUB. Such a
+/// highlight also gets its text as the library's EPUB has it, in the second map. The
+/// highlights `captured_before`, which need no capture, help to place it. The file of
+/// the book is found through `finder` (`BookPlanner::finder`). `stored` holds the highlights
+/// of the library by ID, and `group` the content hashes of the files of the book: a stored
+/// highlight with new words keeps its place ([`earlier_places`]).
 fn kindle_capture(
     kindle: &ryn_kindle::KindleDevice,
     device_book: &DeviceBook,
-    wanted: &[&DeviceAnnotation],
+    (wanted, captured_before): (&[&DeviceAnnotation], &[&DeviceAnnotation]),
     library_epub: Option<(&Path, &str)>,
     (stored, group): (&HashMap<&str, &Annotation>, &[&str]),
     finder: &mut FileFinder,
@@ -1565,7 +1569,12 @@ fn kindle_capture(
     let mut texts = HashMap::new();
     if let (Some((library, hash)), false) = (library, clipped.is_empty()) {
         let earlier = earlier_places(library, &clipped, stored, group);
-        let found = ryn_kindle::capture::capture_by_text_near(library, hash, &clipped, &earlier);
+        let found = ryn_kindle::capture::capture_by_text_near(
+            library,
+            hash,
+            (&clipped, captured_before),
+            &earlier,
+        );
         for (id, (capture, text)) in found {
             captures.insert(id.clone(), capture);
             texts.insert(id, text);

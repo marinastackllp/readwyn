@@ -553,13 +553,18 @@ pub fn capture_by_text(
     hash: &str,
     wanted: &[&DeviceAnnotation],
 ) -> HashMap<String, (Capture, String)> {
-    capture_by_text_near(library, hash, wanted, &HashMap::new())
+    capture_by_text_near(library, hash, (wanted, &[]), &HashMap::new())
 }
 
+/// [`capture_by_text`] with the places `earlier` of the earlier words of the highlights, by
+/// ID: the chapter and the range in its canonical text. A highlight that the reader extended
+/// or shortened is where it was: of several occurrences of its new words, it takes the
+/// nearest one that shares text with its earlier place. The clippings `others` get no
+/// capture, and those found once count for the ratio.
 pub fn capture_by_text_near(
     library: &BookText,
     hash: &str,
-    wanted: &[&DeviceAnnotation],
+    (wanted, others): (&[&DeviceAnnotation], &[&DeviceAnnotation]),
     earlier: &HashMap<&str, (&str, Range<usize>)>,
 ) -> HashMap<String, (Capture, String)> {
     let mut total = 0;
@@ -592,27 +597,36 @@ pub fn capture_by_text_near(
         .iter()
         .map(|a| ryn_device::squeeze(&a.text))
         .collect();
-    let first: Vec<Places> = needles
-        .iter()
-        .map(|needle| {
-            if needle.is_empty() {
-                Vec::new()
-            } else {
-                places(&chapters, needle, 2)
-            }
-        })
-        .collect();
+    let first_two = |needle: &str| {
+        if needle.is_empty() {
+            Vec::new()
+        } else {
+            places(&chapters, needle, 2)
+        }
+    };
+    let first: Vec<Places> = needles.iter().map(|needle| first_two(needle)).collect();
+    let ratio_of = |a: &DeviceAnnotation, found: &Places| {
+        let [(chapter, range)] = found.as_slice() else {
+            return None;
+        };
+        let location = crate::clippings::location_of(a).filter(|l| *l > 0)?;
+        Some(fraction(chapter, range, total) / f64::from(location))
+    };
     let mut ratios: Vec<f64> = wanted
         .iter()
         .zip(&first)
-        .filter_map(|(a, found)| {
-            let [(chapter, range)] = found.as_slice() else {
-                return None;
-            };
-            let location = crate::clippings::location_of(a).filter(|l| *l > 0)?;
-            Some(fraction(chapter, range, total) / f64::from(location))
-        })
+        .filter_map(|(a, found)| ratio_of(a, found))
         .collect();
+    if first.iter().any(|found| found.len() > 1) {
+        let located = others
+            .iter()
+            .filter(|a| crate::clippings::location_of(a).is_some());
+        ratios.extend(
+            located
+                .take(MAX_CLIPPINGS - wanted.len())
+                .filter_map(|a| ratio_of(a, &first_two(&ryn_device::squeeze(&a.text)))),
+        );
+    }
     ratios.sort_by(f64::total_cmp);
     let ratio = ratios.get(ratios.len() / 2).copied();
     let near = |a: &DeviceAnnotation, needle: &str| {
