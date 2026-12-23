@@ -88,3 +88,11 @@ fn the_card_carries_the_spoiler_flag_of_the_review() {
     detail.review_spoilers = true;
     assert!(review_card(&detail).unwrap().spoilers);
 }
+
+#[test]
+fn the_file_name_of_a_long_title_fits_the_file_system() {
+    let name = review_image_name(&"あ".repeat(300));
+    assert!(name.starts_with("あああ"), "{name}");
+    assert!(name.ends_with(" – review.png"), "{name}");
+    assert!(name.len() <= 255, "{} bytes", name.len());
+}

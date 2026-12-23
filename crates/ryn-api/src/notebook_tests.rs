@@ -431,3 +431,20 @@ fn the_file_name_of_an_export_holds_only_characters_that_every_system_allows() {
     );
     assert!(name.starts_with("What If"), "{name}");
 }
+
+#[test]
+fn an_export_under_a_long_name_saves() {
+    let dir = tempfile::tempdir().unwrap();
+    // 248 bytes: the file system allows 255.
+    let chosen = dir.path().join(format!("{}.md", "a".repeat(245)));
+    assert_eq!(save_export(&chosen, "# A\n"), Ok(()));
+    assert_eq!(std::fs::read_to_string(&chosen).unwrap(), "# A\n");
+
+    let mut book = middlemarch();
+    book.row.title = "あ".repeat(300);
+    let name = export_highlights(&book, ExportFormat::Markdown).file_name;
+    assert!(name.starts_with("あああ"), "{name}");
+    assert!(name.ends_with(" - Highlights.md"), "{name}");
+    assert_eq!(save_export(&dir.path().join(&name), "# B\n"), Ok(()));
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 2);
+}
