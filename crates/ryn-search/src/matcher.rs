@@ -1,6 +1,6 @@
 use ryn_parse::chars::is_invisible_in_word;
 
-/// A match: a range of character offsets in one chapter.
+/// The range is in characters of the chapter.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Match {
     pub chapter: u32,
@@ -8,9 +8,7 @@ pub struct Match {
     pub end: u32,
 }
 
-/// The fold of a character: its lowercase form if that is one character, else the
-/// character itself. The final sigma "ς" folds to "σ", so "λόγος" matches "ΛΌΓΟΣ". So a
-/// folded text has the offsets of the text.
+/// One character folds to one character, so a folded text has the offsets of the text.
 #[inline]
 pub fn fold(c: char) -> char {
     if c.is_ascii() {
@@ -24,15 +22,10 @@ pub fn fold(c: char) -> char {
     }
 }
 
-/// The number of slots of [`FoldMemo`]: a power of two.
 const MEMO_SLOTS: usize = 1024;
 
-/// A memo of [`fold`] for one scan of [`find`], direct-mapped: the slot of a character is
-/// its code point modulo [`MEMO_SLOTS`]. A slot holds a character and its fold; the key
-/// of an empty slot is `u32::MAX`, which is no character. So the memo gives exactly
-/// `fold(c)`. A caseless script (Tamil, CJK) uses a few hundred characters, and each of
-/// them then costs no `char::to_lowercase`. ASCII does not use the memo. The memo lives on
-/// the stack of one call (8 KB): the calls share nothing.
+/// A caseless script (Tamil, CJK) uses a few hundred characters, and each of them then costs no
+/// `char::to_lowercase`.
 struct FoldMemo {
     slots: [(u32, char); MEMO_SLOTS],
 }
@@ -59,9 +52,6 @@ impl FoldMemo {
     }
 }
 
-/// The folded query of the text that the user typed. An invisible character inside a
-/// word (`ryn_parse::chars::is_invisible_in_word`, a soft hyphen of a pasted text) is left
-/// out: the text of a book matches without it too.
 pub fn query_chars(query: &str) -> Vec<char> {
     query
         .chars()
@@ -70,18 +60,6 @@ pub fn query_chars(query: &str) -> Vec<char> {
         .collect()
 }
 
-/// The matches of the folded query `query` (see [`query_chars`]) in the chapters of a
-/// book (canonical text, spine order), in reading order. In each chapter, the matches are
-/// taken from the start and do not overlap. An empty query matches nothing.
-///
-/// An invisible character inside a word of the text (a soft hyphen of a hyphenated book,
-/// `ryn_parse::chars::is_invisible_in_word`) is no character for a match: the compare
-/// steps over it, so "wonderful" matches "won\u{AD}der\u{AD}ful". A match starts and
-/// ends on a character of the query, and keeps the offsets of the text.
-///
-/// The search folds each character of the text as it reads it: it keeps no copy of the
-/// book. It keeps the fold of the non-ASCII characters that it read in a small memo of its
-/// own (`FoldMemo`).
 pub fn find(chapters: &[&[char]], query: &[char]) -> Vec<Match> {
     let mut matches = Vec::new();
     let Some((&first, rest)) = query.split_first() else {
@@ -113,9 +91,6 @@ pub fn find(chapters: &[&[char]], query: &[char]) -> Vec<Match> {
     matches
 }
 
-/// The end of a match of `rest` that starts at `from` in `text`, stepping over each
-/// invisible character inside a word of the text. `None` if the text does not hold it
-/// there.
 fn match_rest(text: &[char], from: usize, rest: &[char], memo: &mut FoldMemo) -> Option<usize> {
     let mut at = from;
     for &q in rest {
@@ -137,25 +112,18 @@ pub struct Snippet {
     pub after: String,
 }
 
-/// The text of `start..end` in `chars`, with about `context` characters on each side.
-///
-/// The context is cut at a space where it can be. A cut that is not at the start or the
-/// end of `chars` has "…". Each run of whitespace becomes one space, and an invisible
-/// character inside a word (a soft hyphen) is left out.
 pub fn snippet(chars: &[char], start: u32, end: u32, context: usize) -> Snippet {
     let len = chars.len();
     let end = (end as usize).min(len);
     let start = (start as usize).min(end);
     let mut lo = start.saturating_sub(context);
     if lo > 0 && !chars[lo - 1].is_whitespace() {
-        // The cut is inside a word: start after the next space, if there is one.
         if let Some(i) = chars[lo..start].iter().position(|c| c.is_whitespace()) {
             lo += i + 1;
         }
     }
     let mut hi = (end + context).min(len);
     if hi < len && !chars[hi].is_whitespace() {
-        // The cut is inside a word: stop at the space before it, if there is one.
         if let Some(i) = chars[end..hi].iter().rposition(|c| c.is_whitespace()) {
             hi = end + i;
         }

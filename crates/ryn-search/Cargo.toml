@@ -7,7 +7,6 @@ license.workspace = true
 
 [dependencies]
 ryn-parse.workspace = true
-# The loose fold of the searches of the library: NFKD splits off the accent marks.
 unicode-normalization.workspace = true
 
 [lints]

@@ -1,6 +1,3 @@
-//! A soft hyphen (U+00AD) in the text is no character for a match: the page does not
-//! show it, and the user cannot type it. A match keeps the offsets of the text.
-
 use super::*;
 
 fn chars(text: &str) -> Vec<char> {

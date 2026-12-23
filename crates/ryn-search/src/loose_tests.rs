@@ -14,7 +14,6 @@ fn the_loose_fold_keeps_the_letters_of_other_scripts() {
     assert_eq!(fold("Война и мир"), "война и мир");
     assert_eq!(fold("ΛΟΓΟΣ"), fold("λόγος"));
     assert_eq!(fold("ΣΟΦΙΑ"), fold("ςοφια"));
-    // A query in its own fold is found in the fold of the text.
     assert!(fold("பொன்னியின் செல்வன்").contains(&fold("செல்வன்")));
     assert!(fold("村上春樹").contains(&fold("春樹")));
 }
@@ -27,8 +26,6 @@ fn the_words_of_a_query_are_folded_and_split_at_white_space() {
     assert!(words(" \t ").is_empty());
 }
 
-/// Each word of a query must be in the text, in any order: "herbert dune" finds "Dune" by
-/// Frank Herbert.
 #[test]
 fn each_word_of_a_query_must_be_in_the_text_in_any_order() {
     let dune = fold("Dune Frank Herbert Dune Chronicles");
