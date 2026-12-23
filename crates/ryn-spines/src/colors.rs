@@ -1,5 +1,5 @@
-//! The spine colour of each cover of the 3D library (`docs/library/3d.md`): a sample of the
-//! grid thumbnail of the cover, or of the cover.
+//! The spine colour of each cover of the 3D library: a sample of the grid thumbnail of the
+//! cover, or of the cover.
 
 use std::path::{Path, PathBuf};
 use std::thread;

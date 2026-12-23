@@ -1,6 +1,6 @@
-//! The real covers and spines of the 3D library (`docs/storage.md`, "The spine image of a book"):
-//! the spine image of a book file, the spine that the user chooses, the spine images for the
-//! renderer, and the cover of a book that the user takes out.
+//! The real covers and spines of the 3D library: the spine image of a book file, the spine
+//! that the user chooses, the spine images for the renderer, and the cover of a book
+//! that the user takes out.
 //!
 //! The renderer gets one image of [`SPINE_IMAGE_WIDTH`] × [`SPINE_IMAGE_HEIGHT`] pixels for each
 //! spine. The core makes each image once and keeps it in `<cache root>/spines/64x512/`.
@@ -22,8 +22,8 @@
 //!   `ryn_library3d::ground::RULES_VERSION`. The name does not depend on the library: the same blob
 //!   in two libraries gives one file. A new version of the rules makes new files. The app does not
 //!   delete the files of an older version.
-//! - [`MAX_SPINES_PER_CALL`] limits the books of one call (`docs/security.md`). The core makes the
-//!   missing images of a call on up to 4 threads, without the library lock.
+//! - [`MAX_SPINES_PER_CALL`] limits the books of one call. The core makes the missing images of a
+//!   call on up to 4 threads, without the library lock.
 
 use ryn_text::text;
 use std::fs;
@@ -44,7 +44,7 @@ use crate::{MAX_THREADS, SpinesHost, blobs, config, covers, store_error, with_st
 
 /// The most books of one call of `library_3d_spines`. The renderer asks for 32 at a time.
 /// A spine image has at most about 130 KB (an RGBA PNG of 64 × 512 pixels), so the answer
-/// of a call stays within some tens of MB over the protocol (`docs/security.md`).
+/// of a call stays within some tens of MB over the protocol.
 pub(crate) const MAX_SPINES_PER_CALL: usize = 64;
 
 const PRINTED_QUALITY: u8 = 90;
@@ -114,7 +114,7 @@ pub fn spine_event(blobs: &BlobStore, book: BookId, preview: &SpinePreview) -> A
 /// The records of the new spine `preview` of an edit against the `current` details. The
 /// same spine again gives no record. A spine of the book file over a chosen spine first
 /// removes the chosen spine: the cache never lets a spine of the book file replace a
-/// chosen spine (`docs/storage.md`, "The spine image of a book").
+/// chosen spine.
 pub fn edit_events(
     store: &ryn_store::Store,
     book: BookId,
@@ -391,9 +391,8 @@ fn from_kept(kind: SpineKind, image: Vec<u8>) -> Option<Library3dSpine> {
 /// Writes `bytes` to `file` through a temporary file, so another call never reads half a
 /// file. A failed write keeps nothing: the next call makes the image again. The call makes
 /// `spines/<size>` of the cache root, never the cache root: a cache root that went away
-/// stays away (`docs/storage.md`, "A folder that is gone"). The name of the temporary file
-/// holds the ID of this process, so that the start of the core removes a file that a stopped
-/// write left (`ryn_api::fs_temp::sweep`).
+/// stays away. The name of the temporary file holds the ID of this process, so that the start
+/// of the core removes a file that a stopped write left (`ryn_api::fs_temp::sweep`).
 fn keep(file: &Path, bytes: &[u8]) {
     let (Some(folder), Some(name)) = (file.parent(), file.file_name()) else {
         return;
