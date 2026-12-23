@@ -1,7 +1,3 @@
-//! A review that is the same in the library and on the service, with a base that has another
-//! review or none: a push whose answer was lost, or a paste of the review on the service. The
-//! service gives only the start of a long review, so its review never comes into the library.
-
 use ryn_api::ReadingStatus;
 
 use super::*;
@@ -22,8 +18,6 @@ fn reviewed(text: Option<&str>) -> BookState {
     }
 }
 
-/// The plan of a book with the review `local`, changed at 2000, and the review `on_service`
-/// on the service, changed there at `service_at`. The last sync kept the review `base`.
 fn plan_of(local: &str, on_service: &str, service_at: i64, base: Option<&str>) -> SyncPlan {
     let remote = RemoteBook {
         remote_id: "50".to_owned(),
@@ -70,7 +64,6 @@ fn a_whole_review_on_both_sides_is_no_change_with_an_older_base() {
 
 #[test]
 fn a_later_change_of_the_library_goes_to_the_service_with_an_older_base() {
-    // The service can have another text after the start that it gives.
     let plan = plan_of(LONG, CUT, 1_000, Some("An older review."));
     assert_eq!(plan.to_service, [ServiceField::Review]);
     assert!(plan.from_service.is_empty());

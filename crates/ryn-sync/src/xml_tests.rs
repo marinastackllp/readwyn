@@ -16,8 +16,6 @@ fn parses_text_cdata_entities_and_attributes() {
 
 #[test]
 fn an_attribute_value_keeps_its_white_space() {
-    // The value is unescaped only: its tabs and line breaks stay, as the parser gave
-    // them before quick-xml 0.40, whose `unescape_value` also normalizes them.
     let root = parse("<a x=\"one\ttwo\r\nthree &#x9; four\"/>").unwrap();
     assert_eq!(root.attr("x"), Some("one\ttwo\r\nthree \t four"));
 }
@@ -28,7 +26,6 @@ fn a_document_at_the_depth_limit_parses_and_a_deeper_one_is_an_error() {
     let root = parse(&nested(MAX_DEPTH)).unwrap();
     assert!(root.find("b").is_none());
     assert!(parse(&nested(MAX_DEPTH + 1)).is_err());
-    // Open elements that never close are an error too, also past the limit.
     assert!(parse(&"<a>".repeat(MAX_DEPTH * 4)).is_err());
 }
 
@@ -40,7 +37,6 @@ fn a_document_with_too_many_elements_and_attributes_is_an_error() {
         MAX_NODES - 1
     );
     assert!(parse(&flat("", MAX_NODES)).is_err());
-    // An attribute counts as much as an element.
     assert_eq!(
         parse(&flat(r#" x="1""#, MAX_NODES - 2)).unwrap().attr("x"),
         Some("1")
@@ -64,7 +60,6 @@ fn an_element_with_too_many_attributes_is_an_error() {
         );
         assert!(parse(&tag(MAX_ATTRIBUTES + 1, end)).is_err());
     }
-    // A huge tag fails at the limit, before its later attributes are read.
     assert!(parse(&tag(200_000, "/>")).is_err());
 }
 

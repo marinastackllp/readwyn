@@ -2,7 +2,6 @@ use ryn_api::ReadingStatus;
 
 use super::*;
 
-/// The library export of the account for tests, of 2026-12-10.
 const EXPORT: &str = include_str!("../tests/data/goodreads_library_export.csv");
 
 fn books() -> Vec<RemoteBook> {
@@ -52,7 +51,6 @@ fn the_exclusive_shelf_is_the_status_and_the_other_shelves_stay() {
     let messiah = book("44492285");
     assert_eq!(messiah.state.status, Some(ReadingStatus::CurrentlyReading));
     assert_eq!(messiah.state.shelves, ["owned"]);
-    // "next-up" is a normal shelf there: a shelf named like a status is no shelf.
     let piranesi = book("50202953");
     assert_eq!(piranesi.state.status, Some(ReadingStatus::Read));
     assert_eq!(piranesi.state.shelves, ["favorites"]);
@@ -69,7 +67,6 @@ fn a_review_keeps_every_character_and_its_blank_lines() {
     );
     assert!(potter.ends_with("Took me >20 years to come back to it, glad I did."));
     let messiah = book("44492285").state.review.unwrap();
-    // The whole review, as the data export of the account gives it.
     assert_eq!(messiah.chars().count(), 2189);
     assert_eq!(messiah.matches("\n\n").count(), 7);
     assert!(messiah.ends_with("Herbert wanted to tell. 4 stars."));

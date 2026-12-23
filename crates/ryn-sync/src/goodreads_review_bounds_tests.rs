@@ -1,7 +1,3 @@
-//! The bounds of what a review of Goodreads brings: at most `MAX_BOOK_SHELVES` shelves of a
-//! book, no shelf name over `MAX_SHELF_NAME`, and no text of a field that the sync does not
-//! read in the tree of a page.
-
 use std::sync::Arc;
 
 use ryn_http::FakeHttp;
@@ -16,7 +12,6 @@ fn review_with(inner: &str) -> RemoteBook {
 
 #[test]
 fn sec_a_book_keeps_at_most_max_book_shelves_shelves_in_the_order_of_their_names() {
-    // The shelves come in the reverse order of their names.
     let shelves: String = (0..MAX_BOOK_SHELVES + 500)
         .rev()
         .map(|i| format!(r#"<shelf name="s{i:05}" exclusive="false"/>"#))
@@ -44,7 +39,6 @@ fn sec_a_shelf_name_over_max_shelf_name_is_no_shelf() {
     assert_eq!(book.state.shelves, [longest]);
 }
 
-/// A review with each field that `parse_review` reads, and a description that it does not.
 const FULL_REVIEW: &str = "<review><id>9001</id><book><id type=\"integer\">42</id>\
     <isbn13>9780441013593</isbn13><title>Dune</title><description><![CDATA[A long text.]]></description>\
     <authors><author><id>1</id><name>Frank Herbert</name></author></authors></book>\
@@ -59,14 +53,12 @@ const FULL_REVIEW: &str = "<review><id>9001</id><book><id type=\"integer\">42</i
 fn sec_the_review_list_keeps_only_the_texts_that_the_sync_reads() {
     let kept = xml::parse_reading(FULL_REVIEW, &reads_review_text).unwrap();
     let whole = xml::parse(FULL_REVIEW).unwrap();
-    // The tree of the list gives the same book as a tree with each text.
     assert_eq!(parse_review(&kept).unwrap(), parse_review(&whole).unwrap());
     let book = parse_review(&kept).unwrap();
     assert_eq!(book.title, "Dune");
     assert_eq!(book.authors, ["Frank Herbert"]);
     assert_eq!(book.state.review.as_deref(), Some("A classic."));
     assert!(book.updated_at.is_some());
-    // The description is no text of the tree.
     assert!(kept.at("book/description").unwrap().text.is_empty());
 }
 

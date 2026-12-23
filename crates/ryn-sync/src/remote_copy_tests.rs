@@ -5,12 +5,9 @@ use ryn_api::{DeveloperKeyState, ReadingStatus};
 use super::*;
 use crate::{DeveloperKey, PendingAuth};
 
-/// A service whose shelves are a list in memory. It counts its shelves from the books, and
-/// it records each read.
 struct Shelves {
     account: Mutex<String>,
     books: Mutex<Vec<RemoteBook>>,
-    /// Shelves that are not exclusive and have no book.
     empty: Vec<String>,
     reads: Mutex<Vec<String>>,
 }
@@ -36,7 +33,6 @@ impl Shelves {
         book.updated_at = Some(Timestamp(at));
     }
 
-    /// A change that does not move the time of the last change of the book.
     fn quiet(&self, id: &str, change: impl FnOnce(&mut BookState)) {
         let mut books = self.books.lock().unwrap();
         let book = books.iter_mut().find(|b| b.remote_id == id).unwrap();
@@ -186,7 +182,6 @@ fn book(id: &str, status: ReadingStatus, shelves: &[&str], at: i64) -> RemoteBoo
 }
 
 const DAY: i64 = 24 * 60 * 60 * 1000;
-/// A time after the last change of each book of [`three`].
 const NOW: i64 = 100 * DAY;
 
 fn three() -> Shelves {
@@ -197,7 +192,6 @@ fn three() -> Shelves {
     ])
 }
 
-/// The copy of the first read of `service`.
 fn first(service: &Shelves) -> RemoteCopy {
     let (copy, read) = read_library(service, &credentials(), None, Timestamp(NOW)).unwrap();
     assert_eq!(read, LibraryRead::Whole);
@@ -273,7 +267,6 @@ fn a_book_that_leaves_a_shelf_without_a_change_is_found_by_a_reread_of_that_shel
 
 #[test]
 fn a_book_that_left_the_account_leaves_the_copy() {
-    // 600 more books on "read": the rereads of 3 small shelves cost less than the whole list.
     let service = three();
     service
         .books
@@ -331,7 +324,6 @@ fn rereads_that_cost_more_than_the_whole_list_are_the_whole_list() {
 fn a_push_moves_the_counts_so_the_next_read_rereads_nothing() {
     let service = three();
     let mut copy = first(&service);
-    // The sync takes book 1 off "owned" and adds book 4.
     service.quiet("1", |s| s.shelves.clear());
     copy.pushed(
         "1",

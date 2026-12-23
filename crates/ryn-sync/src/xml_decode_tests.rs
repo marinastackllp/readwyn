@@ -1,5 +1,3 @@
-//! The text of an XML answer by its encoding.
-
 use super::decode;
 
 #[test]
@@ -30,7 +28,6 @@ fn sec_invalid_utf_8_and_characters_that_xml_does_not_allow_are_refused() {
     assert!(decode(b"<a>nul \0 byte</a>").is_err());
     assert!(decode("<a>\u{1b}[2J</a>".as_bytes()).is_err());
     assert!(decode("<a>\u{fffe}</a>".as_bytes()).is_err());
-    // C1 controls are allowed by XML 1.0.
     assert!(decode("<a>\u{9b}2J</a>".as_bytes()).is_ok());
     assert_eq!(decode(b"\xEF\xBB\xBF<a/>").unwrap(), "<a/>");
 }

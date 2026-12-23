@@ -1,5 +1,3 @@
-//! A time of a service after now is no time.
-
 use super::*;
 
 fn at(text: &str) -> Timestamp {
@@ -41,7 +39,6 @@ fn sec_a_time_after_now_is_no_time() {
 
 #[test]
 fn a_time_a_little_after_now_still_counts() {
-    // The clock of the service is an hour ahead: the change of the user on the service stays.
     let now = at("2026-11-25T12:00:00Z");
     let book = remote(
         "2026-11-25T12:30:00Z",
@@ -67,8 +64,6 @@ fn a_time_up_to_now_stays() {
 
 #[test]
 fn sec_a_change_after_now_is_no_newer_change() {
-    // The first sync stored the book; later the user changed it here. A remote change of
-    // the year 9999 is no change, so the local state wins (rule 4 of `plan`).
     let now = at("2026-11-25T12:00:00Z");
     let synced = at("2026-11-20T12:00:00Z");
     let changed = at("2026-11-21T12:00:00Z");

@@ -1,5 +1,3 @@
-//! OAuth 1.0a request signing with HMAC-SHA1 (RFC 5849).
-
 use std::collections::hash_map::RandomState;
 use std::hash::{BuildHasher, Hasher};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -12,12 +10,8 @@ use ryn_http::{Method, parse_form};
 use ryn_parse::percent;
 use sha1::Sha1;
 
-/// The source of the OAuth timestamp and nonce. Tests use a fixed clock, so signatures
-/// are deterministic.
 pub trait OAuthClock: Send + Sync {
-    /// Seconds since the Unix epoch.
     fn timestamp(&self) -> u64;
-    /// A string that is unique for each request.
     fn nonce(&self) -> String;
 }
 
@@ -32,8 +26,6 @@ impl OAuthClock for SystemOAuthClock {
             .unwrap_or(0)
     }
 
-    /// 32 hex digits. `RandomState` has random keys for each process, and the counter and
-    /// the time make each value distinct.
     fn nonce(&self) -> String {
         static COUNTER: AtomicU64 = AtomicU64::new(0);
         let count = COUNTER.fetch_add(1, Ordering::Relaxed);
@@ -51,8 +43,6 @@ impl OAuthClock for SystemOAuthClock {
     }
 }
 
-/// The signing keys for one request. `token` is `None` for a request that only the
-/// consumer signs (the request-token step).
 pub struct SigningKeys<'a> {
     pub consumer_key: &'a str,
     pub consumer_secret: &'a str,
@@ -60,9 +50,6 @@ pub struct SigningKeys<'a> {
     pub token_secret: &'a str,
 }
 
-/// The signature base string (RFC 5849 section 3.4.1). `url` has no query. `params` are
-/// all request parameters: the query, the form body, and the `oauth_*` parameters except
-/// `oauth_signature`.
 pub fn signature_base_string(method: Method, url: &str, params: &[(String, String)]) -> String {
     let mut encoded: Vec<(String, String)> = params
         .iter()
@@ -82,7 +69,6 @@ pub fn signature_base_string(method: Method, url: &str, params: &[(String, Strin
     )
 }
 
-/// The HMAC-SHA1 signature of a base string, in Base64 (RFC 5849 section 3.4.2).
 pub fn hmac_sha1_signature(base_string: &str, consumer_secret: &str, token_secret: &str) -> String {
     let key = format!(
         "{}&{}",
@@ -95,8 +81,6 @@ pub fn hmac_sha1_signature(base_string: &str, consumer_secret: &str, token_secre
     BASE64.encode(mac.finalize().into_bytes())
 }
 
-/// The value of the `Authorization` header for a request. `url` can have a query. `form`
-/// is the decoded `application/x-www-form-urlencoded` body, or empty.
 pub fn authorization_header(
     method: Method,
     url: &str,

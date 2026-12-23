@@ -1,7 +1,3 @@
-//! The faults of the network of a request to Goodreads: each failed request keeps its
-//! [`NetFault`], and a web page in place of the answer is the page of a portal, also before
-//! the parse of a token answer or of XML.
-
 use super::*;
 use ryn_http::{FakeHttp, HttpError, NetFault};
 
@@ -109,7 +105,6 @@ fn a_portal_page_in_place_of_the_access_token_is_the_fault_portal() {
 
 #[test]
 fn a_portal_page_in_place_of_the_xml_is_the_fault_portal() {
-    // The portal answers the first request.
     let fake = Arc::new(FakeHttp::new());
     fake.on(
         Method::Get,
@@ -119,7 +114,6 @@ fn a_portal_page_in_place_of_the_xml_is_the_fault_portal() {
     let error = service(&fake).fetch_library(&credentials()).unwrap_err();
     assert_eq!(error.net_fault(), Some(NetFault::Portal), "{error:?}");
 
-    // The portal answers the second request: the list of the shelves.
     let fake = Arc::new(FakeHttp::new());
     fake.on(
         Method::Get,
@@ -149,7 +143,6 @@ fn the_status_511_is_the_fault_portal() {
 
 #[test]
 fn a_web_page_with_an_error_status_stays_an_error_of_the_service() {
-    // Goodreads can answer an error with its own web page: the status tells it.
     let fake = Arc::new(FakeHttp::new());
     fake.on(
         Method::Get,

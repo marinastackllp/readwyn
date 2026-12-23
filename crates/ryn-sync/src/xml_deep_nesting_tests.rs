@@ -1,9 +1,3 @@
-//! A deeply nested XML answer of the sync service must not overflow
-//! the stack in `parse`, `Element::find`, or the drop of the tree.
-//!
-//! A stack overflow aborts the whole process, so the test runs the work in a child
-//! process (this test binary again, filtered to this test) and checks its exit status.
-
 use super::*;
 
 const CHILD_ENV: &str = "RYN_XML_DEEP_NESTING_CHILD";
@@ -20,7 +14,6 @@ fn deep_document() -> String {
     doc
 }
 
-/// The work of the child: what `goodreads.rs` does with an answer.
 fn child_work() {
     let doc = deep_document();
     match parse(&doc) {
@@ -30,7 +23,7 @@ fn child_work() {
             drop(root);
         }
         Err(_) => {
-            // A depth limit that rejects the document is a safe behavior.
+            // A depth limit that rejects the document is safe.
         }
     }
 }

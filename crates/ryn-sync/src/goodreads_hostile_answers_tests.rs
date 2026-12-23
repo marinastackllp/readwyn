@@ -1,6 +1,3 @@
-//! A hostile answer of Goodreads: an id that is not digits builds no request, an answer of
-//! two users is refused, and the shelves and the review keep no hidden or control character.
-
 use std::sync::Arc;
 
 use ryn_http::FakeHttp;
