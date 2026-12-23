@@ -8,8 +8,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use gpui::{
-    Bounds, Entity, Modifiers, Pixels, ScrollDelta, ScrollWheelEvent, TestAppContext, TouchPhase,
-    VisualTestContext, point, px, size,
+    BackgroundExecutor, Bounds, Entity, Modifiers, Pixels, ScrollDelta, ScrollWheelEvent,
+    TestAppContext, TouchPhase, VisualTestContext, point, px, size,
 };
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
@@ -25,6 +25,15 @@ pub use keys::*;
 pub use windows::*;
 
 pub type Shared<T> = Arc<Mutex<Vec<T>>>;
+pub type SlowCall = Arc<Mutex<Option<BackgroundExecutor>>>;
+
+/// Runs the other tasks of the app to their end, if `call` is slow.
+fn wait_for_others(call: &SlowCall) {
+    let executor = call.lock().unwrap().take();
+    if let Some(executor) = executor {
+        executor.run_until_parked();
+    }
+}
 
 fn unsupported<T>() -> ApiResult<T> {
     Err(ApiError::other("not in the layout data"))
@@ -279,6 +288,10 @@ pub struct Fake {
     pub book_fails: Arc<Mutex<bool>>,
     /// True: `search_highlights` fails, as it does while the other computer is away.
     pub search_fails: Arc<Mutex<bool>>,
+    /// The next `delete_highlight`, or the next `restore_highlight`, is slow: its reply comes
+    /// after each other task of this executor ([`wait_for_others`]).
+    pub slow_delete: SlowCall,
+    pub slow_restore: SlowCall,
     /// True: the calls of "Save", "Merge", and "Split" of a sheet fail, as they do on a full
     /// disk ([`Fake::saves`]).
     pub saves_fail: Arc<Mutex<bool>>,
@@ -440,6 +453,8 @@ impl Fake {
             restore_fails: Arc::default(),
             book_fails: Arc::default(),
             search_fails: Arc::default(),
+            slow_delete: Arc::default(),
+            slow_restore: Arc::default(),
             saves_fail: Arc::default(),
             lists_fail: Arc::default(),
             update_fails: Arc::default(),
@@ -1293,6 +1308,7 @@ impl ryn_api::PartialBackend for Fake {
     /// Removes the highlight from the book, as the core does: the reload after the delete
     /// no longer has it.
     fn delete_highlight(&self, _: &LibraryId, book: BookId, id: &str) -> ApiResult<()> {
+        wait_for_others(&self.slow_delete);
         let mut details = self.details.lock().unwrap();
         let detail = details
             .iter_mut()
@@ -1309,6 +1325,7 @@ impl ryn_api::PartialBackend for Fake {
         book: BookId,
         annotation: &Annotation,
     ) -> ApiResult<()> {
+        wait_for_others(&self.slow_restore);
         if *self.restore_fails.lock().unwrap() {
             return Err(ApiError::other("The other computer is offline."));
         }

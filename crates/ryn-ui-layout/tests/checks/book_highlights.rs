@@ -4,7 +4,7 @@
 
 use crate::common;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::time::Duration;
 
 use common::*;
@@ -736,6 +736,8 @@ fn a_failed_undo_keeps_the_undo_of_a_newer_delete() {
         highlights[1].note = Some("Ask about the gulls".into());
         let backend = annotated_middlemarch(highlights);
         let (details, fails) = (backend.details.clone(), backend.restore_fails.clone());
+        let (slow_delete, slow_restore) =
+            (backend.slow_delete.clone(), backend.slow_restore.clone());
         let stored = || {
             let mut stored = details.lock().unwrap()[0].annotations.clone();
             stored.sort_by(|a, b| a.id.cmp(&b.id));
@@ -745,20 +747,24 @@ fn a_failed_undo_keeps_the_undo_of_a_newer_delete() {
         vcx.update(|window, _| window.set_a11y_forced(true));
         go_to_highlights(&view, vcx, screen);
         let before = stored();
-        // The executor of the test chooses the order of the replies. True: the Undo failed
-        // after the delete, so its error is the toast that shows.
-        let mut orders = HashSet::new();
-        for round in 1..=8 {
+        for failed_last in [false, true, false] {
+            let at = format!("{screen:?}, the failure came last: {failed_last}");
             update(&view, vcx, |v, _, cx| v.delete_annotation(0, cx));
             *fails.lock().unwrap() = true;
+            let slow = if failed_last {
+                &slow_restore
+            } else {
+                &slow_delete
+            };
+            *slow.lock().unwrap() = Some(vcx.executor());
             view.update_in(vcx, |v, _, cx| {
                 v.undo_delete(cx);
                 v.delete_annotation(0, cx);
             });
             settle(vcx);
-            assert!(stored().is_empty(), "{screen:?}, round {round}");
-            let failed_last = view.read_with(vcx, |v, _| v.state.notices.is_error);
-            orders.insert(failed_last);
+            assert!(stored().is_empty(), "{at}");
+            let error_shows = view.read_with(vcx, |v, _| v.state.notices.is_error);
+            assert_eq!(error_shows, failed_last, "{at}");
             if failed_last {
                 // The toast of the error stays, and the newer Undo waits as long.
                 vcx.executor().advance_clock(Duration::from_secs(20));
@@ -769,21 +775,15 @@ fn a_failed_undo_keeps_the_undo_of_a_newer_delete() {
             for undo in 1..=2 {
                 assert!(
                     find_node(vcx, Role::Button, "Undo").is_some(),
-                    "{screen:?}, round {round}, the failure came last: {failed_last}: \
-                     Undo {undo} of 2 shows"
+                    "{at}: Undo {undo} of 2 shows"
                 );
                 click_on(vcx, "undo-delete");
             }
-            assert_eq!(stored(), before, "{screen:?}, round {round}");
+            assert_eq!(stored(), before, "{at}");
             view.read_with(vcx, |v, _| {
-                assert_eq!(v.state.notices.message, None, "{screen:?}, round {round}")
+                assert_eq!(v.state.notices.message, None, "{at}")
             });
         }
-        assert_eq!(
-            orders.len(),
-            2,
-            "{screen:?}: the replies came in each order"
-        );
     }
 }
 

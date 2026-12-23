@@ -1,7 +1,6 @@
 //! The delete of a highlight in the reader (`ReaderHighlightDeleted.dc.html`): the toast of
 //! the reader says it with the words of the Notebook, and its Undo brings the highlight back.
 
-use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -306,64 +305,58 @@ fn a_failed_undo_goes_with_its_error_to_the_window() {
 /// delete and the reply of the Undo come in each order.
 #[test]
 fn a_failed_undo_keeps_the_undo_of_a_newer_delete_in_the_reader() {
-    let highlights = || vec![anchored("gulls", 40, 60, HighlightColor::Yellow), noted()];
-    for close in [false, true] {
-        // The executor of the test chooses the order of the replies. True: the Undo failed
-        // after the delete, so its error is the toast that shows.
-        let mut orders = HashSet::new();
-        for round in 0..8 {
-            let mut cx = TestAppContext::single();
-            let at = format!("closed: {close}, round {round}");
-            let backend = annotated_middlemarch(highlights());
-            let (details, fails) = (backend.details.clone(), backend.restore_fails.clone());
-            let (view, vcx) = open_highlighted(&mut cx, backend);
-            let placed = drawn(&view, vcx);
-            assert_eq!(placed.len(), 2, "{at}");
-            let delete =
-                |r: &mut ryn_ui::reader::ReaderView,
-                 index: usize,
-                 cx: &mut gpui::Context<ryn_ui::reader::ReaderView>| {
-                    r.open_highlight(&placed[index], cx);
-                    r.delete_highlight(cx);
-                };
-            // Each round takes another number of steps before, for another order.
-            for _ in 0..round {
-                update_reader(&view, vcx, |r, _, cx| delete(r, 0, cx));
-                update_reader(&view, vcx, |r, _, cx| r.undo_delete(cx));
-            }
-            update_reader(&view, vcx, |r, _, cx| delete(r, 0, cx));
-            *fails.lock().unwrap() = true;
-            update_reader(&view, vcx, |r, _, cx| {
-                r.undo_delete(cx);
-                delete(r, 1, cx);
-            });
-            assert!(stored(&details).is_empty(), "{at}");
-            let failed_last = toast(&view, vcx).as_deref() == Some(OFFLINE);
-            orders.insert(failed_last);
-            if failed_last {
-                // The toast of the error stays, and the newer Undo waits as long.
-                vcx.executor().advance_clock(Duration::from_secs(20));
-                settle(vcx);
-            }
-            if close {
-                update_reader_and_close(&view, vcx);
-            }
-
-            *fails.lock().unwrap() = false;
-            for undo in 1..=2 {
-                assert!(undo_shows(vcx), "{at}: Undo {undo} of 2 shows");
-                click_on(vcx, "undo-delete");
-            }
-            let mut ids: Vec<_> = stored(&details).into_iter().map(|a| a.id).collect();
-            ids.sort();
-            assert_eq!(ids, ["gulls", "tea"], "{at}");
-            assert!(!undo_shows(vcx), "{at}: no Undo is left");
+    for (close, failed_last) in [(false, false), (false, true), (true, false), (true, true)] {
+        let mut cx = TestAppContext::single();
+        let at = format!("closed: {close}, the failure came last: {failed_last}");
+        let highlights = vec![anchored("gulls", 40, 60, HighlightColor::Yellow), noted()];
+        let backend = annotated_middlemarch(highlights);
+        let (details, fails) = (backend.details.clone(), backend.restore_fails.clone());
+        let slow = if failed_last {
+            backend.slow_restore.clone()
+        } else {
+            backend.slow_delete.clone()
+        };
+        let (view, vcx) = open_highlighted(&mut cx, backend);
+        let placed = drawn(&view, vcx);
+        assert_eq!(placed.len(), 2, "{at}");
+        let delete = |r: &mut ryn_ui::reader::ReaderView,
+                      index: usize,
+                      cx: &mut gpui::Context<ryn_ui::reader::ReaderView>| {
+            r.open_highlight(&placed[index], cx);
+            r.delete_highlight(cx);
+        };
+        update_reader(&view, vcx, |r, _, cx| delete(r, 0, cx));
+        *fails.lock().unwrap() = true;
+        *slow.lock().unwrap() = Some(vcx.executor());
+        update_reader(&view, vcx, |r, _, cx| {
+            r.undo_delete(cx);
+            delete(r, 1, cx);
+        });
+        assert!(stored(&details).is_empty(), "{at}");
+        let first = if failed_last {
+            OFFLINE
+        } else {
+            "Highlight and its note deleted."
+        };
+        assert_eq!(toast(&view, vcx).as_deref(), Some(first), "{at}");
+        if failed_last {
+            // The toast of the error stays, and the newer Undo waits as long.
+            vcx.executor().advance_clock(Duration::from_secs(20));
+            settle(vcx);
         }
-        assert_eq!(
-            orders.len(),
-            2,
-            "closed: {close}: the replies came in each order"
-        );
+        if close {
+            update_reader_and_close(&view, vcx);
+        }
+
+        *fails.lock().unwrap() = false;
+        for undo in 1..=2 {
+            assert!(undo_shows(vcx), "{at}: Undo {undo} of 2 shows");
+            click_on(vcx, "undo-delete");
+        }
+        let mut ids: Vec<_> = stored(&details).into_iter().map(|a| a.id).collect();
+        ids.sort();
+        assert_eq!(ids, ["gulls", "tea"], "{at}");
+        assert!(!undo_shows(vcx), "{at}: no Undo is left");
     }
 }
 
