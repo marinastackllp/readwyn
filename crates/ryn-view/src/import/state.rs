@@ -52,6 +52,8 @@ pub struct ImportForm {
     /// The list is then no text of the dialog for a screen reader: it was said when the sheet
     /// opened.
     pub left_for_chooser: bool,
+    /// The last name that the sheet put into the field of the new library.
+    pub proposed_name: String,
 }
 
 impl Default for ImportForm {
@@ -69,6 +71,7 @@ impl Default for ImportForm {
             sandboxed: false,
             default_source: PathBuf::new(),
             left_for_chooser: false,
+            proposed_name: String::new(),
         }
     }
 }
@@ -124,6 +127,28 @@ impl ImportForm {
     /// language.
     pub fn default_library_name() -> &'static str {
         ryn_text::text!("core-calibre-library-name")
+    }
+
+    /// The text of the name field for a new library with the name `name`, or with a free
+    /// name after it ([`free_library_name`]).
+    pub fn propose_name(&mut self, name: &str, libraries: &[LibraryInfo]) -> String {
+        self.proposed_name = free_library_name(name, libraries);
+        self.proposed_name.clone()
+    }
+
+    /// The new text of the name field after a scan that names the library `library_name`.
+    /// `None` if the text `field` stays: also a text that the user typed.
+    pub fn name_after_scan(
+        &mut self,
+        field: &str,
+        library_name: &str,
+        libraries: &[LibraryInfo],
+    ) -> Option<String> {
+        if field != self.proposed_name {
+            return None;
+        }
+        let name = self.propose_name(library_name, libraries);
+        (field != name).then_some(name)
     }
 
     pub fn new(sandboxed: bool) -> ImportForm {

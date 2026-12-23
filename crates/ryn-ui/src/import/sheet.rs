@@ -104,8 +104,8 @@ impl LibraryWindow {
             return;
         }
         self.desk.menu = None;
-        // A name that no library has.
-        let proposed = ryn_view::import::free_library_name(
+        let mut form = ryn_view::import::actions::import_form(self.backend.as_ref());
+        let proposed = form.propose_name(
             ImportForm::default_library_name(),
             &self.state.library.libraries,
         );
@@ -120,7 +120,6 @@ impl LibraryWindow {
             InputEvent::Changed(_) => cx.notify(),
         })
         .detach();
-        let form = ryn_view::import::actions::import_form(self.backend.as_ref());
         let scan_now = form.scans_at_open(source.as_deref());
         self.import = Some(ImportSheet {
             form,
@@ -155,13 +154,14 @@ impl LibraryWindow {
                 match sheet.form.apply_scan(scan, asked.as_deref()) {
                     ScanApplied::Stale => return,
                     ScanApplied::Found { library_name } => {
-                        let name = ryn_view::import::free_library_name(
+                        sheet.renamed = sheet.form.name_after_scan(
+                            &sheet.name.read(cx).text(),
                             &library_name,
                             &view.state.library.libraries,
                         );
-                        let before = sheet.name.read(cx).text();
-                        sheet.renamed = (before != name).then(|| name.clone());
-                        sheet.name.update(cx, |input, cx| input.set_text(&name, cx));
+                        if let Some(name) = &sheet.renamed {
+                            sheet.name.update(cx, |input, cx| input.set_text(name, cx));
+                        }
                         // The new books of the scan are compared with the chosen library.
                         view.compare_import_books(cx);
                     }
