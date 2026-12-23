@@ -149,8 +149,8 @@ impl Core {
         })
     }
 
-    /// Renames the shelf by hand `shelf` to `name`: each book of the shelf goes on `name`
-    /// and off `shelf`, in one write. A name that another shelf or a smart shelf has is
+    /// Renames the shelf by hand `shelf` to `name`, in its books and in the rules of the
+    /// smart shelves, in one write. A name that another shelf or a smart shelf has is
     /// refused; the shelf keeps its own name, also in another case.
     pub(crate) fn rename_shelf_now(
         &self,
@@ -172,7 +172,7 @@ impl Core {
             {
                 return Err(ApiError::invalid(text!("core-smart-shelf-exists")));
             }
-            let mut events = Vec::new();
+            let mut events = smart::rename_in_rules(store, shelf, &name)?;
             for book in Core::books_on_shelf(store, shelf)? {
                 let state = ryn_host::store::reading_state(store, book)?;
                 events.extend(reading::shelf_events(book, &state, &name, true)?);

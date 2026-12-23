@@ -391,9 +391,9 @@ ReadingCalls {
         /// goes on the shelf `name` and off `shelf`. A name that another shelf or a smart shelf
         /// has, without regard to case and to spaces around it, is [`ErrorKind::Invalid`]; the
         /// shelf keeps its own name, also in another case. A shelf without books changes nothing.
-        /// The core checks each rule of the name again (`ryn_host::reading::check_shelf_name`). A
-        /// rename and a delete of a shelf change only the books that are not removed: a removed
-        /// book keeps its shelves until a compaction deletes it.
+        /// The core checks each rule of the name again (`ryn_host::reading::check_shelf_name`).
+        /// The rules of the smart shelves that name the shelf take the new name. A removed book
+        /// keeps its shelves, also at a delete of a shelf, until a compaction deletes it.
         Reading after_queue RenameShelf
         fn rename_shelf(
             &self,

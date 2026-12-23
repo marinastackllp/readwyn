@@ -132,6 +132,86 @@ fn a_rename_to_a_taken_name_changes_nothing() {
     );
 }
 
+fn shelf_rule(condition: SmartCondition, shelf: &str) -> SmartRules {
+    SmartRules {
+        matching: SmartMatch::All,
+        rules: vec![SmartRule {
+            field: SmartField::Shelf,
+            condition,
+            value: shelf.into(),
+        }],
+    }
+}
+
+/// Each smart shelf of the library: its name, the value of its first rule, and its count.
+fn smart_shelves(env: &Env, lib: &LibraryId) -> Vec<(String, String, u32)> {
+    let shelves = env.core.facets(lib).unwrap().smart_shelves;
+    shelves
+        .into_iter()
+        .map(|s| (s.name, s.rules.rules[0].value.clone(), s.count))
+        .collect()
+}
+
+#[test]
+fn a_rename_changes_the_rules_of_the_smart_shelves_that_name_the_shelf() {
+    let mut env = Env::new();
+    let lib = library(&mut env);
+    for (name, rules) in [
+        ("In", shelf_rule(SmartCondition::Is, "Victorian")),
+        ("Out", shelf_rule(SmartCondition::IsNot, "Victorian")),
+        ("Other shelf", shelf_rule(SmartCondition::Is, "Book club")),
+        (
+            "Tag",
+            SmartRules {
+                matching: SmartMatch::Any,
+                rules: vec![SmartRule {
+                    field: SmartField::Tag,
+                    condition: SmartCondition::IsNot,
+                    value: "Victorian".into(),
+                }],
+            },
+        ),
+    ] {
+        env.core.save_smart_shelf(&lib, None, name, &rules).unwrap();
+    }
+    let expected = |shelf: &str| {
+        [
+            ("In", shelf, 2),
+            ("Other shelf", "Book club", 2),
+            ("Out", shelf, 1),
+            ("Tag", "Victorian", 3),
+        ]
+        .map(|(name, value, count)| (name.to_owned(), value.to_owned(), count))
+    };
+    assert_eq!(smart_shelves(&env, &lib), expected("Victorian"));
+    let mut old = "Victorian";
+    for new in ["Victorian novels", "victorian NOVELS"] {
+        env.core.rename_shelf(&lib, old, new).unwrap();
+        assert_eq!(smart_shelves(&env, &lib), expected(new));
+        old = new;
+    }
+    env.restart();
+    assert_eq!(smart_shelves(&env, &lib), expected(old));
+}
+
+#[test]
+fn a_rename_of_a_shelf_without_books_changes_no_rule() {
+    let mut env = Env::new();
+    let lib = library(&mut env);
+    let rules = shelf_rule(SmartCondition::IsNot, "Victorian");
+    env.core
+        .save_smart_shelf(&lib, None, "Out", &rules)
+        .unwrap();
+    env.core.remove_shelf(&lib, "Victorian").unwrap();
+    env.core
+        .rename_shelf(&lib, "Victorian", "Victorian novels")
+        .unwrap();
+    assert_eq!(
+        smart_shelves(&env, &lib),
+        [("Out".to_owned(), "Victorian".to_owned(), 3)]
+    );
+}
+
 #[test]
 fn a_delete_takes_every_book_off_and_the_books_stay() {
     let mut env = Env::new();
