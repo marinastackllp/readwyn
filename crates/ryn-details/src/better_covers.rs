@@ -174,6 +174,17 @@ pub(crate) fn keep_found(cache_root: &Path, bytes: &[u8], extension: &str) -> Ap
     Ok(path)
 }
 
+/// The bytes of the found cover `file` ([`keep_found`]). A file that is gone (a clean-up of the
+/// cache) gives `None`: the review leaves out that cover and saves the rest. Any other error of
+/// the read is a fault of the computer, and its error is the answer.
+pub(crate) fn read_found(file: &Path) -> ApiResult<Option<Vec<u8>>> {
+    match std::fs::read(file) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(io_error(file, e)),
+    }
+}
+
 /// What a run needs of the core, without a borrow of it.
 struct Context {
     store: Arc<StoreLock>,
@@ -565,12 +576,8 @@ impl dyn DetailsHost + '_ {
         })?;
         let mut stored = Vec::with_capacity(picked.len());
         for (book, file, at_start, source) in picked {
-            // A found cover whose file is gone (a clean-up of the cache) is left out: its
-            // book keeps its cover, and the other covers are saved.
-            let bytes = match std::fs::read(&file) {
-                Ok(bytes) => bytes,
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
-                Err(e) => return Err(io_error(&file, e)),
+            let Some(bytes) = read_found(&file)? else {
+                continue;
             };
             let extension = file
                 .extension()
