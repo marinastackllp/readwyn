@@ -1250,6 +1250,7 @@ enum Model {
     Table,
     Section,
     Row,
+    ColumnGroup,
     Figure,
     /// SVG or MathML: passed through.
     Foreign,
@@ -1267,6 +1268,7 @@ fn model(name: &str) -> Model {
         "table" => Model::Table,
         "thead" | "tbody" | "tfoot" => Model::Section,
         "tr" => Model::Row,
+        "colgroup" => Model::ColumnGroup,
         "figure" => Model::Figure,
         "svg" | "math" => Model::Foreign,
         "br" | "hr" | "img" | "wbr" | "col" | "area" => Model::Empty,
@@ -2177,7 +2179,8 @@ fn fit(out: Vec<Node>, container: Model, copies: &mut Copies) -> Vec<Node> {
         Model::Table => fix_table(out, copies),
         Model::Flow | Model::Phrasing => wrap_orphans(out, copies),
         Model::Figure => fix_figure(out, copies),
-        Model::Foreign | Model::Empty => out,
+        // [`close_column_groups`] left only `col` elements.
+        Model::ColumnGroup | Model::Foreign | Model::Empty => out,
     }
 }
 
@@ -2510,6 +2513,10 @@ fn fix_table(nodes: Vec<Node>, copies: &mut Copies) -> Vec<Node> {
                 } else {
                     e.children
                         .retain(|c| matches!(c, Node::Element(c) if c.name == "col"));
+                    if !e.children.is_empty() {
+                        // HTML allows `span` only on a `colgroup` without a `col`.
+                        e.remove_attr("span");
+                    }
                     out.push(Node::Element(e));
                 }
             }

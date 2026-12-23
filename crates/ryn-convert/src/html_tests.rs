@@ -390,3 +390,17 @@ fn a_figure_keeps_its_caption() {
         "{out}"
     );
 }
+
+#[test]
+fn a_column_group_keeps_its_columns() {
+    let out = assert_same_text(
+        "<table><colgroup span=\"2\"><col width=\"20%\"/><col width=\"80%\"/></colgroup>\
+         <tr><td>a</td><td>b</td></tr></table>",
+    );
+    assert!(
+        out.contains(
+            "<table><colgroup><col style=\"width: 20%\"/><col style=\"width: 80%\"/></colgroup><tr>"
+        ),
+        "{out}"
+    );
+}
