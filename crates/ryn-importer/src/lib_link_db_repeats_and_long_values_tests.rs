@@ -1,12 +1,7 @@
-//! A calibre library from outside: a `metadata.db` that links out of the folder, a
-//! description of many MB, rows of `data` that repeat one file, a book on thousands of
-//! shelves, and a `cover.jpg` that only starts like an image.
-
 use super::*;
 
 use ryn_fixtures::calibre;
 
-/// The standard library with `sql` run on its `metadata.db`.
 fn library_with(sql: &str) -> (tempfile::TempDir, PathBuf) {
     let dir = tempfile::tempdir().unwrap();
     let source = dir.path().join("Calibre Library");
@@ -16,7 +11,6 @@ fn library_with(sql: &str) -> (tempfile::TempDir, PathBuf) {
     (dir, source)
 }
 
-/// The records of the book with the calibre ID `id`, and the warnings of the book.
 fn events_of(dir: &Path, library: &CalibreLibrary, id: i64) -> (Vec<Event>, Vec<String>) {
     let index = library.rows.iter().position(|row| row.id == id).unwrap();
     let blobs = BlobStore::new(dir.join("blobs"));
@@ -27,7 +21,6 @@ fn events_of(dir: &Path, library: &CalibreLibrary, id: i64) -> (Vec<Event>, Vec<
     (events, warnings)
 }
 
-/// The folder of the book `id` in the library.
 fn book_folder(source: &Path, id: i64) -> PathBuf {
     let conn = Connection::open(source.join("metadata.db")).unwrap();
     let path: String = conn
@@ -50,7 +43,6 @@ fn a_metadata_db_that_links_out_of_the_folder_is_no_library() {
         Err(ImportError::NotALibrary(_))
     ));
 
-    // A link to a database inside the folder is the choice of the library.
     let inside = source.join("kept.db");
     std::fs::rename(&outside, &inside).unwrap();
     std::fs::remove_file(source.join("metadata.db")).unwrap();
@@ -157,11 +149,9 @@ fn a_book_on_thousands_of_shelves_keeps_its_limit_with_a_warning() {
 #[test]
 fn a_cover_that_only_starts_like_an_image_is_skipped() {
     let (dir, source) = library_with("");
-    // A GIF header before a PDF claims 20,517 x 17,988 pixels, far over a cover.
     let mut gif = b"GIF89a".to_vec();
     gif.extend_from_slice(b"%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\n");
     std::fs::write(book_folder(&source, 4).join("cover.jpg"), &gif).unwrap();
-    // A JPEG signature before bytes of another kind.
     let mut jpeg = vec![0xFF, 0xD8, 0xFF, 0xE0];
     jpeg.extend_from_slice(b"\x89PNG\r\n\x1a\n not the rest of a JPEG");
     std::fs::write(book_folder(&source, 1).join("cover.jpg"), &jpeg).unwrap();
@@ -179,7 +169,6 @@ fn a_cover_that_only_starts_like_an_image_is_skipped() {
             "{warnings:?}"
         );
     }
-    // A real cover stays.
     let (events, _) = events_of(dir.path(), &library, 7);
     assert!(
         events

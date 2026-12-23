@@ -3,7 +3,6 @@ use super::*;
 use ryn_api::fault::Fault;
 use ryn_fixtures::calibre;
 
-/// A standard calibre library in a new folder, and the folder.
 fn library() -> (tempfile::TempDir, PathBuf) {
     let dir = tempfile::tempdir().unwrap();
     let source = dir.path().join("Calibre Library");
@@ -11,7 +10,6 @@ fn library() -> (tempfile::TempDir, PathBuf) {
     (dir, source)
 }
 
-/// The index of the book with calibre ID `id` in [`CalibreLibrary::books`].
 fn index_of(library: &CalibreLibrary, id: u64) -> usize {
     library
         .books()
@@ -20,7 +18,6 @@ fn index_of(library: &CalibreLibrary, id: u64) -> usize {
         .unwrap()
 }
 
-/// The book file and the folder of Emma (book 3): one EPUB and a cover.
 const EMMA_FOLDER: &str = "Jane Austen/Emma (3)";
 const EMMA_FILE: &str = "Jane Austen/Emma (3)/Emma - Jane Austen.epub";
 
@@ -28,7 +25,6 @@ const EMMA_FILE: &str = "Jane Austen/Emma (3)/Emma - Jane Austen.epub";
 fn fault_a_calibre_folder_that_goes_away_during_the_import_stops_it() {
     let (dir, source) = library();
     let library = CalibreLibrary::open(&source).unwrap();
-    // The calibre library goes away after the scan: a disk that left, a folder that moved.
     std::fs::rename(&source, dir.path().join("moved")).unwrap();
     let blobs = BlobStore::new(dir.path().join("blobs"));
     let mut warnings = Vec::new();
@@ -105,8 +101,6 @@ fn fault_a_file_that_was_missing_at_the_scan_stays_a_warning() {
 fn fault_a_blob_folder_that_is_gone_gives_the_message_of_the_fault() {
     let (dir, source) = library();
     let library = CalibreLibrary::open(&source).unwrap();
-    // The library data folder above the blobs is gone: the blob store makes only its own
-    // folder, so the copy fails.
     let blobs = BlobStore::new(dir.path().join("library gone").join("blobs"));
     let mut warnings = Vec::new();
     let error = library
@@ -130,7 +124,6 @@ fn fault_a_book_file_without_permission_gives_the_message_of_the_fault() {
     let file = source.join(EMMA_FILE);
     std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o000)).unwrap();
     if std::fs::File::open(&file).is_ok() {
-        // The superuser reads a file without permission: the test shows nothing.
         ryn_test_rules::skip("the test runs as the superuser, who reads a file without permission");
         return;
     }
@@ -164,7 +157,6 @@ fn fault_an_error_of_sqlite_gives_the_fault_of_the_store() {
         Some(Fault::LowMemory)
     );
     assert_eq!(error(rusqlite::ffi::SQLITE_CORRUPT).fault(), None);
-    // An error that is not a fault of the computer keeps its words for developers.
     let api = ryn_api::ApiError::from(error(rusqlite::ffi::SQLITE_CORRUPT));
     assert!(api.message.contains("calibre database"), "{}", api.message);
 }
@@ -182,8 +174,6 @@ fn fault_a_library_that_is_not_a_calibre_library_is_not_found() {
     );
 }
 
-/// A name that a copy from a Mac decomposed (NFD), while calibre stores it composed: the
-/// lookup finds the file all the same.
 #[test]
 fn a_name_in_its_other_unicode_form_is_found() {
     let dir = tempfile::tempdir().unwrap();
@@ -195,7 +185,6 @@ fn a_name_in_its_other_unicode_form_is_found() {
     let wanted = root.join(composed).join("Book.epub");
     match library_file(&root, &wanted) {
         LibraryFile::File { size, .. } => assert_eq!(size, 4),
-        // A file system that compares names in both forms (APFS) finds it at once.
         _ => panic!("the file in its other form is not found"),
     }
     assert!(matches!(

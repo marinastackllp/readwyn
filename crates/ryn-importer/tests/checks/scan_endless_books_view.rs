@@ -1,8 +1,3 @@
-//! A crafted `metadata.db` must not hang the scan. In this database,
-//! `books` is a view over an endless recursive query that yields no row. The scan
-//! (`CalibreLibrary::open`) must return, with an error or with a result, in bounded
-//! time.
-
 use std::fs;
 use std::path::PathBuf;
 use std::sync::mpsc;
@@ -30,8 +25,8 @@ fn sec_scan_of_endless_books_view_returns() {
     fs::create_dir_all(&source).unwrap();
     {
         let conn = rusqlite::Connection::open(source.join("metadata.db")).unwrap();
-        // The recursive query never ends, and its filter lets no row through, so the
-        // query uses no growing memory: it only runs for ever.
+        // The filter lets no row through, so the query uses no growing memory and only runs for
+        // ever.
         conn.execute_batch(
             "CREATE TABLE data (id INTEGER PRIMARY KEY, book INTEGER, format TEXT, name TEXT);
              CREATE VIEW books AS

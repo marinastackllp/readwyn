@@ -1,7 +1,3 @@
-//! "Import from calibre" stores an author "Last, First" as "First Last". calibre keeps the
-//! comma of "Miller, Madeline" as "|" in `authors.name` of `metadata.db` ("Miller|
-//! Madeline"); the library shows "Madeline Miller", the form of the other authors.
-
 use std::sync::Arc;
 
 use ryn_api::BookId;
@@ -14,7 +10,6 @@ fn an_author_last_first_is_stored_first_last() {
     let source = dir.path().join("Calibre Library");
     calibre::write_standard_library(&source);
     {
-        // Book 3 gets the author as calibre writes "Miller, Madeline" into its database.
         let conn = rusqlite::Connection::open(source.join("metadata.db")).unwrap();
         conn.execute(
             "INSERT INTO authors (name, sort) VALUES ('Miller| Madeline', 'Miller, Madeline')",
@@ -49,7 +44,6 @@ fn an_author_last_first_is_stored_first_last() {
         .expect("book 3 was imported");
     assert_eq!(book.row.authors, ["Madeline Miller"]);
 
-    // The list of the scan gives the same name.
     let calibre = ryn_importer::CalibreLibrary::open(&source).unwrap();
     let listed = calibre
         .list()

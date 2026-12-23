@@ -1,8 +1,3 @@
-//! calibre keeps a comma of an author name as "|" in `authors.name` of `metadata.db`:
-//! "Martin Luther King, Jr." is stored as "Martin Luther King| Jr." (calibre 8, seen with
-//! `calibredb add --authors "Martin Luther King, Jr."` and `sqlite3`). "Import from
-//! calibre" gives the reader the name that calibre shows, with its comma.
-
 use std::sync::Arc;
 
 use ryn_api::BookId;
@@ -15,7 +10,6 @@ fn an_author_name_with_a_comma_keeps_its_comma_after_the_import() {
     let source = dir.path().join("Calibre Library");
     calibre::write_standard_library(&source);
     {
-        // Book 3 gets the author as calibre writes it into its database.
         let conn = rusqlite::Connection::open(source.join("metadata.db")).unwrap();
         conn.execute(
             "INSERT INTO authors (name, sort) VALUES ('Martin Luther King| Jr.', 'Martin Luther King, Jr.')",

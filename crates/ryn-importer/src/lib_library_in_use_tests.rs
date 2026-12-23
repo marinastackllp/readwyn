@@ -1,11 +1,7 @@
-//! The import reads one committed state of `metadata.db`: the state at the scan, also if
-//! calibre changes the library during the import, or stopped in the middle of a change.
-
 use super::*;
 
 use ryn_fixtures::{calibre, sqlite};
 
-/// A standard calibre library in a new folder, and the folder.
 fn library() -> (tempfile::TempDir, PathBuf) {
     let dir = tempfile::tempdir().unwrap();
     let source = dir.path().join("Calibre Library");
@@ -13,8 +9,6 @@ fn library() -> (tempfile::TempDir, PathBuf) {
     (dir, source)
 }
 
-/// The description that the import gives the book with calibre ID `id`, and the warnings of
-/// the book.
 fn description_of(dir: &Path, library: &CalibreLibrary, id: u64) -> (Option<String>, Vec<String>) {
     let index = library
         .books()
@@ -37,8 +31,6 @@ fn titles(library: &CalibreLibrary) -> Vec<String> {
     library.books().iter().map(|b| b.title.clone()).collect()
 }
 
-/// The user edits the description of a book in calibre while the import runs: calibre
-/// replaces the row of `comments`, and the row gets another key.
 #[test]
 fn a_description_that_calibre_replaces_during_the_import_arrives() {
     let (dir, source) = library();
@@ -57,8 +49,6 @@ fn a_description_that_calibre_replaces_during_the_import_arrives() {
     );
 }
 
-/// calibre or the computer stopped in the middle of a change: the journal of the change is
-/// beside `metadata.db`, and `metadata.db` holds a part of the change.
 #[test]
 fn a_change_that_calibre_did_not_finish_is_not_imported() {
     let (_dir, source) = library();
@@ -73,8 +63,6 @@ fn a_change_that_calibre_did_not_finish_is_not_imported() {
     assert!(files() == there, "the import changed the calibre library");
 }
 
-/// A description that SQLite does not give (here it is over [`MAX_VALUE_BYTES`]) is named
-/// in the warnings of its book.
 #[test]
 fn a_description_that_does_not_read_gives_a_warning() {
     let (dir, source) = library();

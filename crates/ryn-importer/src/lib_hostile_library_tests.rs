@@ -1,13 +1,7 @@
-//! A calibre library from outside: a table that cannot be read, a value of another type, a
-//! text that is not UTF-8, a long name, a table without its index, an ID or a number out of
-//! range, and a name of a file with a separator. Each library imports, with a warning where
-//! a part of it is lost.
-
 use super::*;
 
 use ryn_fixtures::calibre;
 
-/// The standard library with `sql` run on its `metadata.db`.
 fn library_with(sql: &str) -> (tempfile::TempDir, PathBuf) {
     let dir = tempfile::tempdir().unwrap();
     let source = dir.path().join("Calibre Library");
@@ -17,7 +11,6 @@ fn library_with(sql: &str) -> (tempfile::TempDir, PathBuf) {
     (dir, source)
 }
 
-/// The records of the book with the calibre ID `id`, and the warnings of the book.
 fn events_of(dir: &Path, library: &CalibreLibrary, id: i64) -> (Vec<Event>, Vec<String>) {
     let index = library.rows.iter().position(|row| row.id == id).unwrap();
     let blobs = BlobStore::new(dir.join("blobs"));
@@ -64,7 +57,6 @@ fn views_in_place_of_link_tables_are_missing_tables_with_a_warning() {
             .iter()
             .any(|e| matches!(e, Event::RatingSet { .. } | Event::PublisherSet { .. }))
     );
-    // The other tables stay.
     assert!(events.iter().any(|e| matches!(e, Event::TagsSet { .. })));
 }
 
@@ -85,7 +77,6 @@ fn custom_columns_without_their_tables_are_skipped_with_a_warning() {
         assert!(warnings.contains(label), "{warnings}");
     }
     let (events, _) = events_of(dir.path(), &library, 1);
-    // The other columns stay: the page count of Dune.
     assert!(events.iter().any(|e| matches!(
         e,
         Event::PageCountSet {
@@ -129,7 +120,6 @@ fn custom_columns_with_ids_at_the_edges_are_read() {
     };
     assert_eq!(extra("#minus").as_deref(), Some("7"));
     assert_eq!(extra("#zero").as_deref(), Some("8"));
-    // `is_multiple` -1 is true: the value is a list.
     assert_eq!(extra("#odd_flags").as_deref(), Some("flag"));
 }
 
@@ -146,7 +136,6 @@ fn values_of_another_type_are_converted_or_missing() {
     let library = CalibreLibrary::open(&source).unwrap();
     assert_eq!(library.books().len(), 8);
     let (piranesi, _) = events_of(dir.path(), &library, 7);
-    // The blob is the text with its NUL removed and its bad byte replaced.
     assert_eq!(title_of(&piranesi), "Pira\u{FFFD}nesi");
     let (children, _) = events_of(dir.path(), &library, 2);
     assert!(children.iter().any(|e| matches!(
@@ -200,8 +189,6 @@ fn texts_that_are_not_utf8_read_with_each_bad_byte_replaced() {
 
 #[test]
 fn a_long_title_and_a_long_author_are_cut_when_the_scan_reads_them() {
-    // Each name is longer than `MAX_NAME_BYTES`. A generated column is not read
-    // (`lib_generated_columns_tests.rs`), so the long names are stored values.
     let (dir, source) = library_with(&format!(
         "UPDATE books SET title = hex(zeroblob({half}));
          UPDATE authors SET name = hex(zeroblob({half})) || id;",
@@ -225,7 +212,6 @@ fn a_long_title_and_a_long_author_are_cut_when_the_scan_reads_them() {
 
 #[test]
 fn a_link_table_is_read_once_and_its_rows_of_other_books_are_dropped() {
-    // The links of a book that does not exist come first; the table has no index.
     let (dir, source) = library_with(
         "ALTER TABLE books_languages_link RENAME TO languages_link_old;
          CREATE TABLE books_languages_link (id INTEGER PRIMARY KEY, book INTEGER NOT NULL,
@@ -327,7 +313,6 @@ fn a_book_id_out_of_range_gets_a_free_id_with_a_warning() {
             .map(|b| b.id)
             .unwrap()
     };
-    // The highest kept ID is 12, the ID of Untitled Notes.
     let mut new: Vec<u64> = ["Zero", "Minus", "Last", "Largest"]
         .iter()
         .map(|title| id_of(title).0)
