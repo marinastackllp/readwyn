@@ -75,7 +75,6 @@ fn png_chunk(kind: &[u8; 4], data: &[u8]) -> Vec<u8> {
     chunk
 }
 
-/// The start of a PNG file: all that a size check reads.
 fn png_header(width: u32, height: u32) -> Vec<u8> {
     let mut header = width.to_be_bytes().to_vec();
     header.extend(height.to_be_bytes());
@@ -121,7 +120,6 @@ fn the_authors_share_one_line() {
     assert_eq!(Preview::default().author_line(), None);
 }
 
-/// An image of `width` x `height` pixels in `format`, from the encoder of the `image` crate.
 fn encoded(format: image::ImageFormat, width: u32, height: u32) -> Vec<u8> {
     let mut out = std::io::Cursor::new(Vec::new());
     image::DynamicImage::new_rgb8(width, height)
@@ -130,8 +128,6 @@ fn encoded(format: image::ImageFormat, width: u32, height: u32) -> Vec<u8> {
     out.into_inner()
 }
 
-/// The extension read the size of a cover with the `image` crate, whose build had the
-/// decoders of these six formats. The header reader keeps each of them.
 #[test]
 fn a_cover_is_usable_in_each_format_that_the_extension_read() {
     use image::ImageFormat::{Bmp, Gif, Jpeg, Png, Tiff, WebP};
@@ -140,9 +136,6 @@ fn a_cover_is_usable_in_each_format_that_the_extension_read() {
     }
 }
 
-/// A comic without
-/// `ComicInfo.xml` takes its title from the name of the file, and the name holds U+202E,
-/// U+200B, and U+FEFF. The preview shows the title under the clean text rule.
 #[test]
 fn sec_a_title_from_the_file_name_has_no_hidden_or_direction_characters() {
     let name = "/x/Invoice \u{202E}gpj\u{200B}.exe\u{FEFF}.cbz";

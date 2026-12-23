@@ -1,6 +1,3 @@
-//! The time limit of a preview. A parser has no way to stop in the middle, so the read runs
-//! on a thread of its own, and the caller stops waiting for it.
-
 use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
 use std::sync::{Arc, mpsc};
 use std::thread;
@@ -8,13 +5,11 @@ use std::time::{Duration, Instant};
 
 use crate::PreviewError;
 
-/// The stack of a read. A parser that recurses has room, as in the conversion, and a page
-/// of the stack that nothing touches takes no memory.
+/// A parser that recurses needs room, and a page of the stack that nothing touches takes no memory.
 const STACK: usize = 256 << 20;
 
-/// The reads that may go on past their time limit. Such a read goes on until its parser
-/// ends. This limit keeps the memory of such reads small while the reader goes from file to
-/// file.
+/// The most reads that go on past their time limit. Each one goes on until its parser ends, and
+/// keeps its memory.
 const MAX_LATE: usize = 2;
 
 static LATE: AtomicUsize = AtomicUsize::new(0);
@@ -23,12 +18,10 @@ const RUNNING: u8 = 0;
 const ENDED: u8 = 1;
 const LEFT: u8 = 2;
 
-/// The state of one read, between its thread and the caller that waits for it.
 #[derive(Clone)]
 struct Read(Arc<AtomicU8>);
 
 impl Read {
-    /// The caller stops waiting. A read that still runs now counts as late.
     fn leave(&self) {
         LATE.fetch_add(1, Ordering::SeqCst);
         let left = self
@@ -40,7 +33,6 @@ impl Read {
     }
 }
 
-/// Ends a read on its thread, also after a panic.
 struct End(Read);
 
 impl Drop for End {
@@ -56,9 +48,6 @@ enum Step<A, B> {
     Second(B),
 }
 
-/// Runs `first`, then `second`, on one thread, for at most `time`. Gives the result of
-/// `first` and, if it came in time, the result of `second`. A `first` that is late or that
-/// panics is an error. A `second` that is late or that panics gives `None`.
 pub(crate) fn within<A, B>(
     time: Duration,
     first: impl FnOnce() -> Result<A, PreviewError> + Send + 'static,
@@ -82,7 +71,6 @@ where
             let _end = end;
             let result = first();
             let go_on = result.is_ok();
-            // The caller may have stopped waiting: then nothing receives.
             if sender.send(Step::First(result)).is_ok() && go_on {
                 let _ = sender.send(Step::Second(second()));
             }
