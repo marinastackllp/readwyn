@@ -248,7 +248,7 @@ pub fn numbers(text: &str) -> String {
         let decimals = i >= 2 && chars[i - 1] == '.' && chars[i - 2].is_ascii_digit();
         if decimals {
             out.extend(&chars[i..end]);
-        } else if run == 4 && chars.get(end) == Some(&'年') {
+        } else if run == 4 && chars.get(end) == Some(&'年') && is_calendar_year(&chars, i) {
             out.push_str(&digit_words(&chars[i..end]));
         } else if run <= 2 && chars.get(end) == Some(&':') && digits_at(&chars, end + 1) > 0 {
             out.extend(&chars[i..end]);
@@ -273,6 +273,23 @@ fn digits_at(chars: &[char], at: usize) -> usize {
         .skip(at)
         .take_while(|c| c.is_ascii_digit())
         .count()
+}
+
+fn is_calendar_year(chars: &[char], start: usize) -> bool {
+    let year = value(&chars[start..start + 4]);
+    let after: String = chars[start + 5..].iter().take(3).collect();
+    let starts = |words: &[&str]| words.iter().any(|w| after.starts_with(w));
+    let has = start > 0 && chars[start - 1] == '有';
+    let ends = chars
+        .get(start + 8)
+        .is_none_or(|c| *c == '了' || !c.is_alphanumeric());
+    let round = year.is_multiple_of(100);
+    let counted = (starts(&["的历史", "的歷史"]) && (has || ends || year > 2100))
+        || ((round || year > 2100)
+            && starts(&["前", "后", "後", "来", "來", "间", "間"])
+            && !starts(&["前后", "前後", "来到", "來到"]));
+    let amount = round && (year > 2100 || (year.is_multiple_of(1000) && year != 2000));
+    !counted && !amount
 }
 
 fn value(digits: &[char]) -> u64 {
