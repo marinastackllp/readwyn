@@ -58,23 +58,26 @@ impl Timestamp {
     /// The date that a calibre user entered, as `YYYY-MM-DD`, of a published date that
     /// calibre keeps as this instant.
     ///
-    /// calibre keeps a date as a UTC instant, and writes that instant into the book files
-    /// that it saves (`dc:date`, EXTH 106). A date from a book file is local midnight of
-    /// the computer that added it: at UTC+5:30, 1 May 2024 is `2024-04-30 18:30:00+00:00`.
-    /// A date that `calibredb set_metadata` sets is UTC midnight. So: local midnight gives
-    /// the local date, else UTC midnight gives the UTC date, else the local date, as
-    /// calibre shows it on this computer. `offset_at` gives the offset of the local zone
+    /// calibre keeps the date of a book file as local midnight at the offset of the day
+    /// when calibre ran, not of the date: in New York, 1 January 1965 is `05:00:00+00:00`
+    /// in winter and `04:00:00+00:00` in summer. `calibredb set_metadata` sets UTC midnight.
+    /// Another time gives the local date. `offset_at` gives the offset of the local zone
     /// from UTC in seconds east at a time in UTC seconds ([`local_offset`]).
     pub fn entered_date(self, offset_at: impl Fn(i64) -> i64) -> String {
         const DAY: i64 = 86_400;
+        const FIRST_CALIBRE: i64 = 1_162_252_800; // 2006-10-31
         let utc = self.0.div_euclid(1000);
-        let local = utc + offset_at(utc);
-        let at_midnight =
-            |seconds: i64| self.0.rem_euclid(1000) == 0 && seconds.rem_euclid(DAY) == 0;
-        if !at_midnight(local) && at_midnight(utc) {
+        let whole_second = self.0.rem_euclid(1000) == 0;
+        if whole_second && utc.rem_euclid(DAY) == 0 {
             return self.date_string();
         }
-        Timestamp::from_seconds(local).date_string()
+        // Steps of 4 weeks find each offset that the zone had for a month or more.
+        let midnight =
+            std::iter::successors(Some(Timestamp::now().0 / 1000), |run| Some(run - 28 * DAY))
+                .take_while(|run| whole_second && *run >= FIRST_CALIBRE)
+                .map(|run| utc + offset_at(run))
+                .find(|local| local.rem_euclid(DAY) == 0);
+        Timestamp::from_seconds(midnight.unwrap_or_else(|| utc + offset_at(utc))).date_string()
     }
 }
 
