@@ -635,6 +635,12 @@ fn nav_toc(src: &str) -> Vec<(String, String, u32)> {
                         heading = Some((String::new(), 0));
                     }
                 }
+                "br" => {
+                    let title = link.as_mut().map(|(_, title)| title);
+                    if let Some(title) = title.or(heading.as_mut().map(|(title, _)| title)) {
+                        title.push(' ');
+                    }
+                }
                 "a" if toc_at.is_some() => {
                     if let Some(href) = attribute(&attrs, "href") {
                         link = Some((href.to_owned(), String::new()));

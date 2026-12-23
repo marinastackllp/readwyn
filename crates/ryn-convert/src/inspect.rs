@@ -746,6 +746,10 @@ pub(crate) fn nav_toc(src: &str) -> Vec<(String, String)> {
                     && let Some(href) = attr(&attrs, "href")
                 {
                     link = Some((String::new(), href.to_owned()));
+                } else if name == "br"
+                    && let Some((label, _)) = &mut link
+                {
+                    label.push(' ');
                 }
             }
             Token::End { name } => {

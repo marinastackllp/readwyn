@@ -77,6 +77,19 @@ fn a_heading_with_a_span_in_it_keeps_all_its_text() {
 }
 
 #[test]
+fn a_line_break_in_a_title_of_the_nav_toc_keeps_its_words_apart() {
+    let nav = "<nav epub:type=\"toc\"><ol><li><span>Part I<br></br>The Sea</span><ol>\
+            <li><a href=\"ch1.xhtml\">Chapter 1<br/>The Boy</a></li></ol></li></ol></nav>";
+    assert_eq!(
+        nav_toc(nav),
+        vec![
+            ("ch1.xhtml".into(), "Part I The Sea".into(), 0),
+            ("ch1.xhtml".into(), "Chapter 1 The Boy".into(), 1),
+        ]
+    );
+}
+
+#[test]
 fn the_ncx_toc_gives_titles_and_depths() {
     let ncx = "<ncx><navMap><navPoint id=\"a\"><navLabel><text>One</text></navLabel><content src=\"one.xhtml\"/>\
             <navPoint id=\"b\"><navLabel><text>Inner</text></navLabel><content src=\"one.xhtml#x\"/></navPoint></navPoint>\
