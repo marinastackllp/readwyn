@@ -333,10 +333,18 @@ fn all_with_checked(sdr: &Path, extensions: &[&str]) -> Result<Vec<PathBuf>, Kin
     Ok(files)
 }
 
-/// The first file of the `.sdr` folder `sdr` with one of `extensions`, by name. A folder
-/// that the disk cannot read is an error ([`crate::no_data`]).
+/// The first file of the `.sdr` folder `sdr` with one of `extensions`, by name. A name that
+/// starts with a dot does not count, as in [`crate::walk`]: macOS writes `._Dune.azw3r`
+/// beside `Dune.azw3r` on a FAT volume. A folder that the disk cannot read is an error
+/// ([`crate::no_data`]).
 fn find(sdr: &Path, extensions: &[&str]) -> Result<Option<PathBuf>, KindleError> {
-    Ok(all_with_checked(sdr, extensions)?.into_iter().next())
+    let hidden = |path: &PathBuf| {
+        path.file_name()
+            .is_some_and(|name| name.to_string_lossy().starts_with('.'))
+    };
+    Ok(all_with_checked(sdr, extensions)?
+        .into_iter()
+        .find(|path| !hidden(path)))
 }
 
 /// The KRDS files of the own format of the book `file` in the `.sdr` folder `sdr` that it
@@ -648,3 +656,7 @@ mod krds_files_of_the_book_format_tests;
 #[cfg(test)]
 #[path = "krds_files_of_a_removed_book_tests.rs"]
 mod krds_files_of_a_removed_book_tests;
+
+#[cfg(test)]
+#[path = "krds_macos_companion_files_tests.rs"]
+mod krds_macos_companion_files_tests;
