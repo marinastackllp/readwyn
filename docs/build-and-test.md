@@ -96,6 +96,7 @@ The rule: `docs/process.md`, "A fault that a person finds". One line for each fa
 - 2026-12-22: "Try again" of the dictionary seemed to do nothing. Test: `try_again_says_that_it_tries_again` (`crates/ryn-view/src/reader/lookup_tests.rs`). Before: no test pressed it twice.
 - 2026-12-22: in the Notebook and on the book screen, a failed Undo of a delete lost the highlight (`owner-data-loss-undo-of-a-highlight-in-the-notebook-goes-after-one-failure-any`). Test: `an_undo_that_fails_stays_in_the_toast_of_the_window` (`crates/ryn-ui-layout/tests/checks/book_highlights.rs`). Before: only the reader had this test.
 - 2026-12-23: the save of "Fetch missing details" stored nothing if the cache file of one ticked cover was gone (`owner-data-loss-fetch-missing-details-saves-nothing-if-one-cover-file-is-gone-an-da7c75ab`). Test: `applying_the_review_saves_the_other_fields_and_books_when_one_cover_file_is_gone` (`crates/ryn-core/tests/checks/health_fetch.rs`). Before: only "Find better covers" had a test with a cover file that is gone.
+- 2026-12-23: in the Notebook, a failed Undo of a delete hid the Undo of a newer delete (`owner-data-loss-failed-undo-of-a-highlight-hides-the-undo-of-a-newer-delete-any`). Test: `a_failed_undo_keeps_the_undo_of_a_newer_delete` (`crates/ryn-ui-layout/tests/checks/book_highlights.rs`). Before: each test deleted one highlight.
 
 ## The targets `window` and `capture`
 
