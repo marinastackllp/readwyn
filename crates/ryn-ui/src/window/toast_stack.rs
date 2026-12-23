@@ -70,22 +70,10 @@ impl LibraryWindow {
         }
     }
 
-    /// Sends the changes of the held toasts when the window closes or the app quits. No
-    /// call can wait for its reply then: each change runs at once.
-    pub(crate) fn end_held_on_close(&mut self, cx: &mut Context<Self>) {
-        let release = cx.on_release(|this, _| this.run_held_now());
-        let quit = cx.on_app_quit(|this, _| {
-            this.run_held_now();
-            async {}
-        });
-        self.watches._subscriptions.push(release);
-        self.watches._subscriptions.push(quit);
-    }
-
-    /// Runs the change of each held toast on this thread. Each entry leaves the desk
-    /// before its change runs, so a second close runs nothing. No window is left to show
-    /// an error.
-    fn run_held_now(&mut self) {
+    /// Runs the change of each held toast on this thread, when the window closes or the app
+    /// quits (`super::quit`). Each entry leaves the desk before its change runs, so a second
+    /// close runs nothing. No window is left to show an error.
+    pub(super) fn run_held_now(&mut self) {
         let entries = std::mem::take(&mut self.desk.held);
         for entry in entries {
             self.state.notices.held.release(entry.id);

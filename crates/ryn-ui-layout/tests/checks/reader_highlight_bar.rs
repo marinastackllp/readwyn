@@ -393,6 +393,50 @@ fn only_cancel_and_escape_drop_a_typed_note() {
     assert!(faults.is_empty(), "{faults:#?}");
 }
 
+/// The app quits, or the window closes, while the note editor is open: the typed text is stored
+/// (`owner-data-loss-quit-with-the-note-editor-open-drops-the-typed-note-any`). A text that the
+/// user dropped with Escape before stays dropped.
+#[test]
+fn the_end_of_the_app_stores_the_typed_note() {
+    let mut faults = Vec::new();
+    for quit in [true, false] {
+        for (new, escape) in [(false, false), (true, false), (false, true)] {
+            let mut cx = TestAppContext::single();
+            let backend = annotated_middlemarch(if new {
+                vec![]
+            } else {
+                vec![anchored("left", 5, 19, HighlightColor::Yellow)]
+            });
+            let details = backend.details.clone();
+            let (view, vcx) = open_highlighted(&mut cx, backend);
+            type_a_note(&view, vcx, new, "Read this again");
+            if escape {
+                press(vcx, "escape");
+            }
+            drop(view);
+            if quit {
+                // The app context, not `vcx`: the quit frees the test context of the window.
+                cx.quit();
+            } else {
+                vcx.update(|window, _| window.remove_window());
+                vcx.run_until_parked();
+            }
+            let notes: Vec<_> = details.lock().unwrap()[0]
+                .annotations
+                .iter()
+                .map(|a| a.note.clone())
+                .collect();
+            let expected = (!escape).then(|| "Read this again".to_owned());
+            if notes != [expected] {
+                faults.push(format!(
+                    "quit: {quit}, new: {new}, escape: {escape}: {notes:?}"
+                ));
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
 /// "Open in Notebook" over the note editor: the Notebook shows the note that the close of the
 /// book stores, not the highlight before it.
 #[test]

@@ -18,6 +18,7 @@ impl LibraryWindow {
         ryn_view::opened::take_file_urls(urls)
     }
 
+    /// Says `text` in the toast of what shows: the reader, the comic, or the window.
     pub(crate) fn say(&mut self, text: String, error: bool, cx: &mut Context<Self>) {
         let notice = if error {
             Notice::failure(text.clone())
@@ -29,9 +30,9 @@ impl LibraryWindow {
         } else if let Some(comic) = &self.comic {
             comic.update(cx, |comic, cx| comic.show_notice(notice, cx));
         } else if error {
-            self.state.notices.error(text);
+            self.error(text, cx);
         } else {
-            self.state.notices.info(text);
+            self.info(text, cx);
         }
         cx.notify();
     }

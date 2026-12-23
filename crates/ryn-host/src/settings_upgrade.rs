@@ -52,6 +52,7 @@ fn converted(bytes: &[u8]) -> Option<Value> {
         for value in reader.values_mut() {
             if let Some(name) = value.as_str() {
                 *value = json!(kebab_case(name));
+            // Not UI text: a key of the early settings file.
             } else if let Some(number) = value.get("Added") {
                 *value = json!({ "added": number });
             }

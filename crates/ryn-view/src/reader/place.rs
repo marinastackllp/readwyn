@@ -18,7 +18,7 @@ use super::model::{KeptFor, ReaderDoc, ReaderModel, ReaderPlace, SpreadRef, Turn
 use super::pages::spread_need;
 use super::source::Source;
 use super::turn::Direction;
-use crate::book::{BookTarget, NoteEdit};
+use super::unsaved::NoteStore;
 
 /// What a click on a link of the page does.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -117,7 +117,7 @@ pub struct CloseRequest {
 #[derive(Debug, Clone)]
 pub struct BookClose {
     /// The text that the user typed in the open note editor.
-    pub note: Option<(BookTarget, NoteEdit)>,
+    pub note: Option<NoteStore>,
     /// The position of the turn that the close ended.
     pub save: Option<PositionRequest>,
     pub close: CloseRequest,
@@ -160,10 +160,13 @@ pub fn close_book(backend: &dyn Backend, request: CloseRequest) -> ApiResult<()>
 }
 
 /// Stores the typed note and the position of the turn that the close ended, then ends the
-/// reading ([`close_book`]). An error goes nowhere: the reader that could show it is gone.
+/// reading ([`close_book`]). The error of the note stays in its [`NoteStore`], and the typed
+/// text stays for the next note editor. Another error goes nowhere: the reader that could show
+/// it is gone.
 pub fn finish_close(backend: &dyn Backend, close: &BookClose) {
-    if let Some((target, edit)) = &close.note {
-        let _ = super::highlights::store_highlight(backend, target, edit.clone());
+    if let Some(note) = &close.note {
+        // `NoteStore::failure` gives the error.
+        let _ = note.run(backend);
     }
     if let Some(save) = &close.save {
         let _ = save_position(backend, save);
@@ -758,8 +761,7 @@ impl ReaderModel {
     /// more, and a turn that runs ends. It gives the position that the end of the turn
     /// stores, and then the request that ends the reading.
     pub fn begin_close(&mut self, typed: &str) -> BookClose {
-        let edit = self.marks.leave_popover(typed);
-        let note = self.highlight_target().zip(edit);
+        let note = self.leave_popover(typed);
         self.marks.selection = None;
         self.pages.closed = true;
         let save = if self.finish_turn() {

@@ -808,7 +808,7 @@ impl SettingsWindow {
             Change::Server => self.reload_list(TabLoad::Devices, cx),
             // Settings shows the change when the library window publishes
             // `Change::CurrentLibrary`.
-            Change::ImportCalibre | Change::OpenLibrary(_) => {}
+            Change::ImportCalibre | Change::OpenLibrary(_) | Change::NoteNotStored(_) => {}
             Change::Library3d(settings) => {
                 self.state.apply_library3d(settings.clone());
                 cx.notify();
