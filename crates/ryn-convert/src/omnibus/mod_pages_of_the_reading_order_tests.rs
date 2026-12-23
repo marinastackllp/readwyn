@@ -12,7 +12,7 @@ const CONTAINER: &str = r#"<?xml version="1.0"?><container version="1.0" xmlns="
 /// A drawing with an ID, an image, and a word.
 const DRAWING: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 9 9"><g id="tower"><image xlink:href="stone.png" width="9" height="9"/></g><text>Lighthouse</text></svg>"##;
 
-fn png(shade: u8) -> Vec<u8> {
+pub(super) fn png(shade: u8) -> Vec<u8> {
     let mut out = Cursor::new(Vec::new());
     image::RgbImage::from_pixel(2, 2, image::Rgb([shade, shade, shade]))
         .write_to(&mut out, image::ImageFormat::Png)
@@ -20,7 +20,7 @@ fn png(shade: u8) -> Vec<u8> {
     out.into_inner()
 }
 
-fn page(title: &str, body: &str) -> Vec<u8> {
+pub(super) fn page(title: &str, body: &str) -> Vec<u8> {
     format!(
         r#"<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>{title}</title></head><body><h1>{title}</h1>{body}</body></html>"#
     )
@@ -29,7 +29,7 @@ fn page(title: &str, body: &str) -> Vec<u8> {
 
 /// An EPUB 3 with these manifest items, these item IDs in its spine, these entries of its
 /// contents (the reference and the label), and these files.
-fn book(
+pub(super) fn book(
     title: &str,
     manifest: &str,
     spine: &[&str],
@@ -68,7 +68,7 @@ fn book(
 }
 
 /// The files of a new book by their names.
-fn files_of(epub: &[u8]) -> BTreeMap<String, Vec<u8>> {
+pub(super) fn files_of(epub: &[u8]) -> BTreeMap<String, Vec<u8>> {
     let mut zip = zip::ZipArchive::new(Cursor::new(epub)).unwrap();
     (0..zip.len())
         .map(|i| {
@@ -99,7 +99,7 @@ fn new_book(title: &str) -> NewBook {
 }
 
 /// The new books of a split at these entries.
-fn split_at(epub: &[u8], entries: &[usize]) -> Vec<Vec<u8>> {
+pub(super) fn split_at(epub: &[u8], entries: &[usize]) -> Vec<Vec<u8>> {
     let parts = entries
         .iter()
         .map(|&entry| SplitPart {
@@ -110,7 +110,7 @@ fn split_at(epub: &[u8], entries: &[usize]) -> Vec<Vec<u8>> {
     split(epub, &SplitOptions { parts }).unwrap()
 }
 
-const XHTML: &str = "application/xhtml+xml";
+pub(super) const XHTML: &str = "application/xhtml+xml";
 
 #[test]
 fn a_split_keeps_a_chapter_with_another_media_type() {

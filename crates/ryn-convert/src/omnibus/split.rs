@@ -423,8 +423,8 @@ fn file_properties(item: &SourceItem) -> Vec<String> {
 /// - A page of the reading order that is no document, for example an SVG drawing, goes whole
 ///   into its part (`spine_pages`). A part can start at it.
 /// - Each new book holds its documents and the files that they use: images, CSS, fonts,
-///   and the files that the CSS and SVG files use, with the fallback of each
-///   (`write_part`).
+///   linked pages that the reading order does not list, and the files that those pages and
+///   the CSS and SVG files use, with the fallback of each (`write_part`).
 /// - A document keeps its recorded narration (the attribute `media-overlay`): the SMIL file
 ///   with the narration of the texts of the new book (`overlay::kept`), and its audio.
 /// - The package document keeps the folder and the name of the source package document.
@@ -560,8 +560,8 @@ pub fn split(epub: &[u8], options: &SplitOptions) -> Result<Vec<Vec<u8>>, Conver
 /// without a fragment is gone too if the start of the document is in another book. The ID
 /// of `body` belongs to the part at the start of the document. A fragment names the
 /// element with that `id` (or `xml:id`); a fragment that no element of the source document
-/// has keeps its `href`. A link to a page that is no document stays: the page is a file of
-/// each book that uses it (`take_files`).
+/// has keeps its `href`. A link to a page that is no document of the reading order stays:
+/// the page is a file of each book that uses it (`take_files`).
 fn resolve_in(
     source: &Source,
     in_book: &HashMap<&str, &Piece>,
@@ -608,7 +608,7 @@ fn take_files<'a>(
             continue;
         }
         if let Some(data) = source.data(&item.full)
-            && (item.is_css() || item.is_svg())
+            && (item.is_document() || item.is_css() || item.is_svg())
         {
             let text = decode_text_file(data);
             wanted.extend(
@@ -767,13 +767,21 @@ fn write_part(
         let Some(data) = source.data(&item.full) else {
             continue;
         };
+        // A linked page or a drawing can link to a chapter of another book. It keeps its
+        // bytes, if no link of it changed.
+        let rewritten = (item.is_document() || item.is_svg())
+            .then(|| decode_text_file(data))
+            .and_then(|text| {
+                let html = rewrite_markup(&text, &item.full, &item.full, &mut resolve);
+                (html != text).then_some(html)
+            });
         items.push(Item {
             id: item.id.clone(),
             href: relative(&dir, &item.full),
             media_type: item.media_type.clone(),
             properties: file_properties(item),
             fallback: kept_fallback(item),
-            data: match cut.remove(item.full.as_str()) {
+            data: match cut.remove(item.full.as_str()).or(rewritten) {
                 Some(kept) => kept.into_bytes(),
                 None => data.clone(),
             },
@@ -853,3 +861,7 @@ mod entries_at_one_place_tests;
 #[cfg(test)]
 #[path = "split_front_pages_tests.rs"]
 mod front_pages_tests;
+
+#[cfg(test)]
+#[path = "split_files_of_a_linked_page_tests.rs"]
+mod files_of_a_linked_page_tests;
