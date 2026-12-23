@@ -662,6 +662,7 @@ fn paragraph(
             }
         }
     }
+    chars.retain(|p| !ryn_parse::chars::is_invisible_in_word(p.c));
     drop_note_marks(&mut chars);
     drop_wide_spaces(&mut chars);
     if let Some(Initial {
