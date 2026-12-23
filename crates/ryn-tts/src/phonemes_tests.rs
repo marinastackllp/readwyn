@@ -355,6 +355,18 @@ fn an_english_ligature_is_two_letters() {
 }
 
 #[test]
+fn an_english_ligature_in_a_word_in_capitals_is_two_capitals() {
+    for (text, spoken) in [
+        ("JULIUS CÆSAR", "Julius Caesar"),
+        ("ÆSOP’S FABLES", "Aesop’s Fables"),
+        ("ŒDIPUS REX", "Oedipus Rex"),
+        ("Æsop and Œdipus", "Aesop and Oedipus"),
+    ] {
+        assert_eq!(book_text(text, "en-GB"), spoken);
+    }
+}
+
+#[test]
 fn the_italian_page_abbreviation_is_a_word() {
     assert_eq!(book_text("Pag.", "it-IT"), "Pagina");
     assert_eq!(

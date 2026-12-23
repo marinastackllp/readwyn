@@ -704,8 +704,6 @@ fn replace(
 /// St."), which espeak-ng reads as "saint". Between two names ("Augustine St. Clare") it stays.
 /// misaki drops "œ" and "æ".
 fn english(text: &str) -> String {
-    // Not UI text: the letters of a ligature of English, which the voice reads.
-    const LIGATURES: [(char, &str); 4] = [('œ', "oe"), ('Œ', "Oe"), ('æ', "ae"), ('Æ', "Ae")];
     // Not UI text: English words that start a sentence and are no name of a saint.
     const STARTERS: [&str; 48] = [
         "A", "After", "All", "An", "And", "As", "At", "But", "By", "For", "From", "He", "Her",
@@ -713,10 +711,7 @@ fn english(text: &str) -> String {
         "That", "The", "Their", "Then", "There", "These", "They", "This", "Those", "To", "We",
         "What", "When", "Where", "While", "Who", "Why", "With", "Yes", "You", "Your",
     ];
-    let text = LIGATURES
-        .iter()
-        .fold(text.to_owned(), |text, (from, to)| text.replace(*from, to));
-    let chars: Vec<char> = text.chars().collect();
+    let chars = english_ligatures(text);
     let words = word_ranges(&chars);
     let mut changes = Vec::new();
     for (k, word) in words.iter().enumerate() {
@@ -754,6 +749,30 @@ fn english(text: &str) -> String {
         }
     }
     replace(&chars, &words, &changes)
+}
+
+fn english_ligatures(text: &str) -> Vec<char> {
+    let source: Vec<char> = text.chars().collect();
+    let capital = |i: Option<usize>| {
+        i.and_then(|i| source.get(i))
+            .is_some_and(|c| c.is_uppercase())
+    };
+    let mut out = Vec::with_capacity(source.len());
+    for (i, &c) in source.iter().enumerate() {
+        let first = match c {
+            'æ' => 'a',
+            'œ' => 'o',
+            'Æ' => 'A',
+            'Œ' => 'O',
+            _ => {
+                out.push(c);
+                continue;
+            }
+        };
+        let in_capitals = c.is_uppercase() && (capital(i.checked_sub(1)) || capital(Some(i + 1)));
+        out.extend([first, if in_capitals { 'E' } else { 'e' }]);
+    }
+    out
 }
 
 /// espeak-ng reads "MM." as millimetres and "M." in capitals as the letter.
