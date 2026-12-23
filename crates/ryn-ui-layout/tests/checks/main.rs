@@ -20,6 +20,7 @@ mod comic;
 mod cover_rings;
 mod device_import;
 mod edit;
+mod edit_key_in_a_sheet;
 mod edit_menu;
 mod edit_typed_names;
 mod first_run;
