@@ -277,7 +277,7 @@ impl ViewState {
         self.book.confirm_device_removal = None;
         self.book.confirm_send_again = None;
         self.book.drop_highlights();
-        self.sync.dialog = None;
+        self.sync.close_review();
         self.sync.service_review = None;
         self.find_covers.reviewing = false;
         self.fetch_details.reviewing = false;

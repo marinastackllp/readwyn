@@ -876,6 +876,7 @@ fn the_other_tab_of_the_review_asks_for_a_preview_with_the_options_of_the_device
             key: None,
             review: None,
             device_seq: 0,
+            seq: 0,
         })
     );
 
