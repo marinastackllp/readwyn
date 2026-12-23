@@ -1,12 +1,8 @@
-//! The reader settings: the fonts, the spacing, the margins, the styles of the Text panel,
-//! the page turn, the page theme, and the view.
-
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum ReaderFont {
-    /// The book face of the app.
     #[default]
     Literata,
     Georgia,
@@ -14,16 +10,12 @@ pub enum ReaderFont {
     Charter,
     Avenir,
     Helvetica,
-    /// Atkinson Hyperlegible, made for low vision.
     Atkinson,
-    /// Lexend, made for easier reading.
     Lexend,
-    /// A font that the reader added, by [`AddedFont::id`]. Its family is in [`AddedFont`].
     Added(u64),
 }
 
 impl ReaderFont {
-    /// The fonts that every reader has.
     pub const ALL: [ReaderFont; 8] = [
         ReaderFont::Literata,
         ReaderFont::Georgia,
@@ -35,8 +27,6 @@ impl ReaderFont {
         ReaderFont::Lexend,
     ];
 
-    /// The font family name. An added font has its own name in [`AddedFont::family`]:
-    /// here it has the default family, which shows until the font loads.
     pub fn family(self) -> &'static str {
         match self {
             ReaderFont::Literata | ReaderFont::Added(_) => "Literata", // Not UI text: a font name.
@@ -50,7 +40,6 @@ impl ReaderFont {
         }
     }
 
-    /// The short name of the font. An added font has its name in [`AddedFont::family`].
     pub fn label(self) -> &'static str {
         match self {
             ReaderFont::Literata | ReaderFont::Added(_) => "Literata", // Not UI text: a font name.
@@ -65,21 +54,15 @@ impl ReaderFont {
     }
 }
 
-/// A font that the reader added to the Text panel: all the files of one family.
-/// Fonts belong to one Mac, as the reader settings do.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AddedFont {
-    /// The number of the family: [`ReaderFont::Added`] holds it.
     pub id: u64,
-    /// The family name in the font file: the text system finds the font by it.
     pub family: String,
-    /// The data of each font file of the family.
     pub faces: Vec<Vec<u8>>,
 }
 
-/// The families that the app needs for itself. A font that the reader adds cannot take
-/// one of these names: it would replace a face of the app. The name of a family has no
-/// case here.
+/// An added font with one of these names would replace a face of the app. The case of the name does
+/// not matter.
 pub const RESERVED_FONT_FAMILIES: [&str; 17] = [
     "Geist",                 // Not UI text: a font name.
     "Geist Oblique",         // Not UI text: a font name.
@@ -106,10 +89,8 @@ pub enum PageTurn {
     Slide,
     Cover,
     Fade,
-    /// The sheet rolls over from the right edge. The default.
     #[default]
     Curl,
-    /// The sheet turns on the spine as a stiff card, in perspective.
     Flip,
     None,
 }
@@ -173,7 +154,6 @@ pub enum LineSpacing {
 impl LineSpacing {
     pub const ALL: [LineSpacing; 3] = [LineSpacing::Tight, LineSpacing::Normal, LineSpacing::Loose];
 
-    /// The line height as a multiple of the text size.
     pub fn factor(self) -> f32 {
         match self {
             LineSpacing::Tight => 1.4,
@@ -191,7 +171,6 @@ impl LineSpacing {
     }
 }
 
-/// The extra space between the letters or between the words of the reader page.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum TextSpacing {
@@ -204,8 +183,6 @@ pub enum TextSpacing {
 impl TextSpacing {
     pub const ALL: [TextSpacing; 3] = [TextSpacing::Normal, TextSpacing::Wide, TextSpacing::Wider];
 
-    /// The space after each letter, in ems of the text size. Wide is the value of
-    /// `ReaderSpacing.dc.html`.
     pub fn letter_em(self) -> f32 {
         match self {
             TextSpacing::Normal => 0.0,
@@ -214,8 +191,6 @@ impl TextSpacing {
         }
     }
 
-    /// The space added to each space between words, in ems of the text size. Wide is the
-    /// value of `ReaderSpacing.dc.html`.
     pub fn word_em(self) -> f32 {
         match self {
             TextSpacing::Normal => 0.0,
@@ -233,8 +208,6 @@ impl TextSpacing {
     }
 }
 
-/// What a style of the reader sets together. `ReaderStyle::look` gives the values of each
-/// style.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TextLook {
     pub font: ReaderFont,
@@ -244,9 +217,6 @@ pub struct TextLook {
     pub margins: ReaderMargins,
 }
 
-/// A style of the Text panel: a font, a spacing, and margins that go together. A style
-/// sets the font, the line spacing, the letter spacing, the word spacing, and the margins
-/// together ([`ReaderStyle::look`]). A style does not set the size or the page colour.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum ReaderStyle {
@@ -311,15 +281,11 @@ impl ReaderStyle {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum PageTheme {
-    /// The colour scheme of the app (Settings › Appearance).
     #[default]
     App,
     Light,
-    /// Warm paper. It colours the whole reader, as Light and Dark do.
     Sepia,
     Dark,
-    /// Pure black on pure white, or pure white on pure black, in the scheme of the app.
-    /// Stronger contrast chooses it.
     HighContrast,
 }
 
@@ -343,7 +309,6 @@ impl PageTheme {
     }
 }
 
-/// How the reader shows a book: pages that turn, or one column that scrolls.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum ReadingView {
@@ -363,34 +328,20 @@ impl ReadingView {
     }
 }
 
-/// The reader settings. They apply to every book, and they belong to each Mac:
-/// `settings.json` holds them under `reader`. They include the style that the user chose
-/// last (`style`), also while the values differ from it, and the view
-/// (`view`: `pages` or `scroll`, [`ReadingView`]).
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ReaderSettings {
     pub font: ReaderFont,
-    /// The body text size in points. `None` is [`ReaderSettings::DEFAULT_FONT_SIZE`].
     pub font_size: Option<f32>,
     pub margins: ReaderMargins,
     pub line_spacing: LineSpacing,
     pub letter_spacing: TextSpacing,
     pub word_spacing: TextSpacing,
-    /// The style that the reader chose last. It stays while the reader customizes the
-    /// values, also in `settings.json`: "Reset" goes back to it. A style tile shows as
-    /// selected only while the five values are the values of the style
-    /// ([`ReaderSettings::selected_style`]), so if the user sets a value back, the tile is
-    /// selected again.
     pub style: ReaderStyle,
-    /// Pages or one scrolling column. It is no part of a style: a style and "Reset to
-    /// Classic" leave it.
     pub view: ReadingView,
     pub page_turn: PageTurn,
     pub page_theme: PageTheme,
-    /// One page also when the window is wide enough for two.
     pub always_one_page: bool,
-    /// A click on the left or right side of the page turns the page.
     pub turn_on_side_click: bool,
 }
 
@@ -414,32 +365,20 @@ impl Default for ReaderSettings {
 }
 
 impl ReaderSettings {
-    /// The smallest text size of the reader, in points.
     pub const MIN_FONT_SIZE: f32 = 12.0;
-    /// The largest text size of the reader, in points. A larger size clamps to it: the
-    /// size stepper and ⌘+ stop there, and the default size grows with the zoom of
-    /// "Larger text" only up to it ([`ReaderSettings::default_screen_size`]).
+    /// The size stepper, ⌘+, and the zoom of "Larger text" stop at this size, in points.
     pub const MAX_FONT_SIZE: f32 = 36.0;
-    /// The default text size: 19 pt on lines of 31 px (the spacing Normal). `.prose` of
-    /// `quire.css`, `prose` of `tokens.json`, and `ty::PROSE` have the same size (a decision
-    /// of the owner), so a reader board and a capture of the default page have the same
-    /// lines.
+    /// `.prose` of `quire.css`, `prose` of `tokens.json`, and `ty::PROSE` have the same size.
     pub const DEFAULT_FONT_SIZE: f32 = 19.0;
 
-    /// The body text size in points.
     pub fn size(&self) -> f32 {
         self.font_size.unwrap_or(Self::DEFAULT_FONT_SIZE)
     }
 
-    /// The text size of a page in the layout of a window with `zoom` (Larger text): the size
-    /// on the screen divided by the zoom. The default size grows with the zoom; a size that
-    /// the user set keeps its size on the screen.
     pub fn page_size(&self, zoom: f32) -> f32 {
         self.screen_size(zoom) / zoom.max(0.5)
     }
 
-    /// These settings with the text size of [`ReaderSettings::page_size`]. The default
-    /// size stays `None` while the zoom draws it at its size on the screen.
     pub fn for_page(&self, zoom: f32) -> ReaderSettings {
         let mut page = *self;
         let size = self.page_size(zoom);
@@ -449,36 +388,25 @@ impl ReaderSettings {
         page
     }
 
-    /// The default text size on the screen of a window with `zoom` (the zoom of "Larger
-    /// text": 1.25, 1.5, 1.75, or 2, `LargerText::zoom`): the default grows with the zoom,
-    /// up to `MAX_FONT_SIZE`.
     pub fn default_screen_size(zoom: f32) -> f32 {
         (Self::DEFAULT_FONT_SIZE * zoom.max(0.5)).min(Self::MAX_FONT_SIZE)
     }
 
-    /// The stored size for a size that the user chose: the default size is no choice, so
-    /// the reader follows Larger text again.
     pub fn chosen_size(size: f32) -> Option<f32> {
         Self::chosen_size_at(size, 1.0)
     }
 
-    /// The text size that the screen shows in a window with `zoom`: the size that the user
-    /// set, or the default that Larger text makes bigger. The size stepper and ⌘+ step
-    /// from it.
     pub fn screen_size(&self, zoom: f32) -> f32 {
         self.font_size
             .unwrap_or_else(|| Self::default_screen_size(zoom))
     }
 
-    /// [`ReaderSettings::chosen_size`] for a size on the screen of a window with `zoom`:
-    /// the default as the screen shows it is no choice.
     pub fn chosen_size_at(size: f32, zoom: f32) -> Option<f32> {
         let size = size.clamp(Self::MIN_FONT_SIZE, Self::MAX_FONT_SIZE);
         let default = Self::default_screen_size(zoom);
         ((size - default).abs() > 0.01).then_some(size)
     }
 
-    /// The values that a style sets, as they are now.
     pub fn look(&self) -> TextLook {
         TextLook {
             font: self.font,
@@ -497,32 +425,23 @@ impl ReaderSettings {
         self.margins = look.margins;
     }
 
-    /// Chooses `style`: its values replace the current ones.
     pub fn choose_style(&mut self, style: ReaderStyle) {
         self.style = style;
         self.set_look(style.look());
     }
 
-    /// "Reset": the values of the style that the reader chose last.
     pub fn reset_to_style(&mut self) {
         self.set_look(self.style.look());
     }
 
-    /// The style tile that shows as selected: the chosen style, or `None` while a value
-    /// differs from it.
     pub fn selected_style(&self) -> Option<ReaderStyle> {
         (self.look() == self.style.look()).then_some(self.style)
     }
 
-    /// The switch "Easy-to-read books": true while the style Easy is the selected style.
-    /// A change of one of its values (the font, the spacing, the margins) turns it off.
     pub fn easy_to_read(&self) -> bool {
         self.selected_style() == Some(ReaderStyle::Easy)
     }
 
-    /// A press of the switch "Easy-to-read books": it turns over the state that the
-    /// switch shows ([`ReaderSettings::easy_to_read`]). On chooses the style Easy, and
-    /// off chooses the default style.
     pub fn toggle_easy_to_read(&mut self) {
         let style = if self.easy_to_read() {
             ReaderStyle::default()
@@ -532,7 +451,6 @@ impl ReaderSettings {
         self.choose_style(style);
     }
 
-    /// True if the page has its normal spacing: the summary of the row Spacing.
     pub fn normal_spacing(&self) -> bool {
         self.line_spacing == LineSpacing::Normal
             && self.letter_spacing == TextSpacing::Normal

@@ -1,6 +1,3 @@
-//! The removal of a folder in one durable step, and the sweep of a folder that a stopped
-//! removal renamed.
-
 use super::*;
 
 #[test]
@@ -11,7 +8,6 @@ fn a_removed_folder_is_gone_with_its_files() {
     fs::write(folder.join("inner").join("a.bin"), b"a").unwrap();
     remove_folder(&folder).unwrap();
     assert!(!folder.exists());
-    // Nothing else is left beside it: the renamed folder went too.
     assert_eq!(fs::read_dir(dir.path().join("Voices")).unwrap().count(), 0);
 }
 
@@ -32,11 +28,9 @@ fn a_folder_whose_folder_above_is_gone_went_away_and_is_not_removed() {
 #[test]
 fn the_sweep_removes_a_renamed_folder_of_a_stopped_process_only() {
     let dir = tempfile::tempdir().unwrap();
-    // A process ID that no process has: a removal that a stop left.
     let stopped = dir.path().join(".pack.2147483000-1.tmp");
     fs::create_dir(&stopped).unwrap();
     fs::write(stopped.join("a.bin"), b"a").unwrap();
-    // A folder of this process, which runs, and a folder of the user.
     let running = dir.path().join(temporary_name("other"));
     fs::create_dir(&running).unwrap();
     fs::create_dir(dir.path().join("pack")).unwrap();

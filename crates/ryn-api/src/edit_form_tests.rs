@@ -51,10 +51,8 @@ fn the_author_menu_lists_the_library_authors_then_a_new_author() {
     );
     assert_eq!(choices[2].label(), "Add “Kal” as a new author");
     assert_eq!(choices[2].second_line(), None);
-    // An author the book has is not offered again.
     let chosen = ["Kalki Krishnamurthy".to_owned()];
     assert_eq!(author_choices(&library, &chosen, "Kal", 6).len(), 2);
-    // A library author typed in full is not offered as a new author.
     assert_eq!(
         author_choices(&library, &[], "george eliot", 6),
         [AuthorChoice::Library {
@@ -78,11 +76,9 @@ fn names_are_added_once() {
 fn identifiers_have_labels() {
     assert_eq!(identifier_label("isbn"), "ISBN");
     assert_eq!(identifier_label("goodreads"), "Goodreads");
-    // A fetch stores the work of an Open Library edition; the menu does not offer it.
     assert_eq!(identifier_label("openlibrary_work"), "Open Library work");
     assert!(IDENTIFIERS.iter().all(|(s, _)| *s != "openlibrary_work"));
     assert_eq!(identifier_label("openlibrary"), "Open Library");
-    // The web address of a book (`dc:identifier` with the scheme "uri").
     assert_eq!(identifier_label("uri"), "Web address");
     assert!(IDENTIFIERS.iter().all(|(s, _)| *s != "uri"));
     assert_eq!(identifier_label("doi"), "doi");

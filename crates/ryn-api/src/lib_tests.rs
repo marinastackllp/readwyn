@@ -1,4 +1,3 @@
-// The expected marks of one place are a list of one range.
 #![allow(clippy::single_range_in_vec_init)]
 
 use super::*;
@@ -28,7 +27,6 @@ fn strip_of(status: Option<ReadingStatus>, percent: Option<f32>) -> CoverStrip {
     .cover_strip()
 }
 
-/// `Library.dc.html`: each status has its own strip under the cover.
 #[test]
 fn each_status_has_its_own_strip_under_the_cover() {
     use ReadingStatus::*;
@@ -53,7 +51,6 @@ fn a_book_that_is_not_being_read_ignores_its_progress() {
     assert_eq!(strip_of(Some(Read), Some(40.0)), CoverStrip::Finished);
 }
 
-/// A stub keeps these two from looking like To read, which has an empty track.
 #[test]
 fn reading_and_did_not_finish_without_progress_show_a_stub() {
     use ReadingStatus::*;
@@ -110,19 +107,16 @@ fn a_mark_finds_the_query_without_regard_to_case() {
     assert!(search_marks("Kazuo Ishiguro", "x").is_empty());
     assert!(search_marks("Kazuo Ishiguro", "").is_empty());
     assert!(search_marks("Kazuo Ishiguro", "   ").is_empty());
-    // Bytes, not characters: Brontë.
     assert_eq!(search_marks("Charlotte Brontë", "brontë"), [10..17]);
     assert_eq!(search_marks("aab", "ab"), [1..3]);
 }
 
-/// The library search ignores accents, and its mark does too (`ryn_search::loose`).
 #[test]
 fn a_mark_finds_the_query_without_regard_to_accents() {
     assert_eq!(search_marks("Charlotte Brontë", "bronte"), [10..17]);
     assert_eq!(search_marks("Charlotte Bronte", "BRONTË"), [10..16]);
     assert_eq!(search_marks("Éloge de l'ombre", "eloge"), [0..6]);
     assert_eq!(search_marks("Die Straße", "strasse"), [4..11]);
-    // A decomposed accent after the last letter belongs to the mark.
     assert_eq!(search_marks("Bronte\u{308}", "bronte"), [0..8]);
     let authors = [FacetValue {
         value: "Charlotte Brontë".into(),
@@ -131,20 +125,15 @@ fn a_mark_finds_the_query_without_regard_to_accents() {
     assert_eq!(matching_values(&authors, "bronte", 3).len(), 1);
 }
 
-/// Each word of the query marks its first place in the text, in the original text. The
-/// words of "herbert dune" mark "Dune" in the title and "Herbert" in the author.
 #[test]
 fn each_word_of_the_query_marks_its_place() {
     assert_eq!(search_marks("Dune", "herbert dune"), [0..4]);
     assert_eq!(search_marks("Frank Herbert", "herbert dune"), [6..13]);
-    // Two marks that only a space separates are one mark.
     assert_eq!(search_marks("Frank Herbert", "frank herbert"), [0..13]);
     assert_eq!(search_marks("Frank Herbert", "herbert frank"), [0..13]);
     assert_eq!(search_marks("Kazuo Ishiguro", "kazuo ishi"), [0..10]);
-    // Marks that overlap are one mark.
     assert_eq!(search_marks("Middlemarch", "middle dlema"), [0..8]);
     assert_eq!(search_marks("Middlemarch", "march middlemarch"), [0..11]);
-    // Marks with other text between them stay apart, in the order of the text.
     assert_eq!(
         search_marks("Jane Eyre Charlotte Brontë", "bronte jane"),
         [0..4, 20..27]
@@ -155,8 +144,6 @@ fn each_word_of_the_query_marks_its_place() {
     );
 }
 
-/// A value of a facet matches if each word of the query is in it, and its marks show
-/// each word.
 #[test]
 fn a_value_matches_if_each_word_is_in_it() {
     let authors = [
@@ -183,7 +170,6 @@ fn a_value_matches_if_each_word_is_in_it() {
 
 #[test]
 fn the_dropped_books_are_the_added_books_and_the_duplicates() {
-    // A file dropped twice is one book.
     let report = AddReport {
         added: vec![BookId(7), BookId(5)],
         duplicates: vec![("a".into(), BookId(2)), ("b".into(), BookId(2))],
@@ -212,9 +198,6 @@ fn the_main_button_of_a_book_reads_continues_reads_privately_or_opens() {
     assert_eq!(ContinueReading.label(), "Continue reading");
 }
 
-/// A book read to its end (100 %) has "Read again", and the reader opens it at its
-/// start. A Guest device reads privately, and a book without an EPUB opens in another app,
-/// also at 100 %.
 #[test]
 fn the_main_button_of_a_finished_book_reads_again() {
     use PrimaryAction::*;
@@ -337,7 +320,6 @@ fn reader_settings_load_as_they_were_saved() {
     let back: ReaderSettings =
         serde_json::from_str(&serde_json::to_string(&settings).unwrap()).unwrap();
     assert_eq!(back, settings);
-    // A value that the app does not write does not load.
     for field in [
         r#"{"font": "Comic Sans"}"#,
         r#"{"line_spacing": 1.5}"#,
@@ -358,13 +340,11 @@ fn a_style_sets_its_values_and_a_change_clears_its_tile() {
     settings.choose_style(ReaderStyle::Easy);
     assert_eq!(settings.selected_style(), Some(ReaderStyle::Easy));
     assert_eq!(settings.look(), ReaderStyle::Easy.look());
-    // A change in Customize clears the tile and keeps the style for "Reset".
     settings.letter_spacing = TextSpacing::Wider;
     assert_eq!(settings.selected_style(), None);
     assert_eq!(settings.style, ReaderStyle::Easy);
     settings.reset_to_style();
     assert_eq!(settings.selected_style(), Some(ReaderStyle::Easy));
-    // The size and the page colour are not part of a style.
     settings.font_size = Some(24.0);
     settings.page_theme = PageTheme::Sepia;
     settings.choose_style(ReaderStyle::Compact);
@@ -380,14 +360,11 @@ fn the_easy_to_read_switch_turns_over_the_state_that_it_shows() {
     settings.toggle_easy_to_read();
     assert!(settings.easy_to_read());
     assert_eq!(settings.selected_style(), Some(ReaderStyle::Easy));
-    // Another font clears the tile Easy, so the switch shows off.
     settings.font = ReaderFont::Lexend;
     assert!(!settings.easy_to_read());
-    // A click on the switch that shows off turns it on: the style Easy with its font.
     settings.toggle_easy_to_read();
     assert!(settings.easy_to_read());
     assert_eq!(settings.font, ReaderFont::Atkinson);
-    // A click on the switch that shows on turns it off: the default style.
     settings.toggle_easy_to_read();
     assert!(!settings.easy_to_read());
     assert_eq!(settings.selected_style(), Some(ReaderStyle::default()));
@@ -396,10 +373,8 @@ fn the_easy_to_read_switch_turns_over_the_state_that_it_shows() {
 #[test]
 fn the_page_turn_is_curl_by_default() {
     assert_eq!(ReaderSettings::default().page_turn, PageTurn::Curl);
-    // Settings of before the page turn have no key for it.
     let old: ReaderSettings = serde_json::from_str("{}").unwrap();
     assert_eq!(old.page_turn, PageTurn::Curl);
-    // A saved page turn stays.
     let saved: ReaderSettings = serde_json::from_str(r#"{"page_turn":"slide"}"#).unwrap();
     assert_eq!(saved.page_turn, PageTurn::Slide);
 }
@@ -408,11 +383,9 @@ fn the_page_turn_is_curl_by_default() {
 fn the_view_is_pages_by_default_and_no_style_changes_it() {
     let mut settings = ReaderSettings::default();
     assert_eq!(settings.view, ReadingView::Pages);
-    // Settings of before the view have no key for it.
     let old: ReaderSettings = serde_json::from_str(r#"{"page_turn":"curl"}"#).unwrap();
     assert_eq!(old.view, ReadingView::Pages);
     assert_eq!(old.page_turn, PageTurn::Curl);
-    // The view is not part of a style, and "Reset" leaves it.
     settings.view = ReadingView::Scroll;
     settings.choose_style(ReaderStyle::Easy);
     settings.reset_to_style();
@@ -463,17 +436,14 @@ fn format_from_extension_ignores_case() {
 #[test]
 fn larger_text_grows_the_default_size_and_keeps_a_size_that_the_user_set() {
     let default = ReaderSettings::default();
-    // The default size is laid out as it is, and the zoom draws it larger.
     assert_eq!(default.page_size(1.25), ReaderSettings::DEFAULT_FONT_SIZE);
     let set = ReaderSettings {
         font_size: Some(25.0),
         ..ReaderSettings::default()
     };
-    // A size that the user set keeps its size on the screen.
     assert_eq!(set.page_size(1.25), 20.0);
     assert_eq!(set.for_page(1.25).font_size, Some(20.0));
     assert_eq!(default.for_page(1.25).font_size, None);
-    // The default size is no choice: the reader follows Larger text again.
     assert_eq!(
         ReaderSettings::chosen_size(ReaderSettings::DEFAULT_FONT_SIZE),
         None
@@ -484,8 +454,6 @@ fn larger_text_grows_the_default_size_and_keeps_a_size_that_the_user_set() {
     );
 }
 
-/// The size stepper and ⌘+ start from the size on the screen: with Larger text the
-/// default shows 1.25 times larger, so a step from it goes past that size, not past 19.
 #[test]
 fn with_larger_text_the_screen_shows_the_default_larger_and_a_step_starts_there() {
     let default = ReaderSettings::default();
@@ -496,7 +464,6 @@ fn with_larger_text_the_screen_shows_the_default_larger_and_a_step_starts_there(
         ..ReaderSettings::default()
     };
     assert_eq!(set.screen_size(1.25), 25.0);
-    // The default on the screen is no choice; 19 under Larger text is one.
     assert_eq!(ReaderSettings::chosen_size_at(23.75, 1.25), None);
     assert_eq!(ReaderSettings::chosen_size_at(19.0, 1.25), Some(19.0));
     assert_eq!(ReaderSettings::chosen_size_at(19.0, 1.0), None);
@@ -524,7 +491,6 @@ fn a_choice_follows_the_system_until_the_user_sets_it() {
     assert!(!unset.introduced);
 }
 
-/// Larger text has five choices: Off and four sizes, each with its zoom.
 #[test]
 fn larger_text_has_four_sizes_with_their_zoom() {
     let zooms: Vec<f32> = LargerText::ALL.iter().map(|s| s.zoom()).collect();
@@ -538,7 +504,6 @@ fn larger_text_has_four_sizes_with_their_zoom() {
     assert!(LargerText::Percent175.is_on());
 }
 
-/// The size is stored as its percent, `larger_text_size`; Off is no size.
 #[test]
 fn larger_text_stores_the_size_as_its_percent() {
     let none: Accessibility = serde_json::from_str("{}").expect("empty");
@@ -555,27 +520,22 @@ fn larger_text_stores_the_size_as_its_percent() {
     assert_eq!(back, set);
     let off = serde_json::to_value(Accessibility::default()).expect("json");
     assert_eq!(off.get("larger_text_size"), None);
-    // A size that this version does not know is the nearest size that it knows.
     let odd: Accessibility = serde_json::from_str(r#"{"larger_text_size":300}"#).expect("odd");
     assert_eq!(odd.larger_text, LargerText::Percent200);
 }
 
-/// The default text size of the reader grows with each size of Larger text, up to the
-/// largest text size of the reader (`ReaderSettings::default_screen_size`).
 #[test]
 fn the_default_text_size_of_the_reader_grows_with_each_size_up_to_the_largest() {
     let default = ReaderSettings::default();
     assert_eq!(default.screen_size(1.5), 28.5);
     assert_eq!(default.screen_size(1.75), 33.25);
     assert_eq!(default.screen_size(2.0), ReaderSettings::MAX_FONT_SIZE);
-    // The layout divides the size on the screen by the zoom.
     assert_eq!(default.page_size(2.0), ReaderSettings::MAX_FONT_SIZE / 2.0);
     assert_eq!(
         default.for_page(2.0).font_size,
         Some(ReaderSettings::MAX_FONT_SIZE / 2.0)
     );
     assert_eq!(default.for_page(1.5).font_size, None);
-    // The default as the screen shows it is no choice.
     assert_eq!(
         ReaderSettings::chosen_size_at(ReaderSettings::MAX_FONT_SIZE, 2.0),
         None

@@ -1,11 +1,5 @@
-//! Small labels that the app and the Quick Look extension share.
-
-/// `n` with its digits in groups, as the language of the app writes them: "4,912" in
-/// English, "4.912" in German (`ryn_text::group_digits_in`).
 pub use ryn_text::group_digits;
 
-/// The name of a language code in the language of the app, or the code if the app has no
-/// name for it.
 pub fn language_name(code: &str) -> &str {
     match code {
         "eng" | "en" => ryn_text::text!("labels-english"),

@@ -90,8 +90,6 @@ fn every_fault_has_a_message_and_a_kind() {
     assert_eq!(Fault::DiskFull.kind(), ErrorKind::Io);
 }
 
-/// A fault stops a step: its message says what happened, then what to do, and the step can
-/// run again (`docs/information/text.md`, "Messages of failure").
 #[test]
 fn the_message_of_every_fault_says_what_happened_and_what_to_do() {
     for fault in Fault::ALL {
@@ -111,7 +109,7 @@ fn the_message_of_every_fault_says_what_happened_and_what_to_do() {
 #[test]
 fn all_has_every_fault() {
     for fault in Fault::ALL {
-        // A new fault fails to compile here until it is in `Fault::ALL` too.
+        // A new fault does not compile here until it is in `Fault::ALL` too.
         let at = match fault {
             Fault::DiskFull => 0,
             Fault::DiskError => 1,

@@ -44,7 +44,6 @@ fn a_suffix_after_the_comma_stays_at_the_end() {
 
 #[test]
 fn a_name_with_more_commas_or_an_empty_part_stays() {
-    // Two names in one: the file joined them.
     assert_eq!(
         first_name_first("Grimm, Jacob, Grimm, Wilhelm"),
         "Grimm, Jacob, Grimm, Wilhelm"

@@ -1,12 +1,8 @@
-//! The rules of the edit details sheet: the fields of a book as text, what changed, the
-//! edit that a save sends, and what a metadata fetch may fill.
-
 use std::collections::BTreeMap;
 
 use crate::details::{parse_page_count, parse_pubdate, parse_series_index, stored_description};
 use crate::{BookEdit, FacetValue, Genre, MetadataLookup, SeriesRef};
 
-/// The identifiers that "Add identifier" offers, by scheme, with their labels.
 // Not UI text: the labels are names of services and of the ISBN, which a translation keeps.
 pub const IDENTIFIERS: [(&str, &str); 5] = [
     ("isbn", "ISBN"),
@@ -16,18 +12,12 @@ pub const IDENTIFIERS: [(&str, &str); 5] = [
     ("amazon", "Amazon"),            // Not UI text: a name of a service.
 ];
 
-/// The identifier that a fetch stores and "Add identifier" does not offer: the Open Library
-/// work of an edition matches the editions of one book (Library health).
 const OPEN_LIBRARY_WORK: &str = "openlibrary_work";
 
-/// The identifier of the web address of a book: an EPUB names it with the scheme "uri".
 const WEB_ADDRESS: &str = "uri";
 
-/// Identifiers that the app does not show: the calibre UUID matches books on a device,
-/// and the user has no reason to change it.
 const HIDDEN_IDENTIFIERS: [&str; 1] = ["uuid"];
 
-/// The label of an identifier scheme: "ISBN", "Goodreads", or the scheme itself.
 pub fn identifier_label(scheme: &str) -> String {
     if scheme == OPEN_LIBRARY_WORK {
         return ryn_text::text!("edit-form-open-library-work").to_owned();
@@ -46,8 +36,6 @@ pub fn identifier_shows(scheme: &str) -> bool {
     !HIDDEN_IDENTIFIERS.contains(&scheme)
 }
 
-/// The identifiers that the app shows: the known schemes first, in their order, then the
-/// others by name.
 pub fn shown_identifiers(identifiers: &BTreeMap<String, String>) -> Vec<(String, String)> {
     let mut shown: Vec<(String, String)> = identifiers
         .iter()
@@ -74,20 +62,16 @@ pub enum EditField {
     Published,
     Language,
     Pages,
-    /// The voice of the speech of a looked-up term.
     Voice,
     Genres,
     Tags,
-    /// The section of the book in the 3D library.
     Section,
     Description,
     Cover,
-    /// The spine image of the book in the 3D library.
     Spine,
     Identifier(String),
 }
 
-/// The values of the fields as text, as the sheet shows them.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct EditValues {
     pub title: String,
@@ -96,24 +80,17 @@ pub struct EditValues {
     pub number: String,
     pub publisher: String,
     pub published: String,
-    /// The language code, or `None` for "Not set".
     pub language: Option<String>,
     pub pages: String,
-    /// The voice that the user chose, as a BCP 47 tag ("en-GB"; "en" is the system
-    /// voice), or `None` for the automatic voice.
     pub voice: Option<String>,
     pub genres: Vec<String>,
     pub tags: Vec<String>,
-    /// The genre that the owner chose for the section in the 3D library, or `None` for
-    /// the genre of the rules ("Automatic").
     pub section: Option<Genre>,
     pub description: String,
-    /// The identifiers in the order that the sheet shows them.
     pub identifiers: Vec<(String, String)>,
 }
 
 impl EditValues {
-    /// The value of the identifier of `scheme`, without the space around it.
     pub fn identifier(&self, scheme: &str) -> &str {
         self.identifiers
             .iter()
@@ -121,8 +98,6 @@ impl EditValues {
             .map_or("", |(_, v)| v.trim())
     }
 
-    /// True if `field` has another value than in `stored`. Text compares without the
-    /// space around it. The cover and the spine are no text: they count as the same.
     pub fn differs(&self, stored: &EditValues, field: &EditField) -> bool {
         let (s, v) = (stored, self);
         let differs = |a: &str, b: &str| a.trim() != b.trim();
@@ -145,9 +120,6 @@ impl EditValues {
         }
     }
 
-    /// Gives `field` the value that it has in `from`: "Undo" with the stored values, and
-    /// a new fetch with the values before the last fetch. An identifier that `from` lacks
-    /// leaves the list. The cover and the spine are no text: they do not change.
     pub fn take_field(&mut self, from: &EditValues, field: &EditField) {
         let (s, v) = (from, self);
         match field {
@@ -178,7 +150,6 @@ impl EditValues {
         }
     }
 
-    /// Chooses a language. The voice goes back to automatic: it follows the language.
     pub fn set_language(&mut self, language: Option<String>) {
         if language != self.language {
             self.voice = None;
@@ -186,9 +157,6 @@ impl EditValues {
         self.language = language;
     }
 
-    /// The edit of the fields that differ from `stored`, or the first value that does not
-    /// read. A series and its number go together, and the number defaults to 1. Text
-    /// without characters is no value, and a book always has a title.
     pub fn edit_over(&self, stored: &EditValues) -> Result<BookEdit, String> {
         let v = self;
         let changed = |field: EditField| self.differs(stored, &field);
@@ -244,11 +212,6 @@ impl EditValues {
         Ok(edit)
     }
 
-    /// Fills the fields from a metadata lookup: the `description` (`None` keeps the one of
-    /// the form, for example the text that the user typed), the genres that the book lacks,
-    /// a page count if the book has none or only the `estimate` from the word count, and
-    /// the identifiers it lacks. It never adds tags. The cover goes in the result: it is no
-    /// text. The result records the source of each filled field.
     pub fn fill_from(
         &mut self,
         lookup: &MetadataLookup,
@@ -315,19 +278,13 @@ impl EditValues {
     }
 }
 
-/// What "Fetch details" put in the fields of the sheet.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Fetched {
-    /// The sources that the lookup asked, as their ID and name: ("openlibrary",
-    /// "Open Library").
     pub sources: Vec<(String, String)>,
-    /// The fields that the fetch filled, each with the name of the source of its value.
     pub fields: Vec<(EditField, String)>,
 }
 
 impl Fetched {
-    /// The names of the sources of the filled fields, or of the asked sources if the
-    /// fetch filled nothing.
     pub fn names(&self) -> Vec<String> {
         let mut names: Vec<String> = Vec::new();
         for (_, name) in &self.fields {
@@ -341,8 +298,6 @@ impl Fetched {
         names
     }
 
-    /// The IDs of the sources whose values the fields keep (`changed` tells), for the
-    /// save. If no asked source has the name of a kept value, every asked source counts.
     pub fn kept_sources(&self, changed: impl Fn(&EditField) -> bool) -> Vec<String> {
         let kept: Vec<&str> = self
             .fields
@@ -367,8 +322,6 @@ impl Fetched {
     }
 }
 
-/// An item of the author menu: an author of the library, or the typed name as a new
-/// author.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AuthorChoice {
     Library { name: String, books: u32 },
@@ -382,7 +335,6 @@ impl AuthorChoice {
         }
     }
 
-    /// The label of the item: the name, or "Add “Kal” as a new author".
     pub fn label(&self) -> String {
         match self {
             AuthorChoice::Library { name, .. } => name.clone(),
@@ -392,7 +344,6 @@ impl AuthorChoice {
         }
     }
 
-    /// The second line of a library author: "3 books in this library".
     pub fn second_line(&self) -> Option<String> {
         match self {
             AuthorChoice::Library { books, .. } => {
@@ -403,8 +354,6 @@ impl AuthorChoice {
     }
 }
 
-/// True if every word of `typed` starts a word of `name`, in any case: "kal" matches
-/// "Kalki Krishnamurthy", and "Eliot, George" matches "George Eliot".
 pub fn author_matches(name: &str, typed: &str) -> bool {
     let words = |text: &str| -> Vec<String> {
         text.split(|c: char| c.is_whitespace() || c == ',' || c == '.')
@@ -417,9 +366,6 @@ pub fn author_matches(name: &str, typed: &str) -> bool {
     !typed.is_empty() && typed.iter().all(|t| name.iter().any(|n| n.starts_with(t)))
 }
 
-/// The items of the author menu for `typed`: at most `limit` matching authors of the
-/// library that the book does not have yet, most books first, then the typed name as a
-/// new author unless it is a library author already.
 pub fn author_choices(
     library: &[FacetValue],
     chosen: &[String],
@@ -451,7 +397,6 @@ pub fn author_choices(
     choices
 }
 
-/// Adds `name` to a list of names unless it is empty or there already.
 pub fn add_name(list: &mut Vec<String>, name: &str) -> bool {
     let name = name.trim();
     if name.is_empty() || list.iter().any(|n| n == name) {

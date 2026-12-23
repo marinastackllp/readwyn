@@ -47,7 +47,6 @@ fn the_genres_stand_in_five_families_and_other_comes_last() {
             (Family::Other, vec!["Other"]),
         ]
     );
-    // `Genre::ALL` is the shelf order: the families do not interleave.
     let order: Vec<Family> = Genre::ALL.into_iter().map(Genre::family).collect();
     let mut sorted = order.clone();
     sorted.sort();

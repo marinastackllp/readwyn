@@ -1,17 +1,10 @@
-//! `file://` URLs: the form in which the system and a second start of the app name a
-//! book file.
-//!
-//! On Unix, a path is bytes, and each byte that is not plain becomes `%XX`. On Windows, a
-//! path is WTF-16: the URL holds its WTF-8 bytes, so a name with an unpaired surrogate
-//! goes there and back. A drive path `C:\a\b` is `file:///C:/a/b`, and a UNC path
-//! `\\host\share\a` is `file://host/share/a`.
+//! On Windows, a path is WTF-16: the URL holds its WTF-8 bytes, so a name with an unpaired
+//! surrogate goes there and back.
 
 use std::path::{Path, PathBuf};
 
-/// The characters that a path keeps in a URL, beside letters and digits.
 const PLAIN: &[u8] = b"/-._~";
 
-/// Appends the bytes to the URL, each byte that is not plain as `%XX`.
 fn push_encoded(url: &mut String, bytes: &[u8]) {
     for &byte in bytes {
         if byte.is_ascii_alphanumeric() || PLAIN.contains(&byte) {
@@ -22,7 +15,6 @@ fn push_encoded(url: &mut String, bytes: &[u8]) {
     }
 }
 
-/// The bytes of a URL path with each `%XX` decoded. A broken escape stays as it is.
 fn decode(rest: &str) -> Vec<u8> {
     let bytes = rest.as_bytes();
     let mut path = Vec::with_capacity(bytes.len());
@@ -47,7 +39,6 @@ fn decode(rest: &str) -> Vec<u8> {
     path
 }
 
-/// The URL of the absolute path `path`.
 pub fn file_url(path: &Path) -> String {
     #[cfg(unix)]
     {
@@ -64,9 +55,6 @@ pub fn file_url(path: &Path) -> String {
     }
 }
 
-/// The path of a `file://` URL of this computer. A URL of another scheme or of another
-/// host, a relative path, and a path with a NUL byte give `None`. On Windows, a URL of
-/// another host is a UNC path, and a URL whose bytes are not WTF-8 gives `None`.
 pub fn file_url_path(url: &str) -> Option<PathBuf> {
     #[cfg(unix)]
     {
@@ -89,7 +77,6 @@ pub fn file_url_path(url: &str) -> Option<PathBuf> {
     }
 }
 
-/// The URL of a Windows path in WTF-16. A verbatim prefix (`\\?\C:\`, `\\?\UNC\`) goes.
 #[cfg(any(windows, test))]
 fn windows_file_url(wide: &[u16]) -> String {
     let bytes = wtf8(wide);
@@ -110,7 +97,6 @@ fn windows_file_url(wide: &[u16]) -> String {
         .collect();
     let mut url = String::from("file://");
     if unc {
-        // The host and the rest: file://host/share/a.
         push_encoded(&mut url, &slashed);
     } else if slashed.len() >= 2 && slashed[0].is_ascii_alphabetic() && slashed[1] == b':' {
         url.push('/');
@@ -118,7 +104,6 @@ fn windows_file_url(wide: &[u16]) -> String {
         url.push(':');
         push_encoded(&mut url, &slashed[2..]);
     } else {
-        // A path without a drive: as it is, after a slash.
         if slashed.first() != Some(&b'/') {
             url.push('/');
         }
@@ -127,7 +112,6 @@ fn windows_file_url(wide: &[u16]) -> String {
     url
 }
 
-/// The WTF-16 path of a `file://` URL on Windows.
 #[cfg(any(windows, test))]
 fn windows_url_path(url: &str) -> Option<Vec<u16>> {
     let rest = url.strip_prefix("file://")?;
@@ -137,7 +121,6 @@ fn windows_url_path(url: &str) -> Option<Vec<u16>> {
         return None;
     }
     let path: Vec<u8> = if let Some(local) = bytes.strip_prefix(b"/") {
-        // file:///C:/a: a drive path.
         if local.len() < 2 || !local[0].is_ascii_alphabetic() || local[1] != b':' {
             return None;
         }
@@ -150,7 +133,6 @@ fn windows_url_path(url: &str) -> Option<Vec<u16>> {
         }
         path
     } else {
-        // file://host/share/a: a UNC path.
         if bytes.is_empty() || bytes.first() == Some(&b'/') {
             return None;
         }
@@ -165,7 +147,6 @@ fn windows_url_path(url: &str) -> Option<Vec<u16>> {
     from_wtf8(&path)
 }
 
-/// The WTF-8 bytes of WTF-16: UTF-8, with an unpaired surrogate as its three bytes.
 #[cfg(any(windows, test))]
 fn wtf8(wide: &[u16]) -> Vec<u8> {
     let mut out = Vec::with_capacity(wide.len());
@@ -186,7 +167,6 @@ fn wtf8(wide: &[u16]) -> Vec<u8> {
     out
 }
 
-/// The WTF-16 of WTF-8 bytes, or `None` if the bytes are not WTF-8.
 #[cfg(any(windows, test))]
 fn from_wtf8(bytes: &[u8]) -> Option<Vec<u16>> {
     let mut out = Vec::with_capacity(bytes.len());
@@ -220,7 +200,6 @@ fn from_wtf8(bytes: &[u8]) -> Option<Vec<u16>> {
             out.push(0xD800 | (v >> 10) as u16);
             out.push(0xDC00 | (v & 0x3FF) as u16);
         } else {
-            // A surrogate here is unpaired in the source: WTF-8 keeps it.
             out.push(cp as u16);
         }
         at += len;

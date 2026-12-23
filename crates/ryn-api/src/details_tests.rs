@@ -14,7 +14,6 @@ fn the_year_of_a_date_is_its_first_four_digits() {
     assert_eq!(pubdate_year(None), None);
 }
 
-/// "Remove spine" goes over the wire: JSON alone cannot tell `Some(None)` from `None`.
 #[test]
 fn the_removal_of_the_spine_survives_json() {
     for spine in [None, Some(None), Some(Some(crate::SpineSource::BookFile))] {
@@ -72,7 +71,6 @@ fn a_stored_date_shows_with_the_short_month_name() {
     assert_eq!(pubdate_text("2003-04-29"), "29 Apr 2003");
     assert_eq!(pubdate_text("2003-04-09"), "9 Apr 2003");
     assert_eq!(pubdate_text("sometime"), "sometime");
-    // The text of a stored date reads back as the same date.
     for stored in ["1871", "2003-04", "2003-04-29"] {
         assert_eq!(date(&pubdate_text(stored)).as_deref(), Some(stored));
     }
@@ -125,7 +123,6 @@ fn a_description_decodes_named_and_numeric_entities() {
         ),
         "Tom & Jerry <3 \"x\" 'y' — a b &lt;"
     );
-    // An unknown entity stays as it is.
     assert_eq!(
         description_text("a &bogus; b &#xZZ; c"),
         "a &bogus; b &#xZZ; c"
@@ -134,16 +131,13 @@ fn a_description_decodes_named_and_numeric_entities() {
 
 #[test]
 fn a_description_keeps_each_reference_that_it_cannot_decode() {
-    // A number that is no character stays, and 0 is U+0000.
     assert_eq!(
         description_text("&#xD800; &#x110000; &#xZZ; &#; &#x;"),
         "&#xD800; &#x110000; &#xZZ; &#; &#x;"
     );
     assert_eq!(description_text("a&#0;b"), "a\0b");
     assert_eq!(description_text("&#+65;"), "A");
-    // Only the names of the description count, also where a book knows more.
     assert_eq!(description_text("&eacute; &hellip;"), "&eacute; &hellip;");
-    // A `;` more than 10 bytes after the `&` ends no reference.
     assert_eq!(description_text("&#000000065;"), "A");
     assert_eq!(description_text("&#0000000065;"), "&#0000000065;");
     assert_eq!(description_text("a & b &amp c"), "a & b &amp c");
@@ -159,7 +153,6 @@ fn breaks_and_blocks_start_one_new_line() {
 
 #[test]
 fn a_description_without_tags_keeps_its_line_breaks() {
-    // The edit details sheet stores a description as plain text.
     assert_eq!(
         description_text("  First paragraph.\nSecond &amp; last.\n"),
         "First paragraph.\nSecond & last."
@@ -172,14 +165,11 @@ fn the_stored_unknown_author_is_no_author() {
     assert!(named_authors(&unknown).is_empty());
     let named = vec!["Euclid".to_owned()];
     assert_eq!(named_authors(&named), named.as_slice());
-    // A real author next to "Unknown" keeps both: only the stored name alone means none.
     let both = vec!["Unknown".to_owned(), "Euclid".to_owned()];
     assert_eq!(named_authors(&both), both.as_slice());
     assert!(named_authors(&[]).is_empty());
 }
 
-/// Each removal of an edit goes over the wire: with Readwyn server on, or from a paired
-/// Mac, the edit is JSON, and `null` must read again as `Some(None)`.
 #[test]
 fn every_removal_of_an_edit_survives_json() {
     let edit = BookEdit {
@@ -199,7 +189,6 @@ fn every_removal_of_an_edit_survives_json() {
     let back: BookEdit = serde_json::from_str(&text).unwrap();
     assert_eq!(back, edit, "{text}");
 
-    // A field that the edit does not change stays out of the JSON and reads as `None`.
     let text = serde_json::to_string(&BookEdit::default()).unwrap();
     let back: BookEdit = serde_json::from_str(&text).unwrap();
     assert_eq!(back, BookEdit::default(), "{text}");
@@ -219,7 +208,6 @@ fn a_description_shows_no_code_of_its_script_and_style_elements() {
 fn a_code_element_without_its_end_runs_to_the_end_and_one_that_closes_itself_is_empty() {
     assert_eq!(without_code_elements("a<script>b"), "a");
     assert_eq!(without_code_elements("a<script/>b"), "ab");
-    // Another element whose name starts the same stays.
     assert_eq!(
         without_code_elements("<scripts>a</scripts>"),
         "<scripts>a</scripts>"

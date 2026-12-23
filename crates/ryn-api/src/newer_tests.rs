@@ -1,8 +1,5 @@
-//! A reply of a newer server with a value that this version does not know still reads.
-
 use crate::{BookRow, Format, Job, JobKind, JobState, Library3dBook, ReadingStatus};
 
-/// A row as a server sends it, with `status` and `formats`.
 fn row(status: &str, formats: &[&str]) -> serde_json::Value {
     let mut row = serde_json::to_value(BookRow {
         id: crate::BookId(1),

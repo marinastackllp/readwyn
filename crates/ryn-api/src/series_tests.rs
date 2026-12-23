@@ -40,7 +40,6 @@ fn alone(id: u64, title: &str) -> BookRow {
     row
 }
 
-/// The places of `numbers`: "1", "2.5", or "-4" and "-4..9" for an empty place.
 fn shown(numbers: &[f64]) -> Vec<String> {
     let rows = numbers
         .iter()
@@ -70,7 +69,6 @@ fn a_number_that_the_library_does_not_have_is_an_empty_place() {
 #[test]
 fn a_number_such_as_one_and_a_half_is_a_book_and_leaves_no_gap() {
     assert_eq!(shown(&[1.0, 1.5, 2.0]), ["1", "1.5", "2"]);
-    // The whole number under it can be missing.
     assert_eq!(shown(&[1.0, 2.5, 3.0]), ["1", "-2", "2.5", "3"]);
     assert_eq!(series_size(&[1.0, 1.5, 2.0]), Some(3));
     assert_eq!(series_size(&[1.0, 2.5, 3.0]), Some(4));
@@ -96,7 +94,6 @@ fn a_very_high_first_number_shows_no_place_before_it_and_says_no_size() {
     assert_eq!(shown(&[2019.0, 2021.0]), ["2019", "-2020", "2021"]);
     assert_eq!(shown(&[5.5, 7.0]), ["5.5", "-6", "7"]);
     assert_eq!(series_size(&[732.0, 733.0]), None);
-    // Three numbers before the first book are still places.
     assert_eq!(shown(&[4.0]), ["-1", "-2", "-3", "4"]);
     assert_eq!(series_size(&[4.0]), Some(4));
 }
@@ -112,8 +109,6 @@ fn a_huge_number_says_no_size_and_makes_no_empty_place() {
 
 #[test]
 fn a_page_never_fills_with_empty_places() {
-    // Three numbers are missing after each of 200 books: after the 12 single places,
-    // each run is one place.
     let numbers: Vec<f64> = (0..200).map(|i| (i * 4 + 1) as f64).collect();
     let rows: Vec<BookRow> = numbers
         .iter()
@@ -125,7 +120,6 @@ fn a_page_never_fills_with_empty_places() {
         .iter()
         .filter(|p| matches!(p, SeriesPlace::Missing { .. }))
         .count();
-    // At most one place for each run, after the 12 single places.
     assert!(empty <= 12 + 199, "{empty}");
     assert_eq!(shown(&[1.0, 10_000.0]).len(), 3);
 }
@@ -184,7 +178,6 @@ fn after_a_finished_book_the_button_starts_the_next_book() {
     let next = page("Barsetshire", rows).next.unwrap();
     assert_eq!(next.step, SeriesStep::Start);
     assert_eq!(next.book, BookId(5));
-    // A book that the reader skipped comes after the books at the end.
     let rows = vec![book(1, 1.0), with_status(book(2, 2.0), ReadingStatus::Read)];
     assert_eq!(page("Barsetshire", rows).next.unwrap().book, BookId(1));
 }
@@ -274,7 +267,6 @@ fn a_series_takes_the_place_of_its_first_book_in_the_order_of_the_query() {
     let list = grouped(rows, &query);
     assert_eq!(titles(&list), ["Top", "[Barsetshire]", "Middle", "End"]);
     let row = &list[1];
-    // The row is the book that gave the place, and the stack is in series order.
     assert_eq!(row.id, BookId(3));
     let group = row.series_group.as_ref().unwrap();
     assert_eq!(row.book_ids(), [BookId(1), BookId(2), BookId(3)]);

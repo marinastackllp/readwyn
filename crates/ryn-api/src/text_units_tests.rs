@@ -1,7 +1,5 @@
 use super::*;
 
-/// A path in a sentence is one unit: GPUI breaks a line at a space and beside "/", and
-/// the joined path breaks at neither (`import-sandbox-note`).
 #[test]
 fn a_path_is_joined_into_one_unit() {
     assert_eq!(
@@ -12,8 +10,6 @@ fn a_path_is_joined_into_one_unit() {
     assert_eq!(unbroken("C:\\Users"), "C\u{2060}:\u{2060}\\\u{2060}Users");
 }
 
-/// A separator dot stays on the line of the word before it: the notice of a run in Tamil
-/// started its second line with "· தற்போது: Piranesi".
 #[test]
 fn a_separator_dot_stays_after_its_word() {
     assert_eq!(
@@ -23,8 +19,6 @@ fn a_separator_dot_stays_after_its_word() {
     assert_eq!(dots_after_words("Books"), "Books");
 }
 
-/// A step mark of a path of the settings stays on the line of the step before it: a line
-/// that starts with "›" reads as a fault. A line may break after the mark.
 #[test]
 fn a_step_mark_stays_with_the_step_before_it() {
     assert_eq!(
@@ -34,8 +28,6 @@ fn a_step_mark_stays_with_the_step_before_it() {
     assert_eq!(steps_after_words("Settings"), "Settings");
 }
 
-/// The month of a date in Chinese and Japanese stays whole: "8月" could break between the
-/// digit and "月". A text without a place of a break comes back as it is.
 #[test]
 fn a_month_is_joined_into_one_unit() {
     assert_eq!(joined("8月"), "8\u{2060}月");
@@ -44,8 +36,6 @@ fn a_month_is_joined_into_one_unit() {
     assert!(std::ptr::eq(joined("8月"), joined("8月")));
 }
 
-/// A date that a message makes of its parts stays whole in Japanese and Chinese, and breaks
-/// at its spaces in the other languages.
 #[test]
 fn a_date_of_a_message_is_joined_but_for_its_spaces() {
     assert_eq!(
@@ -60,9 +50,6 @@ fn a_date_of_a_message_is_joined_but_for_its_spaces() {
     );
 }
 
-/// A name in a sentence stays whole: the direction "デバイス\u{a0}→\u{a0}Readwyn" of
-/// `sync-moves-back` broke inside "デバイス" on Windows. The rest of the sentence keeps its
-/// places of a break, and a text without the name comes back as it is.
 #[test]
 fn a_name_in_a_sentence_is_joined() {
     assert_eq!(
@@ -80,8 +67,6 @@ fn a_name_in_a_sentence_is_joined() {
     assert_eq!(joined_in("先に実行", ""), "先に実行");
 }
 
-/// A message that the UI keeps as `&'static str` joins each name in it, and is made once: a
-/// second call gives the same text. A message without a name comes back as it is.
 #[test]
 fn a_kept_message_joins_each_name_once() {
     let names = [

@@ -3,9 +3,7 @@ use super::*;
 #[test]
 fn the_speed_starts_at_the_default_and_moves_to_the_history() {
     assert_eq!(words_per_minute(0, 0), 250.0);
-    // Ten minutes at 350 words a minute: halfway.
     assert_eq!(words_per_minute(3_500, 600), 300.0);
-    // Ten hours at 350 words a minute: nearly 350.
     assert!((words_per_minute(210_000, 36_000) - 350.0).abs() < 2.0);
 }
 

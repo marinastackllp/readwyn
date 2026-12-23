@@ -1,29 +1,17 @@
-//! The Notebook: the search in the highlights and notes of a library, and the export of
-//! the highlights of a book.
-
 use serde::{Deserialize, Serialize};
 
 use ryn_parse::clean::clean_lines;
 
 use crate::{Annotation, ApiError, ApiResult, BookDetail, BookId, Filter, PlacedHighlight};
 
-/// The spine index of the chapter of the anchor of a highlight, if the book has that
-/// chapter. The reader places the highlight in this chapter only. `chapters` holds the
-/// chapter paths of the book in spine order.
 pub fn anchor_chapter(chapters: &[String], annotation: &Annotation) -> Option<u32> {
     let anchor = annotation.anchor.as_ref()?;
     let index = chapters.iter().position(|c| *c == anchor.chapter)?;
     u32::try_from(index).ok()
 }
 
-/// Where a highlight opens the reader ("Show in book"), as a chapter and an offset. If
-/// the book has the chapter of its anchor: the start of the highlight as the reader
-/// places it, else the stored start of the anchor. Else its chapter and its progress in
-/// the chapter. `chapters` and `lengths` are the chapter paths and lengths of the book in
-/// spine order. `placed` holds the highlights of the chapter of the anchor as the reader
-/// places them (`RenderChapter::highlights`). The stored offsets of an anchor apply only to
-/// the file that it was made in: after a merge of duplicates or another book file, the
-/// reader finds the text elsewhere.
+/// The stored offsets of an anchor apply only to the file that it was made in, so the place that
+/// the reader found (`placed`) wins.
 pub fn place_in_book(
     chapters: &[String],
     lengths: &[u32],
@@ -46,26 +34,19 @@ pub fn place_in_book(
 }
 
 impl Annotation {
-    /// True if this copy of the book does not have the text of the highlight: it has no
-    /// anchor, no page, and no context. It stays in the highlights list, under "Not found in
-    /// this copy", and does not show in the book.
     pub fn is_unplaced(&self) -> bool {
         self.anchor.is_none() && self.page.is_none() && self.context.is_none()
     }
 
-    /// True if "Show in book" has a place to go to: the highlight is in this copy, and it
-    /// has an anchor or a chapter.
     pub fn shows_in_book(&self) -> bool {
         (self.anchor.is_some() || self.chapter_index.is_some()) && !self.is_unplaced()
     }
 }
 
-/// A note without text is no note.
 pub fn clean_note(note: Option<String>) -> Option<String> {
     note.filter(|n| !n.trim().is_empty())
 }
 
-/// One annotation as plain text: the highlight in quotes and its page, then the note.
 pub fn annotation_copy_text(annotation: &Annotation) -> String {
     let mut text = ryn_text::quoted(&annotation.text);
     if let Some(page) = &annotation.page {
@@ -78,9 +59,6 @@ pub fn annotation_copy_text(annotation: &Annotation) -> String {
     text
 }
 
-/// All annotations of a book as plain text: the book, then each chapter heading where
-/// the chapter changes, then each annotation. The highlights that are not in this copy of
-/// the book come last, under "Not found in this copy" ([`with_headings`]).
 pub fn annotations_copy_text(
     title: &str,
     authors: &[String],
@@ -103,12 +81,6 @@ pub fn annotations_copy_text(
     text
 }
 
-/// Each annotation of `annotations` with the heading that "Copy all" and "Export" write
-/// before it, in the groups of the list of the app: the highlights of this copy of the
-/// book in their order, with a chapter title where the chapter changes, then the
-/// highlights that are not in this copy (`Annotation::is_unplaced`) under "Not found in
-/// this copy". Such a highlight has no chapter, so it never stands under the heading of
-/// the chapter before it.
 fn with_headings(annotations: &[Annotation]) -> Vec<(Option<&str>, &Annotation)> {
     let mut out = Vec::with_capacity(annotations.len());
     let mut last: Option<&str> = None;
@@ -130,28 +102,15 @@ fn with_headings(annotations: &[Annotation]) -> Vec<(Option<&str>, &Annotation)>
     out
 }
 
-/// True if `text` holds `query` by the matching rules of the find in the book
-/// (`ryn_search::find`): anywhere, also inside a word, without regard to case, with the
-/// final sigma as the medial sigma; accents, spaces, and punctuation match as typed; an
-/// invisible character inside a word (a soft hyphen) is no character for a match. An empty
-/// query matches nothing.
 pub fn matches_query(text: &str, query: &str) -> bool {
     let text: Vec<char> = text.chars().collect();
     !ryn_search::find(&[&text], &ryn_search::query_chars(query)).is_empty()
 }
 
-/// The most characters of a Notebook search query. A query is what the user types in the
-/// search field, a few words; 1024 characters (about 170 words) is far above that, and
-/// equals the most characters of match text in a find context (`ryn_reading::search`). With
-/// it, a search compares at most 1024 characters at each place of each highlight and
-/// note.
+/// The cost of a search is the length of the texts times the length of the query. 1024 characters
+/// are about 170 words.
 const MAX_QUERY_CHARS: usize = 1024;
 
-/// Refuses a search text of a client over `MAX_QUERY_CHARS` characters: the Notebook
-/// search, and the text filter of a book list or of a feed of the catalogue. A search
-/// compares the text at each place of each title, author, and series, and of each
-/// highlight and note, so its cost is the length of the texts times the length of the
-/// query.
 pub fn check_query(query: &str) -> ApiResult<()> {
     if query.chars().nth(MAX_QUERY_CHARS).is_some() {
         return Err(ApiError::invalid(ryn_text::text!(
@@ -162,18 +121,15 @@ pub fn check_query(query: &str) -> ApiResult<()> {
     Ok(())
 }
 
-/// `check_query` of the text filter of `filter`.
 pub fn check_filter(filter: &Filter) -> ApiResult<()> {
     filter.text.as_deref().map_or(Ok(()), check_query)
 }
 
-/// The highlights and notes of one book that match a Notebook search.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct HighlightHits {
     pub book: BookId,
     pub title: String,
     pub authors: Vec<String>,
-    /// The matching highlights and notes, in reading order, with their pages.
     pub annotations: Vec<Annotation>,
 }
 
@@ -202,18 +158,12 @@ impl ExportFormat {
     }
 }
 
-/// The highlights of a book as the text of a file.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HighlightExport {
-    /// A file name for the save dialog, for example "Middlemarch - Highlights.md".
     pub file_name: String,
     pub text: String,
 }
 
-/// Saves the text of an export at `path`, the file that the user chose in the save dialog.
-/// `fs_temp::replace_chosen` writes the file and gives what a stop of the app or a fault of
-/// the disk leaves. The error is the message for the user: the message of a fault of the
-/// computer, else the words of the error.
 pub fn save_export(path: &std::path::Path, text: &str) -> Result<(), String> {
     crate::fs_temp::replace_chosen(path, text.as_bytes()).map_err(|error| {
         match crate::fault::Fault::of_io(path, &error) {
@@ -226,26 +176,11 @@ pub fn save_export(path: &std::path::Path, text: &str) -> Result<(), String> {
     })
 }
 
-/// The highlights and notes of `detail` in `format`: the title and the authors, then each
-/// chapter title where the chapter changes, then each highlight with its page and its
-/// note, in reading order. The highlights that are not in this copy of the book come
-/// last, under "Not found in this copy" ([`with_headings`]).
-///
-/// A highlight and a note come from a book or a device, so the export frames each of
-/// their lines in both formats: no line of them starts a line of the export that a reader
-/// of the format takes as structure: a heading, a list, a code fence, the separator of a
-/// clippings record, a front-matter block, or raw HTML.
-///
-/// - In Markdown, each line of a highlight is a line of a quote (`> `, or `>` alone for a
-///   line that is empty), and the note is a list item: `- ` before its first line, and
-///   two spaces before each other line that is not empty. Each of these lines loses the
-///   white space at its ends and is escaped (`markdown_line`).
-/// - In plain text, each line that is not empty of a highlight after its first line, and
-///   each line that is not empty of a note, starts with four spaces (`PLAIN_FRAME`):
-///   Markdown reads a line that starts so as text or code. An empty line starts no
-///   structure, so it needs no frame.
-/// - Each highlight and each note also gets `clean_lines`, so a carriage return, U+2028,
-///   or U+2029 cannot start a line that the frame misses.
+/// The text of a highlight or a note comes from a book or a device, so each of its lines is framed
+/// or escaped: no line may start a heading, a list, a code fence, the separator of a clippings
+/// record, a front-matter block, or raw HTML.
+/// `clean_lines` takes out a carriage return, U+2028, and U+2029, which start a line that the frame
+/// misses.
 pub fn export_highlights(detail: &BookDetail, format: ExportFormat) -> HighlightExport {
     let title = &detail.row.title;
     let authors = ryn_text::join_list(&detail.row.authors);
@@ -339,16 +274,9 @@ pub fn export_highlights(detail: &BookDetail, format: ExportFormat) -> Highlight
     }
 }
 
-/// The start of each framed line of a plain-text export: four spaces. No reader of plain
-/// text takes a line that starts so as a heading, a list, a fence, the separator of a
-/// clippings record, front matter, or HTML: Markdown reads four spaces as text or code.
+/// Markdown reads a line that starts with four spaces as text or code, never as structure.
 const PLAIN_FRAME: &str = "    ";
 
-/// One line of a book or a device as Markdown that shows its characters and makes no
-/// structure ([`export_highlights`]). The white
-/// space at its ends goes. Each character that starts inline markup (`\`, `` ` ``, `*`,
-/// `_`, `[`, `]`, `<`, `>`, `#`, `!`, `|`, `~`, `&`) gets a backslash. So does a `-`, `+`,
-/// or `=` at the start, and the `.` or `)` after the number at the start of a list item.
 fn markdown_line(line: &str) -> String {
     let line = line.trim();
     let mut out = String::with_capacity(line.len() + 8);
@@ -368,7 +296,6 @@ fn markdown_line(line: &str) -> String {
     out
 }
 
-/// A title without the characters that a file name cannot hold on macOS (`/` and `:`).
 fn file_safe(title: &str) -> String {
     let name: String = title
         .trim()
@@ -388,16 +315,11 @@ fn file_safe(title: &str) -> String {
     }
 }
 
-/// The counts of the Notebook: the highlights and notes of one library, and My Words.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct NotebookCounts {
-    /// The highlights of the library. A highlight with a note counts too.
     pub highlights: u32,
-    /// The highlights of the library that have a note.
     pub notes: u32,
-    /// The books of the library that have at least one highlight.
     pub books: u32,
-    /// The terms of My Words. My Words belongs to the app, not to one library.
     pub words: u32,
 }
 

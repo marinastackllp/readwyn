@@ -5,7 +5,6 @@ fn replace_with_changes_the_books_unless_it_holds_their_names() {
     let same = Shared::Same(vec!["Fiction".to_owned()]);
     assert!(!same.replaced_by(&["Fiction".to_owned()]));
     assert!(same.replaced_by(&[]));
-    // An empty list over mixed values keeps them.
     let mixed = Shared::<Vec<String>>::Mixed;
     assert!(!mixed.replaced_by(&[]));
     assert!(mixed.replaced_by(&["Fiction".to_owned()]));
@@ -51,8 +50,6 @@ fn an_add_or_a_remove_of_nothing_is_no_change() {
     assert!(edit.is_empty());
 }
 
-/// Each removal of an edit of many books goes over the wire as JSON, where `null` must
-/// read again as `Some(None)`.
 #[test]
 fn every_removal_of_an_edit_of_many_books_survives_json() {
     let edit = BooksEdit {
