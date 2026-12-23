@@ -639,3 +639,31 @@ fn the_american_gave_up_gives_give_up_inside_give() {
         )
     );
 }
+
+fn made_up(text: &str, known: &[&str]) -> Entry {
+    let terms = |query: &str| {
+        known
+            .iter()
+            .filter(|term| query.starts_with(**term))
+            .map(|term| term.len())
+            .max()
+    };
+    parse(text, SOURCE, &terms).expect("an entry")
+}
+
+#[test]
+fn a_headword_of_one_word_said_twice_stays_whole() {
+    let headword = |text: &str| made_up(text, &[]).headword;
+    assert_eq!(
+        headword("Pago Pago | ˌpɑːɡəʊ ˈpɑːɡəʊ | the chief port of American Samoa."),
+        "Pago Pago"
+    );
+    assert_eq!(
+        headword("Walla Walla Wal·la Wal·la | ˌwälə ˈwälə | a city in Washington."),
+        "Walla Walla"
+    );
+    assert_eq!(
+        headword("a priori a pri·o·ri | ˌā prīˈôrī | adjective from theory."),
+        "a priori"
+    );
+}

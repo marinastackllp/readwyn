@@ -215,6 +215,7 @@ fn clean_headword(head: &str) -> String {
     let half = words.len() / 2;
     if words.len() >= 2
         && words.len().is_multiple_of(2)
+        && words[half..].iter().any(|w| w.contains('·'))
         && words[half..]
             .iter()
             .zip(&words[..half])

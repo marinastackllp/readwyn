@@ -9,6 +9,7 @@ const A_PRIORI: &str =
 const DEUS: &str =
     "deus ex machina | ˌdeɪʊs ɛks ˈmakɪnə | noun an unexpected power saving a situation.";
 const EX: &str = "ex | ɛks | noun a former partner: my ex.";
+const PAGO_PAGO: &str = "Pago Pago | ˌpɑːɡəʊ ˈpɑːɡəʊ | the chief port of American Samoa.";
 const CAFE: &str = "cafe | ˈkafeɪ | noun a small restaurant.";
 const CAFE_NOIR: &str = "café noir | ˌkafeɪ ˈnwɑː | noun black coffee.";
 
@@ -32,6 +33,7 @@ impl Fake {
             ("ex", EX),
             ("café", CAFE),
             ("cafe\u{301} noir", CAFE_NOIR),
+            ("pago pago", PAGO_PAGO),
         ]);
         Fake { definitions }
     }
@@ -213,5 +215,13 @@ fn a_phrase_with_a_combining_accent_gives_the_entry_of_the_composed_phrase() {
     assert_eq!(
         readings("a cafe\u{301} noir please", "noir"),
         [reading("cafe\u{301} noir", 2, Some("café noir"))]
+    );
+}
+
+#[test]
+fn a_name_of_one_word_said_twice_gives_its_entry() {
+    assert_eq!(
+        readings("the ship left Pago Pago at dawn", "Pago"),
+        [reading("Pago Pago", 14, Some("Pago Pago"))]
     );
 }
