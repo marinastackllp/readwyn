@@ -1,27 +1,3 @@
-//! The voice and the front matter of the blog posts: `ryn-site style [FILE...]`.
-//!
-//! `tools/site seo` runs it on every post. Without
-//! FILE it checks each post of `site/content/blog/`.
-//!
-//! The check covers the title, the description, `extra.share_alt`, the body, and the alt
-//! text and the captions of the plates. It skips code spans and code blocks (they hold
-//! commands and file names verbatim), link targets, the attributes of a plate, and quoted
-//! app strings in curly quotes (they are verbatim too: "pp. 12–13 of 24").
-//!
-//! It reports:
-//!
-//! - a dash used as punctuation: the em dash, the en dash, the horizontal bar, and a hyphen
-//!   or a double hyphen with a space on each side,
-//! - a word or a phrase of `BANNED`,
-//! - an exclamation mark (outside an HTML comment) or an emoji,
-//! - a heading of `HEADINGS` (a heading that only sums up the post),
-//! - a description outside 50 to 200 characters,
-//! - tags that are not 2 to 4 slugs of `extra.tags` of `site/content/blog/_index.md`,
-//! - an `extra.go_live_at` that is not a time in UTC of the form "2026-11-17T13:00:00Z" on a
-//!   line that `tools/site build` can read, and a `date` that is not the day of it.
-//!
-//! It prints one line for each problem and fails if there is one.
-
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
@@ -30,9 +6,6 @@ use regex::Regex;
 
 use crate::text::{head, lines, quoted};
 
-/// Words and phrases that make a text read as machine-written or as an advertisement. Each
-/// entry is a regular expression, matched without regard to case, at word boundaries (a
-/// letter, a digit, an underscore, or a hyphen next to it is no boundary).
 const BANNED: &[&str] = &[
     r"delv(e|es|ed|ing)",
     r"seamless(ly)?",
@@ -154,14 +127,12 @@ const BANNED: &[&str] = &[
     r"insightful",
 ];
 
-/// The headings that only sum up a post.
 const HEADINGS: &str = r"conclusion|final thoughts|wrapping up|wrap-up|summary|tl;?dr|the bottom line|key takeaways?|why (it|this) matters|in a nutshell|recap";
 
 fn re(pattern: &str) -> Regex {
     Regex::new(pattern).expect("a valid pattern")
 }
 
-/// `BANNED` needs a look-behind for its boundaries, which `regex` does not have.
 static BANNED_RE: LazyLock<fancy_regex::Regex> = LazyLock::new(|| {
     let pattern = format!(r"(?i)(?<![\w-])({})(?![\w-])", BANNED.join("|"));
     fancy_regex::Regex::new(&pattern).expect("a valid pattern")
@@ -171,22 +142,18 @@ static HEADINGS_RE: LazyLock<Regex> =
 static DASHES: LazyLock<Regex> = LazyLock::new(|| re(r"[\u{2014}\u{2013}\u{2015}]| -{1,2} "));
 static EMOJI: LazyLock<Regex> = LazyLock::new(|| re(r"[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]"));
 static COMMENT: LazyLock<Regex> = LazyLock::new(|| re(r"<!--.*?-->"));
-/// The line of `extra.go_live_at` as `tools/site` reads it (its function `not_live`).
+/// The same form as in the function `not_live` of `tools/site`.
 static GO_LIVE_LINE: LazyLock<Regex> = LazyLock::new(|| re(r#"(?m)^go_live_at = "([^"]*)"$"#));
 static GO_LIVE_FORM: LazyLock<Regex> =
     LazyLock::new(|| re(r"^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})Z$"));
-/// The form of `extra.go_live_at`, as the reports show it.
 const GO_LIVE_EXAMPLE: &str = "\"2026-11-17T13:00:00Z\"";
 
-/// The `go_live_at` of a post as `tools/site build` reads it: the value of the first line
-/// `go_live_at = "..."` of the front matter.
 fn go_live_at(raw: &str) -> Option<&str> {
     let front = raw.split("+++").nth(1)?;
     let line = GO_LIVE_LINE.captures(front)?;
     line.get(1).map(|value| value.as_str())
 }
 
-/// True if `value` is a time in UTC of the form "2026-11-17T13:00:00Z".
 fn is_utc_time(value: &str) -> bool {
     let Some(parts) = GO_LIVE_FORM.captures(value) else {
         return false;
@@ -209,8 +176,6 @@ fn is_utc_time(value: &str) -> bool {
     (1..=days).contains(&day) && part(4) < 24 && part(5) < 60 && part(6) < 60
 }
 
-/// The text without code blocks, code spans, link targets, the attributes of a plate, and
-/// quoted app strings (an app string in curly quotes is verbatim: "pp. 12–13 of 24").
 fn prose(text: &str) -> String {
     static STEPS: LazyLock<Vec<(Regex, &str)>> = LazyLock::new(|| {
         vec![
@@ -232,8 +197,6 @@ fn string<'a>(table: &'a toml::Table, key: &str) -> &'a str {
     table.get(key).and_then(toml::Value::as_str).unwrap_or("")
 }
 
-/// The problems of one post. `name` is its file name, `raw` its text, and `tags` the slugs
-/// of `extra.tags` of `site/content/blog/_index.md`.
 pub fn check(name: &str, raw: &str, tags: &HashSet<String>) -> Vec<String> {
     let mut problems = Vec::new();
     let mut bad = |msg: String| problems.push(format!("{name}: {msg}"));

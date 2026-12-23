@@ -1,7 +1,5 @@
 use super::*;
 
-/// A small build without problems: the landing page, the download page, the blog index,
-/// one post, a page with "noindex", and the files beside them.
 struct Site {
     dir: tempfile::TempDir,
 }
@@ -371,7 +369,6 @@ fn the_files_beside_the_pages_are_checked() {
     );
 }
 
-/// A server that answers each request by its path, until the test ends.
 fn serve(answers: &'static [(&'static str, &'static str)]) -> String {
     use std::io::{BufRead, BufReader, Write};
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -419,7 +416,6 @@ fn the_live_site_is_checked() {
     let host = live.trim_start_matches("http://");
     assert_eq!(problems[0], "live /: status 301");
     assert_eq!(problems[1], "live /gone/: status 500");
-    // http://HOST/ is the live address itself here: it answers with a redirect to itself.
     assert_eq!(problems.len(), 6, "{problems:#?}");
     assert!(problems[2].starts_with(&format!("live https://www.{host}/: ")));
     assert!(problems[3].starts_with(&format!("live http://www.{host}/download/: ")));

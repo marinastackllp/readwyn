@@ -1,37 +1,9 @@
-//! The search basics of every public page of the website: `ryn-site seo DIR [--live URL]`.
-//!
-//! `tools/site seo` runs it on a fresh build. DIR is the built
-//! site. A public page is each `index.html` of DIR without a robots "noindex". For each
-//! public page the check requires:
-//!
-//! - a title and a meta description that no other page has, and a description of 50 to 200
-//!   characters,
-//! - a canonical link to its own address under `BASE`, and the Open Graph and Twitter card
-//!   tags, with a share image that exists in DIR,
-//! - structured data that parses: WebSite and SoftwareApplication on /, SoftwareApplication
-//!   on /download/, BlogPosting on each post, and BreadcrumbList on each page but /,
-//! - one h1, and no heading that skips a level,
-//! - alt text on each image,
-//! - internal links and fragments that exist,
-//! - on a post: a link to /download/ and to a feature (`/features/`, a feature of it, or a part
-//!   of the landing page).
-//!
-//! It also checks that the sitemap lists exactly the public pages, that `robots.txt` allows
-//! crawling and names the sitemap, that the Atom feed of the blog lists each post, that `blog/latest.json`
-//! parses, that the landing page links to the blog, and that `404.html` has "noindex".
-//!
-//! With `--live URL` it also fetches the live site: each address of the sitemap must answer
-//! 200, http and www must redirect permanently to the canonical address, an unknown address
-//! must answer 404, and /download/server must redirect permanently.
-//!
-//! It prints one line for each problem and fails if there is one.
-
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-// The check parses the built pages: `minify_html` of Zola removes the quotes of attribute
-// values (`<script type=application/ld+json>`), so a search for quoted strings misses them.
+// `minify_html` of Zola removes the quotes of attribute values, so a search for quoted strings
+// misses them.
 use scraper::{ElementRef, Html};
 
 use crate::text::quoted;
@@ -40,16 +12,11 @@ const BASE: &str = "https://readwyn.com";
 
 #[derive(Default)]
 struct Page {
-    /// The text of the first `<title>` of the HTML namespace.
     title: String,
-    /// The `content` of each `<meta>` by its `property` or `name`; the last one wins.
     meta: HashMap<String, String>,
-    /// The `href` of each `<link>` by its `rel`; the first one wins.
     links: HashMap<String, String>,
-    /// The text of each `<script type="application/ld+json">`.
     ld: Vec<String>,
     headings: Vec<u8>,
-    /// The `src` and the `alt` of each image.
     images: Vec<(Option<String>, Option<String>)>,
     hrefs: Vec<String>,
     ids: HashSet<String>,
@@ -115,7 +82,6 @@ fn read(path: &Path) -> Result<String, String> {
     std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))
 }
 
-/// The `@type` of each item of the structured data of a page.
 fn types(page: &Page) -> Result<Vec<String>, String> {
     let mut out = Vec::new();
     for block in &page.ld {
@@ -133,7 +99,6 @@ fn types(page: &Page) -> Result<Vec<String>, String> {
     Ok(out)
 }
 
-/// The path and the fragment of an internal link, or `None` for an external one.
 fn target(href: &str) -> Option<(&str, &str)> {
     let href = match href.strip_prefix(BASE) {
         Some("") => "/",
@@ -144,7 +109,6 @@ fn target(href: &str) -> Option<(&str, &str)> {
         return None;
     }
     let (path, frag) = href.split_once('#').unwrap_or((href, ""));
-    // A query only sets the filter of the blog index (/blog/?tag=kobo): the page is the same.
     let path = path.split_once('?').map_or(path, |(path, _)| path);
     Some((path, frag))
 }
@@ -163,7 +127,6 @@ fn index_files(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
-/// The address of the page of `file`, below `root`: `/` or `/a/b/`.
 fn page_path(root: &Path, file: &Path) -> String {
     let rel = file
         .parent()
@@ -194,7 +157,6 @@ fn sitemap_paths(xml: &str) -> Result<BTreeSet<String>, String> {
         .collect())
 }
 
-/// The URL path of the first link of each entry of an Atom feed.
 fn feed_paths(xml: &str) -> Result<HashSet<String>, String> {
     const ATOM: &str = "http://www.w3.org/2005/Atom";
     let doc = roxmltree::Document::parse(xml).map_err(|e| e.to_string())?;
@@ -214,7 +176,6 @@ fn is_post(path: &str) -> bool {
     path.starts_with("/blog/") && path != "/blog/"
 }
 
-/// A link to the features: `/features/`, or `/features/#` or `/#` and a slug.
 fn is_feature_link(href: &str) -> bool {
     href == "/features/"
         || href
@@ -223,7 +184,6 @@ fn is_feature_link(href: &str) -> bool {
             .is_some_and(is_slug)
 }
 
-/// A slug: lowercase ASCII letters, digits, and hyphens, at least one.
 fn is_slug(slug: &str) -> bool {
     !slug.is_empty()
         && slug
@@ -231,7 +191,6 @@ fn is_slug(slug: &str) -> bool {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
 }
 
-/// The problems of the build in `root`, and the paths of its sitemap.
 fn check_build(root: &Path) -> (Vec<String>, Vec<String>) {
     let mut problems = Vec::new();
     let mut files = Vec::new();
@@ -430,7 +389,6 @@ fn check_build(root: &Path) -> (Vec<String>, Vec<String>) {
     (problems, listed.into_iter().collect())
 }
 
-/// The status and the `Location` of a GET of `url`, without following a redirect.
 fn fetch(agent: &ureq::Agent, url: &str) -> Result<(u16, Option<String>), String> {
     let response = agent.get(url).call().map_err(|e| e.to_string())?;
     let location = response

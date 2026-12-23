@@ -1,7 +1,3 @@
-/// `value` in quotes, as the reports show a value: in single quotes, or in double quotes if
-/// the value has a single quote and no double quote. A backslash, the quote, and a character
-/// that does not print (a control character, a space other than U+0020, a format character)
-/// are escaped.
 pub fn quoted(value: &str) -> String {
     let quote = if value.contains('\'') && !value.contains('"') {
         '"'
@@ -38,9 +34,6 @@ fn prints(c: char) -> bool {
     !(c.is_control() || c.is_whitespace() || format)
 }
 
-/// The lines of `text` without their ends. A line ends at a line feed, a carriage return
-/// (alone or before a line feed), or another Unicode line or paragraph separator. A text
-/// that ends with a line end has no empty last line.
 pub fn lines(text: &str) -> Vec<&str> {
     let mut out = Vec::new();
     let mut start = 0;

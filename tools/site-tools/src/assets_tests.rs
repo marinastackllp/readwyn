@@ -117,9 +117,6 @@ fn a_subset_keeps_the_characters_and_the_features_of_the_pages() {
             .intersection(&features)
             .cloned()
             .collect();
-        // A feature without a lookup for the glyphs of the subset goes (mark and mkmk of
-        // Geist, which has no combining marks in UNICODES; lnum of Literata, whose figures
-        // are lining already).
         let found = feature_tags(&font);
         assert!(found.is_subset(&kept), "{name}: the features {found:?}");
         for feature in ["kern", "liga", "tnum", "smcp", "c2sc"] {
@@ -139,7 +136,6 @@ fn a_subset_keeps_the_characters_and_the_features_of_the_pages() {
         }
         let web = woff2(&out).unwrap();
         assert_eq!(&web[..4], b"wOF2", "{name}: not WOFF2");
-        // The decoder rebuilds glyf and loca: the font differs in bytes, not in content.
         let decoded = woofwoof::decompress(&web).expect("the WOFF2 decodes");
         let decoded = FontRef::new(&decoded).unwrap();
         assert_eq!(
@@ -155,7 +151,6 @@ fn a_subset_keeps_the_characters_and_the_features_of_the_pages() {
     }
 }
 
-/// The advance and the offsets of each glyph of `text`, shaped with `features`.
 fn positions(ttf: &[u8], text: &str, features: &str) -> Vec<(i32, i32, i32)> {
     let font = harfrust::Font::new(ttf.to_vec(), 0).expect("a font");
     let shaper = harfrust::ShaperFont::new(&font);
@@ -180,10 +175,6 @@ fn positions(ttf: &[u8], text: &str, features: &str) -> Vec<(i32, i32, i32)> {
         .collect()
 }
 
-/// A subset sets text as its source font does: the same advances, kerning, and marks,
-/// with the default features and with small capitals and tabular figures. (A subsetter
-/// that wrote an extension lookup without its extension subtables lost the kerning of
-/// Literata and kept its feature list.)
 #[test]
 fn a_subset_sets_text_as_its_source_font() {
     let src = repo().join("crates/ryn-ui/assets/fonts");
@@ -213,9 +204,6 @@ fn a_subset_sets_text_as_its_source_font() {
     }
 }
 
-/// Compares the subsets with the fonts of another subsetter in `RYN_FONTS_BEFORE` (for
-/// example the fonts of `site/static/fonts/` before a change of the subsetter): the
-/// characters, the features, and the tables.
 #[test]
 #[ignore = "on request, the fonts of a change: needs RYN_FONTS_BEFORE"]
 fn the_subsets_match_the_fonts_before() {
@@ -227,7 +215,6 @@ fn the_subsets_match_the_fonts_before() {
                 .unwrap();
         let new = subset(&std::fs::read(src.join(format!("{name}.ttf"))).unwrap()).unwrap();
         if let Some(dump) = std::env::var_os("RYN_FONTS_DUMP") {
-            // The two fonts as TrueType files, for a shaper or another viewer.
             let dump = std::path::PathBuf::from(dump);
             std::fs::write(dump.join(format!("{name}-before.ttf")), &old).unwrap();
             std::fs::write(dump.join(format!("{name}-new.ttf")), &new).unwrap();
@@ -259,8 +246,6 @@ fn the_subsets_match_the_fonts_before() {
     }
 }
 
-/// The screens of the plates in the pages of the manual (`site/content/help/`). Each
-/// plate of a page of the manual shows a capture of `captures/help/`.
 fn screens_of_the_pages() -> BTreeSet<String> {
     let dir = repo().join("site/content/help");
     let mut screens = BTreeSet::new();
@@ -297,7 +282,6 @@ fn the_list_of_the_manual_is_the_screens_of_its_pages() {
 
 #[test]
 fn the_screens_of_the_manual_are_capture_screens() {
-    // The capture names its screens in `capture.rs` and in the files of its parts.
     let tests = repo().join("crates/ryn-ui/tests");
     let mut capture = std::fs::read_to_string(tests.join("capture.rs")).unwrap();
     for folder in ["capture", "capture_parts"] {
@@ -308,7 +292,6 @@ fn the_screens_of_the_manual_are_capture_screens() {
             }
         }
     }
-    // A screen is named whole ("library"), or by a prefix of `starts_with` ("introduction-").
     let prefixes: Vec<&str> = capture
         .split("starts_with(\"")
         .skip(1)
