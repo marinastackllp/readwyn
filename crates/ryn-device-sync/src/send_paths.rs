@@ -267,7 +267,7 @@ impl<'d> SendPaths<'d> {
     /// byte (the copy of the device on the server of another computer), a folder `books`
     /// holds the files of `Books/`. A folder of the path that does not read is the error:
     /// the check never takes it as a folder without the file, or the send would write over
-    /// a file that it cannot see (`docs/storage.md`, "Faults of the computer").
+    /// a file that it cannot see.
     fn on_device(&mut self, candidate: &str) -> ApiResult<bool> {
         let Some((Some(root), relative)) = self.device.split_key(candidate) else {
             return Ok(false);

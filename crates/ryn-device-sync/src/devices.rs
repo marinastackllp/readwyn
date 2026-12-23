@@ -1,7 +1,6 @@
 //! The devices of the Sync screen and of Settings › E-readers: the facts of a connected
 //! device, the devices that synced with the libraries, their names and options, the
-//! applied syncs, the book file on a device, and eject. `docs/devices/kobo.md` gives the rules
-//! of the device writes.
+//! applied syncs, the book file on a device, and eject.
 
 use ryn_text::text;
 use std::collections::BTreeMap;
@@ -44,8 +43,7 @@ fn modified(path: &Path) -> Option<Timestamp> {
 }
 
 /// The name of a registered device: its own name, else its model, else its volume. The
-/// name gets the clean text rule (`docs/security.md`, "Clean text"): a device and its
-/// files give it.
+/// name gets the clean text rule (`ryn_parse::clean`): a device and its files give it.
 fn device_name(device: &ryn_store::RegisteredDevice) -> String {
     let name = device
         .name
@@ -55,8 +53,8 @@ fn device_name(device: &ryn_store::RegisteredDevice) -> String {
     clean_text(&name).trim().to_owned()
 }
 
-/// The title of a book on a device, under the clean text rule (`docs/security.md`,
-/// "Clean text"). A title of only such characters gives the name of the file at `path`.
+/// The title of a book on a device, under the clean text rule (`ryn_parse::clean`). A title
+/// of only removed characters gives the name of the file at `path`.
 pub(crate) fn book_title(title: &str, path: &str) -> String {
     clean_value(title)
         .or_else(|| {
@@ -210,8 +208,8 @@ impl DeviceSync<'_> {
     /// each library that knows it. A `settings.json` that does not read or does not take the
     /// change (another program holds it) fails the step before a library changes. If the
     /// libraries do not take the record, the options come back, so that the step changes
-    /// nothing (`docs/storage.md`, "Faults of the computer"). The books and the reading data
-    /// that came from the e-reader stay, and its next sync or send registers it again.
+    /// nothing. The books and the reading data that came from the e-reader stay, and its next
+    /// sync or send registers it again.
     pub fn forget_device_in_libraries(&self, key: &str) -> ApiResult<()> {
         let options = config::Settings::update(self.host.paths(), |settings| {
             settings.readable()?;
@@ -328,7 +326,7 @@ impl DeviceSync<'_> {
     /// The files of the recorded device paths `paths` (key, path, device name) on the
     /// devices connected to this Mac, on the device and on its card, as the FAT volume finds
     /// them: in any Unicode form and in any letter case. One finder for all the paths: each
-    /// folder of a device is read once, also for many paths (`docs/security.md`).
+    /// folder of a device is read once, also for many paths.
     ///
     /// A folder or a file of a device that does not read counts as no file here: the list
     /// only shows the files. A step that decides from the list (a send, a removal) takes
@@ -339,10 +337,9 @@ impl DeviceSync<'_> {
 
     /// [`DeviceSync::device_files_of`], and the fault of a folder or a file of a device that
     /// does not read: a send never writes a book again whose file it could not see, and a
-    /// removal never drops the record of a file that stays (`docs/storage.md`, "Faults of the
-    /// computer"). The copy of a device for another server takes it too, so the copy never
-    /// leaves out a book whose folder did not read: the server would write the book again as
-    /// a new book.
+    /// removal never drops the record of a file that stays. The copy of a device for another
+    /// server takes it too, so the copy never leaves out a book whose folder did not read: the
+    /// server would write the book again as a new book.
     pub fn device_files_of_checked(
         &self,
         paths: &[(String, String, String)],
@@ -419,7 +416,7 @@ impl DeviceSync<'_> {
             .key_checked()?
             .ok_or_else(|| ApiError::not_found(text!("core-device-book-not-there")))?;
         // A removal from a Kindle that stopped after its book went finishes first: the
-        // files beside the book go (`docs/devices/kindle.md`, "A sync that stops").
+        // files beside the book go.
         let backups = self.host.paths().app_support.join("kobo-backups");
         let journal = matches!(device, Ereader::Kindle(_)).then_some(backups.as_path());
         if journal.is_some() {
@@ -432,8 +429,7 @@ impl DeviceSync<'_> {
                 .map_err(store_error)?
                 .ok_or_else(|| ApiError::not_found(text!("core-device-book-not-there")))?;
             // A file that is gone already is the end of a removal that stopped before the
-            // record of its path (`docs/devices/kobo.md`, "Removing a book from the device"): the
-            // record goes now.
+            // record of its path: the record goes now.
             device.remove_book(&path, journal)?;
             ryn_host::store::append(
                 store,
@@ -481,7 +477,7 @@ impl DeviceSync<'_> {
     pub fn backups_folder(&self) -> ApiResult<PathBuf> {
         let folder = self.host.paths().app_support.join("kobo-backups");
         // Only the backup folder: an app folder that is gone is never made again
-        // (`docs/storage.md`, "A folder that is gone").
+        // (`docs/information/storage.md`, "Handle a fault").
         ryn_api::fs_temp::make_folders(&folder, 1).map_err(|e| config::io_error(&folder, e))?;
         Ok(folder)
     }

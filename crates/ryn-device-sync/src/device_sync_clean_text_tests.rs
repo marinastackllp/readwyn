@@ -1,5 +1,4 @@
-//! The collections of a device that become shelves get the clean text rule
-//! (`docs/security.md`, "Clean text").
+//! The collections of a device that become shelves get the clean text rule.
 
 use super::*;
 

@@ -1,5 +1,4 @@
-//! The texts that a device gives get the clean text rule (`docs/security.md`, "Clean
-//! text").
+//! The texts that a device gives get the clean text rule (`ryn_parse::clean`).
 
 use super::*;
 
