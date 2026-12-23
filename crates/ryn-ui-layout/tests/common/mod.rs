@@ -196,6 +196,7 @@ pub struct Fake {
     pub device_files: Vec<DeviceFile>,
     pub removed_from_device: Arc<Mutex<Vec<(BookId, PathBuf)>>>,
     pub removals: Shared<(&'static str, Vec<BookId>)>,
+    pub progress_set: Shared<(BookId, f32)>,
     pub dictionaries: Vec<DictionaryInfo>,
     pub script_fonts: Vec<ScriptFont>,
     pub series_page: SeriesPage,
@@ -328,6 +329,7 @@ impl Fake {
             device_files: vec![],
             removed_from_device: Arc::default(),
             removals: Arc::default(),
+            progress_set: Arc::default(),
             dictionaries: vec![],
             script_fonts: vec![],
             series_page: SeriesPage::default(),
@@ -922,7 +924,8 @@ impl ryn_api::PartialBackend for Fake {
     fn set_review(&self, _: &LibraryId, _: BookId, _: Option<String>) -> ApiResult<()> {
         Ok(())
     }
-    fn record_progress(&self, _: &LibraryId, _: BookId, _: f32) -> ApiResult<()> {
+    fn record_progress(&self, _: &LibraryId, book: BookId, percent: f32) -> ApiResult<()> {
+        self.progress_set.lock().unwrap().push((book, percent));
         Ok(())
     }
     fn fetch_metadata(&self, _: &LibraryId, _: BookId) -> ApiResult<FetchReport> {

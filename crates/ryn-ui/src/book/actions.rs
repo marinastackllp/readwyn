@@ -691,19 +691,31 @@ impl LibraryWindow {
         if !matches!(asked.change, BookChange::Progress(_)) {
             return;
         }
-        let Some(detail) = self
+        let row = self
             .state
             .book
             .detail
             .as_ref()
             .filter(|d| d.row.id == asked.target.book)
-        else {
-            return;
-        };
-        let text = ryn_view::book::progress_text(detail.row.percent_read);
-        self.inputs
-            .progress
-            .update(cx, |input, cx| input.sync_text(&text, cx));
+            .map(|d| d.row.clone());
+        if let Some(row) = row {
+            self.fill_progress(Some(asked.target.library.clone()), &row, cx);
+        }
+    }
+
+    pub(crate) fn fill_progress(
+        &mut self,
+        library: Option<LibraryId>,
+        row: &ryn_api::BookRow,
+        cx: &mut Context<Self>,
+    ) {
+        let book = &mut self.state.book;
+        self.inputs.progress.update(cx, |input, cx| {
+            input.set_a11y_label(ryn_text::text!("book-progress-spoken"));
+            if let Some(text) = book.progress_field(library, row, &input.text()) {
+                input.sync_text(&text, cx);
+            }
+        });
     }
 
     pub(crate) fn say_on_page(&mut self, words: String) {
@@ -768,6 +780,7 @@ impl LibraryWindow {
             cx.notify();
             return;
         };
+        self.state.book.progress_field_set(text);
         let said = ryn_view::book::progress_said(percent);
         self.change_field(BookChange::Progress(percent), Some(said), None, cx);
     }
