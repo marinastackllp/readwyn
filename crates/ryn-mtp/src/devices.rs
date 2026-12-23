@@ -148,16 +148,25 @@ impl Devices {
                 .inner
                 .try_lock()
                 .is_some_and(|inner| inner.responder.is_none());
+            let answers = || {
+                let inner = slot.inner.try_lock()?;
+                let ended = inner.responder.as_ref().is_some_and(|r| !r.busy());
+                ended.then(|| inner.mirror.stale())
+            };
             let retry = new.iter().any(|n| Arc::ptr_eq(n, &slot))
                 || matches!(state, State::HeldByAnotherProgram | State::NoPermission)
                 || (state == State::Busy && no_session);
             if retry {
                 let _ = self.refresh_slot(&slot, bus.as_ref());
             } else if state == State::Busy
-                && let Some(inner) = slot.inner.try_lock()
-                && inner.responder.as_ref().is_some_and(|r| !r.busy())
+                && let Some(stale) = answers()
             {
-                slot.set_state(State::Ready);
+                let fault = stale
+                    .then(|| self.refresh_slot(&slot, bus.as_ref()).err())
+                    .flatten();
+                if fault.as_ref().and_then(state_of).is_none() {
+                    slot.set_state(State::Ready);
+                }
             }
         }
         self.known()
@@ -192,6 +201,21 @@ impl Devices {
         let slot = self.slot(mount).ok_or(MtpError::Gone)?;
         let bus = self.bus.read().clone().ok_or(MtpError::Gone)?;
         self.refresh_slot(&slot, bus.as_ref())
+    }
+
+    pub fn stale(&self, mount: &Path) -> bool {
+        self.slot(mount)
+            .is_some_and(|slot| slot.inner.lock().mirror.stale())
+    }
+
+    pub fn undo(&self, mount: &Path) {
+        let Some(slot) = self.slot(mount) else {
+            return;
+        };
+        slot.inner.lock().mirror.drop_changes();
+        if slot.connected().state == State::Ready {
+            let _ = self.refresh(mount);
+        }
     }
 
     fn session<'i>(

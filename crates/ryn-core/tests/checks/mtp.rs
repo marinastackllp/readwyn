@@ -583,6 +583,104 @@ fn the_books_of_an_mtp_device_come_in_whole() {
     }
 }
 
+#[test]
+fn a_refresh_that_stops_on_this_computer_changes_nothing_on_the_kindle() {
+    let env = Env::new();
+    let lib = env.imported();
+    let plugged = plug(&env, Band::Kindle5_17_1);
+    let mount = found(&env).mount_point;
+    let preview = env
+        .core
+        .preview_device_sync(&lib, &mount, SyncDirection::FromDevice)
+        .unwrap();
+    let apply = || {
+        let choices = SyncChoices {
+            merge: true,
+            unchecked: Vec::new(),
+        };
+        env.core.apply_device_sync(&lib, preview.id, &choices)
+    };
+    let highlights = || env.core.book(&lib, DUNE).unwrap().annotations;
+    let (device, library) = (files_of(&plugged.device), highlights());
+    let sdr = mount.join("documents/Dune - Frank Herbert.sdr");
+    fs::remove_dir_all(&sdr).unwrap();
+    fs::write(&sdr, b"x").unwrap();
+
+    let sent = env.core.send_to_device(&lib, &[EMMA]);
+    assert!(sent.is_err(), "{sent:?}");
+    assert!(files_of(&plugged.device) == device, "the send: {sent:?}");
+    let applied = apply();
+    assert!(
+        files_of(&plugged.device) == device,
+        "the apply: {applied:?}"
+    );
+    assert!(applied.is_err(), "{applied:?}");
+    assert_eq!(highlights(), library);
+
+    fs::remove_file(&sdr).unwrap();
+    apply().unwrap();
+    assert!(
+        highlights()
+            .iter()
+            .any(|a| a.text == fixtures::DUNE_HIGHLIGHT)
+    );
+    assert!(plugged.device.join(".readwyn/device-id").is_file());
+}
+
+#[test]
+fn a_removal_that_the_kindle_does_not_take_keeps_the_record_of_the_book() {
+    let env = Env::new();
+    let lib = env.imported();
+    let plugged = plug(&env, Band::Kindle5_17_1);
+    let mount = found(&env).mount_point;
+    env.core.send_to_device(&lib, &[EMMA]).unwrap();
+    let paths = || -> Vec<String> {
+        let paths = env.core.book_device_paths(&lib, EMMA).unwrap();
+        paths.into_iter().map(|(_, path, _)| path).collect()
+    };
+    assert_eq!(paths(), [EMMA_PATH]);
+
+    plugged.bus.unplug_at_next_write(PLACE);
+    let error = env.core.remove_from_device(&lib, EMMA, &mount).unwrap_err();
+    assert_eq!(error.message, ryn_api::fault::Fault::DeviceGone.message());
+    assert!(plugged.device.join(EMMA_PATH).is_file());
+    assert_eq!(paths(), [EMMA_PATH]);
+
+    let device = VirtualDevice::new(ryn_mtp::KINDLE, PLACE, "Kindle", plugged.device.clone());
+    assert!(env.core.detect_devices().unwrap().is_empty());
+    plugged.bus.plug(device);
+    assert_eq!(found(&env).mount_point, mount);
+    assert_eq!(env.core.device_files(&lib, EMMA).unwrap().len(), 1);
+    env.core.remove_from_device(&lib, EMMA, &mount).unwrap();
+    assert!(!plugged.device.join(EMMA_PATH).exists());
+    assert_eq!(paths(), [""; 0]);
+}
+
+#[test]
+fn a_removal_that_a_connected_kindle_does_not_take_can_run_again() {
+    use ryn_mtp::MtpError;
+    for fault in [MtpError::Busy, MtpError::Refused(EMMA_PATH.to_owned())] {
+        let env = Env::new();
+        let lib = env.imported();
+        let plugged = plug(&env, Band::Kindle5_17_1);
+        let mount = found(&env).mount_point;
+        env.core.send_to_device(&lib, &[EMMA]).unwrap();
+
+        plugged.bus.fail_next_delete(PLACE, fault.clone());
+        let error = env.core.remove_from_device(&lib, EMMA, &mount).unwrap_err();
+        assert_eq!(error.message, fault.message("Kindle"));
+        assert!(plugged.device.join(EMMA_PATH).is_file(), "{fault:?}");
+
+        let device = found(&env);
+        assert!(device.blocked.is_none(), "{fault:?}: {:?}", device.blocked);
+        let files = env.core.device_files(&lib, EMMA).unwrap();
+        assert_eq!(files.len(), 1, "{fault:?}: the page shows no copy");
+        env.core.remove_from_device(&lib, EMMA, &mount).unwrap();
+        assert!(!plugged.device.join(EMMA_PATH).exists(), "{fault:?}");
+        assert!(env.core.device_files(&lib, EMMA).unwrap().is_empty());
+    }
+}
+
 fn files_of(folder: &Path) -> std::collections::BTreeMap<PathBuf, Vec<u8>> {
     let mut out = std::collections::BTreeMap::new();
     let mut folders = vec![folder.to_owned()];

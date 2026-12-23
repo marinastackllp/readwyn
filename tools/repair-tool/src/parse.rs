@@ -175,6 +175,16 @@ pub fn test_output(log: &str, test: &str) -> Vec<String> {
     out
 }
 
+/// A run that stopped early has `3/9 tests run`.
+pub fn nextest_ran_all(log: &str) -> bool {
+    log.lines()
+        .rev()
+        .find_map(|l| l.trim_start().strip_prefix("Summary ["))
+        .and_then(|rest| rest.split_once(']'))
+        .and_then(|(_, rest)| rest.split_whitespace().next())
+        .is_some_and(|count| count.parse::<u64>().is_ok())
+}
+
 fn is_result_line(line: &str) -> bool {
     line.trim_start().split_once(" [").is_some_and(|(word, _)| {
         word == "Summary"

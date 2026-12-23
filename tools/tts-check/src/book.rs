@@ -9,6 +9,7 @@ use std::time::Instant;
 use ryn_api::{BlockRole, RenderBlock, RenderChapter};
 use ryn_tts::audio::{self, Mark, RATE, resample};
 use ryn_tts::catalog::{self, VoiceSpec};
+use ryn_tts::engine::Synth;
 use ryn_tts::text::{self, Sentence};
 
 use crate::whisper::{self, Recognizer};
@@ -232,17 +233,31 @@ enum Spoken {
 
 type Key = (String, u32, String, String);
 
-type Earlier = std::collections::HashMap<Key, std::collections::VecDeque<(Vec<String>, f64)>>;
+#[derive(Debug, Clone, PartialEq)]
+struct Old {
+    heard: Vec<String>,
+    seconds: f64,
+    audio: PathBuf,
+}
 
-fn earlier(path: &Path) -> Result<Earlier, String> {
+type Earlier = std::collections::HashMap<Key, std::collections::VecDeque<Option<Old>>>;
+
+fn earlier(path: &Path, voice: &str, model: &str) -> Result<Earlier, String> {
     let json = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let value: serde_json::Value =
         serde_json::from_str(&json).map_err(|e| format!("{}: {e}", path.display()))?;
+    let field = |k: &str| value[k].as_str().unwrap_or_default();
+    if (field("voice"), field("whisper")) != (voice, model) {
+        return Err(format!(
+            "{}: a run of the voice “{}” with Whisper “{}”, not of “{voice}” with “{model}”",
+            path.display(),
+            field("voice"),
+            field("whisper"),
+        ));
+    }
+    let audio = path.with_file_name("audio");
     let mut out = Earlier::new();
-    for unit in value["units"].as_array().into_iter().flatten() {
-        if !unit["error"].is_null() {
-            continue;
-        }
+    for (index, unit) in value["units"].as_array().into_iter().flatten().enumerate() {
         let text = |k: &str| unit[k].as_str().unwrap_or_default().to_owned();
         let key = (
             text("book"),
@@ -254,11 +269,30 @@ fn earlier(path: &Path) -> Result<Earlier, String> {
             .split_whitespace()
             .map(str::to_owned)
             .collect();
-        out.entry(key)
-            .or_default()
-            .push_back((heard, unit["seconds"].as_f64().unwrap_or_default()));
+        let old = unit["error"].is_null().then(|| Old {
+            heard,
+            seconds: unit["seconds"].as_f64().unwrap_or_default(),
+            audio: audio.join(audio_name(index)),
+        });
+        out.entry(key).or_default().push_back(old);
     }
     Ok(out)
+}
+
+fn keep(keys: &[Key], mut reused: Earlier) -> Vec<Option<Old>> {
+    let mut old: Vec<Option<Old>> = keys
+        .iter()
+        .map(|key| reused.get_mut(key).and_then(|q| q.pop_front()).flatten())
+        .collect();
+    let found: Vec<bool> = old.iter().map(Option::is_some).collect();
+    for (index, unit) in old.iter_mut().enumerate() {
+        let from = index.saturating_sub(REUSE_CONTEXT);
+        let to = (index + REUSE_CONTEXT).min(found.len() - 1);
+        if found[from..=to].contains(&false) {
+            *unit = None;
+        }
+    }
+    old
 }
 
 fn pack_folder(tools: &Path, voice: &VoiceSpec) -> PathBuf {
@@ -269,9 +303,13 @@ pub fn run(opts: &Options) -> Result<(), String> {
     let voice = catalog::voice(&opts.voice).ok_or_else(|| format!("no voice “{}”", opts.voice))?;
     let pack = catalog::pack(voice.pack).ok_or_else(|| format!("no pack “{}”", voice.pack))?;
     let lang = catalog::primary(voice.tag);
+    let reused = match &opts.reuse {
+        Some(path) => earlier(path, voice.id, &opts.model_name)?,
+        None => Default::default(),
+    };
     std::fs::create_dir_all(opts.out.join("audio"))
         .map_err(|e| format!("{}: {e}", opts.out.display()))?;
-    let images = opts.out.join("images");
+    let images = tempfile::tempdir().map_err(|e| format!("the folder of the pictures: {e}"))?;
     let mut units = Vec::new();
     for book in &opts.books {
         let found = book_units(
@@ -279,7 +317,7 @@ pub fn run(opts: &Options) -> Result<(), String> {
             pack.engine.min_words(),
             opts.words,
             opts.chapter_words,
-            &images,
+            images.path(),
         )?;
         eprintln!(
             "{}: {} units, {} words",
@@ -292,7 +330,7 @@ pub fn run(opts: &Options) -> Result<(), String> {
         );
         units.extend(found);
     }
-    let _ = std::fs::remove_dir_all(&images);
+    drop(images);
     if units.is_empty() {
         return Err("no text to read".into());
     }
@@ -308,13 +346,14 @@ pub fn run(opts: &Options) -> Result<(), String> {
 
     let (tx, rx) = mpsc::sync_channel::<Spoken>(16);
     let folder = pack_folder(&opts.tools, voice);
-    let texts: Vec<String> = units.iter().map(|u| u.text.clone()).collect();
-    let mut reused = match &opts.reuse {
-        Some(path) => earlier(path)?,
-        None => Default::default(),
-    };
-    let keys: Vec<(String, u32)> = units.iter().map(|u| (u.book.clone(), u.chapter)).collect();
-    let audio_dir = opts.out.join("audio");
+    let to_read = units.clone();
+    // The audio stands beside `audio/` until the report is written: `reuse` can name the earlier
+    // run of the same folder.
+    let new_audio = tempfile::Builder::new()
+        .prefix("audio-")
+        .tempdir_in(&opts.out)
+        .map_err(|e| format!("{}: {e}", opts.out.display()))?;
+    let audio_dir = new_audio.path().to_owned();
     let mark = Mark {
         voice: voice.id.to_owned(),
         model: pack.model.to_owned(),
@@ -322,63 +361,14 @@ pub fn run(opts: &Options) -> Result<(), String> {
     let synth = std::thread::spawn(move || -> Result<f64, String> {
         let mut engine =
             ryn_tts::engine::load(&folder, voice).map_err(|e| format!("{}: {e}", voice.id))?;
-        let mut seconds = 0.0;
-        let inputs: Vec<String> = texts.iter().map(|text| engine.input(text)).collect();
-        let key = |index: usize| {
-            (
-                keys[index].0.clone(),
-                keys[index].1,
-                texts[index].clone(),
-                inputs[index].clone(),
-            )
-        };
-        // Whisper hears a short unit alone ("JUHANI.") worse, so a unit is read again with its
-        // neighbours.
-        let found: Vec<bool> = (0..texts.len())
-            .map(|index| reused.contains_key(&key(index)))
-            .collect();
-        let keep = |index: usize| {
-            let from = index.saturating_sub(REUSE_CONTEXT);
-            let to = (index + REUSE_CONTEXT).min(texts.len() - 1);
-            found[from..=to].iter().all(|&f| f)
-        };
-        for (index, text) in texts.iter().enumerate() {
-            let input = inputs[index].clone();
-            if let Some((heard, seconds)) = keep(index)
-                .then(|| reused.get_mut(&key(index)).and_then(|q| q.pop_front()))
-                .flatten()
-            {
-                let msg = Spoken::Reused {
-                    index,
-                    input,
-                    heard,
-                    seconds,
-                };
-                if tx.send(msg).is_err() {
-                    break;
-                }
-                continue;
-            }
-            let t = Instant::now();
-            let msg = match engine.speak(text) {
-                Ok(pcm) => {
-                    seconds += t.elapsed().as_secs_f64();
-                    if let Ok(opus) = audio::encode(&pcm, &mark) {
-                        let _ = std::fs::write(audio_dir.join(format!("{index:05}.opus")), opus);
-                    }
-                    Spoken::Unit { index, input, pcm }
-                }
-                Err(e) => Spoken::Failed {
-                    index,
-                    input,
-                    error: e.to_string(),
-                },
-            };
-            if tx.send(msg).is_err() {
-                break;
-            }
-        }
-        Ok(seconds)
+        Ok(speak_units(
+            engine.as_mut(),
+            &to_read,
+            reused,
+            &audio_dir,
+            &mark,
+            &tx,
+        ))
     });
 
     let mut done: Vec<Option<Done>> = (0..units.len()).map(|_| None).collect();
@@ -510,7 +500,85 @@ pub fn run(opts: &Options) -> Result<(), String> {
         total,
     );
     write(&opts.out, voice, &opts.model_name, &done, &report)?;
+    place_audio(new_audio.path(), &opts.out.join("audio"))?;
     eprintln!("wrote {} in {total:.0} s", opts.out.display());
+    Ok(())
+}
+
+fn speak_units(
+    engine: &mut dyn Synth,
+    units: &[Unit],
+    reused: Earlier,
+    audio: &Path,
+    mark: &Mark,
+    tx: &mpsc::SyncSender<Spoken>,
+) -> f64 {
+    let mut seconds = 0.0;
+    let keys: Vec<Key> = units
+        .iter()
+        .map(|u| {
+            let input = engine.input(&u.text);
+            (u.book.clone(), u.chapter, u.text.clone(), input)
+        })
+        .collect();
+    let kept = keep(&keys, reused);
+    for (index, ((_, _, text, input), old)) in keys.into_iter().zip(kept).enumerate() {
+        let file = audio.join(audio_name(index));
+        if let Some(old) = old {
+            if let Err(e) = std::fs::copy(&old.audio, &file) {
+                eprintln!("{index}: no audio: {}: {e}", old.audio.display());
+            }
+            let msg = Spoken::Reused {
+                index,
+                input,
+                heard: old.heard,
+                seconds: old.seconds,
+            };
+            if tx.send(msg).is_err() {
+                break;
+            }
+            continue;
+        }
+        let t = Instant::now();
+        let msg = match engine.speak(&text) {
+            Ok(pcm) => {
+                seconds += t.elapsed().as_secs_f64();
+                if let Ok(opus) = audio::encode(&pcm, mark) {
+                    let _ = std::fs::write(file, opus);
+                }
+                Spoken::Unit { index, input, pcm }
+            }
+            Err(e) => Spoken::Failed {
+                index,
+                input,
+                error: e.to_string(),
+            },
+        };
+        if tx.send(msg).is_err() {
+            break;
+        }
+    }
+    seconds
+}
+
+fn audio_name(index: usize) -> String {
+    format!("{index:05}.opus")
+}
+
+fn place_audio(new: &Path, audio: &Path) -> Result<(), String> {
+    let error = |e: std::io::Error| format!("{}: {e}", audio.display());
+    for file in std::fs::read_dir(audio).map_err(error)? {
+        let file = file.map_err(error)?;
+        let name = file.file_name();
+        let index = name.to_str().and_then(|n| n.strip_suffix(".opus"));
+        if index.is_some_and(|i| i.len() >= 5 && i.bytes().all(|b| b.is_ascii_digit())) {
+            std::fs::remove_file(file.path()).map_err(error)?;
+        }
+    }
+    for file in std::fs::read_dir(new).map_err(error)? {
+        let file = file.map_err(error)?;
+        std::fs::rename(file.path(), audio.join(file.file_name())).map_err(error)?;
+    }
     Ok(())
 }
 
@@ -581,6 +649,27 @@ pub fn rescore(units: &Path, out: &Path) -> Result<(), String> {
 
 pub type Heard = (Vec<String>, Vec<String>, Vec<Edit>);
 
+fn whisper_parts(mut pcm: &[f32]) -> Vec<&[f32]> {
+    let samples = |seconds: f64| (seconds * f64::from(whisper::RATE)) as usize;
+    let limit = samples(WHISPER_SECONDS);
+    let frame = samples(0.2);
+    let mut parts = Vec::new();
+    while pcm.len() > limit {
+        // Whisper invents words for a part that holds only the silence at the end.
+        let to = limit.min(pcm.len() - samples(5.0));
+        let energy = |at: usize| pcm[at..at + frame].iter().map(|x| x * x).sum::<f32>();
+        let quietest = (to - samples(10.0)..to - frame)
+            .step_by(frame / 4)
+            .min_by(|&a, &b| energy(a).total_cmp(&energy(b)))
+            .unwrap_or(to - frame);
+        let (part, rest) = pcm.split_at(quietest + frame / 2);
+        parts.push(part);
+        pcm = rest;
+    }
+    parts.push(pcm);
+    parts
+}
+
 fn transcribe(
     window: &Window,
     recognizer: &mut Recognizer,
@@ -593,12 +682,14 @@ fn transcribe(
         }
         pcm.extend_from_slice(unit);
     }
-    let limit = (WHISPER_SECONDS * f64::from(whisper::RATE)) as usize;
-    pcm.truncate(limit);
     let t = Instant::now();
     // Whisper writes about two tokens for a word; more is a loop.
     let expected_words: usize = window.units.iter().map(|(e, _)| e.len()).sum();
-    let text = recognizer.transcribe_at_most(&pcm, lang, 3 * expected_words + 20)?;
+    let mut text = String::new();
+    for part in whisper_parts(&pcm) {
+        text += &recognizer.transcribe_at_most(part, lang, 3 * expected_words + 20)?;
+        text.push(' ');
+    }
     eprintln!(
         "Whisper: {:.1} s of audio in {:.1} s",
         pcm.len() as f64 / f64::from(whisper::RATE),

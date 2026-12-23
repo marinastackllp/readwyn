@@ -6,7 +6,9 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::Instant;
 
 use ryn_api::calls::*;
-use ryn_api::{BookId, BookQuery, LibraryInfo, NewHighlight, ReadingStatus, Timestamp};
+use ryn_api::{
+    BookId, BookQuery, LibraryInfo, NewHighlight, ReadOutcome, ReadingStatus, Timestamp,
+};
 use ryn_core::Core;
 use ryn_core::config::Paths;
 
@@ -68,9 +70,33 @@ fn slug(title: &str) -> String {
     out.trim_end_matches('-').to_owned()
 }
 
+fn first_inside<'a>(files: &'a [PathBuf], folder: &Path) -> Result<Option<&'a PathBuf>, String> {
+    if !folder.exists() {
+        return Ok(None);
+    }
+    let real = folder.canonicalize().map_err(|e| io(folder, e))?;
+    Ok(files.iter().find(|file| {
+        std::path::absolute(file).is_ok_and(|file| {
+            file.ancestors().any(|step| {
+                step.canonicalize()
+                    .is_ok_and(|step| step.starts_with(&real))
+            })
+        })
+    }))
+}
+
 pub fn prepare_sources(files: &[PathBuf], work: &Path) -> Result<Vec<PathBuf>, String> {
     let scratch = work.join("convert-home");
     let out = work.join("sources");
+    for folder in [&scratch, &out] {
+        if let Some(file) = first_inside(files, folder)? {
+            return Err(format!(
+                "{}: this tool deletes {}: move the source books to another folder",
+                file.display(),
+                folder.display()
+            ));
+        }
+    }
     for folder in [&scratch, &out] {
         if folder.exists() {
             std::fs::remove_dir_all(folder).map_err(|e| io(folder, e))?;
@@ -434,6 +460,11 @@ pub fn finish_books(
             .ok_or_else(|| format!("no time in {at}"))?
             .0;
         clock.set(Timestamp(at - 12 * DAY));
+        let reads = core.book(&library.id, book).map_err(e)?.reads;
+        if reads.iter().any(|r| r.outcome == ReadOutcome::InProgress) {
+            core.set_status(&library.id, book, Some(ReadingStatus::DidNotFinish))
+                .map_err(e)?;
+        }
         core.set_status(&library.id, book, Some(ReadingStatus::CurrentlyReading))
             .map_err(e)?;
         clock.set(Timestamp(at - 5 * DAY));

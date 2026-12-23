@@ -18,6 +18,43 @@ fn a_page_without_a_refresh_names_no_file() {
 }
 
 #[test]
+fn a_new_sha256_keeps_the_other_edits_of_the_entry_in_the_clone() {
+    let pinned = Book {
+        id: "a_b".into(),
+        source: "standard-ebooks".into(),
+        url: Some("https://standardebooks.org/old.epub".into()),
+        file: None,
+        sha256: "11".into(),
+        licence: "old licence".into(),
+        styles: vec!["old style".into()],
+    };
+    let edited = Book {
+        url: Some("https://standardebooks.org/new.epub".into()),
+        sha256: "22".into(),
+        licence: "new licence".into(),
+        styles: vec!["new style".into()],
+        ..pinned.clone()
+    };
+    let other = Book {
+        id: "c_d".into(),
+        ..pinned.clone()
+    };
+    let fetched = Book {
+        sha256: "33".into(),
+        ..pinned
+    };
+
+    let mut clone = vec![other.clone(), edited.clone()];
+    take_sha256(&mut clone, &[fetched]);
+
+    let accepted = Book {
+        sha256: "33".into(),
+        ..edited
+    };
+    assert_eq!(clone, [other, accepted]);
+}
+
+#[test]
 fn the_list_of_the_repository_reads() {
     let Some(list) = ryn_test_rules::private::file(LIST) else {
         return;

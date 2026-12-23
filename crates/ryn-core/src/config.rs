@@ -205,6 +205,18 @@ impl Registry {
         Ok(())
     }
 
+    pub fn change<T>(
+        &mut self,
+        paths: &Paths,
+        change: impl FnOnce(&mut Registry) -> T,
+    ) -> ApiResult<T> {
+        let mut changed = self.clone();
+        let made = change(&mut changed);
+        changed.save(paths)?;
+        *self = changed;
+        Ok(made)
+    }
+
     pub fn unread_messages(&self) -> Vec<String> {
         self.unread
             .iter()

@@ -56,15 +56,19 @@ pub fn read_list_at(path: &Path) -> Result<Vec<Book>, String> {
 pub fn write_changed(changed: &[Book]) -> Result<PathBuf, String> {
     let path = list_of_the_clone()?;
     let mut list = read_list_at(&path)?;
-    for book in changed {
-        if let Some(slot) = list.iter_mut().find(|b| b.id == book.id) {
-            *slot = book.clone();
-        }
-    }
+    take_sha256(&mut list, changed);
     let mut text = serde_json::to_string_pretty(&list).map_err(|e| e.to_string())?;
     text.push('\n');
     fs::write(&path, text).map_err(|e| format!("{}: {e}", path.display()))?;
     Ok(path)
+}
+
+fn take_sha256(list: &mut [Book], changed: &[Book]) {
+    for book in changed {
+        if let Some(slot) = list.iter_mut().find(|b| b.id == book.id) {
+            slot.sha256.clone_from(&book.sha256);
+        }
+    }
 }
 
 impl Book {

@@ -665,6 +665,13 @@ fn found_again(mut finding: Finding, seen: &Observation, run: &Run) -> Finding {
     finding.kind = seen.kind;
     finding.main = run.main.clone();
     finding.command = seen.command.clone();
+    if NO_RERUN.contains(&finding.detector.as_str()) && finding.output != seen.output {
+        finding.notes.push(format!(
+            "{}: another text replaced this one: {}",
+            run.now,
+            finding.output.join(" | ")
+        ));
+    }
     finding.output = seen.output.clone();
     finding.cause = seen.cause;
     finding.alone = seen.alone.clone();
@@ -782,12 +789,15 @@ fn kept_again(finding: &mut Finding, now: &str, main: &str) {
     );
 }
 
-/// No detector runs a finding of `owner` again: its inbox file is used up. So a pass confirms only
-/// a landed one.
+/// No detector runs the free text of `owner` again, so its pass confirms only a landed or a
+/// `not-run` finding.
 const NO_RERUN: [&str; 1] = ["owner"];
 
 fn passed(finding: &mut Finding, run: &Run, contains: &dyn Fn(&str, &str) -> bool) -> bool {
-    if NO_RERUN.contains(&finding.detector.as_str()) && finding.state != State::Landed {
+    if NO_RERUN.contains(&finding.detector.as_str())
+        && finding.state != State::Landed
+        && finding.kind != Kind::NotRun
+    {
         return false;
     }
     let now = &run.now;

@@ -8,6 +8,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use parking_lot::Mutex;
+use ryn_api::ApiError;
 use ryn_host::Host;
 use ryn_secrets::SecretStore;
 use ryn_sync::{PendingAuth, SyncService};
@@ -22,6 +23,7 @@ pub use services::{default_sync_services, load_developer_keys};
 pub struct SyncFields {
     pub(crate) pending_auth: Mutex<HashMap<String, PendingAuth>>,
     pub(crate) unread_keys: Mutex<HashSet<&'static str>>,
+    pub config_fault: Option<ApiError>,
 }
 
 impl SyncFields {
@@ -29,6 +31,7 @@ impl SyncFields {
         SyncFields {
             pending_auth: Mutex::new(HashMap::new()),
             unread_keys: Mutex::new(unread_keys),
+            config_fault: None,
         }
     }
 }

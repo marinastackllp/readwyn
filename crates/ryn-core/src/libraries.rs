@@ -37,15 +37,13 @@ impl Core {
         self.refuse_if_released()?;
         let mut registry = self.registry.lock();
         check_name_free(&registry, name, Some(library))?;
-        let info = registry
-            .libraries
-            .iter_mut()
-            .find(|l| &l.id == library)
-            // Not UI text: an error for developers: the app names only a library of the list.
-            .ok_or_else(|| ApiError::not_found(format!("no library {library}")))?;
+        let mut info = registry.get(library)?.clone();
         info.name = name.to_owned();
-        let info = info.clone();
-        registry.save(&self.paths)?;
+        registry.change(&self.paths, |list| {
+            for entry in list.libraries.iter_mut().filter(|l| &l.id == library) {
+                *entry = info.clone();
+            }
+        })?;
         Ok(info)
     }
 
@@ -65,16 +63,10 @@ impl Core {
             if self.jobs.runs_on(library) {
                 return Err(ApiError::invalid(text!("core-jobs-busy")));
             }
-            let info = registry.libraries.remove(index);
-            let compacted = registry.compacted.remove(library);
-            if let Err(error) = registry.save(&self.paths) {
-                registry.libraries.insert(index, info);
-                if let Some(at) = compacted {
-                    registry.compacted.insert(library.clone(), at);
-                }
-                return Err(error);
-            }
-            info
+            registry.change(&self.paths, |list| {
+                list.compacted.remove(library);
+                list.libraries.remove(index)
+            })?
         };
         forget_left_mark(library);
         // In its own statement, so that the lock of `stores` drops before the close waits for a
@@ -111,20 +103,15 @@ impl Core {
     pub(crate) fn set_order(&self, order: &[LibraryId]) -> ApiResult<()> {
         self.refuse_if_released()?;
         let mut registry = self.registry.lock();
-        let mut rest = std::mem::take(&mut registry.libraries);
-        let mut ordered = Vec::with_capacity(rest.len());
-        for id in order {
-            if let Some(index) = rest.iter().position(|l| &l.id == id) {
-                ordered.push(rest.remove(index));
+        registry.change(&self.paths, |list| {
+            let mut rest = std::mem::take(&mut list.libraries);
+            for id in order {
+                if let Some(index) = rest.iter().position(|l| &l.id == id) {
+                    list.libraries.push(rest.remove(index));
+                }
             }
-        }
-        ordered.append(&mut rest);
-        let before = std::mem::replace(&mut registry.libraries, ordered);
-        if let Err(error) = registry.save(&self.paths) {
-            registry.libraries = before;
-            return Err(error);
-        }
-        Ok(())
+            list.libraries.append(&mut rest);
+        })
     }
 
     pub(crate) fn stats(&self, library: &LibraryId) -> ApiResult<LibraryStats> {

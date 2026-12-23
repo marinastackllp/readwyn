@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use ryn_api::calls::*;
-use ryn_api::{BookDetail, BookQuery, LibraryInfo};
+use ryn_api::{BookDetail, BookQuery, LibraryInfo, ReadOutcome};
 use ryn_fixtures::books::{BookSpec, cover_jpeg_sized, epub, paragraphs};
 use ryn_make_library::{library_name, make_libraries, prepare_sources};
 
@@ -69,6 +69,61 @@ fn the_same_size_gives_the_same_library() {
     }
     assert_eq!(made[0].len(), 6);
     assert_eq!(made[0], made[1]);
+}
+
+#[test]
+fn source_books_in_the_work_folder_are_not_deleted() {
+    let dir = tempfile::tempdir().unwrap();
+    let work = dir.path().join("work");
+    for cleared in ["sources", "convert-home"] {
+        let folder = work.join(cleared);
+        std::fs::create_dir_all(&folder).unwrap();
+        let files = sources(&folder);
+        let before: Vec<_> = files.iter().map(|f| std::fs::read(f).unwrap()).collect();
+        let respelled = work.join("..").join("work").join(cleared);
+        let other: Vec<_> = files
+            .iter()
+            .map(|f| respelled.join(f.file_name().unwrap()))
+            .collect();
+        for given in [&files, &other] {
+            let result = prepare_sources(given, &work);
+            for (file, bytes) in files.iter().zip(&before) {
+                assert_eq!(
+                    std::fs::read(file).ok().as_ref(),
+                    Some(bytes),
+                    "{}",
+                    file.display()
+                );
+            }
+            let error = result.unwrap_err();
+            assert!(error.contains(&given[0].display().to_string()), "{error}");
+        }
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn links_to_source_books_in_the_work_folder_are_not_deleted() {
+    let dir = tempfile::tempdir().unwrap();
+    let books = dir.path().join("books");
+    let folder = dir.path().join("work/sources");
+    std::fs::create_dir_all(&books).unwrap();
+    std::fs::create_dir_all(&folder).unwrap();
+    let book = sources(&books).remove(0);
+    let name = book.file_name().unwrap();
+    std::os::unix::fs::symlink(&book, folder.join(name)).unwrap();
+    std::os::unix::fs::symlink(&books, folder.join("shelf")).unwrap();
+    let respelled = dir.path().join("work/../work");
+    for given in [
+        folder.join(name),
+        folder.join("shelf").join(name),
+        respelled.join("sources").join(name),
+        respelled.join("sources/shelf").join(name),
+    ] {
+        let result = prepare_sources(std::slice::from_ref(&given), &dir.path().join("work"));
+        assert!(given.exists(), "{}", given.display());
+        assert!(result.is_err(), "{}", given.display());
+    }
 }
 
 #[test]
@@ -248,4 +303,35 @@ fn a_finished_book_has_a_read_that_ends_at_its_time() {
         detail.reads.iter().map(|r| r.finished).collect::<Vec<_>>(),
         [Some(end)]
     );
+}
+
+#[test]
+fn a_finished_book_that_was_being_read_has_a_read_of_12_days() {
+    let time = |text: &str| ryn_api::Timestamp::parse_rfc3339(text).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().join("home");
+    let work = dir.path().join("work");
+    let prepared = prepare_sources(&sources(dir.path()), &work).unwrap();
+    let library = make_libraries(&home, &prepared, &[5]).unwrap().remove(0);
+    let start = time("2027-11-18T20:00:00Z");
+    let book = books(&home, &library)
+        .into_iter()
+        .find(|b| {
+            b.reads.iter().any(|r| {
+                r.outcome == ReadOutcome::InProgress && r.started.is_some_and(|s| s < start)
+            })
+        })
+        .expect("a book that is being read");
+    let end = "2027-11-30T20:00:00Z";
+    let finishes = [(book.row.title.clone(), end.to_owned())];
+    ryn_make_library::finish_books(&home, &library.name, &finishes).unwrap();
+    let after = core(&home).book(&library.id, book.row.id).unwrap();
+    assert_eq!(after.row.status, Some(ryn_api::ReadingStatus::Read));
+    let finished: Vec<_> = after
+        .reads
+        .iter()
+        .filter(|r| r.finished == Some(time(end)))
+        .map(|r| (r.outcome, r.started))
+        .collect();
+    assert_eq!(finished, [(ReadOutcome::Finished, Some(start))]);
 }

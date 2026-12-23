@@ -126,7 +126,9 @@ pub struct Mirror {
     slot: PathBuf,
     volume: PathBuf,
     manifest: Manifest,
+    stale: Option<MtpError>,
     read_folder: ReadFolder,
+    write_file: WriteFile,
 }
 
 impl Mirror {
@@ -140,7 +142,9 @@ impl Mirror {
             slot: slot.to_owned(),
             volume: slot.join(maker.volume_name()),
             manifest,
+            stale: Some(MtpError::Busy),
             read_folder,
+            write_file: |path, bytes| fs::write(path, bytes),
         }
     }
 
@@ -174,7 +178,21 @@ impl Mirror {
         ryn_api::fs_temp::replace(&file, &bytes).map_err(|e| local_error(&file, e))
     }
 
+    pub fn stale(&self) -> bool {
+        self.stale.is_some()
+    }
+
+    pub(crate) fn drop_changes(&mut self) {
+        self.stale.get_or_insert(MtpError::Busy);
+    }
+
     pub fn refresh(&mut self, responder: &mut dyn Responder) -> Result<(), MtpError> {
+        let result = self.refresh_files(responder);
+        self.stale = result.as_ref().err().cloned();
+        result
+    }
+
+    fn refresh_files(&mut self, responder: &mut dyn Responder) -> Result<(), MtpError> {
         fs::create_dir_all(&self.volume).map_err(|e| local_error(&self.volume, e))?;
         responder.forget();
         let mut plan = select::plan(self.maker, responder)?;
@@ -241,7 +259,7 @@ impl Mirror {
         if local.is_dir() {
             fs::remove_dir_all(&local).map_err(|e| local_error(&local, e))?;
         }
-        fs::write(&local, bytes).map_err(|e| local_error(&local, e))?;
+        (self.write_file)(&local, bytes).map_err(|e| local_error(&local, e))?;
         // The sync of a Kindle takes the time of a reading from the time of its file.
         if let Some(time) = time_of(entry.modified) {
             fs::File::options()
@@ -324,6 +342,9 @@ impl Mirror {
         responder: &mut dyn Responder,
         backups: &Path,
     ) -> Result<WriteReport, MtpError> {
+        if let Some(fault) = &self.stale {
+            return Err(fault.clone());
+        }
         let changes = self.changes()?;
         let mut report = WriteReport::default();
         if changes.is_empty() {
@@ -604,8 +625,11 @@ impl Mirror {
                 self.manifest.files.remove(path);
                 continue;
             };
-            if let Ok(copied) = self.put(path, bytes, &entry, Kind::Full) {
-                self.manifest.files.insert(path.clone(), copied);
+            match self.put(path, bytes, &entry, Kind::Full) {
+                Ok(copied) => {
+                    self.manifest.files.insert(path.clone(), copied);
+                }
+                Err(fault) => self.stale = Some(fault),
             }
         }
     }
@@ -802,6 +826,8 @@ enum Found {
 }
 
 type ReadFolder = fn(&Path) -> std::io::Result<Vec<(String, Found)>>;
+
+type WriteFile = fn(&Path, &[u8]) -> std::io::Result<()>;
 
 fn read_folder(dir: &Path) -> std::io::Result<Vec<(String, Found)>> {
     let mut found = Vec::new();

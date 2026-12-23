@@ -103,6 +103,7 @@ impl VirtualDevice {
 struct Faults {
     held: bool,
     unplug_at_write: bool,
+    delete_fault: Option<MtpError>,
     busy_opens: usize,
 }
 
@@ -156,6 +157,15 @@ impl VirtualBus {
             .entry(location)
             .or_default()
             .unplug_at_write = true;
+    }
+
+    pub fn fail_next_delete(&self, location: u64, fault: MtpError) {
+        self.shared
+            .lock()
+            .faults
+            .entry(location)
+            .or_default()
+            .delete_fault = Some(fault);
     }
 
     pub fn wedge(&self, location: u64) -> bool {
@@ -248,6 +258,21 @@ struct BandResponder {
     bus: VirtualBus,
 }
 
+impl BandResponder {
+    fn unplug_if_asked(&self) -> Result<(), MtpError> {
+        let unplug = {
+            let mut shared = self.bus.shared.lock();
+            let faults = shared.faults.entry(self.location).or_default();
+            std::mem::take(&mut faults.unplug_at_write)
+        };
+        if unplug {
+            self.bus.unplug(self.location);
+            return Err(MtpError::Gone);
+        }
+        Ok(())
+    }
+}
+
 impl Responder for BandResponder {
     fn model(&mut self) -> Option<String> {
         self.inner.model()
@@ -297,15 +322,7 @@ impl Responder for BandResponder {
     }
 
     fn write(&mut self, path: &str, bytes: Vec<u8>, modified: Option<i64>) -> Result<(), MtpError> {
-        let unplug = {
-            let mut shared = self.bus.shared.lock();
-            let faults = shared.faults.entry(self.location).or_default();
-            std::mem::take(&mut faults.unplug_at_write)
-        };
-        if unplug {
-            self.bus.unplug(self.location);
-            return Err(MtpError::Gone);
-        }
+        self.unplug_if_asked()?;
         if self.rules.blocks(path) {
             return Err(MtpError::Refused(path.to_owned()));
         }
@@ -315,6 +332,15 @@ impl Responder for BandResponder {
     fn delete(&mut self, path: &str) -> Result<(), MtpError> {
         if self.rules.hides(path) {
             return Err(MtpError::NotFound(path.to_owned()));
+        }
+        self.unplug_if_asked()?;
+        let fault = {
+            let mut shared = self.bus.shared.lock();
+            let faults = shared.faults.entry(self.location).or_default();
+            faults.delete_fault.take()
+        };
+        if let Some(fault) = fault {
+            return Err(fault);
         }
         self.inner.delete(path)
     }

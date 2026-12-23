@@ -283,7 +283,7 @@ impl Core {
             _ => ryn_sync::DeveloperKey::placeholder(),
         };
         let dictionaries = ryn_dict::with_downloads(&paths.dictionaries_folder());
-        Core::new(
+        let mut core = Core::new(
             paths,
             Services {
                 clock: Arc::new(ryn_store::SystemClock),
@@ -300,7 +300,9 @@ impl Core {
                 dictionaries,
                 speaker: ryn_speech::system(),
             },
-        )
+        )?;
+        core.sync_fields.config_fault = config.fault;
+        Ok(core)
     }
 
     pub fn new(paths: Paths, services: Services) -> ApiResult<Core> {
@@ -696,8 +698,14 @@ impl Core {
             name: name.to_owned(),
             data_folder,
         };
-        registry.libraries.push(info.clone());
-        registry.save(&self.paths)?;
+        let saved = registry.change(&self.paths, |list| list.libraries.push(info.clone()));
+        if let Err(error) = saved {
+            // A save can fail after it replaced the file.
+            if Registry::load(&self.paths).is_ok_and(|list| list.get(&info.id).is_err()) {
+                let _ = fs::remove_dir_all(&info.data_folder);
+            }
+            return Err(error);
+        }
         Ok(info)
     }
 

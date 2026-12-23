@@ -85,6 +85,19 @@ pub(crate) fn read_saved_key(
     Ok(())
 }
 
+pub(crate) fn config_fault<'a>(
+    host: &'a dyn SyncHost,
+    service: &dyn ryn_sync::SyncService,
+) -> Option<&'a ApiError> {
+    let fault = host.sync_fields().config_fault.as_ref();
+    fault.filter(|_| service.developer_key().is_missing())
+}
+
+pub(crate) fn know_key(host: &dyn SyncHost, service: &dyn ryn_sync::SyncService) -> ApiResult<()> {
+    read_saved_key(host, service)?;
+    config_fault(host, service).map_or(Ok(()), |fault| Err(fault.clone()))
+}
+
 /// Keep the order: if a step fails, the steps before it leave a state that works.
 pub(crate) fn change_key(
     host: &dyn SyncHost,
@@ -133,7 +146,7 @@ pub(crate) fn service_sync_inputs(
     ryn_sync::RemoteCopy,
 )> {
     let service = sync_service_by_id(host, service)?;
-    read_saved_key(host, service.as_ref())?;
+    know_key(host, service.as_ref())?;
     let credentials = credentials(host, service.as_ref())?.ok_or_else(|| {
         ApiError::new(
             ErrorKind::NotConnected,

@@ -10,6 +10,7 @@ use ryn_api::{
     DeviceInfo, ErrorKind,
 };
 use ryn_mtp::{Connected, Maker, MtpError, State};
+use ryn_text::text;
 
 use crate::DeviceSync;
 use crate::ereader::{self, Ereader};
@@ -182,6 +183,13 @@ impl DeviceSync<'_> {
             .map_err(|e| mtp_error(e, maker))
     }
 
+    pub fn mtp_refresh_stale(&self, mount: &Path) -> ApiResult<()> {
+        if self.holds_mtp_mirror(mount) && self.host.device_sync_fields().mtp.stale(mount) {
+            self.mtp_refresh(mount)?;
+        }
+        Ok(())
+    }
+
     pub fn mtp_write_back(&self, mount: &Path) -> ApiResult<()> {
         if !self.holds_mtp_mirror(mount) {
             return Ok(());
@@ -208,6 +216,29 @@ impl DeviceSync<'_> {
         let value = result?;
         written?;
         Ok(value)
+    }
+
+    pub fn remove_from_mtp(
+        &self,
+        mount: &Path,
+        path_of: impl FnOnce(&str) -> ApiResult<Option<String>>,
+    ) -> ApiResult<()> {
+        if !self.holds_mtp_mirror(mount) {
+            return Ok(());
+        }
+        self.mtp_refresh(mount)?;
+        let device = self.ereader_at(mount)?;
+        let not_there = || ApiError::not_found(text!("core-device-book-not-there"));
+        let key = device.key_checked()?.ok_or_else(not_there)?;
+        let path = path_of(&key)?.ok_or_else(not_there)?;
+        let journal = self.removal_journal(&device)?;
+        let removed = device
+            .remove_book(&path, journal.as_deref())
+            .and_then(|_| self.mtp_write_back(mount));
+        if removed.is_err() {
+            self.host.device_sync_fields().mtp.undo(mount);
+        }
+        removed
     }
 
     pub(crate) fn mtp_fault(&self, mount: &Path, error: MtpError) -> ApiError {

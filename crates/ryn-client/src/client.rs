@@ -1141,6 +1141,8 @@ impl Client {
     ) -> ApiResult<T> {
         if refresh {
             self.local.mtp_refresh(mount)?;
+        } else {
+            self.local.device_sync().mtp_refresh_stale(mount)?;
         }
         let result = call();
         if writes {
@@ -1150,6 +1152,22 @@ impl Client {
             return Ok(value);
         }
         result
+    }
+
+    fn remove_from_mtp(
+        &self,
+        wired: &Wired,
+        library: &LibraryId,
+        book: BookId,
+        mount: &Path,
+    ) -> ApiResult<()> {
+        self.local.device_sync().remove_from_mtp(mount, |key| {
+            let paths = wired.book_device_paths(library, book)?;
+            Ok(paths
+                .into_iter()
+                .find(|(of, _, _)| of == key)
+                .map(|(_, path, _)| path))
+        })
     }
 
     fn first_device(&self) -> ApiResult<DeviceInfo> {
@@ -1691,6 +1709,9 @@ impl SyncCalls for Client {
                 },
             });
         };
+        if let Some(mount) = mount.as_deref() {
+            self.local.device_sync().mtp_refresh_stale(mount)?;
+        }
         let mut copy = {
             let mut kept = self.device_copies.lock();
             let at = kept
@@ -1875,11 +1896,13 @@ impl SyncCalls for Client {
         let Some(wired) = self.remote_wired() else {
             return self.on_host(|host| match host {
                 Host::InProcess(server) => server.core().remove_from_device(library, book, device),
-                Host::Socket(wired) => self.through_mirror(device, true, true, || {
+                Host::Socket(wired) => {
+                    self.remove_from_mtp(wired, library, book, device)?;
                     wired.remove_from_device(library, book, device)
-                }),
+                }
             });
         };
+        self.remove_from_mtp(&wired, library, book, device)?;
         let key = self
             .local
             .detect_devices()?
@@ -1902,7 +1925,6 @@ impl SyncCalls for Client {
                 wired.remove_from_device(library, book, server)
             })?;
         copy.write_back(&wired)?;
-        self.local.mtp_write_back(device)?;
         Ok(())
     }
 

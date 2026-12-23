@@ -397,16 +397,27 @@ pub struct AppConfig {
     pub goodreads_secret: Option<String>,
     #[serde(default)]
     pub google_books_api_key: Option<String>,
+    #[serde(skip)]
+    pub fault: Option<ApiError>,
 }
 
 impl AppConfig {
     pub fn load(paths: &Paths) -> AppConfig {
-        fs::read(paths.config_file())
-            .ok()
-            .and_then(|bytes| {
-                serde_json::from_slice(ryn_parse::bytes::without_utf8_bom(&bytes)).ok()
-            })
-            .unwrap_or_default()
+        let file = paths.config_file();
+        let read = match fs::read(&file) {
+            // The error of serde can quote a key of the file, so the log does not get it.
+            Ok(bytes) => serde_json::from_slice(ryn_parse::bytes::without_utf8_bom(&bytes))
+                .map_err(|_| unreadable_file_error(&file)),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(AppConfig::default()),
+            Err(e) => {
+                log::warn!("{}: {e}", file.display());
+                Err(io_error(&file, e))
+            }
+        };
+        read.unwrap_or_else(|fault| AppConfig {
+            fault: Some(fault),
+            ..AppConfig::default()
+        })
     }
 }
 

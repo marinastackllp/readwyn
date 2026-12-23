@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
-use ryn_api::{ApiResult, BookId, ErrorKind, LibraryId};
+use ryn_api::{ApiResult, BookId, LibraryId};
 use ryn_device::files::{fat_form, fat_names_checked, numbered_path, stored_path_checked};
 use ryn_store::Store;
 
@@ -122,23 +122,11 @@ impl DeviceSync<'_> {
             if &info.id == library {
                 continue;
             }
-            let recorded = ryn_host::with_store(self.host, &info.id, |store| {
+            let recorded = self.with_store_that_opens(&info.id, |store| {
                 store.cache().live_device_paths(&key).map_err(store_error)
-            });
-            match recorded {
-                Ok(recorded) => {
-                    for (_, path) in recorded {
-                        paths.insert(fat_form(&path));
-                    }
-                }
-                // The send never goes on as if a library that did not read recorded nothing.
-                Err(error)
-                    if error.kind == ErrorKind::Io
-                        && error.message != ryn_api::fault::Fault::FolderGone.message() =>
-                {
-                    return Err(self.host.refine_store_error(&info.id, error));
-                }
-                Err(_) => {}
+            })?;
+            for (_, path) in recorded.into_iter().flatten() {
+                paths.insert(fat_form(&path));
             }
         }
         Ok(paths)
