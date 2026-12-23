@@ -141,3 +141,32 @@ fn a_title_like_a_file_name_is_not_a_title_in_one_case() {
         assert!(!file_name_like(title), "{title}");
     }
 }
+
+#[test]
+fn names_that_differ_in_a_vowel_sign_or_a_voicing_mark_are_two_authors() {
+    for (one, other) in [
+        ("कमला दास", "कमल दास"),
+        ("கமலா", "கமல்"),
+        ("かきはら", "がぎはら"),
+        ("Андрей", "Андреи"),
+    ] {
+        assert_ne!(author_key(one), author_key(other), "{one} and {other}");
+    }
+    assert_ne!(title_key("மலை", None), title_key("மாலை", None));
+}
+
+#[test]
+fn an_accent_a_vowel_point_and_a_variation_selector_do_not_count_in_a_name() {
+    for (one, other) in [
+        ("Gabriel García Márquez", "Gabriel Garcia Marquez"),
+        ("Νίκος Καζαντζάκης", "Νικος Καζαντζακης"),
+        ("Фёдор Достое\u{301}вский", "Федор Достоевский"),
+        ("مُحَمَّد", "محمد"),
+        ("דָּוִד", "דוד"),
+        ("葛\u{E0100}城", "葛城"),
+        ("か\u{3099}き", "がき"),
+        ("தி. ஜ. ரங்கநாதன்", "திஜ ரங்கநாதன்"),
+    ] {
+        assert_eq!(author_key(one), author_key(other), "{one} and {other}");
+    }
+}

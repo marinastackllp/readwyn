@@ -5,6 +5,32 @@ fn is_apostrophe(c: char) -> bool {
     matches!(c, '\'' | '’' | 'ʼ' | '‘')
 }
 
+/// Many books print "ё" as "е", but "й" and "ѓ" are always letters of their own.
+fn is_optional_mark(mark: char, base: char) -> bool {
+    match mark {
+        '\u{300}' | '\u{301}' => !matches!(base, 'г' | 'к'),
+        '\u{308}' if base == 'е' => true,
+        '\u{302}'..='\u{36F}' => base < '\u{400}',
+        // The vowel points of Hebrew and Arabic.
+        '\u{591}'..='\u{5C7}'
+        | '\u{610}'..='\u{61A}'
+        | '\u{64B}'..='\u{65F}'
+        | '\u{670}'
+        | '\u{6D6}'..='\u{6ED}'
+        | '\u{8D3}'..='\u{8FF}'
+        | '\u{FB1E}' => true,
+        // The accents outside the main block, the marks of symbols, and the variation selectors.
+        '\u{180B}'..='\u{180F}'
+        | '\u{1AB0}'..='\u{1AFF}'
+        | '\u{1DC0}'..='\u{1DFF}'
+        | '\u{20D0}'..='\u{20FF}'
+        | '\u{FE00}'..='\u{FE0F}'
+        | '\u{FE20}'..='\u{FE2F}'
+        | '\u{E0100}'..='\u{E01EF}' => true,
+        _ => false,
+    }
+}
+
 pub fn fold(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut space = true;
@@ -28,6 +54,10 @@ pub fn fold(text: &str) -> String {
     }
     for c in text.nfkd() {
         if is_combining_mark(c) {
+            let base = out.chars().next_back().filter(|_| !space);
+            if base.is_some_and(|base| !is_optional_mark(c, base)) {
+                out.push(c);
+            }
             continue;
         }
         if is_apostrophe(c) {
@@ -96,7 +126,7 @@ pub fn author_key(name: &str) -> String {
     let mut out: Vec<String> = Vec::new();
     let mut initials = String::new();
     for word in folded.split(' ').filter(|w| !w.is_empty()) {
-        if word.chars().count() == 1 {
+        if word.chars().filter(|c| !is_combining_mark(*c)).count() == 1 {
             initials.push_str(word);
         } else {
             if !initials.is_empty() {
