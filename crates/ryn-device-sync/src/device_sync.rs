@@ -520,8 +520,8 @@ struct DeviceState {
     /// The device has no collections file yet, and Readwyn → Device can make one (a
     /// classic Kindle): that direction plans from no collections.
     collections_new: bool,
-    /// The names of the collections that Readwyn does not change: a collection of a
-    /// Kindle's file in another form (`ryn_kindle::collections::fixed`).
+    /// The names of the collections that Readwyn neither reads nor changes: a collection of
+    /// a Kindle's file in another form (`ryn_kindle::collections::fixed`).
     fixed_collections: HashSet<String>,
     /// What the read of the device left out, as notes of the review: a file that does not
     /// read stops only its own part of the sync.
@@ -820,8 +820,11 @@ struct BookPlanner<'a> {
     /// The name on the device of the collection of each shelf ([`names_of_collections`]),
     /// for Readwyn → Device.
     collection_names: HashMap<String, String>,
-    /// The collections that Readwyn does not change (`DeviceState::fixed_collections`).
+    /// The collections that Readwyn neither reads nor changes
+    /// (`DeviceState::fixed_collections`).
     fixed_collections: &'a HashSet<String>,
+    /// The shelves that `fixed_collections` mean ([`shelf_of_name`]).
+    fixed_shelves: HashSet<String>,
     /// What the device lacks (`DeviceInfo::unavailable`).
     lacks: HashSet<DeviceFeature>,
     /// True if the highlights of the device did not read (`DeviceState::unread_highlights`).
@@ -1456,14 +1459,19 @@ impl BookPlanner<'_> {
         Ok(())
     }
 
-    /// True if Readwyn → Device leaves out a change of the collection `name`: the
-    /// collection has a form in the Kindle's file that Readwyn does not change. The
+    /// True if the sync leaves out a change of the collection or the shelf `name` of the
+    /// target: the collection has a form in the Kindle's file that Readwyn neither reads nor
+    /// changes. Device → Readwyn does not know its books, so a book stays on the shelf. The
     /// review gets the note `kindle-collection-form` once, and the rest of the sync goes
     /// on (`docs/security.md`, "A connected Kobo or Kindle").
     fn leaves_out_collection(&mut self, name: &str) -> bool {
-        if self.direction != SyncDirection::ToDevice
-            || !self.fixed_collections.contains(name.trim())
-        {
+        let fixed = match self.direction {
+            SyncDirection::FromDevice => {
+                shelf_of_name(name).is_some_and(|shelf| self.fixed_shelves.contains(&shelf))
+            }
+            SyncDirection::ToDevice => self.fixed_collections.contains(name.trim()),
+        };
+        if !fixed {
             return false;
         }
         let note = ryn_kindle::collections::form_note();
@@ -1527,7 +1535,9 @@ impl BookPlanner<'_> {
                 continue;
             }
             let collection = self.collection_names.get(shelf).unwrap_or(shelf).clone();
-            if self.leaves_out_collection(&collection) {
+            // Device → Readwyn: another collection of this name did read, and has the book.
+            if self.direction == SyncDirection::ToDevice && self.leaves_out_collection(&collection)
+            {
                 continue;
             }
             // Such a shelf stays in Readwyn, with the reason.
@@ -2776,6 +2786,11 @@ fn build(
             _ => HashMap::new(),
         },
         fixed_collections: &state.fixed_collections,
+        fixed_shelves: state
+            .fixed_collections
+            .iter()
+            .filter_map(|name| shelf_of_name(name))
+            .collect(),
         lacks: lacks.clone(),
         unread_highlights: state.unread_highlights,
         too_long: &state.too_long,

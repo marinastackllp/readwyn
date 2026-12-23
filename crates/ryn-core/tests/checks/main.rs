@@ -39,6 +39,7 @@ mod device_sync_highlights_and_values;
 mod device_sync_one_append;
 mod device_sync_system_collection_keeps_its_shelf;
 mod device_sync_too_many_words_and_long_highlights;
+mod device_sync_unread_collection_keeps_its_shelf;
 mod devices;
 mod dictionaries;
 mod dictionary;
