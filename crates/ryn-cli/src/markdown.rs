@@ -84,6 +84,7 @@ fn text_block(block: &TextBlock, style: Style) -> String {
             format!("{indent}{marker} {}", text.trim())
         }
         (BlockRole::Preformatted, Style::Markdown) => format!("```\n{text}\n```"),
+        (BlockRole::Preformatted, Style::Plain) => text.trim_end().to_owned(),
         (BlockRole::Caption, Style::Markdown) => format!("*{}*", text.trim()),
         _ => text.trim().to_owned(),
     }

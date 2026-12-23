@@ -8,6 +8,7 @@ use std::io::ErrorKind;
 use common::{Home, moby, path};
 use ryn_api::calls::{LibraryCalls, ReaderCalls};
 use ryn_api::{BookId, PageStarts};
+use ryn_fixtures::books::BookSpec;
 use serde_json::json;
 
 #[test]
@@ -60,6 +61,24 @@ fn the_whole_text_holds_every_chapter_in_order() {
     let b = run.stdout.find("Carpet-Bag rested").unwrap();
     let c = run.stdout.find("whale of a painting").unwrap();
     assert!(a < b && b < c);
+}
+
+#[test]
+fn the_text_of_a_listing_keeps_its_indentation() {
+    let home = Home::new();
+    let code = "    def f():\n        return 1\n\tpass";
+    let id = home
+        .add(&BookSpec {
+            blocks: vec![(0, 1, format!("<pre>{code}\n</pre>"))],
+            ..moby()
+        })
+        .to_string();
+    let run = home.run(&["book", "text", &id, "--all"]);
+    let fence = format!("\n\n```\n{code}\n```\n\n");
+    assert!(run.stdout.contains(&fence), "{:?}", run.stdout);
+    let run = home.run(&["book", "text", &id, "--all", "--format", "plain"]);
+    let plain = format!("\n\n{code}\n\n");
+    assert!(run.stdout.contains(&plain), "{:?}", run.stdout);
 }
 
 #[test]
