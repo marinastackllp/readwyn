@@ -762,22 +762,23 @@ impl LibraryWindow {
         busy: Option<&str>,
         cx: &mut Context<Self>,
     ) {
-        let (Some(library), Some(edit)) = (self.library(), &self.edit) else {
+        let (Some(library), Some(edit)) = (self.library(), &mut self.edit) else {
             return;
         };
         self.desk.menu = None;
+        let sheet = edit.focus.clone();
         let request = edit.form.cover_request(library, source);
         let from = request.from.clone();
         let asked = EditBook {
             library: request.library.clone(),
-            book: request.book,
+            ..edit.form.edit_book()
         };
         self.call(
             busy,
             cx,
             move |backend| actions::load_cover(backend, &request),
             move |view, image, cx| {
-                if let Some(edit) = view.edit_to_change()
+                if let Some(edit) = view.edit_that_asked(&sheet)
                     && edit.form.apply_cover(image, from, &asked)
                 {
                     edit.show_new_cover();
@@ -800,33 +801,6 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    pub fn load_spine(&mut self, source: SpineSource, cx: &mut Context<Self>) {
-        let (Some(library), Some(edit)) = (self.library(), &self.edit) else {
-            return;
-        };
-        self.desk.menu = None;
-        let request = edit.form.spine_request(library, source);
-        let source = request.source.clone();
-        let asked = EditBook {
-            library: request.library.clone(),
-            book: request.book,
-        };
-        self.call(
-            None,
-            cx,
-            move |backend| actions::load_spine(backend, &request),
-            move |view, preview, cx| {
-                if let Some(edit) = view.edit_to_change()
-                    && edit.form.apply_spine(source, preview, &asked)
-                {
-                    edit.show_new_spine();
-                    edit.say_spine();
-                    cx.notify();
-                }
-            },
-        );
-    }
-
     /// "Fetch details" of the book screen (the "…" menu, or "Fetch again"): opens the sheet and
     /// fetches into it. Nothing is stored until "Save" (`EditDetailsFetched.dc.html`).
     pub fn fetch_into_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -841,13 +815,18 @@ impl LibraryWindow {
         let (Some(library), Some(edit)) = (self.library(), &self.edit) else {
             return;
         };
+        let sheet = edit.focus.clone();
         let request = edit.form.metadata_request(library);
-        let asked = request.edit_book();
+        let asked = request.asked.clone();
         self.call(
             Some(text!("edit-fetching-metadata")),
             cx,
             move |backend| actions::lookup_metadata(backend, &request),
-            move |view, lookup, cx| view.edit_fetched(&lookup, &asked, cx),
+            move |view, lookup, cx| {
+                if view.edit_that_asked(&sheet).is_some() {
+                    view.edit_fetched(&lookup, &asked, cx);
+                }
+            },
         );
     }
 

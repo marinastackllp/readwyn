@@ -136,6 +136,17 @@ fn an_author_name_last_first_comes_in_first_name_first() {
 }
 
 #[test]
+fn a_language_that_calibre_does_not_know_is_no_language() {
+    let imported = import_with(Vec::new(), |books| {
+        books[0].languages = vec!["und".to_owned()];
+    });
+    assert_eq!(
+        detail(&imported.store, 1).row.languages,
+        Vec::<String>::new()
+    );
+}
+
+#[test]
 fn unknown_publication_date_is_not_year_0101() {
     let imported = import();
     let emma = detail(&imported.store, 3);

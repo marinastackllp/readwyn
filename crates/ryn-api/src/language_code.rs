@@ -225,6 +225,12 @@ fn primary(code: &str) -> String {
         .to_ascii_lowercase()
 }
 
+/// True if `code` says that the language is not known: "und" of ISO 639-2, in any case and
+/// with any other subtag ("und-Latn").
+pub fn is_unknown(code: &str) -> bool {
+    primary(code) == "und"
+}
+
 /// The code that the library stores for the language code `code` of a file, a menu, or
 /// an import: the ISO 639-2/T code of its primary subtag. "pl", "pl-PL", and "pol" give
 /// "pol"; "ger" gives "deu". A code that the tables do not know stays as its primary

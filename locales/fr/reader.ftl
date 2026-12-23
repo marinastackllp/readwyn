@@ -396,6 +396,12 @@ reader-highlights-empty-line = Sélectionnez des mots sur la page, puis choisiss
 reader-highlights-empty-private = La lecture privée ne crée aucun surlignage.
 # What a screen reader hears when the tab Highlights shows a list without a highlight.
 reader-highlights-none-spoken = Aucun surlignage pour l’instant. { $line }
+# The tab Highlights when its highlights did not load
+# (design/quire/ReaderHighlightsFailed.dc.html). The reason is under the title.
+reader-highlights-not-loaded = Impossible de charger les surlignages
+# What a screen reader hears when that tab shows. `$reason` is one or more whole sentences.
+reader-highlights-not-loaded-spoken = Impossible de charger les surlignages. { $reason }
+reader-highlights-try-again = Réessayer
 # The buttons at the foot of the tab Highlights.
 reader-highlights-export = Exporter
 reader-highlights-open-in-notebook = Ouvrir dans le Carnet

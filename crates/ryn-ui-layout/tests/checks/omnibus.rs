@@ -8,10 +8,14 @@
 use crate::common;
 
 use common::*;
-use gpui::TestAppContext;
 use gpui::accesskit::Role;
+use gpui::{
+    Entity, Modifiers, ScrollDelta, ScrollWheelEvent, TestAppContext, TouchPhase, VisualTestContext,
+};
 use ryn_api::*;
+use ryn_ui::LibraryWindow;
 use ryn_ui::window::Menu;
+use ryn_view::omnibus::MergeCover;
 
 #[test]
 fn the_merge_sheet_sends_the_books_in_the_order_of_the_sheet() {
@@ -292,4 +296,276 @@ fn a_chip_of_the_merge_sheet_says_its_name_once_on_its_button() {
             .any(|(_, n)| n == "Remove Anon"),
         "the button of the chip says the name"
     );
+}
+
+/// The merge sheet of books 2 and 3, by "Anon", with the tree for screen readers.
+fn merge_sheet(
+    cx: &mut TestAppContext,
+    fake: Fake,
+) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
+    let (view, vcx) = open(cx, fake, Appearance::default(), 1280., 880.);
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    update(&view, vcx, |v, _, cx| {
+        v.state.selection.toggle(BookId(2));
+        v.state.selection.toggle(BookId(3));
+        v.open_merge(cx);
+    });
+    (view, vcx)
+}
+
+fn merge_authors(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> Vec<String> {
+    view.read_with(vcx, |v, _| {
+        v.merge_form().expect("the sheet is open").authors.clone()
+    })
+}
+
+#[test]
+fn a_click_on_merge_takes_the_author_that_is_still_in_the_field() {
+    let mut cx = TestAppContext::single();
+    let fake = Fake::new(numbered_books(4));
+    let merges = fake.merges.clone();
+    let (_view, vcx) = merge_sheet(&mut cx, fake);
+    click_on(vcx, "merge-authors");
+    vcx.simulate_input("Jane Doe");
+    press_button(vcx, "Merge 2 books");
+    let sent = merges.lock().unwrap().clone();
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].authors, ["Anon", "Jane Doe"]);
+}
+
+/// The merge stops at the empty title: the sheet stays open, with the typed author as a
+/// name of the list.
+#[test]
+fn return_in_the_title_takes_the_author_that_is_still_in_the_field() {
+    let mut cx = TestAppContext::single();
+    let fake = Fake::new(numbered_books(4));
+    let merges = fake.merges.clone();
+    let (view, vcx) = merge_sheet(&mut cx, fake);
+    assert!(tab_to(vcx, "Remove Anon", 40));
+    press(vcx, "enter");
+    click_on(vcx, "merge-authors");
+    vcx.simulate_input("Jane Doe");
+    click_on(vcx, "omnibus-field Title");
+    press(vcx, &shortcut("cmd-a"));
+    press(vcx, "backspace");
+    press(vcx, "enter");
+    assert!(merges.lock().unwrap().is_empty());
+    assert_eq!(merge_authors(&view, vcx), ["Jane Doe"]);
+    vcx.simulate_input("Two Books");
+    press(vcx, "enter");
+    let sent = merges.lock().unwrap().clone();
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].title, "Two Books");
+    assert_eq!(sent[0].authors, ["Jane Doe"]);
+}
+
+#[test]
+fn tab_out_of_add_author_of_the_merge_sheet_adds_the_typed_name() {
+    for key in ["tab", "shift-tab"] {
+        let mut cx = TestAppContext::single();
+        let (view, vcx) = merge_sheet(&mut cx, Fake::new(numbered_books(4)));
+        click_on(vcx, "merge-authors");
+        let field = focused(vcx);
+        vcx.simulate_input("Jane Doe");
+        press(vcx, key);
+        assert_eq!(merge_authors(&view, vcx), ["Anon", "Jane Doe"], "{key}");
+        assert_ne!(focused(vcx), field, "{key} moves the focus on");
+    }
+}
+
+/// The split sheet of [`outline`]: "Book One" and "Book Two" are checked, and the title
+/// field of "Book One" has the focus.
+fn split_sheet(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
+    let mut fake = Fake::new(numbered_books(2));
+    fake.outline = Some(outline());
+    let (view, vcx) = open(cx, fake, Appearance::default(), 1280., 800.);
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
+    update(&view, vcx, |v, _, cx| v.open_split(cx));
+    assert!(on_a_field(vcx));
+    (view, vcx)
+}
+
+/// Clicks at `x` in the row, from its left edge: 18 is its disclosure button, and 44 its
+/// checkbox.
+fn click_in_row(vcx: &mut VisualTestContext, row: &'static str, x: f32) {
+    let row = bounds(vcx, row);
+    let at = gpui::point(row.left() + gpui::px(x), row.center().y);
+    vcx.simulate_click(at, Modifiers::none());
+    settle(vcx);
+}
+
+fn checked(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> Vec<usize> {
+    view.read_with(vcx, |v, _| {
+        v.split_form().expect("the sheet is open").checked_entries()
+    })
+}
+
+#[test]
+fn escape_closes_the_split_sheet_after_its_focused_entry_is_unchecked() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = split_sheet(&mut cx);
+    click_in_row(vcx, "split-row Book One", 44.);
+    assert_eq!(checked(&view, vcx), [3]);
+    press(vcx, "escape");
+    view.read_with(vcx, |v, _| assert!(v.split_form().is_none()));
+}
+
+/// The title field of another entry keeps the caret.
+#[test]
+fn a_click_on_the_checkbox_of_another_entry_keeps_the_focus_in_the_title_field() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = split_sheet(&mut cx);
+    let field = focused(vcx);
+    click_in_row(vcx, "split-row Book Two", 44.);
+    assert_eq!(checked(&view, vcx), [1]);
+    assert_eq!(focused(vcx), field);
+}
+
+#[test]
+fn escape_closes_the_split_sheet_after_the_parent_of_the_focused_entry_closes() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = split_sheet(&mut cx);
+    click_in_row(vcx, "split-row Book One", 18.);
+    click_in_row(vcx, "split-row Chapter 1", 60.);
+    assert_eq!(checked(&view, vcx), [1, 2, 3]);
+    click_on(vcx, "split-title Chapter 1");
+    click_in_row(vcx, "split-row Book One", 18.);
+    press(vcx, "escape");
+    view.read_with(vcx, |v, _| assert!(v.split_form().is_none()));
+}
+
+#[test]
+fn escape_closes_the_split_sheet_after_the_focused_label_of_an_entry_goes_away() {
+    for (label, row, x) in [
+        ("Prelude", "split-row Prelude", 44.),
+        ("Chapter 2", "split-row Book Two", 18.),
+    ] {
+        let mut cx = TestAppContext::single();
+        let (view, vcx) = split_sheet(&mut cx);
+        click_in_row(vcx, "split-row Book Two", 18.);
+        assert!(tab_to_named(vcx, label, 40), "{label}");
+        click_in_row(vcx, row, x);
+        assert_ne!(
+            focused(vcx).map(|(role, _)| role),
+            Some(Role::Window),
+            "{label}"
+        );
+        press(vcx, "escape");
+        view.read_with(vcx, |v, _| assert!(v.split_form().is_none(), "{label}"));
+    }
+}
+
+/// The label of an entry becomes its title field, which takes the focus of the label.
+#[test]
+fn return_on_the_label_of_an_entry_puts_the_focus_in_its_title_field() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = split_sheet(&mut cx);
+    click_in_row(vcx, "split-row Prelude", 44.);
+    click_in_row(vcx, "split-row Prelude", 44.);
+    assert_eq!(checked(&view, vcx), [1, 3]);
+    press(vcx, "shift-tab");
+    for _ in 0..12 {
+        if checked(&view, vcx).contains(&0) {
+            break;
+        }
+        if focused(vcx).is_some_and(|(_, name)| name == "Prelude") {
+            press(vcx, "enter");
+        } else {
+            press(vcx, "shift-tab");
+        }
+    }
+    assert_eq!(checked(&view, vcx), [0, 1, 3]);
+    assert!(on_a_field(vcx), "{:?}", focused(vcx));
+    press(vcx, "escape");
+    view.read_with(vcx, |v, _| assert!(v.split_form().is_none()));
+}
+
+/// The import sheet opens over the merge sheet, and its button "Choose calibre library…" goes
+/// away with the choice: the merge sheet behind it takes no focus, and Escape does not close
+/// it with its input.
+#[test]
+fn a_control_that_goes_away_in_the_import_sheet_leaves_the_merge_sheet_open() {
+    let mut cx = TestAppContext::single();
+    let fake = Fake {
+        sandboxed: true,
+        ..Fake::new(numbered_books(4))
+    };
+    let (view, vcx) = merge_sheet(&mut cx, fake);
+    update(&view, vcx, |v, _, cx| v.import_calibre(None, cx));
+    let choose = ryn_text::text!("import-sandbox-button");
+    assert!(tab_to_named(vcx, choose, 40));
+    update(&view, vcx, |v, _, cx| {
+        let form = v.import_form_mut().expect("the import sheet is open");
+        form.begin_scan(Some("/calibre".into()));
+        cx.notify();
+    });
+    assert!(
+        !names_of_role(vcx, Role::Button)
+            .iter()
+            .any(|name| name == choose)
+    );
+    press(vcx, "escape");
+    view.read_with(vcx, |v, _| assert!(v.merge_form().is_some()));
+}
+
+#[test]
+fn escape_closes_the_merge_sheet_after_the_keyboard_removes_the_last_author() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = merge_sheet(&mut cx, Fake::new(numbered_books(4)));
+    assert!(tab_to(vcx, "Remove Anon", 40));
+    press(vcx, "enter");
+    assert!(merge_authors(&view, vcx).is_empty());
+    assert!(on_a_field(vcx), "{:?}", focused(vcx));
+    press(vcx, "escape");
+    view.read_with(vcx, |v, _| assert!(v.merge_form().is_none()));
+}
+
+/// The sheet "Merge into one book" of 30 books, in the least height of the window.
+#[test]
+fn the_cover_menu_of_a_merge_of_many_books_scrolls_in_the_window() {
+    let mut cx = TestAppContext::single();
+    let fake = Fake::new(numbered_books(30));
+    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 640.);
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    update(&view, vcx, |v, _, cx| {
+        for id in 1..=30 {
+            v.state.selection.toggle(BookId(id));
+        }
+        v.open_merge(cx);
+    });
+    press_button(vcx, "Change cover");
+    let menu = bounds(vcx, "merge-cover-menu");
+    assert!(f(menu.top()) >= 0. && f(menu.bottom()) <= 640., "{menu:?}");
+    vcx.simulate_event(ScrollWheelEvent {
+        position: menu.center(),
+        delta: ScrollDelta::Pixels(gpui::point(gpui::px(0.), gpui::px(-2000.))),
+        modifiers: Modifiers::none(),
+        touch_phase: TouchPhase::Moved,
+    });
+    settle(vcx);
+    let last = gpui::point(menu.center().x, menu.bottom() - gpui::px(5. + 14.));
+    vcx.simulate_click(last, Modifiers::none());
+    settle(vcx);
+    view.read_with(vcx, |v, _| {
+        assert_eq!(
+            v.merge_form().expect("the sheet is open").cover,
+            MergeCover::None
+        );
+    });
+
+    // The menu opens again at its choice, the last item: the last book is over it.
+    press_button(vcx, "Change cover");
+    let menu = bounds(vcx, "merge-cover-menu");
+    let over = gpui::point(
+        menu.center().x,
+        menu.bottom() - gpui::px(5. + 28. + 9. + 14.),
+    );
+    vcx.simulate_click(over, Modifiers::none());
+    settle(vcx);
+    view.read_with(vcx, |v, _| {
+        let form = v.merge_form().expect("the sheet is open");
+        let book = form.books.last().expect("30 books").id;
+        assert_eq!(form.cover, MergeCover::Book(book));
+    });
 }

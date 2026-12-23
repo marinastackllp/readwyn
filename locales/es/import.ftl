@@ -47,7 +47,7 @@ import-the-library = la biblioteca
 
 ### The overlay of a drop.
 
-import-drop-accepted = { -brand-name } agrega archivos EPUB, MOBI, AZW3, PDF y OEB, y cómics CBZ, CB7 y CBT, y convierte MOBI y AZW3 a EPUB 3.
+import-drop-accepted = { -brand-name } agrega archivos EPUB, MOBI, AZW3, PDF y OEB, y cómics CBZ, CB7 y CBT, y convierte MOBI, AZW3, PDF y OEB a EPUB 3.
 import-drop-unsaved = Primero guarda o cancela los cambios
 import-drop-no-library = Abre una biblioteca para agregar libros
 import-drop-no-library-note = Primero crea una biblioteca o importa una de calibre.
@@ -116,7 +116,7 @@ import-keep-ids = ID de libros e identificadores
 import-keep-ratings = Valoraciones y reseñas
 import-keep-kobo = Datos de lectura de Kobo
 import-keep-goodreads = Estantes y fechas de Goodreads
-import-keep-converted = MOBI y AZW3 convertidos a EPUB 3
+import-keep-converted = MOBI, AZW3 y PDF convertidos a EPUB 3
 import-choose = Elegir…
 # The name of "Choose…" for a screen reader: "Choose…" alone did not say what it chose.
 import-choose-name = Elegir otra biblioteca de calibre…

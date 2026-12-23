@@ -97,9 +97,10 @@ pub enum Format {
 }
 
 impl Format {
-    /// True if "Add books" converts a file of this format to EPUB 3 on the way in.
+    /// True if "Add books" converts each file of this format to EPUB 3 on the way in. An EPUB
+    /// converts only if it is an EPUB 2, which only the converter tells.
     pub fn converts_on_add(self) -> bool {
-        matches!(self, Format::Mobi | Format::Oeb)
+        matches!(self, Format::Mobi | Format::Pdf | Format::Oeb)
     }
 
     pub const ALL: [Format; 7] = [

@@ -43,16 +43,34 @@ fn every_file_can_be_added() {
 }
 
 #[test]
-fn the_note_leaves_out_the_conversion_of_epub_and_pdf() {
+fn the_note_leaves_out_the_conversion_of_epub() {
     let checks = [
         check("Piranesi.epub", Some(Format::Epub)),
-        check("Station Eleven.pdf", Some(Format::Pdf)),
+        check("Watchmen.cbz", Some(Format::Cbz)),
     ];
     let view = drop_view(&checks, Some("Fiction"), false);
     assert_eq!(view.note.as_deref(), Some("Readwyn reads their details."));
     let one = drop_view(&checks[..1], Some("Fiction"), false);
     assert_eq!(one.title, "Drop to add 1 book to Fiction");
     assert_eq!(one.note.as_deref(), Some("Readwyn reads its details."));
+}
+
+#[test]
+fn the_note_names_the_conversion_of_a_pdf() {
+    let checks = [
+        check("Station Eleven.pdf", Some(Format::Pdf)),
+        check("Emma.mobi", Some(Format::Mobi)),
+    ];
+    let one = drop_view(&checks[..1], Some("Fiction"), false);
+    assert_eq!(
+        one.note.as_deref(),
+        Some("Readwyn reads its details and converts PDF to EPUB\u{a0}3.")
+    );
+    let two = drop_view(&checks, Some("Fiction"), false);
+    assert_eq!(
+        two.note.as_deref(),
+        Some("Readwyn reads their details and converts PDF and MOBI to EPUB\u{a0}3.")
+    );
 }
 
 #[test]
@@ -96,7 +114,7 @@ fn some_files_can_be_added() {
     assert_eq!(
         view.note.as_deref(),
         Some(
-            "1 file is skipped. Readwyn adds EPUB, MOBI, AZW3, PDF and OEB files and CBZ, CB7 and CBT comics, and converts MOBI and AZW3 to EPUB\u{a0}3."
+            "1 file is skipped. Readwyn adds EPUB, MOBI, AZW3, PDF and OEB files and CBZ, CB7 and CBT comics, and converts MOBI, AZW3, PDF and OEB to EPUB\u{a0}3."
         )
     );
     assert_eq!(view.rows[2], row("Reading notes.docx", "Skipped", true));

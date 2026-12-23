@@ -113,6 +113,8 @@ pub(crate) fn select_screen(
                 shared,
                 order,
             );
+            form.on_device = 3;
+            form.device = Some("Kobo".into());
             if series {
                 form.authors.names = vec!["Jane Austen".into()];
                 form.series = "Austen’s novels".into();
@@ -120,8 +122,6 @@ pub(crate) fn select_screen(
                 form.set_mode(ManyField::Genres, Mode::Remove);
                 form.genres.names = vec!["Romance".into()];
             } else {
-                form.on_device = 3;
-                form.device = Some("Kobo".into());
                 form.published = "1871".into();
                 form.set_mode(ManyField::Tags, Mode::Add);
                 form.tags.names = vec!["To sort".into()];

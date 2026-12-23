@@ -111,6 +111,93 @@ fn the_empty_tab_says_how_to_make_a_highlight() {
     );
 }
 
+#[test]
+fn a_tab_whose_highlights_did_not_load_says_so_and_tries_again() {
+    let mut cx = TestAppContext::single();
+    let backend = annotated_middlemarch(two_highlights());
+    let fails = backend.book_fails.clone();
+    let (view, vcx) = open_highlighted(&mut cx, backend);
+    *fails.lock().unwrap() = true;
+    update_reader(&view, vcx, |r, _, cx| r.toggle_highlights(cx));
+    assert!(vcx.debug_bounds("highlight-none").is_none());
+    let tab = focused_node(vcx).expect("the focus");
+    assert_eq!(tab.role(), Role::Tab);
+    assert_eq!(
+        tab.description(),
+        Some("The highlights did not load. The other computer is offline.")
+    );
+    *fails.lock().unwrap() = false;
+    click_on(vcx, "reader-highlights-try-again");
+    assert!(vcx.debug_bounds("highlight-row 1").is_some());
+    assert!(
+        focused(vcx).is_some_and(|(_, n)| n.starts_with("Yellow highlight")),
+        "{:?}",
+        focused(vcx)
+    );
+}
+
+#[test]
+fn a_new_highlight_comes_into_the_open_tab() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_highlighted(&mut cx, annotated_middlemarch(Vec::new()));
+    update_reader(&view, vcx, |r, _, cx| r.toggle_highlights(cx));
+    assert!(vcx.debug_bounds("highlight-none").is_some());
+    update_reader(&view, vcx, |r, _, cx| {
+        r.select(5..19, cx);
+        r.pick_color(HighlightColor::Green, cx);
+    });
+    assert_eq!(read_reader(&view, vcx, |r| r.highlight_rows().len()), 1);
+    assert!(vcx.debug_bounds("reader-highlights-export").is_some());
+}
+
+/// The library can hold the place of a highlight in another file of the book. The tab goes to
+/// the place in this file, also if its chapter is not loaded yet.
+#[test]
+fn a_row_shows_the_highlight_where_this_file_has_it() {
+    const PLACED: u32 = 9000;
+    for loaded in [true, false] {
+        let mut cx = TestAppContext::single();
+        let backend = annotated_middlemarch(vec![anchored("tea", 5, 45, HighlightColor::Yellow)]);
+        let placed = PlacedHighlight {
+            id: "tea".into(),
+            start: PLACED,
+            end: PLACED + 40,
+            color: HighlightColor::Yellow,
+            note: None,
+        };
+        let chapter = chapter(PROSE, 40, vec![placed]);
+        let mut book = reader_book("Middlemarch", &chapter, 3);
+        book.chapters.insert(0, "a.xhtml".into());
+        book.chapter_lengths.insert(0, chapter.length);
+        let (view, vcx) = open_reader(&mut cx, backend, book, chapter, 1280., 800.);
+        wait_for_total(&view, vcx);
+        update_reader(&view, vcx, |r, _, cx| r.toggle_highlights(cx));
+        update_reader(&view, vcx, |r, _, cx| {
+            let pages = &mut r.model.pages;
+            if loaded {
+                pages.chapters.insert(1, pages.chapters[&0].clone());
+            } else {
+                pages.chapters.remove(&1);
+                pages.layouts.remove(&1);
+            }
+            r.show_highlight("tea", cx);
+        });
+        let (chapter, page, popover) = read_reader(&view, vcx, |r| {
+            let spread = r.model.place.spread;
+            let layout = r.layout(spread.chapter).expect("the layout");
+            let last = (spread.page + r.model.pages.pages_per_spread()).min(layout.pages.len()) - 1;
+            (
+                spread.chapter,
+                layout.pages[spread.page].start..layout.pages[last].end,
+                r.model.marks.popover.as_ref().map(|p| p.id.clone()),
+            )
+        });
+        assert_eq!(chapter, 1, "loaded: {loaded}");
+        assert!(page.contains(&PLACED), "loaded: {loaded}: {page:?}");
+        assert_eq!(popover.as_deref(), Some("tea"), "loaded: {loaded}");
+    }
+}
+
 /// The arrow keys on the tabs go from tab to tab, also to the third one.
 #[test]
 fn the_arrow_keys_reach_the_tab_highlights() {
@@ -208,6 +295,24 @@ fn export_of_the_tab_opens_the_menu_of_the_formats() {
         "{:?}",
         focused(vcx)
     );
+}
+
+#[test]
+fn export_of_the_tab_counts_the_highlights_that_it_writes() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_highlighted(
+        &mut cx,
+        annotated_middlemarch(vec![
+            anchored("tea", 200, 260, HighlightColor::Yellow),
+            highlight("kobo", "Chapter 1"),
+            highlight("kindle", "Chapter 1"),
+        ]),
+    );
+    update_reader(&view, vcx, |r, _, cx| r.toggle_highlights(cx));
+    assert_eq!(read_reader(&view, vcx, |r| r.highlight_rows().len()), 1);
+    assert!(find_node(vcx, Role::Button, "Export 3 highlights").is_some());
+    click_on(vcx, "reader-highlights-export");
+    assert!(find_node(vcx, Role::Menu, "Export 3 highlights").is_some());
 }
 
 /// "Open in Notebook" of the tab closes the book and shows its highlights in the Notebook.

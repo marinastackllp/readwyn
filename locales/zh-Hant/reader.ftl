@@ -381,6 +381,12 @@ reader-highlights-empty-line = 請在頁面上選取文字，然後選擇顏色�
 reader-highlights-empty-private = 私密閱讀不會建立螢光標記。
 # What a screen reader hears when the tab Highlights shows a list without a highlight.
 reader-highlights-none-spoken = 還沒有螢光標記。{ $line }
+# The tab Highlights when its highlights did not load
+# (design/quire/ReaderHighlightsFailed.dc.html). The reason is under the title.
+reader-highlights-not-loaded = 無法載入螢光標記
+# What a screen reader hears when that tab shows. `$reason` is one or more whole sentences.
+reader-highlights-not-loaded-spoken = 無法載入螢光標記。{ $reason }
+reader-highlights-try-again = 重試
 # The buttons at the foot of the tab Highlights.
 reader-highlights-export = 匯出
 reader-highlights-open-in-notebook = 在筆記本中打開

@@ -3,7 +3,7 @@ use ryn_api::SeriesRef;
 use ryn_api::{BookRow, BookSection, Genre, SpeakLanguage, Timestamp, VoiceOption, VoiceQuality};
 use std::collections::BTreeMap;
 
-fn middlemarch() -> BookDetail {
+pub(super) fn middlemarch() -> BookDetail {
     BookDetail {
         spine: None,
         file_spine: false,
@@ -968,8 +968,8 @@ const OTHER_BOOK: BookId = BookId(2);
 /// Another book of the library of the sheet.
 fn other_book(form: &EditForm) -> EditBook {
     EditBook {
-        library: form.library.clone(),
         book: OTHER_BOOK,
+        ..form.edit_book()
     }
 }
 
@@ -977,7 +977,7 @@ fn other_book(form: &EditForm) -> EditBook {
 fn other_library(form: &EditForm) -> EditBook {
     EditBook {
         library: LibraryId("other".into()),
-        book: form.book,
+        ..form.edit_book()
     }
 }
 
@@ -1026,7 +1026,7 @@ fn a_voice_reply_for_the_book_of_the_sheet_fills_the_voice_field() {
 
 #[test]
 fn a_cover_request_names_the_source_of_a_fetched_cover_only() {
-    let form = form();
+    let mut form = form();
     let fetched = form.cover_request(library(), fetch_from("openlibrary"));
     assert_eq!(fetched.from, Some(identifier_label("openlibrary")));
     assert_eq!(fetched.book, form.book);
@@ -1058,7 +1058,7 @@ fn typed_query() -> FetchQuery {
 
 #[test]
 fn fetch_a_cover_sends_the_typed_title_and_authors() {
-    let form = typed_form();
+    let mut form = typed_form();
 
     let fetched = form.cover_request(library(), fetch_from("google"));
 
@@ -1084,10 +1084,8 @@ fn fetch_details_sends_the_typed_title_and_authors() {
 
     let request = form.metadata_request(library());
 
-    assert_eq!(request.library, library());
-    assert_eq!(request.book, form.book);
     assert_eq!(request.query, typed_query());
-    assert_eq!(request.edit_book(), form.edit_book());
+    assert_eq!(request.asked, form.edit_book());
 }
 
 #[test]
@@ -1392,6 +1390,21 @@ fn the_language_menu_lists_the_languages_by_name_and_the_current_code() {
     let codes = language_choices(Some("xyz"));
     assert_eq!(codes.len(), LANGUAGES.len() + 1);
     assert!(codes.contains(&"xyz".to_owned()));
+}
+
+#[test]
+fn the_language_menu_offers_modern_greek_and_names_ancient_greek_apart() {
+    let codes = language_choices(None);
+    assert!(codes.contains(&"ell".to_owned()), "{codes:?}");
+    assert!(codes.contains(&"grc".to_owned()), "{codes:?}");
+    let codes = language_choices(Some("ell"));
+    let names: std::collections::BTreeSet<&str> = codes.iter().map(|c| language_name(c)).collect();
+    assert_eq!(names.len(), codes.len(), "{names:?}");
+    assert_eq!(language_name("ell"), "Greek");
+    assert_ne!(
+        crate::format::own_language_name("grc"),
+        crate::format::own_language_name("ell")
+    );
 }
 
 #[test]

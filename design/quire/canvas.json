@@ -3761,6 +3761,14 @@
    "title": "Reader · no highlights yet",
    "page": "reader"
   },
+  "ReaderHighlightsFailed.dc.html": {
+   "x": 3700,
+   "y": 11960,
+   "w": 1280,
+   "h": 800,
+   "title": "Reader · the highlights did not load",
+   "page": "reader"
+  },
   "StatsBookMenu.dc.html": {
    "x": 0,
    "y": 3820,

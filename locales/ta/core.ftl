@@ -78,12 +78,16 @@ core-audiobook-not-removed = ஒலிப்புத்தகம் அகற�
 # The reason of a file that "Add books" skipped.
 core-not-a-book-file = EPUB, MOBI, PDF, OEB அல்லது காமிக் கோப்பு அல்ல
 core-file-does-not-read = கோப்பு சேதமடைந்துள்ளது, அல்லது அது முழுமையான புத்தகம் அல்ல
+# The reason of a book file that "Add books" refused, after its name.
+core-file-protected = கோப்பில் நகல் பாதுகாப்பு உள்ளது, { -brand-name } அதைத் திறக்காது
 core-file-changed-while-added = சேர்க்கும்போது கோப்பு மாறியது; கோப்பை மீண்டும் சேர்க்கவும்
 # "The reader" is the part of the app that reads the file, not the reader view of a book.
 core-reader-failed = கோப்பைப் படிக்க முடியவில்லை: இந்தக் கோப்பில் படிக்கும் நிரல் தோல்வியடைந்தது
 # The book has a file of this format: "The book has a PDF file already."
 core-format-already = புத்தகத்தில் ஏற்கெனவே ஒரு { $format } கோப்பு உள்ளது.
 core-no-book-file = { $title }-க்குப் புத்தகக் கோப்பு இல்லை
+# The toast after "Count words" on a scanned PDF or a book of pictures only.
+core-no-text-to-count = புத்தகத்தில் எண்ணுவதற்கு உரை இல்லை. அதன் சொல் எண்ணிக்கையும் பக்க எண்ணிக்கையும் முன்பு இருந்தபடியே இருக்கும்.
 # A book that another window or another copy of the app removed while this one showed it.
 core-book-gone = புத்தகம் இனி நூலகத்தில் இல்லை. வேறொரு புத்தகத்தைத் தேர்வுசெய்யவும்.
 core-page-too-large = பக்கம் காட்ட முடியாத அளவுக்குப் பெரியது: { $width } x { $height } பிக்சல்கள். தொடர்ந்து படிக்கப் பக்கத்தைப் புரட்டவும்.

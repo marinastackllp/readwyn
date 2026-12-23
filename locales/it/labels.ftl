@@ -25,3 +25,4 @@ labels-czech = ceco
 labels-finnish = finlandese
 labels-latin = latino
 labels-greek = greco
+labels-ancient-greek = greco antico

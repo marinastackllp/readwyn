@@ -5,6 +5,34 @@ use super::*;
 use crate::picture::PictureFile;
 
 impl LibraryWindow {
+    pub fn load_spine(&mut self, source: SpineSource, cx: &mut Context<Self>) {
+        let (Some(library), Some(edit)) = (self.library(), &mut self.edit) else {
+            return;
+        };
+        self.desk.menu = None;
+        let sheet = edit.focus.clone();
+        let request = edit.form.spine_request(library, source);
+        let source = request.source.clone();
+        let asked = EditBook {
+            library: request.library.clone(),
+            ..edit.form.edit_book()
+        };
+        self.call(
+            None,
+            cx,
+            move |backend| actions::load_spine(backend, &request),
+            move |view, preview, cx| {
+                if let Some(edit) = view.edit_that_asked(&sheet)
+                    && edit.form.apply_spine(source, preview, &asked)
+                {
+                    edit.show_new_spine();
+                    edit.say_spine();
+                    cx.notify();
+                }
+            },
+        );
+    }
+
     /// The spine image of the 3D library (`EditDetailsSpine.dc.html`): its preview, where
     /// it comes from, and "Change spine".
     pub(super) fn render_edit_spine(&self, t: &Theme, cx: &mut Context<Self>) -> Div {

@@ -176,6 +176,22 @@ fn match_index<'a, S: StoreAccess>(
         .expect("the index is set above if it was empty"))
 }
 
+/// The match that `find` gives for a file. Another call can remove a book after the index
+/// was made: a match with such a book makes the index again.
+fn live_match<S: StoreAccess>(
+    store: &mut S,
+    index: &mut Index,
+    find: impl Fn(&MatchIndex) -> Option<(BookId, ryn_api::health::MatchStrength)>,
+) -> ApiResult<Option<(BookId, ryn_api::health::MatchStrength)>> {
+    while let Some(found) = find(match_index(store, index)?) {
+        if store.with(|store| store.cache().book_exists(found.0).map_err(store_error))? {
+            return Ok(Some(found));
+        }
+        *index = None;
+    }
+    Ok(None)
+}
+
 /// How "Add books" reaches the store of a library. "Add books" takes the store only to
 /// check for a duplicate, to read the rows of the match index, and to append the
 /// records. It reads, parses, converts, and checks each file without the store: a slow
@@ -280,7 +296,7 @@ fn parse(path: &Path) -> ApiResult<Parsed> {
             Err(ryn_formats::FormatError::NoPages) => {
                 return Ok(Parsed::Skipped(ryn_api::SkipReason::NoPages));
             }
-            Err(e) => return Err(read_error(path, e, comic_reason)),
+            Err(e) => return Err(read_error(path, format, e, comic_reason)),
         };
         let metadata = Box::new(ryn_formats::comic::metadata(&scan));
         return Ok(Parsed::Comic {
@@ -293,7 +309,7 @@ fn parse(path: &Path) -> ApiResult<Parsed> {
     // refusal is a message of `locales/en/`, not the bare error of the reader.
     // A fault of the computer gives the message of its fault ([`read_error`]).
     let metadata = ryn_formats::read_metadata(path, format).map_err(|e| {
-        read_error(path, e, |e| {
+        read_error(path, format, e, |e| {
             log::warn!("a book file does not read: {}: {e}", path.display());
             text!("core-file-does-not-read").to_owned()
         })
@@ -305,10 +321,12 @@ fn parse(path: &Path) -> ApiResult<Parsed> {
 }
 
 /// The error of a book file at `path` that does not read. A fault of the computer (a file
-/// that is gone, a disk error) gives the message of the fault; any other error
-/// is a file that the reader refuses, with the reason that `reason` gives.
+/// that is gone, a disk error) gives the message of the fault, and a file with copy
+/// protection gives its own message; any other error is a file that the reader refuses, with
+/// the reason that `reason` gives.
 fn read_error(
     path: &Path,
+    format: Format,
     error: ryn_formats::FormatError,
     reason: impl FnOnce(ryn_formats::FormatError) -> String,
 ) -> ApiError {
@@ -317,15 +335,10 @@ fn read_error(
     {
         return fault.error();
     }
+    if matches!(ryn_formats::is_protected(path, format), Ok(true)) {
+        return ApiError::invalid(text!("core-file-protected"));
+    }
     ApiError::invalid(reason(error))
-}
-
-/// True if "Add books" surely converts a book file of `format` to EPUB 3: MOBI, PDF, and
-/// OEB always convert (`ryn_convert::SourceKind::needs_conversion`). An EPUB converts only
-/// if it is an EPUB 2, which only the converter tells: its step stays Reading. A comic does
-/// not convert.
-fn converts(format: Format) -> bool {
-    !format.is_comic() && format != Format::Epub
 }
 
 /// Runs `convert`, the conversion of a book file of `format`. If the format converts, the
@@ -335,7 +348,7 @@ fn converting<T>(
     format: Format,
     convert: impl FnOnce() -> T,
 ) -> T {
-    if !converts(format) {
+    if !format.converts_on_add() {
         return convert();
     }
     on_step(AddStep::Converting);
@@ -552,9 +565,9 @@ fn add_file<S: StoreAccess>(
         .map(|v| v.to_string());
     let mut keys = file_keys(&metadata, path, scan.is_some(), volume);
     if mode == AddMode::Check {
-        let index = match_index(store, matches)?;
         if scan.is_none() {
-            if let Some(found) = index.find_by_details(&keys) {
+            let found = live_match(store, matches, |index| index.find_by_details(&keys))?;
+            if let Some(found) = found {
                 return Ok(review(&metadata, path, format, found));
             }
             keys.print = contained(|| {
@@ -566,7 +579,7 @@ fn add_file<S: StoreAccess>(
             .map(|p| print::keys(&p))
             .unwrap_or_default();
         }
-        if let Some(found) = index.find(&keys) {
+        if let Some(found) = live_match(store, matches, |index| index.find(&keys))? {
             return Ok(review(&metadata, path, format, found));
         }
     }
@@ -1142,6 +1155,9 @@ pub fn text_file(detail: &BookDetail) -> ApiResult<(Format, std::path::PathBuf)>
 pub(crate) fn count(format: Format, path: &Path) -> ApiResult<WordCountReport> {
     let words =
         ryn_formats::word_count(path, format).map_err(|e| ApiError::invalid(e.to_string()))?;
+    if words == 0 {
+        return Err(ApiError::invalid(text!("core-no-text-to-count")));
+    }
     Ok(WordCountReport {
         words,
         pages: ryn_formats::estimate_pages(words),
@@ -1199,6 +1215,10 @@ mod clean_text_tests;
 #[cfg(test)]
 #[path = "books_progress_tests.rs"]
 mod progress_tests;
+
+#[cfg(test)]
+#[path = "books_removed_meanwhile_tests.rs"]
+mod removed_meanwhile_tests;
 
 /// A new comic keeps its page list (`AddHost::keep_comic`).
 #[cfg(test)]

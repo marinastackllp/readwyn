@@ -520,6 +520,14 @@ pub fn name_input(input: impl IntoElement, empty: bool) -> Div {
         .child(input)
 }
 
+pub fn is_tab_or_shift_tab(event: &gpui::KeyDownEvent) -> bool {
+    let keys = &event.keystroke;
+    keys.key == "tab"
+        && !keys.modifiers.secondary()
+        && !keys.modifiers.control
+        && !keys.modifiers.alt
+}
+
 /// The shell of an option with a mark and its text (`.opt`).
 pub fn option_shell(id: impl Into<ElementId>) -> Stateful<Div> {
     div()

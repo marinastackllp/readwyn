@@ -78,12 +78,16 @@ core-audiobook-not-removed = Het luisterboek is niet weggehaald. Probeer het opn
 # The reason of a file that "Add books" skipped.
 core-not-a-book-file = geen EPUB-, MOBI-, PDF-, OEB- of stripbestand
 core-file-does-not-read = het bestand is beschadigd, of het is geen volledig boek
+# The reason of a book file that "Add books" refused, after its name.
+core-file-protected = het bestand heeft een kopieerbeveiliging, en { -brand-name } opent het niet
 core-file-changed-while-added = het bestand is gewijzigd tijdens het toevoegen; voeg het bestand opnieuw toe
 # "The reader" is the part of the app that reads the file, not the reader view of a book.
 core-reader-failed = het bestand kan niet worden gelezen: het inlezen van dit bestand is mislukt
 # The book has a file of this format: "The book has a PDF file already."
 core-format-already = Het boek heeft al een { $format }-bestand.
 core-no-book-file = { $title } heeft geen boekbestand
+# The toast after "Count words" on a scanned PDF or a book of pictures only.
+core-no-text-to-count = Het boek heeft geen tekst om te tellen. Het aantal woorden en het aantal pagina’s blijven zoals ze waren.
 # A book that another window or another copy of the app removed while this one showed it.
 core-book-gone = Het boek staat niet meer in de bibliotheek. Kies een ander boek.
 core-page-too-large = De pagina is te groot om te tonen: { $width } x { $height } pixels. Blader om verder te lezen.

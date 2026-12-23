@@ -388,6 +388,12 @@ reader-highlights-empty-line = Selecteer woorden op de pagina en kies daarna een
 reader-highlights-empty-private = Bij privé lezen worden geen markeringen gemaakt.
 # What a screen reader hears when the tab Highlights shows a list without a highlight.
 reader-highlights-none-spoken = Nog geen markeringen. { $line }
+# The tab Highlights when its highlights did not load
+# (design/quire/ReaderHighlightsFailed.dc.html). The reason is under the title.
+reader-highlights-not-loaded = De markeringen konden niet worden geladen
+# What a screen reader hears when that tab shows. `$reason` is one or more whole sentences.
+reader-highlights-not-loaded-spoken = De markeringen konden niet worden geladen. { $reason }
+reader-highlights-try-again = Probeer opnieuw
 # The buttons at the foot of the tab Highlights.
 reader-highlights-export = Exporteer
 reader-highlights-open-in-notebook = Open in Notitieboek

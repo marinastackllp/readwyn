@@ -171,6 +171,9 @@ pub struct ReaderPlace {
     /// A canonical-text offset in `spread.chapter` to show, once the chapter is laid
     /// out.
     pub target: Option<u32>,
+    /// The chapter and the id of the highlight that a jump goes to, until the chapter loads:
+    /// `target` is then the place of its anchor, which can be of another file of the book.
+    pub awaited_highlight: Option<(u32, String)>,
     pub turn: Option<Turn>,
     /// Holds a turn at this progress, for tests.
     pub frozen_turn: Option<f32>,
@@ -387,6 +390,7 @@ impl ReaderModel {
                 settled_page: None,
                 pressed_chapter: None,
                 target,
+                awaited_highlight: None,
                 turn: None,
                 frozen_turn: None,
                 saved,

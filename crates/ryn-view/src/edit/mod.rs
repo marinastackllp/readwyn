@@ -9,11 +9,12 @@ use std::path::PathBuf;
 
 use ryn_api::details::{description_text, pubdate_text, series_index_text};
 use ryn_api::{
-    BookDetail, BookEdit, BookId, BookVoice, CoverImage, CoverSource, EditReport, Family,
-    FetchQuery, Genre, LibraryId, MetadataLookup, SpeakLanguage, SpineInfo, SpineOrigin,
+    BookDetail, BookEdit, BookId, BookVoice, CoverImage, CoverSource, DeviceKind, EditReport,
+    Family, FetchQuery, Genre, LibraryId, MetadataLookup, SpeakLanguage, SpineInfo, SpineOrigin,
     SpinePreview, SpineSource, VoiceOption, VoiceSource,
 };
 
+use crate::asks::Asks;
 use crate::state::{ViewState, language_name};
 use ryn_text::text;
 
@@ -31,9 +32,9 @@ const NAME_START: char = '\u{E000}';
 const NAME_END: char = '\u{E001}';
 
 /// The languages that the Language menu offers, as ISO 639-2 codes.
-pub const LANGUAGES: [&str; 22] = [
-    "eng", "ara", "ben", "zho", "nld", "fra", "deu", "grc", "hin", "ita", "jpn", "kan", "kor",
-    "lat", "mal", "pol", "por", "rus", "spa", "swe", "tam", "tel",
+pub const LANGUAGES: [&str; 23] = [
+    "eng", "ara", "ben", "zho", "nld", "fra", "deu", "ell", "grc", "hin", "ita", "jpn", "kan",
+    "kor", "lat", "mal", "pol", "por", "rus", "spa", "swe", "tam", "tel",
 ];
 
 #[derive(Debug, Clone, PartialEq)]
@@ -50,7 +51,10 @@ pub struct EditForm {
     /// A new cover, or `Some(None)` to remove the cover. `None` keeps the stored cover.
     pub cover: Option<Option<CoverImage>>,
     pub pages_estimated: bool,
+    /// The connected e-reader that holds the book, by its label. `None` also for a comic: a
+    /// send gives an e-reader no details of it.
     pub device: Option<String>,
+    pub device_kind: DeviceKind,
     pub voice_auto: Option<String>,
     pub voice_source: Option<VoiceSource>,
     /// The voices of the book's language that read books aloud, once the backend
@@ -77,6 +81,10 @@ pub struct EditForm {
     /// The book file has a spine image: "Change spine" offers "Use the spine in the book
     /// file".
     pub file_spine: bool,
+    /// The choices of a cover in the sheet: a reply for an older one changes nothing.
+    covers_asked: Asks,
+    /// The choices of a spine in the sheet.
+    spines_asked: Asks,
     /// The item of the author menu that Up and Down chose.
     pub author_choice: usize,
     /// The section "More details" is open: the sheet shows the fields of [`in_more`]. It is
@@ -104,11 +112,14 @@ pub struct NewSpine {
 
 /// The book that a request of the sheet asked for: its library and its ID. A reply for
 /// another book, or for the book with the same ID in another library (book IDs belong to
-/// one library), changes nothing.
+/// one library), changes nothing. A new cover or a new spine that the user chose after the
+/// request stays.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EditBook {
     pub library: LibraryId,
     pub book: BookId,
+    pub cover_seq: u64,
+    pub spine_seq: u64,
 }
 
 /// What [`actions::load_voice`] needs.
@@ -152,19 +163,9 @@ pub struct CoverRequest {
 /// the authors that the sheet shows.
 #[derive(Debug, Clone)]
 pub struct MetadataRequest {
-    pub library: LibraryId,
-    pub book: BookId,
-    pub query: FetchQuery,
-}
-
-impl MetadataRequest {
     /// The book that the request asked for: its reply fills only the sheet of that book.
-    pub fn edit_book(&self) -> EditBook {
-        EditBook {
-            library: self.library.clone(),
-            book: self.book,
-        }
-    }
+    pub asked: EditBook,
+    pub query: FetchQuery,
 }
 
 /// What [`actions::load_spine`] needs.
@@ -419,6 +420,7 @@ impl EditForm {
             cover: None,
             pages_estimated: detail.page_count_estimated,
             device,
+            device_kind: DeviceKind::default(),
             voice_auto: detail.voice.automatic.clone(),
             voice_source: detail.voice.source,
             listen: None,
@@ -431,6 +433,8 @@ impl EditForm {
             spine_stored: detail.spine.clone(),
             spine: None,
             file_spine: detail.file_spine,
+            covers_asked: Asks::default(),
+            spines_asked: Asks::default(),
             author_choice: 0,
             more_open: false,
         }
@@ -821,11 +825,15 @@ impl EditForm {
     pub fn undo(&mut self, field: &Field) -> Option<LanguageRequest> {
         match field {
             Field::Cover => {
+                self.covers_asked.end_all();
                 self.cover = None;
                 self.cover_from = None;
                 self.cover_with_metadata = false;
             }
-            Field::Spine => self.spine = None,
+            Field::Spine => {
+                self.spines_asked.end_all();
+                self.spine = None;
+            }
             Field::Language => {
                 let before = self.voice_language();
                 self.values.take_field(&self.stored, &Field::Language);
@@ -837,13 +845,20 @@ impl EditForm {
         None
     }
 
+    /// The e-reader that keeps old details after the save until the book goes to it again.
+    fn outdated_device(&self) -> Option<&str> {
+        self.device.as_deref().filter(|_| {
+            self.fields()
+                .iter()
+                .any(|f| f.goes_to(self.device_kind) && self.changed(f))
+        })
+    }
+
     pub fn summary(&self) -> String {
         let changes = self.changes();
-        match &self.device {
-            Some(kind) if changes > 0 => {
-                text!("edit-summary-device", count = changes, kind = kind.as_str())
-            }
-            _ => text!("edit-summary", count = changes),
+        match self.outdated_device() {
+            Some(kind) => text!("edit-summary-device", count = changes, kind = kind),
+            None => text!("edit-summary", count = changes),
         }
     }
 
@@ -852,15 +867,10 @@ impl EditForm {
     }
 
     pub fn summary_parts(&self) -> (String, Option<String>) {
-        let changes = self.changes();
-        let count = text!("edit-changes", count = changes);
-        if changes == 0 {
-            return (count, None);
-        }
+        let count = text!("edit-changes", count = self.changes());
         let note = self
-            .device
-            .as_ref()
-            .map(|kind| text!("edit-device-keeps", kind = kind.as_str()));
+            .outdated_device()
+            .map(|kind| text!("edit-device-keeps", kind = kind));
         (count, note)
     }
 
@@ -965,6 +975,7 @@ impl EditForm {
     }
 
     pub fn set_cover(&mut self, cover: Option<CoverImage>, from: Option<String>) {
+        self.covers_asked.end_all();
         self.cover_from = cover.as_ref().and(from);
         self.cover = Some(cover);
     }
@@ -1020,6 +1031,7 @@ impl EditForm {
     /// Takes a new spine image, or `None` to remove the spine. Without a stored spine,
     /// `None` only drops a new spine: the book keeps the spine made from its cover.
     pub fn set_spine(&mut self, spine: Option<NewSpine>) {
+        self.spines_asked.end_all();
         self.spine = match (spine, &self.spine_stored) {
             (None, None) => None,
             (spine, _) => Some(spine),
@@ -1066,8 +1078,24 @@ impl EditForm {
             .fields
             .iter()
             .find(|(f, _)| f == field)
-            .filter(|_| self.changed(field))
+            .filter(|_| self.keeps_fetched(field))
             .map(|(_, name)| name.as_str())
+    }
+
+    /// True if a save stores the value that the last "Fetch details" gave `field`. A list of
+    /// genres keeps it while one fetched genre is left.
+    fn keeps_fetched(&self, field: &Field) -> bool {
+        let Some(last) = &self.last_fetch else {
+            return false;
+        };
+        self.changed(field)
+            && match field {
+                Field::Cover => self.cover == last.cover_after,
+                Field::Genres => self.values.genres.iter().any(|genre| {
+                    last.after.genres.contains(genre) && !last.before.genres.contains(genre)
+                }),
+                field => !self.values.differs(&last.after, field),
+            }
     }
 
     pub fn fetch_notice(&self) -> Option<(String, String)> {
@@ -1141,7 +1169,7 @@ impl EditForm {
             .map(|spine| spine.as_ref().map(|s| s.source.clone()));
         if !edit.is_empty() {
             edit.fetched_from = self.fetched.as_ref().map_or_else(Vec::new, |fetched| {
-                fetched.kept_sources(|field| self.changed(field))
+                fetched.kept_sources(|field| self.keeps_fetched(field))
             });
         }
         Ok(edit)
@@ -1279,7 +1307,8 @@ impl EditForm {
     /// The request for a new cover from `source`. A fetched cover names its source, and
     /// the fetch searches with the title and the authors that the sheet shows
     /// ([`EditForm::fetch_query`]).
-    pub fn cover_request(&self, library: LibraryId, source: CoverSource) -> CoverRequest {
+    pub fn cover_request(&mut self, library: LibraryId, source: CoverSource) -> CoverRequest {
+        self.covers_asked.ask();
         let (source, from) = match source {
             CoverSource::FetchFrom { source, .. } => {
                 let from = Some(identifier_label(&source));
@@ -1312,17 +1341,22 @@ impl EditForm {
     /// The request of "Fetch details" for the book of the sheet in `library`.
     pub fn metadata_request(&self, library: LibraryId) -> MetadataRequest {
         MetadataRequest {
-            library,
-            book: self.book,
+            asked: EditBook {
+                library,
+                ..self.edit_book()
+            },
             query: self.fetch_query(),
         }
     }
 
-    /// The book of the sheet, for a request whose reply comes later.
+    /// The book of the sheet, for a request whose reply comes later. For a new cover or a
+    /// new spine, call it after [`EditForm::cover_request`] or [`EditForm::spine_request`].
     pub fn edit_book(&self) -> EditBook {
         EditBook {
             library: self.library.clone(),
             book: self.book,
+            cover_seq: self.covers_asked.last(),
+            spine_seq: self.spines_asked.last(),
         }
     }
 
@@ -1332,14 +1366,16 @@ impl EditForm {
     }
 
     /// Takes the reply of [`actions::load_cover`] for `asked`. Returns false for a reply
-    /// for another book ([`EditBook`]): it changes nothing.
+    /// for another book ([`EditBook`]), or for a cover that is not the last choice of the
+    /// user: it changes nothing.
     pub fn apply_cover(
         &mut self,
         image: CoverImage,
         from: Option<String>,
         asked: &EditBook,
     ) -> bool {
-        if !self.edits(&asked.library, asked.book) {
+        if !self.edits(&asked.library, asked.book) || !self.covers_asked.is_latest(asked.cover_seq)
+        {
             return false;
         }
         self.cover_with_metadata = false;
@@ -1347,7 +1383,8 @@ impl EditForm {
         true
     }
 
-    pub fn spine_request(&self, library: LibraryId, source: SpineSource) -> SpineRequest {
+    pub fn spine_request(&mut self, library: LibraryId, source: SpineSource) -> SpineRequest {
+        self.spines_asked.ask();
         SpineRequest {
             library,
             book: self.book,
@@ -1356,14 +1393,16 @@ impl EditForm {
     }
 
     /// Takes the reply of [`actions::load_spine`] for `asked`. Returns false for a reply
-    /// for another book ([`EditBook`]): it changes nothing.
+    /// for another book ([`EditBook`]), or for a spine that is not the last choice of the
+    /// user: it changes nothing.
     pub fn apply_spine(
         &mut self,
         source: SpineSource,
         preview: SpinePreview,
         asked: &EditBook,
     ) -> bool {
-        if !self.edits(&asked.library, asked.book) {
+        if !self.edits(&asked.library, asked.book) || !self.spines_asked.is_latest(asked.spine_seq)
+        {
             return false;
         }
         self.set_spine(Some(NewSpine { source, preview }));
@@ -1379,11 +1418,20 @@ impl EditForm {
             return false;
         }
         let description = lookup.description.as_deref().map(description_text);
+        if !self.covers_asked.is_latest(asked.cover_seq) {
+            let lookup = MetadataLookup {
+                cover: None,
+                ..lookup.clone()
+            };
+            self.apply_lookup(&lookup, description);
+            return true;
+        }
         let chosen = self.has_chosen_cover();
         self.apply_lookup(lookup, description);
-        if !chosen && let Some(Some(cover)) = self.cover.clone() {
-            let from = self.source(&Field::Cover).map(str::to_owned);
-            self.set_cover(Some(cover), from);
+        // The sequence of the covers stays: a cover that the user asked for before this
+        // reply still replaces the cover of the lookup.
+        if !chosen && matches!(self.cover, Some(Some(_))) {
+            self.cover_from = self.source(&Field::Cover).map(str::to_owned);
         }
         true
     }
@@ -1471,28 +1519,31 @@ impl ViewState {
 
     /// The form of the edit sheet for `detail`, a book of the current library. It is `None`
     /// below the Admin level and without a library. A book on the connected device names
-    /// the device.
+    /// the device, except a comic ([`EditForm::device`]).
     pub fn edit_form(&self, detail: &BookDetail) -> Option<EditForm> {
         if !self.is_admin() {
             return None;
         }
         let library = self.library.current.clone()?;
-        let device = self
-            .sync
-            .on_device(detail.row.id)
+        let device = (self.sync.on_device(detail.row.id) && detail.comic_file().is_none())
             .then(|| crate::state::device_label(self.sync.device()));
         let description = detail
             .description
             .as_deref()
             .map(description_text)
             .unwrap_or_default();
-        Some(EditForm::new(library, detail, &description, device))
+        let mut form = EditForm::new(library, detail, &description, device);
+        form.device_kind = self.sync.device().map(|d| d.kind).unwrap_or_default();
+        Some(form)
     }
 }
 
 #[cfg(test)]
 #[path = "mod_chosen_cover_tests.rs"]
 mod chosen_cover_tests;
+#[cfg(test)]
+#[path = "mod_device_note_tests.rs"]
+mod device_note_tests;
 #[cfg(test)]
 #[path = "mod_empty_title_tests.rs"]
 mod empty_title_tests;

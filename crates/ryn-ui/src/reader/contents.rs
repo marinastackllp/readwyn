@@ -139,6 +139,18 @@ fn no_highlights(t: &Theme, line: &str) -> Div {
     .a11y_hidden()
 }
 
+/// `ReaderHighlightsFailed.dc.html`. The tab itself says both texts to a screen reader.
+fn highlights_not_loaded(t: &Theme, reason: &str) -> Div {
+    empty_tab(
+        t,
+        Icon::Highlight,
+        text!("reader-highlights-not-loaded"),
+        reason.to_owned(),
+    )
+    .debug_selector(|| "highlights-not-loaded".into())
+    .a11y_hidden()
+}
+
 /// A panel docked at the left of the window (`.side-panel`), under the top bar: `head`, then
 /// `list`. The contents panel of the reader and the list of bookmarks of a comic are these.
 /// For a screen reader it is a group with the name `name` and the description
@@ -353,18 +365,27 @@ impl ReaderView {
         }
     }
 
-    /// Shows the highlight of row `index` of the tab Highlights, as a click on the row does:
+    /// The pressed button goes: without a new focus, it falls to the window.
+    fn retry_highlights(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        window.focus(&self.panels.contents_tabs);
+        self.panels.focus_contents = true;
+        self.load_highlights(cx);
+        cx.notify();
+    }
+
+    /// Shows the highlight `id` of the tab Highlights, as a click on its row does:
     /// the panel closes, the reader shows the page of the highlight, and the popover of the
     /// highlight opens under it with the focus on its colour, so that the colours, the note,
     /// Copy, and Delete are a key away (`ReaderHighlights.dc.html`). Private reading changes
     /// no highlight: the page takes the focus.
-    pub fn show_highlight(&mut self, index: usize, cx: &mut Context<Self>) {
-        let Some(row) = self.highlight_rows().into_iter().nth(index) else {
+    pub fn show_highlight(&mut self, id: &str, cx: &mut Context<Self>) {
+        let Some(row) = self.highlight_rows().into_iter().find(|row| row.id == id) else {
             return;
         };
         self.panels.panel = None;
         self.panels.highlights.export_menu = false;
         self.jump_to(row.chapter_index, row.offset, cx);
+        self.model.await_highlight(row.chapter_index, row.id);
         let opened = match &row.placed {
             Some(placed) => {
                 self.open_highlight(placed, cx);
@@ -464,9 +485,9 @@ impl ReaderView {
         };
         let on_contents = tab == ContentsTab::Contents;
         // The rows of the tab Highlights, for the list and for the count of the tab. `None`
-        // for a book without the tab, and while the highlights load.
-        let highlight_rows =
-            (has_highlights && !self.panels.highlights.tab.waits()).then(|| self.highlight_rows());
+        // for a book without the tab, and without a load that worked.
+        let highlight_rows = (has_highlights && self.panels.highlights.tab.detail.is_some())
+            .then(|| self.highlight_rows());
         let current = self.current_entry();
         let rows = contents_rows(
             &self.model.doc.book.toc,
@@ -675,6 +696,12 @@ impl ReaderView {
                 "reader-highlights-none-spoken",
                 line = self.model.empty_highlights_line()
             )),
+            ContentsTab::Highlights => self
+                .panels
+                .highlights
+                .tab
+                .not_loaded()
+                .map(|reason| text!("reader-highlights-not-loaded-spoken", reason = reason)),
             _ => None,
         };
         let tip = text!(
@@ -725,6 +752,26 @@ impl ReaderView {
                 .child(text!("reader-loading"))
                 .into_any_element();
         }
+        if let Some(reason) = self.panels.highlights.tab.not_loaded() {
+            return div()
+                .flex_1()
+                .min_h_0()
+                .flex()
+                .flex_col()
+                .items_center()
+                .child(highlights_not_loaded(t, reason).pb(px(14.)))
+                .child(
+                    ui::button("highlights-try-again", Kind::Normal)
+                        .size(Size::Small)
+                        .label(text!("reader-highlights-try-again"))
+                        .build(t)
+                        .debug_selector(|| "reader-highlights-try-again".into())
+                        .on_click(
+                            cx.listener(|view, _, window, cx| view.retry_highlights(window, cx)),
+                        ),
+                )
+                .into_any_element();
+        }
         if rows.is_empty() {
             return div()
                 .flex_1()
@@ -758,7 +805,8 @@ impl ReaderView {
             .flex()
             .flex_col()
             .child(list)
-            .child(self.render_highlights_foot(count, cx))
+            // Export writes also the highlights that have no row.
+            .child(self.render_highlights_foot(self.panels.highlights.tab.annotations().len(), cx))
             .into_any_element()
     }
 
@@ -834,6 +882,7 @@ impl ReaderView {
                 .child(div().flex_1().min_w_0().child(fit_text(note, 2)))
         });
         let last = index + 1 == count;
+        let id = row.id;
         div()
             .id(("highlight-row", index))
             .debug_selector(move || format!("highlight-row {index}"))
@@ -872,7 +921,7 @@ impl ReaderView {
                 }
                 cx.stop_propagation();
             })
-            .on_click(cx.listener(move |view, _, _, cx| view.show_highlight(index, cx)))
+            .on_click(cx.listener(move |view, _, _, cx| view.show_highlight(&id, cx)))
     }
 
     /// The foot of the tab Highlights (`.hl-foot`): Export, with its menu over it, and Open

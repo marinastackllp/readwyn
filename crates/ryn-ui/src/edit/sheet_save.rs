@@ -14,6 +14,12 @@ impl LibraryWindow {
         self.edit.as_mut().filter(|edit| !edit.saving)
     }
 
+    /// The sheet for a reply to a request of the sheet whose focus is `asked`: `None` if that
+    /// sheet closed, also if another one is open.
+    pub(super) fn edit_that_asked(&mut self, asked: &FocusHandle) -> Option<&mut EditSheet> {
+        self.edit_to_change().filter(|edit| edit.focus == *asked)
+    }
+
     /// Typing while a save runs changes nothing: the fields show again what the save sends.
     pub(super) fn put_back_typing(&mut self, cx: &mut Context<Self>) {
         let Some(edit) = &self.edit else { return };

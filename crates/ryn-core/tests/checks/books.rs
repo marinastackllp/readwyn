@@ -204,6 +204,24 @@ fn count_words_keeps_a_page_count_that_is_not_an_estimate() {
     );
 }
 
+#[test]
+fn count_words_of_a_book_without_text_stores_no_count() {
+    let env = Env::new();
+    let lib = env.core.create_library("Main").unwrap().id;
+    let mut scan = BookSpec::new("Scanned Letters", "A. Writer");
+    scan.chapters = vec![Vec::new(), Vec::new()];
+    let file = env.file("scan.pdf", &books::pdf(&scan));
+    let report = env.core.add_books(&lib, &[file]).unwrap();
+    assert_eq!(report.added.len(), 1, "{:?}", report.failed);
+    let counted = env.core.count_words(&lib, report.added[0]);
+    let book = env.core.book(&lib, report.added[0]).unwrap();
+    assert_eq!((book.word_count, book.page_count), (None, None));
+    assert_eq!(
+        counted.unwrap_err().message,
+        ryn_text::text!("core-no-text-to-count")
+    );
+}
+
 fn image_size(path: &std::path::Path) -> (u32, u32) {
     image::image_dimensions(path).unwrap()
 }
@@ -448,4 +466,26 @@ fn a_file_named_pdf_without_the_pdf_header_is_no_book_file() {
         "{message}"
     );
     assert!(!message.contains("%PDF"), "{message}");
+}
+
+#[test]
+fn an_encrypted_pdf_is_refused_with_the_message_of_a_protected_file() {
+    let env = Env::new();
+    let lib = env.core.create_library("Main").unwrap().id;
+    let whole = books::pdf(&BookSpec::new("Notes", "A. Writer"));
+    let whole = String::from_utf8(whole).unwrap();
+    let encrypted = whole.replace(
+        "trailer\n<<",
+        "trailer\n<< /Encrypt << /Filter /Standard >>",
+    );
+    assert_ne!(encrypted, whole);
+    let file = env.file("notes.pdf", encrypted.as_bytes());
+    let report = env
+        .core
+        .add_books(&lib, std::slice::from_ref(&file))
+        .unwrap();
+    assert_eq!(
+        report.failed,
+        [(file, ryn_text::text!("core-file-protected").to_owned())]
+    );
 }

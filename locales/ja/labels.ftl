@@ -25,3 +25,4 @@ labels-czech = チェコ語
 labels-finnish = フィンランド語
 labels-latin = ラテン語
 labels-greek = ギリシャ語
+labels-ancient-greek = 古代ギリシャ語

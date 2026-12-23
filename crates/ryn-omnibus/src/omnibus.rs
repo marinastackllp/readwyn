@@ -104,7 +104,7 @@ fn stored(blobs: &BlobStore, made: Made) -> ApiResult<Stored> {
         .languages
         .iter()
         .map(|l| ryn_api::language_code::three_letter(l))
-        .filter(|l| !l.is_empty() && l != "und")
+        .filter(|l| !l.is_empty())
         .collect();
     languages.dedup();
     let cover = match made.cover.as_deref() {

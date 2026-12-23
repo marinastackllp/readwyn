@@ -614,6 +614,17 @@ impl LibraryWindow {
         })
     }
 
+    /// The greatest height of a menu of [`Self::anchor_below_or_over`]: the larger of the
+    /// rooms under and over the button, less 8 px at the edge of the window.
+    pub(crate) fn room_below_or_over(window: &Window, gap: f32, measured: &Measured) -> f32 {
+        let height = f32::from(window.viewport_size().height);
+        let room = match measured.get() {
+            Some(button) => f32::from(button.top()).max(height - f32::from(button.bottom())) - gap,
+            None => height - 8.,
+        };
+        (room - 8.).max(0.)
+    }
+
     /// A button with its menu above it: the menu ends `above` px over the top of the
     /// button. The Voice field of the edit details sheet sits low in the sheet, so its
     /// menu opens upwards, 6 px over the label of the field.

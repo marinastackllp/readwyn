@@ -38,6 +38,16 @@ pub struct AddReport {
 }
 
 impl AddReport {
+    /// Adds the files of `other`, the report of a later run, to this report.
+    pub fn append(&mut self, other: AddReport) {
+        self.added.extend(other.added);
+        self.duplicates.extend(other.duplicates);
+        self.failed.extend(other.failed);
+        self.skipped.extend(other.skipped);
+        self.review.extend(other.review);
+        self.added_to.extend(other.added_to);
+    }
+
     /// The dropped books: the added books, then the books that were already in the
     /// library. A file that failed has no book.
     pub fn dropped_books(&self) -> Vec<BookId> {

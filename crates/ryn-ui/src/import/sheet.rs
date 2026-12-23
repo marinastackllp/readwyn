@@ -471,10 +471,10 @@ impl LibraryWindow {
             ),
         };
         // What comes over and the notice under it are one text for a screen reader, in
-        // sentences: "What comes over: Book files and covers, …, MOBI and AZW3 converted to
-        // EPUB 3. The time shows after you choose the library. You can keep using …". Orca
-        // reads the loose texts of a dialog when it opens: as loose texts, the items and
-        // the notice are one run without a pause or a lead-in. The notice itself
+        // sentences: "What comes over: Book files and covers, …, MOBI, AZW3 and PDF
+        // converted to EPUB 3. The time shows after you choose the library. You can keep
+        // using …". Orca reads the loose texts of a dialog when it opens: as loose texts,
+        // the items and the notice are one run without a pause or a lead-in. The notice itself
         // is hidden.
         let spoken = ryn_text::text!(
             "import-sheet-spoken",

@@ -78,12 +78,16 @@ core-audiobook-not-removed = Audiobook nie został usunięty. Spróbuj ponownie.
 # The reason of a file that "Add books" skipped.
 core-not-a-book-file = to nie jest plik EPUB, MOBI, PDF, OEB ani plik komiksu
 core-file-does-not-read = plik jest uszkodzony albo nie zawiera całej książki
+# The reason of a book file that "Add books" refused, after its name.
+core-file-protected = plik ma zabezpieczenie przed kopiowaniem, a aplikacja { -brand-name } go nie otwiera
 core-file-changed-while-added = plik zmienił się podczas dodawania; dodaj go ponownie
 # "The reader" is the part of the app that reads the file, not the reader view of a book.
 core-reader-failed = nie można odczytać pliku: moduł odczytu nie obsłużył tego pliku
 # The book has a file of this format: "The book has a PDF file already."
 core-format-already = Książka ma już plik { $format }.
 core-no-book-file = Książka „{ $title }” nie ma pliku książki
+# The toast after "Count words" on a scanned PDF or a book of pictures only.
+core-no-text-to-count = Książka nie ma tekstu do policzenia. Liczba słów i liczba stron pozostają bez zmian.
 # A book that another window or another copy of the app removed while this one showed it.
 core-book-gone = Tej książki nie ma już w bibliotece. Wybierz inną książkę.
 core-page-too-large = Strona jest za duża, aby ją pokazać: { $width } x { $height } px. Przewróć stronę, aby czytać dalej.

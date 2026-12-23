@@ -92,7 +92,7 @@ pub use smart::{BookScope, SmartSql, smart_sql};
 
 /// Increase this number when the schema or the projection changes. The app then
 /// rebuilds the cache from the log.
-pub const SCHEMA_VERSION: i64 = 47;
+pub const SCHEMA_VERSION: i64 = 48;
 
 /// The largest book ID: 2^40, far above any ID of calibre or of Readwyn. The cache skips a
 /// record of a larger book ID, and [`crate::Store::append`] refuses one. So a hostile record
@@ -3222,6 +3222,28 @@ fn put_conversion(
     Ok(())
 }
 
+/// Puts the original `source`, which gets its first conversion now, after the other formats of
+/// a book that has a place, a bookmark, or a highlight in the reading file of another original.
+fn keep_reading_file(tx: &Transaction, book: i64, source: &BlobRef) -> rusqlite::Result<()> {
+    tx.execute(
+        "UPDATE formats AS f
+         SET added_at = (SELECT MIN(MAX(added_at), 9223372036854775806) + 1 FROM formats
+             WHERE book = ?1)
+         WHERE f.book = ?1 AND f.blob = ?2 AND f.format != 'epub'
+         AND NOT EXISTS (SELECT 1 FROM conversions c
+             WHERE c.book = ?1 AND c.source = f.blob AND c.blob IS NOT NULL)
+         AND EXISTS (SELECT 1 FROM formats o WHERE o.book = ?1 AND o.blob != f.blob
+             AND o.added_at >= f.added_at
+             AND (o.format = 'epub' OR EXISTS (SELECT 1 FROM conversions c
+                 WHERE c.book = ?1 AND c.source = o.blob AND c.blob IS NOT NULL)))
+         AND (EXISTS (SELECT 1 FROM reading_positions WHERE book = ?1)
+             OR EXISTS (SELECT 1 FROM bookmarks WHERE book = ?1)
+             OR EXISTS (SELECT 1 FROM annotations WHERE book = ?1))",
+        params![book, source.file_name()],
+    )?;
+    Ok(())
+}
+
 fn set_column(
     tx: &Transaction,
     column: &str,
@@ -3510,6 +3532,7 @@ fn apply_event(tx: &Transaction, event: &Event, ts: Timestamp) -> rusqlite::Resu
             } else {
                 serde_json::to_string(notes).ok()
             };
+            keep_reading_file(tx, book, source)?;
             put_conversion(
                 tx,
                 book,

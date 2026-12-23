@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 
 use ryn_api::{
-    BookId, BookRow, BooksDetails, BooksEdit, BooksEditReport, LibraryId, ReadingStatus,
+    BookId, BookRow, BooksDetails, BooksEdit, BooksEditReport, DeviceKind, LibraryId, ReadingStatus,
 };
 
 use super::{ManyForm, remove_alert, shelf_share};
@@ -30,6 +30,7 @@ pub struct ManyDraft {
     pub authors: Vec<String>,
     pub on_device: usize,
     pub device: Option<String>,
+    pub device_kind: DeviceKind,
     pub order: String,
 }
 
@@ -48,6 +49,7 @@ impl ManyDraft {
         );
         form.on_device = self.on_device;
         form.device = self.device;
+        form.device_kind = self.device_kind;
         form
     }
 }
@@ -253,7 +255,10 @@ impl ViewState {
                 }
             }
         }
-        let on_device = rows.iter().filter(|r| self.sync.on_device(r.id)).count();
+        let on_device = rows
+            .iter()
+            .filter(|r| self.sync.on_device(r.id) && !r.formats.iter().any(|f| f.is_comic()))
+            .count();
         let device = (on_device > 0).then(|| device_label(self.sync.device()));
         let order = order_words(&self.library.query);
         let target = SelectionTarget {
@@ -270,6 +275,7 @@ impl ViewState {
                 authors,
                 on_device,
                 device,
+                device_kind: self.sync.device().map(|d| d.kind).unwrap_or_default(),
                 order,
             },
         ))

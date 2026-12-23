@@ -382,6 +382,12 @@ reader-highlights-empty-line = ページで単語を選択してから、色を�
 reader-highlights-empty-private = プライベート読書ではハイライトは作成されません。
 # What a screen reader hears when the tab Highlights shows a list without a highlight.
 reader-highlights-none-spoken = ハイライトはまだありません。{ $line }
+# The tab Highlights when its highlights did not load
+# (design/quire/ReaderHighlightsFailed.dc.html). The reason is under the title.
+reader-highlights-not-loaded = ハイライトを読み込めませんでした
+# What a screen reader hears when that tab shows. `$reason` is one or more whole sentences.
+reader-highlights-not-loaded-spoken = ハイライトを読み込めませんでした。{ $reason }
+reader-highlights-try-again = 再試行
 # The buttons at the foot of the tab Highlights.
 reader-highlights-export = エクスポート
 reader-highlights-open-in-notebook = ノートで開く

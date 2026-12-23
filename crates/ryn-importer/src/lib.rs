@@ -983,6 +983,12 @@ fn clean_names(texts: &[String]) -> Vec<String> {
         .collect()
 }
 
+fn languages(codes: &[String]) -> Vec<String> {
+    let mut languages = clean_names(codes);
+    languages.retain(|code| !ryn_api::language_code::is_unknown(code));
+    languages
+}
+
 struct BookRow {
     /// The ID of the book in calibre: the key of its rows in the other tables.
     id: i64,
@@ -1537,7 +1543,7 @@ impl CalibreLibrary {
                     id: scanned.id,
                     title: row.title.clone(),
                     authors: self.authors(id),
-                    language: clean_names(of(&links.languages, id)).into_iter().next(),
+                    language: languages(of(&links.languages, id)).into_iter().next(),
                     identifiers,
                     series,
                     comic: !scanned.formats.is_empty()
@@ -1647,7 +1653,7 @@ impl CalibreLibrary {
                 }),
             });
         }
-        let languages = clean_names(of(&links.languages, id));
+        let languages = languages(of(&links.languages, id));
         if !languages.is_empty() {
             events.push(Event::LanguagesSet { book, languages });
         }

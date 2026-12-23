@@ -129,7 +129,7 @@ fn a_late_fetch_does_not_fill_the_sheet_of_a_book_of_another_library() {
         panic!("a library shows");
     };
     let request = novels_form.metadata_request(novels);
-    assert_eq!(request.edit_book(), asked);
+    assert_eq!(request.asked, asked);
     let Ok(lookup) = lookup_metadata(&backend, &request) else {
         panic!("the sources answer");
     };

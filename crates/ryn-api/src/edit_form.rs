@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use crate::details::{
     parse_estimate, parse_page_count, parse_pubdate, parse_series_index, stored_description,
 };
-use crate::{BookEdit, FacetValue, Genre, MetadataLookup, SeriesRef};
+use crate::{BookEdit, DeviceKind, FacetValue, Genre, MetadataLookup, SeriesRef};
 
 /// The identifiers that "Add identifier" offers, by scheme, with their labels.
 // Not UI text: the labels are names of services and of the ISBN, which a translation keeps.
@@ -87,6 +87,33 @@ pub enum EditField {
     /// The spine image of the book in the 3D library.
     Spine,
     Identifier(String),
+}
+
+impl EditField {
+    /// True if a send of a book gives an e-reader of `kind` the value of this field. A comic
+    /// goes without its details. `ryn-device-sync` writes them: `package_details` for a Kobo
+    /// and a Tolino, `mobi_of` for a Kindle.
+    pub fn goes_to(&self, kind: DeviceKind) -> bool {
+        match self {
+            EditField::Title | EditField::Authors | EditField::Language => true,
+            EditField::Series
+            | EditField::Number
+            | EditField::Publisher
+            | EditField::Description => match kind {
+                DeviceKind::Kobo | DeviceKind::AndroidTolino => true,
+                DeviceKind::Kindle => false,
+            },
+            EditField::Published
+            | EditField::Pages
+            | EditField::Voice
+            | EditField::Genres
+            | EditField::Tags
+            | EditField::Section
+            | EditField::Cover
+            | EditField::Spine
+            | EditField::Identifier(_) => false,
+        }
+    }
 }
 
 /// The values of the fields as text, as the sheet shows them.
@@ -347,13 +374,13 @@ impl Fetched {
         names
     }
 
-    /// The IDs of the sources whose values the fields keep (`changed` tells), for the
+    /// The IDs of the sources whose values the fields keep (`keeps` tells), for the
     /// save. If no asked source has the name of a kept value, every asked source counts.
-    pub fn kept_sources(&self, changed: impl Fn(&EditField) -> bool) -> Vec<String> {
+    pub fn kept_sources(&self, keeps: impl Fn(&EditField) -> bool) -> Vec<String> {
         let kept: Vec<&str> = self
             .fields
             .iter()
-            .filter(|(field, _)| changed(field))
+            .filter(|(field, _)| keeps(field))
             .map(|(_, name)| name.as_str())
             .collect();
         if kept.is_empty() {

@@ -78,12 +78,16 @@ core-audiobook-not-removed = 未能移除有声书。请重试。
 # The reason of a file that "Add books" skipped.
 core-not-a-book-file = 不是 EPUB、MOBI、PDF、OEB 或漫画文件
 core-file-does-not-read = 文件已损坏，或不是完整的图书
+# The reason of a book file that "Add books" refused, after its name.
+core-file-protected = 文件有复制保护，{ -brand-name } 不会打开它
 core-file-changed-while-added = 文件在添加时发生了更改；请重新添加该文件
 # "The reader" is the part of the app that reads the file, not the reader view of a book.
 core-reader-failed = 无法读取文件：读取程序处理此文件时失败
 # The book has a file of this format: "The book has a PDF file already."
 core-format-already = 这本书已有 { $format } 文件。
 core-no-book-file = 《{ $title }》没有图书文件
+# The toast after "Count words" on a scanned PDF or a book of pictures only.
+core-no-text-to-count = 这本书没有可统计的文字。它的字数和页数保持不变。
 # A book that another window or another copy of the app removed while this one showed it.
 core-book-gone = 这本书已不在书库中。请选择其他图书。
 core-page-too-large = 页面太大，无法显示：{ $width } x { $height } 像素。请翻页继续阅读。

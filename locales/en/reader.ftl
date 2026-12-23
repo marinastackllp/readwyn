@@ -388,6 +388,12 @@ reader-highlights-empty-line = Select words on the page, then choose a colour.
 reader-highlights-empty-private = Private reading makes no highlight.
 # What a screen reader hears when the tab Highlights shows a list without a highlight.
 reader-highlights-none-spoken = No highlights yet. { $line }
+# The tab Highlights when its highlights did not load
+# (design/quire/ReaderHighlightsFailed.dc.html). The reason is under the title.
+reader-highlights-not-loaded = The highlights did not load
+# What a screen reader hears when that tab shows. `$reason` is one or more whole sentences.
+reader-highlights-not-loaded-spoken = The highlights did not load. { $reason }
+reader-highlights-try-again = Try again
 # The buttons at the foot of the tab Highlights.
 reader-highlights-export = Export
 reader-highlights-open-in-notebook = Open in Notebook

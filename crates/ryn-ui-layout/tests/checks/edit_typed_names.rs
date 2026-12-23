@@ -153,10 +153,7 @@ fn details_that_come_during_a_drag_make_the_overlay_refuse_the_drop() {
             ..MetadataLookup::default()
         };
         let form = v.edit_form().expect("the sheet");
-        let asked = ryn_view::edit::EditBook {
-            library: form.library.clone(),
-            book: form.book,
-        };
+        let asked = form.edit_book();
         v.edit_fetched(&lookup, &asked, cx);
     });
     assert!(drop_refused(&view, vcx), "the sheet has a change now");
@@ -193,4 +190,23 @@ fn escape_with_a_typed_tag_for_many_books_asks_first() {
         );
     });
     bounds(vcx, "many-discard-alert");
+}
+
+/// The button of a name goes away with the name: the focus goes to the field of the list,
+/// as in the sheet for one book, and Escape still reaches the sheet.
+#[test]
+fn escape_reaches_the_sheet_of_many_books_after_the_keyboard_removes_a_name() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = sheet_of_many(&mut cx, Fake::new(numbered_books(4)));
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    settle(vcx);
+    type_in(vcx, "many-well Tags", "Victorian");
+    press(vcx, "enter");
+    assert!(tab_to(vcx, "Remove Victorian", 60));
+    press(vcx, "enter");
+    assert!(on_a_field(vcx), "{:?}", focused(vcx));
+    press(vcx, "escape");
+    view.read_with(vcx, |v, _| {
+        assert!(v.many_form().is_none() || v.discard_open());
+    });
 }

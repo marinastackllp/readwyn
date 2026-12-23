@@ -78,12 +78,16 @@ core-audiobook-not-removed = オーディオブックは取り除かれません
 # The reason of a file that "Add books" skipped.
 core-not-a-book-file = EPUB、MOBI、PDF、OEB、コミックのいずれのファイルでもありません
 core-file-does-not-read = ファイルが破損しているか、本の全体ではありません
+# The reason of a book file that "Add books" refused, after its name.
+core-file-protected = ファイルにコピープロテクトがあるため、{ -brand-name }では開けません
 core-file-changed-while-added = 追加中にファイルが変更されました。ファイルをもう一度追加してください
 # "The reader" is the part of the app that reads the file, not the reader view of a book.
 core-reader-failed = ファイルを読み込めません：このファイルの読み込み処理が失敗しました
 # The book has a file of this format: "The book has a PDF file already."
 core-format-already = この本にはすでに{ $format }ファイルがあります。
 core-no-book-file = { $title }には本のファイルがありません
+# The toast after "Count words" on a scanned PDF or a book of pictures only.
+core-no-text-to-count = この本には数えるテキストがありません。語数とページ数は元のままです。
 # A book that another window or another copy of the app removed while this one showed it.
 core-book-gone = この本はもうライブラリにありません。別の本を選択してください。
 core-page-too-large = ページが大きすぎて表示できません：{ $width }×{ $height }ピクセル。ページをめくって読み進めてください。
