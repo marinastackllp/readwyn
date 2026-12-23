@@ -136,6 +136,42 @@ fn an_e_reader_is_renamed_its_options_changed_and_forgotten() {
 }
 
 #[test]
+fn a_name_of_two_e_readers_changes_neither_and_the_error_lists_their_keys() {
+    let home = Home::new();
+    kobo_with_progress(&home);
+    home.run(&["device", "sync", "--apply"]).json();
+    let other = home.kobo().with_file_name("Other Kobo");
+    std::fs::rename(home.kobo(), &other).unwrap();
+    std::fs::remove_dir_all(other.join(".readwyn")).unwrap();
+    home.run(&["device", "sync", "--apply"]).json();
+    let known = home.run(&["devices"]).json()["known"].clone();
+    let device = |n: usize, field: &str| known[n][field].as_str().unwrap().to_owned();
+    assert_eq!(known.as_array().unwrap().len(), 2, "{known}");
+    let name = device(0, "name");
+    assert_eq!(name, device(1, "name"));
+    std::fs::remove_dir_all(&other).unwrap();
+
+    let known = home.run(&["devices"]).json();
+    for args in [
+        &["device", "forget", "--device", &name, "--yes"][..],
+        &["device", "rename", "Ana", "--device", &name],
+        &["device", "options", "--device", &name, "--kepub", "off"],
+    ] {
+        let failed = home.run(args);
+        assert_eq!(home.run(&["devices"]).json(), known, "{args:?}");
+        assert_eq!(failed.code, 2, "{args:?}: {}", failed.stdout);
+        for key in [device(0, "key"), device(1, "key")] {
+            assert!(failed.stderr.contains(&key), "{key}: {}", failed.stderr);
+        }
+    }
+    let key = device(1, "key");
+    home.run(&["device", "forget", "--device", &key, "--yes"])
+        .json();
+    home.run(&["device", "rename", "Ana", "--device", &name])
+        .json();
+}
+
+#[test]
 fn a_book_sent_to_the_e_reader_is_removed_from_it_with_yes() {
     let home = Home::new();
     write_device(&home.kobo(), &[]);

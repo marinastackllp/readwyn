@@ -40,14 +40,22 @@ fn known(ctx: &Ctx<'_>) -> CliResult<KnownDevice> {
         });
     };
     let folder = std::path::absolute(wanted).ok();
-    devices
+    let name = wanted.trim().to_lowercase();
+    let named: Vec<&KnownDevice> = devices
         .iter()
-        .find(|d| d.key == wanted)
-        .or_else(|| {
-            devices
-                .iter()
-                .find(|d| d.name.trim().to_lowercase() == wanted.trim().to_lowercase())
-        })
+        .filter(|d| d.name.trim().to_lowercase() == name)
+        .collect();
+    let by_key = devices.iter().find(|d| d.key == wanted);
+    if by_key.is_none() && named.len() > 1 {
+        let list: Vec<String> = named.iter().map(|d| told_apart(d)).collect();
+        return Err(CliError::usage(format!(
+            "{} e-readers have the name {wanted}. Give the key of one: {}",
+            named.len(),
+            list.join(", ")
+        )));
+    }
+    by_key
+        .or_else(|| named.first().copied())
         .or_else(|| {
             devices
                 .iter()
@@ -65,6 +73,15 @@ fn known(ctx: &Ctx<'_>) -> CliResult<KnownDevice> {
                 format!("no e-reader {wanted}. The e-readers: {}", names.join(", "))
             })
         })
+}
+
+fn told_apart(device: &KnownDevice) -> String {
+    let seen = match (&device.connected, device.last_synced) {
+        (Some(folder), _) => format!("connected at {}", folder.display()),
+        (None, Some(at)) => format!("last synced {at}"),
+        (None, None) => "never synced".to_owned(),
+    };
+    format!("{} ({seen})", device.key)
 }
 
 /// The rows of `--only ROW...` or `--skip ROW...`, checked against the rows of the preview.
