@@ -50,7 +50,7 @@ The base of a book is the value of each field that the last sync with a service 
 
 - `ryn_sync::plan` (`crates/ryn-sync/src/plan.rs`) gives the direction of each field: with a base, without a base before the first sync (a merge), and without a base after an earlier sync. A field that changed on both sides goes from the newer side. A time of the service after now is no time (`docs/security.md`, "Outbound connections").
 
-After a sync, a book keeps a new base: the value on the service, with the local value of each field that went there, and the local value of each field that stayed out on its way into the library. So a change that the user did not tick goes the same way at the next sync, and the next review shows it again. A book whose push failed, a book that changed in the library while the sync ran, and a book of which nothing went keep their old base. A base that does not change is not written again.
+After a sync, a book keeps a new base: the value on the service, with the local value of each field that went there, and the local value of each field that stayed out on its way into the library. So a change that the user did not tick goes the same way at the next sync, and the next review shows it again. A book whose push failed and a book of which nothing went keep their old base. After a change during the sync, the base takes what went. A base that does not change is not written again.
 
 The base assumes that the service keeps what the sync sent. Goodreads does: the next read of the shelves gives the value that the sync sent. Goodreads keeps a rating in quarter stars, as the library does ("Facts of the Goodreads API"), so a rating of 3.75 stars goes as 3.75 and comes back as 3.75.
 

@@ -3,25 +3,39 @@
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 
 use ryn_api::calls::*;
-use ryn_api::{BookId, ReadingStatus, Timestamp};
+use ryn_api::{BookId, LibraryId, ReadingStatus, Timestamp};
 use ryn_core::config::Paths;
 use ryn_core::{Core, MemorySecrets, Services};
-use ryn_store::StepClock;
+use ryn_store::{Clock, StepClock};
 use ryn_sync::{BookState, Credentials, PendingAuth, RemoteBook, SyncError, SyncService};
 
-const START: i64 = 1_800_000_000_000;
-const PIRANESI: BookId = BookId(7);
+pub(super) const START: i64 = 1_800_000_000_000;
+pub(super) const PIRANESI: BookId = BookId(7);
 /// The Goodreads ID that the standard calibre library gives Piranesi.
 const REMOTE_ID: &str = "50202953";
 
 type Hook = Box<dyn FnOnce(&Core) + Send>;
 
-/// A reading service that keeps one book, and runs `during_fetch` while it "fetches"
-/// the library: the time when the core holds no library lock.
-struct FakeService {
-    remote: Mutex<Vec<RemoteBook>>,
+/// A reading service that keeps one book. It runs `during_fetch` while it "fetches" the
+/// library, and `during_push` before it takes a push: the times when the core holds no
+/// library lock. As Goodreads does, it keeps what a push sends, and the push is its last
+/// change of the book.
+pub(super) struct FakeService {
+    pub(super) remote: Mutex<Vec<RemoteBook>>,
     core: OnceLock<Weak<Core>>,
+    clock: Arc<StepClock>,
     during_fetch: Mutex<Option<Hook>>,
+    pub(super) during_push: Mutex<Option<Hook>>,
+}
+
+impl FakeService {
+    fn run(&self, hook: &Mutex<Option<Hook>>) {
+        let hook = hook.lock().unwrap().take();
+        if let Some(hook) = hook {
+            let core = self.core.get().and_then(Weak::upgrade).expect("the core");
+            hook(core.as_ref());
+        }
+    }
 }
 
 impl SyncService for FakeService {
@@ -75,11 +89,7 @@ impl SyncService for FakeService {
     }
 
     fn fetch_library(&self, _credentials: &Credentials) -> Result<Vec<RemoteBook>, SyncError> {
-        let hook = self.during_fetch.lock().unwrap().take();
-        if let Some(hook) = hook {
-            let core = self.core.get().and_then(Weak::upgrade).expect("the core");
-            hook(core.as_ref());
-        }
+        self.run(&self.during_fetch);
         Ok(self.remote.lock().unwrap().clone())
     }
     fn send_progress(
@@ -94,15 +104,22 @@ impl SyncService for FakeService {
     fn push(
         &self,
         _credentials: &Credentials,
-        _remote_id: &str,
+        remote_id: &str,
         _remote: Option<&RemoteBook>,
-        _local: &BookState,
+        local: &BookState,
     ) -> Result<(), SyncError> {
+        self.run(&self.during_push);
+        for book in self.remote.lock().unwrap().iter_mut() {
+            if book.remote_id == remote_id {
+                book.state = local.clone();
+                book.updated_at = Some(self.clock.now());
+            }
+        }
         Ok(())
     }
 }
 
-fn remote_piranesi(review: Option<&str>, updated_at: i64) -> RemoteBook {
+pub(super) fn remote_piranesi(review: Option<&str>, updated_at: i64) -> RemoteBook {
     RemoteBook {
         remote_id: REMOTE_ID.into(),
         work_id: None,
@@ -124,8 +141,17 @@ fn remote_piranesi(review: Option<&str>, updated_at: i64) -> RemoteBook {
     }
 }
 
-#[test]
-fn a_review_written_during_a_service_sync_is_not_overwritten_by_an_older_remote_state() {
+/// The standard library with the account of a [`FakeService`] that has Piranesi on
+/// "next-up" since a day before [`START`].
+pub(super) struct Connected {
+    _dir: tempfile::TempDir,
+    pub(super) clock: Arc<StepClock>,
+    pub(super) service: Arc<FakeService>,
+    pub(super) core: Arc<Core>,
+    pub(super) lib: LibraryId,
+}
+
+pub(super) fn connected() -> Connected {
     let dir = tempfile::tempdir().unwrap();
     let mut paths = Paths::for_home(&dir.path().join("home"));
     paths.mount_roots = vec![dir.path().join("Volumes")];
@@ -134,10 +160,11 @@ fn a_review_written_during_a_service_sync_is_not_overwritten_by_an_older_remote_
 
     let clock = StepClock::at(START, 1);
     let service = Arc::new(FakeService {
-        // On the service, Piranesi is on "next-up" since a day before the test.
         remote: Mutex::new(vec![remote_piranesi(None, START - 86_400_000)]),
         core: OnceLock::new(),
+        clock: clock.clone(),
         during_fetch: Mutex::new(None),
+        during_push: Mutex::new(None),
     });
     let http = Arc::new(ryn_http::FakeHttp::new());
     let core = Arc::new(
@@ -160,6 +187,24 @@ fn a_review_written_during_a_service_sync_is_not_overwritten_by_an_older_remote_
     let lib = core.import_calibre(None).unwrap().library.id;
     core.begin_connect("fake").unwrap();
     core.finish_connect("fake").unwrap();
+    Connected {
+        _dir: dir,
+        clock,
+        service,
+        core,
+        lib,
+    }
+}
+
+#[test]
+fn a_review_written_during_a_service_sync_is_not_overwritten_by_an_older_remote_state() {
+    let Connected {
+        _dir,
+        clock,
+        service,
+        core,
+        lib,
+    } = connected();
 
     // The first sync: both sides agree, and the book has a last-sync time.
     sync_all(&core, &lib, "fake").unwrap();
@@ -198,7 +243,7 @@ fn a_review_written_during_a_service_sync_is_not_overwritten_by_an_older_remote_
 }
 
 /// A review of the sync, then the sync with each change that the review ticks at the start.
-fn sync_all(
+pub(super) fn sync_all(
     core: &ryn_core::Core,
     library: &ryn_api::LibraryId,
     service: &str,

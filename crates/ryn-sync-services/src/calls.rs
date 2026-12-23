@@ -171,7 +171,8 @@ pub fn sync_service(
             };
             // A book that changed here while the network calls ran (the Review tab, or
             // another Mac) keeps its change: the pull of the older state does not apply,
-            // and the book is not synced, so the next sync sends the change.
+            // and the book is not synced, so the next sync sends the change. If the sync
+            // sent an older value of the book, the base has it (`base_of_changed_book`).
             let stale = state.changed_at != outcome.changed_at;
             let mut events = Vec::new();
             if outcome.new_identifier {
@@ -203,8 +204,18 @@ pub fn sync_service(
                 outcome.review,
                 store.now(),
             ));
-            if !stale
-                && let Some(base) = &outcome.base
+            let base = if !stale {
+                outcome.base.clone()
+            } else if outcome.pushed {
+                Some(sync::base_of_changed_book(
+                    &outcome.compared,
+                    &state,
+                    zone.as_ref(),
+                ))
+            } else {
+                None
+            };
+            if let Some(base) = &base
                 && store
                     .cache()
                     .service_base(book, service.id())

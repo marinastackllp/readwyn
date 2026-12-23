@@ -260,11 +260,51 @@ pub(crate) struct Outcome {
     /// The base that the book keeps after the sync. `None` if the push failed: the book
     /// keeps its old base, so the next review shows its changes again.
     pub base: Option<ServiceBookState>,
+    /// What the sync compared, for the base of a book that it sent and that changed in the
+    /// library at the same time ([`base_of_changed_book`]).
+    pub compared: Compared,
     /// The sync left out nothing of the book: it gets its time of sync.
     pub complete: bool,
     pub review: ReviewOnService,
     /// What the sync sent and took of the book.
     pub done: Option<ServiceChange>,
+}
+
+/// The two sides of a book as the sync compared them, and what its push made of them.
+pub(crate) struct Compared {
+    /// The library when the sync read it.
+    local: ServiceBookState,
+    /// The service with each field that the sync sent.
+    on_service: ServiceBookState,
+    /// The time of the last change on the service before the push. The push moves it.
+    remote_updated: Option<Timestamp>,
+    /// The fields that the plan takes from the service and that the sync did not send.
+    to_library: Vec<ServiceField>,
+}
+
+/// The base of a book that the sync sent and that changed in the library while the sync ran
+/// (`state` is the book now). The sync took nothing of it.
+///
+/// The push moved the last change of the book on the service to a time after the change in
+/// the library. With the old base, the plan would see the sent value as a newer change of the
+/// service, and replace the change of the user with it. So the base has the value on the
+/// service of each field, and what changed here goes there at the next sync. A field on its
+/// way into the library keeps the value of the library, and comes at the next sync. If the
+/// user changed that field too, and later than the service did, the change goes there.
+pub(crate) fn base_of_changed_book(
+    compared: &Compared,
+    state: &ReadingState,
+    zone: &dyn Zone,
+) -> ServiceBookState {
+    let now = service_state(state, zone).shown();
+    let newer = state.changed_at >= compared.remote_updated;
+    let mut base = compared.on_service.clone();
+    for field in &compared.to_library {
+        if !newer || now.same(&compared.local, field) {
+            base.take(field, &now);
+        }
+    }
+    base
 }
 
 fn has_reading_data(state: &BookState) -> bool {
@@ -783,17 +823,20 @@ pub(crate) fn exchange(
         });
         let sent: &[ServiceField] = if pushed { &to } else { &[] };
         let done = change.and_then(|c| c.only(sent, &from));
+        // The service keeps the fields as they went.
+        let shown = local.shown();
+        let mut on_service = remote_book.map(|r| r.state.shown()).unwrap_or_default();
+        for field in sent {
+            on_service.take(field, &shown);
+        }
+        let mut to_library = p.plan.from_service;
+        to_library.retain(|f| !sent.contains(f));
         // The base: the value on the service, with the local value of each field that
         // went there and of each field that stayed out on its way here. A change that
         // stayed out thus goes the same way at the next sync.
         let base = (!failed).then(|| {
-            // The base keeps the fields as the service keeps them: as they went.
-            let shown = local.shown();
-            let mut base = remote_book.map(|r| r.state.shown()).unwrap_or_default();
-            for field in to
-                .iter()
-                .chain(p.plan.from_service.iter().filter(|f| !from.contains(f)))
-            {
+            let mut base = on_service.clone();
+            for field in to_library.iter().filter(|f| !from.contains(f)) {
                 base.take(field, &shown);
             }
             base
@@ -806,6 +849,12 @@ pub(crate) fn exchange(
             pull,
             pushed,
             base,
+            compared: Compared {
+                local: shown,
+                on_service,
+                remote_updated: remote_book.and_then(|r| r.updated_at),
+                to_library,
+            },
             complete: !failed && !unticked && to_changed.is_empty() && from_changed.is_empty(),
             review,
             done,

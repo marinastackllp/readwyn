@@ -125,6 +125,7 @@ mod send_to_card;
 mod series;
 mod service_key_faults;
 mod service_key_read_holds_no_lock;
+mod service_sync_change_during_the_push;
 mod service_sync_race;
 mod settings_file;
 mod shelves_by_hand;
