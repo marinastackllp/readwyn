@@ -5,8 +5,12 @@
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
-use gpui::{Bounds, Entity, Pixels, TestAppContext, VisualTestContext, px, size};
+use gpui::{
+    Bounds, Entity, Modifiers, Pixels, ScrollDelta, ScrollWheelEvent, TestAppContext, TouchPhase,
+    VisualTestContext, point, px, size,
+};
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
 
@@ -234,8 +238,11 @@ pub struct Fake {
     /// draws its placeholder or nothing.
     pub comic: Option<ComicBook>,
     pub positions: Arc<Mutex<Vec<ReadingPosition>>>,
+    /// What the voice reads after Listen. `None`: the book has no voice, and Listen is not
+    /// supported.
+    pub listening: Arc<Mutex<Option<ListenState>>>,
     pub time_left_asked: Arc<Mutex<Vec<ReadingPosition>>>,
-    /// The requests to listen. Each fails: no voice reads here.
+    /// The requests to listen. Each fails while `listening` is `None`.
     pub listens: Shared<ListenRequest>,
     pub reader_settings: ReaderSettings,
     /// The reader settings of the last `set_reader_settings`, in place of `reader_settings`.
@@ -370,6 +377,7 @@ impl Fake {
             page_failures: Arc::default(),
             page_calls: Arc::default(),
             positions: Arc::new(Mutex::new(Vec::new())),
+            listening: Arc::default(),
             time_left_asked: Arc::new(Mutex::new(Vec::new())),
             listens: Arc::default(),
             reader_settings: ReaderSettings::default(),
@@ -967,11 +975,17 @@ impl ryn_api::PartialBackend for Fake {
     }
     fn listen(&self, request: &ListenRequest) -> ApiResult<ListenStart> {
         self.listens.lock().unwrap().push(request.clone());
-        unsupported()
+        match &*self.listening.lock().unwrap() {
+            Some(_) => Ok(ListenStart::Narration),
+            None => unsupported(),
+        }
     }
     fn stop_speaking(&self) -> ApiResult<()> {
         *self.stops.lock().unwrap() += 1;
         Ok(())
+    }
+    fn listen_state(&self) -> ApiResult<ListenState> {
+        Ok(self.listening.lock().unwrap().clone().unwrap_or_default())
     }
     fn play_voice_sample(&self, _: &str) -> ApiResult<()> {
         if self.failing_sample {
@@ -1317,6 +1331,27 @@ pub fn settle(vcx: &mut VisualTestContext) {
     vcx.run_until_parked();
     vcx.update(|window, _| window.refresh());
     vcx.run_until_parked();
+}
+
+/// Lets the column of the view Scroll come to rest: the reader then stores a new place.
+pub fn rest(vcx: &mut VisualTestContext) {
+    for _ in 0..300 {
+        vcx.executor().advance_clock(Duration::from_millis(10));
+        vcx.run_until_parked();
+    }
+    settle(vcx);
+}
+
+/// A move of a trackpad of `dy` pixels in the middle of a window of [`WIDTH`] x [`HEIGHT`],
+/// up the page if negative: the column goes down.
+pub fn swipe(vcx: &mut VisualTestContext, dy: f32) {
+    vcx.simulate_event(ScrollWheelEvent {
+        position: point(px(WIDTH / 2.), px(HEIGHT / 2.)),
+        delta: ScrollDelta::Pixels(point(px(0.), px(dy))),
+        modifiers: Modifiers::none(),
+        touch_phase: TouchPhase::Moved,
+    });
+    settle(vcx);
 }
 
 /// How many window controls (Minimize, Maximize, Close) the last frame drew. The test

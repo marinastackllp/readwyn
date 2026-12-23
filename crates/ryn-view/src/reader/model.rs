@@ -179,6 +179,13 @@ pub struct ReaderPlace {
     pub back_to: Option<(u32, u32)>,
     /// What moved the page away from `back_to`.
     pub kept_for: KeptFor,
+    /// The target of the search, the link, or the jump that `back_to` was kept for: a chapter
+    /// and an offset. `None` once another move of the page left it. In the view Scroll, the
+    /// target and the kept place can show together (`ReaderModel::settle_back`).
+    pub kept_jump: Option<(u32, u32)>,
+    /// True if the voice read `back_to`: it read on a page that showed when the page left the
+    /// place, or it read over the place later. A start of the voice at another place clears it.
+    pub kept_heard: bool,
     /// The time left in the chapter and in the book from the current spread, and the
     /// position that it is for. Private reading asks for none.
     pub time_left: Option<TimeLeft>,
@@ -363,6 +370,8 @@ impl ReaderModel {
                 saved,
                 back_to: None,
                 kept_for: KeptFor::Look,
+                kept_jump: None,
+                kept_heard: false,
                 time_left: None,
                 time_left_for: None,
                 // A book that opens at a place (its reading position, a highlight of "Show

@@ -398,6 +398,7 @@ impl ReaderModel {
         self.place.spread = turn.to;
         self.place.anchor = None;
         self.place.jumped = false;
+        self.place.kept_jump = None;
         self.resolve_last_spread();
         // A caret that stayed in the chapter that left is at the start of the new spread.
         if self
@@ -779,6 +780,9 @@ impl ReaderModel {
     /// Shows the spread that holds `offset` in `chapter`, without an animation: a turn
     /// that runs stops, and the selection ends.
     pub fn go_to(&mut self, chapter: u32, offset: u32) {
+        if self.place.kept_jump != Some((chapter, offset)) {
+            self.leave_kept_jump();
+        }
         self.place.turn = None;
         self.marks.selection = None;
         self.place.go_to(chapter, offset);
