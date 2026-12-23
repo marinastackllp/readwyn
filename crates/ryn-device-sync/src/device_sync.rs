@@ -748,15 +748,51 @@ fn unplaced_reason(reason: &str) -> String {
     text!("core-sync-no-place", reason = reason)
 }
 
-/// The shelves that the collections of a book on the device give: each name under the
-/// clean text rule (`docs/security.md`, "Clean text"), without a name of only hidden
-/// characters.
-fn shelves_of_collections(collections: &BTreeSet<String>) -> BTreeSet<String> {
-    collections
+/// The shelf that the name of a collection or of a shelf means, in the form of
+/// [`reading::check_shelf_name`]: two names of one shelf give the same text. A name that
+/// cannot be a shelf keeps its clean text, and a name of only hidden characters gives none.
+fn shelf_of_name(name: &str) -> Option<String> {
+    let name = clean_value(name)?;
+    Some(reading::check_shelf_name(&name).unwrap_or(name))
+}
+
+/// The shelves that the names of the collections or of the shelves of a book mean
+/// ([`shelf_of_name`]).
+fn shelves_of_names(names: &BTreeSet<String>) -> BTreeSet<String> {
+    names
         .iter()
-        .map(String::as_str)
-        .filter_map(clean_value)
+        .filter_map(|name| shelf_of_name(name))
         .collect()
+}
+
+/// The exact name on the device of the collection of each shelf ([`shelf_of_name`]), so a
+/// book goes into the collection that is there, also if its name is in another Unicode
+/// form. Of two names of one shelf, the name of the shelf itself wins, else the first in
+/// order. A collection of `fixed` counts only if no other has the shelf.
+fn names_of_collections(
+    collections: &HashMap<String, BTreeSet<String>>,
+    fixed: &HashSet<String>,
+) -> HashMap<String, String> {
+    let with_books: BTreeSet<&String> = collections.values().flatten().collect();
+    let fixed: BTreeSet<&String> = fixed.iter().collect();
+    let mut names: HashMap<String, String> = HashMap::new();
+    for name in with_books {
+        match shelf_of_name(name) {
+            Some(shelf) if *name == shelf => {
+                names.insert(shelf, name.clone());
+            }
+            Some(shelf) => {
+                names.entry(shelf).or_insert_with(|| name.clone());
+            }
+            None => {}
+        }
+    }
+    for name in fixed {
+        if let Some(shelf) = shelf_of_name(name) {
+            names.entry(shelf).or_insert_with(|| name.clone());
+        }
+    }
+    names
 }
 
 /// True if `target` is later than `source`, when both are known.
@@ -781,6 +817,9 @@ struct BookPlanner<'a> {
     /// Tolino gives no place, and the marked text is not in the book once.
     unplaced: usize,
     collections: Option<&'a HashMap<String, BTreeSet<String>>>,
+    /// The name on the device of the collection of each shelf ([`names_of_collections`]),
+    /// for Readwyn → Device.
+    collection_names: HashMap<String, String>,
     /// The collections that Readwyn does not change (`DeviceState::fixed_collections`).
     fixed_collections: &'a HashSet<String>,
     /// What the device lacks (`DeviceInfo::unavailable`).
@@ -1459,19 +1498,20 @@ impl BookPlanner<'_> {
         let empty = BTreeSet::new();
         let on_device = collections.get(&device_book.content_id).unwrap_or(&empty);
         let in_library: BTreeSet<String> = library_shelves.iter().cloned().collect();
-        // A collection that becomes a shelf gets the clean text rule (`docs/security.md`,
+        // The two sides compare by the shelf that each name means (`docs/security.md`,
         // "Clean text"). Readwyn → Device keeps the names of the device as they are, so
-        // it removes the exact collection.
-        let cleaned = shelves_of_collections(on_device);
+        // it changes the exact collection.
         let (source, target) = match self.direction {
-            SyncDirection::FromDevice => (&cleaned, &in_library),
+            SyncDirection::FromDevice => (on_device, &in_library),
             SyncDirection::ToDevice => (&in_library, on_device),
         };
+        let source_shelves = shelves_of_names(source);
+        let target_shelves = shelves_of_names(target);
         let member = |shelf: &str| Membership {
             collection: shelf.to_owned(),
             content_id: device_book.content_id.clone(),
         };
-        for shelf in source.difference(target) {
+        for shelf in source_shelves.difference(&target_shelves) {
             // A device collection whose name cannot be a library shelf (blank, longer
             // than `reading::MAX_SHELF_NAME`, or a status) stays out of the review: the
             // apply would refuse it and fail the whole sync (`docs/security.md`).
@@ -1480,7 +1520,8 @@ impl BookPlanner<'_> {
             {
                 continue;
             }
-            if self.leaves_out_collection(shelf) {
+            let collection = self.collection_names.get(shelf).unwrap_or(shelf).clone();
+            if self.leaves_out_collection(&collection) {
                 continue;
             }
             // A Kobo keeps the collections `Wishlist` and `ReadingList` for itself
@@ -1504,14 +1545,17 @@ impl BookPlanner<'_> {
                     shelf: shelf.clone(),
                     on: true,
                 },
-                SyncDirection::ToDevice => Action::CollectionAdd(member(shelf)),
+                SyncDirection::ToDevice => Action::CollectionAdd(member(&collection)),
             };
             let item = SyncItem::AddShelf {
                 shelf: shelf.clone(),
             };
             self.push(book, title, item, false, action);
         }
-        for shelf in target.difference(source) {
+        for shelf in target {
+            if shelf_of_name(shelf).is_some_and(|shelf| source_shelves.contains(&shelf)) {
+                continue;
+            }
             if self.leaves_out_collection(shelf) {
                 continue;
             }
@@ -2719,6 +2763,12 @@ fn build(
         left_out: Vec::new(),
         unplaced: 0,
         collections,
+        collection_names: match (direction, collections) {
+            (SyncDirection::ToDevice, Some(collections)) => {
+                names_of_collections(collections, &state.fixed_collections)
+            }
+            _ => HashMap::new(),
+        },
         fixed_collections: &state.fixed_collections,
         lacks: lacks.clone(),
         unread_highlights: state.unread_highlights,
