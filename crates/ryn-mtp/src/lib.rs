@@ -15,7 +15,7 @@ mod worker;
 #[cfg(any(test, feature = "test-support"))]
 pub mod testing;
 
-pub use devices::{Connected, Devices, State};
+pub use devices::{Connected, Devices, State, WriteTurn};
 pub use fault::{MtpError, SkipReason, Skipped};
 pub use mirror::WriteReport;
 pub use responder::{Entry, Limits, Responder};

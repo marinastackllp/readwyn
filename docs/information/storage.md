@@ -42,7 +42,7 @@ A library is a data folder. Its append-only log is the source of truth, its blob
 ## Take a lock
 
 - In `ryn-core` and its area crates, a thread that holds a lock takes only locks further down this list. Another order can deadlock the app.
-  1. `device_sync_turn`, `queue_marks`, or `SendTurn`
+  1. `device_sync_turn`, `queue_marks`, or `SendTurn`, and then the turn of a mirror (`Devices::write_turn` of `ryn-mtp`)
   2. a session of `reading_time::Sessions`
   3. `reader`
   4. `recent`

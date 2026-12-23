@@ -1135,6 +1135,7 @@ impl Client {
         writes: bool,
         call: impl FnOnce() -> ApiResult<T>,
     ) -> ApiResult<T> {
+        let _turn = writes.then(|| self.local.device_sync().mtp_write_turn(mount));
         if refresh {
             self.local.mtp_refresh(mount)?;
         } else {
@@ -1193,6 +1194,7 @@ impl Client {
                 }),
             });
         };
+        let _turn = self.local.device_sync().mtp_write_turn(&device.mount_point);
         // The send updates the row of a book on a Kobo only if it can read the file, so the copy
         // holds these files.
         let mut paths = Vec::new();
@@ -1723,6 +1725,9 @@ impl SyncCalls for Client {
                 },
             });
         };
+        let _turn = mount
+            .as_deref()
+            .and_then(|mount| self.local.device_sync().mtp_write_turn(mount));
         if let Some(mount) = mount.as_deref() {
             self.local.device_sync().mtp_refresh_stale(mount)?;
         }

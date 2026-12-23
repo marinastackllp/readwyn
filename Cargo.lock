@@ -7286,6 +7286,7 @@ dependencies = [
  "ryn-convert",
  "ryn-core",
  "ryn-device",
+ "ryn-device-sync",
  "ryn-dict",
  "ryn-fixtures",
  "ryn-formats",

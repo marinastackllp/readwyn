@@ -1833,10 +1833,12 @@ impl DeviceSync<'_> {
         options: &ryn_api::DeviceOptions,
     ) -> ApiResult<SyncPreview> {
         let _turn = self.host.device_sync_fields().device_sync_turn.lock();
+        let mirror = self.mtp_write_turn(mount);
         self.mtp_refresh(mount)?;
         let device = self.ereader_at(mount)?;
         self.finish_stopped_writes(&device)?;
         self.mtp_write_back(mount)?;
+        drop(mirror);
         let state = DeviceState::read(&device)?;
         let words = self.host.stored_words()?;
         let skip_finished = options.skip_finished_when_reopened;
@@ -1881,6 +1883,7 @@ impl DeviceSync<'_> {
             .iter()
             .find(|p| p.id == preview && &p.library == library)
             .map(|p| p.mount.clone());
+        let _mirror = mount.as_deref().and_then(|m| self.mtp_write_turn(m));
         if let Some(mount) = &mount {
             self.mtp_refresh_stale(mount)?;
         }

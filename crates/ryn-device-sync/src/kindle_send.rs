@@ -139,6 +139,8 @@ impl DeviceSync<'_> {
                 }
                 Step::Send(planned) => planned,
             };
+            #[cfg(any(test, feature = "test-support"))]
+            crate::send_to_device::pause_before_write(device.mount());
             let book = planned.book;
             let written =
                 contained_mobi(&planned.epub, &planned.detail, content_type).and_then(|bytes| {

@@ -40,6 +40,8 @@ ryn-api = { workspace = true, features = ["test-support"] }
 tempfile.workspace = true
 png.workspace = true
 ryn-fixtures.workspace = true
+# The pause of a send (`WRITE_PAUSE`).
+ryn-device-sync = { workspace = true, features = ["test-support"] }
 ryn-mtp = { workspace = true, features = ["test-support"] }
 ryn-convert.workspace = true
 ryn-http.workspace = true

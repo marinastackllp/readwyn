@@ -18,6 +18,8 @@ impl DeviceSync<'_> {
         mount: &std::path::Path,
         options: &DeviceOptions,
     ) -> ApiResult<SendReport> {
+        let _turn = SendTurn::take(mount);
+        let _mirror = self.mtp_write_turn(mount);
         let report = self.send_to_device_of(library, books, mount, options);
         self.on_device(mount, self.after_device_write(mount, report))
             .map(|mut report| {
@@ -36,7 +38,6 @@ impl DeviceSync<'_> {
         mount: &std::path::Path,
         options: &DeviceOptions,
     ) -> ApiResult<SendReport> {
-        let _turn = SendTurn::take(mount);
         self.mtp_refresh(mount)?;
         let device = self.ereader_at(mount)?;
         let kobo = match &device {
@@ -78,12 +79,7 @@ impl DeviceSync<'_> {
                 Step::Send(planned) => planned,
             };
             #[cfg(any(test, feature = "test-support"))]
-            {
-                let pause = WRITE_PAUSE.lock().clone();
-                if let Some(pause) = pause {
-                    pause(mount);
-                }
-            }
+            pause_before_write(mount);
             let Planned {
                 book,
                 what,
@@ -253,11 +249,21 @@ pub(crate) fn package_details(detail: &ryn_api::BookDetail) -> ryn_formats::Pack
     }
 }
 
+/// Runs before the write of each book of a send to a Kobo or a Kindle, with the mount of
+/// the device, for the tests of the locks.
 #[cfg(any(test, feature = "test-support"))]
 pub type WritePause = std::sync::Arc<dyn Fn(&std::path::Path) + Send + Sync>;
 
 #[cfg(any(test, feature = "test-support"))]
 pub static WRITE_PAUSE: parking_lot::Mutex<Option<WritePause>> = parking_lot::const_mutex(None);
+
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) fn pause_before_write(mount: &std::path::Path) {
+    let pause = WRITE_PAUSE.lock().clone();
+    if let Some(pause) = pause {
+        pause(mount);
+    }
+}
 
 static SENDING: parking_lot::Mutex<Vec<PathBuf>> = parking_lot::const_mutex(Vec::new());
 
