@@ -192,3 +192,19 @@ fn the_letters_after_a_number_stay_small() {
     assert_eq!(title_case("the swinging 1960s"), "The Swinging 1960s");
     assert_eq!(title_case("1984'S LEGACY"), "1984's Legacy");
 }
+
+#[test]
+fn a_word_that_ends_like_a_marker_of_a_series_is_no_series() {
+    for title in [
+        "English Grammar (Workbook 1)",
+        "Bullet Journal (Notebook 2)",
+        "Rust (eBook 2)",
+        "City Walls (Rampart 3)",
+    ] {
+        assert_eq!(series_in_title(title), None, "{title}");
+    }
+    assert_eq!(
+        series_in_title("Dune (Workbook #2)").map(|s| s.index),
+        Some(2.0)
+    );
+}

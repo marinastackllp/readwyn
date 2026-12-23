@@ -372,7 +372,9 @@ fn series_part(inner: &str) -> Option<(Option<String>, f64)> {
     // Fold only ASCII: the byte offsets must stay those of `inner`.
     let lower = inner.to_ascii_lowercase();
     for marker in ["book ", "#", "vol. ", "vol ", "volume ", "part ", "no. "] {
-        if let Some(at) = lower.rfind(marker) {
+        if let Some(at) = lower.rfind(marker)
+            && (marker == "#" || !inner[..at].ends_with(char::is_alphanumeric))
+        {
             let number = inner[at + marker.len()..].trim();
             let index = number_of(number)?;
             let name = inner[..at]
