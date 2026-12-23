@@ -132,9 +132,13 @@ fn first_run_spoken(id: &str) -> &'static str {
 impl LibraryWindow {
     /// Starts the first run if the user has not seen it: at the start of the app. The app
     /// calls it in `ryn_ui::run`, not in `LibraryWindow::new`: the tests that make a window do
-    /// not see the first run.
+    /// not see the first run. If the stored appearance did not read, the app does not know
+    /// whether the user saw it: the first run does not show, and a toast says the fault.
     pub fn start_first_run(&mut self, cx: &mut Context<Self>) {
-        if !crate::a11y::choices(cx).introduced {
+        if let Some(error) = ryn_view::settings::actions::unread_appearance() {
+            self.state.notices.error(error.message);
+            self.message_shown(cx);
+        } else if !crate::a11y::choices(cx).introduced {
             self.open_intro(Intro::first_run(), cx);
         }
     }

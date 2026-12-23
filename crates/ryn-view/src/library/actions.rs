@@ -114,7 +114,7 @@ pub fn load_library_books(
 }
 
 pub fn set_appearance(backend: &dyn Backend, appearance: Appearance) -> ApiResult<()> {
-    backend.set_appearance(appearance)
+    crate::settings::actions::set_appearance(backend, appearance)
 }
 
 #[cfg(test)]

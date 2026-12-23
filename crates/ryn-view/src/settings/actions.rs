@@ -3,11 +3,13 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
+use parking_lot::Mutex;
 use ryn_api::devices::{KnownDevice, OnDeviceConnect};
 use ryn_api::{
-    Accent, AddedFont, ApiResult, Appearance, AuthStart, Backend, ConnectedMacs, Connection,
-    DeviceOptions, DictionaryInfo, Job, JobId, Library3dSettings, LibraryId, LibraryInfo,
-    LibraryStats, OfflineBooks, PendingChanges, ReaderSettings, ServerStatus, ServiceInfo,
+    Accent, AddedFont, ApiError, ApiResult, Appearance, AuthStart, Backend, ConnectedMacs,
+    Connection, DeviceOptions, DictionaryInfo, Job, JobId, Library3dSettings, LibraryId,
+    LibraryInfo, LibraryStats, OfflineBooks, PendingChanges, ReaderSettings, ServerStatus,
+    ServiceInfo,
 };
 
 use super::state::{ConfirmCall, Confirmed, Editing, NameRequest, NameSaved};
@@ -195,13 +197,47 @@ pub fn confirmed(backend: &dyn Backend, call: &ConfirmCall) -> ApiResult<Confirm
     }
 }
 
-/// The appearance that the user stored. A read that fails gives the default appearance.
-pub fn stored_appearance(backend: &dyn Backend) -> Appearance {
-    backend.appearance().unwrap_or_default()
+/// An appearance that did not read at the start of the app.
+struct UnreadAppearance {
+    error: ApiError,
+    /// The appearance that the app shows, as of its last save: the default one at first.
+    shown: Appearance,
 }
 
+/// The appearance is one for the process, as the theme that shows it. `None`: the app shows
+/// the stored appearance.
+static UNREAD_APPEARANCE: Mutex<Option<UnreadAppearance>> = Mutex::new(None);
+
+/// The appearance that the user stored, for the start of the app. A read that fails gives the
+/// default appearance: the app shows it until its end, says the fault
+/// ([`unread_appearance`]), and never stores it over the appearance of the user
+/// ([`set_appearance`]).
+pub fn stored_appearance(backend: &dyn Backend) -> Appearance {
+    let read = backend.appearance();
+    *UNREAD_APPEARANCE.lock() = read.as_ref().err().map(|error| UnreadAppearance {
+        error: error.clone(),
+        shown: Appearance::default(),
+    });
+    read.unwrap_or_default()
+}
+
+/// The error of [`stored_appearance`], if the stored appearance did not read.
+pub fn unread_appearance() -> Option<ApiError> {
+    UNREAD_APPEARANCE.lock().as_ref().map(|u| u.error.clone())
+}
+
+/// Stores `appearance`, the appearance that the app shows now. If the stored one did not read
+/// at the start, only the values that the user changed since go over it: the app reads it
+/// again first, and a read that fails again fails the save.
 pub fn set_appearance(backend: &dyn Backend, appearance: Appearance) -> ApiResult<()> {
-    backend.set_appearance(appearance)
+    let mut unread = UNREAD_APPEARANCE.lock();
+    let Some(unread) = unread.as_mut() else {
+        return backend.set_appearance(appearance);
+    };
+    let stored = backend.appearance()?;
+    backend.set_appearance(stored.with_changes(unread.shown, appearance))?;
+    unread.shown = appearance;
+    Ok(())
 }
 
 /// The accent icon helper of `accent` if this computer has its icon (`docs/storage.md`,
@@ -259,3 +295,7 @@ pub fn set_library3d(backend: &dyn Backend, settings: &Library3dSettings) -> Api
 #[cfg(test)]
 #[path = "actions_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "actions_unread_appearance_tests.rs"]
+mod unread_appearance_tests;

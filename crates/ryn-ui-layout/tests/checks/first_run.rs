@@ -580,3 +580,79 @@ fn the_drawn_word_of_skip_is_no_text_of_its_own() {
         buttons(vcx)
     );
 }
+
+/// The settings of a user who finished the first run. Their first read fails, as while
+/// another program holds the file.
+struct HeldSettings {
+    read: std::sync::atomic::AtomicBool,
+    stored: std::sync::Mutex<Appearance>,
+}
+
+const HELD: &str = "Another program holds the settings.";
+
+impl PartialBackend for HeldSettings {
+    fn libraries(&self) -> ApiResult<Vec<LibraryInfo>> {
+        Ok(Vec::new())
+    }
+    fn services(&self) -> ApiResult<Vec<ServiceInfo>> {
+        Ok(Vec::new())
+    }
+    fn device_options(&self) -> ApiResult<DeviceOptions> {
+        Ok(DeviceOptions::default())
+    }
+    fn appearance(&self) -> ApiResult<Appearance> {
+        if !self.read.swap(true, std::sync::atomic::Ordering::SeqCst) {
+            return Err(ApiError::other(HELD));
+        }
+        Ok(*self.stored.lock().unwrap())
+    }
+    fn set_appearance(&self, appearance: Appearance) -> ApiResult<()> {
+        *self.stored.lock().unwrap() = appearance;
+        Ok(())
+    }
+}
+
+/// Settings that do not read at the start are not the settings of a new user: the first run
+/// does not show, the toast says the fault, and a later choice keeps the stored ones.
+#[test]
+fn settings_that_do_not_read_show_no_first_run_and_stay() {
+    let mut cx = TestAppContext::single();
+    let of_the_user = Appearance {
+        accent: Accent::Mint,
+        accessibility: Accessibility {
+            larger_text: LargerText::Percent150,
+            introduced: true,
+            ..Accessibility::default()
+        },
+        ..Appearance::default()
+    };
+    let backend = std::sync::Arc::new(HeldSettings {
+        read: Default::default(),
+        stored: std::sync::Mutex::new(of_the_user),
+    });
+    let of_the_app = backend.clone();
+    cx.update(|cx| {
+        ryn_ui::install(cx);
+        let stored = ryn_view::settings::actions::stored_appearance(of_the_app.as_ref());
+        ryn_ui::theme::apply(stored, cx);
+        ryn_ui::shared::set_backend(of_the_app.clone(), cx);
+    });
+    let (view, vcx) = cx.add_window_view(move |window, cx| {
+        let mut view = LibraryWindow::new(of_the_app, window, cx);
+        view.start_first_run(cx);
+        view
+    });
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    settle(vcx);
+    assert!(!dialog_open(vcx), "the first run shows again");
+    let alerts = names_of_role(vcx, Role::Alert);
+    assert!(alerts.iter().any(|a| a.contains(HELD)), "{alerts:?}");
+
+    update(&view, vcx, |_, _, cx| {
+        ryn_ui::a11y::change(cx, |a| a.shapes = Some(true))
+    });
+    settle(vcx);
+    let mut expected = of_the_user;
+    expected.accessibility.shapes = Some(true);
+    assert_eq!(*backend.stored.lock().unwrap(), expected);
+}
