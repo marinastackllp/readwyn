@@ -252,39 +252,53 @@ pub(super) fn shown(event: &Event) -> Option<Cow<'_, Event>> {
         }
         Event::ServiceBaseSet {
             service,
+            account,
             remote_id,
             shelves,
             ..
         } => {
-            if plain(service) && plain_option(remote_id) && shelves.iter().all(|s| plain(s)) {
+            if plain(service)
+                && plain_option(account)
+                && plain_option(remote_id)
+                && shelves.iter().all(|s| plain(s))
+            {
                 return same;
             }
             let mut event = event.clone();
             if let Event::ServiceBaseSet {
                 service,
+                account,
                 remote_id,
                 shelves,
                 ..
             } = &mut event
             {
                 *service = name(service)?;
+                *account = name_option(account);
                 *remote_id = name_option(remote_id);
                 *shelves = names(shelves);
             }
             changed(event)
         }
         Event::ServiceProgressSent {
-            service, remote_id, ..
+            service,
+            account,
+            remote_id,
+            ..
         } => {
-            if plain(service) && plain_option(remote_id) {
+            if plain(service) && plain_option(account) && plain_option(remote_id) {
                 return same;
             }
             let mut event = event.clone();
             if let Event::ServiceProgressSent {
-                service, remote_id, ..
+                service,
+                account,
+                remote_id,
+                ..
             } = &mut event
             {
                 *service = name(service)?;
+                *account = name_option(account);
                 *remote_id = name_option(remote_id);
             }
             changed(event)

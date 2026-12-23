@@ -275,7 +275,8 @@ pub trait SyncService: Send + Sync {
     /// Reads every book on every shelf of the user.
     fn fetch_library(&self, credentials: &Credentials) -> Result<Vec<RemoteBook>, SyncError>;
     /// The account of `credentials`: the copy of the shelves of one account is no copy of
-    /// another ([`RemoteCopy::account`]).
+    /// another ([`RemoteCopy::account`]), and the base of a sync with one account is no base of
+    /// a sync with another (`ryn_store::ServiceBase`).
     fn account(&self, _credentials: &Credentials) -> Result<String, SyncError> {
         Ok(String::new())
     }

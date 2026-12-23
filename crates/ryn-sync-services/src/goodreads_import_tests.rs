@@ -370,7 +370,7 @@ fn a_book_with_a_base_keeps_the_imported_values_as_the_values_of_goodreads() {
         review: Some("Start".into()),
         ..ServiceBookState::default()
     };
-    found.candidate.base = Some(base);
+    found.candidate.base = Some(ryn_store::ServiceBase::new("4242", base));
     let events = import_events(
         &found,
         &[ServiceField::Review],
@@ -386,12 +386,18 @@ fn a_book_with_a_base_keeps_the_imported_values_as_the_values_of_goodreads() {
             .iter()
             .any(|e| matches!(e, Event::IdentifierSet { .. }))
     );
-    let Some(Event::ServiceBaseSet { review, rating, .. }) = events
+    let Some(Event::ServiceBaseSet {
+        account,
+        review,
+        rating,
+        ..
+    }) = events
         .iter()
         .find(|e| matches!(e, Event::ServiceBaseSet { .. }))
     else {
         panic!("no base: {events:?}");
     };
+    assert_eq!(account.as_deref(), Some("4242"));
     assert_eq!(review.as_deref(), Some("Start and the rest."));
     // The rating was not ticked: the base keeps the value of the last sync.
     assert_eq!(*rating, None);

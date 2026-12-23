@@ -494,9 +494,15 @@ pub enum Event {
     /// `remote_id` is the id of the book on the service that the values are of. The base
     /// counts only while the book has that identifier (`Cache::service_base`). A record
     /// without it does not count.
+    ///
+    /// `account` is the account of the service that the values are of
+    /// (`ryn_sync::SyncService::account`). The base counts only for a sync with that account
+    /// (`ServiceBase::is_of`).
     ServiceBaseSet {
         book: BookId,
         service: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        account: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         remote_id: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -516,11 +522,13 @@ pub enum Event {
     /// The progress in whole percent that the app sent to a reading service for the book, at
     /// `at`, the time of the send (`docs/library/sync-services.md`, "Progress"). The cache
     /// keeps the last one of each book and service in the table `service_progress`.
-    /// `remote_id` is the id of the book on the service that got it, as in
-    /// [`Event::ServiceBaseSet`].
+    /// `account` and `remote_id` are the account and the id of the book on the service that
+    /// got it, as in [`Event::ServiceBaseSet`].
     ServiceProgressSent {
         book: BookId,
         service: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        account: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         remote_id: Option<String>,
         percent: u8,

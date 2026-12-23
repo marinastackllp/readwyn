@@ -150,8 +150,8 @@ pub(crate) fn credentials(
 }
 
 /// What a review and a sync of a library with a reading service start from: the
-/// service, the credentials of the account, the books of the library, and the books on
-/// the shelves of the account. The network calls run without the library lock.
+/// service, the credentials of the account, the books of the library
+/// ([`sync::Candidate::for_account`]), and the books on the shelves of the account. The network calls run without the library lock.
 #[allow(clippy::type_complexity)]
 pub(crate) fn service_sync_inputs(
     host: &dyn SyncHost,
@@ -183,6 +183,10 @@ pub(crate) fn service_sync_inputs(
         ryn_sync::read_library(service.as_ref(), &credentials, sync::load_copy(&file), now)
             .map_err(sync::sync_error(service.name()))?;
     sync::save_copy(&file, &copy);
+    let candidates = candidates
+        .into_iter()
+        .map(|c| c.for_account(&copy.account))
+        .collect();
     let remote = copy.books.clone();
     Ok((service, credentials, candidates, remote, copy))
 }

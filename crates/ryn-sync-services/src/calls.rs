@@ -12,7 +12,7 @@ use ryn_api::{
 };
 use ryn_host::store::{append, store_error};
 use ryn_host::with_store;
-use ryn_store::Event;
+use ryn_store::{Event, ServiceBase};
 use ryn_text::text;
 
 use crate::services::{
@@ -214,7 +214,8 @@ pub fn sync_service(
                 ))
             } else {
                 None
-            };
+            }
+            .map(|state| ServiceBase::new(&copy.account, state));
             if let Some(base) = &base
                 && store
                     .cache()
@@ -351,10 +352,16 @@ pub fn send_service_progress(
             text!("core-connect-account-first", service = service.name()),
         )
     })?;
-    let (remote_id, percent) = with_store(host, library, |store| {
+    let (base, remote_id, percent) = with_store(host, library, |store| {
         sync::progress_to_send(store, service.as_ref(), book)
     })?;
-    // No library lock while the request runs.
+    // No library lock while the requests run.
+    let account = service
+        .account(&credentials)
+        .map_err(sync::sync_error(service.name()))?;
+    if !base.is_of(&account) {
+        return Err(sync::not_reading(service.as_ref()));
+    }
     service
         .send_progress(&credentials, &remote_id, percent)
         .map_err(sync::sync_error(service.name()))?;
@@ -365,6 +372,7 @@ pub fn send_service_progress(
             vec![Event::ServiceProgressSent {
                 book,
                 service: service.id().to_owned(),
+                account: base.account,
                 remote_id: Some(remote_id),
                 percent,
                 at,

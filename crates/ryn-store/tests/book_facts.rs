@@ -299,6 +299,7 @@ fn the_base_and_the_last_progress_sent_of_a_service_read_back() {
             Event::ServiceBaseSet {
                 book: BOOK,
                 service: "goodreads".into(),
+                account: Some("4242".into()),
                 remote_id: Some("234225".into()),
                 status: Some(ryn_api::ReadingStatus::CurrentlyReading),
                 shelves: vec!["owned".into(), "to-lend".into()],
@@ -310,6 +311,7 @@ fn the_base_and_the_last_progress_sent_of_a_service_read_back() {
             Event::ServiceProgressSent {
                 book: BOOK,
                 service: "goodreads".into(),
+                account: Some("4242".into()),
                 remote_id: Some("234225".into()),
                 percent: 30,
                 at: Timestamp(2_000),
@@ -324,14 +326,17 @@ fn the_base_and_the_last_progress_sent_of_a_service_read_back() {
         .unwrap();
     assert_eq!(
         base,
-        ryn_api::ServiceBookState {
-            status: Some(ryn_api::ReadingStatus::CurrentlyReading),
-            shelves: vec!["owned".into(), "to-lend".into()],
-            rating: Some(8),
-            review: Some("Slow start.".into()),
-            review_spoilers: true,
-            read_at: None,
-        }
+        ryn_store::ServiceBase::new(
+            "4242",
+            ryn_api::ServiceBookState {
+                status: Some(ryn_api::ReadingStatus::CurrentlyReading),
+                shelves: vec!["owned".into(), "to-lend".into()],
+                rating: Some(8),
+                review: Some("Slow start.".into()),
+                review_spoilers: true,
+                read_at: None,
+            }
+        )
     );
     let sent = ryn_api::ServiceProgressSent {
         percent: 30,
@@ -355,6 +360,7 @@ fn the_base_and_the_last_progress_sent_of_a_service_read_back() {
         vec![Event::ServiceBaseSet {
             book: BOOK,
             service: "goodreads".into(),
+            account: Some("4242".into()),
             remote_id: Some("234225".into()),
             status: Some(ryn_api::ReadingStatus::Read),
             shelves: Vec::new(),

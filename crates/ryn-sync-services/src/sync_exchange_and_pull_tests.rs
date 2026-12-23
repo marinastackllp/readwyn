@@ -385,12 +385,13 @@ fn the_start_of_the_review_on_the_service_is_no_change_to_take() {
     candidate.local.review = Some(long.trim().to_owned());
     remote.state.review = Some(long[..300].trim().to_owned());
     // The review changed here since the last sync: the plan sends it.
-    candidate.base = Some(ServiceBookState {
+    let base = ServiceBookState {
         status: Some(ReadingStatus::Read),
         rating: Some(6),
         review: Some("A short review.".to_owned()),
         ..ServiceBookState::default()
-    });
+    };
+    candidate.base = Some(ryn_store::ServiceBase::new("", base));
     let remote = [remote];
     let mut left_out = Vec::new();
     let planned = plan_books(

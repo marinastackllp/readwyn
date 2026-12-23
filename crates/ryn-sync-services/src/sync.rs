@@ -13,7 +13,7 @@ use ryn_api::{
     ServiceLeftReason, ServiceProgressNote, ServiceProgressSent, ServiceStateChange,
     ServiceSyncPreview, ServiceSyncReport, Timestamp,
 };
-use ryn_store::{Event, ReadingState, Store};
+use ryn_store::{Event, ReadingState, ServiceBase, Store};
 use ryn_sync::{
     BookState, Credentials, PendingAuth, RemoteBook, RemoteCopy, SyncError, SyncPlan, SyncService,
 };
@@ -200,9 +200,23 @@ pub(crate) struct Candidate {
     pub last_synced: Option<Timestamp>,
     /// The value of each field that the last sync sent or took (`docs/library/sync-services.md`,
     /// "The base").
-    pub base: Option<ServiceBookState>,
+    pub base: Option<ServiceBase>,
     /// The last progress that the app sent to the service.
     pub progress_sent: Option<ServiceProgressSent>,
+}
+
+impl Candidate {
+    /// The candidate for a sync with `account`. What the last sync kept of another account does
+    /// not count: the first sync with this one merges the book. The records stay, so the
+    /// other account goes on from them if the user connects it again before that sync.
+    pub(crate) fn for_account(mut self, account: &str) -> Candidate {
+        if self.base.as_ref().is_some_and(|b| !b.is_of(account)) {
+            self.base = None;
+            self.last_synced = None;
+            self.progress_sent = None;
+        }
+        self
+    }
 }
 
 pub(crate) fn candidates(store: &Store, service: &dyn SyncService) -> ApiResult<Vec<Candidate>> {
@@ -497,7 +511,7 @@ pub(crate) fn plan_books<'a>(
             candidate.changed_at,
             remote_book,
             candidate.last_synced,
-            candidate.base.as_ref(),
+            candidate.base.as_ref().map(|b| &b.state),
         );
         let change = change_of(&candidate, &id, remote_book, &plan, removed);
         planned.push(Planned {
@@ -915,11 +929,16 @@ pub(crate) fn base_event(
     book: BookId,
     service: &str,
     remote_id: Option<&str>,
-    base: &ServiceBookState,
+    base: &ServiceBase,
 ) -> Event {
+    let ServiceBase {
+        account,
+        state: base,
+    } = base;
     Event::ServiceBaseSet {
         book,
         service: service.to_owned(),
+        account: account.clone(),
         remote_id: remote_id.map(str::to_owned),
         status: base.status,
         shelves: base.shelves.clone(),
@@ -930,27 +949,30 @@ pub(crate) fn base_event(
     }
 }
 
-/// The id of `book` on `service` and its progress in percent, for "Send progress to
-/// Goodreads". Only a book that was on currently-reading on the service at the last sync
-/// sends its progress.
+/// The refusal of a progress: at the last sync with the account, the book was not on
+/// currently-reading there.
+pub(crate) fn not_reading(service: &dyn SyncService) -> ApiError {
+    ApiError::invalid(text!(
+        "core-service-progress-not-reading",
+        service = service.name()
+    ))
+}
+
+/// The base of `book` on `service`, its id there, and its progress in percent, for "Send
+/// progress to Goodreads". Only a book that was on currently-reading on the service at the last
+/// sync sends its progress. The caller checks that the base is of the connected account
+/// ([`ServiceBase::is_of`]).
 pub(crate) fn progress_to_send(
     store: &Store,
     service: &dyn SyncService,
     book: BookId,
-) -> ApiResult<(String, u8)> {
+) -> ApiResult<(ServiceBase, String, u8)> {
     let cache = store.cache();
-    let not_reading = || {
-        ApiError::invalid(text!(
-            "core-service-progress-not-reading",
-            service = service.name()
-        ))
-    };
     let base = cache
         .service_base(book, service.id())
-        .map_err(store_error)?;
-    if base.and_then(|b| b.status) != Some(ReadingStatus::CurrentlyReading) {
-        return Err(not_reading());
-    }
+        .map_err(store_error)?
+        .filter(|b| b.state.status == Some(ReadingStatus::CurrentlyReading))
+        .ok_or_else(|| not_reading(service))?;
     let detail = cache
         .book(book, store.blobs())
         .map_err(store_error)?
@@ -959,13 +981,13 @@ pub(crate) fn progress_to_send(
         .identifiers
         .get(service.identifier_scheme())
         .cloned()
-        .ok_or_else(not_reading)?;
+        .ok_or_else(|| not_reading(service))?;
     let percent = cache
         .reading_state(book)
         .map_err(store_error)?
         .and_then(|s| s.percent_read)
         .map_or(0, ryn_api::progress_percent);
-    Ok((remote_id, percent))
+    Ok((base, remote_id, percent))
 }
 
 /// The records that make the local book match a pulled state. `zone` gives the day of a
