@@ -1,45 +1,17 @@
-# The test runs of cargo-nextest.
-# nextest runs each test in its own process, and runs the tests of all binaries at one time.
-
-# The wrapper scripts (`[scripts.wrapper]`) are an experimental feature of nextest. The nextest
-# documents date them to 0.9.98; the work containers have 0.9.152, and the gate runs the wrapper
-# there (2026-12-19). The file requires that version: an older nextest gives an error, not a
-# run that skips the wrapper.
 nextest-version = { required = "0.9.152" }
 experimental = ["wrapper-scripts"]
 
 [profile.default]
-# A test that runs longer than 60 s is slow: nextest names it.
 slow-timeout = { period = "60s" }
-# Each run lists every failure, not only the first.
 fail-fast = false
 status-level = "fail"
 final-status-level = "slow"
 
-# The run in a Linux work container of the build server (`tools/readwyn-linux box cargo
-# nextest run --profile container --workspace`). The container runs as root, without a
-# desktop session, D-Bus, a keyring, voices, or a GPU, on a CPU that the other builds share. The
-# tests below need one of these things, so the container does not run them. The Mac and the
-# Linux desktop VM run them. The groups and their reasons:
-# - The tests of the 3D library that draw with the GPU: 13 binaries of the integration tests
-#   of ryn-render3d, its unit tests of `wgpu_backend::gpu`, the binary `hand` of ryn-scene3d, and
-#   four tests of its binaries `realism` and `read`. The container has no Vulkan device ("no
-#   Vulkan device (install the Mesa Vulkan drivers)", 2026-12-19). The macOS tests of
-#   `tools/repair` run them each day (the group `3d`). The other tests of the four 3D crates
-#   run in the container.
-# - The three tests of the Secret Service (`a_secret_round_trips_through_the_secret_service`,
-#   `a_secret_of_another_collection_is_found_through_the_secret_service`, and
-#   `a_locked_keyring_without_the_secret_asks_nothing_through_the_secret_service`): the
-#   container has no D-Bus session and no keyring. The desktop VM runs them.
-# - The package ryn-repo-rules: its checks list the files with `git ls-files`, and `box sync`
-#   sends the tree without `.git`. `tools/land` runs them on the host.
-# - The binary `linux` of ryn-speech: the container has no speech-dispatcher and no voices. The
-#   VM of the speech checks runs it.
-# - `a_library_of_60000_books_counts_each_range_in_less_than_100_ms`: its time budget is for
-#   the Mac. On the CPU of the server it takes longer, also alone.
-# - The rows of `ryn-convert/tests/corpus.rs` that compare with calibre or kindlegen, the corrupt
-#   KF8 combo files, the merged and split books of the corpus, and the PDF baseline of calibre
-#   (`ryn-pdf-eval/tests/pdf_corpus.rs`): they need the tools of the Mac in `.tools/` (`tools/fetch-tools`), or the corpus of the Mac.
+# The work container runs as root, without a GPU (no Vulkan device), D-Bus, a keyring, voices,
+# `.git`, or the tools of the Mac in `.tools/`. The tests below need one of these, and the Mac or
+# the Linux desktop VM runs them.
+# The time budget of `a_library_of_60000_books_counts_each_range_in_less_than_100_ms` is for the
+# Mac.
 [profile.container]
 default-filter = """
 not (
@@ -57,15 +29,8 @@ not (
 )
 """
 
-# The tests that check whether they run as the superuser (`libc::geteuid`, or the skip "the test
-# runs as the superuser" of `ryn_test_rules::skip`): root reads and writes a file without
-# permission, so such a test skips or checks less as root. The container starts each of them as
-# the user `nobody`, with `HOME` in the temporary folder of the run (`TEST_TMP` of
-# tools/linux-driver/src/main.rs, mode 1777). The filter names each test by its binary and its
-# path, so a test of the same name in another binary stays root. The other tests stay root:
-# some of them write into the tree. The rule
-# `each_test_that_checks_for_the_superuser_runs_as_a_normal_user` of
-# tools/repo-rules/tests/daily.rs checks that this filter names each such test.
+# Root reads and writes a file without permission, so these tests skip or check less as root. The
+# other tests stay root: some of them write into the tree.
 [scripts.wrapper.normal-user]
 command = "setpriv --reuid=65534 --regid=65534 --clear-groups env HOME=/dev/shm/readwyn-tests"
 
@@ -110,10 +75,6 @@ filter = """
 """
 run-wrapper = "normal-user"
 
-# A test with a time budget measures the CPU time of its work (`ryn_test_rules::cpu`), so it
-# runs beside the other tests.
-
-# The longest tests start first, so that none of them starts at the end of the run.
 [[profile.default.overrides]]
 filter = "binary(generate) | binary_id(ryn-scene3d::dressing) | binary_id(ryn-scene3d::bases) | binary_id(ryn-scene3d::dressing_plain) | test(/every_source_epub_converts_to_mobi6|the_panel_of_a_library_of_60000_books|fuzz_scan_of_long_names_with_many_digit_runs|a_resized_book_screen_has_the_layout_of_a_new_one|the_committed_assets_are_what_the_program_makes|a_lookup_in_a_large_index_takes_a_few_milliseconds|a_save_of_1000_books_is_quick/)"
 priority = 50
