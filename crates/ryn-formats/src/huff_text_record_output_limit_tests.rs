@@ -1,4 +1,5 @@
-use super::tests::{cdic_record, huff_record, pack};
+use ryn_fixtures::huff::{cdic_record, huff_record, pack};
+
 use super::*;
 
 const PHRASE: usize = 0x7FFF;

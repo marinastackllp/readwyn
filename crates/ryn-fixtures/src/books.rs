@@ -2,6 +2,8 @@ use std::io::{Cursor, Write};
 
 use ryn_parse::escape;
 
+use crate::huff;
+
 #[derive(Debug, Clone)]
 pub struct BookSpec {
     pub title: String,
@@ -462,6 +464,7 @@ pub fn kepub(spec: &BookSpec, folder: &str) -> Vec<u8> {
 pub enum MobiCompression {
     None,
     PalmDoc,
+    Huff,
 }
 
 const MOBI_RECORD_SIZE: usize = 4096;
@@ -491,8 +494,20 @@ pub fn mobi(spec: &BookSpec, compression: MobiCompression) -> Vec<u8> {
         .map(|chunk| match compression {
             MobiCompression::None => chunk.to_vec(),
             MobiCompression::PalmDoc => palmdoc_literals(chunk),
+            MobiCompression::Huff => {
+                let phrases: Vec<usize> = chunk.iter().map(|&b| usize::from(b)).collect();
+                huff::pack(&phrases, 8)
+            }
         })
         .collect();
+    let tables = match compression {
+        MobiCompression::None | MobiCompression::PalmDoc => Vec::new(),
+        MobiCompression::Huff => {
+            let bytes: Vec<u8> = (0..=u8::MAX).collect();
+            let phrases: Vec<(&[u8], bool)> = bytes.chunks(1).map(|b| (b, true)).collect();
+            vec![huff::huff_record(8), huff::cdic_record(&phrases)]
+        }
+    };
 
     let mut exth_records: Vec<(u32, Vec<u8>)> = Vec::new();
     for author in &spec.authors {
@@ -535,7 +550,8 @@ pub fn mobi(spec: &BookSpec, compression: MobiCompression) -> Vec<u8> {
     exth_block.extend(std::iter::repeat_n(0u8, exth_padding));
 
     const MOBI_HEADER_LEN: usize = 232;
-    let first_image = text_records.len() as u32 + 1;
+    let first_table = text_records.len() as u32 + 1;
+    let first_image = first_table + tables.len() as u32;
     let full_name = spec.title.as_bytes();
     let full_name_offset = 16 + MOBI_HEADER_LEN + exth_block.len();
     let mut record0 = vec![0u8; 16 + MOBI_HEADER_LEN];
@@ -549,6 +565,7 @@ pub fn mobi(spec: &BookSpec, compression: MobiCompression) -> Vec<u8> {
         match compression {
             MobiCompression::None => 1,
             MobiCompression::PalmDoc => 2,
+            MobiCompression::Huff => 17480,
         },
     );
     put32(&mut record0, 4, text.len() as u32);
@@ -568,6 +585,10 @@ pub fn mobi(spec: &BookSpec, compression: MobiCompression) -> Vec<u8> {
         0x6C,
         if has_cover { first_image } else { u32::MAX },
     );
+    if !tables.is_empty() {
+        put32(&mut record0, 0x70, first_table);
+        put32(&mut record0, 0x74, tables.len() as u32);
+    }
     put32(&mut record0, 0x80, 0x40);
     put16(&mut record0, 0xF2, 0);
     record0.extend_from_slice(&exth_block);
@@ -579,6 +600,7 @@ pub fn mobi(spec: &BookSpec, compression: MobiCompression) -> Vec<u8> {
 
     let mut records = vec![record0];
     records.extend(text_records);
+    records.extend(tables);
     if let Some(cover) = &spec.cover {
         records.push(cover.clone());
     }

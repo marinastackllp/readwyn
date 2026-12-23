@@ -6,8 +6,9 @@ pub use ryn_formats::palm::{
     NO_INDEX,
 };
 
+use ryn_formats::Huff;
+
 use crate::ConvertError;
-use crate::huff::Huff;
 use crate::pdb::Pdb;
 
 #[derive(Debug, Clone)]
@@ -67,21 +68,10 @@ impl<'a> Section<'a> {
         }
         let huff = match header.compression {
             COMPRESSION_NONE | COMPRESSION_PALMDOC => None,
-            COMPRESSION_HUFF => {
-                let mobi = header.mobi.as_ref().ok_or_else(|| {
-                    // Not UI text: a detail of the converter, for developers.
-                    ConvertError::corrupt("HUFF compression without a MOBI header")
-                })?;
-                let first = mobi.huff_record as usize;
-                let records: Vec<&[u8]> = (0..mobi.huff_count as usize)
-                    .map(|i| {
-                        self.record(first + i)
-                            // Not UI text: a detail of the converter, for developers.
-                            .ok_or_else(|| ConvertError::corrupt("a HUFF/CDIC record is missing"))
-                    })
-                    .collect::<Result<_, _>>()?;
-                Some(Huff::new(&records)?)
-            }
+            COMPRESSION_HUFF => Some(
+                Huff::of_book(header, |i| self.record(i))
+                    .map_err(|e| ConvertError::corrupt(e.to_string()))?,
+            ),
             other => {
                 return Err(ConvertError::Unsupported(format!(
                     // Not UI text: a detail of the converter, for developers.
@@ -120,7 +110,13 @@ impl<'a> Section<'a> {
                         .map_err(|e| ConvertError::corrupt(format!("text record {index}: {e}")))?;
                     text.extend(decoded);
                 }
-                (COMPRESSION_HUFF, Some(huff)) => text.extend(huff.decompress(body)?),
+                (COMPRESSION_HUFF, Some(huff)) => {
+                    let decoded = huff
+                        .decompress(body)
+                        // Not UI text: a detail of the converter, for developers.
+                        .map_err(|e| ConvertError::corrupt(format!("text record {index}: {e}")))?;
+                    text.extend(decoded);
+                }
                 _ => text.extend_from_slice(body),
             }
             if text.len() > limit {

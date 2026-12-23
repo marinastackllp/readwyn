@@ -18,6 +18,7 @@ pub mod epub_check;
 mod first_entries;
 pub mod font;
 mod html;
+mod huff;
 pub mod image_end;
 mod markup;
 mod meta;
@@ -49,6 +50,7 @@ pub use epub::{
     resolve_href, rootfile_path, twin_path,
 };
 pub use first_entries::{FirstEntries, is_link_entry, open_zip};
+pub use huff::Huff;
 pub use markup::{Token, Tokenizer, local_name};
 pub use meta::{
     MAX_DECODED_IMAGE_BYTES, checked_image_extension, checked_isbn, classify_identifier,

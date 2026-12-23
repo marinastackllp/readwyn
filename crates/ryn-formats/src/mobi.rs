@@ -3,12 +3,13 @@ use std::path::Path;
 use ryn_parse::bytes::be_u32;
 
 use crate::html::html_to_text;
+use crate::huff::Huff;
 use crate::meta::{
     checked_cover, classify_identifier, decode_cp1252, normalize_date, normalize_isbn,
 };
 use crate::palm::{
-    self, Header, MAX_RECORD_OUTPUT, MAX_TEXT, NO_INDEX, PalmError, Pdb, locale_language,
-    split_unique,
+    self, COMPRESSION_HUFF, COMPRESSION_NONE, COMPRESSION_PALMDOC, Header, MAX_RECORD_OUTPUT,
+    MAX_TEXT, NO_INDEX, PalmError, Pdb, locale_language, split_unique,
 };
 use crate::{Cover, EmbeddedMetadata, FormatError};
 
@@ -147,22 +148,16 @@ impl<'a> Mobi<'a> {
             // Not UI text: an error of the reader of the file format, for developers.
             return Err(FormatError::Unsupported("DRM-encrypted MOBI text".into()));
         }
-        let compression = self.header.compression;
-        match compression {
-            1 | 2 => {}
-            17480 => {
-                return Err(FormatError::Unsupported(
-                    // Not UI text: an error of the reader of the file format, for developers.
-                    "HUFF/CDIC-compressed MOBI text".into(),
-                ));
-            }
+        let huff = match self.header.compression {
+            COMPRESSION_NONE | COMPRESSION_PALMDOC => None,
+            COMPRESSION_HUFF => Some(Huff::of_book(&self.header, |i| self.pdb.record(i))?),
             other => {
                 return Err(FormatError::Unsupported(format!(
                     // Not UI text: an error of the reader of the file format, for developers.
                     "MOBI text compression {other}"
                 )));
             }
-        }
+        };
         let flags = self.header.mobi.as_ref().map_or(0, |m| m.extra_flags);
         let mut text = Vec::new();
         let records = palm::text_records(self.header.text_records, |index| self.pdb.record(index));
@@ -175,10 +170,10 @@ impl<'a> Mobi<'a> {
                 // Not UI text: an error of the reader of the file format, for developers.
                 .ok_or_else(|| malformed("the trailing entries of a text record do not fit"))?;
             let body = &record[..record.len() - trailing];
-            if compression == 2 {
-                text.extend(palmdoc_decompress(body)?);
-            } else {
-                text.extend_from_slice(body);
+            match (&huff, self.header.compression) {
+                (Some(huff), _) => text.extend(huff.decompress(body)?),
+                (None, COMPRESSION_PALMDOC) => text.extend(palmdoc_decompress(body)?),
+                (None, _) => text.extend_from_slice(body),
             }
             if text.len() > MAX_TEXT {
                 return Err(malformed(

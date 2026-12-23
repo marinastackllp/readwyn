@@ -1,5 +1,6 @@
+use ryn_fixtures::huff::huff_record;
+
 use super::*;
-use crate::huff::tests::huff_record;
 
 fn cdic_of_empty_phrases(count: u32, bits: u32) -> Vec<u8> {
     let mut r = b"CDIC".to_vec();

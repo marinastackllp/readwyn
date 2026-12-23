@@ -5,7 +5,11 @@ use ryn_api::Format;
 use ryn_fixtures::books::{BookSpec, MobiCompression, mobi};
 use ryn_formats::{FormatError, extract_text, read_metadata, word_count};
 
-const COMPRESSIONS: [MobiCompression; 2] = [MobiCompression::None, MobiCompression::PalmDoc];
+const COMPRESSIONS: [MobiCompression; 3] = [
+    MobiCompression::None,
+    MobiCompression::PalmDoc,
+    MobiCompression::Huff,
+];
 
 fn record0_offset(bytes: &[u8]) -> usize {
     u32::from_be_bytes(bytes[78..82].try_into().unwrap()) as usize
@@ -136,14 +140,14 @@ fn cover_falls_back_to_the_thumbnail() {
 }
 
 #[test]
-fn huff_cdic_text_is_unsupported_but_metadata_works() {
-    let mut bytes = mobi(&full_spec(), MobiCompression::PalmDoc);
-    let start = record0_offset(&bytes);
-    bytes[start..start + 2].copy_from_slice(&17480u16.to_be_bytes());
+fn a_huff_book_with_a_damaged_dictionary_gives_its_metadata_only() {
+    let mut bytes = mobi(&full_spec(), MobiCompression::Huff);
+    let table = bytes.windows(4).position(|w| w == b"CDIC").unwrap();
+    bytes[table] = b'X';
     let (_dir, path) = write_temp("book.mobi", &bytes);
     assert!(matches!(
         extract_text(&path, Format::Mobi),
-        Err(FormatError::Unsupported(_))
+        Err(FormatError::Malformed(_))
     ));
     let meta = read_metadata(&path, Format::Mobi).unwrap();
     assert_eq!(meta.title.as_deref(), Some("The Left Hand of Darkness"));

@@ -2,10 +2,10 @@ use std::cell::{Cell, RefCell};
 use std::ops::Range;
 use std::sync::Arc;
 
-use ryn_formats::palm::MAX_RECORD_OUTPUT;
 use ryn_parse::bytes::{be_u16, be_u32};
 
-use crate::ConvertError;
+use crate::FormatError;
+use crate::palm::{Header, MAX_RECORD_OUTPUT};
 
 /// The deepest nesting of compressed phrases.
 const MAX_DEPTH: usize = 32;
@@ -37,13 +37,13 @@ pub struct Huff {
     unpacked: Cell<usize>,
 }
 
-fn bad(what: &str) -> ConvertError {
-    ConvertError::corrupt(format!("HUFF/CDIC: {what}"))
+fn bad(what: &str) -> FormatError {
+    FormatError::Malformed(format!("HUFF/CDIC: {what}"))
 }
 
-fn append(out: &mut Vec<u8>, bytes: &[u8], limit: usize) -> Result<(), ConvertError> {
+fn append(out: &mut Vec<u8>, bytes: &[u8], limit: usize) -> Result<(), FormatError> {
     if bytes.len() > limit.saturating_sub(out.len()) {
-        // Not UI text: a detail of the converter, for developers.
+        // Not UI text: an error of the reader of the file format, for developers.
         return Err(bad("the text decompresses to too many bytes"));
     }
     out.extend_from_slice(bytes);
@@ -51,20 +51,37 @@ fn append(out: &mut Vec<u8>, bytes: &[u8], limit: usize) -> Result<(), ConvertEr
 }
 
 impl Huff {
-    pub fn new(records: &[&[u8]]) -> Result<Huff, ConvertError> {
-        // Not UI text: a detail of the converter, for developers.
+    pub fn of_book<'a>(
+        header: &Header,
+        record: impl Fn(usize) -> Option<&'a [u8]>,
+    ) -> Result<Huff, FormatError> {
+        let mobi = header
+            .mobi
+            .as_ref()
+            // Not UI text: an error of the reader of the file format, for developers.
+            .ok_or_else(|| bad("no MOBI header"))?;
+        let first = mobi.huff_record as usize;
+        let records: Vec<&[u8]> = (0..mobi.huff_count as usize)
+            // Not UI text: an error of the reader of the file format, for developers.
+            .map(|i| record(first + i).ok_or_else(|| bad("a record is missing")))
+            .collect::<Result<_, _>>()?;
+        Huff::new(&records)
+    }
+
+    pub fn new(records: &[&[u8]]) -> Result<Huff, FormatError> {
+        // Not UI text: an error of the reader of the file format, for developers.
         let (huff, cdics) = records.split_first().ok_or_else(|| bad("no HUFF record"))?;
         if !huff.starts_with(b"HUFF") {
-            // Not UI text: a detail of the converter, for developers.
+            // Not UI text: an error of the reader of the file format, for developers.
             return Err(bad("the first record is not a HUFF record"));
         }
-        // Not UI text: a detail of the converter, for developers.
+        // Not UI text: an error of the reader of the file format, for developers.
         let cache_at = be_u32(huff, 8).ok_or_else(|| bad("truncated header"))? as usize;
-        // Not UI text: a detail of the converter, for developers.
+        // Not UI text: an error of the reader of the file format, for developers.
         let base_at = be_u32(huff, 12).ok_or_else(|| bad("truncated header"))? as usize;
         let mut cache = Vec::with_capacity(256);
         for i in 0..256 {
-            // Not UI text: a detail of the converter, for developers.
+            // Not UI text: an error of the reader of the file format, for developers.
             let v = be_u32(huff, cache_at + i * 4).ok_or_else(|| bad("truncated cache table"))?;
             let length = v & 0x1F;
             let last = v & 0x80 != 0;
@@ -75,9 +92,9 @@ impl Huff {
         let mut max_code = [0u64; 33];
         for length in 1..=32usize {
             let at = base_at + (length - 1) * 8;
-            // Not UI text: a detail of the converter, for developers.
+            // Not UI text: an error of the reader of the file format, for developers.
             let min = be_u32(huff, at).ok_or_else(|| bad("truncated base table"))?;
-            // Not UI text: a detail of the converter, for developers.
+            // Not UI text: an error of the reader of the file format, for developers.
             let max = be_u32(huff, at + 4).ok_or_else(|| bad("truncated base table"))?;
             min_code[length] = u64::from(min) << (32 - length);
             max_code[length] = ((u64::from(max) + 1) << (32 - length)).wrapping_sub(1);
@@ -86,35 +103,35 @@ impl Huff {
         let mut phrases = Vec::new();
         for cdic in cdics {
             if !cdic.starts_with(b"CDIC") {
-                // Not UI text: a detail of the converter, for developers.
+                // Not UI text: an error of the reader of the file format, for developers.
                 return Err(bad("a dictionary record is not a CDIC record"));
             }
-            // Not UI text: a detail of the converter, for developers.
+            // Not UI text: an error of the reader of the file format, for developers.
             let header = be_u32(cdic, 4).ok_or_else(|| bad("truncated CDIC"))? as usize;
-            // Not UI text: a detail of the converter, for developers.
+            // Not UI text: an error of the reader of the file format, for developers.
             let total = be_u32(cdic, 8).ok_or_else(|| bad("truncated CDIC"))? as usize;
-            // Not UI text: a detail of the converter, for developers.
+            // Not UI text: an error of the reader of the file format, for developers.
             let bits = be_u32(cdic, 12).ok_or_else(|| bad("truncated CDIC"))?;
             let room = 1usize.checked_shl(bits).unwrap_or(usize::MAX);
             let count = room.min(total.saturating_sub(phrases.len()));
             if count > MAX_PHRASES - phrases.len() {
-                // Not UI text: a detail of the converter, for developers.
+                // Not UI text: an error of the reader of the file format, for developers.
                 return Err(bad("the dictionary names too many phrases"));
             }
             let base = dictionary.len();
             dictionary.extend_from_slice(cdic);
             for i in 0..count {
                 let offset = usize::from(
-                    // Not UI text: a detail of the converter, for developers.
+                    // Not UI text: an error of the reader of the file format, for developers.
                     be_u16(cdic, header + i * 2).ok_or_else(|| bad("truncated phrase offsets"))?,
                 );
                 let at = header + offset;
-                // Not UI text: a detail of the converter, for developers.
+                // Not UI text: an error of the reader of the file format, for developers.
                 let head = be_u16(cdic, at).ok_or_else(|| bad("truncated phrase"))?;
                 let len = usize::from(head & 0x7FFF);
                 let start = at + 2;
                 if len > cdic.len() - start {
-                    // Not UI text: a detail of the converter, for developers.
+                    // Not UI text: an error of the reader of the file format, for developers.
                     return Err(bad("a phrase runs past its record"));
                 }
                 let range = base + start..base + start + len;
@@ -135,7 +152,7 @@ impl Huff {
         })
     }
 
-    pub fn decompress(&self, data: &[u8]) -> Result<Vec<u8>, ConvertError> {
+    pub fn decompress(&self, data: &[u8]) -> Result<Vec<u8>, FormatError> {
         let limit = MAX_RECORD_OUTPUT;
         let mut out = Vec::with_capacity(data.len().saturating_mul(3).min(limit));
         self.unpack(data, &mut out, limit, 0)?;
@@ -148,9 +165,9 @@ impl Huff {
         out: &mut Vec<u8>,
         limit: usize,
         depth: usize,
-    ) -> Result<(), ConvertError> {
+    ) -> Result<(), FormatError> {
         if depth > MAX_DEPTH {
-            // Not UI text: a detail of the converter, for developers.
+            // Not UI text: an error of the reader of the file format, for developers.
             return Err(bad("phrases nest too deeply"));
         }
         let mut padded = data.to_vec();
@@ -178,7 +195,7 @@ impl Huff {
             let code = (x >> n) & 0xFFFF_FFFF;
             let (mut length, last, mut max) = self.cache[(code >> 24) as usize];
             if length == 0 {
-                // Not UI text: a detail of the converter, for developers.
+                // Not UI text: an error of the reader of the file format, for developers.
                 return Err(bad("a code of length 0"));
             }
             if !last {
@@ -198,12 +215,12 @@ impl Huff {
                 .borrow()
                 .get(index)
                 .cloned()
-                // Not UI text: a detail of the converter, for developers.
+                // Not UI text: an error of the reader of the file format, for developers.
                 .ok_or_else(|| bad("a code names a phrase that does not exist"))?;
             match phrase {
                 Phrase::Final(range) => append(out, &self.dictionary[range], limit)?,
                 Phrase::Done(bytes) => append(out, &bytes, limit)?,
-                // Not UI text: a detail of the converter, for developers.
+                // Not UI text: an error of the reader of the file format, for developers.
                 Phrase::Busy => return Err(bad("a phrase refers to itself")),
                 Phrase::Packed(range) => {
                     self.phrases.borrow_mut()[index] = Phrase::Busy;
@@ -217,7 +234,7 @@ impl Huff {
                     append(out, &unpacked, limit)?;
                     let kept = self.unpacked.get() + unpacked.len();
                     if kept > MAX_UNPACKED_PHRASES {
-                        // Not UI text: a detail of the converter, for developers.
+                        // Not UI text: an error of the reader of the file format, for developers.
                         return Err(bad("the unpacked phrases take too many bytes"));
                     }
                     self.unpacked.set(kept);
@@ -231,7 +248,7 @@ impl Huff {
 
 #[cfg(test)]
 #[path = "huff_tests.rs"]
-pub(crate) mod tests;
+mod tests;
 
 #[cfg(test)]
 #[path = "huff_nested_phrases_limit_tests.rs"]
