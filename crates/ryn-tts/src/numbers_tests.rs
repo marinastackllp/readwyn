@@ -391,3 +391,40 @@ fn a_letter_that_breaks_off_is_no_heading() {
     assert_eq!(roman_numerals("— I —", "en-US"), "— 1 —");
     assert_eq!(roman_numerals("II...", "en-US"), "2...");
 }
+
+#[test]
+fn the_word_i_after_a_word_of_a_part_stays_a_word() {
+    for text in [
+        "No. I don't know him.",
+        "No. I, too, saw it.",
+        "No. I—I can't.",
+        "No. I...",
+        "NO. I WILL NOT!",
+        "No. I'm sure.",
+        "The book I read was long.",
+        "That is the part I liked.",
+        "He has the letter I wrote and the number I gave him.",
+        "The Book I’d read was long.",
+        "He read the book. I slept.",
+    ] {
+        assert_eq!(roman_numerals(text, "en-US"), text);
+    }
+    for (text, spoken) in [
+        ("Book I", "Book 1"),
+        ("Exhibit No. I.", "Exhibit No. 1."),
+        ("No. I of the series", "No. 1 of the series"),
+        ("Act I, Scene II", "Act 1, Scene 2"),
+        ("Act I scene II", "Act 1 scene 2"),
+        ("Chapter I The Beginning", "Chapter 1 The Beginning"),
+        (
+            "Book I was printed in Paris.",
+            "Book 1 was printed in Paris.",
+        ),
+        ("Part I's end", "Part 1's end"),
+        ("in part I of this book", "in part 1 of this book"),
+        ("in chapter I the king dies", "in chapter 1 the king dies"),
+        ("see vol. I passim", "see vol. 1 passim"),
+    ] {
+        assert_eq!(roman_numerals(text, "en-US"), spoken);
+    }
+}

@@ -1491,6 +1491,55 @@ pub fn roman_numerals(text: &str, tag: &str) -> String {
     out
 }
 
+/// The letters at the start of `text`.
+fn first_word(text: &str) -> &str {
+    text.split(|c: char| !c.is_alphabetic())
+        .next()
+        .unwrap_or_default()
+}
+
+/// True if the English "I" between `word`, a word of a part of a book, and `after` is the
+/// pronoun: "No. I don't", "the book I read". "Book I was", with a capital, and "part I
+/// of" are numbers.
+fn pronoun_after_part(word: &str, gap: &str, after: &str) -> bool {
+    // Not UI text: the words of a book in its language, which the voice reads: data of that language.
+    let contraction = after.strip_prefix(['\'', '’']).is_some_and(|rest| {
+        matches!(
+            first_word(rest).to_lowercase().as_str(),
+            "m" | "d" | "ll" | "ve"
+        )
+    });
+    if contraction {
+        return true;
+    }
+    let no = word.eq_ignore_ascii_case("no");
+    let abbreviation = matches!(word, "vol" | "chap") && gap.starts_with('.');
+    let rest = if no {
+        after.trim_start_matches([' ', ',', '—', '–'])
+    } else if word.starts_with(char::is_lowercase) && !abbreviation {
+        after.strip_prefix(' ').unwrap_or_default()
+    } else {
+        return false;
+    };
+    let next = first_word(rest);
+    if no && (trails_off(after) || (rest.is_empty() && after.starts_with(['—', '–']))) {
+        return true;
+    }
+    let shouted =
+        next.chars().count() >= 2 && next.chars().all(char::is_uppercase) && roman(next).is_none();
+    let goes_on = next.starts_with(char::is_lowercase) || next == "I" || (no && shouted);
+    // Not UI text: the words of a book in its language, which the voice reads: data of that language.
+    let after_number = match next.to_lowercase().as_str() {
+        "of" | "is" | "has" | "the" => true,
+        "a" | "an" | "and" | "or" | "but" | "to" | "in" | "on" | "at" | "by" | "for" | "from"
+        | "with" | "as" | "that" | "which" | "where" | "when" | "are" | "we" | "he" | "she"
+        | "it" | "they" | "you" | "this" | "there" | "above" | "below" | "scene" | "chapter"
+        | "section" | "canto" => !no,
+        _ => false,
+    };
+    goes_on && !after_number
+}
+
 /// True if an ellipsis follows: "...", ". . .", or " .", which is the start of a spaced
 /// ellipsis that the split of the sentences cut.
 fn trails_off(after: &str) -> bool {
@@ -1565,6 +1614,15 @@ fn read_numeral(
         .as_deref()
         .is_some_and(|w| part_words(lang).contains(&w))
         && matches!(gap.trim(), "" | ".");
+    if part
+        && lang == "en"
+        && letters == "I"
+        && before
+            .as_deref()
+            .is_some_and(|w| pronoun_after_part(w, &gap, &after))
+    {
+        return None;
+    }
     let century = lower
         .as_deref()
         .is_some_and(|w| century_words(lang).contains(&w))
