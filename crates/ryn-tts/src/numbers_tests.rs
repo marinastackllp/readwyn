@@ -502,3 +502,22 @@ fn a_word_in_capitals_that_is_a_numeral_stays_a_word() {
     assert_eq!(roman_numerals("CHAPITRE XIX", "fr-FR"), "CHAPITRE 19");
     assert_eq!(roman_numerals("CAPITOLO CI", "it-IT"), "CAPITOLO 101");
 }
+
+#[test]
+fn german_reads_thousands_with_a_space_or_an_apostrophe_as_one_number() {
+    for text in [
+        "10 000 Einwohner",
+        "10\u{a0}000 Einwohner",
+        "10\u{202f}000 Einwohner",
+        "10'000 Einwohner",
+        "10’000 Einwohner",
+        "10.000 Einwohner",
+    ] {
+        assert_eq!(spell(text, "de"), "zehntausend Einwohner");
+    }
+    assert_eq!(spell("3 500", "de"), "dreitausendfünfhundert");
+    assert_eq!(spell("2 000 000", "de"), "zwei Millionen");
+    // Two separators are two numbers, and no number starts with a group "0".
+    assert_eq!(spell("10.000 500", "de"), "zehntausend fünfhundert");
+    assert_eq!(spell("0 500", "de"), "null fünfhundert");
+}

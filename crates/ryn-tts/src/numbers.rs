@@ -4,8 +4,8 @@
 //! text that goes to these phonemizers and to Pocket TTS gets its numbers as words first.
 //! Kokoro English reads numbers itself.
 //!
-//! - A run of digits is a whole number. A separator of thousands (",", "." or a space,
-//!   as the language writes it) joins groups of three digits.
+//! - A run of digits is a whole number. A separator of thousands (",", ".", a space, or
+//!   an apostrophe, as the language writes it) joins groups of three digits.
 //! - The decimal mark of the language followed by digits reads as "point", "coma", and
 //!   so on, then each digit.
 //! - In English, Swedish, German, and Dutch, a number from 1100 to 1999 without a
@@ -193,6 +193,8 @@ impl Lang {
         match self {
             Lang::En => &[','],
             Lang::Fr | Lang::Sv => &[' ', '\u{a0}', '\u{202f}'],
+            // A Swiss book writes "10'000".
+            Lang::De => &['.', ' ', '\u{a0}', '\u{202f}', '\'', '’'],
             _ => &['.'],
         }
     }
@@ -224,9 +226,12 @@ fn read_whole(chars: &[char], start: usize, lang: Lang) -> (Option<u64>, bool, u
     let mut grouped = false;
     // A separator of thousands joins only a first group of one to three digits and
     // groups of exactly three digits after it.
-    if text.len() <= 3 {
-        while let Some(&sep) = chars.get(i)
-            && lang.thousands().contains(&sep)
+    if text.len() <= 3
+        && !text.starts_with('0')
+        && let Some(sep) = chars.get(i)
+        && lang.thousands().contains(sep)
+    {
+        while chars.get(i) == Some(sep)
             && (0..3).all(|k| chars.get(i + 1 + k).is_some_and(char::is_ascii_digit))
             && !chars.get(i + 4).is_some_and(char::is_ascii_digit)
         {
