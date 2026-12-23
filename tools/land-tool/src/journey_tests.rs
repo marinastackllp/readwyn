@@ -26,14 +26,12 @@ navigate-1: NOT RUN navigate at step \"start\" in 1.0 s: the app did not start
 
 #[test]
 fn journey_lines_read_a_run_of_the_macos_batch_without_an_answer() {
-    // `tools/journeys/src/batch.rs`, `not_run_line`.
     let lines = journey_lines(
         "first-books-2: NOT RUN first-books (another holder replaced the app in the VM 3 times)\n",
     );
     assert_eq!(lines.len(), 1);
     assert_eq!(lines[0].id, "first-books");
     assert_eq!(lines[0].verdict, Verdict::NotRun);
-    // The line before had no id.
     assert_eq!(
         journey_lines("first-books-2: NOT RUN: the VM did not answer\n"),
         []
@@ -42,7 +40,6 @@ fn journey_lines_read_a_run_of_the_macos_batch_without_an_answer() {
 
 #[test]
 fn journey_lines_read_the_id_of_a_run_that_did_not_run() {
-    // `tools/journeys/src/host_tests.rs` makes this line.
     let lines =
         journey_lines("first-books-2: NOT RUN first-books (incus: exit 1; no such instance)\n");
     assert_eq!(lines.len(), 1);
@@ -118,8 +115,6 @@ fn a_run_that_did_not_run_gives_its_reason_and_a_closed_pool_the_reason_of_the_o
         run_of(End::Exit(Some(2)), black, tree, &open),
         Ended::NotRun(_)
     ));
-    // The runner says NOT RUN for a closed pool, and `dc-lease` gives 69: the note names the
-    // reason of the owner, and no user or machine.
     for code in [2, lease::CLOSED] {
         assert_eq!(
             run_of(End::Exit(Some(code)), "", tree, &closed),
@@ -129,7 +124,6 @@ fn a_run_that_did_not_run_gives_its_reason_and_a_closed_pool_the_reason_of_the_o
             )
         );
     }
-    // A 69 that the status cannot explain stays a close; a 69 of an open pool is a failure.
     assert_eq!(
         run_of(End::Exit(Some(lease::CLOSED)), "", tree, &no_status),
         Ended::NotRun("the owner closed the pool readwyn-linux-desktop".to_owned())
@@ -147,7 +141,6 @@ fn a_run_that_did_not_run_gives_its_reason_and_a_closed_pool_the_reason_of_the_o
 #[test]
 fn a_not_run_for_a_reason_outside_the_closed_list_is_a_failure() {
     let tree = Path::new("/land/landing");
-    // The install failed, or the guest says NOT RUN for another reason: the landing stops.
     for text in [
         "build: 90 s\nNOT RUN: incus file push: exit status: 1\n",
         "gate-1: NOT RUN gate at step \"empty home\" in 1.0 s: the keyring did not open\n",
@@ -179,10 +172,6 @@ fn a_failed_release_build_is_a_failure_that_names_the_build() {
     );
 }
 
-/// The note of a failed build keeps the last lines of its error and names the run folder
-/// with the whole error: the logs of the step go away with the worktree of the branch, and
-/// the tree of the landings keeps only the newest run folders. The owner found the fault
-/// owner-journey-build-failure-keeps-only-the-first-line-of-the-error-any.
 #[test]
 fn a_failed_build_keeps_the_last_lines_of_its_error_in_the_record() {
     let text = "\
@@ -204,14 +193,12 @@ build: FAIL gate at step \"the release build and the package\": the stage of the
          the error ends: dc-lease: readwyn-linux: the slot is back at its snapshot | curl: (6) \
          Could not resolve host: archive.ubuntu.com | Error: the download of the sysroot failed"
     );
-    // The record of a landing whose second run passed keeps them.
     let (outcome, note) = outcome_of(&run, Some(&Ended::Pass));
     assert_eq!(outcome, Outcome::Pass);
     assert!(
         note.unwrap()
             .ends_with("Error: the download of the sysroot failed"),
     );
-    // A long error keeps its last lines.
     let long: String = (1..=200)
         .map(|n| format!("  line {n} of the error\n"))
         .collect();
@@ -224,8 +211,6 @@ build: FAIL gate at step \"the release build and the package\": the stage of the
     assert!(why.chars().count() < 1200, "{why}");
 }
 
-/// Only the last line under a FAIL line that starts with `record: ` is the record line: a
-/// line of the error with these words stays in the error, with the lines after it.
 #[test]
 fn a_line_of_the_error_that_starts_with_record_stays_in_the_error() {
     let text = "\
@@ -262,8 +247,6 @@ build: FAIL gate at step \"x\": y
     );
 }
 
-/// The note goes into `git commit-tree -m`, which refuses a NUL byte, and into one line of
-/// `landings.log`: it has no control character.
 #[test]
 fn the_note_of_a_failed_run_has_no_control_character() {
     let text = "build: FAIL gate at step \"x\": y\n  a\0b\x1b[31m\u{2028}c\n  record: /t/r\n";
@@ -293,7 +276,6 @@ fn a_runner_that_does_not_start_is_a_failure() {
 
 #[test]
 fn a_failure_of_the_runner_itself_is_a_failure() {
-    // cargo fails to build the runner: exit status 101.
     let run = run_of(
         End::Exit(Some(101)),
         "error: could not compile `ryn-journeys`\n",
@@ -325,7 +307,6 @@ fn the_step_passes_fails_or_is_not_checked_from_its_two_runs() {
         outcome_of(&fail("one"), Some(&fail("two"))),
         (Outcome::Fail, Some("two; the first run: one".into()))
     );
-    // A run that ran and failed is never "not checked".
     assert_eq!(
         outcome_of(&fail("one"), Some(&Ended::NotRun("no slot".into()))),
         (
@@ -350,7 +331,6 @@ fn the_runner_runs_the_journey_gate_with_a_slot_wait() {
         words.join(" "),
         "cargo run -q -p ryn-journeys -- run linux gate --slot-wait 600"
     );
-    // The journey exists.
     let root = ryn_test_rules::tree::tool_root();
     assert!(root.join("tools/journeys/journeys/gate.json").is_file());
 }
@@ -376,7 +356,6 @@ fn the_tree_keeps_the_newest_run_folders_without_their_builds() {
     assert_eq!(left.len(), KEPT_RUNS + 1, "{left:?}");
     assert_eq!(left[0], "103-7");
     assert!(left.contains(&"plants".to_owned()));
-    // The records stay, the builds go.
     assert!(runs.join("122-7/linux/gate-1").is_dir());
     assert!(!runs.join("122-7/linux/bin").exists());
     assert!(!runs.join("102-7").exists());

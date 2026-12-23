@@ -1,19 +1,11 @@
-//! `tools/land check [RANGE]`: the record of each commit of the first-parent line of `main`.
-//! A landing of documents only is `COMMIT landed (documents only)  SUBJECT`: its macOS check
-//! was skipped. After the list, a line `macOS not checked: COMMIT  SUBJECT  TIME: LINE`
-//! names each landing whose macOS check did not run, with the time of the landing and the
-//! line `macos ...` of its record (the reason), for the detector `land-check` of
-//! `tools/repair`. A line `journey not checked: COMMIT  SUBJECT  TIME: LINE` names each
-//! landing whose journey did not run in the same way. A record without the journey step is
-//! a landing before that step: after the oldest landing with a journey, such a record is
-//! wrong.
+//! The detector `land-check` of `tools/repair` reads the lines `macOS not checked: COMMIT  SUBJECT
+//! TIME: LINE` and `journey not checked: COMMIT  SUBJECT  TIME: LINE`.
 
 use crate::Options;
 use crate::git::Git;
 use crate::hook::{self, State};
 use crate::record::{self, Verdict};
 
-/// What one commit of `main` holds: a landing with its record, or the reason why not.
 fn landing(git: &Git, commit: &str) -> Result<Verdict, String> {
     let message = git.run(&["log", "-1", "--format=%B", commit])?;
     let mut parse = git.command(&["interpret-trailers", "--parse"]);
@@ -36,7 +28,6 @@ fn landing(git: &Git, commit: &str) -> Result<Verdict, String> {
     let Verdict::Landed { documents_only, .. } = verdict else {
         return Ok(verdict);
     };
-    // A landing commit: the old main, then the checked branch, with the tree of the branch.
     let parents = git.run(&["rev-list", "--parents", "-n", "1", commit])?;
     let parents: Vec<&str> = parents.split_whitespace().skip(1).collect();
     if parents.len() != 2 {
@@ -59,8 +50,6 @@ fn landing(git: &Git, commit: &str) -> Result<Verdict, String> {
     Ok(verdict)
 }
 
-/// The time of the landing `commit` and the line of its check `name` in the record, for
-/// `tools/repair`: `<time>: macos not-checked <seconds> s (<reason>)`.
 fn not_checked(git: &Git, commit: &str, name: &str) -> Result<String, String> {
     let text = git.run(&[
         "log",
@@ -77,7 +66,6 @@ fn not_checked(git: &Git, commit: &str, name: &str) -> Result<String, String> {
     Ok(format!("{time}: {check}"))
 }
 
-/// The oldest landing commit on the first-parent line of `target`.
 fn first_landing(git: &Git, target: &str) -> Result<Option<String>, String> {
     let grep = format!("--grep=^{}$", record::LANDED_BY);
     Ok(git
@@ -86,7 +74,6 @@ fn first_landing(git: &Git, target: &str) -> Result<Option<String>, String> {
         .cloned())
 }
 
-/// Prints the state of the pre-push hook of this clone.
 fn report_hook(git: &Git) {
     match hook::state(git) {
         Ok(State::Current) => {}
@@ -104,9 +91,6 @@ fn report_hook(git: &Git) {
     }
 }
 
-/// Prints a line for each commit of the first-parent line of `main` in `range` (default:
-/// from the first landing), and the landings without a macOS check or a journey. Returns false if a
-/// commit has no record, or a wrong one.
 pub fn check(range: Option<&str>, options: &Options) -> Result<bool, String> {
     let git = Git::here()?;
     report_hook(&git);
@@ -134,7 +118,6 @@ pub fn check(range: Option<&str>, options: &Options) -> Result<bool, String> {
     for commit in &commits {
         verdicts.push(landing(&git, commit)?);
     }
-    // The oldest landing with a journey: each newer landing has one too.
     let first_journey = verdicts.iter().rposition(|v| {
         matches!(
             v,
@@ -207,7 +190,6 @@ pub fn check(range: Option<&str>, options: &Options) -> Result<bool, String> {
     for line in &journey_unchecked {
         println!("journey not checked: {line}");
     }
-    // The owner lands with the tool of the checkout when the tool of origin/main is broken.
     for line in &of_checkout {
         println!("tool of the checkout: {line}");
     }

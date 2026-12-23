@@ -61,7 +61,6 @@ fn only_a_line_with_text_is_an_addition() {
     assert!(!adds_a_line(&format!("{head}@@ -3,2 +2,0 @@\n-Old.\n-\n")));
     assert!(!adds_a_line(&format!("{head}@@ -3 +3 @@\n-Old.\n+\n")));
     assert!(adds_a_line(&format!("{head}@@ -3 +3 @@\n-Old.\n+New.\n")));
-    // A text that starts with two plus signs is a line, not the header of a file.
     assert!(adds_a_line(&format!("{head}@@ -3,0 +4 @@\n+++ b\n")));
 }
 

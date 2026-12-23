@@ -1,106 +1,54 @@
-//! The free space of the macOS VM before a build: the one cleanup of `tools/land`,
-//! `ryn-journeys`, and `tools/repair`.
-//!
-//! A tool that is about to build in the VM calls [`make_space`] under its lease. If the data
-//! volume has less than [`MIN_FREE_GIB`] free, the cleanup removes the folders of a ladder,
-//! one rung after the other, and measures the free space after each rung. It stops at the
-//! first rung that gives the limit:
-//!
-//! 1. The stale folders: each journeys tree that [`stale_trees`] names, the target folder of
-//!    the tests of `tools/repair` (`~/readwyn-check/target/repair-tests`), and the temporary
-//!    files of the tests and the journeys that are older than 24 hours.
-//! 2. The incremental data of the builds through `orchard ssh`
-//!    (`~/readwyn-check/target/debug/incremental`).
-//! 3. The whole target folder of these builds (`~/readwyn-check/target`): the next build is
-//!    cold, but a cold build is better than no build.
-//!
-//! The rules of safety:
-//!
-//! - Each script names where it runs ([`Where`]): the VM, or the stand-in folder of a test.
-//!   No path comes from the environment. In the VM, the script starts with `set -u` and a
-//!   guard: the system is macOS, the machine is a VM (`kern.hv_vmm_present`), the marker
-//!   [`VM_MARKER`] is there, and the user and `HOME` are those of the VM ([`VM_USER`],
-//!   [`VM_HOME`]). The temporary folders are `/private/tmp` and the folder of
-//!   `getconf DARWIN_USER_TEMP_DIR` under `/private/var/folders`, never `$TMPDIR`. If the
-//!   guard fails, the script prints `refused REASON` and no `end` line, and exits with 3.
-//! - The probe only reads: it prints the plan, each path that a rung could remove. This side
-//!   checks each path of the plan against the roots of the place ([`Where::roots`]) before a
-//!   script removes anything, and the ladder removes only the paths of the checked plan.
-//! - The cleanup removes nothing while a cargo, rustc, or clippy process runs in the VM: the
-//!   caller holds the lease, so such a process is a build outside the leases, and its folders
-//!   are in use. The probe and the ladder each check it.
-//!
-//! A journeys tree is stale if its marker [`TREE_USE`] is missing, if its last use is older
-//! than [`STALE_AFTER`], or if its checkout was on this computer and is gone. `ryn-journeys`
-//! writes the marker at each send of the tree, and keeps its own tree from the cleanup that
-//! comes before the send. If the space is still under the limit after the last rung, the
-//! answer names the largest folders that are left, so that the owner can decide.
+//! No path comes from the environment. The probe only reads, and the ladder removes only the paths
+//! of the plan that this side checked against [`Where::roots`].
+//! The caller holds the lease, so a cargo, rustc, or clippy process in the VM is a build outside
+//! the leases, and the cleanup removes nothing.
 
 use std::path::{Path, PathBuf};
 
 pub use super::MIN_FREE_GIB;
 
-/// The marker of a journeys tree, in the tree: one line `TIME HOST CHECKOUT`. TIME is the
-/// time of the last send in seconds since 1970 (the clock of the VM), HOST is the name of
-/// the computer of the checkout ([`host_name`]), and CHECKOUT is the path of the checkout.
+/// One line `TIME HOST CHECKOUT`. TIME is the time of the last send in seconds since 1970, by the
+/// clock of the VM.
 pub const TREE_USE: &str = "target/.journeys-use";
 
-/// The age of the last use after which a journeys tree is stale: 24 hours.
 pub const STALE_AFTER: u64 = 24 * 60 * 60;
 
-/// The marker of a Readwyn VM: a file of root that `ryn-journeys` writes when it installs
-/// its guest (`tools/journeys/src/vm.rs`, `MARKER`). A computer of a user has none.
+/// `ryn-journeys` writes this file when it installs its guest (`MARKER` in
+/// `tools/journeys/src/vm.rs`). A computer of a user has none.
 pub const VM_MARKER: &str = "/etc/ryn-journeys-vm";
 
-/// The user of the VM and its home folder.
 pub const VM_USER: &str = "admin";
 pub const VM_HOME: &str = "/Users/admin";
 
-/// The file that marks the stand-in folder of a test: a script of [`Where::StandIn`] refuses
-/// to run in a folder without it.
 pub const STAND_IN_MARKER: &str = ".ryn-disk-stand-in";
 
-/// The name that [`host_name`] gives if it cannot read the name of this computer. With it,
-/// the cleanup never decides that a checkout of this computer is gone.
+/// With it, the cleanup never decides that a checkout of this computer is gone.
 pub const UNKNOWN_HOST: &str = "unknown";
 
-/// The most temporary files of one cleanup. The ladder is one argument of `sh -c`, and one
-/// argument is at most 128 KiB on Linux: 1,000 of the longest real paths stay under 120 KiB.
+/// The ladder is one argument of `sh -c`, and one argument is at most 128 KiB on Linux: 1,000 of
+/// the longest real paths stay under 120 KiB.
 pub const MOST_TEMPORARY_FILES: usize = 1000;
 
-/// The start of each line of the scripts of the cleanup.
 const LINE: &str = "ryn-disk: ";
 
 const KIB_IN_GIB: u64 = 1024 * 1024;
 
-/// The command of the VM that names each process that builds, one line `busy PID NAME`.
 const BUSY: &str = "ps axo pid=,comm= | awk '$2 ~ /(^|\\/)(cargo|rustc|clippy-driver)$/ { print \"ryn-disk: busy \" $1 \" \" $2 }'";
 
-/// Where the scripts of the cleanup run.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Where {
-    /// The macOS VM, over `orchard ssh`: only [`Where::vm_over_orchard_ssh`] makes it.
     Vm(OverOrchardSsh),
-    /// The stand-in folder of a test: each path of the scripts is in it, the only temporary
-    /// folder is `tmp` in it, and the scripts refuse to run unless it holds
-    /// [`STAND_IN_MARKER`].
     StandIn(PathBuf),
 }
 
-/// The proof that a [`Where::Vm`] comes from [`Where::vm_over_orchard_ssh`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OverOrchardSsh(());
 
 impl Where {
-    /// The VM. Only the three runners of `orchard ssh` call it: the macOS check of
-    /// `tools/land` (`tools/land-tool/src/macos.rs`), the build hold of `ryn-journeys`
-    /// (`tools/journeys/src/host.rs`), and the parts of `tools/repair`
-    /// (`tools/repair-tool/src/macos.rs`). `tools/repo-rules` refuses it in a test.
     pub fn vm_over_orchard_ssh() -> Where {
         Where::Vm(OverOrchardSsh(()))
     }
 
-    /// The folder of the journeys trees and of `readwyn-check`.
     fn root(&self) -> String {
         match self {
             Where::Vm(_) => VM_HOME.to_owned(),
@@ -108,7 +56,6 @@ impl Where {
         }
     }
 
-    /// The folders under which the plan of a cleanup may name a path.
     pub fn roots(&self) -> Vec<String> {
         match self {
             Where::Vm(_) => VM_ROOTS.map(str::to_owned).to_vec(),
@@ -116,8 +63,6 @@ impl Where {
         }
     }
 
-    /// The start of each script: `set -u`, the guard, `root`, and the temporary folders
-    /// `temp_1` and `temp_2`.
     fn header(&self) -> String {
         match self {
             Where::Vm(_) => format!(
@@ -144,8 +89,6 @@ impl Where {
         }
     }
 
-    /// The folders that the list of the largest folders measures besides the folders of
-    /// `root`: in the VM, the simulator runtimes and the apps.
     fn largest_words(&self) -> &'static str {
         match self {
             Where::Vm(_) => {
@@ -156,18 +99,12 @@ impl Where {
     }
 }
 
-/// The start of each script: unset variables are errors, and `refuse` ends the script with
-/// its reason and the status 3, without an `end` line.
 const REFUSE: &str = "set -u\nrefuse() { echo \"ryn-disk: refused $*\"; exit 3; }\n";
 
-/// The roots of the paths of a plan in the VM: its home and its two temporary folders.
 pub const VM_ROOTS: [&str; 3] = ["/Users/admin/", "/private/tmp/", "/private/var/folders/"];
 
-/// The guard of each script of the VM, before any path: no cargo process runs the script
-/// (a test whose stand-in `orchard` runs the script on its own computer, which can be the VM
-/// in the test part of the repair run), the system is macOS, the machine is a VM,
-/// [`VM_MARKER`] is there, and the user and `HOME` are [`VM_USER`] and [`VM_HOME`]. If one
-/// check fails, the script prints `refused REASON` and exits with 3.
+/// A test whose stand-in `orchard` runs the script on its own computer can run in the VM: the check
+/// of `CARGO_MANIFEST_DIR` stops it.
 pub fn vm_guard() -> String {
     format!(
         "{REFUSE}\
@@ -180,9 +117,6 @@ pub fn vm_guard() -> String {
     )
 }
 
-/// The temporary folder of the user in the VM, `temp_2`: the value of `getconf
-/// DARWIN_USER_TEMP_DIR`, never `$TMPDIR`. The script refuses a value that is not under
-/// `/private/var/folders`, that has `..`, or that has a line end.
 fn user_temp() -> String {
     "temp_2=$(getconf DARWIN_USER_TEMP_DIR 2>/dev/null) || refuse \"getconf gives no temporary folder of the user\"\n\
      case \"$temp_2\" in *'\n'*) refuse \"the temporary folder of the user has a line end\" ;; esac\n\
@@ -193,25 +127,19 @@ fn user_temp() -> String {
         .to_owned()
 }
 
-/// The probe and the ladder of the VM with the plan `plan`, for the tests: they read the
-/// scripts and never run them.
 #[cfg(test)]
 pub(crate) fn scripts_of_the_vm(plan: &Plan) -> [String; 2] {
     let place = Where::vm_over_orchard_ssh();
     [probe_script(&place), ladder_script(&place, plan, 1)]
 }
 
-/// `script` in `/bin/sh` from a here-document: the login shell of the VM is zsh, which
-/// fails on a pattern without a match and does not split a variable into words.
+/// The login shell of the VM is zsh, which fails on a pattern without a match and does not split a
+/// variable into words.
 fn in_sh(script: &str) -> String {
     format!("/bin/sh <<'RYN_DISK_SCRIPT'\n{script}\nRYN_DISK_SCRIPT\n")
 }
 
-/// The probe of the cleanup. It removes nothing. It prints the free space, the time of the
-/// VM, the processes that build, each journeys tree with its marker (`tree`, the name, and
-/// the marker, separated by tabs), and the plan: `plan`, the rung, and the path of each
-/// thing that a rung can remove. A tree or a temporary file whose name has a character
-/// outside `[A-Za-z0-9._-]` is left out: each line holds one whole path.
+/// A name with a character outside `[A-Za-z0-9._-]` is left out: each line holds one whole path.
 pub fn probe_script(place: &Where) -> String {
     in_sh(&format!(
         "{header}\
@@ -247,7 +175,6 @@ pub fn probe_script(place: &Where) -> String {
     ))
 }
 
-/// The marker of one journeys tree: its last use, its computer, and its checkout.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TreeUse {
     pub time: u64,
@@ -255,40 +182,31 @@ pub struct TreeUse {
     pub checkout: String,
 }
 
-/// What the probe found.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Probe {
     pub free_kib: u64,
     pub now: u64,
-    /// The processes that build: `PID NAME`.
     pub busy: Vec<String>,
-    /// Each journeys tree, with its marker if it has one that reads.
     pub trees: Vec<(String, Option<TreeUse>)>,
-    /// The plan: each path that a rung (1, 2, or 3) can remove, without the trees.
     pub plan: Vec<(u8, String)>,
 }
 
-/// The lines of `text` that the scripts of the cleanup print, without their start.
 fn lines(text: &str) -> impl Iterator<Item = &str> {
     text.lines().filter_map(|l| l.trim_end().strip_prefix(LINE))
 }
 
-/// The word of a line and the rest: a tab or a space ends the word.
 fn word_of(line: &str) -> (&str, &str) {
     line.split_once(['\t', ' ']).unwrap_or((line, ""))
 }
 
-/// The reason of a `refused` line of a script, if it has one.
 fn refused(text: &str) -> Option<String> {
     lines(text)
         .find_map(|l| l.strip_prefix("refused "))
         .map(str::to_owned)
 }
 
-/// The answer of a runner of a script of the cleanup: its output `text` if the script
-/// passed, or if its guard refused (status 3, a `refused` line that [`parse_probe`] and
-/// [`parse_ladder`] read with its reason); else the error `fail`. Each runner of
-/// `orchard ssh` gives its output through this function, so that a refusal keeps its reason.
+/// Each runner of `orchard ssh` gives its output through this function, so that a refusal keeps its
+/// reason.
 pub fn answer(passed: bool, text: String, fail: impl FnOnce() -> String) -> Result<String, String> {
     if passed || refused(&text).is_some() {
         Ok(text)
@@ -297,8 +215,6 @@ pub fn answer(passed: bool, text: String, fail: impl FnOnce() -> String) -> Resu
     }
 }
 
-/// Reads the output of [`probe_script`]. An error if the guard refused, if it gave no free
-/// space, or if it did not end.
 pub fn parse_probe(text: &str) -> Result<Probe, String> {
     if let Some(why) = refused(text) {
         return Err(format!("the cleanup of the macOS VM refused to run: {why}"));
@@ -341,7 +257,6 @@ pub fn parse_probe(text: &str) -> Result<Probe, String> {
     Ok(probe)
 }
 
-/// The marker `TIME HOST CHECKOUT`, or `None` if it does not read.
 fn tree_use(mark: &str) -> Option<TreeUse> {
     let mut parts = mark.trim().splitn(3, ' ');
     let time = parts.next()?.parse().ok()?;
@@ -354,8 +269,6 @@ fn tree_use(mark: &str) -> Option<TreeUse> {
     })
 }
 
-/// The name of this computer, as the marker of a tree names it: the first line of
-/// `hostname`, or [`UNKNOWN_HOST`].
 pub fn host_name() -> String {
     std::process::Command::new("hostname")
         .output()
@@ -370,11 +283,6 @@ pub fn host_name() -> String {
         .unwrap_or_else(|| UNKNOWN_HOST.to_owned())
 }
 
-/// The journeys trees of `probe` that are stale: a tree without a marker that reads, a tree
-/// whose last use is older than [`STALE_AFTER`] by the clock of the VM, and a tree whose
-/// checkout was on the computer `host` and does not exist (`exists`). The tree of a checkout
-/// on another computer stays until its last use is old; with the host [`UNKNOWN_HOST`], no
-/// checkout counts as gone. The trees of `keep` are never stale.
 pub fn stale_trees(
     probe: &Probe,
     host: &str,
@@ -399,8 +307,6 @@ pub fn stale_trees(
         .collect()
 }
 
-/// True if `name` is the name of a journeys tree that a script can remove: only the
-/// characters `[A-Za-z0-9._-]`, and no `..`.
 fn is_tree_name(name: &str) -> bool {
     name.strip_prefix("journeys-tree-").is_some_and(|rest| {
         !rest.is_empty()
@@ -411,22 +317,14 @@ fn is_tree_name(name: &str) -> bool {
     })
 }
 
-/// The checked plan of one cleanup: the paths of each rung, in their order.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Plan {
-    /// Rung 1: the stale trees and the target folder of the tests, by name.
     pub stale: Vec<String>,
-    /// Rung 1: the temporary files older than 24 hours.
     pub temporary: Vec<String>,
-    /// Rung 2 and rung 3.
     pub incremental: Option<String>,
     pub target: Option<String>,
 }
 
-/// The plan of `probe` with the stale trees `trees`, if each path is inside a root of
-/// `place` ([`Where::roots`]): absolute, with no empty, `.`, or `..` part, and with no quote, tab,
-/// or line end. An error names the first path that is not: then no script removes
-/// anything.
 pub fn checked_plan(place: &Where, probe: &Probe, trees: &[String]) -> Result<Plan, String> {
     let roots = place.roots();
     let root = place.root();
@@ -467,10 +365,6 @@ pub fn checked_plan(place: &Where, probe: &Probe, trees: &[String]) -> Result<Pl
     Ok(plan)
 }
 
-/// The script of the ladder: it removes the paths of `plan`, rung after rung, while the free
-/// space is under `limit_kib`. It prints `free KIB` after each rung, `removed PATH` for each
-/// removal (`~` for the root), and, if the space is still under the limit at the end,
-/// `largest KIB PATH` for the largest folders.
 pub fn ladder_script(place: &Where, plan: &Plan, limit_kib: u64) -> String {
     let root = place.root();
     let shown = |path: &str| match path.strip_prefix(&root) {
@@ -521,21 +415,14 @@ pub fn ladder_script(place: &Where, plan: &Plan, limit_kib: u64) -> String {
     ))
 }
 
-/// What a cleanup did.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Cleanup {
-    /// The free space at the end, in KiB.
     pub free_kib: u64,
-    /// The removed paths, in their order (`~/...`), and the line of the temporary files.
     pub removed: Vec<String>,
-    /// The processes that build: the cleanup removed nothing.
     pub busy: Vec<String>,
-    /// The largest folders that are left, if the space is still under the limit.
     pub largest: Vec<(u64, String)>,
 }
 
-/// Reads the output of [`ladder_script`]. An error if the guard refused or if it did not
-/// end.
 pub fn parse_ladder(text: &str) -> Result<Cleanup, String> {
     if let Some(why) = refused(text) {
         return Err(format!("the cleanup of the macOS VM refused to run: {why}"));
@@ -571,23 +458,23 @@ pub fn parse_ladder(text: &str) -> Result<Cleanup, String> {
     }
 }
 
-/// The answer of [`make_space`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Space {
-    /// The build can run. `note` names what the cleanup removed, if it ran.
-    Enough { free_gib: u64, note: Option<String> },
-    /// No build: `why` says why, in one line without parentheses (a note of the record of a
-    /// landing). `full` is true if the cleanup ran to its end and the space is still under
-    /// the limit: then only the owner can free the disk, and `why` names the largest
-    /// folders.
-    Short { why: String, full: bool },
-    /// No build: a script or the plan refused to run (the guard, a path outside the roots),
-    /// or a script did not answer. `why` gives the reason, in one line without parentheses.
-    Refused { why: String },
+    Enough {
+        free_gib: u64,
+        note: Option<String>,
+    },
+    /// `full` is true if the cleanup ran to its end and the space is still under the limit: then
+    /// only the owner can free the disk.
+    Short {
+        why: String,
+        full: bool,
+    },
+    Refused {
+        why: String,
+    },
 }
 
-/// Frees the disk at `place` to [`MIN_FREE_GIB`] if it has less. `vm` runs a script there,
-/// under the lease of the caller, and gives its output. The journeys trees of `keep` stay.
 pub fn make_space(
     place: &Where,
     keep: &[String],
@@ -597,8 +484,6 @@ pub fn make_space(
     make_space_after(place, keep, probe, vm)
 }
 
-/// [`make_space`] after the probe: `probe` is the output of a command that ran
-/// [`probe_script`] (`tools/land` runs it in the first command of its check).
 pub fn make_space_after(
     place: &Where,
     keep: &[String],
@@ -616,8 +501,6 @@ pub fn make_space_after(
     )
 }
 
-/// [`make_space_after`] with the limit `limit_kib`, the name of this computer `host`, and
-/// the test of a checkout `exists`.
 pub fn make_space_for(
     place: &Where,
     keep: &[String],
@@ -697,7 +580,6 @@ pub fn make_space_for(
     }
 }
 
-/// Why no cleanup ran: a process builds in the VM.
 fn busy_why(free: u64, limit_gib: u64, busy: &[String]) -> String {
     one_line(&format!(
         "the macOS VM has {free} GiB free; a build needs {limit_gib} GiB, and a build outside \
@@ -706,7 +588,7 @@ fn busy_why(free: u64, limit_gib: u64, busy: &[String]) -> String {
     ))
 }
 
-/// `text` on one line without parentheses: a note of the record of a landing.
+/// Without parentheses, because the text is a note of the record of a landing.
 fn one_line(text: &str) -> String {
     text.split_whitespace()
         .collect::<Vec<_>>()

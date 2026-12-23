@@ -1,32 +1,20 @@
-//! The `pre-push` hook that refuses a push to `main` that `tools/land` did not start, and a
-//! push of a branch with the history of another repository. It lives in the common git folder of the clone, so it holds in every worktree, also in a
-//! worktree of a branch older than this tool. Each landing installs it if it is missing or
-//! old, and `tools/land check` reports its state.
-
 use std::path::PathBuf;
 
 use crate::git::Git;
 
-/// The text of the hook. It is a shell script, because a worktree of an older branch has no
-/// `tools/land` to start.
+/// A shell script, because a worktree of an older branch has no `tools/land` to start.
 pub const HOOK: &str = include_str!("pre-push");
 
-/// The line that marks the hook of `tools/land`: `install` replaces only such a hook.
 pub const MARK: &str = "# The pre-push hook of tools/land";
 
-/// The state of the hook of a clone.
 #[derive(Debug, PartialEq, Eq)]
 pub enum State {
     Current,
     Missing,
-    /// A hook of `tools/land` of another version.
     Old,
-    /// A hook that `tools/land` did not write.
     Foreign,
 }
 
-/// The path of the hook of the clone of `git`. Fails if `core.hooksPath` is set: git then
-/// does not read the hooks of the git folder.
 pub fn path(git: &Git) -> Result<PathBuf, String> {
     if let Ok(path) = git.run(&["config", "--get", "core.hooksPath"])
         && !path.is_empty()
@@ -43,7 +31,6 @@ pub fn path(git: &Git) -> Result<PathBuf, String> {
         .join("pre-push"))
 }
 
-/// The state of the hook of the clone of `git`.
 pub fn state(git: &Git) -> Result<State, String> {
     Ok(match std::fs::read_to_string(path(git)?) {
         Err(_) => State::Missing,
@@ -53,8 +40,6 @@ pub fn state(git: &Git) -> Result<State, String> {
     })
 }
 
-/// Installs the current hook in the clone of `git` if it is missing or old, and returns
-/// the path and true if it wrote it. Refuses a hook of another origin.
 pub fn ensure(git: &Git) -> Result<(PathBuf, bool), String> {
     let path = path(git)?;
     match state(git)? {
@@ -81,8 +66,6 @@ pub fn ensure(git: &Git) -> Result<(PathBuf, bool), String> {
     Ok((path, true))
 }
 
-/// `tools/land install`: installs the hook for every worktree of the clone of the current
-/// folder, and returns its path.
 pub fn install() -> Result<PathBuf, String> {
     ensure(&Git::here()?).map(|(path, _)| path)
 }

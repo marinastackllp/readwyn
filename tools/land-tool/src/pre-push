@@ -1,11 +1,8 @@
 #!/bin/sh
-# The pre-push hook of tools/land: `tools/land install` copies it into the common git folder
-# of the clone, so it holds in every worktree (tools/land-tool/src/hook.rs).
-#
-# It refuses a push that changes or deletes refs/heads/main, unless tools/land started it.
-# It refuses each push of a commit whose history has a first commit that the history of main
-# does not have: a public repository must not get a branch of another repository.
-# A push of another branch of the history of main passes.
+# The pre-push hook of tools/land: `tools/land install` copies it into the common git folder of the
+# clone, so it holds in every worktree.
+# It refuses each push of a commit whose history has a first commit that the history of main does
+# not have: a public repository must not get a branch of another repository.
 main="refs/remotes/$1/main"
 git rev-parse -q --verify "$main" >/dev/null 2>&1 || main=refs/remotes/origin/main
 roots="$(git rev-list --max-parents=0 "$main" 2>/dev/null)"

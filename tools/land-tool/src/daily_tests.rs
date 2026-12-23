@@ -1,8 +1,5 @@
 use super::*;
 
-/// The step `nextest` of the gate and the step of the daily set run the same profile on the
-/// same packages, and their filters are a set and its complement: each test of the profile
-/// `container` runs in one of them, and none in both.
 #[test]
 fn the_gate_and_the_daily_set_split_the_tests_of_the_container() {
     let (name, gate) = crate::land::GATE[3];

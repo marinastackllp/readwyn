@@ -1,18 +1,12 @@
-//! `tools/land docs-review`: the review of the text that a branch adds to `docs/`, and of the
-//! comments of a branch that adds more comment lines than it removes.
-//!
-//! An approval holds for an id, which a merge of `main` or a change of the code alone keeps.
-
 use std::path::PathBuf;
 
 use crate::Options;
 use crate::git::Git;
 
-/// The number of review passes of one addition.
 pub const PASSES: usize = 3;
 
-/// The paths of the review: `docs/` without the plans, which are deleted at the end of their
-/// work, the clean-room specifications, which have their own check, and the generated files.
+/// The plans are deleted at the end of their work, the clean-room specifications have their own
+/// check, and the rest is generated.
 pub const PATHS: [&str; 6] = [
     "docs",
     ":(exclude)docs/plan",
@@ -22,12 +16,9 @@ pub const PATHS: [&str; 6] = [
     ":(exclude)docs/conversion/pdf-report.md",
 ];
 
-/// What `tools/land docs-review` does.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
-    /// Prints the task text of the reviewer.
     Task,
-    /// Records a verdict on the changes with this id.
     Record {
         verdict: Verdict,
         id: String,
@@ -39,12 +30,10 @@ pub enum Action {
 pub enum Verdict {
     Approved,
     Rejected,
-    /// The owner approved the text.
     Owner,
 }
 
 impl Verdict {
-    /// The word of the verdict in the command and in the file.
     pub fn word(self) -> &'static str {
         match self {
             Verdict::Approved => "approve",
@@ -60,7 +49,6 @@ impl Verdict {
     }
 }
 
-/// One recorded verdict.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {
     pub branch: String,
@@ -91,7 +79,6 @@ impl Entry {
     }
 }
 
-/// The reasons of the rejections of `branch` since its last approval: one for each pass used.
 pub fn rejections<'a>(entries: &'a [Entry], branch: &str) -> Vec<&'a str> {
     let mut reasons = Vec::new();
     for entry in entries.iter().filter(|e| e.branch == branch) {
@@ -103,8 +90,6 @@ pub fn rejections<'a>(entries: &'a [Entry], branch: &str) -> Vec<&'a str> {
     reasons
 }
 
-/// The approval of the changes `id` of `branch`: `None` if the newest verdict on them is no
-/// approval.
 pub fn approval<'a>(entries: &'a [Entry], branch: &str, id: &str) -> Option<&'a Entry> {
     entries
         .iter()
@@ -113,13 +98,10 @@ pub fn approval<'a>(entries: &'a [Entry], branch: &str, id: &str) -> Option<&'a 
         .filter(|e| e.verdict != Verdict::Rejected)
 }
 
-/// The changes of a branch that need the review.
 struct Changes {
     base: String,
     id: String,
-    /// The documents, if the branch adds a line to one.
     files: Vec<String>,
-    /// The added comment lines with their files, if the branch adds more than it removes.
     comments: Vec<(String, String)>,
 }
 
@@ -132,14 +114,12 @@ impl Changes {
     }
 }
 
-/// The comment lines that a diff adds and removes.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct CommentChanges {
     pub added: Vec<(String, String)>,
     pub removed: usize,
 }
 
-/// True if `line` of the file `path` is only a comment, and the file is source code of our own.
 pub fn is_comment(path: &str, line: &str) -> bool {
     let line = line.trim_start();
     let outside = [
@@ -177,7 +157,7 @@ pub fn comment_changes(diff: &str) -> CommentChanges {
         } else if line.starts_with("@@ ") {
             in_hunk = true;
         } else if !in_hunk {
-            // The new name of a deleted file is /dev/null, so the old one stays.
+            // A deleted file has `+++ /dev/null`, so the name of its `---` line stays.
             if let Some(name) = line
                 .strip_prefix("--- a/")
                 .or_else(|| line.strip_prefix("+++ b/"))
@@ -197,7 +177,6 @@ pub fn comment_changes(diff: &str) -> CommentChanges {
     found
 }
 
-/// The changes of `head` since it left `target` that need the review, or `None`.
 fn changes(git: &Git, target: &str, head: &str) -> Result<Option<Changes>, String> {
     let base = git.run(&["merge-base", target, head])?;
     let documents = diff(git, &base, head, &PATHS)?;
@@ -265,9 +244,7 @@ fn diff(git: &Git, base: &str, head: &str, paths: &[&str]) -> Result<Vec<u8>, St
     }
 }
 
-/// True if `diff` adds a line with text.
 pub fn adds_a_line(diff: &str) -> bool {
-    // The header of a file (`+++ b/PATH`) comes before its first hunk.
     let mut in_hunk = false;
     diff.lines().any(|line| {
         if line.starts_with("diff --git ") {
@@ -295,7 +272,6 @@ fn entries(git: &Git) -> Result<Vec<Entry>, String> {
     }
 }
 
-/// What a branch does after its last pass rejected the text.
 fn no_pass_left() -> String {
     format!(
         "the review rejected the text {PASSES} times. Take each added line out of the \
@@ -305,8 +281,6 @@ fn no_pass_left() -> String {
     )
 }
 
-/// Checks the review of the branch before its landing. Returns the trailer of the landing
-/// commit, or `None` if the branch needs no review.
 pub(crate) fn check(
     git: &Git,
     target: &str,
@@ -336,7 +310,6 @@ pub(crate) fn check(
     })
 }
 
-/// Removes the verdicts of a branch that landed: its next addition starts at pass 1.
 pub(crate) fn forget(git: &Git, branch: &str) -> Result<(), String> {
     let kept: String = entries(git)?
         .iter()
@@ -350,7 +323,6 @@ pub(crate) fn forget(git: &Git, branch: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Runs `tools/land docs-review`, and returns the text to print.
 pub fn run(action: &Action, options: &Options) -> Result<String, String> {
     let git = Git::here()?;
     let branch = git
@@ -425,7 +397,6 @@ fn append(path: &std::path::Path, line: &str) -> std::io::Result<()> {
     writeln!(file, "{line}")
 }
 
-/// The task text of the reviewer.
 fn task(git: &Git, branch: &str, changes: &Changes, reasons: &[&str]) -> String {
     let earlier = if reasons.is_empty() {
         String::new()

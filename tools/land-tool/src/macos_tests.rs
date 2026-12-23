@@ -1,6 +1,3 @@
-//! The waits of the macOS check for the VM, with a stand-in `dc-lease` and waits of
-//! milliseconds: no test waits real minutes.
-
 use std::path::Path;
 use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant};
@@ -10,13 +7,9 @@ use crate::git::Git;
 use crate::record::{Check, Outcome};
 use crate::step::{Logs, Watch};
 
-/// The line of `dc-lease status readwyn-macos` of the stand-in: another session holds the
-/// VM, and the tree of the landings waits.
 const STATUS: &str = "readwyn-macos:\n  readwyn-vm  sid-other  held 3 min, idle 4 s\n  \
                       waiting: landing (ticket 9, 1 s)\n";
 
-/// A stand-in `dc-lease` in `dir` whose claim runs `claim` (a shell text). Each call adds its
-/// first argument to `dir/calls`.
 fn stand_in(dir: &Path, claim: &str, wait: Duration) -> Vm {
     let program = dir.join("dc-lease");
     ryn_test_rules::script::write(
@@ -37,7 +30,6 @@ fn stand_in(dir: &Path, claim: &str, wait: Duration) -> Vm {
     }
 }
 
-/// The waits of `vm` for the tree `dir`: how they ended, and the lines of the output.
 fn waits_of(vm: &Vm, dir: &Path) -> (Waited, Vec<String>) {
     let tree = Git {
         dir: dir.to_owned(),
@@ -67,7 +59,6 @@ fn calls_of(dir: &Path) -> Vec<String> {
         .collect()
 }
 
-/// The lines of the output of waits 1 to `n`.
 fn lines_to(n: u32) -> Vec<String> {
     (1..=n)
         .map(|i| format!("macos: wait {i} of 10 for the VM (holder: sid-other)"))
@@ -98,15 +89,10 @@ fn the_vm_in_the_first_wait_gives_one_line_and_wait_1() {
 #[test]
 fn the_vm_in_wait_4_keeps_one_claim_in_the_queue_and_names_each_wait() {
     let dir = tempfile::tempdir().unwrap();
-    // Wait 4 is from 1.8 s to 2.4 s. The claim ends 2.1 s after its start at the earliest.
-    // The wait of a claim is the wait of the last pass of the poll (every 100 ms) that saw it
-    // run: a pass between 1.8 s and 2.0 s sees it run (0.2 s of margin for the poll), and a
-    // slow machine can delay its end by 0.3 s before it counts in wait 5.
     let vm = stand_in(dir.path(), "sleep 2.1; exit 0", Duration::from_millis(600));
     let (waited, lines) = waits_of(&vm, dir.path());
     assert_eq!(waited, Waited::Came(4));
     assert_eq!(lines, lines_to(4));
-    // One claim for the 4 waits: the landing keeps its place in the queue.
     let calls = calls_of(dir.path());
     assert_eq!(
         calls.iter().filter(|c| *c == "claim").count(),
@@ -142,7 +128,6 @@ fn a_vm_that_never_comes_ends_after_10_waits_with_the_rule_after_the_last_wait()
     );
 }
 
-/// The lines of the waits in `lines`, without the lines of a failed claim.
 fn wait_lines(lines: &[String]) -> Vec<String> {
     lines
         .iter()
@@ -154,7 +139,6 @@ fn wait_lines(lines: &[String]) -> Vec<String> {
 #[test]
 fn a_claim_that_fails_waits_for_the_rest_of_its_wait_and_a_new_claim_starts_the_next() {
     let dir = tempfile::tempdir().unwrap();
-    // The first two claims fail at once; the third gets the VM at the start of wait 3.
     let count = dir.path().join("count");
     let claim = format!(
         "echo x >> '{count}'; [ \"$(wc -l < '{count}')\" -ge 3 ] && exit 0; exit 1",
@@ -180,7 +164,6 @@ fn ten_failed_claims_take_ten_full_waits() {
     let vm = stand_in(dir.path(), "exit 1", wait);
     let start = Instant::now();
     let (waited, lines) = waits_of(&vm, dir.path());
-    // Each wait lasts its full time: 10 waits, not 10 claims at once.
     assert!(start.elapsed() >= wait * 10, "{:?}", start.elapsed());
     assert_eq!(
         waited,
@@ -196,7 +179,6 @@ fn ten_failed_claims_take_ten_full_waits() {
         10,
         "{calls:?}"
     );
-    // The log of the waits names each wait too.
     let log = std::fs::read_to_string(dir.path().join("logs/macos-wait.log")).unwrap();
     for line in lines_to(10) {
         assert!(log.contains(&line), "{log}");
@@ -232,11 +214,8 @@ fn a_stop_during_the_rest_of_a_wait_ends_the_waits_at_once() {
     assert_eq!(calls_of(dir.path()), ["status", "claim"]);
 }
 
-/// A wait shorter than the poll of `step::run_in_waits` (a pass every 100 ms). A claim that
-/// ends at once ends in wait 1, but the first pass that can see its end comes after the
-/// border of wait 1: that is the case of a claim that ends in the last 100 ms of a wait of
-/// 10 minutes. The margin: the stand-in claim must end before that pass, 100 ms after its
-/// start; it takes a few ms, or 20 ms with its `sleep 0.02`.
+/// Shorter than a pass of the poll of `step::run_in_waits` (100 ms): the first pass that can see
+/// the end of a claim comes after the border of wait 1.
 const SHORTER_THAN_THE_POLL: Duration = Duration::from_millis(40);
 
 #[test]
@@ -252,7 +231,6 @@ fn a_claim_that_fails_before_the_border_keeps_the_number_of_its_wait_and_the_nex
             note: "the macOS VM did not answer: exit status 1; wait 10 of 10".to_owned(),
         }
     );
-    // Each wait has its own claim, and each failed claim names the wait of its start.
     assert_eq!(wait_lines(&lines), lines_to(10));
     let failed: Vec<String> = (1..=10)
         .map(|i| {
@@ -279,7 +257,6 @@ fn a_claim_that_fails_before_the_border_keeps_the_number_of_its_wait_and_the_nex
 #[test]
 fn a_claim_that_gets_the_vm_before_the_border_came_in_its_wait() {
     let dir = tempfile::tempdir().unwrap();
-    // The claim runs 20 ms, so the first pass, at its start, does not see its end.
     let vm = stand_in(dir.path(), "sleep 0.02; exit 0", SHORTER_THAN_THE_POLL);
     let (waited, lines) = waits_of(&vm, dir.path());
     assert_eq!(waited, Waited::Came(1));
@@ -333,7 +310,6 @@ fn the_record_names_the_wait_of_a_check_that_passed_or_did_not_run() {
         "Land-check: macos not-checked 250 s (the build in the macOS VM passed its time limit of \
          45 min; the VM came in wait 2 of 10)"
     );
-    // A failed build keeps its note, and the close of the owner keeps the note of its rule.
     assert_eq!(
         super::with_wait(check(Outcome::Fail, None), 2, 10).note,
         None
@@ -343,8 +319,6 @@ fn the_record_names_the_wait_of_a_check_that_passed_or_did_not_run() {
     assert_eq!(came_in(1, 10), "the VM came in wait 1 of 10");
 }
 
-/// The macOS check of `vm` for the tree `dir`, with a stop 0.5 s after its start: the check,
-/// and the log that the output of the failed check names.
 fn stopped_check(vm: &Vm, dir: &Path) -> (Check, std::path::PathBuf) {
     let tree = Git {
         dir: dir.to_owned(),
@@ -366,7 +340,6 @@ fn stopped_check(vm: &Vm, dir: &Path) -> (Check, std::path::PathBuf) {
 #[test]
 fn a_stop_during_the_probe_names_the_log_of_the_probe() {
     let dir = tempfile::tempdir().unwrap();
-    // The claim gets the VM at once; the probe (`dc-lease run`) does not end.
     let mut vm = stand_in(dir.path(), "exit 0", Duration::from_secs(60));
     let program = dir.path().join("dc-lease");
     let text = std::fs::read_to_string(&program).unwrap();
@@ -386,7 +359,6 @@ fn a_stop_during_the_probe_names_the_log_of_the_probe() {
 #[test]
 fn a_stop_during_the_waits_names_the_log_of_the_waits_and_no_log_of_an_earlier_check() {
     let dir = tempfile::tempdir().unwrap();
-    // The logs of the probe and of the build of an earlier check.
     std::fs::create_dir_all(dir.path().join("logs")).unwrap();
     for old in ["macos-probe.log", "macos.log"] {
         std::fs::write(dir.path().join("logs").join(old), "an earlier check\n").unwrap();
@@ -398,12 +370,8 @@ fn a_stop_during_the_waits_names_the_log_of_the_waits_and_no_log_of_an_earlier_c
     assert!(log.exists());
 }
 
-/// The variable that makes [`killed_check_child`] run: the folder of its stand-in.
 const KILLED_CHECK: &str = "RYN_LAND_TEST_KILLED_CHECK";
 
-/// The body of the child process of
-/// [`a_sigkill_of_ryn_land_ends_its_claim_and_releases_the_lease`]: a check whose claim
-/// waits in the queue. It runs only with [`KILLED_CHECK`].
 #[test]
 fn killed_check_child() {
     let Some(dir) = std::env::var_os(KILLED_CHECK) else {
@@ -429,16 +397,11 @@ fn killed_check_child() {
     );
 }
 
-/// Whether the process `pid` still runs.
 fn runs(pid: i32) -> bool {
     // SAFETY: kill(2) with the signal 0 sends nothing: it asks whether `pid` lives.
     unsafe { libc::kill(pid, 0) == 0 }
 }
 
-/// The fault of the owner `owner-land-tool-sigkill-leaves-an-orphan-claim-any`: a SIGKILL of
-/// `ryn-land` alone runs no drop, so no code ended the claim, and it kept its place in the
-/// queue of the VM until its idle limit. The watch of the check ends it and releases the
-/// lease.
 #[test]
 fn a_sigkill_of_ryn_land_ends_its_claim_and_releases_the_lease() {
     let dir = tempfile::tempdir().unwrap();
@@ -464,7 +427,6 @@ fn a_sigkill_of_ryn_land_ends_its_claim_and_releases_the_lease() {
         );
         std::thread::sleep(Duration::from_millis(50));
     };
-    // SIGKILL of the check alone, as of the PID of `ryn-land`.
     child.kill().unwrap();
     child.wait().unwrap();
     let start = Instant::now();

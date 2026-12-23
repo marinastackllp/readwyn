@@ -1,42 +1,6 @@
-//! The free space of the disk of the host, and the cleanup that makes it: the one cleanup of
-//! `tools/land` and `tools/repair`.
-//!
-//! Many sessions share the host, so each removal holds to these rules:
-//!
-//! - Each path comes from `git worktree list --porcelain -z` of the main checkout
-//!   ([`Host::main`]), never from a variable or a pattern of names.
-//! - A path is a direct child of one of the roots that the caller gives ([`Host::roots`]:
-//!   in the tools, [`user_roots`]), its name does not start with `.` (the extra checkout of
-//!   `git cow` is `<root>/.git-cow/<project>`), it is a folder and no link, and its real path
-//!   is itself ([`allowed`]).
-//! - A worktree stays while work can go on in it ([`Host::why_busy`]): it is `locked`, its
-//!   git folder holds a lease handle of `dc-lease` (`<gitdir>/dc-lease/*.json`), its
-//!   `HEAD`, its `index`, its `target/`, or a folder of `target/` changed in the last
-//!   [`QUIET`], or a process of [`Host::proc_dir`] (`/proc`) has its working folder, its
-//!   program, or one of its arguments inside it. The check runs again just before each
-//!   removal. Without that folder (macOS), nothing goes: no check of the processes is
-//!   possible. An entry of `/proc` that this user cannot read does not keep a worktree: on
-//!   the T3 server on 2026-12-19 they were 14, the services of other users and three
-//!   processes of the user that are not dumpable (`systemd --user`, `(sd-pam)`,
-//!   `gpg-agent`); each process of a session (its shell, `claude`, `cargo`) is readable.
-//! - A worktree with a detached head stays, and so does a worktree whose branch is not in
-//!   the base (`origin/main`): its work is open.
-//! - Nothing outside a worktree goes. No removal reads `/tmp`.
-//!
-//! Two rungs, each measured ([`Host::free_kib`]):
-//!
-//! - [`remove_worktrees`]: the worktrees of the repairs of `tools/repair` that ended
-//!   ([`Made`]): only `<repair root>/<id>` on the branch `repair/<id>`, and
-//!   `<repair root>/<id>-review` on `repair/<id>-review`, with `git cow remove --warm` from
-//!   the main checkout. `git cow` deletes a merged branch itself (`git branch -d`). For a
-//!   landed repair, the cleanup deletes the branch with `git branch -d` if it is in the
-//!   base; the branch of an escalated repair stays, for the owner.
-//! - [`clean_targets`]: the cargo output in `target/` of each other worktree that may go
-//!   ([`cargo_output`]): a profile folder, a nested target folder, and a folder of a target
-//!   triple. Each other entry stays (the captures, the logs, a program that a gate runs).
-//!   It stops when the disk has [`LIMIT_GIB`] free.
-//!
-//! A dry run removes nothing, and names each path that would go and its reason.
+//! An entry of `/proc` that this user cannot read keeps no worktree. On the T3 server they were
+//! services of other users, `systemd --user`, `(sd-pam)`, and `gpg-agent`; each process of a
+//! session is readable.
 
 use std::ffi::{OsStr, OsString};
 use std::os::unix::ffi::OsStrExt;
@@ -45,64 +9,46 @@ use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, SystemTime};
 
-/// The floor of the free space of the host, in GiB: under it, `tools/repair detect` builds
-/// nothing. It also leaves room for the database of the T3 server.
+/// Under it, `tools/repair detect` builds nothing. It also leaves room for the database of the T3
+/// server.
 pub const FLOOR_GIB: u64 = 20;
 
-/// The space of one worktree of a repair or a review, in GiB: `target/debug` 2.5 GiB and
-/// `target/journeys` 1.3 GiB (2026-12-19), rounded up.
+/// `target/debug` has 2.5 GiB and `target/journeys` 1.3 GiB, rounded up.
 pub const WORKTREE_GIB: u64 = 4;
 
-/// The worktrees of a repair run at its peak: 3 repairs and 3 reviews at one time.
+/// 3 repairs and 3 reviews at one time.
 pub const PEAK_WORKTREES: u64 = 6;
 
 /// The trees of the daily check (1.8 GiB) and of the landings (0.4 GiB), rounded up.
 pub const TREES_GIB: u64 = 3;
 
-/// The free space of the disk of the host, in GiB, under which the cleanup runs: the floor
-/// and the peak of one repair run, 20 + 6 × 4 + 3 = 47.
 pub const LIMIT_GIB: u64 = FLOOR_GIB + PEAK_WORKTREES * WORKTREE_GIB + TREES_GIB;
 
-/// The time without a change after which no work goes on in a worktree: 12 hours. Live work
-/// was at most 2 hours old, and idle landed worktrees were 10 hours old or older (the
-/// review of 2026-12-19).
+/// Live work was at most 2 hours old, and idle landed worktrees were 10 hours old or older.
 pub const QUIET: Duration = Duration::from_secs(12 * 60 * 60);
 
-/// The nested target folders of `target/` that the cleanup keeps: the builds of
-/// `ryn-journeys` and of `tools/agent-guard`, which a session runs from its worktree.
+/// A session runs these builds from its worktree.
 pub const KEPT: [&str; 2] = ["journeys", "agent-guard"];
 
-/// The start of the branch of a repair: `repair/<id>`.
 pub const REPAIR_PREFIX: &str = "repair/";
 
-/// The end of the branch and of the folder of the review of a repair: `repair/<id>-review`
-/// in `<repair root>/<id>-review`.
 pub const REVIEW_SUFFIX: &str = "-review";
 
-/// KiB in one GiB, as `df -Pk` counts.
 pub const KIB_IN_GIB: u64 = 1024 * 1024;
 
-/// The longest run of one git command of the cleanup.
 const GIT_LIMIT: Duration = Duration::from_secs(120);
 
-/// The longest run of `git cow remove --warm`, which gives the build folder of the worktree
-/// to the extra checkout first.
+/// `git cow remove --warm` gives the build folder of the worktree to the extra checkout first.
 const REMOVE_LIMIT: Duration = Duration::from_secs(600);
 
-/// One entry of `git worktree list --porcelain -z`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Worktree {
     pub path: PathBuf,
-    /// The commit of its head, or `None` for a bare entry.
     pub head: Option<String>,
-    /// Its branch without `refs/heads/`, or `None` for a detached head.
     pub branch: Option<String>,
-    /// `git worktree lock` holds it.
     pub locked: bool,
 }
 
-/// The entries of the output of `git worktree list --porcelain -z`: fields that end with a
-/// NUL, and an empty field after each entry.
 pub fn parse_worktrees(out: &[u8]) -> Vec<Worktree> {
     let mut list = Vec::new();
     let mut entry: Option<Worktree> = None;
@@ -144,10 +90,8 @@ pub fn parse_worktrees(out: &[u8]) -> Vec<Worktree> {
     list
 }
 
-/// The folders whose direct children are the worktrees of the sessions of the user of this
-/// process: `~/.worktrees/readwyn` (the first: the repair root, where the repair run makes
-/// its worktrees) and `~/.t3/worktrees/readwyn`, in the home folder of the passwd database.
-/// A variable cannot move them.
+/// The first is the repair root. The home folder comes from the passwd database, so that a variable
+/// cannot move the roots.
 pub fn user_roots() -> Result<Vec<PathBuf>, String> {
     let home = ryn_api::home::passwd_home().ok_or("the passwd database names no home folder")?;
     let home = PathBuf::from(home);
@@ -159,8 +103,6 @@ pub fn user_roots() -> Result<Vec<PathBuf>, String> {
     Ok(roots)
 }
 
-/// Refuses a root that is not absolute, that has a `.` or `..` part, or that has less than
-/// two parts below `/`.
 pub fn check_roots(roots: &[PathBuf]) -> Result<(), String> {
     for root in roots {
         let parts = root.components().count().saturating_sub(1);
@@ -175,16 +117,12 @@ pub fn check_roots(roots: &[PathBuf]) -> Result<(), String> {
     Ok(())
 }
 
-/// True if each part of `path` after `/` is a name: no `.` and no `..`.
 fn normal(path: &Path) -> bool {
     path.components()
         .skip_while(|c| matches!(c, Component::RootDir))
         .all(|c| matches!(c, Component::Normal(_)))
 }
 
-/// Ok if the cleanup may work in the worktree `path`: an absolute path without `.` or `..`,
-/// a direct child of one of `roots` whose name does not start with `.`, a folder and no
-/// link, whose real path is itself.
 pub fn allowed(path: &Path, roots: &[PathBuf]) -> Result<(), String> {
     if !path.is_absolute() || !normal(path) {
         return Err("its path is not absolute, or has a . or ..".into());
@@ -209,16 +147,12 @@ pub fn allowed(path: &Path, roots: &[PathBuf]) -> Result<(), String> {
     Ok(())
 }
 
-/// What the processes of `/proc` that this user can read point at: each working folder and
-/// program, and each argument.
 #[derive(Debug, Default)]
 pub struct Processes {
     pub folders: Vec<PathBuf>,
     pub arguments: Vec<OsString>,
 }
 
-/// The processes of `proc_dir` (`/proc`). An error if the folder cannot be read or names no
-/// working folder: then no check of the processes is possible.
 pub fn processes(proc_dir: &Path) -> Result<Processes, String> {
     let entries = std::fs::read_dir(proc_dir).map_err(|e| {
         format!(
@@ -255,8 +189,6 @@ pub fn processes(proc_dir: &Path) -> Result<Processes, String> {
     Ok(found)
 }
 
-/// The first path of `processes` that is `path` or inside it: a working folder, a program,
-/// an argument, or the value of an argument `NAME=VALUE`.
 pub fn process_in<'a>(path: &Path, processes: &'a Processes) -> Option<&'a Path> {
     let inside = |p: &Path| p.starts_with(path);
     if let Some(folder) = processes.folders.iter().find(|f| inside(f)) {
@@ -274,8 +206,6 @@ pub fn process_in<'a>(path: &Path, processes: &'a Processes) -> Option<&'a Path>
     })
 }
 
-/// The git folder of the worktree `path`: the folder that its file `.git` names, or its
-/// folder `.git`.
 fn git_folder(path: &Path) -> Result<PathBuf, String> {
     let dot_git = path.join(".git");
     let meta = std::fs::symlink_metadata(&dot_git).map_err(|e| format!(".git: {e}"))?;
@@ -295,7 +225,6 @@ fn git_folder(path: &Path) -> Result<PathBuf, String> {
     }
 }
 
-/// The time of the last change (`ctime`) of `path`, if it exists and is no link.
 fn changed(path: &Path) -> Option<SystemTime> {
     let meta = std::fs::symlink_metadata(path).ok()?;
     let seconds = u64::try_from(meta.ctime()).ok()?;
@@ -303,33 +232,21 @@ fn changed(path: &Path) -> Option<SystemTime> {
     Some(SystemTime::UNIX_EPOCH + Duration::new(seconds, nanos))
 }
 
-/// The host that a cleanup works on. Each field is required: no field has a default, so a
-/// test gives its own folders, its own `git`, its own clock, and its own measure.
+/// No field has a default, so a test gives its own folders, its own `git`, its own clock, and its
+/// own measure.
 pub struct Host<'a> {
-    /// The program `git`.
     pub git: &'a str,
-    /// The main checkout of the clone: each git command runs in it.
     pub main: &'a Path,
-    /// The folders whose direct children the cleanup may change ([`allowed`]).
     pub roots: &'a [PathBuf],
-    /// The root in which the repair run makes its worktrees: one of `roots`.
     pub repair_root: &'a Path,
-    /// The folder of the processes (`/proc`).
     pub proc_dir: &'a Path,
-    /// The free space of the disk, in KiB.
     pub free_kib: &'a dyn Fn() -> Result<u64, String>,
-    /// The time against which [`QUIET`] counts.
     pub now: SystemTime,
-    /// True if the cleanup must end now: a signal, or the end of its time.
     pub stop: &'a dyn Fn() -> bool,
-    /// The holders and the waiters of each pool of `dc-lease` ([`lease_holders`]): the
-    /// folder names of their checkouts. An error keeps each worktree with a lease handle.
     pub holders: &'a dyn Fn() -> Result<Vec<String>, String>,
 }
 
-/// Why a git command of the cleanup failed.
 enum GitError {
-    /// It did not end in its time: what it started can still run.
     TimedOut(String),
     Failed(String),
 }
@@ -372,7 +289,6 @@ impl Host<'_> {
         Ok(done.stdout)
     }
 
-    /// The worktrees of the clone.
     pub fn worktrees(&self) -> Result<Vec<Worktree>, String> {
         let words = ["worktree", "list", "--porcelain", "-z"].map(OsStr::new);
         self.git_out(&words, GIT_LIMIT)
@@ -380,13 +296,11 @@ impl Host<'_> {
             .map_err(|e| e.text().to_owned())
     }
 
-    /// True if `commit` is in `base`. A failed command is false: the worktree stays.
     fn in_base(&self, commit: &str, base: &str) -> bool {
         let words = ["merge-base", "--is-ancestor", commit, base].map(OsStr::new);
         self.git_out(&words, GIT_LIMIT).is_ok()
     }
 
-    /// The commit of the local branch `branch`, if it exists.
     fn branch_head(&self, branch: &str) -> Option<String> {
         let reference = format!("refs/heads/{branch}");
         let words = ["rev-parse", "--verify", "-q", &reference].map(OsStr::new);
@@ -396,9 +310,6 @@ impl Host<'_> {
             .filter(|head| !head.is_empty())
     }
 
-    /// Why work can go on in `worktree` now, or `None`: it is locked, it holds a lease
-    /// handle and `dc-lease status` names it, it changed in the last [`QUIET`], or a process works in it. It reads the
-    /// processes again at each call.
     pub fn why_busy(&self, worktree: &Worktree) -> Option<String> {
         if worktree.locked {
             return Some("it is locked (git worktree lock)".into());
@@ -464,8 +375,6 @@ impl Host<'_> {
         }
     }
 
-    /// Why `worktree` stays, or `None` if a cleanup may change it now: [`allowed`] and not
-    /// [`Host::why_busy`].
     fn why_kept(&self, worktree: &Worktree) -> Option<String> {
         allowed(&worktree.path, self.roots)
             .err()
@@ -473,17 +382,12 @@ impl Host<'_> {
     }
 }
 
-/// How a repair ended, which decides its branch.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Ended {
-    /// The repair landed: its branch goes if it is in the base.
     Landed,
-    /// The finding went to the owner: its branch stays, for the owner.
     Escalated,
 }
 
-/// The worktrees of one repair that ended: `<repair root>/<id>` on `repair/<id>`, and
-/// `<repair root>/<id>-review` on `repair/<id>-review`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Made {
     pub id: String,
@@ -492,8 +396,6 @@ pub struct Made {
 }
 
 impl Made {
-    /// The made worktrees of a finding `id`, or `None` if `id` is no id of a finding:
-    /// lowercase ASCII letters, digits, and `-`, at most 100, not at the start.
     pub fn new(id: &str, ended: Ended, why: &str) -> Option<Made> {
         let valid = !id.is_empty()
             && id.len() <= 100
@@ -508,7 +410,6 @@ impl Made {
         })
     }
 
-    /// Each branch and the one path of its worktree.
     fn worktrees(&self, repair_root: &Path) -> [(String, PathBuf); 2] {
         let review = format!("{}{REVIEW_SUFFIX}", self.id);
         [
@@ -521,20 +422,12 @@ impl Made {
     }
 }
 
-/// What a rung did: the removed (or, in a dry run, the named) paths, and the free space at
-/// its end in KiB, if the measure gave it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Rung {
     pub removed: Vec<PathBuf>,
     pub free_kib: Option<u64>,
 }
 
-/// Removes the worktrees of each repair of `made` with `git cow remove --warm` from the main
-/// checkout. A worktree stays if its path is not the one of its branch, if
-/// [`Host::why_kept`] names a reason, or if `git cow remove` refuses it (uncommitted
-/// changes). The branch of a landed repair goes with `git branch -d` if it is in
-/// `origin/main`; each other branch stays. `say` gets one line for each worktree. A dry
-/// run removes nothing.
 pub fn remove_worktrees(
     host: &Host,
     made: &[Made],
@@ -623,9 +516,6 @@ pub fn remove_worktrees(
     rung
 }
 
-/// What happens to the branch of a removed worktree: `git cow` deleted it if it was
-/// merged; a landed repair loses it with `git branch -d` if it is in `origin/main`; each
-/// other branch stays.
 fn branch_fate(host: &Host, ended: Ended, branch: &str, head: &str) -> String {
     if host.branch_head(branch).is_none() {
         return format!("its branch {branch} at {head} is gone");
@@ -643,11 +533,6 @@ fn branch_fate(host: &Host, ended: Ended, branch: &str, head: &str) -> String {
     }
 }
 
-/// Removes the cargo output ([`cargo_output`]) in `target/` of each worktree whose branch
-/// is in `base`, while the disk has less than `limit_kib` free. It measures after each
-/// worktree, and stops at the limit. A dry run removes nothing and names each folder of
-/// each worktree that may go, whatever the free space. `say` gets one line for each path and
-/// for each worktree that stays, with its reason.
 pub fn clean_targets(
     host: &Host,
     base: &str,
@@ -682,7 +567,6 @@ pub fn clean_targets(
             break;
         }
         let path = worktree.path.display();
-        // The path first: a worktree outside the roots costs no git command.
         let why_open = || match (&worktree.head, &worktree.branch) {
             (None, _) => Some("it has no head".to_owned()),
             (_, None) => Some("its head is detached".to_owned()),
@@ -750,13 +634,8 @@ pub fn clean_targets(
     rung
 }
 
-/// The entries of the build folder `target` that are cargo output, in the order of their
-/// names: a profile folder (it holds `.fingerprint/` or the file `.cargo-lock`), a nested
-/// target folder (it holds `CACHEDIR.TAG`, as `target/repair`), and a folder of a target
-/// triple (it holds a profile folder). [`KEPT`] stays, and so does each other entry: a file, a
-/// link, and each folder that is no cargo output (the captures and their approved baselines,
-/// the logs, the program of a gate, and each name that nobody foresaw). An error if `target`
-/// is a link or a file; none if it is missing.
+/// Each entry that is no cargo output stays: the captures and their approved baselines, the logs,
+/// the program of a gate, and each name that nobody foresaw.
 pub fn cargo_output(target: &Path) -> Result<Vec<OsString>, String> {
     let meta = match std::fs::symlink_metadata(target) {
         Ok(meta) => meta,
@@ -771,8 +650,8 @@ pub fn cargo_output(target: &Path) -> Result<Vec<OsString>, String> {
     }
     let is_dir = |p: &Path| std::fs::symlink_metadata(p).is_ok_and(|m| m.is_dir());
     let is_file = |p: &Path| std::fs::symlink_metadata(p).is_ok_and(|m| m.is_file());
-    // Each layout of cargo writes `.cargo-lock` in a profile folder; the layout before
-    // cargo 1.100 also has `.fingerprint/` (cargo 1.100: `build/<pkg>/<hash>/fingerprint`).
+    // Each layout of cargo writes `.cargo-lock` in a profile folder. The layout before cargo 1.100
+    // also has `.fingerprint/`.
     let is_profile = |p: &Path| {
         is_dir(p) && (is_dir(&p.join(".fingerprint")) || is_file(&p.join(".cargo-lock")))
     };
@@ -796,11 +675,8 @@ pub fn cargo_output(target: &Path) -> Result<Vec<OsString>, String> {
     Ok(names)
 }
 
-/// Removes each entry `names` of the folder `target`, through an open handle of `target`
-/// (Linux: `/proc/self/fd/N/<name>`), so that a `target` that becomes a link after the
-/// checks leads nowhere: the handle refuses a link (`O_NOFOLLOW`), and its real path must
-/// be `target`. On another system the removal goes through the path: no cleanup runs
-/// there, as no check of the processes is possible without `/proc`.
+/// Through an open handle, so that a `target` that becomes a link after the checks leads nowhere.
+/// No cleanup runs on another system: it has no `/proc` for the check of the processes.
 fn remove_in(target: &Path, names: &[OsString]) -> Vec<(OsString, std::io::Result<()>)> {
     #[cfg(target_os = "linux")]
     {
@@ -838,8 +714,6 @@ fn remove_in(target: &Path, names: &[OsString]) -> Vec<(OsString, std::io::Resul
     }
 }
 
-/// Removes `path`: a folder with its content, or a link itself. A path that is gone already
-/// is no error.
 fn remove(path: &Path) -> std::io::Result<()> {
     let result = match std::fs::symlink_metadata(path) {
         Ok(meta) if meta.is_dir() => std::fs::remove_dir_all(path),
@@ -852,7 +726,6 @@ fn remove(path: &Path) -> std::io::Result<()> {
     }
 }
 
-/// The free space in KiB of the disk of `path`, from `df -Pk`.
 pub fn df_kib(path: &Path) -> Result<u64, String> {
     let mut command = Command::new("df");
     command.arg("-Pk").arg(path);
@@ -868,8 +741,6 @@ pub fn df_kib(path: &Path) -> Result<u64, String> {
     })
 }
 
-/// The holders and the waiters of the output of `dc-lease status`: a line `  SLOT  HOLDER
-/// held …`, or `  waiting: HOLDER (…`. An error if no line names a pool (`NAME:`).
 pub fn parse_holders(text: &str) -> Result<Vec<String>, String> {
     if !text
         .lines()
@@ -889,7 +760,6 @@ pub fn parse_holders(text: &str) -> Result<Vec<String>, String> {
     Ok(holders)
 }
 
-/// The holders and the waiters of `dc-lease status` ([`parse_holders`]).
 pub fn lease_holders() -> Result<Vec<String>, String> {
     let mut command = Command::new(crate::dc_lease_program());
     command.arg("status");
@@ -905,7 +775,6 @@ pub fn lease_holders() -> Result<Vec<String>, String> {
     parse_holders(&String::from_utf8_lossy(&done.stdout))
 }
 
-/// The main checkout of the clone of `dir`: the first entry of `git worktree list`.
 pub fn main_checkout(git: &str, dir: &Path) -> Result<PathBuf, String> {
     let mut command = Command::new(git);
     command
@@ -927,12 +796,8 @@ pub fn main_checkout(git: &str, dir: &Path) -> Result<PathBuf, String> {
         .ok_or_else(|| "git worktree list named no worktree".to_owned())
 }
 
-/// The longest run of the cleanup at the start of a landing.
 pub const LANDING_LIMIT: Duration = Duration::from_secs(600);
 
-/// The check of a landing on `host`: one measure, and, under `limit_kib`, [`clean_targets`]
-/// with the base `origin/main`. Above the limit, no line and no git command. Each line
-/// starts with `host disk: `.
 pub fn landing_check(host: &Host, limit_kib: u64) -> Vec<String> {
     let before = match (host.free_kib)() {
         Ok(free) => free,
@@ -960,10 +825,6 @@ pub fn landing_check(host: &Host, limit_kib: u64) -> Vec<String> {
     lines
 }
 
-/// The check of `tools/land` at the start of a landing, after the turn: one `df` of the
-/// checkout `dir`, and, under [`LIMIT_GIB`], [`landing_check`] on the worktrees of `roots`
-/// (the first is the repair root). Only `main.rs` gives [`user_roots`]. It ends after
-/// [`LANDING_LIMIT`] or at a signal. No error stops the landing.
 pub fn at_landing(dir: &Path, roots: &Result<Vec<PathBuf>, String>) -> Vec<String> {
     let start = std::time::Instant::now();
     let free = || df_kib(dir);
