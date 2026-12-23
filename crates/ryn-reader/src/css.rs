@@ -3,6 +3,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 
 use ryn_api::{BlockPlace, Length, TextAlignment, TextTransform};
+use ryn_formats::safe_markup::{css_marks, replace_comments, split_css};
 
 use crate::selector::{self, Ancestry, PseudoElement, Selector};
 
@@ -140,6 +141,27 @@ fn roman(number: i64) -> String {
     out
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Origin {
+    Book,
+    Parent,
+    Tag,
+}
+
+impl Origin {
+    fn of(value: &str) -> Origin {
+        match value {
+            "inherit" | "unset" => Origin::Parent,
+            "revert" => Origin::Tag,
+            _ => Origin::Book,
+        }
+    }
+
+    fn book(self, value: bool) -> Option<bool> {
+        (self == Origin::Book).then_some(value)
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Declarations {
     pub align: Option<TextAlignment>,
@@ -219,6 +241,10 @@ pub struct Declarations {
     pub padding_left_pct: Option<bool>,
     pub padding_right_pct: Option<bool>,
     pub text_indent_pct: Option<bool>,
+    pub italic_origin: Option<Origin>,
+    pub weight_origin: Option<Origin>,
+    pub small_caps_origin: Option<Origin>,
+    pub rtl_origin: Option<Origin>,
 }
 
 impl Declarations {
@@ -301,7 +327,30 @@ impl Declarations {
             text_indent_pct,
             text_indent_font,
             width_zero,
-            background
+            background,
+            italic_origin,
+            weight_origin,
+            small_caps_origin,
+            rtl_origin
+        );
+    }
+
+    pub fn take_origins(&mut self, tag: &Declarations) {
+        macro_rules! take {
+            ($($field:ident / $origin:ident),*) => {$(
+                match self.$origin {
+                    Some(Origin::Parent) => self.$field = None,
+                    Some(Origin::Tag) => self.$field = tag.$field,
+                    Some(Origin::Book) | None => {}
+                }
+            )*};
+        }
+        take!(
+            italic / italic_origin,
+            bold / weight_origin,
+            medium / weight_origin,
+            small_caps / small_caps_origin,
+            rtl / rtl_origin
         );
     }
 
@@ -404,20 +453,6 @@ pub struct Stylesheet {
     count: usize,
     bytes: usize,
     work: Cell<usize>,
-}
-
-fn strip_comments(css: &str) -> String {
-    let mut out = String::with_capacity(css.len());
-    let mut rest = css;
-    while let Some(start) = rest.find("/*") {
-        out.push_str(&rest[..start]);
-        rest = match rest[start + 2..].find("*/") {
-            Some(end) => &rest[start + 2 + end + 2..],
-            None => "",
-        };
-    }
-    out.push_str(rest);
-    out
 }
 
 /// The column of the default settings: 560 px of text of 19 px.
@@ -669,7 +704,7 @@ fn split_important(body: &str) -> (std::borrow::Cow<'_, str>, Option<String>) {
     }
     let mut normal = String::new();
     let mut important = String::new();
-    for declaration in body.split(';') {
+    for declaration in split_css(body, b';') {
         let trimmed = declaration.trim_end();
         match trimmed.strip_suffix("important").map(str::trim_end) {
             Some(rest) if rest.ends_with('!') => {
@@ -690,7 +725,7 @@ pub fn parse_declarations(body: &str) -> Declarations {
     let mut out = Declarations::default();
     let mut absolute = None;
     let mut far = false;
-    for declaration in body.split(';') {
+    for declaration in split_css(body, b';') {
         let Some((property, value)) = declaration.split_once(':') else {
             continue;
         };
@@ -786,14 +821,22 @@ pub fn parse_declarations(body: &str) -> Declarations {
                     out.padding_left_pct = percent_length(left);
                 }
             }
-            "font-style" => out.italic = Some(matches!(value.as_str(), "italic" | "oblique")),
+            "font-style" => {
+                let origin = Origin::of(&value);
+                out.italic_origin = Some(origin);
+                out.italic = origin.book(matches!(value.as_str(), "italic" | "oblique"));
+            }
             "font-weight" => {
+                let origin = Origin::of(&value);
                 let weight = weight(&value);
-                out.bold = Some(weight >= 600);
-                out.medium = Some((500..600).contains(&weight));
+                out.weight_origin = Some(origin);
+                out.bold = origin.book(weight >= 600);
+                out.medium = origin.book((500..600).contains(&weight));
             }
             "font-variant" | "font-variant-caps" => {
-                out.small_caps = Some(value.contains("small-caps"))
+                let origin = Origin::of(&value);
+                out.small_caps_origin = Some(origin);
+                out.small_caps = origin.book(value.contains("small-caps"));
             }
             "text-decoration" | "text-decoration-line" => {
                 let lines = |line: &str| value.split_whitespace().any(|v| v == line);
@@ -831,6 +874,9 @@ pub fn parse_declarations(body: &str) -> Declarations {
                     out.bold = Some(weight_of >= 600);
                     out.medium = Some((500..600).contains(&weight_of));
                     out.small_caps = Some(small_caps);
+                    out.italic_origin = Some(Origin::Book);
+                    out.weight_origin = Some(Origin::Book);
+                    out.small_caps_origin = Some(Origin::Book);
                 }
             }
             // `superscript` stays as it is: a `sup` with `top` or `text-top` is still raised.
@@ -857,13 +903,14 @@ pub fn parse_declarations(body: &str) -> Declarations {
                     "inline-block" | "inline-flex" | "inline-table" | "inline-grid" => {
                         Some(Display::InlineBlock)
                     }
-                    "inline" => Some(Display::Inline),
+                    "inline" | "initial" | "unset" => Some(Display::Inline),
+                    "inherit" | "revert" => Some(Display::Shown),
                     _ if value.starts_with("table-") || value == "contents" => Some(Display::Shown),
                     _ => None,
                 };
                 if let Some(display) = display {
                     out.display = Some(display);
-                    out.list_item = Some(value == "list-item");
+                    out.list_item = Some(matches!(value.as_str(), "list-item" | "revert"));
                     out.hidden = Some(display == Display::None);
                     out.shrink = Some(matches!(
                         value.as_str(),
@@ -965,11 +1012,15 @@ pub fn parse_declarations(body: &str) -> Declarations {
             }
             "border-left" => out.border_left = Some(border_shows(&value)),
             "border-right" => out.border_right = Some(border_shows(&value)),
-            "direction" => out.rtl = Some(value == "rtl"),
+            "direction" => {
+                let origin = Origin::of(&value);
+                out.rtl_origin = Some(origin);
+                out.rtl = origin.book(value == "rtl");
+            }
             "visibility" => {
                 out.invisible = match value.as_str() {
                     "hidden" | "collapse" => Some(true),
-                    "visible" => Some(false),
+                    "visible" | "initial" | "inherit" | "unset" | "revert" => Some(false),
                     _ => out.invisible,
                 }
             }
@@ -1070,21 +1121,25 @@ pub fn supports_holds(condition: &str) -> bool {
         .any(|w| w == "not")
 }
 
-fn block_end(after: &str) -> usize {
+fn split_block(after: &str) -> (&str, &str) {
     let mut depth = 1;
-    for (i, c) in after.char_indices() {
-        match c {
-            '{' => depth += 1,
-            '}' => {
+    for (i, mark) in css_marks(after) {
+        match mark {
+            b'{' => depth += 1,
+            b'}' => {
                 depth -= 1;
                 if depth == 0 {
-                    return i + 1;
+                    return (&after[..i], &after[i + 1..]);
                 }
             }
             _ => {}
         }
     }
-    after.len()
+    (after, "")
+}
+
+fn find_mark(css: &str, wanted: u8) -> Option<usize> {
+    css_marks(css).find_map(|(at, mark)| (mark == wanted).then_some(at))
 }
 
 impl Stylesheet {
@@ -1099,18 +1154,19 @@ impl Stylesheet {
         }
         let css = &css[..end];
         self.bytes = self.bytes.saturating_add(css.len());
-        let css = strip_comments(css);
+        let css = replace_comments(css, "");
         self.add_block(&css, 0);
     }
 
     fn add_block(&mut self, css: &str, depth: usize) {
         let mut rest = css;
-        while let Some(open) = rest.find('{') {
-            let prelude = rest[..open].rsplit(';').next().unwrap_or_default().trim();
+        while let Some(open) = find_mark(rest, b'{') {
+            let before = &rest[..open];
+            let statements = css_marks(before).filter(|(_, mark)| *mark == b';').last();
+            let prelude = before[statements.map_or(0, |(at, _)| at + 1)..].trim();
             let after = &rest[open + 1..];
             if let Some(at_rule) = prelude.strip_prefix('@') {
-                let end = block_end(after);
-                let inside = &after[..end.saturating_sub(1)];
+                let (inside, following) = split_block(after);
                 let (name, condition) = at_rule
                     .split_once(char::is_whitespace)
                     .unwrap_or((at_rule, ""));
@@ -1129,17 +1185,18 @@ impl Stylesheet {
                 if self.is_full() {
                     return;
                 }
-                rest = &after[end..];
+                rest = following;
                 continue;
             }
-            let close = after.find('}').unwrap_or(after.len());
+            let close = find_mark(after, b'}').unwrap_or(after.len());
             let (body, important) = split_important(&after[..close]);
             let declarations = parse_declarations(&body);
             let important = important
                 .map(|body| parse_declarations(&body))
                 .filter(|d| *d != Declarations::default());
             if declarations != Declarations::default() || important.is_some() {
-                for (selector, pseudo) in prelude.split(',').filter_map(selector::parse_with_pseudo)
+                for (selector, pseudo) in
+                    split_css(prelude, b',').filter_map(selector::parse_with_pseudo)
                 {
                     if self.count >= MAX_RULES {
                         return;
@@ -1341,3 +1398,7 @@ mod tests;
 #[cfg(test)]
 #[path = "css_room_tests.rs"]
 mod room_tests;
+
+#[cfg(test)]
+#[path = "css_panic_tests.rs"]
+mod panic_tests;

@@ -310,7 +310,69 @@ fn visibility_hides_an_element() {
     assert_eq!(invisible("visibility: hidden"), Some(true));
     assert_eq!(invisible("visibility: collapse"), Some(true));
     assert_eq!(invisible("visibility: visible"), Some(false));
-    assert_eq!(invisible("visibility: inherit"), None);
+    assert_eq!(invisible("visibility: inherit"), Some(false));
     let d = parse_declarations("display: none; visibility: visible");
     assert_eq!((d.hidden, d.invisible), (Some(true), Some(false)));
+}
+
+#[test]
+fn a_mark_of_css_inside_a_string_or_a_url_ends_nothing() {
+    for important in ["", " !important"] {
+        let mut sheet = Stylesheet::default();
+        sheet.add(&format!(
+            "p {{ content: \"; \"{important}; font-style: italic }}"
+        ));
+        let p = sheet.declarations("p", &[]);
+        assert_eq!(p.content.as_deref(), Some("; "), "{important}");
+        assert_eq!(p.italic, Some(true), "{important}");
+    }
+    let inline = parse_declarations("content: 'a\\'; b'; font-style: italic");
+    assert_eq!(inline.content.as_deref(), Some("a'; b"));
+    assert_eq!(inline.italic, Some(true));
+    let open = parse_declarations("content: \"; \n font-style: normal; font-style: italic");
+    assert_eq!(open.italic, Some(true));
+    for text in ["}", "{", "/*", "*/", ";"] {
+        let mut sheet = Stylesheet::default();
+        sheet.add(&format!(
+            "@media screen {{ p {{ content: \"{text}\" }} h1 {{ font-style: italic }} }}\n\
+             [title=\"{text}\"] {{ font-weight: bold }}\n\
+             h2 {{ background: url(a{text}b); font-style: italic }}\n\
+             h3 {{ font-style: italic }}"
+        ));
+        let content = sheet.declarations("p", &[]).content;
+        assert_eq!(content.as_deref(), Some(text), "{text}");
+        for tag in ["h1", "h2", "h3"] {
+            assert_eq!(
+                sheet.declarations(tag, &[]).italic,
+                Some(true),
+                "{tag} {text}"
+            );
+        }
+        let mut ancestry = Ancestry::default();
+        ancestry.open("p", &[("title", text.to_owned())]);
+        assert_eq!(sheet.declarations_in(&ancestry).bold, Some(true), "{text}");
+    }
+}
+
+#[test]
+fn a_comma_inside_a_selector_makes_no_rule_of_its_own() {
+    let mut sheet = Stylesheet::default();
+    sheet.add(
+        ".web-only :is(h2, p, div) { display: none }\n\
+         p:not(.first, .noindent, .center) { text-indent: 1.5em }\n\
+         [title=\"a, p, b\"] { font-weight: bold }\n\
+         [title=a, p, b] { font-weight: bold }\n\
+         h1, h2 { font-style: italic }",
+    );
+    assert_eq!(sheet.declarations("p", &[]), Declarations::default());
+    assert_eq!(
+        sheet.declarations("p", &["noindent"]),
+        Declarations::default()
+    );
+    for tag in ["h1", "h2"] {
+        assert_eq!(sheet.declarations(tag, &[]).italic, Some(true), "{tag}");
+    }
+    let mut ancestry = Ancestry::default();
+    ancestry.open("q", &[("title", "a, p, b".to_owned())]);
+    assert_eq!(sheet.declarations_in(&ancestry).bold, Some(true));
 }

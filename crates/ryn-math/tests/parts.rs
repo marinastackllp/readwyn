@@ -96,6 +96,21 @@ fn scripts_and_roots_have_a_base_and_their_scripts() {
 }
 
 #[test]
+fn a_mark_in_a_script_has_its_name_as_a_part() {
+    let part = parts("<msubsup><mi>z</mi><mo>&#x22A5;</mo><mo>*</mo></msubsup>");
+    assert_eq!(
+        outline(&part),
+        [
+            "Math: z sub perp star",
+            "  Scripted: z sub perp star",
+            "    Base: z",
+            "    Subscript: perp",
+            "    Superscript: star",
+        ]
+    );
+}
+
+#[test]
 fn a_matrix_has_rows_and_cells() {
     let part = parts(
         "<mo>(</mo><mtable><mtr><mtd><mi>a</mi></mtd><mtd><mi>b</mi></mtd></mtr><mtr><mtd><mi>c</mi></mtd><mtd><mi>d</mi></mtd></mtr></mtable><mo>)</mo>",
@@ -131,4 +146,75 @@ fn each_role_has_a_name_from_the_table_of_words() {
         assert!(!role.word().text().is_empty(), "{role:?}");
     }
     assert_eq!(Role::Numerator.word().text(), "numerator");
+}
+
+#[test]
+fn a_binomial_coefficient_has_its_two_items_and_no_fraction() {
+    let stack =
+        "<mfrac linethickness=\"0\"><mi>n</mi><mrow><mi>k</mi><mo>+</mo><mn>1</mn></mrow></mfrac>";
+    let part = parts(&format!("<mo>(</mo>{stack}<mo>)</mo>"));
+    assert_eq!(
+        outline(&part),
+        [
+            "Math: n choose the quantity k plus 1, end quantity",
+            "  Fenced: n choose the quantity k plus 1, end quantity",
+            "    Row: n",
+            "    Row: k plus 1",
+            "      Identifier: k",
+            "      Operator: plus",
+            "      Number: 1",
+        ]
+    );
+    let part = parts(stack);
+    assert_eq!(
+        outline(&part)[..4],
+        [
+            "Math: n on top of the quantity k plus 1, end quantity",
+            "  Row: n on top of the quantity k plus 1, end quantity",
+            "    Row: n",
+            "    Row: k plus 1",
+        ]
+    );
+}
+
+#[test]
+fn bars_in_bars_are_a_group_in_a_group() {
+    let x = "<mo>|</mo><mi>x</mi><mo>|</mo>";
+    let part = parts(&format!("<mo>|</mo><mi>y</mi><mo>+</mo>{x}<mo>|</mo>"));
+    assert_eq!(
+        outline(&part),
+        [
+            "Math: the absolute value of y plus absolute value of x, end absolute value",
+            "  Fenced: the absolute value of y plus absolute value of x, end absolute value",
+            "    Identifier: y",
+            "    Operator: plus",
+            "    Fenced: absolute value of x",
+            "      Identifier: x",
+        ]
+    );
+}
+
+#[test]
+fn a_bar_without_a_partner_stays_in_the_group_of_its_bracket() {
+    let bracket = "<mo>(</mo><mi>a</mi><mo>|</mo><mi>b</mi><mo>)</mo>";
+    assert_eq!(
+        outline(&parts(bracket)),
+        [
+            "Math: open paren a vertical bar b close paren",
+            "  Fenced: open paren a vertical bar b close paren",
+            "    Identifier: a",
+            "    Operator: vertical bar",
+            "    Identifier: b",
+        ]
+    );
+    let ket = "<mo>(</mo><mo>|</mo><mn>0</mn><mo>&#x27E9;</mo><mo>)</mo>";
+    assert_eq!(
+        outline(&parts(ket)),
+        [
+            "Math: open paren vertical bar 0 close angle bracket close paren",
+            "  Fenced: open paren vertical bar 0 close angle bracket close paren",
+            "    Fenced: vertical bar 0 close angle bracket",
+            "      Number: 0",
+        ]
+    );
 }

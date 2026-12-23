@@ -28,6 +28,7 @@ pub enum DeviceBlockReason {
     Busy,
     HeldByAnotherProgram,
     NoPermission,
+    Failed,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]

@@ -4,8 +4,8 @@ use std::collections::{BTreeMap, HashMap};
 use parking_lot::Mutex;
 use ryn_api::fault::Fault;
 use ryn_api::{
-    ApiError, ApiResult, BookId, Entry, ErrorKind, LibraryId, Lookup, MyWords, SavedWord, WordBook,
-    WordBookInfo, WordGroup, word_key,
+    ApiError, ApiResult, BookId, Entry, ErrorKind, LibraryId, Lookup, MyWords, SavedWord,
+    Timestamp, WordBook, WordBookInfo, WordGroup, word_key,
 };
 use ryn_store::{Event, Store, StoredWord};
 
@@ -148,7 +148,15 @@ impl dyn WordsHost + '_ {
         }
     }
 
-    pub fn save_term(&self, term: &str, library: &LibraryId, book: BookId) -> ApiResult<()> {
+    /// `changed` is the time of a save that another computer queued offline: it wins over a later
+    /// save.
+    pub fn save_term(
+        &self,
+        term: &str,
+        library: &LibraryId,
+        book: BookId,
+        changed: Option<Timestamp>,
+    ) -> ApiResult<()> {
         let term = term.split_whitespace().collect::<Vec<_>>().join(" ");
         if term.is_empty() {
             return Err(ApiError::invalid(text!("core-word-none")));
@@ -161,10 +169,12 @@ impl dyn WordsHost + '_ {
             Err(error) => return Err(error),
         };
         self.with_words(|store| {
-            if store.cache().word(&term).map_err(store_error)?.is_some() {
+            let known = store.cache().word(&term).map_err(store_error)?;
+            if known.is_some_and(|word| changed.is_none_or(|changed| word.saved_at <= changed)) {
                 return Ok(());
             }
-            let saved_at = store.now();
+            let now = store.now();
+            let saved_at = changed.map_or(now, |changed| changed.min(now));
             ryn_host::store::append(
                 store,
                 vec![Event::WordSaved {

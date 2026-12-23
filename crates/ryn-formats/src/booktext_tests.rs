@@ -45,20 +45,20 @@ const TEXT: [&str; 4] = [
 const FROZEN_SAMPLES: [&str; 4] = [
     "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:epub=\"http://www.idpf.org/2007/ops\"><head><title>Not text</title><meta charset=\"utf-8\"/><link rel=\"stylesheet\" href=\"s.css\"/><style>p { margin: 0 }</style></head>\n<body class=\"c\">\n  <section><header><h1>One</h1><h2>Two</h2><h3>Three</h3><h4>Four</h4><h5>Five</h5><h6>Six</h6></header>\n  <p>A<em>b</em>c<strong>d</strong>e<i>f</i>g<b>h</b>i<span class=\"x\">j</span>k<small>l</small>m<sup>1</sup>n<sub>2</sub>o<code>p</code>q<abbr>r</abbr>s<a href=\"#n\">t</a>u<q>v</q>w<cite>x</cite>y<u>z</u>a<s>b</s>c<mark>d</mark>e<ruby>f<rp>(</rp><rt>g</rt><rp>)</rp></ruby>h<bdi>i</bdi>j<bdo>k</bdo>l<time>m</time>n<var>o</var>p<kbd>q</kbd>r<samp>s</samp>t<dfn>u</dfn>v<del>w</del>x<ins>y</ins>z<font>a</font>b<big>c</big>d<tt>e</tt>f<label>g</label>h<object>i</object>j<svg><text>k</text></svg>l<math><mi>m</mi></math>n<button>o</button>p<select><option>q</option></select>r<textarea>s</textarea>t<noscript>u</noscript>v<center>w</center>x.</p>\n  <p>Line<br/>break<br>again<wbr/>word <img src=\"i.png\" alt=\"alt text\"/>after<hr/>rule</p>\n  <blockquote><p>Quoted</p></blockquote><pre>  pre   formatted\n  text </pre><address>Addr</address><article>Art</article><aside>Aside</aside><nav>Nav</nav><footer>Foot</footer><figure><img src=\"f.png\"/><figcaption>Cap</figcaption></figure>\n  <div>Div<div>Inner</div>tail</div></section>\n<script>var x = \"<p>no</p>\";</script></body></html>",
     "<html><body><ul><li>One</li><li>Two <ol><li>Nested</li></ol></li></ul><dl><dt>Term</dt><dd>Definition</dd></dl><table><caption>Cap</caption><tr><th>H1</th><th>H2</th></tr><tr><td>C1</td><td>C2</td></tr></table></body></html>",
-    "<html><body><p>Fish &amp; chips&#160;&#x2014; &lt;tag&gt; &quot;q&quot; &apos;a&apos; &nbsp;&hellip;&mdash;&rsquo;&#8220;x&#8221;</p>\n\t<p>  \t lots\n\n of   \u{a0} space\u{2003}here  </p><p></p><p>   </p><p>after empty</p></body></html>",
+    "<html><body><p>Fish &amp; chips&#160;&#x2014; &lt;tag&gt; &quot;q&quot; &apos;a&apos; &nbsp;&hellip;&mdash;&rsquo;&#8220;x&#8221; don&#146;t&#x85; &alpha;</p>\n\t<p>  \t lots\n\n of   \u{a0} space\u{2003}here  </p><p></p><p>   </p><p>after empty</p></body></html>",
     "<html><body><p>அறம் <span class=\"koboSpan\" id=\"kobo.1.1\">என்பது</span> 😀 ஒரு கதை.</p><p>Caf\u{e9} cafe\u{301} ﬁ</p><h2 epub:type=\"title\">Chapter <span epub:type=\"pagebreak\" title=\"7\"/>Two</h2><p>Note<a epub:type=\"noteref\" href=\"#n1\">1</a> here.</p><aside epub:type=\"footnote\" id=\"n1\"><p>The note.</p></aside></body></html>",
 ];
 
 const FROZEN_TEXTS: [&str; 4] = [
     "One Two Three Four Five Six Abcdefghijklm1n2opqrstuvwxyzabcdef(g)hijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwx. Line break againword after rule Quoted pre formatted text Addr Art Aside Nav Foot Cap Div Inner tail",
     "One Two Nested Term Definition Cap H1 H2 C1 C2",
-    "Fish & chips \u{2014} <tag> \"q\" 'a' \u{2026}\u{2014}\u{2019}\u{201c}x\u{201d} lots of space here after empty",
+    "Fish & chips \u{2014} <tag> \"q\" 'a' \u{2026}\u{2014}\u{2019}\u{201c}x\u{201d} don\u{2019}t\u{2026} \u{3b1} lots of space here after empty",
     "அறம\u{bcd} என\u{bcd}பது 😀 ஒரு கதை. Caf\u{e9} cafe\u{301} \u{fb01} Chapter Two Note1 here. The note.",
 ];
 
 #[test]
 fn canonical_text_rules_are_frozen() {
-    assert_eq!(CANONICAL_RULES, 1, "update FROZEN_TEXTS for the new rules");
+    assert_eq!(CANONICAL_RULES, 2, "update FROZEN_TEXTS for the new rules");
     for (sample, frozen) in FROZEN_SAMPLES.iter().zip(FROZEN_TEXTS) {
         assert_eq!(ChapterText::parse(sample).text(), frozen);
     }

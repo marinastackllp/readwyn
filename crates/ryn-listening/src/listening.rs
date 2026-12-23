@@ -19,7 +19,7 @@ use ryn_tts::catalog::{self, Engine, Pack, Quality, VoiceSpec};
 use ryn_tts::engine::Synth;
 use ryn_tts::narrator::{self, Book, Narrator, Setup, Status};
 use ryn_tts::output::{self, Output};
-use ryn_tts::text::{Sentence, chapter_sentences, join_for_voices};
+use ryn_tts::text::{Sentence, chapter_sentences_for, join_for_voices};
 
 use crate::narration::{BookNarration, KnownNarrations, LastNarration};
 use ryn_host::downloads::{self, End, Job as PackJob, file_len, part_of};
@@ -138,7 +138,7 @@ impl Book for FetchBook {
             Ok(Some(mut chapter)) => {
                 chapter.lang.get_or_insert_with(|| self.language.clone());
                 Ok(Some(join_for_voices(
-                    chapter_sentences(&chapter),
+                    chapter_sentences_for(&chapter, &self.others),
                     self.min_words,
                     &self.others,
                 )))

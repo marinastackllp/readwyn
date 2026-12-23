@@ -196,6 +196,14 @@ fn breaks_and_blocks_start_one_new_line() {
 }
 
 #[test]
+fn a_rule_a_section_and_a_row_of_a_table_start_a_new_line() {
+    assert_eq!(
+        description_text("<section>One</section>Two<hr>Three<tr><td>Four</td></tr>Five"),
+        "One\nTwo\nThree\nFour\nFive"
+    );
+}
+
+#[test]
 fn a_description_without_tags_keeps_its_line_breaks() {
     assert_eq!(
         description_text("  First paragraph.\nSecond &amp; last.\n"),
@@ -250,14 +258,14 @@ fn a_description_shows_no_code_of_its_script_and_style_elements() {
 
 #[test]
 fn a_code_element_without_its_end_runs_to_the_end_and_one_that_closes_itself_is_empty() {
-    assert_eq!(without_code_elements("a<script>b"), "a");
-    assert_eq!(without_code_elements("a<script/>b"), "ab");
+    assert_eq!(without_code_and_comments("a<script>b"), "a");
+    assert_eq!(without_code_and_comments("a<script/>b"), "ab");
     assert_eq!(
-        without_code_elements("<scripts>a</scripts>"),
+        without_code_and_comments("<scripts>a</scripts>"),
         "<scripts>a</scripts>"
     );
     assert!(matches!(
-        without_code_elements("<p>plain</p>"),
+        without_code_and_comments("<p>plain</p>"),
         std::borrow::Cow::Borrowed(_)
     ));
 }

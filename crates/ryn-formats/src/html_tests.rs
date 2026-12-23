@@ -80,3 +80,8 @@ fn tolerates_malformed_markup() {
     assert_eq!(html_to_text("</p></div>text"), "text");
     assert_eq!(html_to_text("<p>a<!-- open comment"), "a");
 }
+
+#[test]
+fn the_text_of_a_book_has_the_symbols_that_html_4_names() {
+    assert_eq!(html_to_text("<p>&alpha; &ne; &hearts;</p>"), "α ≠ ♥");
+}

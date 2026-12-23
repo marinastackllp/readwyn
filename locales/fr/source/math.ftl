@@ -1,6 +1,8 @@
 math-fraction = the fraction
 math-over = over
 math-end-fraction = end fraction
+math-choose = choose
+math-on-top-of = on top of
 
 math-one = one
 math-two = two
@@ -49,6 +51,9 @@ math-prime = prime
 math-double-prime = double prime
 math-triple-prime = triple prime
 math-degrees = degrees
+math-star = star
+math-perp = perp
+math-dagger = dagger
 math-quantity = the quantity
 math-end-quantity = end quantity
 math-base = base

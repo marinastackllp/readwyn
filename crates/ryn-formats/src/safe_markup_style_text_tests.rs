@@ -131,6 +131,10 @@ fn a_tag_has_only_references_that_each_parser_decodes() {
         "<animate attributeName=\"filter\" values=\"none&#x;url(http://zoo.invalid/a.svg#a)\"/>",
     );
     assert!(!out.contains("&#"), "{out}");
+    let out = clean(
+        "<animate attributeName=\"filter\" values=\"none&to;url(http://zoo.invalid/a.svg#a)\"/>",
+    );
+    assert!(!out.contains("&to;"), "{out}");
     let text = "<img src=\"a.png\" alt=\"&alpha;\"/><mfenced open=\"&lang;\" close=\"&rang;\"><mi>x</mi></mfenced><a href=\"ch2.xhtml?a=1&amp;b=2\" title=\"&beta;\" aria-label=\"&gamma;\">T</a>";
     assert_eq!(clean(text), text);
     assert_eq!(

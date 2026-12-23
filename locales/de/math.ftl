@@ -1,6 +1,8 @@
 math-fraction = Anfang Bruch
 math-over = durch
 math-end-fraction = Ende Bruch
+math-choose = über
+math-on-top-of = darunter
 
 math-one = ein
 math-two = zwei
@@ -49,6 +51,9 @@ math-prime = Strich
 math-double-prime = zwei Strich
 math-triple-prime = drei Strich
 math-degrees = Grad
+math-star = Stern
+math-perp = senkrecht
+math-dagger = Dagger
 math-quantity = Anfang Ausdruck
 math-end-quantity = Ende Ausdruck
 math-base = zur Basis

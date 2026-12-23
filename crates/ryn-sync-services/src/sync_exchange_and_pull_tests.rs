@@ -304,6 +304,7 @@ pub(super) fn rated_on_both_sides(local_rating: u8, remote_rating: u8) -> (Candi
             rating: Some(remote_rating),
             ..BookState::default()
         },
+        exclusive_shelf: None,
         review_cut: false,
         updated_at: Some(Timestamp(50)),
     };

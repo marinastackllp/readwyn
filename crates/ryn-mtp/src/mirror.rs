@@ -3,6 +3,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
+use ryn_api::fault::Fault;
 use ryn_hash::sha256_hex;
 use serde::{Deserialize, Serialize};
 
@@ -55,7 +56,9 @@ enum Change {
 }
 
 fn local_error(path: &Path, error: std::io::Error) -> MtpError {
-    MtpError::Local(format!("{}: {error}", path.display()))
+    log::warn!("{}: {error}", path.display());
+    let fault = Fault::of_io(path, &error).unwrap_or(Fault::DiskError);
+    MtpError::Local(fault.message())
 }
 
 type Stamp = (u64, Option<u64>);
@@ -196,7 +199,7 @@ impl Mirror {
         fs::create_dir_all(&self.volume).map_err(|e| local_error(&self.volume, e))?;
         responder.forget();
         let mut plan = select::plan(self.maker, responder)?;
-        self.download(responder, &plan)?;
+        self.download(responder, plan.files.iter())?;
         self.make_folders(&plan)?;
         if self.maker == Maker::Kindle {
             let annotated = select::annotated_books(&self.volume);
@@ -210,7 +213,8 @@ impl Mirror {
                 }
             }
             if upgraded {
-                self.download(responder, &plan)?;
+                let texts = plan.files.iter().filter(|(_, (_, k))| *k == Kind::Text);
+                self.download(responder, texts)?;
             }
         }
         self.tidy(&plan)?;
@@ -220,8 +224,12 @@ impl Mirror {
         self.save()
     }
 
-    fn download(&mut self, responder: &mut dyn Responder, plan: &Plan) -> Result<(), MtpError> {
-        for (path, (entry, kind)) in &plan.files {
+    fn download<'p>(
+        &mut self,
+        responder: &mut dyn Responder,
+        files: impl Iterator<Item = (&'p String, &'p (Entry, Kind))>,
+    ) -> Result<(), MtpError> {
+        for (path, (entry, kind)) in files {
             let local = self.volume.join(path);
             // The text also serves for a head or a stand-in, so that the text of a book with
             // highlights stays between two refreshes.
@@ -230,13 +238,14 @@ impl Mirror {
                     || held == Kind::Full
                     || (held == Kind::Text && matches!(kind, Kind::Head | Kind::StandIn))
             };
-            let current = self.manifest.files.get(path).is_some_and(|c| {
+            let held = self.manifest.files.get(path).filter(|c| {
                 c.size == entry.size
                     && c.modified == entry.modified
                     && serves(c.kind)
                     && stamp(&local) == Some((c.len, c.local))
             });
-            if current {
+            let compares = entry.modified.is_none() && *kind == Kind::Full;
+            if held.is_some() && !compares {
                 continue;
             }
             let bytes = match kind {
@@ -245,6 +254,10 @@ impl Mirror {
                 Kind::Text => text(responder, path, entry.size)?,
                 Kind::StandIn => Vec::new(),
             };
+            // A new write gives the file a new time, which the sync takes as the time of a reading.
+            if held.is_some_and(|c| c.sha256 == sha256_hex(&bytes)) {
+                continue;
+            }
             let copied = self.put(path, &bytes, entry, *kind)?;
             self.manifest.files.insert(path.clone(), copied);
         }

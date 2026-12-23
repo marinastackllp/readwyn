@@ -347,6 +347,15 @@ pub(crate) fn superscript_mark(text: &str) -> Option<Word> {
     })
 }
 
+pub(crate) fn script_mark(text: &str) -> Option<Word> {
+    Some(match text {
+        "*" | "\u{2217}" | "\u{22C6}" => Word::Star,
+        "\u{22A5}" => Word::Perp,
+        "\u{2020}" => Word::Dagger,
+        _ => return None,
+    })
+}
+
 pub(crate) fn single(text: &str) -> Option<char> {
     let mut chars = text.chars();
     let c = chars.next()?;

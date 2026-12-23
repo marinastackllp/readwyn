@@ -387,6 +387,7 @@ fn a_word_that_goes_again_stays_out_of_my_words_after_its_removal() {
         term: "forlornness".to_owned(),
         library: lib.clone(),
         book: PIRANESI,
+        at: None,
     };
     sent_twice(core, "word", &word, || {
         core.remove_words(&["forlornness".to_owned()]).unwrap();

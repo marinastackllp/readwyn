@@ -108,11 +108,10 @@ impl Core {
             Queued::BookmarkRemoved { library, book, id } => {
                 self.remove_bookmark(library, *book, id)
             }
-            Queued::Word {
-                term,
-                library,
-                book,
-            } => self.save_word(term, library, *book),
+            Queued::Word { term, at, .. } => {
+                let (library, book) = change.book();
+                self.as_words().save_term(term, library, book, *at)
+            }
             Queued::Close { library, book } => self.close_reader_for(owner, library, *book),
         }
     }

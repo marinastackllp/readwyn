@@ -220,6 +220,7 @@ fn a_word_saved_online_whose_answer_was_lost_is_not_saved_again_after_its_remova
         term: term.to_owned(),
         library: library.clone(),
         book,
+        at: None,
     };
 
     let mark = Offline::new_mark();

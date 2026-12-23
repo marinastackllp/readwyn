@@ -2384,6 +2384,7 @@ impl NotebookCalls for Client {
                 term: term.to_owned(),
                 library: library.clone(),
                 book,
+                at: None,
             },
             |b| b.save_word(term, library, book),
             || self.offline.queue_word(term, library, book),

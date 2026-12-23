@@ -260,6 +260,16 @@ fn a_name_in_its_shown_form_is_kept_as_it_is() {
 }
 
 #[test]
+fn a_name_keeps_the_joiner_after_a_virama() {
+    let (dir, mut cache) = open();
+    let (title, author) = ("ශ්\u{200D}රී ලංකා", "ന്\u{200D}");
+    apply(&mut cache, vec![added(title, &[author])]);
+    let book = detail(&dir, &cache);
+    assert_eq!(book.row.title, title);
+    assert_eq!(book.row.authors, vec![author.to_owned()]);
+}
+
+#[test]
 fn a_mark_of_twenty_thousand_books_keeps_a_row_for_each_book_not_for_each_pair() {
     let (_dir, mut cache) = open();
     let books: Vec<BookId> = (1..=20_000).map(BookId).collect();

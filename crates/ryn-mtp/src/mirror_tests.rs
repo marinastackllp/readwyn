@@ -453,6 +453,48 @@ fn a_cut_copy_of_a_written_book_never_goes_to_the_device() {
 }
 
 #[test]
+fn a_refresh_of_a_device_without_times_takes_a_changed_file_of_the_same_size() {
+    const ID: &str = ".readwyn/device-id";
+    let mut s = setup(Band::Kindle5_17_1, true);
+    fs::create_dir_all(s.device.join(".readwyn")).unwrap();
+    fs::write(s.device.join(ID), b"kindle:1111").unwrap();
+    assert!(s.bus.rescan(7));
+    s.responder.no_times = true;
+    s.mirror.refresh(&mut s.responder).unwrap();
+    let volume = s.mirror.volume().to_owned();
+    let mut state = fs::read(s.device.join(band_fixtures::DUNE_ANNOTATIONS)).unwrap();
+    *state.last_mut().unwrap() ^= 1;
+    let changed = [
+        (band_fixtures::DUNE_ANNOTATIONS, state),
+        (ID, b"kindle:2222".to_vec()),
+    ];
+    for (path, bytes) in &changed {
+        fs::write(s.device.join(path), bytes).unwrap();
+    }
+    s.mirror.refresh(&mut s.responder).unwrap();
+    for (path, bytes) in &changed {
+        assert!(fs::read(volume.join(path)).unwrap() == *bytes, "{path}");
+    }
+}
+
+#[test]
+fn a_refresh_of_a_device_without_times_keeps_the_time_of_an_unchanged_file() {
+    let state = band_fixtures::DUNE_ANNOTATIONS;
+    let mut s = setup(Band::Kindle5_17_1, true);
+    s.responder.no_times = true;
+    s.mirror.refresh(&mut s.responder).unwrap();
+    let file = s.mirror.volume().join(state);
+    let time = |file: &Path| fs::metadata(file).unwrap().modified().unwrap();
+    let before = time(&file);
+    std::thread::sleep(Duration::from_millis(50));
+    s.sent.lock().unwrap().clear();
+    s.mirror.refresh(&mut s.responder).unwrap();
+    assert_eq!(time(&file), before);
+    let sent = s.sent.lock().unwrap().get(state).copied();
+    assert_eq!(sent, Some(len(&file)), "one read of the file");
+}
+
+#[test]
 fn a_write_back_leaves_no_file_of_the_write() {
     let names = |folder: &Path| {
         let mut names: Vec<_> = fs::read_dir(folder)

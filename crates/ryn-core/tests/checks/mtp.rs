@@ -284,6 +284,47 @@ fn a_kindle_whose_open_fails_as_busy_works_after_try_again() {
 }
 
 #[test]
+fn a_kindle_whose_first_refreshes_fail_stays_blocked_with_the_reason_until_one_works() {
+    use ryn_mtp::MtpError;
+    for fault in [MtpError::Busy, MtpError::Other("a general error".into())] {
+        let env = Env::new();
+        let lib = env.imported();
+        let plugged = plug(&env, Band::Kindle5_17_1);
+        plugged.bus.fail_lists(PLACE, 3, fault.clone());
+        let checks = [(); 3].map(|()| env.core.detect_devices().unwrap());
+        let shown = checks.map(|devices| {
+            let blocked = devices.into_iter().filter_map(|d| d.blocked);
+            blocked.map(|b| b.message).collect::<Vec<_>>()
+        });
+        assert_eq!(shown, [(); 3].map(|()| [fault.message("Kindle")]));
+        let device = found(&env);
+        assert!(device.blocked.is_none(), "{fault:?}: {:?}", device.blocked);
+        let contents = env.core.device_books(&lib).unwrap();
+        assert_eq!(contents.in_library, [DUNE], "{fault:?}");
+    }
+}
+
+#[test]
+fn a_kindle_that_fails_after_another_program_lets_go_does_not_name_that_program() {
+    let env = Env::new();
+    let plugged = plug(&env, Band::Kindle5_17_1);
+    plugged.bus.hold(PLACE, true);
+    let mount = found(&env).mount_point;
+    fs::create_dir_all(mount.parent().unwrap()).unwrap();
+    fs::write(&mount, b"x").unwrap();
+    plugged.bus.hold(PLACE, false);
+    for check in 1..=2 {
+        let blocked = found(&env).blocked.expect("blocked");
+        assert_eq!(blocked.reason, DeviceBlockReason::Failed, "check {check}");
+        let message = ryn_api::fault::Fault::DiskError.message();
+        assert_eq!(blocked.message, message, "check {check}");
+    }
+    fs::remove_file(&mount).unwrap();
+    let device = found(&env);
+    assert!(device.blocked.is_none(), "{:?}", device.blocked);
+}
+
+#[test]
 fn a_kindle_that_another_program_holds_names_it_and_works_after_it_lets_go() {
     let env = Env::new();
     let plugged = plug(&env, Band::Kindle5_17_1);
@@ -722,7 +763,7 @@ fn a_book_with_a_long_title_goes_to_an_mtp_device_and_again_after_a_change() {
             assert_eq!(report.copied, [PIRANESI], "{name}: {report:?}");
             let files = env.core.device_files(&lib, PIRANESI).unwrap();
             let path = plugged.device.join(&files[0].path);
-            assert!(path.file_name().unwrap().len() > 230, "{name}: {path:?}");
+            assert!(path.file_name().unwrap().len() >= 230, "{name}: {path:?}");
             (path.clone(), fs::read(&path).unwrap())
         };
         let (path, first) = send("漢".repeat(100));
@@ -734,6 +775,39 @@ fn a_book_with_a_long_title_goes_to_an_mtp_device_and_again_after_a_change() {
             files_of(&plugged.device).keys().eq(before.keys()),
             "{name}: a file of a write stayed"
         );
+    }
+}
+
+#[test]
+fn two_books_with_the_same_long_title_go_to_an_mtp_device_and_again() {
+    const BOOKS: [BookId; 2] = [EMMA, BookId(7)];
+    for (band, renames) in [
+        (Band::Kindle5_17_1, true),
+        (Band::Kindle5_17_1, false),
+        (Band::TolinoA4, false),
+    ] {
+        let env = Env::new();
+        let lib = env.imported();
+        let plugged = plug_with(&env, band, |device| device.supports_rename = renames);
+        let name = format!("{}, rename {renames}", band.name());
+        found(&env);
+        for title in ["漢", "字"] {
+            let edit = ryn_api::BookEdit {
+                title: Some(title.repeat(100)),
+                authors: Some(vec!["漢".into()]),
+                ..Default::default()
+            };
+            for book in BOOKS {
+                env.core.edit_details(&lib, book, &edit).unwrap();
+            }
+            let report = env.core.send_to_device(&lib, &BOOKS).unwrap();
+            assert_eq!(report.copied, BOOKS, "{name}: {report:?}");
+        }
+        let paths = BOOKS.map(|book| env.core.device_files(&lib, book).unwrap()[0].path.clone());
+        assert_ne!(paths[0], paths[1], "{name}");
+        for path in paths {
+            assert!(plugged.device.join(&path).is_file(), "{name}: {path}");
+        }
     }
 }
 

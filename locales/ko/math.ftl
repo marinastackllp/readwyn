@@ -1,6 +1,8 @@
 math-fraction = 분수
 math-over = 나누기
 math-end-fraction = 분수 끝
+math-choose = 콤비네이션
+math-on-top-of = 아래에
 
 math-one = 1 나누기
 math-two = 2 나누기
@@ -49,6 +51,9 @@ math-prime = 프라임
 math-double-prime = 더블 프라임
 math-triple-prime = 트리플 프라임
 math-degrees = 도
+math-star = 스타
+math-perp = 수직
+math-dagger = 대거
 math-quantity = 묶음
 math-end-quantity = 묶음 끝
 math-base = 밑

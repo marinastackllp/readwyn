@@ -1,6 +1,8 @@
 math-fraction = பின்னம்
 math-over = வகுத்தல்
 math-end-fraction = பின்னம் முடிவு
+math-choose = தேர்வு
+math-on-top-of = அதன் கீழ்
 
 math-one = ஒன்று
 math-two = இரண்டு
@@ -49,6 +51,9 @@ math-prime = டேஷ்
 math-double-prime = இரட்டை டேஷ்
 math-triple-prime = மும்மை டேஷ்
 math-degrees = பாகை
+math-star = நட்சத்திரம்
+math-perp = செங்குத்து
+math-dagger = டாகர்
 math-quantity = குழு
 math-end-quantity = குழு முடிவு
 math-base = அடிமானம்

@@ -1,6 +1,8 @@
 math-fraction = 分数
 math-over = わる
 math-end-fraction = 分数終わり
+math-choose = コンビネーション
+math-on-top-of = の下に
 
 math-one = 1わる
 math-two = 2わる
@@ -49,6 +51,9 @@ math-prime = プライム
 math-double-prime = ダブルプライム
 math-triple-prime = トリプルプライム
 math-degrees = 度
+math-star = スター
+math-perp = 垂直
+math-dagger = ダガー
 math-quantity = 全体
 math-end-quantity = 全体終わり
 math-base = 底

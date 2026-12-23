@@ -54,6 +54,25 @@ fn sec_description_cleaner_is_linear_on_many_unclosed_tags() {
 }
 
 #[test]
+fn sec_description_cleaner_is_linear_on_many_unclosed_comments() {
+    let n = 1_000_000;
+    let text = format!(">{}", "<!--".repeat(n));
+
+    let (tx, rx) = mpsc::channel();
+    thread::spawn(move || {
+        let html = description_html(&text);
+        let _ = tx.send(html);
+    });
+    match rx.recv_timeout(Duration::from_secs(10)) {
+        Ok(html) => assert_eq!(html.len(), 1 + n * "&lt;!--".len()),
+        Err(_) => panic!(
+            "description_html did not finish in 10 s for a description of '>' and \
+             1,000,000 '<!--': the cleaner is quadratic"
+        ),
+    }
+}
+
+#[test]
 fn sec_description_without_tags_is_linear_on_many_ampersands() {
     let n = 2_000_000;
     let text = "&".repeat(n);

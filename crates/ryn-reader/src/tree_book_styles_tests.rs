@@ -2113,3 +2113,101 @@ fn the_space_before_the_first_base_of_a_ruby_shows() {
         .collect();
     assert_eq!(shown, vec![("前", None), (" ", None), ("漢", Some("かん"))]);
 }
+
+#[test]
+fn a_semicolon_between_the_items_of_a_line_shows() {
+    let blocks = blocks(
+        "span.author::after { content: \"; \" }",
+        "<p><span class=\"author\">Smith</span><span class=\"author\">Jones</span></p>",
+    );
+    let shown: String = runs(texts(&blocks)[0])
+        .iter()
+        .map(|run| {
+            format!(
+                "{}{}{}",
+                run.before.as_deref().unwrap_or_default(),
+                run.text,
+                run.after.as_deref().unwrap_or_default()
+            )
+        })
+        .collect();
+    assert_eq!(shown, "Smith; Jones; ");
+}
+
+#[test]
+fn a_later_rule_takes_back_that_an_element_is_hidden() {
+    for hidden in ["display: none", "visibility: hidden"] {
+        let property = hidden.split(':').next().expect("a property");
+        for value in ["initial", "unset", "revert", "inherit"] {
+            let blocks = blocks(
+                &format!(".note {{ {hidden} }} .epub .note {{ {property}: {value} }}"),
+                "<div class=\"epub\"><div class=\"note\">Text of the note</div></div>",
+            );
+            let shown: Vec<String> = texts(&blocks).into_iter().map(text).collect();
+            assert_eq!(shown, ["Text of the note"], "{property}: {value}");
+        }
+    }
+    for (value, marked) in [("revert", true), ("inherit", false)] {
+        let items = blocks(
+            &format!("li {{ display: block }} .epub li {{ display: {value} }}"),
+            "<ul class=\"epub\"><li>One</li></ul>",
+        );
+        assert_eq!(texts(&items)[0].marker.is_some(), marked, "{value}");
+    }
+}
+
+#[test]
+fn a_style_that_an_element_inherits_is_the_style_around_it() {
+    let styles = |css: &str, body: &str| -> Vec<(String, [bool; 3])> {
+        let blocks = blocks(css, body);
+        runs(texts(&blocks)[0])
+            .iter()
+            .map(|run| {
+                let style = &run.style;
+                (
+                    run.text.trim().to_owned(),
+                    [style.italic, style.bold, style.small_caps],
+                )
+            })
+            .collect()
+    };
+    let all = "font-style: V; font-weight: V; font-variant: V";
+    let around = "<p style=\"font-variant: small-caps\"><em><b>a <span>b</span></b></em></p>";
+    let inside = "<p><em><b class=\"x\">b</b></em></p>";
+    for value in ["inherit", "unset", "revert"] {
+        let all = all.replace('V', value);
+        assert_eq!(
+            styles(&format!("span {{ {all} }}"), around),
+            [("a b".to_owned(), [true; 3])],
+            "{value}"
+        );
+        assert_eq!(
+            styles(
+                &format!(".x {{ font-style: normal; font-variant: small-caps }} b.x {{ {all} }}"),
+                inside
+            ),
+            [("b".to_owned(), [true, value == "revert", false])],
+            "{value}"
+        );
+    }
+    let initial = all.replace('V', "initial");
+    assert_eq!(
+        styles(&format!("span {{ {initial} }}"), around)[1],
+        ("b".to_owned(), [false; 3])
+    );
+    assert_eq!(
+        styles("b { font-weight: inherit; font: bold 1em serif }", inside),
+        [("b".to_owned(), [false, true, false])]
+    );
+}
+
+#[test]
+fn a_direction_that_a_paragraph_inherits_is_the_direction_around_it() {
+    for value in ["inherit", "unset", "revert"] {
+        let blocks = blocks(
+            &format!("div {{ direction: rtl }} p {{ direction: {value} }}"),
+            "<div><p>Text</p></div>",
+        );
+        assert_eq!(texts(&blocks)[0].align, TextAlignment::End, "{value}");
+    }
+}

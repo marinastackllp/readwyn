@@ -1032,9 +1032,9 @@ fn found_by(
 /// a name on an e-reader can be longer.
 pub const MAX_NAME_BYTES: usize = 255;
 
-/// In bytes of the decomposed form (NFD). The rest holds the extension (`.kepub.epub`) and the
-/// number of a numbered path (` (12)`).
-pub const MAX_SENT_NAME_BYTES: usize = MAX_NAME_BYTES - 25;
+/// In bytes of the decomposed form (NFD). The rest is for ` (12).kepub.epub`, or for ` (12).mobi`
+/// and the 20 bytes that `ryn_mtp` adds to the name of a copy.
+pub const MAX_SENT_NAME_BYTES: usize = MAX_NAME_BYTES - 30;
 
 const REFUSED_IN_A_NAME: [char; 9] = ['<', '>', ':', '"', '/', '\\', '|', '?', '*'];
 

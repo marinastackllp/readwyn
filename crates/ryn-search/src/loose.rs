@@ -15,6 +15,7 @@ pub fn fold_char(c: char, out: &mut String) {
         'đ' | 'Đ' => out.push('d'),
         'þ' | 'Þ' => out.push_str("th"),
         '’' | '‘' | 'ʼ' | '`' => out.push('\''),
+        '\u{200C}' | '\u{200D}' => {}
         c if c.is_ascii() => out.push(c.to_ascii_lowercase()),
         c if is_cyrillic(c) => out.extend(c.to_lowercase()),
         c => {

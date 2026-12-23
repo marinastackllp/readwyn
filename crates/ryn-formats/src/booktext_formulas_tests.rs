@@ -92,3 +92,14 @@ fn a_chapter_without_math_has_no_formula() {
     let text = ChapterText::parse("<p>No sums here.</p>");
     assert!(text.formulas().is_empty());
 }
+
+#[test]
+fn a_formula_with_named_references_has_their_characters() {
+    let html = format!(
+        "<p><math xmlns=\"{MATHML}\"><mn>2</mn><mo>&InvisibleTimes;</mo><mi>&alpha;</mi></math></p>"
+    );
+    let text = ChapterText::parse_for_reading(&html);
+    assert_eq!(text.text(), "2\u{2062}α");
+    let parsed = ryn_api::math::parse(&text.formulas()[0].mathml).unwrap();
+    assert_eq!(parsed.words(), "2 alpha");
+}

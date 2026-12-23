@@ -66,6 +66,8 @@ pub enum Queued {
         term: String,
         library: LibraryId,
         book: BookId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        at: Option<Timestamp>,
     },
     Close {
         library: LibraryId,
@@ -93,7 +95,8 @@ impl Queued {
         match self {
             Queued::Position { at, .. }
             | Queued::Progress { at, .. }
-            | Queued::Status { at, .. } => *at,
+            | Queued::Status { at, .. }
+            | Queued::Word { at, .. } => *at,
             _ => None,
         }
     }
@@ -103,7 +106,8 @@ impl Queued {
             let mut change = change.clone();
             if let Queued::Position { at, .. }
             | Queued::Progress { at, .. }
-            | Queued::Status { at, .. } = &mut change
+            | Queued::Status { at, .. }
+            | Queued::Word { at, .. } = &mut change
             {
                 *at = None;
             }

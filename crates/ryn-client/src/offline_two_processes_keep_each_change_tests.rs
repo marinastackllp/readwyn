@@ -10,6 +10,7 @@ fn word(term: &str) -> Queued {
         term: term.into(),
         library: LibraryId("library".into()),
         book: BookId(1),
+        at: None,
     }
 }
 

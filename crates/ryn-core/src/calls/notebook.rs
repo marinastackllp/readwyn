@@ -69,7 +69,7 @@ impl NotebookCalls for Core {
     }
 
     fn save_word(&self, term: &str, library: &LibraryId, book: BookId) -> ApiResult<()> {
-        self.as_words().save_term(term, library, book)
+        self.as_words().save_term(term, library, book, None)
     }
 
     fn remove_words(&self, terms: &[String]) -> ApiResult<()> {

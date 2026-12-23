@@ -1,6 +1,8 @@
 math-fraction = początek ułamka
 math-over = przez
 math-end-fraction = koniec ułamka
+math-choose = nad
+math-on-top-of = pod spodem
 
 math-one = jedna
 math-two = dwie
@@ -49,6 +51,9 @@ math-prime = prim
 math-double-prime = bis
 math-triple-prime = tercja
 math-degrees = stopni
+math-star = gwiazdka
+math-perp = prostopadłe
+math-dagger = sztylet
 math-quantity = początek wyrażenia
 math-end-quantity = koniec wyrażenia
 math-base = o podstawie

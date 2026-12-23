@@ -1,3 +1,5 @@
+use crate::chars::windows_1252;
+
 const REPLACEMENT: char = '\u{FFFD}';
 
 fn walk(
@@ -37,15 +39,16 @@ fn number_value(digits: &str) -> Option<u32> {
     }
 }
 
+/// HTML reads the numbers 0x80 to 0x9F as bytes of Windows-1252.
+fn numbered(digits: &str) -> Option<char> {
+    let value = number_value(digits)?;
+    match u8::try_from(value) {
+        Ok(byte) => Some(windows_1252(byte)),
+        Err(_) => char::from_u32(value),
+    }
+}
+
 fn book_reference(after: &str) -> Option<(char, usize)> {
-    reference_with(after, named)
-}
-
-fn math_reference(after: &str) -> Option<(char, usize)> {
-    reference_with(after, named_math)
-}
-
-fn reference_with(after: &str, names: fn(&str) -> Option<char>) -> Option<(char, usize)> {
     let name = after
         .char_indices()
         .take(32)
@@ -53,11 +56,10 @@ fn reference_with(after: &str, names: fn(&str) -> Option<char>) -> Option<(char,
         .map(|(i, _)| &after[..i])?;
     let c = match name.strip_prefix('#') {
         Some("") => return None,
-        Some(digits) => number_value(digits)
-            .filter(|&value| value != 0)
-            .and_then(char::from_u32)
+        Some(digits) => numbered(digits)
+            .filter(|&c| c != '\0')
             .unwrap_or(REPLACEMENT),
-        None => names(name)?,
+        None => named_html(name)?,
     };
     Some((c, name.len() + 1))
 }
@@ -67,13 +69,6 @@ pub fn decode(text: &str) -> String {
         return text.to_owned();
     }
     decoded(text, book_reference)
-}
-
-pub fn decode_math(text: &str) -> String {
-    if !text.contains('&') {
-        return text.to_owned();
-    }
-    decoded(text, math_reference)
 }
 
 pub fn decode_with_offsets(text: &str) -> (String, Vec<usize>) {
@@ -93,8 +88,8 @@ fn description_reference(after: &str) -> Option<(char, usize)> {
     let c = match name {
         "nbsp" => ' ',
         _ => match name.strip_prefix('#') {
-            Some(digits) => char::from_u32(number_value(digits)?)?,
-            None => named(name)?,
+            Some(digits) => numbered(digits)?,
+            None => named_html(name)?,
         },
     };
     Some((c, end + 1))
@@ -136,6 +131,7 @@ const LATIN1_ENTITIES: [&str; 96] = [
     "uuml", "yacute", "thorn", "yuml",
 ];
 
+/// Without the HTML names that a PDF font gives to other glyphs, such as `ll` for a ligature.
 pub fn named(name: &str) -> Option<char> {
     if let Some(index) = LATIN1_ENTITIES.iter().position(|&n| n == name) {
         return char::from_u32(0xA0 + index as u32);
@@ -191,7 +187,7 @@ pub fn named(name: &str) -> Option<char> {
     Some(c)
 }
 
-const MATH_ENTITIES: &[(&str, u32)] = &[
+const HTML_ENTITIES: &[(&str, u32)] = &[
     ("alpha", 0x3B1),
     ("beta", 0x3B2),
     ("gamma", 0x3B3),
@@ -333,7 +329,6 @@ const MATH_ENTITIES: &[(&str, u32)] = &[
     ("int", 0x222B),
     ("Integral", 0x222B),
     ("Int", 0x222C),
-    ("iint", 0x222C),
     ("tint", 0x222D),
     ("iiint", 0x222D),
     ("conint", 0x222E),
@@ -382,28 +377,27 @@ const MATH_ENTITIES: &[(&str, u32)] = &[
     ("Union", 0x22C3),
     ("Intersection", 0x22C2),
     ("Star", 0x22C6),
-    ("neg", 0xAC),
-    ("lnot", 0xAC),
     ("tprime", 0x2034),
     ("hellip", 0x2026),
     ("mldr", 0x2026),
     ("ctdot", 0x22EF),
-    ("cdots", 0x22EF),
     ("vellip", 0x22EE),
     ("dtdot", 0x22F1),
     ("rightarrow", 0x2192),
     ("RightArrow", 0x2192),
     ("srarr", 0x2192),
-    ("to", 0x2192),
     ("leftarrow", 0x2190),
     ("LeftArrow", 0x2190),
     ("mapsto", 0x21A6),
     ("map", 0x21A6),
+    ("crarr", 0x21B5),
     ("lArr", 0x21D0),
     ("Leftarrow", 0x21D0),
+    ("uArr", 0x21D1),
     ("rArr", 0x21D2),
     ("Rightarrow", 0x21D2),
     ("Implies", 0x21D2),
+    ("dArr", 0x21D3),
     ("hArr", 0x21D4),
     ("iff", 0x21D4),
     ("Leftrightarrow", 0x21D4),
@@ -432,6 +426,11 @@ const MATH_ENTITIES: &[(&str, u32)] = &[
     ("rang", 0x27E9),
     ("rangle", 0x27E9),
     ("RightAngleBracket", 0x27E9),
+    ("loz", 0x25CA),
+    ("spades", 0x2660),
+    ("clubs", 0x2663),
+    ("hearts", 0x2665),
+    ("diams", 0x2666),
     ("Hat", 0x5E),
     ("OverBar", 0x203E),
     ("oline", 0x203E),
@@ -457,7 +456,6 @@ const MATH_ENTITIES: &[(&str, u32)] = &[
     ("it", 0x2062),
     ("InvisibleComma", 0x2063),
     ("ic", 0x2063),
-    ("InvisiblePlus", 0x2064),
     ("NoBreak", 0x2060),
     ("ZeroWidthSpace", 0x200B),
     ("VeryThinSpace", 0x200A),
@@ -465,9 +463,9 @@ const MATH_ENTITIES: &[(&str, u32)] = &[
     ("MediumSpace", 0x205F),
 ];
 
-pub fn named_math(name: &str) -> Option<char> {
+fn named_html(name: &str) -> Option<char> {
     named(name).or_else(|| {
-        MATH_ENTITIES
+        HTML_ENTITIES
             .iter()
             .find(|&&(n, _)| n == name)
             .and_then(|&(_, code)| char::from_u32(code))

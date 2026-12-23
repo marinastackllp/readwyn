@@ -279,7 +279,7 @@ fn the_short_hash_is_the_start_of_the_sha256_in_hexadecimal() {
 #[test]
 fn a_list_ends_a_stopped_write_of_a_book_with_a_long_name() {
     let name = format!(
-        "{}.mobi",
+        "{} (12).mobi",
         "a".repeat(ryn_device::files::MAX_SENT_NAME_BYTES)
     );
     let path = join(FOLDER, &name);

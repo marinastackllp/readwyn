@@ -168,6 +168,8 @@ pub struct RemoteBook {
     pub title: String,
     pub authors: Vec<String>,
     pub state: BookState,
+    /// `None` if the book is on the shelf of a [`ReadingStatus`].
+    pub exclusive_shelf: Option<String>,
     pub review_cut: bool,
     pub updated_at: Option<Timestamp>,
 }

@@ -695,6 +695,7 @@ impl<'a> Builder<'a> {
         if let Some(style) = attribute(attrs, "style") {
             declarations.apply(&parse_declarations(style));
         }
+        declarations.take_origins(&tag_defaults(name));
         if matches!(name, "html" | "body") {
             declarations.font_scale = None;
             declarations.width = None;

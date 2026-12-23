@@ -107,7 +107,7 @@ impl Columns {
             .split(',')
             .map(str::trim)
             .filter(|name| !name.is_empty() && *name != exclusive);
-        let (status, shelves) = shelf_state(
+        let shelves = shelf_state(
             std::iter::once((exclusive, Some("true")))
                 .filter(|(name, _)| !name.is_empty())
                 .chain(others.map(|name| (name, Some("false")))),
@@ -130,8 +130,8 @@ impl Columns {
             title: ryn_parse::clean::clean_value(field(self.title)).unwrap_or_default(),
             authors,
             state: BookState {
-                status,
-                shelves,
+                status: shelves.status,
+                shelves: shelves.normal,
                 rating: precise_rating(field(self.rating)),
                 review_spoilers: review.is_some() && field(self.spoiler) == "true",
                 review,
@@ -139,6 +139,7 @@ impl Columns {
                 started_at: None,
                 read_at: export_date(field(self.read)),
             },
+            exclusive_shelf: shelves.custom_exclusive,
             review_cut: false,
             updated_at: None,
         };

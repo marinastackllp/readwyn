@@ -1,6 +1,8 @@
 math-fraction = la frazione
 math-over = fratto
 math-end-fraction = fine frazione
+math-choose = su
+math-on-top-of = al di sopra di
 
 math-one = una
 math-two = due
@@ -49,6 +51,9 @@ math-prime = primo
 math-double-prime = secondo
 math-triple-prime = terzo
 math-degrees = gradi
+math-star = stella
+math-perp = ortogonale
+math-dagger = daga
 math-quantity = la quantità
 math-end-quantity = fine quantità
 math-base = in base

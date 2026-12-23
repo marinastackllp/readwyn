@@ -15,6 +15,7 @@ fn remote(state: BookState, updated_at: Option<Timestamp>) -> RemoteBook {
         title: "A book".to_owned(),
         authors: vec!["An author".to_owned()],
         state,
+        exclusive_shelf: None,
         review_cut: false,
         updated_at,
     }

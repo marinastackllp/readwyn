@@ -124,3 +124,18 @@ fn a_value_of_only_such_characters_is_missing() {
         Some("Zoo Press".to_owned())
     );
 }
+
+#[test]
+fn a_joiner_stays_beside_a_virama() {
+    for text in [
+        "ශ්\u{200D}රී ලංකා",
+        "क्\u{200D}ष",
+        "क्\u{200C}ष",
+        "ड\u{93C}्\u{200D}य",
+        "ന്\u{200D}",
+        "র\u{200D}্যাম",
+    ] {
+        assert_eq!(clean_text(text), text);
+        assert!(is_clean(text), "{text:?}");
+    }
+}

@@ -40,3 +40,9 @@ fn each_word_of_a_query_must_be_in_the_text_in_any_order() {
     ));
     assert!(has_words(&dune, &words("  ")));
 }
+
+#[test]
+fn the_loose_fold_leaves_out_the_joiners_inside_a_word() {
+    assert_eq!(fold("ශ්\u{200D}රී"), fold("ශ්රී"));
+    assert_eq!(fold("می\u{200C}خواهم"), fold("میخواهم"));
+}

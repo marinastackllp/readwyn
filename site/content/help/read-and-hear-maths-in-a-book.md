@@ -12,7 +12,7 @@ Readwyn draws the formulas of a book in the page: fractions, roots, sums and int
 1. Open the book with "Read". Each formula shows in the font of the page.
 2. If a formula is too small for you, [make the text bigger](@/help/make-the-text-bigger-or-smaller.md). The formulas grow with the text.
 3. To hear the formulas, click "Listen" in the top bar. Readwyn reads each formula in words, for example "the fraction x plus 1, over 2, end fraction".
-4. With a screen reader, read the page as usual. The screen reader speaks each formula in the same words.
+4. With a screen reader, read the page as usual. The screen reader speaks each formula in words too. Listen uses the language of the book, and the screen reader uses the language of Readwyn.
 5. With VoiceOver on a Mac, move into a formula that stands on its own lines to hear its parts: the numerator, the denominator, the root, the scripts, and the rows and cells of a matrix.
 
 ## How a formula behaves

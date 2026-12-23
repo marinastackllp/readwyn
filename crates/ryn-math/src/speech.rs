@@ -3,7 +3,10 @@
 
 use std::slice;
 
+use ryn_text::Texts;
+
 use crate::intent::{self, Intent};
+use crate::layout::{self, Class};
 use crate::names;
 use crate::symbols::{self, Fence, Operator, Pause};
 use crate::tree::{Kind, Node};
@@ -14,8 +17,9 @@ pub(crate) const MAX_SPEECH_DEPTH: usize = 2 * crate::MAX_DEPTH;
 /// The fenced groups open at one time in one row. A deeper open fence speaks as an operator.
 const MAX_FENCE_NESTING: usize = 32;
 
-#[derive(Default)]
 pub(crate) struct Out {
+    texts: &'static Texts,
+    has_words: bool,
     pieces: Vec<Piece>,
 }
 
@@ -25,8 +29,22 @@ enum Piece {
 }
 
 impl Out {
+    fn new(texts: &'static Texts) -> Out {
+        Out {
+            texts,
+            has_words: false,
+            pieces: Vec::new(),
+        }
+    }
+
     fn word(&mut self, word: Word) {
-        self.text(word.text());
+        self.has_words = true;
+        self.text(word.text_of(self.texts));
+    }
+
+    fn fill(&mut self, word: Word, values: &[(&str, &str)]) {
+        self.has_words = true;
+        self.text(&word.fill_of(self.texts, values));
     }
 
     fn text(&mut self, text: &str) {
@@ -46,6 +64,7 @@ impl Out {
     }
 
     fn append(&mut self, other: Out) {
+        self.has_words |= other.has_words;
         self.pieces.extend(other.pieces);
     }
 
@@ -94,19 +113,35 @@ impl Ctx {
 }
 
 pub(crate) fn node_text(node: &Node) -> String {
-    let mut out = Out::default();
+    let mut out = Out::new(ryn_text::texts());
     node_words(node, Ctx::default(), &mut out);
     out.render()
 }
 
 pub(crate) fn nodes_text(nodes: &[Node]) -> String {
-    let mut out = Out::default();
+    nodes_text_of(ryn_text::texts(), nodes)
+}
+
+pub(crate) fn has_words(nodes: &[Node]) -> bool {
+    let mut out = Out::new(ryn_text::texts());
+    row_words(nodes, Ctx::default(), &mut out);
+    out.has_words
+}
+
+pub(crate) fn nodes_text_of(texts: &'static Texts, nodes: &[Node]) -> String {
+    let mut out = Out::new(texts);
     row_words(nodes, Ctx::default(), &mut out);
     out.render()
 }
 
+pub(crate) fn marks_text(marks: &[Word]) -> String {
+    let mut out = Out::new(ryn_text::texts());
+    marks.iter().for_each(|mark| out.word(*mark));
+    out.render()
+}
+
 pub(crate) fn item_text(item: &Item<'_>) -> String {
-    let mut out = Out::default();
+    let mut out = Out::new(ryn_text::texts());
     item_words(item, Ctx::default(), &mut out);
     out.render()
 }
@@ -114,6 +149,8 @@ pub(crate) fn item_text(item: &Item<'_>) -> String {
 #[derive(Debug)]
 pub(crate) enum Item<'a> {
     Node(&'a Node),
+    /// A fence without a partner in a closed bracket. As a `Node`, "∣" says "divides".
+    Fence(&'a Node),
     Fenced(Fenced<'a>),
 }
 
@@ -132,6 +169,14 @@ impl Fenced<'_> {
 
     fn is_parens(&self) -> bool {
         self.chars() == ('(', ')')
+    }
+
+    pub(crate) fn binomial(&self) -> Option<&Node> {
+        match self.inner.as_slice() {
+            [Item::Node(node)] if self.is_parens() => Some(unwrap(node))
+                .filter(|node| is_stack(node) && node.attr(names::INTENT).is_none()),
+            _ => None,
+        }
     }
 
     pub(crate) fn table(&self) -> Option<&Node> {
@@ -154,31 +199,136 @@ pub(crate) fn ignorable(node: &Node) -> bool {
     ) || (node.kind == Kind::Operator && node.text.is_empty())
 }
 
-pub(crate) fn group(children: &[Node]) -> Vec<Item<'_>> {
-    struct Frame<'a> {
-        open: Option<&'a Node>,
-        items: Vec<Item<'a>>,
+fn operator_word(node: &Node) -> Option<Word> {
+    if node.kind != Kind::Operator {
+        return None;
     }
+    match symbols::single(&node.text).and_then(symbols::operator)? {
+        Operator::Word(word) => Some(word),
+        Operator::Pause(_) | Operator::Silent => None,
+    }
+}
+
+fn is_sign(node: &Node) -> bool {
+    matches!(
+        operator_word(node),
+        Some(Word::Plus | Word::Minus | Word::PlusOrMinus | Word::MinusOrPlus)
+    )
+}
+
+fn needs_operand(items: &[Item<'_>]) -> bool {
+    let (before, last) = match items {
+        [] => return true,
+        [.., Item::Fenced(_) | Item::Fence(_)] => return false,
+        [before @ .., Item::Node(last)] => (before, unwrap(last)),
+    };
+    let ends_operand = |item: &Item<'_>| match item {
+        Item::Fenced(_) | Item::Fence(_) => true,
+        Item::Node(node) => {
+            matches!(layout::class(node), Class::Ordinary | Class::Close)
+                && operator_word(node) != Some(Word::DividedBy)
+        }
+    };
+    match layout::class(last) {
+        // A "·" without a left operand is a placeholder, as in |·| and |x - ·|.
+        Class::Binary => is_sign(last) || before.last().is_some_and(ends_operand),
+        Class::Relation
+        | Class::Punctuation
+        | Class::LargeOperator
+        | Class::Function
+        | Class::Invisible => true,
+        Class::Ordinary => operator_word(last) == Some(Word::DividedBy),
+        Class::Open | Class::Close | Class::Bar => false,
+    }
+}
+
+fn starts_operand(node: &Node) -> bool {
+    match layout::class(node) {
+        Class::Relation | Class::Punctuation | Class::Close => false,
+        Class::Binary => operator_word(node) == Some(Word::Minus),
+        _ => true,
+    }
+}
+
+struct Frame<'a> {
+    open: Option<&'a Node>,
+    items: Vec<Item<'a>>,
+}
+
+impl Frame<'_> {
+    fn fence(&self) -> Option<Fence> {
+        self.open.and_then(|open| symbols::fence(&open.text))
+    }
+
+    fn opens_with(&self, word: Word) -> bool {
+        self.open
+            .and_then(|open| symbols::single(&open.text))
+            .and_then(symbols::fence_word)
+            == Some(word)
+    }
+}
+
+fn frame_of_close(stack: &[Frame<'_>], close: &Node) -> Option<usize> {
+    let top = stack.len().checked_sub(1).filter(|top| *top > 0)?;
+    let is_bar = |at: usize| stack[at].fence() == Some(Fence::Both);
+    let is_angle = |at: usize| stack[at].opens_with(Word::OpenAngle);
+    if !is_bar(top) {
+        return Some(top);
+    }
+    let mut brackets = (1..top).rev().filter(|at| !is_bar(*at));
+    let bracket =
+        if symbols::single(&close.text).and_then(symbols::fence_word) == Some(Word::CloseAngle) {
+            brackets.next().filter(|at| {
+                let ket = *at + 1 == top && needs_operand(&stack[*at].items);
+                is_angle(*at) && !ket
+            })
+        } else {
+            brackets.find(|at| !(is_angle(*at) && is_bar(*at + 1)))
+        };
+    Some(bracket.unwrap_or(top))
+}
+
+fn leave_open<'a>(stack: &mut Vec<Frame<'a>>, keep: usize, item: fn(&'a Node) -> Item<'a>) {
+    while stack.len() > keep {
+        if let Some(frame) = stack.pop()
+            && let Some(parent) = stack.last_mut()
+        {
+            parent.items.extend(frame.open.map(item));
+            parent.items.extend(frame.items);
+        }
+    }
+}
+
+pub(crate) fn group(children: &[Node]) -> Vec<Item<'_>> {
     let mut stack = vec![Frame {
         open: None,
         items: Vec::new(),
     }];
-    for child in children.iter().filter(|child| !ignorable(child)) {
+    let mut children = children.iter().filter(|child| !ignorable(child)).peekable();
+    while let Some(child) = children.next() {
         let fence = (child.kind == Kind::Operator)
             .then(|| symbols::fence(&child.text))
             .flatten();
         let room = stack.len() <= MAX_FENCE_NESTING;
-        let top_open = stack
-            .last()
-            .and_then(|frame| frame.open)
-            .map(|open| open.text.as_str());
         let closes = match fence {
-            Some(Fence::Close) => stack.len() > 1,
-            Some(Fence::Both) => top_open == Some(child.text.as_str()),
-            _ => false,
+            Some(Fence::Close) => frame_of_close(&stack, child),
+            // No use of the attribute `form`: pandoc writes "postfix" on both bars of \|x\|, and
+            // "prefix" on both bars of \bigl|x\bigr|.
+            Some(Fence::Both) => {
+                let operand_follows = children.peek().is_some_and(|next| starts_operand(next));
+                stack
+                    .last()
+                    .filter(|top| {
+                        top.open.is_some_and(|open| open.text == child.text)
+                            && !top.items.is_empty()
+                            && !(operand_follows && needs_operand(&top.items))
+                    })
+                    .map(|_| stack.len() - 1)
+            }
+            _ => None,
         };
-        let opens = !closes && room && matches!(fence, Some(Fence::Open | Fence::Both));
-        if closes {
+        if let Some(at) = closes {
+            leave_open(&mut stack, at + 1, Item::Fence);
             if let Some(frame) = stack.pop()
                 && let (Some(open), Some(parent)) = (frame.open, stack.last_mut())
             {
@@ -188,7 +338,7 @@ pub(crate) fn group(children: &[Node]) -> Vec<Item<'_>> {
                     inner: frame.items,
                 }));
             }
-        } else if opens {
+        } else if room && matches!(fence, Some(Fence::Open | Fence::Both)) {
             stack.push(Frame {
                 open: Some(child),
                 items: Vec::new(),
@@ -197,14 +347,7 @@ pub(crate) fn group(children: &[Node]) -> Vec<Item<'_>> {
             frame.items.push(Item::Node(child));
         }
     }
-    while stack.len() > 1 {
-        if let Some(frame) = stack.pop()
-            && let Some(parent) = stack.last_mut()
-        {
-            parent.items.extend(frame.open.map(Item::Node));
-            parent.items.extend(frame.items);
-        }
-    }
+    leave_open(&mut stack, 1, Item::Node);
     stack.pop().map(|frame| frame.items).unwrap_or_default()
 }
 
@@ -246,8 +389,12 @@ fn digits(node: &Node) -> Option<u32> {
         .flatten()
 }
 
+pub(crate) fn is_stack(node: &Node) -> bool {
+    node.kind == Kind::Fraction && !layout::has_bar(node)
+}
+
 fn common_fraction(node: &Node) -> Option<(Word, Word)> {
-    if node.kind != Kind::Fraction {
+    if node.kind != Kind::Fraction || is_stack(node) {
         return None;
     }
     let numerator = digits(unwrap(node.child(0)?))?;
@@ -320,6 +467,7 @@ fn node_words(node: &Node, ctx: Ctx, out: &mut Out) {
         Kind::Identifier => identifier_words(node, out),
         Kind::Number | Kind::Text | Kind::StringLiteral => out.text(&node.text),
         Kind::Operator => operator_words(&node.text, out),
+        Kind::Fraction if is_stack(node) => stack_words(node, Word::OnTopOf, ctx, out),
         Kind::Fraction => fraction_words(node, ctx, out),
         Kind::SquareRoot => root_words(&node.children, None, ctx, out),
         Kind::Root => root_words(
@@ -351,6 +499,7 @@ fn row_words(children: &[Node], ctx: Ctx, out: &mut Out) {
 fn item_words(item: &Item<'_>, ctx: Ctx, out: &mut Out) {
     match item {
         Item::Node(node) => node_words(node, ctx, out),
+        Item::Fence(node) => fence_words(node, out),
         Item::Fenced(fenced) => fenced_words(fenced, ctx.deeper(), out),
     }
 }
@@ -358,6 +507,7 @@ fn item_words(item: &Item<'_>, ctx: Ctx, out: &mut Out) {
 fn is_operand(item: &Item<'_>) -> bool {
     match item {
         Item::Fenced(_) => true,
+        Item::Fence(_) => false,
         Item::Node(node) => unwrap(node).kind != Kind::Operator,
     }
 }
@@ -377,7 +527,7 @@ fn is_simple_list(items: &[Item<'_>]) -> bool {
                         .and_then(symbols::operator)
                         .is_some_and(|op| op == Operator::Pause(Pause::Comma))
             }
-            Item::Fenced(_) => false,
+            Item::Fence(_) | Item::Fenced(_) => false,
         })
 }
 
@@ -458,6 +608,10 @@ fn fenced_words(fenced: &Fenced<'_>, ctx: Ctx, out: &mut Out) {
         table_words(table, kind, ctx, out);
         return;
     }
+    if let Some(stack) = fenced.binomial() {
+        stack_words(stack, Word::Choose, ctx, out);
+        return;
+    }
     let simple = matches!(fenced.inner.as_slice(), [Item::Node(node)] if is_simple(node));
     if let Some((start, end)) = symbols::named_pair(open, close) {
         if simple {
@@ -497,22 +651,23 @@ fn identifier_words(node: &Node, out: &mut Out) {
         out.text(text);
         return;
     };
-    let capital = |letter: &str| Word::Capital.fill(&[(words::LETTER, letter)]);
+    let texts = out.texts;
+    let capital = |letter: &str| Word::Capital.fill_of(texts, &[(words::LETTER, letter)]);
     if let Some((word, is_capital)) = symbols::greek(c) {
         if is_capital {
-            out.text(&capital(word.text()));
+            out.fill(Word::Capital, &[(words::LETTER, word.text_of(texts))]);
         } else {
             out.word(word);
         }
     } else if let Some(letter) = symbols::double_struck(c) {
         let letter = capital(letter.encode_utf8(&mut [0; 4]));
-        out.text(&Word::DoubleStruck.fill(&[(words::LETTER, &letter)]));
+        out.fill(Word::DoubleStruck, &[(words::LETTER, &letter)]);
     } else if c.is_ascii_uppercase() {
         let letter = capital(text);
         if node.attr(names::MATHVARIANT) == Some(names::DOUBLE_STRUCK) {
-            out.text(&Word::DoubleStruck.fill(&[(words::LETTER, &letter)]));
+            out.fill(Word::DoubleStruck, &[(words::LETTER, &letter)]);
         } else {
-            out.text(&letter);
+            out.fill(Word::Capital, &[(words::LETTER, text)]);
         }
     } else if let Some(word) = symbols::symbol(c) {
         out.word(word);
@@ -571,20 +726,44 @@ fn fraction_words(node: &Node, ctx: Ctx, out: &mut Out) {
     out.end(Word::EndFraction);
 }
 
+fn stack_words(stack: &Node, between: Word, ctx: Ctx, out: &mut Out) {
+    let part = |node: Option<&Node>, out: &mut Out| {
+        let negative = node.is_some_and(|node| is_simple(node) && unwrap(node).kind == Kind::Row);
+        if let Some(node) = node.filter(|_| negative) {
+            quantity_words(node, ctx, out);
+        } else {
+            base_words(node, ctx, out);
+        }
+    };
+    part(stack.child(0), out);
+    out.word(between);
+    part(stack.child(1), out);
+}
+
 fn root_words(radicand: &[Node], index: Option<&Node>, ctx: Ctx, out: &mut Out) {
     let simple = is_simple_content(radicand);
     let index = index.map(unwrap);
+    let texts = out.texts;
     let head = match index {
-        None => Some(Word::SquareRootOf.text().to_owned()),
+        None => Some(Word::SquareRootOf.text_of(texts).to_owned()),
         Some(index) => match digits(index) {
-            Some(2) => Some(Word::SquareRootOf.text().to_owned()),
-            Some(3) => Some(Word::CubeRootOf.text().to_owned()),
-            Some(n) => Word::ordinal(n)
-                .map(|ordinal| format!("{} {}", ordinal.text(), Word::OrdinalRootOf.text())),
+            Some(2) => Some(Word::SquareRootOf.text_of(texts).to_owned()),
+            Some(3) => Some(Word::CubeRootOf.text_of(texts).to_owned()),
+            Some(n) => Word::ordinal(n).map(|ordinal| {
+                format!(
+                    "{} {}",
+                    ordinal.text_of(texts),
+                    Word::OrdinalRootOf.text_of(texts)
+                )
+            }),
             None => None,
         }
         .or_else(|| {
-            is_simple(index).then(|| Word::IndexRootOf.fill(&[(words::NUMBER, &node_text(index))]))
+            is_simple(index).then(|| {
+                let mut number = Out::new(texts);
+                node_words(index, Ctx::default(), &mut number);
+                Word::IndexRootOf.fill_of(texts, &[(words::NUMBER, &number.render())])
+            })
         }),
     };
     match (head, index) {
@@ -592,6 +771,7 @@ fn root_words(radicand: &[Node], index: Option<&Node>, ctx: Ctx, out: &mut Out) 
             if !simple {
                 out.word(Word::The);
             }
+            out.has_words = true;
             out.text(&head);
             row_words(radicand, ctx, out);
             if !simple {
@@ -619,8 +799,9 @@ fn is_bounded(node: &Node) -> bool {
             node.child(0).is_some_and(is_bounded)
         }
         Kind::SquareRoot | Kind::Root | Kind::Table | Kind::Enclose => true,
-        Kind::Fraction => true,
-        Kind::Row => matches!(group(&node.children).as_slice(), [Item::Fenced(_)]),
+        Kind::Fraction => !is_stack(node),
+        Kind::Row => matches!(group(&node.children).as_slice(),
+            [Item::Fenced(fenced)] if fenced.binomial().is_none()),
         Kind::Operator => true,
         _ => false,
     }
@@ -635,16 +816,57 @@ fn base_words(base: Option<&Node>, ctx: Ctx, out: &mut Out) {
     if is_bounded(base) && !base_is_simple_fraction {
         node_words(base, ctx, out);
     } else {
-        out.word(Word::Quantity);
-        node_words(base, ctx, out);
-        out.end(Word::EndQuantity);
+        quantity_words(base, ctx, out);
     }
 }
 
+fn quantity_words(node: &Node, ctx: Ctx, out: &mut Out) {
+    out.word(Word::Quantity);
+    node_words(node, ctx, out);
+    out.end(Word::EndQuantity);
+}
+
+pub(crate) fn script_marks(script: &Node) -> Option<Vec<Word>> {
+    let inner = unwrap(script);
+    let mark = |node: &Node| {
+        (node.kind.is_token() && node.attr(names::INTENT).is_none())
+            .then(|| symbols::script_mark(&node.text))
+            .flatten()
+    };
+    if inner.kind != Kind::Row || inner.attr(names::INTENT).is_some() {
+        return mark(inner).map(|word| vec![word]);
+    }
+    let tokens = inner.children.iter().filter(|child| !ignorable(child));
+    let marks: Vec<Word> = tokens.map(mark).collect::<Option<_>>()?;
+    (!marks.is_empty()).then_some(marks)
+}
+
+pub(crate) fn superscript_marks(script: &Node) -> Option<Vec<Word>> {
+    let inner = unwrap(script);
+    inner
+        .kind
+        .is_token()
+        .then(|| symbols::superscript_mark(&inner.text))
+        .flatten()
+        .map(|word| vec![word])
+        .or_else(|| script_marks(script))
+}
+
+fn mark_or_node_words(script: &Node, ctx: Ctx, out: &mut Out) {
+    match script_marks(script) {
+        Some(marks) => marks.into_iter().for_each(|mark| out.word(mark)),
+        None => node_words(script, ctx, out),
+    }
+}
+
+fn is_simple_script(script: &Node) -> bool {
+    is_simple(script) || script_marks(script).is_some()
+}
+
 fn subscript_words(script: &Node, ctx: Ctx, out: &mut Out) {
-    if is_simple(script) {
+    if is_simple_script(script) {
         out.word(Word::Sub);
-        node_words(script, ctx, out);
+        mark_or_node_words(script, ctx, out);
     } else {
         out.word(Word::WithSubscript);
         node_words(script, ctx, out);
@@ -653,14 +875,11 @@ fn subscript_words(script: &Node, ctx: Ctx, out: &mut Out) {
 }
 
 fn superscript_words(script: &Node, ctx: Ctx, out: &mut Out) {
-    let inner = unwrap(script);
-    if inner.kind.is_token()
-        && let Some(word) = symbols::superscript_mark(&inner.text)
-    {
-        out.word(word);
+    if let Some(marks) = superscript_marks(script) {
+        marks.into_iter().for_each(|mark| out.word(mark));
         return;
     }
-    match digits(inner) {
+    match digits(unwrap(script)) {
         Some(2) => return out.word(Word::Squared),
         Some(3) => return out.word(Word::Cubed),
         Some(n) => {
@@ -696,7 +915,7 @@ fn script_words(node: &Node, ctx: Ctx, out: &mut Out) {
     if let (Some(function), Some(sub)) = (function, sub) {
         identifier_words(function, out);
         out.word(Word::Base);
-        node_words(sub, ctx, out);
+        mark_or_node_words(sub, ctx, out);
     } else {
         base_words(base, ctx, out);
         sub.inspect(|sub| subscript_words(sub, ctx, out));
@@ -744,9 +963,9 @@ fn large_words(large: &Large<'_>, ctx: Ctx, out: &mut Out) {
     match (large.lower, large.upper) {
         (Some(lower), Some(upper)) if !large.range => {
             out.word(Word::From);
-            node_words(lower, ctx, out);
+            mark_or_node_words(lower, ctx, out);
             out.word(Word::To);
-            node_words(upper, ctx, out);
+            mark_or_node_words(upper, ctx, out);
         }
         (Some(lower), _) => {
             out.word(if large.word == Word::Limit {
@@ -754,11 +973,11 @@ fn large_words(large: &Large<'_>, ctx: Ctx, out: &mut Out) {
             } else {
                 Word::OverSet
             });
-            node_words(lower, ctx, out);
+            mark_or_node_words(lower, ctx, out);
         }
         (None, Some(upper)) => {
             out.word(Word::To);
-            node_words(upper, ctx, out);
+            mark_or_node_words(upper, ctx, out);
         }
         (None, None) => {}
     }
@@ -785,7 +1004,7 @@ fn under_over_words(node: &Node, ctx: Ctx, out: &mut Out) {
         (Some(_), Some(word)) => out.word(word),
         (Some(under), None) => {
             out.word(Word::With);
-            node_words(under, ctx, out);
+            mark_or_node_words(under, ctx, out);
             out.word(Word::Below);
         }
         _ => {}
@@ -798,7 +1017,7 @@ fn under_over_words(node: &Node, ctx: Ctx, out: &mut Out) {
             } else {
                 out.word(Word::With);
             }
-            node_words(over, ctx, out);
+            mark_or_node_words(over, ctx, out);
             out.word(Word::Above);
         }
         _ => {}
@@ -830,8 +1049,8 @@ fn multiscript_words(node: &Node, ctx: Ctx, out: &mut Out) {
             (Word::LeftSuper, Word::EndSuperscript)
         };
         out.word(start);
-        node_words(script, ctx, out);
-        if !is_simple(script) {
+        mark_or_node_words(script, ctx, out);
+        if !is_simple_script(script) {
             out.end(end);
         }
     }
@@ -881,13 +1100,16 @@ fn table_words(table: &Node, kind: TableKind, ctx: Ctx, out: &mut Out) {
         TableKind::Determinant => (Word::DeterminantOfSize, Word::EndDeterminant),
         TableKind::Table => (Word::Table, Word::EndTable),
     };
-    out.text(&start.fill(&[
-        (words::ROWS, &rows.len().to_string()),
-        (words::COLUMNS, &columns.to_string()),
-    ]));
+    out.fill(
+        start,
+        &[
+            (words::ROWS, &rows.len().to_string()),
+            (words::COLUMNS, &columns.to_string()),
+        ],
+    );
     out.pause(Pause::Semicolon);
     for (index, row) in rows.iter().enumerate() {
-        out.text(&Word::Row.fill(&[(words::NUMBER, &(index + 1).to_string())]));
+        out.fill(Word::Row, &[(words::NUMBER, &(index + 1).to_string())]);
         out.pause(Pause::Colon);
         node_words(row, ctx, out);
         out.pause(Pause::Semicolon);
@@ -913,7 +1135,7 @@ fn intent_words(node: &Node, text: &str, ctx: Ctx, out: &mut Out) -> bool {
     let Some(intent) = intent::parse(text) else {
         return false;
     };
-    let mut words = Out::default();
+    let mut words = Out::new(out.texts);
     if !intent_part_words(node, &intent, ctx, &mut words) {
         return false;
     }

@@ -169,6 +169,44 @@ fn primes_and_degrees_in_a_superscript_say_their_names() {
 }
 
 #[test]
+fn a_star_a_perp_and_a_dagger_in_a_script_say_their_names() {
+    check("<msup><mi>z</mi><mo>*</mo></msup>", "z star");
+    check("<msup><mi>z</mi><mo>&#x2217;</mo></msup>", "z star");
+    check("<msup><mi>z</mi><mo>&#x22C6;</mo></msup>", "z star");
+    check("<msup><mi>V</mi><mo>&#x22A5;</mo></msup>", "capital V perp");
+    check(
+        "<msup><mi>A</mi><mo>&#x2020;</mo></msup>",
+        "capital A dagger",
+    );
+    check(
+        "<msup><mi>V</mi><mrow><mo>*</mo><mo>*</mo></mrow></msup>",
+        "capital V star star",
+    );
+    check("<msub><mi>x</mi><mo>*</mo></msub>", "x sub star");
+    check(
+        "<msubsup><mi>x</mi><mi>i</mi><mo>*</mo></msubsup>",
+        "x sub i star",
+    );
+    check(
+        "<mover><mi>x</mi><mo>&#x2217;</mo></mover>",
+        "x with star above",
+    );
+    check(
+        "<mmultiscripts><mi>x</mi><mprescripts/><none/><mo>*</mo></mmultiscripts>",
+        "x left super star",
+    );
+    check(
+        "<msup><mi>z</mi><mo intent=\"conjugate\">*</mo></msup>",
+        "z to the power conjugate, end power",
+    );
+    check("<mi>a</mi><mo>*</mo><mi>b</mi>", "a times b");
+    check(
+        "<mi>a</mi><mo>&#x22A5;</mo><mi>b</mi>",
+        "a is perpendicular to b",
+    );
+}
+
+#[test]
 fn scripts_on_a_fenced_group_keep_the_fences() {
     check(
         "<msup><mrow><mo>(</mo><mi>x</mi><mo>+</mo><mn>1</mn><mo>)</mo></mrow><mn>2</mn></msup>",
@@ -440,4 +478,239 @@ fn entities_and_prefixed_names_read_as_their_characters() {
         Ok("alpha is less than or equal to 1".to_owned())
     );
     check("<mi><![CDATA[a&b]]></mi>", "a&b");
+}
+
+#[test]
+fn an_action_says_only_the_child_that_shows() {
+    let sum = "<mrow><mi>b</mi><mo>+</mo><mi>c</mi></mrow>";
+    check(
+        "<maction actiontype=\"tooltip\"><mi>E</mi><mtext>energy</mtext></maction><mo>=</mo><mn>1</mn>",
+        "capital E equals 1",
+    );
+    check(
+        &format!("<maction actiontype=\"toggle\"><mi>a</mi>{sum}</maction>"),
+        "a",
+    );
+    let toggle = |selection: &str| {
+        say(&format!(
+            "<maction actiontype=\"toggle\" selection=\"{selection}\"><mi>a</mi>{sum}</maction>"
+        ))
+    };
+    assert_eq!(toggle("2"), "b plus c");
+    for outside in ["0", "3", "-1", "two"] {
+        assert_eq!(toggle(outside), "a", "{outside}");
+    }
+}
+
+#[test]
+fn a_binomial_coefficient_says_choose_and_no_fraction() {
+    let stack =
+        |upper: &str, lower: &str| format!("<mfrac linethickness=\"0\">{upper}{lower}</mfrac>");
+    let binomial = |upper: &str, lower: &str| {
+        format!("<mrow><mo>(</mo>{}<mo>)</mo></mrow>", stack(upper, lower))
+    };
+    let (n, k) = ("<mi>n</mi>", "<mi>k</mi>");
+    let more = |item: &str| format!("<mrow>{item}<mo>+</mo><mn>1</mn></mrow>");
+    let minus = format!("<mrow><mo>-</mo>{n}</mrow>");
+
+    check(&binomial("<mn>5</mn>", "<mn>2</mn>"), "5 choose 2");
+    check(&binomial(n, k), "n choose k");
+    check(
+        "<mfenced><mfrac linethickness=\"0.0pt\"><mi>n</mi><mi>k</mi></mfrac></mfenced>",
+        "n choose k",
+    );
+    check(
+        &binomial(&more(n), k),
+        "the quantity n plus 1, end quantity, choose k",
+    );
+    check(
+        &binomial(n, &more(k)),
+        "n choose the quantity k plus 1, end quantity",
+    );
+    check(&format!("<mo>-</mo>{}", binomial(n, k)), "minus n choose k");
+    check(
+        &binomial(&minus, k),
+        "the quantity minus n, end quantity, choose k",
+    );
+    check(
+        &format!("<msup>{}<mn>2</mn></msup>", binomial(n, k)),
+        "the quantity n choose k, end quantity, squared",
+    );
+    check(
+        &binomial(n, &format!("<msup>{k}<mn>2</mn></msup>")),
+        "n choose k squared",
+    );
+    check(
+        &binomial(&binomial(n, k), "<mn>2</mn>"),
+        "the quantity n choose k, end quantity, choose 2",
+    );
+
+    check(&stack("<mn>5</mn>", "<mn>2</mn>"), "5 on top of 2");
+    check(
+        &format!("<mo>{{</mo>{}<mo>}}</mo>", stack(n, k)),
+        "open brace n on top of k close brace",
+    );
+    check(
+        &format!("<munder><mo>&sum;</mo>{}</munder>{n}", stack(&more(n), k)),
+        "sum over the quantity n plus 1, end quantity, on top of k of n",
+    );
+
+    check(
+        "<mo>(</mo><mfrac linethickness=\"1px\"><mn>5</mn><mn>2</mn></mfrac><mo>)</mo>",
+        "five halves",
+    );
+}
+
+fn bars(formula: &str) -> String {
+    formula
+        .chars()
+        .filter(|c| *c != ' ')
+        .map(|c| match c {
+            c if c.is_alphabetic() => format!("<mi>{c}</mi>"),
+            c if c.is_ascii_digit() => format!("<mn>{c}</mn>"),
+            '<' => "<mo>&lt;</mo>".to_owned(),
+            c => format!("<mo>{c}</mo>"),
+        })
+        .collect()
+}
+
+#[test]
+fn a_bar_with_nothing_before_it_to_enclose_opens_a_group() {
+    for (formula, words) in [
+        (
+            "|x + |y||",
+            "the absolute value of x plus absolute value of y, end absolute value",
+        ),
+        (
+            "||x||",
+            "the absolute value of absolute value of x, end absolute value",
+        ),
+        (
+            "||x| - |y||",
+            "the absolute value of absolute value of x minus absolute value of y, end absolute value",
+        ),
+        (
+            "|x / |y||",
+            "the absolute value of x divided by absolute value of y, end absolute value",
+        ),
+        (
+            "\u{2016}x + \u{2016}y\u{2016}\u{2016}",
+            "the norm of x plus norm of y, end norm",
+        ),
+        ("|x||y|", "absolute value of x absolute value of y"),
+        (
+            "|x - \u{B7}|",
+            "the absolute value of x minus times, end absolute value",
+        ),
+        (
+            "|\u{B7}|",
+            "the absolute value of times, end absolute value",
+        ),
+        (
+            "|n!|",
+            "the absolute value of n factorial, end absolute value",
+        ),
+        (
+            "|z*| = 1",
+            "the absolute value of z times, end absolute value, equals 1",
+        ),
+    ] {
+        check(&bars(formula), words);
+    }
+    check(
+        "<mo>|</mo><mi>ln</mi><mo>|</mo><mi>x</mi><mo>|</mo><mo>|</mo>",
+        "the absolute value of natural log of absolute value of x, end absolute value",
+    );
+}
+
+#[test]
+fn a_bar_without_a_partner_says_its_name() {
+    for (formula, words) in [
+        ("P||Q", "capital P vertical bar vertical bar capital Q"),
+        (
+            "D(P||Q)",
+            "capital D open paren capital P vertical bar vertical bar capital Q close paren",
+        ),
+        (
+            "{x | |x| < 1}",
+            "open brace x vertical bar absolute value of x is less than 1 close brace",
+        ),
+        (
+            "{x \u{2223} \u{2223}x\u{2223} < 1}",
+            "open brace x vertical bar absolute value of x is less than 1 close brace",
+        ),
+        (
+            "(|0\u{27E9} + |1\u{27E9})",
+            "open paren vertical bar 0 close angle bracket plus vertical bar 1 close angle bracket close paren",
+        ),
+        ("{x \u{2223} y}", "open brace x vertical bar y close brace"),
+    ] {
+        check(&bars(formula), words);
+    }
+}
+
+#[test]
+fn a_bar_in_a_closed_bracket_has_no_partner_after_the_bracket() {
+    for (formula, words) in [
+        (
+            "D(P||Q) \u{2265} 2|P - Q|",
+            "capital D open paren capital P vertical bar vertical bar capital Q close paren is greater than or equal to 2 the absolute value of capital P minus capital Q, end absolute value",
+        ),
+        (
+            "(a||b)c|d|",
+            "open paren a vertical bar vertical bar b close paren c absolute value of d",
+        ),
+        (
+            "[a||b)c|d|",
+            "open bracket a vertical bar vertical bar b close paren c absolute value of d",
+        ),
+        (
+            "(|0\u{27E9}\u{27E8}0|)c|d|",
+            "open paren vertical bar 0 close angle bracket open angle bracket 0 vertical bar close paren c absolute value of d",
+        ),
+        (
+            "\u{27E8}0| + |1\u{27E9} = c|d|",
+            "open angle bracket 0 vertical bar plus vertical bar 1 close angle bracket equals c absolute value of d",
+        ),
+        (
+            "|\u{27E8}a|b\u{27E9}|",
+            "the absolute value of open angle bracket a vertical bar b close angle bracket, end absolute value",
+        ),
+        (
+            "|\u{27E8}a, |0\u{27E9}\u{27E9}|",
+            "the absolute value of open angle bracket a, vertical bar 0 close angle bracket close angle bracket, end absolute value",
+        ),
+    ] {
+        check(&bars(formula), words);
+    }
+}
+
+#[test]
+fn a_bar_with_a_wrong_form_pairs_by_its_place() {
+    let bar = |form: &str| format!("<mo form=\"{form}\">|</mo>");
+    let (open, close) = (bar("prefix"), bar("postfix"));
+    let sum = "<mi>x</mi><mo>+</mo><mi>y</mi>";
+    for form in [&open, &close] {
+        check(
+            &format!("{form}{sum}{form}"),
+            "the absolute value of x plus y, end absolute value",
+        );
+    }
+    check(
+        &format!("<mrow>{open}{close}</mrow><mi>x</mi><mrow>{open}{close}</mrow>"),
+        "vertical bar vertical bar x vertical bar vertical bar",
+    );
+    let middle = |bar: &str| {
+        say(&format!(
+            "<mo>(</mo><mi>x</mi><mo form=\"infix\">{bar}</mo><mi>y</mi><mo>)</mo>"
+        ))
+    };
+    assert_eq!(
+        middle("\u{2225}"),
+        "open paren x double vertical bar y close paren"
+    );
+    assert_eq!(
+        middle("\u{2223}"),
+        "open paren x vertical bar y close paren"
+    );
 }

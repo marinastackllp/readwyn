@@ -33,7 +33,7 @@ pub(crate) fn math_element(source: &str) -> Result<Node, MathError> {
                         let value = String::from_utf8_lossy(&attribute.value);
                         (
                             local(attribute.key.local_name().as_ref()),
-                            entities::decode_math(&value),
+                            entities::decode(&value),
                         )
                     })
                     .collect();
@@ -125,7 +125,7 @@ impl Builder {
         if self.raw.is_empty() {
             return Ok(());
         }
-        let text = entities::decode_math(&std::mem::take(&mut self.raw));
+        let text = entities::decode(&std::mem::take(&mut self.raw));
         let in_token = self.top().kind.is_token();
         let text = if in_token { text } else { collapse(&text) };
         if text.is_empty() {
@@ -172,11 +172,25 @@ impl Builder {
         if self.stack.len() < 2 {
             return;
         }
-        if let (Some(node), Some(_)) = (self.stack.pop(), self.names.pop()) {
+        if let (Some(mut node), Some(name)) = (self.stack.pop(), self.names.pop()) {
+            if name == names::MACTION {
+                keep_shown_child(&mut node);
+            }
             let node = finish(node);
             self.top().children.push(node);
         }
     }
+}
+
+fn keep_shown_child(action: &mut Node) {
+    let selected = action
+        .attr(names::SELECTION)
+        .filter(|_| action.attr(names::ACTIONTYPE) == Some(names::TOGGLE))
+        .and_then(|selection| selection.trim().parse::<usize>().ok())
+        .and_then(|selection| selection.checked_sub(1))
+        .filter(|index| *index < action.children.len())
+        .unwrap_or(0);
+    action.children = action.children.drain(..).skip(selected).take(1).collect();
 }
 
 fn finish(mut node: Node) -> Node {

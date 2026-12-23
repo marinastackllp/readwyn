@@ -1,6 +1,8 @@
 math-fraction = begin breuk
 math-over = over
 math-end-fraction = einde breuk
+math-choose = boven
+math-on-top-of = daaronder
 
 math-one = een
 math-two = twee
@@ -49,6 +51,9 @@ math-prime = accent
 math-double-prime = dubbel accent
 math-triple-prime = drievoudig accent
 math-degrees = graden
+math-star = ster
+math-perp = loodrecht
+math-dagger = dagger
 math-quantity = begin groep
 math-end-quantity = einde groep
 math-base = grondtal

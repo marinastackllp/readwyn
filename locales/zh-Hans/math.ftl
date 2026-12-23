@@ -1,6 +1,8 @@
 math-fraction = 分数
 math-over = 除以
 math-end-fraction = 分数结束
+math-choose = 选
+math-on-top-of = 下方是
 
 math-one = 一除以
 math-two = 二除以
@@ -49,6 +51,9 @@ math-prime = 撇
 math-double-prime = 双撇
 math-triple-prime = 三撇
 math-degrees = 度
+math-star = 星号
+math-perp = 垂直
+math-dagger = 剑号
 math-quantity = 整体
 math-end-quantity = 整体结束
 math-base = 底数为

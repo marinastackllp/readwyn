@@ -791,7 +791,7 @@ fn series_number(number: f64) -> String {
 }
 
 pub fn html_to_text(html: &str) -> String {
-    let html = ryn_api::details::without_code_elements(html);
+    let html = ryn_api::details::without_code_and_comments(html);
     let mut text = String::new();
     let mut rest: &str = &html;
     while let Some(range) = ryn_parse::markup::next_tag(rest) {

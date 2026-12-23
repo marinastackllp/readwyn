@@ -604,7 +604,7 @@ fn add_book_with_terminal_codes(home: &Home) -> String {
         .find(|(name, _)| name.ends_with("chapter1.xhtml"))
         .unwrap();
     *chapter = b"<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><title>One</title></head>\
-        <body><p>A&#x1B;]0;x&#x07;B</p><p>C&#x9B;2J&#x7F;D</p></body></html>"
+        <body><p>A&#x1B;]0;x&#x07;B</p><p>C\xC2\x9B2J&#x7F;D</p></body></html>"
         .to_vec();
     let file = home.dir.path().join("codes.epub");
     std::fs::write(&file, ryn_fixtures::structure::archive(files)).unwrap();
