@@ -348,12 +348,38 @@ pub fn author_name(author: &str) -> String {
     ryn_parse::names::first_last(author).unwrap_or_else(|| author.to_owned())
 }
 
+struct Form {
+    place: usize,
+    range: (u32, u32),
+    added: Option<Timestamp>,
+}
+
+impl Form {
+    fn distance(
+        &self,
+        place: usize,
+        note: &Clipping,
+        at: u32,
+    ) -> Option<(bool, bool, bool, usize)> {
+        let (first, last) = self.range;
+        let ends_there = last == at;
+        if !ends_there && !(first..=last).contains(&at) {
+            return None;
+        }
+        // Some firmware writes a new note before its highlight, with the same time.
+        let other_time = self.added != note.added;
+        let after = self.place > place;
+        Some((other_time, after, !ends_there, self.place.abs_diff(place)))
+    }
+}
+
 pub fn annotations(path: &str, clippings: &[&Clipping]) -> Vec<DeviceAnnotation> {
     struct Found<'a> {
         clip: &'a Clipping,
         text: String,
         squeezed: String,
         range: (u32, u32),
+        forms: Vec<Form>,
         key: ((u32, u32), u32),
         note: Option<(&'a str, Option<Timestamp>)>,
     }
@@ -363,7 +389,11 @@ pub fn annotations(path: &str, clippings: &[&Clipping]) -> Vec<DeviceAnnotation>
     // Count before the older forms leave: the file only grows, so a highlight keeps its rank and
     // its ID when another highlight of the range is extended.
     let mut ranks: HashMap<(u32, u32), u32> = HashMap::new();
-    for clip in clippings.iter().filter(|c| c.kind == ClipKind::Highlight) {
+    let of_kind = |kind: ClipKind| {
+        let places = clippings.iter().enumerate();
+        places.filter(move |(_, clip)| clip.kind == kind)
+    };
+    for (place, clip) in of_kind(ClipKind::Highlight) {
         let Some(range) = clip.location else {
             continue;
         };
@@ -376,7 +406,12 @@ pub fn annotations(path: &str, clippings: &[&Clipping]) -> Vec<DeviceAnnotation>
         *rank += 1;
         let mut key = (range, *rank);
         let mut replaced = false;
-        highlights.retain(|old| {
+        let mut forms = vec![Form {
+            place,
+            range,
+            added: clip.added,
+        }];
+        highlights.retain_mut(|old| {
             let overlaps = old.range.0 <= range.1 && range.0 <= old.range.1;
             if !overlaps {
                 return true;
@@ -397,6 +432,9 @@ pub fn annotations(path: &str, clippings: &[&Clipping]) -> Vec<DeviceAnnotation>
                 key = old.key;
                 replaced = true;
             }
+            if older_form {
+                forms.append(&mut old.forms);
+            }
             !older_form
         });
         highlights.push(Found {
@@ -404,24 +442,24 @@ pub fn annotations(path: &str, clippings: &[&Clipping]) -> Vec<DeviceAnnotation>
             text,
             squeezed,
             range,
+            forms,
             key,
             note: None,
         });
     }
-    for clip in clippings.iter().filter(|c| c.kind == ClipKind::Note) {
+    for (place, clip) in of_kind(ClipKind::Note) {
         let (Some((at, _)), false) = (clip.location, clip.text.is_empty()) else {
             continue;
         };
         let owner = highlights
-            .iter()
-            .rposition(|h| h.range.1 == at)
-            .or_else(|| {
-                highlights
-                    .iter()
-                    .rposition(|h| h.range.0 <= at && at <= h.range.1)
-            });
-        if let Some(i) = owner {
-            highlights[i].note = Some((clip.text.as_str(), clip.added));
+            .iter_mut()
+            .filter_map(|h| {
+                let distances = h.forms.iter().filter_map(|f| f.distance(place, clip, at));
+                Some((distances.min()?, h))
+            })
+            .min_by_key(|(distance, _)| *distance);
+        if let Some((_, highlight)) = owner {
+            highlight.note = Some((clip.text.as_str(), clip.added));
         }
     }
     let book = {
