@@ -27,7 +27,7 @@ pub fn temporary_name(name: &str) -> String {
 
 /// [`temporary_name`] of the file `name`, which can itself have the 255 bytes that a file
 /// system allows: a long name is cut, so that the longer temporary name fits too.
-fn fitting_temporary_name(name: &std::ffi::OsStr) -> String {
+pub fn fitting_temporary_name(name: &std::ffi::OsStr) -> String {
     temporary_name(&ryn_parse::cut::cut_text(&name.to_string_lossy(), 200))
 }
 

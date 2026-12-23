@@ -750,3 +750,44 @@ fn files_of(folder: &Path) -> std::collections::BTreeMap<PathBuf, Vec<u8>> {
     }
     out
 }
+
+/// A name of a book near the 255 bytes that the file system of the device allows: a write
+/// goes through a longer name, and the second send also keeps the old file under one.
+#[test]
+fn a_book_with_a_long_title_goes_to_an_mtp_device_and_again_after_a_change() {
+    const PIRANESI: BookId = BookId(7);
+    for (band, renames) in [
+        (Band::Kindle5_17_1, true),
+        (Band::Kindle5_17_1, false),
+        (Band::TolinoA4, true),
+    ] {
+        let env = Env::new();
+        let lib = env.imported();
+        let plugged = plug_with(&env, band, |device| device.supports_rename = renames);
+        let name = format!("{}, rename {renames}", band.name());
+        found(&env);
+        let send = |title: String| {
+            let edit = ryn_api::BookEdit {
+                title: Some(title),
+                authors: Some(vec!["漢".into()]),
+                ..Default::default()
+            };
+            env.core.edit_details(&lib, PIRANESI, &edit).unwrap();
+            let report = env.core.send_to_device(&lib, &[PIRANESI]).unwrap();
+            assert_eq!(report.copied, [PIRANESI], "{name}: {report:?}");
+            let files = env.core.device_files(&lib, PIRANESI).unwrap();
+            let path = plugged.device.join(&files[0].path);
+            assert!(path.file_name().unwrap().len() > 230, "{name}: {path:?}");
+            (path.clone(), fs::read(&path).unwrap())
+        };
+        let (path, first) = send("漢".repeat(100));
+        let before = files_of(&plugged.device);
+        let (again, second) = send("字".repeat(100));
+        assert_eq!(again, path, "{name}: the path of the first send");
+        assert!(first != second, "{name}: the changed book");
+        assert!(
+            files_of(&plugged.device).keys().eq(before.keys()),
+            "{name}: a file of a write stayed"
+        );
+    }
+}

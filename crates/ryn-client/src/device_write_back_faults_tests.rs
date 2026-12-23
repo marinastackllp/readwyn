@@ -101,3 +101,18 @@ fn a_copy_without_its_app_folder_lets_no_server_change_begin() {
     fs::create_dir(&app).unwrap();
     assert!(copy.check_app_folder().is_ok());
 }
+
+#[test]
+fn a_book_with_a_long_name_goes_to_the_device() {
+    let base = tempfile::tempdir().unwrap();
+    let mount = base.path().join("KOBOeReader");
+    fs::create_dir_all(&mount).unwrap();
+    let staged = base.path().join("staged");
+    fs::write(&staged, b"a book").unwrap();
+    // The longest name that a send gives a book.
+    let name = ryn_device::files::sanitize_component(&"漢".repeat(100));
+    let book = format!("Books/{name}.kepub.epub");
+    place_files(&mount, vec![(book.clone(), Some(staged))]).unwrap();
+    assert_eq!(fs::read(mount.join(&book)).unwrap(), b"a book");
+    assert_eq!(fs::read_dir(mount.join("Books")).unwrap().count(), 1);
+}

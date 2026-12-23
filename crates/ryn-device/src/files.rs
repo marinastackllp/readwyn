@@ -281,15 +281,11 @@ pub fn new_temp_file(path: &Path) -> Result<fs::File, DeviceError> {
 }
 
 /// The temporary file of a write of `target` on the device: `.<name>.<pid>-<n>.tmp` beside
-/// it (`ryn_api::fs_temp::temporary_name`). The name holds the ID of the process that
+/// it (`ryn_api::fs_temp::fitting_temporary_name`). The name holds the ID of the process that
 /// writes, so that [`sweep_temps`] tells the file of a stopped write from the file of a
 /// write that runs.
 pub fn temp_file_of(target: &Path) -> PathBuf {
-    let name = target
-        .file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let temp = ryn_api::fs_temp::temporary_name(&name);
+    let temp = ryn_api::fs_temp::fitting_temporary_name(target.file_name().unwrap_or_default());
     match target.parent() {
         Some(parent) => parent.join(temp),
         None => PathBuf::from(temp),

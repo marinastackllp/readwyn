@@ -6,6 +6,8 @@
 
 use std::collections::HashSet;
 
+use ryn_device::files::MAX_NAME_BYTES;
+
 use crate::MtpError;
 use crate::responder::{Entry, split};
 
@@ -42,6 +44,8 @@ fn join(folder: &str, name: &str) -> String {
 const OLD_SUFFIX: &str = ".ryn-old";
 /// The suffix of the name of the whole copy of the new file of a write without a rename.
 const NEW_SUFFIX: &str = ".ryn-new";
+/// The number of digits of the hash in the name of that copy.
+const HASH_DIGITS: std::ops::RangeInclusive<usize> = 6..=16;
 
 /// A file of a write that stopped: its kind and the name of the file that the write
 /// replaces.
@@ -52,8 +56,9 @@ enum Part<'a> {
     Temporary,
     /// The old file, whole, under a name of its own ([`kept_name`]).
     Old(&'a str),
-    /// The copy of the new file ([`new_name`]), with the first 16 hexadecimal digits of the
-    /// SHA-256 of its bytes: a copy whose bytes do not give them is a part of the file.
+    /// The copy of the new file ([`new_name`]), with the first hexadecimal digits
+    /// ([`HASH_DIGITS`]) of the SHA-256 of its bytes: a copy whose bytes do not give them is
+    /// a part of the file.
     New { name: &'a str, hash: &'a str },
 }
 
@@ -62,24 +67,30 @@ fn short_hash(bytes: &[u8]) -> String {
     ryn_hash::sha256_hex(bytes)[..16].to_owned()
 }
 
-/// `.<name>.<pid>-<x>`: the temporary name of `name` without its `.tmp`.
-fn unique_base(name: &str) -> String {
+/// `.<name>.<pid>-<x>`: the temporary name of `name` without its `.tmp`, for a name with
+/// `rest` more bytes. [`recover`] needs the whole `name`, so a long one leaves room only for
+/// the shortest `<pid>-<x>`.
+fn unique_base(name: &str, rest: usize) -> String {
     let temporary = ryn_api::fs_temp::temporary_name(name);
     match temporary.strip_suffix(".tmp") {
-        Some(base) => base.to_owned(),
-        None => temporary,
+        Some(base) if base.len() + rest <= MAX_NAME_BYTES => base.to_owned(),
+        _ => format!(".{name}.0-0"),
     }
 }
 
 /// The name that keeps the old file of `name` during a write: `.<name>.<pid>-<x>.ryn-old`.
 pub(crate) fn kept_name(name: &str) -> String {
-    format!("{}{OLD_SUFFIX}", unique_base(name))
+    format!("{}{OLD_SUFFIX}", unique_base(name, OLD_SUFFIX.len()))
 }
 
 /// The name of the copy of the new file `bytes` of `name`:
-/// `.<name>.<pid>-<x>.<hash>.ryn-new`.
+/// `.<name>.<pid>-<x>.<hash>.ryn-new`. A long name leaves room only for the start of the hash.
 pub(crate) fn new_name(name: &str, bytes: &[u8]) -> String {
-    format!("{}.{}{NEW_SUFFIX}", unique_base(name), short_hash(bytes))
+    let rest = 1 + NEW_SUFFIX.len();
+    let base = unique_base(name, rest + HASH_DIGITS.end());
+    let room = MAX_NAME_BYTES.saturating_sub(base.len() + rest);
+    let digits = room.clamp(*HASH_DIGITS.start(), *HASH_DIGITS.end());
+    format!("{base}.{}{NEW_SUFFIX}", &short_hash(bytes)[..digits])
 }
 
 /// True if `text` is the `<pid>-<x>` of a temporary name.
@@ -105,7 +116,7 @@ fn part(name: &str) -> Option<Part<'_>> {
     let rest = inner.strip_suffix(NEW_SUFFIX)?;
     let (rest, hash) = rest.rsplit_once('.')?;
     let (original, last) = rest.rsplit_once('.')?;
-    let hex = hash.len() == 16 && hash.chars().all(|c| c.is_ascii_hexdigit());
+    let hex = HASH_DIGITS.contains(&hash.len()) && hash.chars().all(|c| c.is_ascii_hexdigit());
     (hex && unique(last) && !original.is_empty()).then_some(Part::New {
         name: original,
         hash,
@@ -166,7 +177,10 @@ fn by_rename(
     old: bool,
 ) -> Result<(), Refusal> {
     let (folder, name) = split(path);
-    let temporary = join(folder, &ryn_api::fs_temp::temporary_name(name));
+    let temporary = join(
+        folder,
+        &ryn_api::fs_temp::fitting_temporary_name(name.as_ref()),
+    );
     files
         .upload(&temporary, bytes, modified)
         .map_err(Refusal::Other)?;
@@ -301,7 +315,7 @@ fn finish_copy(
     let copy = join(folder, &entry.name);
     let path = join(folder, name);
     let bytes = files.read(&copy, entry.size)?;
-    if short_hash(&bytes) != hash {
+    if !short_hash(&bytes).starts_with(hash) {
         return files.delete(&copy);
     }
     match files.entry(&path)? {
