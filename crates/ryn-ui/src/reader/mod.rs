@@ -493,9 +493,10 @@ impl ReaderView {
 
     fn with_model(
         backend: Arc<dyn Backend>,
-        model: ReaderModel,
+        mut model: ReaderModel,
         cx: &mut Context<Self>,
     ) -> ReaderView {
+        model.marks.unsaved = crate::shared::unsaved_notes(cx);
         // The window focuses the reader when it shows it.
         let focus = cx.focus_handle();
         let chapter = model.place.spread.chapter;

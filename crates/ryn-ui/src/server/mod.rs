@@ -131,6 +131,7 @@ impl LibraryWindow {
             // developer key: the Sync screen shows the services as they are now.
             Change::Services => self.load_services(cx),
             Change::CurrentLibrary(_) => {}
+            Change::NoteNotStored(why) => self.say(why.clone(), true, cx),
             Change::ImportCalibre => self.open_import(None, cx),
             // "Open" of Settings › Libraries: the library window shows that library, as a
             // choice in the library switcher does. The window comes to the front with the
