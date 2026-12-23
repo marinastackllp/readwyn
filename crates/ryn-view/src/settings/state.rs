@@ -1141,6 +1141,9 @@ pub enum TickLoad {
     Dictionaries,
     /// The materials of the 3D library, while their download goes on.
     Materials,
+    /// The version of the list of libraries: another device can change the list
+    /// ([`SettingsState::libraries_changed`]).
+    LibrariesVersion,
     /// The voices of Speak, while a download of voices goes on.
     Speak,
     Jobs,
@@ -1182,6 +1185,8 @@ pub struct SettingsState {
     /// The message for each entry of the list of the libraries that does not read
     /// (`SettingsLibrariesUnread.dc.html`).
     pub unread_libraries: Vec<String>,
+    /// The version of the list that `libraries` holds.
+    pub(crate) libraries_version: Option<u64>,
     pub stats: HashMap<LibraryId, LibraryStats>,
     pub jobs: Vec<Job>,
     pub services: Vec<ServiceInfo>,
@@ -1243,6 +1248,7 @@ impl Default for SettingsState {
             speak_sample: VoiceSample::default(),
             libraries: Vec::new(),
             unread_libraries: Vec::new(),
+            libraries_version: None,
             stats: HashMap::new(),
             jobs: Vec::new(),
             services: Vec::new(),
@@ -1431,11 +1437,19 @@ impl SettingsState {
     pub fn apply_libraries(&mut self, reply: LibrariesReply) {
         self.libraries = reply.libraries;
         self.unread_libraries = reply.unread;
+        self.libraries_version = reply.version;
         self.stats = reply.stats;
         self.jobs = reply.jobs;
         self.command_line.apply(reply.command_line);
         self.command_line
             .apply_folders_load(reply.command_line_folders);
+    }
+
+    /// True if the window must load the libraries again: the server has another version of
+    /// the list than the window shows. Without this, a move of a library would send the old
+    /// order over the order that another device set.
+    pub fn libraries_changed(&self, version: Option<u64>) -> bool {
+        version.is_some() && version != self.libraries_version
     }
 
     /// Shows the reading services of Settings › Reading services.
@@ -1619,9 +1633,16 @@ impl SettingsState {
     }
 
     /// Counts one tick of the poll, and says what the tab `tab` loads now: a download, a
-    /// compaction, the requests and the devices of Readwyn server.
+    /// compaction, the requests and the devices of Readwyn server, and at each fourth tick
+    /// the version of the libraries that the tab lists.
     pub fn tick(&mut self, tab: Tab) -> TickLoad {
         self.ticks += 1;
+        if tab.reloads(TabLoad::Libraries)
+            && self.ticks.is_multiple_of(4)
+            && !self.connection.is_unreachable()
+        {
+            return TickLoad::LibrariesVersion;
+        }
         match tab {
             Tab::Reading => {
                 let busy = self.retry.goes_on()

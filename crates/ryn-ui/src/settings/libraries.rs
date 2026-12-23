@@ -17,10 +17,11 @@ use super::*;
 /// word: in Spanish the row Kids had about 60 px, and its status wrapped to one word a line.
 const TEXT_MIN: f32 = 128.0;
 
-/// A library that the user drags by its row to another place in the list.
+/// A library that the user drags by its row to another place in the list. Its place can
+/// change during the drag, if another device changes the order.
 #[derive(Debug, Clone)]
 pub struct DraggedLibrary {
-    pub index: usize,
+    pub id: LibraryId,
     pub name: String,
 }
 
@@ -200,7 +201,7 @@ impl SettingsWindow {
             .when(count > 1 && !editing, |d| {
                 d.on_drag(
                     DraggedLibrary {
-                        index,
+                        id: library.id.clone(),
                         name: library.name.clone(),
                     },
                     |dragged, _, _, cx| cx.new(|_| LibraryGhost(dragged.name.clone())),
@@ -208,8 +209,12 @@ impl SettingsWindow {
             })
             .drag_over::<DraggedLibrary>(move |style, _, _, _| style.bg(c(hover)))
             .on_drop(move |dragged: &DraggedLibrary, _, cx| {
-                let from = dragged.index;
-                let _ = drop_target.update(cx, |view, cx| view.move_library(from, index, cx));
+                let _ = drop_target.update(cx, |view, cx| {
+                    let mut libraries = view.state.libraries.iter();
+                    if let Some(from) = libraries.position(|l| l.id == dragged.id) {
+                        view.move_library(from, index, cx);
+                    }
+                });
             })
             .child(row)
     }
@@ -853,6 +858,33 @@ impl SettingsWindow {
                     }
                 }))
             })
+    }
+
+    pub(super) fn load_libraries(&mut self, cx: &mut Context<Self>) {
+        self.call(
+            Some("libraries"),
+            cx,
+            settings_actions::load_libraries,
+            |view, reply, _| view.state.apply_libraries(reply),
+        );
+    }
+
+    /// Loads the libraries again if another device changed their list. While the app is
+    /// hidden, the check waits for a later tick (`crate::presence`).
+    pub(super) fn check_libraries(&mut self, cx: &mut Context<Self>) {
+        if !cx.default_global::<crate::presence::Presence>().is_shown() {
+            return;
+        }
+        self.call(
+            Some("libraries-version"),
+            cx,
+            |backend| Ok(settings_actions::load_libraries_version(backend)),
+            |view, version, cx| {
+                if view.state.libraries_changed(version) {
+                    view.load_libraries(cx);
+                }
+            },
+        );
     }
 
     /// Moves the library at `from` to `to` at once, then stores the order. The other

@@ -28,6 +28,9 @@ pub struct LibrariesReply {
     /// The message for each entry of the list of the libraries that does not read
     /// (`SettingsLibrariesUnread.dc.html`).
     pub unread: Vec<String>,
+    /// The version of the list of libraries ([`load_libraries_version`]), or `None` if it
+    /// does not read.
+    pub version: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -87,6 +90,8 @@ pub fn load_reader_fonts(backend: &dyn Backend) -> ApiResult<Vec<AddedFont>> {
 /// Reads the libraries with their figures and the jobs. A library without figures stays
 /// out of `stats`.
 pub fn load_libraries(backend: &dyn Backend) -> ApiResult<LibrariesReply> {
+    // The version comes first: a change after it gives another version at the next check.
+    let version = load_libraries_version(backend);
     let libraries = backend.libraries()?;
     let stats = libraries
         .iter()
@@ -101,7 +106,15 @@ pub fn load_libraries(backend: &dyn Backend) -> ApiResult<LibrariesReply> {
         command_line_folders: backend.sandboxed().then(|| backend.command_line_folders()),
         // The libraries that read show also if the messages do not load.
         unread: backend.unread_libraries().unwrap_or_default(),
+        version,
     })
+}
+
+/// Reads the version of the list of libraries: it changes with the order, the names, and the
+/// libraries, also if another device changes them. A server that does not answer gives
+/// `None`.
+pub fn load_libraries_version(backend: &dyn Backend) -> Option<u64> {
+    backend.version(None).ok()
 }
 
 /// Reads the reading services of Settings › Reading services.
