@@ -9,7 +9,6 @@ pub(super) fn details(title: &str) -> PackageDetails {
     }
 }
 
-/// Writes the EPUB of `spec` and the KEPUB that a send makes of it with `title`.
 pub(super) fn sent(dir: &Path, spec: &BookSpec, title: &str) -> (std::path::PathBuf, Vec<u8>) {
     let epub = dir.join(format!("{}.epub", spec.title));
     fs::write(&epub, books::epub(spec)).unwrap();
@@ -40,7 +39,6 @@ fn a_changed_chapter_is_more_than_the_package_document() {
     let on_device = dir.path().join("on-device.kepub.epub");
     fs::write(&on_device, &first).unwrap();
     assert!(!only_package_differs(&on_device, &second).unwrap());
-    // A file that is no EPUB is not the same book either.
     fs::write(&on_device, b"not a zip").unwrap();
     assert!(!only_package_differs(&on_device, &first).unwrap());
 }
@@ -67,8 +65,6 @@ fn the_details_go_into_the_columns_that_the_layout_has() {
             .map(|(column, _)| column)
             .collect::<Vec<_>>()
     };
-    // Database version 126 (firmware 3.19) has no `SeriesNumberFloat`; no details give a
-    // language, so `Language` stays.
     assert_eq!(
         names(126),
         [

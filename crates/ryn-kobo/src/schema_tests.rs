@@ -1,8 +1,3 @@
-//! A device database that another party prepared: tables that compute their values,
-//! lack columns, or carry triggers, values of another type or with bytes that are not
-//! UTF-8, values past the limits, twin paths, linked files, and damaged pages. One bad
-//! table, row, or value never fails the whole read.
-
 use super::*;
 use crate::write::{BookChange, DeviceWrite, NewWord};
 use crate::{KoboDevice, detect};
@@ -13,8 +8,6 @@ use unicode_normalization::UnicodeNormalization;
 const BOOK: &str = "file:///mnt/onboard/Books/A - B.kepub.epub";
 const CHAPTERS: &str = "/mnt/onboard/Books/A - B.kepub.epub!";
 
-/// A device with one book: a chapter with a heading, a highlight, a word, and a
-/// collection.
 fn device() -> (tempfile::TempDir, KoboDevice) {
     let root = tempfile::tempdir().unwrap();
     let mut book = KoboBook::new("Books/A - B.kepub.epub", "B", "A");
@@ -79,7 +72,6 @@ fn a_content_table_that_computes_its_values_refuses_the_database() {
 #[test]
 fn a_bookmark_view_or_a_narrow_bookmark_table_leaves_out_only_the_highlights() {
     for batch in [
-        // Rows without end: a read of the view would run until its deadline.
         "DROP TABLE Bookmark;
          CREATE VIEW Bookmark AS
              WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n)
@@ -95,7 +87,6 @@ fn a_bookmark_view_or_a_narrow_bookmark_table_leaves_out_only_the_highlights() {
                     NULL AS SyncTime, 'false' AS Published, NULL AS ContextString,
                     'highlight' AS Type, 0 AS Color
              FROM n;",
-        // A table of another schema: the read of the highlights cannot name its columns.
         "DROP TABLE Bookmark;
          CREATE TABLE Bookmark (BookmarkID TEXT NOT NULL, VolumeID TEXT NOT NULL, Text TEXT,
              PRIMARY KEY (BookmarkID));
@@ -158,7 +149,6 @@ fn triggers_leave_out_the_writes_of_their_tables() {
          CREATE TRIGGER zoo_content AFTER UPDATE ON content BEGIN
              INSERT INTO zoo_fill VALUES (zeroblob(1000)); END;",
     );
-    // The reads run no code of the database: they go on as before.
     assert_eq!(device.read_books().unwrap().len(), 1);
     assert_eq!(device.read_words().unwrap().unwrap().len(), 1);
     assert_eq!(
@@ -256,7 +246,6 @@ fn a_text_that_is_not_utf8_gets_replacement_characters_or_leaves_out_its_row() {
     let found = device.read_annotations().unwrap();
     assert_eq!(found.len(), 1);
     assert!(found[0].text.contains('\u{FFFD}'));
-    // A collection name and a word are keys of a write: such a row is left out.
     let collections = device.read_collections().unwrap().unwrap();
     let names: Vec<&str> = collections.iter().map(|m| m.collection.as_str()).collect();
     assert_eq!(names, ["Favourites"]);
@@ -268,7 +257,6 @@ fn a_text_that_is_not_utf8_gets_replacement_characters_or_leaves_out_its_row() {
 #[test]
 fn a_value_over_the_text_limit_is_no_value_or_leaves_out_its_highlight() {
     let (_root, device) = device();
-    // 1,048,578 bytes: two more than `MAX_TEXT_BYTES`.
     sql(
         &device,
         "UPDATE content SET Title = replace(hex(zeroblob(524289)), '0', 'T')

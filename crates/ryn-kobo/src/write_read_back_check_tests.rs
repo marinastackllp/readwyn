@@ -3,8 +3,6 @@ use ryn_fixtures::kobo::{KoboBook, KoboHighlight, drop_collections, write_device
 
 const VOLUME: &str = "file:///mnt/onboard/Books/A - B.kepub.epub";
 
-/// A device with one book: one chapter, the blue highlight `kobo-1` without a note, and
-/// the collection "Favourites". The book is unread, without a rating.
 fn device() -> (tempfile::TempDir, KoboDevice) {
     let root = tempfile::tempdir().unwrap();
     let mut book = KoboBook::new("Books/A - B.kepub.epub", "B", "A");
@@ -252,8 +250,6 @@ fn mut_a_new_row_takes_the_user_of_the_user_table() {
     assert_eq!(user.as_deref(), Some("user-of-the-table"));
 }
 
-/// Every database version from 51 on has the collection tables: a database without them
-/// is a layout that Readwyn does not know, and gets no write.
 #[test]
 fn mut_a_database_without_collection_tables_gets_no_write() {
     let (root, device) = device();

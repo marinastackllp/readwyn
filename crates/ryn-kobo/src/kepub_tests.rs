@@ -94,7 +94,6 @@ fn a_highlight_anchors_in_the_library_epub() {
 
 #[test]
 fn a_difference_elsewhere_in_the_chapter_still_anchors() {
-    // The converter garbled an ellipsis in the first paragraph of the KEPUB.
     let mut garbled = TEXT;
     garbled[0] = "The first paragraph\u{e2}\u{20ac}\u{a6} It has two sentences.";
     let mut clean = TEXT;
@@ -226,7 +225,6 @@ fn footnotes_and_the_printed_page_come_with_the_capture() {
             text: "Said twice on purpose.".into()
         }]
     );
-    // Before the first page break, the book gives no printed page.
     let first = highlight(("kobo.2.2", 0), ("kobo.2.2", 24), quote);
     let captured = capture(&kobo_book, Some((&library, "e0e0")), &first, None).unwrap();
     assert_eq!(captured.location.unwrap().print_page, None);

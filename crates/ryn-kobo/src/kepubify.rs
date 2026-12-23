@@ -1,10 +1,5 @@
-//! Converts an EPUB to a KEPUB for a Kobo.
-//!
-//! A KEPUB is an EPUB whose chapters wrap each sentence in
-//! `<span class="koboSpan" id="kobo.<paragraph>.<sentence>">`. The Kobo reader uses the
-//! span IDs for highlight positions. The conversion adds the spans and two wrapper
-//! `div`s inside `body`; it changes no text, so the canonical text of each chapter
-//! (`ryn_formats::ChapterText`) stays the same, and anchors carry over unchanged.
+//! The conversion changes no text: the canonical text of each chapter stays the same, so anchors
+//! carry over.
 
 use std::collections::HashSet;
 use std::io::{BufReader, Cursor, Read, Seek, Write};
@@ -16,16 +11,14 @@ use ryn_formats::safe_markup::{clean_css, clean_document, clean_package};
 use ryn_formats::{PackageDetails, Token, Tokenizer, local_name, set_package_details};
 use zip::write::SimpleFileOptions;
 
-/// The largest ZIP entry that the conversion reads, after decompression. It is the limit
-/// of the EPUB reader of `ryn_formats` (`crates/ryn-formats/src/epub.rs`): a book that
-/// the library can read converts. The largest entry of `corpus/` has about 230 KB.
+/// The largest ZIP entry that the conversion reads: the limit of the EPUB reader
+/// (`crates/ryn-formats/src/epub.rs`), so a book that the library can read converts.
 pub const MAX_ENTRY_SIZE: u64 = 256 * 1024 * 1024;
 
 const NO_SPANS: [&str; 10] = [
     "head", "title", "script", "style", "svg", "math", "textarea", "select", "option", "noscript",
 ];
 
-/// Elements that start a new paragraph number.
 const BLOCKS: [&str; 26] = [
     "address",
     "article",
@@ -55,8 +48,6 @@ const BLOCKS: [&str; 26] = [
     "th",
 ];
 
-/// The segments of a text: sentences, each with the whitespace after it. A sentence ends
-/// after `.`, `!`, `?`, or `…` (and closing quotes or brackets) before whitespace.
 fn sentences(text: &str) -> Vec<&str> {
     let mut out = Vec::new();
     let mut start = 0;
@@ -88,8 +79,6 @@ fn sentences(text: &str) -> Vec<&str> {
     out
 }
 
-/// True if a start tag of the chapter has the class `koboSpan`: the chapter comes from a
-/// KEPUB and already wraps its sentences.
 fn has_kobo_spans(html: &str) -> bool {
     Tokenizer::new(html).any(|token| {
         let Token::Start { attrs, .. } = token else {
@@ -101,9 +90,8 @@ fn has_kobo_spans(html: &str) -> bool {
     })
 }
 
-/// The chapter with a `koboSpan` around each sentence. A chapter that already has such spans
-/// (the book is a KEPUB) stays unchanged: a second span with the same ID would put each
-/// `kobo.*` ID on two elements, and no highlight could be placed by it.
+/// A chapter with spans stays unchanged: a second span would put each `kobo.*` ID on two elements,
+/// and no highlight could be placed by it.
 pub fn convert_chapter(html: &str) -> String {
     if has_kobo_spans(html) {
         return html.to_owned();
@@ -115,10 +103,9 @@ pub fn convert_chapter(html: &str) -> String {
     let mut paragraph = 0u32;
     let mut sentence = 0u32;
     let mut new_paragraph = true;
-    // The end of the source that `out` holds. The tokenizer returns no token for a
-    // comment, a `<!...>` declaration, a `<?...?>` instruction, an empty end tag, or a
-    // start tag that does not end; the conversion copies them unchanged, so that the
-    // chapter keeps its DOCTYPE and its canonical text.
+    // The tokenizer returns no token for a comment, a `<!...>` declaration, a `<?...?>`
+    // instruction, an empty end tag, or a start tag that does not end: the conversion copies them
+    // from the source.
     let mut copied = 0usize;
     while let Some(token) = tokenizer.next() {
         let range = tokenizer.token_range();
@@ -167,7 +154,6 @@ pub fn convert_chapter(html: &str) -> String {
                     sentence = 0;
                     new_paragraph = false;
                 }
-                // Whitespace before the first word stays outside the spans.
                 let trimmed = raw.trim_start();
                 out.push_str(&raw[..raw.len() - trimmed.len()]);
                 for segment in sentences(trimmed) {
@@ -184,8 +170,6 @@ pub fn convert_chapter(html: &str) -> String {
     out
 }
 
-/// A text entry after the rules of `ryn_formats::safe_markup`. The entry keeps its bytes if
-/// the rules change nothing; else it becomes the cleaned text in UTF-8.
 fn cleaned_entry(bytes: Vec<u8>, clean: impl FnOnce(&str) -> String) -> Vec<u8> {
     let text = ryn_formats::decode_text_file(&bytes);
     let cleaned = clean(&text);
@@ -196,10 +180,7 @@ fn cleaned_entry(bytes: Vec<u8>, clean: impl FnOnce(&str) -> String) -> Vec<u8> 
     }
 }
 
-/// The new path of each entry of `archive` whose path is not clean
-/// (`ryn_formats::clean_archive_path`), so that no name of a file of the KEPUB hides
-/// letters, shows them in a false order, or breaks a line. The files of `META-INF/` and
-/// the package files keep their paths: the container names them.
+/// The files of `META-INF/` and the package files keep their paths: the container names them.
 fn clean_paths<R: Read + Seek>(archive: &zip::ZipArchive<R>) -> Renamed {
     let paths: Vec<String> = (0..archive.len())
         .filter_map(|index| archive.name_for_index(index))
@@ -216,10 +197,6 @@ fn clean_paths<R: Read + Seek>(archive: &zip::ZipArchive<R>) -> Renamed {
     Renamed::clean(movable, &mut taken)
 }
 
-/// The bytes of the entry at `old`, which the KEPUB holds at `new`, with each reference
-/// to a renamed file changed (`ryn_formats::refs`): a document, an SVG file, an NCX, a
-/// SMIL file, a package file, or a style sheet. Another entry keeps its bytes, and so does
-/// a text that does not change.
 fn moved_entry(bytes: Vec<u8>, old: &str, new: &str, renamed: &Renamed) -> Vec<u8> {
     let lower = old.to_ascii_lowercase();
     let css = lower.ends_with(".css");
@@ -247,15 +224,10 @@ fn is_chapter(name: &str) -> bool {
         .any(|e| lower.ends_with(e))
 }
 
-/// The words of an error of a read of the book `path` of the library: the message of its
-/// fault of the computer (a folder that is gone, a disk that cannot read the file), else
-/// the words of the error (`ryn_api::fault::io_error`). The book is a file of the Mac, not
-/// of the e-reader.
 fn read_error(path: &Path) -> impl Fn(std::io::Error) -> String + '_ {
     move |error| ryn_api::fault::io_error(path, &error).message
 }
 
-/// As [`read_error`], for an error of the reader of the ZIP archive.
 fn zip_error(path: &Path) -> impl Fn(zip::result::ZipError) -> String + '_ {
     move |error| match error {
         zip::result::ZipError::Io(error) => read_error(path)(error),
@@ -263,52 +235,19 @@ fn zip_error(path: &Path) -> impl Fn(zip::result::ZipError) -> String + '_ {
     }
 }
 
-/// True if `error` of a read of the book `path` is a fault of the computer (a disk that
-/// cannot read the file), not a damaged entry ([`ryn_api::fault::Fault::of_io`]).
 fn is_fault(path: &Path, error: &std::io::Error) -> bool {
     ryn_api::fault::Fault::of_io(path, error).is_some()
 }
 
-/// Converts the EPUB at `path` to KEPUB bytes. The chapters, the SVG files, the NCX, the
-/// SMIL files of the media overlays, the package file, and the style sheets go through the
-/// rules of `ryn_formats::safe_markup`, so the Kobo runs no script and loads nothing from
-/// outside the book; the chapters then get spans. Every other entry is copied unchanged.
-/// The result is the same for the same input.
-///
-/// - Each entry gets the path of `ryn_formats::archive_path`: no path of the KEPUB starts
-///   with `/`, names a drive, holds `\`, or climbs out of the book. If two entries get one
-///   path, the first one in the archive counts, as it does when two entries have one name
-///   (`ryn_formats::open_zip`).
-/// - An entry that does not read (a wrong checksum, a broken stream, a false size) is left
-///   out, and the book keeps its other files, as in the reader.
-/// - An entry of more than [`MAX_ENTRY_SIZE`] bytes after decompression is left out, as
-///   in the reader: an unused font or image does not stop the send. The read stops at the
-///   limit, and an entry whose header gives a larger size is not read. Such a file of
-///   `META-INF/` or package file fails the conversion.
-/// - Entries of more than [`MAX_BOOK_SIZE`] bytes together, after decompression, fail the
-///   conversion. A read that fails, or that stops at the limit, counts the bytes that it
-///   decompressed.
-/// - An error of a read of the book that is a fault of the computer fails the conversion
-///   with the message of its fault ([`read_error`]); a damaged entry is left out.
 pub fn convert(path: &Path) -> Result<Vec<u8>, String> {
     rebuild(path, true, None)
 }
 
-/// The book file that "Send to device" writes to a Kobo: the EPUB at `path` with
-/// `details` in its package document, and with the spans of a KEPUB if `kepub` is true.
-/// The entries otherwise get what [`convert`] does to them (the rules of
-/// `ryn_formats::safe_markup` and the clean paths), so the chapters of two sends of one
-/// book differ only if the library file differs. The result is the same for the same
-/// input. A package document that is not UTF-8, or that has no `metadata` element, keeps
-/// its details. The limits of [`convert`] apply.
 pub fn device_book(path: &Path, kepub: bool, details: &PackageDetails) -> Result<Vec<u8>, String> {
     rebuild(path, kepub, Some(details))
 }
 
 fn rebuild(path: &Path, kepub: bool, details: Option<&PackageDetails>) -> Result<Vec<u8>, String> {
-    // The package file, as `META-INF/container.xml` names it. A book that the reader
-    // cannot open keeps its package document. A fault of the computer at the read of the
-    // book fails the send with the message of its fault ([`read_error`]).
     let package = match details.map(|_| ryn_formats::Epub::open(path)) {
         Some(Ok(book)) => Some(book.package_path().to_owned()),
         Some(Err(ryn_formats::FormatError::Io(error))) if is_fault(path, &error) => {
@@ -319,7 +258,7 @@ fn rebuild(path: &Path, kepub: bool, details: Option<&PackageDetails>) -> Result
     let file = std::fs::File::open(path).map_err(read_error(path))?;
     let mut archive = ryn_formats::open_zip(BufReader::new(file)).map_err(zip_error(path))?;
     let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
-    // The time and the system are fixed, so one book gives the same bytes on every computer.
+    // Fixed, so that one book gives the same bytes on every computer.
     let stored = SimpleFileOptions::default()
         .compression_method(zip::CompressionMethod::Stored)
         .last_modified_time(zip::DateTime::default())
@@ -340,7 +279,6 @@ fn rebuild(path: &Path, kepub: bool, details: Option<&PackageDetails>) -> Result
     for index in 0..archive.len() {
         let mut entry = match archive.by_index(index) {
             Ok(entry) => entry,
-            // A fault of the computer at the read of the book fails the conversion.
             Err(zip::result::ZipError::Io(error)) if is_fault(path, &error) => {
                 return Err(read_error(path)(error));
             }
@@ -350,31 +288,24 @@ fn rebuild(path: &Path, kepub: bool, details: Option<&PackageDetails>) -> Result
         if entry.is_dir() || name.is_empty() || written.contains(&name) {
             continue;
         }
-        // A symbolic link is no file of the book: its data is the path that it names.
-        // A later entry of its path does not take its place, as in the reader.
+        // A later entry of the path of a link does not take its place, as in the reader.
         if ryn_formats::is_link_entry(&entry) {
             written.insert(name);
             continue;
         }
         let lower = name.to_ascii_lowercase();
-        // The container, the other files of `META-INF/`, and the package file: the KEPUB
-        // is no book without them.
+        // The KEPUB is no book without the container and the package file.
         let required = lower.starts_with("meta-inf/") || lower.ends_with(".opf");
-        // An entry whose header gives a size over the limit is not decompressed. A later
-        // entry of its path does not take its place, as in the reader.
         if !required && entry.size() > MAX_ENTRY_SIZE {
             written.insert(name);
             continue;
         }
-        // The size in the archive is what the archive says; the read stops after the
-        // limit whatever it says.
+        // The archive can give a false size, so the read stops after the limit.
         let mut bytes = Vec::new();
         let read = entry
             .by_ref()
             .take(MAX_ENTRY_SIZE + 1)
             .read_to_end(&mut bytes);
-        // A fault of the computer at the read (a disk that cannot read the book) fails the
-        // conversion with the message of its fault; a damaged entry is left out below.
         if let Err(error) = &read
             && is_fault(path, error)
         {
@@ -400,14 +331,11 @@ fn rebuild(path: &Path, kepub: bool, details: Option<&PackageDetails>) -> Result
         if read.is_err() {
             continue;
         }
-        // The path of the entry in the KEPUB: a path that is not clean gets a clean one,
-        // and the references to it follow (`clean_paths`).
         let out = renamed.get_exact(&name).unwrap_or(&name).clone();
         if !renamed.is_empty() {
             bytes = moved_entry(bytes, &name, &out, &renamed);
         }
-        // The details of the library go into the package document before the rules of
-        // `ryn_formats::safe_markup` apply to it.
+        // Before `clean_package`, so that the rules apply to the details too.
         if let (Some(details), Some(package)) = (details, &package)
             && name.eq_ignore_ascii_case(package)
             && let Some(opf) = std::str::from_utf8(&bytes)

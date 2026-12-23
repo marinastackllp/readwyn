@@ -1,14 +1,4 @@
-//! Highlight positions from a KEPUB.
-//!
-//! Kobo's KEPUB conversion wraps each sentence fragment in `<span class="koboSpan"
-//! id="kobo.<paragraph>.<fragment>">`. A highlight's start and end are a span ID and an
-//! offset in that span, counted in UTF-16 units. The span ID names one element, so the
-//! location is exact; nothing is searched. The text at the location must equal the
-//! highlight text that the device stored, or the highlight gets nothing.
-//!
-//! The position is then carried to the library's EPUB, because a reader opens that file.
-//! Both files have the same canonical text (see [`ryn_formats::ChapterText`]), so the
-//! offsets carry over; the EPUB's text at them must again equal the highlight text.
+//! A highlight's start and end are a span ID and an offset in that span, counted in UTF-16 units.
 
 use std::ops::Range;
 
@@ -16,8 +6,6 @@ use ryn_formats::{BookText, ChapterText, carry_range, make_anchor};
 
 use ryn_device::{Capture, DeviceAnnotation};
 
-/// The range of a highlight in a KEPUB chapter, from its start and end span and offset.
-/// `None` unless the text there equals `quote`.
 pub fn locate(
     chapter: &ChapterText,
     start: (&str, usize),
@@ -32,24 +20,16 @@ pub fn locate(
     chapter.quote(from..to, quote)
 }
 
-/// The text of a chapter entry that the device percent-encoded. An escape can have a sign
-/// before one digit, and a broken escape stays.
 fn decoded_entry(entry: &str) -> String {
     String::from_utf8_lossy(&ryn_parse::percent::decode_signed(entry)).into_owned()
 }
 
-/// The path of a chapter in a book: as the device names it, or percent-decoded.
 fn chapter_path<'a>(book: &'a BookText, entry: &str) -> Option<&'a str> {
     book.chapter_path(entry)
         .or_else(|| book.chapter_path(&decoded_entry(entry)))
 }
 
-/// The capture of one highlight. The context, footnotes, and page come from the library's
-/// EPUB if the highlight is anchored there, and from the KEPUB otherwise. `library` is the
-/// library's EPUB with its content hash.
-///
-/// For a highlight in an EPUB (not a KEPUB), the positions are points, and `html` is the
-/// chapter file as the book on the device has it.
+/// `html` is the chapter file of the book on the device.
 pub fn capture(
     kepub: &BookText,
     library: Option<(&BookText, &str)>,
@@ -68,13 +48,8 @@ pub fn capture(
     capture_at(kepub, library, annotation, positions)
 }
 
-/// The canonical-text positions of the start and the end point of a highlight in an EPUB
-/// chapter ([`ryn_formats::positions_for_points`]). `None` for a point that names no text.
 pub type PointPositions = (Option<usize>, Option<usize>);
 
-/// [`capture`] with the positions of the points of a highlight in an EPUB, worked out
-/// before: a book names one chapter in many highlights, and the positions of all of them
-/// come from one walk of the chapter file.
 pub fn capture_at(
     kepub: &BookText,
     library: Option<(&BookText, &str)>,
@@ -101,9 +76,6 @@ pub fn capture_at(
         }
     };
     let anchored = library.and_then(|(library, hash)| {
-        // The chapter of the same path, else (another edition) the chapter with the same
-        // text; the offsets then carry over only through the text that both share at
-        // their start or at their end.
         let path =
             chapter_path(library, entry).or_else(|| library.chapter_by_text(kepub_chapter))?;
         let chapter = library.chapter(path)?;
@@ -123,9 +95,8 @@ pub fn capture_at(
     })
 }
 
-/// The file in the KEPUB that a chapter ID names. A chapter ID reads
-/// `<book>!<OPF folder>!<file relative to that folder>`, maybe with a `#anchor`. The
-/// folder can be empty, and a file name can hold `!`.
+/// A chapter ID is `<book>!<OPF folder>!<file>`, maybe with a `#anchor`. The folder can be empty,
+/// and a file name can hold `!`.
 pub fn chapter_entry(book: &str, chapter_id: &str) -> Option<String> {
     let rest = chapter_id.strip_prefix(book)?.strip_prefix('!')?;
     let (folder, file) = rest.split_once('!')?;

@@ -1,10 +1,3 @@
-//! The placer of library highlights in an EPUB (not a KEPUB) on a Kobo reads and decodes
-//! each chapter file once, and works out the points of all its highlights in one walk of
-//! it (`Placer::prepare`): many highlights in a large chapter go to the device in time.
-//!
-//! The book: one chapter of 20,000 paragraphs (about 6 MB), and 600 library highlights in
-//! it.
-
 use std::time::Duration;
 
 use ryn_api::{Annotation, AnnotationKind, HighlightColor, Timestamp};
@@ -17,9 +10,7 @@ const CHAPTER: &str = "OEBPS/text/chapter1.xhtml";
 const PARAGRAPHS: usize = 20_000;
 const WORDS: usize = 60;
 const HIGHLIGHTS: usize = 600;
-/// The text of each highlight: the first three words of its paragraph.
 const QUOTE: &str = "word word word";
-/// The budget of CPU time (`ryn_test_rules::cpu`).
 const LIMIT: Duration = Duration::from_secs(30);
 
 #[test]
@@ -36,9 +27,6 @@ fn many_library_highlights_in_a_large_epub_chapter_are_placed_in_time() {
     let library = root.path().join("library.epub");
     std::fs::write(&library, &bytes).unwrap();
 
-    // The start of the paragraph of each highlight, from its point: the body is the
-    // second child element of `html`, and the paragraph is the `k`-th child element of
-    // the body.
     let step = PARAGRAPHS / HIGHLIGHTS;
     let html = {
         let mut book = Epub::open(&library).unwrap();
@@ -80,8 +68,6 @@ fn many_library_highlights_in_a_large_epub_chapter_are_placed_in_time() {
     drop(text);
 
     let mount = root.path().to_owned();
-    // Over the budget, the placer reads and walks the chapter again for each highlight.
-    // A quiet run under nextest took 8.0 s of CPU time (2026-12-18).
     let placed = ryn_test_rules::cpu::within(
         LIMIT,
         "the placing of many highlights in a large EPUB chapter",

@@ -1,6 +1,3 @@
-//! The list of the books of a Kobo looks up the calibre entry of each book file in a map:
-//! many new book files and a long `metadata.calibre` do not stall the e-reader screen.
-
 use std::fmt::Write as _;
 use std::fs;
 use std::time::Duration;
@@ -8,11 +5,8 @@ use std::time::Duration;
 use ryn_fixtures::kobo::write_device;
 use ryn_kobo::detect;
 
-/// The book files that the device database has no row for (copied after the last eject).
 const FILES: usize = 30_000;
 
-/// The entries of `metadata.calibre` (about 21 MB): under `MAX_CALIBRE_ENTRIES` (500,000),
-/// so the last entry is read, and under `MAX_CALIBRE_LIST` (128 MiB).
 const ENTRIES: usize = 450_000;
 
 #[test]
@@ -32,7 +26,6 @@ fn many_new_book_files_and_a_long_calibre_list_list_in_time() {
         }
         write!(calibre, r#"{{"lpath":"Books/c{i:07}.epub","title":"T"}}"#).unwrap();
     }
-    // The last entry names a file of the device: its title comes from the list.
     write!(
         calibre,
         r#",{{"lpath":"Books/f0000007.epub","title":"Seven"}}"#

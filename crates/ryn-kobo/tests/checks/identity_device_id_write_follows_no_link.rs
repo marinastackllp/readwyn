@@ -18,7 +18,6 @@ fn sec_device_id_write_never_follows_a_link_out_of_the_device() {
 
     std::os::unix::fs::symlink(&victim, mount.join(".readwyn/.device-id.partial")).unwrap();
 
-    // The write may fail or succeed on the device; it must not touch the file outside.
     let _ = write_device_id_at(&mount, ID);
 
     assert_eq!(

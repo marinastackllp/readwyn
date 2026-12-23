@@ -1,11 +1,7 @@
-//! The IDs of the highlights that the read of the device database leaves out for their
-//! length: a sync takes none of them as deleted on the Kobo.
-
 use ryn_fixtures::kobo::{KoboBook, KoboHighlight, KoboLayout, write_device_at};
 
 #[test]
 fn the_ids_of_long_highlights_leave_out_short_and_hidden_ones() {
-    // A database version without `Bookmark.Type`, and one with it.
     for layout in [KoboLayout::new(163), KoboLayout::owners_libra_colour()] {
         let root = tempfile::tempdir().unwrap();
         let mut book = KoboBook::new("Books/A - B.kepub.epub", "B", "A");

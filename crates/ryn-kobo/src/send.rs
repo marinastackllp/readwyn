@@ -1,16 +1,6 @@
-//! "Send to device" of a book that is on the Kobo already: the new file carries the
-//! details of the library, and the `content` row of the book gets them too, with the size
-//! of the new file.
-//!
-//! The Kobo reads the details of a book (the title, the authors, the series and its number,
-//! the publisher, the language, and the description) from the package document of its file
-//! only when it adds the book, and it uses the values of the database that it reads after it
-//! leaves USB mode. It adds a book again, as a new book without its reading state, its
-//! highlights, and its collections, if the size of the file differs from `___FileSize` of
-//! its row (not for a PDF). So the send of a changed file writes the row in the guarded write of
-//! [`KoboDevice::write_annotations`], and the file and the row change together. A send through
-//! another Mac brings the new files and the new database to the Kobo in separate steps, so
-//! a database without the new sizes ([`clear_new_sizes`]) goes to the Kobo before the files.
+//! The Kobo reads the details from the package document only when it adds a book. If the size of a
+//! file differs from `___FileSize` of its row (not for a PDF), it adds the book again, without its
+//! reading state, highlights, and collections: the file and the row must change together.
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -31,22 +21,15 @@ use crate::stops::{self, Step};
 use crate::write::{Deadline, DeviceWrite, pages_check};
 use crate::{KoboDevice, KoboError, io_error};
 
-/// The details of a book on the Kobo, with the size of its new file.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DetailsChange {
-    /// The book's `ContentID`, for example `file:///mnt/onboard/Books/A - B.kepub.epub`.
     pub content_id: String,
     pub details: PackageDetails,
-    /// The size of the new book file in bytes, as `___FileSize`.
     pub file_size: u64,
 }
 
-/// The columns of the `content` row of a book that hold `change`, with their values:
-/// `Attribution` is the authors joined with ", ", and `SeriesNumber` is the number as text
-/// (`2` or `2.5`). A detail that the library does not have becomes NULL.
-/// A column that the layout lacks is left out (`Language` from database version 23,
-/// `Series` and `SeriesNumber` from 64, `SeriesNumberFloat` from 136). `Language` is left
-/// out too when the details give no language.
+/// A detail that the library does not have becomes NULL; without a language, the column `Language`
+/// is left out.
 fn values(layout: &Layout, change: &DetailsChange) -> Vec<(&'static str, Value)> {
     let text = |value: &Option<String>| value.clone().map_or(Value::Null, Value::Text);
     let details = &change.details;
@@ -90,8 +73,6 @@ fn values(layout: &Layout, change: &DetailsChange) -> Vec<(&'static str, Value)>
         .collect()
 }
 
-/// Writes the details of `change` into the row of the book, in the transaction of a
-/// guarded write.
 pub(crate) fn write_details(
     tx: &rusqlite::Transaction,
     layout: &Layout,
@@ -122,7 +103,6 @@ pub(crate) fn write_details(
     Ok(())
 }
 
-/// True if the row of the book holds the details of `change`.
 pub(crate) fn details_as_written(
     conn: &Connection,
     layout: &Layout,
@@ -147,31 +127,17 @@ pub(crate) fn details_as_written(
     }))
 }
 
-/// A new book file that goes to the Kobo in place of a file there ([`clear_new_sizes`]).
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct NewFile {
     pub on_card: bool,
-    /// The path relative to the storage root.
     pub path: String,
-    /// The size of the new file in bytes.
     pub size: u64,
 }
 
-/// Sets `___FileSize` to 0 in each row of the Kobo database `database` that has the size of
-/// the new file of its book in `files` already. It returns `false` if no row changed.
-///
-/// `database` is a copy on the Mac of the database that a send on another Mac wrote, alone
-/// in its folder. The write-back of that send (`ryn_client::device`) puts this copy on the
-/// Kobo before the new files, and the database of the send after them, as
-/// [`KoboDevice::send_book`] does with its two guarded writes: the Kobo compares no size of
-/// 0, so a stop at any file leaves no row with the size of a file that did not come.
-///
-/// The paths compare in their [`fat_form`]. A second row in another Unicode form with the
-/// same new size loses its size too, until the database of the send comes. A row with
-/// another size stays: the send wrote a file of another content, and the Kobo adds that
-/// book again.
-///
-/// A `content` table that takes no write ([`Schema`]) has no size of a send.
+/// The write-back of a send on another Mac puts this copy on the Kobo before the new files. The
+/// Kobo compares no size of 0, so a stop at any file leaves no row with the size of a file that did
+/// not come. A row with another size stays: the content changed, and the Kobo adds that book again.
+/// `database` is a copy on the Mac, alone in its folder.
 pub fn clear_new_sizes(database: &Path, files: &[NewFile]) -> Result<bool, KoboError> {
     let new: HashSet<(bool, String, i64)> = files
         .iter()
@@ -221,24 +187,17 @@ pub fn clear_new_sizes(database: &Path, files: &[NewFile]) -> Result<bool, KoboE
         )?;
     }
     tx.commit()?;
-    // The database file alone goes to the Kobo: it holds each change.
+    // The database file alone goes to the Kobo, so it must hold each change.
     conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |r| {
         r.get::<_, i64>(0)
     })?;
     Ok(true)
 }
 
-/// The entries of an archive ([`entries`]): the name and the bytes of each.
 type Entries = Vec<(String, Vec<u8>)>;
 
-/// The file entries of a ZIP archive: the name and the bytes after decompression, sorted
-/// by name. `None` if the archive does not open, or if an entry is larger
-/// than [`MAX_ENTRY_SIZE`], or all entries larger than [`MAX_BOOK_SIZE`] together. An error
-/// of the reader that is a fault of the disk ([`ryn_api::fault::Fault::of_device_io`]) is
-/// the error: a file that the disk cannot read is never a file that is no EPUB.
-/// A damaged archive is no EPUB.
+/// A fault of the disk is an error, never `None`.
 fn entries<R: Read + std::io::Seek>(reader: R) -> std::io::Result<Option<Entries>> {
-    /// The fault of the disk in the error of the archive, if any.
     fn fault(error: zip::result::ZipError) -> std::io::Result<()> {
         match error {
             zip::result::ZipError::Io(error)
@@ -282,9 +241,6 @@ fn entries<R: Read + std::io::Seek>(reader: R) -> std::io::Result<Option<Entries
     Ok(Some(out))
 }
 
-/// True if the EPUB at `old` and the EPUB `new` have the same entries with the same bytes,
-/// except the package document of `old`. A file that does not open as an EPUB is not
-/// such a file. An error of the disk of the Kobo is the error, not another file.
 fn only_package_differs(old: &Path, new: &[u8]) -> Result<bool, KoboError> {
     let Some(book) = crate::opened(ryn_formats::Epub::open(old), old)? else {
         return Ok(false);
@@ -296,7 +252,6 @@ fn only_package_differs(old: &Path, new: &[u8]) -> Result<bool, KoboError> {
     let Some(old) = entries(file).map_err(io_error(path))? else {
         return Ok(false);
     };
-    // The new book is in memory: its read has no fault of the disk.
     let Some(new) = entries(Cursor::new(new)).map_err(io_error(path))? else {
         return Ok(false);
     };
@@ -310,8 +265,6 @@ fn only_package_differs(old: &Path, new: &[u8]) -> Result<bool, KoboError> {
             }))
 }
 
-/// True if a regular file is at `target` on the device. A missing entry is no file; an
-/// error of the disk of the Kobo is the error, not a missing file.
 fn is_file_at(target: &Path) -> Result<bool, KoboError> {
     match fs::symlink_metadata(target) {
         Ok(meta) => Ok(meta.is_file()),
@@ -320,37 +273,19 @@ fn is_file_at(target: &Path) -> Result<bool, KoboError> {
     }
 }
 
-/// The state of one "Send to device" over many books.
-///
-/// - The book files that the send wrote where the Kobo had no file. The Kobo adds them
-///   only after it leaves USB mode, so they have no row during the send. They do not stop
-///   the update of a book that the Kobo has added ("Safe writes", rule 4): a send of a new
-///   book and of an edited book updates the edited book in any order.
-/// - The files of the device, found through one read of each folder for the whole send
-///   ([`FileFinder`]). The finder learns each file that the send writes, so the lookups
-///   after a write find the files as the FAT volume does.
-/// - The books of the device, listed once for the send, at the first book that the Kobo
-///   has already ([`KoboDevice::list_books`]). The send changes no row key and adds no
-///   row. A list for each book would give the same rows, and as files without a row also
-///   the files that the send wrote where the Kobo had no file, which the check of the
-///   files without a row leaves out. So one list gives the same answers.
-///
-/// A loop over the books of a send then stays linear in the number of books of the device.
+/// The Kobo adds the files of this send only after it leaves USB mode, so they have no row, and
+/// they must not stop the update of a book that it has added.
+/// One list of the books serves the whole send: the send adds no row and changes no row key.
 #[derive(Debug, Default)]
 pub struct SentFiles {
-    /// The device keys, in the form of [`ryn_device::files::fat_form`].
     new: HashSet<String>,
     finder: FileFinder,
     listed: Option<Listed>,
 }
 
-/// The books of the device at the first list of a send ([`SentFiles`]).
 #[derive(Debug)]
 struct Listed {
-    /// The `ContentID`s of the rows of each device key in the form of [`fat_form`]: more
-    /// than one for files whose names differ only in their Unicode form.
     rows: HashMap<String, Vec<String>>,
-    /// The keys of the book files that have no row.
     without_row: Vec<String>,
 }
 
@@ -363,16 +298,8 @@ impl SentFiles {
         self.new.contains(&fat_form(key))
     }
 
-    /// The `ContentID` of the row of the file `target`, which the finder found at the device
-    /// key `relative`, from the books of `device` that the send listed once. The keys compare
-    /// in their [`fat_form`], as the row and the recorded path can write a letter and its
-    /// accent in two ways (NFC and NFD). Without the row, the send would write the new file
-    /// without the new size in the row.
-    ///
-    /// The Kobo keeps two names apart that differ only in their Unicode form. So the row
-    /// with the path of `target` wins, then the row with that path in another letter case. A
-    /// row in another Unicode form is the row of `target` only if the volume finds the same
-    /// file at its path: else it is the row of another book.
+    /// The Kobo keeps two names apart that differ only in their Unicode form. A row in another form
+    /// is the row of `target` only if the volume finds the same file at its path.
     fn row_of(
         &mut self,
         device: &KoboDevice,
@@ -401,7 +328,6 @@ impl SentFiles {
             return Ok(None);
         };
         let (root, relative) = device.storage_of(relative)?;
-        // The rows of one key are on one storage: the key of a book on the card has a prefix.
         let rows: Vec<(&String, &str)> = rows
             .iter()
             .filter_map(|id| Some((id, crate::raw_place(id)?.0)))
@@ -427,8 +353,6 @@ impl SentFiles {
         Ok(None)
     }
 
-    /// The book files without a row that this send did not write, in the order of their
-    /// keys: while there is one, the Kobo is still adding books.
     fn still_adding(&self) -> Vec<String> {
         let mut keys: Vec<String> = self
             .listed
@@ -448,27 +372,11 @@ impl SentFiles {
 }
 
 impl KoboDevice {
-    /// Sends the book file `bytes` with the details `details` to the device key
-    /// `relative`. Returns `false` if a file with the same bytes is already there.
-    ///
-    /// If the Kobo has not added the book yet (the file has no row), the new file takes the
-    /// place of the old file, and the Kobo reads the new details when it adds the book.
-    ///
-    /// If the Kobo has added the book at `relative` (it has a row), and the new file
-    /// differs from it only in its package document, the guarded write puts `details`
-    /// and the size of the new file into the row before the new file takes the place of
-    /// the old one. The row keeps its place in the database, so `ReadStatus`,
-    /// `___PercentRead`, `DateLastRead`, the `Bookmark` rows, and the collections of the
-    /// book stay. The chapter rows (`ContentType` 9) stay valid only if the chapters stay:
-    /// hence the rule of the package document. If the second guarded write (the size)
-    /// fails, the send fails with its error, and the row keeps the size 0 until the next
-    /// send of the book.
-    /// While the Kobo is still adding other books, the send of such a book fails and the
-    /// file stays. The files in `sent`, which the same send wrote, do not count: the Kobo
-    /// adds nothing in USB mode, so a send of a new book and of an edited book updates the
-    /// edited book in any order of the selection. A file of
-    /// another content (the library file changed) is written as before: the Kobo adds it
-    /// again as a new book. A file at a path where the Kobo had no file goes into `sent`.
+    /// Gives `false` if the file on the Kobo has the same bytes already.
+    /// The row, with the reading state, stays only if the new file differs in its package document
+    /// alone: the chapter rows (`ContentType` 9) are valid only for the same chapters. The Kobo
+    /// adds a file with other content again as a new book.
+    /// If the second guarded write fails, the row keeps the size 0 until the next send of the book.
     pub fn send_book(
         &self,
         bytes: &[u8],
@@ -484,8 +392,6 @@ impl KoboDevice {
             sent.wrote(relative);
             return Ok(wrote);
         }
-        // The file is read as the copy of the device reads it: never through a link. An
-        // error of the disk is the error, not a changed file.
         let size = fs::symlink_metadata(&target)
             .map_err(io_error(&target))?
             .len();
@@ -507,9 +413,6 @@ impl KoboDevice {
             return Err(crate::write::still_adding(&adding, false));
         }
         let _write = ryn_device::facts::begin_write(&self.mount);
-        // The temporary name holds the ID of the process: a send that stops leaves a file
-        // that the next write to the folder or the next start removes
-        // (`ryn_device::files::temp_file_of`).
         let temp = ryn_device::files::temp_file_of(&target);
         let filled = ryn_device::files::new_temp_file(&temp).and_then(|mut out| {
             use std::io::Write;
@@ -525,12 +428,9 @@ impl KoboDevice {
             let _ = fs::remove_file(&temp);
             return Err(error);
         }
-        // The file and the row cannot change in one step. So the row first takes the
-        // details without a size (`___FileSize` 0): the Kobo compares no size then, and
-        // keeps the book with the old file or with the new one. After the rename, a second
-        // guarded write gives the row the size of the new file. A stop at any step leaves the
-        // old file or the new file, each whole, and a row whose size is the size of the file,
-        // or no size.
+        // The file and the row cannot change in one step. With `___FileSize` 0, the Kobo compares
+        // no size and keeps the book with the old or the new file. After the rename, a second write
+        // gives the row the new size.
         let write = |file_size: u64| DeviceWrite {
             details: vec![DetailsChange {
                 content_id: content_id.clone(),
@@ -549,8 +449,6 @@ impl KoboDevice {
         let renamed = stops::reached(Step::SendRowWritten)
             .and_then(|()| fs::rename(&temp, &target).map_err(io_error(&target)));
         if let Err(error) = renamed {
-            // The old file stays, and the row gets its old details and size back from the
-            // backup.
             let _ = fs::remove_file(&temp);
             self.restore(&report.backup)?;
             return Err(error);
@@ -562,9 +460,6 @@ impl KoboDevice {
         Ok(true)
     }
 
-    /// Copies the book file `source` to the device key `relative`, as
-    /// [`KoboDevice::copy_book`] does, in the send of `sent`. A file at a path where the
-    /// Kobo had no file goes into `sent`.
     pub fn send_file(
         &self,
         source: &Path,

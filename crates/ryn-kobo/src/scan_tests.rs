@@ -6,7 +6,6 @@ fn the_data_folders_are_skipped_on_each_storage_by_its_own_root() {
     assert!(scans(".kobo/kepub", true));
     assert!(!scans("koboExtStorage/images", true));
     assert!(scans("koboExtStorage/images", false));
-    // The entry matches the whole path only.
     assert!(scans(".kobo/kepub/sub", false));
     assert!(scans(".adds", false));
     assert!(!scans(".add", false));

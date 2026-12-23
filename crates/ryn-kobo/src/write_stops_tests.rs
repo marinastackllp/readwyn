@@ -1,7 +1,3 @@
-//! A write to a Kobo that fails or stops at any step leaves the device files whole: the
-//! database holds the state before the write or the state after it, and a send of a book
-//! that the Kobo has added never makes the Kobo add the book again as a new book.
-
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use super::*;
@@ -15,7 +11,6 @@ use ryn_formats::PackageDetails;
 const BOOK: &str = "Books/A - B.kepub.epub";
 const VOLUME: &str = "file:///mnt/onboard/Books/A - B.kepub.epub";
 
-/// A Kobo with one book and a change of the Kobo in the `-wal` file of its database.
 fn device() -> (tempfile::TempDir, KoboDevice) {
     let root = tempfile::tempdir().unwrap();
     let mut book = KoboBook::new(BOOK, "B", "A");
@@ -39,7 +34,6 @@ fn device() -> (tempfile::TempDir, KoboDevice) {
     (root, device)
 }
 
-/// A copy of the files of `device` in a folder of its own.
 fn twin(device: &KoboDevice) -> (tempfile::TempDir, KoboDevice) {
     fn copy(from: &Path, to: &Path) {
         fs::create_dir_all(to).unwrap();
@@ -91,13 +85,10 @@ fn write_of(device: &KoboDevice) -> DeviceWrite {
 
 const NOW: Timestamp = Timestamp(1_790_000_100_000);
 
-/// The names in `.kobo` that a write that ended leaves: no `-wal`, `-shm`, or `-journal`
-/// file, and no temporary file.
 fn clean_names(device: &KoboDevice) -> Vec<String> {
     kobo_files(device).into_keys().collect()
 }
 
-/// Runs `step` with the faults `faults`. A planned stop ends the run like a power loss.
 fn run<T>(faults: &[(Step, Fault)], step: impl FnOnce() -> T) -> Option<T> {
     plan(faults);
     let result = catch_unwind(AssertUnwindSafe(step));
@@ -118,7 +109,6 @@ fn a_failed_check_after_the_commit_puts_back_the_state_before_the_write() {
         matches!(result, Err(KoboError::AfterCommit(_))),
         "{result:?}"
     );
-    // The state comes back with the change of the Kobo that its `-wal` file held.
     assert_eq!(kobo_state(&device), before);
     assert_eq!(clean_names(&device), ["KoboReader.sqlite", "version"]);
 }
@@ -150,7 +140,6 @@ fn each_fault_of_a_guarded_write_leaves_the_old_or_the_new_state() {
             cases.push(vec![(step, fault)]);
         }
     }
-    // The restore after a failed check after the commit.
     for step in [
         Step::RestoreCopied,
         Step::RestoreFolded,
@@ -169,7 +158,6 @@ fn each_fault_of_a_guarded_write_leaves_the_old_or_the_new_state() {
         let state = kobo_state(&device);
         assert!(state == old || state == new, "{faults:?}: {state:#?}");
         if faults.iter().all(|(_, fault)| *fault == Fault::Fail) {
-            // A write that ends with an error cleans up after itself.
             assert!(matches!(ended, Some(Err(_))), "{faults:?}: {ended:?}");
             let names = clean_names(&device);
             assert!(
@@ -180,8 +168,6 @@ fn each_fault_of_a_guarded_write_leaves_the_old_or_the_new_state() {
     }
 }
 
-/// A Kobo that has added the KEPUB of a book, and a new KEPUB of the book that differs
-/// from it only in its package document.
 fn device_with_book_file() -> (tempfile::TempDir, KoboDevice, Vec<u8>, Vec<u8>) {
     let (root, device) = device();
     let details = |title: &str| PackageDetails {
@@ -207,7 +193,6 @@ fn device_with_book_file() -> (tempfile::TempDir, KoboDevice, Vec<u8>, Vec<u8>) 
     (root, device, old, new)
 }
 
-/// The title and the size of the row of the book, and the bytes of its file.
 fn book_state(device: &KoboDevice) -> (String, i64, Vec<u8>) {
     let copy = tempfile::tempdir().unwrap();
     for suffix in ["", "-wal", "-journal"] {
@@ -275,10 +260,7 @@ fn each_fault_of_a_send_keeps_the_book_whole_and_its_row() {
             )
         });
         let (title, size, file) = book_state(&device);
-        // The file is the old file or the new file, whole.
         assert!(file == old || file == new, "{faults:?}");
-        // The Kobo keeps the row of the book: the size of the row is the size of the file,
-        // or no size, which the Kobo does not compare.
         assert!(
             size == 0 || size == file.len() as i64,
             "{faults:?}: the row has the size {size}, the file {}",
@@ -286,7 +268,6 @@ fn each_fault_of_a_send_keeps_the_book_whole_and_its_row() {
         );
         assert!(title == "B" || title == "B: A Novel", "{faults:?}: {title}");
     }
-    // Without a fault, the send gives the file, the details, and the size.
     let (root, device) = twin(&model);
     assert!(
         device

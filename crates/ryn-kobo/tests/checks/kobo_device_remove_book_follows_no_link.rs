@@ -24,8 +24,6 @@ fn sec_remove_book_never_deletes_through_a_link_folder_out_of_the_device() {
         .next()
         .expect("the prepared volume looks like a Kobo");
 
-    // The removal may fail or report that the file is not there; it must not delete the
-    // file outside the device.
     let _ = device.remove_book("Books/home/Downloads/Dune.epub");
 
     assert!(

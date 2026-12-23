@@ -1,9 +1,3 @@
-//! A send of many books to a large Kobo reads each folder of the device at most once and
-//! lists the books of the device at most once (`SentFiles`): the file names that
-//! macOS wrote in NFD, on a file system that compares names byte for byte (the copy of the
-//! device on the server of another computer, a Kobo on Linux or on Windows), do not make
-//! the send quadratic in the number of books.
-
 use std::fs;
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::Duration;
@@ -14,25 +8,18 @@ use ryn_formats::PackageDetails;
 use ryn_kobo::detect;
 use ryn_kobo::send::SentFiles;
 
-/// The books on the device, with a row and a file named in NFD.
 const ON_DEVICE: usize = 20_000;
 
-/// The books of the send that are on the device already, with another content.
 const CHANGED: usize = 1_000;
 
-/// The books of the send that are not on the device.
 const NEW: usize = 1_000;
 
-/// The time limit of the send in a debug build on the shared build server. A read of the
-/// folder of 20,000 names and a list of the device for each book took far longer there.
 const LIMIT: Duration = Duration::from_secs(60);
 
-/// The name of book `i` in NFC, as the device database and the library name it.
 fn composed(i: usize) -> String {
     format!("Caf\u{e9} {i:05}.kepub.epub")
 }
 
-/// The name of book `i` in NFD, as macOS writes it to the FAT volume of the device.
 fn decomposed(i: usize) -> String {
     format!("Cafe\u{301} {i:05}.kepub.epub")
 }
@@ -108,8 +95,6 @@ fn a_send_of_many_books_to_a_kobo_in_nfd_ends_in_time() {
         ),
         Err(RecvTimeoutError::Disconnected) => panic!("the send thread panicked"),
     }
-    // Each changed book replaced the file that the volume stores, and no second file in NFC
-    // came beside it.
     for i in 0..CHANGED {
         assert_eq!(fs::read(books.join(decomposed(i))).unwrap(), b"changed");
     }

@@ -1,8 +1,3 @@
-//! A chapter file with Windows line ends (CR LF). The Kobo counts the offsets of a
-//! highlight in the text of the span as its XML or HTML parser gives it, and both parsers
-//! turn each CR LF into one LF (XML 1.0, section 2.11 "End-of-Line Handling"; HTML
-//! Standard, "normalize newlines"). So Readwyn counts a CR LF as one unit too.
-
 use std::io::Write;
 use std::path::Path;
 
@@ -12,7 +7,6 @@ use ryn_formats::BookText;
 use ryn_kobo::KoboDevice;
 use ryn_kobo::position::Placer;
 
-/// The paragraph as the file has it: one line end of Windows inside the sentence.
 const PARAGRAPH: &str = "The house had more halls\r\nthan anyone had counted.";
 const QUOTE: &str = "counted.";
 
@@ -25,7 +19,6 @@ fn chapter() -> String {
     )
 }
 
-/// An EPUB 2 with one chapter, `OEBPS/text/chapter1.xhtml`, with CR LF line ends.
 fn epub() -> Vec<u8> {
     let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     let stored =
@@ -60,16 +53,12 @@ fn epub() -> Vec<u8> {
     zip.finish().unwrap().into_inner()
 }
 
-/// The offsets that the Kobo uses for `QUOTE` in the span `kobo.1.1`: UTF-16 units of
-/// the text of the span after the parser turned CR LF into LF.
 fn device_offsets() -> (u32, u32) {
     let dom = PARAGRAPH.replace("\r\n", "\n");
     let start = dom[..dom.find(QUOTE).unwrap()].encode_utf16().count() as u32;
     (start, start + QUOTE.encode_utf16().count() as u32)
 }
 
-/// A Kobo with the KEPUB that "Send to device" makes of the EPUB (the conversion of
-/// Readwyn), and the library EPUB beside it.
 fn setup(highlights: Vec<KoboHighlight>) -> (tempfile::TempDir, KoboDevice, std::path::PathBuf) {
     let root = tempfile::tempdir().unwrap();
     let library = root.path().join("library.epub");
@@ -115,8 +104,6 @@ fn library_highlight(library: &Path) -> Annotation {
     }
 }
 
-/// Readwyn → Device: the row that the sync writes must put the highlight on "counted."
-/// as the Kobo counts the span, not one unit further on ("ounted." and the next letter).
 #[test]
 fn a_mac_highlight_after_a_crlf_lands_on_its_words_on_the_kobo() {
     let (_root, device, library) = setup(Vec::new());
@@ -135,8 +122,6 @@ fn a_mac_highlight_after_a_crlf_lands_on_its_words_on_the_kobo() {
     );
 }
 
-/// Device → Readwyn: a highlight that the Kobo made on "counted." must get its anchor
-/// (and so its context and page) in the library.
 #[test]
 fn a_kobo_highlight_after_a_crlf_gets_its_anchor() {
     let (start, end) = device_offsets();

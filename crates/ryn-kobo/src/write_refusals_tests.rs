@@ -1,6 +1,3 @@
-//! The reasons of a guarded write that writes nothing: the Kobo is still adding books, and
-//! the check of the pages of the database.
-
 use super::*;
 use ryn_fixtures::kobo::{KoboBook, write_device};
 
@@ -56,8 +53,6 @@ fn only_a_check_that_finds_damage_says_damaged() {
     ] {
         assert_eq!(pages_check(found).unwrap_err().to_string(), damaged);
     }
-    // A disk error of the Kobo keeps its fault, and a check that ran past its time limit is
-    // a database that does not read: neither says that the database is damaged.
     let disk = pages_check(Err(sqlite_error(rusqlite::ffi::SQLITE_IOERR))).unwrap_err();
     assert_ne!(disk.to_string(), damaged);
     assert_eq!(disk.fault(), Some(ryn_api::fault::Fault::DeviceGone));
@@ -65,8 +60,6 @@ fn only_a_check_that_finds_damage_says_damaged() {
     assert_ne!(time.to_string(), damaged);
 }
 
-/// A Kobo with one book in a rollback journal mode, the folder of the test, and a file of
-/// the computer outside the device.
 fn device_and_file() -> (tempfile::TempDir, KoboDevice, PathBuf) {
     let root = tempfile::tempdir().unwrap();
     ryn_fixtures::kobo::write_device_at(
@@ -80,9 +73,6 @@ fn device_and_file() -> (tempfile::TempDir, KoboDevice, PathBuf) {
     (root, device, file)
 }
 
-/// Plans at `step` a hot journal of the device database whose end names the super-journal
-/// `file`: another program puts it there after the checks of the read. After a rollback,
-/// SQLite deletes the file that the journal names.
 fn plan_super_journal(device: &KoboDevice, step: Step, file: &Path) {
     let database = device.database();
     let file = file.to_owned();

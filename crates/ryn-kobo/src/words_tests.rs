@@ -104,8 +104,6 @@ fn a_word_past_its_limit_is_left_out_and_a_value_past_its_limit_is_null() {
     assert!(texts.contains(&longest.as_str()));
     assert!(texts.contains(&"susurrus"));
     assert!(!texts.contains(&too_long.as_str()));
-    // The row of a value past its limit stays, so that a sync plan still sees its
-    // word on the device. The value is read as NULL.
     let lambent = words.iter().find(|w| w.text == "lambent").unwrap();
     assert_eq!(lambent.volume_id, "");
     assert_eq!(lambent.book_key(), None);
@@ -118,7 +116,6 @@ fn a_word_past_its_limit_is_left_out_and_a_value_past_its_limit_is_null() {
 fn a_word_list_past_its_limit_is_an_error() {
     let (_root, device) = device();
     let conn = rusqlite::Connection::open(device.mount.join(".kobo/KoboReader.sqlite")).unwrap();
-    // The device has 4 words; this adds the rest up to the limit.
     conn.execute(
         "INSERT INTO WordList (Text)
              WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?1)
@@ -127,7 +124,6 @@ fn a_word_list_past_its_limit_is_an_error() {
     )
     .unwrap();
     assert_eq!(device.read_words().unwrap().unwrap().len(), MAX_WORDS);
-    // One row more: a sync plan must not run on a part of the list.
     conn.execute("INSERT INTO WordList (Text) VALUES ('one more')", [])
         .unwrap();
     assert!(matches!(device.read_words(), Err(KoboError::Invalid(_))));
@@ -185,7 +181,6 @@ fn words_are_added_changed_and_deleted_in_the_guarded_write() {
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         )
         .unwrap();
-    // The date has the form of the Kobo's own rows: no milliseconds, with `Z`.
     assert_eq!(row, (volume, "-en".into(), "2026-10-09T12:30:05Z".into()));
     drop(conn);
     let words = device.read_words().unwrap().unwrap();

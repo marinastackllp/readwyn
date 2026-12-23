@@ -33,8 +33,6 @@ fn sec_device_id_of_a_fifo_does_not_block() {
     let result = rx.recv_timeout(Duration::from_secs(10));
 
     if result.is_err() {
-        // Free the blocked reader: open the FIFO for writing and close it at once, so
-        // that the reader sees the end of the file.
         // SAFETY: `path` is a valid C string; the descriptor is closed at once.
         unsafe {
             let fd = libc::open(path.as_ptr(), libc::O_WRONLY | libc::O_NONBLOCK);

@@ -1,9 +1,3 @@
-//! Each read and each write of the Kobo code against every database layout that Readwyn
-//! knows (`ryn_kobo::layout`): the database version of each known firmware from 3.19 (126)
-//! to 6.0 (222), and the layouts of the upgrade paths that differ (firmware 3.19 and 3.4.1,
-//! and the coded names of firmware 5.18). A write to a layout that Readwyn does not know
-//! changes nothing and names the reason.
-
 use std::fs;
 use std::path::Path;
 
@@ -20,7 +14,6 @@ use ryn_kobo::write::{
 
 const BOOK: &str = "file:///mnt/onboard/Books/A - B.kepub.epub";
 
-/// Every layout to check: the version of each known firmware, and the path variants.
 fn layouts() -> Vec<KoboLayout> {
     let mut out: Vec<KoboLayout> = FIRMWARE_DATABASE_VERSIONS
         .iter()
@@ -34,7 +27,6 @@ fn layouts() -> Vec<KoboLayout> {
         by_3_4_1.upgraded_by_3_4_1 = true;
         out.push(by_3_4_1);
     }
-    // A database that firmware 6.0 left at version 220 has the plain names.
     let mut plain = KoboLayout::new(220);
     plain.coded_names = false;
     out.push(plain);
@@ -64,7 +56,6 @@ fn device_at(layout: &KoboLayout) -> (tempfile::TempDir, KoboDevice) {
     book.collections = vec!["Favourites".into()];
     write_device_at(&root.path().join("KOBOeReader"), &[book], layout);
     let device = ryn_kobo::detect(root.path()).remove(0);
-    // A database of firmware 4.0 and later is in WAL mode.
     database(&device)
         .query_row("PRAGMA journal_mode = WAL", [], |r| r.get::<_, String>(0))
         .unwrap();
@@ -75,8 +66,6 @@ fn database(device: &KoboDevice) -> Connection {
     Connection::open(device.mount.join(".kobo/KoboReader.sqlite")).unwrap()
 }
 
-/// The colour that the read gives: none without the `Color` column (database versions
-/// before 175), so that the library keeps its own.
 fn colour(layout: &KoboLayout, colour: HighlightColor) -> Option<HighlightColor> {
     layout.has_column("Bookmark", "Color").then_some(colour)
 }
@@ -298,8 +287,6 @@ fn every_read_and_write_works_at_every_database_layout() {
     }
 }
 
-/// A write to a layout that Readwyn does not know: the error names the reason, and the
-/// write makes no backup and changes no byte of the database.
 fn refused(device: &KoboDevice, root: &Path) -> String {
     let sqlite = device.mount.join(".kobo/KoboReader.sqlite");
     let before = fs::read(&sqlite).unwrap();
@@ -341,7 +328,6 @@ fn a_database_older_than_firmware_3_19_is_not_written() {
     let error = refused(&device, root.path());
     assert!(error.contains("older than 3.19"), "{error}");
     assert!(error.contains("124"), "{error}");
-    // The read still works.
     assert_eq!(device.read_annotations().unwrap().len(), 1);
 }
 
@@ -380,14 +366,12 @@ fn a_column_more_or_less_than_the_layout_stops_the_write() {
         assert!(error.contains("table Bookmark"), "{change}: {error}");
         assert!(error.contains("176"), "{change}: {error}");
     }
-    // Only a part of the columns of the step 126 of firmware 4.0: no known path.
     let (root, device) = plain_device_at(160);
     database(&device)
         .execute_batch("ALTER TABLE content DROP COLUMN TimeSpentReading")
         .unwrap();
     let error = refused(&device, root.path());
     assert!(error.contains("table content"), "{error}");
-    // A table that the version does not have yet.
     let (root, device) = plain_device_at(131);
     database(&device)
         .execute_batch("CREATE TABLE WordList (Text TEXT, VolumeId TEXT, DictSuffix TEXT)")

@@ -1,6 +1,3 @@
-//! The KEPUB of a hostile EPUB holds no script, no event attribute, no form or frame, and
-//! no URL that leaves the book.
-
 use super::*;
 use ryn_formats::BookText;
 
@@ -78,8 +75,6 @@ fn the_kepub_of_a_hostile_book_runs_nothing_and_loads_nothing() {
     assert!(!css.contains("zoo.invalid"), "{css}");
     assert!(css.contains("p { color: red; }"), "{css}");
 
-    // The text of the book stays: the chapter of the KEPUB has the text of the EPUB
-    // without the script.
     let kepub_path = dir.path().join("hostile.kepub.epub");
     std::fs::write(&kepub_path, &bytes).unwrap();
     let kepub = BookText::open(&kepub_path).unwrap();

@@ -1,7 +1,3 @@
-//! The backup of a guarded write when a stopped write left its `-journal` file beside the
-//! device database: the database file holds pages that were not committed, so the backup
-//! holds the `-journal` file too, and a restore gives the committed state.
-
 use super::*;
 use crate::stops::{Fault, plan};
 use crate::test_state::{kobo_files, kobo_state};
@@ -9,7 +5,6 @@ use ryn_fixtures::kobo::{KoboBook, KoboHighlight, write_device};
 
 const VOLUME: &str = "file:///mnt/onboard/Books/A - B.kepub.epub";
 
-/// A Kobo with one committed highlight, whose database a stopped write left without it.
 fn device_after_a_stopped_write() -> (tempfile::TempDir, KoboDevice) {
     let root = tempfile::tempdir().unwrap();
     let mut book = KoboBook::new("Books/A - B.kepub.epub", "B", "A");
@@ -47,8 +42,6 @@ fn a_failed_check_after_the_commit_puts_back_the_committed_state() {
     assert_eq!(names, ["KoboReader.sqlite", "version"]);
 }
 
-/// SQLite deletes the file that a super-journal record names after a rollback: the restore
-/// refuses such a backup.
 #[test]
 fn a_backup_whose_journal_names_a_super_journal_is_refused() {
     let (root, device) = device_after_a_stopped_write();

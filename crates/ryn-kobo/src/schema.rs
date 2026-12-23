@@ -1,19 +1,6 @@
-//! The tables of the device database that the app reads and writes, checked before each
-//! read and each guarded write, and the values of their rows.
-//!
-//! The device writes the database, so a table can be a view, a virtual table, or a table
-//! with a generated column: SQLite then works out its rows at each read, and a database
-//! of some KB can give rows without end or values of a gigabyte. A table can also lack
-//! columns, or carry a trigger that runs code of the database at each write. The app
-//! reads only a plain table with the columns that it names, and writes only a plain
-//! table with the columns of the write and without a trigger. The real database of a
-//! Kobo has plain tables, and `WordList` has no trigger. The check is per table,
-//! because other tables of a real Kobo have triggers
-//! (`docs/information/kobo.md`, "Writes to the Kobo database").
-//!
-//! A value of a row can have any type and any bytes: a text that is not UTF-8 gets
-//! replacement characters, a key that is not UTF-8 leaves out its row, and a text in a
-//! number column is no number.
+//! The device writes the database, so a table can be a view, a virtual table, or have a generated
+//! column: a database of some KB can then give rows without end or values of a gigabyte. A trigger
+//! runs code of the database at each write.
 
 use rusqlite::types::ValueRef;
 use rusqlite::{Connection, OptionalExtension};
@@ -21,47 +8,30 @@ use ryn_text::text;
 
 use crate::KoboError;
 
-/// A part of the device state that the app can leave out of a sync, because its table
-/// does not read or does not take a write.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Part {
-    /// The `Bookmark` table.
     Highlights,
-    /// The `ratings` table.
     Ratings,
-    /// The reading values of the `content` table: status, progress, and time.
     ReadingValues,
-    /// The `Shelf` and `ShelfContent` tables.
     Collections,
-    /// The `WordList` table.
     Words,
 }
 
-/// What the device database leaves out of a sync.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct LeftOut {
-    /// The parts whose tables exist but do not read: both directions leave them out.
     pub unread: Vec<Part>,
-    /// The parts that read but take no write: Readwyn → Device leaves them out.
     pub unwritten: Vec<Part>,
 }
 
-/// What the app can do with one table.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) struct Table {
-    /// A table or a view of this name exists.
     pub(crate) exists: bool,
-    /// A plain table with each column that the reads name.
     pub(crate) readable: bool,
-    /// Readable, with each column that the writes name, and without a trigger.
     pub(crate) writable: bool,
 }
 
-// The columns that the reads and the writes of each table name, separated by spaces: the
-// columns of every database version that Readwyn reads (`crate::layout`). A column that only
-// some versions have (`TimeSpentReading`, `SyncTime`, `ContextString`, `LastAccessed`, and
-// `WordList.DateCreated`) is not named here: the read or the write names it only if the
-// layout has it.
+// Only the columns of every database version that Readwyn reads. For another column, the read or
+// the write asks the layout.
 // Not UI text: the names of the columns of the device database.
 const CONTENT_READ: &str = concat!(
     "ContentID ContentType BookID Title Attribution DateLastRead ReadStatus ",
@@ -93,7 +63,6 @@ const SHELF_CONTENT_WRITE: &str = "DateModified _IsSynced";
 const USER_READ: &str = "UserID";
 
 impl Table {
-    /// The state of the table `name`. Names of SQLite compare without case.
     pub(crate) fn read(
         conn: &Connection,
         name: &str,
@@ -146,7 +115,6 @@ impl Table {
     }
 }
 
-/// The tables of the device database that the app uses.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) struct Schema {
     pub(crate) content: Table,
@@ -178,8 +146,6 @@ impl Schema {
         })
     }
 
-    /// An error unless the `content` table reads: without its book rows, the app reads
-    /// nothing of the device.
     pub(crate) fn require_content(&self) -> Result<(), KoboError> {
         if self.content.readable {
             Ok(())
@@ -190,7 +156,6 @@ impl Schema {
         }
     }
 
-    /// The collections: both tables, each readable and writable as the pair.
     pub(crate) fn collections(&self) -> Table {
         Table {
             exists: self.shelf.exists && self.shelf_content.exists,
@@ -222,8 +187,6 @@ impl Schema {
     }
 }
 
-/// The text of a value, with a replacement character for each byte that is not UTF-8.
-/// A value that is not a text is no text.
 pub(crate) fn lossy(value: ValueRef<'_>) -> Option<String> {
     match value {
         ValueRef::Text(bytes) => Some(String::from_utf8_lossy(bytes).into_owned()),
@@ -231,8 +194,7 @@ pub(crate) fn lossy(value: ValueRef<'_>) -> Option<String> {
     }
 }
 
-/// The text of a value that is a text of UTF-8, as a key of a row must be: a key with
-/// replacement characters would name another row in a write.
+/// For a key of a row: a key with replacement characters would name another row in a write.
 pub(crate) fn exact(value: ValueRef<'_>) -> Option<String> {
     match value {
         ValueRef::Text(bytes) => std::str::from_utf8(bytes).ok().map(str::to_owned),
@@ -240,7 +202,6 @@ pub(crate) fn exact(value: ValueRef<'_>) -> Option<String> {
     }
 }
 
-/// The integer of a value. A real, a text, or a blob is no integer.
 pub(crate) fn integer(value: ValueRef<'_>) -> Option<i64> {
     match value {
         ValueRef::Integer(n) => Some(n),
@@ -248,7 +209,6 @@ pub(crate) fn integer(value: ValueRef<'_>) -> Option<i64> {
     }
 }
 
-/// The number of a value: an integer or a finite real. A text or a blob is no number.
 pub(crate) fn real(value: ValueRef<'_>) -> Option<f64> {
     match value {
         ValueRef::Integer(n) => Some(n as f64),

@@ -40,14 +40,12 @@ fn a_store_book_tells_where_its_file_is() {
             "database version {version}"
         );
         assert_eq!(found[0].attribution.as_deref(), Some("An Author"));
-        // The sync does not see them.
         assert_eq!(device.read_books().unwrap().len(), 1);
     }
 }
 
 #[test]
 fn a_preview_and_an_audiobook_are_no_books_of_the_reader() {
-    // A preview on the device has the title of the whole book, and only its first pages.
     let mut books = vec![
         book("preview", false),
         book("preview-here", true),
@@ -60,7 +58,6 @@ fn a_preview_and_an_audiobook_are_no_books_of_the_reader() {
     assert_eq!(device.store_books().unwrap(), []);
 }
 
-/// The device gives the ID, and the ID names a file: it never names another place.
 #[test]
 fn an_id_that_is_no_plain_file_name_is_left_out() {
     let ids = [

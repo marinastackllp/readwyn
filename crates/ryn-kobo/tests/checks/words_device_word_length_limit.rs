@@ -2,7 +2,6 @@ use std::fs;
 
 use ryn_kobo::KoboDevice;
 
-/// A bound far above a real word or phrase of My Words.
 const MAX_WORD_BYTES: usize = 64 * 1024;
 
 #[test]
@@ -17,8 +16,6 @@ fn sec_read_words_limits_the_length_of_a_device_word() {
     let _ = fs::remove_file(&database);
     {
         let conn = rusqlite::Connection::open(&database).unwrap();
-        // A database without a `content` table that reads is no database of a Kobo: the
-        // app refuses it.
         conn.execute_batch(
             "CREATE TABLE content (
                  ContentID TEXT NOT NULL,
@@ -51,7 +48,6 @@ fn sec_read_words_limits_the_length_of_a_device_word() {
             rusqlite::params!["perfunctory", volume],
         )
         .unwrap();
-        // 8 MB of text in one row: SQLite allows up to 1,000,000,000 bytes.
         let huge = "w".repeat(8 * 1024 * 1024);
         conn.execute(
             "INSERT INTO WordList (Text, VolumeId, DictSuffix, DateCreated)

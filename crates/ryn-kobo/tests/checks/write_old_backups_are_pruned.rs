@@ -36,8 +36,6 @@ fn sec_old_device_backups_are_pruned() {
     const DAY_MS: i64 = 86_400_000;
     let mut last = None;
     for n in 0..SYNCS {
-        // Each sync with a device change makes one write. The highlight to delete is not
-        // on the device, so the write changes no row and always passes its checks.
         let write = DeviceWrite {
             deletes: vec![format!("not-on-the-device-{n}")],
             ..DeviceWrite::default()

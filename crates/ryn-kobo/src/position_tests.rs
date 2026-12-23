@@ -63,8 +63,6 @@ fn mac_highlight(library: &Path, quote: &str, note: Option<&str>) -> Annotation 
     }
 }
 
-/// Writes the highlight, reads the device again, and captures the new row from the
-/// book file on the device: the text at the row's position.
 fn written_text(device: &KoboDevice, row: NewBookmark, library: &Path) -> (String, HighlightColor) {
     let backups = device.mount.join("../backups");
     device
@@ -104,7 +102,6 @@ fn a_mac_highlight_goes_to_a_kepub_at_the_same_text() {
     );
     assert_eq!(row.volume_id, "file:///mnt/onboard/Books/A - B.kepub.epub");
     assert_eq!(row.note.as_deref(), Some("A note."));
-    // Written and read back, the device's own capture finds the same text at the span.
     let (text, color) = written_text(&device, row, &library);
     assert_eq!((text.as_str(), color), (quote, HighlightColor::Blue));
     let found = device.read_annotations().unwrap();
@@ -117,7 +114,6 @@ fn a_mac_highlight_goes_to_a_kepub_at_the_same_text() {
         chapter.slice(anchor.start as usize..anchor.end as usize),
         quote
     );
-    // Tamil text in a KEPUB: offsets in UTF-16 units.
     let tamil = placer
         .bookmark(&mac_highlight(&library, "ஒரு கதை.", None))
         .unwrap();
@@ -133,7 +129,6 @@ fn a_mac_highlight_goes_to_an_epub_as_a_point() {
     let row = placer
         .bookmark(&mac_highlight(&library, quote, None))
         .unwrap();
-    // chapter1.xhtml: body is the second child of html; the first p is its first child.
     let start = 50;
     assert_eq!(
         row.start,
