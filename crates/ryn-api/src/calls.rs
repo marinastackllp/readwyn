@@ -464,7 +464,8 @@ DetailCalls {
         ) -> ApiResult<Job>;
         /// Replaces the covers of `books` with the covers that the finished run `job` found, in
         /// one write. A book whose cover changed since the run keeps it, and a book removed since
-        /// the run is left out. Returns the number of replaced covers.
+        /// the run is left out. A book whose found cover is gone from the cache folder keeps its
+        /// cover, and the other covers save. Returns the number of replaced covers.
         Admin lib ApplyFoundCovers
         fn apply_found_covers(&self, job: copy JobId, books: list BookId) -> ApiResult<u32>;
         /// "Fetch a cover" of a Small cover finding: asks every metadata source about `book` and
@@ -1332,8 +1333,8 @@ HealthCalls {
         /// write: for each book, the records that a save of Edit details writes
         /// (`details::edit_events` of `ryn-details`), and `metadata_fetched` with the sources of
         /// the saved values. A field that got a value since the run keeps it; a book removed since
-        /// the run is left out, and the other ticked fields save. Returns the number of stored
-        /// fields.
+        /// the run is left out, and so is a found cover whose file is gone from the cache folder. The
+        /// other ticked fields save. Returns the number of stored fields.
         /// Admin level.
         Admin lib ApplyFoundDetails
         fn apply_found_details(
