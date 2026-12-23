@@ -458,7 +458,7 @@ impl BookState {
         });
     }
 
-    /// An Undo of the reader that closed waits under the toast that shows, if one does. `error`
+    /// An Undo of a reader that goes waits under the toast that shows, if one does. `error`
     /// is the error of its last try.
     pub fn keep_undo(&mut self, undo: UndoDelete, error: Option<String>) {
         let shown = self.pending_undos.pop_if(|last| last.message.is_some());
@@ -483,12 +483,17 @@ impl BookState {
     /// new toast is an error (`by_error`), or if the Undo itself failed before. Else the Undo
     /// ends with its toast.
     pub fn undo_toast_replaced(&mut self, by_error: bool) {
-        if let Some(last) = self.pending_undos.last_mut()
-            && (by_error || last.error.is_some())
-        {
-            last.message = None;
+        if by_error || self.pending_undos.last().is_some_and(|l| l.error.is_some()) {
+            self.undo_waits();
         }
         self.undo_toast_ended();
+    }
+
+    /// The Undo of the toast that shows waits from now on.
+    pub fn undo_waits(&mut self) {
+        if let Some(last) = self.pending_undos.last_mut() {
+            last.message = None;
+        }
     }
 
     /// The toast that shows ended by its time, or the user closed it: its Undo ends too. An

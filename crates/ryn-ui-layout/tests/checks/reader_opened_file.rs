@@ -11,6 +11,7 @@ use common::*;
 use gpui::{Entity, TestAppContext, VisualTestContext};
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
+use ryn_ui::reader::source::Notice;
 
 const FILE: FileId = FileId(7);
 
@@ -535,4 +536,131 @@ fn the_toast_of_the_reader_speaks_its_message_once() {
         "{heard:?}"
     );
     assert!(!heard.iter().any(|w| w == "Dismiss"), "{heard:?}");
+}
+
+const OFFLINE: &str = "The other computer is offline.";
+
+/// What the toast of the reader offers after a delete of the highlight "tea" of Middlemarch.
+fn deleted() -> Notice {
+    let undo = ryn_view::book::UndoDelete {
+        target: ryn_view::book::BookTarget {
+            library: LibraryId("home".into()),
+            book: BookId(1),
+        },
+        annotation: anchored("tea", 5, 19, HighlightColor::Pink),
+    };
+    Notice::highlight_deleted(Some(undo), 0)
+}
+
+/// The two toasts whose Undo must outlive the reader: the Undo failed, or an error covers it.
+fn kept_undos() -> [(&'static str, Vec<Notice>); 2] {
+    let failed = Notice::undo_failed(OFFLINE, deleted().undo.expect("the Undo"));
+    let covered = vec![deleted(), Notice::failure("No voice.")];
+    [(OFFLINE, vec![failed]), ("Highlight deleted.", covered)]
+}
+
+/// Closes the reader that shows, a long time after it took the place of the reader before it:
+/// the window then offers the Undo of that reader with `words`, and the Undo works.
+fn the_window_offers_the_undo(
+    view: &Entity<LibraryWindow>,
+    vcx: &mut VisualTestContext,
+    details: &std::sync::Mutex<Vec<BookDetail>>,
+    words: &str,
+) {
+    vcx.executor()
+        .advance_clock(std::time::Duration::from_secs(20));
+    settle(vcx);
+    if let Some(comic) = view.read_with(vcx, |v, _| v.comic.clone()) {
+        comic.update(vcx, |comic, cx| comic.close(cx));
+        settle(vcx);
+    } else {
+        update_reader(view, vcx, |r, _, cx| r.close_book(cx));
+    }
+    let text = view.read_with(vcx, |v, _| v.state.notices.message.clone());
+    assert_eq!(text.as_deref(), Some(words));
+    click_on(vcx, "undo-delete");
+    let stored = details.lock().unwrap()[0].annotations.clone();
+    assert_eq!(stored, [anchored("tea", 5, 19, HighlightColor::Pink)]);
+    assert!(view.read_with(vcx, |v, _| v.state.book.pending_undos.is_empty()));
+}
+
+/// "Add to that book" opens the book in a new reader if the book has a place of its own. The
+/// Undo that the old reader kept goes to the window (`docs/process.md`, "The data of the user").
+#[test]
+fn an_add_that_opens_a_new_reader_keeps_the_undo_of_the_old_one() {
+    for (words, notices) in kept_undos() {
+        let mut cx = TestAppContext::single();
+        let mut backend = fake(&[("home", "Home library")]);
+        let (book, chapter) = backend.reader.as_mut().expect("the book");
+        book.position = Some(ReadingPosition {
+            chapter: chapter.path.clone(),
+            offset: 0,
+        });
+        *backend.add_answer.lock().unwrap() = Some(Ok(AddReport {
+            added: vec![BookId(1)],
+            ..AddReport::default()
+        }));
+        let details = backend.details.clone();
+        let (view, vcx) = open_window(&mut cx, backend);
+        double_click(&view, vcx);
+        let reader = |vcx: &mut VisualTestContext| {
+            view.read_with(vcx, |v, _| v.reader.as_ref().map(|r| r.entity_id()))
+        };
+        let before = reader(vcx);
+        update_reader(&view, vcx, |r, _, cx| {
+            for notice in notices {
+                r.show_notice(notice, cx);
+            }
+        });
+        click_on(vcx, "reader-add");
+        assert_ne!(reader(vcx), before, "{words}: a new reader shows the book");
+        the_window_offers_the_undo(&view, vcx, &details, words);
+    }
+}
+
+/// A file from the desktop opens over a book: the Undo that its reader kept goes to the window.
+/// The file is outside every library, or a book of the library, or a comic.
+#[test]
+fn a_file_over_a_book_keeps_the_undo_of_the_book() {
+    let files = ["outside", "in a library", "a comic"];
+    for ((words, notices), file) in files
+        .into_iter()
+        .flat_map(|file| kept_undos().map(|kept| (kept, file)))
+    {
+        let mut cx = TestAppContext::single();
+        let backend = fake(&[("home", "Home library"), ("classics", "Classics")]);
+        let outside = backend.opening.lock().unwrap().take();
+        *backend.opening.lock().unwrap() = match (file, outside) {
+            ("in a library", _) => Some(Ok(FileOpening::InLibrary {
+                library: LibraryId("classics".into()),
+                book: BookId(1),
+            })),
+            ("a comic", Some(Ok(FileOpening::Outside(open)))) => {
+                Some(Ok(FileOpening::Outside(Box::new(OpenFile {
+                    content: FileContent::Comic(one_page_comic()),
+                    ..*open
+                }))))
+            }
+            (_, outside) => outside,
+        };
+        let details = backend.details.clone();
+        let (view, vcx) = open_window(&mut cx, backend);
+        update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
+        update(&view, vcx, |v, w, cx| v.open_reader(w, cx));
+        update_reader(&view, vcx, |r, _, cx| {
+            for notice in notices {
+                r.show_notice(notice, cx);
+            }
+        });
+        let book = view.read_with(vcx, |v, _| v.reader.clone());
+        update(&view, vcx, |v, _, cx| {
+            v.open_book_files(vec![PathBuf::from("/Downloads/Frankenstein.epub")], cx)
+        });
+        view.read_with(vcx, |v, _| {
+            assert_ne!(v.reader, book, "{file}: the book closed");
+            assert_eq!(v.comic.is_some(), file == "a comic");
+            assert_eq!(v.reader.is_some(), file != "a comic");
+        });
+        the_window_offers_the_undo(&view, vcx, &details, words);
+    }
 }

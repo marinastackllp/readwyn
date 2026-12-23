@@ -1016,7 +1016,8 @@ impl LibraryWindow {
         );
     }
 
-    /// The reader closed: the window offers each Undo that its toasts had, the newest first.
+    /// The reader closed, or another reader took its place: the window offers each Undo that
+    /// its toasts had, the newest first.
     pub(crate) fn take_reader_undos(
         &mut self,
         reader: &Entity<ReaderView>,
@@ -1026,9 +1027,8 @@ impl LibraryWindow {
         let newest = undos.pop();
         for notice in undos {
             if let Some(undo) = notice.undo {
-                self.state
-                    .book
-                    .keep_undo(undo.delete, notice.error.then_some(notice.text));
+                let error = notice.error.then_some(notice.text);
+                self.state.book.keep_undo(undo.delete, error);
             }
         }
         if let Some(notice) = newest

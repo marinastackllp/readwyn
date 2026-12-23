@@ -419,11 +419,28 @@ impl LibraryWindow {
     }
 
     /// If no message shows, the newest Undo of a deleted highlight that waits shows in its
-    /// toast again (`ViewState::take_waiting_undo`).
+    /// toast again (`ViewState::take_waiting_undo`). Under a reader it goes on waiting
+    /// ([`Self::hold_undo_under_reader`]).
     pub(crate) fn show_waiting_undo(&mut self, cx: &mut Context<Self>) {
+        if self.under_reader() {
+            return;
+        }
         if let Some(waiting) = self.state.take_waiting_undo() {
             self.undo_shown(waiting.undo, waiting.error, cx);
         }
+    }
+
+    /// If a reader or a comic covers the window, the Undo of the toast waits until it closes:
+    /// else the time of the toast ends unseen.
+    pub(crate) fn hold_undo_under_reader(&mut self, cx: &mut Context<Self>) {
+        if self.under_reader() && self.state.undo_offered(self.desk.message_seq) {
+            self.state.book.undo_waits();
+            self.drop_message(cx);
+        }
+    }
+
+    fn under_reader(&self) -> bool {
+        self.reader.is_some() || self.comic.is_some()
     }
 
     /// Shows the toast that offers `undo` now: with `error`, the error of its last try, or

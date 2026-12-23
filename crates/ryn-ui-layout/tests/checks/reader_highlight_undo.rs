@@ -457,20 +457,7 @@ fn a_failed_undo_of_a_closed_book_waits_behind_a_comic() {
     let mut cx = TestAppContext::single();
     let mut backend = annotated_middlemarch(vec![]);
     backend.details.lock().unwrap()[0].row.formats = vec![Format::Cbz];
-    backend.comic = Some(ComicBook {
-        book: BookId(1),
-        title: "The Lantern Keeper #1".into(),
-        pages: vec![ComicPage {
-            name: "p01.jpg".into(),
-            width: 1000,
-            height: 1500,
-            spread: false,
-        }],
-        direction: ReadingDirection::LeftToRight,
-        position: None,
-        series: None,
-        bookmarks: Vec::new(),
-    });
+    backend.comic = Some(one_page_comic());
     let details = backend.details.clone();
     let (view, vcx) = open(&mut cx, backend, Appearance::default(), 1280., 800.);
     vcx.update(|window, _| window.set_a11y_forced(true));

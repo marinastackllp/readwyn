@@ -277,7 +277,6 @@ impl LibraryWindow {
             let keep = library.clone();
             match opened {
                 Attached::Book(found) => {
-                    self.reader = None;
                     let reader = cx
                         .new(|cx| ReaderView::new_as(backend, keep, found, settings, private, cx));
                     self.show_reader(reader, cx);

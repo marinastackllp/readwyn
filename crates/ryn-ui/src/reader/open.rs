@@ -102,15 +102,18 @@ impl LibraryWindow {
                     view.comic = None;
                     view.watches._comic_subscription = None;
                     view.reader_closed(None, cx);
+                    view.show_waiting_undo(cx);
                 }
             }));
         self.session.listen_after_open = false;
         self.comic = Some(comic);
+        self.hold_undo_under_reader(cx);
         self.focus.focus_reader = true;
         self.say_after_open(cx);
         cx.notify();
     }
 
+    /// Shows `reader`, also in the place of a reader that shows.
     pub(crate) fn show_reader(&mut self, reader: Entity<ReaderView>, cx: &mut Context<Self>) {
         self.watches._reader_subscription = Some(cx.subscribe(
             &reader,
@@ -125,13 +128,21 @@ impl LibraryWindow {
                     view.reader_closed(close.lock().take(), cx);
                     // The toast of the reader goes with it.
                     view.take_reader_undos(&reader, cx);
+                    view.show_waiting_undo(cx);
+                    // A comic from the desktop shows before this event of the book comes.
+                    view.hold_undo_under_reader(cx);
                 }
             },
         ));
         if std::mem::take(&mut self.session.listen_after_open) {
             reader.update(cx, |reader, cx| reader.toggle_listen(cx));
         }
-        self.reader = Some(reader);
+        // The window takes the Undos of a reader that this one replaces: no `Closed` comes from
+        // it, because its subscription is gone.
+        if let Some(replaced) = self.reader.replace(reader) {
+            self.take_reader_undos(&replaced, cx);
+        }
+        self.hold_undo_under_reader(cx);
         self.focus.focus_reader = true;
         self.say_after_open(cx);
         cx.notify();
