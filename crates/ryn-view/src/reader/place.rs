@@ -404,6 +404,9 @@ impl ReaderModel {
             return false;
         };
         self.place.spread = turn.to;
+        // A place that still waits is an offset of the chapter that left: a jump to a chapter
+        // that did not arrive, and then a turn back.
+        self.place.target = None;
         self.place.anchor = None;
         self.place.jumped = false;
         self.place.kept_jump = None;
