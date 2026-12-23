@@ -83,7 +83,7 @@ fn looks_up_by_isbn() {
 
 #[test]
 fn looks_up_by_title_and_first_author() {
-    let http = fake(VOLUMES);
+    let http = fake(&VOLUMES.replace(r#""title": "Dune","#, r#""title": "Dune: Deluxe Edition","#));
 
     let metadata = GoogleBooksSource::new(http.clone(), None)
         .fetch(&query(
@@ -111,6 +111,54 @@ fn looks_up_by_title_without_author() {
         .unwrap()
         .unwrap();
     assert_eq!(urls(&http), [format!("{VOLUMES_URL}intitle:Dune")]);
+}
+
+/// The ID of the volume that a search by the title `title` takes from `volumes`, each an ID,
+/// a title, and a subtitle.
+fn found_by_title(title: &str, volumes: &[(&str, &str, Option<&str>)]) -> Option<String> {
+    let items: Vec<serde_json::Value> = volumes
+        .iter()
+        .map(|(id, title, subtitle)| {
+            serde_json::json!({ "id": id, "volumeInfo": {
+                "title": title, "subtitle": subtitle, "description": format!("About {title}.")
+            } })
+        })
+        .collect();
+    let http = fake(&serde_json::json!({ "items": items }).to_string());
+    GoogleBooksSource::new(http, None)
+        .fetch(&query(title, &["Frank Herbert"], &[]))
+        .unwrap()
+        .map(|metadata| metadata.identifiers["google"].clone())
+}
+
+#[test]
+fn a_title_search_takes_the_first_volume_with_the_same_title() {
+    let messiah = ("MESSIAH", "Dune Messiah", None);
+    let dune = ("DUNE", "Dune", None);
+    assert_eq!(
+        found_by_title("Dune", &[messiah, dune]).as_deref(),
+        Some("DUNE")
+    );
+    assert_eq!(
+        found_by_title("dune (Dune Chronicles, #1)", &[messiah, dune]).as_deref(),
+        Some("DUNE")
+    );
+}
+
+#[test]
+fn a_title_search_without_the_same_title_is_no_book() {
+    let messiah = ("MESSIAH", "Dune Messiah", None);
+    assert_eq!(found_by_title("Dune", &[messiah]), None);
+}
+
+#[test]
+fn a_title_search_reads_the_subtitle_of_the_volume() {
+    let other = ("OTHER", "Dune", Some("The Graphic Novel"));
+    let deluxe = ("DELUXE", "Dune", Some("Deluxe Edition"));
+    assert_eq!(
+        found_by_title("Dune: Deluxe Edition", &[other, deluxe]).as_deref(),
+        Some("DELUXE")
+    );
 }
 
 #[test]

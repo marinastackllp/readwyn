@@ -261,3 +261,45 @@ fn a_pdf_of_scanned_pages_without_a_text_layer_does_not_convert() {
         ),
     }
 }
+
+/// The headings and the labels of the table of contents of a book whose chapters have
+/// only a number as their title.
+#[test]
+fn a_chapter_number_alone_at_the_top_of_a_page_is_a_heading() {
+    let full = "aaaa bbbb cccc dddd eeee ffff gggg hhhh iiii jjjj kkkk llll mmmm nnnn";
+    for header in [false, true] {
+        let pages: Vec<String> = [Some("1"), None, None, Some("2"), None]
+            .iter()
+            .zip(7..)
+            .map(|(chapter, number)| {
+                let mut page = body(&[full; 12], 500.0);
+                if header {
+                    page.push_str(&line("F1", 9.0, 40.0, 570.0, "THE TEST BOOK"));
+                }
+                if let Some(chapter) = chapter {
+                    page.push_str(&line("F1", 20.0, 190.0, 540.0, chapter));
+                }
+                page.push_str(&line("F1", 9.0, 180.0, 20.0, &number.to_string()));
+                page
+            })
+            .collect();
+        let conversion = convert(&pdf(&pages, &[], None)).unwrap();
+        let structure = inspect::epub_structure(&conversion.epub).unwrap();
+        let text = &structure.inspection.text;
+        let headings: Vec<String> = structure
+            .headings
+            .iter()
+            .map(|(_, r)| text.chars().skip(r.start).take(r.end - r.start).collect())
+            .collect();
+        assert_eq!(headings, ["1", "2"], "{text}");
+        let toc: Vec<&str> = structure
+            .inspection
+            .toc
+            .iter()
+            .map(|(label, _)| label.as_str())
+            .collect();
+        assert_eq!(toc, ["1", "2"]);
+        assert!(!text.contains("THE TEST BOOK"), "{text}");
+        assert!(!text.contains('7') && !text.contains("10"), "{text}");
+    }
+}

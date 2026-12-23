@@ -17,6 +17,7 @@ use ryn_api::calls::*;
 use ryn_api::{ApiResult, Queued};
 
 use crate::Core;
+use crate::reading::{set_app_status, set_progress};
 use crate::reading_time::SessionOwner;
 
 /// How many marks the server keeps for each Mac: the marks of the queued changes that it
@@ -108,15 +109,13 @@ impl Core {
                 book,
                 percent,
                 at,
-            } => self.record_progress_at(library, *book, *percent, *at),
+            } => self.with_store(library, |store| set_progress(store, *book, *percent, *at)),
             Queued::Status {
                 library,
                 book,
                 status,
                 at,
-            } => self.with_store(library, |store| {
-                crate::reading::set_app_status(store, *book, *status, *at)
-            }),
+            } => self.with_store(library, |store| set_app_status(store, *book, *status, *at)),
             Queued::Highlight {
                 library,
                 book,

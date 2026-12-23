@@ -11,7 +11,7 @@ use std::path::PathBuf;
 use ryn_api::health::{BookMerge, MergeFile, MergeFormat, MergePlan};
 use ryn_api::{
     ApiError, ApiResult, BookDetail, BookId, Bookmark, FileInfo, Format, ReadOutcome, ReadRecord,
-    Timestamp,
+    ReadingStatus, Timestamp,
 };
 use ryn_formats::{BookText, FormatError};
 use ryn_store::{Event, ReadingState, Store, StoredFormat};
@@ -140,17 +140,46 @@ fn read_key(read: &ReadRecord) -> (Option<Timestamp>, Option<Timestamp>, ReadOut
 
 /// The reads of the other books that the kept book does not have. The reads are looked up
 /// by their keys in a set, so the time grows with their count, not with its square.
+///
+/// A book has at most one read in progress, and none while its status is "Read" or "Did not
+/// finish": the reads in progress of the books become one read ([`open_read_start`]).
 fn new_reads<'a>(kept: &Part, others: &'a [Part]) -> Vec<&'a ReadRecord> {
     let mut seen: HashSet<_> = kept.state.reads.iter().map(read_key).collect();
     let mut reads: Vec<&ReadRecord> = Vec::new();
+    let status = std::iter::once(kept)
+        .chain(others)
+        .find_map(|p| p.state.status);
+    let over = matches!(
+        status,
+        Some(ReadingStatus::Read | ReadingStatus::DidNotFinish)
+    );
+    let mut has_open = over || kept.state.reads.iter().any(in_progress);
     for other in others {
         for read in &other.state.reads {
+            if in_progress(read) && std::mem::replace(&mut has_open, true) {
+                continue;
+            }
             if seen.insert(read_key(read)) {
                 reads.push(read);
             }
         }
     }
     reads
+}
+
+fn in_progress(read: &ReadRecord) -> bool {
+    read.outcome == ReadOutcome::InProgress
+}
+
+/// The start of the read in progress after the merge: the earliest start of the reads in
+/// progress of the books.
+fn open_read_start(kept: &Part, others: &[Part]) -> Option<Timestamp> {
+    std::iter::once(kept)
+        .chain(others)
+        .flat_map(|p| &p.state.reads)
+        .filter(|read| in_progress(read))
+        .filter_map(|read| read.started)
+        .min()
 }
 
 /// The shelves of the other books that the kept book is not on, in their order, each once.
@@ -776,11 +805,24 @@ pub(crate) fn events(
             });
         }
     }
-    // Reads, dates, and time read: the union. The new reads get the numbers after the last
+    // Reads, dates, and time read: the union, with one read in progress. The new reads get the numbers after the last
     // read of the kept book. So a read of the kept book that is in progress can have a lower
     // number than a finished read: the reading model finds the read in progress by its
     // outcome, not by its number, and the last finished read by its finish date
     // (`crates/ryn-host/src/reading.rs`).
+    let open_start = open_read_start(&kept, &others);
+    if let Some(open) = kept.state.reads.iter().rfind(|r| in_progress(r))
+        && open.started != open_start
+    {
+        events.push(Event::ReadSet {
+            book: keep,
+            read: open.number,
+            started: open_start,
+            finished: open.finished,
+            outcome: open.outcome,
+            rating: open.rating,
+        });
+    }
     let mut number = kept.state.reads.iter().map(|r| r.number).max().unwrap_or(0);
     for read in new_reads(&kept, &others) {
         // A read of a hostile log can have the largest number: the merge then has no
@@ -792,7 +834,11 @@ pub(crate) fn events(
         events.push(Event::ReadSet {
             book: keep,
             read: number,
-            started: read.started,
+            started: if in_progress(read) {
+                open_start
+            } else {
+                read.started
+            },
             finished: read.finished,
             outcome: read.outcome,
             rating: read.rating,

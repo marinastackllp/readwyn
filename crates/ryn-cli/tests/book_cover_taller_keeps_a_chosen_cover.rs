@@ -17,7 +17,7 @@ const COVER: &str = "https://books.google.com/books/content?id=g1";
 
 type Step = Box<dyn FnOnce() + Send>;
 
-/// Google Books with a cover of 800 x 1200 pixels for every book. Open Library knows no book.
+/// Google Books with a cover of 800 x 1200 pixels for the book [`moby`]. Open Library knows no book.
 struct Sources {
     answers: FakeHttp,
     /// Runs once, while the cover downloads.
@@ -31,7 +31,7 @@ impl Sources {
             Method::Get,
             SEARCH,
             Response::ok(format!(
-                r#"{{"totalItems":1,"items":[{{"id":"g1","volumeInfo":{{"title":"Any","imageLinks":{{"thumbnail":"{COVER}"}}}}}}]}}"#
+                r#"{{"totalItems":1,"items":[{{"id":"g1","volumeInfo":{{"title":"Moby-Dick","imageLinks":{{"thumbnail":"{COVER}"}}}}}}]}}"#
             )),
         );
         answers.on(Method::Get, COVER, Response::ok(jpeg(800, 1200)));

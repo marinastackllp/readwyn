@@ -10,6 +10,7 @@ license.workspace = true
 ryn-hash.workspace = true
 # The knobs of the pronunciation data, ONNX Runtime, and espeak-ng.
 ryn-knobs.workspace = true
+ryn-parse.workspace = true
 ryn-text.workspace = true
 parking_lot.workspace = true
 ryn-api.workspace = true

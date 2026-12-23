@@ -7,7 +7,7 @@ mod support;
 
 use ryn_api::calls::*;
 use ryn_api::health::BookMerge;
-use ryn_api::{BookId, LibraryId, ReadOutcome, ReadingStatus};
+use ryn_api::{BookId, LibraryId, ReadOutcome, ReadRecord, ReadingStatus};
 use ryn_fixtures::books::{self, BookSpec};
 use support::Env;
 
@@ -122,4 +122,92 @@ fn after_a_merge_the_open_read_of_the_kept_book_stays_its_current_read() {
         ReadOutcome::Finished,
         "bug: the read that was open at the merge stays in progress for ever: {reads:?}"
     );
+}
+
+/// A library with two books of different texts, as [`spec`] makes them.
+fn two_books(env: &Env) -> (LibraryId, BookId, BookId) {
+    let lib = env.core.create_library("Home").unwrap().id;
+    let kept = spec("Persuasion", "Jane Austen", 21);
+    let kept = added(env, &lib, "kept.epub", &kept);
+    let other = spec("Northanger Abbey", "Catherine Morland", 22);
+    let other = added(env, &lib, "other.epub", &other);
+    (lib, kept, other)
+}
+
+fn open_reads(reads: &[ReadRecord]) -> usize {
+    let open = |r: &&ReadRecord| r.outcome == ReadOutcome::InProgress;
+    reads.iter().filter(open).count()
+}
+
+/// Combines `other` into `kept`, sets the book to "Read" if it is not, rates it, and starts
+/// it again. The finish leaves no read open, the last read takes the rating, and "Reading"
+/// starts a read of its own. Gives the reads after the merge.
+fn combine_rate_and_read_again(
+    env: &Env,
+    lib: &LibraryId,
+    kept: BookId,
+    other: BookId,
+) -> Vec<ReadRecord> {
+    let merge = BookMerge {
+        keep: kept,
+        others: vec![other],
+        files: Vec::new(),
+    };
+    let set = |status| env.core.set_status(lib, kept, Some(status)).unwrap();
+    let reads = || env.core.book(lib, kept).unwrap().reads;
+    let had = reads().len();
+    let plan = env.core.merge_plan(lib, kept, &merge.others).unwrap();
+    env.core.merge_duplicates(lib, &merge).unwrap();
+    let merged = reads();
+    assert_eq!(merged.len(), had + plan.reads as usize, "the sheet says it");
+
+    set(ReadingStatus::Read);
+    env.core.set_rating(lib, kept, Some(16)).unwrap();
+    let finished = reads();
+    assert_eq!(open_reads(&finished), 0, "{finished:?}");
+    let last = finished.iter().max_by_key(|r| r.finished).unwrap();
+    assert_eq!(last.rating, Some(16), "{finished:?}");
+
+    set(ReadingStatus::CurrentlyReading);
+    let again = reads();
+    assert_eq!(again.len(), finished.len() + 1, "{again:?}");
+    assert_eq!(open_reads(&again), 1, "{again:?}");
+    let new = again.iter().max_by_key(|r| r.number).unwrap();
+    assert!(new.started > last.finished, "{again:?}");
+    merged
+}
+
+#[test]
+fn a_merge_of_two_books_in_progress_leaves_one_read_with_the_earlier_start() {
+    for other_first in [false, true] {
+        let env = Env::new();
+        let (lib, kept, other) = two_books(&env);
+        let order = if other_first {
+            [other, kept]
+        } else {
+            [kept, other]
+        };
+        for book in order {
+            env.core
+                .set_status(&lib, book, Some(ReadingStatus::CurrentlyReading))
+                .unwrap();
+        }
+        let first = env.core.book(&lib, order[0]).unwrap().reads[0].started;
+        let merged = combine_rate_and_read_again(&env, &lib, kept, other);
+        assert_eq!(open_reads(&merged), 1, "{merged:?}");
+        assert_eq!(merged[0].started, first);
+    }
+}
+
+#[test]
+fn a_finished_book_gets_no_read_in_progress_from_a_merge() {
+    let env = Env::new();
+    let (lib, kept, other) = two_books(&env);
+    env.core
+        .set_status(&lib, other, Some(ReadingStatus::CurrentlyReading))
+        .unwrap();
+    env.core
+        .set_status(&lib, kept, Some(ReadingStatus::Read))
+        .unwrap();
+    combine_rate_and_read_again(&env, &lib, kept, other);
 }

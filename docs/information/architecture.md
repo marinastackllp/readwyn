@@ -140,7 +140,7 @@ The crates of the workspace that each crate may depend on, and the others that o
 | `ryn-sync-services` | `ryn-api`, `ryn-host`, `ryn-http`, `ryn-match`, `ryn-secrets`, `ryn-store`, `ryn-sync`, `ryn-text` | – |
 | `ryn-test-rules` | – | – |
 | `ryn-text` | `ryn-knobs` | `ryn-test-rules` |
-| `ryn-tts` | `ryn-api`, `ryn-hash`, `ryn-knobs`, `ryn-text` | `ryn-test-rules` |
+| `ryn-tts` | `ryn-api`, `ryn-hash`, `ryn-knobs`, `ryn-parse`, `ryn-text` | `ryn-test-rules` |
 | `ryn-ui` | `ryn-api`, `ryn-knobs`, `ryn-library3d`, `ryn-render3d`, `ryn-scene3d`, `ryn-text`, `ryn-view` | `ryn-parse`, `ryn-test-rules` |
 | `ryn-ui-layout` | – | `ryn-api`, `ryn-fixtures`, `ryn-library3d`, `ryn-reader`, `ryn-text`, `ryn-ui`, `ryn-view` |
 | `ryn-uinput-mouse` | – | – |

@@ -508,7 +508,7 @@ fn russian_words(text: &str) -> String {
         let has_latin = word.chars().any(|c| "IVXLCDM".contains(c));
         if has_latin
             && latin.chars().count() >= 2
-            && let Some(value) = crate::numbers::roman(&latin)
+            && let Some(value) = ryn_parse::roman::roman(&latin)
         {
             out.push_str(&value.to_string());
             continue;
@@ -1482,7 +1482,7 @@ fn capitals(text: &str) -> String {
     // "CI" are words of Italian and Spanish too.
     let numeral = |r: &std::ops::Range<usize>| {
         let word = &chars[r.clone()];
-        crate::numbers::roman(&word.iter().collect::<String>()).is_some()
+        ryn_parse::roman::roman(&word.iter().collect::<String>()).is_some()
             && (word.len() >= 3 || word.iter().all(|c| matches!(c, 'I' | 'V' | 'X')))
     };
     let upper = |r: &std::ops::Range<usize>| {

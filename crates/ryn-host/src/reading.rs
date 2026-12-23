@@ -397,18 +397,20 @@ pub fn review_events(
     vec![Event::ReviewSet { book, review, at }]
 }
 
-/// Progress is a frequent value. A record is written only if the value changed.
+/// Progress is a frequent value. A record is written only if the value changed, or if the
+/// place of the book is newer than its progress (`place_is_newer`).
 pub fn progress_events(
     book: BookId,
     state: &ReadingState,
     percent: f32,
     at: Timestamp,
+    place_is_newer: bool,
 ) -> ApiResult<Vec<Event>> {
     if !(0.0..=100.0).contains(&percent) || percent.is_nan() {
         // Not UI text: an error for developers: the app checks the value first.
         return Err(ApiError::invalid("progress is 0 to 100 percent"));
     }
-    if state.percent_read == Some(percent) {
+    if state.percent_read == Some(percent) && !place_is_newer {
         return Ok(Vec::new());
     }
     Ok(vec![Event::ProgressRecorded {
@@ -419,15 +421,39 @@ pub fn progress_events(
     }])
 }
 
+/// Records the progress `percent` of `book` that the user sets, or that another Mac queued
+/// at `changed` (`Queued::Progress`). If the book has a newer place or progress than
+/// `changed`, nothing changes. Else the progress takes the time of the change, at most the
+/// time of now. Without a time, the progress is of now.
+pub fn set_progress(
+    store: &mut ryn_store::Store,
+    book: BookId,
+    percent: f32,
+    changed: Option<Timestamp>,
+) -> ApiResult<()> {
+    let state = crate::store::reading_state(store, book)?;
+    let now = store.now();
+    if let Some(changed) = changed
+        && has_newer_place(store, book, changed)?
+    {
+        return Ok(());
+    }
+    let at = changed.map_or(now, |changed| changed.min(now));
+    let place_is_newer = place_time(store, book)? > state.progress_at;
+    let events = progress_events(book, &state, percent, at, place_is_newer)?;
+    crate::store::append(store, events)
+}
+
+fn place_time(store: &ryn_store::Store, book: BookId) -> ApiResult<Option<Timestamp>> {
+    let place = store.cache().reading_position_at(book);
+    Ok(place.map_err(crate::store::store_error)?.map(|(_, at)| at))
+}
+
 /// True if `book` has a place or a progress that is newer than `than`: the time of a
 /// change that another Mac queued offline (`Queued::Position`, `Queued::Progress`,
 /// `Queued::Status`). The server keeps the newer place.
 pub fn has_newer_place(store: &ryn_store::Store, book: BookId, than: Timestamp) -> ApiResult<bool> {
-    let place_at = store
-        .cache()
-        .reading_position_at(book)
-        .map_err(crate::store::store_error)?
-        .map(|(_, at)| at);
+    let place_at = place_time(store, book)?;
     let progress_at = crate::store::reading_state(store, book)?.progress_at;
     Ok(place_at
         .max(progress_at)

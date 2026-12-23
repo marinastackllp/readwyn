@@ -1,7 +1,7 @@
-//! The memory of one element of the WN-LMF file: an element of a million forms, links, or
+//! The memory of the install of a hostile WN-LMF file: an element of a million forms, links, or
 //! relations takes the memory of the bounds of its lists, not the memory of a million
-//! built items. The test binary counts the bytes that it holds with its own allocator, so
-//! it has only this test.
+//! built items, and the senses of one entry take the memory of one record. The test binary
+//! counts the bytes that it holds with its own allocator, so it has only this test.
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -96,8 +96,40 @@ fn file(prefix: &str, item: &str, items: usize, suffix: &str) -> Vec<u8> {
     data
 }
 
+/// A file whose entry "many" has 1,000 senses of the ID `shared`, and `synsets` synsets with
+/// that ID and `definition`.
+fn file_of_a_shared_synset(synsets: usize, definition: &str) -> Vec<u8> {
+    let synset = format!(r#"<Synset id="shared"><Definition>{definition}</Definition></Synset>"#);
+    let entry = format!(
+        r#"<LexicalEntry id="many"><Lemma writtenForm="many" partOfSpeech="n"/>{}</LexicalEntry>{}"#,
+        r#"<Sense id="many-1" synset="shared"/>"#.repeat(1000),
+        synset.repeat(synsets)
+    );
+    file(&entry, "", 0, "")
+}
+
+/// Installs `data` and checks that it takes the buffers of the reader and the caches of SQLite,
+/// far less than a list of a million items (a list of a million kept texts takes over 50 MB).
+fn install_takes_little_memory(data: Vec<u8>) {
+    let file_bytes = data.len();
+    let dir = tempfile::tempdir().unwrap();
+    let dictionary = WordNet::new(dir.path());
+    let peak = peak_of_install(&dictionary, &data);
+    drop(data);
+    assert!(
+        peak < 32 << 20,
+        "the install of a file of {file_bytes} bytes held {peak} bytes"
+    );
+    let entry = dictionary.entry("zoo").expect("the good entry of zoo");
+    assert_eq!(entry.parts[0].senses[0].text, "a park of animals");
+}
+
 #[test]
-fn sec_an_element_of_a_million_items_takes_the_memory_of_its_bounds() {
+fn sec_a_hostile_file_takes_the_memory_of_the_bounds() {
+    // 2 million pairs of a sense and a synset with one ID: a list of them takes over 90 MB.
+    install_takes_little_memory(file_of_a_shared_synset(2_000, "x"));
+    // 1,000 senses of one long definition: 60 MB of text.
+    install_takes_little_memory(file_of_a_shared_synset(1, &"x".repeat(60 << 10)));
     // A million items: their list of kept texts takes some 56 MB, far over the bound of
     // 32 MB below. 2 million items took twice the time and proved nothing more.
     const ITEMS: usize = 1_000_000;
@@ -118,19 +150,6 @@ fn sec_an_element_of_a_million_items_takes_the_memory_of_its_bounds() {
         ("", "", ""),
     ];
     for (prefix, item, suffix) in cases {
-        let data = file(prefix, item, ITEMS, suffix);
-        let file_bytes = data.len();
-        let dir = tempfile::tempdir().unwrap();
-        let dictionary = WordNet::new(dir.path());
-        let peak = peak_of_install(&dictionary, &data);
-        drop(data);
-        // The buffers of the reader and the caches of SQLite: far less than a list of
-        // a million items (a list of a million kept texts takes over 50 MB).
-        assert!(
-            peak < 32 << 20,
-            "the install of a file of {file_bytes} bytes held {peak} bytes"
-        );
-        let entry = dictionary.entry("zoo").expect("the good entry of zoo");
-        assert_eq!(entry.parts[0].senses[0].text, "a park of animals");
+        install_takes_little_memory(file(prefix, item, ITEMS, suffix));
     }
 }

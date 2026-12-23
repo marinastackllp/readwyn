@@ -6,7 +6,8 @@
 //! ([`markup`]), the cut of a long text ([`cut`]), the clean text rule of the names that
 //! the app shows ([`clean`]), the name of an author in the sort form as the app shows it
 //! ([`names`]), the PCM audio of a WAVE file ([`wav`]), the `/` form of a relative path
-//! ([`path`]), and the classes of characters of the text of a book ([`chars`]).
+//! ([`path`]), the classes of characters of the text of a book ([`chars`]), and the value
+//! of a Roman numeral ([`roman`]).
 //!
 //! Each helper has one definition, here. This crate depends on no other crate, so every
 //! crate and tool can use it, also `ryn-api`. Where two parsers need another rule for
@@ -26,4 +27,5 @@ pub mod mountinfo;
 pub mod names;
 pub mod path;
 pub mod percent;
+pub mod roman;
 pub mod wav;

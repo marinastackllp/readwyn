@@ -587,14 +587,21 @@ impl dyn ReadingHost + '_ {
             // later than its own place (`open_reader_book` of `reader.rs`).
             let at = changed.map_or(now, |changed| changed.min(now));
             let mut events = crate::reader::position_events(store, book, position, at)?;
+            let place_moves = !events.is_empty();
             events.extend(unsaved.iter().cloned());
             events.extend(time_read.clone());
             // Reading in the reader is reading: it records progress, and a book that
             // was not started becomes "currently reading".
             if let Some(percent) = percent {
                 let state = reading_state(store, book)?;
+                // The last-read date is the time of the progress: a page turn inside the
+                // same percent moves it too.
                 events.extend(ryn_host::reading::progress_events(
-                    book, &state, percent, at,
+                    book,
+                    &state,
+                    percent,
+                    at,
+                    place_moves,
                 )?);
                 // The cover of a comic is not a start of reading.
                 if starts_read
