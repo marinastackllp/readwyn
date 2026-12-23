@@ -149,10 +149,13 @@ pub const THUMBNAILS: &str = "system/thumbnails";
 
 pub const ACTIVE_CONTENT: &str = ".active-content-data";
 
+// Not UI text: the path of a folder of the device.
+pub const SEARCH_INDEX: &str = "system/Search Indexes";
+
 /// Each folder that `is_kindle` or `generation` takes as a sign and that holds no file of the sync.
 /// The copy for another computer (`ryn-client`) holds each one that the Kindle has, as an empty
 /// folder.
-pub const SIGN_FOLDERS: [&str; 3] = [BOOKLET_READER, ACTIVE_CONTENT, THUMBNAILS];
+pub const SIGN_FOLDERS: [&str; 4] = [BOOKLET_READER, ACTIVE_CONTENT, THUMBNAILS, SEARCH_INDEX];
 
 /// A periodical feed (`pobi`) and active content (`azw2`) are not books.
 pub const BOOK_EXTENSIONS: [&str; 11] = [
@@ -219,8 +222,7 @@ pub fn is_kindle(mount: &Path) -> bool {
         "system/vocabulary",
         THUMBNAILS,
         BOOKLET_READER,
-        // Not UI text: the path of a folder of the device.
-        "system/Search Indexes",
+        SEARCH_INDEX,
         ACTIVE_CONTENT,
     ];
     named || signs.iter().any(|s| mount.join(s).exists())

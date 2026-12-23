@@ -1749,6 +1749,10 @@ mod device_read_faults_tests;
 mod device_kindle_copy_read_faults_tests;
 
 #[cfg(test)]
+#[path = "device_kindle_signs_in_the_copy_tests.rs"]
+mod device_kindle_signs_in_the_copy_tests;
+
+#[cfg(test)]
 #[path = "device_write_back_wal_removal_tests.rs"]
 mod device_write_back_wal_removal_tests;
 
