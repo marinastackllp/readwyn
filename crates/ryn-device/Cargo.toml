@@ -16,7 +16,6 @@ parking_lot.workspace = true
 roxmltree.workspace = true
 ryn-api.workspace = true
 ryn-parse.workspace = true
-# The names of authors without accents (`titles`).
 ryn-search.workspace = true
 rusqlite.workspace = true
 serde.workspace = true

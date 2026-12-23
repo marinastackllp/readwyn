@@ -347,7 +347,6 @@ fn names_an_author(attribution: &str, authors: &[String]) -> bool {
         .any(|author| attribution.names(&AuthorText::of(author)))
 }
 
-/// A text that names one author or more.
 pub(crate) struct AuthorText {
     whole: String,
     words: Vec<String>,
@@ -369,10 +368,7 @@ impl AuthorText {
         self.whole.is_empty()
     }
 
-    /// True if this text names `author`: it holds the author with the spaces and the
-    /// punctuation left out (`J.R.R. Tolkien` for `J. R. R. Tolkien`, also among other
-    /// authors), or it has each word of the author in any order (`Austen, Jane` for
-    /// `Jane Austen`).
+    /// `J.R.R. Tolkien` names `J. R. R. Tolkien`, and `Austen, Jane` names `Jane Austen`.
     pub(crate) fn names(&self, author: &AuthorText) -> bool {
         !author.is_empty()
             && (self.whole.contains(&author.whole)

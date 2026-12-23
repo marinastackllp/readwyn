@@ -537,12 +537,8 @@ struct DeviceState {
     notes: Vec<String>,
     write_notes: Vec<String>,
     unread_highlights: bool,
-    /// The keys of the books whose own highlights did not read (a Kindle keeps them in a file
-    /// beside each book, `ryn_kindle::Annotations::unread`), as `unread_highlights` for one
-    /// book.
     unread_books: HashSet<String>,
-    /// The keys of the books with a highlight that can be of the book or of another one
-    /// (`ryn_device::titles::ByTitle::shared`): the plan deletes none of their highlights.
+    /// The plan deletes none of the highlights of these books: one of them can be of another book.
     unsure_books: HashSet<String>,
     /// They are on the device: the plan adds none of them to it, and takes none of them as deleted
     /// there.
@@ -811,7 +807,6 @@ struct BookPlanner<'a> {
     lacks: HashSet<DeviceFeature>,
     unread_highlights: bool,
     unread_books: &'a HashSet<String>,
-    /// `DeviceState::unsure_books`.
     unsure_books: &'a HashSet<String>,
     too_long: &'a HashSet<String>,
     books_too_long: &'a HashSet<String>,

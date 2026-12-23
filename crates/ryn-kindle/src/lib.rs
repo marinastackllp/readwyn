@@ -530,11 +530,7 @@ pub struct BookState {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Annotations {
     pub found: Vec<DeviceAnnotation>,
-    /// The paths of the books whose highlights are on the Kindle but do not read
-    /// ([`BookState::unread_highlights`]).
     pub unread: HashSet<String>,
-    /// The paths of the books with a clipping that can be of the book or of another one
-    /// ([`ryn_device::titles::ByTitle::shared`]).
     pub unsure: HashSet<String>,
 }
 
@@ -981,12 +977,7 @@ impl KindleDevice {
         self.read_annotations_checked().unwrap_or_default().found
     }
 
-    /// As [`KindleDevice::read_annotations`], but a fault of the disk at a read of a file
-    /// of the Kindle is an error: a sync would take the highlights of the file as removed.
-    /// [`Annotations::unread`] names the books whose file reads from the disk but is
-    /// damaged or too large. The step walks the device and reads calibre's list once, and
-    /// finds the files of the books through one [`FileFinder`] and the files beside them
-    /// through one [`FatFolders`].
+    /// A fault of the disk is an error: a sync would take the highlights of the file as removed.
     pub fn read_annotations_checked(&self) -> Result<Annotations, KindleError> {
         let entries = self.calibre_books_checked()?;
         let paths = book_paths_checked(&self.mount)?;

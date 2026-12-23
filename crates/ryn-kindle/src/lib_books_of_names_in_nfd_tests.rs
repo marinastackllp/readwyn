@@ -1,5 +1,4 @@
-//! A Mac writes the name of a book to the volume of a Kindle in NFD. The paths of the books
-//! are in NFC, so each read of a book finds the file under the name that the volume has.
+//! A Mac writes a name to a volume in NFD, but the paths of the books are in NFC.
 
 use ryn_fixtures::books::BookSpec;
 use ryn_fixtures::kindle::kindle_mobi;
@@ -10,8 +9,7 @@ use super::*;
 const BOOK: &str = "documents/José Saramago - Ensaio.mobi";
 const ASIN: &str = "B00ENSAIO1";
 
-/// A Kindle with the MOBI book [`BOOK`], stored under its name in NFD. The MOBI title is
-/// the ASIN too: the record of the title (503) becomes the record of the ASIN (113).
+/// The record of the title (503) becomes the record of the ASIN (113).
 fn kindle() -> (tempfile::TempDir, KindleDevice) {
     let root = tempfile::tempdir().unwrap();
     let mount = root.path().join("Kindle");

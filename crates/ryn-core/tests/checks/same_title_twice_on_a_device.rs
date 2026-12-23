@@ -27,7 +27,6 @@ fn clipping(title: &str, text: &str, location: u32) -> String {
     )
 }
 
-/// A Kindle with `Red Rising` as a KFX file and with `clippings`.
 fn kindle_with_the_kfx_book(env: &Env, clippings: &[String]) -> PathBuf {
     let mount = env.paths.mount_roots[0].join("Kindle");
     fs::create_dir_all(mount.join("documents")).unwrap();
@@ -95,8 +94,6 @@ fn a_second_book_of_the_title_on_a_kindle_deletes_no_highlight_of_the_library() 
     }
 }
 
-/// `My Clippings.txt` keeps the entries of a book that is no longer on the Kindle. A file name
-/// can lack a part of the title, so such an entry can also be of the book that is there.
 #[test]
 fn a_clipping_of_a_removed_book_with_a_longer_title_changes_no_highlight_of_the_library() {
     for merge in [false, true] {

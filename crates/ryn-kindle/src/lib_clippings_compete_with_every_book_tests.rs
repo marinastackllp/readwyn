@@ -43,8 +43,6 @@ fn a_clipping_of_a_mobi_book_does_not_go_to_a_kfx_book_of_a_shorter_title() {
     );
 }
 
-/// `My Clippings.txt` keeps the clippings of a book that is no longer on the Kindle. The
-/// name of a KFX file can lack the series or the subtitle of its title.
 #[test]
 fn a_clipping_of_a_removed_book_does_not_go_to_a_book_of_a_shorter_title() {
     let root = tempfile::tempdir().unwrap();

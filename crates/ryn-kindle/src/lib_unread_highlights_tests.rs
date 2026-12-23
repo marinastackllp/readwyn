@@ -94,8 +94,6 @@ fn a_kfx_book_is_unread_if_the_clippings_are_too_large_and_not_for_its_krds_file
     assert_eq!(unread(&device), [KFX]);
 }
 
-/// The name of a KFX file can lack a part of the title, and calibre can spell the author in
-/// another way: such a clipping can be of the book, so a sync must not take it as deleted.
 #[test]
 fn a_kfx_book_is_unsure_if_a_clipping_that_can_be_of_it_does_not_go_to_it() {
     let clipping = |title: &str| {

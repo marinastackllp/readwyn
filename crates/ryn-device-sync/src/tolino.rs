@@ -15,7 +15,6 @@ pub(crate) struct TolinoState {
     pub calibre: Vec<CalibreEntry>,
     pub annotations: Vec<DeviceAnnotation>,
     pub unknown: usize,
-    /// The highlights of `notes.txt` whose book is no file of the storage.
     pub no_book: usize,
     pub shared: HashSet<String>,
 }
@@ -74,8 +73,7 @@ pub(crate) fn list_books(
         .collect()
 }
 
-/// `notes.txt` has the title of the package also for a book that calibre renamed:
-/// `every_package` reads it for the names.
+/// `notes.txt` has the title of the package also for a book that calibre renamed.
 fn named_books(
     tolino: &AndroidTolino,
     paths: Vec<String>,
@@ -123,8 +121,6 @@ fn named_books(
         .collect()
 }
 
-/// The title and the authors of the package of the EPUB at `path`. A file that is no
-/// EPUB, that does not read, or whose parse panics gives none.
 fn package_names(
     tolino: &AndroidTolino,
     path: &str,
@@ -150,8 +146,7 @@ fn file_stem(path: &str) -> String {
         .unwrap_or_default()
 }
 
-/// For each of `books`, the path of the first one with its title and its author. A file
-/// without an author counts to the one author that the files of its title name. If none of
+/// A file without an author counts to the one author that the files of its title name. If none of
 /// them names an author, each file stays a book of its own: they can be different books.
 fn copies(books: &[DeviceBook]) -> Vec<String> {
     let author_of = |book: &DeviceBook| {
@@ -187,12 +182,7 @@ fn copies(books: &[DeviceBook]) -> Vec<String> {
         .collect()
 }
 
-/// What a sync reads: the books, the list of calibre, and the highlights of `notes.txt`.
-/// An entry goes to its book by its title and its author ([`by_title`]): the title of the
-/// entry is the title of the package, the title of calibre, or the name of the file. A fault
-/// of the disk at a read of
-/// `notes.txt` or of the list of calibre stops the plan with the fault: a sync never takes
-/// the entries as gone.
+/// A fault of the disk stops the plan: a sync never takes the entries as gone.
 pub(crate) fn read_state(tolino: &AndroidTolino) -> ApiResult<TolinoState> {
     let calibre = ryn_device::calibre::read_calibre_list_checked(&tolino.mount, false)
         .map_err(device_error)?;
@@ -250,9 +240,7 @@ pub(crate) fn read_state(tolino: &AndroidTolino) -> ApiResult<TolinoState> {
     })
 }
 
-/// Takes each highlight out of `by_book` that came to files of two books of the library, and
-/// gives the keys of these files. [`copies`] does not know the library, which can have two
-/// books of one title and one author.
+/// [`copies`] does not know the library, which can have two books of one title and one author.
 pub(crate) fn leave_out_of_two_books(
     matches: &[(BookId, &DeviceBook)],
     by_book: &mut HashMap<String, Vec<&DeviceAnnotation>>,

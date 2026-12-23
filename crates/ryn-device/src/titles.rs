@@ -9,9 +9,8 @@ pub fn title_key(title: &str) -> String {
     key_and_ends(title).0
 }
 
-/// The key of a title, and each length at which a word of it ends, with true if a subtitle or
-/// a series follows: after `dune` in `Dune: Deluxe Edition` and `Dune (Book 1)`, but not in
-/// `Dune Messiah` and `Dune's Children`.
+/// The flag is true if a subtitle or a series follows: after `dune` in `Dune: Deluxe Edition` and
+/// `Dune (Book 1)`, but not in `Dune Messiah` and `Dune's Children`.
 fn key_and_ends(title: &str) -> (String, Vec<(usize, bool)>) {
     let mut key = String::new();
     let mut ends = Vec::new();
@@ -99,18 +98,14 @@ const CUT_NAME: usize = 100;
 /// few and short.
 const MAX_NAME_KEY: usize = 512;
 
-/// The most books of one name, and the most authors of one book, that the match compares with
-/// the author of an entry: a crafted device can have thousands of each.
+/// A crafted device can have thousands of books of one name, and of authors of one book.
 const MAX_COMPARED: usize = 8;
 
-/// The most bytes of the author text of an entry that the match reads.
 const MAX_AUTHOR_TEXT: usize = 512;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct NamedBook {
     pub path: String,
-    /// The names that an entry can have for the book: its calibre title, its file name, the
-    /// title of its package.
     pub names: Vec<String>,
     /// Empty if the device does not tell them: then each author agrees.
     pub authors: Vec<String>,
@@ -119,19 +114,16 @@ pub struct NamedBook {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TitleRule {
     Whole,
-    /// The title is a name of the book, or goes on after it with a subtitle or a series, or
-    /// goes on in any way after a name that the device cut short (`CUT_NAME`).
+    /// Also a longer title, if a subtitle or a series follows the name, or if the device cut the
+    /// name short (`CUT_NAME`).
     Start,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ByTitle<'a, T> {
     pub found: HashMap<String, Vec<&'a T>>,
-    /// The paths of the books that share the name that an entry names, and under
-    /// [`TitleRule::Start`] the path of a book whose name starts the title of an entry that is
-    /// not clearly of the book. The entry goes to none of them, so `found` can lack an entry of
-    /// such a book: a sync never takes its highlights as deleted
-    /// (`docs/information/storage.md`, "Never lose data of the user").
+    /// The paths of the books that an entry can be of, but not clearly. `found` leaves out such
+    /// entries, so a sync never takes the highlights of these books as deleted.
     pub shared: HashSet<String>,
     pub without_book: Vec<&'a T>,
 }
@@ -143,14 +135,8 @@ enum Goes<'a> {
     Nowhere,
 }
 
-/// The entries of each book. `line` gives the title and the author of an entry. An entry
-/// goes to the book with the longest name that its title names under `rule`; if two books
-/// have that name, to none ([`ByTitle::shared`]). A book whose author disagrees with the
-/// author of the entry is another book.
-///
-/// The names are keys of a map, and each title looks up only its starts, of the lengths that
-/// a name has. A file of many titles and many books costs no comparison of each title with
-/// each book.
+/// Each title looks up only its starts, of the lengths that a name has: a file of many titles and
+/// many books costs no comparison of each title with each book.
 pub fn by_title<'a, T>(
     entries: &'a [T],
     line: impl Fn(&T) -> (&str, Option<&str>),
@@ -202,8 +188,6 @@ pub fn by_title<'a, T>(
         }
     }
     let mut goes: HashMap<(&str, Option<&str>), Goes> = HashMap::new();
-    // The name keys of the books of `ByTitle::shared`, each once: many titles can name the
-    // one name of many books.
     let mut shared: HashSet<&str> = HashSet::new();
     let mut found: HashMap<String, Vec<&T>> = HashMap::new();
     let mut without_book = Vec::new();
@@ -294,8 +278,7 @@ impl Author {
     }
 }
 
-/// The author text of an entry. A device writes the sort name of each author:
-/// `Tolkien, J. R. R.; Lee, Alan`.
+/// A device writes the sort name of each author: `Tolkien, J. R. R.; Lee, Alan`.
 struct EntryAuthor {
     all: Author,
     each: Vec<Author>,
@@ -318,7 +301,6 @@ impl EntryAuthor {
         }
     }
 
-    /// True if no author is known, or if the text names one of `known`.
     fn agrees(&self, known: &[Author]) -> bool {
         known.is_empty()
             || self.all.text.is_empty()

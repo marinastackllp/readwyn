@@ -4,14 +4,12 @@ use ryn_fixtures::books::{BookSpec, epub};
 
 use super::*;
 
-/// The entry of `notes.txt` for a highlight of `marked` in the book of `title_line`.
 fn highlight(title_line: &str, marked: &str) -> String {
     format!(
         "{title_line}\nHighlight\u{a0}on page\u{a0}1: \n\"{marked}\"\nAdded on\u{a0}09/28/2026 | 13:01\n\n-----------------------------------\n\n"
     )
 }
 
-/// An Android Tolino with the EPUBs `books` (path, title, author) and the entries `notes`.
 fn tolino(books: &[(&str, &str, &str)], notes: &[String]) -> (tempfile::TempDir, AndroidTolino) {
     let root = tempfile::tempdir().unwrap();
     fs::create_dir_all(root.path().join(".tolino")).unwrap();
@@ -25,7 +23,6 @@ fn tolino(books: &[(&str, &str, &str)], notes: &[String]) -> (tempfile::TempDir,
     (root, tolino)
 }
 
-/// The path of the book and the marked text of each highlight.
 fn found(state: &TolinoState) -> Vec<(&str, &str)> {
     state
         .annotations
@@ -34,8 +31,6 @@ fn found(state: &TolinoState) -> Vec<(&str, &str)> {
         .collect()
 }
 
-/// A Mac writes the name of the file to the FAT volume in NFD, and Linux and Windows find
-/// it only under that name.
 #[test]
 fn a_book_whose_file_name_is_in_nfd_keeps_its_title_and_its_highlights() {
     let (_root, tolino) = tolino(
@@ -62,8 +57,6 @@ fn a_book_whose_file_name_is_in_nfd_keeps_its_title_and_its_highlights() {
     );
 }
 
-/// calibre can show a title of its own for a book, and the device shows the title of the
-/// package.
 #[test]
 fn an_entry_names_the_title_of_the_package_of_a_book_that_calibre_renamed() {
     let path = "Books/Herbert/One.epub";
@@ -90,8 +83,6 @@ fn an_entry_names_the_title_of_the_package_of_a_book_that_calibre_renamed() {
     assert_eq!(found(&state), [(path, "Fear is the mind-killer.")]);
 }
 
-/// The device writes the sort name of the author, which a publisher can write in another
-/// form or in another script than the name.
 #[test]
 fn an_author_in_another_form_or_script_is_no_other_author() {
     let (_root, tolino) = tolino(

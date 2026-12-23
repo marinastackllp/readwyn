@@ -335,9 +335,6 @@ fn before_limit_mark(text: &str) -> &str {
 
 pub use ryn_device::titles::title_key;
 
-/// The clippings of each book. A clipping title goes to the book with the
-/// longest name that it names; if two books have that name, to none
-/// ([`ryn_device::titles::by_title`], [`ByTitle::shared`]).
 pub fn by_book<'a>(clippings: &'a [Clipping], books: &[NamedBook]) -> ByTitle<'a, Clipping> {
     ryn_device::titles::by_title(
         clippings,

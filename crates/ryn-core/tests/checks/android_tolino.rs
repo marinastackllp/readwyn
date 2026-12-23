@@ -375,9 +375,6 @@ fn a_highlight_whose_text_is_in_the_book_twice_comes_without_a_place() {
     assert_eq!(detail.annotations[0].anchor, None);
 }
 
-/// `notes.txt` keeps the entries of a removed book, and of a book of the shop, whose file is
-/// in no searched folder. Such a title can start with the title of a book on the device, or
-/// be the same title by another author.
 #[test]
 fn the_highlights_of_a_book_that_is_no_file_on_the_tolino_go_to_no_other_book() {
     let env = Env::new();
@@ -403,7 +400,6 @@ fn the_highlights_of_a_book_that_is_no_file_on_the_tolino_go_to_no_other_book() 
     assert!(preview.notes.contains(&note), "{:?}", preview.notes);
 }
 
-/// A send writes into `Books/` and leaves the file of the same book in `Downloads/`.
 #[test]
 fn the_highlights_of_a_book_with_two_files_on_the_tolino_come_into_the_library() {
     let env = Env::new();
@@ -439,8 +435,6 @@ fn the_highlights_of_a_book_with_two_files_on_the_tolino_come_into_the_library()
     assert_eq!(detail.annotations.len(), 1, "{:?}", detail.annotations);
 }
 
-/// Two books of the library with one title, one with the highlighted text, both sent to the
-/// Tolino: an entry of `notes.txt` can be of either.
 #[test]
 fn a_highlight_of_one_of_two_sent_books_of_one_title_goes_to_neither_and_the_review_names_both() {
     for author in ["Pierce Brown", ""] {
