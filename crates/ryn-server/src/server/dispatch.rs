@@ -550,7 +550,7 @@ impl Server {
             } => reply(core.apply_device_sync(&library, preview, &choices)),
             Call::DeviceBooks { library, device } => reply(
                 self.note_device_copy(&device)
-                    .and_then(|()| self.core.device_books_at(&library, &device)),
+                    .and_then(|()| core.mounted_device_books(&library, &device)),
             ),
             Call::SyncCounts {
                 library,

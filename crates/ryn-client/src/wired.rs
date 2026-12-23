@@ -793,6 +793,14 @@ impl SyncCalls for Wired {
         not_here()
     }
 
+    fn mounted_device_books(
+        &self,
+        _library: &LibraryId,
+        _device: &Path,
+    ) -> ApiResult<DeviceContents> {
+        not_here()
+    }
+
     fn device_options(&self) -> ApiResult<DeviceOptions> {
         not_here()
     }

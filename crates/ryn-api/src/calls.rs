@@ -663,9 +663,15 @@ SyncCalls {
             preview: u64,
             choices: &SyncChoices,
         ) -> ApiResult<SyncReport>;
-        /// Lists the books on the connected device and matches them to library books. It reads
-        /// only.
+        /// Lists the books on the first connected device and matches them to library books. It
+        /// reads only.
         fn device_books(&self, library: &LibraryId) -> ApiResult<DeviceContents>;
+        /// [`SyncCalls::device_books`] of the device mounted at `device`.
+        fn mounted_device_books(
+            &self,
+            library: &LibraryId,
+            device: &std::path::Path,
+        ) -> ApiResult<DeviceContents>;
         /// The books of the e-reader mounted at `device` that `library` does not have, with
         /// what keeps a book out as far as the list of the e-reader tells it. It only reads the
         /// e-reader and the library.

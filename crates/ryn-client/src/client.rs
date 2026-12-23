@@ -2126,39 +2126,35 @@ impl SyncCalls for Client {
 
     fn device_books(&self, library: &LibraryId) -> ApiResult<DeviceContents> {
         self.restored()?;
+        if self.remote_wired().is_none()
+            && let Host::InProcess(server) = &*self.host.read()
+        {
+            return server.core().device_books(library);
+        }
+        self.mounted_device_books(library, &self.first_device()?.mount_point)
+    }
+
+    fn mounted_device_books(
+        &self,
+        library: &LibraryId,
+        device: &Path,
+    ) -> ApiResult<DeviceContents> {
+        self.restored()?;
         let Some(wired) = self.remote_wired() else {
             return match &*self.host.read() {
-                Host::InProcess(server) => server.core().device_books(library),
-                Host::Socket(wired) => {
-                    let device =
-                        self.local
-                            .detect_devices()?
-                            .into_iter()
-                            .next()
-                            .ok_or_else(|| {
-                                ApiError::new(ErrorKind::NotConnected, text!("client-no-device"))
-                            })?;
-                    self.through_mirror(&device.mount_point, true, false, || {
-                        wired.device_books_at(library, &device.mount_point)
-                    })
-                }
+                Host::InProcess(server) => server.core().mounted_device_books(library, device),
+                Host::Socket(wired) => self.through_mirror(device, true, false, || {
+                    wired.device_books_at(library, device)
+                }),
             };
         };
-        let device = self
-            .local
-            .detect_devices()?
-            .into_iter()
-            .next()
-            .ok_or_else(|| ApiError::new(ErrorKind::NotConnected, text!("client-no-device")))?;
         // The server lists the books on the copy: a book whose file name the copy cannot hold
         // is there under a stand-in, and each book file has the size of its file in the copy
         // (`crate::device`).
-        let (mut contents, copy) = self.on_device_copy(
-            &wired,
-            &device.mount_point,
-            BookFiles::Listing,
-            |server, _| wired.device_books_at(library, server),
-        )?;
+        let (mut contents, copy) =
+            self.on_device_copy(&wired, device, BookFiles::Listing, |server, _| {
+                wired.device_books_at(library, server)
+            })?;
         copy.as_on_the_device(&mut contents.not_in_library);
         Ok(contents)
     }

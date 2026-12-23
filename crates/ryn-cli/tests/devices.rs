@@ -286,6 +286,26 @@ fn a_send_with_a_named_e_reader_goes_to_that_e_reader() {
     assert!(home.kobo().join("Books").is_dir());
 }
 
+#[test]
+fn the_books_of_a_named_e_reader_are_those_of_that_e_reader() {
+    let home = Home::new();
+    let emma = BookSpec::new("Emma", "Jane Austen");
+    let (moby_id, emma_id) = (home.add(&moby()), home.add(&emma));
+    let first = home.kobo().with_file_name("A Kobo");
+    for (mount, spec) in [(&first, emma), (&home.kobo(), moby())] {
+        let mut book = KoboBook::new("Books/Book.epub", &spec.title, &spec.authors[0]);
+        book.file = Some(epub(&spec));
+        write_device(mount, &[book]);
+    }
+    for (mount, id) in [(&first, emma_id), (&home.kobo(), moby_id)] {
+        let mount = mount.display().to_string();
+        let books = home.run(&["device", "books", "--device", &mount]).json();
+        assert_eq!(books["in_library"], json!([id]), "{mount}: {books}");
+    }
+    let books = home.run(&["device", "books"]).json();
+    assert_eq!(books["in_library"], json!([emma_id]), "{books}");
+}
+
 /// `device import` lists the books that the library does not have, and brings in the ones
 /// that a KEY or `--all` names. A book that cannot come in keeps its reason.
 #[test]

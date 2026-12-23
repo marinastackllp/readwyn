@@ -598,9 +598,9 @@ fn send_to_device_reaches_a_kindle_without_books_also_through_another_mac() {
     );
 }
 
-/// A send that names its e-reader goes to that e-reader, not to the first one, with the
-/// library of this Mac and through another Mac. If that e-reader left, nothing goes to the
-/// other one.
+/// A send and a list of books that name their e-reader use that e-reader, not the first one,
+/// with the library of this Mac and through another Mac. If that e-reader left, nothing goes
+/// to the other one.
 #[test]
 fn a_send_to_a_named_e_reader_never_goes_to_another_one() {
     let a = Mac::new("Mac A");
@@ -618,6 +618,10 @@ fn a_send_to_a_named_e_reader_never_goes_to_another_one() {
         let report = b.client.send_to_mounted_device(library, &[dune], &named);
         assert_eq!(report.unwrap().copied, [dune]);
         assert!(named.join(path).is_file());
+        for (mount, books) in [(&first, vec![]), (&named, vec![dune])] {
+            let contents = b.client.mounted_device_books(library, mount).unwrap();
+            assert_eq!(contents.in_library, books, "{mount:?}");
+        }
 
         std::fs::remove_dir_all(&named).unwrap();
         let gone = b.client.send_to_mounted_device(library, &[dune], &named);

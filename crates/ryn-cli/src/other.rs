@@ -263,9 +263,11 @@ pub(crate) fn device(ctx: &Ctx<'_>) -> CliResult<DeviceInfo> {
 }
 
 pub(crate) fn device_books(ctx: &mut Ctx<'_>) -> CliResult<Output> {
-    device(ctx)?;
+    let device = device(ctx)?;
     let library = ctx.library()?;
-    let contents = ctx.api()?.device_books(&library.id)?;
+    let contents = ctx
+        .api()?
+        .mounted_device_books(&library.id, &device.mount_point)?;
     Ok(Output::List(
         json::value(&contents),
         &["/in_library", "/not_in_library"],
