@@ -274,6 +274,26 @@ fn a_new_speed_plays_the_clip_at_that_speed() {
 }
 
 #[test]
+fn a_russian_book_has_as_much_audio_ready_as_an_english_one() {
+    let ready = |sentence: &'static str| {
+        assert_eq!(sentence.chars().count(), 40);
+        let run = start_with(Opts {
+            book: Arc::new(FakeBook(vec![vec![sentence; 400]])),
+            per_char: (SECONDS_PER_CHAR * RATE as f32) as usize,
+            ..opts()
+        });
+        wait(&run, "the audio ahead is ready", |_| {
+            matches!(run.narrator.shared.wanted(), Ok(None))
+        });
+        run.calls.load(Ordering::SeqCst)
+    };
+    let english = ready("The old man sat by the window and waited");
+    let russian = ready("Старик сидел у окна и ждал вечера с утра");
+    assert!(english < 400, "the book is longer than the audio ahead");
+    assert_eq!(russian, english);
+}
+
+#[test]
 fn the_time_left_counts_the_rest_of_the_chapter() {
     let run = start(0, 0, None, None);
     let state = wait(&run, "every sentence ready", |s| {

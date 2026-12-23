@@ -21,7 +21,7 @@ use crate::text::{
 };
 
 /// About five pages, as the manual says (site/content/help/listen-to-a-book.md).
-pub const AHEAD_CHARS: usize = 9_000;
+pub const AHEAD_SECONDS: f32 = 600.0;
 
 pub const UNSPOKEN_IN_A_ROW: usize = 3;
 
@@ -445,16 +445,16 @@ impl Shared {
 
     fn wanted(&self) -> Result<Option<Pos>, String> {
         let mut pos = self.inner.lock().cursor;
-        let mut chars = 0;
+        let mut seconds = 0.0;
         loop {
-            let Some(sentence) = self.chapter(pos.0)?.get(pos.1).cloned() else {
+            if self.chapter(pos.0)?.get(pos.1).is_none() {
                 return Ok(None);
-            };
-            if !self.inner.lock().audio.contains_key(&pos) {
-                return Ok(Some(pos));
             }
-            chars += sentence.text.len();
-            if chars > AHEAD_CHARS {
+            let Some(samples) = self.inner.lock().audio.get(&pos).map(|pcm| pcm.len()) else {
+                return Ok(Some(pos));
+            };
+            seconds += samples as f32 / RATE as f32;
+            if seconds > AHEAD_SECONDS {
                 return Ok(None);
             }
             match self.next(pos)? {
