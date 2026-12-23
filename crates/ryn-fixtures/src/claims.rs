@@ -1,25 +1,13 @@
-//! The sample books of the accessibility claims: two copies of the sample book of the
-//! structure of a page ([`crate::structure`]) with their own titles. One copy has the
-//! accessibility metadata of EPUB Accessibility 1.1 in each group of the W3C display
-//! guide, the other copy has none.
-//! The claims are samples: no organization checked the book. The two copies have the same
-//! text as the sample book of the structure, so "Add books" puts a second copy in the review
-//! "Same text": add each copy to a library of its own, or choose to add it in the review.
-
 use std::io::{Cursor, Write};
 
 use crate::structure;
 
-/// The title of the copy with the accessibility metadata.
 pub const TITLE_WITH_CLAIMS: &str = "The Keeper's Almanac: Accessible Edition";
 
-/// The title of the copy without accessibility metadata.
 pub const TITLE_WITHOUT_CLAIMS: &str = "The Keeper's Almanac: Plain Edition";
 
-/// The certifier of the sample claims. The name is invented.
 pub const CERTIFIER: &str = "Harbour Accessibility Checks";
 
-/// The accessibility metadata of the copy with claims, one element on each line.
 pub const CLAIMS: &str = r##"<meta property="schema:accessMode">textual</meta>
 <meta property="schema:accessMode">visual</meta>
 <meta property="schema:accessModeSufficient">textual</meta>
@@ -40,11 +28,8 @@ pub const CLAIMS: &str = r##"<meta property="schema:accessMode">textual</meta>
 <link rel="a11y:certifierReport" refines="#certifier" href="https://example.com/keepers-almanac/accessibility-report"/>
 <meta property="a11y:exemption">eaa-microenterprise</meta>"##;
 
-/// The identifier of the structure book, which each copy changes.
 const STRUCTURE_ID: &str = "000000000b0b";
 
-/// The files of a copy with `title`, the identifier ending `id`, and `metadata` added to
-/// the package metadata.
 fn copy(title: &str, id: &str, metadata: &str) -> Vec<(String, Vec<u8>)> {
     let title_tag = format!("<dc:title>{}</dc:title>", structure::TITLE);
     structure::files()
@@ -62,17 +47,14 @@ fn copy(title: &str, id: &str, metadata: &str) -> Vec<(String, Vec<u8>)> {
         .collect()
 }
 
-/// The files of the copy with the accessibility metadata.
 pub fn files_with_claims() -> Vec<(String, Vec<u8>)> {
     copy(TITLE_WITH_CLAIMS, "0000000a11c1", CLAIMS)
 }
 
-/// The files of the copy without accessibility metadata.
 pub fn files_without_claims() -> Vec<(String, Vec<u8>)> {
     copy(TITLE_WITHOUT_CLAIMS, "0000000a11c0", "")
 }
 
-/// An EPUB file of `files`, with the `mimetype` entry stored first.
 fn zipped(files: Vec<(String, Vec<u8>)>) -> Vec<u8> {
     let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
     let stored = crate::zip_options().compression_method(zip::CompressionMethod::Stored);
@@ -85,12 +67,10 @@ fn zipped(files: Vec<(String, Vec<u8>)>) -> Vec<u8> {
     zip.finish().expect("the archive ends").into_inner()
 }
 
-/// The EPUB file of the copy with the accessibility metadata.
 pub fn epub_with_claims() -> Vec<u8> {
     zipped(files_with_claims())
 }
 
-/// The EPUB file of the copy without accessibility metadata.
 pub fn epub_without_claims() -> Vec<u8> {
     zipped(files_without_claims())
 }

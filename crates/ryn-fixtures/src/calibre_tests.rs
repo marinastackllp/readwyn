@@ -29,9 +29,8 @@ fn standard_library_has_books_files_and_custom_columns() {
     fs::remove_dir_all(&dir).unwrap();
 }
 
-/// The book that a reader is in the middle of (Children of Dune, at 45 %) has pages after
-/// its start, so that a reader who goes on reading it moves its place (the task
-/// `finding-04` of `tools/linux-driver/speech/tasks.json`).
+/// The task `finding-04` of `tools/linux-driver/speech/tasks.json` goes on reading this book and
+/// needs pages after its start.
 #[test]
 fn the_book_in_progress_has_several_chapters_of_text() {
     let books = standard_books();

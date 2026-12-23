@@ -1,42 +1,19 @@
-//! The sample book of read-along audio: an EPUB 3 with media overlays that we make.
-//!
-//! The book is in English and has two chapters. Each heading and each sentence is a `span`
-//! or a heading with an ID, and is one `par` of the SMIL file of its chapter. Each chapter
-//! has one audio file, a PCM WAVE file at 22,050 Hz, and the clips of the pars follow each
-//! other in it with no gap. An edition in AAC (in MP4) or in MP3 has the same audio in that
-//! format ([`Audio`]): for the tone, the files of `data/narration`, which
-//! `ryn-make-fixtures --narration-audio` makes with `afconvert` and `lame`.
-//! The package has `media:duration` for each SMIL file and for the book, and
-//! `media:active-class`. The text is synthetic.
-//!
-//! The tests use the tone, because its bytes are the same on every run. After a change of
-//! the tone, run `cargo run -p ryn-fixtures --bin ryn-make-fixtures -- --narration-audio
-//! crates/ryn-fixtures/data/narration` on macOS.
-//!
-//! The narration is a tone for each part ([`Voice::Tone`], the tests), or espeak-ng
-//! ([`Voice::Espeak`], the checks in the VM). The owner allows espeak-ng as a separate
-//! program (`docs/information/listening.md`, "Downloads, licences, and the clean room").
+//! After a change of the tone, run `cargo run -p ryn-fixtures --bin ryn-make-fixtures --
+//! --narration-audio crates/ryn-fixtures/data/narration` on macOS.
 
 use std::io::{Cursor, Write};
 use std::path::{Path, PathBuf};
 
 use ryn_parse::wav::Wav;
 
-/// The title of the sample book.
 pub const TITLE: &str = "The Night Crossing";
 
-/// The author of the sample book.
 pub const AUTHOR: &str = "Wren Ashdown";
 
-/// The sample rate of the audio files.
 pub const RATE: u32 = 22_050;
 
-/// The silence after each part, in seconds. It belongs to the clip of the part, so the
-/// clips of a chapter follow each other with no gap.
 const GAP: f32 = 0.35;
 
-/// The text of the two chapters: the heading, then paragraphs of sentences. The text is
-/// synthetic.
 const CHAPTERS: [(&str, &[&[&str]]); 2] = [
     (
         "The Harbour at Dusk",
@@ -99,29 +76,20 @@ const CHAPTERS: [(&str, &[&[&str]]); 2] = [
     ),
 ];
 
-/// The voice of the narration.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Voice {
-    /// A tone for each part, as long as the part would take to read aloud: the same bytes
-    /// on every computer.
     Tone,
-    /// The program espeak-ng at this path reads each part.
     Espeak(PathBuf),
 }
 
-/// The format of the audio files of the book.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Audio {
-    /// PCM WAVE, 16-bit mono at [`RATE`].
     Wav,
-    /// AAC in MP4 (a core media type of EPUB 3).
     Aac,
-    /// MP3 (a core media type of EPUB 3).
     Mp3,
 }
 
 impl Audio {
-    /// The extension of the audio files.
     pub fn extension(self) -> &'static str {
         match self {
             Audio::Wav => "wav",
@@ -130,7 +98,6 @@ impl Audio {
         }
     }
 
-    /// The media type of the manifest items of the audio files.
     pub fn media_type(self) -> &'static str {
         match self {
             Audio::Wav => "audio/wav",
@@ -140,7 +107,6 @@ impl Audio {
     }
 }
 
-/// One part of the narration: its chapter (0 or 1), the ID of its element, and its text.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Part {
     pub chapter: usize,
@@ -149,7 +115,6 @@ pub struct Part {
     pub heading: bool,
 }
 
-/// The parts of the narration in reading order.
 pub fn parts() -> Vec<Part> {
     let mut parts = Vec::new();
     for (c, (heading, paragraphs)) in CHAPTERS.iter().enumerate() {
@@ -175,8 +140,6 @@ pub fn parts() -> Vec<Part> {
     parts
 }
 
-/// The samples (-1 to 1, at [`RATE`]) of the tone of part `index` with the text `text`:
-/// 0.06 s for each character, at least 0.6 s, with a fade in and out of 15 ms.
 fn tone(index: usize, text: &str) -> Vec<f32> {
     let seconds = (text.chars().count() as f32 * 0.06).max(0.6);
     let len = (seconds * RATE as f32) as usize;
@@ -191,8 +154,7 @@ fn tone(index: usize, text: &str) -> Vec<f32> {
         .collect()
 }
 
-/// The samples of espeak-ng reading `text`, at [`RATE`]. espeak-ng writes a WAVE file to
-/// its standard output, with a data size that runs past the end of the stream.
+/// espeak-ng writes a data size that runs past the end of the stream.
 fn espeak(program: &Path, text: &str) -> Result<Vec<f32>, String> {
     let output = std::process::Command::new(program)
         .args(["-v", "en-gb", "-s", "160", "--stdout"])
@@ -209,7 +171,6 @@ fn espeak(program: &Path, text: &str) -> Result<Vec<f32>, String> {
     Ok(wav.clip(0, None))
 }
 
-/// A PCM WAVE file of 16-bit mono samples at [`RATE`].
 fn wave(samples: &[f32]) -> Vec<u8> {
     let data: Vec<u8> = samples
         .iter()
@@ -232,13 +193,10 @@ fn wave(samples: &[f32]) -> Vec<u8> {
     out
 }
 
-/// The time of `samples` at [`RATE`] in milliseconds.
 fn ms(samples: usize) -> u64 {
     (samples as u64 * 1_000 + u64::from(RATE) / 2) / u64::from(RATE)
 }
 
-/// A clock value: the full form ("0:00:03.250") for even parts, a timecount ("3.25s")
-/// for odd parts, so the book has both forms.
 fn clock(ms: u64, odd: bool) -> String {
     if odd {
         format!("{}.{:03}s", ms / 1_000, ms % 1_000)
@@ -253,10 +211,9 @@ fn clock(ms: u64, odd: bool) -> String {
     }
 }
 
-/// The clips of one chapter: the ID of each part with its start and end in milliseconds.
+/// The ID of each part, with its start and end in milliseconds.
 pub type Clips = Vec<(String, u64, u64)>;
 
-/// The audio file of each chapter and the clips of its parts.
 fn narrate(voice: &Voice) -> Result<Vec<(Vec<u8>, Clips)>, String> {
     let mut chapters = Vec::new();
     let all = parts();
@@ -388,15 +345,10 @@ const CSS: &str = "p { margin: 0; text-indent: 1.5em }\n\
                    h1 { text-indent: 0 }\n\
                    .-epub-media-overlay-active { background-color: #fde68a }\n";
 
-/// The files of the book with PCM WAVE audio: the path in the archive and the bytes,
-/// `mimetype` first.
 pub fn files(voice: &Voice) -> Result<Vec<(String, Vec<u8>)>, String> {
     files_in(voice, Audio::Wav)
 }
 
-/// The files of the book with its audio in the format `audio`: the path in the archive and
-/// the bytes, `mimetype` first. The tone comes from the files of `data/narration`; espeak-ng
-/// is encoded with the tool of the system ([`encode`]).
 pub fn files_in(voice: &Voice, audio: Audio) -> Result<Vec<(String, Vec<u8>)>, String> {
     let chapters = narrate(voice)?;
     let mut files = vec![
@@ -432,12 +384,10 @@ pub fn files_in(voice: &Voice, audio: Audio) -> Result<Vec<(String, Vec<u8>)>, S
     Ok(files)
 }
 
-/// The EPUB file of the sample book with PCM WAVE audio, read by `voice`.
 pub fn epub(voice: &Voice) -> Result<Vec<u8>, String> {
     epub_in(voice, Audio::Wav)
 }
 
-/// The EPUB file of the sample book with its audio in the format `audio`, read by `voice`.
 pub fn epub_in(voice: &Voice, audio: Audio) -> Result<Vec<u8>, String> {
     let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
     let stored = crate::zip_options().compression_method(zip::CompressionMethod::Stored);
@@ -450,16 +400,12 @@ pub fn epub_in(voice: &Voice, audio: Audio) -> Result<Vec<u8>, String> {
     Ok(zip.finish().map_err(|e| e.to_string())?.into_inner())
 }
 
-/// The PCM WAVE file of the tone of each chapter: the input of the files of
-/// `data/narration` (`ryn-make-fixtures --narration-audio`).
 pub fn tone_waves() -> Vec<Vec<u8>> {
     narrate(&Voice::Tone)
         .map(|chapters| chapters.into_iter().map(|(wav, _)| wav).collect())
         .unwrap_or_default()
 }
 
-/// The audio file of chapter `chapter` (0 or 1) read by the tone, in the format `audio`:
-/// the files of `data/narration`. `None` for PCM WAVE, which the fixture makes itself.
 pub fn tone_file(audio: Audio, chapter: usize) -> Option<&'static [u8]> {
     let files: [&'static [u8]; 2] = match audio {
         Audio::Wav => return None,
@@ -475,8 +421,6 @@ pub fn tone_file(audio: Audio, chapter: usize) -> Option<&'static [u8]> {
     files.get(chapter).copied()
 }
 
-/// The PCM WAVE file `wav` in the format `audio`, encoded by a tool of the system as a black
-/// box: `afconvert` (macOS) for AAC in MP4, `lame` for MP3. Mono, at about 16 kbit/s.
 pub fn encode(audio: Audio, wav: &[u8]) -> Result<Vec<u8>, String> {
     let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
     let input = dir.path().join("in.wav");
@@ -491,8 +435,8 @@ pub fn encode(audio: Audio, wav: &[u8]) -> Result<Vec<u8>, String> {
         }
         Audio::Mp3 => {
             let mut c = std::process::Command::new("lame");
-            // Variable bit rate: its first frame holds the LAME tag with the encoder delay. A
-            // frame of a low constant bit rate is too small for the tag.
+            // Variable bit rate: its first frame holds the LAME tag with the encoder delay. A frame
+            // of a low constant bit rate is too small for the tag.
             c.args(["--quiet", "-m", "m", "-V", "9"]);
             c
         }
@@ -508,8 +452,6 @@ pub fn encode(audio: Audio, wav: &[u8]) -> Result<Vec<u8>, String> {
     std::fs::read(&output).map_err(|e| e.to_string())
 }
 
-/// The clips of each chapter of the book read by `voice`: the ID of each part with its
-/// start and end in milliseconds. The tests compare the marks of the reader with them.
 pub fn clips(voice: &Voice) -> Result<Vec<Clips>, String> {
     Ok(narrate(voice)?
         .into_iter()

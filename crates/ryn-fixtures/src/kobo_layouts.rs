@@ -1,36 +1,22 @@
-//! The layouts of the Kobo device database, as test data: the tables that Readwyn reads
-//! and writes, at each database version (`DbVersion.version`).
-//!
-//! The data follows the private note `kobo-database.md`: for each column, its declared
-//! type, NOT NULL, the default, the place in the primary key, and the first and the last
-//! database version that has it. The production
-//! code keeps its own description of the same layouts (`crates/ryn-kobo/src/layout.rs`).
-//! The two descriptions are separate on purpose: a mistake in one of them shows as a
-//! failed test.
+//! `crates/ryn-kobo/src/layout.rs` describes the same layouts, separately on purpose: a mistake in
+//! one of them shows as a failed test.
 
 use rusqlite::Connection;
 
-/// The database versions that a known Kobo or Tolino firmware writes, from 126
-/// (firmware 3.19, the last firmware of the Kobo Mini) to 222 (firmware 6.0).
 pub const FIRMWARE_DATABASE_VERSIONS: [u32; 42] = [
     126, 129, 131, 136, 137, 141, 142, 143, 146, 147, 149, 152, 153, 156, 157, 158, 159, 160, 161,
     162, 163, 165, 166, 168, 170, 171, 174, 175, 176, 188, 189, 190, 191, 193, 195, 196, 200, 201,
     205, 207, 220, 222,
 ];
 
-/// The default text of a column that the firmware fills with its "zero date".
 const ZERO_DATE: &str = "'0000-00-00T00:00:00.000'";
 
-/// One column of a table at a range of database versions.
 #[derive(Debug, Clone, Copy)]
 struct Field {
     name: &'static str,
-    /// The declared type; empty for a column without a type.
     decl: &'static str,
     not_null: bool,
-    /// The default as SQL text, for example `-1` or `'false'`.
     default: Option<&'static str>,
-    /// The place in the primary key: 1 for the first column of the key.
     key: u8,
     first: u32,
     last: u32,
@@ -142,8 +128,6 @@ const CONTENT: &[Field] = &[
     f("ReviewsSyncDate", "TEXT", 112),
     f("MediaOverlay", "TEXT", 115),
     f("MediaOverlayType", "TEXT", 115),
-    // Step 126 of firmware 4.0 and later; a database that firmware 3.19 took to version
-    // 126 has none of these ten columns ([`KoboLayout::upgraded_from_3_19`]).
     f("RedirectPreviewUrl", "TEXT", 126),
     f("PreviewFileSize", "INTEGER", 126),
     f("EntitlementId", "TEXT", 126),
@@ -206,7 +190,6 @@ const USER: &[Field] = &[
     f("AuthToken", "TEXT", 116),
     f("AuthType", "TEXT", 116),
     f("Loyalty", "BLOB", 120),
-    // Step 126 of firmware 4.0 and later ([`KoboLayout::upgraded_from_3_19`]).
     f("IsLibraryMigrated", "BIT", 126).nn().default("true"),
     f("SyncContinuationToken", "TEXT", 126),
     f("Subscription", "INT", 127).nn().default("0"),
@@ -248,7 +231,6 @@ const BOOKMARK: &[Field] = &[
     f("Creator", "TEXT", 38),
     f("UUID", "TEXT", 38),
     f("UserID", "TEXT", 98),
-    // Step 98 of firmware 3.4.1 does not add it ([`KoboLayout::upgraded_by_3_4_1`]).
     f("SyncTime", "TEXT", 98),
     f("Published", "BIT", 100).default("false"),
     f("ContextString", "TEXT", 161),
@@ -296,7 +278,6 @@ const WORD_LIST: &[Field] = &[
     f("DateCreated", "TEXT", 138),
 ];
 
-/// Each table: its name, the first database version that has it, and its columns.
 const TABLES: [(&str, u32, &[Field]); 8] = [
     ("DbVersion", 1, DB_VERSION),
     ("content", 1, CONTENT),
@@ -308,9 +289,6 @@ const TABLES: [(&str, u32, &[Field]); 8] = [
     ("WordList", 133, WORD_LIST),
 ];
 
-/// The columns of the step 126 of firmware 4.0 and later. A database that firmware 3.19
-/// took to version 126 got another step 126 and keeps none of them, also after later
-/// upgrades.
 const STEP_126: [(&str, &str); 12] = [
     ("content", "RedirectPreviewUrl"),
     ("content", "PreviewFileSize"),
@@ -326,32 +304,21 @@ const STEP_126: [(&str, &str); 12] = [
     ("user", "SyncContinuationToken"),
 ];
 
-/// The coded names of firmware 5.18 for three columns: the table, the plain name, and
-/// the coded name. Step 222 of firmware 6.0 renames them to the plain names.
 const CODED_NAMES: [(&str, &str, &str); 3] = [
     ("content", "CloudSyncStatus", "_67f0b77817466bce_Status"),
     ("content", "KoboCloudVersion", "_2b8c1dda4abddd25_Version"),
     ("user", "StackSubscription", "_14d35ff1c5b210b5_"),
 ];
 
-/// The layout of one device database: its database version and the path that made it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct KoboLayout {
     pub version: u32,
-    /// Firmware 3.19 took the database to version 126 with its own step 126, so the
-    /// columns of the step 126 of firmware 4.0 are missing. Only for versions 126 to 176.
     pub upgraded_from_3_19: bool,
-    /// Firmware 3.4.1 ran step 98 without `Bookmark.SyncTime`. Only for versions 99 to
-    /// 176.
     pub upgraded_by_3_4_1: bool,
-    /// Three columns have the coded names of firmware 5.18 (versions 210 to 221).
     pub coded_names: bool,
 }
 
 impl KoboLayout {
-    /// The layout that a device of this database version has after the usual upgrades.
-    /// A version from 210 to 221 has the coded names: only firmware 5.18 leaves a database
-    /// at such a version.
     pub fn new(version: u32) -> KoboLayout {
         KoboLayout {
             version,
@@ -361,7 +328,6 @@ impl KoboLayout {
         }
     }
 
-    /// The layout of the database of the owner's Kobo Libra Colour (firmware 4.45.23792).
     pub fn owners_libra_colour() -> KoboLayout {
         KoboLayout::new(176)
     }
@@ -381,20 +347,16 @@ impl KoboLayout {
             .map_or(column, |(_, _, coded)| coded)
     }
 
-    /// True if the layout has the table.
     pub fn has_table(&self, table: &str) -> bool {
         TABLES
             .iter()
             .any(|(name, first, _)| *name == table && *first <= self.version)
     }
 
-    /// True if the layout has the column.
     pub fn has_column(&self, table: &str, column: &str) -> bool {
         self.columns(table).iter().any(|c| c == column)
     }
 
-    /// The column names of a table at this layout, in the order of the table. Empty if
-    /// the layout has no such table.
     pub fn columns(&self, table: &str) -> Vec<String> {
         self.fields(table)
             .iter()
@@ -417,7 +379,6 @@ impl KoboLayout {
             .collect()
     }
 
-    /// The `CREATE TABLE` statement of a table at this layout.
     fn create(&self, table: &str) -> Option<String> {
         let fields = self.fields(table);
         if fields.is_empty() {
@@ -453,8 +414,6 @@ impl KoboLayout {
         Some(format!("CREATE TABLE \"{table}\" ({})", parts.join(", ")))
     }
 
-    /// Creates the tables of this layout that Readwyn uses, and `DbVersion` with the
-    /// version, in an empty database.
     pub fn create_tables(&self, conn: &Connection) {
         for (table, _, _) in TABLES {
             if let Some(sql) = self.create(table) {

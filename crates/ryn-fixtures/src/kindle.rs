@@ -1,7 +1,3 @@
-//! A synthetic Kindle: a folder with `documents/` and `system/`, MOBI books with page
-//! breaks between their chapters, and the `.mbp` files of a classic Kindle (firmware 1 to
-//! 4). `docs/clean-room/kindle-mbp.md` describes the `.mbp` files.
-
 use std::fs;
 use std::path::Path;
 
@@ -12,12 +8,9 @@ use crate::sqlite::with_suffix;
 
 #[derive(Debug, Clone)]
 pub struct KindleBook {
-    /// The path under the mount, for example `documents/Dune - Frank Herbert.mobi`.
     pub path: String,
     pub spec: BookSpec,
-    /// The unique ID of the MOBI header.
     pub uid: u32,
-    /// The `.mbp` file beside the book, if the Kindle opened it.
     pub mbp: Option<Vec<u8>>,
 }
 
@@ -31,12 +24,10 @@ impl KindleBook {
         }
     }
 
-    /// The text stream of the book: the HTML that [`kindle_mobi`] writes.
     pub fn html(&self) -> String {
         kindle_html(&self.spec)
     }
 
-    /// The byte offset of the `n`-th occurrence (from 0) of `text` in the text stream.
     pub fn position_of(&self, text: &str, n: usize) -> u32 {
         let html = self.html();
         let escaped = escape::text(text);
@@ -47,8 +38,6 @@ impl KindleBook {
     }
 }
 
-/// The text stream of a MOBI book of `spec`: the paragraphs of each chapter, with a page
-/// break between two chapters.
 pub fn kindle_html(spec: &BookSpec) -> String {
     let chapters: Vec<String> = spec
         .chapters
@@ -69,8 +58,6 @@ fn be32(value: u32) -> [u8; 4] {
     value.to_be_bytes()
 }
 
-/// A MOBI 6 book of `spec` with the unique ID `uid`: uncompressed text records of 4096
-/// bytes, the title, and the authors.
 pub fn kindle_mobi(spec: &BookSpec, uid: u32) -> Vec<u8> {
     let html = kindle_html(spec);
     let text = html.as_bytes();
@@ -179,9 +166,7 @@ fn utf16(text: &str) -> Vec<u8> {
     text.encode_utf16().flat_map(|u| u.to_be_bytes()).collect()
 }
 
-/// An `.mbp` file of a classic Kindle in the form of the Kindle's own files: the last
-/// reading at `last_read`, written at `date` (seconds since 1970), and the annotations.
-/// The book's unique ID is `uid`.
+/// `date` is in seconds since 1970.
 pub fn kindle_mbp(
     name: &str,
     uid: u32,
@@ -189,7 +174,6 @@ pub fn kindle_mbp(
     date: u32,
     entries: &[MbpEntry],
 ) -> Vec<u8> {
-    // Each record with its unique ID; the header of the last reading gets ID 1.
     let mut records: Vec<(u32, Vec<u8>)> = Vec::new();
     let mut bpar = Vec::new();
     for word in [0xFFFF_FFFF, last_read, 7, 1, 0xFFFF_FFFF, 0x7F, uid, 0] {
@@ -204,7 +188,6 @@ pub fn kindle_mbp(
             MbpEntry::Highlight { start, end, text } => (*start, *end, text, false),
             MbpEntry::Note { start, end, text } => (*start, *end, text, true),
         };
-        // The header position is the end of the range; its BKMK record names it.
         let header = end;
         records.push((
             next,
@@ -251,8 +234,6 @@ pub fn kindle_mbp(
     out
 }
 
-/// Writes a classic Kindle at `mount`: `documents/` with the books and their `.mbp` files,
-/// and `system/userannotlog`.
 pub fn write_kindle(mount: &Path, books: &[KindleBook]) {
     fs::create_dir_all(mount.join("documents")).unwrap();
     fs::create_dir_all(mount.join("system")).unwrap();
@@ -267,8 +248,7 @@ pub fn write_kindle(mount: &Path, books: &[KindleBook]) {
     }
 }
 
-/// A highlight of a KRDS annotation file of firmware 5: its byte range, its time in
-/// milliseconds, and the colour value of firmware 5.18.1 and later (for example `blue`).
+/// `time` is in milliseconds.
 #[derive(Debug, Clone)]
 pub struct KrdsHighlight {
     pub start: u32,
@@ -291,10 +271,7 @@ fn krds_object(out: &mut Vec<u8>, name: &str, values: impl FnOnce(&mut Vec<u8>))
     out.push(0xFF);
 }
 
-/// The reading-state file (`.azw3f`, `.mbs`, `.yjf`) of firmware 5 with the last-read
-/// position `position` at the time `time` in milliseconds, in the form of
-/// `docs/clean-room/kindle-krds.md`: the signature, the version 1, and one `lpr` of the current
-/// form (the byte value of version 2, the position, the time).
+/// `time` is in milliseconds.
 pub fn krds_reading_state(position: u32, time: i64) -> Vec<u8> {
     let mut out = vec![0, 0, 0, 0, 0, 0x1A, 0xB1, 0x26];
     out.push(0x02);
@@ -310,10 +287,6 @@ pub fn krds_reading_state(position: u32, time: i64) -> Vec<u8> {
     out
 }
 
-/// The annotation file (`.azw3r`, `.mbp1`, `.yjr`) of firmware 5 with `highlights`, in the
-/// form of `docs/clean-room/kindle-krds.md` and of the private note
-/// `kindle-annotation-files.md`:
-/// the signature, the version 1, and one `annotation.cache.object` with a group of kind 1.
 pub fn krds_annotations(highlights: &[KrdsHighlight]) -> Vec<u8> {
     let mut out = vec![0, 0, 0, 0, 0, 0x1A, 0xB1, 0x26];
     out.push(0x02);
@@ -336,7 +309,6 @@ pub fn krds_annotations(highlights: &[KrdsHighlight]) -> Vec<u8> {
                         out.push(0x02);
                         out.extend(h.time.to_be_bytes());
                     }
-                    // No tags and no flags: `0`, U+FFFC, `0`.
                     krds_string(out, "0\u{FFFC}0");
                     if let Some(color) = &h.color {
                         krds_string(out, color);
@@ -348,35 +320,18 @@ pub fn krds_annotations(highlights: &[KrdsHighlight]) -> Vec<u8> {
     out
 }
 
-/// A state of the files of the SQLite database `system/vocabulary/vocab.db` that a Kindle
-/// can leave on its volume ([`write_vocab`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VocabFiles {
-    /// Rollback-journal mode without a `-journal` file: the state after a clean close.
     Journal,
-    /// Rollback-journal mode with a hot `-journal` file: a write transaction that stopped
-    /// (a power loss) after SQLite wrote pages of the transaction into the database file.
-    /// The `-journal` file holds the pages before the transaction.
     HotJournal,
-    /// WAL mode with a `-wal` file that holds the last word in its frames, and a `-shm` file:
-    /// a Kindle that left without a checkpoint.
     WalWithFrames,
-    /// WAL mode without `-wal` and `-shm` files: the state after a clean close.
     Wal,
 }
 
-/// The committed words of each database of [`write_vocab`], oldest first. In
-/// [`VocabFiles::WalWithFrames`], only the `-wal` file holds the last word.
 pub const VOCAB_WORDS: [&str; 2] = ["sere", "perfunctory"];
 
-/// The path of the database of the Vocabulary Builder under a mount.
 const VOCAB_PATH: &str = "system/vocabulary/vocab.db";
 
-/// Writes `system/vocabulary/vocab.db` under `mount` in the state `files`, with the words
-/// [`VOCAB_WORDS`]. The state with a `-wal` file is made in a temporary folder, and its
-/// files are copied while the connection that wrote them is still open: the close of that
-/// connection would end the state. [`crate::sqlite::write_hot_journal`] makes the hot
-/// journal: its transaction deletes the words.
 pub fn write_vocab(mount: &Path, files: VocabFiles) {
     let target = mount.join(VOCAB_PATH);
     fs::create_dir_all(target.parent().unwrap()).unwrap();
@@ -417,8 +372,8 @@ pub fn write_vocab(mount: &Path, files: VocabFiles) {
     }
     match files {
         VocabFiles::Journal | VocabFiles::Wal => {
-            // The close of the last connection checkpoints the WAL and removes the `-wal`
-            // and `-shm` files.
+            // The close of the last connection checkpoints the WAL and removes the `-wal` and
+            // `-shm` files.
             drop(conn);
             fs::copy(&database, &target).unwrap();
         }

@@ -13,7 +13,7 @@ fn each_part_has_one_clip_and_the_clips_of_a_chapter_follow_each_other() {
             assert!(pair[0].1 < pair[0].2);
         }
     }
-    // The first chapter is long enough for more than one page.
+    // The first chapter must fill more than one page.
     assert!(parts.iter().filter(|p| p.chapter == 0).count() > 20);
 }
 
@@ -49,7 +49,6 @@ fn the_smil_file_and_the_chapter_name_each_part_and_the_package_links_them() {
         );
         assert!(chapter.contains(&format!("id=\"{}\">{}<", part.id, part.text)));
     }
-    // Both forms of a clock value.
     assert!(smil.contains("clipBegin=\"0:00:00.000\""));
     assert!(smil.contains("s\" clipEnd=\""));
     let package = text("OEBPS/content.opf");
@@ -90,11 +89,9 @@ fn an_edition_in_aac_or_mp3_names_its_audio_files_with_their_media_type() {
         for n in 1..=2 {
             let name = format!("OEBPS/audio/chapter{n}.{extension}");
             let (_, bytes) = files.iter().find(|(path, _)| *path == name).unwrap();
-            // The tone of the tests is in the files of `data/narration`.
             assert_eq!(bytes.as_slice(), tone_file(audio, n - 1).unwrap());
         }
     }
-    // The MP4 file starts with its `ftyp` box; the MP3 file with its ID3 tag or a frame.
     assert_eq!(&tone_file(Audio::Aac, 0).unwrap()[4..8], b"ftyp");
     let mp3 = tone_file(Audio::Mp3, 0).unwrap();
     assert!(mp3.starts_with(b"ID3") || (mp3[0] == 0xFF && mp3[1] & 0xE0 == 0xE0));
