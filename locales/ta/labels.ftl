@@ -25,3 +25,4 @@ labels-czech = செக்
 labels-finnish = ஃபின்னிஷ்
 labels-latin = லத்தீன்
 labels-greek = கிரேக்கம்
+labels-ancient-greek = பண்டைய கிரேக்கம்

@@ -25,3 +25,4 @@ labels-czech = Tsjechisch
 labels-finnish = Fins
 labels-latin = Latijn
 labels-greek = Grieks
+labels-ancient-greek = Oudgrieks

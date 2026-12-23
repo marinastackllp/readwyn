@@ -40,6 +40,7 @@ format-language-own-ces = Čeština
 format-language-own-fin = Suomi
 format-language-own-lat = Latina
 format-language-own-ell = Ελληνικά
+format-language-own-grc = Αρχαία Ελληνικά
 
 # The time that a person read a book: "2 h 5 min read". The duration is a text of
 # format-duration-*.

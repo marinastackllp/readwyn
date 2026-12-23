@@ -31,9 +31,9 @@ const NAME_START: char = '\u{E000}';
 const NAME_END: char = '\u{E001}';
 
 /// The languages that the Language menu offers, as ISO 639-2 codes.
-pub const LANGUAGES: [&str; 22] = [
-    "eng", "ara", "ben", "zho", "nld", "fra", "deu", "grc", "hin", "ita", "jpn", "kan", "kor",
-    "lat", "mal", "pol", "por", "rus", "spa", "swe", "tam", "tel",
+pub const LANGUAGES: [&str; 23] = [
+    "eng", "ara", "ben", "zho", "nld", "fra", "deu", "ell", "grc", "hin", "ita", "jpn", "kan",
+    "kor", "lat", "mal", "pol", "por", "rus", "spa", "swe", "tam", "tel",
 ];
 
 #[derive(Debug, Clone, PartialEq)]

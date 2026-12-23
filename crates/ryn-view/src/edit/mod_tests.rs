@@ -1395,6 +1395,21 @@ fn the_language_menu_lists_the_languages_by_name_and_the_current_code() {
 }
 
 #[test]
+fn the_language_menu_offers_modern_greek_and_names_ancient_greek_apart() {
+    let codes = language_choices(None);
+    assert!(codes.contains(&"ell".to_owned()), "{codes:?}");
+    assert!(codes.contains(&"grc".to_owned()), "{codes:?}");
+    let codes = language_choices(Some("ell"));
+    let names: std::collections::BTreeSet<&str> = codes.iter().map(|c| language_name(c)).collect();
+    assert_eq!(names.len(), codes.len(), "{names:?}");
+    assert_eq!(language_name("ell"), "Greek");
+    assert_ne!(
+        crate::format::own_language_name("grc"),
+        crate::format::own_language_name("ell")
+    );
+}
+
+#[test]
 fn the_voice_menu_marks_the_choice() {
     let mut form = form();
     form.set_listening(Some(english(None)));
