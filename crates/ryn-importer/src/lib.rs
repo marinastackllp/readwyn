@@ -771,15 +771,10 @@ pub fn html_to_text(html: &str) -> String {
     let mut rest: &str = &html;
     while let Some(range) = ryn_parse::markup::next_tag(rest) {
         text.push_str(&rest[..range.start]);
-        let tag = rest[range.start + 1..range.end - 1]
-            .trim()
-            .to_ascii_lowercase();
-        let name = tag
-            .trim_start_matches('/')
-            .split([' ', '/'])
-            .next()
-            .unwrap_or("");
-        if matches!(name, "br" | "p" | "div" | "li") && !text.ends_with('\n') && !text.is_empty() {
+        if ryn_api::details::tag_breaks_the_line(&rest[range.clone()])
+            && !text.ends_with('\n')
+            && !text.is_empty()
+        {
             text.push('\n');
         }
         rest = &rest[range.end..];

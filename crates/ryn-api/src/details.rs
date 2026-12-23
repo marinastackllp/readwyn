@@ -271,6 +271,30 @@ pub fn is_html(text: &str) -> bool {
     markup::next_tag(text).is_some()
 }
 
+pub fn tag_breaks_the_line(tag: &str) -> bool {
+    let name = tag
+        .trim_start_matches(['<', '/'])
+        .split(|c: char| c.is_whitespace() || c == '/' || c == '>')
+        .next()
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    matches!(
+        name.as_str(),
+        "p" | "br"
+            | "div"
+            | "li"
+            | "ul"
+            | "ol"
+            | "blockquote"
+            | "h1"
+            | "h2"
+            | "h3"
+            | "h4"
+            | "h5"
+            | "h6"
+    )
+}
+
 pub fn description_text(text: &str) -> String {
     if !is_html(text) {
         return entities::decode_description(text.trim());
@@ -296,28 +320,7 @@ pub fn description_text(text: &str) -> String {
         let Some(tag) = tag else {
             break;
         };
-        let name = rest[tag.start + 1..tag.end - 1]
-            .trim_start_matches('/')
-            .split(|c: char| c.is_whitespace() || c == '/')
-            .next()
-            .unwrap_or("")
-            .to_ascii_lowercase();
-        let block = matches!(
-            name.as_str(),
-            "p" | "br"
-                | "div"
-                | "li"
-                | "ul"
-                | "ol"
-                | "blockquote"
-                | "h1"
-                | "h2"
-                | "h3"
-                | "h4"
-                | "h5"
-                | "h6"
-        );
-        if block {
+        if tag_breaks_the_line(&rest[tag.clone()]) {
             if !out.is_empty() && !out.ends_with('\n') {
                 out.push('\n');
             }
