@@ -130,7 +130,10 @@ pub struct Named {
 #[cfg(not(target_os = "macos"))]
 impl Named {
     pub fn new(name: &str) -> Option<Named> {
-        let zone = jiff::tz::TimeZone::get(name).ok()?;
+        // Windows gives old names such as "Asia/Calcutta", and `tzdata` of Debian leaves them out.
+        let zone = jiff::tz::TimeZone::get(name)
+            .or_else(|_| jiff::tz::TimeZoneDatabase::bundled().get(name))
+            .ok()?;
         Some(Named {
             zone,
             name: name.to_owned(),
@@ -223,3 +226,7 @@ pub fn day_start(zone: &dyn Zone, day: Day) -> i64 {
 #[cfg(test)]
 #[path = "zone_tests.rs"]
 mod tests;
+
+#[cfg(all(test, target_os = "linux"))]
+#[path = "zone_of_another_computer_tests.rs"]
+mod of_another_computer_tests;
