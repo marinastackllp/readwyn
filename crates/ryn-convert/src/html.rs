@@ -2735,7 +2735,9 @@ pub fn write_nodes(nodes: &[Node], out: &mut String, in_pre: bool) {
                     || (e.foreign && e.children.is_empty())
                 {
                     out.push_str("/>");
-                    if is_block(&e.name) && !pre {
+                    // A line feed after a `br` is a second line break where the CSS of the
+                    // book keeps line ends.
+                    if is_block(&e.name) && e.name != "br" && !pre {
                         out.push('\n');
                     }
                     continue;
