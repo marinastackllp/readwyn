@@ -65,7 +65,6 @@ fn an_earlier_run_gives_the_heard_words_of_each_unit_without_an_error() {
          "heard": "chapter four", "seconds": 1.25, "error": null},
         {"book": "pg1", "chapter": 3, "text": "Gone.", "input": "Gone.",
          "heard": "", "seconds": 0.0, "error": "the voice failed"},
-        // pg10481: the name of a speaker before each of the speeches of a play.
         {"book": "pg1", "chapter": 3, "text": "JUHANI.", "input": "Juhani.",
          "heard": "juhani", "seconds": 0.5, "error": null},
         {"book": "pg1", "chapter": 3, "text": "JUHANI.", "input": "Juhani.",
@@ -84,7 +83,6 @@ fn an_earlier_run_gives_the_heard_words_of_each_unit_without_an_error() {
         out.get(&key).map(|q| q.iter().cloned().collect::<Vec<_>>()),
         Some(vec![(words("chapter four"), 1.25)])
     );
-    // Each unit of a repeated key keeps its own heard words, in the order of the run.
     let name = (
         "pg1".to_owned(),
         3,
@@ -101,9 +99,7 @@ fn an_earlier_run_gives_the_heard_words_of_each_unit_without_an_error() {
 
 #[test]
 fn the_expected_words_follow_the_reading_of_a_book() {
-    // Pride and Prejudice, Project Gutenberg #1342.
     assert_eq!(expected("en-GB", "CHAPTER II."), words("chapter 2"));
-    // Trafalgar, Project Gutenberg #16961.
     assert_eq!(expected("es-ES", "D. Alonso"), words("don alonso"));
     assert_eq!(
         expected("en-GB", "He went home.[12]"),
@@ -135,7 +131,6 @@ fn a_rescore_aligns_the_heard_words_with_the_expected_words_of_today() {
 
 #[test]
 fn the_lines_of_a_play_in_a_table_are_text_of_the_chapter() {
-    // R.U.R., Karel Čapek, Project Gutenberg #13083: the name and the line are cells.
     let cell = |text: &str| {
         vec![ryn_api::TextBlock {
             role: BlockRole::Paragraph,

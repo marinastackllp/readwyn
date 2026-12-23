@@ -1,6 +1,3 @@
-//! Speech recognition with Whisper on candle: greedy decoding, the language forced, no
-//! timestamps.
-
 use std::collections::HashMap;
 use std::path::Path;
 
@@ -10,7 +7,6 @@ use candle_transformers::models::whisper::{self as w, Config, audio, model::Whis
 
 use crate::decoder::Decoder;
 
-/// The sample rate of the input.
 pub const RATE: u32 = w::SAMPLE_RATE as u32;
 
 pub struct Recognizer {
@@ -23,9 +19,7 @@ pub struct Recognizer {
     special: HashMap<String, u32>,
     eot: u32,
     bias: Tensor,
-    /// The token embedding, transposed and contiguous: the logits of a step are
-    /// `x · embeddingᵀ`. candle's `final_linear` transposes the matrix of 51866 × 1280 at
-    /// each step, which took about 1 s a token on the CPU.
+    /// candle's `final_linear` transposes this matrix at each step: about 1 s a token on the CPU.
     unembed: Tensor,
 }
 
@@ -33,7 +27,6 @@ fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
 
-/// The device: Metal on macOS if it starts, else the CPU.
 pub fn device() -> Device {
     #[cfg(target_os = "macos")]
     if let Ok(d) = Device::new_metal(0) {
@@ -42,9 +35,6 @@ pub fn device() -> Device {
     Device::Cpu
 }
 
-/// The mel filters of Whisper: the triangles of the Slaney mel scale over the bins of an
-/// FFT of 400 samples at 16 kHz, with the area of each triangle normalized. Row-major,
-/// `n_mels` rows of 201 bins.
 pub fn mel_filters(n_mels: usize) -> Vec<f32> {
     let sr = f64::from(RATE);
     let n_fft = w::N_FFT;
@@ -85,7 +75,6 @@ pub fn mel_filters(n_mels: usize) -> Vec<f32> {
     out
 }
 
-/// The byte of each character of the byte-level BPE of Whisper.
 fn byte_of_char() -> HashMap<char, u8> {
     let mut map = HashMap::new();
     let mut extra = 0u32;
@@ -174,13 +163,11 @@ impl Recognizer {
             .ok_or_else(|| format!("the tokenizer has no {s}"))
     }
 
-    /// The text of `pcm` (mono at [`RATE`], at most 30 s) in the language `lang`.
+    /// `pcm` is mono at [`RATE`], at most 30 s.
     pub fn transcribe(&mut self, pcm: &[f32], lang: &str) -> Result<String, String> {
         self.transcribe_at_most(pcm, lang, usize::MAX)
     }
 
-    /// The text of `pcm` in the language `lang`, with at most `most` tokens: a window
-    /// that Whisper hears as a loop ("XXXXXXXX…") stops there.
     pub fn transcribe_at_most(
         &mut self,
         pcm: &[f32],

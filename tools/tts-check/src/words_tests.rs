@@ -61,7 +61,6 @@ fn dutch_number_words_become_digits() {
     assert_eq!(words("nl", "duizend achthonderdvijftien"), "1815");
     assert_eq!(words("nl", "tweeëntwintig en zevenenveertig"), "22 en 47");
     assert_eq!(words("nl", "vijf honderd"), "500");
-    // The article "een" stays a word.
     assert_eq!(words("nl", "een man"), "een man");
 }
 
@@ -111,7 +110,6 @@ fn swedish_compound_numbers_become_digits() {
 
 #[test]
 fn russian_number_words_become_digits() {
-    // tools/tts-check/data/sentences/ru.txt: Whisper writes "триста" as "300".
     assert_eq!(
         words("ru", "увозя триста пассажиров"),
         words("ru", "увозя 300 пассажиров")
@@ -127,7 +125,6 @@ fn a_compound_that_whisper_splits_is_one_word() {
     let join = |reference: &str, heard: &str| {
         join_split(&normalize("nl", reference), normalize("nl", heard)).join(" ")
     };
-    // tools/tts-check/data/sentences/nl.txt.
     assert_eq!(
         join("een kist sinaasappels", "een kist sinaas appels"),
         "een kist sinaasappels"
@@ -140,7 +137,6 @@ fn a_compound_that_whisper_splits_is_one_word() {
         "van een klaslokaal begraven"
     );
     assert_eq!(join("naar Valdimora", "naar Val di Mora"), "naar valdimora");
-    // A run that the reference has apart stays apart, and other words stay as they are.
     assert_eq!(
         join("klas lokaal of klaslokaal", "klas lokaal of klaslokaal"),
         "klas lokaal of klaslokaal"
@@ -189,8 +185,6 @@ fn german_and_italian_numbers_are_words_on_both_sides() {
 
 #[test]
 fn hindi_and_russian_spellings_of_one_sound_are_one_word() {
-    // Whisper writes the chandrabindu as the anusvara, leaves out the nukta, and writes
-    // ё as е: the same sound, another spelling.
     assert_eq!(normalize("hi", "गाँव"), normalize("hi", "गांव"));
     assert_eq!(normalize("hi", "आवाज़ ख़ुद"), normalize("hi", "आवाज खुद"));
     assert_eq!(normalize("ru", "вернётся"), normalize("ru", "вернется"));
@@ -199,7 +193,6 @@ fn hindi_and_russian_spellings_of_one_sound_are_one_word() {
 
 #[test]
 fn chinese_and_japanese_compare_character_by_character() {
-    // No spaces between words: each Han character and each kana is one unit (CER).
     assert_eq!(words("zh", "你好，世界。"), "你 好 世 界");
     assert_eq!(words("ja", "こんにちは、世界"), "こ ん に ち は 世 界");
     assert_eq!(words("zh", "在1984年"), "在 1984 年");
@@ -207,8 +200,6 @@ fn chinese_and_japanese_compare_character_by_character() {
 
 #[test]
 fn traditional_chinese_is_compared_as_simplified() {
-    // 吶喊, Lu Xun, Project Gutenberg #27166, in Traditional characters; Whisper writes
-    // Simplified characters.
     assert_eq!(
         normalize("zh", "我在年青時候也曾經做過許多夢，後來大半忘卻了"),
         normalize("zh", "我在年青时候也曾经做过许多梦后来大半忘却了")

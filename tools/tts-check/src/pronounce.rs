@@ -1,13 +1,3 @@
-//! The pronunciation check: each voice speaks the test sentences of its language, Whisper
-//! transcribes the audio, and the words are compared.
-//!
-//! - The audio goes from the 24 kHz of the voice to the 16 kHz of Whisper through a
-//!   low-pass filter ([`ryn_tts::audio::resample`]).
-//! - Whisper transcribes each sentence with greedy decoding, the language of the voice
-//!   forced, and no timestamps ([`crate::whisper`]).
-//! - Both sides go through [`words::normalize`], and the heard words through
-//!   [`words::join_split`].
-
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -20,7 +10,6 @@ use ryn_tts::catalog::{self, VoiceSpec};
 use crate::whisper::{self, Recognizer};
 use crate::words::{self, Edit};
 
-/// The test sentences of a language, one for each line.
 pub fn sentences(lang: &str) -> Vec<&'static str> {
     let text = match lang {
         "en" => include_str!("../data/sentences/en.txt"),
@@ -65,7 +54,6 @@ pub struct Options {
     pub wav: Option<PathBuf>,
 }
 
-/// One sentence of one voice.
 struct Heard {
     sentence: usize,
     heard: String,
@@ -89,14 +77,11 @@ impl VoiceResult {
     fn errors(&self) -> usize {
         self.heard.iter().map(|h| h.edits.len()).sum()
     }
-    /// The word error rate (WER): the edits (substitutions, deletions, and insertions)
-    /// divided by the words of the reference.
     fn wer(&self) -> f64 {
         self.errors() as f64 / self.words().max(1) as f64
     }
 }
 
-/// What the synthesis thread sends.
 enum Spoken {
     Sentence {
         voice: usize,
@@ -114,7 +99,6 @@ fn pack_folder(tools: &Path, voice: &VoiceSpec) -> PathBuf {
     tools.join("tts").join("packs").join(voice.pack)
 }
 
-/// The voices to check: those of `only`, else every voice whose pack folder exists.
 pub fn chosen(tools: &Path, only: Option<&[String]>) -> Vec<&'static VoiceSpec> {
     catalog::voices()
         .iter()
@@ -169,7 +153,6 @@ pub fn run(opts: &Options) -> Result<(), String> {
         })
         .collect();
 
-    // Synthesis runs on the CPU in its own thread; Whisper runs here.
     let (tx, rx) = mpsc::sync_channel::<Spoken>(8);
     let tools = opts.tools.clone();
     let list = voices.clone();
@@ -293,8 +276,7 @@ fn report(results: &[VoiceResult], model: &str, total: f64) -> String {
         if let Some(e) = &r.error
             && r.heard.is_empty()
         {
-            // The first line of the error; an input that the model misses is named
-            // after a long path of ONNX Runtime.
+            // ONNX Runtime names a missing input after a long path.
             let line = e.lines().next().unwrap_or_default();
             let e: String = match line.find("Missing Input") {
                 Some(i) => format!("{} … {}", &line[..line.find(':').unwrap_or(0)], &line[i..]),
@@ -326,7 +308,6 @@ fn report(results: &[VoiceResult], model: &str, total: f64) -> String {
         );
     }
 
-    // Per language: the WER of each sentence over the voices, and the words that differ.
     let mut langs: Vec<String> = Vec::new();
     for r in results {
         let lang = catalog::primary(r.voice.tag);
