@@ -4,6 +4,7 @@
 mod common;
 
 use common::{Home, moby};
+use ryn_api::calls::LibraryCalls as _;
 use serde_json::json;
 
 #[test]
@@ -209,9 +210,20 @@ fn a_command_that_shows_the_app_says_so_without_an_app() {
         ..ryn_cli::Env::default()
     };
     home.run_with(&env, &["book", "open", &id]).json();
-    let urls = shown.urls.lock().unwrap().clone();
-    assert_eq!(urls.len(), 1);
-    assert!(urls[0].starts_with("file://"), "{urls:?}");
+    let shown_urls = || std::mem::take(&mut *shown.urls.lock().unwrap());
+    let first = home.core.libraries().unwrap()[0].id.clone();
+    assert_eq!(shown_urls(), [format!("readwyn://book/{first}/{id}")]);
+    // The same file in a second library: the app gets the library that the command names.
+    home.run(&["library", "create", "Work"]).json();
+    let file = home.dir.path().join("moby.epub");
+    std::fs::write(&file, ryn_fixtures::books::epub(&moby())).unwrap();
+    let added = home.run(&["book", "add", file.to_str().unwrap(), "--library", "Work"]);
+    let copy = added.json()["added"][0].to_string();
+    home.run_with(&env, &["book", "open", &copy, "--library", "Work"])
+        .json();
+    let libraries = home.core.libraries().unwrap();
+    let work = &libraries.iter().find(|l| l.name == "Work").unwrap().id;
+    assert_eq!(shown_urls(), [format!("readwyn://book/{work}/{copy}")]);
     // Without a way to show the app, the command fails and says why.
     let run = home.run(&["book", "open", &id]);
     assert_eq!(run.code, 1);

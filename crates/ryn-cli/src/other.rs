@@ -4,8 +4,8 @@
 use std::path::PathBuf;
 
 use ryn_api::{
-    ApiError, DeviceInfo, ErrorKind, ImportInto, JobId, Level, StatsQuery, StatsRange, StatsScope,
-    Timestamp,
+    ApiError, BookLink, DeviceInfo, ErrorKind, ImportInto, JobId, Level, StatsQuery, StatsRange,
+    StatsScope, Timestamp,
 };
 use serde_json::{Value, json};
 
@@ -46,13 +46,18 @@ pub(crate) fn host_stop(ctx: &mut Ctx<'_>) -> CliResult<Output> {
 pub(crate) fn open(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let library = ctx.library()?;
     let book = ctx.book(0)?;
-    let file = ctx.api()?.book_file(&library.id, book)?;
+    // A book that is not there is an error here, before the app comes to the front.
+    ctx.api()?.book_file(&library.id, book)?;
+    let link = BookLink {
+        library: library.id,
+        book,
+    };
     let show = ctx.env.show.as_ref().ok_or_else(|| {
         CliError::from(ryn_api::ApiError::other(
             "this program cannot start the app",
         ))
     })?;
-    show(&[ryn_api::file_url(&file)])?;
+    show(&[link.url()])?;
     Ok(Output::Json(json!({ "opened": book.0 })))
 }
 

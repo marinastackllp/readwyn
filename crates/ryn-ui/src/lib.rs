@@ -258,7 +258,8 @@ pub fn window_options(cx: &App) -> WindowOptions {
 /// The URLs that the system or a second start asked the app to open, until the window
 /// takes them: book files as `file://` URLs, and these `readwyn://` URLs:
 /// `readwyn://server` (Settings › Readwyn server) and `readwyn://server/pair` (with the
-/// pairing code). The menu of the menu bar icon opens them. macOS gives the files to
+/// pairing code), which the menu of the menu bar icon opens, and the link of a book
+/// ([`ryn_api::BookLink`]). macOS gives the files to
 /// `application:openURLs:` as `file://` URLs, and GPUI passes them here. The window takes
 /// them at its activation, at each check of the server (every 2 s), and once the libraries
 /// are loaded at a cold start (`LibraryWindow::open_urls`).

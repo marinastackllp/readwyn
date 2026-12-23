@@ -4,7 +4,8 @@
 
 use std::path::PathBuf;
 
-use ryn_api::{AddReport, FileContent, FileId, OpenFile, ReaderSettings};
+use ryn_api::{AddReport, BookLink, FileContent, FileId, OpenFile, ReaderSettings};
+use ryn_view::book::BookTarget;
 use ryn_view::opened::{
     AttachRequest, Attached, FileAdded, FileOpened, FoundBookStep, OpenFileAnswer, OpenFileStart,
     ReviewDone,
@@ -81,6 +82,35 @@ impl LibraryWindow {
                             view.say(more, false, cx);
                         }
                     }
+                }
+            },
+        );
+    }
+
+    /// Opens the book of `link` in its own library, also if the current library has the same
+    /// file.
+    pub(crate) fn open_book_link(&mut self, link: BookLink, cx: &mut Context<Self>) {
+        cx.activate(true);
+        if let Some(text) = self.state.open_refused() {
+            self.say(text, true, cx);
+            return;
+        }
+        let BookLink { library, book } = link;
+        let asked = library.clone();
+        let seq = self.state.book.opens.ask(BookTarget {
+            library: library.clone(),
+            book,
+        });
+        self.call_result(
+            Some(ryn_text::text!("opened-opening")),
+            cx,
+            move |backend| ryn_view::opened::actions::check_link_library(backend, &asked),
+            move |view, checked, cx| {
+                let late = !view.state.book.opens.answer(seq);
+                match checked {
+                    Err(error) => view.say(error.message, true, cx),
+                    Ok(()) if late => {}
+                    Ok(()) => view.open_found_book(library, book, None, cx),
                 }
             },
         );

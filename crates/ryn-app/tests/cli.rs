@@ -501,5 +501,6 @@ fn a_book_opens_in_the_app_that_a_new_package_installed() {
         std::thread::sleep(Duration::from_millis(50));
     }
     let url = std::fs::read_to_string(&opened).expect("the app did not start");
-    assert!(url.starts_with("file://"), "{url}");
+    assert!(url.starts_with("readwyn://book/"), "{url}");
+    assert!(url.ends_with(&format!("/{book}")), "{url}");
 }

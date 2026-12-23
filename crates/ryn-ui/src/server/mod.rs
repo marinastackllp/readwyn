@@ -258,6 +258,13 @@ impl LibraryWindow {
                 crate::OPEN_URLS.lock().extend(waiting);
             }
         }
+        for link in ryn_view::opened::take_book_links(&mut urls) {
+            if self.state.library.loaded {
+                self.open_book_link(link, cx);
+            } else {
+                crate::OPEN_URLS.lock().push(link.url());
+            }
+        }
         let mut settings_opened = false;
         for url in urls {
             let Some(link) = ryn_api::server::ServerLink::parse(&url) else {

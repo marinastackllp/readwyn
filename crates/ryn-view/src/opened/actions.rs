@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use ryn_api::{AddReport, ApiResult, Backend, FileId, FileOpening, LibraryId};
+use ryn_api::{AddReport, ApiError, ApiResult, Backend, FileId, FileOpening, LibraryId};
 
 use super::{AttachRequest, Attached, OpenFileAnswer, OpenFileRequest};
 use crate::reader::source::AddTarget;
@@ -50,6 +50,17 @@ pub fn open_book_files(
         targets,
         settings,
     })
+}
+
+/// Checks that the server that the app shows has `library`, the library of a link: the link can
+/// come from a time before a change of the server.
+pub fn check_link_library(backend: &dyn Backend, library: &LibraryId) -> ApiResult<()> {
+    let libraries = backend.libraries()?;
+    if libraries.iter().any(|l| l.id == *library) {
+        Ok(())
+    } else {
+        Err(ApiError::not_found(ryn_text::text!("opened-library-gone")))
+    }
 }
 
 /// Adds the copy of the file to `library`. A failed add is a part of the answer: the reader

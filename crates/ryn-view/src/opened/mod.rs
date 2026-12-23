@@ -6,7 +6,7 @@ pub mod actions;
 use std::path::PathBuf;
 
 use ryn_api::{
-    AddReport, BookId, ComicBook, FileId, FileOpening, LibraryId, OpenFile, ReaderBook,
+    AddReport, BookId, BookLink, ComicBook, FileId, FileOpening, LibraryId, OpenFile, ReaderBook,
     ReaderSettings,
 };
 
@@ -237,14 +237,35 @@ pub fn take_file_urls(urls: &mut Vec<String>) -> Vec<PathBuf> {
     paths
 }
 
+/// Takes the links of books out of `urls`. Every other URL stays.
+pub fn take_book_links(urls: &mut Vec<String>) -> Vec<BookLink> {
+    let mut links = Vec::new();
+    urls.retain(|url| match BookLink::parse(url) {
+        Some(link) => {
+            links.push(link);
+            false
+        }
+        None => true,
+    });
+    links
+}
+
 impl ViewState {
+    /// The error if no file and no link opens now. A review of matching books waits for an
+    /// answer in the sheet that an add from the reader needs too: it ends first.
+    pub fn open_refused(&self) -> Option<String> {
+        self.health
+            .review
+            .is_some()
+            .then(|| finish_review().to_owned())
+    }
+
     /// Decides what a double click on `paths` does. Returns `None` if there is no file. The
-    /// first file opens, and the other files stay closed. A review of matching books waits
-    /// for an answer in the sheet that an add from the reader needs too: it ends first.
+    /// first file opens, and the other files stay closed.
     pub fn open_file_start(&self, paths: &[PathBuf]) -> Option<OpenFileStart> {
         let path = paths.first()?.clone();
-        if self.health.review.is_some() {
-            return Some(OpenFileStart::Refused(finish_review().to_owned()));
+        if let Some(text) = self.open_refused() {
+            return Some(OpenFileStart::Refused(text));
         }
         Some(OpenFileStart::Open {
             more: source::other_files(paths.len() - 1),
