@@ -386,6 +386,17 @@ impl TextBlock {
     }
 }
 
+/// What follows a picture in the text of a paragraph.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum PictureEnd {
+    Letter,
+    /// White space or a line break, and then text.
+    Space,
+    /// No text: the paragraph ends.
+    Nothing,
+}
+
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct ImageBlock {
     /// The image file, extracted from the book. The UI only draws it.
@@ -399,6 +410,10 @@ pub struct ImageBlock {
     /// The canonical-text offset where the image is: the offset of the text after it. In
     /// `<p>Before.</p><img/><p>After.</p>`, the image and "After" have the same offset.
     pub offset: u32,
+    /// What follows the picture in its paragraph. `None` if no text of the paragraph comes
+    /// before the picture.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after_text: Option<PictureEnd>,
     /// The width and the height that the style of the book gives the picture. The
     /// picture keeps its proportions if the book gives one of them.
     #[serde(default, skip_serializing_if = "Option::is_none")]

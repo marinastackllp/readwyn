@@ -1216,8 +1216,16 @@ impl Synth for Recording {
     }
 }
 
-#[test]
-fn a_passage_that_the_book_marks_as_french_reads_in_the_french_voice() {
+/// The parts that the voices of `packs` say for a book in `language` of one chapter with
+/// the XHTML `body`, up to the part that ends in `last`: the ID of the voice and the text.
+/// `audiobook`: Create audiobook asks for them, else the listening.
+fn said(
+    packs: &[&str],
+    language: &str,
+    body: &str,
+    last: &str,
+    audiobook: bool,
+) -> Vec<(String, String)> {
     use ryn_api::{FileContent, FileOpening};
     let env = Env::new();
     let spoken = Arc::new(parking_lot::Mutex::new(Vec::new()));
@@ -1230,16 +1238,17 @@ fn a_passage_that_the_book_marks_as_french_reads_in_the_french_voice() {
             },
         ),
     );
-    // A Dutch voice, and the Natural download with its French voice.
-    ready(&env, "standard-pim");
-    ready(&env, "natural");
-    // Eline Vere, Louis Couperus, Project Gutenberg #19563.
+    for pack in packs {
+        ready(&env, pack);
+    }
     let mut spec = ryn_fixtures::books::BookSpec::new("Eline Vere", "Louis Couperus");
-    spec.language = "nl".to_owned();
-    spec.markup = true;
-    spec.chapters = vec![vec![
-        "—Maar ik verveel je met mijn klachten, <span lang=\"fr\">parlons autre chose</span>! viel hij zichzelven met veranderde stem in de rede.".to_owned(),
-    ]];
+    spec.language = language.to_owned();
+    spec.chapters = vec![Vec::new()];
+    spec.blocks = vec![(0, 0, body.to_owned())];
+    spec.images = vec![(
+        "letter.jpg".to_owned(),
+        ryn_fixtures::books::cover_jpeg([0; 3], [255; 3]),
+    )];
     let path = env.file("eline-vere.epub", &ryn_fixtures::books::epub(&spec));
     let FileOpening::Outside(file) = env.core.open_file(&path, None).unwrap() else {
         panic!("not opened outside the libraries");
@@ -1247,39 +1256,112 @@ fn a_passage_that_the_book_marks_as_french_reads_in_the_french_voice() {
     let FileContent::Book(book) = &file.content else {
         panic!("not a book");
     };
-    let request = ListenRequest {
-        source: ListenSource::File(file.id),
-        from: ReadingPosition {
-            chapter: book.chapters[0].clone(),
-            offset: 0,
-        },
-        word: false,
-        chapters: book.chapters.clone(),
-        language: book.language.clone(),
-    };
-    assert!(matches!(
-        env.core.listen(&request).unwrap(),
-        ListenStart::Started(_)
-    ));
-    let said = wait("three parts", || {
+    let source = ListenSource::File(file.id);
+    if audiobook {
+        let fetch = env.core.local_fetch(&source).unwrap();
+        env.core
+            .create_audiobook_with(
+                &LibraryId("a-library".to_owned()),
+                PIRANESI,
+                fetch,
+                book.language.as_deref(),
+                None,
+            )
+            .unwrap();
+    } else {
+        let request = ListenRequest {
+            source,
+            from: ReadingPosition {
+                chapter: book.chapters[0].clone(),
+                offset: 0,
+            },
+            word: false,
+            chapters: book.chapters.clone(),
+            language: book.language.clone(),
+        };
+        assert!(matches!(
+            env.core.listen(&request).unwrap(),
+            ListenStart::Started(_)
+        ));
+    }
+    let said = wait(last, || {
         let said = spoken.lock().clone();
-        (said.len() >= 3).then_some(said)
+        said.iter()
+            .any(|(_, text): &(String, String)| text.ends_with(last))
+            .then_some(said)
     });
     env.core.listen_control(&ListenControl::Stop).unwrap();
-    let french: Vec<_> = said
-        .iter()
-        .filter(|(_, t)| t == "parlons autre chose!")
-        .collect();
-    assert_eq!(french.len(), 1, "{said:?}");
-    assert_eq!(
-        ryn_tts::catalog::voice(&french[0].0).map(|v| ryn_tts::catalog::primary(v.tag)),
-        Some("fr".to_owned()),
-        "{said:?}"
+    said
+}
+
+/// The texts of `said` with the language of the voice of each.
+fn by_language(said: &[(String, String)]) -> Vec<(String, &str)> {
+    said.iter()
+        .map(|(voice, text)| {
+            let tag = ryn_tts::catalog::voice(voice).unwrap().tag;
+            (ryn_tts::catalog::primary(tag), text.as_str())
+        })
+        .collect()
+}
+
+#[test]
+fn a_passage_that_the_book_marks_as_french_reads_in_the_french_voice() {
+    // Eline Vere, Louis Couperus, Project Gutenberg #19563. A Dutch voice, and the Natural
+    // download with its French voice.
+    let said = said(
+        &["standard-pim", "natural"],
+        "nl",
+        "<p>—Maar ik verveel je met mijn klachten, <span lang=\"fr\">parlons autre chose</span>! viel hij zichzelven met veranderde stem in de rede.</p>",
+        "in de rede.",
+        false,
     );
-    assert!(
-        said.iter()
-            .filter(|(_, t)| t != "parlons autre chose!")
-            .all(|(voice, _)| voice == "standard-pim"),
-        "{said:?}"
+    assert_eq!(
+        by_language(&said),
+        [
+            ("nl".to_owned(), "—Maar ik verveel je met mijn klachten,"),
+            ("fr".to_owned(), "parlons autre chose!"),
+            (
+                "nl".to_owned(),
+                "viel hij zichzelven met veranderde stem in de rede."
+            ),
+        ]
+    );
+}
+
+/// An old book of science has its symbols as pictures.
+#[test]
+fn a_picture_of_a_letter_in_a_paragraph_is_a_word_of_its_own() {
+    let letter = |alt: &str| format!("<img src=\"../images/letter.jpg\" alt=\"{alt}\"/>");
+    let (a, x, m) = (letter("A"), letter("X"), letter("M"));
+    let said = said(
+        &["natural"],
+        "en",
+        &format!(
+            "<p>Let {a} be the centre of the circle.</p>\
+             <p>We draw the line to {x}</p><p>Then we stop there.</p>\
+             <p>We draw it to {x} </p><p>So we go on.</p>\
+             <ul><li>the point {a}</li><li>the line and more</li></ul>\
+             <h2>Appendix {a}</h2><p>The tables follow here.</p>\
+             <p>{m}R. BENNET was among them.</p>"
+        ),
+        "among them.",
+        false,
+    );
+    let texts: Vec<&str> = said.iter().map(|(_, text)| text.as_str()).collect();
+    assert_eq!(
+        texts,
+        [
+            "Let",
+            "A be the centre of the circle.",
+            "We draw the line to",
+            "Then we stop there.",
+            "We draw it to",
+            "So we go on.",
+            "the point",
+            "the line and more",
+            "Appendix",
+            "The tables follow here.",
+            "MR. BENNET was among them."
+        ]
     );
 }

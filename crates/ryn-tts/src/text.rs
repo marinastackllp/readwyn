@@ -30,7 +30,7 @@
 //!   no sentence joins a sentence of another language.
 //! - A sentence without a letter or a digit ("* * *") is not read.
 
-use ryn_api::{BlockRole, Inline, RenderBlock, RenderChapter, TextBlock};
+use ryn_api::{BlockRole, Inline, PictureEnd, RenderBlock, RenderChapter, TextBlock};
 use sha2::{Digest, Sha256};
 
 /// The longest sentence that one call of an engine speaks, in characters. Kokoro takes at
@@ -517,7 +517,9 @@ fn small_capitals(chars: &mut [Placed]) {
 /// "R. BENNET was among"), or a few words that end in one capital letter
 /// (`<img alt="Декоративная буква Б">` before "лагодаря"). The paragraph after it starts
 /// with the letter: after a description of words, only if the paragraph starts with a
-/// letter in lower case, the rest of the word ([`Initial::described`]).
+/// letter in lower case, the rest of the word ([`Initial::described`]). A letter in the text
+/// of a paragraph (`Let <img alt="A"/> be`) is a word of its own, and a letter at its end is
+/// not read.
 fn drop_cap(image: &ryn_api::ImageBlock) -> Option<Initial> {
     let alt = image.alt.as_deref()?.trim();
     let mut words = alt.split_whitespace().rev();
@@ -525,13 +527,19 @@ fn drop_cap(image: &ryn_api::ImageBlock) -> Option<Initial> {
     let mut chars = last.chars();
     let c = chars.next()?;
     let described = words.count();
-    (chars.next().is_none() && c.is_alphabetic() && c.is_uppercase() && described <= 3).then_some(
-        Initial {
+    let own_word = match image.after_text {
+        Some(PictureEnd::Nothing) => return None,
+        Some(PictureEnd::Space) => true,
+        Some(PictureEnd::Letter) | None => false,
+    };
+    let most = if own_word { 0 } else { 3 };
+    (chars.next().is_none() && c.is_alphabetic() && c.is_uppercase() && described <= most)
+        .then_some(Initial {
             c,
             offset: image.offset,
             described: described > 0,
-        },
-    )
+            own_word,
+        })
 }
 
 /// The letter of a drop cap ([`drop_cap`]).
@@ -541,6 +549,7 @@ struct Initial {
     offset: u32,
     /// The description of the image has words before the letter.
     described: bool,
+    own_word: bool,
 }
 
 /// The words of a formula and its canonical-text range.
@@ -655,24 +664,25 @@ fn paragraph(
         c,
         offset,
         described,
+        own_word,
     }) = initial
         && chars
             .iter()
             .find(|p| !p.c.is_whitespace())
             .is_some_and(|p| p.c.is_alphabetic() && (!described || p.c.is_lowercase()))
     {
-        chars.insert(
-            0,
-            Placed {
-                c,
-                offset,
-                formula: None,
-                lang: chars
-                    .iter()
-                    .find(|p| p.c.is_alphabetic())
-                    .and_then(|p| p.lang.clone()),
-            },
-        );
+        let lang = chars
+            .iter()
+            .find(|p| p.c.is_alphabetic())
+            .and_then(|p| p.lang.clone());
+        let placed = |c| Placed {
+            c,
+            offset,
+            formula: None,
+            lang: lang.clone(),
+        };
+        let space = own_word.then(|| placed(' '));
+        chars.splice(0..0, std::iter::once(placed(c)).chain(space));
         small_capitals(&mut chars);
     } else if opening {
         small_capitals(&mut chars);
