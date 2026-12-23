@@ -92,3 +92,20 @@ fn a_style_attribute_splits_as_css_does() {
     let lines = "<p style=\"margin: 0;\n  color: red\">T</p>";
     assert_eq!(clean_document(lines, "ch1.xhtml"), lines);
 }
+
+#[test]
+fn a_cut_url_leaves_no_new_url_behind() {
+    for css in [
+        "p{}/url(https://zoo.invalid/a)*\"*/ q{background:url(https://zoo.invalid/b.png)}\"",
+        "@import url(https://zoo.invalid/a.css) \"https://zoo.invalid/b.css\";",
+        "@import image-set(\"https://zoo.invalid/a.css\")'https://zoo.invalid/b.css';",
+        "@import \"https://zoo.invalid/a.css\" \"https://zoo.invalid/b.css\";",
+        "q{background:u/**/url(https://zoo.invalid/a)rl(https://zoo.invalid/b.png)}",
+        "@impor\\74\"https://zoo.invalid/a\"url(a'b)\"');q{background:url(https://zoo.invalid/b.png)}\"",
+        "@impor\\74 \"https://zoo.invalid/a\"url(a'b)\"');q{background:url(https://zoo.invalid/b.png)}\"",
+    ] {
+        let out = clean_css(css, "a.css");
+        let again = clean_css(&out, "a.css");
+        assert!(matches!(again, Cow::Borrowed(_)), "{out:?} gives {again:?}");
+    }
+}

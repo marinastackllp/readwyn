@@ -553,6 +553,8 @@ fn holds_urls(name: &str) -> bool {
 /// The outermost open function of [`holds_urls`], while [`clean_css_in`] reads it.
 struct UrlFunction {
     start: usize,
+    /// It is the target of an `@import`.
+    imported: bool,
     /// The count of its brackets that are open.
     depth: usize,
     unsafe_url: bool,
@@ -564,7 +566,7 @@ fn clean_css_in<'a>(css: &'a str, folder: Option<&str>) -> Cow<'a, str> {
     // The byte ranges that go, in order and without overlaps.
     let mut cuts: Vec<(usize, usize)> = Vec::new();
     let mut open: Option<UrlFunction> = None;
-    // Only white space and comments stand between an `@import` and the token.
+    // Only white space, comments, and cuts stand between an `@import` and the token.
     let mut import = false;
     let mut end = 0;
     while end < css.len() {
@@ -578,6 +580,7 @@ fn clean_css_in<'a>(css: &'a str, folder: Option<&str>) -> Cow<'a, str> {
             CssToken::Url(url) => {
                 if unsafe_url(&url) {
                     cuts.push((start, end));
+                    import = imported;
                 }
             }
             CssToken::Text(url) => {
@@ -585,6 +588,7 @@ fn clean_css_in<'a>(css: &'a str, folder: Option<&str>) -> Cow<'a, str> {
                     function.unsafe_url |= unsafe_url(&url);
                 } else if imported && unsafe_url(&url) {
                     cuts.push((start, end));
+                    import = true;
                 }
             }
             CssToken::Function(name) => {
@@ -593,6 +597,7 @@ fn clean_css_in<'a>(css: &'a str, folder: Option<&str>) -> Cow<'a, str> {
                 } else if holds_urls(&name) {
                     open = Some(UrlFunction {
                         start,
+                        imported,
                         depth: 1,
                         unsafe_url: false,
                     });
@@ -616,6 +621,7 @@ fn clean_css_in<'a>(css: &'a str, folder: Option<&str>) -> Cow<'a, str> {
         {
             while cuts.pop_if(|cut| cut.0 > function.start).is_some() {}
             cuts.push((function.start, end));
+            import = function.imported;
         }
     }
     if cuts.is_empty() {
@@ -626,6 +632,9 @@ fn clean_css_in<'a>(css: &'a str, folder: Option<&str>) -> Cow<'a, str> {
     for (from, to) in cuts {
         out.push_str(css.get(last..from).unwrap_or_default());
         last = to;
+        // Without it, the two sides of the cut can join to one token. A space does not do: an
+        // escape before the cut would take it.
+        out.push_str("/**/");
     }
     out.push_str(css.get(last..).unwrap_or_default());
     Cow::Owned(out)
