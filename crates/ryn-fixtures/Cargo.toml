@@ -8,6 +8,7 @@ license.workspace = true
 [dependencies]
 ryn-knobs.workspace = true
 ryn-parse.workspace = true
+flate2.workspace = true
 jpeg-encoder.workspace = true
 rusqlite.workspace = true
 zip.workspace = true

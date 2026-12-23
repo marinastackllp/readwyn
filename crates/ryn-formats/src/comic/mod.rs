@@ -2,6 +2,7 @@ mod archive;
 mod image;
 mod info;
 mod order;
+mod sevenz_source;
 mod zip_source;
 
 use std::collections::{HashMap, HashSet};
@@ -354,6 +355,10 @@ mod clean_text_tests;
 #[cfg(test)]
 #[path = "mod_damaged_archives_tests.rs"]
 mod damaged_archives_tests;
+
+#[cfg(test)]
+#[path = "mod_sevenz_blocks_tests.rs"]
+mod sevenz_blocks_tests;
 
 #[cfg(test)]
 #[path = "mod_still_covers_tests.rs"]

@@ -18,7 +18,7 @@ use super::order::{
 use super::zip_source::{ZipSource, open_archive};
 use super::{
     MAX_ARCHIVE_BYTES, MAX_COMPRESSION_RATIO, MAX_PAGE_BYTES, RATIO_SLACK_BYTES, kept_and_cover,
-    page_entries,
+    page_entries, sevenz_source,
 };
 use crate::FormatError;
 use crate::image_end::{CutAtImageEnd, cut_at_image_end};
@@ -123,7 +123,7 @@ pub(crate) fn zip_failed(what: &str, error: zip::result::ZipError) -> FormatErro
     }
 }
 
-fn sevenz_failed(what: &str, error: sevenz_rust2::Error) -> FormatError {
+pub(crate) fn sevenz_failed(what: &str, error: sevenz_rust2::Error) -> FormatError {
     match error {
         sevenz_rust2::Error::Io(e, _) | sevenz_rust2::Error::FileOpen(e, _) => read_failed(what, e),
         other => malformed(what, other),
@@ -556,9 +556,7 @@ fn read_7z<R: Read + Seek>(
     limits: &Limits,
 ) -> Result<(SevenZ<R>, Listing), FormatError> {
     let password = Password::empty();
-    let archive = sevenz_rust2::Archive::read(&mut source, &password)
-        // Not UI text: an error of the reader of the file format, for developers.
-        .map_err(|e| sevenz_failed("the 7z archive does not open", e))?;
+    let archive = sevenz_source::open_archive(&mut source, &password)?;
     let mut listing = Listing::default();
     let mut infos: Vec<(String, usize)> = Vec::new();
     for (index, entry) in archive.files.iter().enumerate() {
