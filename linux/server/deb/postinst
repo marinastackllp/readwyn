@@ -1,6 +1,4 @@
 #!/bin/sh
-# After an install or an update: the new unit and the new binary take effect. The
-# libraries of the users stay.
 set -e
 #UNITS#
 if [ "$1" = configure ]; then

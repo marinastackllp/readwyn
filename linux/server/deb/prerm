@@ -1,5 +1,4 @@
 #!/bin/sh
-# Before a removal: the servers stop. An update keeps them running.
 set -e
 #UNITS#
 if [ "$1" = remove ]; then
