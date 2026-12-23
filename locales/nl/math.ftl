@@ -145,6 +145,7 @@ math-end-determinant = einde determinant
 math-table = begin tabel van { $rows } bij { $columns }
 math-end-table = einde tabel
 math-row = rij { $number }
+math-blank = leeg
 
 math-plus = plus
 math-minus = min

@@ -168,6 +168,7 @@ words! {
     Table => text!("math-table", rows = ROWS, columns = COLUMNS),
     EndTable => text!("math-end-table"),
     Row => text!("math-row", number = NUMBER),
+    Blank => text!("math-blank"),
     Plus => text!("math-plus"),
     Minus => text!("math-minus"),
     Times => text!("math-times"),

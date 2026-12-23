@@ -145,6 +145,7 @@ math-end-determinant = 行列式結束
 math-table = { $rows } 列 { $columns } 行表格
 math-end-table = 表格結束
 math-row = 第 { $number } 列
+math-blank = 空白
 
 math-plus = 加
 math-minus = 減

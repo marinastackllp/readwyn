@@ -933,3 +933,45 @@ fn a_letter_of_a_mathematical_alphabet_says_its_plain_letter() {
         "f of x",
     );
 }
+
+#[test]
+fn an_empty_cell_of_a_matrix_says_blank() {
+    let row = |cells: [&str; 3]| {
+        let cells = cells.map(|cell| format!("<mtd>{cell}</mtd>")).concat();
+        format!("<mtr>{cells}</mtr>")
+    };
+    let (a, b) = ("<mi>a</mi>", "<mi>b</mi>");
+    let hidden = "<mphantom><mn>0</mn></mphantom>";
+    let table = format!(
+        "<mtable>{}{}</mtable>",
+        row([a, "", b]),
+        row(["", hidden, b])
+    );
+    check(
+        &format!("<mo>(</mo>{table}<mo>)</mo>"),
+        "the 2 by 3 matrix; row 1: a, blank, b; row 2: blank, blank, b; end matrix",
+    );
+    check(
+        &format!("<mo>|</mo>{table}<mo>|</mo>"),
+        "the 2 by 3 determinant; row 1: a, blank, b; row 2: blank, blank, b; end determinant",
+    );
+    check(&table, "the 2 by 3 table; row 1: a, b; row 2: b; end table");
+    check(
+        &format!("<mo>(</mo><mtable><mtr><mtd>{table}</mtd></mtr></mtable><mo>)</mo>"),
+        "the 1 by 1 matrix; row 1: the 2 by 3 table; row 1: a, b; row 2: b; end table; end matrix",
+    );
+    for space in [
+        "<mtext>&#xA0;</mtext>",
+        "<mi>&#x2003;</mi>",
+        "<mo>&#x200B;</mo>",
+        "&#xA0;",
+    ] {
+        check(
+            &format!(
+                "<mo>(</mo><mtable>{}</mtable><mo>)</mo>",
+                row([space, a, b])
+            ),
+            "the 1 by 3 matrix; row 1: blank, a, b; end matrix",
+        );
+    }
+}

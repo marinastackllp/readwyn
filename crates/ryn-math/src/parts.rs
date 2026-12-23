@@ -2,6 +2,7 @@ use std::slice;
 
 use crate::Word;
 use crate::speech::{self, Item, MAX_SPEECH_DEPTH};
+use crate::symbols;
 use crate::tree::{Kind, Node};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -149,7 +150,7 @@ fn item_part(item: &Item<'_>, depth: usize) -> Option<Part> {
             Some(table) => Part {
                 role: Role::Table,
                 words,
-                children: table_rows(table, depth),
+                children: table_rows(table, true, depth),
             },
             None => Part {
                 role: Role::Fenced,
@@ -261,12 +262,12 @@ fn node_part(node: &Node, words: String, depth: usize) -> Part {
         Kind::Table => Part {
             role: Role::Table,
             words,
-            children: table_rows(node, depth),
+            children: table_rows(node, false, depth),
         },
         Kind::TableRow | Kind::LabeledRow => Part {
             role: Role::TableRow,
             words,
-            children: table_cells(node, depth),
+            children: table_cells(node, false, depth),
         },
         Kind::TableCell => Part {
             role: Role::TableCell,
@@ -346,18 +347,24 @@ fn multiscripts(node: &Node, depth: usize) -> Vec<Option<Part>> {
     parts
 }
 
-fn table_rows(table: &Node, depth: usize) -> Vec<Part> {
+fn table_rows(table: &Node, in_matrix: bool, depth: usize) -> Vec<Part> {
     speech::table_rows(table)
         .map(|row| Part {
             role: Role::TableRow,
-            words: speech::node_text(row),
-            children: table_cells(row, depth + 1),
+            words: speech::row_text(row, in_matrix),
+            children: table_cells(row, in_matrix, depth + 1),
         })
         .collect()
 }
 
-fn table_cells(row: &Node, depth: usize) -> Vec<Part> {
+fn table_cells(row: &Node, in_matrix: bool, depth: usize) -> Vec<Part> {
     speech::table_cells(row)
-        .filter_map(|cell| slot(Role::TableCell, slice::from_ref(cell), depth + 1))
+        .filter_map(|cell| {
+            let mut part = slot(Role::TableCell, slice::from_ref(cell), depth + 1)?;
+            if in_matrix && symbols::is_blank(&part.words) {
+                part.words = Word::Blank.text().to_owned();
+            }
+            Some(part)
+        })
         .collect()
 }

@@ -178,6 +178,8 @@ math-end-determinant = end determinant
 math-table = the { $rows } by { $columns } table
 math-end-table = end table
 math-row = row { $number }
+# In the place of an empty cell of a matrix: "row 2: blank, b".
+math-blank = blank
 
 # Operators.
 math-plus = plus

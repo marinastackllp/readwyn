@@ -145,6 +145,7 @@ math-end-determinant = koniec wyznacznika
 math-table = początek tabeli { $rows } na { $columns }
 math-end-table = koniec tabeli
 math-row = wiersz { $number }
+math-blank = puste
 
 math-plus = plus
 math-minus = minus

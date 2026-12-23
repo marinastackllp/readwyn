@@ -145,6 +145,7 @@ math-end-determinant = Ende Determinante
 math-table = die { $rows }-mal-{ $columns }-Tabelle
 math-end-table = Ende Tabelle
 math-row = Zeile { $number }
+math-blank = leer
 
 math-plus = plus
 math-minus = minus

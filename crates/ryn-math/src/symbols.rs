@@ -1,3 +1,5 @@
+use ryn_parse::clean;
+
 use crate::Word;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -394,6 +396,11 @@ pub(crate) fn script_mark(text: &str) -> Option<Word> {
         "\u{2020}" => Word::Dagger,
         _ => return None,
     })
+}
+
+pub(crate) fn is_blank(text: &str) -> bool {
+    text.chars()
+        .all(|c| c.is_whitespace() || clean::is_unseen(c))
 }
 
 pub(crate) fn single(text: &str) -> Option<char> {

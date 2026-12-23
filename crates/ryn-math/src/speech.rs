@@ -97,6 +97,7 @@ impl Out {
 pub(crate) struct Ctx {
     depth: usize,
     in_fraction: bool,
+    in_matrix: bool,
 }
 
 impl Ctx {
@@ -112,9 +113,13 @@ impl Ctx {
     }
 }
 
-pub(crate) fn node_text(node: &Node) -> String {
+pub(crate) fn row_text(row: &Node, in_matrix: bool) -> String {
     let mut out = Out::new(ryn_text::texts());
-    node_words(node, Ctx::default(), &mut out);
+    let ctx = Ctx {
+        in_matrix,
+        ..Ctx::default()
+    };
+    node_words(row, ctx, &mut out);
     out.render()
 }
 
@@ -610,10 +615,23 @@ fn node_words(node: &Node, ctx: Ctx, out: &mut Out) {
                 if index > 0 {
                     out.pause(Pause::Comma);
                 }
-                node_words(cell, ctx, out);
+                cell_words(cell, ctx, out);
             }
         }
         Kind::Enclose => enclose_words(node, ctx, out),
+    }
+}
+
+fn cell_words(cell: &Node, ctx: Ctx, out: &mut Out) {
+    let start = out.pieces.len();
+    node_words(cell, ctx, out);
+    let is_blank = out.pieces[start..].iter().all(|piece| match piece {
+        Piece::Text(text) => symbols::is_blank(text),
+        Piece::Pause(_) => true,
+    });
+    if ctx.in_matrix && is_blank {
+        out.pieces.truncate(start);
+        out.word(Word::Blank);
     }
 }
 
@@ -1256,6 +1274,10 @@ fn table_words(table: &Node, kind: TableKind, ctx: Ctx, out: &mut Out) {
         ],
     );
     out.pause(Pause::Semicolon);
+    let ctx = Ctx {
+        in_matrix: kind != TableKind::Table,
+        ..ctx
+    };
     for (index, row) in rows.iter().enumerate() {
         out.fill(Word::Row, &[(words::NUMBER, &(index + 1).to_string())]);
         out.pause(Pause::Colon);

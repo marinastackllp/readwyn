@@ -145,6 +145,7 @@ math-end-determinant = end determinant
 math-table = the { $rows } by { $columns } table
 math-end-table = end table
 math-row = row { $number }
+math-blank = blank
 
 math-plus = plus
 math-minus = minus

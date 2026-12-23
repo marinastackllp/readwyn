@@ -218,3 +218,20 @@ fn a_bar_without_a_partner_stays_in_the_group_of_its_bracket() {
         ]
     );
 }
+
+#[test]
+fn an_empty_cell_of_a_matrix_is_a_part_with_a_word() {
+    let table = "<mtable><mtr><mtd>&#xA0;</mtd><mtd><mi>b</mi></mtd></mtr></mtable>";
+    assert_eq!(
+        outline(&parts(&format!("<mo>(</mo>{table}<mo>)</mo>"))),
+        [
+            "Math: the 1 by 2 matrix; row 1: blank, b; end matrix",
+            "  Table: the 1 by 2 matrix; row 1: blank, b; end matrix",
+            "    TableRow: blank, b",
+            "      TableCell: blank",
+            "      TableCell: b",
+        ]
+    );
+    let plain = table.replace("&#xA0;", "");
+    assert_eq!(outline(&parts(&plain))[2], "    TableRow: b");
+}
