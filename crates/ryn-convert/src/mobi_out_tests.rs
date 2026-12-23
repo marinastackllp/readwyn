@@ -134,6 +134,15 @@ fn assert_sections(path: &Path, output: &MobiOutput) {
 }
 
 fn epub3(documents: &[(&str, &str)], nav: &str, files: &[(&str, &[u8], &str, &str)]) -> Vec<u8> {
+    epub3_with("", documents, nav, files)
+}
+
+fn epub3_with(
+    metadata: &str,
+    documents: &[(&str, &str)],
+    nav: &str,
+    files: &[(&str, &[u8], &str, &str)],
+) -> Vec<u8> {
     let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     let stored =
         zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
@@ -168,7 +177,7 @@ fn epub3(documents: &[(&str, &str)], nav: &str, files: &[(&str, &[u8], &str, &st
     zip.start_file("OPS/package.opf", stored).unwrap();
     write!(
         zip,
-        r#"<?xml version="1.0" encoding="utf-8"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">x</dc:identifier><dc:title>T</dc:title><dc:language>en</dc:language></metadata><manifest>{manifest}</manifest><spine>{spine}</spine></package>"#
+        r#"<?xml version="1.0" encoding="utf-8"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">x</dc:identifier><dc:title>T</dc:title><dc:language>en</dc:language>{metadata}</metadata><manifest>{manifest}</manifest><spine>{spine}</spine></package>"#
     )
     .unwrap();
     zip.finish().unwrap().into_inner()
@@ -623,4 +632,16 @@ fn a_document_whose_head_has_no_end_tag_keeps_its_text() {
     assert_sections(&path, &output);
     let stream = String::from_utf8(text_stream(&output.bytes)).unwrap();
     assert!(stream.contains("Zoo text."), "{stream}");
+}
+
+#[test]
+fn a_creator_with_several_roles_is_an_author_if_one_of_them_is_author() {
+    let creators = r##"<dc:creator id="c1">Ann Artist</dc:creator><meta refines="#c1" property="role">ill</meta><meta refines="#c1" property="role">aut</meta><dc:creator id="c2">Bob Writer</dc:creator><meta refines="#c2" property="role">aut</meta><dc:creator id="c3">Cid Editor</dc:creator><meta refines="#c3" property="role">edt</meta>"##;
+    let page = "<html><body><p>Text</p></body></html>";
+    let epub = epub3_with(creators, &[("c1.xhtml", page)], page, &[]);
+    let (_dir, path) = epub_file(&epub);
+    assert_eq!(
+        MobiMeta::from_epub(&path).unwrap().authors,
+        ["Ann Artist", "Bob Writer"]
+    );
 }

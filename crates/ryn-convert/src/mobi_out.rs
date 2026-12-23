@@ -482,32 +482,33 @@ impl Package {
                 .filter(|t| !t.is_empty())
                 .collect()
         };
-        let role_of = |e: &XmlElement| -> Option<String> {
-            e.attr("role").map(str::to_owned).or_else(|| {
-                let id = e.attr("id")?;
-                elements
-                    .iter()
-                    .find(|m| {
-                        m.local() == "meta"
-                            && m.attr("property") == Some("role")
-                            && m.attr("refines").map(|r| r.trim_start_matches('#')) == Some(id)
-                    })
-                    .map(|m| m.text())
-            })
+        let names_author = |role: &str| role.trim().eq_ignore_ascii_case("aut");
+        let mut author_roles: HashMap<&str, bool> = HashMap::new();
+        for meta in elements.iter().filter(|e| e.local() == "meta") {
+            if meta.attr("property") == Some("role")
+                && let Some(target) = meta.attr("refines")
+            {
+                *author_roles
+                    .entry(target.trim_start_matches('#'))
+                    .or_default() |= names_author(&meta.text());
+            }
+        }
+        let is_author = |e: &XmlElement| match e.attr("role") {
+            Some(role) => names_author(role),
+            None => e
+                .attr("id")
+                .and_then(|id| author_roles.get(id).copied())
+                .unwrap_or(true),
         };
-        let creators: Vec<(String, Option<String>)> = elements
+        let creators: Vec<(String, bool)> = elements
             .iter()
             .filter(|e| e.local() == "creator")
-            .map(|e| (e.text(), role_of(e)))
+            .map(|e| (e.text(), is_author(e)))
             .filter(|(name, _)| !name.is_empty())
             .collect();
         let mut authors: Vec<String> = Vec::new();
-        for (name, role) in &creators {
-            if role
-                .as_deref()
-                .is_none_or(|r| r.trim().eq_ignore_ascii_case("aut"))
-                && !authors.contains(name)
-            {
+        for (name, is_author) in &creators {
+            if *is_author && !authors.contains(name) {
                 authors.push(name.clone());
             }
         }

@@ -296,3 +296,22 @@ fn a_package_file_larger_than_the_limit_is_unsupported() {
         Err(FormatError::Unsupported(_))
     ));
 }
+
+#[test]
+fn a_creator_with_several_roles_is_an_author_if_one_of_them_is_author() {
+    let opf = r##"<package version="3.0"><metadata>
+<dc:creator id="c1">Ann Artist</dc:creator>
+<meta refines="#c1" property="role" scheme="marc:relators">ill</meta>
+<meta refines="#c1" property="role" scheme="marc:relators">aut</meta>
+<dc:creator id="c2">Bob Writer</dc:creator>
+<meta refines="#c2" property="role" scheme="marc:relators">aut</meta>
+<dc:creator id="c3">Cid Editor</dc:creator>
+<meta refines="#c3" property="role" scheme="marc:relators">edt</meta>
+<meta refines="#c3" property="role" scheme="marc:relators">trl</meta>
+</metadata><manifest/><spine/></package>"##;
+    let (_dir, path) = write_epub(opf, &[]);
+    assert_eq!(
+        read_metadata(&path).unwrap().authors,
+        ["Ann Artist", "Bob Writer"]
+    );
+}

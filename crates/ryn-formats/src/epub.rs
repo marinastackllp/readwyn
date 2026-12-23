@@ -447,15 +447,19 @@ impl Book {
         let empty = Element::default();
         let metadata = self.opf.find("metadata").unwrap_or(&empty);
         let elements = metadata.descendants();
+        let names_author = |role: &str| role.trim().eq_ignore_ascii_case("aut");
         let mut refines: HashMap<(String, String), String> = HashMap::new();
+        let mut author_roles: HashMap<String, bool> = HashMap::new();
         for e in &elements {
             if e.name == "meta"
                 && let (Some(target), Some(property)) = (e.attr("refines"), e.attr("property"))
             {
                 let id = target.trim().trim_start_matches('#').to_owned();
-                refines
-                    .entry((id, property.trim().to_ascii_lowercase()))
-                    .or_insert_with(|| e.text());
+                let property = property.trim().to_ascii_lowercase();
+                if property == "role" {
+                    *author_roles.entry(id.clone()).or_default() |= names_author(&e.text());
+                }
+                refines.entry((id, property)).or_insert_with(|| e.text());
             }
         }
         let refined = |e: &Element, property: &str| -> Option<String> {
@@ -485,25 +489,25 @@ impl Book {
             .or(titles.first())
             .map(|e| e.text());
 
-        let creators: Vec<(String, Option<String>)> = named("creator")
+        let creators: Vec<(String, bool)> = named("creator")
             .map(|e| {
-                let role = e
-                    .attr("role")
-                    .map(str::to_owned)
-                    .or_else(|| refined(e, "role"));
-                (e.text(), role)
+                let is_author = match e.attr("role") {
+                    Some(role) => names_author(role),
+                    None => e
+                        .attr("id")
+                        .and_then(|id| author_roles.get(id).copied())
+                        .unwrap_or(true),
+                };
+                (e.text(), is_author)
             })
             .filter(|(name, _)| !name.is_empty())
             .collect();
         let mut authors: HashSet<String> = HashSet::new();
-        for (name, role) in &creators {
+        for (name, is_author) in &creators {
             if meta.authors.len() >= MAX_METADATA_LIST {
                 break;
             }
-            let is_author = role
-                .as_deref()
-                .is_none_or(|r| r.trim().eq_ignore_ascii_case("aut"));
-            if is_author && authors.insert(name.clone()) {
+            if *is_author && authors.insert(name.clone()) {
                 meta.authors.push(name.clone());
             }
         }
