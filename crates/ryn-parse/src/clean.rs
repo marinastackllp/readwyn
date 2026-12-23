@@ -119,8 +119,8 @@ fn virama(c: char) -> bool {
     )
 }
 
-/// The scripts of India and Sinhala also have a joiner after a virama, at the end of a word too, and
-/// Bengali has one before a virama. A virama is not alphabetic.
+/// A joiner also shapes a word after a virama, and in Bengali before one. A virama is not
+/// alphabetic.
 fn shapes_a_word(chars: &[char], i: usize) -> bool {
     let Some(&before) = i.checked_sub(1).and_then(|j| chars.get(j)) else {
         return false;

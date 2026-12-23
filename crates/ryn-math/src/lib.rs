@@ -128,7 +128,6 @@ impl Formula {
         }
     }
 
-    /// `false` for `x` or `12`: its speech is the same in each language.
     pub fn has_words(&self) -> bool {
         self.description.is_none() && speech::has_words(&self.root.children)
     }

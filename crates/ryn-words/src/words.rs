@@ -148,7 +148,8 @@ impl dyn WordsHost + '_ {
         }
     }
 
-    /// `changed` is the time of a save that another Mac queued offline: it wins over a later save.
+    /// `changed` is the time of a save that another computer queued offline: it wins over a later
+    /// save.
     pub fn save_term(
         &self,
         term: &str,
