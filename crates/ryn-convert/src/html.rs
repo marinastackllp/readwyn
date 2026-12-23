@@ -2312,7 +2312,13 @@ fn wrap_orphans(nodes: Vec<Node>, copies: &mut Copies) -> Vec<Node> {
 
 fn fix_links_in_links(nodes: Vec<Node>, in_link: bool) -> Vec<Node> {
     let mut out = Vec::with_capacity(nodes.len());
-    for node in nodes {
+    // A stack, not a recursion: each nested link would move all nodes after it again.
+    let mut lists = vec![nodes.into_iter()];
+    while let Some(list) = lists.last_mut() {
+        let Some(node) = list.next() else {
+            lists.pop();
+            continue;
+        };
         match node {
             Node::Element(mut e)
                 if e.name == "a"
@@ -2326,19 +2332,21 @@ fn fix_links_in_links(nodes: Vec<Node>, in_link: bool) -> Vec<Node> {
                 e.children = fix_links_in_links(kids, false);
                 out.push(Node::Element(e));
             }
+            Node::Element(mut e) if e.name == "a" && in_link => {
+                e.remove_attr("href");
+                e.name = "span".into();
+                e.raw_name = "span".into();
+                let kids = std::mem::take(&mut e.children);
+                e.children = fix_links_in_links(kids, true);
+                out.push(Node::Element(e));
+            }
             Node::Element(mut e) if e.name == "a" => {
-                if in_link {
-                    e.remove_attr("href");
-                    e.name = "span".into();
-                    e.raw_name = "span".into();
-                    let kids = std::mem::take(&mut e.children);
-                    e.children = fix_links_in_links(kids, true);
-                    out.push(Node::Element(e));
-                } else {
-                    let kids = std::mem::take(&mut e.children);
+                let (kids, rest) = split_at_link(std::mem::take(&mut e.children));
+                if rest.is_empty() || !kids.is_empty() || e.attr("id").is_some() {
                     e.children = fix_links_in_links(kids, true);
                     out.push(Node::Element(e));
                 }
+                lists.push(rest.into_iter());
             }
             Node::Element(mut e) => {
                 let kids = std::mem::take(&mut e.children);
@@ -2349,6 +2357,41 @@ fn fix_links_in_links(nodes: Vec<Node>, in_link: bool) -> Vec<Node> {
         }
     }
     out
+}
+
+/// As in a browser, a link ends where the next link of the same block starts.
+fn split_at_link(nodes: Vec<Node>) -> (Vec<Node>, Vec<Node>) {
+    let mut before = Vec::with_capacity(nodes.len());
+    let mut nodes = nodes.into_iter();
+    while let Some(node) = nodes.next() {
+        let mut e = match node {
+            Node::Element(e) if !e.foreign => e,
+            other => {
+                before.push(other);
+                continue;
+            }
+        };
+        let mut rest = Vec::new();
+        if e.name == "a" && e.attr("href").is_some() {
+            rest.push(Node::Element(e));
+        } else {
+            let (kids, inner) = split_at_link(std::mem::take(&mut e.children));
+            if !inner.is_empty() {
+                let mut shell = e.shell();
+                shell.children = inner;
+                rest.push(Node::Element(shell));
+            }
+            if rest.is_empty() || !kids.is_empty() || e.attr("id").is_some() {
+                e.children = kids;
+                before.push(Node::Element(e));
+            }
+        }
+        if !rest.is_empty() {
+            rest.extend(nodes);
+            return (before, rest);
+        }
+    }
+    (before, Vec::new())
 }
 
 fn contains_a(nodes: &[Node]) -> bool {
@@ -2521,6 +2564,10 @@ mod html_depth_limit_tests;
 #[cfg(test)]
 #[path = "html_lists_nested_without_items_time_tests.rs"]
 mod html_lists_nested_without_items_time_tests;
+
+#[cfg(test)]
+#[path = "html_links_not_closed_time_tests.rs"]
+mod html_links_not_closed_time_tests;
 
 #[cfg(test)]
 #[path = "html_active_content_tests.rs"]

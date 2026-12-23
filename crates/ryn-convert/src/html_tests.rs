@@ -108,6 +108,31 @@ fn unclosed_tags_and_stray_end_tags_keep_the_text() {
 }
 
 #[test]
+fn a_link_that_is_not_closed_ends_at_the_next_link() {
+    let out = assert_same_text(
+        "<p><a href=\"#a\">One<br><a href=\"#b\">Two</a><br><a href=\"#c\">Three</a></p>",
+    );
+    assert_eq!(
+        body(&out),
+        "<p><a href=\"#a\">One<br/>\n</a><a href=\"#b\">Two</a><br/>\n<a href=\"#c\">Three</a></p>"
+    );
+}
+
+#[test]
+fn a_link_ends_at_a_deeper_link_and_each_id_stays_once() {
+    let out = assert_same_text(
+        "<p><a id=o href=\"#a\">One<b id=x class=k>and<a href=\"#b\">Two</a>then</b>end</a></p>",
+    );
+    assert_eq!(
+        body(&out),
+        "<p><a id=\"o\" href=\"#a\">One<b id=\"x\" class=\"k\">and</b></a>\
+         <b class=\"k\"><a href=\"#b\">Two</a>then</b>end</p>"
+    );
+    let out = assert_same_text("<p><a href=\"#a\"><i><a href=\"#b\">Two</a></i></a></p>");
+    assert_eq!(body(&out), "<p><i><a href=\"#b\">Two</a></i></p>");
+}
+
+#[test]
 fn head_and_title_text_is_not_kept() {
     let out = clean_html("<head><title>The Title</title><style>p{}</style></head><p>A</p>");
     assert!(out.contains("<title>The Title</title>"));
