@@ -3,8 +3,8 @@
 
 use ryn_api::calls::Backend;
 use ryn_api::{
-    Annotation, BookId, BookMatch, BookQuery, ExportFormat, HighlightChange, HighlightColor,
-    LibraryId, NewHighlight, ReaderBook, ReadingPosition, WordBook,
+    Annotation, BookId, BookMatch, BookQuery, ErrorKind, ExportFormat, HighlightChange,
+    HighlightColor, LibraryId, NewHighlight, ReaderBook, ReadingPosition, WordBook,
 };
 use ryn_view::book::BookTarget;
 use ryn_view::book::highlights::ReaderLayoutPages;
@@ -491,7 +491,12 @@ pub(crate) fn word_save(ctx: &mut Ctx<'_>) -> CliResult<Output> {
         .book_option("--book")?
         .ok_or_else(|| CliError::usage("give the book of the word with --book ID"))?;
     let term = ctx.arg(0).trim().to_owned();
-    ctx.api()?.save_word(&term, &library.id, book)?;
+    let api = ctx.api()?;
+    match api.book(&library.id, book) {
+        // Without the server of another computer, the save waits in the queue.
+        Err(error) if error.kind != ErrorKind::Network => return Err(error.into()),
+        _ => api.save_word(&term, &library.id, book)?,
+    }
     Ok(Output::Json(json!({ "saved": term, "book": book.0 })))
 }
 

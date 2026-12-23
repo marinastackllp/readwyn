@@ -325,6 +325,15 @@ fn a_word_is_saved_listed_and_removed() {
     assert_eq!(home.run(&["words"]).json()["total"], 0);
 }
 
+#[test]
+fn a_word_of_a_missing_book_is_not_saved() {
+    let home = Home::new();
+    let missing = (home.add(&moby()) + 1).to_string();
+    let run = home.run(&["word", "save", "ishmael", "--book", &missing]);
+    assert_eq!(run.code, 3, "{}", run.stdout);
+    assert_eq!(home.run(&["words"]).json()["total"], 0);
+}
+
 /// `highlight delete` prints the highlight in full, and `highlight restore` takes that output
 /// back: the highlight returns with its ID, text, color, and note.
 #[test]
