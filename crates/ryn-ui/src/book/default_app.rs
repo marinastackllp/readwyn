@@ -1,34 +1,14 @@
-//! The name of the default app of a book file, for "Open in …" of the "…" menu of the book
-//! screen: from Launch Services on macOS, and from the desktop entry of the default app on
-//! Linux. Windows names no app.
-//!
-//! On Linux, the MIME type of the file comes from its extension, as the types of
-//! `linux/app/com.readwyn.Readwyn.xml` give it. The `[Default Applications]` group of the
-//! `mimeapps.list` files names the desktop entry of the default app, in the order of the
-//! XDG MIME Applications specification, and the `Name` of that entry in the language of
-//! the system names the app. An added association (`[Added Associations]`) is not a
-//! default. Without a default, or without its entry, there is no name: the menu says "Open
-//! in the default app".
-
 use std::path::{Path, PathBuf};
 
-/// The places where the system keeps its MIME settings and its desktop entries.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Dirs {
-    /// `XDG_CONFIG_HOME`, then each folder of `XDG_CONFIG_DIRS`.
     pub config: Vec<PathBuf>,
-    /// `XDG_DATA_HOME`, then each folder of `XDG_DATA_DIRS`.
     pub data: Vec<PathBuf>,
-    /// The names of `XDG_CURRENT_DESKTOP`, in lower case.
     pub desktops: Vec<String>,
-    /// The forms of the language of the messages, the most exact first: `de_DE`, `de`.
     pub languages: Vec<String>,
 }
 
 impl Dirs {
-    /// The places from the variables of the environment that `var` gives, with the
-    /// defaults of the XDG Base Directory specification for a variable that is not set or
-    /// empty.
     pub(crate) fn from_vars(var: impl Fn(&str) -> Option<String>) -> Dirs {
         let set = |name: &str| var(name).filter(|v| !v.is_empty());
         let home = PathBuf::from(set("HOME").unwrap_or_default());
@@ -70,15 +50,12 @@ impl Dirs {
         }
     }
 
-    /// The places of this system.
     #[cfg(target_os = "linux")]
     pub(crate) fn from_env() -> Dirs {
         Dirs::from_vars(|name| std::env::var(name).ok())
     }
 }
 
-/// The forms of a locale (`lang_COUNTRY.ENCODING@MODIFIER`) that a localized key of a
-/// desktop entry can take, the most exact first. `C` and `POSIX` have none.
 fn languages(locale: &str) -> Vec<String> {
     let (rest, modifier) = match locale.split_once('@') {
         Some((rest, modifier)) => (rest, Some(modifier)),
@@ -106,9 +83,6 @@ fn languages(locale: &str) -> Vec<String> {
     forms
 }
 
-/// The MIME types of a book file by its extension: the type of
-/// `linux/app/com.readwyn.Readwyn.xml` first, then its aliases. Empty for another
-/// extension.
 pub(crate) fn mime_types(extension: &str) -> &'static [&'static str] {
     match extension.to_lowercase().as_str() {
         "epub" => &["application/epub+zip"],
@@ -125,10 +99,8 @@ pub(crate) fn mime_types(extension: &str) -> &'static [&'static str] {
     }
 }
 
-/// The `mimeapps.list` files in the order of the specification: in each place of the
-/// configuration, then in `applications/` of each place of the data, the list of each
-/// desktop before the common list. The old `defaults.list` of a place of the data comes
-/// after its `mimeapps.list`.
+/// In the order of the XDG MIME Applications specification: the first list that names an app
+/// decides.
 fn lists(dirs: &Dirs) -> Vec<PathBuf> {
     let mut out = Vec::new();
     let mut add = |folder: PathBuf, old: bool| {
@@ -149,8 +121,6 @@ fn lists(dirs: &Dirs) -> Vec<PathBuf> {
     out
 }
 
-/// The values of `key` in the group `group` of a file in the form of a desktop entry
-/// (`[group]`, then `key=value` lines), each line once.
 fn values(text: &str, group: &str, key: &str) -> Vec<String> {
     let mut inside = false;
     let mut out = Vec::new();
@@ -172,14 +142,10 @@ fn values(text: &str, group: &str, key: &str) -> Vec<String> {
     out
 }
 
-/// The desktop ids of a value of a `mimeapps.list`: the parts between `;`.
 fn ids(value: &str) -> impl Iterator<Item = &str> {
     value.split(';').map(str::trim).filter(|id| !id.is_empty())
 }
 
-/// The file of the desktop entry `id` in `applications/` of each place of the data. A
-/// dash of the id can stand for a subfolder: `kde4-okular.desktop` is also
-/// `kde4/okular.desktop`.
 fn entry(dirs: &Dirs, id: &str, read: &dyn Fn(&Path) -> Option<String>) -> Option<String> {
     let mut names = vec![id.to_owned()];
     if let Some((folder, rest)) = id.split_once('-') {
@@ -192,8 +158,6 @@ fn entry(dirs: &Dirs, id: &str, read: &dyn Fn(&Path) -> Option<String>) -> Optio
     })
 }
 
-/// The name of the app of a desktop entry: `Name` in the most exact language of
-/// `languages`, else `Name`. None for an entry that is hidden (`Hidden=true`).
 fn entry_name(text: &str, languages: &[String]) -> Option<String> {
     // Not UI text: the group and the keys of a desktop entry.
     let one = |key: &str| values(text, "Desktop Entry", key).into_iter().next();
@@ -209,9 +173,6 @@ fn entry_name(text: &str, languages: &[String]) -> Option<String> {
         .filter(|name| !name.is_empty())
 }
 
-/// The name of the default app of a file with `extension`, from the files that `read`
-/// gives. The first list that names, for one of the types of the file, a desktop entry
-/// that is installed and not hidden decides.
 pub(crate) fn default_app_name(
     dirs: &Dirs,
     extension: &str,
@@ -233,7 +194,6 @@ pub(crate) fn default_app_name(
     })
 }
 
-/// The name of the default app of `path` on this system.
 #[cfg(target_os = "linux")]
 pub(crate) fn of_file(path: &Path) -> Option<String> {
     let extension = path.extension()?.to_str()?;
@@ -243,13 +203,10 @@ pub(crate) fn of_file(path: &Path) -> Option<String> {
 }
 
 thread_local! {
-    /// The default app of each file extension, asked once.
     static APPS: std::cell::RefCell<std::collections::HashMap<String, Option<String>>> =
         std::cell::RefCell::new(std::collections::HashMap::new());
 }
 
-/// The name of the default app of the book file `path`, asked once for each extension.
-/// None if the system names no app: the menu then says "Open in the default app".
 pub(crate) fn name(path: &Path) -> Option<String> {
     let extension = path.extension()?.to_string_lossy().to_lowercase();
     APPS.with(|apps| {
@@ -260,9 +217,6 @@ pub(crate) fn name(path: &Path) -> Option<String> {
     })
 }
 
-/// The name of the default app of `path`: from Launch Services on macOS, from the desktop
-/// entry of the default app on Linux ([`of_file`]). Windows names no app: the menu says
-/// "Open in the default app".
 fn system_default_app(path: &Path) -> Option<String> {
     #[cfg(target_os = "linux")]
     return of_file(path);

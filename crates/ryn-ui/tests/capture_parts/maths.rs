@@ -1,19 +1,12 @@
-//! The chapter of the screen `reader-maths`: the text and the formulas of
-//! `design/quire/ReaderMaths.dc.html`.
-
 use ryn_api::math::{Kind, Node};
 use ryn_api::{
     Formula, Inline, RenderBlock, RenderChapter, RunStyle, StyledRun, TextAlignment, TextBlock,
 };
 
-/// A piece of a paragraph of the board.
 enum Piece {
     Text(&'static str),
-    /// Text in italics: a letter of the text (`<i>x</i>`).
     Italic(&'static str),
-    /// A formula in the line, as the content of its `math` element.
     Inline(String),
-    /// A formula of its own (`display="block"`).
     Display(String),
 }
 
@@ -27,8 +20,6 @@ fn function(name: &str) -> String {
     format!("<mi>{name}</mi>{APPLY}{THETA}")
 }
 
-/// The paragraphs of the board: the first two go on after their display formulas, as the
-/// paragraphs `carry` of the board.
 fn paragraphs() -> Vec<(bool, Vec<Piece>)> {
     vec![
         (
@@ -131,7 +122,6 @@ fn paragraphs() -> Vec<(bool, Vec<Piece>)> {
     ]
 }
 
-/// The text of the token elements of a formula: its canonical text.
 fn token_text(node: &Node, out: &mut String) {
     match node.kind {
         Kind::Annotation | Kind::AnnotationXml => {}
@@ -154,7 +144,6 @@ fn run(text: &str, start: u32, italic: bool, formula: Option<u32>) -> Inline {
     })
 }
 
-/// The chapter of the board: three paragraphs with nineteen formulas.
 pub fn chapter() -> RenderChapter {
     let mut blocks = Vec::new();
     let mut formulas = Vec::new();

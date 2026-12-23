@@ -1,9 +1,3 @@
-//! Full screen of the reader and of the comic reader in a window
-//! (`ReaderFullScreen.dc.html`). The rules are in
-//! `ryn_view::reader::full_screen`. This module holds what the two readers share in the
-//! window: the state and its timer, the button of the top bar, the listener of the pointer,
-//! the places of the bars, and the hidden pointer.
-
 use std::time::Instant;
 
 use gpui::{
@@ -19,31 +13,20 @@ use crate::ui::c;
 
 pub use ryn_view::reader::full_screen::{GROUND_BOTTOM, GROUND_TOP};
 
-/// The room of the button of full screen in the top bar: 32 px and the gap of the bar.
+/// The button of 32 px and the gap of the bar.
 pub const BUTTON_ROOM: f32 = 36.0;
 
-/// The full screen of one reader, with its timer and its window.
 #[derive(Default)]
 pub struct FullScreenUi {
     pub state: FullScreen,
-    /// The task that waits for the next deadline of [`FullScreen::deadline`], and that
-    /// deadline.
     timer: Option<(Instant, Task<()>)>,
-    /// The window of the reader at its last frame: the close of the reader gives it back its
-    /// size.
     window: Option<AnyWindowHandle>,
-    /// The height at the top of the window that the system covers when it shows its menu
-    /// bar and title strip (macOS, `Window::full_screen_top_cover`): the top bar shows under
-    /// it. Zero outside the mode and on Linux and Windows.
+    /// macOS covers this height at the top of the window when it shows its menu bar and title
+    /// strip: the top bar shows under it.
     top_cover: f32,
-    /// The appearance that the mode gave the parts of the window that the system draws: the
-    /// title strip of macOS takes the darkness of the ground of the reader. None: the
-    /// appearance of the system.
     system_dark: Option<bool>,
 }
 
-/// The bars of a reader in their places ([`FullScreenUi::place_bars`]): the rooms above and
-/// under the pages, and the bars over the page in full screen.
 pub struct PlacedBars {
     pub top_room: Option<Div>,
     pub bottom_room: Option<Div>,
@@ -51,14 +34,10 @@ pub struct PlacedBars {
     pub bottom: Option<Div>,
 }
 
-/// What the frame of a reader learned about full screen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Frame {
-    /// Nothing changed.
     Same,
-    /// The window became full screen while the reader shows: the mode started.
     Started,
-    /// The window left full screen with the system: the mode ended.
     Ended,
 }
 
@@ -67,17 +46,12 @@ impl FullScreenUi {
         self.state.on()
     }
 
-    /// The cover of the system at the top of the window: the top bar shows under it.
     pub fn top_cover(&self) -> f32 {
         self.top_cover
     }
 
-    /// Where the bars of a reader go. Outside full screen they take their room above and
-    /// under the pages. In full screen each bar lies over the page while it shows. If
-    /// `ground` is true, the pages keep the ground of `ReaderFullScreen.dc.html` above and
-    /// under them ([`GROUND_TOP`], [`GROUND_BOTTOM`]); if it is false, the pages fill the
-    /// window. A hidden bar waits above or under the window: the keyboard and a screen
-    /// reader still reach it, and the pointer does not.
+    /// A hidden bar waits above or under the window, so that the keyboard and a screen reader still
+    /// reach it.
     pub fn place_bars(&self, t: &Theme, top: Div, bottom: Div, ground: bool) -> PlacedBars {
         if !self.on() {
             return PlacedBars {
@@ -96,9 +70,6 @@ impl FullScreenUi {
         }
     }
 
-    /// The frame of the reader: it follows the window, holds the bars (`held`: the top bar,
-    /// the footer), and waits for the next deadline. `dark`: the ground of the reader is
-    /// dark. `get` finds this state in the view.
     pub fn frame<V: 'static>(
         &mut self,
         window: &Window,
@@ -126,15 +97,12 @@ impl FullScreenUi {
             window.set_system_parts_dark(system_dark);
             self.system_dark = system_dark;
         }
-        // The clock of the executor: a test moves it.
         let now = cx.background_executor().now();
         self.state.hold(held.0, held.1, now);
         self.wait(cx, get);
         frame
     }
 
-    /// The button or the key of full screen: the mode starts or ends, and the window
-    /// follows. It returns true if the mode is on now.
     pub fn toggle(&mut self, window: &mut Window) -> bool {
         if self.state.toggle(window.is_fullscreen()) == WindowChange::Toggle {
             window.toggle_fullscreen();
@@ -142,16 +110,13 @@ impl FullScreenUi {
         self.state.on()
     }
 
-    /// Escape in full screen: the mode ends, and the window leaves the full screen that the
-    /// reader made.
     pub fn leave(&mut self, window: &mut Window) {
         if self.state.leave(window.is_fullscreen()) == WindowChange::Toggle {
             window.toggle_fullscreen();
         }
     }
 
-    /// The reader closes: the window leaves the full screen that the reader made, once the
-    /// event that closes the reader ends. The next book opens with its bars.
+    /// The window leaves full screen once the event that closes the reader ends.
     pub fn close(&mut self, cx: &mut App) {
         if !self.state.on() {
             return;
@@ -175,9 +140,6 @@ impl FullScreenUi {
         });
     }
 
-    /// A move of the pointer to `y` in `window`, whose top bar and footer are `bars` high.
-    /// The top bar is higher by the cover of the system. The reader draws again if a bar or
-    /// the pointer shows.
     pub fn pointer<V: 'static>(
         &mut self,
         y: f32,
@@ -200,8 +162,6 @@ impl FullScreenUi {
         self.wait(cx, get);
     }
 
-    /// Waits for the next deadline: a bar hides, or the pointer hides. One task waits; a
-    /// nearer deadline replaces it.
     fn wait<V: 'static>(&mut self, cx: &mut Context<V>, get: fn(&mut V) -> &mut FullScreenUi) {
         let Some(at) = self.state.deadline() else {
             self.timer = None;
@@ -239,9 +199,7 @@ impl FullScreenUi {
     }
 }
 
-/// The listener of the pointer of a reader in full screen: each move of the pointer in the
-/// window, also over a panel or a popover that stops it, reaches `on_move` with its height
-/// in the window.
+/// In the capture phase, so that a move over a panel or a popover that stops it arrives too.
 pub fn pointer_listener(
     on_move: impl Fn(f32, &mut Window, &mut App) + 'static,
 ) -> gpui::Canvas<()> {
@@ -259,8 +217,6 @@ pub fn pointer_listener(
     )
 }
 
-/// The hidden pointer of full screen: while it rests over the page, the window draws no
-/// pointer until it moves.
 pub fn hidden_pointer() -> impl IntoElement {
     gpui::canvas(
         |_, _, _| (),
@@ -270,14 +226,9 @@ pub fn hidden_pointer() -> impl IntoElement {
     .size_0()
 }
 
-/// The room above and under the window where a hidden bar waits: no shadow of it shows.
+/// So far that no shadow of a hidden bar shows.
 const AWAY: f32 = 120.0;
 
-/// The top bar over the page in full screen (`ReaderFullScreenTop.dc.html`): on the ground,
-/// with a line and a shadow under it. A hidden bar (`shown` false) waits above the window.
-/// `cover` is the cover of the system at the top of the window (`FullScreenUi::top_cover`):
-/// the bar has that much ground above its controls, so the menu bar and the title strip of
-/// macOS show over the ground and the controls show under them.
 pub fn over_top(t: &Theme, bar: Div, shown: bool, cover: f32) -> Div {
     div()
         .absolute()
@@ -297,9 +248,6 @@ pub fn over_top(t: &Theme, bar: Div, shown: bool, cover: f32) -> Div {
         .child(bar)
 }
 
-/// The footer over the page in full screen (`ReaderFullScreenBottom.dc.html`): on the
-/// ground, with a line and a shadow over it. A hidden footer (`shown` false) waits under the
-/// window.
 pub fn over_bottom(t: &Theme, footer: Div, shown: bool) -> Div {
     div()
         .absolute()
@@ -318,8 +266,6 @@ pub fn over_bottom(t: &Theme, footer: Div, shown: bool) -> Div {
         .child(footer)
 }
 
-/// The button of full screen in the top bar: "Full screen", or in full screen "Exit full
-/// screen". `id` is its id; a reader adds the press.
 pub fn button(t: &Theme, id: &'static str, on: bool) -> Stateful<Div> {
     let (glyph, label, tip) = if on {
         (
@@ -351,7 +297,6 @@ pub fn button(t: &Theme, id: &'static str, on: bool) -> Stateful<Div> {
     .a11y(gpui::A11y::labeled(gpui::Role::Button, label))
 }
 
-/// The keys of full screen for a screen reader: Escape leaves it.
 pub fn spoken_start() -> String {
     text!(
         "reader-full-screen-spoken",

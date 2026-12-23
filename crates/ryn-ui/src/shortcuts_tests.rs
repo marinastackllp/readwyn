@@ -13,8 +13,6 @@ fn app_groups(libraries: &[String]) -> Vec<Group> {
     groups(&crate::menus::menus_with(libraries), &crate::key_bindings())
 }
 
-/// The list holds each command of the menus that has a key, with the key of its binding
-/// in the words of the system.
 #[test]
 fn the_list_has_each_command_of_the_menus_with_its_key() {
     let groups = app_groups(&["My library".to_owned()]);
@@ -34,8 +32,6 @@ fn the_list_has_each_command_of_the_menus_with_its_key() {
     assert_eq!(find_previous.label(), crate::keys::label("⇧⌘G"));
 }
 
-/// A command without a key is not in the list, and a menu without such a command has no
-/// group.
 #[test]
 fn a_command_without_a_key_is_not_in_the_list() {
     let groups = app_groups(&[]);
@@ -47,8 +43,6 @@ fn a_command_without_a_key_is_not_in_the_list() {
     assert_eq!(menus.first(), Some(&"Readwyn"));
 }
 
-/// A binding without a context wins over one that holds only in a part of a window, as in
-/// the menu bar of macOS. Each binding of an action without one: the first.
 #[test]
 fn the_key_is_the_first_binding_without_a_context() {
     let menus = vec![gpui::Menu {
@@ -69,8 +63,6 @@ fn the_key_is_the_first_binding_without_a_context() {
     );
 }
 
-/// The keys that open the window: F1 and Ctrl+? where no menu bar lists the keys. On
-/// macOS the menu bar lists them, and no key opens the window.
 #[test]
 fn f1_and_ctrl_question_mark_open_the_window_where_no_menu_bar_lists_the_keys() {
     let opens: Vec<String> = bindings()
@@ -88,8 +80,6 @@ fn f1_and_ctrl_question_mark_open_the_window_where_no_menu_bar_lists_the_keys() 
     }
 }
 
-/// Hide and Hide Others do nothing on Linux, and Hide Others panics in GPUI on Windows:
-/// only macOS binds their keys, so the list of Linux does not name them.
 #[test]
 fn hide_has_a_key_only_on_macos() {
     let groups = app_groups(&[]);
@@ -101,7 +91,6 @@ fn hide_has_a_key_only_on_macos() {
     );
 }
 
-/// The lead names the keys that open the window, in the words of the system.
 #[test]
 fn the_lead_names_the_keys_that_open_the_window() {
     let lead = lead();
@@ -109,7 +98,6 @@ fn the_lead_names_the_keys_that_open_the_window() {
     assert!(lead.contains("F1"), "{lead}");
 }
 
-/// A screen reader hears the command and its key.
 #[test]
 fn a_row_says_its_command_and_its_key() {
     let shortcut = Shortcut {
@@ -122,10 +110,6 @@ fn a_row_says_its_command_and_its_key() {
     );
 }
 
-/// The title and the lead are the text of the boards, and the board of the system lists
-/// each shortcut with its words. The boards differ in the page keys: on Linux, → and ←
-/// turn the page with their own actions (`reader::bindings`), so Next Page and Previous
-/// Page show Space and Shift+Space.
 #[test]
 fn the_texts_are_the_text_of_the_boards() {
     let boards = [

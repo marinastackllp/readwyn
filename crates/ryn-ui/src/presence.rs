@@ -1,16 +1,6 @@
-//! Whether the app shows on the screen. The timers of the library window wait while it does
-//! not: the check for devices, the check of the server, and the watch of the jobs. When the
-//! app shows again, each timer that waits runs at once, then at its interval.
-//!
-//! The app is hidden while no part of a window of Readwyn is visible on the screen: the
-//! app is hidden (⌘H), each window is minimized, or other windows cover them all. macOS
-//! gives this as the occlusion state of the app (`NSApplication.occlusionState`). Linux
-//! and Windows give no such state to GPUI: there the app always counts as shown.
-
 use futures::channel::oneshot;
 use gpui::{App, AsyncApp, Global};
 
-/// The state of the app and the timers that wait for it to show.
 #[derive(Default)]
 pub struct Presence {
     hidden: bool,
@@ -24,7 +14,6 @@ impl Presence {
         !self.hidden
     }
 
-    /// Takes the state of the app. When the app shows again, each timer that waits runs.
     pub fn set_shown(&mut self, shown: bool) {
         self.hidden = !shown;
         if shown {
@@ -34,7 +23,6 @@ impl Presence {
         }
     }
 
-    /// `None` while the app shows: the timer runs now. Else the wait until the app shows.
     pub fn wait(&mut self) -> Option<oneshot::Receiver<()>> {
         if !self.hidden {
             return None;
@@ -45,14 +33,10 @@ impl Presence {
     }
 }
 
-/// Sets whether the app shows. macOS calls it at each change ([`watch`]); the layout tests
-/// call it to hide the app.
 pub fn set_shown(shown: bool, cx: &mut App) {
     cx.default_global::<Presence>().set_shown(shown);
 }
 
-/// Waits until the app shows: at once while it shows. A timer of the library window
-/// awaits it before each run.
 pub async fn shown(cx: &mut AsyncApp) {
     let wait = cx
         .update(|cx| cx.default_global::<Presence>().wait())
@@ -63,8 +47,6 @@ pub async fn shown(cx: &mut AsyncApp) {
     }
 }
 
-/// Starts to follow the state of the app: on macOS, the notification of each change of
-/// its occlusion state. Linux and Windows have nothing to follow.
 pub fn watch(cx: &mut App) {
     #[cfg(target_os = "macos")]
     mac::watch(cx);
@@ -87,10 +69,8 @@ mod mac {
         static NSApplicationDidChangeOcclusionStateNotification: Id;
     }
 
-    /// `NSApplicationOcclusionStateVisible`: a part of a window of the app is visible.
     const VISIBLE: usize = 1 << 1;
 
-    /// True if a part of a window of the app is visible on the screen.
     fn visible() -> bool {
         // SAFETY: NSApplication calls on the main thread, with the shared application.
         unsafe {

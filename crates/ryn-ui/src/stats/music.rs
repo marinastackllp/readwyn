@@ -1,24 +1,3 @@
-//! The music of year in review: one CC0 track that loops under the story. It fades in when the
-//! story plays, stops at its place when the story pauses, keeps playing on the last card, and fades
-//! out when the story closes.
-//!
-//! The track decodes on a thread of its own when the story opens, and the output device
-//! opens on that thread. When the story closes, the music fades out, then the thread ends
-//! and the device closes. If no device opens (a VM without a sound card), the story is
-//! silent.
-//!
-//! The app embeds the file, so it stays small: MP3 at 64 kbit/s
-//! (`crates/ryn-ui/assets/music/README.md`). symphonia of the workspace decodes MP3 with the
-//! features that the narration already uses: the app adds no decoder. symphonia takes off
-//! the delay and the padding of the encoder from its LAME tag, so the decoded track has the
-//! length of the downloaded file, and the loop has no gap at its end. The music plays
-//! through `crate::sound::output`, the output device that the cues of the 3D library also
-//! use.
-//!
-//! The decoder of the track is here, not in `ryn_formats::audio`. Reason: `ryn-ui` cannot
-//! depend on `ryn-formats` (`crates/ryn-ui/tests/boundary.rs`). The narration of a book is
-//! mono and untrusted; the track is stereo and part of the app.
-
 use std::io::Cursor;
 use std::sync::Arc;
 use std::sync::mpsc::{Sender, channel};
@@ -33,34 +12,25 @@ use symphonia::core::formats::{FormatOptions, TrackType};
 use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
 
-/// The track: `crates/ryn-ui/assets/music/year-in-review.mp3`, CC0 (its `README.md`).
+/// CC0 (`crates/ryn-ui/assets/music/README.md`).
 pub const TRACK: &[u8] = include_bytes!("../../assets/music/year-in-review.mp3");
-/// The loudest gain of the music: it stays under the cues and the voices.
 pub const VOLUME: f32 = 0.5;
-/// The fade when the music starts or plays again, in seconds.
+/// In seconds.
 const FADE_IN: f32 = 0.6;
-/// The fade when the story pauses, in seconds: short, so that no click ends the sound.
+/// In seconds: short, so that no click ends the sound.
 const FADE_PAUSE: f32 = 0.25;
-/// The fade when the story closes, in seconds.
+/// In seconds.
 const FADE_CLOSE: f32 = 1.0;
-/// How often the thread of a closed story looks whether the fade has ended.
 const CLOSE_POLL: Duration = Duration::from_millis(20);
-/// The longest wait for the fade of a closed story: the device closes after it also if
-/// the device stopped asking for frames.
+/// The device closes after it also if the device stopped asking for frames.
 const CLOSE_WAIT: Duration = Duration::from_millis(1_500);
 
-/// The decoded track: stereo frames at `rate`.
 pub struct Track {
     pub frames: Vec<[f32; 2]>,
     pub rate: u32,
 }
 
-/// Decodes the MP3 `bytes` to stereo frames. symphonia takes off the delay and the padding
-/// of the encoder that the LAME tag gives, so the loop has no gap.
-///
-/// The decoder is here, not in `ryn_formats::audio`: `ryn-ui` cannot depend on
-/// `ryn-formats` (`tests/boundary.rs`), and the narration of a book is mono and untrusted,
-/// while this track is stereo and part of the app.
+/// The decoder is here because `ryn-ui` cannot depend on `ryn-formats` (`tests/boundary.rs`).
 pub fn decode(bytes: &'static [u8]) -> Result<Track, String> {
     // Not UI text: an error of the music, for developers.
     let error = |e: Error| format!("music: {e}");
@@ -103,7 +73,6 @@ pub fn decode(bytes: &'static [u8]) -> Result<Track, String> {
         }
         let decoded = match decoder.decode(&packet) {
             Ok(decoded) => decoded,
-            // A packet that does not decode is a moment of silence, not the end.
             Err(Error::DecodeError(_)) => continue,
             Err(e) => return Err(error(e)),
         };
@@ -117,22 +86,18 @@ pub fn decode(bytes: &'static [u8]) -> Result<Track, String> {
     Ok(Track { frames, rate })
 }
 
-/// What the device plays: the track, its place, and the gain of the fade.
 #[derive(Default)]
 pub struct Deck {
     track: Option<Arc<Track>>,
-    /// The rate of the device.
     rate: u32,
-    /// The place in the track, in frames of the track.
+    /// In frames of the track.
     place: f64,
     gain: f32,
     music: Option<Music>,
-    /// The story closed: the music fades out over `FADE_CLOSE` and does not play again.
     closed: bool,
 }
 
 impl Deck {
-    /// Gives the deck the decoded track and the rate of the device.
     pub fn load(&mut self, track: Arc<Track>, rate: u32) {
         self.track = Some(track);
         self.rate = rate.max(1);
@@ -142,24 +107,19 @@ impl Deck {
         self.music = Some(music);
     }
 
-    /// The story closed: the music fades out.
     pub fn close(&mut self) {
         self.closed = true;
     }
 
-    /// The music makes no sound: its gain is 0.
     pub fn silent(&self) -> bool {
         self.gain <= 0.0
     }
 
-    /// The place in the track, in frames of the track.
     #[cfg(test)]
     pub fn place(&self) -> f64 {
         self.place
     }
 
-    /// Fills `out` (frames of `channels` samples): the left and the right in the first two
-    /// channels, their mean on a mono device, then silence.
     pub fn fill(&mut self, out: &mut [f32], channels: usize) {
         let channels = channels.max(1);
         out.fill(0.0);
@@ -181,10 +141,8 @@ impl Deck {
                 (self.gain - step).max(target)
             };
             if self.gain <= 0.0 {
-                // Silent: the track keeps its place.
                 continue;
             }
-            // The place between two frames of the track: a straight line between them.
             let at = self.place as usize % length;
             let next = (at + 1) % length;
             let part = (self.place - self.place.floor()) as f32;
@@ -207,16 +165,12 @@ impl Deck {
     }
 }
 
-/// The music of one story. When the player drops, the music fades out, then the thread of
-/// the device ends.
 pub struct StoryMusic {
     deck: Arc<Mutex<Deck>>,
     _stop: Sender<()>,
 }
 
 impl StoryMusic {
-    /// Decodes the track and opens the device on a thread of its own. `None` if the thread
-    /// does not start.
     pub fn start() -> Option<StoryMusic> {
         let deck = Arc::new(Mutex::new(Deck::default()));
         let (stop, stopped) = channel::<()>();
@@ -235,7 +189,7 @@ impl StoryMusic {
                     return;
                 };
                 played.lock().load(Arc::new(track), rate);
-                // Waits until the player drops, then for the fade of the close.
+                // Waits until the player drops.
                 let _ = stopped.recv();
                 played.lock().close();
                 let deadline = Instant::now() + CLOSE_WAIT;

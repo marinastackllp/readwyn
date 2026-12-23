@@ -1,19 +1,5 @@
-//! The shaped text of the pages. GPUI keeps a shaped line only while some frame uses it,
-//! and it rasterizes a glyph into the sprite atlas only when it paints it. So without a
-//! preparation, the frames of a page turn shape the lines of the spread that comes and
-//! rasterize its new glyphs: in a VM, that made one frame of the turn take up to 29 ms.
-//!
-//! - After each turn and after the book opens, a task between frames lays out the pages
-//!   that a turn to the next spread needs: up to the spread after it (`spread_need`). The
-//!   task then shapes the lines of the next and the previous spread, and puts their glyphs
-//!   into the sprite atlas in each subpixel position (`Window::prepare_glyphs`,
-//!   `vendor/gpui/READWYN.md`). The pages paint from these shapes.
-//! - The task starts [`PREPARE_DELAY`] after the frame that asked for it, so that frame goes
-//!   out first. A turn of the harness starts at least 50 ms after the last frame, and a
-//!   reader pauses longer.
-//! - The task runs again only for another spread, layout, or page colour, and it waits
-//!   while a page turns. If the chapter of the spread has not arrived yet, the task runs
-//!   again at the next render.
+//! GPUI keeps a shaped line only while a frame uses it, and it rasterizes a glyph only when it
+//! paints it. Without this preparation, one frame of a page turn took up to 29 ms in a VM.
 
 use std::collections::HashMap;
 
@@ -25,14 +11,11 @@ use ryn_api::math::layout::Item as MathItem;
 
 use super::canvas::{PageColors, fragment_run, math_run};
 
-/// A shape is dropped when no paint and no preparation used it for this many preparations.
 const KEEP: u64 = 3;
 
-/// The pause between the frame that asks for a preparation and the preparation: the
-/// frame that shows a new spread goes out first.
+/// The frame that shows the new spread goes out first.
 pub const PREPARE_DELAY: std::time::Duration = std::time::Duration::from_millis(20);
 
-/// What makes a shape: the text, its size, its font, its colour, and its rules.
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub struct ShapeKey {
     text: SharedString,
@@ -60,7 +43,6 @@ impl ShapeKey {
     }
 }
 
-/// The shapes of the lines of the pages near the spread.
 #[derive(Default)]
 pub struct Shapes {
     lines: HashMap<ShapeKey, (ShapedLine, u64)>,
@@ -68,7 +50,6 @@ pub struct Shapes {
 }
 
 impl Shapes {
-    /// The shape of `text` in `run` at `size`: the kept one, or a new one.
     pub fn shape(
         &mut self,
         text: SharedString,
@@ -86,7 +67,6 @@ impl Shapes {
         entry.0.clone()
     }
 
-    /// A new preparation: the shapes that nothing used in the last `KEEP` go.
     pub fn next_generation(&mut self) {
         self.generation += 1;
         let keep = self.generation.saturating_sub(KEEP);
@@ -103,9 +83,6 @@ impl Shapes {
 }
 
 impl super::ReaderView {
-    /// Starts the shaping of the spreads next to the one that shows, between frames,
-    /// unless they have their shapes for this spread, layout, and colours. It waits while
-    /// a page turns: the turn has its pages.
     pub(super) fn schedule_shaping(&mut self, window: &mut Window, cx: &mut gpui::Context<Self>) {
         if self.scrolls() || self.model.place.turn.is_some() || self.tasks.shaping.is_some() {
             return;
@@ -123,9 +100,8 @@ impl super::ReaderView {
         }));
     }
 
-    /// Asks for the chapter of the next spread if that spread is in a chapter that the
-    /// reader does not hold. True while the chapter is on its way. A chapter whose load
-    /// ended without it is not asked for again: the shaping then goes on without it.
+    /// True while the chapter is on its way. A chapter whose load ended without it is not asked for
+    /// again.
     fn ask_next_chapter(&mut self, cx: &mut gpui::Context<Self>) -> bool {
         let Some(next) = self.model.next_spread().map(|n| n.chapter) else {
             return false;
@@ -152,10 +128,6 @@ impl super::ReaderView {
         )
     }
 
-    /// Shapes the lines of the next and the previous spread. The next spread is laid out
-    /// first, as a turn forward does. If the next spread is in the next chapter and that
-    /// chapter has not arrived, it asks for the chapter, and shapes again when the
-    /// chapter arrives.
     fn shape_neighbours(&mut self, window: &mut Window, cx: &mut gpui::Context<Self>) {
         if self.scrolls() || self.model.place.turn.is_some() {
             return;
@@ -166,16 +138,13 @@ impl super::ReaderView {
             let spread = self.model.place.spread;
             self.model
                 .lay_out(spread.chapter, spread_need(spread, per), None, measure);
-            // A turn to the next spread lays out the spread after it too: here, not in
-            // the first frame of the turn.
+            // A turn to the next spread also lays out the spread after it. Do it here, not in the
+            // first frame of the turn.
             if let Some(next) = self.model.next_spread() {
                 self.model
                     .lay_out(next.chapter, spread_need(next, per), None, measure);
             }
         }
-        // Before its chapter arrives, the spread has no pages: the next render asks again.
-        // The same holds for the next chapter: a turn into it would lay it out in its first
-        // frame (the module doc).
         let spread = self.model.place.spread;
         let waits_for_next = self.ask_next_chapter(cx);
         if self.model.pages.layouts.contains_key(&spread.chapter) && !waits_for_next {

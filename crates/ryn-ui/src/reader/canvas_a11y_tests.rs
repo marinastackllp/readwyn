@@ -1,8 +1,6 @@
 use super::*;
 use ryn_view::reader::layout::FragmentFont;
 
-/// A fragment of `text` from the canonical offset `start`, at `x`, 10 px for each
-/// character.
 fn fragment(text: &str, start: u32, x: f32) -> Fragment {
     Fragment {
         text: text.into(),
@@ -34,8 +32,6 @@ fn line(top: f32, fragments: Vec<Fragment>, hyphen: Option<Fragment>) -> Line {
     }
 }
 
-/// "information about Pro-" and "ject Gutenberg-tm,": the layout breaks "Project" with a
-/// hyphen.
 fn broken_lines() -> Vec<Line> {
     vec![
         line(
@@ -47,7 +43,6 @@ fn broken_lines() -> Vec<Line> {
     ]
 }
 
-/// The pieces of `lines` in the document of chapter 0, as the canvas gives them.
 fn runs_of(lines: &[Line]) -> PageRuns {
     let mut runs: PageRuns = lines
         .iter()
@@ -81,8 +76,6 @@ fn texts(runs: &PageRuns) -> Vec<String> {
         .collect()
 }
 
-/// The hyphen of the layout is no text of the book, and the word is whole on the line where
-/// it starts: Orca read "about Pro-", then "ject Gutenberg-tm,".
 #[test]
 fn a_word_that_the_layout_breaks_with_a_hyphen_is_whole_on_its_first_line() {
     let runs = runs_of(&broken_lines());
@@ -103,8 +96,6 @@ fn a_word_that_the_layout_breaks_with_a_hyphen_is_whole_on_its_first_line() {
     assert_eq!(second.start(), Some(26));
 }
 
-/// ↓ puts the caret at the start of the next line of the layout: the caret is on the run of
-/// that line, not in the word that the line before took.
 #[test]
 fn the_caret_at_the_start_of_a_broken_line_is_on_that_line() {
     let lines = broken_lines();
@@ -133,10 +124,6 @@ fn the_caret_at_the_start_of_a_broken_line_is_on_that_line() {
     );
 }
 
-/// In the document of the chapter, the pages of a chapter are one text: a word that the
-/// layout breaks at the end of a page is whole on the last line of its page, and the next
-/// page starts after it. Otherwise Orca reads "the assiduous atten-" as the last line of a
-/// page of Pride and Prejudice, and "tions which…" as the first line of the next page.
 #[test]
 fn a_word_that_the_layout_breaks_at_the_end_of_a_page_is_whole_on_that_page() {
     let before = vec![line(
@@ -162,14 +149,10 @@ fn a_word_that_the_layout_breaks_at_the_end_of_a_page_is_whole_on_that_page() {
         .expect("the first line of the page after")[0];
     assert_eq!(first.run.key, Some(run_key(0, 25)));
     assert_eq!(first.line_start, Some(19));
-    // A caret at the start of the page after is on its first line, also while the page
-    // before holds the word.
     assert_eq!(
         caret_at_line_start(&after_runs, Some(19)),
         Some((run_key(0, 25), 0))
     );
-    // In a page that does not show, the rest of the word is in the last run of the page
-    // before.
     let before_page = Page {
         lines: before,
         images: Vec::new(),
@@ -200,7 +183,6 @@ fn a_word_that_the_layout_breaks_at_the_end_of_a_page_is_whole_on_that_page() {
     );
 }
 
-/// A word that goes on in a link on the next page stays broken, as on one page.
 #[test]
 fn a_word_that_goes_on_in_a_link_on_the_next_page_stays_broken() {
     let before = vec![line(
@@ -224,7 +206,6 @@ fn a_word_that_goes_on_in_a_link_on_the_next_page_stays_broken() {
     assert_eq!(texts(&after_runs), vec!["tions which he "]);
 }
 
-/// A line without a hyphen of the layout keeps its text: a hyphen of the book stays.
 #[test]
 fn a_hyphen_of_the_book_stays_at_the_end_of_its_line() {
     let lines = vec![
@@ -237,9 +218,6 @@ fn a_hyphen_of_the_book_stays_at_the_end_of_its_line() {
     );
 }
 
-/// A page with a picture alone, such as the cover of Meditations, gives one line that says
-/// that it has no text, with the caret on it: with no text in its document, Say All read
-/// nothing, and Orca said only "Page document frame".
 #[test]
 fn a_page_without_text_gives_one_line_that_says_so() {
     let cover = Page {
@@ -261,7 +239,6 @@ fn a_page_without_text_gives_one_line_that_says_so() {
     assert_eq!(no_text_caret(&cover, 3, Some(40)), None);
     let pages = vec![Arc::new(cover)];
     assert!(is_blank(&pages, 0));
-    // A page with text gives its own lines.
     let text = Page {
         lines: broken_lines(),
         images: Vec::new(),
@@ -272,8 +249,6 @@ fn a_page_without_text_gives_one_line_that_says_so() {
     };
     assert!(no_text_piece(&text, Some(3), bounds).is_none());
     assert_eq!(no_text_caret(&text, 3, None), None);
-    // A page without text whose start a page with text holds gives no line: its key would
-    // be the key of a run of that page.
     let shared = vec![
         Arc::new(Page {
             start: 0,
@@ -286,8 +261,6 @@ fn a_page_without_text_gives_one_line_that_says_so() {
     assert!(!is_blank(&shared, 1));
 }
 
-/// The line of a page of pictures says them, not only "No text on this page" (the cover of
-/// Meditations).
 #[test]
 fn a_page_of_pictures_says_them_in_its_line() {
     let cover = Page {
@@ -314,9 +287,6 @@ fn a_page_of_pictures_says_them_in_its_line() {
     assert_eq!(piece.offsets.len(), piece.run.text.chars().count());
 }
 
-/// A footnote reference gives its own words, apart from the word before it: Say All and the
-/// lines read it as a digit joined to the word ("morning1"), and never said that it was a
-/// note.
 #[test]
 fn a_footnote_reference_says_note_and_its_number_apart_from_the_word_before() {
     let target = ryn_api::LinkTarget {

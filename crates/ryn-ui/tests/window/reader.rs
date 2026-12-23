@@ -1,10 +1,5 @@
-//! The window checks of the reader: find, the keys, the scroll, and private reading.
-
 use super::*;
 
-/// Find, by its key and by its button, puts the keyboard focus in the field of the find
-/// bar (`ReaderFind.dc.html`), and the focus stays there after the frames that draw the
-/// bar: else Space turns the page.
 async fn find_focus_checks(cx: &mut AsyncApp, window: WindowHandle<LibraryWindow>) {
     let focused = |cx: &mut AsyncApp| {
         window
@@ -30,15 +25,14 @@ async fn find_focus_checks(cx: &mut AsyncApp, window: WindowHandle<LibraryWindow
     frames(cx, window, 3).await;
 }
 
-/// The find bar of the reader.
 pub(crate) async fn find_checks(
     cx: &mut AsyncApp,
     window: WindowHandle<LibraryWindow>,
     calls: &Arc<FakeBackend>,
 ) {
     let calls_contain = |text: &str| calls.calls.lock().unwrap().iter().any(|c| c == text);
-    // Not Dune: the reader checks open Dune first, and the reader keeps the page counts
-    // of a book that it showed.
+    // Not Dune: the reader checks open Dune first, and the reader keeps the page counts of a book
+    // that it showed.
     let book = window
         .update(cx, |view, _, cx| {
             let emma = view
@@ -85,9 +79,8 @@ pub(crate) async fn find_checks(
             format!("1 of {n}")
         );
     });
-    // A search keeps the place the user was reading (`BackToReading`). In Emma, the
-    // reader opens at the start, and the first match is on the first spread: the page
-    // moves away from the place only at the last match.
+    // The first match is on the first spread: the page moves away from the place only at the last
+    // match.
     let n = with_reader(cx, window, |r, cx| {
         let n = r.model.find.as_ref().unwrap().matches.len();
         r.show_match(n - 1, cx);
@@ -113,8 +106,6 @@ pub(crate) async fn find_checks(
         r.close_find(cx);
         assert_eq!(r.back_place(), Some(place));
     });
-    // The key of Back (⌘[, Alt+← on Linux) is also the key of Go › Back. While "Back to …"
-    // shows, it goes back to the kept place, and the book stays open.
     frames(cx, window, 3).await;
     keys(cx, window, &["cmd-["]);
     wait_reader(cx, window, "no kept place", |r| r.back_place().is_none()).await;
@@ -194,7 +185,6 @@ pub(crate) async fn find_checks(
     });
     wait_for(cx, window, "the reader closed", |v| v.reader.is_none()).await;
     // The reader stores its position, then releases the book, on a background thread.
-    // The checks after these open the book at its start.
     let released = format!("close reader {}", book.0);
     let started = Instant::now();
     while !calls_contain(&released) {
@@ -459,7 +449,6 @@ pub(crate) async fn reader_checks(
             .await;
     }
     wait_for(cx, window, "the reader to close", |v| v.reader.is_none()).await;
-    // The core releases the book after the last position is stored.
     let started = std::time::Instant::now();
     while calls
         .calls
@@ -525,7 +514,6 @@ async fn bookmark_keys(cx: &mut AsyncApp, window: WindowHandle<LibraryWindow>) {
     .await;
 }
 
-/// Escape closes the menu of a chip of the player bar first: the reader stays open.
 async fn listen_menu_keys(cx: &mut AsyncApp, window: WindowHandle<LibraryWindow>) {
     with_reader(cx, window, |r, cx| {
         r.popovers.listen_menu = Some(ListenMenu::Voice);
@@ -540,8 +528,6 @@ async fn listen_menu_keys(cx: &mut AsyncApp, window: WindowHandle<LibraryWindow>
     assert!(open, "Escape closed the reader, not the menu");
 }
 
-/// The selection of the keyboard: Shift-Right selects the first word of the page, the
-/// menu key opens the menu of the selection, and Escape closes the menu.
 async fn selection_keys(cx: &mut AsyncApp, window: WindowHandle<LibraryWindow>) {
     keys(cx, window, &["shift-right", "shift-right"]);
     wait_reader(cx, window, "two words", |r| {
@@ -564,8 +550,6 @@ async fn selection_keys(cx: &mut AsyncApp, window: WindowHandle<LibraryWindow>) 
     .await;
 }
 
-/// "Go to page…" (⌥⌘G): the field "Page" takes the focus with the page that shows, a
-/// typed number replaces it, Return turns to that page, and Escape closes the popover.
 async fn go_to_page_keys(cx: &mut AsyncApp, window: WindowHandle<LibraryWindow>) {
     wait_reader(cx, window, "the page count", |r| {
         r.model.page_total().is_some()
@@ -595,9 +579,6 @@ async fn go_to_page_keys(cx: &mut AsyncApp, window: WindowHandle<LibraryWindow>)
     .await;
 }
 
-/// The view Scroll with the real text system: the keys move the column, across a chapter,
-/// and the place stays through a change of the view. The wheel is checked headless: the
-/// guest gets no wheel events.
 pub(crate) async fn reader_scroll_checks(
     cx: &mut AsyncApp,
     window: WindowHandle<LibraryWindow>,
@@ -725,9 +706,6 @@ pub(crate) async fn reader_scroll_checks(
     *calls.position.lock().unwrap() = stored;
 }
 
-/// Private reading: pages turn, but the reader stores no position and gives no way to
-/// make a highlight, a note, or a My Words entry. After the book closes, it opens again at
-/// the stored position.
 pub(crate) async fn private_reading_checks(
     cx: &mut AsyncApp,
     window: WindowHandle<LibraryWindow>,

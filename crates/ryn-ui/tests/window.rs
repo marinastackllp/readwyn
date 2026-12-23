@@ -1,11 +1,5 @@
-//! Opens a real library window over a fake backend and drives it.
-//!
-//! This test opens windows and takes keyboard focus. It runs only in the VM, through
-//! `tools/readwyn-vm test`, which sets `RYN_WINDOW_TESTS=1`. Without the variable the
-//! binary exits at once with status 0, so a plain `cargo test` opens no window. The
-//! binary has no libtest harness, because GPUI must create its app on the process main
-//! thread. Every check runs inside the app; a failed check panics and the process exits
-//! non-zero.
+//! This binary has no libtest harness, because GPUI must create its app on the main thread of the
+//! process.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -51,7 +45,6 @@ use settings::*;
 
 const TEST_NAME: &str = "library_window_lists_filters_and_edits_books";
 
-/// Waits until `done` holds for the view and no backend call runs.
 async fn wait_for(
     cx: &mut AsyncApp,
     window: WindowHandle<LibraryWindow>,
@@ -188,15 +181,10 @@ fn popover_of(id: &str, color: HighlightColor, note: Option<&str>) -> HighlightP
     }
 }
 
-/// Sends the GPUI view of the window one notch of a mouse wheel: a scroll of `lines`
-/// lines without precise deltas (negative: the content moves up). The pointer is at the
-/// middle of the window.
 fn wheel_notch(lines: i32) {
     wheel_notch_at(lines, None);
 }
 
-/// `wheel_notch` with the pointer `x` points from the left of the window, at its middle
-/// height. Without `x`, the pointer is at the middle of the window.
 #[cfg(target_os = "macos")]
 fn wheel_notch_at(lines: i32, x: Option<f64>) {
     use core_graphics::geometry::{CGPoint, CGRect};
@@ -220,7 +208,6 @@ fn wheel_notch_at(lines: i32, x: Option<f64>) {
     unsafe extern "C" {
         fn CFRelease(cf: *const c_void);
     }
-    /// `kCGScrollEventUnitLine`.
     const UNIT_LINE: u32 = 1;
 
     unsafe {
@@ -249,8 +236,8 @@ fn wheel_notch_at(lines: i32, x: Option<f64>) {
         let primary: *mut Object = msg_send![screens, objectAtIndex: 0usize];
         let screen: CGRect = msg_send![primary, frame];
         let event = CGEventCreateScrollWheelEvent2(std::ptr::null(), UNIT_LINE, 1, lines, 0, 0);
-        // An event without a window has its location in screen coordinates, which GPUI
-        // reads as the location in its window: from the bottom left.
+        // GPUI reads the screen location of an event without a window as a location in its window,
+        // from the bottom left.
         CGEventSetLocation(
             event,
             CGPoint::new(
@@ -264,8 +251,6 @@ fn wheel_notch_at(lines: i32, x: Option<f64>) {
     }
 }
 
-/// The wheel events go through AppKit. This target runs only in the macOS VM; on Linux
-/// it only compiles.
 #[cfg(not(target_os = "macos"))]
 fn wheel_notch_at(_lines: i32, _x: Option<f64>) {
     panic!("the wheel events of this test need AppKit");
@@ -369,8 +354,7 @@ fn main() {
             cx.background_executor()
                 .timer(Duration::from_millis(100))
                 .await;
-            // The keystrokes go through the window, not through the view, so the
-            // search field can report its change to the view.
+            // Not through the view: the search field must be able to report its change to the view.
             for key in ["e", "m"] {
                 cx.update_window(window.into(), |_, window, cx| {
                     window.dispatch_keystroke(Keystroke::parse(key).unwrap(), cx);
@@ -710,8 +694,7 @@ fn main() {
             library_switch_checks(cx, window, &calls).await;
 
             println!("test {TEST_NAME} ... ok");
-            // The result line in the form of libtest: `ryn-test-log target` passes a log
-            // only if it has one.
+            // `ryn-test-log target` passes a log only with this line of libtest.
             println!(
                 "\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; \
                  finished in {:.2}s",
@@ -732,7 +715,6 @@ fn keys(cx: &mut AsyncApp, window: WindowHandle<LibraryWindow>, keys: &[&str]) {
     }
 }
 
-/// Lets the window draw `n` frames.
 async fn frames(cx: &mut AsyncApp, window: WindowHandle<LibraryWindow>, n: usize) {
     for _ in 0..n {
         window
@@ -763,8 +745,6 @@ fn mouse(
     .unwrap();
 }
 
-/// The window position of the start or the end of fragment `fragment` of the `line`-th
-/// line with at least six words on the first page of the spread, and its offset.
 fn fragment_point(
     cx: &mut AsyncApp,
     window: WindowHandle<LibraryWindow>,

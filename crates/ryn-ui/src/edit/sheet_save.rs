@@ -1,20 +1,14 @@
-//! "Save" of the edit sheet. The sheet stays open with its input until the library has the
-//! changes: if the save fails, the user reads the error over the sheet and tries again.
-//! While the save runs, the sheet takes no input: a change in that time would be in the
-//! sheet and not in the library, or the other way round, and nothing would say so.
-
 use ryn_view::edit::EditSave;
 
 use super::*;
 
 impl LibraryWindow {
-    /// The sheet to change its input: `None` while its save runs. Each change of the form by
-    /// the user, and each reply that fills the form, takes the sheet from here.
+    /// `None` while a save runs. Each change of the form by the user, and each reply that fills the
+    /// form, takes the sheet from here.
     pub(super) fn edit_to_change(&mut self) -> Option<&mut EditSheet> {
         self.edit.as_mut().filter(|edit| !edit.saving)
     }
 
-    /// Typing while a save runs changes nothing: the fields show again what the save sends.
     pub(super) fn put_back_typing(&mut self, cx: &mut Context<Self>) {
         let Some(edit) = &self.edit else { return };
         for (_, input) in &edit.names {
@@ -29,9 +23,8 @@ impl LibraryWindow {
         }
     }
 
-    /// Saves the changed fields, with each typed name. Returns true if the sheet closed: no
-    /// field changed. Else the sheet closes when the save worked. While a save runs, a second
-    /// one does nothing.
+    /// True if the sheet closed because no field changed. Else the sheet closes when the save
+    /// worked.
     pub(super) fn save_edit_now(&mut self, cx: &mut Context<Self>) -> bool {
         self.add_typed_names(cx);
         let Some(edit) = self.edit_to_change() else {
@@ -50,8 +43,8 @@ impl LibraryWindow {
             }
         };
         edit.saving = true;
-        // A switch of the library can close this sheet before the reply, and the user can open
-        // another one: the reply is for the sheet that asked.
+        // The reply is for the sheet that asked: a switch of the library can close it, and the user
+        // can open another one.
         let asked = edit.focus.clone();
         self.desk.menu = None;
         let count = request.count;
@@ -91,8 +84,6 @@ impl LibraryWindow {
         false
     }
 
-    /// The sheet goes after its save. The focused field goes with it: the window takes the
-    /// focus back.
     fn edit_saved(&mut self, cx: &mut Context<Self>) {
         self.edit = None;
         self.desk.menu = None;

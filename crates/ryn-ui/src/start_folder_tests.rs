@@ -1,14 +1,11 @@
 use super::*;
 
-/// The variables of a home `/home/ann` with nothing else set.
 fn home_only(name: &str) -> Option<OsString> {
     (name == "HOME").then(|| OsString::from("/home/ann"))
 }
 
 #[test]
 fn the_chooser_opens_in_the_first_folder_that_exists() {
-    // A new user of a Linux desktop without the folder Documents: the chooser opened in a
-    // folder that did not exist (the robot users, run 5).
     let exists = |path: &Path| path == Path::new("/home/ann/Downloads");
     assert_eq!(
         start_folder(Chooser::Export, None, &home_only, None, &exists),
@@ -34,7 +31,6 @@ fn the_folder_of_the_last_export_comes_first() {
         start_folder(Chooser::Export, Some(last), &home_only, None, &all),
         PathBuf::from("/media/ann/stick")
     );
-    // A folder of the last export that went away is passed over.
     let not_last = |path: &Path| path != last;
     assert_eq!(
         start_folder(Chooser::Export, Some(last), &home_only, None, &not_last),
@@ -45,26 +41,22 @@ fn the_folder_of_the_last_export_comes_first() {
 #[test]
 fn the_documents_folder_of_the_desktop_comes_before_the_folders_of_the_home() {
     let all = |_: &Path| true;
-    // The line of `user-dirs.dirs`, relative to the home.
     let dirs =
         "# A comment\nXDG_DESKTOP_DIR=\"$HOME/Desktop\"\nXDG_DOCUMENTS_DIR=\"$HOME/Dokumente\"\n";
     assert_eq!(
         start_folder(Chooser::Export, None, &home_only, Some(dirs), &all),
         PathBuf::from("/home/ann/Dokumente")
     );
-    // An absolute line.
     let dirs = "XDG_DOCUMENTS_DIR=\"/srv/papers\"\n";
     assert_eq!(
         start_folder(Chooser::Export, None, &home_only, Some(dirs), &all),
         PathBuf::from("/srv/papers")
     );
-    // A line of the home alone turns the folder off.
     let dirs = "XDG_DOCUMENTS_DIR=\"$HOME/\"\n";
     assert_eq!(
         start_folder(Chooser::Export, None, &home_only, Some(dirs), &all),
         PathBuf::from("/home/ann/Documents")
     );
-    // The variable of the environment comes before the file.
     let env = |name: &str| match name {
         "HOME" => Some(OsString::from("/home/ann")),
         "XDG_DOCUMENTS_DIR" => Some(OsString::from("/home/ann/Papiers")),
@@ -103,7 +95,6 @@ fn without_a_home_the_profile_of_windows_is_the_home() {
         start_folder(Chooser::Export, None, &env, None, &all),
         PathBuf::from("/users/ann/Documents")
     );
-    // Without any folder, the chooser opens where the system wants.
     assert_eq!(
         start_folder(Chooser::Export, None, &|_: &str| None, None, &all),
         PathBuf::new()
@@ -122,13 +113,11 @@ fn add_books_opens_in_the_downloads_folder() {
         start_folder(Chooser::Books, None, &home_only, Some(dirs), &all),
         PathBuf::from("/home/ann/Herunterladen")
     );
-    // Without a folder Downloads, the folder Documents.
     let no_downloads = |path: &Path| !path.ends_with("Downloads");
     assert_eq!(
         start_folder(Chooser::Books, None, &home_only, None, &no_downloads),
         PathBuf::from("/home/ann/Documents")
     );
-    // The folder of the last books comes first.
     let last = Path::new("/media/ann/books");
     assert_eq!(
         start_folder(Chooser::Books, Some(last), &home_only, None, &all),
@@ -165,7 +154,6 @@ fn an_image_opens_in_the_pictures_folder_and_a_font_in_the_downloads_folder() {
 
 #[test]
 fn a_line_of_another_key_is_not_the_folder() {
-    // `XDG_DOCUMENTS_DIR_OLD` is not the line of `XDG_DOCUMENTS_DIR`.
     let all = |_: &Path| true;
     let dirs = "XDG_DOCUMENTS_DIR_OLD=\"/srv/old\"\n";
     assert_eq!(
@@ -190,19 +178,16 @@ fn the_save_panel_of_an_image_opens_in_the_pictures_folder() {
         start_folder(Chooser::SaveImage, None, &home_only, None, &all),
         PathBuf::from("/home/ann/Pictures")
     );
-    // The pictures folder of the desktop comes first: a German desktop names it Bilder.
     let dirs = "XDG_DOCUMENTS_DIR=\"$HOME/Dokumente\"\nXDG_PICTURES_DIR=\"$HOME/Bilder\"\n";
     assert_eq!(
         start_folder(Chooser::SaveImage, None, &home_only, Some(dirs), &all),
         PathBuf::from("/home/ann/Bilder")
     );
-    // A home without the folder Pictures: the home.
     let only_home = |path: &Path| path == Path::new("/home/ann");
     assert_eq!(
         start_folder(Chooser::SaveImage, None, &home_only, None, &only_home),
         PathBuf::from("/home/ann")
     );
-    // Windows: the folder Pictures of the profile.
     let windows = |name: &str| (name == "USERPROFILE").then(|| OsString::from(r"C:\Users\ann"));
     assert_eq!(
         start_folder(Chooser::SaveImage, None, &windows, None, &all),
@@ -210,9 +195,6 @@ fn the_save_panel_of_an_image_opens_in_the_pictures_folder() {
     );
 }
 
-/// In the App Sandbox, `HOME` is the container of the app. The save and open panels open in
-/// the folders of the user, not in the folders of the container: a file that the user saves
-/// in the Documents folder of the container is hidden from the user.
 #[test]
 fn in_the_app_sandbox_the_chooser_opens_in_the_folders_of_the_user() {
     let container = |name: &str| {
@@ -228,13 +210,11 @@ fn in_the_app_sandbox_the_chooser_opens_in_the_folders_of_the_user() {
         start_folder(Chooser::SaveImage, None, &container, None, &all),
         PathBuf::from("/Users/ann/Pictures")
     );
-    // A home without the folder Pictures: the home of the user.
     let only_home = |path: &Path| path == Path::new("/Users/ann");
     assert_eq!(
         start_folder(Chooser::SaveImage, None, &container, None, &only_home),
         PathBuf::from("/Users/ann")
     );
-    // A home that is not a container stays as it is.
     let other = |name: &str| (name == "HOME").then(|| OsString::from("/Users/ann/Data"));
     assert_eq!(
         start_folder(Chooser::SaveImage, None, &other, None, &all),

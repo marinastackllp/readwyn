@@ -1,5 +1,3 @@
-//! "Add books" and the import from calibre: `impl LibraryWindow` methods.
-
 use ryn_api::AddReport;
 use ryn_view::import::AddThen;
 
@@ -13,8 +11,6 @@ impl LibraryWindow {
         let Some(library) = self.library() else {
             return;
         };
-        // The chooser of the system takes some seconds to open: a screen reader hears that
-        // it opens.
         self.say_chooser_opens(cx);
         let folder = crate::start_folder::chooser_start_folder(
             crate::start_folder::Chooser::Books,
@@ -43,9 +39,6 @@ impl LibraryWindow {
         self.add_files_then(library, files, false, 0, cx);
     }
 
-    /// Adds book files. The toasts are the same for "Add books" and a drop
-    /// (`LibraryAdded.dc.html`). After a drop (`dropped`), the library shows the dropped
-    /// books; `skipped` counts the dropped files that "Add books" does not read.
     pub(crate) fn add_files_then(
         &mut self,
         library: LibraryId,
@@ -78,11 +71,6 @@ impl LibraryWindow {
         );
     }
 
-    /// Runs a call of "Add books", of a drop, or of the review of "Add books" in `library`
-    /// (`work`). The busy toast shows `busy`, then the count and the meter of the run
-    /// (`LibraryAddProgress.dc.html`): the first run starts the poll of the progress
-    /// ([`Self::follow_add`]). `done` takes the report. The run ends also if the call
-    /// fails, and the error goes to the toast, as for [`Self::call`].
     pub(crate) fn add_call(
         &mut self,
         library: &LibraryId,
@@ -91,7 +79,6 @@ impl LibraryWindow {
         work: impl FnOnce(&dyn Backend) -> ApiResult<AddReport> + Send + 'static,
         done: impl FnOnce(&mut Self, AddReport, &mut Context<Self>) + 'static,
     ) {
-        // A loop asks already while another run goes on.
         let polls = self.state.add_poll().is_some();
         self.state.begin_add(library);
         if !polls {
@@ -111,8 +98,6 @@ impl LibraryWindow {
         );
     }
 
-    /// Opens the sheet "Import from calibre" (`Import.dc.html`) on the calibre library at
-    /// `source`, or at the default location.
     pub fn import_calibre(&mut self, source: Option<PathBuf>, cx: &mut Context<Self>) {
         self.open_import(source, cx);
     }

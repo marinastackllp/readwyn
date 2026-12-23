@@ -1,10 +1,3 @@
-//! The sheet "Import from <e-reader>" (`ImportDevice.dc.html`, and `ImportDeviceEmpty.dc.html`
-//! for a library that has every book): the books of a connected e-reader that the library
-//! does not have, each with a tick. The state is in `ryn_view::import::device`.
-//!
-//! The welcome page, the menu of the arrow of "Add books", and the Sync screen open it. The
-//! files of the books are read only for the rows that the list shows, a few at a time.
-
 use std::ops::Range;
 use std::path::Path;
 
@@ -17,30 +10,21 @@ use crate::window::prelude::*;
 use ryn_text::text;
 
 const SHEET_WIDTH: f32 = 600.0;
-/// The space above the sheet (`.scrim` padding).
 const SHEET_TOP: f32 = 52.0;
-/// The height of a row of the list (`.books .bk`).
 const ROW_HEIGHT: f32 = 56.0;
-/// The most height of the list (`.books`).
 const LIST_HEIGHT: f32 = 350.0;
-/// The rows that Page Up and Page Down go.
 const PAGE: usize = 6;
-/// The width of the cover of a row (`.books .bk .cv`).
 const THUMB: f32 = 30.0;
-/// The room of the facts of a row, or of the reason why a book cannot come in (`.rt`).
 const FACTS_WIDTH: f32 = 230.0;
 
 pub(crate) struct DeviceImportSheet {
     form: DeviceImportForm,
     focus: FocusHandle,
-    /// The books: one tab stop, on the row under the cursor.
     rows: FocusHandle,
     list: UniformListScrollHandle,
 }
 
 impl LibraryWindow {
-    /// Opens the sheet for the e-reader at `mount`, or for the first one that the app can
-    /// read.
     pub fn open_device_import(&mut self, mount: Option<&Path>, cx: &mut Context<Self>) {
         let Some(form) = self.state.device_import_form(mount) else {
             return;
@@ -68,7 +52,6 @@ impl LibraryWindow {
         );
     }
 
-    /// The state of the open sheet, for the captures.
     pub fn device_import_form_mut(&mut self) -> Option<&mut DeviceImportForm> {
         self.device_import.as_mut().map(|sheet| &mut sheet.form)
     }
@@ -80,8 +63,6 @@ impl LibraryWindow {
         }
     }
 
-    /// Reads the files of the books `shown` that the app has not read, a few at a time. The
-    /// reply draws the list again, which asks for the next ones.
     fn look_at_device_books(&mut self, shown: Range<usize>, cx: &mut Context<Self>) {
         let Some(sheet) = &mut self.device_import else {
             return;
@@ -111,8 +92,7 @@ impl LibraryWindow {
         .detach();
     }
 
-    /// "Import 3 books": the sheet closes, and the library shows the progress. The call
-    /// returns at the end of the import, so it does not count as a call that the window
+    /// The call returns at the end of the import, so it does not count as a call that the window
     /// waits for.
     fn start_device_import(&mut self, cx: &mut Context<Self>) {
         let Some(request) = self
@@ -148,7 +128,6 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    /// "Show the new books" of the notice of the end.
     pub(crate) fn show_imported_books(&mut self, cx: &mut Context<Self>) {
         self.state.show_imported();
         self.inputs
@@ -159,8 +138,6 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    /// "Bring progress and highlights…" of the notice: the Sync screen, with the review of
-    /// what the e-reader brings.
     pub(crate) fn bring_import_data(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(mount) = self.state.import_sync_offer() else {
             return;
@@ -169,8 +146,6 @@ impl LibraryWindow {
         self.preview_sync(mount, SyncDirection::FromDevice, window, cx);
     }
 
-    /// The items of the menu of "Add books" for the connected e-readers: "Import from Kobo
-    /// Clara 2E…".
     pub(crate) fn device_import_items(&self, t: &Theme, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let item = |(index, source): (usize, ImportSource)| {
             ui::menu_action(
@@ -273,8 +248,6 @@ impl LibraryWindow {
         }
         let width = sheet::width(window, SHEET_WIDTH);
         let selector = || "device-import".into();
-        // The first focus waits for the books: a screen reader then says the dialog with
-        // them.
         let dialog = if form.reading() {
             sheet::waiting_panel(t, "device-import", selector, width)
         } else {
@@ -295,7 +268,6 @@ impl LibraryWindow {
             .child(body)
             .child(foot);
         if form.reading() && !sheet.focus.is_focused(window) {
-            // Escape closes the sheet also while the app reads the e-reader.
             window.focus(&sheet.focus);
         }
         Some(
@@ -305,7 +277,6 @@ impl LibraryWindow {
         )
     }
 
-    /// The field "Books": what the library lacks, "All books", and the list.
     fn device_import_books(
         &self,
         t: &Theme,
@@ -409,8 +380,6 @@ impl LibraryWindow {
             )
     }
 
-    /// ↑, ↓, Page Up, Page Down, Home, and End move the cursor of the list, which scrolls to
-    /// it.
     fn device_import_key(
         &mut self,
         event: &gpui::KeyDownEvent,
@@ -442,7 +411,6 @@ impl LibraryWindow {
     }
 }
 
-/// The heading over the books that cannot come in (`.books .hd`).
 fn cannot_heading(t: &Theme, count: usize) -> AnyElement {
     div()
         .debug_selector(|| "device-import-cannot".into())
@@ -459,8 +427,6 @@ fn cannot_heading(t: &Theme, count: usize) -> AnyElement {
         .into_any_element()
 }
 
-/// A book of the list (`.books .bk`): a check box with its title as its name. A book that
-/// cannot come in is off, and says why.
 fn book_row(
     t: &Theme,
     at: usize,

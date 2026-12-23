@@ -1,21 +1,3 @@
-//! The recorded runs of the 3D library: a mode for the checks of the frames, never
-//! visible to users. It is on only when the app starts with the knob `READWYN_3D_RUN`
-//! set, in a build that reads the knobs (`ryn_knobs`):
-//!
-//! - `READWYN_3D_RUN`: the run file (`ryn_library3d::movement::run`).
-//! - `READWYN_3D_LIBRARY`: the name of the library to enter (else the current library).
-//! - `READWYN_3D_RUN_OUT`: the result file (default `/tmp/readwyn-3d-run.txt`).
-//! - `READWYN_3D_RUN_MINUTES`: plays the run again and again for this long (the long
-//!   session), and writes a summary of each pass.
-//! - `READWYN_3D_RUN_STAY`: the app stays open at the end of the run, for a capture of its
-//!   last view.
-//! - `READWYN_3D_RUN_LEAVE`: the view leaves the 3D library at the end of the run (with
-//!   `READWYN_3D_RUN_STAY`, for a measurement of the memory after a visit).
-//!
-//! The window enters the 3D library of the library at once. When the light is ready, the
-//! view plays the run and measures each frame: the interval since the frame before it,
-//! and the GPU time of the 3D frame. At the end it writes the results and quits the app.
-
 use std::io::Write;
 use std::path::PathBuf;
 use std::sync::OnceLock;
@@ -41,9 +23,6 @@ pub fn config() -> Option<&'static Config> {
         .as_ref()
 }
 
-/// The configuration of a run from the knobs that `var` gives: none without
-/// [`ryn_knobs::RUN_3D`], also if the other knobs of a run are set. A build that ships reads no
-/// knob, so it plays no run.
 fn config_of(var: impl Fn(Knob) -> Option<std::ffi::OsString>) -> Option<Config> {
     let text = |knob: Knob| var(knob).and_then(|v| v.into_string().ok());
     let file = var(ryn_knobs::RUN_3D)?;
@@ -58,7 +37,6 @@ fn config_of(var: impl Fn(Knob) -> Option<std::ffi::OsString>) -> Option<Config>
     })
 }
 
-/// The longest wait for the light before the run starts anyway.
 const LIGHT_WAIT: f64 = 300.0;
 
 pub fn process_memory() -> (u64, u64) {
@@ -85,7 +63,6 @@ pub struct Pass {
     pub hz: f64,
     pub size: (u32, u32),
     pub gpu_memory: u64,
-    /// The eye at the end of the pass: x, y (the height), z.
     pub end: [f64; 3],
 }
 
@@ -94,7 +71,6 @@ pub struct Player {
     pub clock: Clock,
     pub config: &'static Config,
     pub started: bool,
-    /// The pass of the run (from 1).
     pub pass: usize,
     waiting: Instant,
     began: Option<Instant>,
@@ -164,7 +140,6 @@ impl Player {
         eprintln!("3D run: pass {} starts", self.pass);
     }
 
-    /// Writes the results of a pass. True if the run goes on with another pass.
     pub fn end_pass(&mut self, pass: &Pass) -> bool {
         let s = summary(&pass.intervals, &pass.gpu, pass.hz);
         let (rss, footprint) = process_memory();
@@ -173,8 +148,6 @@ impl Player {
         eprintln!("3D run: {line}");
         let soak = self.config.minutes;
         if let Some(f) = &mut self.out {
-            // The frames of each pass of a single run; the long session writes only the
-            // summary of each pass, and the frames of a failing pass.
             if soak.is_none() || !s.passes() || self.pass == 1 {
                 for (i, interval) in pass.intervals.iter().enumerate() {
                     let gpu = pass.gpu.get(i).copied().unwrap_or(0.0);

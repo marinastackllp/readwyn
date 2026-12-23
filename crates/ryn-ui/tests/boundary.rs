@@ -1,7 +1,3 @@
-//! The UI crate depends on the public API of the business logic only. The targets that
-//! open windows stay closed on the host. The view crate (`ryn-view`) has no GPUI, no
-//! `Rc`, no platform code, no `unsafe`, and no thread, task, or timer.
-
 fn test_section(name: &str) -> &'static str {
     include_str!("../Cargo.toml")
         .split("[[test]]")
@@ -9,9 +5,7 @@ fn test_section(name: &str) -> &'static str {
         .unwrap_or_else(|| panic!("Cargo.toml has no target {name}"))
 }
 
-/// Panics unless the first statement of `main` in `source` returns if `variable` is not
-/// set. The binaries cannot run here: a test target has no `CARGO_BIN_EXE_` variable, and
-/// a stale binary without the guard would open windows on the host.
+/// The binaries cannot run here: a stale binary without the guard would open windows on the host.
 fn assert_main_starts_with_the_guard(source: &str, variable: &str) {
     let (_, main) = source
         .split_once("\nfn main() {\n")
@@ -58,8 +52,6 @@ fn the_vm_scripts_set_the_variable_of_each_window_target() {
 
 #[test]
 fn the_ui_crate_has_no_storage_sync_device_or_importer_dependency() {
-    // The check reads the dependencies with cargo, where the tests build. A Linux VM
-    // runs the test binaries without cargo.
     if !std::path::Path::new(env!("CARGO")).exists() {
         ryn_test_rules::skip(&format!(
             "no cargo at {}: the check runs on the build machine",
@@ -93,11 +85,6 @@ fn the_ui_crate_has_no_storage_sync_device_or_importer_dependency() {
         .filter_map(|line| line.split_whitespace().next())
         .filter(|name| name.starts_with("ryn-"))
         .collect();
-    // The 3D library: its business logic without storage (`ryn-library3d`), and the
-    // renderer and the scene assembly of the UI layer. `ryn-view` holds the view state and
-    // the actions of each feature. `ryn-hash` gives the hashes of bytes of the 3D library
-    // (the seed of a book, the names of the packed textures). `ryn-test-rules` is a
-    // dev-dependency: the skip of a test whose tool is missing.
     for name in &workspace {
         assert!(
             matches!(
@@ -129,12 +116,10 @@ fn the_ui_crate_has_no_storage_sync_device_or_importer_dependency() {
     }
 }
 
-/// The manifest of each workspace crate that `ryn-view` can depend on. The check reads
-/// them at compile time, so it needs no cargo and no source tree where it runs.
+/// The test needs no cargo and no source tree where it runs.
 const VIEW_MANIFESTS: [(&str, &str); 10] = [
     ("ryn-view", include_str!("../../ryn-view/Cargo.toml")),
     ("ryn-text", include_str!("../../ryn-text/Cargo.toml")),
-    // The developer knobs.
     ("ryn-knobs", include_str!("../../ryn-knobs/Cargo.toml")),
     ("ryn-api", include_str!("../../ryn-api/Cargo.toml")),
     (
@@ -142,26 +127,18 @@ const VIEW_MANIFESTS: [(&str, &str); 10] = [
         include_str!("../../ryn-library3d/Cargo.toml"),
     ),
     ("ryn-parse", include_str!("../../ryn-parse/Cargo.toml")),
-    // The maths of a book, which `ryn-api` gives as `ryn_api::math`.
     ("ryn-math", include_str!("../../ryn-math/Cargo.toml")),
-    // The fold of the matching rules, which the search of the Notebook uses.
     ("ryn-search", include_str!("../../ryn-search/Cargo.toml")),
-    // A dev-dependency only: the CPU time of a test with a time budget
-    // (`ryn_test_rules::cpu`). It depends on no crate.
     (
         "ryn-test-rules",
         include_str!("../../../tools/test-rules/Cargo.toml"),
     ),
-    // The hashes of bytes: the seed of a book in the 3D library.
     ("ryn-hash", include_str!("../../ryn-hash/Cargo.toml")),
 ];
 
-/// The direct dependencies of `ryn-view`, without its dev-dependencies.
 const VIEW_DEPENDENCIES: [&str; 8] = [
     "ryn-api",
-    // The knob of the time of a page turn (`ryn_view::reader::turn_duration`).
     "ryn-knobs",
-    // The words of the system go to the log, not to a message.
     "log",
     "ryn-text",
     "ryn-library3d",
@@ -170,11 +147,8 @@ const VIEW_DEPENDENCIES: [&str; 8] = [
     "hyphenation",
 ];
 
-/// One dependency of a manifest: its name, and true if it is a dev-dependency.
-/// A renamed dependency (`package = "..."`) gives both names.
 fn manifest_dependencies(manifest: &str) -> Vec<(String, bool)> {
     let mut found = Vec::new();
-    // The kind of the current table: `Some(dev)` in a table of dependencies.
     let mut table: Option<bool> = None;
     for line in manifest.lines() {
         let line = line.split('#').next().unwrap_or("").trim();
@@ -191,7 +165,6 @@ fn manifest_dependencies(manifest: &str) -> Vec<(String, bool)> {
             if let Some(at) = at {
                 let dev = parts[at] == "dev-dependencies";
                 match parts.get(at + 1) {
-                    // `[dependencies.name]`: the table of one dependency.
                     Some(name) => found.push((name.trim_matches('"').to_owned(), dev)),
                     None => table = Some(dev),
                 }
@@ -238,9 +211,6 @@ fn the_view_crate_depends_on_no_gpui_directly_or_through_a_workspace_crate() {
             "the dependencies of ryn-view were not found: {name} is missing"
         );
     }
-    // Each workspace crate on a path from ryn-view, with the path. The dev-dependencies of
-    // ryn-view count. The dev-dependencies of another crate do not enter the tree of
-    // ryn-view.
     let mut queue = vec![("ryn-view".to_owned(), "ryn-view".to_owned())];
     let mut seen = vec!["ryn-view".to_owned()];
     while let Some((name, path)) = queue.pop() {
@@ -253,7 +223,6 @@ fn the_view_crate_depends_on_no_gpui_directly_or_through_a_workspace_crate() {
                 dependency != "gpui" && dependency != "ryn-ui",
                 "ryn-view depends on {dependency}: {path}"
             );
-            // The lookup of the manifest panics for a workspace crate that is not allowed.
             if dependency.starts_with("ryn-") && !seen.contains(&dependency) {
                 seen.push(dependency.clone());
                 queue.push((dependency, path));
@@ -262,7 +231,6 @@ fn the_view_crate_depends_on_no_gpui_directly_or_through_a_workspace_crate() {
     }
 }
 
-/// True if `word` occurs in `text` with no letter, digit, or underscore on either side.
 fn has_word(text: &str, word: &str) -> bool {
     text.match_indices(word).any(|(at, _)| {
         let edge = |c: Option<char>| !c.is_some_and(|c| c.is_alphanumeric() || c == '_');
@@ -270,8 +238,6 @@ fn has_word(text: &str, word: &str) -> bool {
     })
 }
 
-/// The index after the comment, the string literal, or the character literal that
-/// starts at `at` in `chars`. `None` if no such item starts at `at`.
 fn literal_or_comment_end(chars: &[char], at: usize) -> Option<usize> {
     let char_at = |i: usize| chars.get(i).copied();
     let len = chars.len();
@@ -329,15 +295,13 @@ fn literal_or_comment_end(chars: &[char], at: usize) -> Option<usize> {
             }
             Some(len)
         }
-        // A character literal. A lifetime (`'a`) has no closing quote after one character.
+        // A lifetime (`'a`) has no closing quote after one character.
         ('\'', Some('\\')) => (at + 3..len).find(|i| chars[*i] == '\'').map(|i| i + 1),
         ('\'', _) if char_at(at + 2) == Some('\'') => Some(at + 3),
         _ => None,
     }
 }
 
-/// `source` with each comment and each string or character literal replaced by spaces.
-/// The line breaks stay, so a line number of the result is a line number of `source`.
 fn code_only(source: &str) -> String {
     let chars: Vec<char> = source.chars().collect();
     let mut out = chars.clone();
@@ -358,9 +322,6 @@ fn code_only(source: &str) -> String {
     out.into_iter().collect()
 }
 
-/// True if `line` names a platform: a `target_os`, `target_family`, or `target_vendor`
-/// anywhere, or `unix` or `windows` on a line with `cfg`, `cfg!`, or `cfg_attr`. The
-/// method `windows` of a slice is not platform code.
 fn names_a_platform(line: &str) -> bool {
     let cfg = has_word(line, "cfg") || has_word(line, "cfg_attr");
     ["target_os", "target_family", "target_vendor"]
@@ -369,7 +330,6 @@ fn names_a_platform(line: &str) -> bool {
         || (cfg && (has_word(line, "unix") || has_word(line, "windows")))
 }
 
-/// The rule of the view crate that `line` of code breaks, if any.
 fn view_rule_broken(line: &str) -> Option<&'static str> {
     if has_word(line, "gpui") {
         Some("names gpui")
@@ -488,8 +448,6 @@ fn the_view_rule_check_finds_rc_in_code_only() {
 
 #[test]
 fn the_view_crate_source_has_no_gpui_rc_platform_code_unsafe_thread_task_or_timer() {
-    // The test binaries carry `CARGO_MANIFEST_DIR`. A Linux VM shares the repository at
-    // the same path.
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ryn-view/src");
     let mut paths = vec![root];
     let mut files = 0;
@@ -520,10 +478,8 @@ fn the_view_crate_source_has_no_gpui_rc_platform_code_unsafe_thread_task_or_time
 
 #[test]
 fn a_click_or_a_scroll_reads_the_command_key_with_secondary_not_platform() {
-    // `Modifiers::platform` is Command on macOS but the Super key on Linux and Windows,
-    // which the desktop keeps for itself; `secondary()` is Command on macOS and Ctrl
-    // elsewhere. A stranger (`tools/linux-driver/src/strangers.rs`) found that Ctrl+click
-    // opened a book on Linux instead of selecting it.
+    // `Modifiers::platform` is Command on macOS but the Super key on Linux and Windows;
+    // `secondary()` is Command on macOS and Ctrl elsewhere.
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let mut paths = vec![root];
     let mut found = Vec::new();

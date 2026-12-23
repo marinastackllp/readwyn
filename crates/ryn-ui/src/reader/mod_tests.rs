@@ -3,8 +3,6 @@ use super::*;
 #[test]
 fn a_wide_area_shows_two_pages_on_one_sheet() {
     let settings = ReaderSettings::default();
-    // The design's window: 1280 wide, 72 px of ground at each side of the sheet. The
-    // sheet is 4 px shorter than the room between the bars.
     let wide = geometry(
         1280.0,
         800.0 - TOOLBAR_HEIGHT - FOOTER_HEIGHT,
@@ -16,18 +14,13 @@ fn a_wide_area_shows_two_pages_on_one_sheet() {
     assert_eq!(wide.spread_width(), 1136.0);
     assert_eq!(wide.page_width, 568.0);
     assert_eq!(wide.page_height, 682.0);
-    // 52 px of padding at the outer edges and 104 px between the pages.
     assert_eq!(wide.margin_x, 52.0);
     assert_eq!(wide.text_width(), 464.0);
-    // The running head under 34 px of padding, then 16 px to the text; the page
-    // number of 20 px above 20 px of padding, 16 px under the text.
     assert_eq!(wide.head_top, 34.0);
     assert_eq!(wide.margin_top, 66.0);
     assert_eq!(wide.margin_bottom, 56.0);
     assert_eq!(wide.number_top, 642.0);
     assert!(wide.turn_buttons);
-    // A wider window keeps the column at its measure: the sheet does not grow past
-    // two columns of 470 px with their padding.
     let wider = geometry(1920.0, 900.0, &settings, false);
     assert_eq!(wider.text_width(), 470.0);
     assert_eq!(wider.margin_x, 52.0);
@@ -37,8 +30,6 @@ fn a_wide_area_shows_two_pages_on_one_sheet() {
 #[test]
 fn a_narrow_area_shows_one_page() {
     let settings = ReaderSettings::default();
-    // Under 1000 px: one page (`ReaderLight`, 900 px wide): 64 px of ground with the
-    // turn buttons, 40 px of padding above, and a column of 560 px at most.
     let narrow = geometry(900.0, 900.0, &settings, false);
     assert_eq!(narrow.pages, 1);
     assert_eq!(narrow.left, 64.0);
@@ -47,9 +38,6 @@ fn a_narrow_area_shows_one_page() {
     assert_eq!(narrow.margin_x, 106.0);
     assert_eq!(narrow.head_top, 40.0);
     assert!(narrow.turn_buttons);
-    // At the narrowest width with the turn buttons, the sheet still holds the column
-    // of 560 px with 72 px of padding. A narrower area has 24 px of ground and no
-    // turn buttons, and keeps the column.
     let edge = geometry(TURN_BUTTONS_WIDTH, 900.0, &settings, false);
     assert_eq!(edge.left, 64.0);
     assert_eq!(edge.text_width(), 560.0);
@@ -69,7 +57,6 @@ fn a_narrow_area_shows_one_page() {
         ..settings
     };
     assert!(geometry(1920.0, 900.0, &large, false).text_width() > 560.0);
-    // A small window keeps 72 px of padding at the sides of the column.
     let small = geometry(640.0, 700.0, &settings, false);
     assert_eq!(small.left, 24.0);
     assert_eq!(small.page_width, 592.0);
@@ -83,18 +70,12 @@ fn one_page_always_and_with_the_contents_open() {
         always_one_page: true,
         ..ReaderSettings::default()
     };
-    // One page in a wide window (`ReaderLight`): 64 px of ground with the turn
-    // buttons, 40 px of padding above, a column of 560 px.
     let always = geometry(1280.0, 694.0, &one, false);
     assert_eq!(always.pages, 1);
     assert_eq!(always.left, 64.0);
     assert_eq!(always.page_width, 1152.0);
     assert_eq!(always.text_width(), 560.0);
     assert!(always.turn_buttons);
-    // The contents panel takes 360 px and 32 px of ground; the sheet shows one page
-    // with 72 px of ground at the right, and the column of a page of the spread of the
-    // same window (`ReaderContents`). So the lines and the page numbers stay when the
-    // panel opens.
     let contents = geometry(1280.0, 694.0, &ReaderSettings::default(), true);
     let spread = geometry(1280.0, 694.0, &ReaderSettings::default(), false);
     assert_eq!(contents.pages, 1);
@@ -111,14 +92,9 @@ fn one_page_always_and_with_the_contents_open() {
         assert_eq!(open.text_width(), closed.text_width(), "{width}");
         assert_eq!(open.text_height(), closed.text_height(), "{width}");
     }
-    // With one page always, the page beside the panel keeps the column of that page.
     let one_open = geometry(1280.0, 694.0, &one, true);
     assert_eq!(one_open.text_width(), always.text_width());
     assert_eq!(one_open.text_height(), always.text_height());
-    // Under 1000 px the ground right of the sheet is 24 px, and the contents panel
-    // still hides the turn buttons. The column of 560 px does not fit right of the panel:
-    // the page stands beside the panel with a narrower column, and no text lies under the
-    // panel.
     let narrow = geometry(900.0, 694.0, &ReaderSettings::default(), true);
     let narrow_closed = geometry(900.0, 694.0, &ReaderSettings::default(), false);
     assert_eq!(narrow.left, 392.0);
@@ -153,9 +129,6 @@ fn the_page_theme_sets_the_scheme_of_the_reader_and_keeps_the_accent() {
     assert_eq!(palette(sepia).chrome, 0xe7dcc5ff);
 }
 
-/// While the voice reads, Space on a control of a panel over the pages (the Text panel,
-/// Look up, the Highlight dialog) presses the control and does not pause the voice or act
-/// on the page behind the panel.
 #[test]
 fn space_in_a_panel_presses_its_control_while_the_voice_reads() {
     let contexts = |names: &[&str]| -> Vec<gpui::KeyContext> {
@@ -178,8 +151,6 @@ fn space_in_a_panel_presses_its_control_while_the_voice_reads() {
     assert!(!pauses(&contexts(&["Reader listening", BAR_CONTEXT])));
 }
 
-/// A backend that records each stored reading position and answers no other call. While
-/// `away` is true, the library cannot be written.
 #[derive(Default)]
 struct PositionsBackend {
     stored: std::sync::Mutex<Vec<ryn_api::ReadingPosition>>,
@@ -201,7 +172,6 @@ impl ryn_api::PartialBackend for PositionsBackend {
     }
 }
 
-/// A reader of a book of one chapter, whose six pages are laid out.
 fn laid_out_reader(
     cx: &mut gpui::TestAppContext,
     backend: &Arc<PositionsBackend>,
@@ -251,7 +221,6 @@ fn laid_out_reader(
     view
 }
 
-/// Turns the page of `view` to page `page`, and gives the offset of that page.
 fn turn_to(
     view: &gpui::Entity<ReaderView>,
     page: usize,
@@ -277,9 +246,6 @@ fn turn_to(
     })
 }
 
-/// A finished page turn stores the place of the new spread (`set_reading_position`): a
-/// quit or a crash after the turn opens the book on the page that the user turned to. The
-/// tests of `ryn-view` check the model; this test checks that the view sends the request.
 #[test]
 fn a_finished_turn_stores_the_place_of_the_new_spread() {
     let mut cx = gpui::TestAppContext::single();
@@ -300,9 +266,6 @@ fn a_finished_turn_stores_the_place_of_the_new_spread() {
     );
 }
 
-/// The library is on a drive that goes away: the store of the last turn fails. The close of
-/// the book stores that place again. Before the fix, the place counted as stored, the close
-/// wrote nothing, and the book opened at the last place before the drive went.
 #[test]
 fn the_close_stores_the_place_whose_store_failed() {
     use std::sync::atomic::Ordering;
@@ -331,7 +294,6 @@ fn the_close_stores_the_place_whose_store_failed() {
     assert_eq!(offsets(), [10, 20], "the close stores the last place");
 }
 
-/// The close stores no place that the library has already.
 #[test]
 fn the_close_does_not_store_a_stored_place_again() {
     let mut cx = gpui::TestAppContext::single();

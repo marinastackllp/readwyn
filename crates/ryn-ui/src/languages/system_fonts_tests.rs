@@ -17,13 +17,11 @@ fn each_script_has_families_and_a_sample_of_its_own_letters() {
         let sample = sample(script);
         assert!(sample.chars().all(|c| !c.is_ascii()), "{script:?}");
     }
-    // A Japanese sample has kana: a Chinese font can have the ideographs only.
     assert!(sample(Script::Japanese).contains('あ'));
 }
 
 #[test]
 fn a_family_of_one_language_is_not_a_family_of_another() {
-    // The forms of a language: a family never serves two of the Han scripts.
     let han = [
         Script::Japanese,
         Script::SimplifiedChinese,

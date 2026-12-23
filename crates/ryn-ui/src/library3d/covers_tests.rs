@@ -86,7 +86,6 @@ fn the_source_maps_the_kinds_the_colours_and_the_order() {
     let printed = images[4].as_ref().unwrap();
     assert_eq!(printed.kind, SpineImageKind::Printed);
     assert_eq!(printed.panel, None);
-    // The ink and the panel are linear: sRGB 128 is about 0.216.
     assert!((linear(Rgb(128, 128, 128))[0] - 0.2158).abs() < 0.001);
 }
 

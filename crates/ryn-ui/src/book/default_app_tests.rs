@@ -3,7 +3,6 @@ use std::path::{Path, PathBuf};
 
 use super::*;
 
-/// A set of files of the system, by path.
 struct Files(HashMap<PathBuf, String>);
 
 impl Files {
@@ -21,7 +20,6 @@ impl Files {
     }
 }
 
-/// The places of a desktop with the defaults of the XDG Base Directory specification.
 fn dirs() -> Dirs {
     Dirs::from_vars(|name| match name {
         "HOME" => Some("/home/ann".to_owned()),
@@ -84,7 +82,6 @@ fn the_places_follow_the_xdg_variables_and_their_defaults() {
 
 #[test]
 fn each_book_type_of_the_menu_entry_has_its_mime_type() {
-    // The types that `linux/app/com.readwyn.Readwyn.xml` gives to the globs.
     let xml = include_str!("../../../../linux/app/com.readwyn.Readwyn.xml");
     for part in xml.split("<mime-type type=\"").skip(1) {
         let name = part.split('"').next().unwrap_or_default();
@@ -122,7 +119,6 @@ fn the_default_app_is_the_name_of_its_desktop_entry() {
 #[test]
 fn the_first_list_with_an_installed_app_wins() {
     let files = Files::new(&[
-        // The list of the desktop comes before the list of the user in the same place.
         (
             "/home/ann/.config/gnome-mimeapps.list",
             "[Default Applications]\napplication/epub+zip=missing.desktop;foliate.desktop;\n",
@@ -196,7 +192,6 @@ fn a_desktop_id_with_a_dash_can_name_a_subfolder() {
 
 #[test]
 fn without_a_default_or_an_installed_app_there_is_no_name() {
-    // Only `[Default Applications]` names a default: an added association does not.
     let files = Files::new(&[
         (
             "/home/ann/.config/mimeapps.list",

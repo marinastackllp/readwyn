@@ -1,5 +1,3 @@
-//! The calls of the sample backend of the capture screens (`DesignBackend`).
-
 use super::*;
 
 impl ryn_api::PartialBackend for DesignBackend {
@@ -33,27 +31,17 @@ impl ryn_api::PartialBackend for DesignBackend {
             "offline" => self.remote(LinkState::Unreachable, Some(Level::Reading)),
             "switcher-remote" => self.remote(LinkState::Connected, Some(Level::Reading)),
             "status-stack" => self.remote(LinkState::Connected, Some(Level::Admin)),
-            // `HealthChecksNotRead`: Library health of Sid’s iMac at the level Read.
             "health-checks-not-read" => self.remote(LinkState::Connected, Some(Level::Reading)),
-            // `LibraryRemoteNoSpace`: Add books on Sid’s iMac, which is almost out of space.
             "remote-no-space" => self.remote(LinkState::Connected, Some(Level::Admin)),
-            // `LibraryOfflineRefused`: Sid’s iMac refused the changes that this Mac made
-            // offline to two books.
             "library-offline-refused" => self.remote(LinkState::Connected, Some(Level::Admin)),
-            // The Settings window of `SettingsRemoteRead`, `SettingsRemoteGuest`,
-            // `SettingsRemoteAdmin`, and `PairEnter`.
             "settings-remote-read" => self.remote(LinkState::Connected, Some(Level::Reading)),
             "settings-remote-guest" => self.remote(LinkState::Connected, Some(Level::Guest)),
             "settings-remote-admin" => self.remote(LinkState::Connected, Some(Level::Admin)),
             "pair-enter" => self.remote(LinkState::NeedsPairing, None),
-            // `PairWaiting`: this Mac asked to pair and waits for Allow, with the
-            // pairing number.
             "pair-waiting" => Connection {
                 pairing_number: Some("731054".into()),
                 ..self.remote(LinkState::Waiting, None)
             },
-            // `PairWrongServer`: the device at the address of Sid’s iMac has another key,
-            // with "Forget Sid’s iMac…"; `PairForgetServer`: its alert.
             "pair-wrong-server" | "pair-forget-server" => Connection {
                 message: Some(ryn_text::text!(
                     "client-not-the-paired",
@@ -63,7 +51,6 @@ impl ryn_api::PartialBackend for DesignBackend {
                 refused_pin: Some(SAMPLE_SERVER_ID.into()),
                 ..self.remote(LinkState::Denied, None)
             },
-            // `PairHeadless`: the server `ryn-server` of a machine without a display.
             "pair-headless" => Connection {
                 target: Target::AnotherMac {
                     address: "192.168.1.40:7313".into(),
@@ -107,7 +94,6 @@ impl ryn_api::PartialBackend for DesignBackend {
             listen_error: None,
             show: None,
             access_requests: 0,
-            // The board shows the background server.
             background: true,
             command_host: None,
             network_paused: false,
@@ -171,9 +157,6 @@ impl ryn_api::PartialBackend for DesignBackend {
     }
 
     fn offline_books(&self, library: &LibraryId) -> ApiResult<Vec<BookId>> {
-        // Middlemarch, Tomorrow, and Piranesi, as on `LibraryOffline.dc.html`.
-        // Twelve books of Home library on `LibrarySwitcherRemote.dc.html`, and none of the
-        // other libraries.
         if self.screen == "switcher-remote" {
             return Ok(if library.0 == "home" {
                 (1..=12).map(BookId).collect()
@@ -224,7 +207,6 @@ impl ryn_api::PartialBackend for DesignBackend {
                 })
                 .collect());
         }
-        // The libraries of `ReaderOpenedFileLibraries` and `ReaderOpenedOtherLibrary`.
         if self.screen == "reader-opened-libraries" || self.screen == "reader-opened-other" {
             return Ok([
                 ("home", "Home library"),
@@ -239,7 +221,6 @@ impl ryn_api::PartialBackend for DesignBackend {
             })
             .collect());
         }
-        // The libraries of Sid’s iMac on `LibrarySwitcherRemote.dc.html`.
         if self.screen == "switcher-remote" {
             return Ok([
                 ("home", "Home library"),
@@ -286,14 +267,11 @@ impl ryn_api::PartialBackend for DesignBackend {
         if empty_library(&self.screen) {
             return Ok(Vec::new());
         }
-        // `LibraryFilter.dc.html`: the books of Shelf: Victorian and Author: George Eliot.
         if self.screen == "library-filter" && query.filter != Filter::default() {
             return Ok(series_samples::filter_eliot_rows());
         }
         let text = query.filter.text.as_deref().map(str::to_lowercase);
         let mut rows = rows_for(&self.screen);
-        // The books with highlights come by their last highlight, as the list of
-        // `Notebook.dc.html` shows them.
         if query.filter.highlighted {
             const NOTEBOOK_ORDER: [&str; 6] = [
                 "Middlemarch",
@@ -304,8 +282,6 @@ impl ryn_api::PartialBackend for DesignBackend {
                 "Klara and the Sun",
             ];
             rows.sort_by_key(|r| {
-                // `LONG_TITLE` is the title of Middlemarch on the stress screens
-                // (`stress_title`): Middlemarch stays the first book of `notebook-long`.
                 let title = if r.title == LONG_TITLE {
                     "Middlemarch"
                 } else {
@@ -326,7 +302,6 @@ impl ryn_api::PartialBackend for DesignBackend {
                     .kind
                     .is_none_or(|k| BookKind::of(&r.formats) == k)
             })
-            // The books that arrived on `ImportProgress.dc.html`.
             .filter(|r| self.screen != "import-progress" || IMPORTED.contains(&r.title.as_str()))
             .filter(|r| {
                 text.as_ref().is_none_or(|q| {
@@ -337,7 +312,6 @@ impl ryn_api::PartialBackend for DesignBackend {
             .collect())
     }
     fn scan_calibre(&self, _: Option<PathBuf>) -> ApiResult<CalibreScan> {
-        // `Import.dc.html`.
         Ok(CalibreScan {
             source: calibre_folder(),
             books: 1206,
@@ -347,7 +321,6 @@ impl ryn_api::PartialBackend for DesignBackend {
         })
     }
     fn jobs(&self) -> ApiResult<Vec<Job>> {
-        // The compaction of `SettingsLibraries`.
         if settings_libraries_screen(&self.screen) {
             return Ok(vec![Job {
                 id: JobId(1),
@@ -366,7 +339,6 @@ impl ryn_api::PartialBackend for DesignBackend {
                 device: None,
             }]);
         }
-        // "Find better covers" of `CoversFindBetterRunning.dc.html`.
         if self.screen == "covers-running" {
             return Ok(vec![Job {
                 id: JobId(7),
@@ -385,8 +357,6 @@ impl ryn_api::PartialBackend for DesignBackend {
                 device: None,
             }]);
         }
-        // The bulk fetches of Library health (`HealthMissingRunning.dc.html`,
-        // `HealthSmallCoverRunning.dc.html`).
         let fetch = match self.screen.as_str() {
             "health-missing-running" => Some((JobKind::FetchDetails, 3, 6, "Klara and the Sun")),
             "health-small-cover-running" => Some((JobKind::FindCovers, 1, 2, "Piranesi")),
@@ -410,7 +380,6 @@ impl ryn_api::PartialBackend for DesignBackend {
                 device: None,
             }]);
         }
-        // `ImportProgress.dc.html` and `LibraryStatusStack.dc.html`.
         let (library, done, percent, seconds) = match self.screen.as_str() {
             "import-progress" => ("home", 412, 34, 600),
             "status-stack" => ("calibre", 214, 18, 360),
@@ -444,7 +413,6 @@ impl ryn_api::PartialBackend for DesignBackend {
     }
     fn take_refused_books(&self) -> ApiResult<Vec<RefusedBook>> {
         use std::sync::atomic::Ordering;
-        // `LibraryOfflineRefused`: Middlemarch and one more book, once.
         if self.screen.as_str() != "library-offline-refused"
             || self.refused_taken.swap(true, Ordering::Relaxed)
         {
@@ -466,14 +434,12 @@ impl ryn_api::PartialBackend for DesignBackend {
     }
     fn pending_changes(&self) -> ApiResult<PendingChanges> {
         Ok(match self.screen.as_str() {
-            // `LibraryOffline.dc.html`.
             "offline" => PendingChanges {
                 books: 1,
                 highlights: 3,
                 bookmarks: 0,
                 words: 0,
             },
-            // Three of five changes still to send (`LibraryStatusStack.dc.html`).
             "status-stack" => PendingChanges {
                 books: 1,
                 highlights: 2,
@@ -484,7 +450,6 @@ impl ryn_api::PartialBackend for DesignBackend {
         })
     }
     fn library_stats(&self, library: &LibraryId) -> ApiResult<LibraryStats> {
-        // The figures of `SettingsLibraries`.
         if self.screen.starts_with("settings") {
             return Ok(settings_stats(library));
         }
@@ -506,9 +471,6 @@ impl ryn_api::PartialBackend for DesignBackend {
         Ok(Vec::new())
     }
     fn notebook_counts(&self, _: &LibraryId) -> ApiResult<NotebookCounts> {
-        // A new library has no highlight yet (`Welcome.dc.html`: "Notebook 0"), and the
-        // library that comes in has the highlights of its books so far
-        // (`ImportProgress.dc.html`: "Notebook 88").
         if empty_library(&self.screen) {
             return Ok(NotebookCounts::default());
         }
@@ -524,7 +486,6 @@ impl ryn_api::PartialBackend for DesignBackend {
             highlights: 214,
             notes: 38,
             books: 23,
-            // "My Words 32" and "All books · 32 words" of `NotebookWords.dc.html`.
             words: 32,
         })
     }
@@ -566,7 +527,6 @@ impl ryn_api::PartialBackend for DesignBackend {
     fn preview_smart_shelf(&self, _: &LibraryId, _: &SmartRules) -> ApiResult<SmartPreview> {
         Ok(smart_samples::preview(&self.screen, rows_for("library")))
     }
-    /// The claims of `BookAccessibility.dc.html`; none for `book-accessibility-none`.
     fn book_accessibility(&self, _: &LibraryId, _: BookId) -> ApiResult<BookAccessibility> {
         if self.screen.starts_with("book-accessibility-none") {
             return Ok(BookAccessibility::default());
@@ -599,10 +559,8 @@ impl ryn_api::PartialBackend for DesignBackend {
     }
 
     fn book(&self, library: &LibraryId, book: BookId) -> ApiResult<BookDetail> {
-        // `BookLoading`, `BookLoadingSkeleton`: the detail does not come during the capture,
-        // once the screen has opened the book (`HOLD_DETAIL`); a load of the start of the
-        // window still answers. The reply waits while the screen shows, so that its thread
-        // is free for the next screen of `--serve`.
+        // The reply waits only while the screen shows, so that its thread is free for the next
+        // screen of `--serve`.
         let screen = self.screen.as_str();
         if HOLD_DETAIL.load(std::sync::atomic::Ordering::SeqCst)
             && matches!(screen, "book-loading" | "book-loading-skeleton")
@@ -613,8 +571,6 @@ impl ryn_api::PartialBackend for DesignBackend {
             }
         }
         let mut detail = self.sample_book(library, book)?;
-        // `StatsBookMenu`: the book of "Books finished" is finished in the library too, with
-        // the rating and the date of its tile, so its menu says "Status: Read".
         if self.screen == "stats-book-menu" && detail.row.title == "Station Eleven" {
             detail.row.status = Some(ReadingStatus::Read);
             detail.row.percent_read = Some(100.0);
@@ -627,8 +583,6 @@ impl ryn_api::PartialBackend for DesignBackend {
                 rating: Some(16),
             }];
         }
-        // `BookMenuSendProgress`, `BookSendProgress`: on currently-reading on Goodreads at the
-        // last sync, with 30 % sent two days ago; `BookMenuSendProgressOff`: on another shelf.
         let reading = match self.screen.as_str() {
             "book-menu-send-progress" | "book-send-progress" => Some(true),
             "book-menu-send-progress-off" => Some(false),
@@ -651,7 +605,6 @@ impl ryn_api::PartialBackend for DesignBackend {
         }
         Ok(detail)
     }
-    // A book file from the desktop (`ReaderOpened*.dc.html`, `LibraryFileNotOpened`).
     fn open_file(&self, _: &std::path::Path, _: Option<&LibraryId>) -> ApiResult<FileOpening> {
         let content = match self.screen.as_str() {
             "library-file-error" => {
@@ -687,7 +640,6 @@ impl ryn_api::PartialBackend for DesignBackend {
         })))
     }
     fn file_chapter(&self, _: FileId, index: u32) -> ApiResult<RenderChapter> {
-        // A file outside the libraries has no highlight.
         let mut chapter = self.reader_chapter(&LibraryId("home".into()), BookId(1), index)?;
         chapter.highlights.clear();
         Ok(chapter)
@@ -702,8 +654,6 @@ impl ryn_api::PartialBackend for DesignBackend {
         comics::comic_page(book, index)
     }
 
-    /// The drop of `LibraryDrop.dc.html`: two new books and one already in the
-    /// library.
     fn add_books(&self, _: &LibraryId, _: &[PathBuf]) -> ApiResult<AddReport> {
         Ok(AddReport {
             added: vec![BookId(4), BookId(5)],
@@ -726,7 +676,6 @@ impl ryn_api::PartialBackend for DesignBackend {
         Ok(())
     }
     fn set_rating(&self, _: &LibraryId, _: BookId, _: Option<u8>) -> ApiResult<()> {
-        // `BookRatingRefused`: the owner of Sid’s iMac set this Mac to Guest meanwhile.
         if self.screen.as_str() == "book-rating-refused" {
             return Err(ApiError::new(
                 ErrorKind::Forbidden,
@@ -758,8 +707,6 @@ impl ryn_api::PartialBackend for DesignBackend {
     fn send_to_device(&self, _: &LibraryId, _: &[BookId]) -> ApiResult<SendReport> {
         unsupported()
     }
-    /// The backups of `SettingsDevicesBackups`, and after the restore of
-    /// `SettingsDevicesRestored` the backup that undoes it.
     fn device_backups(&self) -> ApiResult<Vec<DeviceBackup>> {
         if !backups_screen(&self.screen) {
             return Ok(Vec::new());
@@ -767,31 +714,24 @@ impl ryn_api::PartialBackend for DesignBackend {
         Ok(sample_backups(self.screen == "settings-ereaders-restored"))
     }
     fn detect_devices(&self) -> ApiResult<Vec<DeviceInfo>> {
-        // `SyncNoDevice`, and the library boards without a device.
         if self.screen == "sync-none" || no_device(&self.screen) {
             return Ok(Vec::new());
         }
-        // `SyncKindleMtp`: a Kindle that connects over MTP.
         if self.screen == "sync-kindle-mtp" {
             return Ok(vec![kindle_mtp_info()]);
         }
-        // `SyncMtpBusy`, `SyncMtpHeld`: an MTP Kindle that Readwyn cannot read now.
         if mtp_blocked_screen(&self.screen) {
             return Ok(vec![mtp_blocked_info(&self.screen)]);
         }
-        // `SyncKindle`: a classic Kindle, as the owner's image is.
         if kindle_screen(&self.screen) {
             return Ok(vec![kindle_info()]);
         }
-        // `SyncKoboUnknownDatabase`: a Kobo Mini with a firmware older than 3.19.
         if kobo_unknown_screen(&self.screen) {
             return Ok(vec![kobo_mini_info()]);
         }
-        // `SyncAndroidTolino`: a Tolino of the Android line.
         if self.screen == "sync-android-tolino" {
             return Ok(vec![android_tolino_info()]);
         }
-        // The Kobo Clara 2E of the Sync boards; on `sync-tolino`, a Kobo-made Tolino.
         Ok(vec![DeviceInfo {
             name: "KOBOeReader".into(),
             mount_point: PathBuf::from("/Volumes/KOBOeReader"),
@@ -806,17 +746,12 @@ impl ryn_api::PartialBackend for DesignBackend {
             free_bytes: Some(11_200_000_000),
             capacity_bytes: Some(16_000_000_000),
             book_count: Some(34),
-            // The alert on unplug shows while Readwyn writes.
             writing: self.screen == "sync-eject",
             kind: ryn_api::DeviceKind::Kobo,
             unavailable: Vec::new(),
         }]
         .into_iter()
         .map(|mut device| {
-            // In the App Sandbox, before the user selects the device in Finder, the app
-            // cannot read its model.
-            // The Tolino Vision Color: firmware 5.x, device ID 690, and the drawing of the
-            // Kobo Libra Colour (390), as `ryn_kobo::drawing_product` gives it.
             if self.screen == "sync-tolino" {
                 device.model = Some("Tolino Vision Color".into());
                 device.firmware = Some("5.18.279364".into());
@@ -834,7 +769,6 @@ impl ryn_api::PartialBackend for DesignBackend {
             }
             device
         })
-        // `LibraryDeviceHints`: a Kindle too.
         .chain((self.screen == "library-device-hints").then(kindle_info))
         .collect())
     }
@@ -848,7 +782,6 @@ impl ryn_api::PartialBackend for DesignBackend {
                 | "settings-libraries-command-line-reset"
         )
     }
-    /// `SettingsLibrariesCommandLineDamaged`: access.json does not parse.
     fn command_line_folders(&self) -> ApiResult<Vec<PathBuf>> {
         if matches!(
             self.screen.as_str(),
@@ -873,34 +806,26 @@ impl ryn_api::PartialBackend for DesignBackend {
         }
         Ok(design_preview(&self.screen, direction))
     }
-    /// `SyncDone`: the sync applies. It is Device → Readwyn, which writes nothing to the
-    /// device, so the core reports no backup of the device database.
     fn apply_device_sync(&self, _: &LibraryId, _: u64, _: &SyncChoices) -> ApiResult<SyncReport> {
         if kindle_collections_screen(&self.screen) {
             return Ok(kindle_collections_report());
         }
         Ok(SyncReport::default())
     }
-    /// The counts of the Sync boards: 8 and 5 changes; after the sync of `SyncDone`, 4
-    /// changes to the device; after the sync of `SyncKindleCollectionsDone`, 3 changes
-    /// from the Kindle.
     fn sync_counts(&self, _: &LibraryId, _: &std::path::Path) -> ApiResult<SyncCounts> {
         let count = |changes, books| ChangeCount { changes, books };
-        // `LibraryDeviceHints`, `SyncNoneShared`: nothing to sync.
         if matches!(
             self.screen.as_str(),
             "library-device-hints" | "sync-none-shared"
         ) {
             return Ok(SyncCounts::default());
         }
-        // Nothing goes to a Kobo whose database Readwyn does not know.
         if kobo_unknown_screen(&self.screen) {
             return Ok(SyncCounts {
                 from_device: count(3, 2),
                 to_device: count(0, 0),
             });
         }
-        // `SyncAndroidTolino`: 2 highlights of notes.txt, and nothing goes to the Tolino.
         if self.screen == "sync-android-tolino" {
             return Ok(SyncCounts {
                 from_device: count(2, 1),
@@ -910,10 +835,6 @@ impl ryn_api::PartialBackend for DesignBackend {
         if kindle_screen(&self.screen) {
             return Ok(SyncCounts {
                 from_device: count(3, 2),
-                // After the sync of `SyncKindleCollectionsDone`, nothing goes to the
-                // Kindle: the card of the sidebar counts the 3 changes from the device, as
-                // `sync-done` counts after its sync. Nothing goes to the Kindle of
-                // `SyncKindleMtp` either: progress and collections are in `cc.db`.
                 to_device: if self.screen == "sync-kindle-collections-done"
                     || self.screen == "sync-kindle-mtp"
                 {
@@ -937,10 +858,8 @@ impl ryn_api::PartialBackend for DesignBackend {
             }
         })
     }
-    /// "Recent syncs" of the Sync board.
     fn recent_syncs(&self, _: &LibraryId, _: u32) -> ApiResult<Vec<SyncRecord>> {
         let now = Timestamp::now();
-        // `SyncAndroidTolino`: one sync from the Tolino, and one with Goodreads.
         if self.screen == "sync-android-tolino" {
             return Ok(vec![
                 SyncRecord {
@@ -986,8 +905,6 @@ impl ryn_api::PartialBackend for DesignBackend {
             },
         ])
     }
-    /// "Your e-readers" of `SyncNoDevice`, and the e-readers of `SettingsDevices` and
-    /// `SettingsDevicesBackups`.
     fn known_devices(&self) -> ApiResult<Vec<KnownDevice>> {
         if backups_screen(&self.screen) {
             return Ok(backups_ereaders());
@@ -995,8 +912,6 @@ impl ryn_api::PartialBackend for DesignBackend {
         if self.screen.starts_with("settings") {
             return Ok(settings_ereaders());
         }
-        // A new user has never connected a device: the sidebar card of `Welcome.dc.html`
-        // says how to connect one.
         if empty_library(&self.screen) {
             return Ok(Vec::new());
         }
@@ -1060,8 +975,6 @@ impl ryn_api::PartialBackend for DesignBackend {
                 art: Some("kobo-386".into()),
                 first_synced: Timestamp::parse_rfc3339("2024-03-14T10:00:00Z").unwrap(),
                 last_synced: Some(Timestamp(now.0 - 2 * 3_600_000)),
-                // The books synced: the Kobo holds 34, 3 of them not in the library
-                // (`SyncNoDevice.dc.html`).
                 books: 31,
                 connected,
             },
@@ -1094,14 +1007,11 @@ impl ryn_api::PartialBackend for DesignBackend {
         Ok(device_import::looks(keys))
     }
     fn device_books(&self, _: &LibraryId) -> ApiResult<DeviceContents> {
-        // `LibraryOnDevice.dc.html`, `LibraryListOnDevice.dc.html`: five books are on the
-        // Kobo.
         if on_device_screen(&self.screen) {
             return Ok(DeviceContents {
                 in_library: [1, 2, 3, 5, 9].map(BookId).to_vec(),
                 not_in_library: vec![],
                 registered: None,
-                // `LibraryDeviceHints`: the Kobo adds one of them after the eject.
                 not_yet_added: u32::from(self.screen == "library-device-hints"),
             });
         }
@@ -1126,7 +1036,6 @@ impl ryn_api::PartialBackend for DesignBackend {
                 not_yet_added: 0,
             });
         }
-        // `SyncAndroidTolino`: one book of the Tolino is not in the library.
         if self.screen == "sync-android-tolino" {
             return Ok(DeviceContents {
                 in_library: vec![BookId(1), BookId(2)],
@@ -1148,7 +1057,6 @@ impl ryn_api::PartialBackend for DesignBackend {
                 not_yet_added: 0,
             });
         }
-        // `SyncKoboUnknownDatabase`: one book of the Kobo Mini is not in the library.
         if kobo_unknown_screen(&self.screen) {
             return Ok(DeviceContents {
                 in_library: vec![BookId(1)],
@@ -1169,14 +1077,11 @@ impl ryn_api::PartialBackend for DesignBackend {
             });
         }
         Ok(DeviceContents {
-            // `LibrarySortAuthor.dc.html`: Middlemarch is the book 4 of its sample.
             in_library: match self.screen.as_str() {
                 "library-sort-author" => vec![BookId(4)],
-                // `SyncNoneShared`: no book is on both sides.
                 "sync-none-shared" => vec![],
                 _ => vec![BookId(1)],
             },
-            // `SyncDeviceOnly`: three books on the device are not in the library.
             not_in_library: vec![
                 device_book(
                     "The Kobo Store sampler",
@@ -1208,7 +1113,6 @@ impl ryn_api::PartialBackend for DesignBackend {
     fn set_device_options(&self, _: DeviceOptions) -> ApiResult<()> {
         Ok(())
     }
-    /// Middlemarch is on the Kobo, as KEPUB (`BookDetails`).
     fn device_files(&self, _: &LibraryId, book: BookId) -> ApiResult<Vec<DeviceFile>> {
         if book != BookId(1) {
             return Ok(Vec::new());
@@ -1224,8 +1128,6 @@ impl ryn_api::PartialBackend for DesignBackend {
                 DeviceFileFormat::Kepub
             },
             size: 1_900_000,
-            // `ComicBookDetails.dc.html`: the comic went to the Kobo on the day of its
-            // first read.
             sent: Timestamp::parse_rfc3339(if comics::is_comic_screen(&self.screen) {
                 "2026-10-18T10:00:00Z"
             } else {
@@ -1234,9 +1136,6 @@ impl ryn_api::PartialBackend for DesignBackend {
         }])
     }
     fn services(&self) -> ApiResult<Vec<ServiceInfo>> {
-        // `SettingsLibrariesServiceKey`, `SettingsServiceKey`, `SyncServiceNoKey`: Goodreads
-        // without a developer key; `SettingsServiceKeyRefused`: a saved key and a connected
-        // account.
         let no_key = matches!(
             self.screen.as_str(),
             "settings-libraries-no-key" | "settings-service-key" | "sync-no-key"
@@ -1244,8 +1143,6 @@ impl ryn_api::PartialBackend for DesignBackend {
         Ok(vec![ServiceInfo {
             id: "goodreads".into(),
             name: "Goodreads".into(),
-            // `BookMenu`, `BookAudiobook`, `LibraryBookMenu`, `LibraryBookMenuKey`: no account,
-            // so the menu has no "Send progress to Goodreads".
             connected: !no_key
                 && !matches!(
                     self.screen.as_str(),
@@ -1269,12 +1166,9 @@ impl ryn_api::PartialBackend for DesignBackend {
         unsupported()
     }
     fn preview_service_sync(&self, _: &LibraryId, _: &str) -> ApiResult<ServiceSyncPreview> {
-        // `SyncServiceReviewNone.dc.html`: Readwyn and Goodreads agree.
         if self.screen == "service-review-none" {
             return Ok(ServiceSyncPreview::default());
         }
-        // `SyncServiceReviewNoneLeftOut.dc.html`: nothing to sync, and a book whose ISBN search
-        // lost the connection.
         if self.screen == "service-review-none-left-out" {
             return Ok(ServiceSyncPreview {
                 changes: Vec::new(),
@@ -1286,15 +1180,12 @@ impl ryn_api::PartialBackend for DesignBackend {
                 progress: Vec::new(),
             });
         }
-        // `SyncServiceReviewNoneProgress.dc.html`: nothing to sync, and a book whose progress
-        // differs from the last progress sent.
         if self.screen == "service-review-none-progress" {
             return Ok(ServiceSyncPreview {
                 progress: vec![service_progress_note()],
                 ..ServiceSyncPreview::default()
             });
         }
-        // The same with 40 books left out: the list scrolls, and Done stays in view.
         if self.screen == "service-review-none-left-out-long" {
             return Ok(ServiceSyncPreview {
                 changes: Vec::new(),
@@ -1323,7 +1214,6 @@ impl ryn_api::PartialBackend for DesignBackend {
         _: &LibraryId,
         _: &str,
     ) -> ApiResult<GoodreadsImportPreview> {
-        // `ImportGoodreadsNotExport.dc.html`: a CSV file without the column "Book Id".
         if self.screen == "goodreads-import-not-export" {
             return Err(ApiError::invalid(ryn_text::text!(
                 "core-goodreads-export-no-column",
@@ -1371,8 +1261,6 @@ impl ryn_api::PartialBackend for DesignBackend {
         if self.screen.starts_with("reader-scroll") {
             return Ok(scroll_book(book, title));
         }
-        // `ReaderHighlights` shows Chapter XX, the third chapter, with the bookmarks of the
-        // board ("Bookmarks 4").
         if bookmark_screen(&self.screen) || self.screen == "reader-highlights" {
             return Ok(bookmark_book(book, title, &self.screen));
         }
@@ -1404,7 +1292,6 @@ impl ryn_api::PartialBackend for DesignBackend {
                 offset: 0,
             }],
             position: None,
-            // A book in Japanese for the offer of a font (`ReaderScriptOffer.dc.html`).
             language: Some(if self.screen == "reader-script-offer" {
                 "ja".into()
             } else {
@@ -1442,9 +1329,6 @@ impl ryn_api::PartialBackend for DesignBackend {
     fn look_up(&self, paragraph: &str, position: u32) -> ApiResult<Option<Lookup>> {
         let mut found = design_lookup(paragraph, position);
         if no_dictionary_screen(&self.screen) {
-            // No dictionary is ready (Linux before the download of Open English WordNet): the word
-            // without an entry and without a source, not yet in My Words ("Save to My
-            // Words" on `LinuxReaderLookup.dc.html` and `LinuxLookupDownload.dc.html`).
             return Ok(found.map(|mut lookup| {
                 lookup.source.clear();
                 lookup.sources.clear();
@@ -1461,7 +1345,6 @@ impl ryn_api::PartialBackend for DesignBackend {
         }
         Ok(found)
     }
-    /// Speaks in silence until a stop: the speak button shows its speaking state.
     fn speak(&self, _: &str, _: Option<&WordBook>) -> ApiResult<()> {
         SPEECH_STOPPED.store(false, std::sync::atomic::Ordering::SeqCst);
         while !SPEECH_STOPPED.load(std::sync::atomic::Ordering::SeqCst) {
@@ -1473,7 +1356,6 @@ impl ryn_api::PartialBackend for DesignBackend {
         SPEECH_STOPPED.store(true, std::sync::atomic::Ordering::SeqCst);
         Ok(())
     }
-    /// The voice of the EditDetails preview: British, from the spelling.
     fn book_voice(&self, _: &LibraryId, _: BookId) -> ApiResult<BookVoice> {
         Ok(BookVoice {
             automatic: Some("en-GB".into()),
@@ -1481,7 +1363,6 @@ impl ryn_api::PartialBackend for DesignBackend {
             chosen: None,
         })
     }
-    /// Settings › Reading › Listen (`SettingsSpeak.dc.html`).
     fn speak_settings(&self, _: &[String]) -> ApiResult<SpeakSettings> {
         Ok(listen_samples::speak_settings(&self.screen))
     }
@@ -1491,7 +1372,6 @@ impl ryn_api::PartialBackend for DesignBackend {
     fn audiobook(&self, _: &LibraryId, _: BookId) -> ApiResult<AudiobookState> {
         Ok(listen_samples::audiobook(&self.screen))
     }
-    /// The English voices of the sample data.
     fn voices(&self, language: &str) -> ApiResult<Vec<String>> {
         if self.screen == "edit-voice-none" {
             return Ok(Vec::new());
@@ -1510,7 +1390,6 @@ impl ryn_api::PartialBackend for DesignBackend {
     fn reader_settings(&self) -> ApiResult<ReaderSettings> {
         Ok(ReaderSettings::default())
     }
-    /// The font of `ReaderFontsAdded.dc.html`: Literata under the name of the board.
     fn reader_fonts(&self) -> ApiResult<Vec<AddedFont>> {
         if self.screen != "reader-text-added" {
             return Ok(Vec::new());
@@ -1537,7 +1416,6 @@ impl ryn_api::PartialBackend for DesignBackend {
             faces: vec![face],
         }])
     }
-    // The footer of the reader preview: "18 min left in chapter".
     fn reading_time_left(
         &self,
         _: &LibraryId,
@@ -1562,7 +1440,6 @@ impl ryn_api::PartialBackend for DesignBackend {
             ..Appearance::default()
         })
     }
-    /// "Change spine" of `EditDetailsSpine.dc.html`: the sample spine of Middlemarch.
     fn spine_image(
         &self,
         _: &LibraryId,
@@ -1586,8 +1463,6 @@ impl ryn_api::PartialBackend for DesignBackend {
             .map(|b| if guest { b.without_reading() } else { b })
             .collect())
     }
-    /// The language of the app (`SettingsLanguage*.dc.html`, `LinuxSettingsLanguage*.dc.html`,
-    /// `LibraryLanguageOffer*.dc.html`). The offer of a language shows only on its screens.
     fn language_setting(&self) -> ApiResult<LanguageSetting> {
         let linux = cfg!(target_os = "linux");
         let offer = self.screen.starts_with("library-language-offer");
@@ -1602,8 +1477,6 @@ impl ryn_api::PartialBackend for DesignBackend {
             offers_closed: if offer { Vec::new() } else { vec!["ta".into()] },
         })
     }
-    /// The Readwyn font of each script, with the sizes of the boards. A script with a Readwyn
-    /// font in the folder of `RYN_SCRIPT_FONTS` has it ready and in use.
     fn script_fonts(&self) -> ApiResult<Vec<ScriptFont>> {
         let sizes = [800_000, 23_200_000, 42_900_000, 28_800_000, 34_200_000];
         let mut fonts: Vec<ScriptFont> = Script::ALL
@@ -1629,7 +1502,6 @@ impl ryn_api::PartialBackend for DesignBackend {
             font.used = Some(ScriptFontUse::Readwyn);
         };
         match self.screen.as_str() {
-            // `SettingsLanguageFonts.dc.html`: each state of a row.
             "settings-language-fonts" => {
                 ready(&mut fonts[0]);
                 fonts[1].download = downloading(3_100_000, 23_200_000);
@@ -1650,7 +1522,6 @@ impl ryn_api::PartialBackend for DesignBackend {
             }
             _ => {}
         }
-        // The Readwyn fonts of `RYN_SCRIPT_FONTS` are ready and in use on every screen.
         for font in &mut fonts {
             if let Some(readwyn) = crate::readwyn_fonts::readwyn_font(font.script) {
                 ready(font);
@@ -1661,13 +1532,9 @@ impl ryn_api::PartialBackend for DesignBackend {
         }
         Ok(fonts)
     }
-    /// The faces of the Readwyn font of `script` in the folder of `RYN_SCRIPT_FONTS`, else
-    /// none, as for a font that is not downloaded.
     fn script_font_faces(&self, script: Script) -> ApiResult<Vec<Vec<u8>>> {
         Ok(crate::readwyn_fonts::readwyn_faces(script).unwrap_or_default())
     }
-    /// The materials of the 3D library (`Library3dDownload.dc.html`, `Library3dDownloading.dc.html`,
-    /// `Settings3d.dc.html`, `Settings3dDownloading.dc.html`, `Settings3dNoMaterials.dc.html`).
     fn library_3d_materials(&self, _: Option<&str>) -> ApiResult<Library3dMaterials> {
         let downloading = DictionaryState::Downloading {
             done: 34_000_000,
@@ -1688,7 +1555,6 @@ impl ryn_api::PartialBackend for DesignBackend {
                 accepted: true,
             },
             "settings-3d-none" => Library3dMaterials::default(),
-            // The other screens: every file is there; `READWYN_LIBRARY3D_ASSETS` gives the assets.
             _ => Library3dMaterials {
                 kept: 84_000_000,
                 accepted: true,
@@ -1711,8 +1577,6 @@ impl ryn_api::PartialBackend for DesignBackend {
                 },
             );
         }
-        // `SettingsLibraries.dc.html`: Kids has the larger space "Home library" by choice;
-        // automatic would give the reading nook.
         if settings_libraries_screen(&self.screen) {
             settings.set_library(
                 &LibraryId("kids".into()),
@@ -1773,15 +1637,12 @@ impl ryn_api::PartialBackend for DesignBackend {
         })
     }
 
-    // The Settings window: `SettingsLibraries`, `SettingsDevices`, `SettingsReading`,
-    // `SettingsWordNet`, `SettingsRemoteRead`.
     fn on_device_connect(&self) -> ApiResult<OnDeviceConnect> {
         Ok(OnDeviceConnect::ShowSync)
     }
     fn dictionaries(&self) -> ApiResult<Vec<DictionaryInfo>> {
         Ok(settings_dictionaries(&self.screen))
     }
-    /// The card of a new version (`LinuxLibrary`, `LinuxUpdateServer`).
     fn update_notices(&self) -> ApiResult<Vec<UpdateNotice>> {
         Ok(match self.screen.as_str() {
             "update-app" => vec![UpdateNotice {
@@ -1801,9 +1662,6 @@ impl ryn_api::PartialBackend for DesignBackend {
             _ => Vec::new(),
         })
     }
-    /// The card of a crash report (`LibraryClosedUnexpectedly`).
-    // `SettingsLibrariesCommandLine` (outside the App Sandbox: "Install…") and
-    // `SettingsLibrariesCommandLineStore` (the App Store build: the command and "Copy command").
     fn command_line(&self) -> ApiResult<Option<ryn_api::CommandLine>> {
         let store = match self.screen.as_str() {
             "settings-libraries-command-line" => false,
@@ -1815,7 +1673,6 @@ impl ryn_api::PartialBackend for DesignBackend {
         Ok(Some(ryn_api::CommandLine {
             program: "/Applications/Readwyn.app/Contents/Helpers/readwyn-cli".into(),
             link: ryn_api::command_line::LINK.into(),
-            // `SettingsLibrariesCommandLineDamaged` shows the installed program.
             state: if self.screen.ends_with("-damaged") || self.screen.ends_with("-reset") {
                 ryn_api::CommandLineState::Installed
             } else {
@@ -1836,10 +1693,8 @@ impl ryn_api::PartialBackend for DesignBackend {
         })
     }
 
-    // Library health (`Health*.dc.html`).
     fn library_health(&self, _: &LibraryId) -> ApiResult<health::LibraryHealth> {
         let mut health = health_samples::health();
-        // `HealthChecksNotRead`: Sid’s iMac did not read 66 files of the library yet.
         if self.screen == "health-checks-not-read" {
             health.unchecked = 66;
         }
@@ -1863,7 +1718,6 @@ impl ryn_api::PartialBackend for DesignBackend {
     ) -> ApiResult<health::FixPreview> {
         Ok(health_samples::preview(request))
     }
-    /// `HealthSmallCoverSettled`: no source has a taller cover.
     fn fetch_taller_cover(&self, _: &LibraryId, _: BookId) -> ApiResult<Option<CoverImage>> {
         Ok(None)
     }

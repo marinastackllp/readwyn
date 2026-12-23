@@ -1,8 +1,3 @@
-//! Series in the library: the stack of covers of a tile and of a row of the table
-//! (`LibraryGroupSeries.dc.html`, `LibraryGroupSeriesDrawn.dc.html`,
-//! `LibraryGroupSeriesList.dc.html`), and the page of a series
-//! (`LibrarySeries.dc.html`, `LibrarySeriesStart.dc.html`, `LibrarySeriesDone.dc.html`).
-
 use gpui::{Modifiers, list};
 use ryn_api::{BookId, BookRow, SeriesGroup, SeriesPlace};
 use ryn_view::series::SeriesPageApplied;
@@ -10,17 +5,12 @@ use ryn_view::series::SeriesPageApplied;
 use crate::library::grid::{COLUMN_GAP, ROW_GAP, TILE_MIN, TILE_MIN_LARGE, grid_columns};
 use crate::window::prelude::*;
 
-/// The covers of a stack take this share of its width (`.pile .cv`).
 const STACK_COVER: f32 = 0.78;
-/// The place of the covers from the front, as shares of the stack (`.c1`, `.c2`, `.c3`):
-/// the left, then the top. Two covers take the front and the back place.
 const FRONT: (f32, f32) = (0., 0.22);
 const MIDDLE: (f32, f32) = (0.11, 0.11);
 const BACK: (f32, f32) = (0.22, 0.);
-/// The covers behind the front cover are darker: `brightness(.93)` and `brightness(.86)`.
 const MIDDLE_SHADE: f32 = 0.07;
 const BACK_SHADE: f32 = 0.14;
-/// The shadow of a cover of a stack (`.pile .cv`), and of a stack in the table.
 const STACK_SHADOW: [theme::Shadow; 2] = [
     theme::Shadow::new(-3., 2., 8., 0., 0x0d10_1752),
     theme::Shadow::new(0., 0., 0., 0.5, 0x0d10_1724),
@@ -31,17 +21,13 @@ const SMALL_STACK_SHADOW: [theme::Shadow; 2] = [
 ];
 const STACK_RADIUS: f32 = 3.;
 const SMALL_STACK_RADIUS: f32 = 2.;
-/// The number of a book and the mark of a finished book, on the cover (`.no`, `.done`).
 const BADGE: f32 = 20.;
 const BADGE_INSET: f32 = 6.;
-/// The title of a drawn cover starts under the number (`.cover.blank .bt`).
 const DRAWN_TITLE_TOP: f32 = 14. + 22.;
 
-/// What the lines of a page of a series were built for. A change measures them again.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct SeriesListKey {
     columns: usize,
-    /// The tile width, as bits: a new width gives new tile heights.
     tile: u32,
     places: usize,
     version: u64,
@@ -49,7 +35,6 @@ pub(crate) struct SeriesListKey {
 }
 
 impl LibraryWindow {
-    /// Turns "Group series" of the Sort menu on or off. The menu stays open.
     pub fn set_group_series(&mut self, on: bool, cx: &mut Context<Self>) {
         let appearance = Appearance {
             group_series: on,
@@ -66,8 +51,6 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    /// Loads the page of the series that the state names. A series without books (the
-    /// last book left it) goes back to the library.
     pub(crate) fn load_series(&mut self, cx: &mut Context<Self>) {
         let library = self.library();
         let Some(request) = self.state.series.load_request(library) else {
@@ -79,7 +62,6 @@ impl LibraryWindow {
             cx,
             move |backend| ryn_view::series::actions::load_series(backend, &request),
             move |view, page, cx| {
-                // The page of an earlier load, or of another library, changes nothing.
                 let SeriesPageApplied::Shown { go } = view.state.apply_series_page(&asked, page)
                 else {
                     return;
@@ -133,10 +115,6 @@ impl LibraryWindow {
         }
     }
 
-    /// The stack of a series (`.pile`): the first books in the order of the series, the
-    /// first one in front (`SeriesGroup::stack`). Two books show two covers, at the front and
-    /// the back place. `width` is the width of a normal cover, and the stack takes its
-    /// place. A book without a cover image shows its drawn cover.
     pub(crate) fn series_stack(
         &self,
         t: &Theme,
@@ -163,7 +141,6 @@ impl LibraryWindow {
             .flex_none()
             .w(px(width))
             .h(px(height));
-        // The back cover first: the front cover lies over it.
         for (row, ((left, top), shade)) in books.iter().zip(places.iter()).rev() {
             let author = row.authors.first().cloned().unwrap_or_default();
             let id = row.id;
@@ -183,7 +160,6 @@ impl LibraryWindow {
                         &self.covers,
                     ))
                     .when(row.thumb_path.is_none(), |d| {
-                        // The author of a narrow cover uses the room up to the edge.
                         d.child(ui::blank_cover_words(t, cover, &row.title, &author).pr(px(6.)))
                     })
                     .when(*shade > 0., |d| {
@@ -200,8 +176,6 @@ impl LibraryWindow {
         stack
     }
 
-    /// The tile of a series (`.tile.stack`): the stack, the name of the series on up to
-    /// two lines, and what the tile counts.
     pub(crate) fn render_series_tile(
         &self,
         t: &Theme,
@@ -216,10 +190,8 @@ impl LibraryWindow {
         let group_name: SharedString = format!("tile-{}", id.0).into();
         let new = self.state.row_is_new(row);
         let clicked = row.clone();
-        // The tile is a book of the cursor of the books, as the tile of a book is
-        // (`library::cursor`): under the cursor it holds the focus of the books, and it is
-        // no tab stop of its own. Otherwise the arrow keys move the cursor onto it, the
-        // focus falls to the window, and on it the arrow keys do nothing.
+        // Under the cursor, the tile holds the focus of the books, as the tile of a book does.
+        // Otherwise the focus falls to the window, and the arrow keys do nothing.
         let cursor = self.desk.cursor_shown == Some(id);
         div()
             .id(("tile", id.0 as usize))
@@ -252,7 +224,6 @@ impl LibraryWindow {
             .child(
                 self.series_stack(t, group, width, false)
                     .group_hover(group_name, |s| s.top(px(-3.)))
-                    // A book of the last add keeps an accent ring (`.tile.new`).
                     .when(new, |d| {
                         d.child(
                             div()
@@ -268,8 +239,8 @@ impl LibraryWindow {
                         )
                     }),
             )
-            // No strip on a series tile, but the slot of the row of a strip (`.sbar`,
-            // 12 px), so that the name aligns with the titles of the row.
+            // Empty: it takes the room of the strip of a book, so that the name aligns with the
+            // titles of the row.
             .when(self.state.appearance.progress_under_covers, |d| {
                 d.child(
                     div()
@@ -296,8 +267,6 @@ impl LibraryWindow {
                     .line_height(px(16.))
                     .text_color(c(colors.ink_2))
                     .min_w_0()
-                    // A translation can take a second line, after the dot: the count of
-                    // the read books shows ("6-இல் 5 · படித்தவை: 2").
                     .child(crate::fit::fit_text(
                         ryn_api::text_units::dots_after_words(
                             &ryn_view::library::series_tile_line(group),
@@ -364,7 +333,6 @@ impl LibraryWindow {
         cx: &mut Context<Self>,
     ) -> Div {
         let focused = self.inputs.search.focus_handle(cx).is_focused(window);
-        // The search searches the library: a press in it goes there.
         let search = div()
             .flex_shrink()
             .min_w_0()
@@ -403,7 +371,6 @@ impl LibraryWindow {
                     .child(crate::fit::fit_text(name.to_owned(), 1)),
             )
             .child(search)
-            // "Add books" with its arrow, as in the library (`LibrarySeries.dc.html`, `.split`).
             .when(self.state.server.connection.can_add_books(), |d| {
                 let add = ryn_text::text!("series-add-books");
                 d.child(self.add_books_control(t, add, true, cx))
@@ -427,8 +394,8 @@ impl LibraryWindow {
         } else {
             TILE_MIN
         };
-        // The tiles keep their fractional width, as the `1fr` columns of the board: the
-        // last column ends at the right edge of the head (`LibrarySeries.dc.html`).
+        // The tiles keep their fractional width, so that the last column ends at the right edge of
+        // the head.
         let (columns, tile) = grid_columns(width, min);
         let lines = places.div_ceil(columns);
         let key = SeriesListKey {
@@ -510,9 +477,8 @@ impl LibraryWindow {
         let id = row.id;
         let colors = &t.colors;
         let author = row.authors.first().cloned().unwrap_or_default();
-        // Under the pointer, the cover rises 3 px and has the ring of `.tile:hover .cover`
-        // (`ui::cover_rings`), as a tile of the grid. The rise moves the layout, so it
-        // follows the hovered book of the window, not a hover style.
+        // The rise moves the layout, so it follows the hovered book of the window, not a hover
+        // style.
         let hovered = self.desk.hovered_book == Some(id);
         let progress = self.state.appearance.progress_under_covers && row.in_progress();
         div()
@@ -531,8 +497,6 @@ impl LibraryWindow {
                     this.open_series_book(id, cx)
                 }
             }))
-            // A right click, or a Control-click on a Mac, opens the menu of the book at the
-            // pointer, over the page of the series (`crate::library::book_menu`).
             .on_mouse_down(
                 MouseButton::Right,
                 cx.listener(move |this, event: &MouseDownEvent, _, cx| {
@@ -577,7 +541,6 @@ impl LibraryWindow {
                     .when(finished, |d| d.child(finished_mark(t, id))),
             )
             .when(progress, |d| {
-                // The bar is the reading progress of the book: it has the title as its name.
                 d.child(
                     ui::meter(t, row.percent_read.unwrap_or(0.), 4., row.title.clone()).mt(px(10.)),
                 )
@@ -595,7 +558,6 @@ impl LibraryWindow {
     }
 }
 
-/// The number of a book, or of an empty place, on its cover (`.no`).
 fn number_badge(t: &Theme, number: &str) -> Div {
     let shadow = [theme::Shadow::new(0., 1., 2., 0., 0x0d10_1740)];
     div()
@@ -620,7 +582,6 @@ fn number_badge(t: &Theme, number: &str) -> Div {
         .child(number.to_owned())
 }
 
-/// The mark of a finished book (`.done`): a check on a `positive` disc.
 fn finished_mark(t: &Theme, book: BookId) -> Div {
     div()
         .debug_selector(move || format!("series-finished {}", book.0))
@@ -636,7 +597,6 @@ fn finished_mark(t: &Theme, book: BookId) -> Div {
         .child(icon(Icon::Check, 12., c(0xffffffff)))
 }
 
-/// An empty place (`.gap`): the number, "Not in this library", and "Book 4" under it.
 fn render_series_gap(t: &Theme, from: u32, to: u32, width: f32) -> Div {
     let colors = &t.colors;
     let (badge, title) = ryn_view::library::series_gap_labels(from, to);
@@ -661,7 +621,6 @@ fn render_series_gap(t: &Theme, from: u32, to: u32, width: f32) -> Div {
                 .items_center()
                 .justify_center()
                 .p(px(10.))
-                // The text wraps inside the dashed box.
                 .child(
                     ui::sm(t)
                         .debug_selector(move || format!("series-gap-text {from}"))

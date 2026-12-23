@@ -1,7 +1,5 @@
 use super::*;
 
-/// A picture of `width` by `height` pixels, in the byte order of GPUI: `of` gives the grey
-/// level of each pixel.
 fn grey(width: u32, height: u32, of: impl Fn(u32, u32) -> u8) -> Arc<RenderImage> {
     let picture = image::RgbaImage::from_fn(width, height, |x, y| {
         let level = of(x, y);
@@ -17,7 +15,6 @@ fn size(picture: &RenderImage) -> (i32, i32) {
     (size.width.0, size.height.0)
 }
 
-/// The grey level of the pixel at `x`, `y`.
 fn level(picture: &RenderImage, x: usize, y: usize) -> u8 {
     let width = picture.size(0).width.0 as usize;
     picture.as_bytes(0).unwrap()[(y * width + x) * 4]
@@ -25,17 +22,12 @@ fn level(picture: &RenderImage, x: usize, y: usize) -> u8 {
 
 #[test]
 fn a_cover_is_cropped_at_its_centre() {
-    // Too tall: a cover of 290 by 475 shows its 435 rows in the middle.
     assert_eq!(centre_part(290, 475, (2, 3)), (0, 20, 290, 435));
-    // Too wide: a cover of 400 by 300 shows its 200 columns in the middle.
     assert_eq!(centre_part(400, 300, (2, 3)), (100, 0, 200, 300));
     assert_eq!(centre_part(320, 480, (2, 3)), (0, 0, 320, 480));
-    // A picture of one line keeps one pixel.
     assert_eq!(centre_part(1, 900, (2, 3)), (0, 449, 1, 2));
 }
 
-/// GPUI rounds the corners of the whole picture. So the picture of a cover has the shape of
-/// its box: the corners of a picture that the box clips stay square.
 #[test]
 fn the_picture_of_a_cover_has_the_shape_of_its_box() {
     let wide = grey(
@@ -54,8 +46,6 @@ fn a_cover_of_the_right_shape_and_size_is_not_copied() {
     assert!(Arc::ptr_eq(&fitted(picture.clone(), Fit::COVER), &picture));
 }
 
-/// Lines of one pixel on a grid thumbnail become an even grey on a small cover. GPUI takes
-/// single pixels of a picture without mipmaps: black and white dots.
 #[test]
 fn a_small_cover_takes_each_pixel_of_its_file() {
     let lines = grey(320, 480, |_, y| if y % 2 == 0 { 0 } else { 255 });

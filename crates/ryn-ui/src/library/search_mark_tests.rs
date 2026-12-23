@@ -2,7 +2,6 @@ use gpui::{Pixels, px};
 
 use super::mark_spans;
 
-/// Glyphs of 10 px with these indices, from the left to the right.
 fn glyphs(indices: &[usize]) -> Vec<(usize, Pixels)> {
     let xs = (0..).map(|at| px(10. * at as f32));
     indices.iter().copied().zip(xs).collect()
@@ -15,8 +14,6 @@ fn a_mark_covers_its_letters() {
     assert_eq!(mark_spans(&line, px(50.), &(3..5)), [(px(30.), px(50.))]);
 }
 
-/// The first letters of a Hebrew title are at the right. The lookup of a position by its
-/// index gives 0 for each letter there, so a mark had no width.
 #[test]
 fn a_mark_covers_its_letters_in_a_right_to_left_text() {
     let line = glyphs(&[8, 6, 4, 2, 0]);
@@ -26,7 +23,6 @@ fn a_mark_covers_its_letters_in_a_right_to_left_text() {
 
 #[test]
 fn a_mark_over_two_directions_has_two_parts() {
-    // Three letters from left to right, then three from right to left.
     let line = glyphs(&[0, 1, 2, 7, 5, 3]);
     assert_eq!(
         mark_spans(&line, px(60.), &(2..5)),

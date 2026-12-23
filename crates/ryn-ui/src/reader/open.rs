@@ -1,6 +1,3 @@
-//! The window side of opening a book: `impl LibraryWindow` methods that open the reader
-//! or the page reader and show it.
-
 use ryn_text::text;
 use ryn_view::reader::open::{OpenReaderStart, Opened};
 use ryn_view::reader::place::BookClose;
@@ -9,7 +6,6 @@ use crate::window::prelude::*;
 
 impl LibraryWindow {
     pub fn open_reader(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        // The font of the reader warms up while the backend opens the book.
         super::canvas::warm_up(
             window.text_system().clone(),
             crate::fonts::family_of(ryn_api::ReaderFont::default()),
@@ -18,13 +14,10 @@ impl LibraryWindow {
         self.open_reader_as(false, cx);
     }
 
-    /// Opens the selected book in the reader. A private reading saves nothing; on a
-    /// Guest Mac every reading is private.
     pub fn open_reader_as(&mut self, private: bool, cx: &mut Context<Self>) {
         self.open_reader_with(private, None, cx);
     }
 
-    /// [`Self::open_reader_as`] with a toast over the reader once it shows.
     pub(crate) fn open_reader_with(
         &mut self,
         private: bool,
@@ -75,8 +68,6 @@ impl LibraryWindow {
         );
     }
 
-    /// Runs what follows the close of a reader or a page reader. `close` is what the close
-    /// of a reader stores: it runs before the list of the library.
     fn reader_closed(&mut self, close: Option<BookClose>, cx: &mut Context<Self>) {
         let closed = self.state.close_reader();
         if closed.back_to_3d {
@@ -87,7 +78,6 @@ impl LibraryWindow {
             None => self.refresh(cx),
         }
         if let Some(book) = closed.detail {
-            // The focus goes back to the action that opened the reader.
             self.book.focus_action = true;
             self.load_detail(book, cx);
         }
@@ -113,7 +103,6 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    /// Shows `reader`, also in the place of a reader that shows.
     pub(crate) fn show_reader(&mut self, reader: Entity<ReaderView>, cx: &mut Context<Self>) {
         self.watches._reader_subscription = Some(cx.subscribe(
             &reader,
@@ -126,7 +115,6 @@ impl LibraryWindow {
                     view.reader = None;
                     view.watches._reader_subscription = None;
                     view.reader_closed(close.lock().take(), cx);
-                    // The toast of the reader goes with it.
                     view.take_reader_undos(&reader, cx);
                     view.show_waiting_undo(cx);
                     // A comic from the desktop shows before this event of the book comes.
@@ -137,8 +125,7 @@ impl LibraryWindow {
         if std::mem::take(&mut self.session.listen_after_open) {
             reader.update(cx, |reader, cx| reader.toggle_listen(cx));
         }
-        // The window takes the Undos of a reader that this one replaces: no `Closed` comes from
-        // it, because its subscription is gone.
+        // No `Closed` comes from the replaced reader: its subscription is gone.
         if let Some(replaced) = self.reader.replace(reader) {
             self.take_reader_undos(&replaced, cx);
         }

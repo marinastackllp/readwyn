@@ -1,6 +1,3 @@
-//! Settings › Reading: the text of the reader, the pages, the page turns, the order and
-//! the downloads of the dictionaries (Look up), and the voices (Speak).
-
 use ryn_api::{PageTheme, PageTurn};
 
 use ryn_view::settings::reading::{self as actions, DictionaryAction, TextSlider};
@@ -15,8 +12,6 @@ pub struct DraggedDictionary {
 
 struct DictionaryGhost(String);
 
-/// The least width of the label of the page turn menu (`Page turn`, `width: 72px` of
-/// `SettingsReading.dc.html`), and the gap after it.
 const TURN_LABEL: f32 = 72.;
 const TURN_LABEL_GAP: f32 = 10.;
 
@@ -51,7 +46,6 @@ impl SettingsWindow {
             self.text_controls(t, cx),
         );
 
-        // A choice of one: the arrow keys choose the other layout.
         let mut pages = div().flex().flex_col().on_key_down(cx.listener(
             |this, event: &KeyDownEvent, _, cx| {
                 let index = this.state.reader.always_one_page as usize;
@@ -59,9 +53,6 @@ impl SettingsWindow {
                     return;
                 };
                 cx.stop_propagation();
-                // The other item says no hint of the group: the hint is said as the focus
-                // comes into the group. The item that the focus leaves keeps its
-                // description.
                 this.radio_stepped.step(index, next);
                 this.set_reader(
                     ReaderSettings {
@@ -85,10 +76,6 @@ impl SettingsWindow {
             ),
         ] {
             let on = settings.always_one_page == one;
-            // Each item also says where the view Scroll is: only in a book, and a reader
-            // looks for it here. Orca says no description of the row. The hint is said as
-            // the focus comes into the group, not again on each arrow key. The first item
-            // says its drawn line without the width in pixels.
             let scroll = self
                 .radio_stepped
                 .hints(one as usize)
@@ -127,8 +114,6 @@ impl SettingsWindow {
         let less_motion = crate::a11y::less_motion(cx);
         let menu_open = self.menu == Some(SettingsMenu::PageTurn);
         let turn_menu = menu_open.then(|| {
-            // The menu has no heading to take its name from: it says the label of its
-            // button.
             let mut m = ui::menu(t, "page-turn-menu").a11y(gpui::A11y::labeled(
                 gpui::Role::Menu,
                 ryn_text::text!("settings-reading-animation"),
@@ -162,9 +147,6 @@ impl SettingsWindow {
             .caret()
             .pressed(menu_open)
             .build(t);
-        // The menu button says only the animation: the check box after it says the turn
-        // with a click. With the sentence of the whole row, the reader looks for the click
-        // in the menu of the animations.
         let turn_button = menu_button(
             turn_button,
             ryn_text::text!(
@@ -176,13 +158,8 @@ impl SettingsWindow {
         .on_click(
             cx.listener(|this, _: &ClickEvent, _, cx| this.toggle_menu(SettingsMenu::PageTurn, cx)),
         );
-        // The label of the menu is 72 px wide, or as wide as its widest word: it wraps at
-        // its spaces, and never inside a word ("Przewracanie" / "stron" in Polish). The note
-        // of Less motion starts under the menu button.
         let turn_label_text = ryn_text::text!("settings-reading-animation");
         let turn_label = TURN_LABEL.max(crate::job_notice::widest_word(t, window, turn_label_text));
-        // The row says both of its parts. The drawn list of the animations is hidden: the
-        // menu button says the animation, and the list describes only half of the row.
         rows.add_described(
             t,
             ryn_text::text!("settings-reading-turning-pages"),
@@ -204,7 +181,6 @@ impl SettingsWindow {
                                 .child(crate::fit::fit_text(turn_label_text, usize::MAX)),
                         )
                         .child(anchor(turn_button, turn_menu, 38.))
-                        // A long list wraps beside the menu: the row ends at the column.
                         .child(
                             ui::sm(t)
                                 .debug_selector(|| "settings-turn-animations".into())
@@ -216,8 +192,6 @@ impl SettingsWindow {
                                 )),
                         ),
                 )
-                // With Less motion, the reader turns each page with a fade, whatever the
-                // animation (`SettingsReadingLessMotion.dc.html`).
                 .when(less_motion, |d| {
                     d.child(
                         ui::sm(t)
@@ -246,8 +220,6 @@ impl SettingsWindow {
                 ),
         );
 
-        // The drawn note is a fragment without the screen: the first dictionary says it as
-        // a sentence.
         rows.add_noted(
             t,
             ryn_text::text!("settings-reading-look-up"),
@@ -255,8 +227,6 @@ impl SettingsWindow {
             self.dictionary_list(t, cx),
         );
 
-        // The drawn line under Speak has no full stop, so Orca reads it into the sentence
-        // after it: the note of Speak says it as a sentence, and the line is not read.
         let speak = self.speak_section(t, window, cx);
         rows.add_noted(
             t,
@@ -286,8 +256,6 @@ impl SettingsWindow {
             ));
             for (index, font) in crate::fonts::choices().into_iter().enumerate() {
                 let chosen = font == settings.font;
-                // A screen reader says the whole name of the family: "Atkinson
-                // Hyperlegible", not the short name of the menu.
                 m = m.child(
                     menu_choice(
                         ui::menu_item(t, ("font", index), crate::fonts::label_of(font), chosen),
@@ -318,9 +286,6 @@ impl SettingsWindow {
             .caret()
             .pressed(font_open)
             .build(t);
-        // The button says only the font: with the place of the page colour as its
-        // description, the first control of Reading talks about another setting. The tab
-        // Reading says where the page colour is (`Tab::spoken`).
         let font_button = menu_button(
             font_button,
             ryn_text::text!(
@@ -355,8 +320,6 @@ impl SettingsWindow {
                             .flex()
                             .items_center()
                             .gap(px(12.))
-                            // The two letters show the small and the large end: decoration,
-                            // which a screen reader does not read.
                             .child(ui::sm(t).a11y_hidden().font_family(serif).child("A"))
                             .child(self.slider(
                                 t,
@@ -372,7 +335,6 @@ impl SettingsWindow {
                                     .text_color(c(t.colors.ink_2))
                                     .child("A"),
                             )
-                            // The size in points, as the "Aa" panel of the reader shows it.
                             .child(
                                 ui::sm(t)
                                     .tnum()
@@ -422,9 +384,6 @@ impl SettingsWindow {
                         div().flex().child(self.page_colour_choice(t, cx)),
                     )),
             )
-            // The preview shows the text as a book shows it: a picture, which a screen
-            // reader does not read. Otherwise Orca reads the whole sample each time the
-            // focus goes into the row Text, before the first control.
             .child(
                 div()
                     .debug_selector(|| "reader-preview".into())
@@ -440,10 +399,6 @@ impl SettingsWindow {
             )
     }
 
-    /// The page colour (`SettingsReading.dc.html`): the five page colours of the reader
-    /// as a radio group. As in the choice of Larger text, Tab reaches only the chosen
-    /// colour, the arrow keys choose the colour after or before at once, the focus goes
-    /// with the chosen colour, and each colour says its place first.
     fn page_colour_choice(&self, t: &Theme, cx: &mut Context<Self>) -> Div {
         let now = self.state.reader.page_theme;
         let count = PageTheme::ALL.len();
@@ -473,8 +428,6 @@ impl SettingsWindow {
         for (i, page) in PageTheme::ALL.into_iter().enumerate() {
             let on = page == now;
             let focus = self.page_colour_focus.clone();
-            // Each colour says its place first, as each choice of Settings does
-            // (`radio_place`): Orca says the place of a radio button only for Where Am I.
             let spoken = gpui::A11y::labeled(gpui::Role::RadioButton, page.label().to_owned())
                 .toggled(on)
                 .position(i + 1, count)
@@ -499,8 +452,6 @@ impl SettingsWindow {
         choice
     }
 
-    /// The steps of `slider` for the arrow keys, its name, and its value in words, for a
-    /// screen reader.
     fn slider_words(&self, slider: Slider) -> (usize, &'static str, String) {
         let reader = &self.state.reader;
         match slider {
@@ -527,7 +478,6 @@ impl SettingsWindow {
                     2,
                 ),
             ),
-            // The step in words, with the way of the scale, not a bare "slider 10".
             Slider::LookSpeed => (
                 20,
                 ryn_text::text!("settings-reading-look-speed"),
@@ -539,15 +489,12 @@ impl SettingsWindow {
         }
     }
 
-    /// Moves `slider` `delta` steps, as an arrow key does.
     fn step_slider(&mut self, slider: Slider, share: f32, delta: i32, cx: &mut Context<Self>) {
         let (steps, _, _) = self.slider_words(slider);
         let next = ryn_view::settings::state::stepped_share(share, steps, delta);
         self.set_share(slider, next, cx);
     }
 
-    /// A slider (`.slider`). A press or a drag sets the value. Tab reaches it, and the
-    /// arrow keys, Home, and End move it.
     pub(super) fn slider(
         &self,
         t: &Theme,
@@ -557,13 +504,8 @@ impl SettingsWindow {
     ) -> Stateful<Div> {
         let bounds = self.slider_bounds.clone();
         let (steps, name, words) = self.slider_words(slider);
-        // A screen reader says the words of the value ("Normal, 2 of 3"); Orca on Linux
-        // reads them from `valuetext` (`vendor/accesskit_atspi_common/READWYN.md`), and
-        // its Where Am I adds the share of the number as a percentage. The text size gives
-        // its value in points, the unit of its name. The line spacing and the margins
-        // give their stop from 0, so that the percentage is 0, 50, or 100: with the stops
-        // 1 to 3, Orca said "150 percent" for the last stop. Look speed gives its step,
-        // and its words with the way of the scale.
+        // The stops count from 0: Orca also says the number as a percentage, and with the stops 1
+        // to 3 it said "150 percent" for the last one.
         let number = match slider {
             Slider::Size => gpui::A11yNumber {
                 value: f64::from(self.state.reader.size()),
@@ -588,7 +530,6 @@ impl SettingsWindow {
         if !words.is_empty() {
             a11y = a11y.value(words);
         }
-        // Look speed says the note of its row, which is not read as a loose text.
         if slider == Slider::LookSpeed {
             a11y = a11y.description(state::look_speed_note(ryn_api::system::MAC));
         }
@@ -609,7 +550,7 @@ impl SettingsWindow {
             }))
             .relative()
             .flex_1()
-            // 24 px: the least click target; the margins keep the 18 px of the design.
+            // 24 px is the least click target; the margins keep the 18 px of the design.
             .h(px(24.))
             .my(px(-3.))
             .flex()
@@ -669,7 +610,6 @@ impl SettingsWindow {
             )
     }
 
-    /// Sets the value of `slider` at the pointer, `x` px from the left of the window.
     pub(super) fn slide(&mut self, slider: Slider, x: f32, cx: &mut Context<Self>) {
         let Some(bounds) = self.slider_bounds.borrow().get(&slider).copied() else {
             return;
@@ -679,7 +619,6 @@ impl SettingsWindow {
         self.set_share(slider, share, cx);
     }
 
-    /// Sets `slider` at the share `share` (0 to 1) of its track.
     fn set_share(&mut self, slider: Slider, share: f32, cx: &mut Context<Self>) {
         let text = match slider {
             Slider::Size => TextSlider::Size,
@@ -696,8 +635,6 @@ impl SettingsWindow {
         }
     }
 
-    /// Stores a change of the reader settings. While they have not read, the window reads
-    /// them again instead (`SettingsState::reader_read`).
     pub fn set_reader(&mut self, settings: ReaderSettings, cx: &mut Context<Self>) {
         if !self.state.reader_read {
             self.load_reading(cx);
@@ -721,26 +658,16 @@ impl SettingsWindow {
         let mut rows = list(t);
         for (index, info) in self.state.dictionaries.iter().enumerate() {
             let name = info.name.clone();
-            // Each dictionary is a group with its name, and its line is the description of
-            // the group: Orca says the texts in a group when the focus goes into it, so the
-            // line would run on after the note of Look up as one sentence ("First one that
-            // has the word About 11 MB for offline use"). The drawn line is hidden; a line
-            // of a download keeps its bar and its text.
             let (line, action) = self.state.dictionary_row(info, now);
             let spoken = (!line.is_progress()).then(|| line.text().to_owned());
             let line = job_notice::download_line(t, &line, |percent, text| {
-                // The bar says what goes on, as the bar of Look Up does: "Downloading Open
-                // English WordNet". The line beside it says only the bytes.
                 let progress =
                     ryn_view::reader::lookup::dictionary_progress(info).unwrap_or_default();
                 job_notice::progress_line(t, 120., percent, progress, text.to_owned())
             })
             .when(spoken.is_some(), |d| d.a11y_hidden());
-            // The grip is the keyboard path of the drag: the up and down arrow keys move
-            // the dictionary. Its id follows the dictionary, so the focus moves with it.
+            // The id follows the dictionary, not the index, so the focus moves with it.
             let count = self.state.dictionaries.len();
-            // The grip of the first dictionary is the first control of Look up: it says the
-            // order of the list in a sentence, in place of the drawn note of the row.
             let moves = ryn_text::text!("settings-reading-up-down-arrow-keys-move");
             let grip_description = if index == 0 {
                 sentences(
@@ -837,8 +764,6 @@ impl SettingsWindow {
                 }
                 DictionaryAction::Ready => row = row.child(ready()),
                 DictionaryAction::Download(label) => {
-                    // "Download" alone does not say what it downloads: the button says the
-                    // dictionary.
                     let spoken = if matches!(info.state, ryn_api::DictionaryState::Failed { .. }) {
                         ryn_text::text!("settings-reading-try-again-spoken", name = name.as_str())
                     } else {
@@ -925,8 +850,6 @@ impl SettingsWindow {
             .child(self.dictionaries_drawn.recorder(&self.scroll))
     }
 
-    /// Downloads the dictionary `name`. After a download that failed, `again` is true: the
-    /// row says "Trying again…".
     fn download_dictionary(&mut self, name: String, again: bool, cx: &mut Context<Self>) {
         let tried = name.clone();
         self.call(
@@ -959,8 +882,6 @@ impl SettingsWindow {
     }
 }
 
-/// The credits of the ready dictionaries, under a line of their own
-/// (`SettingsWordNet.dc.html`). `None` if no dictionary has one.
 fn dictionary_credits(t: &Theme, dictionaries: &[ryn_api::DictionaryInfo]) -> Option<Div> {
     let credits: Vec<Div> = actions::dictionary_credits(dictionaries)
         .into_iter()
@@ -973,8 +894,6 @@ fn dictionary_credits(t: &Theme, dictionaries: &[ryn_api::DictionaryInfo]) -> Op
                 .when(
                     credit.licence.is_some() || credit.notice.is_some(),
                     |links| {
-                        // The licence on the web, then the licence text on this computer,
-                        // which the system opens (`SettingsWordNet.dc.html`).
                         links.child(
                             div()
                                 .flex()
@@ -1020,9 +939,6 @@ fn dictionary_credits(t: &Theme, dictionaries: &[ryn_api::DictionaryInfo]) -> Op
     })
 }
 
-/// The words of the step of the slider Look speed at `share` of its track, of `steps` + 1
-/// steps, for a screen reader: the step, the count, and the way of the scale, "Step 11 of
-/// 21, from slower to faster".
 fn look_speed_words(share: f32, steps: usize) -> String {
     let stop = (f64::from(share) * steps as f64).round() as usize + 1;
     ryn_text::text!(
@@ -1032,9 +948,6 @@ fn look_speed_words(share: f32, steps: usize) -> String {
     )
 }
 
-/// The words of the stop of a slider at `share` of its track, of `steps` + 1 stops, for a
-/// screen reader: the word of the stop and its place, "Normal, 2 of 3". The place says how
-/// many stops the slider has and whether it is at an end.
 fn stop_words(word: &str, share: f32, steps: usize) -> String {
     let stop = (f64::from(share) * steps as f64).round() as usize + 1;
     ryn_text::text!(

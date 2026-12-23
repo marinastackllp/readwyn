@@ -1,9 +1,3 @@
-//! "Go to page…" (`design/quire/ReaderGoToPage.dc.html`): the page number of the footer is
-//! a button. It and Go › Go to page… (⌥⌘G) open a popover above the footer with the
-//! field "Page", the pages of the book, and "Go". Return or "Go" turns to the page, and
-//! Escape closes the popover. The pages and their places come from
-//! `ryn_view::reader::folio` and `ReaderModel::page_place`.
-
 use gpui::prelude::FluentBuilder;
 use gpui::{
     A11y, AnyElement, AppContext, Context, Div, Focusable, InteractiveElement, IntoElement,
@@ -17,12 +11,9 @@ use crate::input::{InputEvent, TextInput};
 use crate::theme::{Theme, shadows};
 use crate::ui::{self, Kind, Size, TextStyled, c};
 
-/// The shortcut of "Go to page…", as the tooltip shows it. The keys of the page that F1
-/// says name it too (`ReaderView::say_keys`).
 pub(super) const SHORTCUT: &str = "⌥⌘G";
 
 impl ReaderView {
-    /// Opens the popover with the page that shows in the field, selected.
     pub(super) fn open_go_to_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.popovers.go_to_page.is_some() || self.model.page_total().is_none() {
             return;
@@ -48,12 +39,10 @@ impl ReaderView {
         cx.notify();
     }
 
-    /// The popover of "Go to page…" is open.
     pub fn go_to_page_open(&self) -> bool {
         self.popovers.go_to_page.is_some()
     }
 
-    /// Closes the popover. It returns true if it was open.
     pub(super) fn close_go_to_page(&mut self) -> bool {
         self.popovers.go_to_page.take().is_some()
     }
@@ -66,14 +55,11 @@ impl ReaderView {
         }
     }
 
-    /// The page that the field names, if it is a page of the book.
     fn go_to_page_target(&self, cx: &gpui::App) -> Option<usize> {
         let input = self.popovers.go_to_page.as_ref()?;
         folio::page_entry(&input.read(cx).text(), self.model.page_total()?)
     }
 
-    /// Turns to the page of the field and closes the popover. A number outside the book
-    /// does nothing.
     fn submit_go_to_page(&mut self, cx: &mut Context<Self>) {
         let Some((chapter, offset)) = self
             .go_to_page_target(cx)
@@ -81,25 +67,19 @@ impl ReaderView {
         else {
             return;
         };
-        // The trap of the popover gives the focus back when it closes.
         self.close_go_to_page();
         self.go_to(chapter, offset, cx);
-        // The caret of the screen reader goes to the start of the page, also on the right
-        // page of a spread: otherwise Orca reads the first line of the left page for the
-        // page that the reader asked for.
+        // Without this, Orca reads the first line of the left page also for a right page of a
+        // spread.
         self.model.place.a11y_caret = Some((chapter, offset));
     }
 
-    /// The page number of the footer as a button, with the popover above it while it is
-    /// open. Without a page count the line stays text.
     pub(super) fn render_page_button(&self, line: String, cx: &mut Context<Self>) -> AnyElement {
         let t = self.theme;
         if self.model.page_total().is_none() {
             return div().flex_none().child(line).into_any_element();
         }
         let open = self.popovers.go_to_page.is_some();
-        // The chevron gives the page number the look of a control at rest
-        // (`Reader.dc.html`): without it, the page number reads as plain text.
         let button = ui::button("reader-go-to-page", Kind::Ghost)
             .size(Size::Small)
             .label(line)
@@ -115,10 +95,8 @@ impl ReaderView {
             .font_weight(gpui::FontWeight::NORMAL)
             .when(open, |b| b.bg(c(t.colors.hover)))
             .on_click(cx.listener(|view, _, window, cx| view.toggle_go_to_page(window, cx)));
-        // The text of the button starts at the edge of the line: its padding goes 10 px
-        // past it (`margin-left: -10px`). The margin is on the box around the button: on
-        // a button in a box that takes the width of its content, taffy gives the box no
-        // width, and the percent of the footer moves 50 px to the left.
+        // The margin is on the box, not on the button: there, taffy gives the box no width, and the
+        // percent of the footer moves 50 px to the left.
         div()
             .relative()
             .flex_none()
@@ -159,8 +137,6 @@ impl ReaderView {
             .tab_trap()
             .occlude()
             .absolute()
-            // At the left edge of the button, and 50 px over its bottom: at the bottom of
-            // the sheet (`.gop` of `ReaderGoToPage.dc.html`).
             .left_0()
             .bottom(px(50.))
             .w(px(260.))

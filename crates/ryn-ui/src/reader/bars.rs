@@ -1,37 +1,22 @@
-//! The two bars of the reader: the top bar (back to the book, the chapter title,
-//! Contents, Find, Text, and the bookmark) and the footer under the pages (the page, the
-//! percent, the time left, and the progress track). This module holds what the reader
-//! shows in them; `bar.rs` holds the parts that the comic reader shares.
-
 use gpui::{AnyElement, Pixels};
 use ryn_api::reading_place::{chapter_ticks, place_at_share};
 use ryn_view::reader::footer::footer_percent;
 
 use super::*;
 
-/// True on the systems whose screen reader says the description of the focused node when
-/// it changes: Orca on AT-SPI does, VoiceOver on macOS does not
-/// (`ReaderView::page_says_place`).
+/// Orca says the description of the focused node each time it changes, so there the page says the
+/// place and not the footer. VoiceOver does not.
 pub(super) const FOCUS_SAYS_ITS_DESCRIPTION: bool = cfg!(all(unix, not(target_os = "macos")));
 
-/// The narrowest window that shows the labels of Contents, Find, and Text.
 pub const LABELS_WIDTH: f32 = 1000.0;
-/// The narrowest window that shows the chapter title in the middle of the top bar. In a
-/// narrower window, the bar of a file shows no title of the file, and its chip stays.
 pub const TITLE_WIDTH: f32 = 720.0;
-/// The least room of the chapter title in the middle of the top bar: the buttons drop their
-/// labels before the title gets narrower.
 pub(crate) const TITLE_LEAST: f32 = 100.0;
-/// The gap between the parts of the top bar (`bar::top_bar`).
+/// The gap of `bar::top_bar`.
 pub(crate) const BAR_GAP: f32 = 4.0;
-/// The narrowest window whose find bar takes the middle of the window: in a narrower one,
-/// the buttons and the window controls keep a fixed room, and the find bar moves left.
 pub const FIND_CENTERED_WIDTH: f32 = 1216.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BarLayout {
-    /// Contents, Find, and Text have their labels. Without them they are icon buttons,
-    /// and the tooltip names each one.
     pub labels: bool,
     pub chapter_title: bool,
 }
@@ -47,10 +32,6 @@ pub use ryn_view::reader::footer::saved_place_text;
 
 pub use super::bar::TrackBounds;
 
-/// A plain button of the top bar (`.btn.btn-plain`): 32 px, radius 8, no fill until the
-/// pointer is over it. `lead` is its icon; without a label it is square and the tooltip
-/// names it. An open panel or popover keeps the `hover` fill on its button. A screen reader
-/// hears the label, or the tooltip without the shortcut ([`spoken_tip`]).
 pub(crate) fn bar_button(
     t: &Theme,
     id: &'static str,
@@ -84,8 +65,6 @@ pub(crate) fn bar_button(
     if open {
         b = b.bg(color(hover));
     }
-    // A screen reader says the label, or the tooltip of an icon alone without its
-    // shortcut; the lead of a button with a label is a picture.
     let spoken: Option<SharedString> = match (label, &tooltip) {
         (Some(label), _) => Some(label.into()),
         (None, Some(text)) => Some(spoken_tip(text).into()),
@@ -105,16 +84,10 @@ pub(crate) fn bar_button(
     crate::chrome::claim(b)
 }
 
-/// The tooltip `tip` without the shortcut after its " · ", for a screen reader: the
-/// shortcut goes to the menu bar.
 pub(super) fn spoken_tip(tip: &str) -> String {
     tip.split(" · ").next().unwrap_or(tip).to_owned()
 }
 
-/// What a screen reader hears of a button of the top bar that opens a panel: its name,
-/// whether its panel is open ("Contents, collapsed"), and what the panel holds. Orca says
-/// the new state when the button opens the panel. The name alone does not say that Contents
-/// holds the bookmarks and Text the page colour.
 fn panel_button_a11y(name: &'static str, holds: &'static str, open: bool) -> gpui::A11y {
     gpui::A11y::labeled(gpui::Role::Button, name)
         .description(holds)
@@ -135,15 +108,10 @@ impl ReaderView {
         )
     }
 
-    /// The path of the chapter of the spread: "Book II · Chapter XX".
     pub fn chapter_title(&self) -> Option<String> {
         self.model.chapter_title()
     }
 
-    /// The width of the buttons of the top bar with their labels and without them, from
-    /// `base` ([`source::READER_BUTTONS_DRAWN`] or [`source::reader_buttons`]): at least the
-    /// width of the English labels. A label of another language can be wider, and the
-    /// buttons with labels are then wider by the difference.
     fn drawn_buttons(&self, window: &Window, (wide, narrow): (f32, f32)) -> (f32, f32) {
         let labels: f32 = [
             text!("reader-contents"),
@@ -158,8 +126,6 @@ impl ReaderView {
         (wide.max(wide - drawn.0 + drawn.1 + labels), narrow)
     }
 
-    /// The width of the button Find in the top bar with the gap before it, with its label
-    /// (`labels`) or without it: [`Self::drawn_buttons`] counts it.
     fn find_button_width(&self, window: &Window, labels: bool) -> f32 {
         let label = if labels {
             bar::label_width(self.theme, window, text!("reader-find")) + bar::LABEL_ROOM
@@ -169,8 +135,6 @@ impl ReaderView {
         32.0 + BAR_GAP + label
     }
 
-    /// The least room of the middle of the top bar: the chip of private reading whole, and
-    /// some of the chapter title (`title`) beside it.
     fn middle_least(&self, window: &Window, title: bool) -> f32 {
         let title = if title && self.chapter_title().is_some() {
             TITLE_LEAST
@@ -185,20 +149,12 @@ impl ReaderView {
         }
     }
 
-    /// The top bar (`.rtb`): the window controls, the back button with the book title,
-    /// the chapter title in the middle (or the find bar), and Contents, Find, and Text.
-    /// The left and the right part share the room evenly, so the middle stays in the
-    /// middle of the window; the book title ends with "…" before the buttons move.
     pub(super) fn render_top_bar(&self, window: &Window, cx: &mut Context<Self>) -> Div {
         let t = self.theme;
         let width = f32::from(window.viewport_size().width);
         let bar = bar_layout(width);
         let ink_icon = color(t.colors.icon);
         let chrome = crate::chrome::Chrome::of(window, cx);
-        // A screen reader hears what the back button does, with the title that it shows
-        // ("Back to Middlemarch"): the title alone does not say that it closes the book.
-        // The description says it too: in the book itself, "Back to" its own title does not
-        // say that the button closes it.
         let back_a11y = if self.model.doc.file.is_some() {
             gpui::A11y::labeled(gpui::Role::Button, text!("reader-back-library-tip"))
         } else {
@@ -222,8 +178,6 @@ impl ReaderView {
                 text!("reader-back-book-tip"),
             )
         };
-        // The book title keeps its least room beside the chapter title: the buttons drop
-        // their labels first. Beside a file or the find bar, the arrow alone stays.
         let back_least = if self.model.doc.file.is_none() && self.model.find.is_none() {
             bar::back_least(t, window, &back_title)
         } else {
@@ -239,8 +193,6 @@ impl ReaderView {
         let lead = chrome.bar_lead(window.zoom());
         let left = bar::bar_left(crate::chrome::claim(back), lead, back_least);
         let controls = chrome.end_width();
-        // The buttons as they draw: a translation of their labels can be wider than the
-        // English of the constants.
         let drawn = self.drawn_buttons(window, source::READER_BUTTONS_DRAWN);
         let (wide, narrow) = self.drawn_buttons(window, source::reader_buttons(controls));
         let file_middle = self.model.doc.file.as_ref().map(|_| {
@@ -252,9 +204,6 @@ impl ReaderView {
                 lead,
             )
         });
-        // Beside a file, the buttons lose their labels before the chip goes under them.
-        // Beside the chapter title or the chip of private reading, they lose their labels
-        // before the middle or the book title loses its room.
         let labels = bar.labels
             && match (&self.model.doc.file, file_middle) {
                 (Some(file), Some(middle)) => {
@@ -338,7 +287,6 @@ impl ReaderView {
         ))
         .on_click(cx.listener(|view, event: &gpui::ClickEvent, _, cx| {
             view.toggle_contents(cx);
-            // From the keyboard the focus goes into the panel that opens.
             if event.is_keyboard() && view.panels.panel == Some(ReaderPanel::Contents) {
                 view.panels.focus_contents = true;
                 view.note.focus_pages = false;
@@ -382,20 +330,12 @@ impl ReaderView {
             && !chrome.windows
             && f32::from(window.viewport_size().width) >= FIND_CENTERED_WIDTH
         {
-            // The find bar takes the middle of the window (`ReaderFind.dc.html`): the right
-            // part keeps only the width of its buttons (without Find) and of the window
-            // controls, so the left and the right part share the room evenly. In a
-            // narrower window, and beside the caption buttons of Windows (they leave the
-            // flow of the bar with a negative margin), the rule below keeps the find bar
-            // clear of the buttons.
+            // Not beside the caption buttons of Windows: they leave the flow of the bar with a
+            // negative margin.
             bar::bar_right().min_w(gpui::Length::Auto)
         } else {
-            // The buttons and the window controls keep their room: in a narrow bar the
-            // find bar or the chapter title gets narrower or moves left, and never goes
-            // over them. The right part grows from no width, so the layout does not take
-            // its minimum from the buttons. While the find bar shows, Find is not in the
-            // bar: its room goes to the find bar and the book title (on Windows a
-            // translated Find left about 150 px free, and the title was cut to "Mid…").
+            // The right part grows from no width, so the layout does not take its minimum from the
+            // buttons.
             let buttons = if labels { drawn.0 } else { drawn.1 };
             let find = if self.model.find.is_some() {
                 self.find_button_width(window, labels)
@@ -413,8 +353,7 @@ impl ReaderView {
             .child(text)
             .child(self.render_listen_button(labels, cx))
             .child(self.render_bookmark_button(cx))
-            // The bar of a file has no button of full screen: the chip keeps its room. The key
-            // still works.
+            // The chip of a file needs the room of the button of full screen. The key still works.
             .children(self.model.doc.file.is_none().then(|| {
                 super::full_screen::button(t, "reader-full-screen", self.full_screen.on()).on_click(
                     cx.listener(|view, _, window, cx| view.toggle_full_screen(window, cx)),
@@ -426,15 +365,9 @@ impl ReaderView {
                 crate::chrome::Set::All,
                 bar::TOP_BAR_RIGHT,
             ));
-        // Space presses a control of the bar, and Escape gives the focus to the page
-        // (`BAR_CONTEXT`).
         bar::top_bar(t, left, center, right).key_context(BAR_CONTEXT)
     }
 
-    /// What holds the bars in full screen: the top bar while a panel, the find bar, or the
-    /// menu of the add is open, the footer while Go to Page is open or the track moves, and
-    /// both while the keyboard focus is in a bar. The keyboard focus on the page, on a link
-    /// of the page, or in a popover over the page holds no bar.
     pub(super) fn full_screen_holds(&self, window: &Window, cx: &gpui::App) -> (bool, bool) {
         if !self.full_screen.on() {
             return (false, false);
@@ -453,11 +386,8 @@ impl ReaderView {
         (top, bottom)
     }
 
-    /// The button of full screen and its key: full screen starts or ends, and the page takes
-    /// the focus.
     pub(super) fn toggle_full_screen(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let on = self.full_screen.toggle(window);
-        // The page takes the focus: Escape on it leaves full screen.
         self.note.focus_pages = true;
         self.model.say(if on {
             super::full_screen::spoken_start()
@@ -467,8 +397,6 @@ impl ReaderView {
         cx.notify();
     }
 
-    /// Escape on the page in full screen: it closes what is open, else full screen ends. The
-    /// book stays open.
     pub(super) fn leave_full_screen(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.close_open(cx) {
             return;
@@ -478,8 +406,6 @@ impl ReaderView {
         cx.notify();
     }
 
-    /// What the footer says to a screen reader of the place: the page line and the percent
-    /// in words (`folio::spoken_place`).
     pub(super) fn spoken_place(&self) -> String {
         let share = self
             .pointer
@@ -491,17 +417,9 @@ impl ReaderView {
         )
     }
 
-    /// What the footer says of the place to a screen reader, and whether it is news: a
-    /// place says itself once (`folio::SpokenPlace`). While the screen reader turns the
-    /// pages itself, the footer keeps the place before its first turn (`quiet_place`).
-    /// While the page says the place itself ([`Self::page_says_place`]), the place is no
-    /// news of the footer. While the player bar shows, the turns of the voice are no news
-    /// either: otherwise each turn of listening is heard while the focus is in the player
-    /// bar or in the menu of the voice. A new layout that keeps the place
-    /// (`ReaderPlace::relaid`) is no news either, until a turn or a jump: otherwise "Page
-    /// 1, 0%" is heard when the contents panel opens and narrows the column of the page.
+    /// A turn of the voice, or a new layout that keeps the place, is no news: otherwise "Page 1,
+    /// 0%" is heard when the contents panel opens.
     pub(super) fn footer_place(&mut self, window: &Window) -> (String, bool) {
-        // The quiet place is no news.
         if let Some(quiet) = &self.model.place.quiet_place {
             return (quiet.clone(), false);
         }
@@ -516,22 +434,10 @@ impl ReaderView {
         )
     }
 
-    /// True if the document of the page says the place of the footer to the screen reader
-    /// itself: the page has the focus, and its description is the place
-    /// ([`Self::document_place`]). Orca says the description of the focused node when the
-    /// focus comes to it and each time that it changes, so the footer and the page would
-    /// both say the place: "Pages 267 to 268, 28%" when a book opens, and "Page 773 of 773,
-    /// 100%" after Ctrl+End. VoiceOver says no change of a description: on macOS the footer
-    /// stays the voice of the place.
     fn page_says_place(&self, window: &Window) -> bool {
         FOCUS_SAYS_ITS_DESCRIPTION && self.focus.is_focused(window)
     }
 
-    /// The place for the description of the document of the page, which Where Am I of a
-    /// screen reader says (without it, only "Page document frame"): the words of the footer
-    /// ([`Self::footer_place`]), with no change of what the footer said
-    /// (`ReaderModel::document_place`). It is empty during the pause of the place after the
-    /// page took the focus with a new layout (`super::pause`).
     pub(super) fn document_place(&self) -> String {
         if self.place_paused() {
             return String::new();
@@ -539,7 +445,6 @@ impl ReaderView {
         self.model.document_place(&self.footer_percent_text())
     }
 
-    /// The percent of the footer as text ("28%").
     fn footer_percent_text(&self) -> String {
         let share = self
             .pointer
@@ -548,11 +453,6 @@ impl ReaderView {
         ryn_text::percent(footer_percent(share))
     }
 
-    /// The footer (`.rfoot`): the progress track, then the page, the percent, and the
-    /// time left in the chapter. While a place is kept (`BackToReading`), the line starts
-    /// with "Back to p. 196" and "Stay here", and the page goes to the right. A step that
-    /// stopped shows its toast, not a line of the footer (`ReaderError.dc.html`). `place` is what a screen reader hears of the place
-    /// ([`Self::footer_place`]).
     pub(super) fn render_footer(&self, place: (String, bool), cx: &mut Context<Self>) -> Div {
         let (spoken, live) = place;
         let t = self.theme;
@@ -564,9 +464,6 @@ impl ReaderView {
         let back = self.model.back_item();
         let page_line = self.page_line();
         let right = self.model.footer_end_text(back.is_some());
-        // While the player bar shows, the end of the line has no time left
-        // (`ReaderListening.dc.html`): the percent stays in the middle of the line
-        // (`bar::footer_line`).
         let start = match &back {
             Some(back) => Some(self.render_back(back.label(), cx).into_any_element()),
             None => page_line.clone().map(|p| self.render_page_button(p, cx)),
@@ -588,7 +485,6 @@ impl ReaderView {
             &self.model.doc.book.chapter_lengths,
         );
         let track = self.render_track(share, &ticks, back.map(|back| back.share), cx);
-        // In the view Scroll a wheel over the progress bar moves the column too.
         bar::footer(t, FOOTER_HEIGHT, track, line)
             .key_context(BAR_CONTEXT)
             .when(self.scrolls(), |d| {
@@ -598,10 +494,6 @@ impl ReaderView {
             })
     }
 
-    /// The progress track (`.track`): a 4 px line with the progress in `accent`, a tick
-    /// at each part of the book, the mark of the kept place (`.was`), and a white thumb.
-    /// A press or a drag on it goes to that place of the book. Its 16 px are the room
-    /// that takes the press.
     fn render_track(
         &self,
         share: f32,
@@ -654,8 +546,6 @@ impl ReaderView {
         )
     }
 
-    /// A press or a drag on the progress track: the place under the pointer, shown in
-    /// the footer until the release.
     pub(super) fn scrub_to(&mut self, position: gpui::Point<Pixels>, cx: &mut Context<Self>) {
         let Some(bounds) = self.pointer.track_bounds.get() else {
             return;
@@ -671,10 +561,6 @@ impl ReaderView {
         }
     }
 
-    /// The turn buttons beside the sheet (`.turn`): 40 px circles, 16 px from the sheet
-    /// beside two pages and 12 px beside one. The first spread of the book has no
-    /// Previous, the last no Next. A press that closes a popover or ends a selection
-    /// turns no page.
     pub(super) fn render_turn_buttons(
         &self,
         geometry: Geometry,

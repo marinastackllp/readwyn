@@ -1,10 +1,3 @@
-//! Settings › Other devices: Readwyn server (with its line "Network" and the menu bar
-//! icon), "Show libraries from" (this Mac, or another device by address and pairing code),
-//! the paired devices and their requests, the reader apps; on another device, "Your
-//! access" and the books kept offline. "Pair a device…" opens the pairing code in a sheet.
-//! `docs/information/server.md`, "Words in the UI", says when a text here says "server" and
-//! when "device".
-
 use ryn_api::{LinkState, PairedMac};
 use ryn_view::settings::devices as actions;
 use ryn_view::settings::devices::{AnswerFocus, Answered};
@@ -13,22 +6,16 @@ use super::*;
 
 const PAIR_SHEET: f32 = 520.0;
 
-/// The name of the menu of the access of the device `name` for a screen reader: "Access of
-/// Sid’s iPad", the name of the button that opens it.
 fn menu_name(name: &str) -> String {
     ryn_text::text!("settings-devices-level-menu-spoken", name = name)
 }
 
-/// A text in sentences for a screen reader, in place of the drawn texts in it. The text is
-/// the value of the label: AT-SPI gives the value of a label as its name, and not its label
-/// (`label_comes_from_value` of AccessKit). A label with only a label is a text without
-/// words, and Orca reads nothing of it as the focus goes into its panel.
+/// The text is the value: AT-SPI gives the value of a label as its name (`label_comes_from_value`
+/// of AccessKit). Orca reads nothing of a label that has only a label.
 fn spoken_text(text: String) -> gpui::A11y {
     gpui::A11y::new(gpui::Role::Label).value(text)
 }
 
-/// The warning under the line "Network" while other devices can reach the server
-/// (`.notice.warn` on `SettingsMacs.dc.html`).
 fn network_warning(t: &Theme, warning: String) -> Div {
     div()
         .flex()
@@ -38,8 +25,6 @@ fn network_warning(t: &Theme, warning: String) -> Div {
         .py(px(8.))
         .rounded(px(12.))
         .bg(c(t.colors.warn_wash))
-        // `.notice` keeps its 1 px border; `.notice.warn` only makes it transparent
-        // (`quire.css`).
         .border_1()
         .border_color(c(t.colors.warn_wash))
         .child(
@@ -48,8 +33,6 @@ fn network_warning(t: &Theme, warning: String) -> Div {
                 .mt(px(1.))
                 .child(icon(Icon::Alert, 16., c(t.colors.warn))),
         )
-        // The text wraps in the box (`SettingsMacs.dc.html`): without a width of its own,
-        // the line ran out of the box ("this computer" on Linux).
         .child(
             div()
                 .flex_1()
@@ -69,8 +52,6 @@ impl SettingsWindow {
     ) -> Rows {
         let mut rows = Rows::new(self.one_column);
         let connection = self.state.connection.clone();
-        // The parts of the server of this Mac stay until the app shows the libraries of the
-        // other device, also after a failed Connect (`PairEnter.dc.html`).
         let this_mac = self.state.shows_server_of_this_mac();
         if this_mac {
             rows.add(
@@ -102,8 +83,6 @@ impl SettingsWindow {
                     self.offline_books(t, cx),
                 );
             }
-            // The setting keeps its state: the line says what the server of this Mac
-            // does (`SettingsRemoteServerOn.dc.html`).
             let (line, note) = actions::server_while_remote(self.state.server.as_ref());
             rows.add(
                 t,
@@ -135,10 +114,6 @@ impl SettingsWindow {
         rows
     }
 
-    /// The group "Readwyn server" of this Mac, from top to bottom: the switch line, the
-    /// notes, "This Mac: …", the line "Network" with its error and its warning, and the
-    /// checkbox of the icon in the menu bar or the tray (`SettingsMacs.dc.html`). The tab
-    /// has four groups. The focus order follows the drawn order.
     fn server_group(&mut self, t: &Theme, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let Some(status) = self.state.server.clone() else {
             return ui::sm(t)
@@ -153,9 +128,6 @@ impl SettingsWindow {
         if let Some(error) = parts.listen_error {
             body = body.child(ui::sm(t).text_color(c(t.colors.negative)).child(error));
         }
-        // The settings or the key of the server do not parse: "Reset…", a small
-        // `.btn-danger` under the message (`SettingsMacsDamaged.dc.html`,
-        // `SettingsMacsKeyDamaged.dc.html`). Its alert says what goes.
         if let Some(file) = parts.reset {
             body = body.child(
                 div().flex().child(
@@ -178,8 +150,6 @@ impl SettingsWindow {
             body = body.child(network_warning(t, warning));
         }
         if parts.paused {
-            // The note of the pause, with its button at the end of the box
-            // (`SettingsMacsPaused.dc.html`).
             body = body.child(
                 network_warning(t, ryn_text::text!("settings-state-sharing-paused").into())
                     .items_center()
@@ -222,7 +192,6 @@ impl SettingsWindow {
         body
     }
 
-    /// The switch line of the group "Readwyn server", then its notes and "This Mac: …".
     fn server_switch(
         &mut self,
         t: &Theme,
@@ -230,15 +199,12 @@ impl SettingsWindow {
         parts: &actions::ServerParts,
         cx: &mut Context<Self>,
     ) -> Div {
-        // The switch moves at the click, and says "Starting…" or "Stopping…" until the
-        // status of the server shows the new setting (`SettingsMacsStarting.dc.html`).
         let on = self.state.server_switch_on();
         let switching = self.state.server_switch_line();
         let mut head = div()
             .flex()
             .items_center()
             .gap(px(12.))
-            // The switch says the name of the server, not only "On" or "Off" beside it.
             .child(
                 ui::switch(t, "server-switch", on)
                     .a11y(
@@ -261,9 +227,6 @@ impl SettingsWindow {
         if let Some(line) = switching {
             head = head.child(ui::sm(t).child(line));
         } else if on {
-            // A screen reader hears the line in sentences, with the noun of each request:
-            // the drawn "1 asks to connect" names nobody that asks. A long line wraps to a
-            // second line before it ends with "…".
             head = head.child(
                 live_lines_spoken(
                     t,
@@ -308,8 +271,6 @@ impl SettingsWindow {
     fn libraries_from(&mut self, t: &Theme, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let connection = self.state.connection.clone();
         let another = self.state.another_chosen();
-        // The code field goes away when the pairing ends: the focus goes to the card of the
-        // other device, not to the frame of the window.
         let was_pairing = self.code_entry_shown;
         if !connection.must_pair() {
             self.code_entry_shown = false;
@@ -328,12 +289,7 @@ impl SettingsWindow {
         )
         .debug_selector(|| "from-this-mac".into())
         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.choose_this_mac(cx)));
-        // A choice of one: the chosen item is the one tab stop of the group, and the arrow
-        // keys choose the other item and take the focus with them. The arrows act only on
-        // the items, not in the address field under "Another device".
         let this_mac = radio_item(this_mac, !another, &self.radio_focus[0]);
-        // The radio group has a gap of 6 px only while Another device is chosen
-        // (`PairEnter.dc.html`); with This Mac the two options touch (`SettingsMacs.dc.html`).
         let mut group = div()
             .flex()
             .flex_col()
@@ -376,9 +332,6 @@ impl SettingsWindow {
             }));
             return group.child(radio_item(item, false, &self.radio_focus[0]));
         }
-        // The card of a connected device sits 8 px under "Another device" (`.lst` with
-        // `margin-top: 8px` on `SettingsRemoteRead.dc.html`); the address field of the
-        // pairing screens sits 14 px under it.
         let card = connection.shows_another_mac();
         let mut detail = div()
             .flex_1()
@@ -386,8 +339,6 @@ impl SettingsWindow {
             .flex()
             .flex_col()
             .gap(px(if card { 8. } else { 14. }))
-            // The radio button says the name: the drawn copy is hidden, or flat review
-            // reads "Another device" twice.
             .child(
                 div()
                     .a11y_hidden()
@@ -403,7 +354,6 @@ impl SettingsWindow {
                 if let Some(sentence) = pending {
                     detail = detail.child(ui::sm(t).child(sentence));
                 }
-                // `.sm.neg`, 8 px under the card (`SettingsRemoteFlushStopped.dc.html`).
                 if let Some(message) = fault {
                     detail = detail.child(
                         div()
@@ -419,8 +369,6 @@ impl SettingsWindow {
             actions::AnotherDevice::Entry { code, waiting } => {
                 detail = detail.child(self.address_entry(t, &connection, window, cx));
                 if code {
-                    // The code field takes the keys as soon as it shows: the user types
-                    // the code without a click first.
                     if !self.code_entry_shown {
                         self.code_entry_shown = true;
                         window.focus(&self.code_input.focus_handle(cx));
@@ -486,8 +434,6 @@ impl SettingsWindow {
                             .label(ryn_text::text!("settings-devices-connect"))
                             .disabled(!can_connect)
                             .build(t)
-                            // The code field shows only after Connect: the button says that
-                            // it comes next.
                             .a11y(
                                 gpui::A11y::labeled(
                                     gpui::Role::Button,
@@ -503,7 +449,6 @@ impl SettingsWindow {
                             }),
                     ),
             );
-        // `.sm.neg` (`PairWrongServer.dc.html`).
         let negative = |text: String| {
             div()
                 .debug_selector(|| "address-message".into())
@@ -522,9 +467,6 @@ impl SettingsWindow {
                     .line_height(px(16.))
                     .text_color(c(t.colors.positive))
                     .child(icon(Icon::Check, 12., c(t.colors.positive)))
-                    // The line wraps in the column: a text in a flex row does not shrink
-                    // below its one line, and a translation or a long name of a device
-                    // can be wider than the column.
                     .child(
                         div()
                             .flex_1()
@@ -537,8 +479,6 @@ impl SettingsWindow {
             && connection.is_remote()
         {
             entry = entry.child(negative(message.clone()));
-            // This Mac closed the connection before it sent anything: a server with
-            // another key than the pinned key.
             if let Some(note) = connection.message_note() {
                 entry = entry.child(
                     ui::sm(t)
@@ -546,8 +486,6 @@ impl SettingsWindow {
                         .child(note),
                 );
             }
-            // The pin of a paired device refused it: "Forget Sid’s iMac…", a small
-            // `.btn-danger` 4 px under the note (`PairWrongServer.dc.html`).
             if let Some(id) = &connection.refused_pin {
                 let confirm = Confirm::ForgetServer {
                     id: id.clone(),
@@ -572,7 +510,6 @@ impl SettingsWindow {
         entry
     }
 
-    /// The well where the user types the code that the other device shows (`.cbx`).
     fn code_entry(&mut self, t: &Theme, connection: &Connection, cx: &mut Context<Self>) -> Div {
         let name = connection.name.clone();
         let (hint, command) = connection.pair_hint();
@@ -583,7 +520,6 @@ impl SettingsWindow {
             .gap(px(6.))
             .child(hint);
         if let Some(command) = command {
-            // `PairHeadless.dc.html`: the command as code, on the window ground.
             hint = hint.child(
                 div()
                     .px(px(6.))
@@ -640,9 +576,8 @@ impl SettingsWindow {
         let boxes = div()
             .relative()
             .child(boxes)
-            // The field takes the keys over the boxes, and draws nothing. The flex row
-            // stretches the field to the height of the boxes, so a click anywhere on a
-            // box focuses it.
+            // The field takes the keys over the boxes, and draws nothing. The flex row stretches it
+            // over the height of the boxes, so a click on a box focuses it.
             .child(
                 div()
                     .absolute()
@@ -693,8 +628,6 @@ impl SettingsWindow {
             )
     }
 
-    /// The well while this Mac waits for Allow (`PairWaiting.dc.html`): the device, where
-    /// its owner allows the request, the pairing number with what to check, and Cancel.
     fn waiting(&mut self, t: &Theme, connection: &Connection, cx: &mut Context<Self>) -> Div {
         let mut well = div()
             .debug_selector(|| "waiting-well".into())
@@ -755,9 +688,8 @@ impl SettingsWindow {
 
     fn remote_card(&mut self, t: &Theme, connection: &Connection, cx: &mut Context<Self>) -> Div {
         let line = actions::remote_line(connection);
-        // "Disconnect…" says the device and its state: it takes the focus when a pairing
-        // ends, and so the reader hears that the pairing worked. The state has no address:
-        // the line of the card says it once.
+        // The button takes the focus when a pairing ends, so its name and its state tell a screen
+        // reader that the pairing worked.
         let disconnect_spoken = (
             ryn_text::text!(
                 "settings-devices-disconnect-spoken",
@@ -832,12 +764,8 @@ impl SettingsWindow {
             .flex_col()
             .items_start()
             .gap(px(8.))
-            // The text wraps in the column of the form, beside the pill
-            // (`SettingsRemoteAdmin.dc.html`): the row takes the width of the column, and
-            // the text the rest of the row. Without a width of its own, the long text of
-            // the Admin level ran past the right edge of the window. The level and what it
-            // allows are one text in sentences, with the drawn texts hidden: Orca does not
-            // read the level alone, a text of one word.
+            // One spoken text for the level and what it allows: Orca does not read a text of one
+            // word.
             .child(
                 div()
                     .a11y(spoken_text(actions::your_access_spoken(level)))
@@ -946,10 +874,6 @@ impl SettingsWindow {
             }
             m.into_any_element()
         });
-        // The line "Network" of the group "Readwyn server", 4 px lower than the gap of the
-        // group (`SettingsMacs.dc.html`). The menu and the field say their names: the drawn
-        // labels are hidden, or flat review reads them twice. Each label stays with its
-        // control: a line without room wraps between the two pairs.
         let pair = || div().flex().flex_none().items_center().gap(px(8.));
         div()
             .debug_selector(|| "network-line".into())
@@ -994,9 +918,8 @@ impl SettingsWindow {
     ) -> Div {
         let now = ryn_api::Timestamp::now();
         let macs = self.state.macs.clone();
-        // The row of an answered request goes with its Allow or Deny button: the focus goes
-        // in the same frame to the access button of the device, else to "Pair a device…".
-        // Otherwise it falls to the window, and Orca says only "Settings frame".
+        // The row of an answered request goes with its focused button. Without this, the focus
+        // falls to the window, and Orca says only "Settings frame".
         let answer_focus = self.state.answer_focus();
         if answer_focus.is_some() && !self.answer_moved {
             self.answer_moved = true;
@@ -1004,8 +927,6 @@ impl SettingsWindow {
         }
         let focus_pair = answer_focus == Some(AnswerFocus::PairButton);
         let mut body = div().flex().flex_col().gap(px(10.));
-        // While the server starts, the notice with "Turn on" does not show
-        // (`SettingsMacsStarting.dc.html`).
         if !status.enabled && self.state.server_switch.is_none() {
             body = body.child(
                 ui::notice(
@@ -1080,8 +1001,6 @@ impl SettingsWindow {
         body
     }
 
-    /// The row of a request to pair: the name of the device, when it asked, the pairing
-    /// number and what to check, the level of access, Deny, and Allow.
     fn pairing_request_row(
         &self,
         t: &Theme,
@@ -1116,16 +1035,11 @@ impl SettingsWindow {
                 15.,
                 c(t.colors.accent_ink),
             )))
-            // The text of the row is one label in sentences, with the drawn texts
-            // hidden: otherwise Orca reads only " asks to connect", without the
-            // name, a text of fewer than three words. Allow says the pairing number
-            // and what to check.
+            // One spoken text: Orca does not read a text of fewer than three words, so it read only
+            // " asks to connect", without the name.
             .child(
                 row_text()
                     .a11y(spoken_text(actions::request_row_spoken(request, now)))
-                    // One text, the name in bold: a long message wraps between
-                    // its words, and the no-break space at its start keeps the name
-                    // with the first word.
                     .child(
                         div()
                             .a11y_hidden()
@@ -1137,8 +1051,6 @@ impl SettingsWindow {
                             .a11y_hidden()
                             .child(state::requested_when(request.at, now)),
                     )
-                    // The pairing number and what to check (`SettingsMacs.dc.html`,
-                    // `.pnum`).
                     .child(
                         div()
                             .debug_selector(move || format!("request-number {index}"))
@@ -1181,8 +1093,6 @@ impl SettingsWindow {
                 })),
             )
             .child(
-                // Allow says the pairing number and what to check: no other tab
-                // stop reaches the number.
                 spoken_button_described(
                     small_button(
                         ("allow", index),
@@ -1206,8 +1116,6 @@ impl SettingsWindow {
             )
     }
 
-    /// The row of a request for more access of a paired device: the name, what it asks for,
-    /// Deny, and Allow.
     fn access_request_row(
         &self,
         t: &Theme,
@@ -1232,7 +1140,6 @@ impl SettingsWindow {
                 15.,
                 c(t.colors.accent_ink),
             )))
-            // The text of the row is one label in sentences, as for a request to pair.
             .child(
                 row_text()
                     .a11y(spoken_text(actions::access_request_row_spoken(
@@ -1333,9 +1240,6 @@ impl SettingsWindow {
         } else {
             ui::sm(t).child(seen)
         };
-        // The access button of the device whose request the owner answered gets the focus
-        // when the row of the request goes ([`SettingsState::answer_focus`]): the first row
-        // with that name.
         let focus = match self.state.answer_focus() {
             Some(AnswerFocus::Device(name)) => {
                 self.state.macs.macs.iter().position(|m| m.name == name) == Some(index)
@@ -1396,7 +1300,6 @@ impl SettingsWindow {
             .caret_of(11.)
             .pressed(open)
             .build(t);
-        // The button says the device whose access it chooses.
         let spoken = ryn_text::text!(
             "settings-devices-level-spoken",
             name = device,
@@ -1406,9 +1309,7 @@ impl SettingsWindow {
             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.toggle_menu(menu, cx)))
     }
 
-    /// The menu of the access levels. `name` is the name of the menu for a screen reader:
-    /// the name of the button that opens it ("Access of Sid’s iPad"). Without a name, Orca
-    /// names the menu by the caution under Admin.
+    /// Without `name`, Orca names the menu by the caution under Admin.
     fn level_menu(
         &self,
         t: &Theme,
@@ -1423,12 +1324,7 @@ impl SettingsWindow {
             .w(px(340.));
         for level in Level::ALL {
             let choose = choose.clone();
-            // The menu opens on the chosen level, and the chosen level says that it is.
             let chosen = level == current;
-            // The caution of a level is a sentence of its item: nothing that is not an item
-            // is a node of the menu, and the drawn caution is hidden. The item says a
-            // sentence that stands alone: the menu opens on Read, whose drawn line starts
-            // with "Also".
             let more = match level.caution() {
                 Some(caution) => sentences(level.summary_spoken(), caution),
                 None => level.summary_spoken().to_owned(),
@@ -1474,9 +1370,6 @@ impl SettingsWindow {
                                     12.,
                                     c(t.colors.warn),
                                 )))
-                                // Without a width of its own, the text runs on one line
-                                // past the right edge of the menu (`PairCode.dc.html`
-                                // wraps it).
                                 .child(
                                     div()
                                         .debug_selector(|| "level-caution".into())
@@ -1511,15 +1404,11 @@ impl SettingsWindow {
         });
     }
 
-    /// Notes the request that the owner answers now: its row goes with the focused button,
-    /// and the focus then goes to a control that stays ([`SettingsState::answer_focus`]).
     fn note_answer(&mut self, answered: Answered) {
         self.state.answer_asked(answered);
         self.answer_moved = false;
     }
 
-    /// Turns Readwyn server on or off. The switch moves at once, and the state line says
-    /// "Starting…" or "Stopping…" until the status of the server shows the new setting.
     fn switch_server(&mut self, on: bool, cx: &mut Context<Self>) {
         self.note_applied();
         self.state.message = None;
@@ -1537,10 +1426,8 @@ impl SettingsWindow {
         cx.notify();
     }
 
-    /// Answers a request that the list shows (`answer_request`, `answer_access_request`),
-    /// then loads the requests again. The list loads them again also when the server
-    /// refuses the answer because another request replaced the shown one: the list then
-    /// shows the request that waits now, with the message of the server.
+    /// The list loads again also when the server refuses the answer: another request replaced the
+    /// shown one.
     fn answer_call(
         &mut self,
         work: impl FnOnce(&dyn Backend) -> ApiResult<()> + Send + 'static,
@@ -1592,12 +1479,10 @@ impl SettingsWindow {
         self.connection_call(move |backend| actions::pair_with_code(backend, &code), cx);
     }
 
-    /// Forgets the pinned key of server `id` after it refused the device at the address.
     pub(super) fn forget_server(&mut self, id: String, cx: &mut Context<Self>) {
         self.connection_call(move |backend| actions::forget_server(backend, &id), cx);
     }
 
-    /// "This Mac" of "Show libraries from", by a click or an arrow key.
     fn choose_this_mac(&mut self, cx: &mut Context<Self>) {
         match self.state.choose_this_mac() {
             actions::ThisMacChoice::Confirm(confirm) => self.ask(confirm, cx),
@@ -1648,14 +1533,12 @@ impl SettingsWindow {
         self.code_input.read(cx).text().to_owned()
     }
 
-    /// Types `digits` in the pairing code, for the screen captures.
     pub fn type_pairing_code(&mut self, digits: &str, cx: &mut Context<Self>) {
         self.code_input
             .update(cx, |input, cx| input.set_text(digits, cx));
         cx.notify();
     }
 
-    /// Types `address` in the address of another device, for the screen captures.
     pub fn type_address(&mut self, address: &str, cx: &mut Context<Self>) {
         self.state.choosing_another = true;
         self.address_input
@@ -1663,8 +1546,6 @@ impl SettingsWindow {
         cx.notify();
     }
 
-    /// The pairing sheet (`PairCode`): the address and the code to type on the other
-    /// device, and the level that the device gets.
     pub(super) fn render_pairing(
         &mut self,
         t: &Theme,
@@ -1745,12 +1626,9 @@ impl SettingsWindow {
                 .child(ui::sm(t).child(ryn_text::text!(
                     "settings-devices-code-works-also-after-done"
                 ))),
-            // `PairCodeLocked.dc.html`: the closed code struck through, the message, and
-            // New code.
             Some(message) => {
-                // GPUI draws a strikethrough at three quarters of the ascent, below the
-                // middle of the digits. The line of the board (2 px through the middle of
-                // the digits) is a bar of its own: 25 px down the line of 52 px.
+                // A bar, not a strikethrough: GPUI draws that at three quarters of the ascent,
+                // below the middle of the digits.
                 let closed = div()
                     .relative()
                     .text_color(c(colors.ink_2))
@@ -1861,10 +1739,7 @@ impl SettingsWindow {
                             .child(anchor(level_button, level_menu, 38.))
                             .into_any_element(),
                     ))
-                    // `PairCode.dc.html`: while the menu of "It can" is open, the body
-                    // keeps a space of 120 px after the row, with the gap of 18 px of
-                    // `.sh-b` before it, so the menu ends near the foot of the sheet. The
-                    // gap here is 14 px, so the space is 124 px.
+                    // Room for the open menu, so that it ends near the foot of the sheet.
                     .when(menu_open, |d| d.child(div().flex_none().h(px(124.)))),
             )
             .child(
@@ -1891,8 +1766,6 @@ impl SettingsWindow {
     }
 }
 
-/// "Sid's MacBook Air asks to connect": the name in bold, then the message, which starts
-/// with a no-break space (`settings-devices-asks-to-connect`).
 fn asks_to_connect(name: &str) -> gpui::StyledText {
     let bold = 0..name.len();
     gpui::StyledText::new(format!(

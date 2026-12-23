@@ -1,10 +1,5 @@
-//! The text system of Windows (DirectWrite, `vendor/gpui/src/platform/windows/direct_write.rs`)
-//! with the fonts of the app and the fonts of the system: the rules of
-//! `vendor/gpui/READWYN.md`, "The fallbacks of a family", that only a real text system shows.
-//! The binary of `ryn-ui` has the manifest that a program of GPUI needs on Windows
-//! (`crates/ryn-ui/build.rs`); a test of GPUI itself does not start there.
-//!
-//! The tests run on Windows only: the other systems have their own tests in GPUI.
+//! These tests of GPUI are here because a test binary of GPUI does not start on Windows: it has no
+//! manifest (`crates/ryn-ui/build.rs`).
 #![cfg(windows)]
 
 use std::borrow::Cow;
@@ -16,17 +11,13 @@ use gpui::{
     TextRun, WindowTextSystem, px,
 };
 
-/// The faces of the test: "Literata Display" has one upright face and no italic face, as
-/// the headlines of year in review (`crates/ryn-ui/src/stats/story.rs`, `LineLook::Emphasis`).
+/// This family has no italic face.
 const LITERATA_DISPLAY: &[u8] = include_bytes!("../assets/fonts/LiterataDisplay-Medium.ttf");
 const GEIST: &[u8] = include_bytes!("../assets/fonts/Geist-Regular.ttf");
 const GEIST_ITALIC: &[u8] = include_bytes!("../assets/fonts/Geist-Italic.ttf");
 
-/// A Latin word, the corner brackets and the letters of Japanese, and Hangul.
 const TEXT: &str = "Kindle「日本語」한국";
 
-/// The font of each character of `TEXT` in a text of `family` in `style`: the font id of
-/// the glyph of the character.
 type Fonts = Vec<(char, FontId)>;
 
 fn fonts_of(text_system: &WindowTextSystem, family: &str, style: FontStyle) -> Fonts {
@@ -63,7 +54,6 @@ fn fonts_of(text_system: &WindowTextSystem, family: &str, style: FontStyle) -> F
         .collect()
 }
 
-/// The fonts of `TEXT` in each family of `families`, upright and italic.
 fn fonts_in(families: &[&str]) -> Vec<(String, Fonts, Fonts)> {
     let results = Rc::new(RefCell::new(Vec::new()));
     let out = results.clone();
@@ -76,8 +66,6 @@ fn fonts_in(families: &[&str]) -> Vec<(String, Fonts, Fonts)> {
                 Cow::Borrowed(GEIST_ITALIC),
             ])
             .expect("the faces load");
-        // The fallbacks of the app in Japanese on Windows (`ryn_ui::languages::fonts`):
-        // the fonts of the system of each script.
         let fallbacks =
             FontFallbacks::from_fonts(vec!["Yu Gothic UI".into(), "Malgun Gothic".into()]);
         cx.text_system().set_family_fallbacks(
@@ -87,8 +75,7 @@ fn fonts_in(families: &[&str]) -> Vec<(String, Fonts, Fonts)> {
             &[],
             "ja",
         );
-        // The test job of Windows has no desktop, so the lines take a text system of
-        // their own, not the one of a window.
+        // The test job of Windows has no desktop, so no window can give the text system.
         let text_system = WindowTextSystem::new(cx.text_system().clone());
         for family in &families {
             let upright = fonts_of(&text_system, family, FontStyle::Normal);
@@ -104,13 +91,8 @@ fn is_latin(c: char) -> bool {
     c.is_ascii_alphabetic()
 }
 
-/// Japanese, Chinese, and Korean have no italic, and their fonts have no italic face. A
-/// letter of these scripts (and their marks) in an italic text draws upright, in the face
-/// of an upright text, as on Linux. Before 2026-12-16, DirectWrite slanted the face of the
-/// fallback (`DWRITE_FONT_SIMULATIONS_OBLIQUE`), and the corner bracket "「" of the quote
-/// card of year in review read as "/" (fault W17). A Latin word keeps its italic: the
-/// italic face of its family (Geist), or the slant of a family without an italic face
-/// (Literata Display).
+/// DirectWrite slants the face of a fallback that has no italic face
+/// (`DWRITE_FONT_SIMULATIONS_OBLIQUE`), and "「" then reads as "/".
 #[test]
 fn a_fallback_without_an_italic_face_draws_upright_in_an_italic_text() {
     for (family, upright, italic) in fonts_in(&["Geist", "Literata Display"]) {
@@ -131,8 +113,6 @@ fn a_fallback_without_an_italic_face_draws_upright_in_an_italic_text() {
     }
 }
 
-/// The font of each character of `text` (a glyph of its own, else `None`) and the advance of
-/// its glyph, in a text of `font` at 24 px.
 fn shape(
     text_system: &WindowTextSystem,
     text: &str,
@@ -170,13 +150,8 @@ fn shape(
         .collect()
 }
 
-/// Each character of a text, the font of its glyph, and the advance of its glyph.
 type Shaped = Vec<(char, Option<FontId>, f32)>;
 
-/// The shaped `texts` in the font of the app (Geist), with the fallbacks of the app in each
-/// of `locales` on Windows (`ryn_ui::languages::fonts`): the font of the system of the
-/// language first. The last text of each locale is [`ELLIPSIS_OF_THE_LANGUAGE`] in the font
-/// of the language.
 fn shaped_in(locales: &'static [&'static str], texts: &'static [&'static str]) -> Vec<Vec<Shaped>> {
     let results = Rc::new(RefCell::new(Vec::new()));
     let out = results.clone();
@@ -218,7 +193,6 @@ fn shaped_in(locales: &'static [&'static str], texts: &'static [&'static str]) -
                 .iter()
                 .map(|text| shape(&text_system, text, font.clone()))
                 .collect();
-            // Last, the ellipsis in the font of the language itself.
             let language = Font {
                 family: first.into(),
                 ..font.clone()
@@ -231,30 +205,16 @@ fn shaped_in(locales: &'static [&'static str], texts: &'static [&'static str]) -
     results.take()
 }
 
-/// The quotation marks of the Linux test of GPUI
-/// (`readwyn_the_quotation_marks_of_chinese_take_the_font_of_the_language`), and whether
-/// each mark takes the font of the language in Japanese and Chinese.
 const QUOTES: &str = "在“ab”中 x“cd”y “ef”在 it’s ‘g’书 《“h”》";
 const QUOTES_OF_THE_LANGUAGE: [bool; 11] = [
     true, true, false, false, true, true, false, true, true, true, true,
 ];
-/// The dash of the language ("——") and a single dash.
 const DASHES: &str = "在——《书》a—c";
-/// The ellipsis of Chinese after a Latin word, after a Han character, and alone; a comma
-/// and a full stop after a Latin word.
 const ELLIPSES: &str = "iMac\u{22EF} 置\u{22EF} \u{22EF} Kindle，43%。";
-/// The ellipsis in a text of the font of the language: the face that draws it there.
 const ELLIPSIS_OF_THE_LANGUAGE: &str = "置\u{22EF}";
-/// Quotation marks between Han characters: each fills the cell of a Han character.
 const CELLS: &str = "在“详”‘书’中";
 
-/// Japanese and Chinese draw their dash ("——"), their ellipsis ("⋯"), and a quotation mark
-/// next to their letters ("在“详细信息”中") in the font of the language, as on Linux
-/// (`vendor/gpui/READWYN.md`, "The fallbacks of a family"), and such a quotation mark fills
-/// the cell of a Han character. Geist has a Latin em dash and Latin quotation marks,
-/// narrower than the cell of a Han character: before 2026-12-16 the Windows captures drew
-/// "——" as two dashes with a gap and "“" and "”" touching the Han characters beside them
-/// (fault W22). English keeps the marks of Geist.
+/// Geist has its own em dash and quotation marks, narrower than the cell of a Han character.
 #[test]
 fn the_marks_of_japanese_and_chinese_take_the_font_of_the_language() {
     let locales: &[&str] = &["zh-CN", "zh-TW", "ja", "en"];
@@ -290,10 +250,7 @@ fn the_marks_of_japanese_and_chinese_take_the_font_of_the_language() {
             "{locale}: {DASHES} {:?}",
             shaped[1]
         );
-        // "⋯" draws in the face that draws it in a text of the font of the language (the
-        // Chinese fonts of Windows lack it and take a font of their own fallbacks), after a
-        // Latin word as after a Han character. "，" and "。" after a Latin word take the font
-        // of the language.
+        // The Chinese fonts of Windows lack "⋯" and take a font of their own fallbacks.
         if of_the_language {
             let ellipsis = shaped[4][1].1;
             let marks: Vec<(char, Option<FontId>)> = shaped[2]
@@ -307,8 +264,6 @@ fn the_marks_of_japanese_and_chinese_take_the_font_of_the_language() {
                 .collect();
             assert_eq!(marks, expected, "{locale}: {ELLIPSES} {:?}", shaped[2]);
         }
-        // The fonts of Windows draw "“" and "”" about 0.4 em wide; in the cell of a Han
-        // character, the text is 8 em wide, as on Linux. Geist keeps its narrow marks.
         let width: f32 = shaped[3].iter().map(|&(_, _, advance)| advance).sum();
         if of_the_language {
             assert!(

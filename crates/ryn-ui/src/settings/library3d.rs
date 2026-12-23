@@ -1,6 +1,3 @@
-//! Settings › 3D library (`Settings3d.dc.html`): the space of each library first, then the
-//! look speed, moving, and the materials. They are settings of this Mac.
-
 use gpui::{
     AnyElement, ClickEvent, Context, ParentElement, SharedString, Styled, div, prelude::*, px,
 };
@@ -25,8 +22,6 @@ use crate::ui::{self, Kind, TextStyled, c};
 impl SettingsWindow {
     pub(super) fn render_library3d(&mut self, t: &Theme, cx: &mut Context<Self>) -> Rows {
         let mut rows = Rows::new(self.one_column);
-        // The space of each library: the libraries with their books load with the tab
-        // (`Tab::loads`).
         if !self.state.libraries.is_empty() {
             let row = self.library3d_row(t, cx);
             rows.add(
@@ -53,8 +48,6 @@ impl SettingsWindow {
                         .items_center()
                         .gap(px(14.))
                         .max_w(px(420.))
-                        // The slider says the way of its scale and the note in words: the
-                        // drawn words are not read as loose texts.
                         .child(
                             ui::sm(t)
                                 .a11y_hidden()
@@ -104,8 +97,6 @@ impl SettingsWindow {
         rows
     }
 
-    /// The row "Materials": the kept bytes with "Remove…", the progress with "Stop", or
-    /// "Not downloaded".
     fn materials_row(&mut self, t: &Theme, cx: &mut Context<Self>) -> Option<gpui::Div> {
         let materials = self.state.materials.clone()?;
         let remove = |size: u64, cx: &mut Context<Self>| {
@@ -130,7 +121,6 @@ impl SettingsWindow {
                 .flex()
                 .items_center()
                 .gap(px(12.))
-                // The bar has the name of its line: "34 of 84 MB · about 1 min left".
                 .child(crate::job_notice::progress_line(
                     t,
                     120.,
@@ -181,8 +171,6 @@ impl SettingsWindow {
         }
     }
 
-    /// Stores a change of the settings of the 3D library. While they have not read, the
-    /// window reads them again instead (`SettingsState::library3d_read`).
     fn set_library3d(&mut self, settings: Library3dSettings, cx: &mut Context<Self>) {
         if !self.state.library3d_read {
             self.load_library3d(cx);
@@ -200,14 +188,13 @@ impl SettingsWindow {
         cx.notify();
     }
 
-    /// Chooses the tier of the 3D library of `library`: `None` is Automatic.
+    /// `None` is Automatic.
     fn choose_tier(&mut self, library: LibraryId, tier: Option<Tier>, cx: &mut Context<Self>) {
         self.menu = None;
         let settings = self.state.tier_settings(&library, tier);
         self.set_library3d(settings, cx);
     }
 
-    /// The group Space: the 3D library of each library, with the menu of its space.
     fn library3d_row(&mut self, t: &Theme, cx: &mut Context<Self>) -> AnyElement {
         let current = shared::hub(cx).read(cx).current_library.clone();
         let mut lst = list(t);
@@ -226,7 +213,6 @@ impl SettingsWindow {
             let menu_key = SettingsMenu::Library3dTier(index as u16);
             let open = self.menu == Some(menu_key);
             let tier = state::tier_button(&stored, books);
-            // The button says the library whose space it chooses.
             let spoken = ryn_text::text!(
                 "settings-library3d-tier-spoken",
                 name = library.name.as_str(),

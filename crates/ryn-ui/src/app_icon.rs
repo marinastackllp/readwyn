@@ -1,22 +1,3 @@
-//! The app icon follows the accent. Each accent has its own icon in
-//! `design/brand/app-icon/`, made by `tools/make-brand`. While the app runs, the Dock
-//! and About Readwyn show the icon of the current accent. While the app is closed, the
-//! Dock tile plug-in (`macos/dock-tile/`) shows it. The colour scheme does not change
-//! the icon.
-//!
-//! In `Readwyn.app` on macOS 26 and later, every icon follows the system icon style
-//! (Default, Dark, Clear, Tinted). The Cobalt icon is the bundle icon. Each other accent
-//! has an accent icon helper: a small app whose bundle icon is the `.icon` of the accent.
-//! The system draws the icon of a helper in the current style, so the app shows that icon,
-//! and draws it again when the style changes.
-//!
-//! The app carries no helper. The core makes each helper in the data folder of the app
-//! from the icon of the accent, which it downloads from readwyn.com, and from the program
-//! `Contents/Helpers/readwyn-icon` of the app. Until the helper is ready, and on macOS 12
-//! to 15, the app shows the flat icon of the accent ([`png`]). The download needs no
-//! question: the user chose the accent. A download that fails leaves the flat icon; the
-//! next start or change of the accent tries again.
-
 use std::path::{Path, PathBuf};
 
 use gpui::App;
@@ -39,17 +20,11 @@ macro_rules! icon {
     };
 }
 
-/// The distributed notification that tells the Dock tile plug-in the new accent. Its
-/// object is the accent id ([`Accent::id`]).
+/// `macos/dock-tile/ReadwynDockTile.m` listens for the same name.
 pub const ACCENT_CHANGED: &str = "com.readwyn.Readwyn.accent";
 
-/// The global preferences that change how the system draws icons: the icon style, and
-/// the dark mode (for the "Auto" variants of the styles).
 pub const STYLE_KEYS: [&str; 2] = ["AppleIconAppearanceTheme", "AppleInterfaceStyle"];
 
-/// The 512 px flat app icon of `accent`, with the macOS drop shadow, as a PNG: the Dock
-/// icon while the accent has no helper. 512 px is the largest Dock tile on a Retina display;
-/// the app draws a helper icon at the same size (`PIXELS`).
 pub fn png(accent: Accent) -> &'static [u8] {
     match accent {
         Accent::Cobalt => icon!("cobalt"),
@@ -60,9 +35,8 @@ pub fn png(accent: Accent) -> &'static [u8] {
     }
 }
 
-/// The 256 px flat app icon of `accent`, with the macOS drop shadow, as a PNG: the icon
-/// of About Readwyn, 128 pt at 2x. GPUI keeps each decoded image for the life of the
-/// app; at 256 px that is 0.25 MB, at 1024 px 4 MB.
+/// 256 px, because GPUI keeps each decoded image for the life of the app: 0.25 MB at 256 px, 4 MB
+/// at 1024 px.
 pub fn png_256(accent: Accent) -> &'static [u8] {
     match accent {
         Accent::Cobalt => icon!("cobalt", "256"),
@@ -73,7 +47,6 @@ pub fn png_256(accent: Accent) -> &'static [u8] {
     }
 }
 
-/// The program of the accent icon helpers in the app at `bundle`: each helper links to it.
 pub fn program_in(bundle: &str) -> PathBuf {
     Path::new(bundle).join("Contents/Helpers/readwyn-icon")
 }
@@ -82,8 +55,6 @@ pub fn program_in(bundle: &str) -> PathBuf {
 pub enum Source {
     Bundle,
     Helper,
-    /// The flat PNG: a bare binary has no bundle icon and no helpers, macOS 12 to 15 have
-    /// no icon styles, and a helper can still download.
     Png,
 }
 
@@ -96,9 +67,6 @@ pub fn source(accent: Accent, bundle_has_icon: bool, helper_ready: bool) -> Sour
     }
 }
 
-/// True if the app downloads the icon of `accent` to make its helper: in an app with a
-/// bundle icon, on macOS 26 and later (`styled`), for an accent other than Cobalt whose
-/// helper is not ready.
 pub fn downloads_icon(
     accent: Accent,
     bundle_has_icon: bool,
@@ -108,11 +76,6 @@ pub fn downloads_icon(
     accent != Accent::Cobalt && bundle_has_icon && styled && !helper_ready
 }
 
-/// Shows the icon of `accent` in the Dock, and tells the Dock tile plug-in, so that the
-/// Dock keeps the icon after the app quits. When the icon style or the dark mode
-/// changes, the app shows the icon again. If the helper of the accent is not ready, it
-/// starts its download (`downloads_icon`), and shows the icon again at the end. Without a
-/// running application (a test), it does nothing.
 pub fn show(accent: Accent, cx: &App) {
     #[cfg(target_os = "macos")]
     mac::show(accent, crate::shared::backend(cx));
@@ -155,12 +118,11 @@ mod mac {
         height: f64,
     }
 
-    /// The size of the bitmap of a helper icon: the largest Dock tile on a Retina display.
+    /// The largest Dock tile on a Retina display.
     const PIXELS: f64 = 512.0;
 
     #[link(name = "AppKit", kind = "framework")]
     unsafe extern "C" {
-        /// The shared application, or nil before one exists.
         static NSApp: Id;
     }
 
@@ -170,8 +132,6 @@ mod mac {
     }
 
     unsafe extern "C" {
-        /// The main queue. GPUI runs it; AppKit's delayed calls wait there for the next
-        /// event.
         static _dispatch_main_q: Queue;
         fn dispatch_time(when: u64, delta: i64) -> u64;
         fn dispatch_after_f(
@@ -184,10 +144,8 @@ mod mac {
 
     static CURRENT: AtomicUsize = AtomicUsize::new(0);
 
-    /// The backend of the app: the core gives the helpers and downloads their icons.
     static BACKEND: Mutex<Option<Arc<dyn Backend>>> = Mutex::new(None);
 
-    /// The accents whose icon downloads now, by their index in [`Accent::ALL`].
     static FETCHING: [AtomicBool; 5] = [const { AtomicBool::new(false) }; 5];
 
     #[repr(C)]
@@ -197,8 +155,6 @@ mod mac {
         patch: isize,
     }
 
-    /// True on macOS 26 and later: the system draws icons in the icon styles. Earlier
-    /// macOS draws the `.icns` of a bundle, and the app shows the flat icon instead.
     fn styled() -> bool {
         static STYLED: OnceLock<bool> = OnceLock::new();
         *STYLED.get_or_init(|| unsafe {
@@ -208,8 +164,8 @@ mod mac {
         })
     }
 
-    /// The running application. Reading `NSApp` does not create one, as
-    /// `+[NSApplication sharedApplication]` would.
+    /// Reading `NSApp` does not create an application, as `+[NSApplication sharedApplication]`
+    /// would.
     fn app() -> Option<Id> {
         let app = unsafe { NSApp };
         (!app.is_null()).then_some(app)
@@ -230,7 +186,6 @@ mod mac {
         }
     }
 
-    /// The program of the helpers in this app.
     fn program() -> PathBuf {
         let bundle = unsafe {
             let bundle: Id = msg_send![class!(NSBundle), mainBundle];
@@ -241,10 +196,8 @@ mod mac {
         program_in(&bundle)
     }
 
-    /// The helper of `theme` if it is ready. The core hashes the icon (under 2 MB) and reads
-    /// the Info.plist and the link, so the main thread asks it. If the Info.plist or the link is
-    /// not right (an update of the template, an app that moved), the core writes them again
-    /// with their syncs, once.
+    /// The main thread can ask the core: it hashes an icon under 2 MB and reads the Info.plist and
+    /// the link.
     fn helper_path(theme: Accent) -> Option<PathBuf> {
         if theme == Accent::Cobalt || !styled() || !bundle_has_icon() {
             return None;
@@ -257,9 +210,6 @@ mod mac {
         Accent::ALL.iter().position(|t| *t == theme).unwrap_or(0)
     }
 
-    /// Downloads the icon of `theme` off the main thread, once at a time for each accent.
-    /// At the end, the app shows the icon of the current accent again and tells the
-    /// Dock tile plug-in.
     fn fetch(theme: Accent) {
         let busy = &FETCHING[index_of(theme)];
         if busy.swap(true, Ordering::SeqCst) {
@@ -296,14 +246,9 @@ mod mac {
         }
     }
 
-    /// The seconds after which the app shows the icon of a helper again. In the App Sandbox,
-    /// the first `iconForFile:` of a helper that the app just made can give the icon with the
-    /// badge of an app that cannot open, also with a copy of the program in place of the
-    /// link; one second later it gives the right icon (macOS 26.4). `LSRegisterURL` is
-    /// refused in the sandbox (-10819), so the app cannot make the system read the helper
-    /// first. Each file that a sandboxed app writes gets `com.apple.quarantine` (flags
-    /// `0086`), and the app cannot remove it. The quarantine does not change the icon of a
-    /// helper.
+    /// In the App Sandbox, the first `iconForFile:` of a new helper can give the icon with the
+    /// badge of an app that cannot open. One second later it gives the right icon (macOS 26.4). The
+    /// sandbox refuses `LSRegisterURL` (-10819).
     const SETTLE_DELAYS: [f64; 2] = [1.0, 3.0];
 
     fn settle() {
@@ -312,7 +257,6 @@ mod mac {
         }
     }
 
-    /// The end of a download, on the main queue.
     extern "C" fn downloaded(_: *mut c_void) {
         if let Some(app) = app() {
             apply(app);
@@ -321,7 +265,6 @@ mod mac {
         }
     }
 
-    /// The Dock tile plug-in shows the accent of the notification, also after the app quits.
     fn tell_plug_in(theme: Accent) {
         unsafe {
             let center: Id = msg_send![class!(NSDistributedNotificationCenter), defaultCenter];
@@ -335,7 +278,6 @@ mod mac {
         }
     }
 
-    /// An autoreleased `NSImage` of the PNG `bytes`.
     fn image_of(bytes: &[u8]) -> Id {
         unsafe {
             let data: Id =
@@ -346,7 +288,6 @@ mod mac {
         }
     }
 
-    /// The icon of `theme`, or nil for the bundle icon, and where it comes from.
     fn icon(theme: Accent) -> (Id, Source) {
         let path = helper_path(theme);
         let from = source(theme, bundle_has_icon(), path.is_some());
@@ -362,9 +303,8 @@ mod mac {
         (icon, from)
     }
 
-    /// An autoreleased `NSImage` of `icon` drawn now, in the current icon style, into a
-    /// bitmap. The Dock gets a picture of the icon; the plug-in found that a Dock tile
-    /// with the icon itself stays empty in the Dark, Clear and Tinted styles.
+    /// A Dock tile with the icon itself stays empty in the Dark, Clear, and Tinted styles, so the
+    /// Dock gets a picture of it.
     fn snapshot(icon: Id) -> Id {
         let pixels = PIXELS as isize;
         unsafe {
@@ -395,8 +335,6 @@ mod mac {
         }
     }
 
-    /// Sets the Dock icon to the icon of the current accent. nil restores the bundle icon.
-    /// Gives where the icon came from.
     fn apply(app: Id) -> Source {
         let theme = Accent::ALL[CURRENT.load(Ordering::Relaxed)];
         let (icon, from) = icon(theme);
@@ -427,14 +365,10 @@ mod mac {
         }
     }
 
-    /// The Dock gets a picture of the icon, not the icon, so the app sets it again when
-    /// the icon style or the dark mode changes. Another process changes these global
-    /// preferences. Key-value observing of the user defaults missed the change back to
-    /// the Default style (the key is removed), so the app reads them every
-    /// `CHECK_SECONDS`.
-    ///
-    /// The app can see the change before it draws icons in the new style, so it sets the
-    /// icon now and again after each of `REDRAW_DELAYS` seconds.
+    /// Key-value observing of the user defaults misses the change back to the Default style (the
+    /// key is removed), so the app reads the keys.
+    /// The app can see the change before it draws icons in the new style, so it sets the icon again
+    /// after each delay.
     fn watch_style() {
         const CHECK_SECONDS: f64 = 2.0;
         const REDRAW_DELAYS: [f64; 3] = [0.0, 1.0, 3.0];

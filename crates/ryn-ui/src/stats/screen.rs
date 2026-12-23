@@ -1,7 +1,3 @@
-//! Stats (`Stats.dc.html`, `StatsWeek`, `StatsYear`, `StatsAll`, `StatsEmpty`): the range
-//! and the scope in the toolbar, the time read with its chart, the five figures, the books
-//! finished, when the user reads, the top lists, and the years of year in review.
-
 use gpui::{Hsla, KeyDownEvent, SharedString};
 use ryn_api::{ReadingStats, StatsRange, TopEntry};
 use ryn_view::stats::StatsApplied;
@@ -9,33 +5,22 @@ use ryn_view::stats::{self as view, TopOrder};
 
 use crate::window::prelude::*;
 
-/// The focus handles of Stats. Each row of tabs is one tab stop, on its chosen tab, and the
-/// arrow keys choose (`ui::roving`). The button of the year whose story showed last takes
-/// the focus back when the story closes. Stats keeps them in the state of the window
-/// (`Window::use_keyed_state`) while Stats or its story shows.
 pub(crate) struct StatsFocus {
     pub(crate) range: FocusHandle,
     pub(crate) scope: FocusHandle,
     pub(crate) order: FocusHandle,
     pub(crate) year: FocusHandle,
-    /// The arrows Previous and Next. An arrow that its press turns off gives the focus to
-    /// the other arrow.
     pub(crate) previous: FocusHandle,
     pub(crate) next: FocusHandle,
-    /// Each top list is one tab stop, on the row of `top_rows`, and the Up and Down arrow
-    /// keys move it (`ui::roving`).
     pub(crate) tops: [FocusHandle; 3],
     pub(crate) top_rows: [usize; 3],
-    /// The books finished are one tab stop, on the tile of `finished_at`, and the arrow
-    /// keys move it (`ui::roving`).
     pub(crate) finished: FocusHandle,
     pub(crate) finished_at: usize,
-    /// The year of the story that showed last.
     pub(crate) story_year: Option<i32>,
 }
 
-/// The focus handles of Stats. `render_stats` and `render_story` call it at the top of
-/// the render of the window, so both find the same handles.
+/// `render_stats` and `render_story` call it at the top of the render of the window, so both find
+/// the same handles.
 pub(crate) fn stats_focus(window: &mut Window, cx: &mut App) -> Entity<StatsFocus> {
     window.use_keyed_state("stats-focus", cx, |_, cx| StatsFocus {
         range: cx.focus_handle(),
@@ -52,17 +37,13 @@ pub(crate) fn stats_focus(window: &mut Window, cx: &mut App) -> Entity<StatsFocu
     })
 }
 
-/// A tab of the order of the top lists for a screen reader: its name, and what it orders as
-/// its description. Orca 46 says no name of a row of tabs, and the heading "Top authors,
-/// genres, and series" is not on the way of Tab: without the description, the tabs say "By
-/// time read" without what they order.
+/// Orca 46 says no name of a row of tabs, so each tab says what it orders.
 fn order_tab(label: &'static str, on: bool) -> gpui::A11y {
     gpui::A11y::labeled(gpui::Role::Tab, label)
         .selected(on)
         .description(ryn_text::text!("stats-screen-order-tabs-spoken"))
 }
 
-/// The step of an arrow key in a top list: +1 for ↓ and -1 for ↑.
 fn row_step(event: &KeyDownEvent) -> Option<isize> {
     if event.keystroke.modifiers.modified() {
         return None;
@@ -74,29 +55,18 @@ fn row_step(event: &KeyDownEvent) -> Option<isize> {
     }
 }
 
-/// The padding of the body of Stats (`.body` with `padding-top: 20px`).
 const BODY_TOP: f32 = 20.;
 const BODY_X: f32 = 28.;
 const BODY_BOTTOM: f32 = 48.;
 const GAP: f32 = 20.;
-/// The padding of a pane (`.pane`): 16 px down, 18 px across, inside a 1 px edge.
 const PANE_X: f32 = 18.;
-/// The smallest tile of the books finished (`.fin`), and the gaps of its grid.
 const TILE_MIN: f32 = 112.;
 const SCOPE_NAME_MAX: f32 = 220.;
-/// The least width of the tab of the name of the library in the toolbar: with less room,
-/// the scope goes under the toolbar.
 const SCOPE_NAME_MIN: f32 = 96.;
-/// The least room of a name in a top list beside its figures: the figures go under a name
-/// that has less than this room or less than its whole width beside them.
 const TOP_NAME_MIN: f32 = 96.;
 const TILE_GAP_X: f32 = 20.;
 const TILE_GAP_Y: f32 = 22.;
 
-/// A bar chart (`.chart`): the bars from the floor, `height` high, `gap` apart, with the
-/// labels under them. `peak` draws the other bars at 35 %. A label wider than its bar
-/// (`start`: the hours, the months of All time) starts at its bar, as the board's text
-/// does when it overflows its cell.
 fn chart(
     t: &Theme,
     values: &[u64],
@@ -169,8 +139,6 @@ fn chart(
         .child(div().flex().gap(px(gap)).mt(px(-6. + 12.)).children(axis))
 }
 
-/// A pane (`.pane`): `line` edge, radius 12, on `win`, 16 by 18 px inside, its parts 12 px
-/// apart.
 fn pane(t: &Theme) -> Div {
     div()
         .flex()
@@ -185,7 +153,6 @@ fn pane(t: &Theme) -> Div {
         .bg(c(t.colors.win))
 }
 
-/// The label of a figure (`.k`): 12.5/17, 500, `ink-2`.
 fn k(t: &Theme, text: impl Into<SharedString>) -> Div {
     div()
         .flex_none()
@@ -196,7 +163,6 @@ fn k(t: &Theme, text: impl Into<SharedString>) -> Div {
         .child(text.into())
 }
 
-/// A big figure (`.big`): 26/32, 600.
 fn big(t: &Theme) -> Div {
     div()
         .flex_none()
@@ -212,8 +178,6 @@ impl LibraryWindow {
         self.count_stats(true, cx);
     }
 
-    /// Counts Stats. An error shows only if `says_error`: a count that the user did not ask
-    /// for says nothing, and the figures that show stay.
     pub(super) fn count_stats(&mut self, says_error: bool, cx: &mut Context<Self>) {
         let Some(request) = self
             .state
@@ -242,8 +206,6 @@ impl LibraryWindow {
         );
     }
 
-    /// Counts Stats again after a change of the library or of the Mac. A Guest Mac has no
-    /// Stats: the window goes back to the library, and an open story closes.
     pub(crate) fn reload_stats(&mut self, cx: &mut Context<Self>) {
         let reload = self.state.stats_reload();
         if reload.close_story {
@@ -257,7 +219,6 @@ impl LibraryWindow {
         }
     }
 
-    /// Scrolls Stats to its end (for the captures of its end).
     pub fn scroll_stats_to_end(&self) {
         self.lists.stats_scroll.scroll_to_bottom();
     }
@@ -272,7 +233,6 @@ impl LibraryWindow {
         self.load_stats(cx);
     }
 
-    /// "Today": the range that holds today.
     pub fn stats_today(&mut self, cx: &mut Context<Self>) {
         self.state.stats.go_today();
         self.load_stats(cx);
@@ -284,8 +244,6 @@ impl LibraryWindow {
         }
     }
 
-    /// A tile of Books finished, the tile `tile`: the book screen opens, and Back and
-    /// Escape go back to Stats and to the tile.
     fn open_stats_book(
         &mut self,
         library: LibraryId,
@@ -300,10 +258,6 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    /// The Menu key on the tile `tile` of Books finished: "More actions" of its book opens
-    /// over Stats, at the right of the cover (`StatsBookMenu.dc.html`). Stats does not
-    /// change screen, so it says nothing again, and Escape gives the focus back to the
-    /// tile. A book of another library switches the library first, as its page does.
     fn open_stats_book_menu(
         &mut self,
         library: LibraryId,
@@ -317,9 +271,6 @@ impl LibraryWindow {
         self.open_book_menu_in_place(book, crate::book::screen::InPlace::Stats(tile), cx);
     }
 
-    /// A row of a top list: the library shows the books of the author, the genre, or the
-    /// series. The books take the focus, and the line of the filter says how many show: the
-    /// row that had the focus goes with Stats.
     fn open_stats_filter(&mut self, kind: FacetKind, value: String, cx: &mut Context<Self>) {
         self.nav(|s| s.library_with(kind, &value));
         if self.state.screen == Screen::Library {
@@ -330,9 +281,6 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    /// Scrolls the page of Stats to its section `index` when the focus goes into a control
-    /// of that section: Tab reaches the top lists under the bottom of the window, and the
-    /// flat review of a screen reader reads only what shows.
     fn reveal(
         &self,
         index: usize,
@@ -353,8 +301,6 @@ impl LibraryWindow {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let handles = stats_focus(window, cx);
-        // The window came back from a book of Books finished: its tile takes the focus
-        // again, as the place that the reader left.
         if self.state.stats.stats.is_some()
             && let Some(tile) = self.state.stats.back_tile.take()
         {
@@ -364,8 +310,6 @@ impl LibraryWindow {
             });
             window.focus(&finished);
         }
-        // Stats opened from the sidebar: its range takes the focus
-        // (`LibraryWindow::open_place`).
         if std::mem::take(&mut self.desk.focus_stats) {
             let range = handles.read(cx).range.clone();
             window.focus(&range);
@@ -394,7 +338,7 @@ impl LibraryWindow {
         if let Some(stats) = self.state.stats.stats.clone() {
             let viewport = f32::from(window.viewport_size().width);
             let width = viewport - crate::window::sidebar_width(viewport) - 2. * BODY_X;
-            // Each section is a child of the page: `reveal` scrolls to it by its place.
+            // `reveal` scrolls to a section by its place among the children of the page.
             let nav = self.render_stats_nav(t, &stats, (&arrows, &range_focus), window, cx);
             body = body
                 .child(nav)
@@ -421,9 +365,6 @@ impl LibraryWindow {
         self.page(t).child(toolbar).child(body).into_any_element()
     }
 
-    /// The toolbar (`.tb.line`): "Stats", the range, and the scope. The range and the scope
-    /// are one tab stop each: the arrow keys choose the tab after or before at once and
-    /// take the focus with them.
     fn render_stats_toolbar(
         &mut self,
         t: &Theme,
@@ -518,8 +459,6 @@ impl LibraryWindow {
                         )),
                 );
         }
-        // Without room for the scope beside the range, the scope stands in a row of its own
-        // under them, at the right.
         let below = scope.is_some() && !self.stats_scope_fits(t, window);
         let bar = ui::toolbar(t, !below)
             .debug_selector(|| "stats-header".into())
@@ -549,16 +488,10 @@ impl LibraryWindow {
         }
     }
 
-    /// Whether the scope fits in the toolbar beside the title and the range: the tab "All
-    /// libraries" whole, and the name of the library at least `SCOPE_NAME_MIN` wide (or
-    /// whole, if it is narrower). The name ends with "…" in the room that is left.
     fn stats_scope_fits(&self, t: &Theme, window: &Window) -> bool {
-        // A tab (`.seg button`): 11 px at each side; a segmented control: the 1 px of
-        // padding and the 1 px edge at each side, and 2 px between its tabs.
         const TAB_SIDES: f32 = 2. * 11.;
         const SEG_SIDES: f32 = 2. * 2.;
         const SEG_GAP: f32 = 2.;
-        // The gap of the toolbar between its parts, and the margin before the range.
         const BAR_GAP: f32 = 10.;
         const RANGE_MARGIN: f32 = 8.;
         const BAR_LEFT: f32 = 28.;
@@ -593,8 +526,6 @@ impl LibraryWindow {
         title + BAR_GAP + RANGE_MARGIN + range + 3. * BAR_GAP + scope <= room
     }
 
-    /// Previous, Next, and the period. `focus` holds the handles of the two arrows and of
-    /// the period tabs.
     fn render_stats_nav(
         &self,
         t: &Theme,
@@ -604,8 +535,6 @@ impl LibraryWindow {
         cx: &mut Context<Self>,
     ) -> Div {
         let ((prev_focus, next_focus), range_focus) = focus;
-        // A screen reader hears the period that the arrow goes to, "Previous year", not
-        // only "Previous".
         let range = stats.range;
         let arrow = |id: &'static str, glyph: Icon, on: bool, tip: &'static str, forward: bool| {
             ui::button(id, Kind::Normal)
@@ -622,10 +551,8 @@ impl LibraryWindow {
         };
         let prev = stats.previous.is_some();
         let next = stats.next.is_some();
-        // An arrow that the period turned off has no click and is no tab stop. If it had
-        // the focus (Next to the current year), the focus goes to the other arrow, else to
-        // the period tabs. Otherwise Orca says "Readwyn frame", and Tab starts again at the
-        // rail.
+        // If the focus stays on an arrow that turns off, Orca says "Readwyn frame", and Tab starts
+        // again at the rail.
         let fallback = |other: bool, handle: &FocusHandle| {
             if other {
                 handle.clone()
@@ -692,10 +619,6 @@ impl LibraryWindow {
             .when(view::reader_label_shows(stats), |d| {
                 d.child(ui::sm(t).child(ryn_text::text!("stats-screen-time-from-app-reader")))
             })
-            // The period for a screen reader: a live status says it when Stats shows and
-            // when the range, Previous, or Next changes it, with the time read, the books
-            // finished, and the pages of finished books: Tab does not reach these figures. The title on
-            // the screen is not live: the status has the words once.
             .child(
                 div()
                     .debug_selector(|| "stats-period-said".into())
@@ -709,11 +632,6 @@ impl LibraryWindow {
             )
     }
 
-    /// The books finished (`.fin`): a grid of covers, two rows at most. `handles` are the
-    /// focus handles of Stats, and `place` is the place of the section in the page. A
-    /// screen reader hears each tile by its name: the title once, the day with its year,
-    /// and the rating in words, then its place ("1 of 3"). The tiles are a group whose name
-    /// says their order, and one tab stop that the arrow keys move.
     fn render_finished(
         &self,
         t: &Theme,
@@ -730,7 +648,6 @@ impl LibraryWindow {
             .child(ui::h3(t, ryn_text::text!("stats-screen-books-finished")));
         let inner = width - 2. * PANE_X - 2.;
         let columns = (((inner + TILE_GAP_X) / (TILE_MIN + TILE_GAP_X)).floor() as usize).max(1);
-        // The tiles fill the row: a width in whole pixels left up to 6 px at its end.
         let tile = (inner - TILE_GAP_X * (columns - 1) as f32) / columns as f32;
         let shown = view::finished_shown(stats, columns);
         let more = view::all_finished(stats, columns);
@@ -757,7 +674,6 @@ impl LibraryWindow {
                     .on_focus_within(self.reveal(place, cx))
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                         this.nav(|s| s.library_with_status(StatusFilter::Is(ReadingStatus::Read)));
-                        // The books take the focus, as after a row of a top list.
                         if this.state.screen == Screen::Library {
                             this.desk.book_cursor = None;
                             this.book.focus_books = true;
@@ -796,8 +712,6 @@ impl LibraryWindow {
                 cx.stop_propagation();
                 cx.notify();
             }));
-        // The Menu key on a tile opens "More actions" of its book over Stats, as on a book
-        // of the library, without the page of the book.
         let menu_books: Vec<(LibraryId, BookId)> = stats.finished[..shown]
             .iter()
             .map(|b| (b.library.clone(), b.row.id))
@@ -832,7 +746,6 @@ impl LibraryWindow {
                     view::finished_spoken(&book.row.title, book.finished, book.pages, book.rating);
                 let mut a11y =
                     gpui::A11y::labeled(gpui::Role::Button, spoken).position(i + 1, shown);
-                // The first tile says the keys: the arrow keys, Return, and the Menu key.
                 let open = ryn_text::text!("stats-finished-open-spoken");
                 if i == 0 && shown > 1 {
                     let arrows = ryn_text::text!("stats-finished-keys-spoken");
@@ -844,8 +757,6 @@ impl LibraryWindow {
                 } else if i == 0 {
                     a11y = a11y.description(open);
                 }
-                // The parts of the tile are hidden from a screen reader: the tile has their
-                // words as its name.
                 let title: SharedString = book.row.title.clone().into();
                 let tip = title.clone();
                 let mut tile_div = div()
@@ -911,8 +822,6 @@ impl LibraryWindow {
                             .child(view::stars_text(rating)),
                     );
                 }
-                // The Menu key opened "More actions" of this book over Stats: at the right
-                // of the cover, or at its left in the last column (`StatsBookMenu.dc.html`).
                 let at_left = n + 1 == columns && n > 0;
                 row = row.child(self.with_book_menu(
                     t,
@@ -928,13 +837,11 @@ impl LibraryWindow {
         }
         pane(t)
             .debug_selector(|| "stats-finished".into())
-            // What the menu of a book over Stats changed: a shelf, a status, a rating.
             .children(self.book_said(Screen::Stats))
             .child(head)
             .child(rows)
     }
 
-    /// The header of the top lists, with the order: one tab stop, which the arrow keys move.
     fn render_top_header(
         &self,
         t: &Theme,
@@ -1021,9 +928,6 @@ impl LibraryWindow {
             )
     }
 
-    /// The three top lists (`.three`). Each list is a group with its title as its name, and
-    /// one tab stop: the Up and Down arrow keys move from row to row, and Tab does not go
-    /// through every row of the three lists.
     fn render_tops(
         &self,
         t: &Theme,
@@ -1094,8 +998,6 @@ impl LibraryWindow {
         row
     }
 
-    /// A row of a top list (`.tr`): its place, its name, its time and its books. `place` is
-    /// the index of the row and the count of the rows of its list.
     #[allow(clippy::too_many_arguments)]
     fn top_row(
         &self,
@@ -1111,9 +1013,6 @@ impl LibraryWindow {
         let (time, books) = view::top_value(entry);
         let key = entry.key.clone();
         let first = place.0 == 0;
-        // A screen reader hears the place, the name, the time read, and what the count of
-        // books counts: the books finished. The place in the list ("1 of 5") and, on the
-        // first row, the description tell that the arrow keys move in the list.
         let mut a11y = gpui::A11y::labeled(gpui::Role::Button, view::top_spoken(id.1 + 1, entry))
             .position(place.0 + 1, place.1);
         if first && place.1 > 1 {
@@ -1121,8 +1020,6 @@ impl LibraryWindow {
         }
         let name: SharedString = entry.name.clone().into();
         let tip = name.clone();
-        // The room that the name asks for beside its figures: its whole width, and at least
-        // `TOP_NAME_MIN`.
         let body = &crate::theme::ty::BODY;
         let whole = ui::text_width(window, &name, t.text.body.family, body.size, 500.).ceil();
         div()
@@ -1153,10 +1050,6 @@ impl LibraryWindow {
                     .child((id.1 + 1).to_string()),
             )
             .child(
-                // The name and the figures: if the name has less than its whole width or
-                // `TOP_NAME_MIN` beside the figures, the figures go to a second line under
-                // it. All rows of the three lists keep this rule: a name ends with "…" only
-                // if it is wider than its row.
                 div()
                     .flex_1()
                     .min_w_0()
@@ -1165,8 +1058,6 @@ impl LibraryWindow {
                     .items_center()
                     .gap_x(px(10.))
                     .child(
-                        // `fit_text` ends a long name with "…"; the tooltip gives the
-                        // whole name.
                         div()
                             .debug_selector(move || format!("stats-top-name {}-{}", id.0, id.1))
                             .a11y_hidden()
@@ -1197,9 +1088,6 @@ impl LibraryWindow {
             )
     }
 
-    /// The years of year in review. `back` is the focus handle of the button of the year
-    /// whose story showed last, and that year: the focus goes back to it when the story
-    /// closes.
     fn render_years(
         &self,
         t: &Theme,
@@ -1311,7 +1199,6 @@ fn chart_axis(t: &Theme, labels: &[String]) -> Div {
         }))
 }
 
-/// The five figures (`.figs`).
 fn render_figures(t: &Theme, stats: &ReadingStats) -> Div {
     let colors = &t.colors;
     let mut row = div()
@@ -1343,8 +1230,6 @@ fn render_figures(t: &Theme, stats: &ReadingStats) -> Div {
                 .bg(c(colors.win))
                 .child(k(t, figure.label))
                 .child(value)
-                // A line that wraps keeps each "·" on the line of the word before it
-                // ("Longest 23 days · 3–25 Aug").
                 .child(ui::sm(t).child(ryn_api::text_units::dots_after_words(&figure.line))),
         );
     }

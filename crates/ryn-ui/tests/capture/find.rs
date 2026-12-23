@@ -1,5 +1,3 @@
-//! The sample matches of find in a book for the capture screens.
-
 use super::*;
 
 fn chapter_chars(screen: &str) -> Vec<char> {
@@ -19,18 +17,12 @@ fn chapter_chars(screen: &str) -> Vec<char> {
             _ => None,
         })
         .collect::<Vec<_>>()
-        // One character between two paragraphs, as the offsets of the chapter count it;
-        // a line break, so that the context of Find stops at the paragraph.
+        // One character between two paragraphs, as the offsets of the chapter count it. A line
+        // break, so that the context of Find stops at the paragraph.
         .join("\n");
     text.chars().collect()
 }
 
-/// The matches of "heart" after the spread of `ReaderFind.dc.html`: chapter of the mid
-/// book, the share of the chapter before the match in thousandths, and the text before
-/// and after the match. The board lists "…a sweet*heart*’s letter that he had kept…" in
-/// Chapter XXI and "…sitting by the *heart*h with her work…" in Chapter XXVII: matches
-/// inside words. The screen opens none of these chapters, so their text does not hold the
-/// samples. With the two matches of the spread, the board counts 41.
 pub(crate) const LATER_HEARTS: [(u32, u32, &str, &str); 8] = [
     (
         MID_CHAPTER + 1,
@@ -67,9 +59,6 @@ pub(crate) const LATER_HEARTS: [(u32, u32, &str, &str); 8] = [
     ),
 ];
 
-/// The 39 matches of "heart" of `ReaderFind.dc.html` after the spread, in reading order,
-/// with their contexts: [`LATER_HEARTS`], then their samples again, two in each chapter
-/// after them.
 fn later_hearts(screen: &str) -> Vec<(BookMatch, MatchContext)> {
     let lengths = mid_book_lengths(screen);
     let toc = mid_book_toc();
@@ -113,8 +102,6 @@ pub(crate) fn chapter_matches(screen: &str, query: &str) -> Vec<BookMatch> {
     out
 }
 
-/// The matches of `query` in the sample chapter of `screen`: in any case, also inside
-/// words.
 pub(crate) fn spread_matches(screen: &str, query: &str) -> Vec<BookMatch> {
     let chars = chapter_chars(screen);
     let (chapter, _) = reading_place(screen);
@@ -141,9 +128,6 @@ pub(crate) fn spread_matches(screen: &str, query: &str) -> Vec<BookMatch> {
     out
 }
 
-/// The context of a match of Find, as the backend gives it: about 40 characters on each
-/// side, cut at a space and never inside a word, and within the paragraph of the match.
-/// A cut inside the paragraph has "…" (`ReaderFind.dc.html`).
 pub(crate) fn chapter_context(screen: &str, m: &BookMatch) -> MatchContext {
     if m.chapter != reading_place(screen).0
         && let Some((_, context)) = later_hearts(screen).into_iter().find(|(l, _)| l == m)

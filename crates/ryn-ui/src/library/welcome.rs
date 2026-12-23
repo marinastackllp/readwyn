@@ -1,7 +1,3 @@
-//! The first run (`Welcome.dc.html`): the library has no books. The page offers the ways
-//! to fill it: add book files, import from a connected e-reader or from calibre, or use the libraries of another
-//! computer. A drop of book files works on this page too.
-
 use ryn_view::settings::state::Tab;
 
 use crate::window::prelude::*;
@@ -20,18 +16,11 @@ impl LibraryWindow {
                 .into_any_element();
         }
         let admin = self.state.is_admin();
-        // While an add of book files runs, "Add books" lets go of the focus: otherwise the
-        // file chooser gives the focus back to it as the window comes to the front, and
-        // Orca says "Add books" before the result of the add. The focus stays on no control
-        // until the add ends: the books show and the search takes it, or "Add books" takes
-        // it back.
+        // While an add runs, "Add books" has no focus. Otherwise the file chooser gives the focus
+        // back to it, and Orca says "Add books" before the result.
         let add_focus = !self.state.adding_books();
-        // The page names the library and that it has no books: the end of the first run
-        // gives the focus to "Add books", and the button alone does not say where it is.
-        // Orca says no group around the control that takes the focus from a dialog that
-        // went away (its focus before is gone), so "Add books" says the place in its
-        // description, and the group has no name: with a name, Orca said the place twice
-        // when Tab came into the group.
+        // Orca says no group around the control that takes the focus from a closed dialog, so "Add
+        // books" says the place, and the group has no name.
         let spoken = self
             .state
             .library
@@ -91,9 +80,6 @@ impl LibraryWindow {
                             .label(text!("library-welcome-choose"))
                             .build(t)
                             .flex_none()
-                            // The row "Add books" around it does the same: one stop with
-                            // one name. As a second stop, the button said nothing to a
-                            // screen reader.
                             .no_tab()
                             .a11y_hidden()
                             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
@@ -101,7 +87,6 @@ impl LibraryWindow {
                                 this.add_books(cx)
                             })),
                     )
-                    // The home of the focus at the end of the first run in an empty library.
                     .when(add_focus, |row| row.track_focus(&self.focus.welcome))
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.add_books(cx))),
                 )
@@ -135,13 +120,9 @@ impl LibraryWindow {
                 this.open_settings_at(Some(Tab::Devices), cx)
             })),
         );
-        // The offer of a language comes first: the first run of a system in a language
-        // whose script has no font (`WelcomeLanguageOffer.dc.html`).
         let language_offer = self.render_language_offer(t, cx);
         let mut column = div()
             .debug_selector(|| "welcome".into())
-            // Without "Add books", Orca says the name of this group as Tab comes in: "My
-            // library, No books yet".
             .a11y(if admin {
                 gpui::A11y::new(gpui::Role::Group)
             } else {
@@ -153,8 +134,6 @@ impl LibraryWindow {
             .flex_col()
             .gap(px(28.))
             .children(language_offer)
-            // An import that brought no book leaves the library empty: its end shows here
-            // (`WelcomeImportStopped.dc.html`).
             .children(self.render_import_done(t, cx))
             .child(head)
             .child(ways);
@@ -190,8 +169,6 @@ impl LibraryWindow {
             .into_any_element()
     }
 
-    /// The way "Import from Kobo Clara 2E" for each connected e-reader
-    /// (`WelcomeDevice.dc.html`).
     fn device_ways(&self, t: &Theme, cx: &mut Context<Self>) -> Vec<Stateful<Div>> {
         let way_of = |(index, source): (usize, ryn_view::import::ImportSource)| {
             way(
@@ -212,8 +189,6 @@ impl LibraryWindow {
     }
 }
 
-/// A way to fill the library (`.way`): an icon tile, a title and a line, then the action
-/// at the right. The pointer over it fills it with `hover`.
 fn way(
     t: &Theme,
     id: impl Into<gpui::ElementId>,
@@ -234,8 +209,6 @@ fn way(
     div()
         .id(id)
         .debug_selector(move || selector)
-        // The title is the name and the line is the description: a name of both is long,
-        // and says the formats before the role at each Tab.
         .a11y(
             gpui::A11y::labeled(gpui::Role::Button, title.to_owned()).description(text.to_owned()),
         )

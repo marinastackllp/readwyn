@@ -1,12 +1,3 @@
-//! Sync (`Sync.dc.html` and its states): the toolbar with "Eject device", the device,
-//! the two direction cards, the books that are only on the device, the options of the
-//! device, the reading services, and "Recent syncs". Without a device, "Your e-readers"
-//! (`SyncNoDevice.dc.html`); in the App Sandbox, the access panel (`SyncAccess.dc.html`). An
-//! MTP device that Readwyn cannot read now shows the steps and "Try again"
-//! (`SyncMtpBusy.dc.html`, `SyncMtpHeld.dc.html`). A direction card opens the review sheet
-//! (`sync/review.rs`). "Your e-readers" lists each device that synced with a library, with
-//! its books, the date of its last sync, and "Options".
-
 use gpui::{ObjectFit, StyledImage, img, svg};
 use ryn_api::{DeviceInfo, ServiceInfo, Timestamp};
 use ryn_view::sync::{self as view, DirectionCard};
@@ -15,11 +6,8 @@ use ryn_view::sync::{DeviceOption, EjectRequest};
 use crate::device_art;
 use crate::window::prelude::*;
 
-/// The margins at the sides of the page.
 const SIDE_MARGIN: f32 = 28.0;
-/// The widest content: the 920 px of the page (`Sync.dc.html`, `.body`) hold its margins.
 const BODY_MAX: f32 = 920.0 - 2.0 * SIDE_MARGIN;
-/// The least width of the field of the name of the device while it is renamed.
 const NAME_FIELD_MIN: f32 = 160.0;
 
 impl LibraryWindow {
@@ -29,10 +17,8 @@ impl LibraryWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        // The card of the applied direction shows the result in this frame. Its button takes
-        // the focus after the frame, so that a screen reader gets the new name and the result
-        // with the focus, once, and not as changes of a focused button that said the count
-        // from before (`Self::apply_sync`).
+        // The button takes the focus after this frame, so that a screen reader gets the new name
+        // and the result once, and not as changes of a focused button.
         if let Some(direction) = self.focus.sync_result.take() {
             cx.spawn_in(window, async move |this, cx| {
                 let _ = this.update_in(cx, |this, window, cx| {
@@ -41,7 +27,6 @@ impl LibraryWindow {
             })
             .detach();
         }
-        // The card that holds the focus while a sync runs (`Self::apply_sync`).
         let held = [SyncDirection::FromDevice, SyncDirection::ToDevice]
             .into_iter()
             .find(|direction| self.focus.sync_card(*direction).is_focused(window));
@@ -51,9 +36,6 @@ impl LibraryWindow {
             .child(div().flex_1());
         let shown = device.as_ref().filter(|d| !d.needs_access);
         if let Some(device) = shown {
-            // The first control of the screen names the device: the device box is no
-            // Tab stop. It holds the focus of the screen as it opens from the sidebar
-            // (`Self::focus_sync_screen`).
             let sync = &self.state.sync;
             let well = view::device_well(
                 device,
@@ -93,8 +75,6 @@ impl LibraryWindow {
                     body = body.child(self.your_devices(t, cx));
                 }
             }
-            // An MTP device that Readwyn cannot read now: the steps and "Try again"
-            // (`SyncMtpBusy.dc.html`, `SyncMtpHeld.dc.html`).
             Some(device) if device.blocked.is_some() => {
                 body = body
                     .child(self.device_box(t, device, window, cx))
@@ -107,8 +87,8 @@ impl LibraryWindow {
                     .child(self.device_options(t, device, cx));
             }
             Some(device) => {
-                // Neither option of the device acts on an Android Tolino: it takes no
-                // reading values, and its notes.txt only grows (`SyncAndroidTolino.dc.html`).
+                // Neither option acts on an Android Tolino: it takes no reading values, and its
+                // notes.txt only grows.
                 let options = (device.kind != ryn_api::DeviceKind::AndroidTolino)
                     .then(|| self.device_options(t, device, cx));
                 body = body
@@ -143,10 +123,6 @@ impl LibraryWindow {
             .into_any_element()
     }
 
-    /// The device (`.well`): its drawing, its name, "Connected over USB", and its facts. A
-    /// device with a record of the libraries has "Rename…" at the right; while the name is
-    /// in edit, the field of the name, Save, and Cancel take the place of the name
-    /// (`SyncRename.dc.html`).
     fn device_box(
         &self,
         t: &Theme,
@@ -176,8 +152,6 @@ impl LibraryWindow {
                 .size(Size::Small)
                 .label(ryn_text::text!("sync-screen-rename"))
                 .build(t)
-                // "Rename Kobo Clara 2E…": the button says the name that it changes, also
-                // the saved name when it takes the focus back.
                 .a11y(gpui::A11y::labeled(
                     gpui::Role::Button,
                     ryn_text::text!("sync-screen-rename-spoken", device = well.title.as_str()),
@@ -231,8 +205,6 @@ impl LibraryWindow {
             .children(rename)
     }
 
-    /// The field of the name of the device, then Save and Cancel (`SyncRename.dc.html`):
-    /// Return saves, and Escape cancels.
     fn device_name_field(&self, t: &Theme, window: &Window, cx: &mut Context<Self>) -> Div {
         let input = &self.inputs.device_name;
         let focused = input.focus_handle(cx).is_focused(window);
@@ -247,8 +219,6 @@ impl LibraryWindow {
                     this.cancel_device_rename(window, cx)
                 }),
             )
-            // The field keeps room for a name beside the wider Save and Cancel of a
-            // translation: at 0 px, the field showed only the end of the name, "2E".
             .child(
                 ui::inp(t, false, focused)
                     .flex_1()
@@ -281,8 +251,6 @@ impl LibraryWindow {
             )
     }
 
-    /// "Rename…" of the device box: the field of the name opens with the whole name
-    /// selected, and takes the focus.
     pub fn start_device_rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(name) = self.state.sync.start_rename() else {
             return;
@@ -296,9 +264,6 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    /// Save or Return: the new name shows at once, and the focus goes back to "Rename…",
-    /// which says it. The rename is the call of Settings › E-readers; Settings and the
-    /// sidebar card then load the known devices again.
     pub fn save_device_name(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.state.sync.renames() {
             return;
@@ -318,26 +283,20 @@ impl LibraryWindow {
         );
     }
 
-    /// Cancel or Escape: the old name stays, and the focus goes back to "Rename…".
     pub fn cancel_device_rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.state.sync.cancel_rename();
         window.focus(&self.focus.sync_rename);
         cx.notify();
     }
 
-    /// Shows the end of the Sync screen, for the captures.
     pub fn scroll_sync_to_end(&self) {
         self.lists.sync_scroll.scroll_to_bottom();
     }
 
-    /// Shows the end of the review sheet, for the captures: the rows under "Left out".
     pub fn scroll_review_to_end(&self) {
         self.lists.review_scroll.scroll_to_bottom();
     }
 
-    /// The panel of an MTP device that Readwyn cannot read now: what happened, the steps
-    /// that free the device, and "Try again", which checks for devices at once
-    /// (`SyncMtpBusy.dc.html`, `SyncMtpHeld.dc.html`).
     fn blocked_panel(&self, t: &Theme, device: &DeviceInfo, cx: &mut Context<Self>) -> Option<Div> {
         let colors = &t.colors;
         let (title, message) = view::blocked_message(device)?;
@@ -397,11 +356,8 @@ impl LibraryWindow {
                 ),
         )
     }
-    /// The box without a device. After an eject, the button "Eject device" goes with the
-    /// device, and this box takes the focus (`Self::ejected`): a screen reader says that no
-    /// device is connected, and Tab goes on from the Sync screen, not from the top of the
-    /// window. It holds the focus handle of the Sync screen only while no sheet or alert
-    /// of the screen does.
+    /// After an eject this box takes the focus (`Self::ejected`). It holds the focus handle of the
+    /// Sync screen only while no sheet or alert of the screen does.
     fn no_device_box(&self, t: &Theme) -> Div {
         let sync = &self.state.sync;
         let holds = sync.dialog.is_none() && !sync.eject_alert;
@@ -433,10 +389,6 @@ impl LibraryWindow {
                     .object_fit(ObjectFit::Contain),
             )
             .child(
-                // The column takes the rest of the card, and its text wraps at the padding
-                // of the card (`SyncNoDevice.dc.html`). The box says its title and its text
-                // as its name and its description: as labels too, a screen reader reads the
-                // text twice after an eject.
                 div()
                     .a11y_hidden()
                     .flex_1()
@@ -489,8 +441,6 @@ impl LibraryWindow {
         section(t, ryn_text::text!("sync-screen-your-devices"), None).child(list)
     }
 
-    /// In the App Sandbox, before the first sync: the user selects the device in a Finder
-    /// dialog once. The app remembers each device.
     fn access_panel(&self, t: &Theme, device: &DeviceInfo, cx: &mut Context<Self>) -> Div {
         let colors = &t.colors;
         let mount = device.mount_point.clone();
@@ -621,8 +571,6 @@ impl LibraryWindow {
         })
     }
 
-    /// The notice while no book is on both sides (`SyncNoneShared.dc.html`): how to send a
-    /// book, and "Open library", where the covers have the button that sends.
     fn first_send_notice(&self, t: &Theme, maker: &str, cx: &mut Context<Self>) -> Div {
         let send = self.state.sync.device_marks().map_or_else(
             || ryn_text::text!("library-send-to-device").to_owned(),
@@ -647,10 +595,6 @@ impl LibraryWindow {
         )
     }
 
-    /// A direction card (`.dir`): the flow, the title, what it does, its count, and its
-    /// button. A card that is up to date is `.dir.done`; the next one has an `accent` edge.
-    /// A card that `holds` the focus while its sync runs is a tab stop without a ring of its
-    /// own (`LibraryWindow::apply_sync`).
     fn direction_card(
         &self,
         t: &Theme,
@@ -716,8 +660,6 @@ impl LibraryWindow {
                 .text_color(c(colors.positive))
                 .child(ryn_text::text!("sync-screen-up-to-date"))
                 .into_any_element(),
-            // One text with the changes in bold: the words give the space before the
-            // books, or none in Japanese ("8件の変更（3冊の本）").
             (false, Some(count)) => {
                 let (line, bold) = view::direction_count(count.changes, count.books);
                 ui::sm(t)
@@ -748,12 +690,7 @@ impl LibraryWindow {
         .label(card.button.clone())
         .disabled(card.carries_nothing || !card.enabled)
         .build(t);
-        // The button says the state and the text of its card. The card is a group named by
-        // its direction, which a screen reader says as the focus enters it: the two buttons
-        // "Review" are then not alike.
         let carries_nothing = card.carries_nothing;
-        // The button of each direction holds a focus handle: after Apply it takes the focus
-        // from its card when the card shows the result (`LibraryWindow::apply_sync`).
         let focus = self.focus.sync_direction(direction).clone();
         let button = described(button, view::direction_spoken(card)).when(!carries_nothing, |b| {
             b.track_focus(&focus)
@@ -761,8 +698,8 @@ impl LibraryWindow {
                     this.preview_sync(mount.clone(), direction, window, cx)
                 }))
         });
-        // The card has an id, so that its node keeps its id while it holds the focus: the
-        // node of an element without one takes its id from the focus handle that it tracks.
+        // The node of an element without an ID takes its ID from the focus handle that it tracks.
+        // With an ID, the node of the card stays the same while it holds the focus.
         let mut d = div()
             .id(card_id)
             .a11y(gpui::A11y::labeled(gpui::Role::Group, card.title))
@@ -794,10 +731,8 @@ impl LibraryWindow {
         } else {
             d.bg(c(colors.win)).border_color(c(colors.line))
         };
-        // The text and the count of the card are in the description of its button. A screen
-        // reader that enters the card reads loose labels too: the text, then "in 17 books"
-        // after its full stop, then the same again with the button.
-        // So they are hidden from it.
+        // The description of the button holds the text and the count. A screen reader that enters
+        // the card reads loose labels too, then the same again with the button.
         d.child(flow)
             .child(
                 div()
@@ -839,8 +774,6 @@ impl LibraryWindow {
         let sync = &self.state.sync;
         let name = view::device_name(device, sync.registered(), sync.known_of(device));
         let library = self.state.sync_library_name();
-        // One text with the count in bold: the words give the space after the count, or
-        // none in Japanese and Chinese.
         let (line, bold) = view::device_only_head(contents.not_in_library.len(), &name, &library);
         let head = gpui::StyledText::new(line).with_highlights([(
             bold,
@@ -850,7 +783,6 @@ impl LibraryWindow {
             },
         )]);
         let shown = self.state.sync.show_device_extras;
-        // "Show" and "Hide" say the books that they show, and whether the list is open.
         let spoken = view::device_only_spoken(contents.not_in_library.len(), &name);
         let toggle = ui::button("device-extras", Kind::Normal)
             .size(Size::Small)
@@ -879,7 +811,6 @@ impl LibraryWindow {
                 this.state.sync.show_device_extras = !this.state.sync.show_device_extras;
                 cx.notify();
             }));
-        // A user who cannot add books has no "Import…".
         let mount = device.mount_point.clone();
         let import = self
             .state
@@ -910,11 +841,6 @@ impl LibraryWindow {
                 .child(toggle),
         );
         if shown {
-            // The books are a list, one Tab stop after "Hide": the book under the cursor
-            // holds the focus, and ↑, ↓, Home, and End move the cursor. Each book says its
-            // title, its author, and its facts as its name; the drawn texts are hidden. As
-            // loose texts, the keyboard does not reach them: Tab goes on to "Options for
-            // this device".
             let count = contents.not_in_library.len();
             let focus =
                 window.use_keyed_state("sync-device-only-focus", cx, |_, cx| DeviceOnlyFocus {
@@ -994,14 +920,11 @@ impl LibraryWindow {
             }
             list = list.child(books);
         }
-        // The card is the item of the column itself: in a plain `div()` around it, its
-        // rows took the width of their longest line, and a long head pushed "Hide" out of
-        // the card.
+        // Do not wrap the card in a plain `div()`: its rows then take the width of their longest
+        // line, and a long head pushes "Hide" out of the card.
         Some(list)
     }
 
-    /// "Not available on this Kindle": what the device lacks, each with its reason.
-    /// A device that lacks nothing has no such list.
     fn unavailable_section(&self, t: &Theme, device: &DeviceInfo) -> Option<Div> {
         let rows = view::unavailable_rows(device);
         if rows.is_empty() {
@@ -1035,12 +958,6 @@ impl LibraryWindow {
                 DeviceOption::KeepFinished => "keep-finished",
                 DeviceOption::Merge => "merge-option",
             };
-            // The switch says its own row and what it does. Named by the text around it,
-            // each switch said the title of the row under it, and a reader who turned off
-            // "Keep finished books" turned off the KEPUB switch. The merge option
-            // says what On and Off do, in the words of the library and of the device: its
-            // drawn hint says only what Off does. "Keep finished books" too: its drawn hint
-            // does not say whether it tells On or Off.
             let spoken = match option {
                 DeviceOption::Merge => view::merge_spoken(None, &maker),
                 DeviceOption::KeepFinished => view::keep_finished_spoken(&maker),
@@ -1049,7 +966,6 @@ impl LibraryWindow {
             let a11y = gpui::A11y::labeled(gpui::Role::Switch, row.title)
                 .toggled(row.on)
                 .description(spoken);
-            // While the options of the device load, the switch is off and takes no click.
             let switch = if row.ready {
                 ui::switch(t, id, row.on).a11y(a11y).on_click(cx.listener(
                     move |this, _: &ClickEvent, _, cx| this.toggle_device_option(option, cx),
@@ -1057,9 +973,6 @@ impl LibraryWindow {
             } else {
                 ui::switch_inactive(t, id).a11y(a11y.disabled(true))
             };
-            // The switch has the title and the hint as its name and its description: as
-            // loose texts too, the group reads every title and hint as the focus enters it,
-            // and the switch says its own again.
             list = list.child(
                 card_row(t, i == 0)
                     .child(row_text(t, div().child(row.title), Some(row.hint.into())).a11y_hidden())
@@ -1067,11 +980,6 @@ impl LibraryWindow {
             );
         }
         let title = ryn_text::text!("sync-screen-options-for-this-device");
-        // The card is a group named by the title of its section, which a screen reader says
-        // as the focus enters it, as the cards of the directions: the drawn title is no tab
-        // stop, and the switches come with the name of their part, to which the hint of
-        // "Send to device" sends the reader. Before the first sync or send, a line says that
-        // the switches change the defaults of Settings › E-readers (`SyncAccess.dc.html`).
         section(t, title, self.state.sync.options_note())
             .child(list.a11y(gpui::A11y::labeled(gpui::Role::Group, title)))
     }
@@ -1126,8 +1034,6 @@ impl LibraryWindow {
                         .build(t),
                         service.name.clone(),
                     )
-                    // The alert asks first, as in Settings › Reading services
-                    // (`SyncDisconnectService.dc.html`).
                     .on_click(cx.listener(
                         move |this, _: &ClickEvent, window, cx| {
                             this.state.sync.ask_disconnect(&asked);
@@ -1164,8 +1070,6 @@ impl LibraryWindow {
         section(t, ryn_text::text!("sync-screen-recent-syncs"), None).child(list)
     }
 
-    /// The alert of the Sync screen that is open: the alert of "Disconnect…" of a reading
-    /// service, else the alert on unplug.
     pub(crate) fn render_sync_alert(
         &self,
         t: &Theme,
@@ -1175,8 +1079,6 @@ impl LibraryWindow {
             .or_else(|| self.render_eject_alert(t, cx))
     }
 
-    /// The alert of "Disconnect…" of a reading service (`SyncDisconnectService.dc.html`): the
-    /// alert of Settings › Reading services, with "Disconnect" and "Cancel".
     fn render_disconnect_alert(&self, t: &Theme, cx: &mut Context<Self>) -> Option<AnyElement> {
         let (title, text, action) = self.state.sync.disconnect_alert_text()?;
         let go = sheet::alert_button(t, "disconnect-go", Kind::Danger, action).on_click(
@@ -1222,8 +1124,6 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    /// The alert on unplug (`Alerts.dc.html`): "Readwyn is still writing to the Kobo",
-    /// with "Wait" and "Stop and eject".
     fn render_eject_alert(&self, t: &Theme, cx: &mut Context<Self>) -> Option<AnyElement> {
         if !self.state.sync.eject_alert {
             return None;
@@ -1266,9 +1166,6 @@ impl LibraryWindow {
         )
     }
 
-    /// Loads what the Sync screen and the sidebar card show beside the device contents:
-    /// the change counts of both directions, the options of the device, the recent
-    /// syncs, and the known devices. A backend without one of them shows none.
     pub(crate) fn load_sync(&mut self, cx: &mut Context<Self>) {
         let library = self.library();
         let request = self.state.sync.load_request(library);
@@ -1294,14 +1191,8 @@ impl LibraryWindow {
         );
     }
 
-    /// Moves the focus to the first control of the Sync screen, as the screen opens from
-    /// the sidebar: "Eject device", which says the device, or the box without a device.
-    /// With the focus on the button of the sidebar, a screen reader said nothing of the
-    /// screen, and a reader found "Eject device" only after Settings in the Tab order, or
-    /// in flat review. A device that needs access has no such control: the focus stays.
     pub fn focus_sync_screen(&self, window: &mut Window) {
         let sync = &self.state.sync;
-        // The device of "Eject device", as `Self::render_sync` shows it.
         let ejectable = sync.device().filter(|d| !d.needs_access).is_some();
         if ejectable {
             window.focus(&self.focus.sync_eject);
@@ -1310,14 +1201,10 @@ impl LibraryWindow {
         }
     }
 
-    /// "Eject device". While Readwyn writes to the device, the alert asks first.
     pub fn eject_device(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.eject_device_from(None, window, cx);
     }
 
-    /// "Eject device" of the Sync screen (`from` is `None`), of the menu of the device card,
-    /// or of the toast after a send: the same eject. The focus goes to the place of `from`
-    /// when it ends (`Self::ejected`).
     pub(crate) fn eject_device_from(
         &mut self,
         from: Option<EjectFrom>,
@@ -1333,7 +1220,6 @@ impl LibraryWindow {
         }
     }
 
-    /// Ejects the first device. The backend waits for a write to end, at most 30 s.
     fn eject_now(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(EjectRequest { mount, name }) = self.state.sync.eject_request() else {
             return;
@@ -1347,12 +1233,6 @@ impl LibraryWindow {
         );
     }
 
-    /// The end of an eject: the toast names the device, and the list of devices follows. On
-    /// the Sync screen without a device, the focus goes to the box that says so: the button
-    /// "Eject device" goes with the device, and the focus would fall to the window.
-    /// An eject of the menu of the device card gives the focus to Sync of the sidebar, as
-    /// the card has no button any more (`LibraryDeviceMenu.dc.html`); an eject of the toast
-    /// gives it back to the control that had it before the toast (`BookSentEject.dc.html`).
     pub fn ejected(
         &mut self,
         name: &str,
@@ -1379,22 +1259,16 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    /// "Wait", "Stop and eject", and Escape. The trap of the alert gives the focus back to
-    /// "Eject device".
     fn close_eject_alert(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         self.state.sync.eject_alert = false;
         cx.notify();
     }
 
-    /// "Wait" and Escape in the alert: no eject runs.
     fn wait_for_eject(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.desk.eject_from = None;
         self.close_eject_alert(window, cx);
     }
 
-    /// Turns an option of the device on or off. A device without a key (before its first
-    /// sync) changes the defaults of Settings › E-readers. Nothing happens while the
-    /// options of the device load.
     pub(crate) fn toggle_device_option(&mut self, option: DeviceOption, cx: &mut Context<Self>) {
         let Some(request) = self.state.sync.device_options_request(option) else {
             return;
@@ -1429,7 +1303,6 @@ impl LibraryWindow {
         );
     }
 
-    /// Loads the reading services again, after another window changed them.
     pub(crate) fn load_services(&mut self, cx: &mut Context<Self>) {
         self.call(
             None,
@@ -1446,8 +1319,6 @@ impl LibraryWindow {
         }
     }
 
-    /// The Finder dialog at the device. "Allow" with no selection gives the device
-    /// itself.
     fn choose_device_access(&mut self, mount: PathBuf, cx: &mut Context<Self>) {
         let paths = cx.prompt_for_paths(PathPromptOptions {
             files: false,
@@ -1480,23 +1351,16 @@ impl LibraryWindow {
     }
 }
 
-/// The focus of the list of the books that only the device has: one Tab stop, on the book
-/// under the cursor `at` (`ui::roving`). The window keeps it while the Sync screen shows
-/// (`Window::use_keyed_state`).
 struct DeviceOnlyFocus {
     list: FocusHandle,
     at: usize,
 }
 
-/// A button that says what it acts on: a screen reader hears `description` after its
-/// name. The buttons of the screen take it from `ui::button` without a menu, a tooltip,
-/// or a disabled state, so the description is all that changes.
+/// `a11y` replaces all that `ui::button` says, also a menu or a tooltip.
 fn described(button: Stateful<Div>, description: impl Into<SharedString>) -> Stateful<Div> {
     button.a11y(gpui::A11y::new(gpui::Role::Button).description(description))
 }
 
-/// The small drawing of an e-reader of the list "Your e-readers" (`SyncNoDevice.dc.html`):
-/// a pale screen in an outline, wider at the left of the screen for a model with a grip.
 fn small_reader(t: &Theme, art: Option<&str>) -> Div {
     let colors = &t.colors;
     let (width, side, screen) = if device_art::has_grip(art) {
@@ -1534,14 +1398,10 @@ fn device_title(t: &Theme, text: &str) -> Div {
         .child(text.to_owned())
 }
 
-/// A section of the Sync screen: its title (`.h2`), an optional muted line, and its
-/// content 10 px under them.
 fn section(t: &Theme, title: &str, sub: Option<&str>) -> Div {
     section_of(t, ui::h2(t, title), sub)
 }
 
-/// A section whose title has the tag "Experimental" on its line: "Choose what to sync", the
-/// sync with an e-reader (`Sync.dc.html`).
 fn experimental_section(t: &Theme, title: &str, sub: Option<&str>) -> Div {
     let line = div()
         .flex()
@@ -1560,7 +1420,6 @@ fn section_of(t: &Theme, title: impl IntoElement, sub: Option<&str>) -> Div {
     div().flex().flex_col().gap(px(10.)).child(head)
 }
 
-/// A card (`.card`): a `line` edge, radius 14, on `win`.
 fn card(t: &Theme) -> Div {
     div()
         .flex()
@@ -1572,8 +1431,6 @@ fn card(t: &Theme) -> Div {
         .border_color(c(t.colors.line))
 }
 
-/// A row of a card (`.row`): 14 px by 20 px in, a `line` rule over every row but the
-/// first.
 fn card_row(t: &Theme, first: bool) -> Div {
     div()
         .flex()
@@ -1584,7 +1441,6 @@ fn card_row(t: &Theme, first: bool) -> Div {
         .when(!first, |d| d.border_t_1().border_color(c(t.colors.line)))
 }
 
-/// The text of a row (`.row .tx`): its first line and an optional muted line.
 fn row_text(t: &Theme, first: Div, second: Option<String>) -> Div {
     div()
         .flex_1()
@@ -1595,7 +1451,6 @@ fn row_text(t: &Theme, first: Div, second: Option<String>) -> Div {
         .when_some(second, |d, second| d.child(ui::sm(t).child(second)))
 }
 
-/// A node of the flow of a direction card (`.node`): 36 px, radius 10.
 fn node(_t: &Theme) -> Div {
     div()
         .flex()

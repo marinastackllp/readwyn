@@ -1,9 +1,6 @@
-//! Files dragged from Finder onto the window (`LibraryDrop.dc.html`): the overlay while they are
-//! over the window, the drop, and the dropped books in the library after it.
-//!
-//! GPUI turns a drag from Finder into a drag of `ExternalPaths`: a mouse move for each
-//! move over the window, a mouse up for the drop, and a `FileDropEvent::Exited` when
-//! the files leave the window or after the drop.
+//! GPUI turns a drag from Finder into a drag of `ExternalPaths`: a mouse move for each move over
+//! the window, a mouse up for the drop, and a `FileDropEvent::Exited` when the files leave the
+//! window or after the drop.
 
 use std::time::Instant;
 
@@ -40,8 +37,6 @@ fn faded(color: Rgba, opacity: f32) -> Rgba {
 }
 
 impl LibraryWindow {
-    /// Files from Finder are over the window. The backend checks how "Add books" reads
-    /// them; the overlay shows when it answers. A drag without files shows nothing.
     pub fn drag_files(&mut self, paths: Vec<PathBuf>, cx: &mut Context<Self>) {
         if paths.is_empty() || self.desk.drag.as_ref().is_some_and(|d| d.paths == paths) {
             return;
@@ -74,21 +69,15 @@ impl LibraryWindow {
         }
     }
 
-    /// True while the overlay shows: files are over the window, and their check answered.
     pub fn drop_open(&self) -> bool {
         self.desk.drag.as_ref().is_some_and(|d| d.checks.is_some())
     }
 
-    /// What the overlay says now. It reads the edit sheet on each call: a fetched detail or
-    /// a new cover can come into the sheet while the files are over the window, and the drop
-    /// then adds nothing.
     pub fn drop_view(&self, cx: &App) -> Option<DropView> {
         let checks = self.desk.drag.as_ref()?.checks.as_ref()?;
         Some(self.state.drop_view(checks, self.unsaved_edit(cx)))
     }
 
-    /// The files were dropped. The overlay goes at once. If a drop can add books, the
-    /// window goes to the library and adds them as "Add books" does.
     pub fn drop_files(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(drag) = self.desk.drag.take() else {
             return;
@@ -98,7 +87,6 @@ impl LibraryWindow {
             self.add_dropped(&checks, window, cx);
             return;
         }
-        // A drop before the check answered: check, then add.
         background::run_in(
             &self.backend,
             window,
@@ -237,7 +225,6 @@ impl LibraryWindow {
         }
     }
 
-    /// The ring around the cover of a dropped book while it pulses (`.tile.new`).
     /// The cover's parent must be relative.
     pub(crate) fn tile_rings(&self, t: &Theme, book: BookId) -> Vec<Div> {
         let ring = |out: f32, border: crate::theme::Border| {
@@ -266,8 +253,6 @@ impl LibraryWindow {
         rings
     }
 
-    /// Hears the drag of files from Finder: its moves over the window. The drop and
-    /// the exit come to [`LibraryWindow::drop_listeners`].
     pub(crate) fn on_file_drag(&self, root: Div, cx: &mut Context<Self>) -> Div {
         root.on_drag_move::<ExternalPaths>(cx.listener(
             |this, event: &DragMoveEvent<ExternalPaths>, _, cx| {
@@ -277,9 +262,8 @@ impl LibraryWindow {
         ))
     }
 
-    /// Escape closes the overlay, also when the end of the drag never comes. The check runs
-    /// before the key bindings of Escape (`ClearSelection`, `CloseMenu`), which would take
-    /// the key first.
+    /// Escape closes the overlay, also when the end of the drag never comes. The key bindings of
+    /// Escape (`ClearSelection`, `CloseMenu`) would take the key first.
     pub(crate) fn drop_escape(window: &Window, cx: &mut Context<Self>) -> Subscription {
         let view = cx.entity().downgrade();
         let handle = window.window_handle();
@@ -296,8 +280,6 @@ impl LibraryWindow {
         })
     }
 
-    /// Hears the drop and the exit of files from Finder, wherever the pointer is: also
-    /// over a menu or a sheet. A drop is the mouse up of the drag.
     pub(crate) fn drop_listeners(&self, cx: &mut Context<Self>) -> AnyElement {
         let view = cx.entity().downgrade();
         canvas(
@@ -327,10 +309,6 @@ impl LibraryWindow {
         .into_any_element()
     }
 
-    /// The overlay while files are over the window (`.drop`): it covers the page, never
-    /// the rail. Over the reader, it covers the window.
-    /// `width` is the width of the layout of the window: the drop target leaves the sidebar
-    /// or the rail clear.
     pub(crate) fn render_drop(&self, t: &Theme, width: f32, cx: &App) -> Option<AnyElement> {
         let view = self.drop_view(cx)?;
         let d = &t.drop;
@@ -349,8 +327,6 @@ impl LibraryWindow {
                 d.well_ink,
             )
         };
-        // `.dcard` (`LibraryDrop.dc.html`): the icon well, the title, the note, then the
-        // files, each on a row with a line above it.
         let well = div()
             .size(px(40.))
             .flex_none()
@@ -360,7 +336,6 @@ impl LibraryWindow {
             .rounded(px(10.))
             .bg(c(well_fill))
             .edge(d.well_edge)
-            // The tray of the board, 20 px (`LibraryDrop.dc.html`).
             .child(icon(
                 if view.refused {
                     Icon::Blocked

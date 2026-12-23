@@ -1,11 +1,3 @@
-//! The "Reduce motion" setting of the system. On macOS it is Reduce motion in System
-//! Settings › Accessibility › Display. On Linux it is the setting of the desktop that
-//! turns animations off, read through the settings portal. On Windows it is "Animation
-//! effects" in Settings › Accessibility › Visual effects (`SPI_GETCLIENTAREAANIMATION`),
-//! and high contrast is a contrast theme (`SPI_GETHIGHCONTRAST`). Windows asks at each
-//! call, as macOS does: the window draws again at a change of the settings of the system
-//! (`WM_SETTINGCHANGE`).
-
 pub fn reduce_motion() -> bool {
     #[cfg(target_os = "macos")]
     return mac::reduce_motion();
@@ -17,14 +9,11 @@ pub fn reduce_motion() -> bool {
     false
 }
 
-/// High contrast of the system on Linux: the `contrast` of the settings portal
-/// (`org.freedesktop.appearance`) is 1. macOS asks NSWorkspace (`crate::a11y`).
 #[cfg(target_os = "linux")]
 pub fn high_contrast() -> bool {
     linux::high_contrast()
 }
 
-/// High contrast of the system on Windows: a contrast theme is on.
 #[cfg(windows)]
 pub fn high_contrast() -> bool {
     win::high_contrast()
@@ -35,16 +24,11 @@ pub fn high_contrast() -> bool {
     false
 }
 
-/// Starts to follow the setting: on Linux, the first read of the portal and its changes
-/// run on a thread of their own. macOS asks at each call.
 pub fn watch() {
     #[cfg(target_os = "linux")]
     linux::watch();
 }
 
-/// Reduce motion from the settings of a Linux desktop: GNOME `enable-animations` false
-/// (`org.gnome.desktop.interface`), or KDE `AnimationDurationFactor` 0
-/// (`org.kde.kdeglobals.KDE`). Without either setting, motion is on.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub fn linux_reduce(gnome_animations: Option<bool>, kde_factor: Option<f64>) -> bool {
     gnome_animations == Some(false) || kde_factor.is_some_and(|factor| factor <= 0.0)
@@ -62,7 +46,6 @@ mod linux {
     const KDE: (&str, &str) = ("org.kde.kdeglobals.KDE", "AnimationDurationFactor");
     const CONTRAST: (&str, &str) = ("org.freedesktop.appearance", "contrast");
 
-    /// The last value that the portal gave; false until then, and without the portal.
     static REDUCE: AtomicBool = AtomicBool::new(false);
     static HIGH: AtomicBool = AtomicBool::new(false);
 
@@ -77,8 +60,6 @@ mod linux {
         REDUCE.load(Ordering::Relaxed)
     }
 
-    /// Reads the setting once, then at each change, on a thread of its own. Without the
-    /// portal (no D-Bus session, no portal service) the thread ends, and motion is on.
     pub fn watch() {
         WATCH.call_once(|| {
             let _ = std::thread::Builder::new()

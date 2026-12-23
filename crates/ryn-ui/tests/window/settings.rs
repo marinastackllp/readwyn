@@ -1,15 +1,10 @@
-//! The window checks of the Settings window, the e-readers, and the sync.
-
 use super::*;
 
-/// The name of the connected device that the Sync screen and the device card show from the
-/// server's record of it.
 fn record_name(view: &LibraryWindow) -> Option<String> {
     let device = view.state.sync.device()?;
     view.state.sync.known_of(device).map(|k| k.name.clone())
 }
 
-/// Waits until Settings › E-readers lists `want`: each name with its "Connected".
 async fn wait_ereaders(
     cx: &mut AsyncApp,
     settings: WindowHandle<ryn_ui::settings::SettingsWindow>,
@@ -44,9 +39,6 @@ async fn wait_ereaders(
     }
 }
 
-/// A rename of an e-reader in the Settings window shows at once on the Sync screen of the
-/// library window (`Change::Ereaders`), and "Connected" of Settings › E-readers follows the
-/// checks for devices of the library window while the tab shows (`Change::Devices`).
 pub(crate) async fn ereader_change_checks(
     cx: &mut AsyncApp,
     window: WindowHandle<LibraryWindow>,
@@ -61,7 +53,6 @@ pub(crate) async fn ereader_change_checks(
         .unwrap()
         .clone()
         .expect("the Kobo is connected");
-    // The Kobo synced: it has its key, and the record with the name that I gave it.
     *calls.known.lock().unwrap() = vec![KnownDevice {
         key: KEY.into(),
         name: "Sid’s Kobo".into(),
@@ -89,8 +80,6 @@ pub(crate) async fn ereader_change_checks(
         .expect("the Settings window opens");
     wait_ereaders(cx, settings, "the connected Kobo", &[("Sid’s Kobo", true)]).await;
 
-    // I rename the Kobo in Settings › E-readers: the backend keeps the name, and the Settings
-    // window tells the other windows.
     {
         let mut known = calls.known.lock().unwrap();
         known[0].name = "Reading Kobo".into();
@@ -104,7 +93,6 @@ pub(crate) async fn ereader_change_checks(
     .await;
     wait_ereaders(cx, settings, "the new name", &[("Reading Kobo", true)]).await;
 
-    // While the tab shows, I unplug the Kobo, then plug it in again.
     *calls.device.lock().unwrap() = None;
     wait_ereaders(
         cx,
@@ -119,7 +107,6 @@ pub(crate) async fn ereader_change_checks(
         .update(cx, |_, window, _| window.remove_window())
         .unwrap();
 
-    // The Kobo of the other checks again: no key and no record, on the screen before.
     calls.known.lock().unwrap().clear();
     *calls.device.lock().unwrap() = Some(kobo);
     wait_for(cx, window, "the Kobo without its record", |v| {
@@ -310,7 +297,6 @@ pub(crate) async fn sync_checks(
         })
         .unwrap();
     assert!(calls_contain("preview /Volumes/KOBOeReader FromDevice"));
-    // Row 2 is newer on the target, so it starts unticked.
     assert!(
         calls_contain("apply 1 merge=true unchecked=[2, 3]"),
         "{:?}",

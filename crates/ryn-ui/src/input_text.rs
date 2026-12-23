@@ -1,6 +1,3 @@
-//! The offsets of the text of a field (`crate::input`): the lines and the words that the
-//! keys move by, and the ranges of an edit.
-
 use std::ops::Range;
 
 use unicode_segmentation::UnicodeSegmentation;
@@ -13,8 +10,6 @@ pub(crate) fn line_end(text: &str, offset: usize) -> usize {
     text[offset..].find('\n').map_or(text.len(), |i| offset + i)
 }
 
-/// The word at `offset`, by Unicode word boundaries: a word, a run of spaces, or a
-/// punctuation mark. At the end of the text, the last word.
 pub(crate) fn word_range(text: &str, offset: usize) -> Range<usize> {
     let mut last = 0..0;
     for (start, segment) in text.split_word_bound_indices() {
@@ -31,8 +26,6 @@ fn is_word(segment: &str) -> bool {
     segment.chars().any(char::is_alphanumeric)
 }
 
-/// Where Option+Left goes from `offset`: the start of the word that holds the offset, or
-/// of the word before it. Spaces and punctuation are skipped, as in macOS.
 pub(crate) fn word_left(text: &str, offset: usize) -> usize {
     text.split_word_bound_indices()
         .rev()
@@ -55,7 +48,6 @@ pub(crate) fn line_range(text: &str, offset: usize, multiline: bool) -> Range<us
     }
 }
 
-/// The byte offset in `text` of a UTF-16 offset, at most the end of the text.
 pub(crate) fn utf8_offset(text: &str, offset_utf16: usize) -> usize {
     let mut bytes = 0;
     let mut utf16_count = 0;
@@ -69,9 +61,6 @@ pub(crate) fn utf8_offset(text: &str, offset_utf16: usize) -> usize {
     bytes
 }
 
-/// The range of `content` that an edit replaces: the range that the platform gives (in
-/// UTF-16), else the marked text, else the selection. It lies inside the content, on char
-/// boundaries.
 pub(crate) fn edit_range(
     content: &str,
     range_utf16: Option<&Range<usize>>,
@@ -86,7 +75,6 @@ pub(crate) fn edit_range(
     range.start..range.end.max(range.start)
 }
 
-/// Replaces `range` of `content` with `new_text`. The caret goes after the new text.
 pub(crate) fn replace_text(
     content: &str,
     range: Range<usize>,
@@ -99,10 +87,8 @@ pub(crate) fn replace_text(
     )
 }
 
-/// Replaces `range` of `content` with the marked text `new_text` of the input method, and
-/// gives the new content, the marked range, and the selection. `selected_utf16` is
-/// relative to `new_text`, as in `setMarkedText` of macOS and the caret of a Windows
-/// composition. Without it, the caret goes after the new text.
+/// `selected_utf16` is relative to `new_text`, as in `setMarkedText` of macOS and the caret of a
+/// Windows composition.
 pub(crate) fn mark_text(
     content: &str,
     range: Range<usize>,

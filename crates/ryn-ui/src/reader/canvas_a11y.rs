@@ -1,21 +1,3 @@
-//! What the canvas of a page gives a screen reader: the lines as text runs in the
-//! structure of the page, and the links. The canvas of the first page of the spread gives
-//! the document of the whole chapter: the pages that show at their place, and the other
-//! pages outside the window, so that the screen reader reads on past the page and the
-//! reader turns to the page that it reads.
-//!
-//! The page of the reader is a document. Each line is a text run with the place of each
-//! character, so the screen reader reads the page by line, word, and character. While the
-//! reader has the focus, the screen reader is on the first page of the spread
-//! (`Window::a11y_begin_focused`).
-//!
-//! The lines stay text runs of the document "Page", so reading by line, word, and
-//! character, Say All, the caret, and the selection work in the structure too. The nodes of
-//! the structure (`ryn_view::reader::structure`) hold the lines: `part_a11y` gives the node
-//! of each part, and `PageGift::give` gives the node of an image. The canvas builds the
-//! structure only while a screen reader reads the window (`Window::a11y_collecting`).
-//! Without one, the paint builds nothing more.
-
 use std::hash::{Hash, Hasher};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -34,43 +16,31 @@ use ryn_text::text;
 
 use super::canvas::{CanvasLink, PageCanvas, PageStructure};
 
-/// What the canvas of a page gives a screen reader.
 #[derive(Clone, Default)]
 pub enum PageA11y {
-    /// Its own page, as a document "Page".
     #[default]
     Own,
-    /// Nothing: the document of the chapter that another canvas gives holds the page.
     Elsewhere,
-    /// The document of the whole chapter.
     Chapter(ChapterText),
 }
 
-/// What the reader does when the screen reader reaches an offset of a chapter: the chapter,
-/// the offset, and true if the screen reader put its caret there (`A11yReach::caret`).
+/// The chapter, the offset, and true if the screen reader put its caret there.
 pub type OnReach = Rc<dyn Fn(u32, u32, bool, &mut Window, &mut App)>;
 
-/// What the canvas of the first page of the spread needs for the document of its chapter.
 #[derive(Clone)]
 pub struct ChapterText {
     pub chapter: u32,
     pub layout: Arc<ChapterLayout>,
-    /// The index of the page of this canvas in `layout`.
     pub own: usize,
-    /// The place of the text column of each page of `layout` from the origin of this
-    /// canvas: a page that shows at its place, the others outside the window.
+    /// The text column of each page of `layout`, from the origin of this canvas.
     pub places: Vec<(f32, f32)>,
-    /// The other pages of the chapter that show, by index, with their links.
     pub shown: Vec<(usize, Vec<CanvasLink>)>,
-    /// The place of the caret: a canonical-text offset of the chapter. `None`: the start of
-    /// the first line of this page.
+    /// `None`: the start of the first line of this page.
     pub caret: Option<u32>,
-    /// What the reader does when the screen reader reaches an offset of the chapter.
     pub on_reach: OnReach,
 }
 
-/// One character of a line for a screen reader: its x from the left of the line, its
-/// width, and its canonical-text offset (`None` for a space of a gap or the hyphen).
+/// `offset` is `None` for a space of a gap or the hyphen.
 #[derive(Clone, Copy)]
 struct LineChar {
     c: char,
@@ -79,9 +49,6 @@ struct LineChar {
     offset: Option<u32>,
 }
 
-/// The x of byte `index` of `fragment` from the left of the fragment: from its shape, else
-/// spread evenly over its width (a line that is not painted: the screen reader needs no
-/// exact boxes outside the window).
 fn x_in(fragment: &Fragment, shape: Option<&ShapedLine>, index: usize) -> f32 {
     match shape {
         Some(line) => f32::from(line.x_for_index(index)),
@@ -95,14 +62,6 @@ fn x_in(fragment: &Fragment, shape: Option<&ShapedLine>, index: usize) -> f32 {
     }
 }
 
-/// The text run of one line, or of a piece of a line, for a screen reader: the text of its
-/// fragments, with a space where the line has a gap between two fragments, and the x of
-/// each character from the left of the run. Also gives the left and the width of the run,
-/// and the canonical offset of each character. The first `canonical` fragments are text
-/// of the book; the rest (the hyphen) are not. The characters in `selection` (canonical
-/// offsets) are the selected characters of the run. The characters of a formula of
-/// `formulas` give the words of the formula in their place. A run that ends its line
-/// (`line_end`) ends with a space or a hyphen.
 fn text_run(
     shaped: &[(&Fragment, Option<ShapedLine>)],
     canonical: usize,
@@ -158,9 +117,8 @@ fn text_run(
     if text.trim().is_empty() {
         return None;
     }
-    // The text of the page joins the runs of its lines: a line that does not end in a
-    // space or a hyphen gets a space of no width, so that its last word and the first
-    // word of the next line stay two words.
+    // The text of the page joins the runs of its lines: the space keeps the last word and the first
+    // word of the next line apart.
     if line_end && !text.ends_with(char::is_whitespace) && !text.ends_with('-') {
         text.push(' ');
         positions.push(end - left);
@@ -182,11 +140,6 @@ fn text_run(
     ))
 }
 
-/// `chars` with the characters of each formula of `formulas` replaced by its words. The
-/// words share the box of the characters of the formula on the line, and each takes the
-/// offset of the start of the formula, so that a selection of the formula selects them. So
-/// reading by line, word, and character, Say All, and the read-all of VoiceOver speak the
-/// words. A formula is a run of its own in its line, as a link is.
 fn with_formula_words(chars: Vec<LineChar>, formulas: &[SpokenFormula]) -> Vec<LineChar> {
     if formulas.is_empty() {
         return chars;
@@ -204,7 +157,6 @@ fn with_formula_words(chars: Vec<LineChar>, formulas: &[SpokenFormula]) -> Vec<L
             continue;
         };
         let mut j = i;
-        // The formula goes on through a space of a gap between two of its characters.
         let inside = |k: usize| {
             formula_of(&chars[k]) == Some(formula)
                 || (chars[k].offset.is_none()
@@ -231,33 +183,25 @@ fn with_formula_words(chars: Vec<LineChar>, formulas: &[SpokenFormula]) -> Vec<L
     out
 }
 
-/// A piece of a line for a screen reader: the run of a link of the page (an index of the
-/// links of its page), or of the text between the links.
 pub(super) struct Piece {
     link: Option<usize>,
-    /// The formula of the run: an index of the spoken formulas of the page.
     formula: Option<usize>,
     run: gpui::A11yTextRun,
     bounds: Bounds<Pixels>,
-    /// The canonical offset of each character of the run.
     offsets: Vec<Option<u32>>,
-    /// The canonical offset where the line of the run starts, if its first word went to the
-    /// line before ([`join_hyphenated`]): a caret at the start of the line is on this run.
+    /// Set if the first word of the line went to the line before (`join_hyphenated`): a caret at
+    /// the start of the line is on this run.
     line_start: Option<u32>,
 }
 
 impl Piece {
-    /// The first canonical offset of the run.
     fn start(&self) -> Option<u32> {
         self.offsets.iter().flatten().next().copied()
     }
 }
 
-/// The pieces of the lines of a page: one entry for each line, `None` for a line that the
-/// paint skipped or that has no text.
 pub(super) type PageRuns = Vec<Option<Vec<Piece>>>;
 
-/// The link of `links` that `fragment` is a part of.
 fn link_of(links: &[CanvasLink], fragment: &Fragment) -> Option<usize> {
     fragment.link.as_ref()?;
     links
@@ -265,7 +209,6 @@ fn link_of(links: &[CanvasLink], fragment: &Fragment) -> Option<usize> {
         .position(|l| l.link.range.contains(&fragment.start))
 }
 
-/// The box of `rect` of a page whose text column is at `origin`.
 fn placed(origin: Point<Pixels>, rect: &Rect) -> Bounds<Pixels> {
     Bounds::new(
         point(origin.x + px(rect.x), origin.y + px(rect.y)),
@@ -273,10 +216,6 @@ fn placed(origin: Point<Pixels>, rect: &Rect) -> Bounds<Pixels> {
     )
 }
 
-/// The pieces of a line for a screen reader: the runs of its links and of the text
-/// between them. The hyphen goes with the piece before it. The runs of one line name
-/// each other (`A11yTextRun::next_on_line`). In the document of a chapter, each run has
-/// the key of its chapter and its first offset (`keyed`).
 pub(super) fn line_pieces(
     line: &Line,
     shaped: &[(&Fragment, Option<ShapedLine>)],
@@ -287,8 +226,6 @@ pub(super) fn line_pieces(
     keyed: Option<u32>,
 ) -> Vec<Piece> {
     let canonical = line.fragments.len();
-    // The pieces: a link, a formula, or the text between them. The hyphen goes with the
-    // piece before it.
     type Key = (Option<usize>, Option<usize>);
     let mut groups: Vec<(Key, std::ops::Range<usize>)> = Vec::new();
     for (i, (fragment, _)) in shaped.iter().enumerate() {
@@ -331,8 +268,6 @@ pub(super) fn line_pieces(
             line_start: None,
         });
     }
-    // A footnote reference says its own words ("Note 1"), apart from the word before it.
-    // Otherwise Say All and the lines read "morning1", and nothing says that it is a note.
     let mut notes: Vec<usize> = Vec::new();
     for (n, piece) in pieces.iter_mut().enumerate() {
         let Some(link) = piece.link.and_then(|k| links.get(k)) else {
@@ -345,9 +280,8 @@ pub(super) fn line_pieces(
         note_words(piece, &title);
         notes.push(n);
     }
-    // A space between two words is the gap between their fragments. At the edge of a
-    // link the gap is between two runs: the run before it takes the space, so that the
-    // line reads "kept the times", not "keptthe times". The space has no canonical offset.
+    // At the edge of a link, the gap between two words is between two runs: without the space, a
+    // screen reader reads "keptthe times".
     for n in 1..pieces.len() {
         let next_left = f32::from(pieces[n].bounds.origin.x);
         let next_starts_with_space = pieces[n].run.text.starts_with(char::is_whitespace);
@@ -365,7 +299,6 @@ pub(super) fn line_pieces(
             piece.bounds.size.width = px(next_left - left);
         }
     }
-    // The words of a footnote reference start a word of their own, also without a gap.
     for n in notes.into_iter().filter(|n| *n > 0) {
         let piece = &mut pieces[n - 1];
         if piece.run.text.ends_with(char::is_whitespace) {
@@ -387,7 +320,6 @@ pub(super) fn line_pieces(
     pieces
 }
 
-/// One character of a run, with its box, its canonical offset, and whether it is selected.
 #[derive(Clone, Copy)]
 struct RunChar {
     c: char,
@@ -397,7 +329,6 @@ struct RunChar {
     selected: bool,
 }
 
-/// The characters of the run of `piece`.
 fn run_chars(piece: &Piece) -> Vec<RunChar> {
     piece
         .run
@@ -414,7 +345,6 @@ fn run_chars(piece: &Piece) -> Vec<RunChar> {
         .collect()
 }
 
-/// Gives the run of `piece` the characters `chars`.
 fn set_run_chars(piece: &mut Piece, chars: &[RunChar]) {
     piece.run.text = chars.iter().map(|c| c.c).collect();
     piece.run.positions = chars.iter().map(|c| c.x).collect();
@@ -425,10 +355,6 @@ fn set_run_chars(piece: &mut Piece, chars: &[RunChar]) {
     piece.run.selected = first.zip(last).map(|(first, last)| first..last + 1);
 }
 
-/// Gives the run of a footnote reference the words `title` ("Note 1") in place of the
-/// characters of the reference. The words share the box of these characters, and each takes
-/// the offset of the start of the reference, so that a selection of the reference selects
-/// them. The characters without an offset after them (a space) stay.
 fn note_words(piece: &mut Piece, title: &str) {
     let chars = run_chars(piece);
     let Some(first) = chars.iter().position(|c| c.offset.is_some()) else {
@@ -455,8 +381,6 @@ fn note_words(piece: &mut Piece, title: &str) {
     set_run_chars(piece, &out);
 }
 
-/// The number of characters at the start of `text` that end a word that the line before
-/// broke with a hyphen: the rest of the word, and the spaces after it.
 fn carried_len(text: impl Iterator<Item = char> + Clone) -> usize {
     let word = text.clone().take_while(|c| !c.is_whitespace()).count();
     if word == 0 {
@@ -465,13 +389,6 @@ fn carried_len(text: impl Iterator<Item = char> + Clone) -> usize {
     word + text.skip(word).take_while(|c| c.is_whitespace()).count()
 }
 
-/// A word that the layout breaks at the end of a line with a hyphen is one word for a
-/// screen reader (not "about Pro-", then "ject Gutenberg-tm,"): the line gets the rest of
-/// the word from the start of the next line of the page in place of the hyphen, and the
-/// next line starts after it. The hyphen is no text of the book. A word that goes on in a
-/// link or a formula of its own stays as it is; a word that goes on on the next page joins
-/// in [`join_pages`]. `lines` are the lines of the page and `runs` their pieces; `chapter`
-/// keys the runs in the document of a chapter.
 pub(super) fn join_hyphenated(lines: &[Line], runs: &mut PageRuns, chapter: Option<u32>) {
     for (i, line) in lines.iter().enumerate() {
         if line.hyphen.is_none() || i + 1 >= runs.len() {
@@ -484,11 +401,6 @@ pub(super) fn join_hyphenated(lines: &[Line], runs: &mut PageRuns, chapter: Opti
     }
 }
 
-/// A word that the last line of a page (`before`, with its pieces `this`) breaks with a
-/// hyphen is one word for a screen reader with its rest at the start of the first line of
-/// the next page (`after`, with its pieces `next`), in the document of a chapter: not "the
-/// assiduous atten-" at the end of a page, then "tions which…" on the next page. The rule
-/// is the rule of [`join_hyphenated`].
 pub(super) fn join_pages(
     before: &Line,
     this: &mut Option<Vec<Piece>>,
@@ -501,9 +413,7 @@ pub(super) fn join_pages(
     }
 }
 
-/// Moves the rest of a word that the line of `this` breaks with a hyphen from the start of
-/// the line of `next` to the end of the line of `this`, in place of the hyphen. Two pages
-/// number their links each for itself: `across_pages` leaves the test of the link to
+/// Two pages number their links each for itself: `across_pages` leaves the test of the link to
 /// [`Line::breaks_word_into`].
 fn join_word(
     this: &mut Option<Vec<Piece>>,
@@ -530,7 +440,6 @@ fn join_word(
         return;
     }
     let word: Vec<RunChar> = rest.drain(..carried).collect();
-    // The hyphen and the space after it have no offset: the word takes their place.
     let mut joined = run_chars(last);
     let mut at = joined.last().map_or(0.0, |c| c.x + c.width);
     while joined.last().is_some_and(|c| c.offset.is_none()) {
@@ -543,8 +452,6 @@ fn join_word(
         x: at + (c.x - base),
         ..*c
     }));
-    // The line ends with a space, so that its last word and the next line stay two
-    // words.
     if !joined.last().is_some_and(|c| c.c.is_whitespace()) {
         let end = joined.last().map_or(at, |c| c.x + c.width);
         joined.push(RunChar {
@@ -558,7 +465,6 @@ fn join_word(
     let width = joined.iter().map(|c| c.x + c.width).fold(0.0_f32, f32::max);
     set_run_chars(last, &joined);
     last.bounds.size.width = px(f32::from(last.bounds.size.width).max(width));
-    // The next line starts after the word.
     while rest
         .first()
         .is_some_and(|c| c.offset.is_none() && c.c.is_whitespace())
@@ -587,16 +493,13 @@ fn join_word(
     }
 }
 
-/// True if a line of `page` has text: a page of pictures alone has none.
 fn has_text(page: &Page) -> bool {
     page.lines
         .iter()
         .any(|line| line.fragments.iter().any(|f| !f.text.trim().is_empty()))
 }
 
-/// True if page `index` of `pages` gives the line of a page without text
-/// ([`no_text_piece`]): it has no text, and no page with text holds its start, whose run
-/// key the line takes.
+/// The line takes the run key of the start of the page, so no page with text may hold that start.
 fn is_blank(pages: &[Arc<Page>], index: usize) -> bool {
     let Some(page) = pages.get(index) else {
         return false;
@@ -609,17 +512,12 @@ fn is_blank(pages: &[Arc<Page>], index: usize) -> bool {
         })
 }
 
-/// The one line of a page without text for a screen reader: "No text on this page", over
-/// the top of the page (`bounds`), with the run key of the start of the page in the
-/// document of a chapter (`chapter`). Without it, the document of such a page (for example
-/// a cover that is a picture without a description) has no text at all: Say All reads
-/// nothing, and Orca says only "Page document frame". `None` for a page with text.
+/// Without this line, Say All reads nothing on such a page, and Orca says only "Page document
+/// frame".
 fn no_text_piece(page: &Page, chapter: Option<u32>, bounds: Bounds<Pixels>) -> Option<Piece> {
     if has_text(page) {
         return None;
     }
-    // A page of pictures says them: a line that says only that the page has no text does
-    // not say that it holds an image.
     let words = match page.images.len() {
         0 => text!("reader-page-no-text").to_owned(),
         count => text!("reader-page-images-no-text", count = count),
@@ -645,17 +543,11 @@ fn no_text_piece(page: &Page, chapter: Option<u32>, bounds: Bounds<Pixels>) -> O
     })
 }
 
-/// The caret on the line of a page without text ([`no_text_piece`]) of `chapter`: its key
-/// and the first character, if the caret `caret` is on the page or has no place (the start
-/// of the spread). `None` for a page with text.
 fn no_text_caret(page: &Page, chapter: u32, caret: Option<u32>) -> Option<(u64, usize)> {
     let on_page = caret.is_none_or(|c| c == page.start || (page.start <= c && c < page.end));
     (!has_text(page) && on_page).then(|| (run_key(chapter, page.start), 0))
 }
 
-/// What a link tells a screen reader: a link with its text as its name. A footnote
-/// reference is "Note 1", as the title of its note. A link that leaves the book has
-/// its address as its description.
 fn link_a11y(link: &PageLink) -> gpui::A11y {
     let name = match link.target.footnote {
         Some(_) => ryn_view::reader::place::footnote_title(Some(link.text.trim())),
@@ -668,14 +560,9 @@ fn link_a11y(link: &PageLink) -> gpui::A11y {
     }
 }
 
-/// Gives a part of a formula to the screen reader: a group with the words of the part as
-/// its name and the name of its role ("numerator") as the name of the role, with the
-/// parts in it. The parts share the box of the formula.
-///
-/// A part has a name, or, on macOS, a text: VoiceOver does not stop at a part that has a
-/// value and no name. On macOS the page is web content, and VoiceOver said "2 editable
-/// denominator" for such a group. There the group has no name and holds one text with the words and the name of
-/// the role ("2 denominator"): VoiceOver reads the text as one element.
+/// On macOS the page is web content: VoiceOver says "2 editable denominator" for a group with a
+/// name, and does not stop at a part that has a value and no name. So the group there has no name
+/// and holds one text.
 fn give_part(part: &MathPart, bounds: Bounds<Pixels>, window: &mut Window) {
     let role = part.role.word().text();
     if cfg!(target_os = "macos") {
@@ -694,22 +581,7 @@ fn give_part(part: &MathPart, bounds: Bounds<Pixels>, window: &mut Window) {
     window.a11y_end();
 }
 
-/// What a node of the structure of a page tells a screen reader:
-///
-/// - `h1` to `h6`: a heading with its level, and the text of the heading on this page as its
-///   name. A heading that a page break splits is a heading on each page.
-/// - `ul`, `ol`, `li`: a list and its list items, with the place of each item in its list
-///   ("1 of 3"). A list in a list item is a list in that item.
-/// - `table`, `tr`, `td`, `th`: a table, its rows, and its cells, with the rows and the
-///   columns of the table and the row and the column of each cell. A `th` of the first row
-///   is a column header, a `th` of another row a row header.
-/// - A passage in another language: a node with the language of the passage (`xml:lang`,
-///   else `lang`), when it is not the language of the page.
-///
-/// No node of the structure has a click action. The nodes of this function, of an image
-/// (`PageGift::give`), and of a formula (`give_part`) are plain (`A11y::plain`). The node of
-/// a passage in another language is a generic container, and a generic container gets no
-/// click action.
+/// No node of the structure has a click action (`A11y::plain`). A generic container gets none.
 fn part_a11y(role: &PartRole) -> gpui::A11y {
     use gpui::{A11y, Role};
     match role {
@@ -744,28 +616,18 @@ fn part_a11y(role: &PartRole) -> gpui::A11y {
     }
 }
 
-/// The parts of one page for a screen reader: its lines in the structure of the page, its
-/// links, and its images, with its text column at `origin`.
 struct PageGift<'a> {
     page: &'a Page,
     runs: &'a PageRuns,
     links: &'a [CanvasLink],
-    /// The formulas of the page that the screen reader speaks with their words.
     formulas: &'a [SpokenFormula],
     origin: Point<Pixels>,
-    /// The box of the page, for a node without lines of its own.
     bounds: Bounds<Pixels>,
-    /// The chapter of the document of the whole chapter, whose runs have keys
-    /// (`run_key`); `None` for the document of a page.
     chapter: Option<u32>,
-    /// The page gives the line of a page without text ([`no_text_piece`]).
     blank: bool,
 }
 
 impl PageGift<'_> {
-    /// Gives the pieces of a line to the screen reader. A link is a node that holds the
-    /// runs of its text; it stays open into the next line if it goes on there. `open` is
-    /// the link node that is open, and `begun` tells which links have a node.
     fn give_line(
         &self,
         pieces: &[Piece],
@@ -782,9 +644,8 @@ impl PageGift<'_> {
                 if let Some(k) = piece.link
                     && let Some(link) = self.links.get(k)
                 {
-                    // The node keeps its id when its page starts or stops to show, and
-                    // its focus handle comes or goes: the cursor of VoiceOver stays on a
-                    // link that the rotor chose on another page.
+                    // The key keeps the id of the node when its focus handle comes or goes: the
+                    // cursor of VoiceOver stays on a link that the rotor chose on another page.
                     let a11y = match piece.run.key {
                         Some(key) => link_a11y(&link.link).key(key),
                         None => link_a11y(&link.link),
@@ -804,10 +665,8 @@ impl PageGift<'_> {
                     *open = Some(k);
                 }
             }
-            // A formula is a node of the role `Math` that holds the run of its words and
-            // its parts (`docs/information/reader.md`, "The page for a screen reader", says why
-            // each part is a plain group). The node has no name: VoiceOver says the name
-            // of a group and then its text in a read-all, and the run says the words.
+            // The node has no name: in a read-all, VoiceOver says the name of a group and then its
+            // text.
             if let Some(formula) = piece.formula.and_then(|k| self.formulas.get(k)) {
                 let math = gpui::A11y::new(gpui::Role::Math).plain();
                 window.a11y_begin(&math, piece.bounds);
@@ -820,7 +679,6 @@ impl PageGift<'_> {
             }
             window.a11y_text_run(&piece.run, piece.bounds);
         }
-        // A link that ends on this line closes here.
         if let Some(k) = *open {
             let goes_on = match (pieces.last(), self.links.get(k)) {
                 (Some(last), Some(link)) => {
@@ -839,8 +697,6 @@ impl PageGift<'_> {
         }
     }
 
-    /// Gives the lines, the links, and the images of the page in the structure of the
-    /// page (`structure`), or in reading order without one.
     fn give(&self, structure: Option<&PageStructure>, window: &mut Window) {
         if self.blank
             && let Some(piece) = no_text_piece(self.page, self.chapter, self.bounds)
@@ -876,7 +732,6 @@ impl PageGift<'_> {
                 .get(index)
                 .map(|image| placed(self.origin, &image.rect))
         };
-        // The box of each node: the boxes of its lines and its images.
         let mut boxes: Vec<Option<Bounds<Pixels>>> = vec![None; parts.len()];
         let mut open: Vec<usize> = Vec::new();
         for (at, part) in parts.iter().enumerate() {
@@ -920,12 +775,8 @@ impl PageGift<'_> {
                         Some(label) => SharedString::from(label.clone()),
                         None => SharedString::from(text!("reader-image-no-description")),
                     };
-                    // An image with `alt` has the description as its name. An image
-                    // with an empty `alt` is a decoration: it has no node. An image
-                    // without `alt` is "Image without a description".
-                    // The image stands for its place in the chapter: a screen reader
-                    // that asks to scroll it into view ("find next image" of VoiceOver)
-                    // turns to its page.
+                    // A screen reader that asks to scroll the image into view ("find next image" of
+                    // VoiceOver) turns to its page.
                     let mut image = gpui::A11y::labeled(gpui::Role::Image, label).plain();
                     if let (Some(chapter), Some(placed)) = (self.chapter, page.images.get(*index)) {
                         image = image.reach(run_key(chapter, placed.offset));
@@ -939,11 +790,8 @@ impl PageGift<'_> {
     }
 }
 
-/// The node of the document of a page or of a chapter. Each chapter is a node of its own
-/// (`document_key`): VoiceOver keeps the menus of its rotor for the node. The document is
-/// "Page" in the view Pages and "Scroll view" in the view Scroll (`scrolls`), so that a
-/// reader who chose Scroll does not hear "Page". Its description is the place that the
-/// footer says (`place`), which Where Am I says.
+/// Each chapter is a node of its own (`document_key`), because VoiceOver keeps the menus of its
+/// rotor for the node.
 fn document(
     structure: Option<&PageStructure>,
     chapter: Option<u32>,
@@ -970,9 +818,8 @@ fn document(
     document
 }
 
-/// What makes the nodes of page `index` of `pages` that does not show: they stay the same
-/// while these do. The pages before and after it count: a word that the layout breaks at the
-/// edge of the page joins with its rest on the page next to it ([`join_pages`]).
+/// The pages before and after count too: a word that breaks at the edge joins with its rest there
+/// ([`join_pages`]).
 fn page_stamp(pages: &[Arc<Page>], index: usize, structure: Option<&PageStructure>) -> u64 {
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     for at in [index.checked_sub(1), Some(index), index.checked_add(1)] {
@@ -988,9 +835,6 @@ fn page_stamp(pages: &[Arc<Page>], index: usize, structure: Option<&PageStructur
 }
 
 impl PageCanvas {
-    /// Gives the page to the screen reader: a document of the lines in `runs` (one for each
-    /// line of the page, `None` for a line that the paint skipped), in the structure of
-    /// the page.
     pub(super) fn give_structure(
         &self,
         page: &Page,
@@ -1024,7 +868,6 @@ impl PageCanvas {
         window.a11y_end();
     }
 
-    /// The formulas of `page` that the screen reader speaks with their words.
     fn page_formulas(&self, page: &Page) -> Vec<SpokenFormula> {
         match &self.structure {
             Some(structure) => spoken_formulas(&structure.chapter, page),
@@ -1032,9 +875,6 @@ impl PageCanvas {
         }
     }
 
-    /// The pieces of the lines of a page that this canvas does not paint, with its text
-    /// column at the origin: `shapes` gives the exact boxes of a page that shows, and the
-    /// boxes of the other pages are spread evenly over their fragments.
     fn page_runs(
         &self,
         text: &ChapterText,
@@ -1049,9 +889,6 @@ impl PageCanvas {
         (runs, formulas)
     }
 
-    /// The pieces of `lines` of a page of the chapter of `text`, whose links are `links` and
-    /// whose spoken formulas are `formulas`. A line has the boxes of its shapes if its page
-    /// `shows`.
     fn lines_runs(
         &self,
         text: &ChapterText,
@@ -1069,7 +906,6 @@ impl PageCanvas {
                     .iter()
                     .chain(&line.hyphen)
                     .map(|fragment| {
-                        // A formula has no shape: its words spread over its drawing.
                         let shape = (shows && fragment.math.is_none())
                             .then(|| self.shape(fragment, window));
                         (fragment, shape)
@@ -1089,8 +925,6 @@ impl PageCanvas {
             .collect()
     }
 
-    /// The pieces of the lines `range` of `page` of the chapter of `text`, without their
-    /// shapes, for a word at the edge of the page next to it ([`Self::join_edges`]).
     fn edge_runs(
         &self,
         text: &ChapterText,
@@ -1109,11 +943,6 @@ impl PageCanvas {
         runs
     }
 
-    /// Joins a word that the layout breaks with a hyphen at an edge of page `index` of the
-    /// chapter of `text` with its rest on the page next to it ([`join_pages`]): the first
-    /// line of the page starts after the rest of a word of the page before, and its last
-    /// line takes the rest of its word from the page after. `runs` are the pieces of the
-    /// page. The pages of the chapter are one text for a screen reader.
     fn join_edges(
         &self,
         text: &ChapterText,
@@ -1152,15 +981,9 @@ impl PageCanvas {
         }
     }
 
-    /// Gives the document of the whole chapter of `text` to the screen reader. `runs` are
-    /// the pieces of the lines of the page of this canvas, with its text column at the
-    /// origin. Each page is a part of the document with its own coordinate space at its
-    /// place (`Window::a11y_begin_moved`): a page that does not show keeps its nodes from
-    /// frame to frame (`Window::a11y_cached`), and a page turn moves it without a change
-    /// of its nodes. The boxes of the characters of such a page are spread evenly over its
-    /// fragments, and the page is not shaped. Only the translation of each page is new in
-    /// a frame: a frame of a chapter of 100 pages costs as much as a frame of a short
-    /// chapter.
+    /// A page that does not show is not shaped, and it keeps its nodes from frame to frame: only
+    /// its place is new. So a frame of a chapter of 100 pages costs as much as a frame of a short
+    /// one.
     pub(super) fn give_chapter(
         &self,
         text: &ChapterText,
@@ -1181,8 +1004,8 @@ impl PageCanvas {
             None => window.a11y_begin(&document, bounds),
         }
         let on_reach = text.on_reach.clone();
-        // The line of a page without text is no text of the book: a reach of it is the
-        // start of its page, not a later offset of the chapter.
+        // The line of a page without text is no text of the book: a reach of it is the start of its
+        // page, not a later offset.
         let blank_keys: Vec<u64> = (0..text.layout.pages.len())
             .filter(|index| is_blank(&text.layout.pages, *index))
             .filter_map(|index| text.layout.pages.get(index))
@@ -1199,11 +1022,9 @@ impl PageCanvas {
         });
         let local = Bounds::new(point(px(0.), px(0.)), bounds.size);
         let mut caret: Option<(u64, usize)> = None;
-        // The caret at the start of a line whose first word went to the line before, also on
-        // the page before: it wins over the run that holds the word.
+        // The caret at the start of a line whose first word went to the line before: it wins over
+        // the run that holds the word.
         let mut line_caret: Option<(u64, usize)> = None;
-        // The end of the last run of the chapter, if its page shows: the caret at the end of
-        // the chapter, where Say All of Orca puts it when it ends ([`caret_at_end`]).
         let last = text.layout.pages.len().saturating_sub(1);
         let mut end_run: Option<(u64, usize)> = None;
         for (index, page) in text.layout.pages.iter().enumerate() {
@@ -1213,8 +1034,6 @@ impl PageCanvas {
             let part =
                 gpui::A11y::new(gpui::Role::GenericContainer).key(page_key(text.chapter, index));
             if index != text.own && shown.is_none() {
-                // Only the place of the part changes from turn to turn: the nodes in it
-                // stay.
                 window.a11y_begin_moved(&part, local, by);
                 window.a11y_cached(
                     page_key(text.chapter, index),
@@ -1282,11 +1101,9 @@ impl PageCanvas {
             .give(structure, window);
             window.a11y_end();
         }
-        // The caret at the end of the chapter: at the end of its last run.
         let caret = line_caret
             .or(caret)
             .or_else(|| end_run.filter(|_| caret_at_end(&text.layout, text.caret)));
-        // The caret in a page that does not show: from the layout of its lines.
         let caret = caret.or_else(|| {
             let offset = text.caret?;
             let index = text.layout.page_for_offset(offset);
@@ -1307,10 +1124,6 @@ impl PageCanvas {
     }
 }
 
-/// The run of `runs` that holds the offset `caret`, or the first run without one: its key
-/// and the character of the caret in it. A caret at the start of a line whose first word
-/// went to the line before ([`join_hyphenated`]) is at the start of the run of that line:
-/// ↓ reads the next line, not the word again.
 fn caret_in(runs: &PageRuns, caret: Option<u32>) -> Option<(u64, usize)> {
     let line_start = caret_at_line_start(runs, caret);
     if line_start.is_some() {
@@ -1333,8 +1146,6 @@ fn caret_in(runs: &PageRuns, caret: Option<u32>) -> Option<(u64, usize)> {
     })
 }
 
-/// The run of `runs` whose line starts at the offset `caret` after a word that went to the
-/// line before ([`join_hyphenated`], [`join_pages`]): its key and the first character.
 fn caret_at_line_start(runs: &PageRuns, caret: Option<u32>) -> Option<(u64, usize)> {
     let caret = caret?;
     runs.iter()
@@ -1345,7 +1156,6 @@ fn caret_at_line_start(runs: &PageRuns, caret: Option<u32>) -> Option<(u64, usiz
         .map(|key| (key, 0))
 }
 
-/// The end of the last run of `runs` that has a key: its key and its number of characters.
 fn run_end(runs: &PageRuns) -> Option<(u64, usize)> {
     runs.iter()
         .flatten()
@@ -1354,9 +1164,7 @@ fn run_end(runs: &PageRuns) -> Option<(u64, usize)> {
         .find_map(|piece| Some((piece.run.key?, piece.run.text.chars().count())))
 }
 
-/// True if the caret `caret` is at the end of the text of the chapter of `layout`, or past
-/// it: Say All of Orca ends with its caret after the last character. No run holds that
-/// offset, and without this check the caret goes back to the start of the spread.
+/// Say All of Orca ends with its caret after the last character, and no run holds that offset.
 fn caret_at_end(layout: &ChapterLayout, caret: Option<u32>) -> bool {
     let end = layout
         .pages
@@ -1366,19 +1174,14 @@ fn caret_at_end(layout: &ChapterLayout, caret: Option<u32>) -> bool {
     caret.zip(end).is_some_and(|(caret, end)| caret >= end)
 }
 
-/// The run of a page that does not show that holds the offset `caret`, from the fragments
-/// of its lines: its key and about the character of the caret in it. A run starts at the
-/// first fragment of a line and where a link starts or ends ([`line_pieces`]). The rest of
-/// a word that the line before broke with a hyphen is in the last run of that line, and the
-/// run of the line starts after it ([`join_hyphenated`]). The line before the first line of
-/// `page` is the last line of the page `before` ([`join_pages`]).
+/// The runs must start where [`line_pieces`], [`join_hyphenated`], and [`join_pages`] start them.
 fn caret_in_layout(
     before: Option<&Page>,
     page: &Page,
     caret: u32,
     chapter: u32,
 ) -> Option<(u64, usize)> {
-    // The last two lines of the page before: its last run, and where it starts.
+    // Two lines: the last run of the page before, and where it starts.
     let before_lines = before.map_or(&[][..], |b| {
         b.lines
             .get(b.lines.len().saturating_sub(2)..)
@@ -1390,14 +1193,11 @@ fn caret_in_layout(
         .iter()
         .map(|line| (line, &before_links))
         .chain(page.lines.iter().map(|line| (line, &links)));
-    // The start of the last run of the line before.
     let mut run_before: Option<u32> = None;
     let mut previous: Option<&Line> = None;
     for (n, (line, links)) in lines.enumerate() {
         let link_at = |offset: u32| links.iter().position(|l| l.range.contains(&offset));
         let mut start: Option<(u32, Option<usize>)> = None;
-        // The rest of the word of the line before, at the start of this line. At the edge
-        // of two pages, the word goes on only by the rule of `join_pages`.
         let hyphen = previous.is_some_and(|p| {
             if n == before_lines.len() {
                 p.breaks_word_into(line)
@@ -1422,7 +1222,6 @@ fn caret_in_layout(
                 Some(first) if caret > from => {
                     Some((run_key(chapter, first), (caret - first) as usize))
                 }
-                // The caret at the start of the line: the run of the line.
                 _ => line
                     .fragments
                     .iter()
@@ -1433,7 +1232,6 @@ fn caret_in_layout(
         }
         for (k, fragment) in line.fragments.iter().enumerate() {
             let link = fragment.link.as_ref().and_then(|_| link_at(fragment.start));
-            // A fragment that the line before took whole starts no run.
             let from = match carried {
                 Some((_, to)) if k == 0 => to,
                 _ => fragment.start,

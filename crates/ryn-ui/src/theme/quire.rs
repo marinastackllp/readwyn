@@ -1,32 +1,21 @@
-//! Quire: the colours of each scheme and accent (`tokens.json`), and the type, shapes,
-//! and shadows of `quire.css`.
-
 use super::*;
 
 // Not UI text: a font family.
 pub const UI_FACE: &str = "Geist";
 // Not UI text: a font family.
 pub const BOOK_FACE: &str = "Literata";
-/// The headlines of the cards of year in review (`.hd`) and the titles of books
-/// (`.btitle`): Literata at the optical size of 34 px, with their letter spacing
-/// (-0.015 em) in its advances (`crate::fonts`).
+/// Its advances have the letter spacing of -0.015 em.
 /// Not UI text: a font family.
 pub const HEADLINE_FACE: &str = "Literata Display";
-/// The big numbers of the cards of year in review (`.huge`): Geist SemiBold with the
-/// letter spacing of `.huge` (-0.04 em) in its advances.
+/// Its advances have the letter spacing of -0.04 em.
 /// Not UI text: a font family.
 pub const NUMBER_FACE: &str = "Geist Display";
-/// The titles of the screens (`.h1`), and the other large titles and figures: Geist
-/// SemiBold with the letter spacing of `.h1` (-0.02 em) in its advances.
+/// Its advances have the letter spacing of -0.02 em.
 /// Not UI text: a font family.
 pub const TITLE_FACE: &str = "Geist Title";
-/// The sentences of the introduction (`.say`): Geist Medium with the letter spacing of
-/// `.say` (-0.01 em) in its advances.
+/// Its advances have the letter spacing of -0.01 em.
 /// Not UI text: a font family.
 pub const SENTENCE_FACE: &str = "Geist Sentence";
-/// The kicker of a card (`.kick` of the year in review and of the review card): 12.5/17
-/// 600 in capitals, tracked 0.06 em. `KICKER.set` gives its letters; the review card draws
-/// them at its own size.
 pub const KICKER: TextStyle = TextStyle {
     family: UI_FACE,
     size: 12.5,
@@ -50,18 +39,14 @@ pub mod ty {
         }
     }
 
-    /// `.h1`: the face of the titles has the letter spacing of -0.02 em in its advances.
     pub const H1: TextStyle = style(TITLE_FACE, 22.0, 28.0, 600.0);
     pub const H2: TextStyle = style(UI_FACE, 15.0, 22.0, 600.0);
     pub const H3: TextStyle = style(UI_FACE, 13.5, 20.0, 600.0);
     pub const BODY: TextStyle = style(UI_FACE, 13.5, 20.0, 400.0);
     pub const SM: TextStyle = style(UI_FACE, 12.5, 17.0, 400.0);
     pub const XS: TextStyle = style(UI_FACE, 11.5, 16.0, 400.0);
-    /// The title of a book on its screen (`.btitle`).
     pub const BOOK_TITLE: TextStyle = style(HEADLINE_FACE, 42.0, 48.0, 500.0);
-    /// The reader page (`.prose` at the default size).
     pub const PROSE: TextStyle = style(BOOK_FACE, 19.0, 31.0, 400.0);
-    /// A highlight in the notebook and on the book screen (`.quote`).
     pub const QUOTE: TextStyle = style(BOOK_FACE, 17.0, 29.0, 400.0);
 }
 
@@ -70,8 +55,6 @@ const HL_PINK: Rgba = 0xe8649eff;
 const HL_BLUE: Rgba = 0x3f8ae0ff;
 const HL_GREEN: Rgba = 0x4caf50ff;
 
-/// The colours that depend on the scheme only. The accent fields are filled by
-/// [`with_accent`].
 const LIGHT: Colors = Colors {
     win: 0xffffffff,
     side: 0xf5f6f8ff,
@@ -168,8 +151,6 @@ const DARK: Colors = Colors {
     mark_green: 0x3f7a35a8,
 };
 
-/// The accent colours: accent, accent-hi, accent-lo, on-accent, accent-ink,
-/// accent-wash, accent-line, sel.
 type AccentColors = [Rgba; 8];
 
 fn accent_colors(dark: bool, accent: Accent) -> AccentColors {
@@ -235,7 +216,6 @@ pub fn colors(dark: bool, accent: Accent) -> Colors {
     with_accent(if dark { DARK } else { LIGHT }, accent_colors(dark, accent))
 }
 
-/// The tokens of the page colour Sepia over Light (`.rd-win.sepia`, `tokens.json`).
 const SEPIA: Colors = Colors {
     reader_ground: 0xe7dcc5ff,
     reader_page: 0xf6efe0ff,
@@ -446,12 +426,6 @@ fn build(c: Colors, shadow: Shadows, dark: bool, accent: Accent) -> Theme {
     }
 }
 
-/// `theme` with Stronger contrast: the lines, the edges of the
-/// controls, the icons, the secondary text, and the scrim in the colours of the section
-/// `contrast` of `design/quire/tokens.json` (`.light.strong` and `.dark.strong` of
-/// `quire.css`). The secondary text is almost as dark as the main text (`ink-2` 13:1 or
-/// more on `win`), and the scrim behind a sheet is lighter. Without Stronger contrast,
-/// `ctrl-line` and `accent-line` of the tokens meet 3:1.
 pub fn stronger(theme: &Theme) -> Theme {
     let mut t = *theme;
     let (line, ctrl_line, icon) = if theme.dark {
@@ -470,17 +444,11 @@ pub fn stronger(theme: &Theme) -> Theme {
     t
 }
 
-/// The line, the edge of a control, and the icon colour with Stronger contrast.
 const STRONG_LIGHT: (Rgba, Rgba, Rgba) = (0x8a919dff, 0x5b6270ff, 0x4b515dff);
 const STRONG_DARK: (Rgba, Rgba, Rgba) = (0x6b7689ff, 0x9ca7baff, 0xc2cad8ff);
-/// The secondary text and the scrim with Stronger contrast.
 const STRONG_LIGHT_TEXT: (Rgba, Rgba) = (0x2a2f3aff, 0x0d101733);
 const STRONG_DARK_TEXT: (Rgba, Rgba) = (0xdce2ecff, 0x00000066);
 
-/// The theme of the page colour High contrast of the reader (`.rd-win.hc` of
-/// `design/quire/quire.css`): pure black on pure white in Light, pure white on pure black
-/// in Dark. A 1 px line of the ink edges the sheet and the popovers; the accent and the
-/// highlight colours stay. Only the reader uses it.
 pub fn high_contrast_theme(dark: bool, accent: Accent) -> Theme {
     let mut c = colors(dark, accent);
     let (paper, ink, well, line, ink_2, hover) = if dark {

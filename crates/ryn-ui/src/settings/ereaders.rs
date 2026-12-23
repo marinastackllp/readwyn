@@ -1,25 +1,16 @@
-//! Settings › E-readers (`SettingsDevices.dc.html`): every e-reader that synced with a
-//! library, also when it is not connected, with its drawing, its name, "Connected" if it
-//! is, its books, and the date of its first or last sync, and with "Rename…" and "Forget…"
-//! at the Admin level ([`SettingsWindow::ereader_row`]). A name applies in every library.
-//! A rename or a forget shows at once on the Sync screen, on the device card (which then
-//! no longer names a forgotten device), and in "Your e-readers"; a part that does not load keeps what shows, with no error. Then "When an
-//! e-reader connects", the defaults of the options of a device, and "Backups".
-
 use crate::sheet::SyncFirstAnswer;
 use ryn_api::devices::KnownDevice;
 use ryn_view::settings::backups::{self, BackupRow};
 
 use super::*;
 
-/// "Connected" beside the name of an e-reader, in green after a dot of 5 px
-/// (`SettingsDevices.dc.html`).
 fn connected_mark(t: &Theme) -> Div {
     let text = ryn_text::text!("settings-ereaders-connected");
     let mut mark = live_line_as(t, text, None, 1, 5.)
         .debug_selector(|| "ereader-connected".into())
         .text_color(c(t.colors.positive));
-    // The baseline of the mark is the foot of its dot: the middle of the line of the name.
+    // The baseline of the mark is the foot of its dot, so its middle aligns with the line of the
+    // name instead.
     mark.style().align_self = Some(gpui::AlignItems::Center);
     mark
 }
@@ -61,14 +52,12 @@ impl SettingsWindow {
         );
 
         let options = self.state.device_options;
-        // The row says that its check box is a default, as "Syncing" draws it: a reader
-        // looks for a setting of one e-reader here.
         rows.add_described(
             t,
             ryn_text::text!("settings-ereaders-sending-books"),
             ryn_text::text!("settings-ereaders-sending-books-spoken").to_owned(),
-            // The check box is the first control of the row: it says the sentence of the
-            // row too, which Orca does not say as the description of the row.
+            // The check box says the sentence of the row too: Orca does not say it as the
+            // description of the row.
             option_row_described(
                 t,
                 "kepub",
@@ -112,8 +101,6 @@ impl SettingsWindow {
         rows
     }
 
-    /// The row of a known e-reader: its drawing, its name or the field of its new name, its
-    /// line, Rename or the buttons of the edit, and Forget at the Admin level.
     fn ereader_row(
         &self,
         t: &Theme,
@@ -133,11 +120,8 @@ impl SettingsWindow {
                     .child(field(t, &self.edit_input, window, cx)),
             );
         } else {
-            // The Rename button says the name and the line in sentences, as one
-            // text: a drawn name as a loose text was read apart from the row, and
-            // not again after a rename. The drawn texts are hidden, and the row has
-            // no text of its own: otherwise Orca reads it as a text of the panel
-            // and then again as the description of Rename.
+            // Rename says the name and the line. The drawn texts are hidden: otherwise Orca reads
+            // them as a text of the panel, and again as the description of Rename.
             text = text.child(
                 div()
                     .debug_selector(|| "ereader-name".into())
@@ -154,12 +138,9 @@ impl SettingsWindow {
         let mut row = list_row(t, index == 0)
             .child(ereader_drawing(t))
             .child(text);
-        // Each button says the e-reader that it acts on: Tab does not reach the name.
         if !editing {
             let (key, name) = (device.key.clone(), device.name.clone());
             let spoken = ryn_text::text!("settings-ereaders-rename-spoken", name = name.as_str());
-            // The button gets the focus back when the edit of the name ends: it
-            // says the saved name.
             let target = self.rename_target == Some(RenameTarget::Ereader(key.clone()));
             row = row.child(
                 spoken_button_described(
@@ -209,8 +190,6 @@ impl SettingsWindow {
         row
     }
 
-    /// What the app does when an e-reader connects. A choice of one: the arrow keys choose
-    /// the other answer.
     fn on_connect_choice(&self, t: &Theme, cx: &mut Context<Self>) -> Div {
         let actions = [OnDeviceConnect::ShowSync, OnDeviceConnect::Stay];
         let mut connect = div().flex().flex_col().on_key_down(cx.listener(
@@ -263,9 +242,6 @@ impl SettingsWindow {
         connect
     }
 
-    /// "Send Kindle books as", a choice of one: each choice says where the Kindle lists the
-    /// book and what it shows as the cover. It is a default, as the KEPUB check box:
-    /// "Options for this device" of a Kindle changes it for that Kindle.
     fn kindle_choice(&self, t: &Theme, cx: &mut Context<Self>) -> Div {
         let options = self.state.device_options;
         let kinds = [KindleContentType::Ebok, KindleContentType::Pdoc];
@@ -335,7 +311,6 @@ impl SettingsWindow {
         kindle
     }
 
-    /// What the app does when an e-reader connects.
     fn set_on_connect(&mut self, action: OnDeviceConnect, cx: &mut Context<Self>) {
         self.note_applied();
         self.state.on_connect = action;
@@ -362,9 +337,6 @@ impl SettingsWindow {
 }
 
 impl SettingsWindow {
-    /// The body of "Backups": the note, the note of the last restore, the list of the
-    /// backups of each e-reader (`SettingsDevicesBackups.dc.html`), and "Show backups in
-    /// Finder". The state is in `ryn_view::settings::backups`.
     fn render_backups(&self, t: &Theme, cx: &mut Context<Self>) -> Div {
         let now = ryn_api::Timestamp::now();
         let offset = shared::local_offset();
@@ -464,9 +436,6 @@ impl SettingsWindow {
         )
     }
 
-    /// "Restore…" of a backup: it opens the alert. It is dimmed, with the reason in its
-    /// tooltip and its description, if the e-reader of the backup is not connected or a
-    /// restore runs. It says "Restoring…" while its restore runs.
     fn restore_button(
         &self,
         t: &Theme,
@@ -505,11 +474,6 @@ impl SettingsWindow {
         button.debug_selector(move || selector.clone())
     }
 
-    /// The alert of a restore (`SettingsDevicesRestore.dc.html`): the tag "Experimental"
-    /// over the default button "Sync first, then restore", "Restore without syncing", and
-    /// Cancel. Without an open library, "Restore" and Cancel
-    /// (`SettingsDevicesRestoreNoLibrary.dc.html`). Cancel and Escape close it, and the
-    /// e-reader stays as it is.
     pub(super) fn render_restore_alert(
         &self,
         t: &Theme,
@@ -565,18 +529,12 @@ impl SettingsWindow {
         )
     }
 
-    /// Cancel and Escape of the alert of a restore: the e-reader stays as it is, and the
-    /// focus goes back to the window.
     pub(super) fn cancel_restore(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.state.backups.cancel_restore();
         window.focus(&self.focus);
         cx.notify();
     }
 
-    /// A button of the alert that restores: the sync Device → Readwyn into the library of
-    /// the library window first if `sync_first`, then the restore. Then the note names the
-    /// backup that undoes it, the list loads again, and the other windows check the
-    /// e-readers again.
     fn restore(&mut self, sync_first: bool, window: &mut Window, cx: &mut Context<Self>) {
         let library = shared::hub(cx).read(cx).current_library.clone();
         let Some(request) = self.state.backups.take_restore(
@@ -603,8 +561,6 @@ impl SettingsWindow {
                 ) {
                     view.state.message = Some(message);
                 }
-                // Every window loads the e-readers again: this tab its list of backups,
-                // the library window the Sync screen and the device card.
                 shared::publish(Change::Ereaders, cx);
             },
         );
@@ -641,9 +597,6 @@ fn ereader_drawing(t: &Theme) -> Div {
         )
 }
 
-/// The defaults of the sync. Each check box says what it does as the same option of the
-/// Sync page says it, and that it is the default that "Options for this device" changes for
-/// one e-reader, as the KEPUB check box does.
 fn syncing_options(t: &Theme, options: DeviceOptions, cx: &mut Context<SettingsWindow>) -> Div {
     div()
         .flex()
@@ -682,8 +635,6 @@ fn syncing_options(t: &Theme, options: DeviceOptions, cx: &mut Context<SettingsW
                     ))
                     .into(),
                 ),
-                // The same words as the option of the Sync page: what On and Off
-                // do, for any device (`ryn_view::sync::keep_finished_spoken`).
                 Some(sentences(
                     &ryn_view::sync::keep_finished_spoken(ryn_text::text!("sync-device")),
                     ryn_text::text!("settings-ereaders-sending-books-spoken"),

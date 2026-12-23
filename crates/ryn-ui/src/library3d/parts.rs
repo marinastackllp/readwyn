@@ -1,13 +1,7 @@
-//! The parts of the 3D library that draw over the scene: the bar, the cards, the
-//! search, and the panel.
-
 use super::*;
 
-/// The left edge of the top bar: on macOS right of the window controls of the system, on
-/// Linux and Windows 20 px in. The system draws its controls at their size under the `zoom` of Larger
-/// text, so their part of the edge is smaller by the zoom in the units of the layout
-/// (`crate::window::bar_lead`). The layout tests draw the chrome of Linux on any system
-/// (`chrome::simulate`).
+/// macOS draws the window controls at the same size under the `zoom` of Larger text, so their part
+/// of the edge shrinks by the zoom.
 pub fn bar_left(chrome: crate::chrome::Chrome, zoom: f32) -> f32 {
     if !cfg!(target_os = "macos") || chrome.client {
         BAR_LEFT_LINUX
@@ -17,9 +11,6 @@ pub fn bar_left(chrome: crate::chrome::Chrome, zoom: f32) -> f32 {
 }
 
 impl Library3dView {
-    /// The top bar (`.l3bar`): "‹ Library", the tier and the number of books, the search,
-    /// and "?". On Linux, a press on the free part of the bar (the tier and its count)
-    /// moves the window (`chrome::drag_area`); the buttons keep their presses.
     pub(super) fn render_bar(
         &self,
         t: &Theme,
@@ -27,8 +18,6 @@ impl Library3dView {
         cx: &mut Context<Self>,
     ) -> gpui::Stateful<Div> {
         let colors = &t.colors;
-        // With Stronger contrast the bar has a line of the ink colour, and its secondary text
-        // is in the ink colour (`Library3dKeyboard.dc.html`, `.hud.hc`).
         let strong = crate::a11y::stronger_contrast(cx);
         let plain = |id: &'static str| {
             ui::button(id, Kind::Ghost)
@@ -41,7 +30,6 @@ impl Library3dView {
         };
         let back = plain("library3d-back")
             .debug_selector(|| "library3d-back".into())
-            // The way out: a screen reader names it, with its key.
             .a11y(
                 gpui::A11y::labeled(gpui::Role::Button, state::back_name())
                     .shortcut(ryn_text::text!("library3d-key-esc")),
@@ -119,12 +107,8 @@ impl Library3dView {
             .child(help)
     }
 
-    /// The window controls of Linux in a panel of their own at the top right, in the style
-    /// of the top bar (`.l3win`). None if the system draws the decorations, and on macOS.
     pub(super) fn render_window_panel(t: &Theme, chrome: crate::chrome::Chrome) -> Option<Div> {
         let controls = crate::chrome::controls(t, chrome, crate::chrome::Set::All)?;
-        // The caption buttons of Windows fill the panel, and its corners clip them
-        // (`WindowsLibrary3d.dc.html`).
         let padding = if chrome.windows {
             0.
         } else {
@@ -149,7 +133,6 @@ impl Library3dView {
         )
     }
 
-    /// A key cap of the card of the controls (`.kc`).
     fn key_cap(t: &Theme, text: &str, small: bool) -> Div {
         let colors = &t.colors;
         let size = if small { 20. } else { 26. };
@@ -172,7 +155,6 @@ impl Library3dView {
             .child(text.to_owned())
     }
 
-    /// A card in the middle (`.mid`), on the panel with the shadow of a sheet.
     pub(super) fn card_frame(t: &Theme, id: &'static str, width: f32) -> gpui::Stateful<Div> {
         div()
             .id(id)
@@ -268,7 +250,6 @@ impl Library3dView {
             .child(body)
     }
 
-    /// A text with the part `range` on the yellow mark (`u`).
     fn marked(t: &Theme, text: &str, range: Option<std::ops::Range<usize>>) -> Div {
         let Some(range) = range.filter(|r| {
             r.end <= text.len() && text.is_char_boundary(r.start) && text.is_char_boundary(r.end)
@@ -287,7 +268,6 @@ impl Library3dView {
             .child(text[range.end..].to_owned())
     }
 
-    /// The search (`.srch`): the field, the first 8 matches, and the hint.
     pub(super) fn render_search(&self, t: &Theme, window: &Window, cx: &mut Context<Self>) -> Div {
         let colors = &t.colors;
         let focused = self.search_input.focus_handle(cx).is_focused(window);
@@ -412,7 +392,6 @@ impl Library3dView {
             )
     }
 
-    /// The panel of the book in the hand (`.bp`).
     pub(super) fn render_panel(&self, t: &Theme, panel: Panel, cx: &mut Context<Self>) -> Div {
         let colors = &t.colors;
         let panel_name = match &panel.authors {
@@ -429,7 +408,6 @@ impl Library3dView {
             let bar = (panel.progress_row == Some(row))
                 .then_some(panel.progress)
                 .flatten()
-                // The bar has the label of its row as its name.
                 .map(|p| div().mt(px(7.)).child(ui::meter(t, p * 100., 4., *label)));
             div()
                 .flex()
@@ -489,7 +467,6 @@ impl Library3dView {
                 div()
                     .id("library3d-panel")
                     .debug_selector(|| "library3d-panel".into())
-                    // A screen reader reads the panel as a dialog named by the book.
                     .a11y(gpui::A11y::labeled(gpui::Role::Dialog, panel_name))
                     .occlude()
                     .w(px(340.))

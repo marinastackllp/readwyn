@@ -15,7 +15,6 @@ fn a_timer_waits_while_the_app_is_hidden_and_runs_when_it_shows() {
     let mut first = presence.wait().expect("the timer waits");
     let mut second = presence.wait().expect("each timer waits");
     assert_eq!(first.try_recv(), Ok(None));
-    // A second change to hidden wakes nothing.
     presence.set_shown(false);
     assert_eq!(first.try_recv(), Ok(None));
     presence.set_shown(true);

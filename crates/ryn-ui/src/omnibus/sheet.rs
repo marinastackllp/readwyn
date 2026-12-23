@@ -1,10 +1,3 @@
-//! EPUB merge and split (`EpubMergeBar.dc.html`, `EpubMerge.dc.html`,
-//! `EpubSplitMenu.dc.html`, `EpubSplit.dc.html`): "Merge into one book…" in the "…"
-//! menu of the selection bar opens the merge sheet; "Split into books…" in the "…" menu
-//! of the book screen opens the split sheet, and "Merge with other books…" there selects
-//! the book in the library (`EpubMergeStart.dc.html`). The backend makes the books
-//! (`Backend::merge_books`, `Backend::split_book`).
-
 use std::collections::HashMap;
 
 use crate::window::prelude::*;
@@ -14,7 +7,6 @@ use ryn_view::omnibus::{MergeCover, MergeForm, MergeText, SplitForm, cover_of};
 
 use crate::ui::OptionalChild;
 
-/// The merge sheet is as wide as the sheet for many books.
 const MERGE_WIDTH: f32 = 840.0;
 const SPLIT_WIDTH: f32 = 720.0;
 const SHEET_TOP: f32 = 32.0;
@@ -29,8 +21,6 @@ pub(crate) struct MergeSheet {
     authors: Entity<TextInput>,
     focus: FocusHandle,
     scroll: gpui::ScrollHandle,
-    /// The bounds of "Change cover" in the last frame: its menu opens over it when the
-    /// window has no room under it.
     cover_button: crate::window::Measured,
     _subscriptions: Vec<Subscription>,
 }
@@ -57,7 +47,6 @@ pub(crate) struct SplitSheet {
 pub(crate) struct OmnibusState {
     pub merge: Option<MergeSheet>,
     pub split: Option<SplitSheet>,
-    /// The open sheet takes the keyboard focus in the next frame.
     focus_sheet: bool,
 }
 
@@ -94,7 +83,6 @@ impl LibraryWindow {
         self.omnibus.split.as_ref().map(|s| &s.form)
     }
 
-    /// Closes both sheets: the books of another library have the same IDs.
     pub(crate) fn close_omnibus(&mut self) {
         self.omnibus.merge = None;
         self.omnibus.split = None;
@@ -118,7 +106,6 @@ impl LibraryWindow {
         );
     }
 
-    /// Opens the merge sheet with a form, in a test or a capture, without the backend.
     pub fn open_merge_with(&mut self, form: MergeForm, cx: &mut Context<Self>) {
         let mut subscriptions = Vec::new();
         let mut texts = Vec::new();
@@ -175,7 +162,6 @@ impl LibraryWindow {
         if let Some(sheet) = &mut self.omnibus.merge {
             let before = sheet.form.title.clone();
             f(&mut sheet.form);
-            // A new order gives a new default title.
             if sheet.form.title != before {
                 let title = sheet.form.title.clone();
                 let input = sheet.text(MergeText::Title).clone();
@@ -196,9 +182,6 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    /// "Merge": the merge goes to the library of the form. It can take long, so the sheet
-    /// closes while it runs, and shows again with its input if the merge fails
-    /// ([`LibraryWindow::has_room_for_sheet`]).
     pub fn merge_now(&mut self, cx: &mut Context<Self>) {
         let Some(sheet) = &self.omnibus.merge else {
             return;
@@ -238,8 +221,6 @@ impl LibraryWindow {
         );
     }
 
-    /// "Merge with other books…" of the "…" menu of a book (`EpubMergeStart.dc.html`): the
-    /// library with this book selected, and the hint of the selection bar.
     pub fn merge_with_others(&mut self, cx: &mut Context<Self>) {
         self.desk.menu = None;
         if self.state.merge_with_others() {
@@ -266,7 +247,6 @@ impl LibraryWindow {
         );
     }
 
-    /// Opens the split sheet with a form, in a test or a capture, without the backend.
     pub fn open_split_with(&mut self, form: SplitForm, cx: &mut Context<Self>) {
         let checked = form.checked_entries();
         self.omnibus.split = Some(SplitSheet {
@@ -322,15 +302,12 @@ impl LibraryWindow {
     fn close_split(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.omnibus.split = None;
         window.focus(&self.focus.main);
-        // From a menu over the library or Stats, the book of the menu takes the focus back.
         if std::mem::take(&mut self.book.split_in_place) {
             self.focus_book_of_menu(true, cx);
         }
         cx.notify();
     }
 
-    /// "Split": the split goes to the library of the form. The sheet closes while the split
-    /// runs, and shows again with its input if the split fails, as the merge sheet.
     pub fn split_now(&mut self, cx: &mut Context<Self>) {
         let Some(sheet) = &self.omnibus.split else {
             return;
@@ -347,8 +324,6 @@ impl LibraryWindow {
         let sheet = self.omnibus.split.take();
         self.focus.focus_window = true;
         let removed = request.remove_book;
-        // From a menu over the library or Stats, the book of the menu takes the focus back,
-        // unless the split removes it.
         if std::mem::take(&mut self.book.split_in_place) {
             self.focus_book_of_menu(!removed, cx);
         }
@@ -375,8 +350,6 @@ impl LibraryWindow {
         );
     }
 
-    /// The "…" button of the selection bar and its menu (`EpubMergeBar.dc.html`,
-    /// `LibrarySelectFetch.dc.html`).
     pub(crate) fn selection_more(&self, t: &Theme, cx: &mut Context<Self>) -> Div {
         let open = self.desk.menu == Some(Menu::SelectionMore);
         let button =
@@ -394,12 +367,9 @@ impl LibraryWindow {
         self.anchor_over_bar(button, menu)
     }
 
-    /// The menu of "…" of the selection bar. A right click on a selected book opens it at
-    /// the pointer (`crate::library::book_menu`).
     pub(crate) fn selection_more_menu(&self, t: &Theme, cx: &mut Context<Self>) -> Stateful<Div> {
         let merges = self.state.selection_merges();
         let count = self.state.selected_rows_count();
-        // The menu has no heading to take its name from: it says the "…" button.
         ui::menu(t, "selection-more-menu")
             .a11y(gpui::A11y::labeled(
                 gpui::Role::Menu,
@@ -452,7 +422,6 @@ impl LibraryWindow {
             .into_any_element()
     }
 
-    /// An option with a checkbox and a second line (`.opt`).
     fn omnibus_option(
         t: &Theme,
         id: &'static str,
@@ -473,7 +442,6 @@ impl LibraryWindow {
             )
     }
 
-    /// A text field (`.fld`) with its label.
     fn omnibus_field(
         t: &Theme,
         label: &'static str,
@@ -490,7 +458,6 @@ impl LibraryWindow {
             .child(sheet::input_box(t, input, false, window, cx))
     }
 
-    /// The merge sheet (`EpubMerge.dc.html`).
     pub(crate) fn render_merge(
         &mut self,
         t: &Theme,
@@ -524,8 +491,6 @@ impl LibraryWindow {
         Some(Self::backdrop(t, "merge-backdrop", dialog))
     }
 
-    /// The column of the cover of the merge sheet: the cover, "Change cover" with its menu,
-    /// and the line of the cover.
     fn merge_side(
         &self,
         t: &Theme,
@@ -537,8 +502,6 @@ impl LibraryWindow {
         let colors = &t.colors;
         let cover_book = form.cover_book();
         let cover_open = self.desk.menu == Some(Menu::MergeCover);
-        // The box of the cover is `SIDE` wide in a column that can be wider: the words on a
-        // cover without an image wrap inside the cover, not across the column.
         let cover = div()
             .debug_selector(|| "merge-cover".into())
             .relative()
@@ -563,8 +526,6 @@ impl LibraryWindow {
             .caret()
             .full_width()
             .pressed(cover_open);
-        // The column grows so that "Change cover" keeps its label on one line
-        // (`EpubMerge.dc.html`). The cover stays at its left.
         let side_width = SIDE.max(change.one_line_width(window, t));
         let change = change.build(t).on_click(
             cx.listener(|this, _: &ClickEvent, _, cx| this.toggle_menu(Menu::MergeCover, cx)),
@@ -589,8 +550,6 @@ impl LibraryWindow {
             )
     }
 
-    /// The books of the merge in their order, each with its buttons that move it up and
-    /// down.
     fn merge_books(&self, t: &Theme, sheet: &MergeSheet, cx: &mut Context<Self>) -> Div {
         let form = &sheet.form;
         let colors = &t.colors;
@@ -685,8 +644,6 @@ impl LibraryWindow {
         list
     }
 
-    /// The field of the authors: the names (`.tok`), each with its remove button, and the
-    /// field that adds one.
     fn merge_authors(
         &self,
         t: &Theme,
@@ -695,7 +652,6 @@ impl LibraryWindow {
         cx: &mut Context<Self>,
     ) -> Div {
         let form = &sheet.form;
-        // The authors as names (`.tok`) with a field that adds one.
         let authors_focus = sheet.authors.focus_handle(cx);
         let authors_focused = authors_focus.is_focused(window);
         let mut authors = ui::inp(t, false, authors_focused)
@@ -719,8 +675,6 @@ impl LibraryWindow {
         ))
     }
 
-    /// The column of the fields of the merge sheet: the books, the title, the authors, the
-    /// series and its number, and the two options.
     fn merge_fields(
         &self,
         t: &Theme,
@@ -810,7 +764,6 @@ impl LibraryWindow {
             )
     }
 
-    /// The foot of the merge sheet: the summary, Cancel, and Merge.
     fn merge_foot(t: &Theme, form: &MergeForm, cx: &mut Context<Self>) -> Div {
         sheet::foot(t)
             .child(
@@ -880,7 +833,6 @@ impl LibraryWindow {
             .into_any_element()
     }
 
-    /// The split sheet (`EpubSplit.dc.html`).
     pub(crate) fn render_split(
         &mut self,
         t: &Theme,
@@ -918,8 +870,6 @@ impl LibraryWindow {
                     .rounded(px(4.))
                     .cursor_pointer()
                     .hover(|s| s.bg(c(colors.hover)))
-                    // The small carets of `.toc .dis` (`EpubSplit.dc.html`), 6 px wide in
-                    // a box of 14 px, not the chevrons of 10 px.
                     .child(icon(
                         if row.expanded {
                             Icon::DisclosureOpen
@@ -961,8 +911,6 @@ impl LibraryWindow {
                     let focus = input.focus_handle(cx);
                     let focused = focus.is_focused(window);
                     let title = row.label.clone();
-                    // 32 px high: `.inp { min-height: 32px }` of `quire.css` wins over the
-                    // `height: 28px` of `.toc .r .inp` (`EpubSplit.dc.html`).
                     ui::inp(t, false, focused)
                         .debug_selector(move || format!("split-title {title}"))
                         .flex_1()
@@ -1063,8 +1011,6 @@ impl LibraryWindow {
             );
         let foot =
             sheet::foot(t)
-                // The note follows the count in one text: a long translation wraps under the
-                // count, not in a narrow column beside it (`EpubSplit.dc.html`).
                 .child(sheet::summary_with_note(
                     t,
                     form.count_line(),

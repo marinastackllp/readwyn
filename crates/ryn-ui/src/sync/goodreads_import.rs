@@ -1,9 +1,3 @@
-//! "Import from Goodreads" (`ImportGoodreads.dc.html`, `ImportGoodreadsNotExport.dc.html`):
-//! the start of the sheet, with the steps to get the library export of Goodreads and
-//! "Choose file…", and the parts that the review of an import adds to the review of a sync
-//! (`ImportGoodreadsReview.dc.html`): the books that are not imported, and the books that
-//! are the same. The review itself is the sheet of `service_review.rs`.
-
 use std::ops::Range;
 
 use ryn_view::sync::ServiceReview;
@@ -11,13 +5,10 @@ use ryn_view::sync::ServiceReview;
 use crate::start_folder::{Chooser, chooser_start_folder, folder_of};
 use crate::window::prelude::*;
 
-/// The width of the sheet before a file (`.sheet`, `width: 560px`).
 pub(crate) const START_WIDTH: f32 = 560.0;
-/// The column of the title of a book that is not imported (`.miss`): half the row.
 const MISS_GAP: f32 = 16.0;
 
 impl LibraryWindow {
-    /// "Import from Goodreads…" of the menu of "Add books": the sheet opens at its start.
     pub fn open_goodreads_import(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(library) = self.state.library.current_library() else {
             return;
@@ -29,8 +20,6 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    /// "Choose file…": the file chooser, then the plan of the chosen export. The chooser
-    /// opens in Downloads, or in the folder of the last chosen export.
     pub(crate) fn choose_goodreads_export(&mut self, cx: &mut Context<Self>) {
         let folder =
             chooser_start_folder(Chooser::Downloaded, self.desk.goodreads_folder.as_deref());
@@ -68,8 +57,6 @@ impl LibraryWindow {
         );
     }
 
-    /// "Import": the ticked changes go to the backend. The review stays with "Importing…",
-    /// then the sheet shows what the import did.
     pub fn import_goodreads_review(&mut self, cx: &mut Context<Self>) {
         let Some(request) = self.state.sync.goodreads_import_request() else {
             return;
@@ -91,8 +78,6 @@ impl LibraryWindow {
     }
 }
 
-/// The body of the sheet before a file: the three steps, the reason why the last file does
-/// not import, and the notice that the import adds no book.
 pub(crate) fn start_body(t: &Theme, review: &ServiceReview) -> Div {
     let colors = &t.colors;
     let import = review.import.as_ref();
@@ -190,8 +175,6 @@ pub(crate) fn start_body(t: &Theme, review: &ServiceReview) -> Div {
         ))
 }
 
-/// The ranges of `words` in `line`, each at its first place: the names that the steps show
-/// in bold.
 fn bold_ranges(line: &str, words: &[&str]) -> Vec<Range<usize>> {
     let mut ranges: Vec<Range<usize>> = words
         .iter()
@@ -201,8 +184,6 @@ fn bold_ranges(line: &str, words: &[&str]) -> Vec<Range<usize>> {
     ranges
 }
 
-/// The group "Not imported" (`.miss`): each row of the export that found no book, with
-/// the reason. Empty if each row found its book.
 pub(crate) fn not_imported_group(t: &Theme, review: &ServiceReview, first: bool) -> Option<Div> {
     let rows = review.not_imported();
     if rows.is_empty() {
@@ -224,7 +205,6 @@ pub(crate) fn not_imported_group(t: &Theme, review: &ServiceReview, first: bool)
                 .child(review.not_imported_tail()),
         );
     for (title, author, reason) in rows {
-        // "Dune · Frank Herbert": the author in `ink-2`.
         let tail = if author.is_empty() {
             String::new()
         } else {
@@ -256,7 +236,6 @@ pub(crate) fn not_imported_group(t: &Theme, review: &ServiceReview, first: bool)
     Some(group)
 }
 
-/// The line under the changes: the books of the export that are the same.
 pub(crate) fn same_group(t: &Theme, review: &ServiceReview, first: bool) -> Option<Div> {
     let line = review.same_line()?;
     Some(sheet::group(t, !first).child(ui::sm(t).py(px(4.)).child(line)))

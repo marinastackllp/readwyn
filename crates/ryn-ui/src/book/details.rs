@@ -1,17 +1,9 @@
-//! The Details tab of the book (`BookDetails.dc.html`): your reading, the files on this
-//! computer and on the devices, the facts of the edition, and the identifiers and sources.
-
 use ryn_text::text;
 use ryn_view::book as view;
 
 use crate::window::prelude::*;
 
 impl LibraryWindow {
-    /// The Details tab (`BookDetails.dc.html`): your reading, the files, the edition,
-    /// and the identifiers and sources.
-    ///
-    /// With `device_action_under`, "Remove from device" of a copy on a
-    /// device stands under the value of its row.
     pub(super) fn render_details(
         &mut self,
         t: &Theme,
@@ -38,9 +30,6 @@ impl LibraryWindow {
         self.details_sources(d, t, detail, cx)
     }
 
-    /// The section Your reading: the field of the progress with its button, the estimated
-    /// page of the reading place (`ryn_view::book::page_of_line`, "~p. 196 of 880"), and the
-    /// note of the progress.
     fn details_your_reading(
         &self,
         d: Div,
@@ -83,8 +72,6 @@ impl LibraryWindow {
             )
     }
 
-    /// The rows of the section Files: the files on this computer, the copies on the
-    /// devices, and the note under them.
     fn details_files(
         &self,
         mut d: Div,
@@ -104,8 +91,6 @@ impl LibraryWindow {
         for (index, file) in files.into_iter().enumerate() {
             let path = file.path.clone();
             let value = file_value(t, &file, 2);
-            // The button names its file: otherwise the buttons of two files say the same
-            // words one after the other.
             let spoken = view::file_show_spoken(&file, &all_files);
             let action = (!remote).then(|| {
                 ui::button(("show-file", index), Kind::Normal)
@@ -134,7 +119,6 @@ impl LibraryWindow {
                     .into_any_element()
             });
             let row = if device_action_under {
-                // Without room beside the value, the button stands under it.
                 let value = div()
                     .flex()
                     .flex_col()
@@ -162,8 +146,6 @@ impl LibraryWindow {
                 row
             });
         }
-        // "Show in Finder" shows the copy in the library folder, not the file that the
-        // reader added.
         d.child(
             ui::sm(t)
                 .debug_selector(|| "book-files-note".into())
@@ -172,9 +154,6 @@ impl LibraryWindow {
         )
     }
 
-    /// The rows of About this edition, in their order: the publisher, the date, the
-    /// series, the language, the pages, the reading direction or the words, the genres,
-    /// the tags, and the section in the 3D library.
     fn edition_facts(&self, t: &Theme, detail: &BookDetail, cx: &mut Context<Self>) -> Vec<Fact> {
         let admin = self.state.is_admin();
         let mut facts: Vec<Fact> = Vec::new();
@@ -226,10 +205,9 @@ impl LibraryWindow {
         fact(
             label,
             noted(t, "book-pages", pages.clone(), pages_note.clone()),
-            // "~" is said as "tilde": the note says that the count is an estimate.
+            // A screen reader says "~" as "tilde". The note says that the count is an estimate.
             view::fact_spoken(label, pages.trim_start_matches('~'), pages_note.as_deref()),
         );
-        // A comic has no words: the reading direction takes the row of the word count.
         let direction = view::direction_line(detail);
         if let Some((direction, note)) = &direction {
             let label = text!("book-row-reading");
@@ -275,9 +253,6 @@ impl LibraryWindow {
         facts
     }
 
-    /// The row of the section in the 3D library. "Change…" opens the section menu of the
-    /// edit details sheet, which needs the Admin level. It says what it changes and the
-    /// section now: "Change…" alone said neither.
     fn section_fact(&self, t: &Theme, detail: &BookDetail, cx: &mut Context<Self>) -> Fact {
         let (section, section_note) = view::section_line(detail);
         let label = text!("book-row-section");
@@ -305,8 +280,6 @@ impl LibraryWindow {
         }
     }
 
-    /// The last rows: where the details came from, with "Fetch again", and since when the
-    /// book is in the library.
     fn details_sources(
         &self,
         d: Div,
@@ -343,18 +316,13 @@ impl LibraryWindow {
     }
 }
 
-/// The heading of a section of the Details tab.
 fn heading(t: &Theme, text: &str, first: bool) -> Div {
     ui::h3(t, text)
         .mt(px(if first { 24. } else { 28. }))
         .pb(px(6.))
 }
 
-/// A value and its note: "since 3 May 2026 · imported from calibre, book 12". If the
-/// line has no room for both, the note wraps under the value. The separator dot
-/// stays on the line of the value, so that no line starts with it: "since 3 May 2026 ·" /
-/// "imported from calibre, book 12". Its no-break space keeps the gap before the note. The
-/// dot is hidden from a screen reader, which reads the value and the note.
+/// The dot stays on the line of the value, so that no line starts with it if the note wraps.
 fn noted(t: &Theme, id: &'static str, value: String, note: Option<String>) -> Div {
     let has_note = note.is_some();
     div()
@@ -393,21 +361,17 @@ fn noted(t: &Theme, id: &'static str, value: String, note: Option<String>) -> Di
         })
 }
 
-/// The last row of a section: its line under it.
 fn last(d: Div) -> Div {
     d.border_b_1()
 }
 
-/// The value of a row of a file: its format, its name, and its note.
 fn file_value(t: &Theme, file: &view::FileLine, lines: usize) -> Div {
     div()
         .flex()
         .items_center()
         .min_w_0()
         .child(ui::format_badge(t, &file.format))
-        // A long name of a file wraps onto a second line, then ends with "…"; the
-        // name of a device keeps the one line of its row and ends with "…". GPUI
-        // would cut a truncated name without "…".
+        // GPUI would cut a truncated name without "…".
         .child(
             div()
                 .min_w_0()
@@ -416,7 +380,6 @@ fn file_value(t: &Theme, file: &view::FileLine, lines: usize) -> Div {
         .child(ui::sm(t).flex_none().ml(px(4.)).child(file.note.clone()))
 }
 
-/// The names of a row as tokens, or "None".
 fn tokens(t: &Theme, names: &[String]) -> Div {
     if names.is_empty() {
         return div()
@@ -430,9 +393,6 @@ fn tokens(t: &Theme, names: &[String]) -> Div {
         .children(names.iter().map(|n| ui::tok(t, n).pr(px(8.))))
 }
 
-/// The row of the genres. Without a stored genre, the row names the genre that the tags
-/// give: the Filter menu and the row "In the 3D library" show it
-/// (`BookDetailsGenreFromTags.dc.html`).
 fn genres_fact(t: &Theme, detail: &BookDetail) -> Fact {
     let label = text!("book-row-genres");
     let (value, spoken) = match view::genres_note(detail) {
@@ -469,10 +429,6 @@ fn genres_fact(t: &Theme, detail: &BookDetail) -> Fact {
     }
 }
 
-/// The list of About this edition. The rows are a list for a screen reader. A row without
-/// a button is a tab stop whose name is its label and its value in one ("Genres:
-/// Classics, Fiction"), with its drawn texts hidden. A row with a button is no tab stop:
-/// its button says the row.
 fn edition_list(t: &Theme, facts: Vec<Fact>) -> Div {
     let count = facts.len();
     let mut edition = div()
@@ -484,7 +440,6 @@ fn edition_list(t: &Theme, facts: Vec<Fact>) -> Div {
             .position(index + 1, count)
             .plain();
         let element = match fact.action {
-            // The button says the row: the drawn value is hidden.
             Some(action) => {
                 let mut line =
                     ui::dl_row(t, fact.label, fact.value.a11y_hidden(), Some(action)).a11y(item);
@@ -517,7 +472,6 @@ fn edition_list(t: &Theme, facts: Vec<Fact>) -> Div {
     edition
 }
 
-/// The rows of the identifiers, each with its button: open the link, or copy the value.
 fn details_identifiers(
     mut d: Div,
     t: &Theme,
@@ -555,9 +509,6 @@ fn details_identifiers(
     d
 }
 
-/// A row of About this edition on the Details tab ([`LibraryWindow::render_details`]):
-/// its label, its drawn value, its words for a screen reader, its button, and its selector
-/// for the tests.
 struct Fact {
     label: &'static str,
     value: Div,

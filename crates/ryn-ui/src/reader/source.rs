@@ -1,11 +1,3 @@
-//! What a reader reads: a book of a library, or a book file outside every library.
-//!
-//! A file is no library. The reader asks [`Source`] for what it reads; a change of
-//! reading data needs a library ([`Source::library`]), so that no such call exists for a
-//! file. The bar of a file (`ReaderOpenedFile.dc.html`) and the toast of the reader
-//! (`ReaderOpenedOtherLibrary.dc.html`) are here too: the reader and the page reader of a
-//! comic draw the same ones.
-
 use gpui::prelude::*;
 use gpui::{AnyElement, ClickEvent, Div, FontWeight, Stateful, deferred, div, px};
 use ryn_api::{BookId, FileId, LibraryId};
@@ -19,7 +11,6 @@ pub use ryn_view::reader::source::{
     AddTarget, Notice, OutsideFile, Source, opened_from, other_files,
 };
 
-/// The chip of a file (`.pill`).
 pub fn pill(t: &Theme) -> Stateful<Div> {
     div()
         .id("reader-not-in-library")
@@ -43,7 +34,6 @@ pub fn pill(t: &Theme) -> Stateful<Div> {
         })
 }
 
-/// The title of a file in the middle of the bar, in `.sm .muted`.
 pub fn title(t: &Theme, text: &str) -> Div {
     div()
         .debug_selector(|| "reader-file-title".into())
@@ -55,36 +45,24 @@ pub fn title(t: &Theme, text: &str) -> Div {
         .child(crate::fit::fit_text(text.to_owned(), 1))
 }
 
-/// The width of the buttons at the right of the top bar without the add button, with the
-/// padding of the bar: Contents, Find, Text, and the bookmark. The bar of a file has no button
-/// of full screen: the chip keeps its room (`ryn_view::reader::full_screen`).
+/// The width of Contents, Find, Text, and the bookmark with the padding of the bar: with labels,
+/// and without.
 pub const READER_BUTTONS: (f32, f32) = (312.0, 170.0);
 /// The same for the comic reader: its fit control, Bookmarks, and the bookmark.
 pub const COMIC_BUTTONS: (f32, f32) = (328.0, 240.0);
-/// The width of the buttons of the reader as the bar draws them, with Listen and the padding
-/// of the bar (measured in `crates/ryn-ui-layout/tests/checks/reader_opened_file.rs`). A bar with
-/// the window controls at its end (Windows, Linux) cannot move its middle into the room of
-/// the controls, so it needs the room that the buttons really take. macOS keeps
-/// [`READER_BUTTONS`]: its middle moves left, clear of the add button, as its board shows.
-/// The right part of the top bar of a library book takes it as its least width on every
-/// system, so the find bar never goes over the buttons. If the chip "Not in your library"
-/// of a book file outside the libraries would not fit between the buttons and the controls,
-/// Contents, Find, and Text lose their labels; in a narrower window the chip goes too.
+/// As the bar draws them, with Listen. A bar with the window controls at its end (Windows, Linux)
+/// cannot move its middle into the room of the controls, so it needs the real width.
 pub const READER_BUTTONS_DRAWN: (f32, f32) = (435.0, 188.0);
 
-/// The most that the title and the chip of a file take. The bar centres them in the window,
-/// so the room is the window less the buttons on both sides: a long title must not push
-/// the chip under the add button.
+/// The bar centres the title and the chip in the window, so the room is the window less the buttons
+/// on both sides.
 pub fn center_room(width: f32, buttons: f32, controls: f32, file: &OutsideFile) -> f32 {
     (width - 2.0 * side_room(buttons, controls, file)).max(0.0)
 }
 
-/// The room of the right part of the bar of a file in [`center_room`]: the buttons, the add
-/// button, and the window controls.
 fn side_room(buttons: f32, controls: f32, file: &OutsideFile) -> f32 {
-    // The add button with the gap after it and 16 px of air before it (8 px between the chip
-    // and the button, and the gaps of the bar): "Add to My library" is 170, 12, and 16 px.
-    // The bars without end controls keep the room of their boards.
+    // The add button, the gap after it, and the air before it: "Add to My library" takes 170, 12,
+    // and 16 px.
     let (per_char, rest) = if controls > 0.0 {
         (7.0, 79.0)
     } else {
@@ -97,9 +75,6 @@ fn side_room(buttons: f32, controls: f32, file: &OutsideFile) -> f32 {
     buttons + add + arrow + controls
 }
 
-/// What the middle of the bar of a file holds, as it draws: the chip
-/// ([`chip_drawn_width`]), the title of the file on one line, and the back button at the
-/// left with the room before it.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct FileMiddle {
     pub chip: f32,
@@ -113,7 +88,6 @@ impl FileMiddle {
         FileMiddle {
             chip: chip_drawn_width(t, window),
             title: ui::text_width(window, title, family, 12.5, 400.),
-            // The back button: its padding, its arrow, and the gap after the arrow.
             back: lead
                 + ui::text_width(window, back, family, 13.5, 500.)
                 + 13.0
@@ -124,26 +98,14 @@ impl FileMiddle {
     }
 }
 
-/// The room of the middle of the bar of a file ([`file_room`]).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct FileRoom {
-    /// The most that the title and the chip take.
     pub middle: f32,
-    /// The least width of the right part, if the middle moves left of the middle of the
-    /// window in a bar with window controls at its end: the right part then holds its
-    /// buttons, the add button, and the window controls, and the middle cannot push them
-    /// under the window controls.
+    /// The least width of the right part when the middle moves left in a bar with window controls
+    /// at its end. Without it, the middle pushes the buttons under the controls.
     pub right: Option<f32>,
 }
 
-/// The room of the title and the chip of a file. The bar centres them in the window
-/// ([`center_room`]) if that room holds the chip and the room of the title beside it
-/// ([`chip_fits`]). Else (a translation of the chip or of the add button is wider, or the
-/// window is narrow) they take the room that the back button leaves, and the middle moves
-/// left of the middle of the window as far as it needs. If that room does not hold both
-/// either, the chip goes ([`chip_fits`]). The buttons at the right keep their width: in a
-/// narrow window, the chip moves left of the middle and stays 8 px or more from the add
-/// button (`side_room`).
 pub fn file_room(
     width: f32,
     buttons: f32,
@@ -164,29 +126,17 @@ pub fn file_room(
     if left <= centred {
         return centre;
     }
-    // Without window controls at its end, the right part keeps the width of its content
-    // ([`super::bar::bar_right_of_file`]). The window controls do not count in that width.
     FileRoom {
         middle: left,
         right: (controls > 0.0).then_some(side),
     }
 }
 
-/// The gap between the title of a file and its chip (`bar_center`), and the gap of the top
-/// bar between its parts (`bar::top_bar`).
 const CHIP_GAP: f32 = 8.0;
 const BAR_GAP: f32 = 4.0;
 
-/// The width of the buttons of the comic reader as the bar draws them, from the end of the
-/// add button to the window controls (measured with the caption buttons of Windows in
-/// `crates/ryn-ui-layout/tests/checks/comic.rs`): the fit control, Bookmarks with and without
-/// its label, and the bookmark. A bar with the window controls at its end needs this room,
-/// as [`READER_BUTTONS_DRAWN`]. Without the room, the chip of a comic file outside the
-/// libraries does not show.
 pub const COMIC_BUTTONS_DRAWN: (f32, f32) = (373.0, 284.0);
 
-/// The widths of the buttons of the comic reader for a bar whose window controls take
-/// `controls` at its end.
 pub fn comic_buttons(controls: f32) -> (f32, f32) {
     if controls > 0.0 {
         COMIC_BUTTONS_DRAWN
@@ -195,8 +145,6 @@ pub fn comic_buttons(controls: f32) -> (f32, f32) {
     }
 }
 
-/// The widths of the buttons of the reader for a bar whose window controls take `controls`
-/// at its end.
 pub fn reader_buttons(controls: f32) -> (f32, f32) {
     if controls > 0.0 {
         READER_BUTTONS_DRAWN
@@ -205,13 +153,9 @@ pub fn reader_buttons(controls: f32) -> (f32, f32) {
     }
 }
 
-/// The width of the chip of a file ("Not in your library" is 159 px wide). The air beside it
-/// is in the room of the add button.
+/// "Not in your library" is 159 px wide.
 pub const CHIP: f32 = 160.0;
 
-/// The width of the chip of a file as it draws: its text (12 px, medium), its padding, and
-/// its edge. The labels of the buttons keep at least [`CHIP`] for it ([`labels_fit`]); a
-/// translation can be wider.
 pub fn chip_drawn_width(t: &Theme, window: &gpui::Window) -> f32 {
     let text = ui::text_width(
         window,
@@ -223,9 +167,6 @@ pub fn chip_drawn_width(t: &Theme, window: &gpui::Window) -> f32 {
     (text + 2.0 * 10.0 + 2.0).ceil()
 }
 
-/// The buttons of a reader (`buttons`: [`READER_BUTTONS`] or [`COMIC_BUTTONS`]) keep
-/// their labels beside a file only while the chip (`chip`, at least [`CHIP`]) fits between
-/// them: else they become icon buttons.
 pub fn labels_fit(
     width: f32,
     buttons: (f32, f32),
@@ -236,34 +177,22 @@ pub fn labels_fit(
     center_room(width, buttons.0, controls, file) >= chip
 }
 
-/// The room of the title of a file that the chip leaves it: a title up to this width stays
-/// whole beside the chip, and a longer title keeps this much. With less room, the chip goes.
 pub const TITLE_KEPT: f32 = 120.0;
 
-/// The chip of a file (`chip` wide) shows if `room` of [`file_room`] holds it and the room
-/// that the title of the file (`title` wide on one line, 0 if the title does not show)
-/// keeps beside it ([`TITLE_KEPT`]). The title of the open book says more than the chip:
-/// a longer translation of the chip or of the add button drops the chip first. Without the
-/// chip, the footer still says that the place is not saved.
 pub fn chip_fits(room: f32, chip: f32, title: f32) -> bool {
     let title = title.min(TITLE_KEPT);
     let gap = if title > 0.0 { CHIP_GAP } else { 0.0 };
     room >= chip + gap + title
 }
 
-/// The least room of a title of a file.
 const TITLE_LEAST: f32 = 38.0;
 
-/// The title of a file shows if `room` of [`file_room`] holds enough of it to read. The
-/// chip goes before the title ([`chip_fits`]).
 pub fn title_fits(room: f32) -> bool {
     room >= TITLE_LEAST
 }
 
 const ARROW_PART: f32 = 24.0;
 
-/// The add button (`.btn-sm.btn-primary`), with its arrow if several libraries can take
-/// the book, and its menu "Add to". `None` if no library can take it.
 pub fn add_button(
     t: &Theme,
     file: &OutsideFile,
@@ -311,8 +240,6 @@ pub fn add_button(
     )
 }
 
-/// The menu "Add to" (`.menu`, `ReaderOpenedFileLibraries.dc.html`): each library with
-/// its book count, and a check on the current library. `on_choose` adds to a library.
 pub fn add_menu(
     t: &Theme,
     file: &OutsideFile,
@@ -352,22 +279,16 @@ pub fn add_menu(
     )
 }
 
-/// What runs when the pointer comes to an element (true) or leaves it.
 type OnHover = Box<dyn Fn(&bool, &mut gpui::Window, &mut gpui::App)>;
 
-/// The part of the toast after a delete of a highlight (`ReaderHighlightDeleted.dc.html`):
-/// its Undo, and what holds the toast on the screen.
 pub struct ToastUndo {
     button: Stateful<Div>,
     focus: gpui::FocusHandle,
     on_hover: OnHover,
 }
 
-/// The toast of the reader (`.toast-at`, `.toast`): 76 px over the bottom, over the
-/// footer. A click on it or on "Dismiss" takes it away. It stays until then, because the
-/// user must have the time to read where the book came from. The toast after a delete of a
-/// highlight goes by itself (`ReaderView::hide_notice_later`), and only its buttons take a
-/// click: a click beside Undo does not lose the Undo.
+/// Without an Undo, it stays until a click, so that the user has the time to read it. With an Undo,
+/// only its buttons take a click: a click beside Undo must not lose the Undo.
 pub fn toast(
     t: &Theme,
     notice: &Notice,
@@ -376,10 +297,8 @@ pub fn toast(
 ) -> AnyElement {
     let on_dismiss = std::rc::Rc::new(on_dismiss);
     let dismiss = on_dismiss.clone();
-    // A screen reader speaks the toast as it shows, an error at once: otherwise "Added to
-    // My library." comes in silence. The toast says its message once, as its name: the
-    // parts in it are not live, or "Dismiss" would be spoken as it shows, and its drawn
-    // text is not a second node.
+    // A screen reader speaks the toast once, by its name. Its parts are not live, or "Dismiss"
+    // would be spoken as the toast shows.
     let (role, live) = if notice.error {
         (gpui::Role::Alert, gpui::Live::Assertive)
     } else {
@@ -404,7 +323,6 @@ pub fn toast(
                 .id("reader-toast")
                 .debug_selector(|| "reader-toast".into())
                 .a11y(spoken)
-                // A click on the toast takes it away; "Dismiss" is the tab stop.
                 .no_tab()
                 .occlude()
                 .flex()
@@ -464,10 +382,8 @@ impl super::ReaderView {
         cx.notify();
     }
 
-    /// The toast that shows ends: by its time, by Dismiss, or by a click on it. A toast whose
-    /// Undo waited for this end shows now.
     fn end_notice(&mut self, cx: &mut gpui::Context<Self>) {
-        // The next toast comes under the same pointer. Only a toast with an Undo follows it.
+        // The next toast comes under the same pointer.
         let shown = self.model.doc.notices.shown();
         let hovered = shown.is_some_and(|n| n.undo.is_some()) && self.toast.hovered;
         self.model.doc.notices.end();
@@ -476,7 +392,6 @@ impl super::ReaderView {
         cx.notify();
     }
 
-    /// If no toast shows, the newest toast whose Undo waits shows.
     pub(super) fn show_waiting_notice(&mut self, cx: &mut gpui::Context<Self>) {
         if self.model.doc.notices.show_waiting() {
             self.waiting_notice_shown(cx);
@@ -484,22 +399,19 @@ impl super::ReaderView {
         }
     }
 
-    /// The message of a delete goes by itself again; the error of a failed Undo stays.
     fn waiting_notice_shown(&mut self, cx: &mut gpui::Context<Self>) {
         if self.model.doc.notices.shown().is_some_and(|n| !n.error) {
             self.hide_notice_later(cx);
         }
     }
 
-    /// The reader stays open while the review of matching books or an add runs.
     pub fn set_adding(&mut self, adding: bool, cx: &mut gpui::Context<Self>) {
         self.model.doc.set_adding(adding);
         cx.notify();
     }
 
-    /// The file is now `book` of `library` (`ReaderModel::attach`), and its place is saved
-    /// from now on. False if the book reads another file than the file that shows: the
-    /// window then opens the book anew.
+    /// False if the book reads another file than the one that shows: the window then opens the book
+    /// anew.
     pub fn attach(
         &mut self,
         library: LibraryId,
@@ -590,8 +502,6 @@ impl super::ReaderView {
         }))
     }
 
-    /// Takes the notice that shows away after the time of a message of the window, or later
-    /// while the pointer or the focus is on it. A newer notice stays.
     pub(super) fn hide_notice_later(&mut self, cx: &mut gpui::Context<Self>) {
         let shown = self.model.doc.notices.shown().cloned();
         self.toast.hovered = false;

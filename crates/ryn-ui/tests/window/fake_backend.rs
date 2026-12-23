@@ -1,6 +1,3 @@
-//! The fake backend of the window checks: a small library with its books, chapters, and
-//! find results, and the calls that the checks count.
-
 use super::*;
 
 pub(crate) struct FakeBackend {
@@ -8,22 +5,17 @@ pub(crate) struct FakeBackend {
     pub(crate) calls: Mutex<Vec<String>>,
     options: Mutex<DeviceOptions>,
     pub(crate) device: Mutex<Option<DeviceInfo>>,
-    /// The server's records of the devices (`known_devices`).
     pub(crate) known: Mutex<Vec<KnownDevice>>,
     pub(crate) position: Mutex<Option<ReadingPosition>>,
     reader_settings: Mutex<ReaderSettings>,
     pub(crate) highlights: Mutex<Vec<(u32, PlacedHighlight)>>,
     previews: Mutex<u64>,
     appearance: Mutex<Appearance>,
-    /// A picture at the end of chapter 2, if set.
     pub(crate) picture: Mutex<Option<PathBuf>>,
-    /// The paragraphs of chapter 1 instead of 90, if set.
     pub(crate) long_chapter: Mutex<Option<usize>>,
-    /// The chapters of the book instead of 2, if set: the others are like chapter 2.
     pub(crate) chapters: Mutex<Option<u32>>,
     pub(crate) list_delay: Mutex<Duration>,
     pub(crate) words: Mutex<Vec<(String, BookId)>>,
-    /// The number of the current speech turn: a speech goes on until it changes.
     speech: Mutex<u64>,
     speech_changed: Condvar,
 }
@@ -38,8 +30,6 @@ fn chapter_path(index: u32) -> String {
 
 pub(crate) const FOOTNOTE: &str = "A footnote in the reader.";
 
-/// A chapter of the fake book: a heading and many paragraphs. The second paragraph of
-/// chapter 0 has a footnote reference, and its first paragraph a highlight.
 pub(crate) fn fake_chapter(index: u32) -> RenderChapter {
     fake_chapter_with(index, if index == 0 { 90 } else { 10 })
 }
@@ -118,8 +108,6 @@ fn fake_chapter_with(index: u32, paragraphs: usize) -> RenderChapter {
     }
 }
 
-/// The matches of `query` in the first two chapters of the fake book: the text in any
-/// case, as one run of each paragraph holds it.
 fn fake_matches(query: &str) -> Vec<BookMatch> {
     let query = query.trim().to_lowercase();
     let mut out = Vec::new();
@@ -403,8 +391,6 @@ impl ryn_api::PartialBackend for FakeBackend {
             section: Default::default(),
         })
     }
-    /// Adds a book for each file, titled by the file stem. A stem that is already a
-    /// title is a duplicate of that book.
     fn add_books(&self, _: &LibraryId, files: &[PathBuf]) -> ApiResult<AddReport> {
         let names: Vec<String> = files
             .iter()
@@ -741,8 +727,8 @@ impl ryn_api::PartialBackend for FakeBackend {
                 },
             ],
             position: self.position.lock().unwrap().clone(),
-            // No language: the checks of the selection count on lines that start a
-            // word, so the reader does not hyphenate.
+            // The checks of the selection need lines that start a word: with a language, the reader
+            // hyphenates.
             language: None,
         })
     }
@@ -850,7 +836,6 @@ impl ryn_api::PartialBackend for FakeBackend {
         id: &str,
         change: &HighlightChange,
     ) -> ApiResult<()> {
-        // The record names the note and the colour after the change, as the core stores them.
         let mut after = change.applied(None, HighlightColor::default());
         for (_, highlight) in self.highlights.lock().unwrap().iter_mut() {
             if highlight.id == id {
@@ -868,7 +853,6 @@ impl ryn_api::PartialBackend for FakeBackend {
         self.highlights.lock().unwrap().retain(|(_, h)| h.id != id);
         Ok(())
     }
-    /// The word at the position, and the word with the next one as a phrase before it.
     fn look_up(&self, paragraph: &str, position: u32) -> ApiResult<Option<Lookup>> {
         let chars: Vec<char> = paragraph.chars().collect();
         let at = position as usize;
@@ -943,7 +927,6 @@ impl ryn_api::PartialBackend for FakeBackend {
             .retain(|(t, _)| !keys.contains(&word_key(t)));
         Ok(())
     }
-    /// Speaks until the speech is stopped, a new one starts, or a test ends it.
     fn speak(&self, text: &str, book: Option<&WordBook>) -> ApiResult<()> {
         let book = book.map_or("-".to_owned(), |b| b.book.to_string());
         self.record(format!("speak {text} {book}"));

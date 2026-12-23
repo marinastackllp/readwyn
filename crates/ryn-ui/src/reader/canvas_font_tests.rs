@@ -1,7 +1,5 @@
 use super::*;
 
-/// The weight of a fragment: bold 700, medium 500 (the chapter title of `.prose h2`),
-/// else the regular weight.
 #[test]
 fn a_medium_fragment_draws_in_the_medium_weight() {
     let family = SharedString::from("Literata");

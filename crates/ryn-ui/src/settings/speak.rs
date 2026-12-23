@@ -1,7 +1,3 @@
-//! Settings › Reading › Listen: a voice for each language, the downloads of voices, the
-//! credits (`SettingsSpeak.dc.html`,
-//! `LinuxSettingsSpeak.dc.html`). The voice picker of "Change…" is `crate::listen::picker`.
-
 use ryn_view::download_line::DownloadLine;
 use ryn_view::listen::actions as listen;
 use ryn_view::listen::model::{self, RowAction, credit_line, speak_rows};
@@ -11,16 +7,10 @@ use crate::listen::sample_button;
 
 use super::*;
 
-/// The bar of a download in a row (`LinuxSettingsSpeak.dc.html`, row "Dutch").
 const BAR: f32 = 120.;
 
-/// The line of a row. The bar of a download and its label shrink in proportion to their
-/// widths, as the browser draws the board, beside "Voices…" and "Stop": the bar of 120 px
-/// is 103 px wide on `LinuxSettingsSpeak.dc.html`. The label wraps only between words. In
-/// the eighth capture check the bar kept 120 px, and the label wrapped one word earlier.
 fn fitted_line(t: &Theme, window: &Window, line: &DownloadLine) -> Div {
     job_notice::download_line(t, line, |percent, text| {
-        // The line is hidden from the tree: the buttons of the row say it.
         job_notice::progress_line_measured(t, window, BAR, percent, text.to_owned(), text)
     })
 }
@@ -29,7 +19,6 @@ const SPOKEN_CONTENT: &str =
     "x-apple.systempreferences:com.apple.preference.universalaccess?SpokenContent";
 
 impl SettingsWindow {
-    /// The body of the row "Listen".
     pub(super) fn speak_section(
         &mut self,
         t: &Theme,
@@ -40,13 +29,8 @@ impl SettingsWindow {
         let mut list_el = list(t);
         for (index, row) in speak_rows(&self.state.speak).into_iter().enumerate() {
             let line = fitted_line(t, window, &row.line);
-            // The row is said once, as one sentence with its language ("English: Heart,
-            // American, Natural."). Orca reads the line of the voice without its language,
-            // and does not read the text of the row when the focus goes into Speak. One
-            // button of the row says it: "Change…", which takes the focus back after the
-            // voice picker, else the play button. A row without such a button is a text.
-            // The drawn texts are hidden. With the text and both buttons, Orca says the row
-            // three times.
+            // Only one control says the row, as a sentence: with the text and both buttons, Orca
+            // says the row three times.
             let said = row.spoken;
             let change = matches!(row.action, RowAction::Change);
             let on_sample = !change && row.sample.is_some();
@@ -68,8 +52,6 @@ impl SettingsWindow {
                 ));
             }
             let id = |what: &str| SharedString::from(format!("speak-{what}-{index}"));
-            // "Voices…" of a language without a ready voice: the picker reaches every
-            // voice of the language, not only the offer of the row.
             if row.voices {
                 let language = row.language.clone();
                 el = el.child(
@@ -90,7 +72,6 @@ impl SettingsWindow {
             el = match row.action {
                 RowAction::Change => {
                     let language = row.language.clone();
-                    // The button says the language whose voice it changes.
                     let spoken = ryn_text::text!(
                         "settings-speak-change-spoken",
                         language = row.name.as_str()
@@ -118,7 +99,6 @@ impl SettingsWindow {
         let menu_open = self.menu == Some(SettingsMenu::SpeakLanguage);
         let others = model::other_languages(&self.state.speak);
         let language_menu = menu_open.then(|| {
-            // The menu has no heading to take its name from: it says its button.
             let mut m = ui::menu(t, "speak-language-menu").a11y(gpui::A11y::labeled(
                 gpui::Role::Menu,
                 ryn_text::text!("settings-speak-another-language"),
@@ -184,9 +164,6 @@ impl SettingsWindow {
             .flex()
             .flex_col()
             .gap(px(12.))
-            // The note also says the drawn line under "Speak" as a sentence, which the row
-            // does not read: without a full stop, Orca reads the line into the sentence
-            // after it. The drawn note is hidden, or flat review reads it twice.
             .child(
                 ui::sm(t)
                     .a11y(gpui::A11y::labeled(
@@ -206,7 +183,6 @@ impl SettingsWindow {
                     .flex_col()
                     .gap(px(4.))
                     .child(ui::sm(t).child(model::words_note()))
-                    // Only macOS has Spoken Content settings (`LinuxSettingsSpeak.dc.html`).
                     .when(mac, |d| {
                         d.child(
                             div().flex().ml(px(-6.)).child(
@@ -236,9 +212,6 @@ impl SettingsWindow {
             })
     }
 
-    /// The play button of a sample (`.btn-sm.btn-plain.btn-ic`) of the voice of `language`.
-    /// While the sample plays, a click stops it. `said` is the row in words, its description,
-    /// if no other button of the row says it.
     fn sample_button(
         &self,
         t: &Theme,
@@ -249,7 +222,6 @@ impl SettingsWindow {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let playing = self.state.speak_sample.plays(&voice);
-        // The button has only an icon: its name says what it plays or stops.
         let spoken = if playing {
             ryn_text::text!("settings-speak-stop-sample", language = language)
         } else {
@@ -267,8 +239,6 @@ impl SettingsWindow {
     fn play_sample(&mut self, voice: String, cx: &mut Context<Self>) {
         match self.state.speak_sample.toggle(&voice) {
             Sample::Stop => self.call(None, cx, listen::stop_sample, |_, (), _| {}),
-            // The sample ended, or it did not play (an error): its button shows Play again
-            // in both cases, as in the voice picker.
             Sample::Play(played) => background::run(
                 &self.backend,
                 cx,
@@ -284,7 +254,6 @@ impl SettingsWindow {
         cx.notify();
     }
 
-    /// The button of a download of voices: Download, Try again, Stop, or Remove….
     fn pack_button(
         &self,
         t: &Theme,
@@ -346,8 +315,6 @@ impl SettingsWindow {
         });
     }
 
-    /// "Change…" or "Voices…": the voice picker of `language`
-    /// (`SettingsSpeakPicker.dc.html`).
     pub fn open_speak_picker(
         &mut self,
         language: String,

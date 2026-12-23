@@ -1,16 +1,10 @@
-//! The accessibility choices of the app: Larger text, Stronger contrast, Less motion, and
-//! Shapes, not only colours. Each choice that the user did not set follows the matching
-//! setting of the system.
-
 use gpui::{App, Window};
 use ryn_api::{Accessibility, LargerText, SystemAccessibility};
 
-/// The choices that the user stored.
 pub fn choices(cx: &App) -> Accessibility {
     crate::theme::appearance(cx).accessibility
 }
 
-/// The settings of the system now.
 pub fn system() -> SystemAccessibility {
     SystemAccessibility {
         increase_contrast: platform::increase_contrast(),
@@ -19,7 +13,6 @@ pub fn system() -> SystemAccessibility {
     }
 }
 
-/// The size of Larger text.
 pub fn larger_text(cx: &App) -> LargerText {
     choices(cx).larger_text
 }
@@ -36,11 +29,6 @@ pub fn shapes(cx: &App) -> bool {
     choices(cx).shapes(system())
 }
 
-/// The zoom of each window: the zoom of the size of Larger text (`LargerText::zoom`). The
-/// content of a window is laid out in a viewport smaller by the zoom and drawn larger by the
-/// zoom (`Window::set_zoom`). The content of a
-/// 1280 × 800 window is laid out at 1024 × 640 at 125 % and at 640 × 400 at 200 %
-/// (`design/quire/LibraryLarger.dc.html`, `LibraryLarger200.dc.html`).
 pub fn zoom(cx: &App) -> f32 {
     larger_text(cx).zoom()
 }
@@ -77,22 +65,15 @@ mod platform {
 
 #[cfg(not(target_os = "macos"))]
 mod platform {
-    /// The contrast of the settings portal (`org.freedesktop.appearance` `contrast`):
-    /// GNOME sets it with High Contrast.
     pub fn increase_contrast() -> bool {
         crate::motion::high_contrast()
     }
 
-    /// Linux desktops have no such setting.
     pub fn differentiate_without_colour() -> bool {
         false
     }
 }
 
-/// Gives `window` the zoom of Larger text. A window of `base` size grows by the zoom, and
-/// its least size `min` too, so that its layout keeps the room of its design, inside the
-/// display (95 % of its width and 90 % of its height). Each window calls it when it draws;
-/// it changes nothing while the zoom stays.
 pub fn apply_zoom_to(
     window: &mut Window,
     cx: &mut App,
@@ -105,7 +86,6 @@ pub fn apply_zoom_to(
         return;
     }
     window.set_zoom(zoom, cx);
-    // The least size stays inside the display.
     let most = window
         .display(cx)
         .map(|d| d.bounds().size)
@@ -122,8 +102,6 @@ pub fn apply_zoom_to(
     }
 }
 
-/// Makes `choices` the accessibility choices of the app: every window shows them at once,
-/// and the backend stores them with the appearance.
 pub fn set_choices(choices: Accessibility, cx: &mut App) {
     let mut appearance = crate::theme::appearance(cx);
     if appearance.accessibility == choices {
@@ -139,7 +117,6 @@ pub fn set_choices(choices: Accessibility, cx: &mut App) {
     }
 }
 
-/// Changes one choice with `change`.
 pub fn change(cx: &mut App, change: impl FnOnce(&mut Accessibility)) {
     let mut choices = choices(cx);
     change(&mut choices);

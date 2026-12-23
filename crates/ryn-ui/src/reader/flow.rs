@@ -1,24 +1,12 @@
-//! The column of the view Scroll (`ReaderScroll`): the pages of the chapters near the
-//! view, put edge to edge.
-//!
-//! The column has no coordinates for the whole book: a place is a page of a chapter and a
-//! distance under the top of that page. The reader lays out only the chapters near the
-//! place, so a very long book costs what a short one costs, and a chapter that is laid
-//! out later moves nothing that shows.
-
 use ryn_view::reader::flow::{self, COLUMN_MARGIN, EDGE_TICK, Place, edge_speed};
 
 use super::*;
 
 impl ReaderView {
-    /// The distance from the top of the page at the top of the view to the top of the
-    /// view, in the view Scroll.
     pub fn scroll_offset(&self) -> f32 {
         self.model.place.scroll_y
     }
 
-    /// The pages in the view of the view Scroll: each chapter and page, and the top of its
-    /// text in the window.
     pub fn column_pages(&self) -> Vec<(u32, usize, f32)> {
         let Some(geometry) = self.model.pages.geometry else {
             return Vec::new();
@@ -42,8 +30,6 @@ impl ReaderView {
         }
     }
 
-    /// True if a drag has no more column in the chapter of its press in the direction
-    /// `dy`.
     pub(super) fn follow_edge(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.tasks.edge_timer.is_some() || self.drag_speed() == 0.0 {
             return;
@@ -59,9 +45,6 @@ impl ReaderView {
         }));
     }
 
-    /// One move of a drag at an edge: the column moves, and the selection goes to the
-    /// pointer again. The timer ends with the drag, away from the edges, and at the edge of
-    /// the chapter of the press: a selection has one chapter.
     fn edge_tick(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let step = self.drag_speed() * EDGE_TICK.as_secs_f32();
         let height = self.model.pages.geometry.map_or(0.0, |g| g.view_height);
@@ -81,9 +64,6 @@ impl ReaderView {
         true
     }
 
-    /// Moves the column of the view Scroll by `dy`, down the book if positive. The
-    /// selection and the popovers belong to the place that goes, as they do at a page
-    /// turn. A drag keeps its selection.
     pub fn scroll_by(&mut self, dy: f32, cx: &mut Context<Self>) {
         if !self.model.scroll_by(dy) {
             return;
@@ -97,8 +77,6 @@ impl ReaderView {
         cx.notify();
     }
 
-    /// Starts the wait for the column to come to rest, again if it runs. At the end of the
-    /// wait the reader draws: that frame stores the place and asks for the time left.
     pub(super) fn wait_for_rest(&mut self, cx: &mut Context<Self>) {
         self.tasks.settling = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(COLUMN_REST).await;
@@ -133,22 +111,18 @@ impl ReaderView {
         }
     }
 
-    /// Home and End (Go › Start of the Book, End of the Book), in both views.
     pub(super) fn go_to_end_of_book(&mut self, end: bool, cx: &mut Context<Self>) {
         let (chapter, offset) = self.model.end_of_book(end);
         self.go_to(chapter, offset, cx);
     }
 
-    /// ⌘↑ and ⌘↓ (Ctrl+Home and Ctrl+End on Linux): the start or the end of the text, in
-    /// both views.
     pub(super) fn go_to_end_of_text(&mut self, end: bool, cx: &mut Context<Self>) {
         let (chapter, offset) = self.model.end_of_text(end);
         self.go_to(chapter, offset, cx);
     }
 
-    /// The view Scroll: the pages of the column, on the sheet (`ReaderScroll`). The place
-    /// is on a whole device pixel, so that each line keeps its position in the device
-    /// pixels while the column moves, and the lines do not shake against each other.
+    /// The place is on a whole device pixel: otherwise the lines shake against each other while the
+    /// column moves.
     pub(super) fn render_column(
         &self,
         geometry: Geometry,
@@ -216,8 +190,6 @@ impl ReaderView {
         column.children(ribbons).into_any_element()
     }
 
-    /// The name of the part over a chapter (`.column .brk small`): 11.5 px in the reader
-    /// face, in `reader-ink-2`, in the middle of the column.
     pub(super) fn render_part_label(&self, strip: &flow::Strip, geometry: Geometry) -> Option<Div> {
         let label = self
             .model
@@ -244,9 +216,6 @@ impl ReaderView {
         )
     }
 
-    /// The scroll indicator of the view Scroll (`.sbar`): a 6 × 46 px thumb at the right of
-    /// the window, at the share of the book before the place. It only shows the place and
-    /// takes no press.
     pub(super) fn render_scroll_bar(&self, geometry: Geometry) -> Option<Div> {
         const INSET: f32 = 6.0;
         const THUMB: f32 = 46.0;

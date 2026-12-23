@@ -1,7 +1,3 @@
-//! The library (`Library.dc.html`, `LibraryList.dc.html`): the toolbar (the title,
-//! search, "Add books"), one row of controls (the status, Filter, the sort, the grid or
-//! the list), then the covers or the table.
-
 use gpui::list;
 use ryn_api::{BookRow, CoverStrip, StripFill};
 use ryn_text::text;
@@ -12,87 +8,41 @@ use ryn_view::library::table::{self, Column};
 use crate::library::book_menu::control_click;
 use crate::window::prelude::*;
 
-/// The top of the icon of a kept book in the 17 px line of its title (`.ofl`,
-/// `vertical-align: -2px`).
 const KEPT_ICON_TOP: f32 = 2.;
-/// The width of the fill of a book without progress (`LibraryStrips.dc.html`).
 const STRIP_STUB: f32 = 8.;
-/// The gaps of the grid (`.grid`): 24 px between columns, 28 px between rows.
 pub(crate) const COLUMN_GAP: f32 = 24.0;
 pub(crate) const ROW_GAP: f32 = 28.0;
-/// The narrowest tile (`minmax(136px, 1fr)`); with "Show covers larger", 176 px.
 pub(crate) const TILE_MIN: f32 = 136.0;
 pub(crate) const TILE_MIN_LARGE: f32 = 176.0;
-/// The padding of the body (`.body`): 12 px at the top, 28 px at the sides.
 pub(crate) const BODY_PAD_X: f32 = 28.0;
-/// The width of "More actions" of a book (`BookMenu.dc.html`): over the grid it opens at
-/// the left of a tile that has no such room at its right.
 const MENU_WIDTH: f32 = 280.0;
-/// Where "More actions" of a row of the List view starts, from the left of the table
-/// (`LibraryListBookMenu.dc.html`).
 const LIST_MENU_LEFT: f32 = 236.0;
-/// The width of the search field of the toolbar, and while it has the keyboard focus
-/// (`LibrarySearch.dc.html`); the search results are as wide.
 pub(crate) const SEARCH_WIDTH: f32 = 300.0;
 pub(crate) const SEARCH_WIDTH_FOCUSED: f32 = 360.0;
-/// The space above and below the view in which lines are built ahead, so a scroll shows
-/// them at once.
 pub(crate) const OVERDRAW: f32 = 300.0;
-/// The room that Larger text keeps for each column of the table after the title before it
-/// drops the column (`shown_columns`): status, progress, rating, last read, added. The
-/// columns that stay get the widths that `measure_table` measures.
+/// The room that Larger text needs before it drops a column, in the order of [`table_columns`]. The
+/// drawn widths come from `measure_table`.
 const COLUMNS: [f32; 5] = [140., 140., 96., 110., 110.];
-/// The width of the column of the connected device, after the title
-/// (`LibraryListOnDevice.dc.html`), at least: `device_column_width` makes it wider for a
-/// longer send button or header.
 const DEVICE_COLUMN: f32 = 96.;
-/// What the send button of a row takes besides its label (`.btn-sm`): 10 px of padding at
-/// each end, the 13 px icon, the 7 px gap, and the 1 px edge at each end.
 const SEND_IN_ROW_CHROME: f32 = 2. * 10. + 13. + 7. + 2.;
-/// Where the menu of a book opens from the keyboard (`crate::library::book_menu`): 12 px
-/// into the cover of a tile, and under a row at its title (10 px of padding, the 30 px
-/// cover, and the gap of 12 px).
 const MENU_AT_TILE: f32 = 12.;
 pub(super) const MENU_AT_ROW: f32 = 52.;
-/// What the send button over a cover takes from the width of the tile besides its label:
-/// 8 px in from each side, 10 px of padding at each end, the 13 px icon, the 7 px gap, and
-/// the 1 px edge at each end (`.cover .send`, `.btn-sm`).
 const SEND_CHROME: f32 = 2. * 8. + 2. * 10. + 13. + 7. + 2.;
-/// The same room while Author sorts (`LibrarySortAuthor.dc.html`): author,
-/// status, progress, rating, last read. The author takes the place of the second line of
-/// the title, and "Added" goes.
 const AUTHOR_COLUMNS: [f32; 5] = [180., 112., 144., 104., 92.];
-/// The least width of the title of the table with Larger text.
 const TITLE_MIN: f32 = 160.0;
-/// The padding of a cell of the table at each side (`.tbl td`, `.tbl th`).
 pub(super) const CELL_PAD_X: f32 = 10.;
-/// The text of a cell of the table (`.tbl td{font-size:13px}` of the list boards), and its
-/// line: the 20 px of `.win`, also for the 12 px second line of the title (`.bk small`).
 pub(super) const CELL_SIZE: f32 = 13.;
 pub(super) const CELL_LINE: f32 = 20.;
-/// The title cell besides its text: the 30 px cover and the 12 px gap (`.tbl .bk`).
 const TITLE_CHROME: f32 = 30. + 12.;
-/// The widest title text of a row (`.tbl .bk b`, `max-width: 260px`).
 const TITLE_TEXT_MAX: f32 = 260.;
-/// The bar of the progress cell and the gap after it.
 const PROGRESS_BAR: f32 = 80. + 8.;
-/// The cell of a star of the rating cell (`.star`): the advance of the glyph ★ of the
-/// 13.5 px body text on the boards, 13 px, so that with the 1 px of `letter-spacing` the
-/// stars stand 14 px apart (`LibraryGroupSeriesList.dc.html`).
 pub(super) const STAR_SIZE: f32 = 13.;
-/// The dot of the status and the gap after it (`.st`, `LibraryList.dc.html`); with
-/// "Shapes, not only colours", the shape and its gap (`LibraryShapes.dc.html`).
 const STATUS_DOT: f32 = 7.;
 pub(super) const STATUS_DOT_GAP: f32 = 6.;
 const STATUS_SHAPE: f32 = 12.;
 pub(super) const STATUS_SHAPE_GAP: f32 = 7.;
-/// The widest status with its mark: a longer status wraps in its cell.
 const STATUS_MAX: f32 = 140. - 2. * CELL_PAD_X;
 
-/// The columns of the table (`ryn_view::library::table`): the title, the column of the
-/// device while a device is connected, then the shown columns. The natural widths are
-/// measured again only when what they were measured for changes; the widths follow the
-/// width of the table at each frame.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct TableColumns {
     key: TableKey,
@@ -100,13 +50,6 @@ pub(crate) struct TableColumns {
     widths: Vec<f32>,
 }
 
-/// The natural widths of the columns: `whole` with each header and each status on one line,
-/// and `wrapped` with the headers wrapped between their words and a status no wider than
-/// `STATUS_MAX`. The table takes `wrapped` only if `whole` does not fit: a translation with
-/// longer headers keeps room for the titles. In `wrapped`, the status has a least width,
-/// its widest word: if `wrapped` does not fit either, it gives room to the title before it
-/// cuts a title (`ryn_view::library::table::widths`). A date is one unit: its column keeps
-/// the width of its widest date ("12 மார். 2019").
 #[derive(Debug, Clone, PartialEq)]
 struct TableNaturals {
     whole: Vec<Column>,
@@ -124,24 +67,16 @@ impl TableNaturals {
     }
 }
 
-/// What the natural widths of the table were measured for. The natural widths are measured
-/// again when one of these fields changes: the rows, the sort, the device, the shown
-/// columns, and the shapes (`a11y::shapes`). A change of the width alone gives new widths
-/// from the same natural widths.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct TableKey {
     list: Option<BooksListKey>,
     sort: SortKey,
     descending: bool,
     device: bool,
-    /// How many columns after the title show (`shown_columns`).
     shown: usize,
     shapes: bool,
 }
 
-/// The text of the header of a column: the label, and the arrow of the order while the
-/// column sorts. The sorted column is 600, the others 500 (`.tbl th`). A no-break space
-/// keeps the arrow with the last word of a header that wraps.
 fn head_text(query: &ryn_api::BookQuery, label: &str, key: Option<SortKey>) -> (String, bool) {
     let on = key == Some(query.sort);
     if on {
@@ -152,8 +87,6 @@ fn head_text(query: &ryn_api::BookQuery, label: &str, key: Option<SortKey>) -> (
     }
 }
 
-/// The widest part of a header that wraps (`ryn_text::line_break::unbreakable_parts`): a
-/// word, or the last word with the arrow of the order.
 fn widest_head_part(text: &str, mut width: impl FnMut(&str) -> f32) -> f32 {
     let (label, arrow) = match text.rsplit_once('\u{a0}') {
         Some((label, arrow)) => (label, Some(arrow)),
@@ -167,7 +100,6 @@ fn widest_head_part(text: &str, mut width: impl FnMut(&str) -> f32) -> f32 {
     widest
 }
 
-/// A column of the table after the title and the column of the device.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) enum TableColumn {
     Author,
@@ -179,7 +111,6 @@ pub(super) enum TableColumn {
 }
 
 impl TableColumn {
-    /// The debug name, the label, and the sort key of the header.
     fn head(self) -> (&'static str, &'static str, Option<SortKey>) {
         match self {
             TableColumn::Author => (
@@ -212,9 +143,6 @@ impl TableColumn {
     }
 }
 
-/// The columns after the title, in the order of `COLUMNS`, or of `AUTHOR_COLUMNS` while
-/// Author sorts: the author takes the place of the second line of the title, and "Added"
-/// goes (`LibrarySortAuthor.dc.html`).
 pub(super) fn table_columns(by_author: bool) -> [TableColumn; 5] {
     use TableColumn::*;
     if by_author {
@@ -224,10 +152,6 @@ pub(super) fn table_columns(by_author: bool) -> [TableColumn; 5] {
     }
 }
 
-/// How many of `columns` the table of `width` px shows. With Larger text (`larger`) the
-/// last columns go while the title would be narrower than `TITLE_MIN` (160 px)
-/// (`LibraryListLarger200.dc.html`): at 200 % the table keeps Status and Progress. The Sort
-/// menu still sorts by each of them.
 pub(crate) fn shown_columns(width: f32, columns: &[f32; 5], larger: bool) -> usize {
     if !larger {
         return columns.len();
@@ -244,12 +168,10 @@ pub(crate) fn shown_columns(width: f32, columns: &[f32; 5], larger: bool) -> usi
     shown
 }
 
-/// What the measured lines of the books were built for. A change measures them again.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct BooksListKey {
     layout: Layout,
     columns: usize,
-    /// The tile width, as bits: a new width gives new tile heights.
     tile: u32,
     count: usize,
     rows_version: u64,
@@ -273,8 +195,6 @@ pub fn grid_columns(width: f32, min: f32) -> (usize, f32) {
 }
 
 impl LibraryWindow {
-    /// "Enter the 3D library", after the grid and the list. Without books
-    /// it is off, and its tooltip says why (`Library3dOff.dc.html`).
     pub(crate) fn enter_button(
         &self,
         t: &Theme,
@@ -291,8 +211,6 @@ impl LibraryWindow {
             text!("library-enter-3d"),
             false,
         )
-        // A button, not a tab of the segmented control: it opens the 3D library and
-        // selects no view. Without books it stays a Tab stop, off, and says why.
         .a11y({
             let a11y = gpui::A11y::labeled(
                 gpui::accesskit::Role::Button,
@@ -343,8 +261,6 @@ impl LibraryWindow {
         let away = self.state.unreachable().then(|| {
             let (title, text) =
                 ryn_view::library::unreachable_notice(&self.state.server.connection.name);
-            // `.notice` aligns its items at the top: the button stands level with the
-            // first line (`LibraryOffline.dc.html`).
             ui::notice_strong_of(t, ui::NoticeKind::Warn, Icon::Unreachable, &title, &text)
                 .debug_selector(|| "offline-notice".into())
                 .child(
@@ -399,12 +315,8 @@ impl LibraryWindow {
         let books = visible
             .as_ref()
             .map_or(self.state.library.rows.len(), |v| v.len());
-        // While an import brings books, two empty tiles stand for the next ones
-        // (`ImportProgress.dc.html`).
         let placeholders = self.state.library.import_placeholders();
         let count = books + placeholders;
-        // The book of a page that Escape left takes the focus back, under the cursor: the
-        // focus does not fall to the window.
         let asked = std::mem::take(&mut self.book.focus_books);
         if asked && books > 0 {
             window.focus(&self.focus.books);
@@ -446,7 +358,6 @@ impl LibraryWindow {
         };
         let measured = self.lists.books_list_key == Some(key);
         if self.lists.books_list_key != Some(key) {
-            // Keep the first book in view where it was.
             let top = self.lists.books_list.logical_scroll_top();
             let first_book = match self.lists.books_list_key {
                 Some(old) => top.item_ix * old.columns,
@@ -476,8 +387,6 @@ impl LibraryWindow {
         self.desk.book_columns = columns;
         let said = self.said_selection(window, cx);
         if asked && books > 0 {
-            // The book that takes the focus back is drawn, also a book far down the list (a
-            // book just added from the reader): otherwise the focus falls to the window.
             if let Some(line) = self.cursor_line(columns) {
                 self.reveal_books_line(line);
             }
@@ -516,8 +425,6 @@ impl LibraryWindow {
         })
         .flex_1()
         .min_h_0()
-        // `.body`: 16 px under the row of controls in the table, under the chips, and
-        // under the line of a search (`LibrarySearch.dc.html`).
         .pt(px(
             if self.state.library.layout == Layout::List
                 || !self.state.library.filter_chips().is_empty()
@@ -528,22 +435,17 @@ impl LibraryWindow {
                 20.
             },
         ))
-        // The room under the books: while the selection bar shows, the last row scrolls
-        // clear of the whole bar (`crate::many::bar`).
         .pb(px(if self.state.selection_bar_count().is_some() {
             self.many.bar.books_bottom()
         } else {
             crate::many::bar::BOOKS_BOTTOM
         }))
         .into_any_element();
-        // The arrow keys move the cursor of the books. ⌘E edits the book under the cursor:
-        // the item "Edit details…" of its menu says so.
         div()
             .flex_1()
             .min_h_0()
             .flex()
             .flex_col()
-            // What the menu of a book over the library changed: a shelf, a status, a rating.
             .children(self.book_said(Screen::Library))
             .on_key_down(cx.listener(Self::books_key))
             .on_action(
@@ -555,12 +457,8 @@ impl LibraryWindow {
             .into_any_element()
     }
 
-    /// The book under the cursor while the books have the focus, and whether it was
-    /// selected when the focus came to it. A change of only its selection keeps its
-    /// description: the live count of the selection ("2 books selected") says the change,
-    /// and a new description makes Orca read the whole description again.
-    /// The book says "selected" when the focus comes to it again. The window keeps the
-    /// book while the books show (`Window::use_keyed_state`).
+    /// The book with the focus, and whether it was selected when the focus came to it. A change of
+    /// its selection keeps the description: a new description makes Orca read all of it again.
     fn said_selection(
         &self,
         window: &mut Window,
@@ -588,12 +486,7 @@ impl LibraryWindow {
         now
     }
 
-    /// No book shows, and the books should take the focus (`asked`), or have it: the book
-    /// that should take it back left the list (it left the status tab, or no longer matches
-    /// the search). The focus goes to the search field while a search is on, else to the
-    /// chosen status tab, which says that it counts no book. Otherwise the focus falls to
-    /// the window, and Orca says only "Readwyn frame". While the rows do not answer the
-    /// query yet, a request waits for them.
+    /// Without a book, the focus would fall to the window, and Orca would say only "Readwyn frame".
     fn focus_without_books(&mut self, asked: bool, window: &mut Window, cx: &mut Context<Self>) {
         let library = &self.state.library;
         let answered =
@@ -609,8 +502,6 @@ impl LibraryWindow {
         }
     }
 
-    /// The line of the books that holds the book under the cursor, with `columns` books in
-    /// a line.
     fn cursor_line(&self, columns: usize) -> Option<usize> {
         let book = self.desk.cursor_shown?;
         let index = self
@@ -621,11 +512,8 @@ impl LibraryWindow {
         Some(index / columns.max(1))
     }
 
-    /// Scrolls the books so that `line` shows whole. A line far from the view has no height
-    /// yet: `ListState::scroll_to_reveal_item` measures it as empty and puts the view past
-    /// the end of the books, so that the line is not drawn and the focus of the books falls
-    /// to the window. Such a line goes to the top of the view, as a dropped book does
-    /// (`scroll_to_reveal`).
+    /// A line far from the view has no height yet: `ListState::scroll_to_reveal_item` measures it
+    /// as empty and puts the view past the end of the books.
     pub(crate) fn reveal_books_line(&self, line: usize) {
         let list = &self.lists.books_list;
         let view = list.viewport_bounds();
@@ -639,9 +527,7 @@ impl LibraryWindow {
         }
     }
 
-    /// The books do not have the focus, and the book under the cursor is not drawn: the
-    /// cursor goes to the first book of the top line of the view. Only the tile of the
-    /// cursor is the tab stop of the books, so otherwise the books have no tab stop at all.
+    /// Only the tile of the cursor is a tab stop: if it is not drawn, the books have no tab stop.
     fn cursor_to_drawn_book(&mut self, columns: usize) {
         let Some(line) = self.cursor_line(columns) else {
             return;
@@ -667,7 +553,6 @@ impl LibraryWindow {
         self.desk.cursor_shown = Some(book);
     }
 
-    /// Shows only the books available offline, or all books (`LibraryOffline.dc.html`).
     pub(crate) fn set_only_offline(&mut self, only: bool, cx: &mut Context<Self>) {
         if self.state.set_only_offline(only) {
             self.refresh(cx);
@@ -675,8 +560,6 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    /// The notice of an import into this library (`ImportProgress.dc.html`): the books
-    /// done, the current book and its step, the bar, and "Stop import".
     fn render_import_notice(&self, t: &Theme, cx: &mut Context<Self>) -> Option<Div> {
         let Some(job) = ryn_view::library::running_import(
             &self.state.library.extras.jobs,
@@ -704,9 +587,6 @@ impl LibraryWindow {
         )
     }
 
-    /// The notice of an import that ended into this library (`ImportDone.dc.html`): what
-    /// came in, the first problems, and a button that closes it. It stays until the user
-    /// closes it.
     pub(super) fn render_import_done(&self, t: &Theme, cx: &mut Context<Self>) -> Option<Div> {
         let done = self.state.library.extras.import_done.as_ref()?;
         if self.state.library.current.as_ref() != Some(&done.library) {
@@ -753,9 +633,6 @@ impl LibraryWindow {
         )
     }
 
-    /// The buttons of the notice of an import from an e-reader (`ImportDeviceDone.dc.html`):
-    /// the new books, and the sync that brings their reading data while the e-reader is
-    /// connected.
     fn import_done_buttons(
         &self,
         t: &Theme,
@@ -803,29 +680,18 @@ impl LibraryWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        // The marks of the books and the first device (`LibraryOnDevice.dc.html`).
         let marks = self.state.sync.device_marks();
         let line = div().px(px(BODY_PAD_X));
         match self.state.library.layout {
             Layout::Grid => {
-                // A tile is an item of the `.grid` of the boards: it stretches to the height
-                // of its row, so the wash of a picked tile (`.tile.pick`) ends where the
-                // tallest tile of the row ends (`LibrarySelect.dc.html`). The tiles align at
-                // the top: their children do not grow.
                 let mut tiles = div().flex().gap(px(COLUMN_GAP));
                 let columns = self.desk.book_columns.max(1);
                 for (k, &i) in indices.iter().enumerate() {
                     let row = &self.state.library.rows[i];
                     let place = (places.first + k + 1, places.total);
-                    // A series tile is a book of the cursor too: it names its series, says
-                    // that it is a series, and its place. Without a node of its own, Orca
-                    // makes its name from its drawn texts.
                     let drawn = self
                         .render_tile(t, row, tile, marks.as_ref(), window, cx)
                         .a11y(book_a11y(row, &self.state, place, said));
-                    // The Menu key opened "More actions" of this book over the grid: 8 px
-                    // right of the cover and 12 px under its top, or at the left of the
-                    // tile if the menu has no room at its right (`LibraryBookMenuKey.dc.html`).
                     let room = columns.saturating_sub(k + 1) as f32 * (tile + COLUMN_GAP)
                         + BODY_PAD_X
                         - 8.;
@@ -862,9 +728,6 @@ impl LibraryWindow {
                     let drawn = self
                         .render_list_row(t, row, marks.as_ref(), window, cx)
                         .a11y(book_a11y(row, &self.state, place, said));
-                    // The Menu key opened "More actions" of this book over the list:
-                    // 236 px from the left of the table, from the middle of the row
-                    // (`LibraryListBookMenu.dc.html`).
                     self.with_book_menu(t, drawn, row.id, LIST_MENU_LEFT, 20., false, cx)
                 }))
                 .into_any_element()
@@ -872,8 +735,6 @@ impl LibraryWindow {
         }
     }
 
-    /// A tile (`.tile`): the cover, the reading-status strip, the title on up to two lines,
-    /// and the first author.
     fn render_tile(
         &self,
         t: &Theme,
@@ -884,7 +745,6 @@ impl LibraryWindow {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         if let Some(group) = &row.series_group {
-            // A series tile keeps its whole-pixel width; the rest of the column stays empty.
             let whole = width.floor();
             return self
                 .render_series_tile(t, row, group, whole, cx)
@@ -895,16 +755,12 @@ impl LibraryWindow {
         let author = ryn_view::library::tile_authors(row);
         let kept = self.state.book_kept(id);
         let away = self.state.book_away(id);
-        // GPUI measures a cut line in the first face of the family, so a line in a
-        // script that the face lacks (Tamil) gets cut although it fits. The shaped line
-        // has the fallback face: cut only a line that does not fit.
+        // GPUI measures a cut line in the first face of the family, so a Tamil line that fits would
+        // be cut.
         let author_fits = ui::fits(window, &author, t.text.body.family, 12., 400., width);
         let group: SharedString = format!("tile-{}", id.0).into();
-        // A book of the last add keeps an accent ring (`.tile.new .cover`). Under the
-        // pointer, the cover rises 3 px and has a ring in `ctrl-line` (`.tile:hover
-        // .cover`); a new book keeps its accent ring and rises too. The rise moves the
-        // layout, so it follows the hovered book of the window, not a hover style:
-        // a hover style reaches only the paint.
+        // A hover style reaches only the paint, and the rise moves the layout: so it follows
+        // `hovered_book`.
         let new = self.state.row_is_new(row);
         let hovered = self.desk.hovered_book == Some(id);
         let ring = if new {
@@ -915,22 +771,14 @@ impl LibraryWindow {
             None
         };
         let strip = self.state.appearance.progress_under_covers;
-        // A selected book (`.tile.pick`) sits on `sel`, 8 px around the tile, with a
-        // check at the corner of the cover (`.pk`).
         let cursor = self.desk.cursor_shown == Some(id);
         let cursor_ring = cursor && window.focus_visible() && self.focus.books.is_focused(window);
         let spoken = ryn_view::library::book_name(&row.title, row);
         let picked = self.state.selection.contains(id);
-        // With the contents of a device, a book on it has the mark of the device, and a book
-        // that is not on it has the send button under the pointer or the keyboard focus
-        // (`LibraryOnDevice.dc.html`).
         let on_device = marks.is_some() && self.state.sync.on_device(id);
         let send = marks
             .filter(|_| !on_device && self.send_shown(id, window))
             .map(|m| {
-                // The button says where the book goes: a longer label ("An Kobo senden")
-                // wraps to a second line, and the button grows up over the cover. A label
-                // that needs more lines (a narrow tile) says "Send".
                 let room = width - SEND_CHROME;
                 let label = if send_label_fits(window, t, &m.send_label, room) {
                     m.send_label.as_str()
@@ -953,7 +801,7 @@ impl LibraryWindow {
                     cx.listener(move |this, on: &bool, _, cx| this.focus_book(id, *on, cx)),
                 )
             })
-            // The ring of the cursor goes around the cover (`FocusRing.dc.html`).
+            // The ring of the cursor goes around the cover.
             .focus_visible(|s| s)
             .debug_selector(move || format!("tile {}", id.0))
             .group(group)
@@ -981,8 +829,6 @@ impl LibraryWindow {
                     this.click_library_book(id, event.modifiers(), cx)
                 }
             }))
-            // A right click, or a Control-click on a Mac, opens the menu of the book at the
-            // pointer (`LibraryBookMenu.dc.html`); ⌃Return opens "More actions" at the tile.
             .on_mouse_down(
                 MouseButton::Right,
                 cx.listener(move |this, event: &MouseDownEvent, _, cx| {
@@ -1007,8 +853,6 @@ impl LibraryWindow {
                     .relative()
                     .rounded(px(t.shape.cover))
                     .when(hovered, |d| d.top(px(-3.)))
-                    // A cover file that is gone or broken still shows the title and the
-                    // author, as a book without a cover does.
                     .child(ui::cover_in_titled(
                         t,
                         row.thumb_path.as_ref(),
@@ -1038,11 +882,6 @@ impl LibraryWindow {
                     .text_size(px(13.))
                     .line_height(px(17.))
                     .font_weight(FontWeight(500.))
-                    // Two lines at most; a longer title ends with "…" (`fit_text` measures
-                    // as the line draws, also in a complex script).
-                    // A kept book: the icon is inline before the first line, and the
-                    // second line starts at the left edge (`.tile .ofl`,
-                    // `LibraryOffline.dc.html`).
                     .when(kept, |d| {
                         d.child(
                             div()
@@ -1073,13 +912,10 @@ impl LibraryWindow {
                     .child(author),
             )
             .when(picked, |d| d.child(pick_badge(t)))
-            // The last child: the wash lies over the whole tile (`.tile.away`).
+            // The last child: the wash lies over the whole tile.
             .when(away, |d| d.child(ui::away_wash(t)))
     }
 
-    /// The header of the table (`.tbl th`): the sorted column is `ink`, 600, with its
-    /// arrow. A click on a column sorts by it. The columns have the widths that
-    /// `measure_table` measured.
     fn render_table_head(
         &self,
         t: &Theme,
@@ -1099,16 +935,12 @@ impl LibraryWindow {
                 .line_height(px(16.))
                 .font_weight(FontWeight(if on { 600. } else { 500. }))
                 .text_color(c(if on { colors.ink } else { colors.ink_2 }))
-                // A header wider than its column wraps between its words
-                // (`widest_head_part`).
                 .child(text);
             d = match width {
                 Some(w) => d.w(px(w)).flex_none(),
                 None => d.flex_1().min_w_0(),
             };
             if let Some(key) = key {
-                // A screen reader hears the column without its arrow, and the order of the
-                // column that sorts.
                 let a11y = gpui::A11y::labeled(gpui::Role::Button, label.to_owned());
                 let a11y = if on {
                     let (descending, ascending) = state::sort_directions(key);
@@ -1159,9 +991,6 @@ impl LibraryWindow {
         )
     }
 
-    /// The widths of the shown columns after the title and the column of the device.
-    /// The width of the column of the device that the table measured: `DEVICE_COLUMN`, or
-    /// wider for a send button with a longer label.
     pub(super) fn device_column(&self) -> f32 {
         self.desk
             .table
@@ -1171,8 +1000,6 @@ impl LibraryWindow {
             .unwrap_or(DEVICE_COLUMN)
     }
 
-    /// The width of the column of the device: `DEVICE_COLUMN`, or the send button and the
-    /// header of the column with their padding, if one of them is wider.
     fn device_column_width(&self, t: &Theme, window: &Window) -> f32 {
         let family = t.text.body.family;
         let send = SEND_IN_ROW_CHROME
@@ -1192,17 +1019,12 @@ impl LibraryWindow {
             .unwrap_or(&[])
     }
 
-    /// Measures the columns of the table of `width` px again if the rows, the sort, the
-    /// device, the width, or the text changed. The boards lay out the table as a browser
-    /// does (`ryn_view::library::table`): the room goes to the columns in proportion to the
-    /// natural widths of their cells, so the longest title sets the title column.
     fn measure_table(&mut self, t: &Theme, width: f32, window: &Window, cx: &App) {
         let larger = crate::a11y::larger_text(cx).is_on();
         let shapes = crate::a11y::shapes(cx);
         let device = self.state.sync.device_marks().is_some();
         let query = &self.state.library.query;
         let by_author = query.sort == SortKey::Author;
-        // The column of the device stays: the last columns go first.
         let device_width = self.device_column_width(t, window);
         let after_device = width - if device { device_width } else { 0. };
         let shown = if by_author {
@@ -1230,9 +1052,6 @@ impl LibraryWindow {
         });
     }
 
-    /// The natural widths of the title, of the column of the device (`device`), and of the
-    /// `shown` columns after them: the widths of their cells on one line, the header
-    /// included, and the widths with the headers and the statuses wrapped.
     fn table_naturals(
         &self,
         t: &Theme,
@@ -1257,10 +1076,8 @@ impl LibraryWindow {
             rows.iter().filter_map(|&row| text(row)).collect()
         };
         let widest = |texts: Vec<String>| ui::widest_text(window, texts, family, body, 400.);
-        // The percents and the dates have tabular figures (`list_muted`).
         let widest_figures =
             |texts: Vec<String>| ui::widest_tabular(window, texts, family, body, 400.);
-        // The widest word of `texts`: the least width of a cell that wraps.
         let widest_word = |texts: Vec<String>| {
             let mut texts = texts;
             texts.sort();
@@ -1282,15 +1099,12 @@ impl LibraryWindow {
                 }
                 None => (text!("library-column-title"), Some(SortKey::Title)),
             };
-            // The header on one line, and its widest word: a header wraps between its
-            // words (`render_table_head`).
             let (text, on) = head_text(query, label, key);
             let weight = if on { 600. } else { 500. };
             let width = |part: &str| ui::text_width(window, part, family, 12., weight);
             (width(&text), widest_head_part(&text, width))
         };
 
-        // The title: the cover, the gap, and the wider of the title and its second line.
         let titles = ui::widest_text(
             window,
             texts(&|row| {
@@ -1325,13 +1139,10 @@ impl LibraryWindow {
             wrapped.push(column);
         }
         for column in table_columns(by_author).into_iter().take(shown) {
-            // The least width of the cells of a column that wraps, without its padding.
             let mut least = None;
             let cells = match column {
                 TableColumn::Author => widest(texts(&|row| row.authors.first().cloned())),
                 TableColumn::Status => {
-                    // The dot and its gap, or the shape and its gap
-                    // (`LibraryShapes.dc.html`).
                     let mark = if shapes {
                         STATUS_SHAPE + STATUS_SHAPE_GAP
                     } else {
@@ -1369,8 +1180,8 @@ impl LibraryWindow {
                         .iter()
                         .any(|row| ryn_view::library::list_cells(row).rating.is_some())
                     {
-                        // Five stars with 1 px between them (`ui::stars_text`): the width
-                        // that they draw, not the glyph ★ of a fallback font.
+                        // The stars have 1 px between them (`ui::stars_text`): the width that they
+                        // draw, not the glyph of a fallback font.
                         5. * STAR_SIZE + 4.
                     } else {
                         widest(vec!["–".to_owned()])
@@ -1384,7 +1195,6 @@ impl LibraryWindow {
                 })),
             };
             let (head, part) = head(Some(column));
-            // A longer status wraps to a second line in the row.
             let wrapped_cells = match column {
                 TableColumn::Status => cells.min(STATUS_MAX),
                 _ => cells,
@@ -1400,29 +1210,13 @@ impl LibraryWindow {
     }
 }
 
-/// The place of the first book of a line of the grid or the list among the books shown,
-/// from 0, and the count of the books shown.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct BookPlaces {
     first: usize,
     total: usize,
 }
 
-/// The node of a book of the grid and of the list for a screen reader: its name with its
-/// status, the facts that the name leaves out (the rating, the language, a comic), whether
-/// it is selected, and its place among the items shown, "position 3 of 21". The books are
-/// one tab stop: the place tells that the arrow keys reach more. The tile and the row
-/// of a series name the series, and say that it is a series.
-///
-/// The description also says "selected", a kept book, its audiobook, the place, and that
-/// Return opens the page, and a row of the list its dates
-/// (`ryn_view::library::book_item_description`): Orca 46 says neither the selected state
-/// nor the place of a push button.
-///
-/// `said` is the book under the cursor while the books have the focus, and whether it was
-/// selected when the focus came to it (`LibraryWindow::render_books`): its description
-/// keeps that word while its selection changes. A new description of the focused book makes
-/// Orca read all of it again after "2 books selected".
+/// The description says the selection and the place too: Orca 46 says neither for a push button.
 fn book_a11y(
     row: &BookRow,
     state: &ViewState,
@@ -1430,8 +1224,6 @@ fn book_a11y(
     said: Option<(BookId, bool)>,
 ) -> gpui::A11y {
     let series = row.series_group.as_ref();
-    // A series says that it is a series in its name, without the status of one of its
-    // books (`ryn_view::library::series_name`).
     let spoken = match series {
         Some(group) => ryn_view::library::series_name(&group.name, row),
         None => ryn_view::library::book_name(&row.title, row),
@@ -1442,8 +1234,6 @@ fn book_a11y(
         _ => selected,
     };
     let list = state.library.layout == Layout::List;
-    // A kept book and its audiobook show in its description too, not only in its menu and
-    // on its page. The window knows the audiobook of the selected book.
     let book = series.is_none().then_some(row.id);
     let item = ryn_view::library::BookItem {
         place,
@@ -1463,15 +1253,11 @@ fn book_a11y(
 }
 
 impl LibraryWindow {
-    /// The send button of a book that is not on the device shows under the pointer, and
-    /// while the keyboard focus is in its tile or its row.
     pub(super) fn send_shown(&self, book: BookId, window: &Window) -> bool {
         self.desk.hovered_book == Some(book)
             || (self.desk.focused_book == Some(book) && window.focus_visible())
     }
 
-    /// The pointer goes onto the tile or the row of `book` (`on`), or leaves it: also a
-    /// book of the page of a series.
     pub(crate) fn hover_book(&mut self, book: BookId, on: bool, cx: &mut Context<Self>) {
         let now = if on {
             Some(book)
@@ -1486,7 +1272,6 @@ impl LibraryWindow {
         }
     }
 
-    /// The keyboard focus goes into the tile or the row of `book` (`on`), or leaves it.
     pub(super) fn focus_book(&mut self, book: BookId, on: bool, cx: &mut Context<Self>) {
         let now = if on {
             Some(book)
@@ -1501,9 +1286,6 @@ impl LibraryWindow {
         }
     }
 
-    /// Sends `book` from its tile or its row to the device (`LibraryOnDevice.dc.html`).
-    /// The toast tells the result, and the contents of the device load again, so that the
-    /// book gets the mark of the device.
     fn send_book(&mut self, book: BookId, cx: &mut Context<Self>) {
         let Some(target) = self.state.send_target(book) else {
             return;
@@ -1519,8 +1301,6 @@ impl LibraryWindow {
         );
     }
 
-    /// The send button over the foot of the cover (`.cover .send`): 8 px in from the
-    /// sides and the bottom of the cover. It sends as "Send to device" does.
     fn send_over_cover(&self, t: &Theme, book: BookId, label: &str, cx: &mut Context<Self>) -> Div {
         div()
             .absolute()
@@ -1543,7 +1323,6 @@ impl LibraryWindow {
             )
     }
 
-    /// The send button in the column of the device (`LibraryListOnDevice.dc.html`).
     pub(super) fn send_in_row(
         &self,
         t: &Theme,
@@ -1563,11 +1342,8 @@ impl LibraryWindow {
     }
 }
 
-/// The lines that the label of the send button over a cover may take.
 const SEND_LINES: usize = 2;
 
-/// True if `label` (12.5 px, the weight 600) fits a send button over a cover whose label
-/// has `room`: on [`SEND_LINES`] lines at most, each word whole.
 fn send_label_fits(window: &Window, t: &Theme, label: &str, room: f32) -> bool {
     let family = t.text.body.family;
     if ui::widest_word_width(window, label, family, 12.5, 600.) > room {
@@ -1578,9 +1354,6 @@ fn send_label_fits(window: &Window, t: &Theme, label: &str, room: f32) -> bool {
     lines.len() <= SEND_LINES
 }
 
-/// The mark of a book on the device (`.cover .ondev`): a 22 px `panel` disc with the
-/// `positive` device, 6 px in from the bottom right corner of the cover. Its tooltip and
-/// its name say "On Kobo Clara 2E".
 fn device_badge(t: &Theme, book: BookId, label: &str) -> Stateful<Div> {
     let colors = &t.colors;
     let tip: SharedString = label.to_owned().into();
@@ -1602,8 +1375,6 @@ fn device_badge(t: &Theme, book: BookId, label: &str) -> Stateful<Div> {
         .child(icon(Icon::Device, 12., c(colors.positive)))
 }
 
-/// The check of a selected tile (`.pk`): a 22 px `accent` disc with an `on-accent`
-/// check, in a 2 px ring of `win`, 7 px out from the corner of the cover.
 pub(crate) fn pick_badge(t: &Theme) -> Div {
     let colors = &t.colors;
     div()
@@ -1629,8 +1400,6 @@ pub(crate) fn pick_badge(t: &Theme) -> Div {
         )
 }
 
-/// The strip under a cover (`.tile .bar`): 10 px under the cover and 4 px high. The fill
-/// or the dot of book `id` carries the debug selector `tile-strip-fill`.
 fn cover_strip(t: &Theme, id: BookId, strip: CoverStrip) -> Div {
     let colors = &t.colors;
     let slot = div()
@@ -1666,12 +1435,8 @@ fn cover_strip(t: &Theme, id: BookId, strip: CoverStrip) -> Div {
         .child(mark().h_full().w(width).rounded(px(2.)).bg(c(color)))
 }
 
-/// The widths of the title bars of the empty tiles of an import, as parts of the tile, in
-/// turn: `width: 70%` and `width: 60%` of `ImportProgress.dc.html`.
 const PLACEHOLDER_BARS: [f32; 2] = [0.7, 0.6];
 
-/// Empty tile `n` of an import (`ImportProgress.dc.html`): a cover in `well` and the bar of
-/// its title, whose width changes from tile to tile.
 fn placeholder_tile(t: &Theme, width: f32, n: usize) -> Div {
     let bar = PLACEHOLDER_BARS[n % PLACEHOLDER_BARS.len()];
     div()
@@ -1702,11 +1467,6 @@ fn placeholder_tile(t: &Theme, width: f32, n: usize) -> Div {
 #[path = "grid_tests.rs"]
 mod tests;
 
-/// The row of the strip under a cover (`.sbar`, `LibraryShapes.dc.html`): for every
-/// user, whatever "Shapes, not only colours" says, the shape of the reading status at
-/// the right end of the strip, 6 px after it, and the percent for Reading and Did not
-/// finish. The row is 12 px high. A book without a status has the strip alone, in a row of
-/// the same height, so that the titles of a row align.
 fn shape_strip(
     t: &Theme,
     id: BookId,

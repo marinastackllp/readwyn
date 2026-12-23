@@ -1,13 +1,7 @@
-//! The notice at the top of the review of a sync (`SyncKindleCollections.dc.html`): what
-//! the user must do on the device for the changes to show, with the tag "Experimental"
-//! for an experimental change.
-
 use ryn_api::SyncNotice;
 
 use crate::window::prelude::*;
 
-/// The notice (`.notice.info`): an info icon, the title in bold with the tag, and the
-/// steps in the muted small text.
 pub(crate) fn sync_notice(t: &Theme, notice: &SyncNotice) -> Div {
     let colors = &t.colors;
     let mut title = div().flex().flex_wrap().items_center().gap(px(8.)).child(

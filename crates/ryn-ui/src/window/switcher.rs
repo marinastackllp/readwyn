@@ -1,26 +1,16 @@
-//! The library switcher at the top of the sidebar (`.libsw`) and its menu of the
-//! libraries (`LibrarySwitcher.dc.html`, `LibrarySwitcherRemote.dc.html`): the libraries of
-//! this Mac or of the other device, their keys, and the actions of the libraries.
-
 use ryn_text::text;
 use ryn_view::settings::state::Tab;
 
 use super::sidebar::live_dot;
 use super::*;
 
-/// The width of the menu of the libraries (`LibrarySwitcher.dc.html`).
 const LIBRARIES_MENU: f32 = 300.;
-/// The widest that the menu of the libraries grows for a translation: it stays in a
-/// window of the smallest width.
 const LIBRARIES_MENU_MAX: f32 = 460.;
-/// The room around the text of an item of a menu: the padding of the menu (5 px) and of
-/// the item (10 px) on each side.
+/// The padding of the menu (5 px) and of the item (10 px) on each side.
 const MENU_ITEM_INSET: f32 = 30.;
-/// The most lines of the line under the name of the library: a longer line ends with "…".
 const SWITCHER_LINE_LINES: usize = 3;
 
 impl LibraryWindow {
-    /// The library switcher (`.libsw`), with its menu.
     pub(super) fn render_switcher(
         &mut self,
         t: &Theme,
@@ -60,11 +50,7 @@ impl LibraryWindow {
         };
         let edge = if open { colors.ink_2 } else { colors.ctrl_line };
         let hover_edge = colors.ink_2;
-        // A screen reader hears the library, its line, and that the button opens a menu of
-        // the libraries.
         let spoken = if remote {
-            // The line "readwyn-robots · Read" alone does not say what its name and its
-            // word are.
             text!(
                 "window-switcher-spoken-remote",
                 name = name.as_str(),
@@ -80,10 +66,6 @@ impl LibraryWindow {
                 line = line.as_str()
             )
         };
-        // On another computer, the description says what the level allows: "access: Read"
-        // sounds like read-only, while Read also keeps the place and the highlights, and
-        // sets the reading status of a book. The name already says "access: Read", so the
-        // description does not say it again.
         let level = self.state.server.connection.effective_level();
         let description = if remote && level == ryn_api::Level::Reading {
             text!("window-switcher-description-remote-read").to_owned()
@@ -93,8 +75,8 @@ impl LibraryWindow {
                 access = level.your_access()
             )
         } else {
-            // What the menu does, without the words of the name: Orca 46 dropped "Choose a
-            // library" as too like "Home library, 2 books".
+            // Without the words of the name: Orca 46 dropped "Choose a library" as too like "Home
+            // library, 2 books".
             text!("window-switcher-switch-or-create").to_owned()
         };
         let switcher = div()
@@ -139,12 +121,8 @@ impl LibraryWindow {
                                 .text_size(px(12.))
                                 .line_height(px(16.))
                                 .text_color(c(colors.ink_2))
-                                // Up to three lines: a translation can be longer
-                                // ("இன்னும் புத்தகங்கள் இல்லை"), and a font of another
-                                // system wider (Nirmala UI of Windows). A cut after
-                                // "புத்தகங்கள்" drops "இல்லை" ("no") and turns the
-                                // meaning. A word wider than the column gets smaller
-                                // ("இறக்குமதிசெய்கிறது").
+                                // A cut of the Tamil "இன்னும் புத்தகங்கள் இல்லை" drops "இல்லை"
+                                // ("no") and turns the meaning.
                                 .child(
                                     crate::fit::fit_text(line, SWITCHER_LINE_LINES)
                                         .shrinks_long_words(10.),
@@ -174,11 +152,8 @@ impl LibraryWindow {
         wrapper
     }
 
-    /// The width of the menu of the libraries: [`LIBRARIES_MENU`], or the width of its
-    /// widest line of the UI (the heading, the line of a library with its key, an action)
-    /// if that is wider, up to [`LIBRARIES_MENU_MAX`]. A translation can be longer than
-    /// English (Tamil "இந்தக் கணினியில் உள்ள நூலகங்களைப் பயன்படுத்து"). The names of the
-    /// libraries are data: a long name ends with "…" and does not widen the menu.
+    /// The names of the libraries do not count: a long name ends with "…" and does not widen the
+    /// menu.
     fn libraries_menu_width(&self, t: &Theme, window: &Window) -> f32 {
         let body = t.text.body.family;
         let width =
@@ -186,7 +161,6 @@ impl LibraryWindow {
         let remote = self.state.server.connection.shows_another_mac();
         let mut lines = Vec::new();
         if remote {
-            // The heading: the name of the menu, the live dot, and the level.
             let name = ryn_view::library::libraries_on(&self.state.server.connection.name);
             lines.push(
                 width(&name, 11.5, 600.)
@@ -196,7 +170,6 @@ impl LibraryWindow {
                     + width(state::level_label(self.state.level()), 11.5, 500.),
             );
         }
-        // The line of a library ("412 books · ⤓ 12 offline"), its key, and the check.
         for (index, library) in self.state.library.libraries.iter().enumerate() {
             let (line, offline) = self.state.library_menu_row(&library.id);
             let mut row = 26. + 10. + width(&line, 12., 400.);
@@ -208,8 +181,6 @@ impl LibraryWindow {
             }
             lines.push(row + 10. + 12.);
         }
-        // The actions: the icon and the label, or the line under it, at the sizes that the
-        // menu draws them (`ui::menu_action`).
         let mut actions = Vec::new();
         let mut second_lines = Vec::new();
         if remote {
@@ -250,15 +221,12 @@ impl LibraryWindow {
     ) -> AnyElement {
         let remote = self.state.server.connection.shows_another_mac();
         let colors = &t.colors;
-        // The menu has the name of its heading. Otherwise Orca says only "menu".
         let name = if remote {
             ryn_view::library::libraries_on(&self.state.server.connection.name)
         } else {
             ryn_text::text!("window-libraries-here").to_owned()
         };
         let heading = if remote {
-            // The other device, whether it is connected, and the level of this Mac on it
-            // (`LibrarySwitcherRemote.dc.html`).
             let connected = !self.state.unreachable();
             ui::menu_heading(t, &name)
                 .flex()
@@ -274,9 +242,7 @@ impl LibraryWindow {
         } else {
             ui::menu_heading(t, &name)
         };
-        // The heading is the name of the menu, and the level of this device on the other
-        // one its description. As an item, the heading counts in the place that Orca says,
-        // whatever place the items give: "2 of 5" for the first library of a menu of 4.
+        // Orca counts a heading in the tree as an item, whatever place the items give.
         let heading = heading.a11y_hidden();
         let menu_a11y = gpui::A11y::labeled(gpui::Role::Menu, name);
         let menu_a11y = if remote {
@@ -287,15 +253,12 @@ impl LibraryWindow {
         let mut menu = ui::menu(t, "libraries-menu")
             .a11y(menu_a11y)
             .debug_selector(|| "libraries-menu".into())
-            // 300 px, as the board draws it, or wider for a translation with a longer
-            // line, so that no line runs under the keys of the libraries.
             .w(px(self.libraries_menu_width(t, window)))
             .max_h(px(480.))
             .overflow_y_scroll()
             .child(heading);
-        // Each item says its place among the items, which the heading and the rules are
-        // not. Otherwise Orca counts the children of the menu and says "2 of 5" for the
-        // first item of a menu of 4.
+        // Without a place on each item, Orca counts the children of the menu, also the heading and
+        // the rules.
         let libraries = self.state.library.libraries.len();
         let actions = if remote {
             2
@@ -324,7 +287,6 @@ impl LibraryWindow {
                     .child(icon(Icon::Mark, 15., c(colors.on_accent)))
             } else {
                 div()
-                    // The initials repeat the name of the library.
                     .a11y_hidden()
                     .size(px(26.))
                     .flex_none()
@@ -338,8 +300,6 @@ impl LibraryWindow {
                     .font_weight(FontWeight(700.))
                     .child(state::initials(&library.name))
             };
-            // Each of the first nine libraries shows its key, the open library too: a
-            // screen reader hears the key of each, also of the open library.
             let key = (index < 9).then(|| crate::keys::label(&format!("⌘{}", index + 1)));
             let (line, offline) = self.state.library_menu_row(&library.id);
             menu = menu.child(
@@ -353,9 +313,8 @@ impl LibraryWindow {
                     key.as_deref(),
                     on,
                 )
-                // One library is open: a screen reader hears which, and the key of each. Orca
-                // says the key of an item as a word of its name, from the drawing: each
-                // library draws its key, the open one too.
+                // Orca says the key of an item from the drawing: each library draws its key, the
+                // open one too.
                 .a11y({
                     let a11y = gpui::A11y::new(gpui::Role::MenuItemRadio)
                         .toggled(on)
@@ -397,9 +356,6 @@ impl LibraryWindow {
                         cx.listener(|this, _: &ClickEvent, _, cx| this.open_import(None, cx)),
                     ),
                 )
-                // Settings › Libraries: Rename, Open, and Create of the libraries
-                // (`LibrarySwitcher.dc.html`). The menu names the way there, so that a
-                // reader who looks for the rename of a library in the menu finds it.
                 .child(
                     ui::menu_action(
                         "libraries-manage",
@@ -415,8 +371,6 @@ impl LibraryWindow {
                 );
         }
         if remote {
-            // "Use the libraries on this Mac" switches at once; the connection has its
-            // own page.
             let mut this_mac = ui::menu_action(
                 "libraries-this-mac",
                 Icon::Display,
@@ -443,7 +397,6 @@ impl LibraryWindow {
                         ryn_view::library::connection_to(&self.state.server.connection.name),
                     )
                     .build(t)
-                    // It says where it goes, as the other items do with their description.
                     .a11y(
                         action_a11y(
                             &ryn_view::library::connection_to(&self.state.server.connection.name),

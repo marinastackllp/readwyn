@@ -1,9 +1,3 @@
-//! The element that draws the turning sheet of a curl turn.
-//!
-//! It draws each [`Piece`] of a [`SheetFrame`] as the page picture, scaled so that the
-//! piece's columns land where the frame puts them, and clipped to the piece. Light and
-//! shade go over each piece; shadows go over what lies under the sheet.
-
 use std::sync::Arc;
 
 use gpui::{
@@ -16,14 +10,11 @@ use ryn_view::reader::curl::{Piece, Shadow, SheetFrame};
 
 pub struct SheetCanvas {
     pub front: Arc<RenderImage>,
-    /// The back of the sheet, as it shows when the sheet lies flat left of the hinge.
     pub back: Arc<RenderImage>,
     pub frame: SheetFrame,
     pub hinge: f32,
     pub page_width: f32,
     pub page_height: f32,
-    /// True to keep the sheet inside one page (a one-page reader has nothing left of
-    /// the hinge).
     pub clip_to_page: bool,
 }
 
@@ -70,8 +61,7 @@ impl SheetCanvas {
 
     fn paint_piece(&self, piece: &Piece, origin: gpui::Point<Pixels>, window: &mut Window) {
         let w = self.page_width;
-        // The picture column `c` of a sheet column `u`: the back picture is the left page
-        // as it lies flat, so its columns run the other way.
+        // The back picture is the left page as it lies flat, so its columns run the other way.
         let (image, (ca, xa), (cb, xb)) = if piece.back {
             (
                 &self.back,
@@ -157,7 +147,6 @@ impl Element for SheetCanvas {
         _cx: &mut App,
     ) {
         let origin = bounds.origin;
-        // Lower things first: a shadow goes before the pieces above it.
         let mut items: Vec<(f32, u8, Item)> = self
             .frame
             .shadows

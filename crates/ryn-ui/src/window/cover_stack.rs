@@ -1,13 +1,5 @@
-//! The stack of covers of the row "Your 2026 in books" (`.yr .stk`, `LibraryYearRow.dc.html`): the
-//! covers of the books finished last in the year, fanned, the latest in front
-//! (`ReviewTeaser::covers`). `LibraryYearRowStates.dc.html` shows the stack of 3, 2, and 1 books, a
-//! blank cover, and the gift mark of a year without a finished book.
-//!
-//! GPUI turns only SVG pictures. This module paints the turned covers and their shadows
-//! (`--sh-cover`) into one picture in software, at the scale of the window, off the UI
-//! thread (a GPUI asset, [`StackLoader`]), and GPUI draws that picture as it is. A book
-//! without a cover image shows the blank cover (`--cover-blank`), without its title: the
-//! title does not fit at this size.
+//! GPUI turns only SVG pictures, so this module paints the turned covers and their shadows into one
+//! picture in software.
 
 use std::f32::consts::FRAC_1_SQRT_2;
 use std::hash::{Hash, Hasher};
@@ -20,27 +12,18 @@ use image::imageops::FilterType;
 
 use crate::theme::{Rgba, Theme};
 
-/// The side of the place of the stack, in pixels of the window.
 pub const STACK: f32 = 40.0;
-/// The room of the picture around the place of the stack, for the shadows and the corners
-/// of the turned covers.
 pub const PAD: f32 = 16.0;
-/// The size of a cover in the stack.
 pub const COVER_W: f32 = 24.0;
 pub const COVER_H: f32 = 34.0;
-/// The radius of the corners of a cover.
 pub const COVER_RADIUS: f32 = 3.0;
 
-/// The place of one cover: its left edge in the stack and its turn, clockwise.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Slot {
     pub left: f32,
     pub degrees: f32,
 }
 
-/// The places of `count` covers from the back to the front. Three covers stand 8 px apart,
-/// turned -10°, 0°, and 9°. Two covers take the two front places, moved 4 px to the left to
-/// stay in the middle. One cover stands upright in the middle.
 pub fn slots(count: usize) -> &'static [Slot] {
     const THREE: [Slot; 3] = [
         Slot {
@@ -78,8 +61,6 @@ pub fn slots(count: usize) -> &'static [Slot] {
     }
 }
 
-/// One layer of `--sh-cover`, in the frame of the cover: it turns with the cover, as a CSS
-/// shadow turns with its element.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct StackShadow {
     pub y: f32,
@@ -97,7 +78,6 @@ impl Hash for StackShadow {
     }
 }
 
-/// The colors of the stack: the blank cover (`--cover-blank`) and the shadow of a cover.
 #[derive(Debug, Clone, PartialEq, Hash)]
 pub struct StackLook {
     pub blank: Rgba,
@@ -123,15 +103,10 @@ impl StackLook {
     }
 }
 
-/// The side of the picture of the stack, in pixels of the window.
 pub fn picture_side() -> f32 {
     STACK + 2.0 * PAD
 }
 
-/// Paints the stack: `covers` from the back to the front, each a picture of the cover or
-/// `None` for the blank cover. The picture is [`picture_side`] pixels of the window wide
-/// and high at `scale` device pixels for each, with straight alpha. The place of the stack
-/// starts [`PAD`] pixels from its top left corner.
 pub fn paint(covers: &[Option<&RgbaImage>], look: &StackLook, scale: f32) -> RgbaImage {
     let scale = scale.max(0.5);
     let side = (picture_side() * scale).round().max(1.0) as u32;
@@ -153,7 +128,6 @@ pub fn paint(covers: &[Option<&RgbaImage>], look: &StackLook, scale: f32) -> Rgb
             for px in 0..side {
                 let x = (px as f32 + 0.5) / scale - PAD - cx;
                 let y = (py as f32 + 0.5) / scale - PAD - cy;
-                // The point in the frame of the cover: the turn undone.
                 let u = x * cos + y * sin;
                 let v = -x * sin + y * cos;
                 let dst = &mut canvas[(py * side + px) as usize];
@@ -197,8 +171,6 @@ pub fn paint(covers: &[Option<&RgbaImage>], look: &StackLook, scale: f32) -> Rgb
     out
 }
 
-/// A cover as `object-fit: cover`: the middle of the picture in the shape of a cover,
-/// scaled to `w` x `h`.
 fn fill(picture: &RgbaImage, w: u32, h: u32) -> RgbaImage {
     let (pw, ph) = picture.dimensions();
     if pw == 0 || ph == 0 {
@@ -214,8 +186,6 @@ fn fill(picture: &RgbaImage, w: u32, h: u32) -> RgbaImage {
     image::imageops::resize(&*crop, w, h, FilterType::Triangle)
 }
 
-/// The share of a device pixel that the rounded cover covers, at the point `(u, v)` of the
-/// frame of the cover.
 fn cover_coverage(u: f32, v: f32, scale: f32) -> f32 {
     let r = COVER_RADIUS;
     let qx = u.abs() - (COVER_W / 2.0 - r);
@@ -225,9 +195,7 @@ fn cover_coverage(u: f32, v: f32, scale: f32) -> f32 {
     (0.5 - distance * scale).clamp(0.0, 1.0)
 }
 
-/// The alpha of one shadow layer at `(u, v)`: a box blurred with a Gaussian of half the
-/// blur radius, as a browser draws `box-shadow`. The box is shadowed only outside the
-/// cover, but the cover hides the inside anyway.
+/// A browser draws `box-shadow` with a Gaussian of half the blur radius.
 fn shadow_alpha(shadow: &StackShadow, u: f32, v: f32, scale: f32) -> f32 {
     let hw = COVER_W / 2.0 + shadow.spread;
     let hh = COVER_H / 2.0 + shadow.spread;
@@ -245,7 +213,7 @@ fn shadow_alpha(shadow: &StackShadow, u: f32, v: f32, scale: f32) -> f32 {
     along(u, hw) * along(v, hh)
 }
 
-/// The error function (Abramowitz and Stegun 7.1.26, an error under 1.5e-7).
+/// Abramowitz and Stegun 7.1.26, an error under 1.5e-7.
 fn erf(x: f32) -> f32 {
     let sign = x.signum();
     let x = x.abs();
@@ -256,7 +224,6 @@ fn erf(x: f32) -> f32 {
     sign * (1.0 - poly * (-x * x).exp())
 }
 
-/// Bilinear sample at `(x, y)` in pixels of `p`, with straight alpha, 0 to 1.
 fn sample(p: &RgbaImage, x: f32, y: f32) -> [f32; 4] {
     let (w, h) = p.dimensions();
     let fx = (x - 0.5).clamp(0.0, (w - 1) as f32);
@@ -274,13 +241,11 @@ fn sample(p: &RgbaImage, x: f32, y: f32) -> [f32; 4] {
     out
 }
 
-/// A color `0xRRGGBBAA` as straight RGBA, 0 to 1.
 fn unpack(color: Rgba) -> [f32; 4] {
     let b = color.to_be_bytes();
     b.map(|v| v as f32 / 255.0)
 }
 
-/// Paints `color` with `alpha` over the premultiplied `dst`.
 fn over(dst: &mut [f32; 4], color: [f32; 3], alpha: f32) {
     let a = alpha.clamp(0.0, 1.0);
     for i in 0..3 {
@@ -289,8 +254,6 @@ fn over(dst: &mut [f32; 4], color: [f32; 3], alpha: f32) {
     dst[3] = a + dst[3] * (1.0 - a);
 }
 
-/// What GPUI loads for the picture of a stack: the covers from the back to the front, the
-/// look of the theme, and the scale of the window in thousandths.
 #[derive(Debug, Clone, PartialEq, Hash)]
 pub struct StackSource {
     pub covers: Vec<Option<PathBuf>>,
@@ -298,8 +261,6 @@ pub struct StackSource {
     pub scale_milli: u32,
 }
 
-/// The loader of the picture of a stack. GPUI runs it off the UI thread and keeps the
-/// picture: one picture for each set of covers, theme, and scale of a season.
 pub enum StackLoader {}
 
 impl Asset for StackLoader {
@@ -310,18 +271,15 @@ impl Asset for StackLoader {
         source: Self::Source,
         _cx: &mut App,
     ) -> impl std::future::Future<Output = Self::Output> + Send + 'static {
-        // The future owns its source: it outlives the borrow of `App`.
         let StackSource {
             covers,
             look,
             scale_milli,
         } = source;
         async move {
-            // A cover that does not open shows as the blank cover.
             let pictures: Vec<Option<RgbaImage>> = covers
                 .iter()
                 .map(|path| {
-                    // The format by the bytes, as GPUI reads the covers of the library.
                     let reader = image::ImageReader::open(path.as_ref()?).ok()?;
                     let picture = reader.with_guessed_format().ok()?.decode().ok()?;
                     Some(picture.into_rgba8())
@@ -340,7 +298,6 @@ impl Asset for StackLoader {
     }
 }
 
-/// The source of the `img` of a stack: the picture at the scale of the window it draws in.
 pub fn stack_image(covers: Vec<Option<PathBuf>>, look: StackLook) -> ImageSource {
     ImageSource::Custom(Arc::new(
         move |window: &mut Window,

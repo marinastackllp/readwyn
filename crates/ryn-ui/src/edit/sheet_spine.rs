@@ -1,12 +1,7 @@
-//! The spine of the edit sheet (`EditDetailsSpine.dc.html`): the spine image of the 3D
-//! library, where it comes from, and "Change spine" with its menu.
-
 use super::*;
 use crate::picture::PictureFile;
 
 impl LibraryWindow {
-    /// The spine image of the 3D library (`EditDetailsSpine.dc.html`): its preview, where
-    /// it comes from, and "Change spine".
     pub(super) fn render_edit_spine(&self, t: &Theme, cx: &mut Context<Self>) -> Div {
         let edit = self.edit_sheet();
         let form = &edit.form;
@@ -31,7 +26,6 @@ impl LibraryWindow {
             .flex()
             .flex_col()
             .child(ui::lbl(t, text!("edit-spine"), false).mb(px(2.)))
-            // "Change spine" says where the spine comes from.
             .child(
                 ui::sm(t)
                     .text_color(c(colors.ink))
@@ -44,7 +38,6 @@ impl LibraryWindow {
                     .mt(px(4.))
                     .debug_selector(|| "edit-spine-line".into())
                     .child(changed_dot(t))
-                    // Its Undo says it.
                     .child(div().a11y_hidden().child(line))
                     .child(self.undo_button(t, Field::Spine, cx)),
             );

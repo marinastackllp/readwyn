@@ -1,11 +1,5 @@
-//! The keys, the pointer, and the search of the 3D library: the input of
-//! `Library3dView`.
-
 use super::*;
 
-/// Sets a key of the movement. True if `key` is a key of the movement. C and V are not:
-/// they change the stance with one press (`Library3dView::on_key_down`). The arrow keys are
-/// not: they are the keys of the shelf navigation (`walk`).
 fn movement_key(keys: &mut Input, key: &str, down: bool) -> bool {
     match key {
         "w" => keys.forward = down,
@@ -30,28 +24,6 @@ impl Library3dView {
             .unwrap_or_default()
     }
 
-    /// The keys of the view (the key context `Library3d`; ⌘[ leaves through its binding).
-    ///
-    /// - W, A, S, D walk, Shift runs, Space jumps, C crouches, V rises on tiptoe
-    ///   (`movement::Input`). The movement runs once per frame (`Player::update`), and the
-    ///   camera of the frame is the interpolated pose. The arrow keys, Page Up, Page Down,
-    ///   L, and Return are the keys of the shelf navigation, not movement keys.
-    /// - C and V act when they go down, not while they are held: the view gives the press to
-    ///   the player for one frame (`Input::crouch`, `Input::tiptoe`), and the player keeps
-    ///   it for its next step, also if the key comes up before the frame. While a book is
-    ///   out or a glide goes on, C and V do nothing. C and V are not movement keys.
-    /// - A movement key stops a glide (the player takes over at the pose of the glide),
-    ///   puts a book back, and ends the shelf navigation (the caption and the outline go).
-    ///   Exception: while a book is out, Space and Return press the button of the panel
-    ///   that has the focus. The repeats of a held key stop no glide.
-    /// - If the search is open, the keys go to the field.
-    /// - During a read at a table, Return and Esc open the reader at once, a movement key
-    ///   stops the read, and the other keys do nothing. During the return from the reader,
-    ///   Return and Esc end the return at once, and a movement key stops it.
-    /// - Esc closes a card, puts a book back, frees the pointer, or leaves, in this order.
-    /// - "/" opens the search. "?" (Shift-/) shows the card of the controls. A key of the
-    ///   shelf walk (an arrow key, Page Up, Page Down, or L) closes a card first, so that a
-    ///   keyboard user walks at once.
     pub(super) fn on_key_down(
         &mut self,
         event: &KeyDownEvent,
@@ -63,8 +35,6 @@ impl Library3dView {
         if m.platform || m.control || m.alt {
             return;
         }
-        // The state "failed": Escape leaves, as its button does; Return and Space press the
-        // button, which has the focus.
         if self.screen.failed.is_some() {
             if k.key == "escape" {
                 self.leave(cx);
@@ -78,8 +48,6 @@ impl Library3dView {
         self.keys.run = m.shift;
         let key = k.key.as_str();
         if self.returning.is_some() {
-            // On the way back from the reader: Return and Esc end it at once; a movement
-            // key stops it; the other keys do nothing.
             if matches!(key, "enter" | "escape") {
                 self.skip_return(cx);
             } else if movement_key(&mut self.keys, key, true) && !event.is_held {
@@ -89,8 +57,6 @@ impl Library3dView {
             return;
         }
         if self.reading.is_some() {
-            // During a read: Return and Esc open the reader at once; a movement key stops
-            // the read; the other keys do nothing.
             if matches!(key, "enter" | "escape") {
                 self.skip_read(cx);
             } else if movement_key(&mut self.keys, key, true) && !event.is_held {
@@ -116,8 +82,7 @@ impl Library3dView {
                 self.close_card(cx);
                 return;
             }
-            // With a book out, Return and Space press the button of the panel that has
-            // the focus.
+            // The button of the panel that has the focus takes these keys.
             "enter" | "space" if self.screen.panel_slot.is_some() => return,
             "enter" => {
                 if !event.is_held {
@@ -128,8 +93,6 @@ impl Library3dView {
             }
             _ => {}
         }
-        // A key of the shelf walk closes the card of the controls first: a keyboard user
-        // walks at once.
         if !self.screen.cards.is_empty()
             && matches!(
                 key,
@@ -143,8 +106,6 @@ impl Library3dView {
             return;
         }
         if matches!(key, "c" | "v") {
-            // C crouches and V rises on tiptoe: one press, which the player takes at its
-            // next step (`Player::update`), also if the key comes up before the frame.
             if !event.is_held && self.moving.is_none() && self.screen.panel_slot.is_none() {
                 if key == "c" {
                     self.keys.crouch = true;
@@ -157,9 +118,7 @@ impl Library3dView {
             return;
         }
         if movement_key(&mut self.keys, key, true) {
-            // A movement key ends the shelf navigation, stops a glide, and puts a book
-            // back. The repeats of a held key stop nothing: the stand-up after a stopped
-            // read goes on.
+            // The repeats of a held key stop no glide: the stand-up after a stopped read goes on.
             self.screen.free_walk();
             self.arrival = None;
             if self.moving.is_some() && !event.is_held {
@@ -209,15 +168,12 @@ impl Library3dView {
         }
     }
 
-    /// Types `text` into the search field (the capture of the search).
     pub fn set_search_text(&mut self, text: &str, cx: &mut Context<Self>) {
         self.search_input
             .update(cx, |input, cx| input.set_text(text, cx));
         self.search(text, cx);
     }
 
-    /// Frees the pointer and lets go of the held keys: an alert over the view takes the
-    /// input, also the release of the keys.
     pub(crate) fn release_input(&mut self, cx: &mut Context<Self>) {
         self.pointer.unlock();
         self.keys = Input::default();
@@ -229,19 +185,6 @@ impl Library3dView {
         cx.emit(Library3dEvent::Leave);
     }
 
-    /// A click on the scene has the first of these results that applies:
-    ///
-    /// - If the search is open, the click closes the search.
-    /// - If a card shows, the click does nothing.
-    /// - If a read at a table goes on, the click opens the reader at once.
-    /// - If the return from the reader goes on, the click ends the return at once.
-    /// - If a book is out, the click puts the book back.
-    /// - If the pointer is free, the click locks the pointer.
-    /// - If the pointer is locked, the click picks along the middle of the view from the
-    ///   eye of the stance (`Library3d::pick`). A book comes out; a sign or a line of a
-    ///   directory starts a route to its place (`route_to_place`).
-    ///
-    /// A click on the scene also ends the shelf navigation.
     pub(super) fn on_scene_down(
         &mut self,
         event: &MouseDownEvent,
@@ -278,7 +221,6 @@ impl Library3dView {
             return;
         }
         window.focus(&self.focus);
-        // The mouse takes over from the shelf navigation.
         self.screen.free_walk();
         if !self.pointer.is_locked() {
             if self.library.is_some() {
@@ -351,8 +293,6 @@ impl Library3dView {
         let (Some(library), Some(start)) = (self.library.as_ref(), self.pose()) else {
             return;
         };
-        // At the end a screen reader says where the book stands, and the arrow keys go on
-        // from it.
         let words = state::spoken_place(&library.layout.location(slot), library.book(slot), None);
         let route = library.route_to_book(start.eye, slot);
         self.moving = Some(Moving {

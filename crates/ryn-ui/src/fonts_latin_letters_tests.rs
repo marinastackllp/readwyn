@@ -1,16 +1,9 @@
-//! The faces of the UI draw every letter of the Latin languages of the app themselves:
-//! German, French, Spanish, Dutch, Italian, Portuguese, and Polish. A letter that a face
-//! lacks would draw with a font of the system, in another design. The fix of a missing
-//! letter is in the app, not a download.
-
 use skrifa::MetadataProvider;
 
 use super::*;
 
-/// The letters of each Latin language of the app, in both cases, and the punctuation that
-/// their texts use: the quotation marks, the dashes, the ellipsis, the middle dot, and the
-/// no-break space of the grouping of digits. The faces have no narrow no-break space
-/// (U+202F), so French groups its digits with a no-break space (`ryn_text::group_digits_in`).
+/// The faces have no narrow no-break space (U+202F), so French groups its digits with a no-break
+/// space.
 const LETTERS: [(&str, &str); 8] = [
     ("de", "ÄÖÜäöüßẞ„“‚‘"),
     ("fr", "ÀÂÆÇÉÈÊËÎÏÔŒÙÛÜŸàâæçéèêëîïôœùûüÿ«»"),
@@ -22,8 +15,6 @@ const LETTERS: [(&str, &str); 8] = [
     ("all", "–—…·’”\u{00A0}"),
 ];
 
-/// The faces of the UI: each bundled face but the display faces, whose letters are the
-/// letters of a few headlines.
 fn faces() -> Vec<&'static str> {
     NAMES
         .iter()

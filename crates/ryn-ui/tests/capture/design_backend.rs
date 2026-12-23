@@ -1,18 +1,11 @@
-//! The sample backend of the capture screens: its state and its helpers. Its calls are in
-//! `backend_calls.rs`.
-
 use super::*;
 
-/// True once the screens `book-loading` and `book-loading-skeleton` opened the book: its
-/// detail then does not come (`DesignBackend::book`). The next screen clears it.
 pub(crate) static HOLD_DETAIL: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
 
 pub(crate) struct DesignBackend {
     pub(crate) screen: CurrentScreen,
     pub(crate) deleted: std::sync::Mutex<Vec<String>>,
-    /// True once the screen `library-offline-refused` took its refused books: the next
-    /// poll of the server finds none, as with the client.
     pub(crate) refused_taken: std::sync::atomic::AtomicBool,
 }
 
@@ -25,8 +18,6 @@ impl DesignBackend {
         }
     }
 
-    /// Makes `screen` the screen of the backend, with no deleted highlight: the next screen
-    /// of `--serve`.
     pub(crate) fn show(&self, screen: &str) {
         HOLD_DETAIL.store(false, std::sync::atomic::Ordering::SeqCst);
         *self
@@ -43,14 +34,12 @@ impl DesignBackend {
     }
 }
 
-/// A screen name for the life of the process: some hundred bytes for each screen.
 pub(crate) fn leak(screen: &str) -> &'static str {
     Box::leak(screen.to_owned().into_boxed_str())
 }
 
-/// The screen that the backend serves. A process of `--serve` shows many screens over one
-/// backend, because the Settings window takes the backend of the first library window
-/// (`ryn_ui::shared::set_backend`): the screen changes in place.
+/// The Settings window keeps the backend of the first library window
+/// (`ryn_ui::shared::set_backend`), so `--serve` changes the screen in place.
 pub(crate) struct CurrentScreen(pub(crate) std::sync::Mutex<&'static str>);
 
 impl CurrentScreen {
@@ -95,8 +84,6 @@ pub(crate) fn unsupported<T>() -> ApiResult<T> {
 
 impl DesignBackend {
     pub(crate) fn base_facets(&self) -> Facets {
-        // `LibraryFilter.dc.html`: "George Eliot 4", "Jane Austen 6", "Kazuo Ishiguro 2", and
-        // "3 of 96 authors"; the other authors have one book each.
         let long = self.screen == "library-filter-long";
         let mut authors = vec![
             FacetValue {
@@ -146,9 +133,8 @@ impl DesignBackend {
                 (ReadingStatus::Read, 241),
                 (ReadingStatus::DidNotFinish, 9),
             ],
-            // The shelves of `LibraryFilter.dc.html`, and more for "Show all 9 shelves". The
-            // panel shows the shelves by name: on `LibraryFilterGenre.dc.html` "Book club
-            // 2026" and "Victorian" come first, so the other shelves have names after them.
+            // The panel sorts the shelves by name, and `LibraryFilterGenre.dc.html` starts with
+            // "Book club 2026" and "Victorian": the other names sort after them.
             shelves: if self.screen == "library-filter-genre" {
                 &[
                     ("Victorian", 18),
@@ -180,7 +166,6 @@ impl DesignBackend {
                 count,
             })
             .collect(),
-            // The Series section of the Filter boards ("None chosen", "Any series").
             series: [
                 ("Chronicles of Barsetshire", 6),
                 ("The Earthsea Cycle", 6),
@@ -193,7 +178,6 @@ impl DesignBackend {
                 count,
             })
             .collect(),
-            // `ComicLibraryFilter.dc.html`.
             kinds: if comics::is_comic_screen(&self.screen) {
                 vec![(BookKind::Comic, 3), (BookKind::Ebook, 409)]
             } else {
@@ -260,18 +244,10 @@ impl DesignBackend {
         } else {
             vec![]
         };
-        // The boards of the context and the note editor show the list from
-        // "Book II · Chapter XX"; the editor board ends with the highlights that this
-        // copy does not have.
         match self.screen.as_str() {
             "notebook-context" if book == BookId(1) => {
                 annotations.retain(|a| a.id == "wadded" || a.id == "dorothea")
             }
-            // `ReaderHighlights`: each highlight in its chapter of the three chapters of the
-            // reader, so that the rows of Chapter XX come after p. 3 and p. 7, with the
-            // estimate of the library ("~p. 196") while the chapters before are not
-            // counted. The highlights of Chapter XX are where the chapter draws them, and
-            // the last one after them: the focus is on the first one, at the reading place.
             "reader-highlights" if book == BookId(1) => {
                 let drawn = chapter().highlights;
                 let length = (chapter().length * 4) as f32;
@@ -316,8 +292,6 @@ impl DesignBackend {
             }
             _ => {}
         }
-        // The counts of the notebook boards: 14 highlights and 3 notes, with the list of
-        // the books (`notebook_counts`) and after the delete of `NotebookEdit`.
         if book == BookId(1)
             && matches!(
                 self.screen.as_str(),
@@ -375,15 +349,9 @@ impl DesignBackend {
             });
         }
         if self.screen.starts_with("edit") || self.screen.starts_with("covers-fetch") {
-            // The stored details of `EditDetails.dc.html`, which `CoversFetch.dc.html` and
-            // `CoversFetchSmaller.dc.html` edit too. On `EditDetailsFetched.dc.html` the
-            // title and the year are already saved. Behind the sheet, the boards draw the
-            // book page of `Book.dc.html`: its description, the time read ("~7 h"), and
-            // the reading history.
             let fetched = self.screen.starts_with("edit-fetched");
             return Ok(BookDetail {
                 spine: None,
-                // `EditDetailsSpine.dc.html` offers "Use the spine in the book file".
                 file_spine: self.screen == "edit-spine",
                 narrated: false,
                 row: BookRow {
@@ -432,7 +400,6 @@ impl DesignBackend {
                 section: MIDDLEMARCH_SECTION,
             });
         }
-        // The sample of `Book.dc.html` and `BookDetails.dc.html`.
         let day = |text: &str| Timestamp::parse_rfc3339(text).unwrap();
         let mobi_hash = "1".repeat(64);
         let mut detail = BookDetail {
@@ -451,11 +418,9 @@ impl DesignBackend {
             tags: vec!["book club".into()],
             page_count: Some(880),
             page_count_estimated: true,
-            // ~880 pages: 250 words a page (`ryn_formats::estimate_pages`).
             word_count: Some(219_880),
             time_spent_seconds: Some(MIDDLEMARCH_TIME_SPENT),
             rest_of_book_estimate_seconds: Some(MIDDLEMARCH_TIME_LEFT),
-            // The review of `BookReview.dc.html`, typed so far.
             review: (self.screen == "book-review").then(|| {
                 "Eliot writes about ordinary people as if their lives were the most important thing in the world, and by the end you believe her. Dorothea and Lydgate make the same mistake from opposite sides. The chapter in Rome is the best thing I have read this year.".into()
             }),
@@ -497,8 +462,6 @@ impl DesignBackend {
             comic: None,
             section: MIDDLEMARCH_SECTION,
         };
-        // `HealthEditDetails.dc.html`: the stored details of Frankenstein, which has no
-        // description and no ISBN.
         if self.screen == "health-edit-details" && book == BookId(8) {
             detail.description = None;
             detail.publisher = Some("Penguin Classics".into());

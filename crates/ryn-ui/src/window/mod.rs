@@ -1,9 +1,3 @@
-//! The library window. It draws the view state, turns clicks into backend calls, and
-//! runs every backend call off the main thread.
-//!
-//! The window is the sidebar and one screen. Each screen is in its own module and follows
-//! its preview in the Readwyn design system.
-
 pub(crate) use std::path::PathBuf;
 pub(crate) use std::sync::Arc;
 pub(crate) use std::time::Duration;
@@ -53,13 +47,8 @@ pub(crate) use desk::{
 };
 pub use desk::{LibraryDesk, LibraryMenu, Menu, MenuSpot};
 
-/// How often the window asks again for the card of year in review, and looks if Stats shows the
-/// figures of another day. It does so also when it becomes active. So the card and Stats follow
-/// the day while the app stays open.
 pub const REVIEW_CARD_CHECK: Duration = Duration::from_secs(15 * 60);
 
-/// The pause in the typing of the search after which the status of the results speaks
-/// (`LibraryWindow::search_typed`): as long as the pause of the find bar of the reader.
 pub const SEARCH_PAUSE: Duration = Duration::from_millis(600);
 
 pub fn bindings() -> Vec<KeyBinding> {
@@ -97,16 +86,10 @@ pub fn bindings() -> Vec<KeyBinding> {
     bindings
 }
 
-/// The width of the sidebar (`.side`, `size.sidebar`).
 pub const SIDEBAR_WIDTH: f32 = 236.0;
-/// The width of the rail (`.side.rail`, `LibraryLarger175.dc.html`): the sidebar of a
-/// layout narrower than [`RAIL_BELOW`], with Larger text at 175 % and 200 %.
 pub const RAIL_WIDTH: f32 = 56.0;
-/// Under this width of layout (800 px), the sidebar is the rail
-/// (`LibraryWindow::render_rail`). Without Larger text no window is so narrow.
 pub const RAIL_BELOW: f32 = 800.0;
 
-/// The width of the sidebar in a layout `width` px wide: the rail under [`RAIL_BELOW`].
 pub fn sidebar_width(width: f32) -> f32 {
     if width < RAIL_BELOW {
         RAIL_WIDTH
@@ -114,22 +97,12 @@ pub fn sidebar_width(width: f32) -> f32 {
         SIDEBAR_WIDTH
     }
 }
-/// The height of a toolbar (`.tb`, `.rtb`, `size.toolbar`): the toolbar of each screen,
-/// the top of the sidebar, and the top bar of the reader.
 pub const TOOLBAR_HEIGHT: f32 = 52.0;
-/// The window has no title bar. macOS draws the three window controls this far from
-/// the window's top left corner (`size.controls-inset-x`; 19 px down): in the middle of
-/// the 52 px strip at the top of the sidebar and of the reader's top bar.
 pub const CONTROLS_INSET: (f32, f32) = (20.0, 19.0);
-/// The width and height of the three window controls of macOS 26: 14 px circles, 23 px
-/// apart.
+/// macOS 26 draws three circles of 14 px, 23 px apart.
 pub const CONTROLS_SIZE: (f32, f32) = (60.0, 14.0);
-/// The room at the start of the top bar of the reader and of the comic reader, after its
-/// 16 px padding. On macOS the window controls take it, and the back button starts 16 px
-/// after them. The system draws the controls at their size under the `zoom` of Larger
-/// text, so their room is smaller by the zoom in the units of the layout
-/// (`ReaderLarger200.dc.html`). On Linux and Windows the controls are at the end of the bar
-/// (`crate::chrome`), and the back button starts 20 px in (`.rtb`).
+/// After the 16 px padding of the bar. macOS draws the controls at their own size under the `zoom`
+/// of Larger text, so their room is smaller in the units of the layout.
 pub fn bar_lead(zoom: f32) -> f32 {
     if !cfg!(target_os = "macos") {
         4.0
@@ -138,23 +111,17 @@ pub fn bar_lead(zoom: f32) -> f32 {
     }
 }
 
-/// The strip at the top of the window that macOS drags the window by: the area of the
-/// hidden title bar.
 pub const TITLE_BAR_HEIGHT: f32 = 32.0;
 
-/// Whether a mouse down at `y` (from the window top) is a double click in the title bar
-/// strip. macOS then zooms the window, or does what System Settings says.
 pub fn is_title_bar_double_click(y: f32, click_count: usize) -> bool {
     click_count == 2 && y < TITLE_BAR_HEIGHT
 }
 
-/// The padding of a page (`space-6`, `space-7`).
 pub const PAGE_PAD_Y: f32 = 40.0;
 pub const PAGE_PAD_X: f32 = 52.0;
 
 pub struct LibraryWindow {
     pub(crate) backend: Arc<dyn Backend>,
-    /// The window chrome of Linux at this frame (`crate::chrome`): nothing on macOS.
     pub(crate) chrome: crate::chrome::Chrome,
     pub state: ViewState,
     pub(crate) inputs: WindowInputs,
@@ -165,13 +132,8 @@ pub struct LibraryWindow {
     pub(crate) session: WindowSession,
     pub(crate) library3d_host: Library3dHost,
     pub reader: Option<Entity<ReaderView>>,
-    /// The page reader, while a comic is open in it.
     pub comic: Option<Entity<ComicView>>,
-    /// The 3D library, while the user is in it, and while the book screen or the reader
-    /// shows a book that the user took out of it.
     pub library3d: Option<Entity<crate::library3d::Library3dView>>,
-    /// The covers of the books, as the grid and the list draw them. It keeps only the
-    /// covers drawn lately.
     pub(crate) covers: Entity<crate::images::RecentImages>,
     pub(crate) annotations: Option<AnnotationsDialog>,
     pub(crate) edit: Option<crate::edit::sheet::EditSheet>,
@@ -182,7 +144,6 @@ pub struct LibraryWindow {
     pub(crate) import: Option<crate::import::sheet::ImportSheet>,
     pub(crate) device_import: Option<crate::import::device_sheet::DeviceImportSheet>,
     pub(crate) smart: Option<crate::smart::sheet::SmartSheet>,
-    /// The first run or the introduction of Help, while it shows.
     pub intro: Option<crate::intro::IntroSheet>,
 }
 
@@ -202,21 +163,15 @@ impl LibraryWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> LibraryWindow {
-        // The Settings and About windows that the app menu opens use the same backend.
         crate::shared::set_backend(backend.clone(), cx);
         crate::fonts::load_from(backend.clone(), cx);
         let inputs = WindowInputs::new(cx);
         let hub = crate::shared::hub(cx);
         let subscriptions = vec![
-            // A change in the Settings window shows here at once.
             cx.subscribe_in(
                 &hub,
                 window,
                 |this, _, change: &crate::shared::Change, window, cx| {
-                    // "Import from calibre…" of Settings opens its sheet here: the window
-                    // comes to the front of Settings, so that the focus and the screen
-                    // reader go into the sheet.
-                    // "Open" of Settings › Libraries also brings the window to the front.
                     if matches!(
                         change,
                         crate::shared::Change::ImportCalibre
@@ -227,7 +182,6 @@ impl LibraryWindow {
                     this.on_shared_change(change, cx)
                 },
             ),
-            // Escape closes the overlay of a drop (`import/file_drop.rs`).
             Self::drop_escape(window, cx),
             cx.subscribe(
                 &inputs.search,
@@ -267,7 +221,6 @@ impl LibraryWindow {
                     this.save_progress(cx);
                 }
             }),
-            // Return in the name of the device saves it (`SyncRename.dc.html`).
             cx.subscribe_in(
                 &inputs.device_name,
                 window,
@@ -279,26 +232,21 @@ impl LibraryWindow {
             ),
         ];
         let focus = cx.focus_handle();
-        // The window opens with the focus on the search of the library: a screen reader says a
-        // control, not the window alone, and the first slide of the introduction names the
-        // search.
+        // The first focus is on the search, so that a screen reader says a control, not the window
+        // alone.
         window.focus(&inputs.search.focus_handle(cx));
         // macOS activates the app when the menu bar icon opens a `readwyn://` URL.
         let mut subscriptions = subscriptions;
         subscriptions.push(cx.observe_window_activation(window, |this, window, cx| {
             if window.is_window_active() {
-                // The file chooser of the system closed: its status has nothing more to say.
                 this.desk.announcement = None;
-                // A library that "Open" of Settings › Libraries showed says itself now.
                 if this.desk.opened_pending.is_some() {
                     cx.notify();
                 }
                 this.open_urls(cx);
-                // The day can change while the app is in the background.
                 this.follow_day(cx);
             }
         }));
-        // "Match the Mac" follows macOS while the app runs.
         subscriptions.push(cx.observe_window_appearance(window, |this, _, cx| {
             if this.state.appearance.scheme == ryn_api::Scheme::System {
                 theme::apply(this.state.appearance, cx);
@@ -426,8 +374,6 @@ impl LibraryWindow {
         self.state.notices.pending > 0
     }
 
-    /// Runs `work` on a background thread, then `done` on the main thread. An error goes
-    /// to the status bar.
     pub(crate) fn call<T: Send + 'static>(
         &mut self,
         busy: Option<&str>,
@@ -448,9 +394,6 @@ impl LibraryWindow {
         .detach();
     }
 
-    /// [`Self::call`] for a change that shows before its reply: `done` gets the
-    /// result, also an error, so that it confirms the change or rolls it back. An error goes
-    /// to no toast here: `done` gives the toast.
     pub(crate) fn call_result<T: Send + 'static>(
         &mut self,
         busy: Option<&str>,
@@ -470,7 +413,6 @@ impl LibraryWindow {
         .detach();
     }
 
-    /// [`Self::call`] for a `done` that needs the window, for example to open a sheet.
     pub(crate) fn call_in<T: Send + 'static>(
         &mut self,
         busy: Option<&str>,
@@ -498,8 +440,6 @@ impl LibraryWindow {
         .detach();
     }
 
-    /// Takes the reply of a call with `take`. A message that `take` gave and did not show
-    /// yet starts its toast. A reply without a message leaves the toast that shows as it is.
     fn take_reply(
         &mut self,
         cx: &mut Context<Self>,
@@ -569,13 +509,10 @@ impl LibraryWindow {
         }
     }
 
-    /// Runs a change of the view state that goes to a place, and closes the open menu, as
-    /// every change of place does.
     pub(crate) fn nav(&mut self, change: impl FnOnce(&mut ViewState)) {
         change(&mut self.state);
         self.desk.menu = None;
-        // A tile or a row that leaves the screen gets no event when the pointer or the
-        // focus goes: its send button shows again only under the next pointer.
+        // A tile or a row that leaves the screen gets no event when the pointer or the focus goes.
         self.desk.hovered_book = None;
         self.desk.focused_book = None;
     }
@@ -585,8 +522,6 @@ impl LibraryWindow {
         if self.desk.menu == Some(Menu::Libraries) {
             self.load_library_books(cx);
         }
-        // A voice downloaded in Settings since the book showed: "Create audiobook" of the
-        // "…" menu names it.
         if self.desk.menu == Some(Menu::More) && self.state.screen == Screen::Book {
             self.refresh_audiobook(cx);
         }
@@ -609,8 +544,6 @@ impl LibraryWindow {
         crate::about::open(cx);
     }
 
-    /// Makes `appearance` the appearance of the app, and stores it. The Dock icon
-    /// follows its accent. The Settings window shows it.
     pub fn set_appearance(&mut self, appearance: Appearance, cx: &mut Context<Self>) {
         let accent_changed = self.state.apply_appearance(appearance);
         theme::apply(appearance, cx);
@@ -652,7 +585,6 @@ impl Render for LibraryWindow {
                 window.focus(&reader.focus_handle(cx));
             }
             let focus = reader.focus_handle(cx);
-            // Ctrl+E in the reader closes the book and opens Edit details on its page.
             let root = div()
                 .relative()
                 .size_full()
@@ -672,7 +604,6 @@ impl Render for LibraryWindow {
         if self.state.screen == Screen::Library3d
             && let Some(view) = self.library3d.clone()
         {
-            // The 3D library fills the window; the window controls stay where they are.
             self.library3d_host.encoder = true;
             let toast = self.render_toast(t, window, cx);
             let quit_alert = self.render_quit_alert(t, cx);
@@ -704,8 +635,6 @@ impl Render for LibraryWindow {
     }
 }
 
-/// The layers over each view of the window: the listeners of a file drop, the drop target,
-/// and the edges that resize a window without a frame.
 struct TopLayers {
     drop_listeners: AnyElement,
     drop: Option<AnyElement>,
@@ -718,7 +647,6 @@ impl TopLayers {
     }
 }
 
-/// The sheets and alerts of the window. Each is `None` while it is closed.
 struct Sheets {
     review: Option<AnyElement>,
     service_review: Option<AnyElement>,
@@ -730,7 +658,6 @@ struct Sheets {
     remove_selection: Option<AnyElement>,
     book_alert: Option<AnyElement>,
     audiobook_alert: Option<AnyElement>,
-    /// "Discard N changes?" of the sheet of one book or of many books.
     discard: Option<AnyElement>,
     quit_alert: Option<AnyElement>,
     audiobook_voice: Option<AnyElement>,
@@ -744,8 +671,6 @@ struct Sheets {
 }
 
 impl Sheets {
-    /// While a sheet or an alert is open, the toast moves to the top of the window, off the
-    /// buttons at the foot of the sheet (`window/toast.rs`, `toast_spot`).
     fn any_open(&self) -> bool {
         self.review.is_some()
             || self.service_review.is_some()
@@ -770,16 +695,12 @@ impl Sheets {
 }
 
 impl LibraryWindow {
-    /// The work of each frame before the window draws a view: the size of the window, the
-    /// focus that waits, and the state that follows the app.
     fn follow_frame(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        // "More actions" of a book fits in the window (`BookScreen::window_height`).
         self.book.window_height = f32::from(window.viewport_size().height);
         if std::mem::take(&mut self.focus.focus_window) {
             window.focus(&self.focus.main);
         }
-        // The story of the card closed: the search takes the focus in this frame, not the
-        // window (`Self::close_story`).
+        // After `focus_window`: the search takes the focus in this frame, not the window.
         if std::mem::take(&mut self.desk.focus_search) {
             self.focus_search(window, cx);
         }
@@ -791,9 +712,7 @@ impl LibraryWindow {
         self.step_prepared(window, cx);
     }
 
-    /// The comic or the book of the reader, with the review of the file that the reader
-    /// shows, the alert of a quit, and the top layers. `focus` is the focus of the book: in
-    /// each frame the book takes the focus back from an element outside it, so the alert
+    /// In each frame the book takes the focus back from an element outside `focus`, so the alert
     /// counts as a part of it.
     fn over_book(
         &mut self,
@@ -804,7 +723,6 @@ impl LibraryWindow {
         top: TopLayers,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        // The review of the file that the reader shows.
         let review = self.render_add_review(t, window, cx);
         let quit_alert = self.render_quit_alert(t, cx).map(|alert| {
             div()
@@ -815,7 +733,6 @@ impl LibraryWindow {
                 .track_focus(focus)
                 .child(alert)
         });
-        // "Stop and Quit" waits for the import: its busy line shows also over a book.
         let toast = (self.state.quit.stopping)
             .then(|| self.render_toast(t, window, cx))
             .flatten();
@@ -830,7 +747,6 @@ impl LibraryWindow {
             .into_any_element()
     }
 
-    /// The sheets and alerts of the window, in the order that they render.
     fn render_sheets(&mut self, t: &Theme, window: &mut Window, cx: &mut Context<Self>) -> Sheets {
         Sheets {
             review: self.render_review(t, window, cx),
@@ -860,8 +776,6 @@ impl LibraryWindow {
         }
     }
 
-    /// The sidebar (or the rail) and the screen of the place, with the sheets, the menus,
-    /// and the toast over them.
     fn render_desk(
         &mut self,
         t: &Theme,
@@ -871,8 +785,6 @@ impl LibraryWindow {
     ) -> AnyElement {
         self.open_held_edit(window, cx);
         self.set_focus_home(window, cx);
-        // Under RAIL_BELOW the sidebar is the rail, and "Show sidebar" opens the whole
-        // sidebar over the window (`LibraryLarger200.dc.html`).
         let rail = f32::from(window.viewport_size().width) < RAIL_BELOW;
         if !rail {
             self.desk.sidebar_open = false;
@@ -885,7 +797,6 @@ impl LibraryWindow {
         let sidebar_over =
             (rail && self.desk.sidebar_open).then(|| self.render_sidebar_over(t, window, cx));
         let screen = self.render_place(t, window, cx);
-        // File › Libraries names the libraries of the library menu.
         let names: Vec<String> = self
             .state
             .library
@@ -896,15 +807,11 @@ impl LibraryWindow {
         crate::menus::show_libraries(names, cx);
         let sheets = self.render_sheets(t, window, cx);
         let backdrop = self.menu_backdrop(cx);
-        // The menu of a book at the pointer (`crate::library::book_menu`).
         let library_menu = self.render_library_menu(t, cx);
         self.focus_eject_offer(window, cx);
         let toast = self.render_toast_over(t, window, sheets.any_open(), cx);
         let body = &t.text.body;
         let root = self.on_file_drag(div(), cx);
-        // On Linux and Windows, F1 opens the window "Keyboard shortcuts"
-        // (`crate::shortcuts`): while a screen reader reads the window, it says the keys of
-        // the window in its place, as on macOS.
         let reads = window.a11y_collecting();
         let root = root
             .track_focus(&self.focus.main)
@@ -959,7 +866,6 @@ impl LibraryWindow {
             .into_any_element()
     }
 
-    /// The screen of the place that shows: the welcome while the library is empty.
     fn render_place(
         &mut self,
         t: &Theme,
@@ -981,155 +887,124 @@ impl LibraryWindow {
         }
     }
 
-    /// The actions of the window: F1, Quit, Select All, Escape, the search, Edit details,
-    /// the 3D library, Read privately, the menus, the introduction, and the files.
     fn with_window_actions(&self, root: Div, reads: bool, cx: &mut Context<Self>) -> Div {
-        root
-            // F1 says the keys of the window (`Self::say_window_keys`). Not UI text: the name
-            // of a key.
-            .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, _, cx| {
-                let stroke = &event.keystroke;
-                if stroke.key == "f1" && !stroke.modifiers.modified() {
+        root.on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, _, cx| {
+            let stroke = &event.keystroke;
+            if stroke.key == "f1" && !stroke.modifiers.modified() {
+                this.say_window_keys(cx);
+                cx.stop_propagation();
+            }
+        }))
+        .on_action(
+            cx.listener(move |this, _: &crate::shortcuts::OpenShortcuts, _, cx| {
+                if reads {
                     this.say_window_keys(cx);
-                    cx.stop_propagation();
+                } else {
+                    cx.propagate();
                 }
-            }))
-            .on_action(
-                cx.listener(move |this, _: &crate::shortcuts::OpenShortcuts, _, cx| {
-                    if reads {
-                        this.say_window_keys(cx);
-                    } else {
-                        cx.propagate();
-                    }
-                }),
-            )
-            // Quit asks first while an import runs in the app, or while "Edit details" has
-            // unsaved changes (`window::quit`). A Quit over a view without these actions (a
-            // book, a comic, the 3D library, the story) goes to `crate::quit_may_go_on`.
-            .on_action(
-                cx.listener(|this, _: &crate::Quit, window, cx| this.request_quit(window, cx)),
-            )
-            .on_action(
-                // Edit › Select All without a focused text field.
-                cx.listener(|this, _: &crate::input::SelectAll, _, cx| this.select_all_books(cx)),
-            )
-            .on_action(
-                cx.listener(|this, _: &crate::many::sheet::ClearSelection, _, cx| {
-                    // The introduction takes Escape in its own key listener
-                    // (`crate::intro`): a binding goes before the key listeners, so the key
-                    // goes on to them.
-                    if this.intro.is_some() {
-                        cx.propagate();
-                        return;
-                    }
-                    if !this.escape_to_library(cx) {
-                        this.clear_selection(cx)
-                    }
-                }),
-            )
-            .on_action(cx.listener(|this, _: &crate::FocusSearch, window, cx| {
-                this.go(Screen::Library, cx);
-                this.focus_search(window, cx);
-            }))
-            .on_action(cx.listener(|this, _: &EditDetails, window, cx| this.open_edit(window, cx)))
-            .when(self.can_enter_library_3d(), |d| {
-                d.on_action(cx.listener(|this, _: &crate::EnterLibrary3d, window, cx| {
-                    this.enter_library_3d(window, cx)
-                }))
-            })
-            .on_action(cx.listener(|this, _: &ReadPrivately, _, cx| {
-                if this.state.can_read_privately() {
-                    this.open_reader_as(true, cx);
+            }),
+        )
+        .on_action(cx.listener(|this, _: &crate::Quit, window, cx| this.request_quit(window, cx)))
+        .on_action(
+            cx.listener(|this, _: &crate::input::SelectAll, _, cx| this.select_all_books(cx)),
+        )
+        .on_action(
+            cx.listener(|this, _: &crate::many::sheet::ClearSelection, _, cx| {
+                // A binding goes before the key listeners, and the introduction takes Escape in
+                // its own key listener.
+                if this.intro.is_some() {
+                    cx.propagate();
+                    return;
                 }
-            }))
-            .on_action(cx.listener(|this, _: &crate::ui::CloseMenu, _, cx| {
-                // Escape closes the open menu, else the sidebar over the window.
-                if this.desk.menu.take().is_none() {
-                    this.desk.sidebar_open = false;
+                if !this.escape_to_library(cx) {
+                    this.clear_selection(cx)
                 }
-                cx.notify();
+            }),
+        )
+        .on_action(cx.listener(|this, _: &crate::FocusSearch, window, cx| {
+            this.go(Screen::Library, cx);
+            this.focus_search(window, cx);
+        }))
+        .on_action(cx.listener(|this, _: &EditDetails, window, cx| this.open_edit(window, cx)))
+        .when(self.can_enter_library_3d(), |d| {
+            d.on_action(cx.listener(|this, _: &crate::EnterLibrary3d, window, cx| {
+                this.enter_library_3d(window, cx)
             }))
-            .on_action(
-                cx.listener(|this, _: &crate::menus::ShowIntroduction, _, cx| {
-                    crate::intro::show_again(this, cx)
-                }),
-            )
-            // An item of the menu bar without its action is off.
-            .when(self.state.server.connection.can_add_books(), |d| {
-                d.on_action(
-                    cx.listener(|this, _: &crate::menus::AddBooks, _, cx| this.add_books(cx)),
-                )
-            })
-            .when(self.state.is_admin(), |d| {
-                d.on_action(cx.listener(|this, _: &crate::menus::ImportCalibre, _, cx| {
-                    this.open_import(None, cx)
-                }))
-            })
-            .on_action(
-                cx.listener(|this, _: &crate::menus::CloseWindow, window, cx| {
-                    this.close_front(window, cx)
-                }),
-            )
-    }
-}
-
-/// The keys that go to a place, to a library of the library menu, or to the book of the
-/// cursor.
-fn with_go_actions(root: Div, cx: &mut Context<LibraryWindow>) -> Div {
-    root
-        // On the page of a book, the key does what "Back to the library" does: the
-        // library shows again with the focus on the book.
-        .on_action(cx.listener(|this, _: &crate::menus::GoBack, _, cx| {
-            if this.state.screen == Screen::Book {
-                this.leave_book_page(cx);
-            } else {
-                this.back_to_library(cx);
+        })
+        .on_action(cx.listener(|this, _: &ReadPrivately, _, cx| {
+            if this.state.can_read_privately() {
+                this.open_reader_as(true, cx);
+            }
+        }))
+        .on_action(cx.listener(|this, _: &crate::ui::CloseMenu, _, cx| {
+            if this.desk.menu.take().is_none() {
+                this.desk.sidebar_open = false;
             }
             cx.notify();
         }))
         .on_action(
-            cx.listener(|this, _: &crate::menus::GoLibrary, _, cx| this.go(Screen::Library, cx)),
-        )
-        // The key of a place gives the focus to the screen, as the place does
-        // (`Self::open_place`).
-        .on_action(
-            cx.listener(|this, _: &crate::menus::GoNotebook, window, cx| {
-                this.open_place(Screen::Notebook, window, cx)
+            cx.listener(|this, _: &crate::menus::ShowIntroduction, _, cx| {
+                crate::intro::show_again(this, cx)
             }),
         )
-        .on_action(cx.listener(|this, _: &crate::menus::GoStats, window, cx| {
-            this.open_place(Screen::Stats, window, cx)
-        }))
+        // An item of the menu bar without its action is off.
+        .when(self.state.server.connection.can_add_books(), |d| {
+            d.on_action(cx.listener(|this, _: &crate::menus::AddBooks, _, cx| this.add_books(cx)))
+        })
+        .when(self.state.is_admin(), |d| {
+            d.on_action(cx.listener(|this, _: &crate::menus::ImportCalibre, _, cx| {
+                this.open_import(None, cx)
+            }))
+        })
         .on_action(
-            cx.listener(|this, _: &crate::menus::GoHealth, _, cx| this.go(Screen::Health, cx)),
+            cx.listener(|this, _: &crate::menus::CloseWindow, window, cx| {
+                this.close_front(window, cx)
+            }),
         )
-        .on_action(cx.listener(|this, _: &crate::menus::GoSync, _, cx| this.go(Screen::Sync, cx)))
-        .on_action(cx.listener(|this, _: &crate::menus::Library1, _, cx| this.library_at(0, cx)))
-        .on_action(cx.listener(|this, _: &crate::menus::Library2, _, cx| this.library_at(1, cx)))
-        .on_action(cx.listener(|this, _: &crate::menus::Library3, _, cx| this.library_at(2, cx)))
-        .on_action(cx.listener(|this, _: &crate::menus::Library4, _, cx| this.library_at(3, cx)))
-        .on_action(cx.listener(|this, _: &crate::menus::Library5, _, cx| this.library_at(4, cx)))
-        .on_action(cx.listener(|this, _: &crate::menus::Library6, _, cx| this.library_at(5, cx)))
-        .on_action(cx.listener(|this, _: &crate::menus::Library7, _, cx| this.library_at(6, cx)))
-        .on_action(cx.listener(|this, _: &crate::menus::Library8, _, cx| this.library_at(7, cx)))
-        .on_action(cx.listener(|this, _: &crate::menus::Library9, _, cx| this.library_at(8, cx)))
-        .on_action(
-            cx.listener(|this, _: &crate::menus::BookMenu, window, cx| this.book_menu(window, cx)),
-        )
-        .on_action(cx.listener(|this, _: &crate::menus::OpenBook, _, cx| this.open_cursor_book(cx)))
+    }
+}
+
+fn with_go_actions(root: Div, cx: &mut Context<LibraryWindow>) -> Div {
+    root.on_action(cx.listener(|this, _: &crate::menus::GoBack, _, cx| {
+        if this.state.screen == Screen::Book {
+            this.leave_book_page(cx);
+        } else {
+            this.back_to_library(cx);
+        }
+        cx.notify();
+    }))
+    .on_action(cx.listener(|this, _: &crate::menus::GoLibrary, _, cx| this.go(Screen::Library, cx)))
+    .on_action(
+        cx.listener(|this, _: &crate::menus::GoNotebook, window, cx| {
+            this.open_place(Screen::Notebook, window, cx)
+        }),
+    )
+    .on_action(cx.listener(|this, _: &crate::menus::GoStats, window, cx| {
+        this.open_place(Screen::Stats, window, cx)
+    }))
+    .on_action(cx.listener(|this, _: &crate::menus::GoHealth, _, cx| this.go(Screen::Health, cx)))
+    .on_action(cx.listener(|this, _: &crate::menus::GoSync, _, cx| this.go(Screen::Sync, cx)))
+    .on_action(cx.listener(|this, _: &crate::menus::Library1, _, cx| this.library_at(0, cx)))
+    .on_action(cx.listener(|this, _: &crate::menus::Library2, _, cx| this.library_at(1, cx)))
+    .on_action(cx.listener(|this, _: &crate::menus::Library3, _, cx| this.library_at(2, cx)))
+    .on_action(cx.listener(|this, _: &crate::menus::Library4, _, cx| this.library_at(3, cx)))
+    .on_action(cx.listener(|this, _: &crate::menus::Library5, _, cx| this.library_at(4, cx)))
+    .on_action(cx.listener(|this, _: &crate::menus::Library6, _, cx| this.library_at(5, cx)))
+    .on_action(cx.listener(|this, _: &crate::menus::Library7, _, cx| this.library_at(6, cx)))
+    .on_action(cx.listener(|this, _: &crate::menus::Library8, _, cx| this.library_at(7, cx)))
+    .on_action(cx.listener(|this, _: &crate::menus::Library9, _, cx| this.library_at(8, cx)))
+    .on_action(
+        cx.listener(|this, _: &crate::menus::BookMenu, window, cx| this.book_menu(window, cx)),
+    )
+    .on_action(cx.listener(|this, _: &crate::menus::OpenBook, _, cx| this.open_cursor_book(cx)))
 }
 
 impl LibraryWindow {
-    /// Escape on a screen of a place of the sidebar other than the Library (the Notebook,
-    /// Stats, Library health, Sync), with no menu open: the Library shows again, as Back
-    /// (`menus::GoBack`) does, and its books take the focus. Without it, a reader goes back
-    /// with eleven Shift+Tab. True if the Library shows.
     pub(crate) fn escape_to_library(&mut self, cx: &mut Context<Self>) -> bool {
         let place = matches!(
             self.state.screen,
             Screen::Notebook | Screen::Stats | Screen::Health | Screen::Sync
         );
-        // A sheet, an alert, or the sidebar over the window stays: Escape is theirs.
         let open = self.desk.menu.is_some()
             || self.desk.sidebar_open
             || self.state.shows_sheet_over_screen()
@@ -1152,8 +1027,6 @@ impl LibraryWindow {
         true
     }
 
-    /// File › Close (⌘W): the book that is open, or else the window. The close of the
-    /// window can ask first (`Self::request_close`).
     fn close_front(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(reader) = self.reader.clone() {
             reader.update(cx, |reader, cx| reader.close(cx));
@@ -1166,7 +1039,6 @@ impl LibraryWindow {
 }
 
 impl LibraryWindow {
-    /// ⌘1 to ⌘9: the library at `index` of the library menu.
     fn library_at(&mut self, index: usize, cx: &mut Context<Self>) {
         let Some(library) = self.state.library.libraries.get(index) else {
             return;

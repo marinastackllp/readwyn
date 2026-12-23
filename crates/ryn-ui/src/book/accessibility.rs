@@ -1,7 +1,3 @@
-//! The tab Accessibility of the book page (`BookAccessibility.dc.html`,
-//! `BookAccessibilityNone.dc.html`): the accessibility metadata of the book file in the
-//! groups of the W3C display guide. `ryn_view::book::accessibility` gives the groups.
-
 use gpui::{A11y, Role};
 use ryn_text::text;
 use ryn_view::book::accessibility::{self as view, Group, Line};
@@ -9,7 +5,6 @@ use ryn_view::book::accessibility::{self as view, Group, Line};
 use crate::window::prelude::*;
 
 impl LibraryWindow {
-    /// Loads the accessibility metadata of the selected book, if it is not loaded yet.
     pub(crate) fn load_accessibility(&mut self, cx: &mut Context<Self>) {
         let Some(target) = self.state.accessibility_request() else {
             return;
@@ -30,8 +25,7 @@ impl LibraryWindow {
             .debug_selector(|| "book-accessibility".into())
             .flex()
             .flex_col()
-            // The first line of the tab says the lead (`render_lines`): the drawn copy is
-            // hidden, so flat review reads it once.
+            // Hidden: the first line of the tab says the lead (`render_lines`).
             .child(ui::sm(t).mt(px(20.)).a11y_hidden().child(view::lead()));
         let Some(a) = self.state.accessibility() else {
             return tab.child(
@@ -48,16 +42,12 @@ impl LibraryWindow {
     }
 }
 
-/// The links and the lines of the tab so far: each link and each line that Tab reaches has
-/// an id of its own.
 #[derive(Default)]
 struct Count {
     link: usize,
     line: usize,
 }
 
-/// One group: its heading, its statements, and for Conformance the detailed conformance
-/// information under its own heading.
 fn render_group(t: &Theme, group: &Group, count: &mut Count) -> Div {
     let mut d = div()
         .flex()
@@ -87,10 +77,8 @@ fn render_group(t: &Theme, group: &Group, count: &mut Count) -> Div {
     d
 }
 
-/// The lines of a group as a list named `name`, a line between two lines and at the ends. A
-/// line is a tab stop with its text as its name, and the first line of the tab also says
-/// the lead. Otherwise the tab says nothing of its panel, and Tab goes from the tab to the
-/// next control of the window. A line with a link is no tab stop: its link is.
+/// Each line is a tab stop. Otherwise Tab goes from the tab to the next control of the window, and
+/// the tab says nothing of its panel.
 fn render_lines(t: &Theme, name: &str, lines: &[Line], count: &mut Count) -> Div {
     let total = lines.len();
     let mut list = div()
@@ -109,8 +97,6 @@ fn render_lines(t: &Theme, name: &str, lines: &[Line], count: &mut Count) -> Div
         let item = match line {
             Line::Report(url) => {
                 count.link += 1;
-                // The link is 24 px high, a click target of the least size: its row
-                // takes 2 px off each padding and keeps its height.
                 item.a11y(a11y)
                     .flex()
                     .py(px(8.))
@@ -142,7 +128,6 @@ fn render_lines(t: &Theme, name: &str, lines: &[Line], count: &mut Count) -> Div
     list
 }
 
-/// The link to the report of the certifier: it opens the web address in the browser.
 fn report_link(t: &Theme, index: usize, label: &str, url: String) -> Stateful<Div> {
     div()
         .id(("book-accessibility-link", index))

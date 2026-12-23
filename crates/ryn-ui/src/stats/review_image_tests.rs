@@ -1,9 +1,6 @@
 use super::*;
 use std::path::{Path, PathBuf};
 
-/// The reference image of [`summary`] on Linux and Windows. Write it again with
-/// `RYN_REVIEW_IMAGE_WRITE=1` after a change of the card, and read the PNG before the
-/// commit.
 #[cfg(not(target_os = "macos"))]
 const REFERENCE: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
@@ -19,7 +16,6 @@ fn gray(l: f32) -> Hsla {
     }
 }
 
-/// A cover of 64 × 96 pixels: red above, blue below.
 fn cover(dir: &Path) -> PathBuf {
     let path = dir.join("cover.png");
     let cover = image::RgbaImage::from_fn(64, 96, |_, y| {
@@ -33,7 +29,6 @@ fn cover(dir: &Path) -> PathBuf {
     path
 }
 
-/// The card in the bundled faces of the app, so it paints the same on every machine.
 fn summary(cover: Option<PathBuf>) -> Summary {
     Summary {
         kicker: "2026 in books".into(),
@@ -74,8 +69,6 @@ fn summary(cover: Option<PathBuf>) -> Summary {
     }
 }
 
-/// The top of the row of 2 covers of [`summary`]: centred between the last label of the
-/// figures (279 points) and the mark (590 points), (279 + 590 - 96) / 2.
 const COVER_TOP: f32 = 386.5;
 
 fn temp_dir(name: &str) -> PathBuf {
@@ -84,8 +77,6 @@ fn temp_dir(name: &str) -> PathBuf {
     dir
 }
 
-/// The faces of the card are the bundled faces of the app, so the PNG does not fall back
-/// to another face.
 #[cfg(target_os = "macos")]
 #[test]
 fn the_headline_face_of_the_png_is_the_bundled_display_face() {
@@ -107,7 +98,6 @@ fn the_card_paints_at_twice_its_size_with_round_corners() {
         "the corner is transparent"
     );
     assert_eq!(image.get_pixel(420, 2).0, [255, 255, 255, 255], "the panel");
-    // The 2 covers make a row of 136 points, centred: the first starts at 142 points.
     let blank = image.get_pixel(284 + 20, ((COVER_TOP + 48.) * SCALE) as u32);
     assert_eq!(blank.0[3], 255);
     assert!(blank.0[0] < 240 && blank.0[0] > 220, "{:?}", blank);
@@ -124,21 +114,15 @@ fn a_cover_fills_its_place() {
     let blue = image.get_pixel(284 + 64, top + 150).0;
     assert!(red[0] > 180 && red[2] < 60, "{red:?}");
     assert!(blue[2] > 180 && blue[0] < 60, "{blue:?}");
-    // The cover has the round corners of the board (`.cover`, radius 4): the panel shows
-    // in the corner.
     let corner = image.get_pixel(284, top).0;
     assert_eq!(corner, [255, 255, 255, 255], "{corner:?}");
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
-/// Linux and Windows paint with the same canvas and the bundled faces, so the card
-/// matches one reference image on both, within the rounding of the rasterizer.
 #[cfg(not(target_os = "macos"))]
 #[test]
 fn the_png_matches_its_reference_image() {
     let dir = temp_dir("reference");
-    // The card of the board with 25 covers: a picture on every third cover, and too small
-    // for the titles of the others.
     let picture = cover(&dir);
     let mut card = summary(None);
     let titles = [
@@ -179,13 +163,8 @@ fn the_png_matches_its_reference_image() {
     assert!(far < pixels / 1000, "{far} pixels differ by more than 48");
 }
 
-/// The top of the last row of figures: the headline, the first two rows of 28 + 16 + 14.
 const LAST_ROW: f32 = 34. + 17. + 14. + 40. + 14. + 2. * (28. + 16. + 14.);
 
-/// A figure that does not fit its column wraps at a word to the next line, as the card
-/// on the screen does: "Science fiction and fantasy" in the right column does not run past
-/// the right edge of the words, and "fantasy" shows on a second line. "Historical fiction"
-/// stays on one line (`YearReviewSummary.dc.html`).
 #[test]
 fn a_long_top_genre_wraps_to_a_second_line_in_the_image() {
     #[cfg(target_os = "macos")]
@@ -203,7 +182,6 @@ fn a_long_top_genre_wraps_to_a_second_line_in_the_image() {
         }
     }
     let column = LEFT + (WIDTH - 2. * LEFT - 18.) / 2. + 18.;
-    // The second line is in the ink of the figure (gray 0.2), darker than a label.
     let second_line = |image: &image::RgbaImage| {
         (px(LAST_ROW + 30.)..px(LAST_ROW + 54.))
             .any(|y| (px(column)..px(right)).any(|x| image.get_pixel(x, y).0[0] < 80))
@@ -212,8 +190,6 @@ fn a_long_top_genre_wraps_to_a_second_line_in_the_image() {
     assert!(!second_line(&short), "\"Historical fiction\" on one line");
 }
 
-/// A figure wraps at the spaces of its value; a value that fits stays on one line, and a
-/// word wider than the column breaks inside, so nothing runs past the column.
 #[test]
 fn the_lines_of_a_figure_wrap_at_its_words() {
     let mut measure = |s: &str| s.chars().count() as f32 * 10.;
@@ -232,8 +208,6 @@ fn the_lines_of_a_figure_wrap_at_its_words() {
     );
 }
 
-/// A row of figures is as high as its highest figure: the labels of a row stay on one
-/// line, and the next row starts under the label of the wrapped figure.
 #[test]
 fn a_wrapped_figure_moves_its_label_and_the_next_row_down() {
     let figures = vec![
@@ -277,14 +251,9 @@ fn the_png_for_the_clipboard_is_the_card() {
     assert_eq!((decoded.width(), decoded.height()), (840, 1280));
 }
 
-/// The image draws the grid of the card (`ryn_view::stats::summary_grid`): the shape with
-/// the largest covers, the latest book first, the short row last and centred, and the grid
-/// centred on the card and between the last label of the figures and the mark.
 #[test]
 fn the_covers_of_the_image_make_the_grid_of_the_card() {
     let top = 300.;
-    // The last label of the figures ends 28 points over the room, and the mark starts 14
-    // points under it.
     let (label, mark) = (top - 2. * 14., HEIGHT - BRAND_BOTTOM - BRAND);
     let centred = |places: &[Place]| {
         let first = places[0];
@@ -301,7 +270,6 @@ fn the_covers_of_the_image_make_the_grid_of_the_card() {
     assert_eq!(five[4].y, five[0].y, "one row");
     centred(&five);
 
-    // 9 covers make a row of 5 and a centred row of 4 under it.
     let nine = cover_places(9, top);
     assert_eq!((nine[0].w, nine[0].h), (64., 96.));
     assert_eq!(nine[4].y, nine[0].y, "covers 0 to 4 make the first row");
@@ -336,8 +304,6 @@ fn the_covers_of_the_image_make_the_grid_of_the_card() {
     centred(&many);
 }
 
-/// The room of the covers starts 28 points under the last label of the figures, also
-/// under a figure that wraps.
 #[test]
 fn the_room_of_the_covers_starts_under_the_figures() {
     let mut figures = summary(None).figures;
@@ -352,15 +318,11 @@ fn the_room_of_the_covers_starts_under_the_figures() {
     assert_eq!(covers_top(&[], top), top + 14.);
 }
 
-/// A cover without a picture shows its title in the ink of the card, at the top of the
-/// cover, as the card on the screen does (`.cover.blank.mini`).
 #[test]
 fn a_blank_cover_of_the_image_shows_its_title() {
     #[cfg(target_os = "macos")]
     crate::fonts::register_with_core_text();
     let image = paint(&summary(None));
-    // The first cover: 64 × 96 from (142, COVER_TOP), in the centred row of 2, its title 8
-    // points from its edges.
     let ink = |x0: f32, y0: f32, x1: f32, y1: f32| {
         let mut n = 0;
         for y in (y0 * SCALE) as u32..(y1 * SCALE) as u32 {

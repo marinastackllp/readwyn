@@ -1,11 +1,6 @@
-//! The sample data of the smart shelf boards: `LibraryFilterSmartShelf`,
-//! `LibraryFilterSmartShelfGuest`, `LibraryFilterNoShelves`, `LibrarySmartShelf*`, and the
-//! sheet of a shelf by hand, `LibraryShelf*` (the screens `smart-shelf-hand*`).
-
 use ryn_api::*;
 use ryn_view::smart::SmartForm;
 
-/// The covers of `LibrarySmartShelf.dc.html`, in their order.
 const COVERS: [&str; 6] = [
     "Piranesi",
     "Klara and the Sun",
@@ -53,7 +48,6 @@ fn rules(rules: Vec<SmartRule>) -> SmartRules {
     }
 }
 
-/// The shelf of `LibrarySmartShelfEdit.dc.html`.
 fn short_unread() -> SmartShelf {
     SmartShelf {
         id: "short".into(),
@@ -64,7 +58,6 @@ fn short_unread() -> SmartShelf {
 }
 
 pub fn shelves(screen: &str) -> Vec<SmartShelf> {
-    // A new shelf of the sheet has the name of the sample.
     let new_shelf = is_sheet_screen(screen)
         && !matches!(
             screen,
@@ -79,7 +72,6 @@ pub fn shelves(screen: &str) -> Vec<SmartShelf> {
         rules: rules(vec![rule(SmartField::Pages, SmartCondition::IsOver, "400")]),
         count: 3,
     };
-    // The Filter boards show the seven books of the sample rows.
     let mut short = short_unread();
     if is_filter_screen(screen) {
         short.count = 7;
@@ -114,8 +106,6 @@ pub fn form(screen: &str) -> SmartForm {
                 rule(SmartField::Status, SmartCondition::Is, ""),
             ]),
         ),
-        // The sheet of a shelf by hand: `LibraryShelfEdit.dc.html` with the name changed,
-        // `LibraryShelfNameTaken.dc.html`, and `LibraryShelfDelete.dc.html`.
         "smart-shelf-hand" => hand_shelf("Victorian novels"),
         "smart-shelf-hand-name-taken" => hand_shelf("Book club 2026"),
         "smart-shelf-hand-delete" => SmartForm::of_hand_shelf("Victorian"),
@@ -131,7 +121,6 @@ pub fn form(screen: &str) -> SmartForm {
     }
 }
 
-/// The sheet of the shelf by hand "Victorian" with `name` typed in the Name field.
 fn hand_shelf(name: &str) -> SmartForm {
     let mut form = SmartForm::of_hand_shelf("Victorian");
     form.name = name.into();
@@ -156,7 +145,6 @@ pub fn preview(screen: &str, rows: Vec<BookRow>) -> SmartPreview {
     SmartPreview { count, books }
 }
 
-/// The counts of the status tabs of `LibraryFilterSmartShelf.dc.html`.
 pub fn filter_tabs() -> Facets {
     Facets {
         total: 7,

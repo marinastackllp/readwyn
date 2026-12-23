@@ -2,8 +2,6 @@ use ryn_view::reader::layout::{Fragment, Line};
 
 use super::*;
 
-// The faces of the tests: system faces on macOS, bundled faces on Linux, where the
-// system fonts differ from one system to another.
 #[cfg(target_os = "macos")]
 const FAMILY: &str = "Georgia";
 #[cfg(target_os = "macos")]
@@ -38,7 +36,6 @@ pub(super) fn look() -> PageLook {
 }
 
 pub(super) fn page() -> Page {
-    // About 58 px wide at 16 px in `FAMILY`.
     #[cfg(target_os = "macos")]
     const TEXT: &str = "MMMM";
     #[cfg(not(target_os = "macos"))]
@@ -109,7 +106,6 @@ fn a_marked_page_paints_its_ribbon() {
     let left = right - RIBBON_WIDTH;
     assert!(at(left + 1.0, 1.0) && at(right - 1.0, 1.0));
     assert!(!at(left - 2.0, 1.0) && !at(right + 2.0, 1.0));
-    // The notch: the two ends reach further down than the middle.
     assert!(at(left + 1.0, RIBBON_HEIGHT - 2.0));
     assert!(at(right - 1.0, RIBBON_HEIGHT - 2.0));
     assert!(!at(left + RIBBON_WIDTH / 2.0, RIBBON_HEIGHT - 2.0));
@@ -140,12 +136,10 @@ fn a_page_picture_has_paper_ink_and_marks_where_the_page_has_them() {
     let bitmap = paint(&art, &look(), Side::Front, &Pictures::default());
     assert_eq!((bitmap.width, bitmap.height), (400, 240));
     assert_eq!(bitmap.rgb(2, 2), (0xfb, 0xfa, 0xf7));
-    // Ink where the text is: the text column starts at 20 px, in device pixels 40.
     let ink = darkness(&bitmap, 40, 200, 40, 72);
     let blank = darkness(&bitmap, 220, 380, 40, 72);
     assert!(ink > 100 * 765, "{ink}");
     assert_eq!(blank, 0);
-    // The pink mark, in its own colour (and not with red and blue swapped).
     let (r, g, b) = bitmap.rgb(250, 130);
     assert!(r > 0xe0 && b > 0xa0 && g < 0xb0, "{r} {g} {b}");
     assert!(darkness(&bitmap, 0, 400, 200, 240) > 0);
@@ -178,7 +172,6 @@ fn a_page_picture_spaces_its_letters_as_the_page_does() {
         },
         ..look()
     });
-    // Three spaces of 3.2 px before the last letter, at 2 device pixels per pixel.
     let moved = spaced as f32 - plain as f32;
     assert!(
         (moved - 19.2).abs() <= 2.0,
@@ -189,7 +182,6 @@ fn a_page_picture_spaces_its_letters_as_the_page_does() {
 #[test]
 fn a_page_picture_draws_the_note_mark_after_the_text_in_the_muted_ink() {
     let page = page();
-    // In the room after the last letter: the text ends at x 58 of the column.
     let notes = [Rect {
         x: 60.0,
         y: 1.0,
@@ -206,8 +198,6 @@ fn a_page_picture_draws_the_note_mark_after_the_text_in_the_muted_ink() {
         ribbon: false,
     };
     let bitmap = paint(&art, &look(), Side::Front, &Pictures::default());
-    // The mark is at x 80 to 92, y 21 to 33 of the page: device pixels 160 to 184
-    // and 42 to 66. Right of the text, only the mark draws.
     assert!(darkness(&bitmap, 160, 184, 42, 66) > 0);
     let darkest = (160..184)
         .flat_map(|x| (42..66).map(move |y| (x, y)))
@@ -236,7 +226,6 @@ fn the_back_of_a_sheet_is_the_page_mirrored_with_faint_ink() {
     let front = paint(&art, &look(), Side::Front, &Pictures::default());
     let back = paint(&art, &look(), Side::Back, &Pictures::default());
     let front_ink = darkness(&front, 40, 200, 40, 72);
-    // Mirrored: the text is on the right of the back.
     let back_ink = darkness(&back, 200, 360, 40, 72);
     assert_eq!(darkness(&back, 40, 200, 40, 72), 0);
     assert!(back_ink > 0);
@@ -251,8 +240,6 @@ fn a_picture_draws_in_its_rectangle_and_faintly_mirrored_on_the_back() {
     image::RgbaImage::from_pixel(80, 40, image::Rgba([10, 120, 200, 255]))
         .save(&path)
         .unwrap();
-    // At x 120 to 160 and y 60 to 80 of the page: device pixels 240 to 320 and 120
-    // to 160.
     let page = Page {
         images: vec![ryn_view::reader::layout::PlacedImage {
             path,
@@ -284,7 +271,6 @@ fn a_picture_draws_in_its_rectangle_and_faintly_mirrored_on_the_back() {
     assert!(near(inside, (10.0, 120.0, 200.0)), "{inside:?}");
     assert_eq!(outside, (0xfb, 0xfa, 0xf7));
     assert_eq!(front.rgb(280, 115), (0xfb, 0xfa, 0xf7));
-    // The back shows the picture mirrored, with 14 % of its ink.
     let back = paint(&art, &look(), Side::Back, &pictures);
     let faint = |ink: f32, paper: f32| paper + (ink - paper) * 0.14;
     let shown = back.rgb(400 - 280, 140);
@@ -348,9 +334,6 @@ fn the_paint_measure_measures_with_the_faces_of_the_painter() {
     assert!(ascent > descent && descent > 0.0, "{ascent}, {descent}");
 }
 
-/// A picture scales down in premultiplied colour: the colour of a transparent pixel does
-/// not show at the edge of an opaque one. A white stroke around black letters on a
-/// transparent title page stays white, not a grey fringe.
 #[test]
 fn a_scaled_picture_has_no_fringe_of_its_transparent_pixels() {
     let white = image::LumaA([255u8, 255]);

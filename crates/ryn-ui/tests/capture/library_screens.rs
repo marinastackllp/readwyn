@@ -1,6 +1,3 @@
-//! The set-up of the library screens: the selection, the merge, the split, the statuses,
-//! the covers, and the fetches of Library health.
-
 use super::*;
 
 pub(crate) fn select_screen(
@@ -10,7 +7,6 @@ pub(crate) fn select_screen(
     cx: &mut gpui::Context<LibraryWindow>,
 ) {
     use ryn_view::many::{ManyField, ManyForm, Mode};
-    // Middlemarch, Persuasion, and Piranesi are on the Kobo.
     if let Some(contents) = &mut view.state.sync.device_contents {
         contents.in_library = vec![BookId(1), BookId(4), BookId(5)];
     }
@@ -21,7 +17,6 @@ pub(crate) fn select_screen(
     };
     match screen {
         "select" | "select-remove" => {
-            // Persuasion to Frankenstein, and Jane Eyre: 9 highlights.
             pick(view, &[4, 5, 6, 7, 8, 11]);
             set_statuses(view);
             for row in &mut view.state.library.rows {
@@ -41,7 +36,6 @@ pub(crate) fn select_screen(
             view.set_layout(Layout::List, cx);
             pick(view, &[4, 5, 6]);
             set_statuses(view);
-            // Victorian holds one of the three, Book club 2026 all three.
             for row in &mut view.state.library.rows {
                 row.shelves = match row.id.0 {
                     5 => vec!["Victorian".into(), "Book club 2026".into()],
@@ -93,9 +87,6 @@ pub(crate) fn select_screen(
                     Shared::Same(None)
                 },
             };
-            // The order of the library behind the sheet, as "Edit details…" words it
-            // (`ViewState::open_edit_many_request`): the sort button shows "Last read",
-            // so the note says "Last read, Newest first" (`EditDetailsMany.dc.html`).
             let order = ryn_view::library::state::order_words(&view.state.library.query);
             let mut form = ManyForm::new(
                 view.state
@@ -132,9 +123,6 @@ pub(crate) fn select_screen(
     cx.notify();
 }
 
-/// EPUB merge (`EpubMergeBar.dc.html`, `EpubMerge.dc.html`): Klara and the Sun and The
-/// Remains of the Day selected; merge-bar opens the "…" menu of the bar, merge the merge
-/// sheet with The Remains of the Day first.
 pub(crate) fn merge_screen(
     view: &mut LibraryWindow,
     screen: &str,
@@ -171,8 +159,6 @@ pub(crate) fn merge_screen(
     cx.notify();
 }
 
-/// The split sheet of Middlemarch (`EpubSplit.dc.html`): the Prelude, the eight books
-/// with their chapters, and the Finale; the eight books checked, Book I open.
 pub(crate) fn split_form() -> ryn_view::omnibus::SplitForm {
     let books = [
         ("Book I: Miss Brooke", 120, 3),
@@ -224,15 +210,10 @@ pub(crate) fn split_form() -> ryn_view::omnibus::SplitForm {
         &["George Eliot".to_owned()],
         outline,
     );
-    // The Prelude and the Finale have no entries under them: the sheet does not check
-    // them, and they start no book.
     form.toggle_expanded(1);
     form
 }
 
-/// The split sheet of a Middlemarch whose contents list the chapters without books
-/// (`EpubSplitNone.dc.html`): no entry has entries under it, so no entry is checked, and
-/// "Split into 0 books" is off.
 pub(crate) fn split_none_form() -> ryn_view::omnibus::SplitForm {
     let labels = [
         "Title page",
@@ -272,7 +253,6 @@ pub(crate) fn split_none_form() -> ryn_view::omnibus::SplitForm {
     )
 }
 
-/// The statuses of `LibraryList.dc.html`, so that no status is common to the selection.
 fn set_statuses(view: &mut LibraryWindow) {
     for row in &mut view.state.library.rows {
         let status = match row.id.0 {
@@ -283,8 +263,6 @@ fn set_statuses(view: &mut LibraryWindow) {
             _ => row.status,
         };
         row.status = status;
-        // A read book is at 100 % (`LibrarySelectList.dc.html`), and Frankenstein stopped
-        // at 35 % (`LibrarySelect.dc.html`: the red bar to about a third).
         match status {
             Some(ReadingStatus::Read) => row.percent_read = Some(100.0),
             Some(ReadingStatus::DidNotFinish) => row.percent_read = Some(35.0),
@@ -293,9 +271,6 @@ fn set_statuses(view: &mut LibraryWindow) {
     }
 }
 
-/// The run of "Find better covers" of `CoversFindBetter.dc.html`: 4 better covers for the
-/// 6 selected books, the cover that the user chose of Jane Eyre, and Piranesi without a
-/// taller cover.
 fn found_covers() -> FoundCovers {
     let size = |width, height| CoverSize { width, height };
     let change =
@@ -366,12 +341,6 @@ fn found_covers() -> FoundCovers {
     }
 }
 
-/// The bulk fetches of Library health: the running notice of "Fetch missing details"
-/// (`HealthMissingRunning.dc.html`) and of "Find better covers" in Small cover
-/// (`HealthSmallCoverRunning.dc.html`), the notice of the found details
-/// (`HealthMissingFound.dc.html`), the notice of a run that found nothing
-/// (`HealthMissingNone.dc.html`), and the review with the ISBN of Piranesi unticked
-/// (`HealthMissingReview.dc.html`). The other screens of the panel show no run.
 pub(crate) fn health_fetch_screen(
     view: &mut LibraryWindow,
     screen: &str,
@@ -425,10 +394,6 @@ pub(crate) fn health_fetch_screen(
     }
 }
 
-/// The screens of "Find better covers": the button of the selection bar
-/// (`CoversSelection.dc.html`), the running notice (`CoversFindBetterRunning.dc.html`),
-/// the notice of the found covers (`CoversFindBetterDone.dc.html`), and the review with
-/// Frankenstein unticked (`CoversFindBetter.dc.html`).
 pub(crate) fn covers_screen(
     view: &mut LibraryWindow,
     screen: &str,
@@ -462,9 +427,6 @@ pub(crate) fn covers_screen(
     }
 }
 
-/// The screens of Settings › Libraries: `SettingsLibraries`, the alert of "Delete…"
-/// (`SettingsLibrariesDelete`), and the states of the developer key of a reading service
-/// (`SettingsLibrariesServiceKey`, `SettingsServiceKey`, `SettingsServiceKeyRefused`). Each has the figures and the compaction of the libraries.
 pub(crate) fn settings_libraries_screen(screen: &str) -> bool {
     matches!(
         screen,

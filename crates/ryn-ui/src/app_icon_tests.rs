@@ -7,10 +7,7 @@ fn png_size(bytes: &[u8]) -> (u32, u32) {
     (be(16), be(20))
 }
 
-/// The plug-in finds the accent by its id, in `settings.json` or in the
-/// notification. A bare binary embeds
-/// `design/brand/app-icon/<id>/readwyn-<id>-512.png`, and About Readwyn embeds
-/// `design/brand/app-icon/<id>/readwyn-<id>-256.png`.
+/// The Dock tile plug-in finds the accent by its id, in `settings.json` or in the notification.
 #[test]
 fn each_accent_id_is_its_stored_name_and_its_icon_folder() {
     let icons =
@@ -26,8 +23,6 @@ fn each_accent_id_is_its_stored_name_and_its_icon_folder() {
     }
 }
 
-/// About Readwyn draws the icon at 128 pt: 256 px is 128 pt at 2x. The 1024 px
-/// icon would keep 4 MB of decoded pixels in the image cache of GPUI.
 #[test]
 fn each_accent_has_its_own_256_px_icon_for_about() {
     for accent in Accent::ALL {
@@ -56,7 +51,6 @@ fn other_accents_show_their_helper_icon_once_it_is_ready() {
     }
 }
 
-/// `tools/make-app` puts the program of the helpers into `Contents/Helpers/` of the app.
 #[test]
 fn the_program_of_the_helpers_is_in_the_helpers_folder_of_the_app() {
     assert_eq!(
@@ -65,8 +59,6 @@ fn the_program_of_the_helpers_is_in_the_helpers_folder_of_the_app() {
     );
 }
 
-/// The app downloads the icon of an accent only where it can show it: on macOS 26 and later,
-/// in an app with a bundle icon, for an accent other than Cobalt whose helper is not ready.
 #[test]
 fn the_app_downloads_the_icon_of_an_accent_only_on_macos_26_and_later() {
     for accent in [Accent::Mint, Accent::Ember, Accent::Lime, Accent::Magenta] {

@@ -1,6 +1,3 @@
-//! A new cover or spine of the edit sheet from an image file or from the clipboard:
-//! `impl LibraryWindow` methods.
-
 use gpui::ClipboardEntry;
 use ryn_api::{CoverSource, SpineSource};
 use ryn_text::text;
@@ -33,8 +30,6 @@ impl LibraryWindow {
         }
     }
 
-    /// The chooser of one image file. It opens in the folder of the last image, else in the
-    /// folder Pictures (`crate::start_folder`), and gives the chosen file to `then`.
     fn choose_image(
         &mut self,
         cx: &mut Context<Self>,
@@ -64,7 +59,6 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    /// The image of the clipboard. Without one, the menu closes and a message says so.
     fn pasted_image(&mut self, cx: &mut Context<Self>) -> Option<Vec<u8>> {
         let image = cx.read_from_clipboard().and_then(|item| {
             item.entries().iter().find_map(|entry| match entry {

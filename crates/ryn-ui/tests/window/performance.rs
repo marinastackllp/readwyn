@@ -1,16 +1,10 @@
-//! The window checks of the speed and the memory: the image caches, large libraries, the
-//! idle window, long chapters, far chapters, the switch of libraries, and a book that opens
-//! again.
-
 use super::*;
 
 use ryn_ui::picture::{Fit, Picture, PictureFile, PictureLoader};
 
-/// True if GPUI's app-wide image cache holds the file. That cache never lets an image go,
-/// so a screen that draws a cover or a book picture uses its own cache.
+/// Each probe starts a load of its image, so probe each file only once.
 fn in_app_image_cache(cx: &mut AsyncApp, path: &std::path::Path) -> bool {
     let resource = gpui::Resource::Path(path.into());
-    // A cover that is not scaled, as the grid and the book screen draw it.
     let cover = Picture {
         file: PictureFile::Path(path.to_owned()),
         fit: Fit::COVER,
@@ -22,8 +16,6 @@ fn in_app_image_cache(cx: &mut AsyncApp, path: &std::path::Path) -> bool {
     .unwrap()
 }
 
-/// The book screen's cover and the reader's pictures stay out of GPUI's app-wide image
-/// cache, so they go when the screen shows another book or the reader closes.
 pub(crate) async fn image_cache_checks(
     cx: &mut AsyncApp,
     window: WindowHandle<LibraryWindow>,
@@ -104,8 +96,6 @@ pub(crate) async fn image_cache_checks(
     std::fs::remove_dir_all(&dir).ok();
 }
 
-/// A library of 600 books: the grid and the list build only the books in view, so the
-/// covers of the books far below are not loaded.
 pub(crate) async fn large_library_checks(
     cx: &mut AsyncApp,
     window: WindowHandle<LibraryWindow>,
@@ -131,8 +121,6 @@ pub(crate) async fn large_library_checks(
             book
         })
         .collect();
-    // Each probe of the app-wide cache starts a load of its image, so each check probes
-    // another book.
     let first = books[0].thumb_path.clone().unwrap();
     let last = books[599].thumb_path.clone().unwrap();
     let next_to_last = books[598].thumb_path.clone().unwrap();
@@ -218,9 +206,6 @@ pub(crate) async fn large_library_checks(
     std::fs::remove_dir_all(&dir).ok();
 }
 
-/// 600 books with highlights: the book list of the Notebook builds only the books in
-/// view, and draws their covers through the window's cover cache, so the covers of the
-/// books far below are not loaded and no cover stays in GPUI's app-wide cache.
 pub(crate) async fn notebook_list_checks(
     cx: &mut AsyncApp,
     window: WindowHandle<LibraryWindow>,
@@ -251,7 +236,6 @@ pub(crate) async fn notebook_list_checks(
         .collect();
     let first = books[0].thumb_path.clone().unwrap();
     let last = books[599].thumb_path.clone().unwrap();
-    // Books without highlights: the notebook does not list them.
     books.extend((0..20u64).map(|i| {
         let mut book = row(
             3700 + i,
@@ -291,7 +275,6 @@ pub(crate) async fn notebook_list_checks(
         !last_cached,
         "the notebook loaded the cover of the last of 600 books"
     );
-    // Each probe of the app-wide cache starts a load of its image: probe each once.
     assert!(
         !in_app_image_cache(cx, &first),
         "the notebook's cover is in the app-wide cache"
@@ -331,13 +314,10 @@ pub(crate) async fn notebook_list_checks(
     std::fs::remove_dir_all(&dir).ok();
 }
 
-/// The CPU time of the process, all threads (`ryn_test_rules::cpu`).
 fn cpu_time() -> Duration {
     ryn_test_rules::cpu::process_cpu_time()
 }
 
-/// A window that shows nothing new stops its frame requests, so it uses almost no CPU.
-/// A change after that still draws.
 pub(crate) async fn idle_checks(
     cx: &mut AsyncApp,
     window: WindowHandle<LibraryWindow>,
@@ -350,7 +330,6 @@ pub(crate) async fn idle_checks(
     let percent = (cpu_time() - cpu).as_secs_f64() / start.elapsed().as_secs_f64() * 100.;
     assert!(percent < 0.5, "an idle window uses {percent:.2} % CPU");
 
-    // New books after the window went idle: their covers load only in a drawn frame.
     let dir = std::env::temp_dir().join(format!("ryn-window-idle-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let thumb = dir.join("cover.png");
@@ -385,8 +364,6 @@ pub(crate) async fn idle_checks(
     std::fs::remove_dir_all(&dir).ok();
 }
 
-/// A chapter of 20,000 paragraphs: the reader shows its first page at once and lays out
-/// the rest in later frames.
 pub(crate) async fn long_chapter_checks(
     cx: &mut AsyncApp,
     window: WindowHandle<LibraryWindow>,
@@ -428,8 +405,6 @@ pub(crate) async fn long_chapter_checks(
     *calls.long_chapter.lock().unwrap() = None;
 }
 
-/// A book of 12 chapters: once the whole book is laid out for its page numbers, the
-/// reader keeps the pages and the render trees of the chapters near the spread only.
 pub(crate) async fn far_chapter_checks(
     cx: &mut AsyncApp,
     window: WindowHandle<LibraryWindow>,
@@ -475,8 +450,6 @@ pub(crate) async fn far_chapter_checks(
     *calls.chapters.lock().unwrap() = None;
 }
 
-/// A switch to a library lists its books first; the background work of the library (the
-/// check for books to convert) waits for the list, so it does not slow the list down.
 pub(crate) async fn library_switch_checks(
     cx: &mut AsyncApp,
     window: WindowHandle<LibraryWindow>,
@@ -512,9 +485,7 @@ pub(crate) async fn library_switch_checks(
     );
 }
 
-/// A book that opens again in the same layout has its page numbers at once: the reader
-/// does not lay out the whole book again. The first chapter is long, so a new layout of
-/// the book takes seconds.
+/// The first chapter is long, so a new layout of the book takes seconds.
 pub(crate) async fn reopen_checks(
     cx: &mut AsyncApp,
     window: WindowHandle<LibraryWindow>,

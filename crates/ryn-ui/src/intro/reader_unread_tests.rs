@@ -1,6 +1,3 @@
-//! A choice of the first-run sheet while the reader settings did not read: it reads them
-//! again and does not store the defaults over the settings of the user.
-
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -8,7 +5,6 @@ use ryn_api::{ApiError, ApiResult, PartialBackend};
 
 use super::*;
 
-/// The reader settings of this computer. While `away` is true, they do not read.
 struct ThisMac {
     reader: Mutex<ReaderSettings>,
     away: AtomicBool,
@@ -48,13 +44,11 @@ fn easy_to_read_over_settings_that_did_not_read_keeps_the_other_ones() {
     view.update(vcx, |v, cx| v.open_intro(Intro::first_run(), cx));
     vcx.run_until_parked();
 
-    // The settings read again, and the user turns on "Easy-to-read books".
     backend.away.store(false, Ordering::SeqCst);
     view.update(vcx, |v, cx| v.toggle_intro_choice("a11y-easy", cx));
     vcx.run_until_parked();
     assert_eq!(*backend.reader.lock().unwrap(), of_the_user);
 
-    // The sheet now holds the settings of the user, and the next press is stored.
     view.update(vcx, |v, cx| v.toggle_intro_choice("a11y-easy", cx));
     vcx.run_until_parked();
     let mut easy = of_the_user;

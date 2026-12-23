@@ -1,10 +1,5 @@
-//! The element of a single-line field (`crate::input`): it shapes the text on one line,
-//! scrolls it so that the caret stays in view, and paints the selection, the marks, and
-//! the caret. A placeholder wider than the field ends with "…".
-
 use super::*;
 
-/// The element that draws a single-line [`TextInput`].
 pub(super) struct TextElement {
     pub(super) input: Entity<TextInput>,
 }
@@ -65,9 +60,6 @@ impl Element for TextElement {
         let mut line = window
             .text_system()
             .shape_line(text.clone(), font_size, &runs, None);
-        // A placeholder wider than the field ends with "…", measured as GPUI shapes it
-        // (`fit::fit_lines`): a translation can be longer than the field ("தலைப்புகள்,
-        // ஆசிரியர்கள், தொடர்களில் தேடவும்").
         if input.content.is_empty() && line.width > bounds.size.width {
             let shape = |text: &str| {
                 let run = TextRun {
@@ -89,8 +81,6 @@ impl Element for TextElement {
             }
         }
         let height = bounds.bottom() - bounds.top();
-        // A text wider than the field scrolls, so the caret stays in view. A field
-        // without the keyboard focus shows the start of its text.
         let caret_width = px(1.5);
         let focused = input.focus_handle.is_focused(window);
         let caret_x = line.x_for_index(cursor);
@@ -165,8 +155,6 @@ impl Element for TextElement {
                 window.paint_quad(cursor);
             }
         });
-        // A screen reader reads the text of the field through a run of text, with the caret
-        // and the selection. The placeholder is not text of the field.
         let input = self.input.read(cx);
         if window.a11y_collecting() && !input.content.is_empty() {
             let text = display_text(&input.content);

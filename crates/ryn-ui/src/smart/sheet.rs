@@ -1,7 +1,3 @@
-//! The sheet of a smart shelf (`LibrarySmartShelf.dc.html`, `LibrarySmartShelfEdit.dc.html`,
-//! and the other `LibrarySmartShelf*` boards): the name, the rules, the panel with the
-//! count, and the alert of "Delete shelf…". The backend evaluates the rules.
-
 use ryn_api::{BookRow, RuleState, SmartCondition, SmartField, SmartMatch, SmartShelf, SmartValue};
 use ryn_view::smart::{PREVIEW_DELAY, SmartForm, choices, chosen_label, placeholder};
 
@@ -10,26 +6,19 @@ use crate::window::prelude::*;
 const SHEET_WIDTH: f32 = 640.0;
 const SHEET_TOP: f32 = 52.0;
 const SHEET_BOTTOM: f32 = 24.0;
-/// The columns of a rule (`.rule`): the field, the condition, the gaps, and the button.
 const FIELD_WIDTH: f32 = 150.0;
 const CONDITION_WIDTH: f32 = 130.0;
 const RULE_GAP: f32 = 8.0;
 const REMOVE_WIDTH: f32 = 28.0;
-/// What a select of a rule takes besides its label (`.inp` with a caret): 10 px of padding
-/// and the 1 px edge at each side, the 8 px gap, and the 11 px caret.
+/// A select besides its label: 10 px of padding and the 1 px edge at each side, the 8 px gap, and
+/// the 11 px caret.
 const SELECT_CHROME: f32 = 2. * 10. + 2. + 8. + 11.;
-/// The least width of the value of a rule beside wider selects.
 const VALUE_MIN: f32 = 140.0;
-/// The padding of the body of the sheet at each side.
 const SHEET_SIDES: f32 = 24.0;
-/// The width of the value of a rule on the boards (`LibrarySmartShelfRules.dc.html`): the
-/// sheet less its sides, the field, the condition, the remove button, and the gaps.
 const VALUE_WIDTH: f32 =
     SHEET_WIDTH - 2. * SHEET_SIDES - FIELD_WIDTH - CONDITION_WIDTH - REMOVE_WIDTH - 3. * RULE_GAP;
-/// The covers of the panel (`.thumbs .th`).
 const THUMB_WIDTH: f32 = 36.0;
 
-/// A plain button with an icon of 13 px (`.btn-sm.btn-plain.btn-ic`).
 pub(crate) fn plain_icon(
     t: &Theme,
     id: impl Into<gpui::ElementId>,
@@ -50,12 +39,9 @@ pub(crate) fn plain_icon(
         .child(icon(glyph, 13., c(t.colors.ink)))
 }
 
-/// A rule of the open sheet: its field for words and numbers. The place of a rule
-/// changes when the reader removes another rule: `key` stays.
 struct RuleRow {
     key: u64,
     input: Entity<TextInput>,
-    /// The field of the rule ("Status"): a new rule takes the focus there.
     field_focus: FocusHandle,
     _changes: Subscription,
 }
@@ -66,30 +52,20 @@ pub(crate) struct SmartSheet {
     rows: Vec<RuleRow>,
     next_key: u64,
     focus: FocusHandle,
-    /// The name takes the keyboard focus in the next frame.
     focus_name: bool,
     scroll: gpui::ScrollHandle,
     delete: bool,
     delete_focus: FocusHandle,
-    /// The rule of this key takes the keyboard focus in the next frame: "Add a rule" made
-    /// it. The rule comes before the button, so without the focus nothing says it.
     focus_rule: Option<u64>,
-    /// True once no change of the rules came for `SEARCH_PAUSE`: a screen reader hears the
-    /// count only then, as the search of the library says its results. Otherwise a count
-    /// between two digits of a value is said.
     settled: bool,
-    /// Sets `settled` after the pause; a new change starts it again.
     pause: Task<()>,
-    /// The words of the status of the count while it is in the tree. The status keeps its
-    /// node while a change of the rules keeps its words: a status that leaves the tree and
-    /// comes back is said again, and Orca would say "No rule is complete yet" after each
-    /// choice of a field.
+    /// The words of the status while it is in the tree: a status that leaves the tree and comes
+    /// back is said again.
     spoken: Option<String>,
     _name_changes: Subscription,
 }
 
 impl LibraryWindow {
-    /// The form of the open sheet, for a test.
     pub fn smart_form(&self) -> Option<&SmartForm> {
         self.smart.as_ref().map(|s| &s.form)
     }
@@ -102,13 +78,10 @@ impl LibraryWindow {
         self.open_smart_form(SmartForm::of_shelf(shelf), cx);
     }
 
-    /// The pencil of a shelf by hand: the sheet with only the name
-    /// (`LibraryShelfEdit.dc.html`).
     pub fn edit_hand_shelf(&mut self, shelf: &str, cx: &mut Context<Self>) {
         self.open_smart_form(SmartForm::of_hand_shelf(shelf), cx);
     }
 
-    /// Opens the sheet with `form`, also in a test or a capture.
     pub fn open_smart_form(&mut self, form: SmartForm, cx: &mut Context<Self>) {
         self.desk.menu = None;
         let form = self.state.library.open_smart_sheet(form);
@@ -152,8 +125,6 @@ impl LibraryWindow {
         self.smart_changed(cx);
     }
 
-    /// Each field of a value says its rule: "Rule 2, value". The number follows the place
-    /// of the rule, which changes when another rule goes.
     fn name_smart_rows(&mut self, cx: &mut Context<Self>) {
         let Some(sheet) = &self.smart else {
             return;
@@ -199,9 +170,6 @@ impl LibraryWindow {
         }
     }
 
-    /// Asks for the count of the rules, off the main thread and after a short pause: the
-    /// typing of a value asks once. A later change, or a later answer, wins
-    /// (`SmartForm::answer`).
     fn smart_changed(&mut self, cx: &mut Context<Self>) {
         cx.notify();
         if let Some(sheet) = &mut self.smart {
@@ -295,7 +263,6 @@ impl LibraryWindow {
         self.smart_changed(cx);
     }
 
-    /// The text of the value field follows the rule after a new field or condition.
     fn sync_smart_row(&mut self, index: usize, cx: &mut Context<Self>) {
         if let Some(sheet) = &self.smart
             && let (Some(rule), Some(row)) =
@@ -347,7 +314,6 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    /// "Create shelf" or "Save". A new shelf shows at once: the filter chooses it.
     pub fn save_smart_shelf(&mut self, cx: &mut Context<Self>) {
         let Some(library) = self.library() else {
             return;
@@ -362,8 +328,6 @@ impl LibraryWindow {
         let Some(request) = sheet.form.save_request(library, &self.state.library.facets) else {
             return;
         };
-        // The request says if the save makes a shelf, and which sheet asked: the user can
-        // close this sheet and open another one before the reply comes.
         let made = request.makes_shelf();
         let asked = request.sheet;
         self.call(
@@ -382,8 +346,6 @@ impl LibraryWindow {
         );
     }
 
-    /// "Save" of the sheet of a shelf by hand: the rename. A chosen shelf stays chosen
-    /// under its new name.
     fn rename_hand_shelf(&mut self, cx: &mut Context<Self>) {
         let Some(library) = self.library() else {
             return;
@@ -413,7 +375,6 @@ impl LibraryWindow {
         );
     }
 
-    /// "Delete shelf" of the alert of a shelf by hand: every book goes off the shelf.
     fn delete_hand_shelf(&mut self, cx: &mut Context<Self>) {
         let Some(library) = self.library() else {
             return;
@@ -492,10 +453,6 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    /// One choice of a rule: its words and a caret (`.inp.sel`), 30 px high. `spoken` is
-    /// its name for a screen reader, with its rule and its part: "Rule 1, field: Status". A
-    /// choice that says only its value, "Status", "is", does not tell which part of which
-    /// rule it is.
     #[allow(clippy::too_many_arguments)]
     fn smart_choice(
         &self,
@@ -507,24 +464,20 @@ impl LibraryWindow {
         spoken: String,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        // The select keeps its plain edge while its menu is open: the keyboard focus is in
-        // the menu, and the focus ring shows only on the focused control
-        // (`LibrarySmartShelfRules.dc.html`).
+        // The select keeps its plain edge while its menu is open: the keyboard focus is in the
+        // menu.
         let open = self.desk.menu == Some(menu);
         let ink = if faint { t.colors.ink_2 } else { t.colors.ink };
         let selector = id.to_string();
         ui::inp(t, false, false)
             .id(id)
             .debug_selector(move || selector)
-            // It says that it opens a menu: a plain push button gives no hint of the other
-            // values.
             .a11y(
                 gpui::A11y::labeled(gpui::Role::Button, spoken)
                     .description(ryn_text::text!("smart-choice-description"))
                     .expanded(open),
             )
             .cursor_pointer()
-            // `fit_text` ends a label that is wider than its select with "…".
             .child(
                 div()
                     .flex_1()
@@ -684,8 +637,6 @@ impl LibraryWindow {
         self.anchor(choice, menu, 34., false).w_full()
     }
 
-    /// The value of a rule that the reader types (`.inp`), with "days" after a number of
-    /// days.
     fn smart_value_field(
         &self,
         t: &Theme,
@@ -727,8 +678,6 @@ impl LibraryWindow {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Div {
-        // The button says what it removes: without a name, it takes the text before it as
-        // its name, "of these rules".
         let remove = plain_icon(t, ("smart-remove", index), Icon::Close, REMOVE_WIDTH)
             .a11y(gpui::A11y::labeled(
                 gpui::Role::Button,
@@ -743,7 +692,6 @@ impl LibraryWindow {
             .items_center()
             .gap(px(RULE_GAP));
         if rule.state() == RuleState::Unknown {
-            // The sentence wraps inside the box, left of the × button.
             let note = ui::inp(t, false, false)
                 .flex_1()
                 .min_w_0()
@@ -785,12 +733,6 @@ impl LibraryWindow {
 
     fn smart_match_line(&self, t: &Theme, matching: &SmartMatch, cx: &mut Context<Self>) -> Div {
         let open = self.desk.menu == Some(Menu::SmartMatch);
-        // The choice says the whole sentence: with "all" alone, the dialog reads the
-        // sentence without its word, "Books that match of these rules".
-        // The texts around it are in its name. A plain edge while the menu is open, as
-        // `smart_choice`. The select has the type of its label line: `.inp` sets
-        // `font: inherit` after `.sm`, so the browser draws "all" in the 12.5 px and the
-        // weight 500 of `.lbl` (`LibrarySmartShelf.dc.html`).
         let choice = ui::inp(t, false, false)
             .id("smart-match")
             .a11y(
@@ -866,7 +808,6 @@ impl LibraryWindow {
         thumbs
     }
 
-    /// The panel with the count (`.notice`).
     fn smart_panel(&self, t: &Theme, form: &SmartForm) -> Div {
         let colors = &t.colors;
         let panel = form.panel();
@@ -876,11 +817,6 @@ impl LibraryWindow {
             .debug_selector(|| "smart-count".into())
             .font_weight(FontWeight(600.))
             .child(title.clone());
-        // A new count is said as it shows, so that "5 books match" does not come in silence.
-        // Each count is a node of its own. A sheet without a rule says nothing yet: the
-        // reader has not changed anything.
-        // "Counting…", and a count while the rules change, are not said: the count is said
-        // once its answer came and no change came for a pause.
         let spoken = self
             .smart
             .as_ref()
@@ -953,8 +889,7 @@ impl LibraryWindow {
         let form = &sheet.form;
         let taken = form.name_taken(&self.state.library.facets);
         let can_save = form.can_save(&self.state.library.facets);
-        // The dialog says its title and its line as its name and its description: the
-        // texts of the head are not read again with the dialog.
+        // The dialog says these texts as its name and its description.
         let head = div()
             .a11y_hidden()
             .flex()
@@ -1041,7 +976,6 @@ impl LibraryWindow {
                 ),
             );
         }
-        // The sheet of a shelf by hand has only the name (`LibraryShelfEdit.dc.html`).
         let hand = form.is_by_hand();
         let rules = (!hand).then_some(rules);
         let panel = (!hand).then(|| self.smart_panel(t, form));
@@ -1102,8 +1036,6 @@ impl LibraryWindow {
             div()
                 .id("smart-dialog")
                 .debug_selector(|| "smart-sheet".into())
-                // A modal sheet: a screen reader hears its name, and Tab stays in it. Tab
-                // does not leave it for the toolbar behind it.
                 .a11y(
                     gpui::A11y::labeled(gpui::Role::Dialog, form.title())
                         .description(ryn_text::text!("smart-sheet-line"))
@@ -1131,8 +1063,6 @@ impl LibraryWindow {
                 .child(foot);
         let alert = sheet.delete.then(|| self.render_smart_delete(t, cx));
         Some(
-            // The sheet stands over the main area of the library, as on its boards: the
-            // sidebar stays clear.
             ui::scrim(t, "smart-scrim")
                 .left(px(side))
                 .w(px(main_width))
@@ -1202,11 +1132,6 @@ impl LibraryWindow {
     }
 }
 
-/// The words of the status of the count in this frame. `before` is the words of the status
-/// in the frame before. A count is said once its answer came and no change of the rules
-/// came for a pause (`settled`). While the rules change, the status stays in the tree if
-/// its words stay, so that a screen reader does not say them again. A sheet without a rule
-/// says nothing yet.
 fn spoken_count(form: &SmartForm, settled: bool, before: Option<String>) -> Option<String> {
     if form.rules.rules.is_empty() {
         return None;
@@ -1218,21 +1143,12 @@ fn spoken_count(form: &SmartForm, settled: bool, before: Option<String>) -> Opti
     before.filter(|words| *words == title)
 }
 
-/// The width of the sheet: `wanted`, at least `SHEET_WIDTH`, and at most the main part of
-/// the window less 24 px at each side.
 fn smart_sheet_width(window: &Window, wanted: f32) -> f32 {
     let viewport = f32::from(window.viewport_size().width);
     let main_width = (viewport - crate::window::sidebar_width(viewport)).max(0.);
     (main_width - 48.).clamp(0., wanted.max(SHEET_WIDTH))
 }
 
-/// The width of the sheet and the widths of the field and the condition of the rules:
-/// `FIELD_WIDTH` and `CONDITION_WIDTH`, or wider if a label that the rules show is wider,
-/// so that each select shows its whole label. The sheet grows by what the selects take
-/// more than on the board, so that the value keeps `VALUE_WIDTH` (a longer language:
-/// Tamil "இந்தக் காலத்துக்குள் இல்லை"). If the window has no room for that, the selects take at
-/// most the room that leaves the value `VALUE_MIN`; a label that is still wider ends with
-/// "…".
 fn rule_widths(t: &Theme, rules: &[ryn_api::SmartRule], window: &Window) -> (f32, (f32, f32)) {
     let body = &crate::theme::ty::BODY;
     let width = |label: &str| {
@@ -1247,7 +1163,6 @@ fn rule_widths(t: &Theme, rules: &[ryn_api::SmartRule], window: &Window) -> (f32
         .iter()
         .map(|rule| width(rule.condition.label(&rule.field)))
         .fold(CONDITION_WIDTH, f32::max);
-    // The row: the sheet less its sides, the remove button, and three gaps.
     let chrome = 2. * SHEET_SIDES + REMOVE_WIDTH + 3. * RULE_GAP;
     let sheet = smart_sheet_width(window, chrome + field + condition + VALUE_WIDTH);
     let room = sheet - chrome - VALUE_MIN;

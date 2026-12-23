@@ -1,9 +1,3 @@
-//! The Notebook (`Notebook.dc.html`, `NotebookWords.dc.html`): the toolbar with the
-//! title, the views "Highlights" and "My Words", and the search; then the list of books
-//! at the left and the highlights of one book (`highlights.rs`) or the words of My Words
-//! (`words.rs`) at the right. A search narrows the books and the highlights to those
-//! that hold the query.
-
 use std::ops::Range;
 use std::path::PathBuf;
 
@@ -17,32 +11,20 @@ use ryn_view::state::NotebookView;
 
 use crate::window::prelude::*;
 
-/// The width of the book list (`.books`).
 pub(crate) const BOOKS_WIDTH: f32 = 268.0;
-/// The widest book list: a longer line under a title ends with "…".
 const BOOKS_MOST: f32 = 360.0;
-/// The width of the book list beside the line under a title (12 px, `book_item`): the
-/// padding of the list and of the row, the cover, the gap after it, the right edge, and
-/// 1 px for the rounding of a fitted text (`fit::paint_lines`).
+/// The padding of the list and of the row, the cover, its gap, the right edge, and 1 px for the
+/// rounding of a fitted text.
 const BOOK_LINE_ROOM: f32 = 2.0 * 12.0 + 2.0 * 8.0 + 30.0 + 12.0 + 1.0 + 1.0;
 const SEARCH_WIDTH: f32 = 240.0;
-/// The widest text of a highlight, a note, or a word (`.quote`, `.note`).
 pub(crate) const TEXT_MAX: f32 = 660.0;
 
 pub(crate) struct NotebookScreen {
     pub(crate) search: Entity<TextInput>,
     pub(crate) words_search: Entity<TextInput>,
-    /// The focus of the views "Highlights" and "My Words": one tab stop, on the view that
-    /// shows (`ui::roving`).
     pub(crate) tabs: FocusHandle,
-    /// The focus of the word group that the focus went to after a remove
-    /// (`word_target`).
     pub(crate) word_focus: FocusHandle,
-    /// The word group that tracks `word_focus`, until the focus leaves it. The other
-    /// groups are tab stops without a handle of their own.
     pub(crate) word_target: Option<usize>,
-    /// The folder of the last export: the next chooser of an export opens there
-    /// (`crate::start_folder`).
     pub(crate) last_export: Option<PathBuf>,
     _subscriptions: Vec<Subscription>,
 }
@@ -94,9 +76,6 @@ impl LibraryWindow {
             ),
             NotebookView::Words => (self.word_row_count(), self.render_words(t, window, cx)),
         };
-        // The list builds only the rows in view. Both views use the same list, so they
-        // share one scroll position, which resets when the Notebook closes. Each row is
-        // one line high: the list measures the first row and gives every row its height.
         let books = uniform_list(
             "notebook-book-list",
             count,
@@ -106,14 +85,11 @@ impl LibraryWindow {
             }),
         )
         .size_full()
-        // The list counts its top and bottom padding twice: 6 px put the first row 12 px
-        // under the top. 5 px and the 2 px under each row end the column 12 px under the
-        // last row.
+        // The list counts its top and bottom padding twice: 6 px draw 12 px at the top, and 5 px
+        // with the 2 px under each row draw 12 px at the bottom.
         .pt(px(6.))
         .px(px(12.))
         .pb(px(5.));
-        // An empty My Words has no books column: the page takes the full width
-        // (`NotebookWordsEmpty.dc.html`).
         let no_words = view == NotebookView::Words
             && self
                 .state
@@ -168,8 +144,6 @@ impl LibraryWindow {
             .into_any_element()
     }
 
-    /// The toolbar (`.tb.line`): "Notebook", the two views with their counts, and the
-    /// search of the view that shows.
     fn render_notebook_toolbar(
         &mut self,
         t: &Theme,
@@ -183,17 +157,12 @@ impl LibraryWindow {
             NotebookView::Words => self.notebook.words_search.clone(),
         };
         let focused = input.focus_handle(cx).is_focused(window);
-        // The field is as wide as its placeholder, at least `SEARCH_WIDTH`: a translation
-        // can be longer than English, and a cut hides what the field searches. In a narrow
-        // toolbar the field shrinks, and the placeholder ends with "…".
         let search_width = SEARCH_WIDTH.max(ui::field_width_for(
             window,
             t,
             input.read(cx).placeholder(),
             None,
         ));
-        // The two views are one tab stop: the arrow keys show the other view at once and
-        // take the focus with them, so the tab that has the focus is the view that shows.
         let highlights = view == NotebookView::Highlights;
         let seg = ui::seg(t)
             .ml(px(8.))
@@ -246,9 +215,8 @@ impl LibraryWindow {
                 ui::field(t, focused)
                     .debug_selector(|| "notebook-search".into())
                     .flex_shrink()
-                    // The tabs of the notebook do not shrink: with the caption buttons of
-                    // Windows under Larger text (150 % and more), the field gives up its
-                    // room down to the icon and a few letters.
+                    // So small for the caption buttons of Windows under Larger text (150 % and
+                    // more): the tabs do not shrink, so the field gives up its room.
                     .min_w(px(96.))
                     .w(px(search_width))
                     .child(icon(Icon::Search, 14., c(t.colors.icon)))
@@ -271,9 +239,6 @@ impl LibraryWindow {
         self.state.notebook.book_row_count()
     }
 
-    /// The width of the book list: [`BOOKS_WIDTH`], or wider for the widest line under a
-    /// title, up to [`BOOKS_MOST`]. A translation of the counts can be longer than English
-    /// ("14 ஹைலைட்டுகள் · 3 குறிப்புகள்"), and a cut there hides the count of the notes.
     pub(crate) fn notebook_books_width(&self, t: &Theme, window: &Window) -> f32 {
         let notebook = &self.state.notebook;
         let lines: Vec<String> = match notebook.view {
@@ -290,8 +255,6 @@ impl LibraryWindow {
         (widest + BOOK_LINE_ROOM).clamp(BOOKS_WIDTH, BOOKS_MOST)
     }
 
-    /// The rows `range` of the books with highlights (`.books`), or with a search, of
-    /// the books with hits.
     fn notebook_rows(&mut self, range: Range<usize>, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let t = theme::active(cx);
         let current = self.state.notebook.book;
@@ -341,7 +304,6 @@ impl LibraryWindow {
         let loaded = self.state.book.loaded_annotations(book.id);
         let (highlights, notes) = view::section_counts(&book, loaded);
         let export_menu = (self.desk.menu == Some(Menu::NotebookExport)).then(|| {
-            // The menu has a name: otherwise Orca says only "menu" before the first format.
             let mut m = ui::menu(t, "notebook-export")
                 .a11y(gpui::A11y::labeled(
                     gpui::Role::Menu,
@@ -425,8 +387,6 @@ impl LibraryWindow {
         self.search_highlights(text.to_owned(), cx);
     }
 
-    /// Searches the highlights and notes of the library. An empty query shows every
-    /// highlight again.
     pub fn search_highlights(&mut self, query: String, cx: &mut Context<Self>) {
         let Some(turn) = self.state.notebook.search.begin(&query) else {
             self.desk.hovered_highlight = None;
@@ -449,8 +409,6 @@ impl LibraryWindow {
                 };
                 view.desk.hovered_highlight = None;
                 match select {
-                    // The reply comes in the background: a menu that opened meanwhile
-                    // stays open.
                     Some(book) => view.show_notebook_book(book, cx),
                     None => cx.notify(),
                 }
@@ -458,8 +416,6 @@ impl LibraryWindow {
         );
     }
 
-    /// "Show in Finder" in the toast of an export: it shows the saved file in the file
-    /// manager of the system (`NotebookExported.dc.html`). Another message has none.
     pub(crate) fn toast_reveal(&self, t: &Theme, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
         let (seq, path) = self.desk.exported.as_ref()?;
         if *seq != self.desk.message_seq {
@@ -474,7 +430,6 @@ impl LibraryWindow {
                 .debug_selector(|| "toast-reveal".into())
                 .flex_none()
                 .on_click(cx.listener(move |_, _: &ClickEvent, _, cx| {
-                    // A click on the button does not dismiss the toast.
                     cx.stop_propagation();
                     cx.reveal_path(&path)
                 })),
@@ -489,23 +444,18 @@ impl LibraryWindow {
         self.export_highlights_with(request, cx);
     }
 
-    /// Exports the highlights of the book of `request`: the Notebook, and the Export menu of
-    /// the Highlights tab of a book (`BookHighlightsExport.dc.html`).
     pub(crate) fn export_highlights_with(
         &mut self,
         request: ExportRequest,
         cx: &mut Context<Self>,
     ) {
         self.desk.menu = None;
-        // No busy status: it would say "Exporting the highlights" before the file chooser
-        // and before a file is chosen. The chooser and the save say each step.
+        // No busy status: it would say "Exporting the highlights" before a file is chosen.
         self.call(
             None,
             cx,
             move |backend| actions::export_notebook_book(backend, &request),
             |this, export, cx| {
-                // The chooser opens in a folder that exists, and a screen reader hears that
-                // folder before the chooser shows.
                 let folder = crate::start_folder::chooser_start_folder(
                     crate::start_folder::Chooser::Export,
                     this.notebook.last_export.as_deref(),
@@ -515,7 +465,6 @@ impl LibraryWindow {
                     Ok(saved) => {
                         view.notebook.last_export = saved.folder;
                         view.info(ryn_view::notebook::exported_text(&saved.path), cx);
-                        // The toast of this export shows the file in the file manager.
                         view.desk.exported = Some((view.desk.message_seq, saved.path));
                         view.say_in_highlights(saved.said, cx);
                     }
@@ -525,9 +474,6 @@ impl LibraryWindow {
         );
     }
 
-    /// Opens `book` in the reader: at the annotation `at` ("Show in book"), which the reader
-    /// places by its anchor, else where the user stopped. Opening at a highlight does not
-    /// move the saved reading position until the user turns a page.
     pub fn open_book_at(&mut self, book: BookId, at: Option<Annotation>, cx: &mut Context<Self>) {
         let (library, private) = match self.state.begin_open_book_at(book) {
             OpenBookStart::NoLibrary => return,
@@ -557,8 +503,6 @@ impl LibraryWindow {
     }
 }
 
-/// A row of the book list: `item` at the full width of the list, and the gap of 2 px
-/// under it. The gap takes no hover and no click.
 pub(crate) fn list_row(item: Stateful<Div>) -> AnyElement {
     div()
         .w_full()
@@ -567,10 +511,6 @@ pub(crate) fn list_row(item: Stateful<Div>) -> AnyElement {
         .into_any_element()
 }
 
-/// A book in the list (`.bk`): its cover or icon, its title, and a line under it. The book
-/// that shows is on `accent-wash`, its title 600 in `accent-ink`. For a screen reader the
-/// row is a toggle button that is pressed while its book shows: the fill alone does not say
-/// which book Copy all and Export cover.
 pub(crate) fn book_item(
     t: &Theme,
     id: impl Into<ElementId>,
@@ -613,8 +553,8 @@ pub(crate) fn book_item(
                         }))
                         .child(crate::fit::fit_text(title.to_owned(), 1)),
                 )
-                // The rows of the list have one height (`uniform_list`): a line longer
-                // than the row (a translation) ends with "…".
+                // The rows of the list have one height (`uniform_list`): a longer line ends with
+                // "…".
                 .child(
                     div()
                         .debug_selector(|| "book-item-line".into())

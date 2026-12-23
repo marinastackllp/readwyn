@@ -1,8 +1,3 @@
-//! The library window and Readwyn server: the connection to the server that the window
-//! shows, the checks every few seconds, the requests to pair of the sidebar card, and
-//! the `readwyn://` URLs of the menu bar icon. Settings › Other devices
-//! (`crate::settings`) shows and changes the rest.
-
 use ryn_api::Connection;
 pub use ryn_view::server::ServerState;
 use ryn_view::server::{ConnectionFollowUp, QueuedFiles, VersionStep};
@@ -47,7 +42,6 @@ impl LibraryWindow {
 
     fn after_connection(&mut self, follow_up: ConnectionFollowUp, cx: &mut Context<Self>) {
         if follow_up.other_server {
-            // The books of another server are other books (`many/sheet.rs`).
             self.clear_many_books();
         }
         if follow_up.load_libraries {
@@ -93,7 +87,6 @@ impl LibraryWindow {
             Change::Ereaders => {
                 let request = self.state.ereaders_changed_request();
                 let asked = request.clone();
-                // The reload gives no error: a part that does not load keeps what shows.
                 self.call(
                     None,
                     cx,
@@ -114,8 +107,6 @@ impl LibraryWindow {
                     move |backend| {
                         ryn_view::server::actions::load_ereader_options(backend, key.as_deref())
                     },
-                    // An option that changes what the device that shows counts with
-                    // loads the change counts again.
                     move |view, options, cx| {
                         if view
                             .state
@@ -133,17 +124,13 @@ impl LibraryWindow {
                 self.undo_ended_after_close(undo.clone(), error.as_deref(), cx)
             }
             Change::Server => self.load_server(cx),
-            // Settings › Reading services connected or disconnected an account, or changed a
-            // developer key: the Sync screen shows the services as they are now.
             Change::Services => self.load_services(cx),
             Change::CurrentLibrary(_) => {}
             Change::NoteNotStored(why) => self.say(why.clone(), true, cx),
             Change::ImportCalibre => self.open_import(None, cx),
-            // "Open" of Settings › Libraries: the library window shows that library, as a
-            // choice in the library switcher does. The window comes to the front with the
-            // focus on the new library before Orca handles the key, and Orca said only
-            // "Readwyn frame": a live status names the library once the window is active and
-            // its books came (`Self::follow_opened_library`).
+            // The window comes to the front before Orca handles the key, and Orca said only
+            // "Readwyn frame". So a live status names the library later
+            // (`Self::follow_opened_library`).
             Change::OpenLibrary(library) => {
                 if self.state.is_other_library(library) && !self.asks_before_switch(cx) {
                     self.select_library(library.clone(), cx);
@@ -164,12 +151,6 @@ impl LibraryWindow {
         }
     }
 
-    /// Checks the server every [`TICK_SECONDS`]. While the app is hidden, the check waits;
-    /// when the app shows again, it runs at once (`crate::presence`). The check asks for
-    /// `Backend::version` of the current library: if it changed (the list of libraries or
-    /// the store of the library changed, also by another Mac), the window loads the
-    /// libraries, the list, and the open book again. The reader and the edit sheet wait
-    /// until they close.
     pub(crate) fn watch_server(&self, window: &Window, cx: &mut Context<Self>) -> Task<()> {
         let backend = self.backend.clone();
         cx.spawn_in(window, async move |this, cx| {
@@ -198,8 +179,6 @@ impl LibraryWindow {
                     let started = view.session.started;
                     let given = view.state.notices.given;
                     let follow_up = view.state.apply_poll(found, open, started);
-                    // The toast of the changes from offline that the other Mac refused
-                    // starts as the toast of a call does.
                     if view.state.notices.given != given {
                         view.message_shown(cx);
                         cx.notify();
@@ -227,9 +206,8 @@ impl LibraryWindow {
         })
     }
 
-    /// Opens the URLs of `show` and comes to the front: Settings if a URL opened it, else the
-    /// library window. The activation of the app is not enough: on Linux and Windows it does
-    /// nothing, and only the activation of a window raises that window.
+    /// On Linux and Windows, the activation of the app does nothing: only the activation of a
+    /// window raises that window.
     fn show_page(
         &mut self,
         show: &ryn_api::ShowRequest,
@@ -247,7 +225,6 @@ impl LibraryWindow {
         cx.activate(true);
     }
 
-    /// Opens the URLs of [`crate::OPEN_URLS`]. Returns true if one of them opened Settings.
     pub(crate) fn open_urls(&mut self, cx: &mut Context<Self>) -> bool {
         let mut urls: Vec<String> = std::mem::take(&mut *crate::OPEN_URLS.lock());
         let files = Self::take_file_urls(&mut urls);
@@ -269,7 +246,6 @@ impl LibraryWindow {
             settings_opened = true;
             let _ = handle.update(cx, |view, _, cx| match link {
                 ryn_api::server::ServerLink::Pair => view.open_pairing(ryn_api::Level::Reading, cx),
-                // The user hid the menu bar icon: the tab shows where to show it again.
                 ryn_api::server::ServerLink::MenuBar => {
                     view.state.message = Some(tray_hidden(ryn_api::system::NAME));
                     cx.notify();
@@ -280,8 +256,6 @@ impl LibraryWindow {
         settings_opened
     }
 
-    /// Opens Settings at `tab` (⌘, and Settings in the sidebar open it at the tab that
-    /// it shows).
     pub fn open_settings_at(&mut self, tab: Option<Tab>, cx: &mut Context<Self>) {
         self.desk.menu = None;
         shared::set_backend(self.backend.clone(), cx);
@@ -289,9 +263,6 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    /// "Create library…" of the library switcher: Settings › Libraries with the row of a
-    /// new library open, so the user types the name at once. The name field has the focus:
-    /// a screen reader is then in the field, not on the window.
     pub fn open_create_library(&mut self, cx: &mut Context<Self>) {
         self.desk.menu = None;
         shared::set_backend(self.backend.clone(), cx);
@@ -317,8 +288,6 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    /// "Use the libraries on this computer": a live status says the change, since only the
-    /// name of the switcher shows it (`ServerState::leaves_another_device`).
     pub(crate) fn use_this_mac(&mut self, cx: &mut Context<Self>) {
         self.call(
             None,
@@ -336,9 +305,6 @@ impl LibraryWindow {
         );
     }
 
-    /// Allow or Deny of a request to pair in the sidebar card: the request at `at` that the
-    /// card shows. The card loads the requests again also when the server refuses the
-    /// answer, because another request replaced the shown one.
     pub(crate) fn answer_request(
         &mut self,
         id: String,

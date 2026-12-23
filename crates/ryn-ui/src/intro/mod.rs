@@ -1,33 +1,3 @@
-//! The first run: the sheet "Make Readwyn easy
-//! for you" (`design/quire/FirstRunAccessibility.dc.html`), then the introduction
-//! (`design/quire/Introduction.dc.html`). The steps and the slides are in
-//! `ryn_view::intro`.
-//!
-//! - Each choice applies at once. "Next" is the default button: Return presses it.
-//! - The sheet of the choices has no close button, and Escape does nothing there. Its quiet
-//!   button "Skip introduction", left of "Next", ends the first run without the slides, as
-//!   "Skip" of a slide does; the choices stay. Tab order: the choices, "Skip introduction",
-//!   "Next". Larger text is one Tab stop, the chosen size: Tab leaves the radio group, and
-//!   the arrow keys move in it. Return on the focused "Skip introduction" presses it.
-//! - Each slide but the last has the quiet button "Skip" before "Back"
-//!   (`design/quire/Introduction.dc.html`). "Skip", and Escape on any slide, close the
-//!   slides, at the first run and from Help › Readwyn Introduction, as the last button
-//!   does: at the first run its end is stored.
-//! - The last button is "Go to my library" over an empty library, else "Start reading"
-//!   (`design/quire/IntroductionStartReading.dc.html`).
-//! - On a slide, Return goes to the next slide, and the arrow keys go back and forward.
-//!   Return on "Back" presses "Back". The tooltips of "Back" and "Next" name the arrow
-//!   keys. The focus stays on "Next" from slide to slide, and a screen reader hears the
-//!   sentence and the place of each slide once, in the status of the slide. Shift-Tab from
-//!   "Next" reaches "Back", then "Skip" (each slide but the last). Return on the focused
-//!   "Back" or "Skip" presses that button. A screen reader names "Skip" "Skip the
-//!   introduction" (`intro-skip-tip`).
-//! - The end of the first run gives the focus to the search of the library (`end_intro`).
-//! - Help › Readwyn Introduction opens the slides again; on Linux and Windows, which have
-//!   no menu bar of the app, the button "Readwyn introduction" of Settings › Appearance
-//!   does it too ([`show_in_library_window`]). These slides have the same keys and "Skip",
-//!   and their end does not change `Accessibility::introduced`.
-
 mod pictures;
 
 use gpui::prelude::FluentBuilder;
@@ -47,58 +17,35 @@ use crate::window::LibraryWindow;
 
 gpui::actions!(readwyn_intro, [CloseIntro]);
 
-/// The key context of the sheet of the choices and of the slides: Escape there is
-/// [`CloseIntro`], before a binding of Escape of the library window takes it.
 pub const INTRO_CONTEXT: &str = "IntroSheet";
 
-/// The width of the sheet of the choices and of the slides.
 const CHOICES_WIDTH: f32 = 520.;
 const SLIDE_WIDTH: f32 = 560.;
 
-/// The first run or the introduction while it shows.
 pub struct IntroSheet {
     pub intro: Intro,
-    /// The focus of "Next": it stays there from slide to slide.
     next: FocusHandle,
-    /// The focus of the last button ("Start reading" or "Go to my library"), in the place
-    /// of "Next" on the last slide. The focus moves to it: a button that only changes its
-    /// name, as "Next" does, makes Orca say "Start reading" without its role.
+    /// The last button has a focus of its own: if "Next" only changes its name, Orca says "Start
+    /// reading" without its role.
     start: FocusHandle,
-    /// The focus of "Skip" (of "Skip introduction" on the sheet of the choices) and of
-    /// "Back": Return presses the focused one of them, not "Next". A reader who goes to
-    /// "Skip" with Tab and presses Return skips.
     skip: FocusHandle,
     back: FocusHandle,
-    /// The focus goes to "Next" at the next frame.
     focus_next: bool,
-    /// The step on which the sheet opened, or on which the slides began after the choices.
-    /// The dialog says the sentence of that slide as its description when the focus goes
-    /// into it, and the status of the sentence is not live there. Otherwise Orca reads the
-    /// sentence of the status before the name of the dialog, and says the place twice.
-    /// The status speaks each later slide.
+    /// On this step the dialog says the sentence, and the status is not live. Otherwise Orca reads
+    /// the status before the name of the dialog, and says the place twice.
     opened_on: IntroStep,
-    /// The chosen size of Larger text on the sheet of the choices.
     larger_text_focus: FocusHandle,
-    /// The reader settings as they are now, once loaded: "Easy-to-read books" and "Stronger
-    /// contrast" change them. A change in Settings or in a book over the sheet comes here
-    /// ([`LibraryWindow::set_intro_reader`]).
     reader: Option<ReaderSettings>,
-    /// The scroll of the picture of a slide and of the choices: the fade at their lower
-    /// edge shows while more is under it.
     picture_scroll: ScrollHandle,
     choices_scroll: ScrollHandle,
 }
 
-/// The focus handles of the buttons of the foot of a slide: the default button ("Next" or
-/// the last button), "Skip", and "Back".
 struct Foot {
     next: FocusHandle,
     skip: FocusHandle,
     back: FocusHandle,
 }
 
-/// The choices of the first-run sheet: the ids of Settings › Accessibility
-/// (`crate::settings::accessibility`), without the sound cues of the 3D library.
 const FIRST_RUN_CHOICES: [&str; 5] = [
     "a11y-larger",
     "a11y-easy",
@@ -107,7 +54,6 @@ const FIRST_RUN_CHOICES: [&str; 5] = [
     "a11y-shapes",
 ];
 
-/// The short line of each choice on the first-run sheet.
 fn first_run_text(id: &str) -> &'static str {
     match id {
         "a11y-larger" => text!("intro-larger-text"),
@@ -118,9 +64,8 @@ fn first_run_text(id: &str) -> &'static str {
     }
 }
 
-/// The line of a choice for a screen reader, if it is not the drawn line. Orca leaves out a
-/// description that is too like the name: "Stronger edges and lines, and a high-contrast
-/// page." is too like "Stronger contrast", and Orca says nothing after the name.
+/// Orca leaves out a description that is too like the name, as the drawn line of "Stronger
+/// contrast" is.
 fn first_run_spoken(id: &str) -> &'static str {
     match id {
         "a11y-contrast" => text!("intro-stronger-contrast-spoken"),
@@ -129,10 +74,6 @@ fn first_run_spoken(id: &str) -> &'static str {
 }
 
 impl LibraryWindow {
-    /// Starts the first run if the user has not seen it: at the start of the app. The app
-    /// calls it in `ryn_ui::run`, not in `LibraryWindow::new`: the tests that make a window do
-    /// not see the first run. If the stored appearance did not read, the app does not know
-    /// whether the user saw it: the first run does not show, and a toast says the fault.
     pub fn start_first_run(&mut self, cx: &mut Context<Self>) {
         if let Some(error) = ryn_view::settings::actions::unread_appearance() {
             self.state.notices.error(error.message);
@@ -142,7 +83,6 @@ impl LibraryWindow {
         }
     }
 
-    /// Shows `intro`.
     pub fn open_intro(&mut self, intro: Intro, cx: &mut Context<Self>) {
         self.intro = Some(IntroSheet {
             intro,
@@ -161,7 +101,6 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    /// Reads the reader settings that the choices of the sheet change.
     fn load_intro_reader(&mut self, cx: &mut Context<Self>) {
         self.call(None, cx, actions::load_reader, |this, reader, cx| {
             // A change that came during the read is newer than its reply.
@@ -171,8 +110,6 @@ impl LibraryWindow {
         });
     }
 
-    /// Gives the sheet the reader settings as they are now: a choice of the sheet stores
-    /// them all, so an old copy would undo what the user chose in another place.
     pub(crate) fn set_intro_reader(&mut self, reader: ReaderSettings, cx: &mut Context<Self>) {
         if let Some(sheet) = &mut self.intro {
             sheet.reader = Some(reader);
@@ -180,7 +117,6 @@ impl LibraryWindow {
         }
     }
 
-    /// "Next" or Return: the next step, or the end after the last slide.
     fn intro_next(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(sheet) = &mut self.intro else {
             return;
@@ -195,17 +131,12 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    /// The end of the introduction: the last button, "Skip", "Skip introduction", or Escape.
-    /// The end of the first run is stored: it does not show again. The choices stay.
     fn end_intro(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(sheet) = self.intro.take() else {
             return;
         };
         if sheet.intro.ends_first_run() {
             crate::a11y::change(cx, |a| *a = sheet.intro.ended(*a));
-            // The reader hears where they are: the search of the library, which the first
-            // slide names, or "Add books" of an empty library (the home of the focus). Without
-            // it the focus stays on the window alone.
             self.focus_search(window, cx);
         }
         cx.notify();
@@ -218,16 +149,12 @@ impl LibraryWindow {
         }
     }
 
-    /// "Skip" or Escape: a slide closes, at the first run too, with the end of the last
-    /// button. The sheet of the choices stays.
     fn close_intro(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.intro.as_ref().is_some_and(|s| s.intro.can_close()) {
             self.end_intro(window, cx);
         }
     }
 
-    /// "Skip introduction" of the sheet of the choices: the first run ends without the
-    /// slides, as "Skip" of a slide ends it. The choices that the user made stay.
     fn skip_choices(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self
             .intro
@@ -238,9 +165,8 @@ impl LibraryWindow {
         }
     }
 
-    /// Turns the choice `id` over, as Settings › Accessibility does. While the reader
-    /// settings have not read, the sheet reads them again and stores no change of them: a
-    /// save writes them all, so it would put the defaults over the settings of the user.
+    /// A save writes all reader settings. Before they are read, it would put the defaults over the
+    /// settings of the user.
     fn toggle_intro_choice(&mut self, id: &'static str, cx: &mut Context<Self>) {
         let read = self.intro.as_ref().and_then(|s| s.reader);
         let next = crate::settings::accessibility::toggle(id, cx, read.unwrap_or_default());
@@ -274,10 +200,6 @@ impl LibraryWindow {
         } else {
             (sheet.next.clone(), &sheet.start)
         };
-        // The default button keeps the focus from slide to slide, also when "Next" becomes
-        // the last button and back. It takes the focus of "Skip" and of "Back" when they go:
-        // "Skip" on the last slide, "Back" on the first. "Skip introduction" of the sheet of
-        // the choices has the focus of "Skip".
         let has_skip = sheet.intro.can_skip() || sheet.intro.can_skip_choices();
         let lost = (!has_skip && sheet.skip.is_focused(window))
             || (!sheet.intro.can_go_back() && sheet.back.is_focused(window));
@@ -291,8 +213,6 @@ impl LibraryWindow {
             skip: sheet.skip.clone(),
             back: sheet.back.clone(),
         };
-        // The sheet is never higher than the window less 24 px above and below it: the
-        // middle scrolls (`FirstRunAccessibility.dc.html`, right).
         let most = sheet::height(window, 24., 24.);
         let panel = match intro.slide() {
             None => self.render_choices(t, cx),
@@ -307,10 +227,6 @@ impl LibraryWindow {
         )
     }
 
-    /// Return presses "Next", or "Skip", "Skip introduction", or "Back" if it has the focus;
-    /// on a slide the arrow keys go back and forward, and Escape closes the slides. The keys
-    /// of a slide come before the controls. On a slide, Return on another control than the
-    /// default button goes on to that control.
     fn intro_keys(
         &mut self,
         event: &KeyDownEvent,
@@ -382,13 +298,10 @@ impl LibraryWindow {
                 id,
                 choice.name,
                 first_run_text(id),
-                // The note of the system setting that the switch starts at, as in
-                // Settings › Accessibility.
                 choice.system.as_deref(),
                 choice.on,
                 i == 0,
             );
-            // The switch says its spoken line in place of the drawn line, which is hidden.
             let spoken = first_run_spoken(id);
             let row = if spoken == first_run_text(id) {
                 row
@@ -430,10 +343,6 @@ impl LibraryWindow {
                     ))
                     .child(text!("intro-same-choices")),
             );
-        // "Skip introduction": a quiet button left of "Next", with the gap of the foot
-        // (`FirstRunAccessibility.dc.html`). Its label says what it skips and is its name for
-        // a screen reader: a name that does not contain the label breaks the rule of the
-        // label in the name. It has the focus of "Skip", so that Return on it skips.
         let skip =
             self.intro
                 .as_ref()
@@ -463,8 +372,6 @@ impl LibraryWindow {
                 text!("intro-choices-title"),
                 text!("intro-choices-lead"),
             ))
-            // The fade at the lower edge says that more choices are under it
-            // (`FirstRunAccessibility.dc.html`, 200 %).
             .child(
                 div()
                     .relative()
@@ -506,10 +413,8 @@ impl LibraryWindow {
             IntroStep::Choices => 0,
         };
         let last = intro.on_last_slide();
-        // "Go to my library" over the welcome page of an empty library, else "Start reading".
         let empty_library = self.state.shows_welcome();
         let next_label = intro.next_label(empty_library);
-        // The last button is a button of its own, with its own focus (`start`).
         let next_id = if last { "intro-start" } else { "intro-next" };
         let place = intro.place().unwrap_or_default();
         let mut dots = div().a11y_hidden().flex().gap(px(5.));
@@ -523,11 +428,8 @@ impl LibraryWindow {
         }
         let say = div()
             .debug_selector(|| "intro-sentence".into())
-            // A screen reader speaks the sentence and the place after each change. On the
-            // slide on which the sheet opened, the dialog says the sentence (`opened_on`).
-            // On the last slide too: the focus moves to "Start reading", and Orca presents
-            // the dialog again with the sentence as its description, so a live status would
-            // say the sentence twice. The name of the dialog says the place.
+            // On the last slide the focus moves to the last button, and Orca presents the dialog
+            // again with the sentence: a live status would say it twice.
             .a11y(
                 A11y::new(Role::Status)
                     .label(intro.spoken().unwrap_or_default())
@@ -542,17 +444,11 @@ impl LibraryWindow {
             .pb(px(28.))
             .face(crate::theme::SENTENCE_FACE, 18., 500.)
             .line_height(px(27.))
-            // The status says the sentence with its place: the text is not a second node.
             .child(div().a11y_hidden().child(slide.sentence));
-        // The tooltip of the default button names the arrow key that does the same.
         let mut next_button = ui::button(next_id, Kind::Primary).label(next_label);
         if let Some(tip) = intro.next_tip(empty_library) {
             next_button = next_button.tooltip(tip);
         }
-        // "Skip" closes the slides as Escape does: a quiet button before "Back", 6 px
-        // further from it than the gap of the foot, so that it stands apart from the buttons
-        // that move through the slides, on each slide but the last (`Introduction.dc.html`).
-        // Tab order: Skip, Back, Next. Its tooltip is its spoken name (`Button::spoken`).
         let skip = intro.can_skip().then(|| {
             ui::button("intro-skip", Kind::Ghost)
                 .label(intro.skip_label())
@@ -610,9 +506,6 @@ impl LibraryWindow {
                 }
             }))
             .type_style(&crate::theme::ty::BODY)
-            // In a low window (Larger text), only the picture gets lower and scrolls: the
-            // sentence, the place, and the buttons stay in sight
-            // (`IntroductionLarger200.dc.html`).
             .child(
                 div()
                     .relative()
@@ -642,8 +535,6 @@ impl LibraryWindow {
     }
 }
 
-/// The fade at the lower edge of a part that scrolls, while more of it is under the edge:
-/// from clear to `ground`, the colour of the part.
 fn lower_fade(ground: crate::theme::Rgba, scroll: &ScrollHandle) -> Option<gpui::Div> {
     let most = f32::from(scroll.max_offset().height);
     let offset = f32::from(scroll.offset().y);
@@ -667,13 +558,10 @@ fn lower_fade(ground: crate::theme::Rgba, scroll: &ScrollHandle) -> Option<gpui:
     )
 }
 
-/// Help › Readwyn Introduction: the slides again, in the library window.
 pub fn show_again(view: &mut LibraryWindow, cx: &mut Context<LibraryWindow>) {
     view.open_intro(Intro::again(), cx);
 }
 
-/// The button "Readwyn introduction" of Settings › Appearance (Linux and Windows): the
-/// slides again, in the library window, which comes to the front of Settings.
 pub fn show_in_library_window(cx: &mut App) {
     let Some(handle) = cx
         .windows()
