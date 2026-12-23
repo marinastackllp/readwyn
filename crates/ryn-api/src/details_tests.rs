@@ -250,14 +250,14 @@ fn a_description_shows_no_code_of_its_script_and_style_elements() {
 
 #[test]
 fn a_code_element_without_its_end_runs_to_the_end_and_one_that_closes_itself_is_empty() {
-    assert_eq!(without_code_elements("a<script>b"), "a");
-    assert_eq!(without_code_elements("a<script/>b"), "ab");
+    assert_eq!(without_code_and_comments("a<script>b"), "a");
+    assert_eq!(without_code_and_comments("a<script/>b"), "ab");
     assert_eq!(
-        without_code_elements("<scripts>a</scripts>"),
+        without_code_and_comments("<scripts>a</scripts>"),
         "<scripts>a</scripts>"
     );
     assert!(matches!(
-        without_code_elements("<p>plain</p>"),
+        without_code_and_comments("<p>plain</p>"),
         std::borrow::Cow::Borrowed(_)
     ));
 }

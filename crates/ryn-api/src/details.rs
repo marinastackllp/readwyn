@@ -299,7 +299,7 @@ pub fn description_text(text: &str) -> String {
     if !is_html(text) {
         return entities::decode_description(text.trim());
     }
-    let text = without_code_elements(text);
+    let text = without_code_and_comments(text);
     let mut out = String::new();
     let mut rest: &str = &text;
     let mut space = false;
@@ -341,16 +341,30 @@ pub fn stored_description(text: &str) -> String {
 
 const CODE_ELEMENTS: [&str; 2] = ["script", "style"];
 
-pub fn without_code_elements(html: &str) -> std::borrow::Cow<'_, str> {
+pub fn without_code_and_comments(html: &str) -> std::borrow::Cow<'_, str> {
     // ASCII lowercase keeps each byte offset, so an offset of `lower` is one of `html`.
     let lower = html.to_ascii_lowercase();
     let mut out = String::new();
     let mut copied = 0;
     let mut from = 0;
     let mut changed = false;
+    let mut comments_end = true;
     while let Some(offset) = lower[from..].find('<') {
         let start = from + offset;
         let rest = &lower[start + 1..];
+        if comments_end && rest.starts_with("!--") {
+            let Some(length) = markup::comment_end(&lower[start..]) else {
+                // No later comment has an end: one search for each reads a long text too often.
+                comments_end = false;
+                from = start + 1;
+                continue;
+            };
+            out.push_str(&html[copied..start]);
+            changed = true;
+            copied = start + length;
+            from = copied;
+            continue;
+        }
         let Some(name) = CODE_ELEMENTS.into_iter().find(|name| {
             rest.starts_with(name)
                 && rest[name.len()..]

@@ -41,6 +41,29 @@ fn a_bracket_that_opens_no_tag_is_text() {
 }
 
 #[test]
+fn a_comment_or_a_declaration_is_no_text() {
+    for (html, clean) in [
+        (
+            "<!--StartFragment--><p>A quiet book.</p><!--EndFragment-->",
+            "<p>A quiet book.</p>",
+        ),
+        ("One<!-- <b>not</b> > shown --> two", "One two"),
+        ("One<!--> two<!---> three", "One two three"),
+        ("<!DOCTYPE html><p>One</p>", "<p>One</p>"),
+        ("<![if !supportLists]>One<![endif]>", "One"),
+        ("<?xml:namespace prefix = o /><p>One</p>", "<p>One</p>"),
+        ("One <? two > three", "One &lt;? two > three"),
+        ("<b>One</b> <!-- two", "<b>One</b> &lt;!-- two"),
+        (
+            "<script><!-- </script>One<style><!-- p{} --></style> two",
+            "One two",
+        ),
+    ] {
+        assert_eq!(plain_formatting(html), clean, "{html}");
+    }
+}
+
+#[test]
 fn a_short_markup_is_not_cut() {
     assert_eq!(
         cut_markup("<p>A quiet book.</p>", 100),

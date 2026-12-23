@@ -41,7 +41,8 @@ pub fn plain_formatting(text: &str) -> String {
             .take_while(|c| c.is_ascii_alphanumeric())
             .collect::<String>()
             .to_ascii_lowercase();
-        if !name.starts_with(|c: char| c.is_ascii_alphabetic()) {
+        let declaration = skip_until.is_none() && opens_declaration(tail);
+        if !declaration && !name.starts_with(|c: char| c.is_ascii_alphabetic()) {
             // Before the search for the `>`: else a run of `<` scans the rest of the text once for
             // each `<`.
             if skip_until.is_none() {
@@ -85,7 +86,28 @@ pub fn plain_formatting(text: &str) -> String {
     out
 }
 
+fn opens_declaration(tail: &str) -> bool {
+    tail.starts_with('!')
+        || tail
+            .strip_prefix('?')
+            .is_some_and(|name| name.starts_with(|c: char| c.is_ascii_alphabetic()))
+}
+
+pub fn comment_end(text: &str) -> Option<usize> {
+    let dashes = text
+        .strip_prefix("<!")
+        .filter(|inside| inside.starts_with("--"))?;
+    // From the first dash: `<!-->` and `<!--->` are whole comments.
+    dashes.find("-->").map(|at| 2 + at + 3)
+}
+
 fn tag_end(tag: &str) -> Option<usize> {
+    if tag.starts_with("<!--") {
+        return comment_end(tag).map(|end| end - 1);
+    }
+    if opens_declaration(&tag[1..]) {
+        return tag.find('>');
+    }
     let mut quote = None;
     for (offset, byte) in tag.bytes().enumerate() {
         match (quote, byte) {
