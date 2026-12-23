@@ -87,6 +87,7 @@ mod kobo_send_details;
 mod kobo_versions;
 mod language_of_an_added_book;
 mod libraries;
+mod libraries_list_that_does_not_save;
 mod libraries_registry_saves_stay_whole;
 mod library3d;
 mod library3d_book_without_author;

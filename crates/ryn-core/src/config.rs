@@ -247,6 +247,19 @@ impl Registry {
         Ok(())
     }
 
+    /// Makes `change` and saves the list. If the save fails, the list in memory stays as it was.
+    pub fn change<T>(
+        &mut self,
+        paths: &Paths,
+        change: impl FnOnce(&mut Registry) -> T,
+    ) -> ApiResult<T> {
+        let mut changed = self.clone();
+        let made = change(&mut changed);
+        changed.save(paths)?;
+        *self = changed;
+        Ok(made)
+    }
+
     /// The message for each entry of the file that does not read ([`Registry::unread`]):
     /// it names the library, and says that the other libraries open.
     pub fn unread_messages(&self) -> Vec<String> {
