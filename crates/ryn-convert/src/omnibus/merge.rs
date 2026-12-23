@@ -3,7 +3,7 @@
 use ryn_text::text;
 use std::collections::{HashMap, HashSet};
 
-use ryn_formats::{ChapterText, decode_text_file};
+use ryn_formats::{ChapterText, Token, Tokenizer, decode_text_file, local_name};
 use ryn_parse::{escape, percent};
 use sha2::{Digest, Sha256};
 
@@ -29,7 +29,7 @@ pub struct MergeOptions {
     pub book: NewBook,
     pub cover: Option<Vec<u8>>,
     /// "Start each book with its cover": each book starts with a page with its cover.
-    /// Off, a page at the start of a book that holds only an image goes.
+    /// Off, a page at the start of a book that holds only one image goes.
     pub cover_pages: bool,
 }
 
@@ -57,15 +57,49 @@ fn unique_id(wanted: &str, used: &mut HashSet<String>) -> String {
     id
 }
 
-/// A page with nothing but an image: a cover page (no canonical text, and an image).
+/// A page with nothing but one image: a cover page. It has no canonical text, it names one
+/// image file, and it shows one picture (`one_picture_at_most`). A page of several images
+/// is a page of the book, for example of an art book or a scanned book.
 pub(crate) fn is_cover_page(html: &str, full: &str) -> bool {
-    ChapterText::parse(html).is_empty()
-        && references(html, full, false).iter().any(|(p, _)| {
-            let lower = p.to_ascii_lowercase();
+    let images: HashSet<String> = references(html, full, false)
+        .into_iter()
+        .map(|(path, _)| path)
+        .filter(|path| {
+            let lower = path.to_ascii_lowercase();
             [".jpg", ".jpeg", ".png", ".gif", ".webp", ".svg"]
                 .iter()
                 .any(|e| lower.ends_with(e))
         })
+        .collect();
+    images.len() == 1 && one_picture_at_most(html) && ChapterText::parse(html).is_empty()
+}
+
+/// True if a page has one picture or none, and no film, sound, or other embedded page. A
+/// page can show its one image with CSS, so it can have no picture element. An `svg` and
+/// the first `image` in it are one picture.
+fn one_picture_at_most(html: &str) -> bool {
+    let mut pictures = 0;
+    // An `svg` is open that has no `image` yet.
+    let mut empty_svg = false;
+    for token in Tokenizer::new(html) {
+        match token {
+            Token::Start {
+                name, self_closing, ..
+            } => match local_name(name).as_str() {
+                "svg" if !empty_svg => {
+                    pictures += 1;
+                    empty_svg = !self_closing;
+                }
+                "image" if empty_svg => empty_svg = false,
+                "img" | "image" | "object" => pictures += 1,
+                "audio" | "video" | "embed" | "iframe" => return false,
+                _ => {}
+            },
+            Token::End { name } if local_name(name) == "svg" => empty_svg = false,
+            _ => {}
+        }
+    }
+    pictures <= 1
 }
 
 fn hash(bytes: &[u8]) -> [u8; 32] {
@@ -496,3 +530,7 @@ mod active_content_tests;
 #[cfg(test)]
 #[path = "merge_clean_names_tests.rs"]
 mod clean_names_tests;
+
+#[cfg(test)]
+#[path = "merge_first_page_of_pictures_tests.rs"]
+mod first_page_of_pictures_tests;
