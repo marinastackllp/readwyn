@@ -88,3 +88,83 @@ fn the_end_of_a_name_after_a_comma_is_no_author() {
     );
     assert_eq!(split_authors("Salinger, J.D."), ["J.D. Salinger"]);
 }
+
+#[test]
+fn a_last_first_name_keeps_its_suffix_at_the_end() {
+    for (field, author) in [
+        ("Vonnegut, Kurt, Jr.", "Kurt Vonnegut, Jr."),
+        ("Vonnegut, Kurt, Jr., 1922-2007", "Kurt Vonnegut, Jr."),
+        ("Doe, Jane, MBA, PhD", "Jane Doe, MBA, PhD"),
+        ("King, Martin Luther Jr.", "Martin Luther King, Jr."),
+        ("Doe, Jane II, PhD", "Jane Doe, II, PhD"),
+        ("Vonnegut Jr., Kurt", "Kurt Vonnegut Jr."),
+        ("King, Jr.", "King, Jr."),
+    ] {
+        assert_eq!(split_authors(field), [author]);
+    }
+    assert_eq!(
+        split_authors("Ann Lee, Jane Doe, Jr."),
+        ["Ann Lee", "Jane Doe, Jr."]
+    );
+    // "Ma" can be the last name of a third author.
+    assert_eq!(split_authors("Chen, Li, Ma"), ["Chen", "Li", "Ma"]);
+}
+
+#[test]
+fn a_last_name_that_starts_with_a_particle_can_have_more_words() {
+    for (field, author) in [
+        ("Le Guin, Ursula K.", "Ursula K. Le Guin"),
+        ("de la Mare, Walter John", "Walter John de la Mare"),
+        ("van Vogt, Alfred, Jr.", "Alfred van Vogt, Jr."),
+    ] {
+        assert_eq!(split_authors(field), [author]);
+    }
+    for (field, authors) in [
+        (
+            "Stephen King, Peter Straub",
+            ["Stephen King", "Peter Straub"],
+        ),
+        ("Van Morrison, Bob Dylan", ["Van Morrison", "Bob Dylan"]),
+        ("al gore, bill clinton", ["al gore", "bill clinton"]),
+        ("van Dijk J, Smith K", ["van Dijk J", "Smith K"]),
+        ("de Souza A.B., Silva C.D.", ["de Souza A.B.", "Silva C.D."]),
+        (
+            "Les Presses de la Cité, Paris",
+            ["Les Presses de la Cité", "Paris"],
+        ),
+    ] {
+        assert_eq!(split_authors(field), authors);
+    }
+}
+
+#[test]
+fn a_comma_between_two_semicolons_belongs_to_the_name() {
+    for (field, authors) in [
+        (
+            "Thoreau, Henry David; Emerson, Ralph Waldo",
+            ["Henry David Thoreau", "Ralph Waldo Emerson"],
+        ),
+        (
+            "Strunk, William, 1869-1946; White, Elwyn",
+            ["William Strunk", "Elwyn White"],
+        ),
+        (
+            "Le Guin, Ursula K.; Vonnegut, Kurt, Jr.",
+            ["Ursula K. Le Guin", "Kurt Vonnegut, Jr."],
+        ),
+        (
+            "García Márquez, Gabriel; Vargas Llosa, Mario",
+            ["Gabriel García Márquez", "Mario Vargas Llosa"],
+        ),
+    ] {
+        assert_eq!(split_authors(field), authors);
+    }
+    assert_eq!(
+        split_authors("Stephen King, Peter Straub; Ann Lee"),
+        ["Stephen King", "Peter Straub", "Ann Lee"]
+    );
+    assert_eq!(
+        split_authors("Smith J, Jones K; Lee A"),
+        ["Smith J", "Jones K", "Lee A"]
+    );
+}

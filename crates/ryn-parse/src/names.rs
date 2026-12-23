@@ -58,6 +58,9 @@ const PARTICLES: [&str; 25] = [
 /// The most words of a last name before the comma: "de la Mare".
 const MAX_LAST_NAME_WORDS: usize = 3;
 
+/// The most initials that a journal writes after a last name: "van Dijk JMB".
+const MAX_INITIALS: usize = 3;
+
 /// True if `word` is a suffix of a name ("Jr.", "III", "PhD"), with or without its full
 /// stops, in any case.
 pub fn is_name_suffix(word: &str) -> bool {
@@ -101,6 +104,34 @@ fn can_be_last_name(text: &str) -> bool {
     words.next().is_none()
         || is_name_particle(first)
         || first.trim_end_matches('.').eq_ignore_ascii_case("st")
+}
+
+/// True if `last` is a last name and `first` the first names of the same author, in a text
+/// that can also hold two authors: `last` is one word, or two or three words that start with
+/// a particle and cannot be a full name ("Le Guin, Ursula K."). "Stephen King, Peter
+/// Straub" and "Van Morrison, Bob Dylan" are two authors.
+pub fn is_last_name_of(last: &str, first: &str) -> bool {
+    let words = last.split_whitespace().filter(|word| !is_name_suffix(word));
+    let lower_case_particle =
+        last.starts_with(char::is_lowercase) && !first.starts_with(char::is_lowercase);
+    match words.take(MAX_LAST_NAME_WORDS + 1).count() {
+        1 => true,
+        2..=MAX_LAST_NAME_WORDS => {
+            can_be_last_name(last) && (lower_case_particle || can_be_first_names(first))
+        }
+        _ => false,
+    }
+}
+
+/// True if `name` has a last name and then initials, as in a list of a journal: "van Dijk J",
+/// "de Souza A.B.".
+pub fn ends_with_initials(name: &str) -> bool {
+    let mut words = name.split_whitespace().filter(|word| !is_name_suffix(word));
+    let last = words.next_back().unwrap_or_default();
+    let mut letters = last.chars().filter(|c| c.is_alphabetic());
+    words.next().is_some()
+        && letters.clone().count() <= MAX_INITIALS
+        && letters.all(char::is_uppercase)
 }
 
 /// One word, or an initial or a particle in lower case last: "Jane", "Arthur C.",
