@@ -2618,7 +2618,6 @@ fn a_looked_up_term_waits_only_once_for_a_mac_that_does_not_answer() {
     b.pair_with(&a, Level::Reading);
     let address = a.address();
     a.server.release();
-    // Each connection to the address of Mac A ends without an answer.
     let listener = TcpListener::bind(&address).unwrap();
     let asked = Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let count = asked.clone();

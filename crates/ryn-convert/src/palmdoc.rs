@@ -1,12 +1,4 @@
-//! Converts a PalmDOC (`TEXtREAd`) book: plain text in Windows-1252, and optional
-//! bookmark records after the text records. A bookmark record is 20 bytes: a name of 16
-//! bytes (NUL-padded) and the offset of the bookmark in the text.
-//!
-//! The text becomes paragraphs: separated by blank lines if the text has them and its
-//! lines are hard-wrapped, else one paragraph for each line. A paragraph break replaces
-//! whitespace only, so the canonical text stays. Each bookmark becomes a
-//! table-of-contents entry, and a chapter starts at a bookmark that is at the start of a
-//! paragraph.
+//! A paragraph break replaces whitespace only, so the canonical text stays.
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
@@ -62,12 +54,10 @@ pub fn text(section: &Section) -> Result<String, ConvertError> {
     Ok(ryn_formats::decode_cp1252(&section.text()?))
 }
 
-/// The widest column, in characters, to which a tool wraps plain text.
+/// In characters.
 const WIDEST_WRAP: usize = 140;
 
-/// A line of the text that is not blank.
 struct TextLine {
-    /// The first character that is not whitespace.
     start: usize,
     /// In characters, with the indent.
     length: usize,
@@ -99,8 +89,7 @@ fn text_lines(chars: &[char]) -> Vec<TextLine> {
     lines
 }
 
-/// The width of the column that nine of ten lines fit in. `None` if it is over
-/// [`WIDEST_WRAP`]: then each line is a whole paragraph.
+/// `None`: each line is a whole paragraph.
 fn wrap_width(lines: &[TextLine]) -> Option<usize> {
     let mut lengths: Vec<usize> = lines.iter().map(|line| line.length).collect();
     let nine_of_ten = (lengths.len() * 9 / 10).min(lengths.len().checked_sub(1)?);
@@ -108,9 +97,8 @@ fn wrap_width(lines: &[TextLine]) -> Option<usize> {
     (width <= WIDEST_WRAP).then_some(width)
 }
 
-/// Whether the lines between two blank lines are one wrapped paragraph: the first word of
-/// most lines had no room at the end of the line before it. Wrapped lines of a proportional
-/// font differ in their count of characters: a line is full from four fifths of the column.
+/// Wrapped lines of a proportional font differ in their count of characters: a line is full from
+/// four fifths of the column.
 fn is_wrapped(lines: &[TextLine], width: usize) -> bool {
     let longest = lines.iter().map(|line| line.length).max().unwrap_or(0);
     let column = longest.min(width);
@@ -121,9 +109,6 @@ fn is_wrapped(lines: &[TextLine], width: usize) -> bool {
     longest * 2 >= width && full * 2 >= lines.len()
 }
 
-/// The start of each paragraph: the first character that is not whitespace after a
-/// blank line, or, if the text has few blank lines or the lines are not wrapped, after
-/// each line break.
 fn paragraph_starts(chars: &[char]) -> Vec<usize> {
     let lines = text_lines(chars);
     let line_breaks = chars.iter().filter(|&&c| c == '\n').count().max(1);

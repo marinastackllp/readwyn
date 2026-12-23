@@ -126,7 +126,6 @@ fn a_table_is_not_two_columns() {
     assert_eq!(texts(&lines)[0], "cell 42");
 }
 
-/// The lines of a page with these spans.
 fn lines_of(spans: Vec<TextSpan>) -> Vec<Line> {
     let content = PageContent {
         width: 400.0,

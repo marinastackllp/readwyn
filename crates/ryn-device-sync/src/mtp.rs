@@ -1,12 +1,6 @@
-//! The e-readers that connect over MTP: the Kindles of 2024 and later and the Android
-//! Tolinos of line A4 (`ryn_mtp`).
-//!
-//! `ryn_mtp` keeps a mirror of each connected device in the app folder
-//! (`<app folder>/MTP devices/<place>/Kindle`). The core finds the mirror as it finds a
-//! volume. The calls that read a device refresh the mirror first (`Core::mtp_refresh`);
-//! the calls that write to a device write each change of the mirror back after
-//! (`Core::mtp_write_back`), and hold the turn of the mirror from the refresh to the end of
-//! the write-back (`DeviceSync::mtp_write_turn`).
+//! `ryn_mtp` keeps a mirror of each connected device in the app folder. Each call that reads a
+//! device refreshes the mirror first (`mtp_refresh`), and each call that writes to one writes the
+//! changes of the mirror back after (`mtp_write_back`).
 
 use std::path::Path;
 use std::sync::Arc;
@@ -177,8 +171,7 @@ impl DeviceSync<'_> {
             && self.host.device_sync_fields().mtp.is_mirror(mount)
     }
 
-    /// The turn of a call that writes to the device at `mount`, from its refresh to the end of
-    /// its write-back ([`ryn_mtp::Devices::write_turn`]). `None` for a volume.
+    /// Hold it from the refresh to the end of the write-back. `None` for a volume.
     pub fn mtp_write_turn(&self, mount: &Path) -> Option<ryn_mtp::WriteTurn> {
         self.holds_mtp_mirror(mount)
             .then(|| self.host.device_sync_fields().mtp.write_turn(mount))

@@ -12,11 +12,7 @@ const SAMPLE: ThumbBox = ThumbBox {
     height: 54,
 };
 
-/// The spine colour of each cover ([`ryn_library3d::cover_color`] of a sample of 36 × 54
-/// pixels), by the file name of its blob: `None` for a cover that does not decode. A cover
-/// whose file does not read is left out, so that the next call samples it again. Each cover
-/// is read from its grid thumbnail in `folder` if there is one, else from the cover file; the
-/// function makes no thumbnail.
+/// A cover whose file does not read is left out, so that the next call samples it again.
 pub(crate) fn spine_colors(
     folder: &Path,
     covers: &[(String, PathBuf)],

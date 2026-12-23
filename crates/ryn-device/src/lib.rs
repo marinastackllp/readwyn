@@ -48,9 +48,6 @@ pub fn nfc(text: &str) -> String {
     text.nfc().collect()
 }
 
-/// The text without whitespace and without the characters that a reader does not see
-/// ([`ryn_parse::clean::is_unseen`]), in composed form (NFC): the key that compares the text
-/// of two forms of one highlight, whose spaces can differ.
 pub fn squeeze(text: &str) -> String {
     text.chars()
         .filter(|&c| !ryn_parse::clean::is_unseen(c))

@@ -220,9 +220,8 @@ pub fn shelf_events(
     })
 }
 
-/// [`shelf_events`] where `has` tells if the book is on the checked shelf: a caller can
-/// read that one row of the cache, not every shelf of the book. A removal takes `shelf` as it
-/// is written if the book has it: a log can hold a name that [`check_shelf_name`] changes.
+/// A removal takes `shelf` as it is written if the book has it: a log can hold a name that
+/// [`check_shelf_name`] changes.
 pub fn shelf_events_with(
     book: BookId,
     shelf: &str,

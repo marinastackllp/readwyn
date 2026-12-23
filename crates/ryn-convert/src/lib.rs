@@ -32,15 +32,8 @@ pub use split::split_combo;
 
 pub use epub_out::MODIFIED;
 
-/// The version of the converter. Each conversion record holds it, also the record of a
-/// failed conversion or of a file that needed no conversion; raise it when the output of
-/// the same file changes. A record of an older version without a converted EPUB 3 (the
-/// conversion failed, or that version needed no conversion) converts again
-/// (`ryn_store::Cache::files_to_convert`). A file with a converted EPUB 3 does not convert
-/// again: it keeps the output of the version that converted it. Version 3 adds PDF: a PDF
-/// that version 2 recorded as needing no conversion converts again. Version 4 keeps the
-/// attributes that hide text (`hidden`, `aria-hidden`) and the attribute `open` of a
-/// `details`.
+/// Raise it when the output of the same file changes. Only a file without a converted EPUB 3 then
+/// converts again.
 pub const CONVERTER_VERSION: u32 = 6;
 
 /// Tag soup can nest unclosed elements very deep.

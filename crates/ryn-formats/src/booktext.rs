@@ -901,10 +901,6 @@ impl ChapterText {
         out.iter().rev().collect()
     }
 
-    /// The range without its outer spaces, if its text equals `quote` in composed form
-    /// with whitespace runs as one space, or if its shown text does
-    /// ([`ChapterText::shown_slice`]). The characters that a reader does not see
-    /// ([`ryn_parse::clean::is_unseen`]) do not count. Nothing else matches.
     pub fn quote(&self, range: Range<usize>, quote: &str) -> Option<Range<usize>> {
         if range.start > range.end || range.end > self.len() {
             return None;

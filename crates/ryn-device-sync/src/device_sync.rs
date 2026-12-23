@@ -1533,13 +1533,7 @@ impl BookPlanner<'_> {
     }
 }
 
-/// The captures of the highlights of one book on a Kindle: from the book's MOBI text, and
-/// for a highlight from `My Clippings.txt`, from its text in the library's EPUB. Such a
-/// highlight also gets its text as the library's EPUB has it, in the second map. The
-/// highlights `captured_before`, which need no capture, help to place it. The file of
-/// the book is found through `finder` (`BookPlanner::finder`). `stored` holds the highlights
-/// of the library by ID, and `group` the content hashes of the files of the book: a stored
-/// highlight with new words keeps its place ([`earlier_places`]).
+/// The highlights `captured_before` need no capture: they help to place the others.
 fn kindle_capture(
     kindle: &ryn_kindle::KindleDevice,
     device_book: &DeviceBook,

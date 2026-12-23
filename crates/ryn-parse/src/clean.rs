@@ -40,9 +40,8 @@ fn joiner(c: char) -> bool {
     c == '\u{200C}' || c == '\u{200D}'
 }
 
-/// True if the clean text rule can remove `c` and leave no space for it. The text of a
-/// highlight from a device comes under the rule, and the text of a book does not: a compare
-/// of the two leaves these characters out of both.
+/// The text of a highlight from a device comes under the clean text rule, and the text of a book
+/// does not: a compare of the two leaves these characters out of both.
 pub fn is_unseen(c: char) -> bool {
     (removed(c) || joiner(c)) && !c.is_whitespace()
 }

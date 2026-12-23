@@ -15,7 +15,6 @@ fn paragraphs_follow_blank_lines_or_lines() {
     assert_eq!(paragraph_starts(&text), vec![0, 2, 4]);
 }
 
-/// The text of each paragraph, with its line breaks.
 fn paragraphs(text: &str) -> Vec<String> {
     let chars: Vec<char> = text.chars().collect();
     let mut ends = paragraph_starts(&chars);
@@ -26,7 +25,6 @@ fn paragraphs(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// `count` words of different lengths.
 fn words(count: usize) -> Vec<&'static str> {
     let some = [
         "the",
@@ -48,7 +46,6 @@ fn words(count: usize) -> Vec<&'static str> {
     some.into_iter().cycle().take(count).collect()
 }
 
-/// The words in lines of at most `width` characters.
 fn wrapped(words: &[&str], width: usize) -> String {
     let mut lines = vec![String::new()];
     for word in words {
@@ -71,7 +68,6 @@ fn a_book_with_a_paragraph_on_each_line_keeps_them_under_its_headings() {
     let mut text = String::new();
     for chapter in 1..=3 {
         let heading = format!("Chapter {chapter}");
-        // Each third paragraph is a short line of a dialogue.
         let lines: Vec<String> = (0..30)
             .map(|i| words(if i % 3 == 0 { 4 } else { 34 + i % 5 }).join(" "))
             .collect();
@@ -93,7 +89,6 @@ fn a_book_with_wrapped_lines_joins_them_and_keeps_the_lines_of_its_contents() {
     let mut expected: Vec<String> = contents.map(str::to_owned).to_vec();
     let mut blocks = vec![contents.join("\n")];
     for i in 0..40 {
-        // A quotation in a narrower column stands between the paragraphs.
         let paragraph = wrapped(&words(15 + 7 * i), if i % 8 == 3 { 50 } else { 72 });
         expected.push(paragraph.clone());
         blocks.push(paragraph);

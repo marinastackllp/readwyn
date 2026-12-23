@@ -1,9 +1,4 @@
-//! The memory of the MOBI 6 writer for a document of many elements: the writer keeps an
-//! entry for each open element, so it stops at a count of them, and it keeps nothing for a
-//! closed one.
-//!
-//! The test binary counts the bytes that it allocates (`Counting`), so it holds this one
-//! test only: another test that runs at the same time would count too.
+//! The allocator counts the bytes of the whole binary, so the binary holds this one test only.
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::io::Write;
@@ -11,8 +6,6 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use ryn_convert::{ConvertError, MobiMeta, MobiOutput, epub_bytes_to_mobi6};
 
-/// The global allocator of this binary: the system allocator, and the bytes that are
-/// allocated now and at most.
 struct Counting;
 
 static LIVE: AtomicUsize = AtomicUsize::new(0);
@@ -45,12 +38,10 @@ unsafe impl GlobalAlloc for Counting {
 #[global_allocator]
 static ALLOCATOR: Counting = Counting;
 
-/// The count of start tags without an end tag. An entry of the writer for each takes more
-/// than 60 MB.
+/// An entry of the writer for each takes more than 60 MB.
 const OPEN: usize = 1_000_000;
 
-/// The count of elements with an end tag, each with its own name. A count of the open
-/// elements of each name takes about 20 MB.
+/// A count of the open elements of each name takes about 20 MB.
 const NAMES: usize = 240_000;
 
 fn epub(document: &str) -> Vec<u8> {
@@ -75,7 +66,6 @@ fn epub(document: &str) -> Vec<u8> {
     zip.finish().unwrap().into_inner()
 }
 
-/// What the conversion of a book with `document` gives, and the most bytes that it takes.
 fn converted(document: &str) -> (Result<MobiOutput, ConvertError>, usize) {
     let epub = epub(document);
     let start = LIVE.load(Ordering::SeqCst);

@@ -365,7 +365,6 @@ fn a_merge_keeps_the_spine_of_a_merged_book() {
     assert_eq!(env.core.book(&lib, kept).unwrap().spine, Some(before));
 }
 
-/// A library with one book whose file has a spine image, and the data folder of the library.
 fn library_with_a_spine_in_the_book_file(env: &Env) -> (LibraryId, BookId, PathBuf) {
     let mut spec = books::BookSpec::new("Middlemarch", "George Eliot");
     spec.images = vec![("spine.png".into(), png(60, 480, [30, 60, 90]))];

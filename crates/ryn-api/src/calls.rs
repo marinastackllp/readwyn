@@ -171,7 +171,6 @@ BookCalls {
             choices: &[health::AddChoice],
         ) -> ApiResult<AddReport> = Ok(AddReport::default());
         fn check_files(&self, files: &[PathBuf]) -> Vec<FileCheck> = check_by_extension(files);
-        /// The file to open in an external viewer ([`crate::BookDetail::shown_file`]).
         fn book_file(&self, library: &LibraryId, book: BookId) -> ApiResult<PathBuf>;
     }
 }

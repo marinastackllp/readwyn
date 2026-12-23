@@ -41,23 +41,6 @@ pub(crate) fn names_drm(encryption: &Element) -> bool {
         .any(|algorithm| !FONT_OBFUSCATION.contains(&algorithm.trim()))
 }
 
-/// Checks the EPUB at `path`: the manifest against the files of the archive, the links of
-/// the table of contents, and `META-INF/encryption.xml`.
-///
-/// - Broken EPUB: the manifest lists a file that is not in the EPUB, the EPUB holds a file
-///   that the manifest does not list, or a link of the table of contents (the NCX or the
-///   navigation document) points to a file that is not in it. `mimetype`, `META-INF/`, the
-///   root files of the container, hidden files, `__MACOSX/`, and iTunes files are not
-///   listed files.
-/// - An EPUB without `META-INF/container.xml`, with a container that names no package
-///   file, or with a package file that is not in it is broken, and the check stops there.
-/// - The check compares file names without regard to case. A manifest item with `://` in
-///   its `href` is a remote resource and counts as present. A link of the table of
-///   contents that is empty, starts with `#`, or holds `://` does not count.
-/// - DRM: `META-INF/encryption.xml` names an algorithm that is not font obfuscation
-///   (`FONT_OBFUSCATION`).
-/// - The check reads at most `MAX_READ` bytes of each entry that it opens:
-///   `META-INF/encryption.xml`, the container, the package file, and the table of contents.
 pub fn check(path: &Path) -> Result<EpubHealth, FormatError> {
     let file = File::open(path)?;
     let mut archive = open_zip(BufReader::new(file))

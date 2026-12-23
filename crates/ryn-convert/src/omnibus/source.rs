@@ -102,20 +102,13 @@ pub(crate) struct Source {
 
 pub(crate) use ryn_formats::refs::directory;
 
-/// `ryn_formats::refs::full_href` with the path as a key of [`Source::files`].
+/// The path is a key of [`Source::files`].
 fn full_href(base: &str, href: &str) -> (String, Option<String>) {
     let (path, fragment) = ryn_formats::refs::full_href(base, href);
     (archive_path(&path), fragment)
 }
 
-/// Gives each file of the manifest whose path is not clean a clean path
-/// (`ryn_formats::clean_archive_path`), or a twin of it if another file has that path
-/// (`ryn_formats::twin_path`). The references of the documents, the SVG files, the style
-/// sheets, the SMIL files, and the NCX, the entries of the table of contents, and the paths
-/// of the navigation document and the NCX follow. So a book that the merge or the split
-/// writes has no file name that hides letters, shows them in a false order, or breaks a line.
-/// If `backslashes`, each `\` in the path of a reference becomes `/`, as in the names of
-/// `files`.
+/// With `backslashes`, each `\` in the path of a reference becomes `/`, as in the names of `files`.
 fn clean_names(
     files: &mut BTreeMap<String, Vec<u8>>,
     items: &mut [SourceItem],

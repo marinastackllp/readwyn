@@ -66,7 +66,6 @@ const MAX_TEXT: usize = (u16::MAX as usize - 5) * RECORD_SIZE;
 /// 23,000.
 const MAX_STYLE_RULES: usize = 1_000_000;
 
-/// The most open elements of one document: each takes an entry of the stack of the writer.
 /// The largest document of `corpus/` has about 76,000 elements, open and closed.
 const MAX_OPEN_ELEMENTS: usize = 200_000;
 
@@ -128,15 +127,14 @@ pub fn epub_bytes_to_mobi6(epub: &[u8], meta: &MobiMeta) -> Result<MobiOutput, C
 
 struct Item {
     id: String,
-    /// The path that `ryn_formats` gives the item: a `\` of the manifest stays in it.
+    /// A `\` of the manifest stays in it, as in the paths of `ryn_formats`.
     name: String,
-    /// The path in `Package::files`.
+    /// The path in `Package::files`, with `/`.
     href: String,
     media_type: String,
     properties: String,
 }
 
-/// The `name` and the `href` of an [`Item`].
 struct SpineDocument {
     name: String,
     path: String,
@@ -1072,8 +1070,6 @@ impl<'p> Writer<'p> {
         Ok(styles)
     }
 
-    /// Writes the content of one spine document.
-    /// Fails when the text grows past [`MAX_TEXT`], or past [`MAX_OPEN_ELEMENTS`].
     fn document(&mut self, index: usize, path: &str, html: &str) -> Result<(), ConvertError> {
         let styles = self.styles(path, html)?;
         let mut stack: Vec<Open> = Vec::new();

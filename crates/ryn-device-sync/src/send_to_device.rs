@@ -249,8 +249,6 @@ pub(crate) fn package_details(detail: &ryn_api::BookDetail) -> ryn_formats::Pack
     }
 }
 
-/// Runs before the write of each book of a send to a Kobo or a Kindle, with the mount of
-/// the device, for the tests of the locks.
 #[cfg(any(test, feature = "test-support"))]
 pub type WritePause = std::sync::Arc<dyn Fn(&std::path::Path) + Send + Sync>;
 

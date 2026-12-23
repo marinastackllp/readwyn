@@ -1,6 +1,3 @@
-//! A tool on Windows can write `\` in the paths of a book: in the names of the ZIP entries,
-//! in the manifest, and in the references of the documents.
-
 use std::io::{Cursor, Write};
 
 use super::*;
@@ -20,9 +17,6 @@ fn chapter(body: &str) -> Vec<u8> {
     .into_bytes()
 }
 
-/// An EPUB 3 of the chapters `text\c1.xhtml` and `text\c2.xhtml`, the picture
-/// `images\pic.png`, which is the cover, and the style sheet `styles\main.css`. Only the
-/// entries of `files` are in the archive.
 fn book(files: &[(&str, Vec<u8>)]) -> Vec<u8> {
     let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
     let stored =

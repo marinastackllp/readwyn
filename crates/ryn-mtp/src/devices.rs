@@ -205,10 +205,8 @@ impl Devices {
         mount.starts_with(&self.root)
     }
 
-    /// The turn of a call that writes to the mirror at `mount`, from its refresh to the end
-    /// of its write-back. Another writing call waits for it. A refresh of another call does
-    /// nothing in the meantime: it would take a change that is not on the device yet for a
-    /// change to undo. One thread can take the turn more than once.
+    /// Hold it from the refresh of the mirror to the end of the write-back: a refresh in between
+    /// would undo a change that is not on the device yet.
     #[must_use = "the turn ends when the guard drops"]
     pub fn write_turn(&self, mount: &Path) -> WriteTurn {
         let turn = self
@@ -232,9 +230,6 @@ impl Devices {
             .is_some_and(|turn| turn.is_locked() && !turn.is_owned_by_current_thread())
     }
 
-    /// Brings the mirror of the device at `mount` to the state of the device: before each
-    /// call of the core that reads the device. Nothing while another call writes to the
-    /// mirror ([`Devices::write_turn`]).
     pub fn refresh(&self, mount: &Path) -> Result<(), MtpError> {
         let slot = self.slot(mount).ok_or(MtpError::Gone)?;
         let bus = self.bus.read().clone().ok_or(MtpError::Gone)?;

@@ -307,8 +307,6 @@ impl KindleText {
     }
 }
 
-/// Composed form without the characters that a reader does not see, with each run of
-/// whitespace as one space, trimmed.
 fn spaced(text: &str) -> Vec<char> {
     text.chars()
         .filter(|&c| !is_unseen(c))
@@ -327,9 +325,6 @@ fn joins(c: char) -> bool {
         || ('\u{1161}'..='\u{11C2}').contains(&c)
 }
 
-/// The characters of `chars` in composed form, each with the range in `chars` of the
-/// characters that it comes from. A base character and the characters that join it
-/// compose together. The characters that a reader does not see are left out.
 fn compose(chars: &[char]) -> (Vec<char>, Vec<Range<usize>>) {
     let mut composed = Vec::with_capacity(chars.len());
     let mut origin = Vec::with_capacity(chars.len());
@@ -556,11 +551,7 @@ pub fn capture_by_text(
     capture_by_text_near(library, hash, (wanted, &[]), &HashMap::new())
 }
 
-/// [`capture_by_text`] with the places `earlier` of the earlier words of the highlights, by
-/// ID: the chapter and the range in its canonical text. A highlight that the reader extended
-/// or shortened is where it was: of several occurrences of its new words, it takes the
-/// nearest one that shares text with its earlier place. The clippings `others` get no
-/// capture, and those found once count for the ratio.
+/// The clippings `others` get no capture: they only count for the ratio.
 pub fn capture_by_text_near(
     library: &BookText,
     hash: &str,

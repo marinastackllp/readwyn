@@ -331,7 +331,6 @@ fn a_book_is_not_kept_without_its_place_while_the_other_mac_is_away() {
     let b = Mac::new("Sid's MacBook");
     let (library, book) = a.library_with_books();
     b.pair_with(&a, Level::Reading);
-    // The files of the book stay in the cache of the MacBook.
     for on in [true, false] {
         b.client.set_available_offline(&library, book, on).unwrap();
     }

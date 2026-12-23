@@ -104,8 +104,8 @@ impl Thumb {
     }
 }
 
-/// The first word of the first line of the index file. An index file of another form
-/// gives no time, so the core checks each cover again.
+/// Change it with the form of the file or with the rule of which cover gets a thumbnail: an index
+/// file with another word gives no time, so the core checks each cover again.
 const INDEX_FORM: &str = "thumbs-5";
 
 /// The file is outside the folder, so a write of it does not change the time of the folder.
@@ -312,23 +312,13 @@ pub fn add_thumbnails<'a>(
     }
 }
 
-/// The picture of `cover` that the UI can decode for `size`: its thumbnail in `folder`,
-/// made if it is missing, or the cover itself if it is less than 1.5 times the box, its
-/// header reads, and the window can decode it as it is (`raster::window_decodes_as_is`:
-/// for example a PNG without a colour profile). The cover file is named by its content
-/// hash, so a thumbnail of the same stem belongs to it.
-///
-/// `None` if the core cannot make a thumbnail: the cover or its header does not read, the
-/// cover is a link, a pipe, or a device, the cover is over `MAX_COVER_PIXELS` or another
-/// limit of [`decode_cover`], or it does not decode. The UI decodes a picture in full, without
-/// these limits, so it never gets such a cover: a GIF header before other bytes can claim
-/// gigapixels.
+/// `None` for a cover over the limits or one that does not decode. The UI decodes a picture in
+/// full, without these limits, so it never gets such a cover.
 pub fn checked_thumbnail(folder: &Path, cover: &Path, size: ThumbBox) -> Option<PathBuf> {
     find_or_make(folder, cover, size).ok().flatten()
 }
 
-/// [`checked_thumbnail`], with an error if the read of the cover or the write of the
-/// thumbnail failed. `Ok(None)` is a fact of the cover, which the index keeps.
+/// `Ok(None)` is a fact of the cover, which the index keeps. An error says nothing about the cover.
 fn find_or_make(folder: &Path, cover: &Path, size: ThumbBox) -> io::Result<Option<PathBuf>> {
     let Some(stem) = cover.file_stem() else {
         return Ok(None);
@@ -380,12 +370,6 @@ pub fn thumbnail_size(width: u32, height: u32, size: ThumbBox) -> Option<(u32, u
     Some((w, h))
 }
 
-/// Makes the thumbnail of `cover` and returns its path. A small cover is its own
-/// thumbnail if the window can decode it as it is (`raster::window_decodes_as_is`), and so
-/// is such a cover that decodes when the file write fails. `Ok(None)` if the header of the
-/// cover does not read, if the cover is over the limits, or if it does not decode. An error
-/// if the cover file does not read, or if the window cannot decode the cover as it is and
-/// the file write fails.
 fn make_thumbnail(
     folder: &Path,
     stem: &str,
@@ -425,8 +409,6 @@ fn make_thumbnail(
     }
 }
 
-/// Writes the thumbnail `small` of the cover `stem` to `folder`, as a PNG if `extension`
-/// is `png`, else as a JPEG.
 fn write_thumbnail(
     folder: &Path,
     stem: &str,
@@ -454,9 +436,6 @@ fn write_thumbnail(
     written.map(|()| thumb)
 }
 
-/// Reads a cover file for a decode: only a regular file of at most `MAX_COVER_FILE` bytes.
-/// `Ok(None)` for a larger file, and for a cover blob that is a link, a pipe, or a device,
-/// as in [`make_thumbnail`].
 fn read_cover(cover: &Path) -> io::Result<Option<Vec<u8>>> {
     if ryn_store::blob::is_not_regular(cover) || fs::metadata(cover)?.len() > MAX_COVER_FILE {
         return Ok(None);
@@ -468,11 +447,6 @@ fn read_cover(cover: &Path) -> io::Result<Option<Vec<u8>>> {
     }
 }
 
-/// Decodes `cover` for an image of at least `width` x `height`
-/// (`ryn_formats::raster::decode_scaled`): a JPEG at a scale, also a JPEG of CMYK, any
-/// other image in full. A PNG decodes without its colour profile and its text chunks.
-/// `Ok(None)` if the cover does not decode, if it has more than [`MAX_COVER_PIXELS`] or
-/// another limit of a cover, or if its decoder panics. An error if the file does not read.
 pub fn decode_cover(cover: &Path, width: u32, height: u32) -> io::Result<Option<DynamicImage>> {
     let bytes = read_cover(cover)?;
     Ok(bytes.and_then(|bytes| raster::decode_scaled(&bytes, width, height)))

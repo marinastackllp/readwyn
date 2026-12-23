@@ -29,7 +29,6 @@ pub fn book_file_spine(path: &Path, format: Format) -> Option<SpinePreview> {
     read_file_spine(path, format).ok().flatten()
 }
 
-/// [`book_file_spine`], with an error if the system could not read the file.
 fn read_file_spine(path: &Path, format: Format) -> io::Result<Option<SpinePreview>> {
     let found = match std::panic::catch_unwind(|| ryn_formats::read_spine(path, format)) {
         Ok(Ok(found)) => found,
@@ -49,7 +48,6 @@ pub fn blob_file_spine(path: &Path, format: Format) -> Option<SpinePreview> {
     read_blob_spine(path, format).ok().flatten()
 }
 
-/// [`blob_file_spine`], with an error if the system could not read the blob.
 fn read_blob_spine(path: &Path, format: Format) -> io::Result<Option<SpinePreview>> {
     match blobs::check(path) {
         Ok(()) => read_file_spine(path, format),
@@ -57,8 +55,6 @@ fn read_blob_spine(path: &Path, format: Format) -> io::Result<Option<SpinePrevie
     }
 }
 
-/// The spine image of the first file of `detail` that has one. If no file gives one and a
-/// file did not read, the error is the fault of that read.
 pub fn spine_of_files(detail: &BookDetail) -> ApiResult<SpinePreview> {
     let mut fault = None;
     for file in &detail.files {
@@ -153,8 +149,6 @@ pub fn edit_events(
     Ok(())
 }
 
-/// Whether the book file of `detail` has a spine image. The answer of each file that reads
-/// is kept by its content hash, so a book screen reads each file once.
 pub fn file_has_spine(host: &dyn SpinesHost, detail: &BookDetail) -> bool {
     detail.files.iter().any(|file| {
         if !matches!(file.format, Format::Epub | Format::Oeb) {

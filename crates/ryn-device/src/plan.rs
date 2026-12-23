@@ -219,8 +219,7 @@ fn second(t: Option<Timestamp>) -> Option<i64> {
     t.map(|t| t.0.div_euclid(1000))
 }
 
-/// A source without a last-read time does not know when the reader read: only its percent
-/// counts.
+/// A source without a last-read time does not know when the reader read.
 fn progress_differs(source: Progress, target: Progress) -> bool {
     source.percent != target.percent
         || (source.last_read.is_some() && second(source.last_read) != second(target.last_read))

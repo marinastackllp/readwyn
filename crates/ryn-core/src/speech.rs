@@ -20,11 +20,7 @@ impl Core {
         Ok(())
     }
 
-    /// Speaks `text` on this computer for a book in `language` with the voice `voice`: both
-    /// come from the server of the book.
-    ///
-    /// The downloaded voice that listening takes for the book speaks first. If no voice of
-    /// the language is ready, the system speech speaks.
+    /// `language` and `voice` come from the server of the book.
     pub fn speak_in_voice(&self, text: &str, language: Option<&str>, voice: &BookVoice) {
         let language = language.map(language_code);
         let chosen = voice.chosen.as_deref();
@@ -54,8 +50,7 @@ impl Core {
         self.listening.stop_voice_speech();
     }
 
-    /// The answer of `Call::SpeechTag`, which only an app of an earlier build with the same
-    /// `PROTOCOL` asks for. `None` for a book or a library that does not exist.
+    /// Only an app of an earlier build with the same `PROTOCOL` asks for it.
     pub fn book_speech_tag(&self, book: &WordBook) -> Option<String> {
         let (language, voice) = self.book_language_and_voice(&book.library, book.book);
         let language = language.ok().flatten().map(|l| language_code(&l));
@@ -89,8 +84,6 @@ impl Core {
     }
 }
 
-/// The BCP 47 tag that the speech of a book asks for: its chosen or automatic voice if that
-/// is of the book's language, else the language.
 fn speech_tag(voice: &BookVoice, language: Option<&str>) -> Option<String> {
     let speaks = |tag: &str| {
         let tag = ryn_tts::catalog::voice(tag).map_or(tag, |v| v.tag);

@@ -452,9 +452,6 @@ impl BookDetail {
         }
     }
 
-    /// The file that another app opens and that the file manager shows: the EPUB original of
-    /// [`Self::reading_epub`], else that file, else the first file in the order of
-    /// [`Format::ALL`].
     pub fn shown_file(&self) -> Option<&FileInfo> {
         let reading = self.reading_epub();
         let original = reading.and_then(|f| f.converted_from.as_deref());

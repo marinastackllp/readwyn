@@ -1,6 +1,3 @@
-//! A merge of a book whose tool on Windows wrote `\` in its paths: in the names of the ZIP
-//! entries, in the manifest, and in the references of the documents.
-
 use std::io::{Cursor, Read, Write};
 
 use crate::omnibus::{MergeBook, MergeOptions, merge};
@@ -13,7 +10,6 @@ const NAV: &str = r#"<?xml version="1.0" encoding="utf-8"?><html xmlns="http://w
 
 const CHAPTER: &str = r#"<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>One</title></head><body><p>Zoo text.</p><p><img src="..\images\pic.png" alt=""/></p></body></html>"#;
 
-/// The book, with `separator` for each `\` of the manifest and the chapter.
 fn book(separator: &str) -> MergeBook {
     let opf = OPF.replace('\\', separator);
     let chapter = CHAPTER.replace('\\', separator);

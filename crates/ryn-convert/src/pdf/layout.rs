@@ -4,8 +4,7 @@ use std::sync::Arc;
 
 const FRAGMENT_GAP: f64 = 0.8;
 const SCRIPT_SIZE: f64 = 0.88;
-/// A drop cap is at least this many times as large as the text beside it: two lines fit
-/// beside it.
+/// Two lines of the text fit beside a letter of this many times their size.
 const DROP_CAP_SIZE: f64 = 2.2;
 /// One count for all steps, bands, and columns of a page. Real text needs some millions; a hostile
 /// page can hold hundreds of thousands of spans.
@@ -177,8 +176,7 @@ fn is_initial(text: &str, size: f64, other: f64) -> bool {
         && text.chars().count() <= 3
 }
 
-/// Whether `line` is a line of the text beside the drop cap `cap`. `near` holds the other
-/// fragments around it: a formula with a large letter has no second line beside the letter.
+/// A formula with a large letter has no second line beside the letter.
 fn is_beside_drop_cap<'a>(
     line: &Fragment,
     cap: &Fragment,
