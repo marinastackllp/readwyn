@@ -395,6 +395,30 @@ fn the_french_titles_are_read_as_words() {
 }
 
 #[test]
+fn an_initial_m_of_a_french_name_stays() {
+    for text in [
+        "un roman de J. M. Coetzee",
+        "un roman de J.M. Coetzee",
+        "un roman de J. M. G. Le Clézio",
+        "un roman de J.-M. Coetzee",
+    ] {
+        assert_eq!(book_text(text, "fr-FR"), text);
+    }
+    for (text, spoken) in [
+        ("M. G. Dupont arrive", "monsieur G. Dupont arrive"),
+        ("Quand M. Dupont arrive", "Quand monsieur Dupont arrive"),
+        (
+            "j’ai connu en Angleterre M. Dujart",
+            "j’ai connu en Angleterre monsieur Dujart",
+        ),
+    ] {
+        assert_eq!(book_text(text, "fr-FR"), spoken);
+    }
+    let spoken = book_text("le règne de Charles X. M. de Villèle partit", "fr-FR");
+    assert!(spoken.ends_with(" monsieur de Villèle partit"), "{spoken}");
+}
+
+#[test]
 fn the_old_russian_spelling_is_read_as_the_spelling_of_today() {
     assert_eq!(
         book_text(

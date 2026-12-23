@@ -775,6 +775,27 @@ fn english_ligatures(text: &str) -> Vec<char> {
     out
 }
 
+fn is_after_initial(chars: &[char], words: &[std::ops::Range<usize>], k: usize) -> bool {
+    let Some(j) = k.checked_sub(1) else {
+        return false;
+    };
+    let gap = &chars[words[j].end..words[k].start];
+    if !matches!(chars[words[j].clone()], [c] if c.is_uppercase())
+        || !matches!(gap, ['.'] | ['.', ' ' | '-'])
+    {
+        return false;
+    }
+    // The numeral of "Charles X. M. de Villèle" ends its sentence.
+    let numeral = matches!(chars[words[j].start], 'I' | 'V' | 'X')
+        && j.checked_sub(1).is_some_and(|name| {
+            let word = &chars[words[name].clone()];
+            word.len() >= 2
+                && word[0].is_uppercase()
+                && chars[words[name].end..words[j].start] == [' ']
+        });
+    !numeral
+}
+
 /// espeak-ng reads "MM." as millimetres and "M." in capitals as the letter.
 fn french(text: &str) -> String {
     let chars: Vec<char> = text.chars().collect();
@@ -790,7 +811,9 @@ fn french(text: &str) -> String {
         let dot = chars.get(word.end) == Some(&'.');
         // Not UI text: the words that the voice speaks for abbreviations of French.
         let spoken = match &chars[word.clone()] {
-            ['M'] if dot && before_word(1) => Some(("monsieur", 1)),
+            ['M'] if dot && before_word(1) && !is_after_initial(&chars, &words, k) => {
+                Some(("monsieur", 1))
+            }
             ['M', 'M'] if dot && before_word(1) => Some(("messieurs", 1)),
             ['M', 'm', 'e'] if before_word(0) => Some(("madame", 0)),
             ['M', 'l', 'l', 'e'] if before_word(0) => Some(("mademoiselle", 0)),
