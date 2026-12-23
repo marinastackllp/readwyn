@@ -263,11 +263,13 @@ fn names(list: &[String]) -> Vec<String> {
 /// An identifier as stored: an ISBN keeps its digits and a final `X` only.
 fn identifier(scheme: &str, value: &str) -> String {
     if scheme == "isbn" {
-        value
-            .chars()
-            .filter(|c| c.is_ascii_digit() || *c == 'X' || *c == 'x')
-            .map(|c| c.to_ascii_uppercase())
-            .collect()
+        ryn_formats::normalize_isbn(value).unwrap_or_else(|| {
+            value
+                .chars()
+                .filter(|c| c.is_ascii_digit() || *c == 'X' || *c == 'x')
+                .map(|c| c.to_ascii_uppercase())
+                .collect()
+        })
     } else {
         value.to_owned()
     }
