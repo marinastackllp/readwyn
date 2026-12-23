@@ -102,6 +102,22 @@ pub(crate) fn read_saved_key(
     Ok(())
 }
 
+/// The error of `config.json` if it hides the developer key of `service`: the file did not
+/// read, and the user saved no key in the app.
+pub(crate) fn config_fault<'a>(
+    host: &'a dyn SyncHost,
+    service: &dyn ryn_sync::SyncService,
+) -> Option<&'a ApiError> {
+    let fault = host.sync_fields().config_fault.as_ref();
+    fault.filter(|_| service.developer_key().is_missing())
+}
+
+/// [`read_saved_key`], then the error of [`config_fault`]: a call that uses the key starts here.
+pub(crate) fn know_key(host: &dyn SyncHost, service: &dyn ryn_sync::SyncService) -> ApiResult<()> {
+    read_saved_key(host, service)?;
+    config_fault(host, service).map_or(Ok(()), |fault| Err(fault.clone()))
+}
+
 /// Changes the developer key in use of `service` to `key` (`None`: the key of the
 /// configuration), with `store` the change of the secret store. Each step that fails
 /// stops the change, and the steps before it leave a state that works:
@@ -165,7 +181,7 @@ pub(crate) fn service_sync_inputs(
     ryn_sync::RemoteCopy,
 )> {
     let service = sync_service_by_id(host, service)?;
-    read_saved_key(host, service.as_ref())?;
+    know_key(host, service.as_ref())?;
     let credentials = credentials(host, service.as_ref())?.ok_or_else(|| {
         ApiError::new(
             ErrorKind::NotConnected,

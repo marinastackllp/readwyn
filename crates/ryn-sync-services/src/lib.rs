@@ -13,6 +13,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use parking_lot::Mutex;
+use ryn_api::ApiError;
 use ryn_host::Host;
 use ryn_secrets::SecretStore;
 use ryn_sync::{PendingAuth, SyncService};
@@ -31,6 +32,8 @@ pub struct SyncFields {
     /// The ids of the reading services whose saved developer key did not read: the key in use
     /// is not known (`read_saved_key`).
     pub(crate) unread_keys: Mutex<HashSet<&'static str>>,
+    /// The error of a `config.json` that did not read at the start (`AppConfig::fault`).
+    pub config_fault: Option<ApiError>,
 }
 
 impl SyncFields {
@@ -40,6 +43,7 @@ impl SyncFields {
         SyncFields {
             pending_auth: Mutex::new(HashMap::new()),
             unread_keys: Mutex::new(unread_keys),
+            config_fault: None,
         }
     }
 }

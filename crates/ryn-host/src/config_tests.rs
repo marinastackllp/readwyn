@@ -453,3 +453,25 @@ fn a_settings_file_that_does_not_parse_goes_aside_before_a_save() {
     assert_eq!(both.len(), 2, "{both:?}");
     assert_eq!(fs::read(&aside[0]).unwrap(), damaged);
 }
+
+#[test]
+fn a_config_file_that_is_there_and_does_not_read_gives_its_error() {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = Paths::for_home(dir.path());
+    let file = paths.config_file();
+    assert_eq!(AppConfig::load(&paths), AppConfig::default());
+    fs::create_dir_all(file.parent().unwrap()).unwrap();
+    fs::write(&file, r#"{"goodreads_key":"K","goodreads_secret":"S",}"#).unwrap();
+    let damaged = AppConfig::load(&paths);
+    assert_eq!(damaged.fault, Some(unreadable_file_error(&file)));
+    assert_eq!(damaged.goodreads_key, None);
+    // A folder in place of the file: the read fails.
+    fs::remove_file(&file).unwrap();
+    fs::create_dir(&file).unwrap();
+    assert!(AppConfig::load(&paths).fault.is_some());
+    fs::remove_dir(&file).unwrap();
+    fs::write(&file, r#"{"goodreads_key":"K"}"#).unwrap();
+    let config = AppConfig::load(&paths);
+    assert_eq!(config.goodreads_key.as_deref(), Some("K"));
+    assert_eq!(config.fault, None);
+}

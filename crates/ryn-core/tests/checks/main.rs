@@ -27,6 +27,7 @@ mod catalogue;
 mod close_all_jobs;
 mod comic_bookmarks;
 mod comics;
+mod config_file_that_does_not_read;
 mod conversion;
 mod covers;
 mod covers_regular_files_only;

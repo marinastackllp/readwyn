@@ -6,8 +6,8 @@
 use std::collections::HashMap;
 
 use ryn_api::{
-    ApiError, ApiResult, AuthStart, BookId, ErrorKind, GoodreadsImportPreview, LibraryId,
-    ServiceChange, ServiceChangeLeftOut, ServiceDirection, ServiceInfo, ServiceKey,
+    ApiError, ApiResult, AuthStart, BookId, DeveloperKeyState, ErrorKind, GoodreadsImportPreview,
+    LibraryId, ServiceChange, ServiceChangeLeftOut, ServiceDirection, ServiceInfo, ServiceKey,
     ServiceLeftReason, ServiceProgressSent, ServiceSyncPreview, ServiceSyncReport,
 };
 use ryn_host::store::{append, store_error};
@@ -16,8 +16,8 @@ use ryn_store::{Event, ServiceBase};
 use ryn_text::text;
 
 use crate::services::{
-    change_key, credentials, note_service_sync, read_saved_key, service_last_synced,
-    service_sync_inputs, sync_service_by_id,
+    change_key, config_fault, credentials, know_key, note_service_sync, read_saved_key,
+    service_last_synced, service_sync_inputs, sync_service_by_id,
 };
 use crate::{SyncHost, goodreads_import, sync};
 
@@ -31,7 +31,12 @@ pub fn services(host: &dyn SyncHost) -> ApiResult<Vec<ServiceInfo>> {
                 name: service.name().to_owned(),
                 connected: credentials(host, service.as_ref())?.is_some(),
                 last_synced: service_last_synced(host, service.id()),
-                developer_key: service.developer_key(),
+                // The user put a key in a `config.json` that does not read: the row offers
+                // Connect, whose error names the file, and does not ask for a key.
+                developer_key: match config_fault(host, service.as_ref()) {
+                    Some(_) => DeveloperKeyState::Configured,
+                    None => service.developer_key(),
+                },
             })
         })
         .collect()
@@ -39,7 +44,7 @@ pub fn services(host: &dyn SyncHost) -> ApiResult<Vec<ServiceInfo>> {
 
 pub fn begin_connect(host: &dyn SyncHost, service: &str) -> ApiResult<AuthStart> {
     let service = sync_service_by_id(host, service)?;
-    read_saved_key(host, service.as_ref())?;
+    know_key(host, service.as_ref())?;
     let pending = service
         .begin_auth()
         .map_err(sync::sync_error(service.name()))?;
@@ -345,7 +350,7 @@ pub fn send_service_progress(
     book: BookId,
 ) -> ApiResult<ServiceProgressSent> {
     let service = sync_service_by_id(host, service)?;
-    read_saved_key(host, service.as_ref())?;
+    know_key(host, service.as_ref())?;
     let credentials = credentials(host, service.as_ref())?.ok_or_else(|| {
         ApiError::new(
             ErrorKind::NotConnected,

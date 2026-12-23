@@ -361,7 +361,7 @@ impl Core {
             _ => ryn_sync::DeveloperKey::placeholder(),
         };
         let dictionaries = ryn_dict::with_downloads(&paths.dictionaries_folder());
-        Core::new(
+        let mut core = Core::new(
             paths,
             Services {
                 clock: Arc::new(ryn_store::SystemClock),
@@ -379,7 +379,9 @@ impl Core {
                 dictionaries,
                 speaker: ryn_speech::system(),
             },
-        )
+        )?;
+        core.sync_fields.config_fault = config.fault;
+        Ok(core)
     }
 
     pub fn new(paths: Paths, services: Services) -> ApiResult<Core> {
