@@ -16,6 +16,10 @@
 //! the reading position, progress, status, highlights, notes, bookmarks, and saved words.
 //! A queued change of a highlight names only the fields that the user changed
 //! (`HighlightChange`), as the call `update_highlight` does.
+//!
+//! The app and `readwyn-cli` use the same files at the same time, each with an [`Offline`]
+//! of its own. Two lock files beside the queue keep its changes: `queue.lock` for each read,
+//! append, and rewrite of `queue.jsonl`, and `flush.lock` for a whole flush.
 
 use ryn_text::text;
 use std::collections::{HashMap, HashSet};
@@ -23,7 +27,7 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use parking_lot::Mutex;
+use parking_lot::{Mutex, MutexGuard};
 pub use ryn_api::Queued;
 use ryn_api::fault::Fault;
 use ryn_api::queue::{add_highlight, apply_change};
@@ -64,13 +68,22 @@ struct OpenCopy {
     annotations: Vec<Annotation>,
 }
 
+/// How a book opened on the server: it opens there again in the same way.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OpenReading {
+    pub comic: bool,
+    pub private: bool,
+}
+
 pub struct Offline {
     root: PathBuf,
     server: Mutex<Option<PathBuf>>,
     open: Mutex<Option<OpenCopy>>,
-    /// Held while the queue file changes.
+    /// Held while the queue file is read or changes, with `queue.lock` for the other
+    /// processes ([`Offline::hold_queue`]).
     queue: Mutex<()>,
-    /// Held for a whole flush.
+    /// Held for a whole flush, with `flush.lock` for the other processes
+    /// ([`Offline::hold_flush`]).
     flushing: Mutex<()>,
     /// Held while a change goes into the kept details of a book.
     details: Mutex<()>,
@@ -79,8 +92,8 @@ pub struct Offline {
     /// The books whose reading on the server a queued [`Queued::Close`] ends, until
     /// they open on the server again.
     closed: Mutex<HashSet<(LibraryId, BookId)>>,
-    /// The books whose reader shows them from the server now: true for a comic.
-    reading: Mutex<HashMap<(LibraryId, BookId), bool>>,
+    /// The books whose reader shows them from the server now.
+    reading: Mutex<HashMap<(LibraryId, BookId), OpenReading>>,
     /// The books whose reading a flush ended on the server while their reader stayed
     /// open: the reading starts there again when nothing waits.
     reopen: Mutex<HashSet<(LibraryId, BookId)>>,
@@ -91,6 +104,15 @@ pub struct Offline {
     /// [`Offline::flush`] or [`Offline::take_refused`] takes them. They wait here, not in
     /// the result of one flush: a flush that stops with an error loses none of them.
     refused: Mutex<Vec<Queued>>,
+}
+
+/// A lock of the queue for the threads of this process and for the other processes. Both
+/// go when the value drops.
+struct QueueLock<'a> {
+    // `None` if there is no lock (`ryn_api::fs_temp::hold_lock`): the step goes on with the
+    // lock of this process only.
+    _file: Option<fs::File>,
+    _threads: MutexGuard<'a, ()>,
 }
 
 #[derive(Default)]
@@ -562,6 +584,15 @@ impl Offline {
     /// server cannot be reached reads from the copy until it closes: only a book that opened
     /// on the server (`Offline::opened_on_server`) opens there again after a flush.
     pub fn open_reader(&self, library: &LibraryId, book: BookId) -> ApiResult<ReaderBook> {
+        let reader = self.open_copy(library, book)?;
+        // The reading goes on without the server: its reading there ends first.
+        let _ = self.close_on_server(library, book);
+        Ok(reader)
+    }
+
+    /// Opens the kept copy of `book` for its text. The reading of the book on the server
+    /// goes on.
+    pub fn open_copy(&self, library: &LibraryId, book: BookId) -> ApiResult<ReaderBook> {
         let unavailable = || ApiError::new(ErrorKind::Network, text!("client-not-offline"));
         let dir = self.book_dir(library, book).ok_or_else(unavailable)?;
         let file = dir.join("book.epub");
@@ -597,8 +628,6 @@ impl Offline {
             bookmarks: Vec::new(),
         };
         reader.set_bookmarks(self.bookmarks_with_queued(library, book, detail.bookmarks.clone()));
-        // The reading goes on without the server: its reading there ends first.
-        let _ = self.close_on_server(library, book);
         let annotations = self.with_queued(library, book, detail.annotations.clone());
         *self.open.lock() = Some(OpenCopy {
             library: library.clone(),
@@ -690,6 +719,25 @@ impl Offline {
         Some(self.dir()?.join("queue.jsonl"))
     }
 
+    /// The lock of the queue file `file`, for one read, append, or rewrite of it.
+    fn hold_queue(&self, file: &Path) -> QueueLock<'_> {
+        let threads = self.queue.lock();
+        QueueLock {
+            _file: ryn_api::fs_temp::hold_lock(&file.with_file_name("queue.lock")),
+            _threads: threads,
+        }
+    }
+
+    /// The lock of a whole flush of the queue file `file`. A flush takes it before
+    /// [`Offline::hold_queue`], never after it.
+    fn hold_flush(&self, file: &Path) -> QueueLock<'_> {
+        let threads = self.flushing.lock();
+        QueueLock {
+            _file: ryn_api::fs_temp::hold_lock(&file.with_file_name("flush.lock")),
+            _threads: threads,
+        }
+    }
+
     fn push(&self, change: &Queued) -> ApiResult<()> {
         self.push_all(std::slice::from_ref(change))
     }
@@ -720,9 +768,10 @@ impl Offline {
         let file = self.queue_file().ok_or_else(|| {
             ApiError::new(ErrorKind::Network, text!("client-other-mac-unreachable"))
         })?;
-        let _guard = self.queue.lock();
         let parent = file.parent().unwrap_or(self.root.as_path());
+        // The folder first: the lock file is in it.
         self.make_folder(parent)?;
+        let _guard = self.hold_queue(&file);
         let mut line = Vec::new();
         for change in changes {
             let mut value =
@@ -775,7 +824,7 @@ impl Offline {
         let Some(file) = self.queue_file() else {
             return Ok(Vec::new());
         };
-        let _guard = self.queue.lock();
+        let _guard = self.hold_queue(&file);
         Ok(Self::lines(&file, !self.app_folder_gone())?
             .iter()
             .filter_map(|line| serde_json::from_str(line).ok())
@@ -889,13 +938,13 @@ impl Offline {
         })
     }
 
-    /// The book opened on the server (`comic` for a comic): a later reading without the
-    /// server ends this reading first.
-    pub fn opened_on_server(&self, library: &LibraryId, book: BookId, comic: bool) {
+    /// The book opened on the server: a later reading without the server ends this reading
+    /// first.
+    pub fn opened_on_server(&self, library: &LibraryId, book: BookId, reading: OpenReading) {
         let key = (library.clone(), book);
         self.closed.lock().remove(&key);
         self.reopen.lock().remove(&key);
-        self.reading.lock().insert(key, comic);
+        self.reading.lock().insert(key, reading);
     }
 
     /// True if a reading waits to open on the server again after a flush.
@@ -1103,7 +1152,11 @@ impl Offline {
         book: BookId,
         position: &ReadingPosition,
     ) -> ApiResult<Bookmark> {
-        let comic = self.reading.lock().get(&(library.clone(), book)) == Some(&true);
+        let comic = self
+            .reading
+            .lock()
+            .get(&(library.clone(), book))
+            .is_some_and(|reading| reading.comic);
         let bookmark = if comic {
             Bookmark {
                 id: uuid::Uuid::new_v4().hyphenated().to_string(),
@@ -1252,12 +1305,12 @@ impl Offline {
     /// reached the server goes again, except the one that was on the way, and the server
     /// does not apply that one twice (its mark).
     ///
-    /// One flush runs at a time: a second one waits, then finds only what the first left.
-    /// Each change leaves the queue file only after it was sent, and a change that is
-    /// queued during the flush is appended behind it, so it is sent or still waits. The
-    /// server IDs of the new highlights are kept in `ids.json` next to the queue: an
-    /// update or a delete of a highlight made offline finds its server ID also after a
-    /// flush that stopped, and after the app opened again.
+    /// One flush runs at a time, over all processes: a second one waits, then finds only what
+    /// the first left. Each change leaves the queue file only after it was sent, and a change
+    /// that is queued during the flush is appended behind it, so it is sent or still waits. The
+    /// server IDs of the new highlights are kept in `ids.json` next to the queue: an update or
+    /// a delete of a highlight made offline finds its server ID also after a flush that
+    /// stopped, and after the app opened again.
     pub fn flush(&self, backend: &dyn Backend) -> ApiResult<Vec<Queued>> {
         self.flush_with(&|change, mark, id_of| send(backend, change, mark, id_of))?;
         // A reader that stayed open through a drop of the connection reads on from the
@@ -1270,15 +1323,16 @@ impl Offline {
         let reopen: Vec<(LibraryId, BookId)> = self.reopen.lock().iter().cloned().collect();
         for (library, book) in reopen {
             let key = (library.clone(), book);
-            let comic = self.reading.lock().get(&key).copied();
-            let Some(comic) = comic else {
+            let reading = self.reading.lock().get(&key).copied();
+            let Some(OpenReading { comic, private }) = reading else {
                 self.reopen.lock().remove(&key);
                 continue;
             };
-            let opened = if comic {
-                backend.open_comic(&library, book).map(|_| ())
-            } else {
-                backend.open_reader(&library, book).map(|_| ())
+            let opened = match (comic, private) {
+                (true, false) => backend.open_comic(&library, book).map(|_| ()),
+                (true, true) => backend.open_comic_privately(&library, book).map(|_| ()),
+                (false, false) => backend.open_reader(&library, book).map(|_| ()),
+                (false, true) => backend.open_reader_privately(&library, book).map(|_| ()),
             };
             match opened {
                 Ok(()) => {
@@ -1309,12 +1363,12 @@ impl Offline {
         else {
             return Ok(());
         };
-        let _flushing = self.flushing.lock();
+        let _flushing = self.hold_flush(&file);
         let mut ids: HashMap<String, String> = read_json(&ids_file).unwrap_or_default();
         loop {
             // The queue as it is now; what is pushed meanwhile comes in the next round.
             let lines = {
-                let _guard = self.queue.lock();
+                let _guard = self.hold_queue(&file);
                 Self::lines(&file, !self.app_folder_gone())?
             };
             if lines.is_empty() {
@@ -1330,9 +1384,9 @@ impl Offline {
             let start = last_sent
                 .and_then(|n| marks.iter().position(|m| m.as_deref() == Some(n.trim())))
                 .map_or(0, |at| at + 1);
-            // The changes at the start of the file that were sent and are still there.
-            let mut done = start;
-            for (line, mark) in lines.iter().zip(&marks).skip(start) {
+            // The lines before `at` were sent, and those before `dropped` left the file.
+            let mut dropped = 0;
+            for (at, (line, mark)) in lines.iter().zip(&marks).enumerate().skip(start) {
                 let change: Option<Queued> = serde_json::from_str(line).ok();
                 // A change of a newer version of the app (an object of JSON that this
                 // version does not read) stays in the queue, and the flush stops at it: the
@@ -1343,7 +1397,7 @@ impl Offline {
                     && serde_json::from_str::<serde_json::Map<String, serde_json::Value>>(line)
                         .is_ok()
                 {
-                    self.drop_sent(&file, done)?;
+                    self.drop_sent(&file, &lines[dropped..at])?;
                     return Err(ApiError::other(text!("client-queue-newer")));
                 }
                 if let Some(change) = change
@@ -1361,7 +1415,7 @@ impl Offline {
                     }
                     match (sent, &change) {
                         (Err(error), _) if error.kind == ErrorKind::Network => {
-                            self.drop_sent(&file, done)?;
+                            self.drop_sent(&file, &lines[dropped..at])?;
                             return Err(ApiError::new(
                                 ErrorKind::Network,
                                 text!("client-other-mac-unreachable"),
@@ -1371,7 +1425,7 @@ impl Offline {
                         // either (its disk is full, the volume of the library is away):
                         // the change and the changes after it wait for the next flush.
                         (Err(error), _) if !refuses(&error) => {
-                            self.drop_sent(&file, done)?;
+                            self.drop_sent(&file, &lines[dropped..at])?;
                             return Err(error);
                         }
                         // Refused for good: the change leaves the queue below, and waits
@@ -1399,13 +1453,12 @@ impl Offline {
                 if let Some(mark) = mark {
                     let _ = fs::write(&sent_file, mark);
                 }
-                done += 1;
-                if done >= BATCH {
-                    self.drop_sent(&file, done)?;
-                    done = 0;
+                if at + 1 - dropped >= BATCH {
+                    self.drop_sent(&file, &lines[dropped..=at])?;
+                    dropped = at + 1;
                 }
             }
-            self.drop_sent(&file, done)?;
+            self.drop_sent(&file, &lines[dropped..])?;
         }
         let _ = fs::remove_file(&sent_file);
         // Nothing waits: the open copy alone can still name a highlight by its local ID.
@@ -1456,16 +1509,18 @@ impl Offline {
         ryn_api::fs_temp::replace(file, text.as_bytes()).map_err(|e| io(file, e))
     }
 
-    /// Removes the first `count` lines of the queue: changes that a flush sent. Only a
-    /// flush removes changes, one flush runs at a time, and a push appends: the first
-    /// lines are still the ones that the flush read.
-    fn drop_sent(&self, file: &Path, count: usize) -> ApiResult<()> {
-        if count == 0 {
+    /// Removes the lines `sent` from the queue: changes that a flush sent. It compares the
+    /// lines (each has its own mark) and does not count them: on a file system without
+    /// locks, another process can have removed some of them and appended new ones.
+    fn drop_sent(&self, file: &Path, sent: &[String]) -> ApiResult<()> {
+        if sent.is_empty() {
             return Ok(());
         }
-        let _guard = self.queue.lock();
-        let lines = Self::lines(file, !self.app_folder_gone())?;
-        self.write_lines(file, lines.get(count..).unwrap_or_default())
+        let _guard = self.hold_queue(file);
+        let mut lines = Self::lines(file, !self.app_folder_gone())?;
+        let sent: HashSet<&String> = sent.iter().collect();
+        lines.retain(|line| !sent.contains(line));
+        self.write_lines(file, &lines)
     }
 }
 
@@ -1623,3 +1678,7 @@ mod offline_folders_stay_below_the_app_folder_tests;
 #[cfg(test)]
 #[path = "offline_flush_keeps_what_the_server_could_not_store_tests.rs"]
 mod flush_keeps_what_the_server_could_not_store_tests;
+
+#[cfg(test)]
+#[path = "offline_two_processes_keep_each_change_tests.rs"]
+mod two_processes_keep_each_change_tests;

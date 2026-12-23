@@ -13,7 +13,7 @@ use ryn_api::{
     ServiceLeftReason, ServiceProgressNote, ServiceProgressSent, ServiceStateChange,
     ServiceSyncPreview, ServiceSyncReport, Timestamp,
 };
-use ryn_store::{Event, ReadingState, Store};
+use ryn_store::{Event, ReadingState, ServiceBase, Store};
 use ryn_sync::{
     BookState, Credentials, PendingAuth, RemoteBook, RemoteCopy, SyncError, SyncPlan, SyncService,
 };
@@ -200,9 +200,23 @@ pub(crate) struct Candidate {
     pub last_synced: Option<Timestamp>,
     /// The value of each field that the last sync sent or took (`docs/library/sync-services.md`,
     /// "The base").
-    pub base: Option<ServiceBookState>,
+    pub base: Option<ServiceBase>,
     /// The last progress that the app sent to the service.
     pub progress_sent: Option<ServiceProgressSent>,
+}
+
+impl Candidate {
+    /// The candidate for a sync with `account`. What the last sync kept of another account does
+    /// not count: the first sync with this one merges the book. The records stay, so the
+    /// other account goes on from them if the user connects it again before that sync.
+    pub(crate) fn for_account(mut self, account: &str) -> Candidate {
+        if self.base.as_ref().is_some_and(|b| !b.is_of(account)) {
+            self.base = None;
+            self.last_synced = None;
+            self.progress_sent = None;
+        }
+        self
+    }
 }
 
 pub(crate) fn candidates(store: &Store, service: &dyn SyncService) -> ApiResult<Vec<Candidate>> {
@@ -260,11 +274,52 @@ pub(crate) struct Outcome {
     /// The base that the book keeps after the sync. `None` if the push failed: the book
     /// keeps its old base, so the next review shows its changes again.
     pub base: Option<ServiceBookState>,
+    /// What the sync compared, for the base of a book that it sent and that changed in the
+    /// library at the same time ([`base_of_changed_book`]).
+    pub compared: Compared,
     /// The sync left out nothing of the book: it gets its time of sync.
     pub complete: bool,
     pub review: ReviewOnService,
     /// What the sync sent and took of the book.
     pub done: Option<ServiceChange>,
+}
+
+/// The two sides of a book as the sync compared them, and what its push made of them.
+pub(crate) struct Compared {
+    /// The library when the sync read it.
+    local: ServiceBookState,
+    /// The service with each field that the sync sent, and with the whole review of the
+    /// library if the service gives its start.
+    on_service: ServiceBookState,
+    /// The time of the last change on the service before the push. The push moves it.
+    remote_updated: Option<Timestamp>,
+    /// The fields that the plan takes from the service and that the sync did not send.
+    to_library: Vec<ServiceField>,
+}
+
+/// The base of a book that the sync sent and that changed in the library while the sync ran
+/// (`state` is the book now). The sync took nothing of it.
+///
+/// The push moved the last change of the book on the service to a time after the change in
+/// the library. With the old base, the plan would see the sent value as a newer change of the
+/// service, and replace the change of the user with it. So the base has the value on the
+/// service of each field, and what changed here goes there at the next sync. A field on its
+/// way into the library keeps the value of the library, and comes at the next sync. If the
+/// user changed that field too, and later than the service did, the change goes there.
+pub(crate) fn base_of_changed_book(
+    compared: &Compared,
+    state: &ReadingState,
+    zone: &dyn Zone,
+) -> ServiceBookState {
+    let now = service_state(state, zone).shown();
+    let newer = state.changed_at >= compared.remote_updated;
+    let mut base = compared.on_service.clone();
+    for field in &compared.to_library {
+        if !newer || now.same(&compared.local, field) {
+            base.take(field, &now);
+        }
+    }
+    base
 }
 
 fn has_reading_data(state: &BookState) -> bool {
@@ -457,7 +512,7 @@ pub(crate) fn plan_books<'a>(
             candidate.changed_at,
             remote_book,
             candidate.last_synced,
-            candidate.base.as_ref(),
+            candidate.base.as_ref().map(|b| &b.state),
         );
         let change = change_of(&candidate, &id, remote_book, &plan, removed);
         planned.push(Planned {
@@ -516,14 +571,11 @@ fn change_of(
         .collect();
     let from: Vec<ServiceField> = match remote_book {
         // A review of the service that is the start of the review of the library is that
-        // review (`ryn_api::same_review_on_service`): taking it would cut the review.
+        // review (`ryn_api::same_review_on_service`): taking it would cut the review. The
+        // plan never picks it.
         Some(r) => moved
             .iter()
-            .filter(|f| {
-                plan.from_service.contains(f)
-                    || **f != ServiceField::Review
-                    || !shown.same_on_service(&r.state.shown(), f)
-            })
+            .filter(|f| **f != ServiceField::Review || !shown.same_on_service(&r.state.shown(), f))
             .cloned()
             .collect(),
         None if removed => moved.clone(),
@@ -783,17 +835,28 @@ pub(crate) fn exchange(
         });
         let sent: &[ServiceField] = if pushed { &to } else { &[] };
         let done = change.and_then(|c| c.only(sent, &from));
+        // The service keeps the fields as they went.
+        let shown = local.shown();
+        let mut on_service = remote_book.map(|r| r.state.shown()).unwrap_or_default();
+        for field in sent {
+            on_service.take(field, &shown);
+        }
+        // The service gives only the start of a long review. If the review is no change, the
+        // service has the whole review of the library. With the start in the base, the next
+        // sync would take the rest as a change of the library, and send the review again.
+        if !p.plan.to_service.contains(&ServiceField::Review)
+            && shown.same_on_service(&on_service, &ServiceField::Review)
+        {
+            on_service.take(&ServiceField::Review, &shown);
+        }
+        let mut to_library = p.plan.from_service;
+        to_library.retain(|f| !sent.contains(f));
         // The base: the value on the service, with the local value of each field that
         // went there and of each field that stayed out on its way here. A change that
         // stayed out thus goes the same way at the next sync.
         let base = (!failed).then(|| {
-            // The base keeps the fields as the service keeps them: as they went.
-            let shown = local.shown();
-            let mut base = remote_book.map(|r| r.state.shown()).unwrap_or_default();
-            for field in to
-                .iter()
-                .chain(p.plan.from_service.iter().filter(|f| !from.contains(f)))
-            {
+            let mut base = on_service.clone();
+            for field in to_library.iter().filter(|f| !from.contains(f)) {
                 base.take(field, &shown);
             }
             base
@@ -806,6 +869,12 @@ pub(crate) fn exchange(
             pull,
             pushed,
             base,
+            compared: Compared {
+                local: shown,
+                on_service,
+                remote_updated: remote_book.and_then(|r| r.updated_at),
+                to_library,
+            },
             complete: !failed && !unticked && to_changed.is_empty() && from_changed.is_empty(),
             review,
             done,
@@ -861,10 +930,22 @@ pub(crate) fn exchange_all(
 }
 
 /// The record of the base of `book` on `service` (`docs/library/sync-services.md`, "The base").
-pub(crate) fn base_event(book: BookId, service: &str, base: &ServiceBookState) -> Event {
+/// `remote_id` is the book of the service that the base is of.
+pub(crate) fn base_event(
+    book: BookId,
+    service: &str,
+    remote_id: Option<&str>,
+    base: &ServiceBase,
+) -> Event {
+    let ServiceBase {
+        account,
+        state: base,
+    } = base;
     Event::ServiceBaseSet {
         book,
         service: service.to_owned(),
+        account: account.clone(),
+        remote_id: remote_id.map(str::to_owned),
         status: base.status,
         shelves: base.shelves.clone(),
         rating: base.rating,
@@ -874,27 +955,30 @@ pub(crate) fn base_event(book: BookId, service: &str, base: &ServiceBookState) -
     }
 }
 
-/// The id of `book` on `service` and its progress in percent, for "Send progress to
-/// Goodreads". Only a book that was on currently-reading on the service at the last sync
-/// sends its progress.
+/// The refusal of a progress: at the last sync with the account, the book was not on
+/// currently-reading there.
+pub(crate) fn not_reading(service: &dyn SyncService) -> ApiError {
+    ApiError::invalid(text!(
+        "core-service-progress-not-reading",
+        service = service.name()
+    ))
+}
+
+/// The base of `book` on `service`, its id there, and its progress in percent, for "Send
+/// progress to Goodreads". Only a book that was on currently-reading on the service at the last
+/// sync sends its progress. The caller checks that the base is of the connected account
+/// ([`ServiceBase::is_of`]).
 pub(crate) fn progress_to_send(
     store: &Store,
     service: &dyn SyncService,
     book: BookId,
-) -> ApiResult<(String, u8)> {
+) -> ApiResult<(ServiceBase, String, u8)> {
     let cache = store.cache();
-    let not_reading = || {
-        ApiError::invalid(text!(
-            "core-service-progress-not-reading",
-            service = service.name()
-        ))
-    };
     let base = cache
         .service_base(book, service.id())
-        .map_err(store_error)?;
-    if base.and_then(|b| b.status) != Some(ReadingStatus::CurrentlyReading) {
-        return Err(not_reading());
-    }
+        .map_err(store_error)?
+        .filter(|b| b.state.status == Some(ReadingStatus::CurrentlyReading))
+        .ok_or_else(|| not_reading(service))?;
     let detail = cache
         .book(book, store.blobs())
         .map_err(store_error)?
@@ -903,13 +987,13 @@ pub(crate) fn progress_to_send(
         .identifiers
         .get(service.identifier_scheme())
         .cloned()
-        .ok_or_else(not_reading)?;
+        .ok_or_else(|| not_reading(service))?;
     let percent = cache
         .reading_state(book)
         .map_err(store_error)?
         .and_then(|s| s.percent_read)
         .map_or(0, ryn_api::progress_percent);
-    Ok((remote_id, percent))
+    Ok((base, remote_id, percent))
 }
 
 /// The records that make the local book match a pulled state. `zone` gives the day of a
@@ -1025,6 +1109,10 @@ mod tests;
 #[cfg(test)]
 #[path = "sync_exchange_and_pull_tests.rs"]
 mod sync_exchange_and_pull_tests;
+
+#[cfg(test)]
+#[path = "sync_review_on_both_sides_tests.rs"]
+mod sync_review_on_both_sides_tests;
 
 #[cfg(test)]
 #[path = "sync_stored_remote_id_tests.rs"]

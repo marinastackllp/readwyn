@@ -273,6 +273,7 @@ fn mut_a_calibre_entry_needs_the_same_storage_and_path() {
         uuid: Some("u-other".into()),
         application_id: None,
         title: "Other Book".into(),
+        authors: None,
     }];
     assert!(match_books(&device, &library, &calibre).is_empty());
     let device = vec![device_book("Tamil/aram.epub", false, "x", "y")];
@@ -282,6 +283,7 @@ fn mut_a_calibre_entry_needs_the_same_storage_and_path() {
         uuid: Some("u-aram".into()),
         application_id: None,
         title: "அறம்".into(),
+        authors: None,
     }];
     assert!(match_books(&device, &library, &calibre).is_empty());
 }
@@ -300,6 +302,7 @@ fn mut_a_calibre_book_id_with_the_same_title_matches() {
         uuid: None,
         application_id: Some(7),
         title: "Dune".into(),
+        authors: None,
     }];
     let matched: Vec<BookId> = match_books(&device, &library, &calibre)
         .into_iter()

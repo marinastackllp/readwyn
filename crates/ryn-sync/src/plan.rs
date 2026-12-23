@@ -46,7 +46,8 @@ impl SyncPlan {
 /// 2. With a base: a field whose local value is the base value comes from the service. A
 ///    field whose value on the service is the base value goes to the service. A review on
 ///    the service that is the start of a review is that review: Goodreads gives only the
-///    start of a long review (`ryn_api::same_review_on_service`). A field that
+///    start of a long review (`ryn_api::same_review_on_service`). So a review that the
+///    service has never comes from it, also if the base has another review. A field that
 ///    changed on both sides goes from the newer side: to the service if `local_changed_at`
 ///    is not before the time of the last change on the service, else from the service.
 /// 3. Without a base and before the first sync: merge. A field that the library has goes to
@@ -81,13 +82,18 @@ pub fn plan(
         };
     };
     let r = remote.state.shown();
+    let local_wins = local_changed_at >= remote.updated_at;
     // The service may give only the start of a long review (`same_review_on_service`). A
-    // change of the library after that start is a change all the same: the review differs
-    // from the base.
+    // change of the library after that start is a change all the same, and it goes to the
+    // service: the review differs from the base, and the service still has the review of the
+    // base, or the library changed later. Else the service got the review of the library
+    // since the last sync (a push whose answer was lost, a paste on the site): no change.
     let mut differ = l.fields_that_differ_on_service(&r);
     if let Some(base) = base
         && !differ.contains(&ServiceField::Review)
         && !l.same(base, &ServiceField::Review)
+        && !l.same(&r, &ServiceField::Review)
+        && (local_wins || base.same_on_service(&r, &ServiceField::Review))
     {
         let at = differ
             .iter()
@@ -95,7 +101,6 @@ pub fn plan(
             .unwrap_or(differ.len());
         differ.insert(at, ServiceField::Review);
     }
-    let local_wins = local_changed_at >= remote.updated_at;
     let mut out = SyncPlan::default();
     match (base, last_synced) {
         // Rule 2.
@@ -254,3 +259,7 @@ impl BookState {
 #[cfg(test)]
 #[path = "plan_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "plan_review_on_both_sides_tests.rs"]
+mod plan_review_on_both_sides_tests;

@@ -1,9 +1,9 @@
 //! The merge of books ("Combine copies…" of Clean up). A merge is one append: the records
-//! that copy the files and the reading data of the other books to the kept book, the record
-//! `books_merged`, and a `book_removed` record for each other book. Every Mac of the server
-//! applies the same merge. The kept book has its own records after the merge, so compaction
-//! of the removed books loses nothing, and compaction frees their blobs later. The comments of
-//! `events` give the rule of each part of a book.
+//! that copy the files, the reading data, and the missing details of the other books to the
+//! kept book, the record `books_merged`, and a `book_removed` record for each other book. Every
+//! Mac of the server applies the same merge. The kept book has its own records after the merge,
+//! so compaction of the removed books loses nothing, and compaction frees their blobs later.
+//! The comments of `events` give the rule of each part of a book.
 
 use std::collections::{BTreeSet, HashSet};
 
@@ -142,6 +142,126 @@ fn new_extras(kept: &Part, others: &[Part]) -> Vec<(String, String)> {
         }
     }
     out
+}
+
+/// The records of the details that the kept book gets. A detail that the kept book has stays; a
+/// missing one comes from the first other book that has it. The tags are the union, as the
+/// shelves are: the user typed each of them. The title stays, because each book has one. The
+/// author "Unknown" is no author. An automatic voice and an automatic section are no choice of
+/// the user.
+fn new_details(kept: &Part, others: &[Part]) -> Vec<Event> {
+    let book = kept.detail.row.id;
+    let kept = &kept.detail;
+    let first =
+        |has: &dyn Fn(&BookDetail) -> bool| others.iter().map(|p| &p.detail).find(|d| has(d));
+    let has_author = |d: &BookDetail| {
+        let mut authors = d.row.authors.iter();
+        authors.any(|a| !ryn_store::is_unknown_author(a))
+    };
+    let mut events = Vec::new();
+    if !has_author(kept)
+        && let Some(d) = first(&has_author)
+    {
+        events.push(Event::AuthorsSet {
+            book,
+            authors: d.row.authors.clone(),
+        });
+    }
+    if kept.row.series.is_none()
+        && let Some(d) = first(&|d| d.row.series.is_some())
+    {
+        events.push(Event::SeriesSet {
+            book,
+            series: d.row.series.clone(),
+        });
+    }
+    if kept.row.languages.is_empty()
+        && let Some(d) = first(&|d| !d.row.languages.is_empty())
+    {
+        events.push(Event::LanguagesSet {
+            book,
+            languages: d.row.languages.clone(),
+        });
+    }
+    if kept.description.is_none()
+        && let Some(d) = first(&|d| d.description.is_some())
+    {
+        events.push(Event::DescriptionSet {
+            book,
+            description: d.description.clone(),
+        });
+    }
+    if kept.publisher.is_none()
+        && let Some(d) = first(&|d| d.publisher.is_some())
+    {
+        events.push(Event::PublisherSet {
+            book,
+            publisher: d.publisher.clone(),
+        });
+    }
+    if kept.pubdate.is_none()
+        && let Some(d) = first(&|d| d.pubdate.is_some())
+    {
+        events.push(Event::PubdateSet {
+            book,
+            pubdate: d.pubdate.clone(),
+        });
+    }
+    if kept.genres.is_empty()
+        && let Some(d) = first(&|d| !d.genres.is_empty())
+    {
+        events.push(Event::GenresSet {
+            book,
+            genres: d.genres.clone(),
+        });
+    }
+    let mut tags = kept.tags.clone();
+    let mut seen: HashSet<&str> = kept.tags.iter().map(String::as_str).collect();
+    for tag in others.iter().flat_map(|p| &p.detail.tags) {
+        if seen.insert(tag) {
+            tags.push(tag.clone());
+        }
+    }
+    if tags.len() > kept.tags.len() {
+        events.push(Event::TagsSet { book, tags });
+    }
+    if kept.voice.chosen.is_none()
+        && let Some(d) = first(&|d| d.voice.chosen.is_some())
+    {
+        events.push(Event::VoiceChosen {
+            book,
+            voice: d.voice.chosen.clone(),
+        });
+    }
+    if kept.section.chosen.is_none()
+        && let Some(d) = first(&|d| d.section.chosen.is_some())
+    {
+        events.push(Event::SectionChosen {
+            book,
+            genre: d.section.chosen.map(|g| g.id().to_owned()),
+        });
+    }
+    let words = match kept.word_count {
+        Some(_) => None,
+        None => first(&|d| d.word_count.is_some()),
+    };
+    if let Some(d) = words {
+        events.push(Event::WordCountSet {
+            book,
+            words: d.word_count,
+        });
+    }
+    // A page count that the user typed, or that came from calibre or a fetch, takes the place
+    // of an estimate. An estimate comes only with the word count that gives it.
+    if kept.page_count.is_none() || kept.page_count_estimated {
+        let pages = first(&|d| d.page_count.is_some() && !d.page_count_estimated)
+            .or(words.filter(|_| kept.page_count.is_none()))
+            .and_then(|d| d.page_count);
+        if pages.is_some() {
+            events.push(Event::PageCountSet { book, pages });
+        }
+    }
+    events
 }
 
 /// The highlights and notes of the other books, with their IDs, unless the kept book has a
@@ -571,6 +691,8 @@ pub(crate) fn events(host: &dyn Host, store: &Store, merge: &BookMerge) -> ApiRe
             created: b.created,
         });
     }
+    // The details: those that the kept book does not have, and each tag of the other books.
+    events.extend(new_details(&kept, &others));
     for (scheme, value) in new_identifiers(&kept, &others) {
         events.push(Event::IdentifierSet {
             book: keep,

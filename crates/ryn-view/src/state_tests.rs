@@ -556,6 +556,7 @@ fn preview() -> SyncPreview {
         notes: vec![],
         left_out: vec![],
         left_out_rows: Vec::new(),
+        unread_highlights: Vec::new(),
         notice: None,
     }
 }
@@ -1591,6 +1592,7 @@ fn the_restart_notice_shows_only_while_a_collection_row_writes() {
     let preview = SyncPreview {
         direction: SyncDirection::ToDevice,
         rows: vec![kept.clone()],
+        unread_highlights: Vec::new(),
         notice: Some(notice.clone()),
         ..preview()
     };

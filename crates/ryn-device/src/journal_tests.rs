@@ -289,6 +289,7 @@ fn the_journal_reads_back_as_it_was_written() {
             new: digest_of(b"new"),
         }],
         removal: None,
+        held: BTreeMap::new(),
     };
     assert_eq!(Journal::parse(&journal.to_bytes().unwrap()), Some(journal));
     assert_eq!(digest_of(b""), "0:cbf29ce484222325");

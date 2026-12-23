@@ -29,6 +29,9 @@ const PAD_TOP: f32 = 20.0;
 const PAD_BOTTOM: f32 = 48.0;
 const SEARCH_WIDTH: f32 = 300.0;
 pub(super) const REVIEW_DELAY: Duration = Duration::from_millis(1000);
+/// The time between a save of a review that failed and the next try: the time after which
+/// the app checks again if the other Mac can be reached.
+pub(super) const REVIEW_RETRY: Duration = Duration::from_secs(ryn_api::server::RETRY_SECONDS);
 /// The time between the Review tab that the rating of the well shows and the focus on its
 /// slider: Orca handles the new tab first (`BookScreen::rating_timer`).
 const RATING_FOCUS_AFTER: Duration = Duration::from_millis(400);
@@ -231,6 +234,9 @@ const STATUS_MENU: f32 = 250.;
 
 pub(crate) struct BookScreen {
     pub(crate) review_timer: Task<()>,
+    /// The wait after a save of a review that failed, until the reviews that are not saved
+    /// go to the library again.
+    pub(crate) review_retry: Task<()>,
     pub(crate) alert_focus: FocusHandle,
     /// The focus of the first action of the page ("Read", "Continue reading", "Read again",
     /// or "Open"). A page that a book opens takes the focus there at its first frame with the
@@ -246,6 +252,8 @@ pub(crate) struct BookScreen {
     /// details" once its detail is loaded (`LibraryWindow::open_held_edit`). Until then the
     /// library shows, and the book keeps the focus.
     pub(crate) edit_waiting: Option<BookId>,
+    /// The typed notes that the library did not store (`crate::book::typed_notes`).
+    pub(crate) unstored_notes: ryn_view::book::UnstoredNotes,
     /// The page holds a menu or a sheet for a book of the library ([`Held`]).
     pub(crate) held: Held,
     /// The books of the library take the focus at the next frame: Escape left the page of
@@ -347,11 +355,13 @@ impl BookScreen {
             share: None,
             cover_cache: None,
             review_timer: Task::ready(()),
+            review_retry: Task::ready(()),
             alert_focus: cx.focus_handle(),
             action_focus: cx.focus_handle().tab_stop(true),
             focus_action: false,
             after_focus: None,
             edit_waiting: None,
+            unstored_notes: Default::default(),
             held: Held::No,
             focus_books: false,
             audiobook_poll: Task::ready(()),
@@ -392,6 +402,7 @@ impl LibraryWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        self.open_unstored_notes(window, cx);
         let focused = self.inputs.search.focus_handle(cx).is_focused(window);
         // "Library" alone is the name of the place of the sidebar too: a screen reader hears
         // what the button does, and its key.
@@ -1081,9 +1092,7 @@ impl LibraryWindow {
         cx: &mut Context<Self>,
     ) {
         self.state.hold_book_menu(book);
-        if self.state.book.drop_highlights_of_other(book) {
-            self.annotations = None;
-        }
+        self.leave_highlights_of_other(book, cx);
         self.book.in_place = Some((book, place));
         self.book.more_sub.close();
         self.book.after_focus = None;
@@ -1705,7 +1714,7 @@ impl LibraryWindow {
             self.book.review_timer = Task::ready(());
         }
         if let Some(save) = fields.save {
-            self.send_review(save, cx);
+            self.send_review(save, false, cx);
         }
         if let Some(review) = fields.review {
             self.inputs.review.update(cx, |input, cx| match review {

@@ -120,6 +120,11 @@ fn parts(ctx: &Ctx<'_>, outline: &ryn_api::SplitOutline) -> CliResult<Vec<SplitP
 }
 
 /// `book split`. An entry that is not `splittable` is a usage error.
+///
+/// A new book runs from its entry to the next one, so the text before the first part goes
+/// into no new book: `words_in_no_new_book` gives its words, as the split sheet names that
+/// text. With `--remove-book`, that text and the reading data of the book leave the
+/// library, so `--apply` needs `--yes` too. The preview does not.
 pub(crate) fn book_split(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let library = ctx.library()?;
     let book = ctx.book(0)?;
@@ -154,13 +159,22 @@ pub(crate) fn book_split(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     }
     let apply = ctx.flag("--apply");
     let remove_book = ctx.flag("--remove-book");
+    let words_in_no_new_book = parts
+        .iter()
+        .filter_map(|p| outline.entries.get(p.entry as usize))
+        .map(|e| e.words_before)
+        .min();
     let mut answer = json!({
         "book": book.0,
         "applied": apply,
         "parts": json::value(&parts),
+        "words_in_no_new_book": words_in_no_new_book,
         "remove_book": remove_book,
     });
     if apply {
+        if remove_book {
+            ctx.require_yes("removal of the book")?;
+        }
         let request = SplitRequest {
             book,
             parts,

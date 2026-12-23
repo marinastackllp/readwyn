@@ -19,3 +19,4 @@ pub(crate) mod screen;
 mod send_again;
 pub(crate) mod share;
 pub(crate) mod submenus;
+mod typed_notes;

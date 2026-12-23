@@ -21,6 +21,9 @@
 //!   others), and the book IDs with their titles. A book matches by the start of its ID or
 //!   by a part of its title: `book show moby<Tab>` gives `1234`, a tab, and `Moby-Dick`.
 //!   At most [`MAX_BOOKS`] books come.
+//! - The books, the shelves, and the smart shelves come from the library that the command
+//!   works on ([`Wanted`]): each library has its own book IDs, so an ID of another library
+//!   names another book.
 //! - A completion of a command, an option, or a fixed value opens no library. A
 //!   completion that needs the libraries ([`needs_libraries`]) connects in a thread and
 //!   waits at most 1 s (`COMPLETE_WAIT` of the crate root). After 1 s, it gives no values
@@ -33,7 +36,7 @@ use std::collections::BTreeSet;
 
 use ryn_api::calls::Backend;
 use ryn_api::health::Check;
-use ryn_api::{BookQuery, ReadingStatus};
+use ryn_api::{BookQuery, LibraryId, LibraryInfo, ReadingStatus};
 
 use crate::args::GLOBAL;
 use crate::books::find_library;
@@ -126,7 +129,7 @@ fn option_kind(command: Option<&Command>, option: &Opt) -> Kind {
     let group = command.map_or("", |c| c.path[0]);
     match (option.name, option.value.unwrap_or_default()) {
         (_, "ID" | "KEEP") => Kind::Book,
-        ("--library" | "-l" | "--into", _) => Kind::Library,
+        ("--library" | "--into", _) => Kind::Library,
         ("--shelf", _) => Kind::Shelf,
         ("--smart-shelf", _) => Kind::SmartShelf,
         ("--status", _) => Kind::Status,
@@ -182,11 +185,58 @@ fn argument_kind(command: &Command, name: &str) -> Kind {
 }
 
 /// What completes the last word of a command line: the fixed candidates (commands and
-/// options), and the kind of the values.
+/// options), the kind of the values, and the library that the line names.
 struct Plan {
     fixed: Vec<Candidate>,
     kinds: Vec<Kind>,
     current: String,
+    /// The value of the last `--library` or `-l` before the last word, as the shell gives it.
+    library: Option<String>,
+}
+
+/// The library of a completion, as `Ctx::library` finds the library of a command:
+/// `--library` of the line, else `READWYN_LIBRARY`, else the first library. A name of no
+/// library gives no values, never the values of another library.
+#[derive(Clone, Copy)]
+struct Wanted<'a> {
+    line: Option<&'a str>,
+    variable: Option<&'a str>,
+}
+
+impl Wanted<'_> {
+    fn find(self, libraries: &[LibraryInfo]) -> CliResult<LibraryId> {
+        let library = match (self.line, self.variable) {
+            // fish gives the value of the word, the other shells give the word as typed.
+            (Some(word), _) => find_library(libraries, word)
+                .or_else(|_| find_library(libraries, &unquoted(word)))?,
+            (None, Some(name)) => find_library(libraries, name)?,
+            (None, None) => libraries
+                .first()
+                .cloned()
+                .ok_or_else(|| CliError::not_found("there is no library"))?,
+        };
+        Ok(library.id)
+    }
+}
+
+/// The value of `word` of a command line: without the quotes and the backslashes of the
+/// shell. A variable of the shell stays as it is.
+fn unquoted(word: &str) -> String {
+    let mut value = String::new();
+    let mut quote = None;
+    let mut chars = word.chars().peekable();
+    while let Some(c) = chars.next() {
+        match (quote, c) {
+            (None, '"' | '\'') => quote = Some(c),
+            (Some(open), _) if open == c => quote = None,
+            (None, '\\') => value.extend(chars.next()),
+            (Some('"'), '\\') => {
+                value.push(chars.next_if(|c| "\"\\$`".contains(*c)).unwrap_or(c));
+            }
+            _ => value.push(c),
+        }
+    }
+    value
 }
 
 /// The plan of the last word of `words`: the word that the user completes. The words before
@@ -196,6 +246,7 @@ fn plan(words: &[String]) -> Plan {
         fixed: Vec::new(),
         kinds: Vec::new(),
         current: String::new(),
+        library: None,
     };
     let Some((current, before)) = words.split_last() else {
         plan.fixed = first_words("");
@@ -206,16 +257,30 @@ fn plan(words: &[String]) -> Plan {
     let mut positional: Vec<&str> = Vec::new();
     let mut value_of: Option<&str> = None;
     for word in before {
-        if value_of.take().is_some() {
+        let word = match word.as_str() {
+            "-l" => "--library",
+            other => other,
+        };
+        if let Some(option) = value_of {
+            // bash gives `--library=Work` as three words: `--library`, `=`, and `Work`.
+            if word == "=" {
+                continue;
+            }
+            if option == "--library" {
+                plan.library = Some(word.to_owned());
+            }
+            value_of = None;
             continue;
         }
         if word.starts_with('-') {
-            if !word.contains('=') && takes_value(word) {
-                value_of = Some(word.as_str());
+            if let Some(library) = word.strip_prefix("--library=") {
+                plan.library = Some(library.to_owned());
+            } else if !word.contains('=') && takes_value(word) {
+                value_of = Some(word);
             }
             continue;
         }
-        positional.push(word.as_str());
+        positional.push(word);
     }
     let positional = match positional.first() {
         Some(&"help") => &positional[1..],
@@ -266,13 +331,21 @@ pub(crate) fn needs_libraries(words: &[String]) -> bool {
     plan(words).kinds.iter().any(|kind| kind.needs_libraries())
 }
 
-/// The candidates of the last word of `words`. Without `backend`, the values of the
-/// libraries are left out.
-pub(crate) fn candidates(words: &[String], backend: Option<&dyn Backend>) -> Vec<Candidate> {
+/// The candidates of the last word of `words`. `variable` is the library of
+/// `READWYN_LIBRARY`. Without `backend`, the values of the libraries are left out.
+pub(crate) fn candidates(
+    words: &[String],
+    variable: Option<&str>,
+    backend: Option<&dyn Backend>,
+) -> Vec<Candidate> {
     let plan = plan(words);
+    let library = Wanted {
+        line: plan.library.as_deref(),
+        variable,
+    };
     let mut found = plan.fixed;
     for kind in plan.kinds {
-        found.extend(values(kind, &plan.current, backend));
+        found.extend(values(kind, &plan.current, library, backend));
     }
     found
 }
@@ -361,7 +434,12 @@ fn options(command: Option<&Command>, current: &str) -> Vec<Candidate> {
 }
 
 /// The values of `kind` that complete `current`.
-fn values(kind: Kind, current: &str, backend: Option<&dyn Backend>) -> Vec<Candidate> {
+fn values(
+    kind: Kind,
+    current: &str,
+    library: Wanted<'_>,
+    backend: Option<&dyn Backend>,
+) -> Vec<Candidate> {
     let starts = |value: &str| value.to_lowercase().starts_with(&current.to_lowercase());
     let fixed = |list: Vec<String>| -> Vec<Candidate> {
         list.into_iter()
@@ -415,21 +493,19 @@ fn values(kind: Kind, current: &str, backend: Option<&dyn Backend>) -> Vec<Candi
     let Some(api) = backend.filter(|_| kind.needs_libraries()) else {
         return Vec::new();
     };
-    library_values(api, kind, current).unwrap_or_default()
+    library_values(api, kind, current, library).unwrap_or_default()
 }
 
-/// The values of `kind` that come from the libraries. The first library is the library of the
-/// completion.
-fn library_values(api: &dyn Backend, kind: Kind, current: &str) -> CliResult<Vec<Candidate>> {
+/// The values of `kind` that come from the libraries.
+fn library_values(
+    api: &dyn Backend,
+    kind: Kind,
+    current: &str,
+    library: Wanted<'_>,
+) -> CliResult<Vec<Candidate>> {
     let lower = current.to_lowercase();
     let starts = |value: &str| value.to_lowercase().starts_with(&lower);
-    let library = || -> CliResult<ryn_api::LibraryId> {
-        let libraries = api.libraries()?;
-        let first = libraries
-            .first()
-            .ok_or_else(|| CliError::not_found("no library"))?;
-        Ok(find_library(&libraries, &first.id.0)?.id)
-    };
+    let library = || library.find(&api.libraries()?);
     Ok(match kind {
         Kind::Book => {
             let rows = api.list_books(&library()?, &BookQuery::default())?;

@@ -559,7 +559,7 @@ impl LibraryWindow {
         row = match (&item.editing, &item.context) {
             (Some(editor), _) => row
                 .child(quote(t, item).debug_selector(move || format!("quote {index}")))
-                .child(self.note_editor(t, index, editor, cx)),
+                .child(self.note_editor(t, index, &editor.input, cx)),
             (None, Some(context)) => row.child(context_card(t, item, context)),
             (None, None) => row
                 .child(quote(t, item).debug_selector(move || format!("quote {index}")))
@@ -742,8 +742,11 @@ impl LibraryWindow {
                 } else {
                     ryn_text::text!("book-delete-highlight")
                 }))
-                .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
-                    this.delete_annotation_in(index, window, cx)
+                .debug_selector(move || format!("delete-annotation {index}"))
+                .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+                    if !ui::repeats(event) {
+                        this.delete_annotation_in(index, window, cx)
+                    }
                 }))
                 .into_any_element(),
         );

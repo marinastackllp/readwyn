@@ -48,7 +48,7 @@ use crate::conn::{
     Asked, Endpoint, Failure, Identity, KeyCheck, Link, PairedKey, Pinned, Pool, only, pin_check,
 };
 use crate::device::{BookFiles, DeviceCopy};
-use crate::offline::{Offline, Queued};
+use crate::offline::{Offline, OpenReading, Queued};
 use crate::wired::Wired;
 
 /// Starts and stops the background server: a login item of the app.
@@ -1445,6 +1445,97 @@ impl Client {
             .ok_or_else(|| ApiError::new(ErrorKind::NotConnected, text!("client-no-device")))
     }
 
+    /// Sends books to `device`, a device of this Mac, after the changes that wait
+    /// ([`Client::after_queue`]).
+    fn send_books_to(
+        &self,
+        library: &LibraryId,
+        books: &[BookId],
+        device: &DeviceInfo,
+    ) -> ApiResult<SendReport> {
+        let _write = ryn_device::facts::begin_write(&device.mount_point);
+        let options = self.local.options_of_mount(&device.mount_point)?;
+        let Some(wired) = self.remote_wired() else {
+            // The server of this Mac reads the e-reader at its mount: the same mount.
+            return self.on_host(|host| match host {
+                Host::InProcess(server) => {
+                    let core = server.core();
+                    core.send_to_device_at(library, books, &device.mount_point, &options)
+                }
+                Host::Socket(wired) => self.through_mirror(&device.mount_point, true, true, || {
+                    wired.send_to_device_at(library, books, &device.mount_point, &options)
+                }),
+            });
+        };
+        // The copy holds the file of each book of the send that is on the device in full:
+        // the send updates the row of a book that the Kobo has added only if it reads the
+        // file (`docs/devices/kobo.md`, "The details of a sent book").
+        // One lookup for the paths of all the books: it reads each folder of the device once
+        // (`Core::device_files_of`, `docs/security.md`). The recorded paths of each book on
+        // this device stay apart: a book with a path that the copy cannot hold is left out of
+        // the send.
+        let mut paths = Vec::new();
+        let mut recorded: Vec<(BookId, Vec<String>)> = Vec::new();
+        let mut seen = std::collections::HashSet::new();
+        for &book in books {
+            if !seen.insert(book) {
+                continue;
+            }
+            let of_book = wired.book_device_paths(library, book)?;
+            let on_this_device = of_book
+                .iter()
+                .filter(|(key, _, _)| device.key.as_ref() == Some(key))
+                .map(|(_, path, _)| path.clone())
+                .collect();
+            recorded.push((book, on_this_device));
+            // Only the paths of this device: a folder fault of another e-reader of this Mac
+            // does not stop a send to this one.
+            paths.extend(
+                of_book
+                    .into_iter()
+                    .filter(|(key, _, _)| device.key.as_ref() == Some(key)),
+            );
+        }
+        // A folder of the device that does not read stops the send: a file that the lookup
+        // cannot see is never a book that is not on the device, or the send would write it
+        // again (`docs/storage.md`, "Faults of the computer").
+        let sent = self
+            .local
+            .device_files_of_checked(&paths)?
+            .into_iter()
+            .filter(|file| file.mount == device.mount_point)
+            .map(|file| file.path)
+            .collect();
+        let (report, mut copy) = self.on_device_copy(
+            &wired,
+            &device.mount_point,
+            BookFiles::Named(sent),
+            |server, copy| {
+                // A book whose recorded path the copy cannot hold, or whose file on the
+                // device the copy leaves out, stays as it is: the send on the copy would not
+                // find the file and would write a second file of the book, or it would write
+                // to a path that the write-back does not take (`crate::device`). A path that
+                // the send makes for a book without a recorded path fits a copy
+                // (`ryn_device::files::sanitize_component`).
+                let (left_out, go) = copy.split_left_out(&recorded);
+                let mut report = if go.is_empty() {
+                    SendReport::default()
+                } else {
+                    wired.send_to_device_at(library, &go, server, &options)?
+                };
+                report.skipped.extend(
+                    left_out
+                        .into_iter()
+                        .map(|book| (book, text!("client-device-name-too-long").to_owned())),
+                );
+                Ok(report)
+            },
+        )?;
+        copy.write_back(&wired)?;
+        self.local.mtp_write_back(&device.mount_point)?;
+        Ok(report)
+    }
+
     fn preview_with(
         &self,
         library: &LibraryId,
@@ -1874,85 +1965,23 @@ impl SyncCalls for Client {
 
     fn send_to_device(&self, library: &LibraryId, books: &[BookId]) -> ApiResult<SendReport> {
         self.after_queue()?;
-        let device = self.first_device()?;
-        let _write = ryn_device::facts::begin_write(&device.mount_point);
-        let options = self.local.options_of_mount(&device.mount_point)?;
-        let Some(wired) = self.remote_wired() else {
-            // The server of this Mac reads the e-reader at its mount: the same mount.
-            return self.on_host(|host| match host {
-                Host::InProcess(server) => server.core().send_to_device(library, books),
-                Host::Socket(wired) => self.through_mirror(&device.mount_point, true, true, || {
-                    wired.send_to_device_at(library, books, &device.mount_point, &options)
-                }),
-            });
-        };
-        // The copy holds the file of each book of the send that is on the device in full:
-        // the send updates the row of a book that the Kobo has added only if it reads the
-        // file (`docs/devices/kobo.md`, "The details of a sent book").
-        // One lookup for the paths of all the books: it reads each folder of the device once
-        // (`Core::device_files_of`, `docs/security.md`). The recorded paths of each book on
-        // this device stay apart: a book with a path that the copy cannot hold is left out of
-        // the send.
-        let mut paths = Vec::new();
-        let mut recorded: Vec<(BookId, Vec<String>)> = Vec::new();
-        let mut seen = std::collections::HashSet::new();
-        for &book in books {
-            if !seen.insert(book) {
-                continue;
-            }
-            let of_book = wired.book_device_paths(library, book)?;
-            let on_this_device = of_book
-                .iter()
-                .filter(|(key, _, _)| device.key.as_ref() == Some(key))
-                .map(|(_, path, _)| path.clone())
-                .collect();
-            recorded.push((book, on_this_device));
-            // Only the paths of this device: a folder fault of another e-reader of this Mac
-            // does not stop a send to this one.
-            paths.extend(
-                of_book
-                    .into_iter()
-                    .filter(|(key, _, _)| device.key.as_ref() == Some(key)),
-            );
-        }
-        // A folder of the device that does not read stops the send: a file that the lookup
-        // cannot see is never a book that is not on the device, or the send would write it
-        // again (`docs/storage.md`, "Faults of the computer").
-        let sent = self
+        self.send_books_to(library, books, &self.first_device()?)
+    }
+
+    fn send_to_mounted_device(
+        &self,
+        library: &LibraryId,
+        books: &[BookId],
+        device: &Path,
+    ) -> ApiResult<SendReport> {
+        self.after_queue()?;
+        let device = self
             .local
-            .device_files_of_checked(&paths)?
+            .detect_devices()?
             .into_iter()
-            .filter(|file| file.mount == device.mount_point)
-            .map(|file| file.path)
-            .collect();
-        let (report, mut copy) = self.on_device_copy(
-            &wired,
-            &device.mount_point,
-            BookFiles::Named(sent),
-            |server, copy| {
-                // A book whose recorded path the copy cannot hold, or whose file on the
-                // device the copy leaves out, stays as it is: the send on the copy would not
-                // find the file and would write a second file of the book, or it would write
-                // to a path that the write-back does not take (`crate::device`). A path that
-                // the send makes for a book without a recorded path fits a copy
-                // (`ryn_device::files::sanitize_component`).
-                let (left_out, go) = copy.split_left_out(&recorded);
-                let mut report = if go.is_empty() {
-                    SendReport::default()
-                } else {
-                    wired.send_to_device_at(library, &go, server, &options)?
-                };
-                report.skipped.extend(
-                    left_out
-                        .into_iter()
-                        .map(|book| (book, text!("client-device-name-too-long").to_owned())),
-                );
-                Ok(report)
-            },
-        )?;
-        copy.write_back(&wired)?;
-        self.local.mtp_write_back(&device.mount_point)?;
-        Ok(report)
+            .find(|found| found.mount_point == device)
+            .ok_or_else(|| ryn_api::fault::Fault::DeviceGone.error())?;
+        self.send_books_to(library, books, &device)
     }
 
     fn detect_devices(&self) -> ApiResult<Vec<DeviceInfo>> {
@@ -2245,6 +2274,93 @@ impl SyncCalls for Client {
     }
 }
 
+impl Client {
+    /// Opens a book on the server that the app shows, else from its copy, for `open_reader`
+    /// and `open_reader_privately`.
+    fn open_reader_as(
+        &self,
+        library: &LibraryId,
+        book: BookId,
+        private: bool,
+    ) -> ApiResult<ReaderBook> {
+        // Not UI text: the name of a thread. Linux keeps at most 15 bytes of a thread name.
+        const OFFLINE_COPY_THREAD: &str = "ryn-keep-copy";
+        // The page turns of an earlier offline reading go before a new reading session
+        // starts. If they cannot go, the book opens from its copy.
+        let _ = self.queue_sent();
+        let remote = self.remote_wired().is_some();
+        let result = self.lib(|b| {
+            if private {
+                b.open_reader_privately(library, book)
+            } else {
+                b.open_reader(library, book)
+            }
+        });
+        // The copy of the book serves only a book of another Mac ([`goes_to_queue`]): on this
+        // Mac the user reads the fault of the call.
+        let from_copy = goes_to_queue(remote, &result);
+        match result {
+            Ok(reader) => {
+                let reading = OpenReading {
+                    comic: false,
+                    private,
+                };
+                self.offline.opened_on_server(library, book, reading);
+                // A copy of the open book, so the reading goes on if the other Mac
+                // cannot be reached.
+                if let Some(wired) = self.remote_wired() {
+                    let offline = self.offline.clone();
+                    let library = library.clone();
+                    let position = reader.position.clone();
+                    // The copy is optional: if its thread does not start, the book is
+                    // open without a copy.
+                    let _ = std::thread::Builder::new()
+                        .name(OFFLINE_COPY_THREAD.into())
+                        .spawn(move || {
+                            if let (Ok(detail), Ok(file)) =
+                                (wired.book(&library, book), wired.book_file(&library, book))
+                                && offline.keep_book(&library, &detail, &file, true).is_ok()
+                                && let Some(position) = position
+                            {
+                                // The copy opens where the reading stopped on the server.
+                                offline.remember_server_position(&library, book, &position);
+                            }
+                        });
+                }
+                Ok(reader)
+            }
+            Err(_) if from_copy => self.offline.open_reader(library, book),
+            other => other,
+        }
+    }
+
+    /// Opens a comic on the server that the app shows, for `open_comic` and
+    /// `open_comic_privately`.
+    fn open_comic_as(
+        &self,
+        library: &LibraryId,
+        book: BookId,
+        private: bool,
+    ) -> ApiResult<ryn_api::ComicBook> {
+        // A comic reads from the server only: the offline copy of a book is an EPUB.
+        // The page turns that wait go before a new reading session starts.
+        let _ = self.queue_sent();
+        let comic = self.lib(|b| {
+            if private {
+                b.open_comic_privately(library, book)
+            } else {
+                b.open_comic(library, book)
+            }
+        })?;
+        let reading = OpenReading {
+            comic: true,
+            private,
+        };
+        self.offline.opened_on_server(library, book, reading);
+        Ok(comic)
+    }
+}
+
 impl ReaderCalls for Client {
     ryn_api::area_calls!(ReaderCalls, client_calls);
 
@@ -2287,45 +2403,21 @@ impl ReaderCalls for Client {
     }
 
     fn open_reader(&self, library: &LibraryId, book: BookId) -> ApiResult<ReaderBook> {
-        // Not UI text: the name of a thread. Linux keeps at most 15 bytes of a thread name.
-        const OFFLINE_COPY_THREAD: &str = "ryn-keep-copy";
-        // The page turns of an earlier offline reading go before a new reading session
-        // starts. If they cannot go, the book opens from its copy.
-        let _ = self.queue_sent();
+        self.open_reader_as(library, book, false)
+    }
+
+    fn open_reader_privately(&self, library: &LibraryId, book: BookId) -> ApiResult<ReaderBook> {
+        self.open_reader_as(library, book, true)
+    }
+
+    fn reader_book(&self, library: &LibraryId, book: BookId) -> ApiResult<ReaderBook> {
         let remote = self.remote_wired().is_some();
-        let result = self.lib(|b| b.open_reader(library, book));
-        // The copy of the book serves only a book of another Mac ([`goes_to_queue`]): on this
-        // Mac the user reads the fault of the call.
-        let from_copy = goes_to_queue(remote, &result);
-        match result {
-            Ok(reader) => {
-                self.offline.opened_on_server(library, book, false);
-                // A copy of the open book, so the reading goes on if the other Mac
-                // cannot be reached.
-                if let Some(wired) = self.remote_wired() {
-                    let offline = self.offline.clone();
-                    let library = library.clone();
-                    let position = reader.position.clone();
-                    // The copy is optional: if its thread does not start, the book is
-                    // open without a copy.
-                    let _ = std::thread::Builder::new()
-                        .name(OFFLINE_COPY_THREAD.into())
-                        .spawn(move || {
-                            if let (Ok(detail), Ok(file)) =
-                                (wired.book(&library, book), wired.book_file(&library, book))
-                                && offline.keep_book(&library, &detail, &file, true).is_ok()
-                                && let Some(position) = position
-                            {
-                                // The copy opens where the reading stopped on the server.
-                                offline.remember_server_position(&library, book, &position);
-                            }
-                        });
-                }
-                Ok(reader)
-            }
-            Err(_) if from_copy => self.offline.open_reader(library, book),
-            other => other,
+        let result = self.lib(|b| b.reader_book(library, book));
+        if goes_to_queue(remote, &result) {
+            // No reading goes on without the server: no close of a reading joins the queue.
+            return self.offline.open_copy(library, book);
         }
+        result
     }
 
     fn reader_chapter(
@@ -2348,12 +2440,15 @@ impl ReaderCalls for Client {
     }
 
     fn open_comic(&self, library: &LibraryId, book: BookId) -> ApiResult<ryn_api::ComicBook> {
-        // A comic reads from the server only: the offline copy of a book is an EPUB.
-        // The page turns that wait go before a new reading session starts.
-        let _ = self.queue_sent();
-        let comic = self.lib(|b| b.open_comic(library, book))?;
-        self.offline.opened_on_server(library, book, true);
-        Ok(comic)
+        self.open_comic_as(library, book, false)
+    }
+
+    fn open_comic_privately(
+        &self,
+        library: &LibraryId,
+        book: BookId,
+    ) -> ApiResult<ryn_api::ComicBook> {
+        self.open_comic_as(library, book, true)
     }
 
     fn comic_page(&self, library: &LibraryId, book: BookId, index: u32) -> ApiResult<PathBuf> {

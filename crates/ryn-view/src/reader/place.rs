@@ -311,6 +311,16 @@ impl ReaderModel {
         layout.pages.get(self.place.spread.page).map(|p| p.start)
     }
 
+    /// The place that the user reads: a chapter and an offset. A place that waits to be
+    /// found (the book just opened, or a jump) comes before the start of the spread: until
+    /// the chapter is laid out, no spread shows it. The start of the chapter if neither is
+    /// known. Listen and a search start here, and the chapter of the last press
+    /// ([`ReaderPlace::text_chapter`]) does not change it.
+    pub fn reading_place(&self) -> (u32, u32) {
+        let offset = self.place.target.or_else(|| self.current_offset());
+        (self.place.spread.chapter, offset.unwrap_or(0))
+    }
+
     pub fn next_spread(&self) -> Option<SpreadRef> {
         let layout = self.pages.layouts.get(&self.place.spread.chapter)?;
         // "The last spread" that is not resolved yet has no known spread after it.
@@ -397,6 +407,7 @@ impl ReaderModel {
         self.place.spread = turn.to;
         self.place.anchor = None;
         self.place.jumped = false;
+        self.place.kept_jump = None;
         self.resolve_last_spread();
         // A caret that stayed in the chapter that left is at the start of the new spread.
         if self
@@ -569,8 +580,8 @@ impl ReaderModel {
     /// The path of the chapter of the spread: "Book II · Chapter XX". A place that waits
     /// to be found names its own chapter entry.
     pub fn chapter_title(&self) -> Option<String> {
-        let offset = self.place.target.or(self.current_offset()).unwrap_or(0);
-        ryn_api::reading_place::chapter_path(&self.doc.book.toc, self.place.spread.chapter, offset)
+        let (chapter, offset) = self.reading_place();
+        ryn_api::reading_place::chapter_path(&self.doc.book.toc, chapter, offset)
     }
 
     /// The share of the book's text before the current spread, from 0 to 1.
@@ -779,6 +790,9 @@ impl ReaderModel {
     /// Shows the spread that holds `offset` in `chapter`, without an animation: a turn
     /// that runs stops, and the selection ends.
     pub fn go_to(&mut self, chapter: u32, offset: u32) {
+        if self.place.kept_jump != Some((chapter, offset)) {
+            self.leave_kept_jump();
+        }
         self.place.turn = None;
         self.marks.selection = None;
         self.place.go_to(chapter, offset);
@@ -975,6 +989,10 @@ mod two_picture_pages_tests;
 #[cfg(test)]
 #[path = "place_turn_caret_tests.rs"]
 mod turn_caret_tests;
+
+#[cfg(test)]
+#[path = "place_reading_place_tests.rs"]
+mod reading_place_tests;
 
 #[cfg(test)]
 #[path = "place_note_start_tests.rs"]

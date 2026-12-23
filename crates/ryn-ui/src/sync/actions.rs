@@ -278,7 +278,7 @@ impl LibraryWindow {
     /// "Cancel" and Escape. The trap of the sheet gives the focus back to the button that
     /// opened it: a direction of the Sync screen, or "Review changes" of the sidebar.
     pub fn close_sync(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
-        if self.state.sync.dialog.take().is_some() {
+        if self.state.sync.close_review().is_some() {
             cx.notify();
         }
     }

@@ -234,7 +234,10 @@ impl ReaderView {
             Reach::Shown => {}
             Reach::Next => self.next_page(cx),
             Reach::Previous => self.previous_page(cx),
-            Reach::Go => self.go_to(chapter, offset, cx),
+            Reach::Go => {
+                self.model.read_over_kept_place(chapter, offset);
+                self.go_to(chapter, offset, cx);
+            }
         }
         self.model.place.a11y_caret = after;
         self.model.place.quiet_place = (end.is_none() || !caret).then_some(quiet);

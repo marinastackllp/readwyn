@@ -207,14 +207,7 @@ impl Slot {
                 job.warnings
                     .push(text!("core-job-more-warnings", count = more));
             }
-            job.state = state;
-            job.message = message;
-            job.current = None;
-            job.step = None;
-            if state == JobState::Done {
-                job.percent = 100;
-                job.seconds_left = Some(0);
-            }
+            job.end(state, message);
         });
     }
 }
@@ -251,10 +244,8 @@ impl Jobs {
 
     /// True if `library` runs a job.
     pub(crate) fn runs_on(&self, library: &LibraryId) -> bool {
-        self.list.lock().iter().any(|slot| {
-            let job = slot.job.lock();
-            job.library == *library && job.state == JobState::Running
-        })
+        let list = self.list.lock();
+        list.iter().any(|slot| slot.job.lock().runs_on(library))
     }
 
     fn add_with(
@@ -265,10 +256,7 @@ impl Jobs {
         on_caller: bool,
     ) -> ApiResult<Arc<Slot>> {
         let mut list = self.list.lock();
-        if list.iter().any(|slot| {
-            let job = slot.job.lock();
-            job.library == *library && job.state == JobState::Running
-        }) {
+        if list.iter().any(|slot| slot.job.lock().runs_on(library)) {
             return Err(ApiError::invalid(text!("core-jobs-busy")));
         }
         let id = JobId(self.next.fetch_add(1, Ordering::SeqCst) + 1);
@@ -382,7 +370,14 @@ impl Jobs {
         self.list.lock().iter().map(|s| s.snapshot()).collect()
     }
 
-    fn stop(&self, id: JobId) -> ApiResult<()> {
+    /// Stops the job `id`. The result is the library of an import whose mark goes now,
+    /// not at the end of the import ([`Core::stop`]).
+    ///
+    /// The mark of two imports stays. An import that this core handed over goes on in another
+    /// process with its mark. A call that runs an import on its own thread
+    /// ([`Jobs::add_on_caller`]) removes the new library after a stop, and if that fails, the
+    /// next start removes it by the mark.
+    fn stop(&self, id: JobId) -> ApiResult<Option<LibraryId>> {
         let list = self.list.lock();
         let slot = list
             .iter()
@@ -391,7 +386,12 @@ impl Jobs {
             .ok_or_else(|| ApiError::not_found(format!("no job {}", id.0)))?;
         slot.stop.store(true, Ordering::SeqCst);
         self.hold.wake();
-        Ok(())
+        let job = slot.snapshot();
+        let keeps_its_books = job.kind == JobKind::Import
+            && job.state == JobState::Running
+            && !slot.handed.load(Ordering::SeqCst)
+            && !*slot.on_caller.lock();
+        Ok(keeps_its_books.then_some(job.library))
     }
 }
 
@@ -766,8 +766,15 @@ impl Core {
         self.hand_over_jobs();
     }
 
+    /// The user stops the job `id`. An import loses its mark at once: it ends only after its
+    /// current book, and the process can end before that ("Stop and Quit" waits a limited
+    /// time, `ryn_view::import::quit::STOP_WAIT`). The books that arrived are whole, so the
+    /// next start keeps the library.
     pub(crate) fn stop(&self, id: JobId) -> ApiResult<()> {
-        self.jobs.stop(id)
+        if let Some(library) = self.jobs.stop(id)? {
+            self.as_add().clear_import_mark(&library);
+        }
+        Ok(())
     }
 }
 
@@ -778,6 +785,10 @@ mod bounded_warnings_tests;
 #[cfg(test)]
 #[path = "jobs_last_write_tests.rs"]
 mod last_write_tests;
+
+#[cfg(test)]
+#[path = "jobs_stop_of_an_import_tests.rs"]
+mod stop_of_an_import_tests;
 
 #[cfg(test)]
 #[path = "jobs_format_tests.rs"]

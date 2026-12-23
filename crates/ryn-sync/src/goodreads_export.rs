@@ -268,3 +268,7 @@ fn export_date(cell: &str) -> Option<Timestamp> {
 #[cfg(test)]
 #[path = "goodreads_export_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "goodreads_export_bare_bracket_tests.rs"]
+mod bare_bracket_tests;

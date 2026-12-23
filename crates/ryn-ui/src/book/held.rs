@@ -74,7 +74,7 @@ impl LibraryWindow {
         let Some(detail) = self.state.held_menu_detail(book).cloned() else {
             return;
         };
-        self.show_book_page(book, |s| s.open_book(book));
+        self.show_book_page(book, |s| s.open_book(book), cx);
         self.book.focus_action = false;
         self.book.held = Held::Open;
         self.open_edit_of(&detail, window, cx);

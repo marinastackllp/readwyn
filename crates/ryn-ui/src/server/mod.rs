@@ -70,6 +70,7 @@ impl LibraryWindow {
             }
             Change::Connection(connection) => self.set_connection(connection.clone(), cx),
             Change::Reader(settings) => {
+                self.set_intro_reader(*settings, cx);
                 if let Some(comic) = &self.comic {
                     let settings = *settings;
                     comic.update(cx, |comic, cx| {
@@ -152,7 +153,7 @@ impl LibraryWindow {
                 if let Some(view) = &self.library3d {
                     let settings = settings.clone();
                     view.update(cx, |view, cx| {
-                        if view.screen.settings != settings {
+                        if view.screen.settings_to_share().as_ref() != Some(&settings) {
                             view.set_settings(settings, cx);
                         }
                     });

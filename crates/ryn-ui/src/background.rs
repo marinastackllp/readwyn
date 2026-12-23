@@ -1,9 +1,11 @@
 //! The calls of the backend off the main thread. A call of the [`Backend`] can wait for the
-//! disk or for another computer, so no view calls it on the main thread. Each window has a
-//! short method over [`run`] that shows an error in its own place (the toast of the library
-//! window, the foot of a tab of Settings, the footer of the reader).
+//! disk or for another computer, so no view calls it on the main thread. Only [`wait_for`]
+//! lets the main thread wait, for a limited time. Each window has a short method over
+//! [`run`] that shows an error in its own place (the toast of the library window, the foot
+//! of a tab of Settings, the footer of the reader).
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use gpui::{App, Context, Task, Window};
 use ryn_api::Backend;
@@ -43,6 +45,21 @@ pub fn run_in<V: 'static, T: Send + 'static>(
             .await;
         let _ = this.update_in(cx, |view, window, cx| done(view, result, window, cx));
     })
+}
+
+/// Runs `work` on a background thread, and the main thread waits for its result, at most
+/// `limit`: only for an answer that the system takes at once, for example whether a quit may
+/// go on. `None` if the result did not come in time.
+pub fn wait_for<T: Send + 'static>(
+    backend: &Arc<dyn Backend>,
+    cx: &App,
+    limit: Duration,
+    work: impl FnOnce(&dyn Backend) -> T + Send + 'static,
+) -> Option<T> {
+    let backend = backend.clone();
+    let executor = cx.background_executor();
+    let result = executor.spawn(async move { work(backend.as_ref()) });
+    executor.block_with_timeout(limit, result).ok()
 }
 
 /// Runs `work` on a background thread for a call whose result no view shows, for example the

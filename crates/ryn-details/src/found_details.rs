@@ -478,14 +478,17 @@ impl dyn DetailsHost + '_ {
 }
 
 impl dyn DetailsHost + '_ {
-    /// "Fetch details" of one book (`Backend::fetch_metadata`).
+    /// "Fetch details" of one book (`Backend::fetch_metadata`). The changes go into the
+    /// library at once, without a review, so a description and genres that the book has stay:
+    /// the fetch writes them only if the book has none.
     pub fn fetch_metadata(&self, library: &LibraryId, book: BookId) -> ApiResult<FetchReport> {
         let merged = self.fetch_merged(library, book)?;
         self.with_store(library, |store| {
             let current = self.detail(store, book)?;
             let mut events = Vec::new();
             let mut changed = Vec::new();
-            if merged.description.is_some() && merged.description != current.description {
+            let described = current.description.as_ref().is_some_and(|d| !d.is_empty());
+            if !described && merged.description.is_some() {
                 events.push(Event::DescriptionSet {
                     book,
                     description: merged.description.clone(),
@@ -502,7 +505,7 @@ impl dyn DetailsHost + '_ {
                 changed.push("page count".to_owned());
             }
             // Genres go to the genre field. Metadata fetch never adds tags.
-            if !merged.genres.is_empty() && merged.genres != current.genres {
+            if current.genres.is_empty() && !merged.genres.is_empty() {
                 events.push(Event::GenresSet {
                     book,
                     genres: merged.genres.clone(),
@@ -605,7 +608,7 @@ impl dyn DetailsHost + '_ {
     }
 
     /// The cover of `book` as a fetch sees it: its file, its size, and its origin.
-    fn current_cover(
+    pub(crate) fn current_cover(
         &self,
         library: &LibraryId,
         book: BookId,

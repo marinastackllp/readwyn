@@ -80,6 +80,17 @@ pub struct Item {
     pub data: Vec<u8>,
 }
 
+/// The recorded narration of a content document (an EPUB 3 media overlay).
+#[derive(Debug, Clone)]
+pub struct Overlay {
+    /// The ID of the item of the document.
+    pub document: String,
+    /// The ID of the item of the SMIL file. Several documents can have one file.
+    pub smil: String,
+    /// The length of the narration of the SMIL file.
+    pub milliseconds: u64,
+}
+
 #[derive(Debug, Clone)]
 pub struct SpineRef {
     pub idref: String,
@@ -118,6 +129,8 @@ pub struct Package {
     pub opf_name: String,
     pub metadata: Metadata,
     pub items: Vec<Item>,
+    /// The recorded narration of the documents.
+    pub overlays: Vec<Overlay>,
     pub spine: Vec<SpineRef>,
     pub toc: Vec<TocEntry>,
     pub landmarks: Vec<Landmark>,
@@ -248,6 +261,11 @@ fn clean_item(dir: &str, item: &mut Item) {
     if cleaned != text {
         item.data = cleaned.into_bytes();
     }
+}
+
+/// A SMIL clock value in seconds, for example `98.979s`.
+fn clock(milliseconds: u64) -> String {
+    format!("{}.{:03}s", milliseconds / 1_000, milliseconds % 1_000)
 }
 
 fn zip_error(error: zip::result::ZipError) -> ConvertError {
@@ -532,6 +550,29 @@ impl Package {
                 None,
             );
         }
+        // EPUB 3 asks for the length of each SMIL file and of the whole narration.
+        let mut lengths: HashSet<&str> = HashSet::new();
+        let mut total = 0u64;
+        for overlay in &self.overlays {
+            if lengths.insert(&overlay.smil) {
+                total = total.saturating_add(overlay.milliseconds);
+                let smil = format!("#{}", overlay.smil);
+                tag(
+                    &mut out,
+                    "meta",
+                    &[("refines", &smil), ("property", "media:duration")],
+                    Some(&clock(overlay.milliseconds)),
+                );
+            }
+        }
+        if !lengths.is_empty() {
+            tag(
+                &mut out,
+                "meta",
+                &[("property", "media:duration")],
+                Some(&clock(total)),
+            );
+        }
         for (name, content) in &m.legacy {
             if name == "cover" {
                 continue;
@@ -544,6 +585,11 @@ impl Package {
             );
         }
         out.push_str("</metadata>\n<manifest>\n");
+        let overlays: HashMap<&str, &str> = self
+            .overlays
+            .iter()
+            .map(|o| (o.document.as_str(), o.smil.as_str()))
+            .collect();
         for item in &self.items {
             let href = percent::encode_file_path(&item.href);
             let mut attrs = vec![
@@ -563,6 +609,9 @@ impl Package {
             }
             if let Some(f) = &item.fallback {
                 attrs.push(("fallback", f.as_str()));
+            }
+            if let Some(smil) = overlays.get(item.id.as_str()) {
+                attrs.push(("media-overlay", smil));
             }
             tag(&mut out, "item", &attrs, None);
         }

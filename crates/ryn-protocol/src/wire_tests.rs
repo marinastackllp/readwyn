@@ -407,10 +407,12 @@ fn reading_changes_need_the_reading_level_and_book_changes_admin() {
     let read = Call::OpenReader {
         library: library.clone(),
         book: BookId(1),
+        private: false,
     };
     let comic = Call::OpenComic {
         library: library.clone(),
         book: BookId(1),
+        private: false,
     };
     assert_eq!(comic.level(), Level::Guest);
     let page = Call::ComicPage {

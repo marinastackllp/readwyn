@@ -1,8 +1,8 @@
 #[path = "../support/mod.rs"]
 mod support;
 
-use ryn_api::BookId;
 use ryn_api::calls::*;
+use ryn_api::{BookEdit, BookId};
 use ryn_http::{Method, Response};
 use support::{DUNE_ISBN, Env, OpenLibraryBook};
 
@@ -10,6 +10,13 @@ use support::{DUNE_ISBN, Env, OpenLibraryBook};
 fn fetch_sets_genres_description_and_cover_and_never_tags() {
     let env = Env::new();
     let lib = env.imported();
+    // A fetch writes a description and genres only if the book has none.
+    let none = BookEdit {
+        description: Some(None),
+        genres: Some(Vec::new()),
+        ..BookEdit::default()
+    };
+    env.core.edit_details(&lib, BookId(1), &none).unwrap();
     let before = env.core.book(&lib, BookId(1)).unwrap();
     env.on_open_library(&OpenLibraryBook {
         isbn: DUNE_ISBN,

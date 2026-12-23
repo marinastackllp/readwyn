@@ -42,6 +42,7 @@ fn the_checkbox_of_a_book_unticks_every_change_under_it_when_two_books_share_a_t
         notes: Vec::new(),
         left_out: Vec::new(),
         left_out_rows: Vec::new(),
+        unread_highlights: Vec::new(),
         notice: None,
     });
     // The user turns off "Merge highlights, notes and words": each row deletes a highlight

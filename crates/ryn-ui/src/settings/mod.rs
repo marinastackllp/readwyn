@@ -1987,3 +1987,6 @@ mod tests;
 pub(super) fn one_column(window: &Window) -> bool {
     f32::from(window.viewport_size().width) < ONE_COLUMN_BELOW
 }
+#[cfg(test)]
+#[path = "unread_tests.rs"]
+mod unread_tests;

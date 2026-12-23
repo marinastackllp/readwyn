@@ -622,7 +622,10 @@ impl SettingsWindow {
                     false,
                 )
                 .debug_selector(move || format!("command-line-remove-{index}"))
-                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                .on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
+                    if ui::repeats(event) {
+                        return;
+                    }
                     let folder = folder.clone();
                     this.call(
                         None,

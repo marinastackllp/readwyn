@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 
 use ryn_api::calls::*;
 use ryn_api::*;
-use ryn_client::offline::{Offline, Queued};
+use ryn_client::offline::{Offline, OpenReading, Queued};
 use ryn_core::config::Paths;
 use ryn_core::{Core, MemorySecrets, Services};
 use ryn_store::StepClock;
@@ -297,7 +297,11 @@ fn a_page_turn_sent_online_whose_answer_was_lost_does_not_move_the_place_back() 
     // The MacBook reads the book online from the iMac.
     let offline_dir: PathBuf = dir.path().join("Offline");
     let offline = offline_at(&offline_dir);
-    offline.opened_on_server(&library, book, false);
+    let ebook = OpenReading {
+        comic: false,
+        private: false,
+    };
+    offline.opened_on_server(&library, book, ebook);
 
     // A page turn goes out as `Client::set_reading_position` sends it to another Mac: with
     // a mark. The iMac stores it, and the answer is lost. The client queues the change

@@ -49,7 +49,7 @@ The module doc of `ryn_match::print` (rules version `PRINT_RULES`) gives the fin
 
 "Combine copies…" opens the merge sheet (`HealthMerge.dc.html`, title "Combine 2 copies", button "Combine"): the books of the group, each with "Keep this book" (the first book of the group at first), the files, and what the kept book gets (`Backend::merge_plan`). "Combine" calls `Backend::merge_duplicates`.
 
-The doc comments of `crates/ryn-health/src/merge.rs` (its module doc, `new_reads`, `new_shelves`, `new_identifiers`, `new_extras`, `new_annotations`, and `new_bookmarks`) and the comments of `events` give the merge rules: what the kept book keeps and gets of each part of a book, and the records of the merge. `live_book` (`crates/ryn-host/src/store.rs`) gives the calls on a book that a merge removed.
+The doc comments of `crates/ryn-health/src/merge.rs` (its module doc, `new_reads`, `new_shelves`, `new_identifiers`, `new_extras`, `new_details`, `new_annotations`, and `new_bookmarks`) and the comments of `events` give the merge rules: what the kept book keeps and gets of each part of a book, and the records of the merge. `live_book` (`crates/ryn-host/src/store.rs`) gives the calls on a book that a merge removed.
 
 ## Checks
 

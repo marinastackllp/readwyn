@@ -239,6 +239,13 @@ pub(crate) fn read_checked(path: &Path, limit: u64) -> Result<Option<Vec<u8>>, K
     ryn_device::files::read_device_file_checked(path, limit).map_err(io_error(path))
 }
 
+/// True if a regular file is at `path`, not a symbolic link or a folder. A state file that
+/// [`read_checked`] gives no bytes of, or whose bytes do not parse, is then damaged or too
+/// large, not missing.
+pub(crate) fn is_regular_file(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|m| m.is_file())
+}
+
 /// The answer to the error `error` of a read of the e-reader where a file that is not there
 /// or not of the right kind counts as no data: a fault of the disk
 /// (`ryn_api::fault::Fault::of_device_io`) is the error; a missing file, a file that ends
@@ -336,15 +343,14 @@ pub fn is_sdr(name: &str) -> bool {
 /// symbolic links: a link on a crafted volume can point out of the volume or form a loop
 /// (`docs/security.md`). It goes at most [`MAX_WALK_DEPTH`] folders deep and visits at
 /// most [`MAX_WALK_FOLDERS`] folders. A `root` that is a symbolic link gives nothing.
-/// The copy of a Kindle for the server of another Mac walks the device with it too
-/// (`ryn_client::device`).
 pub fn walk(root: &Path) -> (Vec<PathBuf>, Vec<PathBuf>) {
     walk_in(root, false).unwrap_or_default()
 }
 
 /// As [`walk`], but a folder that the disk cannot read is an error, not an empty folder
-/// ([`no_data`]): a sync must not take the books of the folder as gone.
-fn walk_checked(root: &Path) -> Result<(Vec<PathBuf>, Vec<PathBuf>), KindleError> {
+/// ([`no_data`]): a sync must not take the books of the folder as gone. The copy of a Kindle
+/// for the server of another Mac walks the device with it too (`ryn_client::device`).
+pub fn walk_checked(root: &Path) -> Result<(Vec<PathBuf>, Vec<PathBuf>), KindleError> {
     walk_in(root, true)
 }
 
@@ -365,7 +371,7 @@ fn walk_in(root: &Path, checked: bool) -> Result<(Vec<PathBuf>, Vec<PathBuf>), K
     };
     let mut stack = vec![(root.to_owned(), 0usize)];
     while let Some((dir, depth)) = stack.pop() {
-        let entries = match fs::read_dir(&dir) {
+        let entries = match ryn_device::files::read_folder(&dir) {
             Ok(entries) => entries,
             Err(error) => {
                 fault(dir.as_path(), error)?;
@@ -665,6 +671,29 @@ pub struct BookState {
     /// When the Kindle wrote the state.
     pub at: Option<Timestamp>,
     pub annotations: Vec<DeviceAnnotation>,
+    /// True if the file of the highlights and notes is there but does not read: it is
+    /// damaged, or larger than [`MAX_STATE_FILE`]. `annotations` is then empty, which does not
+    /// say that the Kindle has none.
+    pub unread_highlights: bool,
+}
+
+/// The highlights and notes of every book of a Kindle.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Annotations {
+    pub found: Vec<DeviceAnnotation>,
+    /// The paths of the books whose highlights are on the Kindle but do not read
+    /// ([`BookState::unread_highlights`]), or whose clippings can be those of another book
+    /// of the same title ([`ryn_device::titles::ByTitle::shared`]).
+    pub unread: HashSet<String>,
+}
+
+/// The clippings of the books that Readwyn cannot read ([`KindleDevice::clippings`]).
+#[derive(Default)]
+struct Clipped {
+    of_book: HashMap<String, Vec<clippings::Clipping>>,
+    /// The paths of the books with a clipping that names two books
+    /// ([`ryn_device::titles::ByTitle::shared`]).
+    shared: HashSet<String>,
 }
 
 impl KindleDevice {
@@ -963,7 +992,10 @@ impl KindleDevice {
         };
         let read = read_checked(&mbp_file, MAX_STATE_FILE)?;
         let Some(mbp) = read.and_then(|d| mbp::read(&d)) else {
-            return Ok(BookState::default());
+            return Ok(BookState {
+                unread_highlights: is_regular_file(&mbp_file),
+                ..BookState::default()
+            });
         };
         let uid = header::read_header_checked(&file)
             .map_err(io_error(&file))?
@@ -972,11 +1004,18 @@ impl KindleDevice {
             .modified
             .map(|s| Timestamp(i64::from(s) * 1000))
             .or_else(|| modified(&mbp_file));
-        let annotations = merge(path, uid, &mbp.annotations);
+        // The annotations before the damage can lack their note or their range, so a sync
+        // takes none of them.
+        let annotations = if mbp.damaged {
+            Vec::new()
+        } else {
+            merge(path, uid, &mbp.annotations)
+        };
         Ok(BookState {
             last_read: mbp.last_read.map(u64::from),
             at,
             annotations,
+            unread_highlights: mbp.damaged,
         })
     }
 
@@ -997,6 +1036,7 @@ impl KindleDevice {
             false,
         )
         .unwrap_or_default()
+        .of_book
     }
 
     /// [`KindleDevice::clippings`] of the books `paths`, with calibre's list `calibre`: a
@@ -1008,7 +1048,7 @@ impl KindleDevice {
         paths: &[String],
         calibre: &CalibreIndex<'_>,
         checked: bool,
-    ) -> Result<HashMap<String, Vec<clippings::Clipping>>, KindleError> {
+    ) -> Result<Clipped, KindleError> {
         let file = self.mount.join(clippings::CLIPPINGS);
         let read = if checked {
             read_checked(&file, MAX_CLIPPINGS_FILE)?
@@ -1016,11 +1056,11 @@ impl KindleDevice {
             read_limited(&file, MAX_CLIPPINGS_FILE)
         };
         let Some(bytes) = read else {
-            return Ok(HashMap::new());
+            return Ok(Clipped::default());
         };
         let all = clippings::parse(&String::from_utf8_lossy(&bytes));
         if all.is_empty() {
-            return Ok(HashMap::new());
+            return Ok(Clipped::default());
         }
         // Every book takes part, so that the longest title wins among all of them: the
         // clipping "Dune Messiah" goes to the MOBI book "Dune Messiah", not to the KFX
@@ -1042,11 +1082,20 @@ impl KindleDevice {
             }
             books.push((path.clone(), names));
         }
-        Ok(clippings::by_book(&all, &books)
-            .into_iter()
-            .filter(|(path, _)| !readable.contains(path))
-            .map(|(path, clips)| (path, clips.into_iter().cloned().collect()))
-            .collect())
+        let by_title = clippings::by_book(&all, &books);
+        Ok(Clipped {
+            of_book: by_title
+                .found
+                .into_iter()
+                .filter(|(path, _)| !readable.contains(path))
+                .map(|(path, clips)| (path, clips.into_iter().cloned().collect()))
+                .collect(),
+            shared: by_title
+                .shared
+                .into_iter()
+                .filter(|path| !readable.contains(path))
+                .collect(),
+        })
     }
 
     /// Every book on the device, with the reading values that the Kindle keeps: the
@@ -1097,7 +1146,7 @@ impl KindleDevice {
                 header::read_header(&file)
             };
             let entry = calibre_entry(&calibre, &path);
-            let clip = clipped.get(&path).and_then(|c| c.first());
+            let clip = clipped.of_book.get(&path).and_then(|c| c.first());
             let title = entry
                 .map(|e| e.title.clone())
                 .filter(|t| !t.is_empty())
@@ -1152,32 +1201,44 @@ impl KindleDevice {
     /// book that Readwyn cannot read, from its clippings. A file that the disk cannot read
     /// counts as no data: [`KindleDevice::read_annotations_checked`] tells it apart.
     pub fn read_annotations(&self) -> Vec<DeviceAnnotation> {
-        self.read_annotations_checked().unwrap_or_default()
+        self.read_annotations_checked().unwrap_or_default().found
     }
 
     /// As [`KindleDevice::read_annotations`], but a fault of the disk at a read of a file
     /// of the Kindle is an error: a sync would take the highlights of the file as removed
-    /// (`docs/devices/kindle.md`, "A sync that stops"). The step walks the device and reads
-    /// calibre's list once, and finds the files of the books through one [`FileFinder`] and
-    /// the files beside them through one [`FatFolders`].
-    pub fn read_annotations_checked(&self) -> Result<Vec<DeviceAnnotation>, KindleError> {
+    /// (`docs/devices/kindle.md`, "A sync that stops"). [`Annotations::unread`] names the books
+    /// whose file reads from the disk but is damaged or too large, and the books whose
+    /// clippings name two books. The step walks the device and reads calibre's list once, and
+    /// finds the files of the books through one [`FileFinder`] and the files beside them
+    /// through one [`FatFolders`].
+    pub fn read_annotations_checked(&self) -> Result<Annotations, KindleError> {
         let entries = self.calibre_books_checked()?;
         let paths = book_paths_checked(&self.mount)?;
         let clipped = self.clippings_of(&paths, &CalibreIndex::new(&entries), true)?;
         let mut finder = FileFinder::new();
         let folders = FatFolders::default();
-        let mut found = Vec::new();
+        let clippings_file = self.mount.join(clippings::CLIPPINGS);
+        let clippings_too_large = fs::symlink_metadata(clippings_file)
+            .is_ok_and(|m| m.is_file() && m.len() > MAX_CLIPPINGS_FILE);
+        let mut all = Annotations::default();
         for path in &paths {
-            found.extend(
-                self.book_state_checked_with(path, &mut finder, &folders)?
-                    .annotations,
-            );
-            if let Some(clips) = clipped.get(path) {
+            let state = self.book_state_checked_with(path, &mut finder, &folders)?;
+            all.found.extend(state.annotations);
+            let mut unread = state.unread_highlights || clipped.shared.contains(path);
+            if clippings_too_large {
+                let file = self.mount.join(path);
+                let header = header::read_header_checked(&file).map_err(io_error(&file))?;
+                unread |= header.is_none();
+            }
+            if unread {
+                all.unread.insert(path.clone());
+            }
+            if let Some(clips) = clipped.of_book.get(path) {
                 let clips: Vec<&clippings::Clipping> = clips.iter().collect();
-                found.extend(clippings::annotations(path, &clips));
+                all.found.extend(clippings::annotations(path, &clips));
             }
         }
-        Ok(found)
+        Ok(all)
     }
 
     /// The annotations of the files of the books (`.mbp`, a `.sdr` folder), without the list
@@ -1185,20 +1246,21 @@ impl KindleDevice {
     /// whose position is no clipping location. The device copy for another Mac needs only
     /// them, and the whole read took 3.7 s for a Kindle of 100,000 books (`docs/security.md`).
     /// A device without a `.sdr` folder and without a `.mbp` file has none, and no book is
-    /// looked up.
-    pub fn read_sidecar_annotations(&self) -> Vec<DeviceAnnotation> {
-        let (folders, files) = walk(&self.mount.join(DOCUMENTS));
+    /// looked up. A fault of the disk is an error, as in
+    /// [`KindleDevice::read_annotations_checked`].
+    pub fn read_sidecar_annotations(&self) -> Result<Vec<DeviceAnnotation>, KindleError> {
+        let (folders, files) = walk_checked(&self.mount.join(DOCUMENTS))?;
         self.sidecar_annotations_in(&folders, &files)
     }
 
     /// [`KindleDevice::read_sidecar_annotations`] with the folders and the files of a walk of
-    /// `documents/` that the caller made ([`walk`]): a device of 200,000 folders is not
-    /// walked twice.
+    /// `documents/` that the caller made ([`walk_checked`]): a device of 200,000 folders is
+    /// not walked twice.
     pub fn sidecar_annotations_in(
         &self,
         folders: &[PathBuf],
         files: &[PathBuf],
-    ) -> Vec<DeviceAnnotation> {
+    ) -> Result<Vec<DeviceAnnotation>, KindleError> {
         let named = |path: &Path| path.file_name().map(|n| n.to_string_lossy().into_owned());
         let has_sidecar = folders.iter().filter_map(|f| named(f)).any(|n| is_sdr(&n))
             || files
@@ -1206,14 +1268,18 @@ impl KindleDevice {
                 .filter_map(|f| named(f))
                 .any(|n| n.to_ascii_lowercase().ends_with(".mbp"));
         if !has_sidecar {
-            return Vec::new();
+            return Ok(Vec::new());
         }
         let mut finder = FileFinder::new();
         let fat = FatFolders::default();
-        books_in(&self.mount, files)
-            .iter()
-            .flat_map(|path| self.book_state_with(path, &mut finder, &fat).annotations)
-            .collect()
+        let mut found = Vec::new();
+        for path in books_in(&self.mount, files) {
+            found.extend(
+                self.book_state_checked_with(&path, &mut finder, &fat)?
+                    .annotations,
+            );
+        }
+        Ok(found)
     }
 
     /// The paths of the books of `files` whose files beside them (`.mbp`, a `.sdr` folder)
@@ -1324,9 +1390,10 @@ impl KindleDevice {
     /// beside it (`ryn_device::journal::remove_files`). With `backup_root` (the folder
     /// `kobo-backups` of the app), a journal of the removal stays on the Mac until the end.
     /// If the removal stops after the book went, the next start of the app or the next
-    /// step on the Kindle removes the files beside it (`docs/devices/kindle.md`, "A sync that
-    /// stops"). Each folder that changed is synced before the answer, so a power loss does
-    /// not bring the files back.
+    /// step on the Kindle removes the files beside it that did not change since then: the
+    /// `.sdr` folder can hold the highlights of a later book of the same name
+    /// (`docs/devices/kindle.md`, "A sync that stops"). Each folder that
+    /// changed is synced before the answer, so a power loss does not bring the files back.
     pub fn remove_book_noted(
         &self,
         key: &str,
@@ -1617,3 +1684,7 @@ mod folder_read_faults_tests;
 #[cfg(test)]
 #[path = "lib_database_link_fault_tests.rs"]
 mod database_link_fault_tests;
+
+#[cfg(test)]
+#[path = "lib_unread_highlights_tests.rs"]
+mod unread_highlights_tests;

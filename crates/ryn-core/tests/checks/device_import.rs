@@ -16,7 +16,10 @@ use ryn_api::{
     SyncDirection,
 };
 use ryn_fixtures::kindle::{KindleBook, kindle_mobi, write_kindle};
-use ryn_fixtures::kobo::{KoboBook, KoboHighlight, KoboStoreBook, add_store_books, write_device};
+use ryn_fixtures::kobo::{
+    CalibreDeviceEntry, KoboBook, KoboHighlight, KoboStoreBook, add_store_books,
+    write_calibre_device_files, write_device,
+};
 use ryn_fixtures::{BookSpec, books, protection};
 use support::Env;
 
@@ -301,6 +304,36 @@ fn a_book_that_readwyn_sent_is_the_book_of_the_library() {
         let found = env.core.device_import_books(&lib, &mount).unwrap();
         assert_eq!(found.in_library, 1, "{}", mount.display());
         assert!(found.books.iter().all(|book| book.title != "Dune"));
+    }
+}
+
+/// The Kobo names no author of a PDF that calibre sent, and the list of calibre does: a
+/// library book of the same title by another author is another book.
+#[test]
+fn a_book_with_the_title_of_another_author_in_the_list_of_calibre_can_come_in() {
+    let env = Env::new();
+    let lib = library(&env);
+    let file = env.file("Emma.epub", &epub("Emma", "Jane Austen"));
+    env.core.add_books(&lib, &[file]).unwrap();
+    let path = "Books/Emma.pdf";
+    write_device(
+        &env.kobo(),
+        &[on_kobo(path, "Emma", "", b"%PDF-1.4".to_vec())],
+    );
+    for (author, in_library) in [("Alexander McCall Smith", 0), ("Jane Austen", 1)] {
+        write_calibre_device_files(
+            &env.kobo(),
+            "main",
+            &[CalibreDeviceEntry {
+                lpath: path.into(),
+                uuid: None,
+                application_id: None,
+                title: "Emma".into(),
+                authors: vec![author.into()],
+            }],
+        );
+        let found = env.core.device_import_books(&lib, &env.kobo()).unwrap();
+        assert_eq!(found.in_library, in_library, "{author}");
     }
 }
 

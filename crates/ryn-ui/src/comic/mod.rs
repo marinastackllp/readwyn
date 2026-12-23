@@ -133,6 +133,13 @@ impl Focusable for ComicView {
     }
 }
 
+impl ComicView {
+    /// The focus of the whole view: while it holds the focus, the page does not take it.
+    pub(crate) fn root_focus(&self) -> FocusHandle {
+        self.focus.clone()
+    }
+}
+
 fn color(value: theme::Rgba) -> Hsla {
     theme::color(value)
 }

@@ -359,6 +359,7 @@ fn a_quit_asks_while_the_books_of_an_e_reader_come_in() {
         address: "other:1".into(),
     };
     state.library.extras.jobs = vec![job(JobState::Running, true)];
+    assert!(state.quit_needs_jobs(), "the import can have ended since");
     assert_eq!(state.ask_quit(), crate::import::QuitStep::Ask);
     assert_eq!(
         state.quit_alert().unwrap().0,
@@ -366,6 +367,7 @@ fn a_quit_asks_while_the_books_of_an_e_reader_come_in() {
     );
     state.cancel_quit();
     state.library.extras.jobs = vec![job(JobState::Running, false)];
+    assert!(!state.quit_needs_jobs());
     assert_eq!(state.ask_quit(), crate::import::QuitStep::Now);
 }
 

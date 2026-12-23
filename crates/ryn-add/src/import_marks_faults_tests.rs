@@ -3,6 +3,8 @@
 //! keeps the mark, and the next start removes the library (`docs/storage.md`, "Faults of
 //! the computer").
 
+use ryn_host::library_file::write_library_file;
+
 use super::*;
 
 #[test]

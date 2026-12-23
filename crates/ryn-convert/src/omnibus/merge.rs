@@ -3,15 +3,15 @@
 use ryn_text::text;
 use std::collections::{HashMap, HashSet};
 
-use ryn_formats::{ChapterText, decode_text_file};
+use ryn_formats::{ChapterText, Token, Tokenizer, decode_text_file, local_name};
 use ryn_parse::{escape, percent};
 use sha2::{Digest, Sha256};
 
-use super::NewBook;
 use super::refs::{Target, references, rewrite_css, rewrite_markup};
 use super::source::{Source, SourceItem};
+use super::{NewBook, overlay};
 use crate::ConvertError;
-use crate::epub_out::{Item, Package, SpineRef, TocEntry, media_type};
+use crate::epub_out::{Item, Metadata, Overlay, Package, SpineRef, TocEntry, media_type};
 
 #[derive(Debug, Clone, Default)]
 pub struct MergeBook {
@@ -29,7 +29,7 @@ pub struct MergeOptions {
     pub book: NewBook,
     pub cover: Option<Vec<u8>>,
     /// "Start each book with its cover": each book starts with a page with its cover.
-    /// Off, a page at the start of a book that holds only an image goes.
+    /// Off, a page at the start of a book that holds only one image goes.
     pub cover_pages: bool,
 }
 
@@ -57,15 +57,49 @@ fn unique_id(wanted: &str, used: &mut HashSet<String>) -> String {
     id
 }
 
-/// A page with nothing but an image: a cover page (no canonical text, and an image).
+/// A page with nothing but one image: a cover page. It has no canonical text, it names one
+/// image file, and it shows one picture (`one_picture_at_most`). A page of several images
+/// is a page of the book, for example of an art book or a scanned book.
 pub(crate) fn is_cover_page(html: &str, full: &str) -> bool {
-    ChapterText::parse(html).is_empty()
-        && references(html, full, false).iter().any(|(p, _)| {
-            let lower = p.to_ascii_lowercase();
+    let images: HashSet<String> = references(html, full, false)
+        .into_iter()
+        .map(|(path, _)| path)
+        .filter(|path| {
+            let lower = path.to_ascii_lowercase();
             [".jpg", ".jpeg", ".png", ".gif", ".webp", ".svg"]
                 .iter()
                 .any(|e| lower.ends_with(e))
         })
+        .collect();
+    images.len() == 1 && one_picture_at_most(html) && ChapterText::parse(html).is_empty()
+}
+
+/// True if a page has one picture or none, and no film, sound, or other embedded page. A
+/// page can show its one image with CSS, so it can have no picture element. An `svg` and
+/// the first `image` in it are one picture.
+fn one_picture_at_most(html: &str) -> bool {
+    let mut pictures = 0;
+    // An `svg` is open that has no `image` yet.
+    let mut empty_svg = false;
+    for token in Tokenizer::new(html) {
+        match token {
+            Token::Start {
+                name, self_closing, ..
+            } => match local_name(name).as_str() {
+                "svg" if !empty_svg => {
+                    pictures += 1;
+                    empty_svg = !self_closing;
+                }
+                "image" if empty_svg => empty_svg = false,
+                "img" | "image" | "object" => pictures += 1,
+                "audio" | "video" | "embed" | "iframe" => return false,
+                _ => {}
+            },
+            Token::End { name } if local_name(name) == "svg" => empty_svg = false,
+            _ => {}
+        }
+    }
+    pictures <= 1
 }
 
 fn hash(bytes: &[u8]) -> [u8; 32] {
@@ -107,6 +141,10 @@ fn cover_page(title: &str, image: &str, lang: Option<&str>) -> String {
 /// - The package document is `content.opf` at the root of the archive. The manifest keeps
 ///   the media type, the properties, and the fallback of each item, except the properties
 ///   `nav` and `cover-image`. An item ID gets the prefix `b<n>-`.
+/// - A document keeps its recorded narration (the attribute `media-overlay`), with the
+///   length of each SMIL file and of the whole narration. A text that goes takes its
+///   narration with it (`overlay::kept`). The class of the active text is the one of the
+///   first book with a narration, because a package has one.
 /// - The spine is the spine of each book in order, with `linear` and the spine properties
 ///   of each item. The page progression direction is the direction of the first book. A
 ///   book without a document in its spine stops the merge with an error.
@@ -147,6 +185,8 @@ pub fn merge(books: &[MergeBook], options: &MergeOptions) -> Result<Vec<u8>, Con
     // The new full path of each image and font, by its bytes.
     let mut stored: HashMap<[u8; 32], (String, String)> = HashMap::new();
     let mut languages = Vec::new();
+    // The class names of the narration, for the metadata of the merged book.
+    let mut classes = Metadata::default();
     let lang = sources
         .iter()
         .flat_map(|s| s.languages.first())
@@ -180,6 +220,20 @@ pub fn merge(books: &[MergeBook], options: &MergeOptions) -> Result<Vec<u8>, Con
         if leading_cover && !options.cover_pages {
             dropped.insert(spine[0].1.full.clone());
         }
+        // A SMIL file whose documents all go goes with them.
+        let narrations = |gone: bool| {
+            let items = source.items.iter();
+            items
+                .filter(|item| dropped.contains(&item.full) == gone)
+                .filter_map(|item| source.overlay(item))
+                .map(|smil| &smil.full)
+                .collect::<HashSet<_>>()
+        };
+        let silent: Vec<String> = narrations(true)
+            .difference(&narrations(false))
+            .map(|full| (*full).clone())
+            .collect();
+        dropped.extend(silent);
         // The images and fonts that another book already stores.
         let mut alias: HashMap<String, (String, String)> = HashMap::new();
         let mut emitted: Vec<(&SourceItem, String, String)> = Vec::new();
@@ -235,8 +289,21 @@ pub fn merge(books: &[MergeBook], options: &MergeOptions) -> Result<Vec<u8>, Con
             }
         };
         let rewrite = !alias.is_empty() || dropped.len() > usize::from(source.ncx.is_some());
+        // The length of the narration of each SMIL file of the merged book.
+        let mut lengths: HashMap<&str, u64> = HashMap::new();
         for (item, new_full, id) in &emitted {
-            let rewritten = if rewrite && (item.is_document() || item.is_svg() || item.is_css()) {
+            let rewritten = if rewrite && item.is_smil() {
+                let text = decode_text_file(source.data(&item.full).map_or(&[][..], |d| d));
+                let mut keep =
+                    |path: &str, fragment: Option<&str>| resolve(path, fragment) != Target::Gone;
+                let Some(kept) = overlay::kept(&text, new_full, &mut keep) else {
+                    continue;
+                };
+                (kept != text).then(|| {
+                    lengths.insert(&item.full, overlay::length(&kept, new_full));
+                    kept.into_bytes()
+                })
+            } else if rewrite && (item.is_document() || item.is_svg() || item.is_css()) {
                 let text = decode_text_file(source.data(&item.full).map_or(&[][..], |d| d));
                 let changed = if item.is_css() {
                     rewrite_css(&text, new_full, new_full, &mut resolve)
@@ -247,6 +314,11 @@ pub fn merge(books: &[MergeBook], options: &MergeOptions) -> Result<Vec<u8>, Con
             } else {
                 None
             };
+            if item.is_smil() {
+                lengths
+                    .entry(&item.full)
+                    .or_insert_with(|| source.overlay_length(item));
+            }
             // A file that keeps its bytes moves into the merged book after the loop, when
             // no part of the merge reads the sources any more.
             let data = match rewritten {
@@ -269,6 +341,23 @@ pub fn merge(books: &[MergeBook], options: &MergeOptions) -> Result<Vec<u8>, Con
                 fallback: item.fallback.as_ref().and_then(|f| id_map.get(f).cloned()),
                 data,
             });
+        }
+
+        let narrated = package.overlays.len();
+        for (item, _, id) in &emitted {
+            if let Some(smil) = source.overlay(item)
+                && let Some(smil_id) = id_map.get(&smil.id)
+                && let Some(&milliseconds) = lengths.get(smil.full.as_str())
+            {
+                package.overlays.push(Overlay {
+                    document: id.clone(),
+                    smil: smil_id.clone(),
+                    milliseconds,
+                });
+            }
+        }
+        if package.overlays.len() > narrated {
+            overlay::add_classes(&mut classes, source);
         }
 
         // The spine of the book, with its cover page first.
@@ -396,6 +485,7 @@ pub fn merge(books: &[MergeBook], options: &MergeOptions) -> Result<Vec<u8>, Con
         package.cover = Some(id);
     }
     package.metadata = super::metadata(&options.book, &languages);
+    package.metadata.properties.append(&mut classes.properties);
     package.write()
 }
 
@@ -440,3 +530,7 @@ mod active_content_tests;
 #[cfg(test)]
 #[path = "merge_clean_names_tests.rs"]
 mod clean_names_tests;
+
+#[cfg(test)]
+#[path = "merge_first_page_of_pictures_tests.rs"]
+mod first_page_of_pictures_tests;

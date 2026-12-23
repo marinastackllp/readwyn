@@ -312,6 +312,22 @@ impl Column<'_> {
         end
     }
 
+    /// True if the line of `offset` of `chapter` starts in a view `height` high at `place`.
+    pub fn shows_line(&self, place: Place, height: f32, chapter: u32, offset: u32) -> bool {
+        let Some(layout) = self.layouts.get(&chapter) else {
+            return false;
+        };
+        let index = layout.page_for_offset(offset);
+        let Some(page) = layout.pages.get(index) else {
+            return false;
+        };
+        self.shown(place, height, 0.0)
+            .iter()
+            .filter(|strip| (strip.chapter, strip.page) == (chapter, index))
+            .map(|strip| strip.text_top() + top_of(page, offset))
+            .any(|top| -0.5 <= top && top < height)
+    }
+
     /// The place that shows `offset` of `chapter`: its line at the top of the view, so
     /// that a place that opens again shows the same line at the same height. The first
     /// line of a chapter shows with the space above the chapter.
@@ -388,10 +404,32 @@ impl ReaderModel {
         if moved == place {
             return false;
         }
+        self.leave_kept_jump();
         self.set_column_place(moved);
         self.place.anchor = None;
         self.place.jumped = false;
         true
+    }
+
+    /// True if a jump to `offset` of `chapter` leaves the same line at the top of the view
+    /// Scroll. A place that waits to be found counts as the place of the column.
+    pub fn column_stays(&self, chapter: u32, offset: u32) -> bool {
+        let Some(geometry) = self.pages.geometry else {
+            return false;
+        };
+        let column = self.column();
+        let jump = |chapter: u32, offset: u32| {
+            let place = column.place_of(chapter, offset)?;
+            Some(column.filled(place, geometry.view_height))
+        };
+        let here = match self.place.target {
+            Some(target) => jump(self.place.spread.chapter, target),
+            None => Some(self.column_place()),
+        };
+        let line = |place: Place| Some((place.chapter, column.offset(place)?));
+        jump(chapter, offset)
+            .and_then(line)
+            .is_some_and(|there| here.and_then(line) == Some(there))
     }
 
     /// Ends the selection and forgets the chapter of the last press: they belong to the

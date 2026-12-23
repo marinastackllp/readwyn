@@ -63,6 +63,11 @@ impl Home {
 
     /// Runs `readwyn --cli ARGS`, and fails the test if it runs longer than a minute.
     fn cli(&self, args: &[&str]) -> Output {
+        self.cli_with(None, args)
+    }
+
+    /// [`Home::cli`] while `READWYN_LIBRARY` is `library`.
+    fn cli_with(&self, library: Option<&str>, args: &[&str]) -> Output {
         let mut command = Command::new(env!("CARGO_BIN_EXE_readwyn"));
         if self.hold_jobs {
             command.env(ryn_knobs::HOST_HOLD_JOBS.name(), "1");
@@ -75,6 +80,7 @@ impl Home {
             .env_remove("XDG_CACHE_HOME")
             .env_remove("XDG_CONFIG_HOME")
             .env_remove("READWYN_LIBRARY")
+            .envs(library.map(|name| ("READWYN_LIBRARY", name)))
             .env(ryn_knobs::HOST_IDLE.name(), self.idle)
             .env(
                 "DBUS_SESSION_BUS_ADDRESS",
@@ -417,4 +423,22 @@ fn a_completion_waits_at_most_one_second_for_the_libraries() {
     let output = home.cli(&["__complete", "books", "--library", ""]);
     let text = String::from_utf8_lossy(&output.stdout).into_owned();
     assert_eq!(text.lines().count(), 1, "{text}");
+}
+
+/// The program gives the variable to the completion, as to a command.
+#[test]
+fn a_completion_reads_the_library_of_the_variable() {
+    let home = Home::new();
+    home.json(&["library", "create", "Work"]);
+    let file = home.path().join("emma.epub");
+    let emma = ryn_fixtures::books::BookSpec::new("Emma", "Jane Austen");
+    std::fs::write(&file, ryn_fixtures::books::epub(&emma)).unwrap();
+    home.json(&["book", "add", "--library", "Work", file.to_str().unwrap()]);
+    let books = |library| {
+        let output = home.cli_with(library, &["__complete", "book", "show", ""]);
+        assert!(output.status.success(), "{output:?}");
+        String::from_utf8_lossy(&output.stdout).into_owned()
+    };
+    assert_eq!(books(Some("Work")), "1\tEmma\n");
+    assert_eq!(books(None), "");
 }

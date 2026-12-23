@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
+use ryn_api::details::stored_description;
 use ryn_api::health::{AddAction, AddChoice};
 use ryn_api::{
     AddReport, BookEdit, BookId, BookKind, BookQuery, BooksEdit, Filter, LibraryId, LibraryInfo,
@@ -410,7 +411,9 @@ fn edit_one(ctx: &Ctx<'_>, book: BookId) -> CliResult<Output> {
     let mut edit = BookEdit {
         title: ctx.value("--title").map(str::to_owned),
         publisher: ctx.value("--publisher").map(text_or_none),
-        description: ctx.value("--description").map(text_or_none),
+        description: ctx
+            .value("--description")
+            .map(|text| text_or_none(text).as_deref().map(stored_description)),
         language: ctx.value("--language").map(text_or_none),
         ..BookEdit::default()
     };

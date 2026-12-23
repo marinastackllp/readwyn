@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::details::{parse_page_count, parse_pubdate, parse_series_index};
+use crate::details::{parse_page_count, parse_pubdate, parse_series_index, stored_description};
 use crate::{BookEdit, FacetValue, Genre, MetadataLookup, SeriesRef};
 
 /// The identifiers that "Add identifier" offers, by scheme, with their labels.
@@ -188,7 +188,7 @@ impl EditValues {
 
     /// The edit of the fields that differ from `stored`, or the first value that does not
     /// read. A series and its number go together, and the number defaults to 1. Text
-    /// without characters is no value.
+    /// without characters is no value, and a book always has a title.
     pub fn edit_over(&self, stored: &EditValues) -> Result<BookEdit, String> {
         let v = self;
         let changed = |field: EditField| self.differs(stored, &field);
@@ -198,7 +198,8 @@ impl EditValues {
         };
         let mut edit = BookEdit::default();
         if changed(EditField::Title) {
-            edit.title = Some(v.title.trim().to_owned());
+            let title = text(&v.title).ok_or(ryn_text::text!("core-book-needs-title"))?;
+            edit.title = Some(title);
         }
         if changed(EditField::Authors) {
             edit.authors = Some(v.authors.clone());
@@ -232,7 +233,7 @@ impl EditValues {
             edit.section = Some(v.section);
         }
         if changed(EditField::Description) {
-            edit.description = Some(text(&v.description));
+            edit.description = Some(text(&v.description).as_deref().map(stored_description));
         }
         for (scheme, _) in stored.identifiers.iter().chain(&v.identifiers) {
             if changed(EditField::Identifier(scheme.clone())) {
@@ -243,10 +244,11 @@ impl EditValues {
         Ok(edit)
     }
 
-    /// Fills the fields from a metadata lookup: the description, the genres that the
-    /// book lacks, a page count if the book has none or only the `estimate` from the word
-    /// count, and the identifiers it lacks. It never adds tags. The cover goes in the
-    /// result: it is no text. The result records the source of each filled field.
+    /// Fills the fields from a metadata lookup: the `description` (`None` keeps the one of
+    /// the form, for example the text that the user typed), the genres that the book lacks,
+    /// a page count if the book has none or only the `estimate` from the word count, and
+    /// the identifiers it lacks. It never adds tags. The cover goes in the result: it is no
+    /// text. The result records the source of each filled field.
     pub fn fill_from(
         &mut self,
         lookup: &MetadataLookup,
@@ -462,3 +464,7 @@ pub fn add_name(list: &mut Vec<String>, name: &str) -> bool {
 #[cfg(test)]
 #[path = "edit_form_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "edit_form_description_characters_tests.rs"]
+mod description_characters_tests;

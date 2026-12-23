@@ -11,14 +11,15 @@ use ryn_store::{Event, Store, StoreError};
 use ryn_text::text;
 
 use crate::config::Paths;
+use crate::library_file::{LIBRARY_FILE, library_id, remove_left_mark};
 
 /// Upgrades the library `id` in `data_folder` if an early test build wrote it
 /// (`ryn_store::upgrade`). `Core` calls it before each open of a store: the store would read
 /// the ratings of such a library as other ratings.
 pub fn upgrade(paths: &Paths, id: &LibraryId, data_folder: &Path) -> Result<(), StoreError> {
     let backups = paths.upgrade_backups_folder();
-    if let Some(backup) = ryn_store::upgrade::upgrade(data_folder, &paths.cache_file(id), &backups)?
-    {
+    let cache = paths.cache_file(id);
+    if let Some(backup) = ryn_store::upgrade::upgrade(data_folder, &cache, &backups, &library_id)? {
         log::info!("upgraded a library; its backup: {}", backup.display());
     }
     Ok(())
@@ -82,28 +83,39 @@ pub struct StoreLock {
 }
 
 impl StoreLock {
-    /// The lock of `store`, not closed.
-    pub fn new(store: Store) -> StoreLock {
+    /// The lock of `store`, not closed. Each append to the store first removes the mark of an
+    /// import that ended, if it is still there (`remove_left_mark`): else the next start
+    /// removes the library with the change.
+    pub fn new(mut store: Store) -> StoreLock {
+        store.set_before_append(|folder| {
+            remove_left_mark(folder).map_err(|e| StoreError::io(&folder.join(LIBRARY_FILE), e))
+        });
         StoreLock {
             store: std::sync::Mutex::new(store),
             closed: std::sync::atomic::AtomicBool::new(false),
         }
     }
 
-    /// Closes the store, and waits until the call that holds its lock ends.
+    /// Closes the store, and waits until the call that holds its lock ends. The mark of an
+    /// import that ended goes, if it is still there (`remove_left_mark`).
     fn close(&self) {
         self.closed.store(true, std::sync::atomic::Ordering::SeqCst);
-        drop(self.store.lock());
+        if let Ok(store) = self.store.lock() {
+            let _ = remove_left_mark(store.data_dir());
+        }
     }
 }
 
 /// Locks the store of a library. A store that a panic poisoned gives an error of the
-/// call, and a store that `Core::close_all` closed gives [`libraries_closed`].
+/// call, and a store that `Core::close_all` closed gives [`libraries_closed`]. The mark of an
+/// import that ended goes, if it is still there (`remove_left_mark`). If it does not go, the
+/// reads of the store work, and only an append fails ([`StoreLock::new`]).
 pub fn lock_store(store: &StoreLock) -> ApiResult<std::sync::MutexGuard<'_, Store>> {
     let guard = lock_slot(&store.store)?;
     if store.closed.load(std::sync::atomic::Ordering::SeqCst) {
         return Err(libraries_closed());
     }
+    let _ = remove_left_mark(guard.data_dir());
     Ok(guard)
 }
 
@@ -164,24 +176,14 @@ pub fn reading_state(store: &Store, book: BookId) -> ApiResult<ryn_store::Readin
 }
 
 /// `book`, or the book that kept its highlights and bookmarks when a merge of Library
-/// health removed it (`Cache::merged_into`), after each merge of a chain. A call that stores,
+/// health removed it (`Cache::end_of_merges`), after each merge of a chain. A call that stores,
 /// changes, or removes a highlight or a bookmark of a removed book, or saves a word of it to
 /// My Words, acts on the kept book. A change that another Mac queued offline before the
 /// merge names the removed book, so it reaches the kept book when its queue goes.
 pub fn live_book(store: &Store, book: BookId) -> ApiResult<BookId> {
-    /// The most merges that the walk follows. If the walk reaches the limit, the book
-    /// is not found. A chain of merges is short; the limit ends a loop of a damaged
-    /// cache.
-    const MAX_MERGES: usize = 64;
-    let mut current = book;
-    for _ in 0..MAX_MERGES {
-        if store.cache().book_exists(current).map_err(store_error)? {
-            return Ok(current);
-        }
-        match store.cache().merged_into(current).map_err(store_error)? {
-            Some(kept) => current = kept,
-            None => break,
-        }
+    let live = store.cache().end_of_merges(book).map_err(store_error)?;
+    if store.cache().book_exists(live).map_err(store_error)? {
+        return Ok(live);
     }
     // Not UI text: an error for developers: the app names only a book of the list.
     Err(ApiError::not_found(format!("no book {book}")))
@@ -199,3 +201,7 @@ pub fn detail_without_notes(store: &Store, book: BookId) -> ApiResult<BookDetail
         // Not UI text: an error for developers: the app names only a book of the list.
         .ok_or_else(|| ApiError::not_found(format!("no book {book}")))
 }
+
+#[cfg(test)]
+#[path = "store_upgrade_of_two_libraries_tests.rs"]
+mod upgrade_of_two_libraries_tests;

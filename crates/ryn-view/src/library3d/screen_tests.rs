@@ -38,7 +38,7 @@ fn a_new_screen_has_no_cards_and_no_search() {
 fn the_books_of_a_visit_give_the_tier_the_count_and_the_controls_card() {
     let mut s = screen();
     let settings = Library3dSettings::default();
-    s.apply_loaded(22, Tier::Nook, None, settings.clone());
+    s.apply_loaded(22, Tier::Nook, None, settings.clone(), false);
     assert_eq!(s.tier, Some(Tier::Nook));
     assert_eq!(s.count, 22);
     assert_eq!(s.card(), Some(&Card::Controls));
@@ -63,7 +63,7 @@ fn a_new_screen_shows_the_opening_and_has_not_failed() {
 #[test]
 fn an_error_of_the_renderer_gives_the_state_failed_without_the_opening() {
     let mut s = screen();
-    s.apply_loaded(22, Tier::Nook, None, Library3dSettings::default());
+    s.apply_loaded(22, Tier::Nook, None, Library3dSettings::default(), false);
     s.open_search();
     s.panel_slot = Some(2);
     s.walk_to(2);
@@ -123,7 +123,8 @@ fn the_state_failed_words_its_reason_and_its_button() {
 #[test]
 fn closing_the_controls_for_the_first_time_saves_the_settings() {
     let mut s = screen();
-    s.cards = vec![Card::Controls];
+    s.apply_loaded(3, Tier::Nook, None, Library3dSettings::default(), false);
+    assert_eq!(s.cards, vec![Card::Controls]);
     assert_eq!(
         s.close_card(),
         Some(CardClosed {
@@ -135,9 +136,28 @@ fn closing_the_controls_for_the_first_time_saves_the_settings() {
 }
 
 #[test]
+fn closing_the_controls_before_the_load_ends_saves_and_shares_nothing() {
+    // The help button works while "Opening your library…" shows. The settings of the
+    // screen are still the defaults, not the stored ones.
+    let mut s = screen();
+    s.show_controls();
+    assert_eq!(
+        s.close_card(),
+        Some(CardClosed {
+            save_settings: false
+        })
+    );
+    assert_eq!(s.settings_to_share(), None);
+}
+
+#[test]
 fn closing_a_card_that_is_not_new_saves_nothing() {
     let mut s = screen();
-    s.settings.controls_shown = true;
+    let settings = Library3dSettings {
+        controls_shown: true,
+        ..Library3dSettings::default()
+    };
+    s.apply_loaded(3, Tier::Nook, None, settings, false);
     s.cards = vec![Card::Controls, Card::Controls];
     assert_eq!(
         s.close_card(),

@@ -1112,6 +1112,12 @@ fn remove_from_device_gives_the_focus_to_the_details_tab() {
         size: 1_900_000,
         sent: Some(Timestamp(1_791_000_000_000)),
     }];
+    // The Kobo of the file is connected: the removal goes only to that device.
+    books.devices = vec![DeviceInfo {
+        mount_point: books.device_files[0].mount.clone(),
+        key: Some(books.device_files[0].key.clone()),
+        ..Default::default()
+    }];
     let (view, vcx) = open_page(&mut cx, books);
     update(&view, vcx, |v, window, cx| {
         v.set_book_tab(BookTab::Details, window, cx)

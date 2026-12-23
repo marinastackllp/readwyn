@@ -13,45 +13,23 @@ use serde_json::json;
 use crate::commands::Ctx;
 use crate::{CliError, CliResult, Output, PROGRAM, json};
 
-/// A comic open for its pages. It closes when it drops. The open records no reading time:
-/// a session records time only after a stored position, and these commands store none.
-struct Open<'a> {
-    api: &'a dyn Backend,
-    library: LibraryId,
-    book: BookId,
-    comic: ComicBook,
-}
-
-impl<'a> Open<'a> {
-    fn new(api: &'a dyn Backend, library: &LibraryId, book: BookId) -> CliResult<Open<'a>> {
-        if !api.book(library, book)?.is_comic() {
-            return Err(CliError::usage(format!(
-                "the book {} is no comic: `{PROGRAM} book text {}` prints its text",
-                book.0, book.0
-            )));
-        }
-        let comic = api.open_comic(library, book)?;
-        Ok(Open {
-            api,
-            library: library.clone(),
-            book,
-            comic,
-        })
+/// The comic `book` for its pages (`ReaderCalls::comic_book`). It is no reading session: a
+/// command records no reading time, and the reading of the same comic in the app goes on.
+fn comic_of(api: &dyn Backend, library: &LibraryId, book: BookId) -> CliResult<ComicBook> {
+    if !api.book(library, book)?.is_comic() {
+        return Err(CliError::usage(format!(
+            "the book {} is no comic: `{PROGRAM} book text {}` prints its text",
+            book.0, book.0
+        )));
     }
-}
-
-impl Drop for Open<'_> {
-    fn drop(&mut self) {
-        let _ = self.api.close_reader(&self.library, self.book);
-    }
+    Ok(api.comic_book(library, book)?)
 }
 
 /// `comic pages`. A book that is no comic is a usage error.
 pub(crate) fn pages(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let library = ctx.library()?;
-    let open = Open::new(ctx.api()?, &library.id, ctx.book(0)?)?;
-    let pages: Vec<_> = open
-        .comic
+    let comic = comic_of(ctx.api()?, &library.id, ctx.book(0)?)?;
+    let pages: Vec<_> = comic
         .pages
         .iter()
         .enumerate()
@@ -67,9 +45,9 @@ pub(crate) fn pages(ctx: &mut Ctx<'_>) -> CliResult<Output> {
         .collect();
     Ok(Output::List(
         json!({
-            "book": open.book.0,
-            "title": open.comic.title,
-            "direction": json::value(&open.comic.direction),
+            "book": comic.book.0,
+            "title": comic.title,
+            "direction": json::value(&comic.direction),
             "count": pages.len(),
             "pages": pages,
         }),
@@ -89,9 +67,9 @@ pub(crate) fn page(ctx: &mut Ctx<'_>) -> CliResult<Output> {
         .value("--out")
         .ok_or_else(|| CliError::usage("give the file of the image with --out FILE, or --out -"))?;
     let api = ctx.api()?;
-    let open = Open::new(api, &library.id, book)?;
-    let count = open.comic.pages.len();
-    let Some(page) = open.comic.pages.get(index as usize) else {
+    let comic = comic_of(api, &library.id, book)?;
+    let count = comic.pages.len();
+    let Some(page) = comic.pages.get(index as usize) else {
         return Err(CliError::usage(format!(
             "the comic has no page {index}: its pages are 0 to {}",
             count.saturating_sub(1)

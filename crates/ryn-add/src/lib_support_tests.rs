@@ -106,6 +106,10 @@ impl AddHost for TestAddHost {
 
     fn remove_unfinished_library(&self, _: &LibraryId) {}
 
+    fn read_libraries_again(&self) -> ApiResult<()> {
+        Ok(())
+    }
+
     fn registered_libraries(&self) -> Vec<LibraryInfo> {
         Vec::new()
     }

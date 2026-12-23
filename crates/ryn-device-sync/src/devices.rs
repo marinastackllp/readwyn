@@ -104,6 +104,14 @@ impl DeviceSync<'_> {
         found
     }
 
+    /// The first connected e-reader, for a call that names none.
+    pub fn first_ereader(&self) -> ApiResult<Ereader> {
+        self.ereaders()
+            .into_iter()
+            .next()
+            .ok_or_else(|| ApiError::new(ErrorKind::NotConnected, text!("core-no-device")))
+    }
+
     /// The connected devices with an ID, by device key.
     fn connected_by_key(&self) -> BTreeMap<String, Ereader> {
         self.ereaders()
@@ -506,7 +514,8 @@ impl DeviceSync<'_> {
     /// A Kobo backup holds the database of the Kobo: it goes back through a temporary
     /// file, a sync, and a rename (`ryn_kobo::KoboDevice::restore_backup`). A file of
     /// `vocab.db` of a Kindle never goes back: the report names it in `left_out`. On an MTP
-    /// device, the restore writes the mirror, and the write-back then writes the device.
+    /// device, the restore writes the mirror, and the write-back then writes the device. The
+    /// backup stays, also if the restore fails (`ryn_device::backups::keep_during_restore`).
     pub fn restore_device_backup_at(&self, mount: &Path, name: &str) -> ApiResult<RestoreReport> {
         let root = self.backups_folder()?;
         let backup = ryn_device::backups::list_backups(&root)
@@ -514,6 +523,8 @@ impl DeviceSync<'_> {
             .into_iter()
             .find(|b| b.name == name)
             .ok_or_else(|| ApiError::not_found(text!("core-backup-not-found")))?;
+        // Until the write-back to an MTP device is done: a restore that fails keeps its backup.
+        let _kept = ryn_device::backups::keep_during_restore(&backup.folder);
         let kind = backup_kind(&backup.kind);
         // One write at a time: a sync does not write while the restore writes.
         let _turn = self.host.device_sync_fields().device_sync_turn.lock();

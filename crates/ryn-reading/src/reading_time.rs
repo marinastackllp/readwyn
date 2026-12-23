@@ -11,6 +11,8 @@
 //! session of another Mac.
 
 use std::collections::HashMap;
+use std::io;
+use std::path::Path;
 use std::sync::Arc;
 
 use parking_lot::{Mutex, RwLock};
@@ -22,6 +24,7 @@ use ryn_api::{
 use ryn_host::store::{append, reading_state, store_error};
 use ryn_reader::ReaderDoc;
 use ryn_store::Event;
+use serde::{Deserialize, Serialize};
 
 use crate::ReadingHost;
 
@@ -43,7 +46,8 @@ type Place = (usize, u32);
 
 /// Who reads in a session: the app of this Mac (the calls of `Backend`), or a paired Mac
 /// of the server, by its Mac ID.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum SessionOwner {
     ThisMac,
     Mac(String),
@@ -61,8 +65,11 @@ mod session {
         /// The time of the last page.
         pub(super) last: Timestamp,
         pub(super) place: Place,
-        /// True after the first stored position: the reading is not private.
+        /// True after the first stored position. A reader that opens the book at its stored
+        /// place stores none before the first page turn.
         pub(super) stored: bool,
+        /// The user opened the book in private reading.
+        pub(super) private: bool,
         pub(super) millis: i64,
         pub(super) sample_words: u64,
         pub(super) sample_millis: i64,
@@ -80,6 +87,7 @@ mod session {
                 last: now,
                 place,
                 stored: false,
+                private: false,
                 millis: 0,
                 sample_words: 0,
                 sample_millis: 0,
@@ -94,14 +102,21 @@ mod session {
 
     /// A session of a paired Mac that went away while its reader was open: the server wrote
     /// its time and released the book. If the Mac comes back and turns a page, the session
-    /// goes on from here.
-    #[derive(Debug, Clone, Copy)]
+    /// goes on from here. A session that was open when this process gave up the libraries
+    /// goes on in the same way, in the process that takes them
+    /// (`Core::continue_handed_sessions`).
+    #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
     pub struct Away {
         pub(super) place: Place,
         pub(super) stored: bool,
+        /// A private reading without a stored position: it never goes into
+        /// `sessions-to-continue.json`.
+        #[serde(skip)]
+        pub(super) private: bool,
         pub(super) comic: bool,
         /// The time up to which the session is counted: the drop, or its last page if the
-        /// Mac was idle longer than the idle limit before the drop.
+        /// Mac was idle longer than the idle limit before the drop. For a session without a
+        /// page turn, whose time is not written, it is the open of the book.
         pub(super) at: Timestamp,
     }
 }
@@ -154,6 +169,36 @@ impl Sessions {
             .extend(records);
     }
 
+    /// Gives `record`, which a page turn took from `session` and could not write, back to
+    /// `session`. A close can end the session before that write fails: no write of the
+    /// session comes after it, so the record waits for the next write of the time of `book`.
+    fn give_back(
+        &self,
+        library: &LibraryId,
+        book: BookId,
+        record: Event,
+        session: &Mutex<Session>,
+    ) {
+        let mut session = session.lock();
+        match record {
+            Event::ReadingTimeRecorded {
+                started,
+                seconds,
+                sample_words,
+                sample_seconds,
+                sample_pages,
+                ..
+            } if !session.ended => {
+                session.started = started;
+                session.millis += seconds as i64 * 1000;
+                session.sample_words += sample_words;
+                session.sample_millis += sample_seconds as i64 * 1000;
+                session.sample_pages += sample_pages;
+            }
+            record => self.keep_unsaved(library, book, vec![record]),
+        }
+    }
+
     fn of_library(&self, library: &LibraryId) -> Vec<Arc<Mutex<Session>>> {
         self.live
             .lock()
@@ -182,9 +227,20 @@ impl Sessions {
         };
         let mut session = Session::new(away.at, away.place, away.comic);
         session.stored = away.stored;
+        session.private = away.private;
         let session = Arc::new(Mutex::new(session));
         live.insert(key.clone(), session.clone());
         Some(session)
+    }
+}
+
+/// The sessions that wait in `sessions-to-continue.json` for the process that takes the
+/// libraries. No file is no session.
+fn read_handed(file: &Path) -> io::Result<Vec<(SessionKey, Away)>> {
+    match std::fs::read(file) {
+        Ok(bytes) => Ok(serde_json::from_slice(&bytes)?),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(error) => Err(error),
     }
 }
 
@@ -304,29 +360,32 @@ impl dyn ReadingHost + '_ {
         Ok(pages_per_minute(pages, (millis / 1000) as u64))
     }
 
-    /// Opens the reader of `book` for `owner`, and starts the clock of its session.
+    /// Opens the reader of `book` for `owner`, and starts the clock of its session. The
+    /// session of a private reading leaves no trace on the disk.
     pub fn open_reader_for(
         &self,
         owner: &SessionOwner,
         library: &LibraryId,
         book: BookId,
+        private: bool,
     ) -> ApiResult<ReaderBook> {
         let reader = self.open_reader_book(library, book)?;
-        self.start_session(owner, library, book, reader.position.as_ref())?;
+        self.start_session(owner, library, book, reader.position.as_ref(), private)?;
         Ok(reader)
     }
 
     /// Opens the page reader of the comic `book` for `owner`, and starts the clock of its
-    /// session.
+    /// session, as `open_reader_for` does.
     pub fn open_comic_for(
         &self,
         owner: &SessionOwner,
         library: &LibraryId,
         book: BookId,
+        private: bool,
     ) -> ApiResult<ComicBook> {
         let comic = self.open_comic_book(library, book)?;
         let page = comic.page_of(comic.position.as_ref());
-        self.start_comic_session(owner, library, book, page)?;
+        self.start_comic_session(owner, library, book, page, private)?;
         Ok(comic)
     }
 
@@ -403,7 +462,7 @@ impl dyn ReadingHost + '_ {
 
     /// Ends every open session and writes its time, while this process still holds the
     /// libraries: it gives them to another process (`Core::release_libraries`). A session
-    /// can go on later, as after `Core::end_sessions_of`.
+    /// can go on there, as after `Core::end_sessions_of`.
     pub fn end_all_sessions(&self) {
         #[cfg(any(test, feature = "test-support"))]
         self.reading_fields().sessions.pauses.release_waits();
@@ -417,6 +476,53 @@ impl dyn ReadingHost + '_ {
             // A library that cannot take the record loses this time only.
             let _ = self.finish_session(library, *book, &session, Some(&key));
             self.after_close(library, *book);
+        }
+        self.hand_over_sessions();
+    }
+
+    /// Writes each session that can go on to `sessions-to-continue.json`, for the process
+    /// that takes the libraries next. The sessions of a hand-over that no process took yet
+    /// stay in the file. A private reading stays out of it: it leaves no trace on the disk.
+    /// If the file does not read or parse, it stays as it is, and the sessions stay in this
+    /// process: only their later time is lost.
+    fn hand_over_sessions(&self) {
+        let file = self.paths().sessions_to_continue_file();
+        let now = self.now();
+        let mut away = self.reading_fields().sessions.away.lock();
+        let goes = |a: &Away| !a.private && now.0 - a.at.0 < AWAY_LIFETIME_MS;
+        if !away.values().any(goes) {
+            return;
+        }
+        let written = read_handed(&file).and_then(|waiting| {
+            let mut all: HashMap<SessionKey, Away> = waiting.into_iter().collect();
+            all.extend(away.iter().map(|(key, a)| (key.clone(), *a)));
+            all.retain(|_, a| goes(a));
+            let all: Vec<(SessionKey, Away)> = all.into_iter().collect();
+            ryn_api::fs_temp::replace(&file, &serde_json::to_vec(&all)?)
+        });
+        match written {
+            Ok(()) => away.retain(|_, a| a.private),
+            Err(error) => log::warn!("the open readings do not move: {error}"),
+        }
+    }
+
+    /// Takes the sessions that the process before handed over
+    /// (`sessions-to-continue.json`), and removes the file: the next page turn of a reader
+    /// that stayed open goes on from there. The process calls it when it takes the libraries
+    /// (`Server::with_lock`). A file that does not read, parse, or go stays, and no session
+    /// goes on: a session that two processes take would count a time twice. If the file is
+    /// lost, a book that stays open records no time until it opens again.
+    pub fn continue_handed_sessions(&self) {
+        let file = self.paths().sessions_to_continue_file();
+        let taken = read_handed(&file).and_then(|handed| {
+            if !handed.is_empty() {
+                ryn_api::fs_retry::remove_file(&file)?;
+            }
+            Ok(handed)
+        });
+        match taken {
+            Ok(handed) => self.reading_fields().sessions.away.lock().extend(handed),
+            Err(error) => log::warn!("the open readings do not go on: {error}"),
         }
     }
 
@@ -462,7 +568,10 @@ impl dyn ReadingHost + '_ {
                 (percent, percent.is_some())
             }
         };
-        let time_read = self.turn_page(owner, library, book, position)?;
+        let taken = self.turn_page(owner, library, book, position)?;
+        let time_read = taken.as_ref().map(|(record, _)| record.clone());
+        #[cfg(any(test, feature = "test-support"))]
+        self.reading_fields().sessions.pauses.page_turn_writes();
         // The time of an ended session whose write failed goes in this write.
         let unsaved = self.reading_fields().sessions.take_unsaved(library, book);
         let written = self.with_store(library, |store| {
@@ -505,36 +614,14 @@ impl dyn ReadingHost + '_ {
             }
             append(store, events)
         });
-        // A time that the failed write took from the session goes back to it: its next
-        // write takes it (`docs/storage.md`, "Faults of the computer").
+        // The next write of the time of the book takes the times that the failed write took
+        // (`docs/storage.md`, "Faults of the computer").
         if written.is_err() {
-            self.reading_fields()
-                .sessions
-                .keep_unsaved(library, book, unsaved);
-        }
-        if written.is_err()
-            && let Some(Event::ReadingTimeRecorded {
-                started,
-                seconds,
-                sample_words,
-                sample_seconds,
-                sample_pages,
-                ..
-            }) = &time_read
-            && let Some(shared) = self
-                .reading_fields()
-                .sessions
-                .live
-                .lock()
-                .get(&(owner.clone(), library.clone(), book))
-                .cloned()
-        {
-            let mut session = shared.lock();
-            session.started = *started;
-            session.millis += *seconds as i64 * 1000;
-            session.sample_words += sample_words;
-            session.sample_millis += *sample_seconds as i64 * 1000;
-            session.sample_pages += sample_pages;
+            let sessions = &self.reading_fields().sessions;
+            sessions.keep_unsaved(library, book, unsaved);
+            if let Some((record, session)) = taken {
+                sessions.give_back(library, book, record, &session);
+            }
         }
         written
     }
@@ -547,10 +634,12 @@ impl dyn ReadingHost + '_ {
         library: &LibraryId,
         book: BookId,
         page: usize,
+        private: bool,
     ) -> ApiResult<()> {
         // A session that never closed (the app quit) is written first.
         self.end_session(owner, library, book)?;
-        let session = Session::new(self.now(), (page, 0), true);
+        let mut session = Session::new(self.now(), (page, 0), true);
+        session.private = private;
         self.reading_fields().sessions.live.lock().insert(
             (owner.clone(), library.clone(), book),
             Arc::new(Mutex::new(session)),
@@ -565,12 +654,14 @@ impl dyn ReadingHost + '_ {
         library: &LibraryId,
         book: BookId,
         position: Option<&ReadingPosition>,
+        private: bool,
     ) -> ApiResult<()> {
         let (doc, _) = self.open_doc(library, book)?;
         let place = place_of(&doc.lock(), position);
         // A session that never closed (the app quit) is written first.
         self.end_session(owner, library, book)?;
-        let session = Session::new(self.now(), place, false);
+        let mut session = Session::new(self.now(), place, false);
+        session.private = private;
         self.reading_fields().sessions.live.lock().insert(
             (owner.clone(), library.clone(), book),
             Arc::new(Mutex::new(session)),
@@ -579,18 +670,18 @@ impl dyn ReadingHost + '_ {
     }
 
     /// Ends an interval of the session of `book` at a new page. It returns the record to
-    /// write, if the session holds enough time. It holds the lock of the session from
-    /// its read to its update: a close waits, and a closed session stays closed. The open
-    /// of the book (its detail in the store, and the parse of its text) comes before that
-    /// lock: a close does not wait for the store or the parse of a page turn
-    /// (`Core::release_libraries`).
+    /// write and the session that it comes from, if the session holds enough time. It holds
+    /// the lock of the session from its read to its update: a close waits, and a closed
+    /// session stays closed. The open of the book (its detail in the store, and the parse of
+    /// its text) comes before that lock: a close does not wait for the store or the parse of
+    /// a page turn (`Core::release_libraries`).
     fn turn_page(
         &self,
         owner: &SessionOwner,
         library: &LibraryId,
         book: BookId,
         position: &ReadingPosition,
-    ) -> ApiResult<Option<Event>> {
+    ) -> ApiResult<Option<(Event, Arc<Mutex<Session>>)>> {
         let Some(shared) = self
             .reading_fields()
             .sessions
@@ -621,7 +712,8 @@ impl dyn ReadingHost + '_ {
             return Ok(None);
         }
         let Some(opened) = opened else {
-            return Ok(self.turn_comic_page(book, &mut session, position));
+            let record = self.turn_comic_page(book, &mut session, position);
+            return Ok(record.map(|record| (record, shared.clone())));
         };
         let (doc, chapter_words, place) = opened?;
         let doc = doc.lock();
@@ -645,11 +737,12 @@ impl dyn ReadingHost + '_ {
         session.last = now;
         session.place = place;
         session.stored = true;
-        Ok(if session.millis >= WRITE_EVERY_SECONDS * 1000 {
+        let record = if session.millis >= WRITE_EVERY_SECONDS * 1000 {
             take_record(book, &mut session, now)
         } else {
             before_gap
-        })
+        };
+        Ok(record.map(|record| (record, shared.clone())))
     }
 
     /// Ends an interval of a comic session at a new page: the pages forward are its
@@ -726,6 +819,13 @@ impl dyn ReadingHost + '_ {
             } else {
                 session.last
             };
+            // Without a stored position, `take_record` writes no time: the session goes on
+            // from the open of the book, and its first page turn counts the whole interval.
+            let counted = if session.stored {
+                counted
+            } else {
+                session.last
+            };
             if let Some(key) = away {
                 let mut sessions = self.reading_fields().sessions.away.lock();
                 sessions.retain(|_, a| now.0 - a.at.0 < AWAY_LIFETIME_MS);
@@ -734,6 +834,7 @@ impl dyn ReadingHost + '_ {
                     Away {
                         place: session.place,
                         stored: session.stored,
+                        private: session.private && !session.stored,
                         comic: session.comic,
                         at: counted,
                     },
@@ -817,6 +918,9 @@ pub struct SessionPauses {
     pub out_of_the_list: Mutex<Option<Box<dyn Fn() + Send + Sync>>>,
     /// Runs in `end_all_sessions` before it waits for the ends of sessions that run.
     pub release_waits: Mutex<Option<Box<dyn Fn() + Send + Sync>>>,
+    /// Runs in `Core::set_reading_position_at` after the page turn took the time out of its
+    /// session and before the write of that time.
+    pub page_turn_writes: Mutex<Option<Box<dyn Fn() + Send + Sync>>>,
 }
 
 #[cfg(any(test, feature = "test-support"))]
@@ -829,6 +933,12 @@ impl SessionPauses {
 
     pub(crate) fn release_waits(&self) {
         if let Some(pause) = &*self.release_waits.lock() {
+            pause();
+        }
+    }
+
+    pub(crate) fn page_turn_writes(&self) {
+        if let Some(pause) = &*self.page_turn_writes.lock() {
             pause();
         }
     }
@@ -903,7 +1013,8 @@ pub mod doors {
         book: BookId,
         position: &ReadingPosition,
     ) -> ApiResult<Option<Event>> {
-        host.turn_page(owner, library, book, position)
+        let taken = host.turn_page(owner, library, book, position)?;
+        Ok(taken.map(|(record, _)| record))
     }
 
     /// The end of the session of `owner` when its reader closes (`end_session`).

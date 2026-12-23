@@ -3,6 +3,8 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use parking_lot::Mutex;
+
 use crate::journal::{FileChange, temp_of};
 use crate::{DeviceError, io_error, mac_error};
 
@@ -83,14 +85,46 @@ pub fn device_suffix(kind: &str, device: Option<&str>) -> String {
     }
 }
 
+/// The backup folders that the restores of this process put back now
+/// ([`keep_during_restore`]).
+static RESTORING: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+
+/// A restore of a backup: the backup stays until the guard drops ([`keep_during_restore`]).
+#[must_use = "the prune can remove the backup when the guard drops"]
+pub struct RestoreGuard {
+    folder: PathBuf,
+}
+
+/// Keeps the backup folder `folder` from each prune of this process until the guard drops.
+/// A restore holds the guard until the e-reader has the files of the backup. The restore
+/// makes a new backup of what it replaces, and the write-back to an MTP device makes one
+/// more, and each prunes the backups: without the guard, a restore of the oldest backup
+/// removes it, and a restore that fails after that loses it for good. After the restore, the
+/// device can have more than [`KEEP_BACKUPS`] backups until its next write.
+pub fn keep_during_restore(folder: &Path) -> RestoreGuard {
+    RESTORING.lock().push(folder.to_owned());
+    RestoreGuard {
+        folder: folder.to_owned(),
+    }
+}
+
+impl Drop for RestoreGuard {
+    fn drop(&mut self) {
+        let mut restoring = RESTORING.lock();
+        if let Some(at) = restoring.iter().position(|f| *f == self.folder) {
+            restoring.swap_remove(at);
+        }
+    }
+}
+
 /// Removes the oldest backup folders of one kind under `backup_root`, so that the newest
 /// [`KEEP_BACKUPS`] of each device stay. A backup folder is named by the time of its write,
 /// the kind, and the device ([`parse_backup_name`]); the times have one width, so their
 /// order is the order of time. `suffix` gives the kind ([`device_suffix`]): the prune takes
 /// the backups of every device of that kind, and the backups of no known device count as
-/// one more device. `keep`, the folder of the write that runs, always stays. Other entries
-/// of the folder stay too. A folder that cannot be removed stays; the next write tries
-/// again.
+/// one more device. `keep`, the folder of the write that runs, always stays, and so does a
+/// backup that a restore reads ([`keep_during_restore`]). Other entries of the folder stay
+/// too. A folder that cannot be removed stays; the next write tries again.
 ///
 /// After a removal, `backup_root` is synced, so that a power loss does not bring a removed
 /// backup back (`docs/storage.md`, "Faults of the computer"). The answer is the error of
@@ -125,7 +159,7 @@ pub fn prune_backups(backup_root: &Path, suffix: &str, keep: &Path) -> io::Resul
         folders.sort();
         let excess = folders.len().saturating_sub(KEEP_BACKUPS);
         for (_, folder) in folders.into_iter().take(excess) {
-            if folder != keep {
+            if folder != keep && !RESTORING.lock().contains(&folder) {
                 let _ = fs::remove_dir_all(&folder);
                 removed = true;
             }

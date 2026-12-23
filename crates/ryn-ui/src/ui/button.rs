@@ -2,8 +2,9 @@
 //! button, and the count badge (`.badge`).
 
 use gpui::{
-    AppContext, Context, Div, ElementId, InteractiveElement, IntoElement, ParentElement, Render,
-    SharedString, Stateful, StatefulInteractiveElement, Styled, Window, div, px,
+    AppContext, ClickEvent, Context, Div, ElementId, InteractiveElement, IntoElement,
+    ParentElement, Render, SharedString, Stateful, StatefulInteractiveElement, Styled, Window, div,
+    px,
 };
 
 use super::{TextStyled, c};
@@ -40,6 +41,13 @@ pub enum Joined {
     Right,
     /// The arrow: the action is at its left.
     Left,
+}
+
+/// True if `event` is the second or a later click of a double click. A button that removes
+/// a row of a list ignores it: the next row takes the place of the removed one, and the
+/// user did not choose that row. A press of a key or of a screen reader is a first click.
+pub fn repeats(event: &ClickEvent) -> bool {
+    event.click_count() > 1
 }
 
 impl Size {

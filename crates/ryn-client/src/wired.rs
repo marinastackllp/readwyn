@@ -752,6 +752,15 @@ impl SyncCalls for Wired {
         not_here()
     }
 
+    fn send_to_mounted_device(
+        &self,
+        _library: &LibraryId,
+        _books: &[BookId],
+        _device: &Path,
+    ) -> ApiResult<SendReport> {
+        not_here()
+    }
+
     fn detect_devices(&self) -> ApiResult<Vec<DeviceInfo>> {
         not_here()
     }
@@ -907,6 +916,31 @@ impl SyncCalls for Wired {
 // Not UI text: an error for developers: `Client` opens a file from the desktop in its own core.
 const FILE_STAYS: &str = "a book file from the desktop stays on this Mac";
 
+impl Wired {
+    /// `OpenReader` of the server, for `open_reader` and `open_reader_privately`.
+    fn open_reader_call(
+        &self,
+        library: &LibraryId,
+        book: BookId,
+        private: bool,
+    ) -> ApiResult<ReaderBook> {
+        self.reader_book_call(Call::OpenReader {
+            library: library.clone(),
+            book,
+            private,
+        })
+    }
+
+    /// The book that the server gives for `call`: `OpenReader` or `ReaderBook`.
+    fn reader_book_call(&self, call: Call) -> ApiResult<ReaderBook> {
+        let mut reader: ReaderBook = self.call(call)?;
+        // The depth of each entry is a number of the other server: the table gets the
+        // levels of the reader of a book (`docs/security.md`).
+        ryn_api::toc::bound_depths(&mut reader.toc);
+        Ok(reader)
+    }
+}
+
 impl ReaderCalls for Wired {
     ryn_api::area_calls!(ReaderCalls, wired_calls);
 
@@ -932,14 +966,18 @@ impl ReaderCalls for Wired {
     }
 
     fn open_reader(&self, library: &LibraryId, book: BookId) -> ApiResult<ReaderBook> {
-        let mut reader: ReaderBook = self.call(Call::OpenReader {
+        self.open_reader_call(library, book, false)
+    }
+
+    fn open_reader_privately(&self, library: &LibraryId, book: BookId) -> ApiResult<ReaderBook> {
+        self.open_reader_call(library, book, true)
+    }
+
+    fn reader_book(&self, library: &LibraryId, book: BookId) -> ApiResult<ReaderBook> {
+        self.reader_book_call(Call::ReaderBook {
             library: library.clone(),
             book,
-        })?;
-        // The depth of each entry is a number of the other server: the table gets the
-        // levels of the reader of a book (`docs/security.md`).
-        ryn_api::toc::bound_depths(&mut reader.toc);
-        Ok(reader)
+        })
     }
 
     fn reader_chapter(
@@ -989,6 +1027,19 @@ impl ReaderCalls for Wired {
         self.call(Call::OpenComic {
             library: library.clone(),
             book,
+            private: false,
+        })
+    }
+
+    fn open_comic_privately(
+        &self,
+        library: &LibraryId,
+        book: BookId,
+    ) -> ApiResult<ryn_api::ComicBook> {
+        self.call(Call::OpenComic {
+            library: library.clone(),
+            book,
+            private: true,
         })
     }
 

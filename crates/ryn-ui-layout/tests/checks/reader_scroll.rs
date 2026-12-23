@@ -52,28 +52,9 @@ fn open_book(
     open_reader(cx, fake, book, chapter, WIDTH, HEIGHT)
 }
 
-/// A move of a trackpad of `dy` pixels, up the page if negative: the column goes down.
-fn swipe(vcx: &mut VisualTestContext, dy: f32) {
-    vcx.simulate_event(ScrollWheelEvent {
-        position: point(px(WIDTH / 2.), px(HEIGHT / 2.)),
-        delta: ScrollDelta::Pixels(point(px(0.), px(dy))),
-        modifiers: Modifiers::none(),
-        touch_phase: TouchPhase::Moved,
-    });
-    settle(vcx);
-}
-
 fn click_on(vcx: &mut VisualTestContext, name: &'static str) {
     let at = bounds(vcx, name).center();
     vcx.simulate_click(at, Modifiers::none());
-}
-
-fn rest(vcx: &mut VisualTestContext) {
-    for _ in 0..300 {
-        vcx.executor().advance_clock(Duration::from_millis(10));
-        vcx.run_until_parked();
-    }
-    settle(vcx);
 }
 
 /// The place: the chapter, the page, the distance under its top.

@@ -150,7 +150,7 @@ pub fn add(paths: &Paths, file: &Path) -> ApiResult<AddedFont> {
     for face in &faces {
         let name = format!("{}.{EXTENSION}", ryn_hash::sha256_hex(&face.data));
         let target = paths.fonts_dir().join(name);
-        if !target.exists() {
+        if !ryn_api::fs_temp::holds(&target, &face.data) {
             replace_file(&target, &face.data)?;
         }
         // The face reads back, or the add fails with the fault of the read.
@@ -247,3 +247,7 @@ fn removed_since_the_listing(file: &Path) -> bool {
 #[cfg(test)]
 #[path = "reader_fonts_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "reader_fonts_damaged_face_file_tests.rs"]
+mod damaged_face_file_tests;

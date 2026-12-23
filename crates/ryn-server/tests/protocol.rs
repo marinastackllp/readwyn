@@ -558,6 +558,7 @@ fn a_second_mac_that_opens_and_closes_a_book_does_not_end_the_reading_of_the_fir
     let reader: ReaderBook = a.ok(Call::OpenReader {
         library: library.clone(),
         book,
+        private: false,
     });
     let at = |offset| ReadingPosition {
         chapter: reader.chapters[0].clone(),
@@ -572,6 +573,7 @@ fn a_second_mac_that_opens_and_closes_a_book_does_not_end_the_reading_of_the_fir
     let _: ReaderBook = guest.ok(Call::OpenReader {
         library: library.clone(),
         book,
+        private: false,
     });
     let _: () = guest.ok(Call::CloseReader {
         library: library.clone(),
@@ -601,6 +603,7 @@ fn the_reading_time_of_a_mac_is_written_when_its_last_connection_ends() {
     let reader: ReaderBook = a.ok(Call::OpenReader {
         library: library.clone(),
         book,
+        private: false,
     });
     env.clock.advance(60);
     let _: () = a.ok(Call::SetReadingPosition {
@@ -697,6 +700,7 @@ fn a_mac_that_comes_back_keeps_counting_the_time_of_its_open_book() {
     let reader: ReaderBook = a.ok(Call::OpenReader {
         library: library.clone(),
         book,
+        private: false,
     });
     let at = |offset| ReadingPosition {
         chapter: reader.chapters[0].clone(),

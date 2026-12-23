@@ -47,7 +47,7 @@ const DOCUMENT_WORD_BUDGET: usize = 15_000;
 /// with their count then. Each one only gets shorter, and a document leaves the list when it
 /// has 15,000 words or less.
 const LONG_DOCUMENTS: [(&str, usize); 2] = [
-    ("docs/storage.md", 15_462),
+    ("docs/storage.md", 15_407),
     ("docs/ui/accessibility.md", 15_700),
 ];
 

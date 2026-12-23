@@ -441,6 +441,10 @@ book-syncing-from-device = 기기에서 동기화하는 중
 # The error if the sync before a send or a removal did not complete. Nothing went to the
 # device and nothing left it. $reason is the message of the error of the sync.
 book-sync-first-failed = 기기 → { -brand-name } 동기화가 완료되지 않아 { $device }은(는) 변경되지 않았습니다. { $reason }
+# The reason of book-sync-first-failed if the device has a highlight or a note that the sync
+# cannot bring to the library. "without syncing" is the other button of the alert:
+# book-remove-device-now, book-send-again-now, or settings-ereaders-restore-now.
+book-sync-first-highlights-unread = 기기의 일부 하이라이트 또는 메모를 읽을 수 없거나, 너무 길어 동기화할 수 없습니다. 이를 제외하고 계속하려면 동기화하지 않고 다시 시도하십시오.
 
 ### The alert of "Send progress to …" (BookSendProgress.dc.html).
 

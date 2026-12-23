@@ -6,7 +6,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use ryn_api::calls::*;
-use ryn_api::{LibraryId, SyncDirection, SyncItem, SyncPreview};
+use ryn_api::{
+    BookId, HighlightColor, LibraryId, NewHighlight, SyncChoices, SyncDirection, SyncItem,
+    SyncPreview,
+};
 use ryn_core::config::Paths;
 use ryn_core::{Core, MemorySecrets, Services};
 use ryn_fixtures::kobo::{CalibreDeviceEntry, KoboBook, KoboHighlight, write_device};
@@ -57,8 +60,12 @@ impl Env {
     }
 
     fn preview(&self, lib: &LibraryId) -> SyncPreview {
+        self.preview_of(lib, SyncDirection::FromDevice)
+    }
+
+    fn preview_of(&self, lib: &LibraryId, direction: SyncDirection) -> SyncPreview {
         self.core
-            .preview_device_sync(lib, &self.kobo(), SyncDirection::FromDevice)
+            .preview_device_sync(lib, &self.kobo(), direction)
             .unwrap()
     }
 }
@@ -71,9 +78,14 @@ fn kobo_with(env: &Env, highlights: Vec<KoboHighlight>) {
         "A beginning is the time. It is delicate.".into(),
         "I must not fear. Fear is the mind-killer.".into(),
     ]];
+    kobo_with_text(env, &spec, highlights);
+}
+
+/// As [`kobo_with`], with the text of `spec`.
+fn kobo_with_text(env: &Env, spec: &ryn_fixtures::books::BookSpec, highlights: Vec<KoboHighlight>) {
     let mut book = KoboBook::new(DUNE_KEPUB, "Dune", "Frank Herbert");
     book.opf_folder = Some("OEBPS".into());
-    book.file = Some(ryn_fixtures::books::kepub(&spec, "OEBPS"));
+    book.file = Some(ryn_fixtures::books::kepub(spec, "OEBPS"));
     book.chapters = vec![("text/chapter1.xhtml".into(), Some("Book One".into()))];
     book.highlights = highlights;
     write_device(&env.kobo(), &[book]);
@@ -156,6 +168,77 @@ fn fix_a_highlight_over_the_text_limit_stays_on_the_device() {
         preview.notes
     );
     assert_eq!(added(&preview), ["Fear is the mind-killer."]);
+}
+
+/// A highlight of the library whose note is over the limit went to the Kobo. It is on the
+/// Kobo, although the sync does not take it from there: a sync never takes it as missing.
+fn a_long_note_on_both_sides_stays_on_both_sides(bytes: usize) {
+    const DUNE: BookId = BookId(1);
+    let env = Env::new();
+    let lib = env.imported();
+    // The place of a library highlight on the Kobo needs the text of the library's Dune.
+    let dune = ryn_fixtures::calibre::standard_books().remove(0);
+    assert_eq!(dune.id, 1);
+    kobo_with_text(&env, &dune.spec, Vec::new());
+    let new = NewHighlight {
+        chapter: 0,
+        start: 0,
+        end: 11,
+        color: HighlightColor::Yellow,
+        note: Some("n".repeat(bytes)),
+    };
+    let id = env.core.create_highlight(&lib, DUNE, &new).unwrap().id;
+    let replace = SyncChoices {
+        merge: false,
+        unchecked: Vec::new(),
+    };
+    let first = env.preview_of(&lib, SyncDirection::ToDevice);
+    assert_eq!(added(&first).len(), 1, "{:?}", first.notes);
+    let report = env
+        .core
+        .apply_device_sync(&lib, first.id, &replace)
+        .unwrap();
+    assert_eq!(report.highlights_added, 1);
+
+    let both = [SyncDirection::ToDevice, SyncDirection::FromDevice];
+    let previews = both.map(|direction| env.preview_of(&lib, direction));
+    let highlights: Vec<(SyncDirection, &str)> = previews
+        .iter()
+        .flat_map(|p| p.rows.iter().map(|r| (p.direction, &r.item)))
+        .filter_map(|(direction, item)| match item {
+            SyncItem::AddHighlight { .. } => Some((direction, "add")),
+            SyncItem::TargetOnlyHighlight { .. } => Some((direction, "only on the target")),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(highlights, []);
+    let note = ryn_text::text!("core-sync-highlight-too-long");
+    for preview in &previews {
+        assert!(
+            preview.notes.iter().any(|n| n == note),
+            "{:?}",
+            preview.notes
+        );
+    }
+    for direction in both {
+        let preview = env.preview_of(&lib, direction);
+        env.core
+            .apply_device_sync(&lib, preview.id, &replace)
+            .unwrap();
+        let book = env.core.book(&lib, DUNE).unwrap();
+        assert!(book.annotations.iter().any(|a| a.id == id));
+    }
+}
+
+#[test]
+fn a_highlight_over_the_text_limit_on_both_sides_is_not_missing_on_the_device() {
+    a_long_note_on_both_sides_stays_on_both_sides(ryn_device::MAX_ANNOTATION_TEXT + 1);
+}
+
+/// As above, for a value that the read of the device database leaves out.
+#[test]
+fn a_highlight_over_the_limit_of_the_database_read_is_not_missing_on_the_device() {
+    a_long_note_on_both_sides_stays_on_both_sides(ryn_kobo::MAX_TEXT_BYTES as usize + 1);
 }
 
 /// Dune in 20,000 collections of the Kobo. An apply that appends and flushes the records of

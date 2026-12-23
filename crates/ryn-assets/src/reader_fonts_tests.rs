@@ -6,7 +6,7 @@ const REGULAR: &[u8] = include_bytes!("../../ryn-ui/assets/fonts/Lexend-Regular.
 /// characters as "Lexend" in each record of the `name` table: the UTF-16 records and the
 /// Mac Roman records. The app checks each name of each record against its own families
 /// (`ryn_formats::font::reserved_family`).
-fn renamed(family: &str) -> Vec<u8> {
+pub(super) fn renamed(family: &str) -> Vec<u8> {
     assert_eq!(family.len(), "Lexend".len());
     let mut font = REGULAR.to_vec();
     let utf16 =

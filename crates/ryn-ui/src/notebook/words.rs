@@ -283,7 +283,13 @@ impl LibraryWindow {
                 gpui::Role::Button,
                 view::state::remove_words_name(&group.headword, terms),
             ))
-            .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+            .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+                // The first click of a double click removed the group that was here: the
+                // second one does not remove or open the group that took its place.
+                if ui::repeats(event) {
+                    cx.stop_propagation();
+                    return;
+                }
                 // At rest "Remove" is clear: a click there goes to the group.
                 if this.desk.hovered_word != Some(index) && this.desk.focused_word != Some(index) {
                     return;

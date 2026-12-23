@@ -125,6 +125,7 @@ impl Book {
             opf_name: "content.opf".to_owned(),
             metadata: self.metadata,
             items,
+            overlays: Vec::new(),
             spine,
             toc: self.toc,
             landmarks: self.landmarks,

@@ -856,17 +856,11 @@ async fn show(cx: &mut AsyncApp, backend: &Arc<DesignBackend>, request: &Request
             wait_for(cx, window, "the card", |v, _| v.state.stats.card.is_some()).await;
         }
         "drop" | "drop-skip" | "drop-refused" => {
-            wait_for(cx, window, "the drop overlay", |v, _| {
-                v.drop_view().is_some()
-            })
-            .await;
+            wait_for(cx, window, "the drop overlay", |v, _| v.drop_open()).await;
         }
         // After the drop: the first new book selected, every dropped book pulsing.
         "dropped" => {
-            wait_for(cx, window, "the drop overlay", |v, _| {
-                v.drop_view().is_some()
-            })
-            .await;
+            wait_for(cx, window, "the drop overlay", |v, _| v.drop_open()).await;
             window
                 .update(cx, |view, window, cx| {
                     view.drop_files(window, cx);

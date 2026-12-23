@@ -3,7 +3,8 @@
 //! A blob is stored by its content hash at `blobs/<sha256>.<ext>`. The store writes a new
 //! blob to a temporary file in the folder (`.tmp-*`), then renames it. The store never
 //! changes or moves a blob after it writes it. If a blob with the same content exists, the
-//! store does not write it again.
+//! store does not write it again. If the file at the name of the blob has other content (a
+//! damaged file), the store replaces it with the new blob.
 
 use std::fmt;
 use std::fs::{self, File};
@@ -167,7 +168,7 @@ impl BlobStore {
         ryn_api::fs_temp::sweep(&self.root);
     }
 
-    /// Stores `bytes`. If the blob exists, the store does not touch it.
+    /// Stores `bytes`. If the blob exists and is whole, the store does not touch it.
     pub fn put_bytes(&self, bytes: &[u8], extension: &str) -> Result<BlobRef, StoreError> {
         self.put_reader(bytes, extension)
     }
@@ -179,22 +180,27 @@ impl BlobStore {
 
     /// The blob that the file at `source` would be, without storing it.
     pub fn hash_file(&self, source: &Path, extension: &str) -> Result<BlobRef, StoreError> {
-        let mut file = File::open(source).map_err(|e| StoreError::io(source, e))?;
-        let mut hasher = Sha256::new();
-        let mut buffer = vec![0u8; 64 * 1024];
-        loop {
-            let n = file
-                .read(&mut buffer)
-                .map_err(|e| StoreError::io(source, e))?;
-            if n == 0 {
-                break;
-            }
-            hasher.update(&buffer[..n]);
-        }
+        let hash = File::open(source)
+            .and_then(ryn_hash::sha256_hex_of)
+            .map_err(|e| StoreError::io(source, e))?;
         Ok(BlobRef {
-            hash: hex::encode(hasher.finalize()),
+            hash,
             extension: extension.to_ascii_lowercase(),
         })
+    }
+
+    /// True if the file of `blob` is a regular file of `length` bytes with the content that
+    /// its name gives. A file that does not read is not whole.
+    fn is_whole(&self, blob: &BlobRef, length: u64) -> bool {
+        let path = self.path(blob);
+        let read = || -> io::Result<bool> {
+            let file = ryn_api::fs_open::read_no_wait(&path)?;
+            let metadata = file.metadata()?;
+            Ok(metadata.is_file()
+                && metadata.len() == length
+                && ryn_hash::sha256_hex_of(file.take(length))? == blob.hash)
+        };
+        !is_not_regular(&path) && read().unwrap_or(false)
     }
 
     fn put_reader(&self, mut reader: impl Read, extension: &str) -> Result<BlobRef, StoreError> {
@@ -206,6 +212,7 @@ impl BlobStore {
         let mut temp = tempfile_in(&self.root)?;
         let mut hasher = Sha256::new();
         let mut buffer = vec![0u8; 64 * 1024];
+        let mut length = 0u64;
         loop {
             let n = reader
                 .read(&mut buffer)
@@ -217,20 +224,23 @@ impl BlobStore {
             temp.file
                 .write_all(&buffer[..n])
                 .map_err(|e| StoreError::io(&temp.path, e))?;
+            length += n as u64;
         }
         let blob = BlobRef {
             hash: hex::encode(hasher.finalize()),
             extension,
         };
         let target = self.path(&blob);
-        if target.exists() {
+        if self.is_whole(&blob, length) {
             temp.discard();
             return Ok(blob);
         }
+        // Nothing is at the name of the blob, or a damaged file: the new bytes are the ones
+        // that the name gives, so the rename loses no content.
         temp.file
             .sync_all()
             .map_err(|e| StoreError::io(&temp.path, e))?;
-        fs::rename(&temp.path, &target).map_err(|e| StoreError::io(&target, e))?;
+        ryn_api::fs_retry::rename(&temp.path, &target).map_err(|e| StoreError::io(&target, e))?;
         temp.keep();
         sync_dir(&self.root)?;
         Ok(blob)
@@ -336,3 +346,7 @@ mod blob_references_and_temporary_files_tests;
 #[cfg(test)]
 #[path = "blob_links_and_pipes_tests.rs"]
 mod links_and_pipes_tests;
+
+#[cfg(test)]
+#[path = "blob_put_over_a_damaged_file_tests.rs"]
+mod put_over_a_damaged_file_tests;

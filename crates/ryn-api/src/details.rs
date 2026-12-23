@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use ryn_parse::entities;
+use ryn_parse::{entities, markup};
 use serde::{Deserialize, Serialize};
 
 use crate::SeriesRef;
@@ -104,7 +104,8 @@ pub struct BookEdit {
     pub page_count: Option<Option<u32>>,
     pub genres: Option<Vec<String>>,
     pub tags: Option<Vec<String>>,
-    /// The description as plain text.
+    /// The description in its stored form: HTML, or text as [`stored_description`] gives it.
+    /// Text that a user typed goes through that function, so that a `<` of it stays text.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -304,17 +305,16 @@ fn days_in_month(year: u32, month: u32) -> u32 {
     }
 }
 
-/// True if `text` is HTML: a `<` is followed by a letter, `/`, or `!`. Any other text is
-/// plain text, also with a `<` or a `>` in it ("<3", "a < b").
+/// True if `text` is HTML: it has a tag ([`markup::next_tag`]). Any other text is plain
+/// text, also with a `<` or a `>` in it ("<3", "a < b").
 pub fn is_html(text: &str) -> bool {
-    text.match_indices('<').any(|(i, _)| {
-        text[i + 1..].starts_with(|c: char| c.is_ascii_alphabetic() || c == '/' || c == '!')
-    })
+    markup::next_tag(text).is_some()
 }
 
 /// A description as plain text for display. In HTML, every run of white space is one
 /// space, and a paragraph, a `div`, a list item, a heading, or a `br` starts one new
-/// line. A description without tags is plain text: it keeps its line breaks. Named and
+/// line. A `<` that opens no tag ([`markup::next_tag`]) is text, and the words after it
+/// stay. A description without tags is plain text: it keeps its line breaks. Named and
 /// numeric character references are decoded in both.
 pub fn description_text(text: &str) -> String {
     if !is_html(text) {
@@ -322,50 +322,68 @@ pub fn description_text(text: &str) -> String {
     }
     let text = without_code_elements(text);
     let mut out = String::new();
-    let mut chars = text.chars();
+    let mut rest: &str = &text;
     // A space is written only before the next word, and never at the start of a line.
     let mut space = false;
-    while let Some(c) = chars.next() {
-        if c == '<' {
-            let tag: String = chars.by_ref().take_while(|&c| c != '>').collect();
-            let name = tag
-                .trim_start_matches('/')
-                .split(|c: char| c.is_whitespace() || c == '/')
-                .next()
-                .unwrap_or("")
-                .to_ascii_lowercase();
-            let block = matches!(
-                name.as_str(),
-                "p" | "br"
-                    | "div"
-                    | "li"
-                    | "ul"
-                    | "ol"
-                    | "blockquote"
-                    | "h1"
-                    | "h2"
-                    | "h3"
-                    | "h4"
-                    | "h5"
-                    | "h6"
-            );
-            if block {
-                if !out.is_empty() && !out.ends_with('\n') {
-                    out.push('\n');
+    loop {
+        let tag = markup::next_tag(rest);
+        let words = &rest[..tag.as_ref().map_or(rest.len(), |tag| tag.start)];
+        for c in words.chars() {
+            if c.is_whitespace() {
+                space = !out.is_empty() && !out.ends_with('\n');
+            } else {
+                if space {
+                    out.push(' ');
+                    space = false;
                 }
-                space = false;
+                out.push(c);
             }
-        } else if c.is_whitespace() {
-            space = !out.is_empty() && !out.ends_with('\n');
-        } else {
-            if space {
-                out.push(' ');
-                space = false;
-            }
-            out.push(c);
         }
+        let Some(tag) = tag else {
+            break;
+        };
+        let name = rest[tag.start + 1..tag.end - 1]
+            .trim_start_matches('/')
+            .split(|c: char| c.is_whitespace() || c == '/')
+            .next()
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        let block = matches!(
+            name.as_str(),
+            "p" | "br"
+                | "div"
+                | "li"
+                | "ul"
+                | "ol"
+                | "blockquote"
+                | "h1"
+                | "h2"
+                | "h3"
+                | "h4"
+                | "h5"
+                | "h6"
+        );
+        if block {
+            if !out.is_empty() && !out.ends_with('\n') {
+                out.push('\n');
+            }
+            space = false;
+        }
+        rest = &rest[tag.end..];
     }
     entities::decode_description(out.trim_end())
+}
+
+/// Plain text (typed by a user, or shown in a sheet) as the stored description that
+/// [`description_text`] reads back as this text, without the space around it. Text with a
+/// `<` or with a character reference gets `&amp;`, `&lt;`, and `&gt;`, so no part of it
+/// reads as a tag or decodes again. Any other text stays as it is.
+pub fn stored_description(text: &str) -> String {
+    let text = text.trim();
+    if !text.contains('<') && entities::decode_description(text) == text {
+        return text.to_owned();
+    }
+    ryn_parse::escape::text(text)
 }
 
 /// The elements whose content is code, not text: their content never shows
@@ -544,3 +562,7 @@ pub fn pubdate_year(pubdate: Option<&str>) -> Option<String> {
 #[cfg(test)]
 #[path = "details_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "details_bare_bracket_tests.rs"]
+mod bare_bracket_tests;

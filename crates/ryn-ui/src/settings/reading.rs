@@ -698,7 +698,13 @@ impl SettingsWindow {
         }
     }
 
+    /// Stores a change of the reader settings. While they have not read, the window reads
+    /// them again instead (`SettingsState::reader_read`).
     pub fn set_reader(&mut self, settings: ReaderSettings, cx: &mut Context<Self>) {
+        if !self.state.reader_read {
+            self.load_reading(cx);
+            return;
+        }
         self.note_applied();
         self.state.reader = settings;
         shared::publish(Change::Reader(settings), cx);

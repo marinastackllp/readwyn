@@ -48,8 +48,8 @@ pub use booktext::{
     footnote_aside, hidden_by_markup, walk,
 };
 pub use epub::{
-    Book as Epub, MAX_METADATA_LIST, ReadBudget, archive_path, clean_archive_path, package_file,
-    package_head as epub_package_head, resolve_href, twin_path,
+    Book as Epub, MAX_METADATA_LIST, ReadBudget, archive_path, clean_archive_path,
+    is_html_document, package_file, package_head as epub_package_head, resolve_href, twin_path,
 };
 pub use first_entries::{FirstEntries, is_link_entry, open_zip};
 pub use markup::{Token, Tokenizer, local_name};

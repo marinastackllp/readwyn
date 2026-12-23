@@ -12,7 +12,7 @@ use ryn_api::{
 };
 use ryn_host::store::{append, store_error};
 use ryn_host::with_store;
-use ryn_store::Event;
+use ryn_store::{Event, ServiceBase};
 use ryn_text::text;
 
 use crate::services::{
@@ -171,7 +171,8 @@ pub fn sync_service(
             };
             // A book that changed here while the network calls ran (the Review tab, or
             // another Mac) keeps its change: the pull of the older state does not apply,
-            // and the book is not synced, so the next sync sends the change.
+            // and the book is not synced, so the next sync sends the change. If the sync
+            // sent an older value of the book, the base has it (`base_of_changed_book`).
             let stale = state.changed_at != outcome.changed_at;
             let mut events = Vec::new();
             if outcome.new_identifier {
@@ -203,8 +204,19 @@ pub fn sync_service(
                 outcome.review,
                 store.now(),
             ));
-            if !stale
-                && let Some(base) = &outcome.base
+            let base = if !stale {
+                outcome.base.clone()
+            } else if outcome.pushed {
+                Some(sync::base_of_changed_book(
+                    &outcome.compared,
+                    &state,
+                    zone.as_ref(),
+                ))
+            } else {
+                None
+            }
+            .map(|state| ServiceBase::new(&copy.account, state));
+            if let Some(base) = &base
                 && store
                     .cache()
                     .service_base(book, service.id())
@@ -212,7 +224,12 @@ pub fn sync_service(
                     .as_ref()
                     != Some(base)
             {
-                events.push(sync::base_event(book, service.id(), base));
+                events.push(sync::base_event(
+                    book,
+                    service.id(),
+                    outcome.remote_id.as_deref(),
+                    base,
+                ));
             }
             append(store, events)?;
             if outcome.pushed {
@@ -335,10 +352,16 @@ pub fn send_service_progress(
             text!("core-connect-account-first", service = service.name()),
         )
     })?;
-    let (remote_id, percent) = with_store(host, library, |store| {
+    let (base, remote_id, percent) = with_store(host, library, |store| {
         sync::progress_to_send(store, service.as_ref(), book)
     })?;
-    // No library lock while the request runs.
+    // No library lock while the requests run.
+    let account = service
+        .account(&credentials)
+        .map_err(sync::sync_error(service.name()))?;
+    if !base.is_of(&account) {
+        return Err(sync::not_reading(service.as_ref()));
+    }
     service
         .send_progress(&credentials, &remote_id, percent)
         .map_err(sync::sync_error(service.name()))?;
@@ -349,6 +372,8 @@ pub fn send_service_progress(
             vec![Event::ServiceProgressSent {
                 book,
                 service: service.id().to_owned(),
+                account: base.account,
+                remote_id: Some(remote_id),
                 percent,
                 at,
             }],
