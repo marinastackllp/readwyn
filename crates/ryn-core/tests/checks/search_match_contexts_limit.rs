@@ -1,7 +1,3 @@
-//! `Call::MatchContexts` (`Level::Guest`) gives the server a list of matches from the
-//! client. A forged match from 0 to `u32::MAX` must not copy the whole chapter into the
-//! reply, once for each entry: a small request would make a reply of many gigabytes.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -11,11 +7,8 @@ use support::Env;
 
 const PIRANESI: BookId = BookId(7);
 
-/// The longest match text that a safe server gives back for one match. A real query of
-/// the find bar is far shorter.
 const MAX_MATCH_TEXT: usize = 1024;
 
-/// The number of forged matches in the request (about 90 KB of JSON on the wire).
 const FORGED: usize = 2000;
 
 #[test]
@@ -41,7 +34,6 @@ fn sec_match_contexts_does_not_copy_a_whole_chapter_for_each_forged_match() {
         };
         FORGED
     ];
-    // An error (for example "too many matches" or "not a match") is safe.
     let Ok(contexts) = env.core.match_contexts(&lib, PIRANESI, &forged) else {
         return;
     };

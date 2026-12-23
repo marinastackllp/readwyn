@@ -1,6 +1,3 @@
-//! The App Sandbox: the app reads a calibre library or a Kobo only after the user selects it,
-//! and remembers each selection.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -53,7 +50,6 @@ fn in_the_sandbox_a_selected_folder_is_remembered_and_opened() {
     ryn_fixtures::calibre::write_standard_library(&source);
     env.core.remember_folder(&source, FolderUse::Read).unwrap();
 
-    // Another process, for example the background server, opens the bookmark.
     env.restart();
     let again = Arc::new(FakeBookmarks::default());
     env.core.set_sandbox(Some(again.clone()));
@@ -89,8 +85,6 @@ fn a_folder_allowed_for_the_command_line_opens_for_an_add_in_another_process() {
         vec![folder.clone()]
     );
 
-    // The process that holds the libraries for a command, for example the background
-    // server, opens the folder before it reads the file.
     env.restart();
     let holder = Arc::new(FakeBookmarks::default());
     env.core.set_sandbox(Some(holder.clone()));

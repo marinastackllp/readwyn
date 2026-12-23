@@ -127,8 +127,6 @@ fn mac_highlight(env: &M24Env, lib: &LibraryId, quote: &str) {
         .unwrap();
 }
 
-/// Dune as a KEPUB on the Kobo with one highlight with a note, and calibre's device list
-/// that maps it to the library's Dune.
 fn dune_kepub_book() -> KoboBook {
     let mut spec = ryn_fixtures::books::BookSpec::new("Dune", "Frank Herbert");
     spec.chapters = vec![vec![
@@ -211,7 +209,6 @@ fn kindle_with_dune(env: &M24Env) {
 fn mut_a_highlight_that_has_no_place_on_the_device_is_left_out_with_its_reason() {
     let env = M24Env::new();
     let lib = env.imported();
-    // Piranesi on the Kobo as a placeholder file: no highlight finds a place in it.
     let mut piranesi = KoboBook::new(
         "Susanna Clarke/Piranesi - Susanna Clarke.kepub.epub",
         "Piranesi",
@@ -255,8 +252,6 @@ fn mut_a_highlight_that_has_no_place_on_the_device_is_left_out_with_its_reason()
 fn mut_the_same_percent_at_another_time_is_not_ahead_on_the_device() {
     let env = M24Env::new();
     let lib = env.imported();
-    // Dune is finished in the library (100 %, last read in 2024) and on the Kobo
-    // (100 %, last read in 2025): the progress rows differ only in the time.
     let mut dune = KoboBook::new(DUNE_EPUB, "Dune", "Frank Herbert");
     dune.read_status = 2;
     dune.date_last_read = Some("2025-01-01T10:00:00Z".into());
@@ -296,7 +291,6 @@ fn mut_time_read_goes_to_the_kobo_and_rows_are_numbered_from_one() {
     dune.time_spent_reading = 7200;
     write_device(&env.kobo(), &[dune]);
 
-    // The rows of a preview are numbered 1, 2, 3, ... in planning order.
     let preview = env.preview(&lib, SyncDirection::FromDevice);
     let mut ids: Vec<u32> = preview.rows.iter().map(|r| r.id).collect();
     ids.sort_unstable();
@@ -333,7 +327,6 @@ fn mut_time_read_goes_to_the_kobo_and_rows_are_numbered_from_one() {
 fn mut_readwyn_to_device_captures_no_context() {
     let env = M24Env::new();
     let lib = env.imported();
-    // The first sync has no book file to capture from.
     let mut book = dune_kepub_book();
     let file = book.file.take().unwrap();
     kobo_with(&env, book);
@@ -363,8 +356,6 @@ fn mut_an_updated_highlight_counts_its_capture_once() {
     let file = book.file.take().unwrap();
     kobo_with(&env, book);
     env.sync(&lib, SyncDirection::FromDevice);
-    // The file arrives, and the note changed on the Kobo: the update row carries the
-    // capture, and no separate capture record is made.
     std::fs::write(env.kobo().join(DUNE_KEPUB), &file).unwrap();
     env.kobo_db()
         .execute(
@@ -383,8 +374,6 @@ fn mut_an_updated_highlight_counts_its_capture_once() {
     assert!(note.context.is_some());
 }
 
-/// A classic Kindle takes collections. A Kindle that opened no book can be of any firmware:
-/// it lacks `CollectionsToDevice`, so its collections come in as shelves and no shelf goes out.
 #[test]
 fn mut_collections_of_a_kindle_that_opened_no_book_come_in_and_do_not_go_out() {
     let env = M24Env::new();
@@ -397,11 +386,9 @@ fn mut_collections_of_a_kindle_that_opened_no_book_come_in_and_do_not_go_out() {
         format!(r#"{{"Science fiction@en-US":{{"items":["{item}"],"lastAccess":1}}}}"#),
     )
     .unwrap();
-    // With the annotation log, it is a classic Kindle, and it takes collections.
     let device = env.core.detect_device().unwrap().unwrap();
     let lacks: Vec<DeviceFeature> = device.unavailable.iter().map(|u| u.feature).collect();
     assert!(!lacks.contains(&DeviceFeature::CollectionsToDevice));
-    // Without it, and without an `.mbp` file, the Kindle opened no book.
     std::fs::remove_file(mount.join("system/userannotlog")).unwrap();
     let device = env.core.detect_device().unwrap().unwrap();
     let lacks: Vec<DeviceFeature> = device.unavailable.iter().map(|u| u.feature).collect();
@@ -435,7 +422,6 @@ fn mut_progress_comes_from_a_kindle_that_takes_none() {
     let lib = env.imported();
     kindle_with_dune(&env);
     let mount = env.kindle();
-    // The version file makes it a Kindle of firmware 5, which takes no progress.
     std::fs::write(mount.join("system/version.txt"), "Kindle 5.17.1").unwrap();
     let device = env.core.detect_device().unwrap().unwrap();
     let lacks: Vec<DeviceFeature> = device.unavailable.iter().map(|u| u.feature).collect();
@@ -467,9 +453,6 @@ fn mut_progress_comes_from_a_kindle_that_takes_none() {
     );
 }
 
-/// Replace mode (merge off) deletes a highlight of the library that the device does not
-/// have. A Kobo whose `Bookmark` table does not read gives no highlights, and that is no
-/// deletion: the highlight of the library stays.
 #[test]
 fn mut_replace_mode_keeps_the_highlights_of_a_kobo_whose_highlights_do_not_read() {
     let env = M24Env::new();
@@ -486,7 +469,6 @@ fn mut_replace_mode_keeps_the_highlights_of_a_kobo_whose_highlights_do_not_read(
             .collect()
     };
     assert_eq!(notes(&env), [Some("The litany".to_owned())]);
-    // A table of another schema: the read of the highlights cannot name its columns.
     env.kobo_db()
         .execute_batch(
             "DROP TABLE Bookmark;

@@ -1,6 +1,3 @@
-//! The glue of `ryn-reading`: `impl ReadingHost for Core`, `Core::as_reading`, and the `pub`
-//! methods of `Core` that forward to the open books of the readers (`ryn_reading`).
-
 use std::path::Path;
 
 use ryn_api::{
@@ -23,20 +20,14 @@ impl ReadingHost for Core {
 }
 
 impl Core {
-    /// `Core` as the host of `ryn-reading`.
     pub(crate) fn as_reading(&self) -> &dyn ReadingHost {
         self
     }
 
-    // A book file from the desktop (`ryn_reading::open_file`).
-
-    /// Removes the open files of an earlier run (`ryn_reading::open_file`).
     pub fn clear_opened_files(&self) {
         self.as_reading().clear_opened_files()
     }
 
-    /// [`ryn_api::calls::ReaderCalls::open_file`]; `libraries` answers which library has the
-    /// file.
     pub fn open_file_in(
         &self,
         libraries: &dyn Backend,
@@ -46,10 +37,6 @@ impl Core {
         self.as_reading().open_file_in(libraries, path, current)
     }
 
-    // The time read (`ryn_reading::reading_time`).
-
-    /// Opens the reader of `book` for `owner`, and starts the clock of its session. The
-    /// session of a private reading leaves no trace on the disk.
     pub fn open_reader_for(
         &self,
         owner: &SessionOwner,
@@ -61,8 +48,6 @@ impl Core {
             .open_reader_for(owner, library, book, private)
     }
 
-    /// Opens the page reader of the comic `book` for `owner`, and starts the clock of its
-    /// session, as [`Core::open_reader_for`].
     pub fn open_comic_for(
         &self,
         owner: &SessionOwner,
@@ -74,7 +59,6 @@ impl Core {
             .open_comic_for(owner, library, book, private)
     }
 
-    /// Closes the reader of `book` for `owner`, and writes the time of its session.
     pub fn close_reader_for(
         &self,
         owner: &SessionOwner,
@@ -84,18 +68,14 @@ impl Core {
         self.as_reading().close_reader_for(owner, library, book)
     }
 
-    /// Ends every session of `owner` if `gone` is still true, and writes their time.
     pub fn end_sessions_of(&self, owner: &SessionOwner, gone: &dyn Fn() -> bool) {
         self.as_reading().end_sessions_of(owner, gone)
     }
 
-    /// Takes the open reading sessions that the process before handed over with the
-    /// libraries.
     pub fn continue_handed_sessions(&self) {
         self.as_reading().continue_handed_sessions()
     }
 
-    /// Stores the position of `book` that the reader of `owner` shows.
     pub fn set_reading_position_for(
         &self,
         owner: &SessionOwner,
@@ -107,8 +87,6 @@ impl Core {
             .set_reading_position_for(owner, library, book, position)
     }
 
-    /// [`Core::set_reading_position_for`] for a page turn that another Mac queued at
-    /// `changed`.
     pub fn set_reading_position_at(
         &self,
         owner: &SessionOwner,

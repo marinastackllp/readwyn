@@ -1,6 +1,3 @@
-//! The data of the 3D library through the Backend API: the section of a book, the
-//! owner's choice in Edit details, and the books of the scene.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -38,12 +35,10 @@ fn book_titled(env: &Env, lib: &LibraryId, title: &str) -> BookId {
 fn the_details_give_the_section_of_the_book() {
     let env = Env::new();
     let lib = library(&env);
-    // Dune has the calibre tags "Science Fiction" and "Novela".
     let dune = env.core.book(&lib, BookId(1)).unwrap();
     assert_eq!(dune.section.automatic, Genre::ScienceFiction);
     assert_eq!(dune.section.chosen, None);
     assert_eq!(dune.section.genre().path(), "Speculative › Science fiction");
-    // Emma has the Spanish tag "Ciencia ficción".
     let emma = env.core.book(&lib, BookId(3)).unwrap();
     assert_eq!(emma.section.automatic, Genre::ScienceFiction);
     let left = env.core.book(&lib, BookId(4)).unwrap();
@@ -157,8 +152,6 @@ fn the_3d_library_gives_every_book_in_one_call() {
 fn the_page_count_falls_back_to_the_estimate_from_the_word_count() {
     let env = Env::new();
     let lib = library(&env);
-    // Dune has 412 stored pages and 186,000 words. Without the stored page count, the
-    // estimate from the word count counts.
     let edit = BookEdit {
         page_count: Some(None),
         ..BookEdit::default()
@@ -193,8 +186,6 @@ fn the_spine_colour_is_sampled_from_the_cover_once_and_kept() {
     };
     let near = |a: u8, b: u8| a.abs_diff(b) <= 3;
     assert!(near(r, 20) && near(g, 30) && near(b, 80), "{r} {g} {b}");
-    // The cache keeps the colour: the next call reads no cover. The cover file and its
-    // thumbnails are gone, and the colour stays.
     let cover = env.core.book(&lib, book).unwrap().row.cover_path.unwrap();
     std::fs::rename(&cover, cover.with_extension("moved")).unwrap();
     let thumbs = env.paths.cache_root.join(&lib.0).join("covers");

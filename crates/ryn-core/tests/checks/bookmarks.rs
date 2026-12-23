@@ -167,9 +167,6 @@ fn a_book_that_is_removed_takes_its_bookmarks_with_it() {
     );
 }
 
-/// A bookmark keeps the text at its place for its row in the Bookmarks tab. The row shows
-/// that text as the text of the page, so it is the text that the page shows: not the
-/// readings (`rt`) of ruby.
 #[test]
 fn the_text_of_a_bookmark_has_no_readings_of_ruby() {
     use ryn_fixtures::books::{self, BookSpec};
@@ -187,7 +184,6 @@ fn the_text_of_a_bookmark_has_no_readings_of_ruby() {
     assert_eq!(report.added.len(), 1, "{report:?}");
     let book = report.added[0];
     let reader = env.core.open_reader(&lib, book).unwrap();
-    // The user sets a bookmark (⌘D) on the first page of the chapter.
     let bookmark = env
         .core
         .add_bookmark(&lib, book, &place(&reader, 0, 0))

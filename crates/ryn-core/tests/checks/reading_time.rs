@@ -1,6 +1,3 @@
-//! Reading time through the Backend API: the time read in the reader, the idle limit,
-//! private reading, the reading speed, and the time left.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -127,7 +124,6 @@ fn the_time_left_follows_the_reading_speed() {
         .core
         .reading_time_left(&lib, PIRANESI, &at(&paths, 0, 0))
         .unwrap();
-    // Without a history, the speed is 250 words a minute.
     assert_eq!(left.words_per_minute, 250);
     let chapter = words(&texts[0], 0, texts[0].chars().count());
     assert_eq!(left.chapter_seconds, Some((chapter * 60).div_ceil(250)));

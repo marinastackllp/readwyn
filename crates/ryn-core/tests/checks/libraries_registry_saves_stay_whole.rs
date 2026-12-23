@@ -20,9 +20,6 @@ fn registry(prefix: &str, count: usize) -> Registry {
     }
 }
 
-/// Two writers save `libraries.json` at the same time (the app and the background
-/// server do this in two processes). Each save must succeed, and a reader must always
-/// find a complete registry: the file is replaced atomically, never truncated in place.
 #[test]
 fn sec_concurrent_registry_saves_never_leave_a_torn_file() {
     let home = std::env::temp_dir().join(format!(
@@ -32,7 +29,6 @@ fn sec_concurrent_registry_saves_never_leave_a_torn_file() {
     let paths = Arc::new(Paths::for_home(&home));
     std::fs::create_dir_all(&paths.app_support).expect("the app folder");
 
-    // A first complete file, so that a reader never sees a missing file.
     registry("seed", 3).save(&paths).expect("the first save");
 
     let stop = Arc::new(AtomicBool::new(false));

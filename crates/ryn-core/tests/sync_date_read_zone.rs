@@ -1,10 +1,5 @@
-//! "Readwyn ⇄ Goodreads" sends the date read as the date of the reader's day in the time
-//! zone of this computer, not as the UTC date of the finish. A reader in Sydney who
-//! finishes a book at 09:00 on 1 January 2025 gets the date read "2025-01-01".
-//!
-//! This test sets `TZ` of its process, so it is the only test of its binary. It stays
-//! outside the one binary `crates/ryn-core/tests/checks/main.rs`: the other tests of that
-//! binary run in threads of the same process, and the time zone of the system is read once.
+//! This test stays outside `crates/ryn-core/tests/checks/main.rs`: it sets `TZ` of its process, and
+//! the time zone of the system is read once.
 
 mod support;
 
@@ -16,7 +11,6 @@ use support::Env;
 
 const GR: &str = "https://www.goodreads.com";
 
-/// 2024-12-31T22:00:00Z: 09:00 on 1 January 2025 in Sydney (AEDT, UTC+11).
 const NEW_YEARS_MORNING_IN_SYDNEY: i64 = 1_735_682_400_000;
 
 fn review(id: u64, book: u64, isbn: &str, shelf: &str, rating: u8) -> String {
@@ -86,8 +80,7 @@ fn fake_goodreads(env: &Env) {
 
 #[test]
 fn goodreads_gets_the_date_of_my_day_not_the_utc_date() {
-    // The reader lives in Sydney. This test binary has this one test, so the time zone
-    // of the process is set before anything reads it.
+    // This test binary has this one test, so nothing reads the time zone before.
     unsafe { std::env::set_var("TZ", "Australia/Sydney") };
 
     let clock = StepClock::at(NEW_YEARS_MORNING_IN_SYDNEY, 1);
@@ -96,12 +89,9 @@ fn goodreads_gets_the_date_of_my_day_not_the_utc_date() {
     fake_goodreads(&env);
     env.core.begin_connect("goodreads").unwrap();
     env.core.finish_connect("goodreads").unwrap();
-    // The first sync matches the books of the library with the books on Goodreads.
     let first = sync_all(&env.core, &lib, "goodreads").unwrap();
     assert!(first.errors.is_empty(), "{:?}", first.errors);
 
-    // A minute later, still on the morning of 1 January 2025 in Sydney, the reader
-    // finishes "Piranesi".
     clock.advance(60);
     env.core
         .set_status(&lib, BookId(7), Some(ReadingStatus::Read))
@@ -139,7 +129,6 @@ fn goodreads_gets_the_date_of_my_day_not_the_utc_date() {
     );
 }
 
-/// A review of the sync, then the sync with each change that the review ticks at the start.
 fn sync_all(
     core: &ryn_core::Core,
     library: &ryn_api::LibraryId,

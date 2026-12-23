@@ -1,7 +1,3 @@
-//! Find in the book finds words that the page shows when a kanji of them has a ruby reading
-//! (furigana): the search reads the shown text, without the hidden readings between the
-//! shown characters.
-
 #[path = "../support/mod.rs"]
 mod support;
 

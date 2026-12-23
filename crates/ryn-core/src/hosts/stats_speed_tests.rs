@@ -7,8 +7,6 @@ use ryn_store::Event;
 use super::support::core;
 use ryn_store::StepClock;
 
-/// 60,000 books, 20,000 finished reads over 15 years, a Kobo time on 5,000 books,
-/// and three reading records a day for three years.
 fn events() -> Vec<Event> {
     const DAY: i64 = 86_400_000;
     let mut events = Vec::new();
@@ -63,11 +61,6 @@ fn events() -> Vec<Event> {
     events
 }
 
-/// Each range counts in less than 100 ms in a release build, through the Backend and in the
-/// time zone Europe/Berlin, also the first count after a change of the library, which reads
-/// the store too. On 2026-10-22 on the M5 host: 1.5 to 6.5 ms for a range, 50 ms for the
-/// first count, and 11 ms for a year in review; a debug build takes about ten times as long,
-/// and its limits are wider.
 #[test]
 fn a_library_of_60000_books_counts_each_range_in_less_than_100_ms() {
     let limit = |ms: u64| Duration::from_millis(if cfg!(debug_assertions) { ms * 4 } else { ms });
@@ -84,8 +77,6 @@ fn a_library_of_60000_books_counts_each_range_in_less_than_100_ms() {
         zone: Some("Europe/Berlin".into()),
         years_of: None,
     };
-    // The CPU time (`ryn_test_rules::cpu::spent`): the load of other processes does not
-    // move it, and it counts the helper threads of the store.
     let cpu = ryn_test_rules::cpu::spent;
     let started = cpu();
     let stats = core.reading_stats(&query(StatsRange::Month)).unwrap();

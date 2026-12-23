@@ -1,7 +1,3 @@
-//! The glue of `ryn-listening`: the `pub` methods of `Core` that forward to
-//! `ryn_listening::Listening`, and the fetch of the chapters of a book of this computer,
-//! which opens the book.
-
 use std::path::Path;
 use std::sync::Arc;
 
@@ -15,7 +11,6 @@ use ryn_tts::output::Output;
 use crate::Core;
 use crate::listening::{Fetch, VoiceMaker};
 
-/// The chapters of an open book document.
 fn doc_fetch(doc: Arc<Mutex<ryn_reader::ReaderDoc>>) -> Fetch {
     Arc::new(move |index| {
         let doc = doc.lock();
@@ -29,7 +24,6 @@ fn doc_fetch(doc: Arc<Mutex<ryn_reader::ReaderDoc>>) -> Fetch {
 }
 
 impl Core {
-    /// The chapters of a book of this computer's libraries, or of a file that is open.
     pub fn local_fetch(&self, source: &ListenSource) -> ApiResult<Fetch> {
         match source {
             ListenSource::Book { library, book } => {
@@ -40,9 +34,6 @@ impl Core {
         }
     }
 
-    /// The first language (`None` for a book without a language) and the voice of a book of
-    /// this computer's libraries. Create audiobook needs both: an error is not a book without
-    /// a language or a voice.
     pub fn book_language_and_voice(
         &self,
         library: &LibraryId,
@@ -58,14 +49,10 @@ impl Core {
         (language, self.ensure_voice(library, book, false))
     }
 
-    // The `pub` forwarders to `ryn-listening`.
-
-    /// Replaces the sound output and the maker of the voices: for tests.
     pub fn set_listening_parts(&self, output: Arc<dyn Output>, maker: VoiceMaker) {
         self.listening.set_listening_parts(output, maker)
     }
 
-    /// Starts to read a book aloud (`Listening::listen_with`).
     pub fn listen_with(
         &self,
         request: &ListenRequest,
@@ -77,7 +64,6 @@ impl Core {
             .listen_with(self, request, fetch, book_voice, book_file)
     }
 
-    /// The audiobook of a book, with the voice that Create audiobook would use.
     pub fn audiobook_state_with(
         &self,
         library: &LibraryId,
@@ -89,9 +75,8 @@ impl Core {
             .audiobook_state_with(self, library, book, language, book_voice)
     }
 
-    /// Starts Create audiobook for a book whose chapters `fetch` gives. The audio of a
-    /// stopped run in another voice than `language` and `book_voice` give goes first, so the
-    /// caller gives them only as it read them, never in place of an error.
+    /// Give `language` and `book_voice` only as read, never `None` for an error: another voice
+    /// removes the audio of a stopped run.
     pub fn create_audiobook_with(
         &self,
         library: &LibraryId,

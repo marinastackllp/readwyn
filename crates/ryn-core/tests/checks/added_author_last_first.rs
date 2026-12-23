@@ -1,7 +1,3 @@
-//! "Add books" stores an author "Last, First" of a book file as "First Last": Project
-//! Gutenberg files give "Thoreau, Henry David" as their `dc:creator`, and the library
-//! showed it next to "L. Frank Baum".
-
 #[path = "../support/mod.rs"]
 mod support;
 

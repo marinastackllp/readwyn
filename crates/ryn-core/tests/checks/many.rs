@@ -12,8 +12,6 @@ use ryn_api::{
 use ryn_fixtures::books::{self, BookSpec};
 use support::{Env, record_count};
 
-/// A library with one tiny EPUB for each title, by "Anon", tagged "calibre" as an
-/// import from calibre tags it.
 fn library(env: &Env, titles: &[String]) -> (LibraryId, Vec<BookId>) {
     let lib = env.core.create_library("Main").unwrap().id;
     let files: Vec<PathBuf> = titles
@@ -233,7 +231,6 @@ fn status_shelf_and_remove_change_every_selected_book_in_one_write() {
     let left = env.core.list_books(&lib, &BookQuery::default()).unwrap();
     assert_eq!(left.len(), 1);
     assert_eq!(left[0].id, ids[2]);
-    // Each call is one write: its records share one time.
     let times = record_times(&folder);
     let mut writes = times[before..].to_vec();
     writes.dedup();
@@ -253,20 +250,14 @@ fn a_save_of_1000_books_is_quick_and_changes_the_library_once() {
         authors: Some(NamesChange::Replace(vec!["Jane Austen".into()])),
         ..BooksEdit::default()
     };
-    // The CPU time (`ryn_test_rules::cpu::measure`). The time of the clock measured the
-    // load of the build server too: 2.11 s against a limit of 2 s in 1 of 3 gates on
-    // 2026-12-18. The save took 0.76 to 1.15 s of CPU time in 20 runs beside a cold release
-    // build, and the CPU time of the same work can move by two times under load
-    // (`cpu_tests.rs`). So the budget is three times a quiet run: 3.5 s. A save that writes
-    // a record or applies the cache for each book takes many times that.
+    // Under load, the CPU time of the same work can double, so the budget is three times a quiet
+    // run.
     let (report, took) =
         ryn_test_rules::cpu::measure(|| env.core.edit_books(&lib, &ids, &edit).unwrap());
     eprintln!("the save of 1,000 books took {took:?}");
     assert!(took < Duration::from_millis(3500), "the save took {took:?}");
     assert_eq!(report.books_changed, 1000);
     assert_eq!(report.records, 2000);
-    // One write: every record has the time of that write, so the cache applies them in
-    // one transaction and the version of the library changes once.
     let mut writes = record_times(&folder)[before..].to_vec();
     writes.dedup();
     assert_eq!(writes.len(), 1);
@@ -274,7 +265,6 @@ fn a_save_of_1000_books_is_quick_and_changes_the_library_once() {
     let row = env.core.book(&lib, ids[999]).unwrap();
     assert_eq!(row.tags, ["calibre", "To sort"]);
     assert_eq!(row.row.authors, ["Jane Austen"]);
-    // A new language reads the text of each book for its voice first.
     let before = record_times(&folder).len();
     let start = Instant::now();
     let edit = BooksEdit {

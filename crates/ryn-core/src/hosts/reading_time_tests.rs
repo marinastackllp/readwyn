@@ -5,16 +5,11 @@ use std::sync::Arc;
 
 use ryn_reading::reading_time::{Session, doors};
 
-/// What a `HookClock` runs once, at the first reading of the clock while a page turn
-/// holds the lock of `session`. The lock finds the page turn: a backtrace does not, as a
-/// build without symbols (a test binary without its `.pdb` on Windows) names no function.
 struct Hook {
     session: Arc<Mutex<Session>>,
     run: Box<dyn FnOnce() + Send>,
 }
 
-/// A clock that moves when the test moves it (and one millisecond at each reading),
-/// and that runs its hook after the test sets it.
 struct HookClock {
     now: std::sync::atomic::AtomicI64,
     hook: Mutex<Option<Hook>>,
@@ -96,12 +91,9 @@ fn a_session_after_an_idle_drop_goes_on_from_its_last_counted_time() {
     clock.advance(60);
     core.set_reading_position_for(&mac, &library, book, &position)
         .unwrap();
-    // 400 s without a page (over the idle limit), then the Mac goes away.
     clock.advance(400);
     core.end_sessions_of(&mac, &|| true);
     assert_eq!(time_read(), before + 60);
-    // It comes back 100 s later with a page: the 500 s since the last page count
-    // nothing.
     clock.advance(100);
     core.set_reading_position_for(&mac, &library, book, &position)
         .unwrap();
@@ -109,8 +101,6 @@ fn a_session_after_an_idle_drop_goes_on_from_its_last_counted_time() {
     core.close_reader_for(&mac, &library, book).unwrap();
     assert_eq!(time_read(), before + 80);
 
-    // A close of a book whose session went away ends it and records nothing more;
-    // later pages record nothing.
     core.open_reader_for(&mac, &library, book, false).unwrap();
     clock.advance(30);
     core.set_reading_position_for(&mac, &library, book, &position)
@@ -178,13 +168,11 @@ fn the_sessions_of_a_mac_end_only_while_it_is_still_gone() {
     };
     core.set_reading_position_for(&mac, &library, book, &position)
         .unwrap();
-    // The Mac came back before the check: its session stays open.
     core.end_sessions_of(&mac, &|| false);
     assert_eq!(time_read(), before);
     clock.advance(30);
     core.set_reading_position_for(&mac, &library, book, &position)
         .unwrap();
-    // The Mac is still gone: its session ends, and its time is written.
     core.end_sessions_of(&mac, &|| true);
     assert_eq!(time_read(), before + 90);
     assert!(!ryn_reading::reader::doors::reader_has_open(
@@ -192,21 +180,18 @@ fn the_sessions_of_a_mac_end_only_while_it_is_still_gone() {
         &library,
         book
     ));
-    // The Mac comes back with its reader open: its next page goes on with the session.
     clock.advance(40);
     core.set_reading_position_for(&mac, &library, book, &position)
         .unwrap();
     clock.advance(10);
     core.close_reader_for(&mac, &library, book).unwrap();
     assert_eq!(time_read(), before + 140);
-    // After the close, a late page starts nothing.
     clock.advance(10);
     core.set_reading_position_for(&mac, &library, book, &position)
         .unwrap();
     clock.advance(10);
     core.close_reader_for(&mac, &library, book).unwrap();
     assert_eq!(time_read(), before + 140);
-    // A Mac that comes back after more than a day starts no session with a page.
     core.open_reader_for(&mac, &library, book, false).unwrap();
     clock.advance(20);
     core.set_reading_position_for(&mac, &library, book, &position)
@@ -269,7 +254,6 @@ fn a_page_turn_during_the_close_of_the_reader_counts_the_reading_time_once() {
 
     let reader = core.open_reader(&library, book).unwrap();
     clock.advance(60);
-    // The reader closes on another thread while the page turn reads the clock.
     let (sent, closed) = std::sync::mpsc::channel();
     let closer = core.clone();
     let closing = library.clone();
@@ -299,7 +283,6 @@ fn a_page_turn_during_the_close_of_the_reader_counts_the_reading_time_once() {
         .unwrap();
     assert_eq!(time_read(), before + 60);
 
-    // The closed session does not come back: a later close or open writes nothing.
     clock.advance(30);
     core.close_reader(&library, book).unwrap();
     core.open_reader(&library, book).unwrap();
@@ -307,13 +290,6 @@ fn a_page_turn_during_the_close_of_the_reader_counts_the_reading_time_once() {
     assert_eq!(time_read(), before + 60);
 }
 
-/// A paired Mac goes away while this process gives the libraries to another process: the
-/// thread of its connection ends its sessions (`Core::end_sessions_of`), and the release
-/// (`Core::release_libraries`) runs after the sessions left the list and before their time
-/// is written. The release waits for that write, so the time is in the library on disk. Before
-/// the fix, the write came after the release and failed, and the time stayed only in the
-/// memory of a process that no longer holds the library: `offline_time` of `ryn-client` read
-/// 36,000 s in place of 36,060 s in a gate of 2026-12-18, on a server with a load of 60 to 150.
 #[test]
 fn a_release_waits_for_the_write_of_a_session_that_another_thread_ends() {
     use ryn_api::calls::*;
@@ -337,7 +313,6 @@ fn a_release_waits_for_the_write_of_a_session_that_another_thread_ends() {
     core.set_reading_position_for(&mac, &library, book, &position)
         .unwrap();
 
-    // The end of the sessions stops after they left the list, until the test lets it go.
     let (out_tx, out_rx) = mpsc::channel();
     let (go_tx, go_rx) = mpsc::channel::<()>();
     let go_rx = Mutex::new(go_rx);
@@ -366,7 +341,6 @@ fn a_release_waits_for_the_write_of_a_session_that_another_thread_ends() {
             core.release_libraries();
             let _ = step_tx.send("released");
         });
-        // The release comes to its wait for the end that runs, or it ended without it.
         let step = step_rx
             .recv_timeout(Duration::from_secs(60))
             .expect("the release neither came to its wait nor ended");

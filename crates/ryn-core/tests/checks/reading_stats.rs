@@ -1,7 +1,3 @@
-//! Reading stats and year in review through the Backend API:
-//! the time read in the reader by day, the books finished, the scope of all libraries,
-//! and the season of the card of year in review.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -124,7 +120,6 @@ fn the_card_shows_from_the_first_of_december_to_the_seventh_of_january() {
         .unwrap()
         .expect("1 December");
     assert_eq!(card.year, 2026);
-    // Time read without a book finished: a review, with no time of an average reader.
     assert_eq!((card.seconds, card.finished), (0, 0));
     clock.set(at("2027-01-07T12:00:00Z"));
     assert_eq!(
@@ -143,7 +138,6 @@ fn the_card_shows_from_the_first_of_december_to_the_seventh_of_january() {
             .closed
     );
     env.core.close_year_review_card(&lib, 2026).unwrap();
-    // The closed card still names the year of the season: the row of the sidebar stays.
     let closed = env.core.year_review_card(&lib).unwrap().expect("closed");
     assert_eq!((closed.year, closed.closed), (2026, true));
     clock.set(at("2027-12-01T12:00:00Z"));
@@ -170,7 +164,6 @@ fn the_row_of_the_season_shows_the_covers_of_the_3_books_finished_last_the_lates
     assert_eq!(card.finished, 5);
     let ids: Vec<BookId> = card.covers.iter().map(|b| b.book).collect();
     assert_eq!(ids, vec![BookId(9), BookId(7), BookId(4)]);
-    // The covers are the pictures of the books, as on the summary card of the story.
     let story = env
         .core
         .year_review(
@@ -185,9 +178,6 @@ fn the_row_of_the_season_shows_the_covers_of_the_3_books_finished_last_the_lates
     assert_eq!(summary, Some(card.covers));
 }
 
-/// The card of year in review is of one library: a book of the same calibre library in two
-/// libraries, finished in each, counts once in the card of each library, and a card closed
-/// in one library stays open in the other.
 #[test]
 fn the_card_of_each_library_counts_only_its_own_books() {
     let (env, clock, home) = env("2026-12-01T12:00:00Z");
@@ -214,8 +204,6 @@ fn the_card_of_each_library_counts_only_its_own_books() {
     assert!(!env.core.year_review_card(&copy).unwrap().unwrap().closed);
 }
 
-/// In the scope All, Stats lists the years of the library of `years_of`: the years open the
-/// story of that library.
 #[test]
 fn all_libraries_list_the_years_of_one_library() {
     let (env, clock, home) = env("2025-06-01T12:00:00Z");
@@ -227,8 +215,6 @@ fn all_libraries_list_the_years_of_one_library() {
     env.core
         .set_status(&home, PIRANESI, Some(ReadingStatus::Read))
         .unwrap();
-    // The calibre library of the test gives both libraries the same reads of earlier
-    // years: only 2025 (of `other`) and 2026 (of `home`) differ.
     let mut all = query(StatsScope::All, StatsRange::Year);
     let years = |all: &StatsQuery| env.core.reading_stats(all).unwrap().review_years;
     let both = years(&all);
@@ -269,8 +255,6 @@ fn a_year_review_has_the_figures_of_the_year() {
     else {
         panic!("the first card has the totals")
     };
-    // The books and the pages are the figures of the stats. The time is the time that an
-    // average reader takes for the book finished, not the 16 minutes read.
     let mut march = scope.clone();
     march.day = Some(Day::new(2026, 3, 1));
     let year = env.core.reading_stats(&march).unwrap();
@@ -279,8 +263,6 @@ fn a_year_review_has_the_figures_of_the_year() {
     let book = env.core.book(&lib, PIRANESI).unwrap();
     let average =
         ryn_core::reading_time::average_reader_seconds(book.word_count, book.page_count, false);
-    // The imported book has no word count and no page count yet, so it adds no time:
-    // the totals do not fall back to the time read.
     assert_eq!(*seconds, average);
     assert_ne!(*seconds, year.seconds);
     assert!(review.cards.iter().any(|c| matches!(
@@ -291,7 +273,6 @@ fn a_year_review_has_the_figures_of_the_year() {
         review.cards.last(),
         Some(ReviewCard::Summary { .. })
     ));
-    // A year without reading gives a review with no cards.
     let empty = env.core.year_review(&scope, 2001).unwrap();
     assert!(empty.cards.is_empty());
 }
@@ -319,9 +300,6 @@ fn the_library_filters_by_a_primary_genre() {
     assert_eq!(facets.total as usize, expected.len());
 }
 
-/// Another Mac can ask for the year in review of any year, with any zone name: a year
-/// without reading, also at the edges of `i32`, gives a review of the clamped year without
-/// cards, not an error.
 #[test]
 fn a_year_without_reading_gives_a_review_without_cards() {
     let (env, _clock, _lib) = env("2026-10-22T09:00:00Z");

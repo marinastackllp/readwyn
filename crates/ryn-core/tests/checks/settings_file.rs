@@ -1,6 +1,3 @@
-//! The settings file: a value that this version does not know (written by a newer
-//! version) loses only its own key.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -13,9 +10,6 @@ fn an_unknown_value_in_the_settings_keeps_the_other_settings() {
     let env = Env::new();
     let file = env.paths.settings_file();
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-    // The settings of a user, as a newer version of the app wrote them: one accent that
-    // this version does not have ("rose"). Every other value is one that this version
-    // writes itself.
     let stored = r#"{
   "device": {
     "skip_finished_when_reopened": true,
@@ -38,7 +32,6 @@ fn an_unknown_value_in_the_settings_keeps_the_other_settings() {
 }"#;
     std::fs::write(&file, stored).unwrap();
 
-    // The user changes one setting of the reader.
     env.core
         .set_reader_settings(ReaderSettings {
             always_one_page: true,
@@ -67,8 +60,6 @@ fn a_setting_of_a_newer_version_survives_a_save() {
     let env = Env::new();
     let file = env.paths.settings_file();
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-    // The settings of a user, as a newer Readwyn wrote them: the values of this version,
-    // and one setting that this version does not have yet (here a yearly reading goal).
     let stored = r#"{
   "dictionary_order": [
     "Oxford Learner"
@@ -79,7 +70,6 @@ fn a_setting_of_a_newer_version_survives_a_save() {
 }"#;
     std::fs::write(&file, stored).unwrap();
 
-    // The user opens this Readwyn and changes one setting of the reader.
     env.core
         .set_reader_settings(ReaderSettings {
             always_one_page: true,
@@ -106,8 +96,6 @@ fn a_reader_setting_of_a_newer_version_survives_a_change_of_another_reader_setti
     let env = Env::new();
     let file = env.paths.settings_file();
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-    // A newer Readwyn wrote a reader setting that this version does not know, and a value
-    // of a known reader setting that this version does not read.
     std::fs::write(
         &file,
         r#"{"reader": {"font_size": 21.0, "page_turn": "fold", "line_numbers": true}}"#,
@@ -135,10 +123,6 @@ fn removing_the_last_script_font_keeps_the_choice_of_a_newer_version() {
     let env = Env::new();
     let file = env.paths.settings_file();
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-    // The settings as a newer Readwyn wrote them: the font of Tamil is the font of the
-    // system (a value that this version reads), and the font of Japanese has a choice
-    // that only the newer version has ("own-font"; this version reads only "readwyn" and
-    // "system").
     let stored = r#"{
   "reader": {
     "always_one_page": true
@@ -150,8 +134,6 @@ fn removing_the_last_script_font_keeps_the_choice_of_a_newer_version() {
 }"#;
     std::fs::write(&file, stored).unwrap();
 
-    // In this (older) version, the user removes the Readwyn font of Tamil
-    // (Settings › Language). That removes only the choice for Tamil.
     env.core.remove_script_font(Script::Tamil).unwrap();
 
     let after = std::fs::read_to_string(&file).unwrap();
@@ -174,9 +156,6 @@ fn choosing_the_first_script_font_keeps_the_choice_of_a_newer_version() {
     let env = Env::new();
     let file = env.paths.settings_file();
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-    // The settings as a newer Readwyn wrote them: the font of Japanese has a choice that
-    // only the newer version has ("own-font"; this version reads only "readwyn" and
-    // "system"). This version reads the map `script_fonts` as empty.
     let stored = r#"{
   "reader": {
     "always_one_page": true
@@ -187,8 +166,6 @@ fn choosing_the_first_script_font_keeps_the_choice_of_a_newer_version() {
 }"#;
     std::fs::write(&file, stored).unwrap();
 
-    // In this (older) version, the user chooses the font of the system for Tamil
-    // (Settings › Language). That adds only the choice for Tamil.
     env.core
         .set_script_font_use(Script::Tamil, ScriptFontUse::System)
         .unwrap();

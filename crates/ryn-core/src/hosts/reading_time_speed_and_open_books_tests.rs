@@ -49,15 +49,12 @@ fn m27_add_epub(
     report.added[0]
 }
 
-/// A book of one chapter of 2,000 words.
 fn m27_long_book(title: &str) -> BookSpec {
     let mut spec = BookSpec::new(title, "Mira Okafor");
     spec.chapters = vec![ryn_fixtures::books::paragraphs(20, 100, "word")];
     spec
 }
 
-/// The comic of 10 pages of the corpus, a private file (`ryn_test_rules::private`). `None`
-/// after a skip: the caller returns.
 fn m27_add_lantern(core: &Core, library: &LibraryId) -> Option<BookId> {
     let file = ryn_test_rules::private::file("corpus/comics/the-lantern-keeper-1.cbz")?;
     let report = core.add_books(library, &[file]).unwrap();
@@ -72,8 +69,6 @@ fn m27_time_read(core: &Core, library: &LibraryId, book: BookId) -> u64 {
         .unwrap_or(0)
 }
 
-/// The words from the start of the book to the end of its last chapter, as the session
-/// counts them, and the position of that end.
 fn m27_words_to_the_end(
     core: &Core,
     library: &LibraryId,
@@ -105,8 +100,8 @@ fn mut_a_skim_through_the_book_does_not_move_the_reading_speed() {
     let reader = core.open_reader(&library, book).unwrap();
     let (words, end) = m27_words_to_the_end(&core, &library, book, &reader);
     assert!((1_500..=2_400).contains(&words), "{words} words");
-    // The whole book in 6 seconds: about 20,000 words a minute, a skim. Its product
-    // with the minutes (about 200) is in the sample range, its speed is not.
+    // 20,000 words a minute. The product with the minutes (about 200) is in the sample range, the
+    // speed is not.
     clock.advance(6);
     core.set_reading_position(&library, book, &end).unwrap();
     assert_eq!(
@@ -114,7 +109,6 @@ fn mut_a_skim_through_the_book_does_not_move_the_reading_speed() {
         DEFAULT_WORDS_PER_MINUTE
     );
     core.close_reader(&library, book).unwrap();
-    // The time counts; the speed stays at the default.
     assert_eq!(m27_time_read(&core, &library, book), 6);
     assert_eq!(
         core.as_reading().reading_speed(&library).unwrap(),
@@ -129,8 +123,7 @@ fn mut_reading_at_a_steady_pace_moves_the_reading_speed() {
     let reader = core.open_reader(&library, book).unwrap();
     let (words, end) = m27_words_to_the_end(&core, &library, book, &reader);
     assert!((1_500..=2_400).contains(&words), "{words} words");
-    // 4.5 minutes, under the idle limit: 330 to 540 words a minute. The interval is not
-    // a whole number of minutes, so its remainder of a minute is 30,000 ms.
+    // Under the idle limit, and not a whole number of minutes: the remainder is 30,000 ms.
     clock.advance(270);
     core.set_reading_position(&library, book, &end).unwrap();
     let expected = words_per_minute(words, 270);
@@ -154,7 +147,6 @@ fn mut_a_jump_through_a_comic_does_not_move_the_comic_speed() {
     };
     let comic = core.open_comic(&library, book).unwrap();
     assert_eq!(comic.pages.len(), 10);
-    // Nine pages in one second: 540 pages a minute, a jump.
     clock.advance(1);
     core.set_reading_position(&library, book, &comic.position_of(9))
         .unwrap();
@@ -176,11 +168,9 @@ fn mut_the_comic_speed_counts_the_pages_of_the_open_session() {
         return;
     };
     let comic = core.open_comic(&library, book).unwrap();
-    // One page in 20 seconds: 3 pages a minute, a sample.
     clock.advance(20);
     core.set_reading_position(&library, book, &comic.position_of(1))
         .unwrap();
-    // The session is still open: its sample is not written yet, and it counts.
     assert_eq!(m27_time_read(&core, &library, book), 0);
     assert_eq!(
         core.as_reading().comic_speed(&library).unwrap(),
@@ -275,7 +265,6 @@ fn mut_the_cover_of_a_comic_is_not_a_start_of_reading() {
     core.set_reading_position(&library, book, &comic.position_of(0))
         .unwrap();
     assert_eq!(core.book(&library, book).unwrap().row.status, before);
-    // A page after the cover starts the reading.
     clock.advance(10);
     core.set_reading_position(&library, book, &comic.position_of(3))
         .unwrap();

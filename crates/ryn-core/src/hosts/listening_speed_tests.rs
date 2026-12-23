@@ -1,5 +1,3 @@
-//! The speed of listening is stored when the user chooses it.
-
 use std::path::Path;
 use std::sync::Arc;
 
@@ -31,7 +29,6 @@ fn core(home: &Path) -> Core {
     .unwrap()
 }
 
-/// The speed is stored at once, also while nothing plays.
 #[test]
 fn a_chosen_speed_is_stored_at_once() {
     let home = tempfile::tempdir().unwrap();

@@ -12,7 +12,6 @@ use ryn_speech::FakeSpeaker;
 use support::Env;
 
 const DUNE: BookId = BookId(1);
-/// அறம், a book in Tamil ("tam").
 const ARAM: BookId = BookId(9);
 
 fn core(env: &Env, speaker: &Arc<FakeSpeaker>) -> Arc<Core> {
@@ -38,8 +37,6 @@ fn library(env: &Env, core: &Core) -> LibraryId {
     core.import_calibre(None).unwrap().library.id
 }
 
-/// Speaks `text` on another thread, waits until the fake speaks it, then ends the speech
-/// and waits until `speak` returns. It returns the voice of the speech.
 fn spoken(
     core: &Arc<Core>,
     speaker: &Arc<FakeSpeaker>,
@@ -141,8 +138,6 @@ fn a_stop_ends_the_speech_and_speak_returns() {
     core.stop_speaking().unwrap();
 }
 
-/// A fake with an Indian default voice and voices of four other Englishes, as on the
-/// owner's Mac.
 fn englishes() -> Arc<FakeSpeaker> {
     Arc::new(FakeSpeaker::new(
         &[
@@ -219,7 +214,6 @@ fn a_british_book_speaks_in_a_british_voice_over_an_indian_default() {
 
 #[test]
 fn a_book_without_a_detected_voice_is_detected_when_it_speaks_or_shows_its_voice() {
-    // The calibre import does not read the text: its books have no voice yet.
     let env = Env::new();
     let speaker = englishes();
     let core = core(&env, &speaker);
@@ -270,7 +264,6 @@ fn a_chosen_voice_speaks_until_the_book_returns_to_automatic() {
         spoken(&core, &speaker, "color", Some(words.clone())).as_deref(),
         Some("en-GB.Daniel")
     );
-    // "en" is the system voice: the Indian default.
     let edit = BookEdit {
         voice: Some(Some("en".into())),
         ..BookEdit::default()

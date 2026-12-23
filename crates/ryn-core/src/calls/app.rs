@@ -1,5 +1,3 @@
-//! The area trait `AppCalls` of [`ryn_api::Backend`] for [`Core`].
-
 use crate::*;
 
 impl AppCalls for Core {

@@ -1,7 +1,3 @@
-//! The open of a book holds no lock that every library shares while it waits for the
-//! store of its library or parses the book (`Core::doc`). A send or a compaction holds the
-//! store of one library for minutes: the reader of another library still opens its books.
-
 use super::*;
 
 use std::sync::Arc;
@@ -56,7 +52,6 @@ fn an_open_that_waits_for_the_store_of_one_library_does_not_stop_the_opens_of_an
     let (release_tx, release_rx) = mpsc::channel::<()>();
     let (done_tx, done_rx) = mpsc::channel();
     std::thread::scope(|scope| {
-        // A long step holds the store of library A, as a send or a compaction does.
         scope.spawn(move || {
             core.with_store(a, |_| {
                 let _ = held_tx.send(());
@@ -68,19 +63,17 @@ fn an_open_that_waits_for_the_store_of_one_library_does_not_stop_the_opens_of_an
         held_rx
             .recv_timeout(Duration::from_secs(10))
             .expect("the step did not take the store of library A");
-        // An open of a book of A waits for the store of A.
         scope.spawn(move || {
             let _ = core.as_reading().open_doc(a, book_a);
         });
         std::thread::sleep(Duration::from_millis(300));
-        // An open of a book of B needs nothing of library A.
         scope.spawn(move || {
             let _ = done_tx.send(
                 ryn_reading::reader::doors::open_doc_recent(core.as_reading(), b, book_b).is_ok(),
             );
         });
         let answered = done_rx.recv_timeout(Duration::from_secs(10));
-        // Let the step end before the checks, so that every thread of the scope ends.
+        // Before the checks, so that every thread of the scope ends.
         let _ = release_tx.send(());
         match answered {
             Ok(ok) => assert!(ok, "the open of the book of library B failed"),
@@ -91,7 +84,6 @@ fn an_open_that_waits_for_the_store_of_one_library_does_not_stop_the_opens_of_an
             ),
         }
     });
-    // The book of A opened after the step, and the book of B is remembered.
     assert!(core.as_reading().open_doc(a, book_a).is_ok());
     let (first, _) =
         ryn_reading::reader::doors::open_doc_recent(core.as_reading(), b, book_b).unwrap();

@@ -1,8 +1,3 @@
-// A panic of the reader on a book file fails the call on that book only: the open of the
-// book and the build of a chapter give an error, and the process goes on.
-// Before the fix, the panic went up through the call, and a call of the server or of the
-// app on its main thread closed the process.
-
 use super::*;
 
 use std::sync::Arc;
@@ -40,7 +35,6 @@ fn core_with_a_book() -> (tempfile::TempDir, Core, LibraryId, BookId) {
     (dir, core, library, book)
 }
 
-/// Runs `call` with the reader set to panic on this thread, and gives its result.
 fn with_a_reader_that_panics<T>(call: impl FnOnce() -> T) -> std::thread::Result<T> {
     READER_PANICS.set(true);
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(call));
@@ -57,7 +51,6 @@ fn a_panic_of_the_reader_in_the_open_of_a_book_is_an_error() {
     .expect("the open of the book went up as a panic");
     let error = opened.expect_err("the open of a book whose reader panics works");
     assert_eq!(error.message, text!("core-reader-failed"));
-    // The next open, without the panic, works.
     assert!(
         ryn_reading::reader::doors::open_reader_book(core.as_reading(), &library, book).is_ok()
     );
@@ -66,13 +59,11 @@ fn a_panic_of_the_reader_in_the_open_of_a_book_is_an_error() {
 #[test]
 fn a_panic_of_the_reader_in_the_build_of_a_chapter_is_an_error() {
     let (_dir, core, library, book) = core_with_a_book();
-    // The book is open: only the build of the chapter panics.
     ryn_reading::reader::doors::open_reader_book(core.as_reading(), &library, book).unwrap();
     let built = with_a_reader_that_panics(|| core.as_reading().render_chapter(&library, book, 0))
         .expect("the build of the chapter went up as a panic");
     let error = built.expect_err("the build of a chapter whose reader panics works");
     assert_eq!(error.message, text!("core-reader-failed"));
-    // The book stays open, and the next build works.
     assert!(ryn_reading::reader::doors::reader_has_open(
         core.as_reading(),
         &library,

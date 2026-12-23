@@ -1,6 +1,3 @@
-//! "Search highlights and notes" matches by the rules of Find in the book: an invisible
-//! character inside a word (a soft hyphen) is no character for a match.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -14,8 +11,6 @@ fn search_highlights_finds_a_highlight_of_a_word_with_soft_hyphens() {
     let env = Env::new();
     let lib = env.core.create_library("Home").unwrap().id;
 
-    // A book hyphenated by its publisher: each long word has soft hyphens (U+00AD,
-    // `&shy;`). The page shows "wonderful".
     let mut spec = BookSpec::new("The Day", "Ada Writer");
     spec.chapters = vec![vec![
         "It was a won\u{AD}der\u{AD}ful day by the sea, and we stayed until dark.".to_owned(),
@@ -25,7 +20,6 @@ fn search_highlights_finds_a_highlight_of_a_word_with_soft_hyphens() {
     assert!(report.review.is_empty(), "{report:?}");
     let book = report.added[0];
 
-    // The user selects "wonderful" in the reader and highlights it.
     let reader = env.core.open_reader(&lib, book).unwrap();
     let file = env.core.book_file(&lib, book).unwrap();
     let text_of_book = ryn_formats::BookText::open(&file).unwrap();
@@ -57,7 +51,6 @@ fn search_highlights_finds_a_highlight_of_a_word_with_soft_hyphens() {
             },
         )
         .unwrap();
-    // Find in the book finds "wonderful" there.
     assert!(
         !env.core
             .search_book(&lib, book, "wonderful")
@@ -68,8 +61,6 @@ fn search_highlights_finds_a_highlight_of_a_word_with_soft_hyphens() {
     );
     env.core.close_reader(&lib, book).unwrap();
 
-    // The Notebook: "Search highlights and notes" finds the highlights by the matching
-    // rules of Find in the book.
     let hits = env.core.search_highlights(&lib, "wonderful").unwrap();
     assert!(
         hits.iter()

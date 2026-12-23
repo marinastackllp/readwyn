@@ -1,7 +1,3 @@
-//! A collection of a classic Kindle in a form that Readwyn does not read is not an empty
-//! collection: Device → Readwyn does not know its books, so a library shelf of its name
-//! keeps its books, also in a sync that replaces.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -16,8 +12,6 @@ use support::Env;
 const DUNE: BookId = BookId(1);
 const DUNE_PATH: &str = "documents/Dune - Frank Herbert.mobi";
 
-/// A library with Dune on `shelves` only, and a classic Kindle with Dune and the
-/// collections file `json`.
 fn library_and_kindle(shelves: &[&str], json: &str) -> (Env, LibraryId, PathBuf) {
     let env = Env::new();
     let lib = env.imported();
@@ -42,9 +36,6 @@ fn shelves_of_dune(env: &Env, lib: &LibraryId) -> Vec<String> {
     env.core.book(lib, DUNE).unwrap().row.shelves
 }
 
-/// Dune is on the shelves `shelf` and `Classics`, and the Kindle has the collections file
-/// `json`. Checks that a sync from the Kindle that replaces takes Dune off `Classics` only,
-/// and that the review has the note about the form.
 #[track_caller]
 fn only_classics_goes(shelf: &str, json: &str) {
     let (env, lib, kindle) = library_and_kindle(&[shelf, "Classics"], json);
@@ -86,14 +77,11 @@ fn a_book_stays_on_the_shelf_of_a_collection_with_damaged_items() {
     only_classics_goes("Favourites", json);
 }
 
-/// The names compare by the shelf that they mean.
 #[test]
 fn a_book_stays_on_the_shelf_of_such_a_collection_in_another_unicode_form() {
     only_classics_goes("Caf\u{e9}", "{\"Cafe\u{301}@en-US\":[]}");
 }
 
-/// Such a collection does not hide a readable collection of the same name in another
-/// language.
 #[test]
 fn a_readable_collection_of_the_same_name_still_gives_its_shelf() {
     let item = ryn_kindle::collections::path_item(DUNE_PATH);

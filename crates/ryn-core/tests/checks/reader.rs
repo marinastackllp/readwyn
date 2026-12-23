@@ -49,7 +49,6 @@ fn the_reader_opens_an_epub_with_its_chapters_and_table_of_contents() {
 fn a_book_without_an_epub_cannot_be_read() {
     let env = Env::new();
     let lib = env.imported();
-    // A PDF without a text layer does not convert, so the book has no EPUB.
     let scan = b"%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n\
         2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n\
         3 0 obj << /Type /Page /MediaBox [0 0 612 792] >> endobj\n\
@@ -63,8 +62,6 @@ fn a_book_without_an_epub_cannot_be_read() {
     assert_eq!(error.kind, ryn_api::ErrorKind::NotFound);
 }
 
-/// Piranesi on the Kobo as the KEPUB of the library's EPUB, with one highlight on the
-/// second sentence of the first paragraph.
 fn piranesi_on_kobo(env: &Env) -> String {
     let spec = ryn_fixtures::calibre::standard_books()
         .into_iter()
@@ -156,8 +153,6 @@ fn the_reading_position_is_stored_in_the_log_and_read_after_a_restart() {
     assert_eq!(reopened.position, Some(position));
 }
 
-/// A book that only a device read (a Kobo gives a percent, not a place) opens at that
-/// percent, so "Continue reading" continues. A finished book opens at its start.
 #[test]
 fn a_book_with_a_percent_and_no_place_opens_at_the_percent() {
     let env = Env::new();
@@ -182,9 +177,6 @@ fn a_book_with_a_percent_and_no_place_opens_at_the_percent() {
     assert_eq!(done.position, None, "a finished book opens at its start");
 }
 
-/// The core keeps the book that the reader has open, so turning pages does not open the
-/// file again. A test sees the kept book through its file: with the file moved away, a
-/// kept book still gives its chapters, and a released book does not.
 #[test]
 fn closing_the_reader_releases_the_open_book() {
     let env = Env::new();
@@ -208,7 +200,6 @@ fn closing_the_reader_releases_the_open_book() {
     env.core.close_reader(&lib, BookId(1)).unwrap();
     assert!(env.core.reader_chapter(&lib, PIRANESI, 1).is_ok());
 
-    // The last position is stored after the close; it does not keep the book again.
     std::fs::rename(&moved, &epub).unwrap();
     env.core.close_reader(&lib, PIRANESI).unwrap();
     let position = ReadingPosition {
@@ -318,7 +309,6 @@ fn the_choices_of_the_text_panel_survive_a_restart_in_the_settings_file() {
         ..ReaderSettings::default()
     };
     settings.choose_style(ryn_api::ReaderStyle::Easy);
-    // Customized: the font is not the font of the style, and no tile is selected.
     settings.font = ReaderFont::Lexend;
     settings.letter_spacing = ryn_api::TextSpacing::Wider;
     settings.view = ryn_api::ReadingView::Scroll;
@@ -375,8 +365,7 @@ fn the_appearance_is_kept_across_a_restart() {
     assert_eq!(env.core.reader_settings().unwrap(), settings);
 }
 
-/// The Dock tile plug-in (`macos/dock-tile/ReadwynDockTile.m`) reads the accent from
-/// this file and this key while the app is closed.
+/// `macos/dock-tile/ReadwynDockTile.m` reads this key of this file while the app is closed.
 #[test]
 fn the_accent_is_in_the_appearance_of_the_settings_file() {
     let env = Env::new();

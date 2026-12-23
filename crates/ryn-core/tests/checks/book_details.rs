@@ -219,7 +219,6 @@ fn fetch_from(source: &str, query: Option<FetchQuery>) -> CoverSource {
     }
 }
 
-/// Dune without its ISBN: Google Books then searches by the title and the first author.
 fn dune_without_isbn(env: &Env, lib: &LibraryId) {
     let edit = BookEdit {
         identifiers: [("isbn".to_owned(), None)].into(),
@@ -238,7 +237,6 @@ fn dune_without_isbn(env: &Env, lib: &LibraryId) {
     );
 }
 
-/// The title and the authors that the user typed in the sheet, not yet saved.
 fn typed() -> FetchQuery {
     FetchQuery {
         title: "Arrakis".into(),
@@ -272,7 +270,6 @@ fn fetch_details_searches_with_the_typed_title_and_authors() {
         "the sources search with the typed values: {searched:?}"
     );
     assert!(!searched.iter().any(|url| url.contains("intitle:Dune")));
-    // The lookup stores nothing: the stored title stays.
     assert_eq!(env.core.book(&lib, DUNE).unwrap().row.title, "Dune");
 }
 
@@ -404,7 +401,6 @@ fn the_highlights_of_a_book_export_as_markdown_and_plain_text() {
             .text
             .contains("> My notes for the year filled two notebooks")
     );
-    // The note is a list item of Markdown.
     assert!(markdown.text.contains("\n- A note.\n"));
     let plain = env
         .core
@@ -419,7 +415,6 @@ fn the_accessibility_of_a_book_comes_from_the_publishers_epub_file() {
     let lib = env.imported();
     let with = env.file("with.epub", &ryn_fixtures::claims::epub_with_claims());
     let without = env.file("without.epub", &ryn_fixtures::claims::epub_without_claims());
-    // The two copies have the same text, so each goes to a library of its own.
     let with = env.core.add_books(&lib, &[with]).unwrap().added[0];
     let other = env.core.create_library("Plain").unwrap().id;
     let without = env.core.add_books(&other, &[without]).unwrap().added[0];
@@ -436,7 +431,6 @@ fn the_accessibility_of_a_book_comes_from_the_publishers_epub_file() {
     assert_eq!(claims.summary_language.as_deref(), Some("en"));
     let plain = env.core.book_accessibility(&other, without).unwrap();
     assert!(plain.is_empty(), "{plain:?}");
-    // A book whose only EPUB is the converted EPUB 3 has no file of the publisher.
     let mobi = env.file(
         "harbour.mobi",
         &books::mobi(

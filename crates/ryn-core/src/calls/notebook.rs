@@ -1,5 +1,3 @@
-//! The area trait `NotebookCalls` of [`ryn_api::Backend`] for [`Core`].
-
 use crate::*;
 
 impl NotebookCalls for Core {

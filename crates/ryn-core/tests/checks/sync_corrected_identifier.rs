@@ -1,7 +1,3 @@
-//! A book whose `goodreads` identifier the user corrects after a sync: the values that the
-//! last sync kept are of another Goodreads book, so the next review merges the book as at a
-//! first sync, and the values of the library win.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -15,14 +11,11 @@ use support::Env;
 
 const GR: &str = "https://www.goodreads.com";
 
-/// Dune of the imported library: read, 5 stars, and the review "A classic.".
 const DUNE: BookId = BookId(1);
 const DUNE_ID: u64 = 234225;
 
-/// The Goodreads book of the corrected identifier.
 const RIGHT_ID: u64 = 777001;
 
-/// A book of the account on `shelf`, without a date read.
 fn on_goodreads(book: u64, shelf: &str, rating: u8, review: &str) -> String {
     let updated = "Mon Jan 01 10:00:00 +0000 2024";
     format!(
@@ -34,7 +27,6 @@ fn on_goodreads(book: u64, shelf: &str, rating: u8, review: &str) -> String {
     )
 }
 
-/// The account has exactly `books`.
 fn account_has(env: &Env, books: &[String]) {
     let n = books.len();
     env.http.on(
@@ -47,7 +39,6 @@ fn account_has(env: &Env, books: &[String]) {
     );
 }
 
-/// An imported library with a connected account.
 fn connected() -> (Env, LibraryId) {
     let env = Env::new();
     let library = env.imported();
@@ -84,7 +75,6 @@ fn connected() -> (Env, LibraryId) {
     (env, library)
 }
 
-/// A review of the sync, then the sync with each change that the review ticks at the start.
 fn sync_all(env: &Env, library: &LibraryId) -> ServiceSyncReport {
     let preview = env.core.preview_service_sync(library, "goodreads").unwrap();
     let report = env
@@ -95,7 +85,6 @@ fn sync_all(env: &Env, library: &LibraryId) -> ServiceSyncReport {
     report
 }
 
-/// The user gives Dune the identifier [`RIGHT_ID`] in the details of the book.
 fn correct_the_identifier(env: &Env, library: &LibraryId) {
     let edit = BookEdit {
         identifiers: [("goodreads".to_owned(), Some(RIGHT_ID.to_string()))].into(),
@@ -114,8 +103,6 @@ fn change_of_dune(env: &Env, library: &LibraryId) -> ServiceChange {
         .expect("the review shows Dune")
 }
 
-/// The status, the rating, and the review of the library start with a tick on their way to
-/// Goodreads, and nothing starts with a tick on its way into the library.
 fn assert_the_library_wins(change: &ServiceChange) {
     assert_eq!(change.remote_id, RIGHT_ID.to_string());
     let picked = change.picked().expect("changes that start with a tick");
@@ -152,7 +139,6 @@ fn the_library_keeps_its_values_after_the_identifier_changes() {
     assert_dune_keeps_its_reading_data(&env, &library);
     assert_the_library_wins(&change);
 
-    // The sync kept the values of the right book: a later change there comes in.
     account_has(&env, &[on_goodreads(RIGHT_ID, "read", 3, "A classic.")]);
     let change = change_of_dune(&env, &library);
     let picked = change.picked().unwrap();
@@ -176,8 +162,6 @@ fn a_book_that_was_never_on_goodreads_is_not_removed_from_it() {
     assert_the_library_wins(&change);
 }
 
-/// "Send progress to Goodreads" and the progress of the review are of the Goodreads book of
-/// the identifier too.
 #[test]
 fn the_progress_of_the_old_goodreads_book_is_not_the_progress_of_the_new_one() {
     let (env, library) = connected();
@@ -204,7 +188,6 @@ fn the_progress_of_the_old_goodreads_book_is_not_the_progress_of_the_new_one() {
     assert!(progress().currently_reading);
     assert_eq!(progress().last_sent, Some(sent));
 
-    // The app does not know yet if the right book is on currently-reading.
     correct_the_identifier(&env, &library);
     assert!(!progress().currently_reading);
     assert_eq!(progress().last_sent, None);
@@ -214,7 +197,6 @@ fn the_progress_of_the_old_goodreads_book_is_not_the_progress_of_the_new_one() {
         .unwrap_err();
     assert_eq!(error.kind, ErrorKind::Invalid);
 
-    // After a sync the right book can get the progress. It never got one.
     reading(RIGHT_ID);
     sync_all(&env, &library);
     assert!(progress().currently_reading);

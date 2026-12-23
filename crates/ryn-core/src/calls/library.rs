@@ -1,5 +1,3 @@
-//! The area trait `LibraryCalls` of [`ryn_api::Backend`] for [`Core`].
-
 use crate::*;
 
 impl LibraryCalls for Core {
@@ -58,12 +56,8 @@ impl LibraryCalls for Core {
             let report = store.compact().map_err(store_error)?;
             Ok((report, store.take_finished_compaction()))
         })?;
-        // The compaction is done and its change stays. The time of its commit goes into the
-        // list of libraries; if that write fails, the commit file stays and the next open of
-        // the library records the same time (`jobs::note_compaction`).
         let at = at.unwrap_or_else(|| self.services.clock.now());
         if crate::jobs::note_compaction(&self.registry, &self.paths, library, at).is_ok() {
-            // The time is recorded: the commit file goes.
             let _ = self.with_store(library, |store| store.end_compaction().map_err(store_error));
         }
         Ok(report)

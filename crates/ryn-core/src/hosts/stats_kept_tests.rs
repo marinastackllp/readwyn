@@ -42,7 +42,6 @@ fn closing_the_reader_counts_the_kept_facts_again() {
     ryn_fixtures::calibre::write_standard_library(&home.join("Calibre Library"));
     let library = core.import_calibre(None).unwrap().library.id;
     let book = BookId(7);
-    // Before a visit of Stats, the reader counts nothing.
     read(&core, &clock, &library, book);
     assert_eq!(kept_version(&core, &library), None);
     core.reading_stats(&StatsQuery {
@@ -55,8 +54,6 @@ fn closing_the_reader_counts_the_kept_facts_again() {
     .unwrap();
     let before = kept_version(&core, &library).unwrap();
     read(&core, &clock, &library, book);
-    // The close does not wait for the count: the window lists the library after a close,
-    // and the count held the store while the list waited.
     assert_eq!(
         kept_version(&core, &library),
         Some(before),

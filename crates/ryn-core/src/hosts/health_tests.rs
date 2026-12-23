@@ -1,6 +1,3 @@
-//! The checks of Library health over a library made of records, and the speed of the
-//! panel in a library of 60,000 books.
-
 use std::io::{Cursor, Write};
 use std::sync::Arc;
 use std::time::Duration;
@@ -37,7 +34,6 @@ fn core(home: &std::path::Path) -> Core {
     .unwrap()
 }
 
-/// A valid ISBN-13 for a number.
 fn isbn(n: u64) -> String {
     let body = format!("978{:09}", n);
     let sum: u32 = body
@@ -48,7 +44,6 @@ fn isbn(n: u64) -> String {
     format!("{body}{}", (10 - sum % 10) % 10)
 }
 
-/// The records of a book with every detail that "Missing details" counts by default.
 fn complete(book: u64, title: &str, author: &str, cover: &BlobRef) -> Vec<Event> {
     let book = BookId(book);
     vec![
@@ -258,7 +253,6 @@ fn a_library_with_one_book_of_each_finding_shows_each_check_with_one_finding() {
     assert_eq!(before.count(Check::SmallCover), 0);
     let read = core.check_library_files(&library).unwrap();
     assert!(read > 0);
-    // The count of the panel is the number of files that the scan reads.
     assert_eq!(before.unchecked, read);
     let health = core.library_health(&library).unwrap();
     assert_eq!(health.unchecked, 0);
@@ -301,7 +295,6 @@ fn a_library_with_one_book_of_each_finding_shows_each_check_with_one_finding() {
         detail(Check::BrokenEpub),
         "The manifest lists gone.xhtml, which is not in the EPUB."
     );
-    // The UI translates the code of the record when it shows it.
     assert_eq!(
         detail(Check::DidNotConvert),
         ryn_api::conversion::ConversionFailure::Damaged.message()
@@ -319,8 +312,6 @@ fn a_library_with_one_book_of_each_finding_shows_each_check_with_one_finding() {
     );
 }
 
-/// 60,000 books: every book has an author of 9,000, a third a series, half an ISBN; 300
-/// pairs of books share an ISBN and 300 pairs a title and an author.
 fn large_library() -> Vec<Event> {
     let mut events = Vec::new();
     for i in 0..60_000u64 {
@@ -365,13 +356,9 @@ fn large_library() -> Vec<Event> {
     events
 }
 
-/// The two calls that open the panel (`library_health` and `health_findings`) take the path
-/// through the Backend, in the library of [`large_library`]. A release build has 1 s for the
-/// first open and a quarter of it for the open from the kept count. A debug build has 8 s.
 #[test]
 fn the_panel_of_a_library_of_60000_books_opens_in_less_than_1_s() {
-    // A debug build: the CPU time of the process, with the helper threads of the store,
-    // was 2.5 s under nextest (2026-12-18), so the budget is about three times that.
+    // The CPU time of a debug build was 2.5 s, and the limit is about three times that.
     let limit = Duration::from_millis(if cfg!(debug_assertions) { 8000 } else { 1000 });
     let dir = tempfile::tempdir().unwrap();
     let core = core(dir.path());
@@ -380,8 +367,6 @@ fn the_panel_of_a_library_of_60000_books_opens_in_less_than_1_s() {
         ryn_host::store::append(store, large_library())
     })
     .unwrap();
-    // The CPU time (`ryn_test_rules::cpu::spent`): the load of other processes does not
-    // move it, and it counts the helper threads of the store.
     let cpu = ryn_test_rules::cpu::spent;
     let started = cpu();
     let health = core.library_health(&library).unwrap();
@@ -395,7 +380,6 @@ fn the_panel_of_a_library_of_60000_books_opens_in_less_than_1_s() {
     let open = cpu().saturating_sub(started);
     assert!(health.duplicate_count >= 300, "{}", health.duplicate_count);
     assert!(findings.findings.len() <= ryn_api::health::MAX_FINDINGS);
-    // The panel again, and a second check, from the kept count.
     let started = cpu();
     core.library_health(&library).unwrap();
     core.health_findings(&library, Check::SeriesGap).unwrap();

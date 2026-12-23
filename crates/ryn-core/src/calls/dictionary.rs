@@ -1,5 +1,3 @@
-//! The area trait `DictionaryCalls` of [`ryn_api::Backend`] for [`Core`].
-
 use crate::*;
 
 impl DictionaryCalls for Core {
@@ -111,7 +109,7 @@ impl DictionaryCalls for Core {
 
     fn audiobook(&self, library: &LibraryId, book: BookId) -> ApiResult<ryn_api::AudiobookState> {
         let (language, voice) = self.book_language_and_voice(library, book);
-        // The state of an audiobook shows also if the book does not read.
+        // An audiobook shows also if its book cannot be read.
         let (language, voice) = (language.ok().flatten(), voice.ok());
         Ok(self.audiobook_state_with(library, book, language.as_deref(), voice.as_ref()))
     }

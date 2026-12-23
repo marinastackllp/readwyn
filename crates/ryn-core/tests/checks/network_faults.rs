@@ -1,7 +1,3 @@
-//! A fault of the network during a metadata fetch, through the Backend API with fake
-//! sources: the fetch fails as a whole, the book stays as it was, and the user reads the
-//! message of the fault of `locales/en/fault.ftl`, not the words of the HTTP client.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -29,8 +25,6 @@ fn jpeg(width: u16, height: u16) -> Vec<u8> {
     books::cover_jpeg_sized([1, 2, 3], [4, 5, 6], width, height)
 }
 
-/// Open Library knows Dune, with a description, genres, and a cover taller than the
-/// cover of the import.
 fn dune_on_open_library(env: &Env) {
     env.on_open_library(&OpenLibraryBook {
         isbn: DUNE_ISBN,
@@ -78,10 +72,6 @@ fn finished(env: &Env, id: JobId) -> Job {
     }
 }
 
-/// The error of a source that a fault of the network stopped: the message of the fault, with
-/// the kind `ErrorKind::Other` (`ryn_host::network::web_fault_error`). `ErrorKind::Network` is the
-/// loss of the server: a client would take the server for unreachable, and would run a
-/// call again that the server already did.
 fn assert_fault(error: &ApiError, fault: Fault) {
     assert_eq!(error.kind, ErrorKind::Other, "{error:?}");
     assert_eq!(error.message, fault.message(), "{error:?}");
@@ -214,8 +204,6 @@ fn fetch_missing_details_ends_with_the_message_of_the_fault() {
     assert_eq!(env.core.book(&lib, emma).unwrap(), before);
 }
 
-/// The fault hits the second book of each bulk fetch: the run gives what it found for the
-/// first book, and the user can save it.
 #[test]
 fn a_bulk_fetch_keeps_what_it_found_before_the_fault() {
     let env = Env::new();
@@ -273,7 +261,6 @@ fn a_source_that_fails_without_a_fault_of_the_network_is_still_skipped() {
     let lib = env.imported();
     dune_on_open_library(&env);
     env.http.on(Method::Get, GOOGLE, Response::new(500, "down"));
-    // A fetch writes a description only if the book has none.
     let none = BookEdit {
         description: Some(None),
         ..BookEdit::default()

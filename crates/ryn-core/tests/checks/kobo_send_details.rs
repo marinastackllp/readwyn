@@ -1,7 +1,3 @@
-//! A second "Send to device" to a Kobo after "Edit details": the book on the Kobo gets the
-//! details of the library. The Kobo keeps the reading state and the highlights of a book
-//! that it has added.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -21,14 +17,11 @@ fn database(mount: &Path) -> Connection {
     Connection::open(mount.join(".kobo/KoboReader.sqlite")).unwrap()
 }
 
-/// Sends Piranesi to the Kobo, then lets the Kobo add it as the Kobo does when it leaves
-/// USB mode: a `content` row with the size of the file, a reading state, and a highlight.
 fn sent_and_added(env: &Env, lib: &LibraryId) -> Vec<u8> {
     write_device(&env.kobo(), &[]);
     let first = env.core.send_to_device(lib, &[PIRANESI]).unwrap();
     assert_eq!(first.copied, [PIRANESI], "precondition");
     let bytes = std::fs::read(env.kobo().join(KEPUB)).unwrap();
-    // The device of the test is built again with the row of the book.
     std::fs::remove_file(env.kobo().join(".kobo/KoboReader.sqlite")).unwrap();
     let mut book = KoboBook::new(KEPUB, "Piranesi", "Susanna Clarke");
     book.read_status = 1;
@@ -74,15 +67,12 @@ fn a_second_send_gives_a_book_that_the_kobo_has_not_added_the_edited_details() {
     write_device(&env.kobo(), &[]);
     assert!(env.core.device_options().unwrap().convert_to_kepub);
 
-    // The book goes to the Kobo with its title.
     let first = env.core.send_to_device(&lib, &[PIRANESI]).unwrap();
     assert_eq!(first.copied, [PIRANESI]);
     let kepub = env.kobo().join(KEPUB);
     let before = ryn_formats::read_metadata(&kepub, Format::Epub).unwrap();
     assert_eq!(before.title.as_deref(), Some("Piranesi"), "precondition");
 
-    // The reader corrects the title in "Edit details". The sheet says: "Your Kobo keeps
-    // the old details until you send the book again."
     let edit = BookEdit {
         title: Some("Piranesi: A Novel".into()),
         ..BookEdit::default()
@@ -90,7 +80,6 @@ fn a_second_send_gives_a_book_that_the_kobo_has_not_added_the_edited_details() {
     let report = env.core.edit_details(&lib, PIRANESI, &edit).unwrap();
     assert_eq!(report.changed_fields, ["title"]);
 
-    // The reader sends the book again, as the sheet tells.
     let again = env.core.send_to_device(&lib, &[PIRANESI]).unwrap();
     let after = ryn_formats::read_metadata(&kepub, Format::Epub).unwrap();
     assert_eq!(
@@ -113,7 +102,6 @@ fn a_second_send_updates_the_details_on_the_kobo_and_keeps_the_reading_state() {
     let again = env.core.send_to_device(&lib, &[PIRANESI]).unwrap();
     assert_eq!(again.copied, [PIRANESI], "{again:?}");
 
-    // The file has the details of the library.
     let kepub = env.kobo().join(KEPUB);
     let file = ryn_formats::read_metadata(&kepub, Format::Epub).unwrap();
     assert_eq!(file.title.as_deref(), Some("Piranesi: A Novel"));
@@ -124,8 +112,6 @@ fn a_second_send_updates_the_details_on_the_kobo_and_keeps_the_reading_state() {
         Some(("House Stories", 2.0))
     );
 
-    // The row of the book has them too, with the size of the new file: the Kobo does
-    // not add the book again, so its reading state and its highlight stay.
     let size = std::fs::metadata(&kepub).unwrap().len() as i64;
     let conn = database(&env.kobo());
     let row: (
@@ -180,7 +166,6 @@ fn a_second_send_updates_the_details_on_the_kobo_and_keeps_the_reading_state() {
     drop(conn);
     assert!(!env.kobo().join(".kobo/KoboReader.sqlite-wal").exists());
 
-    // A third send finds the same bytes and writes nothing.
     let third = env.core.send_to_device(&lib, &[PIRANESI]).unwrap();
     assert_eq!(third.already_on_device, [PIRANESI], "{third:?}");
 }
@@ -191,21 +176,17 @@ fn a_send_while_the_kobo_adds_books_keeps_the_file_of_a_book_that_it_has_added()
     let lib = env.imported();
     let before = sent_and_added(&env, &lib);
     edit(&env, &lib);
-    // A book file that the Kobo has not added yet: the Kobo is still adding books.
     std::fs::write(env.kobo().join("Books/Other.epub"), b"not added yet").unwrap();
 
     let again = env.core.send_to_device(&lib, &[PIRANESI]).unwrap();
     assert!(again.copied.is_empty(), "{again:?}");
     assert_eq!(again.skipped.len(), 1, "{again:?}");
     assert!(again.skipped[0].1.contains("still adding"), "{again:?}");
-    // The file stays as it was: a file of another size would make the Kobo add the book
-    // again as a new book, without its reading state.
     assert_eq!(std::fs::read(env.kobo().join(KEPUB)).unwrap(), before);
 }
 
 #[test]
 fn a_second_send_of_a_title_with_decomposed_letters_keeps_the_row_of_the_book() {
-    // The title as a book file can write it: `É` as `E` + U+0301, `ç` as `c` + U+0327.
     const TITLE: &str = "Piranesi (E\u{301}dition franc\u{327}aise)";
     const DECOMPOSED: &str =
         "Books/Susanna Clarke - Piranesi (E\u{301}dition franc\u{327}aise).kepub.epub";
@@ -218,7 +199,6 @@ fn a_second_send_of_a_title_with_decomposed_letters_keeps_the_row_of_the_book() 
     };
     env.core.edit_details(&lib, PIRANESI, &title).unwrap();
 
-    // The first send writes the book; the Kobo adds it when it leaves USB mode.
     let first = env.core.send_to_device(&lib, &[PIRANESI]).unwrap();
     assert_eq!(first.copied, [PIRANESI], "precondition: {first:?}");
     let kepub = env.kobo().join(DECOMPOSED);
@@ -245,9 +225,6 @@ fn a_second_send_of_a_title_with_decomposed_letters_keeps_the_row_of_the_book() 
     let again = env.core.send_to_device(&lib, &[PIRANESI]).unwrap();
     assert_eq!(again.copied, [PIRANESI], "{again:?}");
 
-    // The Kobo adds a book again as a new book, without its reading state, if the size
-    // of its file differs from `___FileSize` of its row. The rows of the Kobo are read in
-    // composed form (NFC), and the recorded path keeps the decomposed title.
     let size = std::fs::metadata(&kepub).unwrap().len() as i64;
     assert_ne!(size, bytes.len() as i64, "precondition: the file changed");
     let (row_size, description, status): (i64, Option<String>, i64) = database(&env.kobo())
@@ -273,9 +250,6 @@ fn a_send_of_a_new_book_and_an_edited_book_updates_the_edited_book() {
     spec.chapters = vec![vec!["The lamp burned until the morning came.".into()]];
     let new_book = env.add_new_book(&lib, "lantern.epub", &spec);
 
-    // Before the send, the Kobo has a row for every book file: it adds no books. The file
-    // of the new book, which the same send writes first, does not stop the update of the
-    // book that the Kobo has added.
     let report = env
         .core
         .send_to_device(&lib, &[new_book, PIRANESI])

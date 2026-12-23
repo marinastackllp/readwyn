@@ -1,9 +1,3 @@
-//! A name in the order of the dictionaries that no dictionary of this Mac has, and a folder
-//! in `Dictionaries/` that no dictionary owns, change nothing: the start
-//! succeeds, the app leaves the folder and the setting as they are, Open English WordNet is
-//! offered, downloads, and answers lookups, and the next order that the user sets leaves the
-//! name out.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -22,7 +16,6 @@ use ryn_http::{FakeHttp, Method, Response};
 use ryn_store::StepClock;
 use support::START;
 
-/// A name that no dictionary of this Mac has.
 const UNKNOWN: &str = "Wiktionary";
 
 fn file() -> Vec<u8> {
@@ -76,13 +69,11 @@ fn an_unknown_name_in_the_order_and_an_unknown_folder_change_nothing() {
     )
     .unwrap();
 
-    // The app leaves what it does not know as it is.
     assert!(folder.join(UNKNOWN).join("index.db").is_file());
     assert!(folder.join(format!("{UNKNOWN}.download.lock")).is_file());
     let order = ryn_core::config::Settings::load(&paths).dictionary_order;
     assert_eq!(order, [UNKNOWN, NAME]);
 
-    // Open English WordNet is the only dictionary, and the user can download it.
     let names: Vec<String> = core
         .dictionaries()
         .unwrap()
@@ -108,7 +99,6 @@ fn an_unknown_name_in_the_order_and_an_unknown_folder_change_nothing() {
     assert_eq!(lookup.source, NAME);
     assert_eq!(lookup.sources, [NAME]);
 
-    // The next order that the user sets names only the dictionaries of this Mac.
     core.set_dictionary_order(&[UNKNOWN.to_owned(), NAME.to_owned()])
         .unwrap();
     let order = ryn_core::config::Settings::load(&paths).dictionary_order;

@@ -1,8 +1,3 @@
-// A highlight that the reader finds again after a change of the book file is stored at
-// its new place. Before the fix, the reader showed the highlight at its new place, and the
-// store kept the old anchor: each build of the chapter searched for it again, and the lists
-// of the highlights ("Show in book", the contents panel) used the old offsets.
-
 use super::*;
 
 use std::sync::Arc;
@@ -55,7 +50,6 @@ fn stored(core: &Core, library: &LibraryId, book: BookId, id: &str) -> Annotatio
 #[test]
 fn a_highlight_found_at_a_new_place_is_stored_there() {
     let (_dir, core, library, book) = core_with_a_book();
-    // A highlight in the middle of the chapter with the most text.
     let (chapter, start) = {
         let (doc, _) = core.as_reading().open_doc(&library, book).unwrap();
         let doc = doc.lock();
@@ -81,7 +75,6 @@ fn a_highlight_found_at_a_new_place_is_stored_there() {
         .anchor
         .clone()
         .expect("a highlight of the reader has an anchor");
-    // The highlight of an older edition of the book: another file, other offsets.
     let old = AnnotationAnchor {
         book_hash: "an-older-edition".to_owned(),
         start: anchor.start + 40,
@@ -118,12 +111,10 @@ fn a_highlight_found_at_a_new_place_is_stored_there() {
         Some(&anchor),
         "the store keeps the anchor of the older edition"
     );
-    // The fields of the user stay.
     assert_eq!(now.text, made.text);
     assert_eq!(now.modified, made.modified);
     assert_eq!(now.color, made.color);
 
-    // The next build places the highlight by its stored anchor, and writes nothing.
     let before = core
         .with_store(&library, |store| Ok(store.version()))
         .unwrap();

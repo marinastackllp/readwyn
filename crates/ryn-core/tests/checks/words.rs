@@ -11,8 +11,6 @@ use support::Env;
 const DUNE: BookId = BookId(1);
 const EMMA: BookId = BookId(3);
 
-/// A dictionary with entries for some words; every word is a term. A word maps to the
-/// headword after the `=` in `words`, for example `forlornness=forlorn`.
 struct Fake {
     name: &'static str,
     words: &'static [&'static str],
@@ -95,7 +93,6 @@ fn word_book(lib: &LibraryId, book: BookId) -> WordBook {
 
 type Term = (String, Option<String>);
 
-/// The groups as (headword, [(term, book title)]).
 fn groups(env: &Env, book: Option<&WordBook>) -> Vec<(String, Vec<Term>)> {
     env.core
         .my_words(book)
@@ -132,7 +129,6 @@ fn a_saved_word_shows_in_my_words_after_a_restart() {
     assert_eq!(group.terms[0].term, "forlornness");
     assert_eq!(group.terms[0].book, Some(word_book(&lib, DUNE)));
     assert_eq!(group.terms[0].book_title.as_deref(), Some("Dune"));
-    // My Words belongs to the app: it is next to the libraries, not in one.
     let folder = env.paths.app_support.join("My Words");
     assert!(folder.join("log").is_dir());
     assert_eq!(words.books.len(), 1);

@@ -1,5 +1,3 @@
-//! The area trait `ReadingCalls` of [`ryn_api::Backend`] for [`Core`].
-
 use crate::*;
 
 impl ReadingCalls for Core {
@@ -16,8 +14,7 @@ impl ReadingCalls for Core {
 
     fn set_shelf(&self, library: &LibraryId, book: BookId, shelf: &str, on: bool) -> ApiResult<()> {
         self.with_store(library, |store| {
-            // One row of the shelves, not every shelf of the book: a book on many shelves
-            // costs the same for each change.
+            // Reads one row, not every shelf of the book, so a book on many shelves costs the same.
             let has = |name: &str| match store.cache().book_on_shelf(book, name) {
                 Ok(Some(on)) => Ok(on),
                 // Not UI text: an error for developers: the app names only a book of the list.
@@ -60,8 +57,6 @@ impl ReadingCalls for Core {
         book: BookId,
         review: Option<String>,
     ) -> ApiResult<()> {
-        // A review comes from a client and goes into the append-only log
-        // (`reading::MAX_REVIEW`).
         reading::check_review(review.as_deref())?;
         self.with_store(library, |store| {
             let state = ryn_host::store::reading_state(store, book)?;
@@ -116,10 +111,6 @@ impl ReadingCalls for Core {
 }
 
 impl Core {
-    /// Records the progress `percent` of `book` that another Mac queued at `changed`
-    /// (`Queued::Progress`). If the book has a newer place or progress, nothing changes.
-    /// Else the progress takes the time of the change, at most the time of now. Without a
-    /// time, the progress is of now.
     pub(crate) fn record_progress_at(
         &self,
         library: &LibraryId,

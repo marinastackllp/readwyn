@@ -1,6 +1,3 @@
-//! The probe of an unclear error of a library step: the open of a store makes the cache
-//! folder of the library, so a cache folder that is not there yet is no folder that is gone.
-
 use std::path::Path;
 use std::sync::Arc;
 
@@ -32,8 +29,6 @@ fn core(home: &Path) -> Core {
     .unwrap()
 }
 
-/// A disk error at the first open of a library whose cache folder is not made yet stays a
-/// disk error: the probe does not read the missing cache folder as a folder that is gone.
 #[test]
 fn a_cache_folder_that_is_not_made_yet_is_no_folder_that_is_gone() {
     let home = tempfile::tempdir().unwrap();
@@ -44,21 +39,17 @@ fn a_cache_folder_that_is_not_made_yet_is_no_folder_that_is_gone() {
     if cache_folder.exists() {
         std::fs::remove_dir_all(&cache_folder).unwrap();
     }
-    // The first open of any library made the cache root.
     std::fs::create_dir_all(&core.paths.cache_root).unwrap();
     let data_folder = core.library(&id).unwrap().data_folder;
     let refined = core.refine_store_error(&id, &data_folder, Fault::DiskError.error());
     assert_eq!(refined.message, Fault::DiskError.message());
 }
 
-/// A cache root that is gone (the user removed the cache of the app) is a folder that is
-/// gone.
 #[test]
 fn a_cache_root_that_is_gone_is_a_folder_that_is_gone() {
     let home = tempfile::tempdir().unwrap();
     let core = core(home.path());
     let id = core.create_library("Shelf").unwrap().id;
-    // The library opens: its store makes the cache root, and the core sees it.
     core.list_books(&id, &ryn_api::BookQuery::default())
         .unwrap();
     core.close_all();
@@ -68,7 +59,6 @@ fn a_cache_root_that_is_gone_is_a_folder_that_is_gone() {
     assert_eq!(refined.message, Fault::FolderGone.message());
 }
 
-/// A data folder that is gone still gives `fault-folder-gone`.
 #[test]
 fn a_data_folder_that_is_gone_is_a_folder_that_is_gone() {
     let home = tempfile::tempdir().unwrap();
@@ -82,9 +72,6 @@ fn a_data_folder_that_is_gone_is_a_folder_that_is_gone() {
     assert_eq!(refined.message, Fault::FolderGone.message());
 }
 
-/// A cache root that this process never saw (the app starts after the user removed the
-/// cache of the app) is no folder that is gone: the open makes it. A disk error stays a disk
-/// error.
 #[test]
 fn a_cache_root_that_was_never_there_is_no_folder_that_is_gone() {
     let home = tempfile::tempdir().unwrap();

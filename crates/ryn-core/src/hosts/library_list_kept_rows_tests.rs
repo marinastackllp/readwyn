@@ -1,6 +1,3 @@
-//! The list from the kept rows equals the list that the store reads, after each kind of
-//! change of a book.
-
 use std::sync::Arc;
 
 use ryn_api::calls::*;
@@ -49,7 +46,6 @@ fn queries() -> Vec<BookQuery> {
     queries
 }
 
-/// The list of `query` from the kept rows, and the list that the store reads.
 fn both(core: &Core, library: &LibraryId, query: &BookQuery) -> (Vec<BookRow>, Vec<BookRow>) {
     let kept = core.list_books(library, query).unwrap();
     let held = doors::take(&core.library_list_fields.kept_rows);
@@ -59,7 +55,6 @@ fn both(core: &Core, library: &LibraryId, query: &BookQuery) -> (Vec<BookRow>, V
 }
 
 fn check(core: &Core, library: &LibraryId, after: &str) {
-    // A list of all books keeps the rows.
     core.list_books(library, &BookQuery::default()).unwrap();
     assert!(
         doors::are_kept(&core.library_list_fields.kept_rows),

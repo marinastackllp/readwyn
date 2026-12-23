@@ -1,7 +1,3 @@
-//! Bookmarks of a comic through the Backend API: a page of the archive in the same record
-//! as a place of a book, stored in the log of the library, in page order, and gone with
-//! their book.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -15,8 +11,6 @@ use ryn_api::{
 };
 use support::{Env, record_count};
 
-/// The comic `name` of `corpus/comics` of the private files (`ryn_test_rules::private`), or
-/// `None` after a skip if the private files are absent. The caller returns.
 fn corpus(name: &str) -> Option<PathBuf> {
     ryn_test_rules::private::file(&format!("corpus/comics/{name}"))
 }
@@ -24,14 +18,12 @@ fn corpus(name: &str) -> Option<PathBuf> {
 const LANTERN: &str = "the-lantern-keeper-1.cbz";
 const HARBOUR: &str = "harbour-sketches.cbt";
 
-/// Adds the comic `name`. `None` after a skip ([`corpus`]).
 fn add(env: &Env, lib: &LibraryId, name: &str) -> Option<BookId> {
     let report = env.core.add_books(lib, &[corpus(name)?]).unwrap();
     assert_eq!(report.failed, [], "{name}");
     Some(report.added[0])
 }
 
-/// A library with the open comic [`LANTERN`]. `None` after a skip ([`corpus`]).
 fn lantern(env: &Env) -> Option<(LibraryId, BookId, ComicBook)> {
     let lib = env.core.create_library("Comics").unwrap().id;
     let book = add(env, &lib, LANTERN)?;
@@ -105,7 +97,7 @@ fn a_bookmark_is_still_there_after_a_restart_and_a_rebuild_of_the_cache() {
         std::slice::from_ref(&made)
     );
     env.core.close_reader(&lib, book).unwrap();
-    // A new core has the cache closed: the cache files go, and the next core rebuilds them.
+    // A new core has the cache closed, so the cache files can go.
     env.restart();
     let cache = env.paths.cache_root.join(&lib.0).join("index.db");
     for suffix in ["", "-wal", "-shm"] {
@@ -201,8 +193,6 @@ fn a_comic_that_is_removed_takes_its_bookmarks_with_it() {
     assert!(!text.contains(&made.id), "the record of the bookmark goes");
 }
 
-/// A merge of duplicates moves the bookmarks. A page that the kept comic has by its name
-/// or by its index shows there, and a page that it does not have stays in the list.
 #[test]
 fn a_merge_moves_the_bookmarks_to_the_kept_comic() {
     let env = Env::new();

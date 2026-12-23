@@ -1,6 +1,3 @@
-//! The notice of a new version through the Backend API: on Linux the app reads
-//! the latest versions from readwyn.com; on macOS it makes no check.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -43,7 +40,6 @@ fn the_linux_app_says_when_a_new_version_is_out_until_later() {
     assert_eq!(env.http.requests_to(Method::Get, "readwyn.com").len(), 1);
     env.core.dismiss_update(UpdateKind::App, "999.0.0").unwrap();
     assert!(env.core.update_notices().unwrap().is_empty());
-    // The core of the app has no server notice: the client adds it.
     assert_eq!(env.http.requests().len(), 1);
 }
 

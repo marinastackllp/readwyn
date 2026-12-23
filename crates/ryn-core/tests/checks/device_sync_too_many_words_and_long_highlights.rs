@@ -1,6 +1,3 @@
-//! A Kobo with more words of My Words than the app reads, or a highlight longer than a sync
-//! takes, leaves out only that part with a note, and syncs the rest.
-
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -69,8 +66,6 @@ impl Env {
     }
 }
 
-/// Dune as a KEPUB on the Kobo with the highlights `highlights`, and calibre's device list
-/// that maps it to the library's Dune.
 fn kobo_with(env: &Env, highlights: Vec<KoboHighlight>) {
     let mut spec = ryn_fixtures::books::BookSpec::new("Dune", "Frank Herbert");
     spec.chapters = vec![vec![
@@ -80,7 +75,6 @@ fn kobo_with(env: &Env, highlights: Vec<KoboHighlight>) {
     kobo_with_text(env, &spec, highlights);
 }
 
-/// As [`kobo_with`], with the text of `spec`.
 fn kobo_with_text(env: &Env, spec: &ryn_fixtures::books::BookSpec, highlights: Vec<KoboHighlight>) {
     let mut book = KoboBook::new(DUNE_KEPUB, "Dune", "Frank Herbert");
     book.opf_folder = Some("OEBPS".into());
@@ -169,13 +163,10 @@ fn fix_a_highlight_over_the_text_limit_stays_on_the_device() {
     assert_eq!(added(&preview), ["Fear is the mind-killer."]);
 }
 
-/// A highlight of the library whose note is over the limit went to the Kobo. It is on the
-/// Kobo, although the sync does not take it from there: a sync never takes it as missing.
 fn a_long_note_on_both_sides_stays_on_both_sides(bytes: usize) {
     const DUNE: BookId = BookId(1);
     let env = Env::new();
     let lib = env.imported();
-    // The place of a library highlight on the Kobo needs the text of the library's Dune.
     let dune = ryn_fixtures::calibre::standard_books().remove(0);
     assert_eq!(dune.id, 1);
     kobo_with_text(&env, &dune.spec, Vec::new());
@@ -234,15 +225,11 @@ fn a_highlight_over_the_text_limit_on_both_sides_is_not_missing_on_the_device() 
     a_long_note_on_both_sides_stays_on_both_sides(ryn_device::MAX_ANNOTATION_TEXT + 1);
 }
 
-/// As above, for a value that the read of the device database leaves out.
 #[test]
 fn a_highlight_over_the_limit_of_the_database_read_is_not_missing_on_the_device() {
     a_long_note_on_both_sides_stays_on_both_sides(ryn_kobo::MAX_TEXT_BYTES as usize + 1);
 }
 
-/// Dune in 20,000 collections of the Kobo. An apply that appends and flushes the records of
-/// each row on its own, and reads the shelves of the book again for each row, takes
-/// 20,000 flushes and reads 2 x 10^8 shelf rows.
 #[test]
 fn fix_an_apply_of_many_shelves_appends_their_records_at_once() {
     let env = Env::new();
@@ -263,8 +250,7 @@ fn fix_an_apply_of_many_shelves_appends_their_records_at_once() {
     .unwrap();
     drop(conn);
     let preview = env.preview(&lib);
-    // The CPU time (`ryn_test_rules::cpu::measure`): the apply took 0.81 s under nextest on
-    // 2026-12-18, so the budget is about ten times that.
+    // The apply takes 0.81 s of CPU time: the budget is about ten times that.
     let (report, took) = ryn_test_rules::cpu::measure(|| {
         env.core
             .apply_device_sync(

@@ -1,15 +1,3 @@
-//! A sync reads the `version` of the package of each book on the device (`2.0` or `3.0`)
-//! and maps highlight positions through the library file of that version.
-//!
-//! - Case 1: the library has the file of that version. The book's file group has the
-//!   EPUB 2 original and the converted EPUB 3, so a KEPUB made from either maps through
-//!   the file it was made from, and both give each highlight at the same text.
-//! - Case 2: the library does not have the file of that version. The chapters are matched
-//!   by their text, and the offsets carry over only through the text that both chapters
-//!   share at their start or at their end.
-//!
-//! "Send to device" sends a KEPUB made from the converted EPUB 3.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -42,7 +30,6 @@ fn spec() -> BookSpec {
     spec
 }
 
-/// The quotes of the highlights: `(chapter file, text)`.
 const QUOTES: [(&str, &str); 3] = [
     ("text/chapter1.xhtml", "Fear is the mind-killer."),
     ("text/chapter1.xhtml", "I will face my fear."),
@@ -63,7 +50,6 @@ fn kepub_of(path: &Path) -> Vec<u8> {
     ryn_kobo::kepubify::convert(path).unwrap()
 }
 
-/// The span position of `quote` in a chapter of a KEPUB: start and end span and offset.
 fn span_range(kepub: &Path, chapter: &str, quote: &str) -> ((String, u32), (String, u32)) {
     let book = ryn_formats::BookText::open(kepub).unwrap();
     let path = book
@@ -84,8 +70,6 @@ fn span_range(kepub: &Path, chapter: &str, quote: &str) -> ((String, u32), (Stri
     ((a, ao as u32), (b, bo as u32))
 }
 
-/// A device that holds `kepub` with a highlight at each quote. `chapters` maps the
-/// quote's chapter file to the file of the KEPUB.
 fn device_with(
     env: &Env,
     kepub: &[u8],
@@ -101,7 +85,6 @@ fn device_with(
     book.file = Some(kepub.to_vec());
     let file = env.dir.path().join("device-copy.kepub.epub");
     std::fs::write(&file, kepub).unwrap();
-    // Every chapter of the KEPUB, as the Kobo lists them once it opened the book.
     let spine = ryn_formats::BookText::open(&file).unwrap();
     book.chapters = spine
         .spine()
@@ -119,7 +102,6 @@ fn device_with(
     write_device(&env.kobo(), &[book]);
 }
 
-/// A placed highlight: the chapter, the start and end, and the text there.
 type Place = (String, u32, u32, String);
 
 fn placed(env: &Env, lib: &LibraryId, book: BookId) -> Vec<(String, Option<Place>)> {
@@ -175,8 +157,6 @@ fn a_kepub_of_the_epub2_and_one_of_the_epub3_place_each_highlight_at_the_same_te
         env.sync(&lib, SyncDirection::FromDevice);
         let detail = env.core.book(&lib, detail.row.id).unwrap();
         assert_eq!(detail.annotations.len(), QUOTES.len());
-        // Case 1: the positions map through the library file of the device book's
-        // version, so the anchor records that file.
         for a in &detail.annotations {
             let anchor = a.anchor.as_ref().unwrap();
             assert_eq!(anchor.book_hash, from.content_hash, "{variant}");
@@ -193,8 +173,6 @@ fn a_kepub_of_the_epub2_and_one_of_the_epub3_place_each_highlight_at_the_same_te
     );
 }
 
-/// Another edition of the book as an EPUB 2: the chapter files have other names, and
-/// chapter 1 has one more paragraph in its middle.
 fn other_edition() -> Vec<u8> {
     let mut spec = spec();
     spec.chapters[0].insert(2, "A paragraph that only this edition has.".into());
@@ -248,13 +226,9 @@ fn without_the_file_of_the_device_version_the_chapters_match_by_their_text() {
     let (lib, detail) = epub3_only_library(&env);
     let (_, kepub) = edition_kepub(&env);
     let quotes = [
-        // In the text that chapter 1 of both editions shares at its start.
         ("text/chapter1.xhtml", "Fear is the mind-killer."),
-        // In the paragraph that only the device's edition has.
         ("text/chapter1.xhtml", "only this edition has."),
-        // In the text that both share at the end.
         ("text/chapter1.xhtml", "I will face my fear."),
-        // Chapter 2 is the same in both.
         ("text/chapter2.xhtml", "The spice must flow."),
     ];
     let rename = |c: &str| c.replace("text/chapter", "Text/part");
@@ -294,7 +268,6 @@ where
     }
 }
 
-/// The `Bookmark` rows on the device: start and end container path and offset, and text.
 fn device_rows(env: &Env) -> Vec<(String, u32, String, u32, String)> {
     let conn = rusqlite::Connection::open(env.kobo().join(".kobo/KoboReader.sqlite")).unwrap();
     let mut stmt = conn
@@ -362,8 +335,6 @@ fn a_mac_highlight_goes_to_an_epub2_kepub_through_the_epub2_file() {
     let (lib, detail) = library_with(&env, &ryn_fixtures::books::epub(&spec()));
     let book = detail.row.id;
     mac_highlight(&env, &lib, book, 0, "I will face my fear.");
-    // The highlight is anchored in the converted EPUB 3; the device has a KEPUB of the
-    // EPUB 2 original (case 1).
     let original = detail.converted_original().unwrap();
     let kepub = kepub_of(&original.path);
     device_with(&env, &kepub, &[], &|c| c.to_owned());
@@ -385,7 +356,6 @@ fn a_mac_highlight_goes_to_another_edition_through_the_chapter_with_its_text() {
     let (lib, detail) = epub3_only_library(&env);
     let book = detail.row.id;
     mac_highlight(&env, &lib, book, 0, "I will face my fear.");
-    // Case 2: the device has a KEPUB of another edition, an EPUB 2 with other file names.
     let (_, kepub) = edition_kepub(&env);
     device_with(&env, &kepub, &[], &|c| c.to_owned());
     env.sync(&lib, SyncDirection::ToDevice);
@@ -414,7 +384,6 @@ fn send_to_device_sends_a_kepub_of_the_converted_epub3() {
     .unwrap();
     let converted = detail.reading_epub().unwrap();
     assert!(converted.converted_from.is_some());
-    // The KEPUB has the details of the library in its package document.
     assert_eq!(
         support::entries_but_package(&sent),
         support::entries_but_package(&kepub_of(&converted.path))

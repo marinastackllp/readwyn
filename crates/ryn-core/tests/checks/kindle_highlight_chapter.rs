@@ -1,7 +1,3 @@
-//! A Kindle highlight that the sync places in a chapter of the library EPUB gets the title
-//! of that chapter, so the Notebook, the Highlights tab, "Copy all", and "Export" show it
-//! under the title of its own chapter.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -38,8 +34,6 @@ fn a_kindle_highlight_gets_the_title_of_its_chapter() {
     let chapter_path = epub.spine()[1].clone();
     let chapter_text = epub.chapter(&chapter_path).unwrap().text().to_owned();
 
-    // On this Mac, the reader highlights a word near the end of the second chapter. The
-    // core gives it the chapter title of its place.
     let word = "sand";
     let at = chapter_text.rfind(word).unwrap();
     let start = chapter_text[..at].chars().count() as u32;
@@ -62,7 +56,6 @@ fn a_kindle_highlight_gets_the_title_of_its_chapter() {
         "a Mac highlight in the second chapter has the title of its chapter"
     );
 
-    // On the Kindle, the reader highlights the start of the same chapter.
     let paragraph: String = chapter_text
         .split_whitespace()
         .take(3)
@@ -105,10 +98,6 @@ fn a_kindle_highlight_gets_the_title_of_its_chapter() {
     );
 }
 
-/// The highlights of a KFX book come from `My Clippings.txt` without a chapter. The sync
-/// finds the place of each one in the library's EPUB, and that place sets the chapter and
-/// the progress in it: the book screen and the Notebook show the highlights in reading
-/// order, not in the order that the user made them.
 #[test]
 fn highlights_from_my_clippings_show_in_reading_order() {
     let env = Env::new();
@@ -130,8 +119,6 @@ fn highlights_from_my_clippings_show_in_reading_order() {
     );
     let book = env.core.add_books(&lib, &[file]).unwrap().added[0];
 
-    // A Kindle of firmware 5 with a KFX book from Send to Kindle, which Readwyn cannot
-    // read, and its clippings (the form of `tests/kindle.rs`).
     let mount = kindle(&env);
     fs::create_dir_all(mount.join("documents/Red Rising_ABCDEF0123456789.sdr")).unwrap();
     fs::create_dir_all(mount.join("system")).unwrap();
@@ -148,8 +135,6 @@ fn highlights_from_my_clippings_show_in_reading_order() {
              {text}\r\n==========\r\n"
         )
     };
-    // The user leafs back: first a highlight in chapter 2, a minute later one in
-    // chapter 1.
     let clippings = [
         entry("30-31", 1, "Hope is a dangerous thing."),
         entry("10-11", 2, "Break the chains."),
@@ -174,11 +159,6 @@ fn highlights_from_my_clippings_show_in_reading_order() {
     );
 }
 
-/// The folder of the library EPUB of the book is gone when the sync applies: the sync
-/// stops with the message of the fault before it writes, and it never saves the Kindle
-/// highlight without its chapter. This test does not make a real disk error of the EPUB: a
-/// link to the memory file of the process is no archive, and the open of the archive gives
-/// no read of it.
 #[test]
 fn a_sync_stops_when_the_folder_of_the_library_epub_is_gone() {
     let env = Env::new();
@@ -242,7 +222,6 @@ fn a_sync_stops_when_the_folder_of_the_library_epub_is_gone() {
 const IN_B: &str = "The last sentence of the second chapter is about the rain.";
 const IN_C: &str = "The third chapter starts with a letter from the harbour.";
 
-/// A book of three chapters.
 fn three_chapters() -> ryn_fixtures::books::BookSpec {
     let mut spec = ryn_fixtures::books::BookSpec::new("Harbour Letters", "Ann Author");
     spec.chapters = vec![
@@ -262,8 +241,6 @@ fn three_chapters() -> ryn_fixtures::books::BookSpec {
     spec
 }
 
-/// The library with [`three_chapters`] and a highlight of the reader at the start of its
-/// third chapter.
 fn library_with_a_highlight_in_c(env: &Env) -> (ryn_api::LibraryId, BookId) {
     let lib = env.imported();
     let file = env.file(
@@ -286,16 +263,12 @@ fn library_with_a_highlight_in_c(env: &Env) -> (ryn_api::LibraryId, BookId) {
     (lib, book)
 }
 
-/// The highlights of the book, as the book screen and the Notebook show them, each with its
-/// chapter.
 fn in_order(env: &Env, lib: &ryn_api::LibraryId, book: BookId) -> Vec<(String, Option<u32>)> {
     let detail = env.core.book(lib, book).unwrap();
     let annotations = detail.annotations.into_iter();
     annotations.map(|a| (a.text, a.chapter_index)).collect()
 }
 
-/// The MOBI of another program has a title page before the first chapter, so its parts have
-/// other numbers than the chapters of the library EPUB.
 #[test]
 fn a_kindle_highlight_of_a_book_with_a_title_page_shows_in_reading_order() {
     let env = Env::new();
@@ -325,8 +298,6 @@ fn a_kindle_highlight_of_a_book_with_a_title_page_shows_in_reading_order() {
     assert_eq!(in_order(&env, &lib, book), expected);
 }
 
-/// The same for a Kobo, which numbers the chapters of its own file: a title page before
-/// them, which another program added.
 #[test]
 fn a_kobo_highlight_of_a_book_with_a_title_page_shows_in_reading_order() {
     let env = Env::new();

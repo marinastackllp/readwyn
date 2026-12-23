@@ -1,9 +1,3 @@
-//! An import job into a new library whose mark does not go at its end (a full disk, a data
-//! folder that became read-only: `library.json` does not write). The library stays in the
-//! list, and the user goes on with it. The next start never removes it: the mark goes
-//! at the next call of the library that can write it, or at its close, and no change reaches
-//! the library before that.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -15,7 +9,6 @@ use ryn_api::{BookQuery, ImportInto, Job, JobState, LibraryId};
 use ryn_fixtures::books::{self, BookSpec};
 use support::Env;
 
-/// The job of the list when `ready` holds for it.
 fn job_when(env: &Env, ready: impl Fn(&Job) -> bool) -> Job {
     let deadline = Instant::now() + Duration::from_secs(60);
     loop {
@@ -31,8 +24,8 @@ fn job_when(env: &Env, ready: impl Fn(&Job) -> bool) -> Job {
     }
 }
 
-/// Makes `library.json` of `folder` fail each write, also for the superuser: the file waits
-/// beside its place, and a folder with a file is there, which no rename replaces.
+/// Also for the superuser, whom permissions do not stop: no rename replaces a folder that has a
+/// file.
 fn block_identity(folder: &Path) {
     let identity = folder.join("library.json");
     std::fs::rename(&identity, folder.join("identity-away")).unwrap();
@@ -40,7 +33,6 @@ fn block_identity(folder: &Path) {
     std::fs::write(identity.join("file"), b"").unwrap();
 }
 
-/// `library.json` of `folder` is as before [`block_identity`], and it writes again.
 fn free_identity(folder: &Path) {
     let identity = folder.join("library.json");
     std::fs::remove_dir_all(&identity).unwrap();
@@ -52,8 +44,6 @@ fn titles(core: &ryn_core::Core, library: &LibraryId) -> Vec<String> {
     rows.into_iter().map(|row| row.title).collect()
 }
 
-/// An import into a new library that brought one book and then stopped, while `library.json`
-/// did not write: the job failed, and the file has the mark. It does not write yet.
 fn import_with_its_mark(env: &Env) -> (LibraryId, PathBuf) {
     env.calibre_library();
     env.core.hold_jobs(true);
@@ -74,9 +64,7 @@ fn import_with_its_mark(env: &Env) -> (LibraryId, PathBuf) {
     (job.library, folder)
 }
 
-/// The core of the next start, which takes the libraries (`Server::with_lock`). The process of
-/// the import no longer runs then: a mark that is still there names no process, which counts
-/// as stopped (`import_stopped`).
+/// A mark that names no process counts as the mark of a stopped import (`import_stopped`).
 fn next_start(env: &Env, folder: &Path) -> ryn_core::Core {
     let path = folder.join("library.json");
     let mut file: serde_json::Value =
@@ -88,9 +76,6 @@ fn next_start(env: &Env, folder: &Path) -> ryn_core::Core {
     next
 }
 
-/// The data folder goes away during the import, and the user deletes the library. A new library
-/// of the same name gets the same folder: it keeps its own `library.json`, so its deletion
-/// removes its folder.
 #[test]
 fn a_new_library_in_the_folder_of_a_deleted_one_keeps_its_identity() {
     let env = Env::new();
@@ -119,7 +104,6 @@ fn a_new_library_in_the_folder_of_a_deleted_one_keeps_its_identity() {
     assert!(!folder.exists(), "the deletion left the folder");
 }
 
-/// The app ends without a close (a kill) after the user added a book.
 #[test]
 fn a_book_that_the_user_adds_after_the_import_is_there_after_a_restart() {
     let env = Env::new();
@@ -143,8 +127,6 @@ fn a_book_that_the_user_adds_after_the_import_is_there_after_a_restart() {
     assert_eq!(titles(&next, &library), before);
 }
 
-/// While the mark cannot go, a change of the library fails: the next start would remove it
-/// with the library. The lists still show, and the change works when the file writes again.
 #[test]
 fn a_change_fails_while_the_mark_cannot_go() {
     let env = Env::new();
@@ -165,7 +147,6 @@ fn a_change_fails_while_the_mark_cannot_go() {
     assert_eq!(next.book(&library, book).unwrap().row.rating, Some(3));
 }
 
-/// The user frees the disk and quits, with no other call: the books that arrived stay.
 #[test]
 fn the_books_that_arrived_stay_after_a_quit() {
     let env = Env::new();

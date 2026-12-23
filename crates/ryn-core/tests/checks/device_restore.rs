@@ -1,6 +1,3 @@
-//! The restore of a backup of an e-reader: the files of the backup go back to the e-reader,
-//! and the files that the restore replaces go to a new backup.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -27,9 +24,6 @@ fn backups(env: &Env) -> PathBuf {
     env.paths.app_support.join("kobo-backups")
 }
 
-/// A Kindle with Dune at the middle of its text, which a sync from the Kindle registered,
-/// and a sync to the Kindle that moved Dune to 80%: its backup holds the old `.mbp` file.
-/// Gives the old `.mbp` file.
 fn kindle_after_a_write(env: &Env) -> Vec<u8> {
     let lib = env.imported();
     let spec = ryn_fixtures::calibre::standard_books()
@@ -74,15 +68,12 @@ fn a_restore_puts_the_files_of_a_kindle_backup_back_and_can_be_undone() {
     assert!(report.files.iter().any(|f| f == DUNE_MBP), "{report:?}");
     let undo = report.backup.expect("a backup of the replaced files");
 
-    // The new backup holds the files that the restore replaced: its restore undoes it.
     env.core
         .restore_device_backup(&kindle(&env), &undo)
         .unwrap();
     assert_eq!(fs::read(kindle(&env).join(DUNE_MBP)).unwrap(), after);
 }
 
-/// A restore never writes a file of `vocab.db` to a Kindle: the Kindle owns its words.
-/// The other files of the backup go back.
 #[test]
 fn a_restore_of_a_kindle_backup_leaves_out_the_files_of_the_words() {
     let env = Env::new();
@@ -136,11 +127,9 @@ fn a_restore_refuses_a_backup_of_another_device_or_kind_and_writes_nothing() {
     let now = fs::read(&mbp).unwrap();
     let count = fs::read_dir(backups(&env)).unwrap().count();
 
-    // The backup of another Kindle.
     let other = backups(&env).join("2026-09-01T10-00-00Z-kindle.5e6f7a8b");
     fs::create_dir_all(other.join("documents")).unwrap();
     fs::write(other.join(DUNE_MBP), b"another Kindle").unwrap();
-    // The backup of a Kobo.
     let kobo = backups(&env).join("2026-09-01T10-00-00Z.1a2b3c4d");
     fs::create_dir_all(&kobo).unwrap();
     fs::write(kobo.join("KoboReader.sqlite"), b"db").unwrap();
@@ -165,7 +154,6 @@ fn a_restore_refuses_a_backup_of_another_device_or_kind_and_writes_nothing() {
     assert_eq!(fs::read_dir(backups(&env)).unwrap().count(), count + 2);
 }
 
-/// The percent read of Piranesi on the Kobo.
 fn kobo_percent(env: &Env) -> i64 {
     Connection::open(env.kobo().join(".kobo/KoboReader.sqlite"))
         .unwrap()
@@ -207,7 +195,6 @@ fn a_restore_puts_a_kobo_backup_back_and_can_be_undone() {
     env.sync_at(&lib, &env.kobo(), SyncDirection::ToDevice);
     assert_eq!(kobo_percent(&env), 80);
 
-    // The newest Kobo backup is the backup of the sync to the Kobo, and it names the Kobo.
     let backup = env
         .core
         .device_backups()
@@ -228,7 +215,6 @@ fn a_restore_puts_a_kobo_backup_back_and_can_be_undone() {
     assert_eq!(kobo_percent(&env), 30);
     assert_eq!(report.files, [".kobo/KoboReader.sqlite"]);
     let undo = report.backup.expect("a backup of the replaced database");
-    // The Kobo finds no `-wal`, `-shm`, or `-journal` file beside its database.
     let mut names: Vec<String> = fs::read_dir(env.kobo().join(".kobo"))
         .unwrap()
         .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
@@ -237,7 +223,6 @@ fn a_restore_puts_a_kobo_backup_back_and_can_be_undone() {
     names.sort();
     assert_eq!(names, ["KoboReader.sqlite"]);
 
-    // The new backup holds the database that the restore replaced: its restore undoes it.
     env.core.restore_device_backup(&env.kobo(), &undo).unwrap();
     assert_eq!(kobo_percent(&env), 80);
 }

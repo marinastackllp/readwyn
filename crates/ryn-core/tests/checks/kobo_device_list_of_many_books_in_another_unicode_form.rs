@@ -1,9 +1,3 @@
-//! The list of the books of a Kobo finds the file of each book through one read of each
-//! folder (`ryn_device::files::FileFinder`), also when no file is at its joined path: a
-//! large Kobo whose file names macOS wrote in NFD, on a file system that compares names
-//! byte for byte (the copy of the device on the server of another computer, a device on
-//! Linux or on Windows), does not stall the e-reader screen.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -15,26 +9,20 @@ use std::time::Duration;
 use ryn_api::calls::*;
 use support::Env;
 
-/// The book rows of the device database, half of them on the card.
 const ROWS: usize = 20_000;
 
-/// The time limit of the list in a debug build on the shared build server. One read of
-/// the folder of 10,000 names for each book took minutes there; one read of each folder
+/// In a debug build, one read of the folder for each book takes minutes. One read of each folder
 /// takes a few seconds.
 const LIMIT: Duration = Duration::from_secs(60);
 
-/// The name of book `i` in NFC, as the device database and the library name it.
 fn composed(i: usize) -> String {
     format!("Caf\u{e9} {i:05}.kepub.epub")
 }
 
-/// The name of book `i` in NFD, as macOS writes it to the FAT volume of the device.
 fn decomposed(i: usize) -> String {
     format!("Cafe\u{301} {i:05}.kepub.epub")
 }
 
-/// Book rows for the books `range`, on the card if `on_card`, and their files in NFD
-/// under `root`.
 fn books_at(
     conn: &rusqlite::Connection,
     root: &Path,
@@ -77,8 +65,6 @@ fn a_kobo_of_many_books_in_nfd_lists_each_file_in_time() {
         books_at(&rows, &card, ROWS / 2..ROWS, true);
         rows.commit().unwrap();
         drop(conn);
-        // A file system that finds a name in its other Unicode form (APFS) finds each
-        // file at its joined path: the list then reads no folder, and the check is quick.
         let _ = ready_tx.send(());
         let _ = tx.send(env.core.device_books(&lib).map_err(|e| e.message));
     });

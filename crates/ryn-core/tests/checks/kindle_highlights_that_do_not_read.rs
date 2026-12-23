@@ -1,7 +1,3 @@
-//! A book of a Kindle whose file of highlights is there but does not read: the sync deletes
-//! no highlight of the book from the library, also with replace, and the review names the
-//! book.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -38,7 +34,6 @@ fn range(book: &KindleBook, chapter: usize) -> (u32, u32, String) {
     (start, start + text.len() as u32, text)
 }
 
-/// The highlights of Dune in the library, by their ID.
 fn highlights(env: &Env, lib: &LibraryId) -> Vec<Annotation> {
     let mut found = env.core.book(lib, DUNE).unwrap().annotations;
     found.sort_by(|a, b| a.id.cmp(&b.id));
@@ -51,8 +46,6 @@ fn preview(env: &Env, lib: &LibraryId) -> SyncPreview {
         .unwrap()
 }
 
-/// Reviews and applies Device → Readwyn with `merge` after the file of the highlights was
-/// damaged: every highlight of the library stays as it is, and the review names the book.
 fn a_sync_keeps_the_highlights(env: &Env, lib: &LibraryId, merge: bool) {
     let before = highlights(env, lib);
     assert_eq!(before.len(), 2, "the first sync brought the highlights");
@@ -116,7 +109,6 @@ fn a_damaged_krds_file_deletes_no_highlight_of_the_library() {
     fs::write(&file, &data[..data.len() - 1]).unwrap();
     a_sync_keeps_the_highlights(&env, &lib, false);
 
-    // Once the file reads again, a highlight that is gone from it is a deleted one.
     fs::write(&file, krds_annotations(&[highlight(0)])).unwrap();
     let review = preview(&env, &lib);
     assert_eq!(review.rows.len(), 1, "{:?}", review.rows);
@@ -126,8 +118,6 @@ fn a_damaged_krds_file_deletes_no_highlight_of_the_library() {
     ));
 }
 
-/// An `.mbp` file that ends early gives the records before its end. A highlight or a note
-/// after the end is not one that the Kindle deleted.
 #[test]
 fn an_mbp_file_that_ends_early_deletes_no_highlight_and_no_note_of_the_library() {
     for merge in [false, true] {
@@ -163,7 +153,6 @@ fn an_mbp_file_that_ends_early_deletes_no_highlight_and_no_note_of_the_library()
                 .any(|a| a.note.as_deref() == Some("Dry."))
         );
 
-        // The end of the file is in the middle of the text of the note.
         let note: Vec<u8> = "Dry."
             .encode_utf16()
             .flat_map(|unit| unit.to_be_bytes())

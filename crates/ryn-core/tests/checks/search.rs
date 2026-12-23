@@ -1,6 +1,3 @@
-//! Find in the book through the Backend API: the matches of a query in one book and the
-//! context of each match (the reader's find bar).
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -20,7 +17,6 @@ fn a_phrase_in_the_open_book_has_its_chapter_its_place_and_its_context() {
     assert_eq!(found.matches.len(), 1);
     let m = found.matches[0];
     assert_eq!(m.chapter, 0);
-    // The offsets are canonical-text offsets of the chapter: the reader marks them.
     assert_eq!(m.end - m.start, "tide tables".chars().count() as u32);
     let contexts = env.core.match_contexts(&lib, PIRANESI, &[m]).unwrap();
     assert_eq!(contexts.len(), 1);

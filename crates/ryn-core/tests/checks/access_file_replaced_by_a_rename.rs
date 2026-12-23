@@ -1,8 +1,3 @@
-//! A test cannot cut the power in the middle of a write. It can tell an in-place write
-//! from a write through a rename: a hard link to the old file keeps the old content after
-//! a rename, but shows the new content after a write in place (the same inode is
-//! truncated and written again).
-
 #![cfg(unix)]
 
 use std::collections::HashSet;
@@ -64,7 +59,6 @@ fn sec_access_file_is_replaced_by_a_rename_not_written_in_place() {
     access.remember(kobo, FolderUse::ReadWrite).unwrap();
     let before = fs::read(&file).unwrap();
 
-    // A second name of the same inode as the old access.json.
     let link = dir.join("access.old-inode.json");
     fs::hard_link(&file, &link).unwrap();
 
@@ -79,10 +73,6 @@ fn sec_access_file_is_replaced_by_a_rename_not_written_in_place() {
         "the new access.json has all folders"
     );
 
-    // The old inode must be untouched: the new content goes to a new file that a rename
-    // puts in place. If the old inode changed, `remember` truncated and wrote the live
-    // file in place, and a crash or a full disk during that write leaves access.json
-    // empty or torn, so that every bookmark is lost.
     let old_inode = fs::read(&link).unwrap();
     assert_eq!(
         old_inode, before,

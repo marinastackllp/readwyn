@@ -1,7 +1,3 @@
-//! The developer key of a reading service under a fault of the secret store. A saved key
-//! that does not read is no missing key, and a change of the key whose first step fails
-//! changes nothing.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -18,12 +14,8 @@ use support::{Env, START};
 
 const GR: &str = "https://www.goodreads.com";
 
-/// The words of the store for its fault. Each store of the app gives the text of the UI for its
-/// faults: the file store through `ryn_api::fault::io_error`, the keychain through the
-/// message `core-secret-store-failed`, and the DPAPI files through the fault of the file.
 const FAULT: &str = "The secret store did not answer.";
 
-/// A secret store whose reads and removals of some names fail, until the test heals it.
 #[derive(Default)]
 struct FlakySecrets {
     inner: MemorySecrets,
@@ -66,7 +58,6 @@ impl SecretStore for FlakySecrets {
     }
 }
 
-/// A core on the folders of `env` with `secrets`, as the app starts it.
 fn core_with(env: &Env, secrets: &Arc<FlakySecrets>) -> Core {
     Core::new(
         env.paths.clone(),
@@ -121,7 +112,6 @@ fn other_key() -> ServiceKey {
     }
 }
 
-/// The consumer keys of the requests to Goodreads since the last call, in order.
 fn consumer_keys(env: &Env) -> Vec<String> {
     env.http
         .requests()
@@ -135,7 +125,6 @@ fn consumer_keys(env: &Env) -> Vec<String> {
         .collect()
 }
 
-/// The core of `env` on `secrets` has the saved key and an account that it connected.
 fn connected_with_the_saved_key(env: &mut Env, secrets: &Arc<FlakySecrets>) {
     fake_goodreads(env);
     env.core = core_with(env, secrets);
@@ -149,9 +138,6 @@ fn stored(secrets: &FlakySecrets, key: &str) -> Option<String> {
     secrets.inner.get(key).unwrap()
 }
 
-/// A saved key that does not read at the start is no missing key: Settings, Connect, and a
-/// sync give the fault of the store and send nothing with the key of the configuration. When
-/// the fault ends, the next use reads the key again, and the account stays connected.
 #[test]
 fn a_saved_key_that_does_not_read_at_the_start_gives_the_fault_until_it_reads() {
     let mut env = Env::new();
@@ -195,8 +181,6 @@ fn a_saved_key_that_does_not_read_at_the_start_gives_the_fault_until_it_reads() 
     assert_eq!(keys.last().map(String::as_str), Some("saved-key"));
 }
 
-/// The same key saved again while the saved key does not read keeps the account: the core
-/// does not know the key that connected it, so it keeps its tokens.
 #[test]
 fn a_key_saved_while_the_saved_key_does_not_read_keeps_the_account() {
     let mut env = Env::new();
@@ -211,14 +195,11 @@ fn a_key_saved_while_the_saved_key_does_not_read_keeps_the_account() {
         "the tokens of the account stay"
     );
 
-    // The key that the user saved now reads from the memory of the core.
     let info = env.core.services().unwrap();
     assert_eq!(info[0].developer_key, DeveloperKeyState::Saved);
     assert!(info[0].connected);
 }
 
-/// A new key forgets the tokens of the old key first. If they do not go, the call fails and
-/// changes nothing: the old key stays in the store and in use, with its tokens.
 #[test]
 fn a_new_key_whose_old_tokens_do_not_go_changes_nothing() {
     let mut env = Env::new();
@@ -250,7 +231,6 @@ fn a_new_key_whose_old_tokens_do_not_go_changes_nothing() {
         "the old key is still in use"
     );
 
-    // When the fault ends, the change works.
     secrets.heal();
     env.core.set_service_key("goodreads", &other_key()).unwrap();
     assert!(stored(&secrets, "goodreads.credentials").is_none());

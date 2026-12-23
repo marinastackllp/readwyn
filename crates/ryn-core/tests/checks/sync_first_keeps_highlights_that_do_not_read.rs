@@ -1,8 +1,3 @@
-//! "Sync first, then remove", "Sync first, then send", and "Sync first, then restore"
-//! promise that the library keeps the highlights of the e-reader. If the sync cannot read a
-//! highlight of the book, the action stops with the reason, and the copy on the e-reader
-//! stays (`docs/information/storage.md`, "Never lose data of the user").
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -25,7 +20,6 @@ const STOPPED: &str = "The sync Device → Readwyn did not complete, so the e-re
      change. Some highlights or notes on the device cannot be read, or are too long to sync. \
      To go on without them, try again without syncing.";
 
-/// `book` of the standard library as a KEPUB at `path` of the Kobo, with one highlight.
 fn on_the_kobo(book: BookId, path: &str) -> (KoboBook, CalibreDeviceEntry) {
     let library = ryn_fixtures::calibre::standard_books()
         .into_iter()
@@ -52,8 +46,6 @@ fn on_the_kobo(book: BookId, path: &str) -> (KoboBook, CalibreDeviceEntry) {
     (on_device, entry)
 }
 
-/// A library with Dune and Piranesi, both on a Kobo that synced once. Then the Kobo changes
-/// by `change`.
 fn synced_kobo(change: &str) -> (Env, LibraryId) {
     let env = Env::new();
     let lib = env.imported();
@@ -87,8 +79,6 @@ fn request(lib: &LibraryId, book: BookId, mount: &Path, sync_first: bool) -> Dev
     }
 }
 
-/// The two actions of the page of `book` stop with the reason, and its file `file` on the
-/// device at `mount` stays as it is. Without the sync, the removal goes on.
 fn the_actions_stop(env: &Env, lib: &LibraryId, book: BookId, mount: &Path, file: &Path) {
     let before = std::fs::read(file).unwrap();
     let removed = remove_copy(&env.core, &request(lib, book, mount, true));
@@ -109,7 +99,6 @@ fn the_actions_stop(env: &Env, lib: &LibraryId, book: BookId, mount: &Path, file
     assert!(!file.exists());
 }
 
-/// A `Bookmark` table without the columns that the read names.
 const ANOTHER_BOOKMARK_TABLE: &str = "ALTER TABLE Bookmark RENAME COLUMN Annotation TO Remark;";
 
 #[test]
@@ -119,9 +108,8 @@ fn the_action_stops_if_the_highlights_of_a_kobo_do_not_read() {
     the_actions_stop(&env, &lib, DUNE, &env.kobo(), &file);
 }
 
-/// A note that is too long for a sync stops the actions of its book, and not those of the
-/// other book: 70,000 bytes are over the limit of a sync, and 1,100,000 bytes are also over
-/// the limit of the read of the device database.
+/// 70,000 bytes are over the limit of a sync, 1,100,000 bytes also over the limit of the read of
+/// the device database.
 #[test]
 fn the_action_stops_for_the_book_with_a_note_that_is_too_long_to_sync() {
     for bytes in [70_000, 1_100_000] {

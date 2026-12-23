@@ -9,7 +9,6 @@ use support::Env;
 
 const GR: &str = "https://www.goodreads.com";
 
-/// The Goodreads book that the author of the file chose. It is not the book of the file.
 const FORGED_ID: &str = "12345";
 
 fn fake_goodreads(env: &Env) {
@@ -65,9 +64,7 @@ fn sec_an_identifier_from_a_book_file_does_not_choose_the_goodreads_book() {
     let env = Env::new();
     let lib = env.core.create_library("Home").unwrap().id;
 
-    // The fixture writes the ISBN into the OPF without escaping. An empty ISBN element
-    // followed by a second identifier gives the OPF the element
-    // `<dc:identifier opf:scheme="goodreads">12345</dc:identifier>`.
+    // The fixture writes the ISBN into the OPF without escaping, so this adds a second identifier.
     let mut spec = BookSpec::new("Book A", "Some Author");
     spec.chapters = vec![books::paragraphs(3, 10, "word")];
     spec.isbn = Some(format!(
@@ -89,8 +86,6 @@ fn sec_an_identifier_from_a_book_file_does_not_choose_the_goodreads_book() {
     env.core.finish_connect("goodreads").unwrap();
     let _ = sync_all(&env.core, &lib, "goodreads");
 
-    // A safe sync does not write to the Goodreads book that the file named: the file
-    // gives no proof that the id is the id of this book.
     let forged: Vec<String> = env
         .http
         .requests()
@@ -111,7 +106,6 @@ fn sec_an_identifier_from_a_book_file_does_not_choose_the_goodreads_book() {
     );
 }
 
-/// A review of the sync, then the sync with each change that the review ticks at the start.
 fn sync_all(
     core: &ryn_core::Core,
     library: &ryn_api::LibraryId,

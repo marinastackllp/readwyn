@@ -1,6 +1,3 @@
-//! The area traits of [`ryn_api::Backend`] for [`Core`](crate::Core): one module for each
-//! area trait.
-
 mod app;
 mod book;
 mod detail;

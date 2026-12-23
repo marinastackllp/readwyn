@@ -1,7 +1,3 @@
-//! `Backend::fetch_metadata` (`readwyn-cli book fetch-details`) writes at once, without a
-//! review: it fills the fields that have no value, and it never replaces a description or
-//! genres that the book has.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -10,10 +6,8 @@ use ryn_api::{BookEdit, BookId};
 use ryn_http::{Method, Response};
 use support::Env;
 
-/// A book of the import without a page count.
 const EMMA: BookId = BookId(3);
 
-/// Google Books knows Emma, with a description, genres, and a page count.
 fn emma_on_google_books(env: &Env) {
     env.http.on(
         Method::Get,

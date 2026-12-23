@@ -9,8 +9,6 @@ use ryn_fixtures::books::{self, BookSpec};
 use ryn_http::{Method, Response};
 use support::{Env, record_count};
 
-/// A library with one EPUB: "Middlemarch (Penguin Classics)" by George Eliot, with an
-/// ISBN, a cover in the file, and a page count from the word count.
 fn library(env: &Env) -> (LibraryId, BookId) {
     let lib = env.core.create_library("Main").unwrap().id;
     let mut spec = BookSpec::new("Middlemarch (Penguin Classics)", "George Eliot");
@@ -41,7 +39,6 @@ fn an_edit_writes_only_the_fields_that_change() {
     let records = record_count(&data_folder(&env, &lib));
     let edit = BookEdit {
         title: Some("Middlemarch".into()),
-        // The same authors and publisher as stored: no record.
         authors: Some(vec!["George Eliot".into()]),
         publisher: Some(Some("Penguin Classics".into())),
         pubdate: Some(Some("1871".into())),
@@ -186,7 +183,6 @@ fn identifiers_are_added_changed_and_removed() {
         ..BookEdit::default()
     };
     let report = env.core.edit_details(&lib, book, &edit).unwrap();
-    // The ISBN is the same once its hyphens and spaces go.
     assert_eq!(report.changed_fields, ["goodreads identifier"]);
     let detail = env.core.book(&lib, book).unwrap();
     let id = |detail: &ryn_api::BookDetail, scheme: &str| detail.identifiers.get(scheme).cloned();
@@ -298,10 +294,6 @@ fn a_lookup_fills_genres_and_never_tags_and_stores_nothing() {
     assert_eq!(env.core.book(&lib, book).unwrap(), before);
 }
 
-/// The names of an edit get the clean text rule (`ryn_parse::clean`): an author with a
-/// Hangul filler that draws as a blank does not look like another author, and a title with
-/// a line break or a direction control shows on one line. The description keeps its
-/// characters: it is the text of the book.
 #[test]
 fn sec_an_edit_stores_its_names_under_the_clean_text_rule() {
     let env = Env::new();

@@ -1,6 +1,3 @@
-//! "Add books" reports its progress for each file (`BookCalls::add_progress`): the count
-//! and the meter of its toast. This test reads the record through the call of `Core`.
-
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -10,7 +7,6 @@ use ryn_host::add_files::AddMode;
 
 use crate::Core;
 
-/// The three files of a run (`ryn_fixtures::books::add_run_files`), each in the mode Check.
 fn three_files(folder: &Path) -> Vec<(PathBuf, AddMode)> {
     ryn_fixtures::books::add_run_files(folder)
         .into_iter()
@@ -34,8 +30,6 @@ fn core(home: &Path) -> Core {
     .unwrap()
 }
 
-/// `BookCalls::add_progress` of the core gives `None` while no run goes on, and the
-/// progress of the run while it goes on.
 #[test]
 fn the_core_gives_the_progress_of_a_run_while_it_goes_on() {
     let home = tempfile::tempdir().unwrap();
@@ -51,7 +45,6 @@ fn the_core_gives_the_progress_of_a_run_while_it_goes_on() {
         })
         .unwrap();
     assert_eq!(report.failed.len(), 1);
-    // The record has each progress of the run when the run reports it.
     assert!(!inside.is_empty());
     for (progress, record) in &inside {
         assert_eq!(progress.total, 3);
@@ -63,6 +56,5 @@ fn the_core_gives_the_progress_of_a_run_while_it_goes_on() {
             .iter()
             .any(|(progress, _)| progress.step == AddStep::Converting)
     );
-    // The run ended: its share left the record.
     assert_eq!(core.add_progress(&library).unwrap(), None);
 }

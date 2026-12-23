@@ -83,8 +83,8 @@ impl Env {
         dictionaries: &ryn_dict::Dictionaries,
         clock: Arc<dyn Clock>,
     ) -> Core {
-        // The check for deadlocks of the `parking_lot` locks: the integration tests do not
-        // compile the crate with `cfg(test)`, so they start it here.
+        // The integration tests do not compile the crate with `cfg(test)`, so they start the
+        // deadlock check here.
         ryn_test_rules::deadlock::start();
         Core::new(
             paths.clone(),
@@ -171,7 +171,6 @@ impl Env {
             .unwrap()
     }
 
-    /// Device to Readwyn with the device at `env.kobo()`, replacing highlights.
     pub fn sync_replacing(&self, lib: &LibraryId) -> SyncReport {
         self.sync_with(lib, &self.kobo(), SyncDirection::FromDevice, false)
     }
@@ -200,10 +199,7 @@ pub fn record_count(data_folder: &Path) -> usize {
     count
 }
 
-/// Writes `events` straight into the log, all at the time `ts`: a new segment after the
-/// newest segment of the log of the library, with the sequence numbers after the highest
-/// of the log. The core must not hold the library open for a write in between: a test
-/// restarts the core after this call.
+/// Restart the core after this call: it must not hold the library open for a write in between.
 pub fn write_records(data_folder: &Path, ts: Timestamp, events: &[ryn_store::Event]) {
     let log = data_folder.join("log");
     std::fs::create_dir_all(&log).unwrap();
@@ -266,9 +262,6 @@ impl Env {
 
 pub const DUNE_ISBN: &str = "9780441013593";
 
-/// The file entries of the EPUB `bytes` by name, without its package document (a name
-/// that ends in `.opf`). A book that "Send to device" gives a Kobo differs from the
-/// library file only in the details of its package document.
 pub fn entries_but_package(bytes: &[u8]) -> std::collections::BTreeMap<String, Vec<u8>> {
     use std::io::Read;
     let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
@@ -287,8 +280,6 @@ pub fn entries_but_package(bytes: &[u8]) -> std::collections::BTreeMap<String, V
 }
 
 impl Env {
-    /// Adds the EPUB of `spec` as a new book. A file that looks like a book of the library
-    /// waits for the review of "Add books"; the user then adds it as a new book.
     pub fn add_new_book(
         &self,
         lib: &LibraryId,

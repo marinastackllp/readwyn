@@ -1,13 +1,3 @@
-//! The plan of a sync with an e-reader reads the library in one short step, and reads the
-//! e-reader and parses the books without the lock of the library: the list of the library
-//! and a change of a rating answer while a preview reads the device. A change of the
-//! library during the read makes the plan build again from the new state, and a library
-//! that changes during each build gives the error of a preview that is out of date.
-//!
-//! No file of the e-reader can stall the read in a test, so the tests pause each build of
-//! the plan after its read of the library (`PLAN_PAUSE`), and call the library while the
-//! build waits.
-
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, mpsc};
 use std::time::Duration;
@@ -20,14 +10,11 @@ use ryn_fixtures::kobo::{KoboBook, write_device};
 
 use crate::Core;
 
-/// How long a test waits for a step that must come. A regression fails the test, and does
-/// not hang it.
 const WAIT: Duration = Duration::from_secs(10);
 
-/// Dune: an EPUB of the standard library.
 const DUNE: BookId = BookId(1);
 
-/// The tests of this file share `PLAN_PAUSE`: one runs at a time.
+/// The tests of this file share `PLAN_PAUSE`.
 static ONE_AT_A_TIME: parking_lot::Mutex<()> = parking_lot::const_mutex(());
 
 struct Fixture {
@@ -37,8 +24,8 @@ struct Fixture {
     kobo: PathBuf,
 }
 
-/// The standard library, and a Kobo whose Dune has a rating of 4 stars (16 quarter stars in
-/// the library). The library rates Dune 1 star, so Device → Readwyn has a rating row.
+/// A rating of the library is in quarter stars, so the library rates Dune 1 star, and the Kobo 4
+/// stars.
 fn fixture() -> Fixture {
     let dir = tempfile::tempdir().unwrap();
     let mut paths = crate::config::Paths::for_home(&dir.path().join("home"));
@@ -75,7 +62,6 @@ fn fixture() -> Fixture {
     }
 }
 
-/// The rating rows of Dune in `preview`.
 fn dune_ratings(preview: &SyncPreview) -> Vec<&SyncItem> {
     preview
         .rows
@@ -94,7 +80,6 @@ fn dune_ratings(preview: &SyncPreview) -> Vec<&SyncItem> {
         .collect()
 }
 
-/// Takes the pause away when the test ends, also when it fails.
 struct Unpause;
 
 impl Drop for Unpause {
@@ -103,9 +88,6 @@ impl Drop for Unpause {
     }
 }
 
-/// Pauses each build of a plan of a sync with `kobo` after its read of the library. The
-/// build sends on the returned receiver, then waits until the returned sender sends or
-/// drops.
 fn pause_each_build(kobo: &Path) -> (Unpause, mpsc::Receiver<()>, mpsc::Sender<()>) {
     let (entered_tx, entered_rx) = mpsc::channel();
     let (gate_tx, gate_rx) = mpsc::channel::<()>();
@@ -120,8 +102,6 @@ fn pause_each_build(kobo: &Path) -> (Unpause, mpsc::Receiver<()>, mpsc::Sender<(
     (Unpause, entered_rx, gate_tx)
 }
 
-/// Runs `call` on another thread of `scope`, and gives its result if it ends within
-/// [`WAIT`].
 fn within<'scope, 'env, T: Send + 'scope>(
     scope: &'scope std::thread::Scope<'scope, 'env>,
     call: impl FnOnce() -> T + Send + 'scope,
@@ -173,7 +153,6 @@ fn the_library_answers_while_a_sync_preview_reads_the_kobo() {
             Ok(ok) => assert!(ok, "set_rating failed while the preview read the Kobo"),
             Err(_) => panic!("set_rating {stuck}"),
         }
-        // The plan comes from the library after the change: Dune has 3 stars.
         let preview = preview.unwrap();
         let ratings = dune_ratings(&preview);
         assert_eq!(ratings.len(), 1, "{:?}", preview.rows);
@@ -224,8 +203,6 @@ fn the_library_answers_while_the_sync_counts_read_the_kobo() {
     drop(dir);
 }
 
-/// The reader gives Dune the rating of the Kobo while the preview reads the Kobo: the plan
-/// builds again from the library as it is then, and has no rating row.
 #[test]
 fn a_change_of_the_library_during_the_read_builds_the_plan_again() {
     let _one = ONE_AT_A_TIME.lock();
@@ -235,7 +212,6 @@ fn a_change_of_the_library_during_the_read_builds_the_plan_again() {
         lib,
         kobo,
     } = fixture();
-    // Without a change, the plan has the rating row.
     let before = core
         .preview_device_sync(&lib, &kobo, SyncDirection::FromDevice)
         .unwrap();
@@ -269,8 +245,6 @@ fn a_change_of_the_library_during_the_read_builds_the_plan_again() {
     drop(dir);
 }
 
-/// The library changes during each build: the preview fails as out of date, and keeps no
-/// plan that an apply could take.
 #[test]
 fn a_library_that_changes_during_each_build_fails_the_preview() {
     let _one = ONE_AT_A_TIME.lock();
@@ -301,7 +275,6 @@ fn a_library_that_changes_during_each_build_fails_the_preview() {
             );
             gate.send(()).unwrap();
         }
-        // No fourth build: a fourth pause would wait for a gate that never opens.
         drop(gate);
         let error = preview
             .join()
@@ -330,8 +303,6 @@ fn a_library_that_changes_during_each_build_fails_the_preview() {
     drop(dir);
 }
 
-/// The counts lead to no apply: if the library changes during each build of a direction,
-/// the counts of the last build stand, and the device panel still gets its counts.
 #[test]
 fn the_counts_stand_when_the_library_changes_during_each_build() {
     let _one = ONE_AT_A_TIME.lock();
@@ -347,7 +318,6 @@ fn the_counts_stand_when_the_library_changes_during_each_build() {
         let gate = gate;
         let (core, lib, kobo) = (&core, &lib, &kobo);
         let counts = scope.spawn(move || core.sync_counts(lib, kobo));
-        // The three builds of the first direction.
         for rating in [8, 12, 20] {
             entered
                 .recv_timeout(WAIT)
@@ -358,7 +328,6 @@ fn the_counts_stand_when_the_library_changes_during_each_build() {
             assert_eq!(rated, Ok(true), "set_rating while the counts read the Kobo");
             gate.send(()).unwrap();
         }
-        // The other direction builds without a pause.
         drop(gate);
         let counts = counts.join().unwrap();
         assert!(
@@ -369,8 +338,6 @@ fn the_counts_stand_when_the_library_changes_during_each_build() {
     drop(dir);
 }
 
-/// An apply finds the mount of the device of its preview (`DeviceSyncFields::pending_mount`),
-/// and a preview with no plan has no mount.
 #[test]
 fn an_apply_finds_the_mount_of_its_preview() {
     let _one = ONE_AT_A_TIME.lock();

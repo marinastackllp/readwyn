@@ -1,5 +1,3 @@
-//! The area trait `SyncCalls` of [`ryn_api::Backend`] for [`Core`].
-
 use crate::*;
 
 impl SyncCalls for Core {
@@ -20,9 +18,7 @@ impl SyncCalls for Core {
         self.send_to_device_at(library, books, device, &self.options_of_mount(device)?)
     }
 
-    /// The connected e-readers, by mount point.
     fn detect_devices(&self) -> ApiResult<Vec<DeviceInfo>> {
-        // The MTP devices that connected or left since the last check (`crate::mtp`).
         self.device_sync().mtp_detect();
         let mut devices: Vec<DeviceInfo> = self
             .device_sync()

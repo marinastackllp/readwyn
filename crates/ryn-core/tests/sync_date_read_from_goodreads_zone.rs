@@ -1,8 +1,4 @@
-//! The date read of Goodreads is a day: it stays the day that Goodreads shows in each time
-//! zone of the reader, and the next sync sends no other day back.
-//!
-//! This test sets `TZ` of its process, so it is the only test of its binary
-//! (`crates/ryn-core/tests/sync_date_read_zone.rs`).
+//! This test sets `TZ` of its process, so it is the only test of its binary.
 
 mod support;
 
@@ -15,8 +11,8 @@ const GR: &str = "https://www.goodreads.com";
 
 #[test]
 fn the_date_read_of_goodreads_keeps_its_day_west_of_goodreads() {
-    // The reader lives in Honolulu (UTC-10), where midnight of Goodreads (UTC-8) is still the
-    // day before. Nothing read the time zone of the process before.
+    // In Honolulu (UTC-10), midnight of Goodreads (UTC-8) is still the day before.
+    // Nothing read the time zone of the process before.
     unsafe { std::env::set_var("TZ", "Pacific/Honolulu") };
 
     let env = Env::new();

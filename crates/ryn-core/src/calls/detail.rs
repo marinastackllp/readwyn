@@ -1,5 +1,3 @@
-//! The area trait `DetailCalls` of [`ryn_api::Backend`] for [`Core`].
-
 use crate::*;
 
 impl DetailCalls for Core {
@@ -17,9 +15,7 @@ impl DetailCalls for Core {
         book: BookId,
         edit: &BookEdit,
     ) -> ApiResult<EditReport> {
-        // The new spine is read without the store: an image file, or the book file.
         let spine = self.spine_edit_preview(library, book, edit)?;
-        // The new cover is checked (a decode) and stored as a blob without the store too.
         let blobs = self.with_store(library, |store| Ok(store.blobs().clone()))?;
         let cover = details::store_cover(&blobs, edit.cover.as_ref())?;
         let report = self.with_store(library, |store| {
@@ -34,7 +30,6 @@ impl DetailCalls for Core {
                 &mut events,
                 &mut report.changed_fields,
             )?;
-            // Fetched values that the save keeps record the fetch.
             if !events.is_empty() && !edit.fetched_from.is_empty() {
                 events.push(Event::MetadataFetched {
                     book,
@@ -45,7 +40,6 @@ impl DetailCalls for Core {
             ryn_host::store::append(store, events)?;
             Ok(report)
         })?;
-        // The automatic voice follows the language.
         if report.changed_fields.iter().any(|f| f == "language") {
             self.ensure_voice(library, book, true)?;
         }
@@ -126,7 +120,6 @@ impl DetailCalls for Core {
         let Some(file) = detail.publisher_epub() else {
             return Ok(ryn_api::BookAccessibility::default());
         };
-        // The read runs without the library lock; it reads only the blob.
         ryn_formats::read_accessibility(&file.path).map_err(|e| ApiError::invalid(e.to_string()))
     }
 }

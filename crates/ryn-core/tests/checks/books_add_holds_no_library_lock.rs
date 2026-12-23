@@ -1,13 +1,3 @@
-//! `Core::add_books` reads, parses, and converts each book file without the library lock.
-//! A panic in a parser must not poison the lock of the library, and a book file that is
-//! slow to read or to convert must not block every other caller of the library (other
-//! windows, other Macs over the server).
-//!
-//! The test gives "Add books" a file that does not finish: a named pipe called
-//! `book.pdf` whose writer stays open and writes nothing (as a book on a network volume
-//! that stalls). While the add waits on the file, another call on the same library must
-//! still get an answer.
-
 #![cfg(unix)]
 
 #[path = "../support/mod.rs"]
@@ -33,7 +23,6 @@ fn make_fifo(path: &Path) {
     assert_eq!(status, 0, "mkfifo {} failed", path.display());
 }
 
-/// Opens the writer side of the pipe. This waits until a reader opens the pipe.
 fn open_writer(path: PathBuf) -> mpsc::Receiver<std::fs::File> {
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
@@ -47,8 +36,8 @@ fn open_writer(path: PathBuf) -> mpsc::Receiver<std::fs::File> {
 #[test]
 fn sec_add_books_does_not_hold_the_library_lock_while_it_reads_a_book_file() {
     let Env { dir, core, .. } = Env::new();
-    // If the test fails, the threads of the add may never end: they get a core that lives
-    // for the rest of the test process.
+    // If the test fails, the threads of the add may never end, so their core lives for the rest of
+    // the process.
     let core: &'static Core = Box::leak(Box::new(core));
     let lib = core.create_library("Lock").unwrap().id;
     // Open the store of the library first, so that the call below waits only on the lock.
@@ -68,8 +57,6 @@ fn sec_add_books_does_not_hold_the_library_lock_while_it_reads_a_book_file() {
         });
     }
 
-    // The writer opens when the add opens the file to read it. The writer then stays
-    // open and writes nothing, so the read of the add waits.
     let writer = open_writer(fifo.clone())
         .recv_timeout(Duration::from_secs(10))
         .expect("the add did not open the book file within 10 s");
@@ -83,8 +70,8 @@ fn sec_add_books_does_not_hold_the_library_lock_while_it_reads_a_book_file() {
     }
     let answered = rx.recv_timeout(Duration::from_secs(10));
 
-    // Let the add end: close the writer, then open and close a writer for each later
-    // open of the file, so that each read of the add sees the end of the file.
+    // Open and close a writer for each later open of the file, so that each read of the add sees
+    // the end of the file.
     drop(writer);
     {
         let fifo = fifo.clone();
@@ -112,6 +99,5 @@ fn sec_add_books_does_not_hold_the_library_lock_while_it_reads_a_book_file() {
              there poisons the lock"
         ),
     }
-    // Keep the folder until the end of the test.
     drop(dir);
 }

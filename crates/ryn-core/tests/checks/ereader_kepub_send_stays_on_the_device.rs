@@ -13,8 +13,6 @@ fn sec_kepub_send_stays_inside_the_device() {
     let env = Env::new();
     let lib = env.imported();
     write_device(&env.kobo(), &[]);
-    // A crafted row: the title of a library book, and a ContentID whose path climbs out
-    // of the device to a folder beside `Volumes` in the temporary folder of the test.
     let escape = "../../outside-s20_2/Piranesi.kepub.epub";
     let outside = env.dir.path().join("outside-s20_2");
     {
@@ -27,7 +25,6 @@ fn sec_kepub_send_stays_inside_the_device() {
         .unwrap();
     }
     assert!(!outside.exists());
-    // The sync matches the row by title and may record its path.
     let _ = env
         .core
         .preview_device_sync(&lib, &env.kobo(), SyncDirection::FromDevice)

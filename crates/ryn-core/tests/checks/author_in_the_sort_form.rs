@@ -1,10 +1,3 @@
-//! An author that a book file gives only in the sort form "Last, First" shows and is said
-//! as "First Last", and the sort by author still sorts by the last name. The owner decided
-//! this on 2026-12-02 (`ryn_parse::names`). The corpus file of Tom Sawyer gives its creator
-//! only as "Twain, Mark", and the one of Pride and Prejudice only as "Austen, Jane":
-//! without this rule, a library with both forms lists "Austen, Jane" and "Jane Austen" as
-//! two authors.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -15,8 +8,6 @@ use ryn_api::{BookId, BookQuery, LibraryId, SortKey};
 use ryn_fixtures::{BookSpec, books};
 use support::Env;
 
-/// The book `name` of the corpus, a private file (`ryn_test_rules::private`). `None` after
-/// a skip if the private files are absent: the caller returns.
 fn corpus(name: &str) -> Option<PathBuf> {
     ryn_test_rules::private::file(&format!("corpus/{name}"))
 }
@@ -48,7 +39,6 @@ fn tom_sawyer_is_by_mark_twain_and_sorts_under_twain() {
     let sawyer = add(&env, &home, &file);
     assert_eq!(authors_of(&env, &home, sawyer), ["Mark Twain"]);
 
-    // "Zane Grey" sorts before "Mark Twain" by the last name, and after it by the first.
     let grey = env.file(
         "riders.epub",
         &books::epub(&BookSpec::new("Riders of the Purple Sage", "Zane Grey")),

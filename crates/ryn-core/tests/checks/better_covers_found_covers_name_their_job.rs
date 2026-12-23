@@ -1,5 +1,3 @@
-//! The found covers of a run of "Find better covers" name the job of that run.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -29,8 +27,6 @@ fn finished(env: &Env, id: JobId) -> Job {
     }
 }
 
-/// Each run keeps the ID of its own job in what it found, so that the review applies
-/// the covers of that run.
 #[test]
 fn mut_the_found_covers_name_the_job_of_their_run() {
     let env = Env::new();

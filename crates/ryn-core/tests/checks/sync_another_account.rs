@@ -1,7 +1,3 @@
-//! A library that synced with one Goodreads account and then with another one: the values that
-//! the last sync kept are of the first account, so the first review with the other account
-//! merges each book as at a first sync, and the values of the library win.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -15,14 +11,11 @@ use support::Env;
 
 const GR: &str = "https://www.goodreads.com";
 
-/// Dune of the imported library: read, 5 stars, and the review "A classic.".
 const DUNE: BookId = BookId(1);
 
-/// The user IDs of the two accounts.
 const FIRST: u64 = 4242;
 const OTHER: u64 = 4343;
 
-/// The account `user` has only Dune, on `shelf` and without a date read.
 fn account_has_dune(env: &Env, user: u64, shelf: &str, rating: u8, review: &str) {
     let updated = "Mon Jan 01 10:00:00 +0000 2024";
     account_has(
@@ -58,8 +51,6 @@ fn account_has(env: &Env, user: u64, reviews: &str) {
     );
 }
 
-/// The user disconnects the account, if one is connected, and allows Readwyn in the browser as
-/// `user`. Each connection gives new tokens: `token` names them.
 fn connect(env: &Env, user: u64, token: &str) {
     env.core.disconnect_service("goodreads").unwrap();
     env.http.on(
@@ -78,7 +69,6 @@ fn connect(env: &Env, user: u64, token: &str) {
     env.core.finish_connect("goodreads").unwrap();
 }
 
-/// An imported library, with the first account connected.
 fn connected() -> (Env, LibraryId) {
     let env = Env::new();
     let library = env.imported();
@@ -107,7 +97,6 @@ fn connected() -> (Env, LibraryId) {
     (env, library)
 }
 
-/// A review of the sync, then the sync with each change that the review ticks at the start.
 fn sync_all(env: &Env, library: &LibraryId) {
     let preview = env.core.preview_service_sync(library, "goodreads").unwrap();
     let report = env
@@ -127,8 +116,6 @@ fn change_of_dune(env: &Env, library: &LibraryId) -> ServiceChange {
         .expect("the review shows Dune")
 }
 
-/// The status, the rating, and the review of the library start with a tick on their way to
-/// Goodreads, and nothing starts with a tick on its way into the library.
 fn assert_the_library_wins(change: &ServiceChange) {
     let picked = change.picked().expect("changes that start with a tick");
     let to_goodreads = picked.fields(ServiceDirection::ToService);
@@ -174,7 +161,6 @@ fn the_library_keeps_its_values_at_the_first_sync_with_another_account() {
     assert_dune_keeps_its_reading_data(&env, &library);
     assert_the_library_wins(&change);
 
-    // The sync kept the values of the other account: a later change there comes in.
     account_has_dune(&env, OTHER, "read", 3, "A classic.");
     assert_a_new_rating_comes_in(&change_of_dune(&env, &library));
 }
@@ -192,8 +178,6 @@ fn a_book_that_the_other_account_never_had_is_not_removed_from_it() {
     assert_the_library_wins(&change);
 }
 
-/// The other account has the values of the first one. The sync keeps them as the values of
-/// that account all the same.
 #[test]
 fn a_change_of_the_other_account_comes_in_after_a_sync_with_the_same_values() {
     let (env, library) = connected();
@@ -220,8 +204,6 @@ fn the_same_account_again_goes_on_from_its_last_sync() {
     assert!(change_of_dune(&env, &library).removed);
 }
 
-/// "Send progress to Goodreads" and the progress of the review are of the connected account
-/// too.
 #[test]
 fn the_progress_of_the_first_account_is_not_the_progress_of_the_other_one() {
     let (env, library) = connected();
@@ -241,7 +223,6 @@ fn the_progress_of_the_first_account_is_not_the_progress_of_the_other_one() {
         .unwrap();
     assert_eq!(progress().last_sent, Some(sent));
 
-    // The app does not know yet if the other account has the book on currently-reading.
     connect(&env, OTHER, "other-token");
     account_has_dune(&env, OTHER, "currently-reading", 5, "A classic.");
     let error = env
@@ -259,7 +240,6 @@ fn the_progress_of_the_first_account_is_not_the_progress_of_the_other_one() {
     };
     assert_eq!(note(), Some((43, None)));
 
-    // After a sync the other account can get the progress. It never got one.
     sync_all(&env, &library);
     assert!(progress().currently_reading);
     assert_eq!(progress().last_sent, None);

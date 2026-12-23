@@ -34,7 +34,6 @@ fn a_mac_highlight_is_stored_with_its_anchor_context_footnotes_and_page() {
     let env = Env::new();
     let lib = env.imported();
     let data = env.core.libraries().unwrap()[0].data_folder.clone();
-    // The end of paragraph 3 of chapter 1, just before its footnote reference.
     let quote = "My notes for the year filled two notebooks and part of a third.";
     let (start, end) = {
         let path = env.core.book_file(&lib, PIRANESI).unwrap();
@@ -58,8 +57,6 @@ fn a_mac_highlight_is_stored_with_its_anchor_context_footnotes_and_page() {
     assert_eq!(made.chapter_title.as_deref(), Some("The First Hall"));
     assert_eq!(made.chapter_index, Some(0));
     assert!(made.created.is_some() && made.created == made.modified);
-    // The anchor is measured on the converted EPUB 3 of the book's file group (the fixture
-    // is an EPUB 2), which the reader opens.
     let anchor = made.anchor.clone().unwrap();
     assert_eq!((anchor.start, anchor.end), (start, end));
     let detail = env.core.book(&lib, PIRANESI).unwrap();
@@ -155,7 +152,6 @@ fn a_highlight_can_be_edited_one_field_at_a_time_and_deleted() {
         (&made.anchor, &made.context)
     );
     assert_eq!(edited.source, "mac");
-    // A change of one field keeps the stored value of the other field.
     env.core
         .update_highlight(
             &lib,
@@ -207,9 +203,6 @@ fn a_highlight_can_be_edited_one_field_at_a_time_and_deleted() {
             .highlights
             .is_empty()
     );
-    // A highlight that is gone already (a second copy of the app deleted it first) is
-    // deleted: the call works and writes nothing. The book must still be
-    // there.
     let data = env.core.libraries().unwrap()[0].data_folder.clone();
     let records = record_count(&data);
     env.core
@@ -365,7 +358,6 @@ fn each_book_counts_its_highlights_and_notes_and_the_notebook_counts_the_library
         after.highlights
     );
     assert_eq!(rows.iter().map(|r| r.notes).sum::<u32>(), after.notes);
-    // My Words belongs to the app: the notebook counts every word.
     env.core.save_word("forlornness", &lib, PIRANESI).unwrap();
     env.core.save_word("Halls", &lib, PIRANESI).unwrap();
     assert_eq!(
@@ -374,8 +366,6 @@ fn each_book_counts_its_highlights_and_notes_and_the_notebook_counts_the_library
     );
 }
 
-/// A highlight stores the title of the table-of-contents entry that holds it, also in a
-/// book whose contents are not in reading order (the copyright page last).
 mod contents_out_of_reading_order {
     use std::io::Write;
 
@@ -383,8 +373,6 @@ mod contents_out_of_reading_order {
     use ryn_api::{HighlightColor, NewHighlight};
 
     use super::support::Env;
-    /// An EPUB 3 whose spine is the copyright page, then two chapters, and whose table of
-    /// contents lists the two chapters first and the copyright page last.
     fn epub() -> Vec<u8> {
         let files: [(&str, String); 7] = [
             ("mimetype", "application/epub+zip".to_owned()),
@@ -461,13 +449,11 @@ mod contents_out_of_reading_order {
             3,
             "the copyright page and two chapters"
         );
-        // The reader's own top bar names the chapter of a place by the entry that holds it.
         assert_eq!(
             ryn_api::reading_place::chapter_path(&reader.toc, 2, 0).as_deref(),
             Some("The Storm")
         );
 
-        // A highlight of the first word of the paragraph of "The Storm" (spine index 2).
         let text = ryn_formats::BookText::open(&env.core.book_file(&lib, book).unwrap()).unwrap();
         let canonical = text.chapter(&reader.chapters[2]).unwrap().text().to_owned();
         let at = canonical.find("The storm").unwrap();

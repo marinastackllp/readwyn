@@ -1,6 +1,3 @@
-//! The library registry, the device ID, and the owner ID. The app
-//! folders and the settings are in `ryn_host::config`; this module re-exports them by name.
-
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -8,9 +5,6 @@ use std::path::{Path, PathBuf};
 use ryn_api::{ApiError, ApiResult, LibraryId, LibraryInfo};
 use serde::{Deserialize, Serialize};
 
-// The items of `ryn_host::config` and `ryn_host::library_file` at their old paths: `pub` for
-// the items that other crates use through `ryn-core`, `pub(crate)` for the items that only
-// `ryn-core` uses.
 pub(crate) use ryn_host::config::{
     AppConfig, io_error, make_folder, replace_file, reset_refused, write_if_changed,
 };
@@ -20,29 +14,20 @@ pub use ryn_host::config::{
 pub(crate) use ryn_host::library_file::write_library_file;
 pub use ryn_host::library_file::{LIBRARY_FILE, LibraryFile};
 
-/// The ID of this Mac: the ID of its server. The core reads it first at
-/// its start, so this call makes the app folder if it is missing: the first start. No later
-/// write makes the app folder again (`replace_file`): if the app folder went away, a new
-/// app folder under the old name would get the new data, and the folder that comes back
-/// would keep the old data.
+/// Makes the app folder at the first start. A later write must not make it again: if the folder
+/// went away, a new one would get the new data, and the folder that comes back would keep the old
+/// data.
 pub fn device_id(paths: &Paths) -> ApiResult<String> {
     fs::create_dir_all(&paths.app_support).map_err(|e| io_error(&paths.app_support, e))?;
     stored_id(&paths.device_id_file())
 }
 
-/// The ID of the owner of the server: the person to whom each change belongs. The server
-/// creates it at its first start (a random UUID) and keeps it in `owner-id` of the app
-/// folder. Each log record has the field `by` with it: each paired Mac acts for the owner,
-/// so every record of a server has the same `by`. The owner has no name and no sign-up, and
-/// the app shows nothing about the owner. So a later version can add more people to a
-/// server, or a hosted option, without a change to the data that exists.
 pub fn owner_id(paths: &Paths) -> ApiResult<String> {
     stored_id(&paths.owner_file())
 }
 
-/// The ID in `file`. A file that is not there or that is empty gets a new ID. A file that
-/// does not read is an error, and it stays: a new ID would make this Mac another device and
-/// another owner (`docs/information/storage.md`, "Never lose data of the user").
+/// A file that does not read is an error: a new ID would make this Mac another device and another
+/// owner.
 fn stored_id(file: &Path) -> ApiResult<String> {
     match fs::read(file) {
         Ok(bytes) => {
@@ -62,11 +47,6 @@ fn stored_id(file: &Path) -> ApiResult<String> {
     Ok(id)
 }
 
-/// Removes the cache folder of each library that `registry` does not name: a folder of the
-/// cache root whose name is a library ID (32 hexadecimal digits, `Paths::cache_file`). The
-/// cache of such a library is only junk, for example of a library that a start made while
-/// the app folder was away. A cache is made again from the log of its library.
-/// Other folders and files of the cache root stay.
 pub fn sweep_orphan_caches(paths: &Paths, registry: &Registry) {
     let Ok(entries) = fs::read_dir(&paths.cache_root) else {
         return;
@@ -88,37 +68,25 @@ pub fn sweep_orphan_caches(paths: &Paths, registry: &Registry) {
     }
 }
 
-/// `libraries.json`: the libraries that the app knows. Each library has its data folder
-/// ([`StoredRegistry`]). An entry that does not read stays in `unread`, and the file keeps
-/// it ([`Registry::save`]). A file that does not read as a whole stops the start with
-/// `core-file-unreadable`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(from = "StoredRegistry")]
 pub struct Registry {
     pub libraries: Vec<LibraryInfo>,
     pub compacted: std::collections::BTreeMap<LibraryId, ryn_api::Timestamp>,
-    /// The entries of the file that do not read, in the order of the file: a newer version
-    /// of the app wrote them, or they are damaged. The app does not open such a library,
-    /// and the user sees which library did not read ([`Registry::unread_messages`]).
     pub unread: Vec<UnreadLibrary>,
 }
 
-/// An entry of `libraries.json` that does not read ([`Registry::unread`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UnreadLibrary {
-    /// The place of the entry in the list of the file. A write puts the entry back in this
-    /// place, or at the end of a shorter list.
     place: usize,
     entry: serde_json::Value,
 }
 
 impl UnreadLibrary {
-    /// The ID of the entry, if it has one.
     pub fn id(&self) -> Option<&str> {
         self.entry.get("id").and_then(serde_json::Value::as_str)
     }
 
-    /// The data folder of the entry, if it has one that is not empty.
     pub fn data_folder(&self) -> Option<PathBuf> {
         self.entry
             .get("data_folder")
@@ -127,7 +95,6 @@ impl UnreadLibrary {
             .map(PathBuf::from)
     }
 
-    /// The name of the entry, if it has one that is not empty.
     fn name(&self) -> Option<&str> {
         self.entry
             .get("name")
@@ -137,12 +104,8 @@ impl UnreadLibrary {
     }
 }
 
-/// `libraries.json` as it reads. Each entry reads on its own: an entry that does not read
-/// stops no other library. The wire leaves the data folder out for a Mac below Admin
-/// (`LibraryInfo::without_path`), but the file never does: a library without its data
-/// folder, or with an empty one, would open in the current folder, so the entry does not
-/// read. An entry without a name, or with an empty one, does not read: the user could not
-/// choose the library.
+/// Each entry reads on its own: a bad entry stops no other library. An empty data folder would open
+/// the current folder.
 #[derive(Deserialize)]
 struct StoredRegistry {
     libraries: Vec<serde_json::Value>,
@@ -189,7 +152,6 @@ impl From<StoredRegistry> for Registry {
     }
 }
 
-/// `libraries.json` as it writes: each entry that does not read goes back in its place.
 impl Serialize for Registry {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         #[derive(Serialize)]
@@ -226,8 +188,6 @@ impl Registry {
         match fs::read(&file) {
             Ok(bytes) => serde_json::from_slice(ryn_parse::bytes::without_utf8_bom(&bytes))
                 .map_err(|e| {
-                    // Not UI text: the error of serde for the log. The message of the error
-                    // names the file by what it holds.
                     log::warn!("{}: {e}", file.display());
                     unreadable_file_error(&file)
                 }),
@@ -236,8 +196,6 @@ impl Registry {
         }
     }
 
-    /// Writes `libraries.json`. The keys of a newer version stay, also in the entry of a
-    /// library, which its ID names (`crate::kept_json`).
     pub fn save(&self, paths: &Paths) -> ApiResult<()> {
         let file = paths.registry_file();
         let lists = crate::kept_json::Lists { ids: &["id"] };
@@ -247,8 +205,6 @@ impl Registry {
         Ok(())
     }
 
-    /// The message for each entry of the file that does not read ([`Registry::unread`]):
-    /// it names the library, and says that the other libraries open.
     pub fn unread_messages(&self) -> Vec<String> {
         self.unread
             .iter()
@@ -268,10 +224,6 @@ impl Registry {
     }
 }
 
-/// A folder name for a new library. Unicode letters stay unchanged. The name works on every
-/// system: the characters and the reserved names that Windows forbids change as on an
-/// e-reader (`ryn_device::files::sanitize_component`), a dot at the start goes (a hidden
-/// folder), and the name has at most 240 bytes.
 pub(crate) fn folder_name(name: &str) -> String {
     let trimmed = name.trim().trim_start_matches('.').trim();
     if trimmed.is_empty() {

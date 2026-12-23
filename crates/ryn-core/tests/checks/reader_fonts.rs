@@ -7,7 +7,6 @@ use support::Env;
 
 const REGULAR: &[u8] = include_bytes!("../../../ryn-ui/assets/fonts/Lexend-Regular.ttf");
 
-/// `font` with each copy of `from` replaced by `to`, of the same length.
 fn replaced(mut font: Vec<u8>, from: &[u8], to: &[u8]) -> Vec<u8> {
     assert_eq!(from.len(), to.len());
     let mut at = 0;
@@ -22,16 +21,12 @@ fn utf16(text: &str) -> Vec<u8> {
     text.encode_utf16().flat_map(u16::to_be_bytes).collect()
 }
 
-/// A copy of a bundled font under the family name `family`, as a font of the reader. The
-/// family has as many characters as "Lexend" in each record of the `name` table: the
-/// Windows records in UTF-16 and the Mac records in ASCII.
 fn renamed(family: &str) -> Vec<u8> {
     assert_eq!(family.len(), "Lexend".len());
     let font = replaced(REGULAR.to_vec(), &utf16("Lexend"), &utf16(family));
     replaced(font, b"Lexend", family.as_bytes())
 }
 
-/// `font` with the weight class `weight` in its table `OS/2`: another face of the family.
 fn with_weight(mut font: Vec<u8>, weight: u16) -> Vec<u8> {
     let tables = u16::from_be_bytes([font[4], font[5]]) as usize;
     let record = (0..tables)
@@ -57,7 +52,6 @@ fn an_added_font_is_kept_in_the_app_folder_across_a_restart() {
     let added = env.core.add_reader_font(&file).unwrap();
     assert_eq!(added.family, "Booker");
     assert_eq!(added.faces.len(), 1);
-    // The core keeps its own copy: the file of the reader can go.
     std::fs::remove_file(&file).unwrap();
     let kept: Vec<_> = std::fs::read_dir(env.paths.fonts_dir()).unwrap().collect();
     assert_eq!(kept.len(), 1);
@@ -131,7 +125,6 @@ fn a_file_that_fails_gives_a_message_and_changes_nothing() {
     assert!(!env.paths.fonts_dir().exists());
 }
 
-/// A font of the reader cannot take the name of a face of the app: it would replace it.
 #[test]
 fn a_font_with_the_name_of_a_face_of_the_app_is_refused() {
     let env = Env::new();
@@ -147,8 +140,6 @@ fn a_font_with_the_name_of_a_face_of_the_app_is_refused() {
     assert!(env.core.reader_fonts().unwrap().is_empty());
 }
 
-/// A file of the fonts folder that a program changed does not reach the text system, and
-/// a link there is not followed.
 #[test]
 fn a_changed_file_of_the_fonts_folder_does_not_load() {
     let env = Env::new();
@@ -185,8 +176,6 @@ fn a_collection_keeps_each_face_of_its_family() {
     assert_eq!(std::fs::read_dir(env.paths.fonts_dir()).unwrap().count(), 1);
 }
 
-/// A family that looks like a family of the app in one record takes that family, even if
-/// another record gives another name.
 #[test]
 fn a_font_that_looks_like_a_face_of_the_app_is_refused() {
     let env = Env::new();
@@ -199,8 +188,6 @@ fn a_font_that_looks_like_a_face_of_the_app_is_refused() {
     assert!(env.core.reader_fonts().unwrap().is_empty());
 }
 
-/// A family name with a control of the direction is kept without it, and the font of the
-/// fonts folder gives the same name.
 #[test]
 fn a_family_with_a_control_of_the_direction_is_kept_clean() {
     let env = Env::new();
@@ -212,7 +199,6 @@ fn a_family_with_a_control_of_the_direction_is_kept_clean() {
     assert_eq!(env.core.reader_fonts().unwrap(), vec![added]);
 }
 
-/// "Add font…" of a named pipe without a writer: the open must not wait for a writer.
 #[cfg(unix)]
 #[test]
 fn a_pipe_is_refused_without_a_wait() {
@@ -228,7 +214,7 @@ fn a_pipe_is_refused_without_a_wait() {
         });
         let result = wait.recv_timeout(std::time::Duration::from_secs(10));
         if result.is_err() {
-            // Free the waiting open so that the scope can end, then fail.
+            // This frees the waiting open, so that the scope can end.
             let _ = std::fs::OpenOptions::new().write(true).open(&pipe);
             panic!("the read of a pipe as a font waited for a writer");
         }
