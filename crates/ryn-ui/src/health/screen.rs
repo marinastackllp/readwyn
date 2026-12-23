@@ -256,13 +256,16 @@ impl LibraryWindow {
             return;
         };
         let (library, title) = (request.library.clone(), request.title.clone());
-        self.call(
+        self.call_result(
             Some(ryn_text::text!("health-screen-merging")),
             cx,
             move |backend| ryn_view::health::actions::apply_merge(backend, &request),
-            move |view, (), cx| {
-                let then = view.state.apply_duplicates_merged(&library, &title);
-                view.health_changed(then, cx);
+            move |view, merged, cx| match merged {
+                Ok(()) => {
+                    let then = view.state.apply_duplicates_merged(&library, &title);
+                    view.health_changed(then, cx);
+                }
+                Err(error) => view.state.apply_change_failed(&library, error),
             },
         );
     }
@@ -338,13 +341,16 @@ impl LibraryWindow {
             return;
         };
         let (library, count) = (request.library.clone(), request.changes.len());
-        self.call(
+        self.call_result(
             Some(ryn_text::text!("health-screen-saving")),
             cx,
             move |backend| ryn_view::health::actions::apply_fix(backend, &request),
-            move |view, (), cx| {
-                let then = view.state.apply_fixed(&library, count);
-                view.health_changed(then, cx);
+            move |view, fixed, cx| match fixed {
+                Ok(()) => {
+                    let then = view.state.apply_fixed(&library, count);
+                    view.health_changed(then, cx);
+                }
+                Err(error) => view.state.apply_change_failed(&library, error),
             },
         );
     }
@@ -1152,7 +1158,7 @@ impl LibraryWindow {
                 body = body.child(gets);
             }
         }
-        let ready = sheet.plan.is_some();
+        let ready = sheet.plan.is_some() && !self.state.health.sending;
         // `.sh-f` of `HealthMerge.dc.html`: the note, an empty `.grow`, and the buttons. The
         // note shrinks and wraps, so that the buttons keep the 24 px at the right; the empty
         // box of 0 px gives the gap of 10 px of the `.grow`, so that the note wraps where the
@@ -1326,7 +1332,7 @@ impl LibraryWindow {
                 apply: "fix-apply",
                 summary: ryn_view::sync::ticked_summary(ticked, sheet.count()),
                 apply_label: view::save_label(ticked),
-                ticked,
+                ticked: if self.state.health.sending { 0 } else { ticked },
             },
             cx.listener(|this, _: &ClickEvent, _, cx| this.close_health_sheet(cx)),
             cx.listener(|this, _: &ClickEvent, _, cx| this.apply_fix(cx)),

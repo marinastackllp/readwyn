@@ -16,7 +16,7 @@ use ryn_api::health::{
     DuplicateBook, DuplicateGroup, Findings, FixChange, FixPreview, FixRequest, LibraryHealth,
     MergePlan,
 };
-use ryn_api::{AddReport, BookId, CoverImage, CoverOrigin, Format, LibraryId};
+use ryn_api::{AddReport, ApiError, BookId, CoverImage, CoverOrigin, Format, LibraryId};
 
 use crate::asks::Asks;
 use crate::state::{Screen, ViewState, day_month_year};
@@ -35,6 +35,8 @@ pub struct HealthState {
     pub check: Option<Check>,
     pub findings: Option<Findings>,
     pub sheet: Option<HealthSheet>,
+    /// A merge or a fix runs: no sheet sends another one before its reply.
+    pub sending: bool,
     pub checking_files: bool,
     /// The review of matching files that shows.
     pub review: Option<AddReview>,
@@ -592,11 +594,16 @@ impl ViewState {
         })
     }
 
-    pub fn duplicate_merge_request(&self) -> Option<DuplicateMergeRequest> {
+    /// The request of "Combine". `None` while a merge or a fix runs.
+    pub fn duplicate_merge_request(&mut self) -> Option<DuplicateMergeRequest> {
         let library = self.library.current.clone()?;
         let Some(HealthSheet::Merge(sheet)) = &self.health.sheet else {
             return None;
         };
+        if self.health.sending {
+            return None;
+        }
+        self.health.sending = true;
         Some(DuplicateMergeRequest {
             library,
             merge: sheet.merge(),
@@ -604,11 +611,21 @@ impl ViewState {
         })
     }
 
+    /// Takes the error of [`actions::apply_merge`] or [`actions::apply_fix`] in `asked`: the
+    /// toast gives it, and the sheet stays, so that the user can try again.
+    pub fn apply_change_failed(&mut self, asked: &LibraryId, error: ApiError) {
+        if self.shows_library(asked) {
+            self.health.sending = false;
+        }
+        self.notices.error(error.message);
+    }
+
     /// Takes the reply of [`actions::apply_merge`] in `asked`: the sheet closes, and the
     /// toast names the book. After a switch of the library, the sheet of the library that
     /// shows stays.
     pub fn apply_duplicates_merged(&mut self, asked: &LibraryId, title: &str) -> HealthChanged {
         if self.shows_library(asked) {
+            self.health.sending = false;
             self.health.sheet = None;
         }
         self.notices
@@ -631,13 +648,17 @@ impl ViewState {
     }
 
     /// The request of "Save" of the shown fix: the ticked changes. `None` while the
-    /// preview loads.
-    pub fn apply_fix_request(&self) -> Option<ApplyFixRequest> {
+    /// preview loads, and while a merge or a fix runs.
+    pub fn apply_fix_request(&mut self) -> Option<ApplyFixRequest> {
         let library = self.library.current.clone()?;
         let Some(HealthSheet::Fix(sheet)) = &self.health.sheet else {
             return None;
         };
         sheet.preview.as_ref()?;
+        if self.health.sending {
+            return None;
+        }
+        self.health.sending = true;
         Some(ApplyFixRequest {
             library,
             changes: sheet.ticked(),
@@ -649,6 +670,7 @@ impl ViewState {
     /// that shows stays.
     pub fn apply_fixed(&mut self, asked: &LibraryId, count: usize) -> HealthChanged {
         if self.shows_library(asked) {
+            self.health.sending = false;
             self.health.sheet = None;
         }
         self.notices

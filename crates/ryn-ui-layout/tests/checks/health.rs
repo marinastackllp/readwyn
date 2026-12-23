@@ -978,3 +978,81 @@ fn a_new_book_of_the_review_empties_the_search_field() {
         assert_eq!(v.search_text(cx), "", "the field shows no ended search");
     });
 }
+
+/// The second click of a double click comes before the reply of the first: the merge goes
+/// once, and its toast stays. After an error, the button works again.
+#[test]
+fn a_double_click_on_combine_merges_once() {
+    let mut cx = TestAppContext::single();
+    let fake = panel();
+    let (merges, fails) = (fake.health_merges.clone(), fake.saves_fail.clone());
+    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
+    update(&view, vcx, |v, _, cx| v.go(Screen::Health, cx));
+    update(&view, vcx, |v, _, cx| v.open_duplicate_merge(0, cx));
+    *fails.lock().unwrap() = true;
+    let double_click = |vcx: &mut gpui::VisualTestContext| {
+        update(&view, vcx, |v, _, cx| {
+            v.apply_merge(cx);
+            v.apply_merge(cx);
+        })
+    };
+    double_click(vcx);
+    assert_eq!(merges.lock().unwrap().len(), 1);
+    view.read_with(vcx, |v, _| {
+        assert!(v.state.notices.is_error);
+        assert!(v.state.health.sheet.is_some());
+    });
+    *fails.lock().unwrap() = false;
+    double_click(vcx);
+    assert_eq!(merges.lock().unwrap().len(), 2);
+    view.read_with(vcx, |v, _| {
+        assert!(!v.state.notices.is_error);
+        assert!(v.state.health.sheet.is_none());
+    });
+}
+
+#[test]
+fn a_double_click_on_save_of_a_fix_saves_once() {
+    let mut cx = TestAppContext::single();
+    let fake = panel();
+    let (fixes, fails) = (fake.health_fixes.clone(), fake.saves_fail.clone());
+    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
+    update(&view, vcx, |v, _, cx| v.go(Screen::Health, cx));
+    let preview = FixPreview {
+        changes: vec![FixChange {
+            book: BookId(3),
+            title: "MIDDLEMARCH".into(),
+            field: FixField::Title,
+            before: "MIDDLEMARCH".into(),
+            after: "Middlemarch".into(),
+            authors: Vec::new(),
+            series: None,
+        }],
+        ..FixPreview::default()
+    };
+    update(&view, vcx, |v, _, cx| {
+        v.open_fix(FixRequest::Case { book: None }, cx)
+    });
+    update(&view, vcx, |v, _, cx| {
+        if let Some(ryn_view::health::HealthSheet::Fix(sheet)) = &mut v.state.health.sheet {
+            sheet.preview = Some(preview);
+        }
+        cx.notify();
+    });
+    *fails.lock().unwrap() = true;
+    let double_click = |vcx: &mut gpui::VisualTestContext| {
+        update(&view, vcx, |v, _, cx| {
+            v.apply_fix(cx);
+            v.apply_fix(cx);
+        })
+    };
+    double_click(vcx);
+    assert_eq!(fixes.lock().unwrap().len(), 1);
+    *fails.lock().unwrap() = false;
+    double_click(vcx);
+    assert_eq!(fixes.lock().unwrap().len(), 2);
+    view.read_with(vcx, |v, _| {
+        assert!(!v.state.notices.is_error);
+        assert!(v.state.health.sheet.is_none());
+    });
+}
