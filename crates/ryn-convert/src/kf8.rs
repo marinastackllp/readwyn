@@ -88,6 +88,11 @@ impl Assembled {
     }
 }
 
+/// The most flows of a book that the converter reads (10,000). A real book has a flow for
+/// each style sheet and each SVG image. An entry of the `FDST` record takes 8 bytes, and
+/// each flow becomes a file of the converted EPUB.
+const MAX_FLOWS: usize = 10_000;
+
 fn read_fdst(section: &Section, text: &[u8]) -> Vec<Vec<u8>> {
     let whole = || vec![text.to_vec()];
     let Some(mobi) = &section.header.mobi else {
@@ -105,7 +110,7 @@ fn read_fdst(section: &Section, text: &[u8]) -> Vec<Vec<u8>> {
     // previous flow starts at that end instead, so the flows together never copy more
     // than the text.
     let mut previous_end = 0usize;
-    for i in 0..count {
+    for i in 0..count.min(MAX_FLOWS) {
         let (Some(start), Some(end)) = (be_u32(record, 12 + i * 8), be_u32(record, 16 + i * 8))
         else {
             break;
@@ -766,6 +771,9 @@ pub fn convert(section: &Section, file: &[u8]) -> Result<Book, ConvertError> {
     let mut flow_paths: HashMap<usize, String> = HashMap::new();
     let mut flow_resources = Vec::new();
     for (i, flow) in assembled.flows.iter().enumerate().skip(1) {
+        if flow.is_empty() {
+            continue;
+        }
         let text = String::from_utf8_lossy(flow);
         let trimmed = text.trim_start();
         let is_svg =
