@@ -297,6 +297,29 @@ fn don_and_dona_are_read_as_words() {
 }
 
 #[test]
+fn a_letter_at_the_end_of_a_spanish_or_portuguese_sentence_is_no_title() {
+    for (text, tag) in [
+        ("El sol da vitamina D. La leche la tiene.", "es-ES"),
+        ("Falta vitamina D. El sol ayuda.", "es-ES"),
+        ("Toma vitamina D. Ayuda a los huesos.", "es-ES"),
+        ("Ganaron en el grupo D. Los otros perdieron.", "es-ES"),
+        ("O sol dá vitamina D. A pele precisa dela.", "pt-BR"),
+        ("Falta vitamina D. O leite ajuda.", "pt-PT"),
+        ("Comprou um carro da classe S. O motor falhou.", "pt-BR"),
+    ] {
+        assert_eq!(book_text(text, tag), text);
+    }
+    assert_eq!(
+        book_text("le dijo D. Alonso a D. Elena", "es-ES"),
+        "le dijo don Alonso a doña Elena"
+    );
+    assert_eq!(
+        book_text("Tomó la vitamina. D. Alonso salió.", "es-ES"),
+        "Tomó la vitamina. don Alonso salió."
+    );
+}
+
+#[test]
 fn the_ampersand_and_the_number_sign_are_read_as_words() {
     assert_eq!(
         book_text("FIRENZE R. Bemporad & Figlio — Editori.", "it-IT"),

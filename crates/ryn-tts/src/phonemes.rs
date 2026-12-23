@@ -826,6 +826,25 @@ fn is_name_initial(chars: &[char], words: &[std::ops::Range<usize>], k: usize) -
     is_after_initial(chars, words, k) || before_initial || after_given_name
 }
 
+fn ends_sentence(
+    chars: &[char],
+    words: &[std::ops::Range<usize>],
+    k: usize,
+    first_words: &[&str],
+) -> bool {
+    let word = |at: usize| -> String {
+        chars[words[at].clone()]
+            .iter()
+            .collect::<String>()
+            .to_lowercase()
+    };
+    let before = k.checked_sub(1).is_some_and(|j| {
+        chars[words[j].end..words[k].start] == [' ']
+            && matches!(word(j).as_str(), "vitamina" | "vitaminas" | "letra")
+    });
+    before || (k + 1 < words.len() && first_words.contains(&word(k + 1).as_str()))
+}
+
 /// espeak-ng reads "MM." as millimetres and "M." in capitals as the letter.
 fn french(text: &str) -> String {
     let chars: Vec<char> = text.chars().collect();
@@ -886,6 +905,11 @@ fn portuguese(text: &str) -> String {
         ("daquelles", "daqueles"),
         ("daquellas", "daquelas"),
     ];
+    // Not UI text: frequent first words of a sentence of Portuguese.
+    const FIRST_WORDS: &[&str] = &[
+        "o", "a", "os", "as", "um", "uma", "em", "é", "no", "na", "nos", "nas", "ao", "se", "não",
+        "por", "para", "mas", "com", "ele", "ela", "este", "esta", "isso", "quando", "também",
+    ];
     let chars: Vec<char> = text.chars().collect();
     let words = word_ranges(&chars);
     let mut changed: Vec<(usize, String, usize)> = Vec::new();
@@ -915,10 +939,12 @@ fn portuguese(text: &str) -> String {
     for (k, word) in words.iter().enumerate() {
         let letters: String = chars[word.clone()].iter().collect();
         let lower = letters.to_lowercase();
-        let initial = matches!(letters.as_str(), "S" | "D") && is_name_initial(&chars, &words, k);
+        let letter = matches!(letters.as_str(), "S" | "D")
+            && (is_name_initial(&chars, &words, k)
+                || ends_sentence(&chars, &words, k, FIRST_WORDS));
         // Not UI text: the words that the voice speaks for the abbreviations.
         let abbreviation = match (letters.as_str(), lower.as_str()) {
-            _ if initial => None,
+            _ if letter => None,
             // "São" takes no feminine article: "a S. Joanneira" is "a Senhora Joanneira". The "a" of
             // "vou a S. Paulo" is a preposition.
             ("S", _)
@@ -1475,6 +1501,11 @@ fn female_name(name: &str) -> bool {
 /// The old "á" alone ("volví á España") is "a": espeak-ng reads it as the name of the letter. It
 /// reads "vol." as "bol".
 fn spanish(text: &str) -> String {
+    // Not UI text: frequent first words of a sentence of Spanish.
+    const FIRST_WORDS: &[&str] = &[
+        "el", "la", "los", "las", "lo", "un", "una", "en", "es", "se", "no", "al", "su", "si",
+        "por", "para", "pero", "con", "este", "esta", "esto", "cuando", "también", "y",
+    ];
     let chars: Vec<char> = text.chars().collect();
     let words = word_ranges(&chars);
     let mut changes = Vec::new();
@@ -1518,7 +1549,11 @@ fn spanish(text: &str) -> String {
         if rest.starts_with(".ª ") && next_name(3) {
             // Not UI text: the word that the voice speaks for an abbreviation of Spanish.
             changes.push((k, "doña", 2));
-        } else if rest.starts_with(". ") && next_name(2) && !is_name_initial(&chars, &words, k) {
+        } else if rest.starts_with(". ")
+            && next_name(2)
+            && !is_name_initial(&chars, &words, k)
+            && !ends_sentence(&chars, &words, k, FIRST_WORDS)
+        {
             let name: String = chars[word.end + 2..]
                 .iter()
                 .take_while(|c| c.is_alphabetic())
