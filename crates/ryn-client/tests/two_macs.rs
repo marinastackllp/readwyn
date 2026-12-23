@@ -2701,6 +2701,44 @@ fn a_stopped_audiobook_keeps_its_audio_while_the_other_mac_is_away() {
     assert_eq!(result.unwrap_err().kind, ErrorKind::Network);
 }
 
+/// The audiobooks of a library of another Mac are on the Mac that made them: they go with
+/// the books and the library that this Mac deletes there.
+#[test]
+fn a_removal_on_the_other_mac_takes_the_audiobooks_of_this_mac() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let library = a.client.create_library("Kids").unwrap().id;
+    let other = a.client.create_library("Other").unwrap().id;
+    let files: Vec<PathBuf> = ["One", "Two", "Three", "Four"]
+        .map(|title| epub(&a.paths.home, title))
+        .into();
+    let books = a.client.add_books(&library, &files).unwrap().added;
+    b.pair_with(&a, Level::Admin);
+    let audiobooks = b.paths.audiobooks_folder();
+    let spoken = |library: &LibraryId, book: BookId| {
+        let folder = audiobooks.join(&library.0).join(book.0.to_string());
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("0.opus"), b"audio").unwrap();
+        folder
+    };
+    let of_books: Vec<PathBuf> = books.iter().map(|&book| spoken(&library, book)).collect();
+    let of_other = spoken(&other, BookId(1));
+
+    b.client.remove_book(&library, books[0]).unwrap();
+    assert!(!of_books[0].exists());
+    b.client.remove_books(&library, &books[1..2]).unwrap();
+    assert!(!of_books[1].exists());
+    // Mac A removes a book; "Free space" of Mac B takes its audiobook.
+    a.client.remove_book(&library, books[2]).unwrap();
+    let job = b.client.start_compact(&library).unwrap();
+    assert!(!of_books[2].exists());
+    assert!(of_books[3].join("0.opus").is_file());
+    finished(&a.client, job.id);
+    b.client.delete_library(&library).unwrap();
+    assert!(!audiobooks.join(&library.0).exists());
+    assert!(of_other.join("0.opus").is_file());
+}
+
 #[test]
 fn a_change_made_online_does_not_overtake_the_changes_that_wait() {
     let a = Mac::new("Mac A");

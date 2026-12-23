@@ -689,6 +689,12 @@ impl Client {
         result
     }
 
+    /// Removes the audiobooks of this computer whose book or library `b` no longer has.
+    fn remove_gone_audiobooks(&self, b: &dyn Backend, library: &LibraryId) {
+        let listening = self.local.listening();
+        listening.remove_gone_audiobooks(&*self.local, b, library);
+    }
+
     /// Runs a call of an e-reader of this Mac on the server of this Mac. If another process
     /// holds the libraries and the connection to it is lost, that process stopped (it
     /// quit, or the background server stopped): the app holds the libraries again
@@ -1657,6 +1663,22 @@ fn applied_copy_error(error: ApiError, mount: Option<&Path>) -> ApiError {
 macro_rules! client_path {
     (lib $client:ident $method:ident ($($arg:expr),*)) => {
         $client.lib(|b| b.$method($($arg),*))
+    };
+    (removes $client:ident $method:ident ($library:expr $(, $arg:expr)*)) => {
+        $client.lib(|b| {
+            let answer = b.$method($library $(, $arg)*)?;
+            $client.remove_gone_audiobooks(b, $library);
+            Ok(answer)
+        })
+    };
+    // Before the call: the compaction holds the lock of the library. The version tells that
+    // the server has the library.
+    (frees $client:ident $method:ident ($library:expr)) => {
+        $client.lib(|b| {
+            b.version(Some($library))?;
+            $client.remove_gone_audiobooks(b, $library);
+            b.$method($library)
+        })
     };
     (after_queue $client:ident $method:ident ($($arg:expr),*)) => {
         $client.change_after_queue(|b| b.$method($($arg),*))
@@ -2906,9 +2928,14 @@ impl DictionaryCalls for Client {
         // The state of an audiobook of this computer shows also while the other Mac cannot
         // be reached.
         let (language, voice) = (language.ok().flatten(), voice.ok());
-        Ok(self
-            .local
-            .audiobook_state_with(library, book, language.as_deref(), voice.as_ref()))
+        let listening = self.local.listening();
+        Ok(listening.audiobook_state_with(
+            &*self.local,
+            library,
+            book,
+            language.as_deref(),
+            voice.as_ref(),
+        ))
     }
 
     fn create_audiobook(&self, library: &LibraryId, book: BookId) -> ApiResult<()> {

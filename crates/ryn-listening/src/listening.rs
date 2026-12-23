@@ -14,8 +14,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use parking_lot::Mutex;
 use ryn_api::{
-    ApiError, ApiResult, AudiobookState, BookId, BookVoice, DictionaryState, LibraryId,
-    ListenControl, ListenRequest, ListenSource, ListenStart, ListenState, ListenStatus,
+    ApiError, ApiResult, AudiobookState, Backend, BookId, BookVoice, DictionaryState, ErrorKind,
+    LibraryId, ListenControl, ListenRequest, ListenSource, ListenStart, ListenState, ListenStatus,
     RenderChapter, SpeakLanguage, SpeakSettings, VoiceCredit, VoiceOption, VoicePack, VoiceQuality,
 };
 use ryn_tts::audio::Mark;
@@ -721,10 +721,7 @@ impl Listening {
     }
 
     fn audiobook_folder(&self, host: &dyn Host, library: &LibraryId, book: BookId) -> PathBuf {
-        host.paths()
-            .audiobooks_folder()
-            .join(ryn_api::id_folder_name(&library.0))
-            .join(book.0.to_string())
+        library_folder(host, library).join(book.0.to_string())
     }
 
     /// Starts to read a book aloud: `fetch` gives its chapters, `book_voice` its voice, and
@@ -1402,6 +1399,70 @@ impl Listening {
         }
         remove_folder(&folder)
     }
+
+    /// Removes every audiobook of `library`, which was deleted, and stops its runs.
+    pub fn remove_audiobooks_of_library(
+        &self,
+        host: &dyn Host,
+        library: &LibraryId,
+    ) -> ApiResult<()> {
+        self.audiobooks.lock().retain(|(of, _), job| {
+            if of == library {
+                job.stop.store(true, Ordering::SeqCst);
+            }
+            of != library
+        });
+        let folder = library_folder(host, library);
+        match ryn_api::fs_temp::remove_folder(&folder) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                let shown = folder.display().to_string();
+                log::warn!("the audiobooks of a deleted library: {shown}: {e}");
+                Err(ApiError::new(
+                    ErrorKind::Io,
+                    text!("core-library-folder-stays", folder = shown.as_str()),
+                ))
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// Removes the audiobooks of `library` on this computer whose book, or whose library,
+    /// `server` no longer has, and stops their runs. If `server` does not answer, they stay.
+    pub fn remove_gone_audiobooks(
+        &self,
+        host: &dyn Host,
+        server: &dyn Backend,
+        library: &LibraryId,
+    ) {
+        let Ok(books) = fs::read_dir(library_folder(host, library)) else {
+            return;
+        };
+        let Ok(libraries) = server.libraries() else {
+            return;
+        };
+        if libraries.iter().all(|l| l.id != *library) {
+            let _ = self.remove_audiobooks_of_library(host, library);
+            return;
+        }
+        for book in books.flatten() {
+            let Some(book) = book.file_name().to_str().and_then(|n| n.parse().ok()) else {
+                continue;
+            };
+            let book = BookId(book);
+            if matches!(server.books_details(library, &[book]), Err(e) if e.kind == ErrorKind::NotFound)
+                && let Err(e) = self.remove_audiobook_of(host, library, book)
+            {
+                log::warn!("the audiobook of a removed book: {}", e.message);
+            }
+        }
+    }
+}
+
+/// The folder of the audiobooks of `library`.
+fn library_folder(host: &dyn Host, library: &LibraryId) -> PathBuf {
+    host.paths()
+        .audiobooks_folder()
+        .join(ryn_api::id_folder_name(&library.0))
 }
 
 /// The result of a run of Create audiobook, as the book sees it. A run that ends while its
@@ -1512,10 +1573,11 @@ pub fn sweep_packs(voices: &Path) {
 }
 
 /// Removes what stopped processes left in `audiobooks` (`Audiobooks` of the app folder):
-/// in the folder of each library, the audiobook folders that a removal renamed
+/// the folders of deleted libraries and of audiobooks that a removal renamed
 /// ([`sweep_removed_in`]), and the temporary files of each audiobook ([`sweep_audiobook`]).
 /// The core calls it at its start.
 pub fn sweep_removed(audiobooks: &Path) {
+    sweep_removed_in(audiobooks);
     let Ok(libraries) = fs::read_dir(audiobooks) else {
         return;
     };

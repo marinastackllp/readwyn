@@ -17,7 +17,7 @@ Delete a library when you no longer want any of its books. This cannot be undone
 ## What goes
 
 - The books of the library go for good, with their highlights, notes, and progress.
-- The folder of the library and its caches go too.
+- The folder of the library and its caches go too, and the audiobooks that you created from its books.
 - The library goes on every device that uses it, also on paired computers.
 - If a window showed the deleted library, it shows the first library of the list.
 - The words that you saved from its books stay in My Words, without their book.

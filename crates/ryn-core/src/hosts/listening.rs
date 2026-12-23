@@ -7,13 +7,12 @@ use std::sync::Arc;
 
 use parking_lot::Mutex;
 use ryn_api::{
-    ApiError, ApiResult, AudiobookState, BookId, BookVoice, LibraryId, ListenRequest, ListenSource,
-    ListenStart,
+    ApiError, ApiResult, BookId, BookVoice, LibraryId, ListenRequest, ListenSource, ListenStart,
 };
 use ryn_tts::output::Output;
 
 use crate::Core;
-use crate::listening::{Fetch, VoiceMaker};
+use crate::listening::{Fetch, Listening, VoiceMaker};
 
 /// The chapters of an open book document.
 fn doc_fetch(doc: Arc<Mutex<ryn_reader::ReaderDoc>>) -> Fetch {
@@ -77,16 +76,9 @@ impl Core {
             .listen_with(self, request, fetch, book_voice, book_file)
     }
 
-    /// The audiobook of a book, with the voice that Create audiobook would use.
-    pub fn audiobook_state_with(
-        &self,
-        library: &LibraryId,
-        book: BookId,
-        language: Option<&str>,
-        book_voice: Option<&BookVoice>,
-    ) -> AudiobookState {
-        self.listening
-            .audiobook_state_with(self, library, book, language, book_voice)
+    /// Listening on this computer, for `ryn-client`: also of the books of another computer.
+    pub fn listening(&self) -> &Listening {
+        &self.listening
     }
 
     /// Starts Create audiobook for a book whose chapters `fetch` gives. The audio of a

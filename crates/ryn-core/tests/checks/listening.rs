@@ -1,15 +1,16 @@
 #[path = "../support/mod.rs"]
 mod support;
 
-use std::path::Path;
-use std::sync::Arc;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::mpsc::{Receiver, Sender};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use ryn_api::calls::*;
 use ryn_api::{
-    AudiobookState, BookEdit, BookId, ListenControl, ListenRequest, ListenSource, ListenStart,
-    ListenStatus, ReadingPosition, VoiceQuality, WordBook,
+    AudiobookState, BookEdit, BookId, JobState, LibraryId, ListenControl, ListenRequest,
+    ListenSource, ListenStart, ListenStatus, ReadingPosition, VoiceQuality, WordBook,
 };
 use ryn_core::Core;
 use ryn_tts::TtsError;
@@ -366,6 +367,10 @@ fn sec_an_audiobook_of_another_server_stays_in_the_folder_of_the_audiobooks() {
         let file = book_folder.join("letter.txt");
         std::fs::create_dir_all(&book_folder).unwrap();
         std::fs::write(&file, b"mine").unwrap();
+        let state = || {
+            let listening = env.core.listening();
+            listening.audiobook_state_with(&env.core, &library, PIRANESI, Some("en"), None)
+        };
         let fetch = env
             .core
             .local_fetch(&ListenSource::Book {
@@ -376,25 +381,16 @@ fn sec_an_audiobook_of_another_server_stays_in_the_folder_of_the_audiobooks() {
         env.core
             .create_audiobook_with(&library, PIRANESI, fetch, Some("en"), None)
             .unwrap();
-        wait("ready", || {
-            match env
-                .core
-                .audiobook_state_with(&library, PIRANESI, Some("en"), None)
-            {
-                AudiobookState::Ready { .. } => Some(()),
-                AudiobookState::Failed { message } => panic!("{message}"),
-                _ => None,
-            }
+        wait("ready", || match state() {
+            AudiobookState::Ready { .. } => Some(()),
+            AudiobookState::Failed { message } => panic!("{message}"),
+            _ => None,
         });
         let written = walk(folder);
         env.core.remove_audiobook(&library, PIRANESI).unwrap();
         assert!(file.exists(), "{id}: the file of the user is gone");
         assert_eq!(written, [file], "{id}");
-        assert!(matches!(
-            env.core
-                .audiobook_state_with(&library, PIRANESI, Some("en"), None),
-            AudiobookState::None { .. }
-        ));
+        assert!(matches!(state(), AudiobookState::None { .. }));
     }
 }
 
@@ -499,6 +495,130 @@ fn a_run_that_the_voice_failed_keeps_its_part_of_the_audiobook() {
         .filter(|p| p.extension().is_some_and(|e| e == "opus"))
         .count();
     assert_eq!(spoken, 5, "{folder:?}");
+}
+
+/// A voice whose second text waits until the test drops the sender of `go_on`.
+struct HeldVoice {
+    calls: Arc<AtomicUsize>,
+    go_on: Arc<Mutex<Receiver<()>>>,
+}
+
+impl Synth for HeldVoice {
+    fn speak(&mut self, _text: &str) -> Result<Vec<f32>, TtsError> {
+        if self.calls.fetch_add(1, Ordering::SeqCst) == 1 {
+            let _ = self.go_on.lock().unwrap().recv();
+        }
+        Ok(vec![0.2; 4800])
+    }
+}
+
+/// A run of Create audiobook of [`PIRANESI`] whose voice speaks the second text.
+struct HeldRun {
+    calls: Arc<AtomicUsize>,
+    go_on: Arc<Mutex<Receiver<()>>>,
+    held: Sender<()>,
+}
+
+impl HeldRun {
+    fn start(env: &Env, lib: &LibraryId) -> HeldRun {
+        ready(env, "natural");
+        let calls = Arc::new(AtomicUsize::new(0));
+        let (held, go_on) = std::sync::mpsc::channel();
+        let go_on = Arc::new(Mutex::new(go_on));
+        let (counted, waits) = (calls.clone(), go_on.clone());
+        env.core.set_listening_parts(
+            Arc::new(Manual::new(24_000)),
+            Arc::new(move |_folder: &Path, _spec| {
+                Ok(Box::new(HeldVoice {
+                    calls: counted.clone(),
+                    go_on: waits.clone(),
+                }) as Box<dyn Synth>)
+            }),
+        );
+        env.core.create_audiobook(lib, PIRANESI).unwrap();
+        wait("the second text", || {
+            (calls.load(Ordering::SeqCst) == 2).then_some(())
+        });
+        HeldRun { calls, go_on, held }
+    }
+
+    /// Lets the voice end the text, waits for the end of the run, and gives the count of the
+    /// texts that the voice got.
+    fn end(self) -> usize {
+        drop(self.held);
+        // The voice of the run holds `go_on` too, beside this test and the maker.
+        wait("the end of the run", || {
+            (Arc::strong_count(&self.go_on) == 2).then_some(())
+        });
+        self.calls.load(Ordering::SeqCst)
+    }
+}
+
+/// Writes a complete audiobook of `book` and gives its folder.
+fn spoken(env: &Env, lib: &LibraryId, book: BookId) -> PathBuf {
+    let folder = env
+        .paths
+        .audiobooks_folder()
+        .join(&lib.0)
+        .join(book.0.to_string());
+    std::fs::create_dir_all(folder.join("cb")).unwrap();
+    std::fs::write(folder.join("cb").join("cb00.opus"), b"OggS").unwrap();
+    let manifest = r#"{"voice":"natural-heart","revision":"1"}"#;
+    std::fs::write(folder.join("audiobook.json"), manifest).unwrap();
+    folder
+}
+
+#[test]
+fn a_deleted_library_takes_its_audiobooks_and_stops_the_one_that_is_made() {
+    let env = Env::new();
+    let lib = env.imported();
+    let other = env.core.create_library("Other").unwrap().id;
+    spoken(&env, &lib, BookId(3));
+    let kept = spoken(&env, &other, BookId(3));
+    let run = HeldRun::start(&env, &lib);
+
+    env.core.delete_library(&lib).unwrap();
+
+    let audiobooks = env.paths.audiobooks_folder();
+    assert!(!audiobooks.join(&lib.0).exists());
+    assert_eq!(run.end(), 2, "the run went on");
+    assert!(!audiobooks.join(&lib.0).exists());
+    assert!(kept.join("audiobook.json").is_file());
+    assert_eq!(std::fs::read_dir(&audiobooks).unwrap().count(), 1);
+}
+
+#[test]
+fn an_audiobook_that_is_removed_while_it_is_made_does_not_come_back() {
+    let env = Env::new();
+    let lib = env.imported();
+    let folder = env.paths.audiobooks_folder().join(&lib.0).join("7");
+    let run = HeldRun::start(&env, &lib);
+    assert!(folder.is_dir());
+    env.core.remove_book(&lib, PIRANESI).unwrap();
+    env.core.compact(&lib).unwrap();
+    assert_eq!(run.end(), 2, "the run went on");
+    assert!(!folder.exists(), "{:?}", walk(&folder));
+}
+
+#[test]
+fn free_space_deletes_the_audiobooks_of_the_removed_books() {
+    let env = Env::new();
+    let lib = env.imported();
+    let removed = spoken(&env, &lib, PIRANESI);
+    let kept = spoken(&env, &lib, BookId(3));
+    env.core.remove_book(&lib, PIRANESI).unwrap();
+    env.core.compact(&lib).unwrap();
+    assert!(!removed.exists());
+    assert!(kept.join("cb").join("cb00.opus").is_file());
+
+    env.core.remove_books(&lib, &[BookId(3)]).unwrap();
+    let job = env.core.start_compact(&lib).unwrap();
+    wait("the end of Free space", || {
+        let jobs = env.core.jobs().unwrap();
+        let state = jobs.into_iter().find(|j| j.id == job.id).unwrap().state;
+        (state == JobState::Done).then_some(())
+    });
+    assert!(!kept.exists());
 }
 
 fn walk(dir: &Path) -> Vec<std::path::PathBuf> {
