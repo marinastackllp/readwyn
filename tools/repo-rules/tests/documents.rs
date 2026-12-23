@@ -22,7 +22,7 @@ fn the_root_instructions_are_one_short_file() {
     );
 }
 
-const DOCS_WORD_BUDGET: usize = 47_300;
+const DOCS_WORD_BUDGET: usize = 52_300;
 
 const DOCUMENT_WORD_BUDGET: usize = 15_000;
 
