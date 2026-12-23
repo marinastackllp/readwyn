@@ -17,7 +17,7 @@ pub use books::{BookSpec, MobiCompression};
 /// The options of each entry of a fixture zip. The zip crate names the system of the
 /// computer that writes the file (DOS on Windows, Unix elsewhere); a fixture names Unix, so
 /// that it has the same bytes on every system. The caches of the tests are keyed by these
-/// bytes (`docs/platforms/windows.md`, "Builds").
+/// bytes.
 pub fn zip_options() -> zip::write::SimpleFileOptions {
     zip::write::SimpleFileOptions::default().system(zip::System::Unix)
 }

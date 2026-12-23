@@ -1,5 +1,4 @@
-//! The sample book of read-along audio: an EPUB 3 with media overlays that we make
-//! (`docs/build-and-test.md`, "The sample books").
+//! The sample book of read-along audio: an EPUB 3 with media overlays that we make.
 //!
 //! The book is in English and has two chapters. Each heading and each sentence is a `span`
 //! or a heading with an ID, and is one `par` of the SMIL file of its chapter. Each chapter
@@ -16,7 +15,7 @@
 //!
 //! The narration is a tone for each part ([`Voice::Tone`], the tests), or espeak-ng
 //! ([`Voice::Espeak`], the checks in the VM). The owner allows espeak-ng as a separate
-//! program (`docs/reading/listening.md`).
+//! program (`docs/information/listening.md`, "Downloads, licences, and the clean room").
 
 use std::io::{Cursor, Write};
 use std::path::{Path, PathBuf};
