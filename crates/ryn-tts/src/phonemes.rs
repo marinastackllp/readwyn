@@ -796,6 +796,30 @@ fn is_after_initial(chars: &[char], words: &[std::ops::Range<usize>], k: usize) 
     !numeral
 }
 
+fn is_name_initial(chars: &[char], words: &[std::ops::Range<usize>], k: usize) -> bool {
+    // After any other word, "S." or "D." can be a title: "el Virrey D. Francisco".
+    // Not UI text: given names of English.
+    const GIVEN: &[&str] = &[
+        "Arthur", "Benjamin", "Charles", "Daniel", "David", "Dwight", "Edward", "Frank",
+        "Franklin", "George", "Harry", "Henry", "Hunter", "James", "John", "Joseph", "Mary",
+        "Michael", "Pearl", "Peter", "Philip", "Richard", "Robert", "Samuel", "Theodore", "Thomas",
+        "Ulysses", "Walter", "William",
+    ];
+    let before_initial = words.get(k + 1).is_some_and(|next| {
+        next.len() == 1
+            && chars[next.start].is_uppercase()
+            && chars.get(next.end) == Some(&'.')
+            && chars[words[k].end..next.start] == ['.', ' ']
+    });
+    let after_given_name = k.checked_sub(1).is_some_and(|j| {
+        chars[words[j].end..words[k].start] == [' ']
+            && GIVEN
+                .iter()
+                .any(|name| name.chars().eq(chars[words[j].clone()].iter().copied()))
+    });
+    is_after_initial(chars, words, k) || before_initial || after_given_name
+}
+
 /// espeak-ng reads "MM." as millimetres and "M." in capitals as the letter.
 fn french(text: &str) -> String {
     let chars: Vec<char> = text.chars().collect();
@@ -879,8 +903,10 @@ fn portuguese(text: &str) -> String {
     for (k, word) in words.iter().enumerate() {
         let letters: String = chars[word.clone()].iter().collect();
         let lower = letters.to_lowercase();
+        let initial = matches!(letters.as_str(), "S" | "D") && is_name_initial(&chars, &words, k);
         // Not UI text: the words that the voice speaks for the abbreviations.
         let abbreviation = match (letters.as_str(), lower.as_str()) {
+            _ if initial => None,
             // "São" takes no feminine article: "a S. Joanneira" is "a Senhora Joanneira".
             ("S", _) if after(word.end, ". ") && name_at(word.end + 2) && feminine(k) => {
                 Some(("Senhora", 1))
@@ -1431,7 +1457,7 @@ fn spanish(text: &str) -> String {
         if rest.starts_with(".ª ") && next_name(3) {
             // Not UI text: the word that the voice speaks for an abbreviation of Spanish.
             changes.push((k, "doña", 2));
-        } else if rest.starts_with(". ") && next_name(2) {
+        } else if rest.starts_with(". ") && next_name(2) && !is_name_initial(&chars, &words, k) {
             let name: String = chars[word.end + 2..]
                 .iter()
                 .take_while(|c| c.is_alphabetic())

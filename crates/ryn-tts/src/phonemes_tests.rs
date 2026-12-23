@@ -545,6 +545,47 @@ fn the_old_portuguese_spelling_and_abbreviations_are_read_as_words() {
 }
 
 #[test]
+fn the_initials_of_a_portuguese_or_spanish_name_stay() {
+    for text in [
+        "um livro de C. S. Lewis e de J. D. Salinger",
+        "um livro de D. H. Lawrence e de J.S. Bach",
+        "o presidente Harry S. Truman e Franklin D. Roosevelt",
+        "Harry S. Truman falou",
+    ] {
+        assert_eq!(book_text(text, "pt-BR"), text);
+    }
+    for text in [
+        "un libro de J. D. Salinger y de D. H. Lawrence",
+        "el presidente Franklin D. Roosevelt",
+    ] {
+        assert_eq!(book_text(text, "es-ES"), text);
+    }
+}
+
+#[test]
+fn a_title_after_a_word_in_title_case_is_read_as_a_word() {
+    for (text, spoken) in [
+        (
+            "o Infante D. Henrique e El-Rei D. Manuel",
+            "o Infante Dom Henrique e El-Rei Dom Manuel",
+        ),
+        (
+            "na Rua S. José e um Archanjo S. Miguel",
+            "na Rua São José e um Archanjo São Miguel",
+        ),
+        ("Quando D. Maria chegou", "Quando Dona Maria chegou"),
+    ] {
+        assert_eq!(book_text(text, "pt-PT"), spoken);
+    }
+    assert_eq!(
+        book_text("el Virrey D. Francisco y la Reina D. Isabel", "es-ES"),
+        "el Virrey don Francisco y la Reina doña Isabel"
+    );
+    let spoken = book_text("a morte de Pedro V. D. Carlos chorou", "pt-PT");
+    assert!(spoken.ends_with(" Dom Carlos chorou"), "{spoken}");
+}
+
+#[test]
 fn the_old_dutch_sch_is_read_as_s() {
     assert_eq!(
         book_text(
