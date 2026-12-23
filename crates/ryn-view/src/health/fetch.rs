@@ -10,7 +10,7 @@ use std::collections::HashSet;
 use ryn_api::health::{
     Check, DetailField, DetailsChange, DetailsKept, FieldPick, FoundDetails, FoundField, FoundValue,
 };
-use ryn_api::{Job, JobId, JobKind, JobState, LibraryId};
+use ryn_api::{ApiResult, Job, JobId, JobKind, JobState, LibraryId};
 
 use crate::covers::FindCovers;
 pub use crate::covers::running_now;
@@ -89,14 +89,14 @@ impl FetchDetails {
         !self.unticked.contains(&pick)
     }
 
-    /// Takes a job that ended. A failed run of this fetch ends here, and the front end
-    /// shows the error. A finished run of this fetch then reads what it found.
+    /// Takes a job that ended. The front end then reads what the run of this fetch found,
+    /// also after a failure: the run keeps what it found before the fault, for the review.
+    /// The front end shows the error of a failed run first.
     pub fn job_finished(&mut self, job: Job) -> DetailsJob {
         if self.job != Some(job.id) {
             return DetailsJob::Other;
         }
         if job.state == JobState::Failed {
-            *self = FetchDetails::default();
             return DetailsJob::Failed(job.message.unwrap_or_else(|| {
                 ryn_text::text!("health-fetch-search-details-stopped-error").into()
             }));
@@ -112,6 +112,20 @@ impl FetchDetails {
         }
         self.found = Some(found);
         FoundApplied::Shown
+    }
+
+    /// [`Self::apply_found`] for a run that failed: its error shows already, and stays the
+    /// only message. If the run found no value before the fault, it ends without a notice:
+    /// it did not look at every book. If `reply` is an error, for example of a server that
+    /// started again and has no such run, the run ends too.
+    pub fn apply_found_of_failed(&mut self, reply: ApiResult<FoundDetails>, id: JobId) {
+        if self.job != Some(id) {
+            return;
+        }
+        match reply {
+            Ok(found) if !found.changes.is_empty() => self.found = Some(found),
+            _ => *self = FetchDetails::default(),
+        }
     }
 
     /// The request of "Save" of the review. It is `None` if no run shows or if nothing is
@@ -144,7 +158,8 @@ pub struct SaveDetailsRequest {
 pub enum DetailsJob {
     /// The job is not the run of this fetch: nothing changes.
     Other,
-    /// The run failed and ended. The value is the error for the toast.
+    /// The run failed. The value is the error for the toast. The front end then reads what
+    /// the run found before the fault ([`FetchDetails::apply_found_of_failed`]).
     Failed(String),
     /// The run finished: the front end reads what it found.
     Finished,
@@ -462,3 +477,7 @@ pub fn applied_message(stored: u32, ticked: usize) -> String {
 #[cfg(test)]
 #[path = "fetch_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "fetch_failed_run_tests.rs"]
+mod failed_run_tests;

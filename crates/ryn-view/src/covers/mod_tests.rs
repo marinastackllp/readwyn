@@ -219,14 +219,14 @@ fn the_end_of_another_job_changes_nothing() {
 }
 
 #[test]
-fn a_failed_run_ends_and_the_toast_holds_its_error() {
+fn a_failed_run_waits_for_what_it_found_and_the_toast_holds_its_error() {
     let mut run = reviewing_run();
     let mut notices = Notices::default();
     assert_eq!(
         run.apply_finished_job(job(1, JobState::Failed, Some("Disk full.")), &mut notices),
-        CoversJobEnd::Failed
+        CoversJobEnd::Failed(JobId(1))
     );
-    assert_eq!(run, FindCovers::default());
+    assert_eq!(run, reviewing_run());
     assert_eq!(notices.message.as_deref(), Some("Disk full."));
     assert!(notices.is_error);
 

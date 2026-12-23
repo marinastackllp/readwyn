@@ -46,8 +46,19 @@ impl LibraryWindow {
                 .apply_finished_job(job, &mut self.state.notices)
             {
                 CoversJobEnd::Other => continue,
-                CoversJobEnd::Failed => {
+                CoversJobEnd::Failed(id) => {
                     self.message_shown(cx);
+                    self.call_result(
+                        None,
+                        cx,
+                        move |backend| ryn_view::covers::actions::covers_jobs_finished(backend, id),
+                        move |view, reply, cx| {
+                            let then = view.state.find_covers.apply_found_of_failed(id, reply);
+                            if then.load_health {
+                                view.load_health(cx);
+                            }
+                        },
+                    );
                     continue;
                 }
                 CoversJobEnd::Ended(id) => id,

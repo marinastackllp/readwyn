@@ -298,6 +298,10 @@ pub struct Fake {
     pub health_fetches: Arc<Mutex<Vec<ryn_api::health::Check>>>,
     /// The books of each "Fetch missing details…" of the selection bar.
     pub selection_fetches: Arc<Mutex<Vec<Vec<BookId>>>>,
+    /// What the run of "Fetch missing details" and the run of "Find better covers" found.
+    /// `None`: the fake has no such run.
+    pub found_details: Option<ryn_api::health::FoundDetails>,
+    pub found_covers: Option<FoundCovers>,
     /// The requests and the paired devices of the server of this Mac. A new pairing code
     /// opens the code again, as the server does after too many wrong codes.
     pub macs: Arc<Mutex<ryn_api::ConnectedMacs>>,
@@ -410,6 +414,8 @@ impl Fake {
             edits: Arc::default(),
             health_fetches: Arc::default(),
             selection_fetches: Arc::default(),
+            found_details: None,
+            found_covers: None,
             ignored: Arc::default(),
             shown_again: Arc::default(),
             undone_not_duplicates: Arc::default(),
@@ -1233,6 +1239,11 @@ impl ryn_api::PartialBackend for Fake {
             problem_books: 0,
         })
     }
+    fn found_details(&self, _: JobId) -> ApiResult<ryn_api::health::FoundDetails> {
+        self.found_details
+            .clone()
+            .ok_or_else(|| ApiError::not_found("no such job"))
+    }
     fn start_fetch_details(&self, library: &LibraryId, books: &[BookId]) -> ApiResult<Job> {
         self.selection_fetches.lock().unwrap().push(books.to_vec());
         Ok(Job {
@@ -1294,6 +1305,11 @@ impl ryn_api::PartialBackend for Fake {
             .unwrap()
             .push(books.to_vec());
         Ok(())
+    }
+    fn found_covers(&self, _: JobId) -> ApiResult<FoundCovers> {
+        self.found_covers
+            .clone()
+            .ok_or_else(|| ApiError::not_found("no such job"))
     }
     fn fetch_taller_cover(&self, _: &LibraryId, book: BookId) -> ApiResult<Option<CoverImage>> {
         self.taller_cover_asked.lock().unwrap().push(book);

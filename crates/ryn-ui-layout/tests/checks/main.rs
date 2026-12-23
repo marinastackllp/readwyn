@@ -25,6 +25,7 @@ mod edit_typed_names;
 mod first_run;
 mod first_run_reader_settings;
 mod health;
+mod health_failed_fetch;
 mod import;
 mod import_into_library;
 mod import_over_a_sheet;

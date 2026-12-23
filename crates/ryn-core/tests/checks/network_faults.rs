@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use ryn_api::calls::*;
 use ryn_api::fault::Fault;
-use ryn_api::health::{Check, DetailField};
+use ryn_api::health::{Check, DetailField, FieldPick};
 use ryn_api::{ApiError, BookId, ErrorKind, Job, JobId, JobKind, JobState, LibraryId};
 use ryn_fixtures::books::{self, BookSpec};
 use ryn_http::{HttpError, Method, NetFault, Response};
@@ -214,6 +214,59 @@ fn fetch_missing_details_ends_with_the_message_of_the_fault() {
     let found = env.core.found_details(job.id).unwrap();
     assert!(found.changes.is_empty(), "{found:?}");
     assert_eq!(env.core.book(&lib, emma).unwrap(), before);
+}
+
+/// The fault hits the second book of each bulk fetch: the run gives what it found for the
+/// first book, and the user can save it.
+#[test]
+fn a_bulk_fetch_keeps_what_it_found_before_the_fault() {
+    let env = Env::new();
+    let lib = env.core.create_library("Home").unwrap().id;
+    env.core.set_cover_pace(Duration::ZERO);
+    env.core
+        .set_health_fields(&[DetailField::Description])
+        .unwrap();
+    dune_on_open_library(&env);
+    env.http.on(Method::Get, GOOGLE, Response::ok("{}"));
+    let lost = format!("{OPEN_LIBRARY}isbn/{EMMA_ISBN}");
+    fail(&env, &lost, NetFault::Lost);
+    let add = |title: &str, author: &str, isbn: &str| {
+        let mut spec = BookSpec::new(title, author);
+        spec.isbn = Some(isbn.into());
+        env.add_new_book(&lib, &format!("{title}.epub"), &spec)
+    };
+    let books = [
+        add("Dune", "Frank Herbert", DUNE_ISBN),
+        add("Emma", "Jane Austen", EMMA_ISBN),
+    ];
+    let failed = |job: Job| {
+        let done = finished(&env, job.id);
+        assert_eq!(done.state, JobState::Failed, "{done:?}");
+        assert_eq!(done.message, Some(Fault::NetworkLost.message()));
+        job.id
+    };
+
+    let job = failed(env.core.start_find_covers(&lib, &books).unwrap());
+    let found = env.core.found_covers(job).unwrap();
+    assert_eq!(found.changes.len(), 1, "{found:?}");
+    assert_eq!(env.core.apply_found_covers(job, &books[..1]).unwrap(), 1);
+
+    let job = failed(env.core.start_fetch_details(&lib, &books).unwrap());
+    let found = env.core.found_details(job).unwrap();
+    assert_eq!(found.changes.len(), 1, "{found:?}");
+    let pick = FieldPick {
+        book: books[0],
+        field: DetailField::Description,
+    };
+    assert_eq!(env.core.apply_found_details(job, &[pick]).unwrap(), 1);
+    assert_eq!(
+        env.core
+            .book(&lib, books[0])
+            .unwrap()
+            .description
+            .as_deref(),
+        Some("<p>Fetched description.</p>")
+    );
 }
 
 #[test]
