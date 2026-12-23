@@ -1,14 +1,3 @@
-//! Converts each PDF of the corpus with Readwyn, measures it, and compares it with the
-//! calibre baseline. Writes the summary to `docs/conversion/pdf-report.md`, and prints one
-//! line for each book: its measures, its time, and the same of the baseline. The corpus is
-//! `corpus/pdf` of the private files (`ryn_test_rules::private`), or the folder of
-//! `--corpus`.
-//!
-//! Usage: `cargo run --release -p ryn-pdf-eval --bin pdf-report -- [--only N,N]
-//! [--out DIR] [--no-write] [--corpus DIR]`. Build it in release mode: the summary
-//! counts the books that convert faster than calibre, and each book must do so
-//! (`docs/information/conversion.md`, "Change the PDF converter").
-//!
 //! The conversions run one at a time, so the times do not disturb each other.
 
 use std::fmt::Write as _;
@@ -203,7 +192,6 @@ fn main() {
         pct(theirs as f64 / words as f64),
         if ours <= theirs { "met" } else { "not met" }
     );
-    // Books where calibre gave no book within its time limit weigh much in the total.
     let given: Vec<&Row> = rows.iter().filter(|r| r.base_engine != "none").collect();
     if given.len() < rows.len() {
         let words: usize = given.iter().map(|r| r.ours.reference_words).sum();

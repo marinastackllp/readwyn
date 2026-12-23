@@ -1,25 +1,3 @@
-//! The PDF corpus against the calibre baseline.
-//!
-//! The test converts each PDF of `corpus/pdf/manifest.json` twice and measures the
-//! output against the reference edition (`ryn-pdf-eval`). It checks:
-//!
-//! - Over the corpus, the total word error rate is at most the baseline's.
-//! - The mean paragraph-break F1, heading recall, TOC coverage, and image coverage are
-//!   each at least the baseline's.
-//! - For each book, the word error rate is at most 0.5 percentage points above the
-//!   baseline's, and on at least 45 books it is at most the baseline's.
-//! - `epubcheck` reports no errors.
-//! - The two conversions give the same bytes.
-//! - The Readwyn reader opens the converted EPUB 3 and lays out each chapter.
-//!
-//! The baseline is `corpus/pdf/baseline.json`, which `tools/pdf-baseline` makes with
-//! calibre. The test does not need calibre. The corpus is in the private files
-//! (`ryn_test_rules::private`).
-//!
-//! The test is in `ryn-pdf-eval`, not in `ryn-convert`, because `ryn-pdf-eval` depends on
-//! `ryn-convert` (`north-star.md`, rule 3). It uses the shared code of the corpus tests of
-//! `ryn-convert`.
-
 #[path = "../../ryn-convert/tests/support/mod.rs"]
 mod support;
 
@@ -27,9 +5,7 @@ use std::path::PathBuf;
 
 use support::{epubcheck, parallel, sha256, write_atomic};
 
-/// A book may be this much above the baseline's word error rate.
 const WER_MARGIN: f64 = 0.005;
-/// The number of books that must be at or below the baseline's word error rate.
 const AT_OR_BELOW: usize = 45;
 
 struct Book {
@@ -39,7 +15,6 @@ struct Book {
     baseline: ryn_pdf_eval::Measures,
 }
 
-/// The books of the PDF corpus, or `None` after a skip (`support::corpus`).
 fn books() -> Option<Vec<Book>> {
     let corpus = support::corpus()?.join("pdf");
     let read = |name: &str| -> serde_json::Value {
@@ -115,7 +90,6 @@ fn pdf_conversions_match_or_beat_the_calibre_baseline() {
     });
 
     let mut failures = Vec::new();
-    // The total word error rate.
     let words: usize = outcomes.iter().map(|o| o.measures.reference_words).sum();
     let ours: usize = outcomes.iter().map(|o| o.measures.word_errors).sum();
     let theirs: usize = outcomes.iter().map(|o| o.baseline.word_errors).sum();
@@ -127,7 +101,6 @@ fn pdf_conversions_match_or_beat_the_calibre_baseline() {
     if ours > theirs {
         failures.push(format!("total word errors {ours} > baseline {theirs}"));
     }
-    // The means, over the books that have each measure in both.
     type Get = fn(&ryn_pdf_eval::Measures) -> Option<f64>;
     let measures: [(&str, Get); 4] = [
         ("paragraph-break F1", |m| Some(m.paragraph_f1)),
@@ -154,7 +127,6 @@ fn pdf_conversions_match_or_beat_the_calibre_baseline() {
             failures.push(format!("mean {name} {a:.4} < baseline {b:.4}"));
         }
     }
-    // The word error rate of each book.
     let mut at_or_below = 0;
     for o in &outcomes {
         let (a, b) = (o.measures.word_error_rate, o.baseline.word_error_rate);
@@ -177,7 +149,6 @@ fn pdf_conversions_match_or_beat_the_calibre_baseline() {
             "only {at_or_below} books at or below the baseline word error rate"
         ));
     }
-    // `epubcheck`, the two conversions, and the reader, for each book.
     for o in &outcomes {
         if !o.epubcheck.is_empty() {
             failures.push(format!(

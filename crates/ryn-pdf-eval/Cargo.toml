@@ -8,7 +8,6 @@ license.workspace = true
 [dependencies]
 ryn-convert.workspace = true
 ryn-formats.workspace = true
-# The private files: the PDF corpus of `pdf-report` and of `tests/pdf_corpus.rs`.
 ryn-test-rules.workspace = true
 image = { workspace = true, features = ["gif", "jpeg", "png"] }
 serde = { workspace = true }
@@ -17,7 +16,6 @@ unicode-normalization.workspace = true
 unicode-segmentation.workspace = true
 
 [dev-dependencies]
-# The shared code of the corpus tests of `ryn-convert` (`tests/pdf_corpus.rs`) uses these.
 ryn-api.workspace = true
 ryn-hash.workspace = true
 ryn-kobo.workspace = true
