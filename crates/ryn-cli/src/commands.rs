@@ -1276,12 +1276,12 @@ pub static COMMANDS: &[Command] = &[
             Opt::many(
                 "--only",
                 "ROW",
-                "Applies only these rows of the preview. ROW can be a list: 3,4,7.",
+                "Applies only these rows of the preview. ROW is the ID of a row, or a list: ID,ID.",
             ),
             Opt::many(
                 "--skip",
                 "ROW",
-                "Applies every row of the preview but these. ROW can be a list: 3,4,7.",
+                "Applies every row of the preview but these. ROW is the ID of a row, or a list: ID,ID.",
             ),
             Opt::flag(
                 "--no-merge",
