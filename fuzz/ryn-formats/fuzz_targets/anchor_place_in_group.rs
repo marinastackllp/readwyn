@@ -3,10 +3,6 @@
 use libfuzzer_sys::fuzz_target;
 use ryn_formats::{CANONICAL_RULES, ChapterText, make_anchor, place_in_group};
 
-// Input: 1 flag byte, 4 bytes start, 4 bytes end (little endian), then NUL-separated
-// parts: the chapter HTML, the highlight text, the text before, the text after, the hash
-// of the anchor, and the hashes of the file group (comma-separated). A missing part
-// comes from the chapter.
 fuzz_target!(|data: &[u8]| {
     if data.len() < 9 {
         return;

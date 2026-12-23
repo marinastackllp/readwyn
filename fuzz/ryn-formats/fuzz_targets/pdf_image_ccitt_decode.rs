@@ -3,14 +3,7 @@
 use libfuzzer_sys::fuzz_target;
 use ryn_formats::fuzz_api::{PdfRawDocument, pdf_ccitt_decode};
 
-// The first 10 bytes of the input choose the image size and the `DecodeParms`; the rest
-// is the coded data.
-//
-// Bytes 0-1: width, 1 to 2048. Bytes 2-3: height, 1 to 2048. Byte 4: `K` (as i8).
-// Byte 5: flags (1 `EncodedByteAlign`, 2 `BlackIs1`, 4 `Columns`, 8 `Rows`).
-// Bytes 6-7: `Columns`, -4096 to 4096. Bytes 8-9: `Rows`, -4096 to 4096.
-// The ranges keep the output under a few megabytes; huge `Columns` and `Rows` are
-// covered by the tests of `pdf/image_bad_color_spaces_and_sizes_tests.rs`.
+// The ranges keep the output under a few megabytes.
 fuzz_target!(|data: &[u8]| {
     if data.len() < 10 {
         return;

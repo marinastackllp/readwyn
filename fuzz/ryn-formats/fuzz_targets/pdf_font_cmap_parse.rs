@@ -22,7 +22,6 @@ fuzz_target!(|data: &[u8]| {
         let _ = cmap.lookup(code);
         let _ = cmap.code_length(code);
     }
-    // The data as a string of codes, split as a composite font splits it.
     let mut i = 0;
     let mut steps = 0;
     while i < data.len() && steps < 4096 {

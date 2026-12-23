@@ -7,8 +7,6 @@ const MAX_OBJECT: u32 = 4096;
 const MAX_FONTS: usize = 32;
 
 fuzz_target!(|data: &[u8]| {
-    // A header first, so that every input reaches the object parser. A real PDF keeps
-    // its own header after it.
     let mut pdf = Vec::with_capacity(data.len() + 9);
     pdf.extend_from_slice(b"%PDF-1.4\n");
     pdf.extend_from_slice(data);

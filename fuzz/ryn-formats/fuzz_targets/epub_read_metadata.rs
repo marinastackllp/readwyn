@@ -10,6 +10,5 @@ fuzz_target!(|data: &[u8]| {
     if std::fs::write(&path, data).is_err() {
         return;
     }
-    // EPUB and OEB take the same reader; the format only selects it.
     let _ = ryn_formats::read_metadata(&path, ryn_api::Format::Epub);
 });
