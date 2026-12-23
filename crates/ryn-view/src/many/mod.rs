@@ -63,10 +63,6 @@ impl Selection {
         self.books.contains(&book)
     }
 
-    pub fn shows_bar(&self) -> bool {
-        self.books.len() >= 2
-    }
-
     /// Cmd+click: adds the book, or takes it out. The book is the start of the next
     /// Shift+click.
     pub fn toggle(&mut self, book: BookId) {

@@ -74,10 +74,11 @@ fn another_mac(state: &mut ViewState, level: Level, link: LinkState) {
     };
 }
 
-/// The library "a" on the library screen.
+/// The library "a" with seven books on the library screen.
 fn library() -> ViewState {
     let mut state = ViewState::default();
     state.library.current = Some(LibraryId("a".into()));
+    state.library.rows = (1..=7).map(|id| detail(id, true, None).row).collect();
     state.screen = Screen::Library;
     state
 }
@@ -93,7 +94,7 @@ fn a_right_click_selects_only_that_book_and_opens_its_menu_on_the_library() {
     assert_eq!(state.book_menu_of(BookId(5)), BookMenuOf::Book(BookId(5)));
     assert_eq!(state.selection.len(), 1);
     assert!(state.selection.contains(BookId(5)));
-    assert!(!state.selection.shows_bar());
+    assert_eq!(state.selection_bar_count(), None);
     // The library stays: the menu opens over it.
     assert_eq!(state.screen, Screen::Library);
     assert_eq!(state.book.selected, Some(BookId(5)));
@@ -114,6 +115,36 @@ fn a_right_click_on_a_book_of_a_selection_opens_the_menu_of_the_selection_bar() 
     assert_eq!(state.book_menu_of(BookId(7)), BookMenuOf::Book(BookId(7)));
     assert_eq!(state.selection.len(), 1);
     assert!(state.selection.contains(BookId(7)));
+}
+
+/// "Available offline" hides one of two selected books: the list and the selection bar count
+/// one selected book.
+#[test]
+fn a_right_click_opens_the_menu_of_the_one_selected_book_that_shows() {
+    let mut state = library();
+    state.selection.toggle(BookId(2));
+    state.selection.toggle(BookId(3));
+    state.library.extras.only_offline = true;
+    state.library.offline.insert(BookId(2));
+    assert_eq!(state.selection_bar_count(), None);
+    assert_eq!(state.book_menu_of(BookId(2)), BookMenuOf::Book(BookId(2)));
+    assert!(state.acts_on_book());
+}
+
+/// The same with the picked book: ⌘E edits the one selected book that shows.
+#[test]
+fn cmd_e_edits_the_picked_book_while_the_other_selected_books_are_hidden() {
+    let mut state = library();
+    state.book_menu_of(BookId(2));
+    state.book.detail = Some(detail(2, true, None));
+    state.selection.toggle(BookId(3));
+    assert_eq!(state.edit_target(), Some(crate::edit::EditTarget::Many));
+    state.library.extras.only_offline = true;
+    state.library.offline.insert(BookId(2));
+    assert!(matches!(
+        state.edit_target(),
+        Some(crate::edit::EditTarget::One(_))
+    ));
 }
 
 #[test]

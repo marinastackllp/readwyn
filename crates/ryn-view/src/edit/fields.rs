@@ -262,7 +262,7 @@ impl ViewState {
     /// an Admin edits the book of the book screen, or the book of the menu of a book in the
     /// library ([`ViewState::acts_on_book`]). `None`: no such book.
     pub fn edit_target(&self) -> Option<EditTarget> {
-        if self.screen == Screen::Library && self.selection.shows_bar() {
+        if self.screen == Screen::Library && self.selected_books().len() >= 2 {
             return Some(EditTarget::Many);
         }
         if !self.is_admin() {

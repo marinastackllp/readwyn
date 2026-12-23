@@ -162,7 +162,7 @@ impl ViewState {
             return None;
         }
         let count = self.selected_books().len();
-        if self.selection.shows_bar() && count >= 2 {
+        if count >= 2 {
             return Some(count);
         }
         self.selection_shows_merge_hint().then_some(count)

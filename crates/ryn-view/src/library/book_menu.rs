@@ -44,8 +44,11 @@ impl ViewState {
     /// stays.
     pub fn book_menu_of(&mut self, book: BookId) -> BookMenuOf {
         let list = self.screen != Screen::Series;
-        if list && self.selection.shows_bar() && self.selection.contains(book) {
-            return BookMenuOf::Selection;
+        if list {
+            let selected = self.selected_books();
+            if selected.len() >= 2 && selected.contains(&book) {
+                return BookMenuOf::Selection;
+            }
         }
         if self.book_away(book) {
             return BookMenuOf::Away;
@@ -107,13 +110,14 @@ impl ViewState {
     /// True if the actions of a book (Edit details, Remove, the alerts of the "…" menu) act
     /// on the selected book of the book component on this screen: on the page of the book,
     /// and on the library or the page of a series while the book of the menu of a book is
-    /// picked. On the library it stays picked while it is the one selected book.
+    /// picked. On the library it stays picked while it is the one selected book that shows.
     pub fn acts_on_book(&self) -> bool {
         let picked = self.book.picked.filter(|b| self.book.selected == Some(*b));
         match self.screen {
             Screen::Book => true,
             Screen::Library => {
-                picked.is_some_and(|b| self.selection.len() == 1 && self.selection.contains(b))
+                let others = |b| self.selected_books().iter().any(|&other| other != b);
+                picked.is_some_and(|b| self.selection.contains(b) && !others(b))
             }
             Screen::Series => picked.is_some(),
             _ => false,

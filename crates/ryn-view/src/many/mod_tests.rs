@@ -10,10 +10,9 @@ fn cmd_click_adds_a_book_and_takes_it_out_again() {
     selection.toggle(BookId(3));
     selection.toggle(BookId(5));
     assert_eq!(selection.len(), 2);
-    assert!(selection.shows_bar());
     selection.toggle(BookId(3));
     assert!(!selection.contains(BookId(3)));
-    assert!(!selection.shows_bar());
+    assert_eq!(selection.len(), 1);
 }
 
 #[test]
