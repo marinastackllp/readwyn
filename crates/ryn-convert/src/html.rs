@@ -174,7 +174,12 @@ fn collect_text(nodes: &[Node], out: &mut String) {
     for node in nodes {
         match node {
             Node::Text(t) => out.push_str(t),
-            Node::Element(e) => collect_text(&e.children, out),
+            Node::Element(e) => {
+                let gap = if is_block(&e.name) { " " } else { "" };
+                out.push_str(gap);
+                collect_text(&e.children, out);
+                out.push_str(gap);
+            }
             Node::Raw(_) => {}
         }
     }

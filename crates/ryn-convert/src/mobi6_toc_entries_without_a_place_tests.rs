@@ -96,12 +96,13 @@ fn the_children_of_a_lost_entry_at_the_top_go_to_the_top() {
     assert_eq!(toc, ["Part One", "Chapter 1", "Chapter 2"]);
 }
 
-#[test]
-fn a_book_whose_entries_have_no_position_takes_the_contents_from_its_contents_page() {
+/// The labels of the table of contents of a book with the entries `ncx` and a contents page
+/// that links one chapter with the HTML `link`.
+fn contents_page(link: &str, ncx: Vec<NcxEntry>) -> Vec<String> {
     let page = |at: usize, chapter: usize| {
         format!(
             "<html><head><guide><reference type='toc' filepos='{at:010}'/></guide></head>\
-             <body><p>Contents</p><a filepos='{chapter:010}'>Chapter 1</a>\
+             <body><p>Contents</p><a filepos='{chapter:010}'>{link}</a>\
              <p>The text</p></body></html>"
         )
     };
@@ -112,13 +113,25 @@ fn a_book_whose_entries_have_no_position_takes_the_contents_from_its_contents_pa
     let data = pdb("Zoo Book", b"BOOKMOBI", &records);
     let pdb = Pdb::parse(&data).expect("a Palm database");
     let section = Section::new(&pdb, 0, pdb.record_count()).expect("a book");
+    let book = convert_with(&section, &data, ncx).expect("a converted book");
+    book.toc.into_iter().map(|e| e.label).collect()
+}
+
+#[test]
+fn a_book_whose_entries_have_no_position_takes_the_contents_from_its_contents_page() {
     let lost = NcxEntry {
         offset: None,
         label: String::new(),
         depth: 0,
         parent: None,
     };
-    let book = convert_with(&section, &data, vec![lost]).expect("a converted book");
-    let labels: Vec<&str> = book.toc.iter().map(|e| e.label.as_str()).collect();
-    assert_eq!(labels, ["Chapter 1"]);
+    assert_eq!(contents_page("Chapter 1", vec![lost]), ["Chapter 1"]);
+}
+
+#[test]
+fn a_link_of_two_lines_on_the_contents_page_keeps_its_words_apart() {
+    assert_eq!(
+        contents_page("CHAPTER I<br/>The Storm", Vec::new()),
+        ["CHAPTER I The Storm"]
+    );
 }
