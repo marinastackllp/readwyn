@@ -552,16 +552,18 @@ pub fn history(reads: &[ReadRecord]) -> Vec<HistoryLine> {
 
 /// The line under the stars of the Review tab: which read the rating of the book rates.
 /// The last read decides: a finished read takes each new rating while the book stays
-/// finished, and a read in progress gets the rating when it finishes. `None` without a
-/// read, or after an abandoned read.
-pub fn rating_read_line(reads: &[ReadRecord]) -> Option<String> {
+/// finished (its status is Read), else the next read that finishes gets the rating. `None`
+/// without a read, or after an abandoned read.
+pub fn rating_read_line(status: Option<ReadingStatus>, reads: &[ReadRecord]) -> Option<String> {
     let last = reads.iter().max_by_key(|read| read.number)?;
     match last.outcome {
-        ReadOutcome::Finished => Some(match last.finished {
+        ReadOutcome::Finished if status == Some(ReadingStatus::Read) => Some(match last.finished {
             Some(at) => text!("book-rating-of-read", date = day_month_year(at)),
             None => text!("book-rating-of-last-read").to_owned(),
         }),
-        ReadOutcome::InProgress => Some(text!("book-rating-of-next-read").to_owned()),
+        ReadOutcome::Finished | ReadOutcome::InProgress => {
+            Some(text!("book-rating-of-next-read").to_owned())
+        }
         ReadOutcome::Abandoned => None,
     }
 }

@@ -259,7 +259,7 @@ book-rating-whole = 5段階中{ $stars }
 book-rating-of-read = { $date }に読了した読書の評価にもなります。
 # The same line for a finished read without a date.
 book-rating-of-last-read = 前回の読書の評価にもなります。
-# The same line during a read.
+# The same line during a read, or for a book that the user moved from Read to another status.
 book-rating-of-next-read = 次に読了する読書にも、この評価が付きます。
 
 ### The "More actions" menu.

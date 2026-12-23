@@ -259,7 +259,7 @@ book-rating-whole = { $stars } 星（满分 5 星）
 book-rating-of-read = 也是你在 { $date } 读完的那次阅读的评分。
 # The same line for a finished read without a date.
 book-rating-of-last-read = 也是你上次阅读的评分。
-# The same line during a read.
+# The same line during a read, or for a book that the user moved from Read to another status.
 book-rating-of-next-read = 你接下来读完的那次阅读也会获得此评分。
 
 ### The "More actions" menu.

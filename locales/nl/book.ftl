@@ -259,7 +259,7 @@ book-rating-whole = { $stars } van 5
 book-rating-of-read = Ook de beoordeling van je leesbeurt, uitgelezen op { $date }.
 # The same line for a finished read without a date.
 book-rating-of-last-read = Ook de beoordeling van je laatste leesbeurt.
-# The same line during a read.
+# The same line during a read, or for a book that the user moved from Read to another status.
 book-rating-of-next-read = De leesbeurt die je als volgende uitleest, krijgt ook deze beoordeling.
 
 ### The "More actions" menu.

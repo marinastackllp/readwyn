@@ -259,7 +259,7 @@ book-rating-whole = { $stars } of 5
 book-rating-of-read = Also the rating of your read finished { $date }.
 # The same line for a finished read without a date.
 book-rating-of-last-read = Also the rating of your last read.
-# The same line during a read.
+# The same line during a read, or for a book that the user moved from Read to another status.
 book-rating-of-next-read = The read that you finish next gets this rating too.
 
 ### The "More actions" menu.

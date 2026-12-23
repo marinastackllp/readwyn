@@ -259,7 +259,7 @@ book-rating-whole = 5-இல் { $stars }
 book-rating-of-read = { $date } அன்று நீங்கள் படித்து முடித்த வாசிப்பின் மதிப்பீடும் இதுவே.
 # The same line for a finished read without a date.
 book-rating-of-last-read = உங்கள் கடைசி வாசிப்பின் மதிப்பீடும் இதுவே.
-# The same line during a read.
+# The same line during a read, or for a book that the user moved from Read to another status.
 book-rating-of-next-read = நீங்கள் அடுத்து முடிக்கும் வாசிப்புக்கும் இந்த மதிப்பீடு கிடைக்கும்.
 
 ### The "More actions" menu.

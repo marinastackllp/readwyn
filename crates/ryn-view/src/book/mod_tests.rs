@@ -419,11 +419,24 @@ fn the_rating_says_which_read_it_rates() {
         outcome: ReadOutcome::Finished,
         rating: Some(8),
     };
+    let read = Some(ReadingStatus::Read);
     // While the book stays finished, the rating is also the rating of its last read.
     assert_eq!(
-        rating_read_line(std::slice::from_ref(&finished)).as_deref(),
+        rating_read_line(read, std::slice::from_ref(&finished)).as_deref(),
         Some("Also the rating of your read finished 30\u{a0}May\u{a0}2019.")
     );
+    // A finished book that the user put back: its finished read keeps its rating.
+    for status in [
+        Some(ReadingStatus::NextUp),
+        Some(ReadingStatus::ToRead),
+        None,
+    ] {
+        assert_eq!(
+            rating_read_line(status, std::slice::from_ref(&finished)).as_deref(),
+            Some("The read that you finish next gets this rating too."),
+            "{status:?}"
+        );
+    }
     // During a new read, the rating waits for the end of that read.
     let reading = ReadRecord {
         number: 2,
@@ -432,8 +445,9 @@ fn the_rating_says_which_read_it_rates() {
         outcome: ReadOutcome::InProgress,
         rating: None,
     };
+    let status = Some(ReadingStatus::CurrentlyReading);
     assert_eq!(
-        rating_read_line(&[finished.clone(), reading]).as_deref(),
+        rating_read_line(status, &[finished.clone(), reading]).as_deref(),
         Some("The read that you finish next gets this rating too.")
     );
     let abandoned = ReadRecord {
@@ -441,8 +455,9 @@ fn the_rating_says_which_read_it_rates() {
         number: 2,
         ..finished
     };
-    assert_eq!(rating_read_line(&[abandoned]), None);
-    assert_eq!(rating_read_line(&[]), None);
+    let status = Some(ReadingStatus::DidNotFinish);
+    assert_eq!(rating_read_line(status, &[abandoned]), None);
+    assert_eq!(rating_read_line(read, &[]), None);
 }
 
 #[test]

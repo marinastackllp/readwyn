@@ -259,8 +259,8 @@ book-rating-whole = 5점 중 { $stars }점
 book-rating-of-read = { $date }에 다 읽은 독서의 평점이기도 합니다.
 # The same line for a finished read without a date.
 book-rating-of-last-read = 마지막 독서의 평점이기도 합니다.
-# The same line during a read.
-book-rating-of-next-read = 책을 다 읽으면 이번 독서에도 이 평점이 적용됩니다.
+# The same line during a read, or for a book that the user moved from Read to another status.
+book-rating-of-next-read = 다음에 다 읽는 독서에도 이 평점이 적용됩니다.
 
 ### The "More actions" menu.
 
