@@ -1,6 +1,5 @@
 //! A file of the Kindle that the disk cannot read stops a sync with the fault: the plan
-//! never takes the file as empty (`docs/devices/kindle.md`, "A sync that stops"). The fault
-//! here is a file without read permission.
+//! never takes the file as empty. The fault here is a file without read permission.
 
 use super::*;
 use ryn_fixtures::books::BookSpec;

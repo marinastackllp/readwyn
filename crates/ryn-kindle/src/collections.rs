@@ -5,8 +5,7 @@
 //! A book ID is `*` and the SHA-1 (lowercase hexadecimal) of the book's full path on the
 //! Kindle (`/mnt/us/documents/...`), or `#` and the ASIN of the book and its content
 //! type (`#B00ABC^EBOK`). Readwyn → Device writes the file as an experimental feature:
-//! the Kindle loads it at its next restart from the Settings menu (`docs/devices/kindle.md`,
-//! "Collections").
+//! the Kindle loads it at its next restart from the Settings menu.
 //!
 //! Firmware 1.x to 2.3 has no such file and ignores it. A Kindle of firmware 5 and later
 //! keeps its collections in its own database, `cc.db`, which also holds the percent read of
@@ -17,7 +16,7 @@
 //! matches an item by its path or by its ASIN ([`read`]). Readwyn → Device writes each
 //! shelf of a book on the Kindle as a collection of the same name: a collection whose name
 //! (the key without the language) is the shelf name takes the book ([`edit`], [`item_in`],
-//! [`book_item`]). The merge option of `docs/features.md` row 10 applies: merging keeps a
+//! [`book_item`]). The merge option of the sync applies: merging keeps a
 //! collection that only the Kindle has, and replacing takes the book out of it
 //! ([`CollectionEdits`]). calibre writes its book UUID as the ASIN with the content type
 //! `EBOK` (the four books of the owner's image have it), so such a book gets
@@ -74,8 +73,7 @@ use crate::{Generation, KindleDevice, KindleError, header, io_error};
 pub const FILE: &str = "system/collections.json";
 
 /// The title of the notice of a review with collection changes: a classic Kindle loads
-/// a written collections file only at its next restart from the Settings menu
-/// (`docs/devices/kindle.md`, "Collections").
+/// a written collections file only at its next restart from the Settings menu.
 pub fn restart_title() -> &'static str {
     text!("kindle-restart-title")
 }
@@ -200,7 +198,7 @@ pub struct CollectionEdits {
 /// The language of the Kindle: the language that most keys of the file name
 /// (`Name@en-US`), else `en-US`. Of two languages with the same count, the first in
 /// order of the keys wins. The count uses a map, so a file of many languages costs work
-/// in the count of its keys (`docs/security.md`).
+/// in the count of its keys.
 pub fn language(collections: &Map<String, Value>) -> String {
     // Each language: its count and the place of its first key.
     let mut counts: HashMap<&str, (usize, usize)> = HashMap::new();
@@ -249,8 +247,7 @@ fn items_of(entry: &mut Value) -> Result<&mut Vec<Value>, String> {
 
 /// The names of the collections of the file `json` that Readwyn does not change: a
 /// collection that is not an object, or whose `items` is not a list. A change of such a
-/// collection leaves the sync with the note [`form_note`], and the other changes go on
-/// (`docs/security.md`, "A connected Kobo or Kindle").
+/// collection leaves the sync with the note [`form_note`], and the other changes go on.
 pub fn fixed(json: &[u8]) -> HashSet<String> {
     let Ok(Value::Object(collections)) = serde_json::from_slice(json) else {
         return HashSet::new();
@@ -283,7 +280,7 @@ pub fn edit(old: Option<&[u8]>, edits: &CollectionEdits, now_ms: i64) -> Result<
     };
     let language = language(&collections);
     // The key of each name, the first key in order: a map, so a file of many collections
-    // costs one look-up for each change (`docs/security.md`).
+    // costs one look-up for each change.
     let mut keys: HashMap<String, String> = HashMap::new();
     for key in collections.keys() {
         keys.entry(name_of(key).to_owned())
@@ -377,11 +374,11 @@ impl KindleDevice {
             ));
         }
         // No part of the path may be a symbolic link: a link of `system` could lead the
-        // write out of the device (`docs/security.md`).
+        // write out of the device.
         let file = ryn_device::files::device_file(&self.mount, FILE)?;
         // The old file is read as `read_collections` reads it: at most
         // `MAX_STATE_FILE` bytes of a regular file. A FIFO, a link to `/dev/zero`, or a
-        // symbolic link on a crafted volume gives the error (`docs/security.md`).
+        // symbolic link on a crafted volume gives the error.
         let old = match fs::symlink_metadata(&file) {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
             Err(e) => return Err(io_error(&file)(e)),
@@ -392,8 +389,7 @@ impl KindleDevice {
             ),
         };
         // One finder for all the books of the write: each folder of the device is read
-        // once, also for many books whose names are in another Unicode form or letter case
-        // (`docs/security.md`).
+        // once, also for many books whose names are in another Unicode form or letter case.
         let mut finder = ryn_device::files::FileFinder::new();
         let mut header_of = |path: &str| -> Result<Option<header::BookHeader>, KindleError> {
             let book = self
@@ -480,14 +476,13 @@ impl KindleDevice {
     /// The file is read only if it is a regular file of at most
     /// [`crate::MAX_STATE_FILE`] bytes, and the books come from the walk that follows no
     /// symbolic link ([`crate::book_paths`]): a FIFO, a link to `/dev/zero`, or a link
-    /// loop on a crafted volume cannot block or exhaust the read (`docs/security.md`).
+    /// loop on a crafted volume cannot block or exhaust the read.
     pub fn read_collections(&self) -> Option<Vec<Membership>> {
         self.read_collections_checked().ok().flatten()
     }
 
     /// As [`KindleDevice::read_collections`], but a fault of the disk at a read of the
-    /// collections file or of a book is an error, not "no collections" (`docs/devices/kindle.md`,
-    /// "A sync that stops").
+    /// collections file or of a book is an error, not "no collections".
     pub fn read_collections_checked(&self) -> Result<Option<Vec<Membership>>, KindleError> {
         let file = self.mount.join(FILE);
         let Some(json) = crate::read_checked(&file, crate::MAX_STATE_FILE)? else {

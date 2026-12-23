@@ -1,5 +1,5 @@
-//! The checks of this crate (`docs/fuzzing.md`, "Hardening tests"): fuzz regressions, security proofs,
-//! and mutation gaps. One binary for the crate, so that it links once.
+//! The checks of this crate: fuzz regressions, security proofs, and mutation gaps. One
+//! binary for the crate, so that it links once.
 
 mod capture_by_text_of_decomposed_accents;
 mod capture_repeated_clipping_text_time;

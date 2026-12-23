@@ -119,7 +119,7 @@ fn a_classic_kindle_lacks_what_firmware_1_to_4_cannot_do() {
         assert!(missing.contains(&feature), "{feature:?}");
     }
     assert!(!missing.contains(&DeviceFeature::ProgressToDevice));
-    // Shelves go to a classic Kindle as collections (experimental, `docs/devices/kindle.md`).
+    // Shelves go to a classic Kindle as collections (experimental).
     assert!(!missing.contains(&DeviceFeature::Collections));
     assert!(!missing.contains(&DeviceFeature::CollectionsToDevice));
     assert!(device.unavailable().iter().all(|u| !u.reason.is_empty()));
@@ -328,7 +328,7 @@ fn shelves_go_to_the_collections_file_after_a_backup() {
     assert_eq!((report.added, report.removed), (3, 0));
     let file = device.mount.join("system/collections.json");
     let json: serde_json::Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
-    // The IDs of `docs/devices/kindle.md`: `*` and the SHA-1 of the full path on the Kindle.
+    // The ID of a book: `*` and the SHA-1 of the full path on the Kindle.
     let sha1 = |text: &str| {
         use sha1::Digest;
         let digest = sha1::Sha1::digest(text.as_bytes());

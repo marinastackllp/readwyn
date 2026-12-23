@@ -1,7 +1,6 @@
 //! The annotations of the files of the books (`.mbp`, a `.sdr` folder) read without the
-//! list of calibre and without `My Clippings.txt` (`docs/security.md`). The device copy for
-//! another Mac needs only them, and a read of the whole device took 3.7 s for a Kindle of
-//! 100,000 books.
+//! list of calibre and without `My Clippings.txt`. The device copy for another Mac needs only
+//! them, and a read of the whole device took 3.7 s for a Kindle of 100,000 books.
 
 use super::*;
 use ryn_fixtures::books::BookSpec;

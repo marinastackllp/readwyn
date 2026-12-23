@@ -1,6 +1,5 @@
 //! The books whose highlights are on the Kindle but do not read ([`Annotations::unread`]):
-//! a damaged or too large file is not a book without highlights
-//! (`docs/devices/kindle.md`, "A sync that stops").
+//! a damaged or too large file is not a book without highlights.
 
 use super::*;
 use ryn_fixtures::books::BookSpec;

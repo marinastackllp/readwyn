@@ -1,5 +1,5 @@
 //! The Vocabulary Builder of Kindle firmware 5 and later: `system/vocabulary/vocab.db`,
-//! an SQLite database. Readwyn reads it and never writes it (`docs/devices/kindle.md`).
+//! an SQLite database. Readwyn reads it and never writes it.
 //!
 //! A read changes no file of the Kindle: no checkpoint of the WAL, no rollback of a
 //! journal, no removal of a file, and no new file (`open`). If no `-wal` or `-journal`
@@ -38,7 +38,7 @@
 //!
 //! The device writes the file, so a value can have any type: a word that is not UTF-8 is
 //! left out, a key that is not UTF-8 gets replacement characters, and a time that is not
-//! an integer of a real date is unknown (`docs/security.md`).
+//! an integer of a real date is unknown.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -70,7 +70,7 @@ const LATEST_TIME: i64 = 253_402_300_799_999;
 /// read copies to this computer: 30 MiB. The real database of the checks has 410 words in
 /// 280 KB (a private file of the tests), and SQLite checkpoints a `-wal` file at about
 /// 4 MiB. A larger file leaves out My Words. The three copies of one read stay
-/// under 100 MB (`docs/security.md`, "A hostile file").
+/// under 100 MB (`docs/information/security.md`, "A parser: limits, memory, and time").
 pub const MAX_VOCAB_COPY: u64 = 30 << 20;
 
 /// A connection that reads `vocab.db` at `path` and changes no file of the Kindle: an
@@ -168,7 +168,7 @@ impl KindleDevice {
         // True if the database has the plain table `table`. A virtual table, or a table with
         // a generated column, is an error: SQLite works out such values at each read, so a
         // crafted file of a few kilobytes could make values of a gigabyte. The real tables
-        // of the Vocabulary Builder hold their values (`docs/security.md`).
+        // of the Vocabulary Builder hold their values.
         let has = |table: &str| -> Result<bool, KindleError> {
             let sql: Option<Option<String>> = conn
                 .query_row(
@@ -267,8 +267,8 @@ impl KindleDevice {
         };
         // A word longer than [`MAX_WORD_BYTES`], or a book key longer than
         // [`MAX_FIELD_BYTES`], is left out, and at most [`MAX_WORDS`] words are read, as for
-        // the words of a Kobo (`docs/security.md`). The real database of the checks has 410
-        // words, each a few dozen bytes.
+        // the words of a Kobo. The real database of the checks has 410 words, each a few dozen
+        // bytes.
         let mut stmt = conn.prepare(
             "SELECT w.word, l.book_key, MIN(COALESCE(l.timestamp, w.timestamp))
              FROM WORDS w JOIN LOOKUPS l ON l.word_key = w.id

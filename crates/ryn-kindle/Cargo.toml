@@ -21,8 +21,8 @@ thiserror.workspace = true
 unicode-normalization.workspace = true
 
 [dev-dependencies]
-# The skip of a test whose tool or resource is missing (docs/build-and-test.md, "Checks that ran nothing"),
-# and the CPU time of the tests with a time budget ("Tests with a time budget").
+# The skip of a test whose tool or resource is missing,
+# and the CPU time of the tests with a time budget.
 ryn-test-rules.workspace = true
 ryn-device = { workspace = true, features = ["test-support"] }
 ryn-fixtures.workspace = true

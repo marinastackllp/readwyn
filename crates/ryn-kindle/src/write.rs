@@ -1,4 +1,4 @@
-//! The guarded write of the reading state of a Kindle. `docs/devices/kindle.md` gives the rules.
+//! The guarded write of the reading state of a Kindle.
 //!
 //! A sync writes all its files as one step (`ryn_device::journal`):
 //!
@@ -11,7 +11,7 @@
 //!
 //! If a write or a read back fails, every file of the sync gets its old content back. If
 //! the app stops in the middle, the next start or the next sync of the Kindle puts them
-//! back (`docs/devices/kindle.md`, "A sync that stops").
+//! back.
 
 use ryn_text::text;
 use std::path::{Path, PathBuf};
@@ -103,8 +103,7 @@ impl KindleDevice {
 
     /// [`KindleDevice::progress_target`] with the file of the book found through `finder`
     /// and the `.mbp` file beside it through the folders that `folders` has read: a sync or
-    /// a write of the progress of many books reads each folder of the device once
-    /// (`docs/security.md`).
+    /// a write of the progress of many books reads each folder of the device once.
     pub fn progress_target_with(
         &self,
         path: &str,
@@ -112,10 +111,10 @@ impl KindleDevice {
         folders: &FatFolders,
     ) -> Result<(PathBuf, u32), String> {
         // A path through a symbolic link of the volume is not on the Kindle: the write
-        // must not reach a file of the Mac (`docs/security.md`). The check of the path is
-        // the one of `KindleDevice::file_of`: a Kindle has no card, and the path is a
-        // device path without a link ([`ryn_device::files::device_file`]). The finder
-        // takes no link in a part that it finds in another Unicode form or letter case.
+        // must not reach a file of the Mac. The check of the path is the one of
+        // `KindleDevice::file_of`: a Kindle has no card, and the path is a device path
+        // without a link ([`ryn_device::files::device_file`]). The finder takes no link in
+        // a part that it finds in another Unicode form or letter case.
         let file = ryn_device::files::device_file(&self.mount, path)
             .ok()
             .filter(|_| !path.starts_with("card:"))
@@ -128,7 +127,7 @@ impl KindleDevice {
         let mbp_file = sidecar_in(&file, "mbp", folders)
             .ok_or_else(|| text!("kindle-not-opened").to_owned())?;
         // At most `MAX_STATE_FILE` bytes of a regular file: a FIFO or a link to `/dev/zero`
-        // on a crafted volume gives the error (`docs/security.md`).
+        // on a crafted volume gives the error.
         let data = read_limited(&mbp_file, MAX_STATE_FILE)
             .ok_or_else(|| text!("kindle-file-unreadable").to_owned())?;
         mbp::set_last_read(&data, 0, 0).map_err(|_| text!("kindle-file-form").to_owned())?;
@@ -212,9 +211,9 @@ impl KindleDevice {
         };
         ryn_device::journal::write_files(&self.mount, &backup, &changes, check)?;
         // Only the newest backups of each Kindle stay; the Kobo backups are pruned by their
-        // own writes (`docs/security.md`). The files of the Kindle are written: a failed
-        // sync of the prune does not undo the sync, and an old backup that comes back after
-        // a power loss does no harm. The next write prunes it again.
+        // own writes. The files of the Kindle are written: a failed sync of the prune does
+        // not undo the sync, and an old backup that comes back after a power loss does no
+        // harm. The next write prunes it again.
         let _ = ryn_device::backups::prune_backups(backup_root, &suffix, &backup);
         Ok(report)
     }

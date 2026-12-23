@@ -1,6 +1,5 @@
 //! A folder or a book file of the Kindle that does not read stops a removal, a send, and a
-//! checked read with the fault: it is never a folder without the files of the book
-//! (`docs/devices/kindle.md`, "A sync that stops"; `docs/storage.md`, "Faults of the computer").
+//! checked read with the fault: it is never a folder without the files of the book.
 //! A folder fault comes from `ryn_device::files::test_faults`: the tests run as root, and
 //! root reads a folder without permission.
 

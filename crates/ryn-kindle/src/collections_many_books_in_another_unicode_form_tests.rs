@@ -1,6 +1,6 @@
-// Tests of `KindleDevice::write_collections` in `crates/ryn-kindle/src/collections.rs`
-// (`docs/security.md`, "A lookup in a list of the data uses a map or an index"): a write
-// that puts many books into collections finds their files through one read of each folder.
+// Tests of `KindleDevice::write_collections` in `crates/ryn-kindle/src/collections.rs`:
+// a write that puts many books into collections finds their files through one read of each
+// folder.
 
 use std::time::Duration;
 

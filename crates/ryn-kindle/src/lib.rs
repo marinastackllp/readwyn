@@ -1,4 +1,5 @@
-//! Kindle device support. `docs/devices/kindle.md` gives the rules.
+//! Kindle device support. `docs/information/kindle.md`, "Scope and the support list", gives
+//! the rules for a feature of a Kindle.
 //!
 //! A Kindle appears as a mounted folder with `documents/` and `system/`. Its books are
 //! files in `documents/`. It has no database: it keeps the reading state of each book in
@@ -59,8 +60,8 @@ pub enum KindleError {
 
 impl KindleError {
     /// The fault of the computer that gave this error, if one did: the e-reader left, its
-    /// disk became read-only or full (`docs/storage.md`, "Faults of the computer"). An error
-    /// of SQLite of `vocab.db` is a fault of the e-reader, but a link in its path is not.
+    /// disk became read-only or full. An error of SQLite of `vocab.db` is a fault of the
+    /// e-reader, but a link in its path is not.
     pub fn fault(&self) -> Option<ryn_api::fault::Fault> {
         match self {
             KindleError::Io { source, .. } => ryn_api::fault::Fault::of_device_io(source),
@@ -196,8 +197,7 @@ pub const BOOK_EXTENSIONS: [&str; 11] = [
 
 /// The largest `documents/My Clippings.txt` that Readwyn reads. A real file of years of
 /// reading, 4,126 clippings, has 1.6 MB (a private file of the tests). A larger file is not
-/// read, so that a crafted file or a link to `/dev/zero` cannot use up the memory
-/// (`docs/security.md`).
+/// read, so that a crafted file or a link to `/dev/zero` cannot use up the memory.
 pub const MAX_CLIPPINGS_FILE: u64 = 64 * 1024 * 1024;
 
 /// The largest `system/version.txt` that Readwyn reads. The real file holds one line.
@@ -206,25 +206,23 @@ const MAX_VERSION_FILE: u64 = 64 * 1024;
 /// The largest reading-state file beside a book that Readwyn reads: an `.mbp` file or a
 /// KRDS file of a `.sdr` folder. Real files have a few kilobytes
 /// (`crates/ryn-kindle/tests/real/`); a file of thousands of annotations stays far below
-/// this (`docs/security.md`).
+/// this.
 pub const MAX_STATE_FILE: u64 = 16 * 1024 * 1024;
 
 /// The deepest folder under `documents/` that a walk of the books enters. A Kindle keeps
 /// its books one or two folders deep (`documents/` and a `.sdr` folder or a folder of
-/// calibre). The limit ends a walk of a damaged file system whose folders form a loop
-/// (`docs/security.md`).
+/// calibre). The limit ends a walk of a damaged file system whose folders form a loop.
 pub const MAX_WALK_DEPTH: usize = 64;
 
 /// The most folders that a walk of `documents/` visits. A Kindle has about one `.sdr`
-/// folder for each book; the largest library that Readwyn measures has 60,000 books
-/// (`docs/engine/performance-targets.md`). The limit ends a walk of a damaged or crafted
-/// file system in bounded time and memory (`docs/security.md`).
+/// folder for each book; the largest library that Readwyn measures has 60,000 books.
+/// The limit ends a walk of a damaged or crafted file system in bounded time and memory.
 pub const MAX_WALK_FOLDERS: usize = 200_000;
 
 /// The bytes of the file at `path`, if it is a regular file (not a symbolic link, a
 /// folder, a FIFO, or a device) of at most `limit` bytes. A file of the device can be
 /// any of these on a crafted volume: a FIFO blocks a read for ever, and `/dev/zero`
-/// never ends (`docs/security.md`). The read is `ryn_device::files::read_device_file`: it opens
+/// never ends. The read is `ryn_device::files::read_device_file`: it opens
 /// with `O_NOFOLLOW | O_NONBLOCK` and checks the open handle, so a path that changes to
 /// a link or a FIFO between a check and the open cannot block or redirect the read.
 pub(crate) fn read_limited(path: &Path, limit: u64) -> Option<Vec<u8>> {
@@ -233,8 +231,7 @@ pub(crate) fn read_limited(path: &Path, limit: u64) -> Option<Vec<u8>> {
 
 /// As [`read_limited`], but a fault of the disk is an error, not "no file"
 /// (`ryn_device::files::read_device_file_checked`). A sync reads the e-reader with it: a
-/// plan from a file that the disk could not read would take the file as empty
-/// (`docs/devices/kindle.md`, "A sync that stops").
+/// plan from a file that the disk could not read would take the file as empty.
 pub(crate) fn read_checked(path: &Path, limit: u64) -> Result<Option<Vec<u8>>, KindleError> {
     ryn_device::files::read_device_file_checked(path, limit).map_err(io_error(path))
 }
@@ -340,9 +337,9 @@ pub fn is_sdr(name: &str) -> bool {
 /// Every folder under `root`, `root` too, and every regular file in them. Names that
 /// start with a dot are left out. A `.sdr` folder counts as a folder, but the walk does
 /// not enter it: it holds the reading state of a book, not books. The walk does not follow
-/// symbolic links: a link on a crafted volume can point out of the volume or form a loop
-/// (`docs/security.md`). It goes at most [`MAX_WALK_DEPTH`] folders deep and visits at
-/// most [`MAX_WALK_FOLDERS`] folders. A `root` that is a symbolic link gives nothing.
+/// symbolic links: a link on a crafted volume can point out of the volume or form a loop.
+/// It goes at most [`MAX_WALK_DEPTH`] folders deep and visits at most
+/// [`MAX_WALK_FOLDERS`] folders. A `root` that is a symbolic link gives nothing.
 pub fn walk(root: &Path) -> (Vec<PathBuf>, Vec<PathBuf>) {
     walk_in(root, false).unwrap_or_default()
 }
@@ -402,7 +399,7 @@ fn walk_in(root: &Path, checked: bool) -> Result<(Vec<PathBuf>, Vec<PathBuf>), K
                 }
                 // A `.sdr` folder holds the reading state of a book, never a book: the walk
                 // counts it and does not enter it, so a device of many such folders costs
-                // one read of their parent (`docs/security.md`).
+                // one read of their parent.
                 if is_sdr(&name) {
                     folders.push(entry.path());
                 } else if depth < MAX_WALK_DEPTH {
@@ -529,8 +526,7 @@ fn sidecar_in(book: &Path, extension: &str, folders: &FatFolders) -> Option<Path
 }
 
 /// [`sidecar_in`], and the fault of the folder of the book if it does not read: a checked
-/// read of the state of the book never takes such a folder as one without the file
-/// (`docs/devices/kindle.md`, "A sync that stops").
+/// read of the state of the book never takes such a folder as one without the file.
 fn sidecar_checked_in(
     book: &Path,
     extension: &str,
@@ -542,9 +538,9 @@ fn sidecar_checked_in(
     Ok(beside_checked(book, extension, Form::Full, folders)?.map(|found| found.path))
 }
 
-/// The two forms of the name of a file beside a book (`docs/devices/kindle.md`, "The files beside
-/// a book"). Every book file of one base name gives the same short form, so `Dune.mobi`,
-/// `Dune.azw3`, and `Dune.PDF` give one `Dune.sdr`.
+/// The two forms of the name of a file beside a book. Every book file of one base name
+/// gives the same short form, so `Dune.mobi`, `Dune.azw3`, and `Dune.PDF` give one
+/// `Dune.sdr`.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) enum Form {
     /// The base name of the book file and the extension: `Dune.sdr` for `Dune.mobi`.
@@ -568,8 +564,7 @@ impl Form {
 }
 
 /// The extensions of the book files of the kind of book that a Kindle keeps a file beside
-/// a book with the extension `extension` for
-/// (`docs/devices/kindle.md`, "The files beside a book"; the private note
+/// a book with the extension `extension` for (the private note
 /// `kindle-annotation-files.md`; `docs/clean-room/kindle-mbp.md`). The kind of a book file
 /// comes from its extension, in any letter case, and a book file of another kind is never
 /// an owner of the file. So `Dune.mbp` is the file of `Dune.mobi`,
@@ -594,7 +589,7 @@ fn kinds_of(extension: &str) -> Option<&'static [&'static str]> {
 
 /// True for the name of a book file ([`is_book_name`]) of a kind of book that a Kindle
 /// keeps a file with the extension `extension` for ([`kinds_of`]): only these book files
-/// own such a file (`docs/devices/kindle.md`, "The files beside a book").
+/// own such a file.
 pub(crate) fn is_book_for(extension: &str) -> impl Fn(&str) -> bool {
     let kinds = kinds_of(extension);
     move |name: &str| {
@@ -621,8 +616,8 @@ pub(crate) fn is_book_name(name: &str) -> bool {
 
 /// The file or folder beside the book file `book` with the extension `extension` in the
 /// form `form`, that the book owns alone or shares with another book file of the folder,
-/// with its owner (`docs/devices/kindle.md`, "The files beside a book";
-/// [`FatFolders::beside`]). The reads of a book find the book file in any Unicode form
+/// with its owner ([`FatFolders::beside`]).
+/// The reads of a book find the book file in any Unicode form
 /// and letter case (`ryn_device::files::find_file`), so they find the files beside it in
 /// the same way (`Dune.SDR`), but never the file of another book: beside `Café.mobi` in
 /// NFC, the `Café.sdr` in NFD of the book `Café.azw` in NFD is the folder of that other
@@ -767,8 +762,8 @@ impl KindleDevice {
                     DeviceFeature::MyWords,
                     text!("kindle-lacks-classic-words"),
                 ));
-                // A classic Kindle takes collections (experimental, `docs/devices/kindle.md`). A
-                // Kindle that opened no book can be of any firmware.
+                // A classic Kindle takes collections (experimental). A Kindle that opened
+                // no book can be of any firmware.
                 if self.generation == Generation::Unknown {
                     out.push(item(
                         DeviceFeature::CollectionsToDevice,
@@ -874,13 +869,13 @@ impl KindleDevice {
     /// The file of the book with key `key` (its path under the mount). A path with `..`,
     /// `.`, an empty part, or a leading dot gives none. A path through a symbolic link under
     /// the mount gives none too: a link on a crafted volume can point to the files of the
-    /// Mac, and a write or a removal must stay on the device (`docs/security.md`).
+    /// Mac, and a write or a removal must stay on the device.
     pub fn file_of(&self, key: &str) -> Option<PathBuf> {
         self.device_file_of(key).ok()
     }
 
     /// [`KindleDevice::file_of`] through `finder`: a step that looks up the files of many
-    /// books reads each folder of the device once (`docs/security.md`).
+    /// books reads each folder of the device once.
     pub fn file_of_with(&self, key: &str, finder: &mut FileFinder) -> Option<PathBuf> {
         self.device_file_with(key, finder).ok()
     }
@@ -924,7 +919,7 @@ impl KindleDevice {
     }
 
     /// [`KindleDevice::book_file`] through `finder`: a step that looks up the files of
-    /// many books reads each folder of the device once (`docs/security.md`).
+    /// many books reads each folder of the device once.
     pub fn find_book_file(&self, book: &DeviceBook, finder: &mut FileFinder) -> Option<PathBuf> {
         finder.find(&self.mount, &book.path)
     }
@@ -937,8 +932,7 @@ impl KindleDevice {
     }
 
     /// As [`KindleDevice::book_state`], but a fault of the disk is an error, not "no
-    /// state": a sync would plan from a book that the Kindle never opened
-    /// (`docs/devices/kindle.md`, "A sync that stops").
+    /// state": a sync would plan from a book that the Kindle never opened.
     pub fn book_state_checked(&self, path: &str) -> Result<BookState, KindleError> {
         self.book_state_checked_with(path, &mut FileFinder::new(), &FatFolders::default())
     }
@@ -946,7 +940,7 @@ impl KindleDevice {
     /// [`KindleDevice::book_state`] with the file of the book found through `finder`, and
     /// the files beside it through the folders that `folders` has read: a read of the state
     /// of every book reads each folder of the device once, also for a name that is not at
-    /// its joined path (`docs/security.md`).
+    /// its joined path.
     fn book_state_with(
         &self,
         path: &str,
@@ -1114,8 +1108,7 @@ impl KindleDevice {
     }
 
     /// As [`KindleDevice::list_books`], but a fault of the disk at a read of a file of the
-    /// Kindle is an error: a sync would take the book as unread (`docs/devices/kindle.md`,
-    /// "A sync that stops").
+    /// Kindle is an error: a sync would take the book as unread.
     pub fn list_books_checked(&self) -> Result<Vec<DeviceBook>, KindleError> {
         self.books(true)
     }
@@ -1205,12 +1198,11 @@ impl KindleDevice {
     }
 
     /// As [`KindleDevice::read_annotations`], but a fault of the disk at a read of a file
-    /// of the Kindle is an error: a sync would take the highlights of the file as removed
-    /// (`docs/devices/kindle.md`, "A sync that stops"). [`Annotations::unread`] names the books
-    /// whose file reads from the disk but is damaged or too large, and the books whose
-    /// clippings name two books. The step walks the device and reads calibre's list once, and
-    /// finds the files of the books through one [`FileFinder`] and the files beside them
-    /// through one [`FatFolders`].
+    /// of the Kindle is an error: a sync would take the highlights of the file as removed.
+    /// [`Annotations::unread`] names the books whose file reads from the disk but is
+    /// damaged or too large, and the books whose clippings name two books. The step walks
+    /// the device and reads calibre's list once, and finds the files of the books through
+    /// one [`FileFinder`] and the files beside them through one [`FatFolders`].
     pub fn read_annotations_checked(&self) -> Result<Annotations, KindleError> {
         let entries = self.calibre_books_checked()?;
         let paths = book_paths_checked(&self.mount)?;
@@ -1244,7 +1236,7 @@ impl KindleDevice {
     /// The annotations of the files of the books (`.mbp`, a `.sdr` folder), without the list
     /// of calibre and without `My Clippings.txt`: those of [`KindleDevice::read_annotations`]
     /// whose position is no clipping location. The device copy for another Mac needs only
-    /// them, and the whole read took 3.7 s for a Kindle of 100,000 books (`docs/security.md`).
+    /// them, and the whole read took 3.7 s for a Kindle of 100,000 books.
     /// A device without a `.sdr` folder and without a `.mbp` file has none, and no book is
     /// looked up. A fault of the disk is an error, as in
     /// [`KindleDevice::read_annotations_checked`].
@@ -1332,8 +1324,8 @@ impl KindleDevice {
     }
 
     /// Writes `bytes` as the book at `relative` through `finder`, which learns the file that
-    /// it writes: a send of many books reads each folder of the device once
-    /// (`docs/security.md`). The write finds the file at `relative` as the FAT volume finds
+    /// it writes: a send of many books reads each folder of the device once.
+    /// The write finds the file at `relative` as the FAT volume finds
     /// it, in any Unicode form and in any letter case, and writes over that file: on Linux,
     /// on Windows, and on the copy of the device on the server of another computer, an exact
     /// path would miss a name that macOS wrote in NFD and add a second file. `false` if the
@@ -1369,8 +1361,8 @@ impl KindleDevice {
         Ok(true)
     }
 
-    /// Deletes the book with key `key`, and the files beside it that the book owns alone
-    /// (`docs/devices/kindle.md`, "The files beside a book"): its `.mbp`, its page file, and its
+    /// Deletes the book with key `key`, and the files beside it that the book
+    /// owns alone: its `.mbp`, its page file, and its
     /// `.sdr` folder. A file that the book shares with another book file of the folder
     /// (`Dune.sdr` of `Dune.mobi` and `Dune.pdf`) stays, and so does a file of another
     /// book or of another kind of book (the `Dune.mbp` of `Dune.mobi` stays when
@@ -1391,9 +1383,9 @@ impl KindleDevice {
     /// `kobo-backups` of the app), a journal of the removal stays on the Mac until the end.
     /// If the removal stops after the book went, the next start of the app or the next
     /// step on the Kindle removes the files beside it that did not change since then: the
-    /// `.sdr` folder can hold the highlights of a later book of the same name
-    /// (`docs/devices/kindle.md`, "A sync that stops"). Each folder that
-    /// changed is synced before the answer, so a power loss does not bring the files back.
+    /// `.sdr` folder can hold the highlights of a later book of the same name. Each folder
+    /// that changed is synced before the answer, so a power loss does not bring the files
+    /// back.
     pub fn remove_book_noted(
         &self,
         key: &str,
@@ -1415,8 +1407,7 @@ impl KindleDevice {
     /// that it shares (`krds::own_format_files`), and the folders of the book below
     /// `documents/`, the deepest first. The paths are relative to the mount. A book file
     /// that is not there gives the paths of `key`. A folder or a book file that does not
-    /// read is the error: the removal decides nothing from a folder that it cannot see
-    /// (`docs/devices/kindle.md`, "A sync that stops").
+    /// read is the error: the removal decides nothing from a folder that it cannot see.
     pub(crate) fn removal_of(
         &self,
         key: &str,
@@ -1515,7 +1506,7 @@ pub fn annotation_id(path: &str, uid: Option<u32>, start: u64, end: Option<u64>)
 fn merge(path: &str, uid: Option<u32>, found: &[mbp::MbpAnnotation]) -> Vec<DeviceAnnotation> {
     let mut out: Vec<DeviceAnnotation> = Vec::new();
     // The place of each ID in `out`, so that a file of many annotations costs no quadratic
-    // work (`docs/security.md`).
+    // work.
     let mut places: HashMap<String, usize> = HashMap::new();
     for annotation in found {
         let start = u64::from(annotation.start);
@@ -1579,7 +1570,7 @@ fn merged(
 /// Gives each annotation its section and its place in the section, and a note without a
 /// highlight the text of its range. A note whose range has no text is dropped: the
 /// library keeps no annotation without text. A fault of the disk at the read of the book
-/// is an error, and the annotations stay as they are (`docs/devices/kindle.md`, "A sync that stops").
+/// is an error, and the annotations stay as they are.
 pub(crate) fn place_checked(
     file: &Path,
     annotations: &mut Vec<DeviceAnnotation>,

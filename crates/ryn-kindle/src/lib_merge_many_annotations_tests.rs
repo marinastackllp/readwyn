@@ -1,6 +1,5 @@
 //! The annotations of an `.mbp` file merge in linear time: a file with very many
-//! annotations, under `MAX_STATE_FILE`, is read in a few seconds (`docs/security.md`, "A
-//! lookup in a list of the data uses a map or an index").
+//! annotations, under `MAX_STATE_FILE`, is read in a few seconds.
 
 use std::fs;
 use std::path::PathBuf;
