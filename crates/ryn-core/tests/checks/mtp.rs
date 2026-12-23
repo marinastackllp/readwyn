@@ -508,3 +508,57 @@ fn an_android_tolino_over_mtp_takes_books_and_gives_the_highlights_of_notes_txt(
     env.core.eject_device(&mount).unwrap();
     assert!(env.core.detect_devices().unwrap().is_empty());
 }
+
+/// "Import from <e-reader>" over MTP: the mirror holds only a part of a book, so the import
+/// reads the whole file from the device, and it changes nothing there.
+#[test]
+fn the_books_of_an_mtp_device_come_in_whole() {
+    for band in Band::KINDLE.into_iter().chain([Band::TolinoA4]) {
+        let env = Env::new();
+        let plugged = plug(&env, band);
+        let name = band.name();
+        let lib = env.core.create_library("Home library").unwrap().id;
+        let mount = found(&env).mount_point;
+        let before = files_of(&plugged.device);
+        let books = env.core.device_import_books(&lib, &mount).unwrap().books;
+        let keys: Vec<String> = books.iter().map(|b| b.key.clone()).collect();
+        assert!(!keys.is_empty(), "{name}");
+        for book in &books {
+            let size = fs::metadata(plugged.device.join(&book.key)).unwrap().len();
+            assert_eq!(book.size, Some(size), "{name}: {}", book.key);
+        }
+        let looks = env.core.device_import_looks(&mount, &keys).unwrap();
+        assert!(
+            looks.iter().all(|look| look.cannot.is_none()),
+            "{name}: {looks:?}"
+        );
+        let done = env.core.import_device_books(&lib, &mount, &keys).unwrap();
+        assert_eq!(done.not_imported, [], "{name}");
+        assert_eq!(done.report.added.len(), keys.len(), "{name}");
+        for book in done.report.added {
+            env.core.open_reader(&lib, book).unwrap();
+        }
+        assert_eq!(
+            files_of(&plugged.device),
+            before,
+            "{name}: the device changed"
+        );
+    }
+}
+
+/// Every file below `folder`, with its bytes.
+fn files_of(folder: &Path) -> std::collections::BTreeMap<PathBuf, Vec<u8>> {
+    let mut out = std::collections::BTreeMap::new();
+    let mut folders = vec![folder.to_owned()];
+    while let Some(folder) = folders.pop() {
+        for entry in fs::read_dir(folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                folders.push(path);
+            } else {
+                out.insert(path.clone(), fs::read(&path).unwrap());
+            }
+        }
+    }
+    out
+}

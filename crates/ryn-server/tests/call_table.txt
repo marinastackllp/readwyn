@@ -60,6 +60,7 @@ Reading false {"call":"send_to_device","library":"l","books":[1],"device":"/p","
 Reading false {"call":"preview_device_sync","library":"l","device":"/p","direction":"to-device","options":{"skip_finished_when_reopened":false,"convert_to_kepub":true,"merge":true,"kindle_content_type":"ebok"}}
 Reading false {"call":"apply_device_sync","library":"l","preview":9,"choices":{"merge":true,"unchecked":[1]}}
 Reading false {"call":"device_books","library":"l","device":"/p"}
+Admin false {"call":"device_book_matches","library":"l","device":"s","books":[]}
 Reading false {"call":"sync_counts","library":"l","device":"/p","options":{"skip_finished_when_reopened":false,"convert_to_kepub":true,"merge":true,"kindle_content_type":"ebok"}}
 Reading false {"call":"remove_from_device","library":"l","book":1,"device":"/p"}
 Guest false {"call":"recent_syncs","library":"l","limit":3}

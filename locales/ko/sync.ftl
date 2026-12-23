@@ -166,12 +166,12 @@ sync-screen-no-changes = 변경 사항 없음
 sync-screen-counting-changes = 변경 사항 계산 중…
 sync-screen-hide = 가리기
 sync-screen-show = 보기
-# Send to device and Remove from device write to the device: only a sync never adds or
-# removes books there.
-sync-screen-sync-never-adds-or-removes = { $count ->
-   *[other] 동기화에서 제외됩니다. 동기화는 기기에 책을 추가하거나 기기에서 책을 제거하지 않습니다. 책을 보내거나 제거하려면 그 책의 페이지에서 하십시오.
+# Under the line of the books that only the device has, beside sync-device-only-import.
+sync-device-only-note = { $count ->
+   *[other] 동기화에서 제외됩니다. 여기서 읽고 동기화하려면 가져오십시오.
 }
-sync-screen-keep-one-app-add-its = 책을 { -brand-name }에 보관하려면 “책 추가”로 그 파일을 추가하십시오. 그러면 다음 동기화에 포함됩니다.
+# Opens the sheet that brings these books into the library.
+sync-device-only-import = 가져오기…
 sync-screen-app-leaves-these-out-every = { -brand-name }은 이 기기와의 모든 동기화에서 이 항목을 제외합니다.
 sync-screen-options-for-this-device = 이 기기의 옵션
 # The line under sync-screen-options-for-this-device while the device has not synced yet: its

@@ -70,6 +70,17 @@ pub fn read_metadata(path: &Path) -> Result<EmbeddedMetadata, FormatError> {
     read_metadata_bytes(&std::fs::read(path)?)
 }
 
+/// True if the document at `path` has an `Encrypt` entry: the app does not read it.
+pub(crate) fn is_encrypted(path: &Path) -> Result<bool, FormatError> {
+    let mut data = Vec::new();
+    std::io::Read::read_to_end(&mut crate::open_no_wait(path)?, &mut data)?;
+    match Document::load(&data) {
+        Ok(_) => Ok(false),
+        Err(e) if document::is_encrypted_error(&e) => Ok(true),
+        Err(e) => Err(e),
+    }
+}
+
 pub fn read_metadata_bytes(data: &[u8]) -> Result<EmbeddedMetadata, FormatError> {
     metadata_of(&Document::load(data)?)
 }

@@ -166,13 +166,13 @@ sync-screen-no-changes = No changes
 sync-screen-counting-changes = Counting changes…
 sync-screen-hide = Hide
 sync-screen-show = Show
-# Send to device and Remove from device write to the device: only a sync never adds or
-# removes books there.
-sync-screen-sync-never-adds-or-removes = { $count ->
-    [one] Sync skips it. A sync never adds or removes books on the device: send or remove a book from its book page.
-   *[other] Sync skips them. A sync never adds or removes books on the device: send or remove a book from its book page.
+# Under the line of the books that only the device has, beside sync-device-only-import.
+sync-device-only-note = { $count ->
+    [one] A sync skips it. Import it to read it here and to sync it.
+   *[other] A sync skips them. Import them to read them here and to sync them.
 }
-sync-screen-keep-one-app-add-its = To keep one in { -brand-name }, add its file with Add books. The next sync then covers it.
+# Opens the sheet that brings these books into the library.
+sync-device-only-import = Import…
 sync-screen-app-leaves-these-out-every = { -brand-name } leaves these out of every sync with this device.
 sync-screen-options-for-this-device = Options for this device
 # The line under sync-screen-options-for-this-device while the device has not synced yet: its

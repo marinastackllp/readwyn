@@ -657,6 +657,11 @@ macro_rules! define_call {
                 skip: Vec<BookId>,
             },
 
+            Jobs,
+            StopJob {
+                job: JobId,
+            },
+
             ListBooks {
                 library: LibraryId,
                 query: BookQuery,
@@ -996,6 +1001,7 @@ macro_rules! define_call {
                     | SpeechTag { .. }
                     | WordsSaved { .. }
                     | Standing
+                    | Jobs
                     | AskForLevel { .. } => Level::Guest,
                     // The close of a reading is `CloseReader`; every other change of the
                     // queue changes the reading data.
@@ -1029,6 +1035,7 @@ macro_rules! define_call {
                     | ImportCalibre { .. }
                     | ScanCalibre { .. }
                     | StartImport { .. }
+                    | StopJob { .. }
                     | AddBooks { .. }
                     | AddProgress { .. }
                     | EditDetails { .. }

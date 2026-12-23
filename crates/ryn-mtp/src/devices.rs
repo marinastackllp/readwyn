@@ -314,6 +314,34 @@ impl Devices {
         result
     }
 
+    /// The size on the device of the file `path` of the device at `mount`, and true if its
+    /// mirror holds only a part of the file.
+    pub fn file_size(&self, mount: &Path, path: &str) -> Option<(u64, bool)> {
+        let slot = self.slot(mount)?;
+        let inner = slot.inner.lock();
+        Some((inner.mirror.size(path)?, inner.mirror.partial(path)))
+    }
+
+    /// The whole file `path` of the device at `mount`, for the import of a book: the mirror
+    /// holds only a part of a book. The read holds at most the size that the last refresh
+    /// gave.
+    pub fn read_file(&self, mount: &Path, path: &str) -> Result<Vec<u8>, MtpError> {
+        let slot = self.slot(mount).ok_or(MtpError::Gone)?;
+        let bus = self.bus.read().clone().ok_or(MtpError::Gone)?;
+        let mut inner = slot.inner.lock();
+        let result = (|| {
+            let inner = &mut *inner;
+            let size = inner
+                .mirror
+                .size(path)
+                .ok_or_else(|| MtpError::NotFound(path.to_owned()))?;
+            let responder = self.session(&slot, &mut inner.responder, bus.as_ref())?;
+            responder.read(path, size)
+        })();
+        self.settle(&slot, &mut inner, &result);
+        result
+    }
+
     /// "Eject": closes the session of the device at `mount`. The device stays out of the list
     /// until it leaves the bus.
     pub fn eject(&self, mount: &Path) -> Result<(), MtpError> {

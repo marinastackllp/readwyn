@@ -134,6 +134,8 @@ window-importing-calibre = calibre-இலிருந்து இறக்க�
 # in the app (QuitWhileImporting.dc.html). The text counts the books that arrived and names
 # their library.
 window-quit-importing-title = calibre-இலிருந்து இறக்குமதியை நிறுத்திவிட்டு வெளியேறவா?
+# The same question for an import from an e-reader.
+window-quit-importing-device-title = { $device }-இலிருந்து இறக்குமதியை நிறுத்திவிட்டு வெளியேறவா?
 window-quit-importing-text = { $count ->
     [one] தற்போதைய புத்தகத்துக்குப் பிறகு இறக்குமதி நிற்கும். வந்து சேர்ந்த புத்தகம் “{ $library }”-இல் அப்படியே இருக்கும்.
    *[other] தற்போதைய புத்தகத்துக்குப் பிறகு இறக்குமதி நிற்கும். வந்து சேர்ந்த { $count } புத்தகங்கள் “{ $library }”-இல் அப்படியே இருக்கும்.

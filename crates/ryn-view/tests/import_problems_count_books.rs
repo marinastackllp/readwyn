@@ -28,6 +28,7 @@ fn the_toast_of_an_import_counts_the_books_with_problems_not_the_problems() {
             "Emma (3): cover.jpg is missing".into(),
         ],
         problem_books: 1,
+        device: None,
     };
     let (message, _) = job_message(&job, "Kids");
     assert_eq!(

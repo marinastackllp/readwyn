@@ -8,6 +8,7 @@ pub mod kobo;
 pub mod kobo_layouts;
 pub mod mtp;
 pub mod narration;
+pub mod protection;
 pub mod sqlite;
 pub mod structure;
 

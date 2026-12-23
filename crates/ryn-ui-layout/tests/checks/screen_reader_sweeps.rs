@@ -568,6 +568,7 @@ fn every_progress_bar_has_a_name() {
                 message: None,
                 warnings: vec![],
                 problem_books: 0,
+                device: None,
             }];
             cx.notify();
         });

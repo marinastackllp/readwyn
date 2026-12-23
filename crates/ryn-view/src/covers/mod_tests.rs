@@ -91,6 +91,7 @@ fn the_notices_count_the_books_and_the_covers() {
         message: None,
         warnings: Vec::new(),
         problem_books: 0,
+        device: None,
     };
     assert_eq!(
         running_headline(&job),
@@ -181,6 +182,7 @@ fn job(id: u64, state: JobState, message: Option<&str>) -> Job {
         message: message.map(str::to_owned),
         warnings: Vec::new(),
         problem_books: 0,
+        device: None,
     }
 }
 

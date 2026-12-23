@@ -162,6 +162,7 @@ fn the_quit_while_importing_alert(cx: &mut TestAppContext) {
             message: None,
             warnings: vec![],
             problem_books: 0,
+            device: None,
         }];
         cx.notify();
     });

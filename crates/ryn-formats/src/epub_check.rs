@@ -19,7 +19,7 @@ use crate::meta::decode_text_file;
 pub const CHECK_RULES: u32 = 1;
 
 /// The largest entry that the check reads: the package, the container, the contents.
-const MAX_READ: u64 = 16 * 1024 * 1024;
+pub(crate) const MAX_READ: u64 = 16 * 1024 * 1024;
 
 /// The most problems of one EPUB that the check keeps, each with its own line. A broken
 /// real EPUB has a few. Without a bound, a manifest of many missing files gives a line
@@ -43,6 +43,17 @@ pub struct EpubHealth {
     pub broken: Vec<String>,
     /// The EPUB has an encrypted file that is not an obfuscated font.
     pub drm: bool,
+}
+
+/// True if `encryption`, the document `META-INF/encryption.xml`, names an algorithm that is
+/// not font obfuscation (`FONT_OBFUSCATION`).
+pub(crate) fn names_drm(encryption: &Element) -> bool {
+    encryption
+        .descendants()
+        .into_iter()
+        .filter(|e| e.name == "encryptionmethod")
+        .filter_map(|e| e.attr("algorithm"))
+        .any(|algorithm| !FONT_OBFUSCATION.contains(&algorithm.trim()))
 }
 
 /// Checks the EPUB at `path`: the manifest against the files of the archive, the links of
@@ -106,12 +117,7 @@ pub fn check(path: &Path) -> Result<EpubHealth, FormatError> {
     };
     let mut health = EpubHealth::default();
     if let Some(encryption) = read("META-INF/encryption.xml") {
-        health.drm = encryption
-            .descendants()
-            .into_iter()
-            .filter(|e| e.name == "encryptionmethod")
-            .filter_map(|e| e.attr("algorithm"))
-            .any(|algorithm| !FONT_OBFUSCATION.contains(&algorithm.trim()));
+        health.drm = names_drm(&encryption);
     }
     let Some(container) = read("META-INF/container.xml") else {
         health

@@ -256,6 +256,14 @@ impl DeviceSync<'_> {
         Ok(value)
     }
 
+    /// The error of the fault `error` of the MTP device at `mount`.
+    pub(crate) fn mtp_fault(&self, mount: &Path, error: MtpError) -> ApiError {
+        match self.mtp_maker(mount) {
+            Ok(maker) => mtp_error(error, maker),
+            Err(gone) => gone,
+        }
+    }
+
     /// "Eject" of an MTP device: closes its session (`ryn_mtp::Devices::eject`). The device
     /// stays usable while it is connected, and its session opens again when it connects
     /// again. A busy device or one that another program holds ejects too: Readwyn lets it go.
