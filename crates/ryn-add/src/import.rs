@@ -19,7 +19,7 @@ use ryn_api::{
 };
 use ryn_formats::comic::ComicScan;
 use ryn_host::jobs::{OnCaller, run_on_caller, spawn};
-use ryn_host::library_file::write_library_file;
+use ryn_host::library_file::{remove_import_mark, write_library_file};
 use ryn_host::store::{StoreLock, lock_store, store_error};
 use ryn_importer::{CalibreLibrary, ScannedBook};
 use ryn_match::duplicates::{self, Facts, Keys, MatchIndex};
@@ -590,8 +590,9 @@ impl dyn AddHost + '_ {
         // "done" never undoes the import at the next start. An import that this process
         // handed over stays running in the list and keeps the mark: it goes on in the process
         // that takes the libraries (`Slot::at_end`). The mark goes whatever the read at the
-        // start gave: a library without the mark stays as it is.
-        slot.at_end(move |_| write_library_file(&folder, &id, false));
+        // start gave: a library without the mark stays as it is. If the write fails, the mark
+        // goes before the next change of the library (`remove_import_mark`).
+        slot.at_end(move |_| remove_import_mark(&folder, &id));
         let hooks = self.import_hooks();
         spawn("ryn-import", slot, move |slot| {
             run_import(slot, &store, &calibre, &comics, at, &plan, &hooks);

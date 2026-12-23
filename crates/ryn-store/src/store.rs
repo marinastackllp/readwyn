@@ -42,6 +42,8 @@ pub struct Store {
     cache: Cache,
     writer: SegmentWriter,
     clock: Arc<dyn Clock>,
+    /// The step before each append: see [`Store::set_before_append`].
+    before_append: Option<BeforeAppend>,
     /// The version of the cache: see [`Store::version`].
     version: u64,
     /// The version of the genres and the tags: see [`Store::labels_version`].
@@ -70,6 +72,10 @@ pub struct Store {
     #[cfg(test)]
     fail_next_rebuild: bool,
 }
+
+/// The step before each append of a store ([`Store::set_before_append`]). It gets the data
+/// folder.
+pub type BeforeAppend = fn(&Path) -> Result<(), StoreError>;
 
 /// True if `event` can change the genres or the tags of a book, or which books there are.
 fn changes_labels(event: &Event) -> bool {
@@ -229,6 +235,7 @@ impl Store {
             cache,
             writer,
             clock,
+            before_append: None,
             version,
             labels_version: version,
             changes: Changes::default(),
@@ -277,6 +284,12 @@ impl Store {
             ));
         }
         Ok(store)
+    }
+
+    /// Sets a step that each append runs first, with the data folder. If the step fails, the
+    /// append fails with its error, and the log and the cache are as before.
+    pub fn set_before_append(&mut self, step: BeforeAppend) {
+        self.before_append = Some(step);
     }
 
     pub fn data_dir(&self) -> &Path {
@@ -420,6 +433,9 @@ impl Store {
                     )));
                 }
             }
+        }
+        if let Some(step) = self.before_append {
+            step(&self.data_dir)?;
         }
         // Records that reached the log without the cache go to the cache first. If the cache
         // does not take them, the step fails while the log is as before.

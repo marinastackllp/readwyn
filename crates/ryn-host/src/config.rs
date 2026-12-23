@@ -301,10 +301,17 @@ pub fn io_error(path: &Path, error: io::Error) -> ApiError {
 /// empty file under the real name (`docs/security.md`). The folder must exist
 /// ([`replace_file`]).
 pub fn write_if_changed(path: &Path, contents: &[u8]) -> ApiResult<bool> {
+    check_folder_of(path)?;
+    try_write_if_changed(path, contents).map_err(|e| io_error(path, e))
+}
+
+/// [`write_if_changed`] with the error of the file system, for a caller that gives the error
+/// in a form of its own.
+pub(crate) fn try_write_if_changed(path: &Path, contents: &[u8]) -> io::Result<bool> {
     if fs::read(path).ok().as_deref() == Some(contents) {
         return Ok(false);
     }
-    replace_file(path, contents)?;
+    ryn_api::fs_temp::replace(path, contents)?;
     Ok(true)
 }
 
@@ -327,6 +334,14 @@ pub fn write_cache_if_changed(path: &Path, contents: &[u8]) -> ApiResult<bool> {
 /// back would keep the old file (`docs/storage.md`, "A folder that is gone"). Only the
 /// first start makes the app folder (`ryn_core::config::device_id`).
 pub fn replace_file(path: &Path, contents: &[u8]) -> ApiResult<()> {
+    check_folder_of(path)?;
+    // The temporary file holds the ID of this process: the next start removes it if this
+    // process stops before the rename (`ryn_api::fs_temp`).
+    ryn_api::fs_temp::replace(path, contents).map_err(|e| io_error(path, e))
+}
+
+/// Refuses a write of `path` if its folder is gone ([`replace_file`]).
+fn check_folder_of(path: &Path) -> ApiResult<()> {
     let parent = path.parent().ok_or_else(|| {
         // Not UI text: an error for developers: the app writes only files in a folder.
         ApiError::invalid(format!("{} is not a file in a folder", path.display()))
@@ -334,9 +349,7 @@ pub fn replace_file(path: &Path, contents: &[u8]) -> ApiResult<()> {
     if !parent.is_dir() {
         return Err(Fault::FolderGone.error());
     }
-    // The temporary file holds the ID of this process: the next start removes it if this
-    // process stops before the rename (`ryn_api::fs_temp`).
-    ryn_api::fs_temp::replace(path, contents).map_err(|e| io_error(path, e))
+    Ok(())
 }
 
 /// Makes the folder `dir` in its parent folder, if `dir` is missing. The parent folder must

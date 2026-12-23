@@ -2,15 +2,17 @@
 //! the mark of an import that has not ended. The creation and the open of a library read and
 //! write it in `ryn-core`, and the import from calibre marks it (`ryn-add`).
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::io::{self, ErrorKind};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
+use parking_lot::Mutex;
 use ryn_api::{ApiError, ApiResult, LibraryId};
 use ryn_text::text;
 use serde::{Deserialize, Serialize};
 
-use crate::config::{io_error, write_if_changed};
+use crate::config::{io_error, try_write_if_changed, write_if_changed};
 
 pub const LIBRARY_FILE: &str = "library.json";
 
@@ -30,7 +32,8 @@ pub struct LibraryFile {
     /// import again. The homes of the other rules of the mark: `spawn_import` and `import_now`
     /// (`crates/ryn-add/src/import.rs`), and `Slot::at_end` and `not_started`
     /// (`crates/ryn-core/src/jobs.rs`) for its removal at the end of the import;
-    /// `clear_import_mark` (`crates/ryn-add/src/import_marks.rs`) for the removal itself;
+    /// [`remove_import_mark`] and `remove_left_mark` for the removal itself, also after a
+    /// removal that failed, and [`forget_left_mark`] for a library that is deleted;
     /// `import_stopped` and `import_of_another_process` for a mark of a process that stopped
     /// or that runs; `import_marked` for a `library.json` that does not read; and
     /// `undo_unfinished_imports` and `Core::hold_libraries` for the start.
@@ -93,17 +96,63 @@ pub fn check_library_format(folder: &Path) -> ApiResult<()> {
 /// Writes the identity file of a library, with or without the mark of an import that has
 /// not ended.
 pub fn write_library_file(data_folder: &Path, id: &LibraryId, importing: bool) -> ApiResult<()> {
-    let identity = serde_json::to_vec_pretty(&LibraryFile {
+    let identity = identity(id, importing).map_err(|e| ApiError::other(e.to_string()))?;
+    write_if_changed(&data_folder.join(LIBRARY_FILE), &identity)?;
+    Ok(())
+}
+
+/// The bytes of `library.json` of the library `id`. The mark names this process.
+fn identity(id: &LibraryId, importing: bool) -> serde_json::Result<Vec<u8>> {
+    serde_json::to_vec_pretty(&LibraryFile {
         id: id.clone(),
         format: LIBRARY_FORMAT,
         importing,
         importer: importing.then(std::process::id),
     })
-    .map_err(|e| ApiError::other(e.to_string()))?;
-    write_if_changed(&data_folder.join(LIBRARY_FILE), &identity)?;
+}
+
+/// The libraries whose import ended while the write that removes its mark failed (a full
+/// disk, a read-only disk, a folder that went away), by data folder. The user goes on with
+/// such a library, and the next start would remove it with each later change. The record is
+/// of the process, as the mark is: the mark names the process of the import. It goes with
+/// the library ([`forget_left_mark`]).
+static LEFT_MARKS: Mutex<BTreeMap<PathBuf, LibraryId>> = Mutex::new(BTreeMap::new());
+
+/// Removes the mark of an import that ended from the library `id` in `data_folder`: the books
+/// that arrived stay. If the write fails, the process tries again at each use of the store of
+/// the library, before each append to its log, and at its close (`remove_left_mark`).
+pub fn remove_import_mark(data_folder: &Path, id: &LibraryId) -> ApiResult<()> {
+    LEFT_MARKS.lock().insert(data_folder.to_owned(), id.clone());
+    remove_left_mark(data_folder).map_err(|e| io_error(&data_folder.join(LIBRARY_FILE), e))
+}
+
+/// Tries again to remove the mark of an import that ended from the library in `data_folder`,
+/// if an earlier removal failed ([`remove_import_mark`]). While it fails, no change may go
+/// into the library. A folder whose `library.json` names another library has no such mark, and
+/// the file stays as it is. If the file does not read, its library is not known: nothing is
+/// written, and the removal fails.
+pub(crate) fn remove_left_mark(data_folder: &Path) -> io::Result<()> {
+    let left = LEFT_MARKS.lock().get(data_folder).cloned();
+    let Some(id) = left else {
+        return Ok(());
+    };
+    if library_id(data_folder)?.is_none_or(|found| found == id) {
+        try_write_if_changed(&data_folder.join(LIBRARY_FILE), &identity(&id, false)?)?;
+    }
+    forget_left_mark(&id);
     Ok(())
+}
+
+/// Drops the removal that [`remove_import_mark`] could not do for the library `id`: the mark
+/// is gone, or the library is. A new library can get the data folder of a deleted one.
+pub fn forget_left_mark(id: &LibraryId) {
+    LEFT_MARKS.lock().retain(|_, left| left != id);
 }
 
 #[cfg(test)]
 #[path = "library_file_format_tests.rs"]
 mod format_tests;
+
+#[cfg(test)]
+#[path = "library_file_left_mark_tests.rs"]
+mod left_mark_tests;

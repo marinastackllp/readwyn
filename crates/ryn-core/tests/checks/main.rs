@@ -67,6 +67,7 @@ mod import_into_a_library_with_books;
 mod import_problem_books;
 mod import_start_that_fails_leaves_no_library;
 mod import_while_adding;
+mod import_whose_mark_does_not_go;
 mod input_limits;
 mod jobs;
 mod jobs_through_the_switch;

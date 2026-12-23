@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use ryn_api::{ApiResult, LibraryId};
 use ryn_host::config::io_error;
-use ryn_host::library_file::{LIBRARY_FILE, LibraryFile, write_library_file};
+use ryn_host::library_file::{LIBRARY_FILE, LibraryFile, remove_import_mark};
 
 use crate::AddHost;
 
@@ -57,10 +57,11 @@ pub fn import_marked(data_folder: &Path) -> ApiResult<bool> {
 impl dyn AddHost + '_ {
     /// Removes the mark of an import that ended in this process from the library `library`
     /// (`LibraryFile::importing`): the books that arrived stay, and the next start does not
-    /// undo the import. A library that is gone has no mark to remove. The write takes no lock.
+    /// undo the import. A library that is gone has no mark to remove. If the write fails, the
+    /// mark goes before the next change of the library ([`remove_import_mark`]).
     pub fn clear_import_mark(&self, library: &LibraryId) {
         if let Ok(info) = self.library(library) {
-            let _ = write_library_file(&info.data_folder, library, false);
+            let _ = remove_import_mark(&info.data_folder, library);
         }
     }
 
@@ -107,9 +108,9 @@ impl dyn AddHost + '_ {
             .map(|l| (l.id.clone(), l.data_folder.clone()))
             .collect();
         for (id, folder) in &kept {
-            // A mark that does not go stays: this start removes nothing, and the next start
-            // tries again.
-            let _ = write_library_file(folder, id, false);
+            // A mark that does not go stays, and this start removes nothing. The mark goes
+            // before the next change of the library, or the next start tries again.
+            let _ = remove_import_mark(folder, id);
         }
         let marked: Vec<LibraryId> = self
             .registered_libraries()

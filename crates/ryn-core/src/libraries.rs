@@ -1,7 +1,7 @@
 //! The libraries of the server: the first library, renames, and the figures of each
 //! library (`docs/features.md` row 9).
 
-use ryn_host::library_file::names_library;
+use ryn_host::library_file::{forget_left_mark, names_library};
 use ryn_text::text;
 use std::fs;
 use std::path::{Component, Path};
@@ -92,6 +92,7 @@ impl Core {
             }
             info
         };
+        forget_left_mark(library);
         // The slot leaves the map in its own statement: the lock of `stores` drops before
         // the close waits for a call that holds the store.
         let slot = self.stores.lock().remove(library);
@@ -205,6 +206,8 @@ impl Core {
         };
         drop(registry);
         drop(stores);
+        // If the list did not save, the mark must stay: the close below does not remove it.
+        forget_left_mark(id);
         if let Some(slot) = slot {
             slot.close();
         }
