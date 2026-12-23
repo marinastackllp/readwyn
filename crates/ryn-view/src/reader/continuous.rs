@@ -1,5 +1,5 @@
-//! Continuous reading with a screen reader (`docs/ui/accessibility.md`, "Continuous
-//! reading"): the document of the page holds the text of the whole chapter, and the
+//! Continuous reading with a screen reader: the document of the page holds the text of the
+//! whole chapter (`docs/information/reader.md`, "The page for a screen reader"), and the
 //! reader shows the page of a line that the screen reader reaches. This module gives the
 //! stable keys of the parts of that document and what the reader does for a reach.
 

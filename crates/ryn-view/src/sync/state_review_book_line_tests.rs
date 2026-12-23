@@ -1,5 +1,5 @@
 //! The lines of the review say the book of a change only when the cursor comes to the
-//! change from outside its book (`docs/ui/accessibility.md`, "The robots").
+//! change from outside its book.
 
 use super::*;
 use ryn_api::{SyncField, SyncItem};

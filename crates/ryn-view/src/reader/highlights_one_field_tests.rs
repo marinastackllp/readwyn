@@ -1,7 +1,6 @@
-//! The reader keeps the highlights of a chapter as it read them, until the book closes
-//! (`docs/engine/server.md`: "The reader and the edit sheet wait until they close"). A change of
-//! the colour in the popover must not store the note that the popover shows, and a save of
-//! the note must not store the colour that the popover shows: another Mac (or the
+//! The reader keeps the highlights of a chapter as it read them, until the book closes.
+//! A change of the colour in the popover must not store the note that the popover shows, and
+//! a save of the note must not store the colour that the popover shows: another Mac (or the
 //! Notebook) can have changed the other field meanwhile.
 
 use parking_lot::Mutex;

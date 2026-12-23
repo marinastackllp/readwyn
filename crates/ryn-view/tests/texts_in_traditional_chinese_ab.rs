@@ -1,9 +1,8 @@
 //! "This device" in Traditional Chinese, the fault AB2 of the second review of the other
-//! languages (`docs/ui/text.md`, "The check of the screens in each language"): a Kobo
-//! without a model name has no maker, and the texts that say "this { $maker }" wrote "這台
-//! 裝置", with the word for "device" in the place of a name. Each such text has its own
-//! message for "this device". The language of a process is set once, before its first text,
-//! so this test has a binary of its own.
+//! languages: a Kobo without a model name has no maker, and the texts that say
+//! "this { $maker }" wrote "這台 裝置", with the word for "device" in the place of a name.
+//! Each such text has its own message for "this device". The language of a process is set
+//! once, before its first text, so this test has a binary of its own.
 
 use ryn_api::{Day, DeviceFeature as F, DeviceInfo, DeviceKind};
 use ryn_view::sync;

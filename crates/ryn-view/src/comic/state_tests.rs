@@ -451,7 +451,7 @@ fn a_tall_page_moves_up_and_down_and_a_swipe_to_the_side_still_turns() {
 
 /// A scroll with the platform key (⌘ on macOS, Ctrl on Linux and Windows) zooms, and
 /// does not pan or turn the page: one step of ⌘= for each notch of the wheel, in for a
-/// scroll up (`docs/reading/comics.md`, "The page reader").
+/// scroll up.
 #[test]
 fn a_scroll_with_the_platform_key_zooms() {
     use crate::reader::turn::SWIPE_DISTANCE;

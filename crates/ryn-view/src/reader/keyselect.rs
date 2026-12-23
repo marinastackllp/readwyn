@@ -255,7 +255,7 @@ impl ReaderModel {
         // Without a selection, the selection starts at the caret of the screen reader if it
         // put its caret in the pages that show (the end of Say All, its caret keys): the
         // unit at or after the caret forward, the unit before it back. Else at the start or
-        // the end of the pages (`docs/ui/accessibility.md`, "Continuous reading").
+        // the end of the pages.
         let caret = self
             .place
             .a11y_caret

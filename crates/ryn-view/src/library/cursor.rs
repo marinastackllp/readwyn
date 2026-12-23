@@ -1,5 +1,5 @@
-//! The keyboard cursor of the library grid and the list (`docs/ui/accessibility.md`, "The
-//! keyboard"): the place of the cursor after a key.
+//! The keyboard cursor of the library grid and the list: the place of the cursor after
+//! a key.
 
 /// The index of the book after `key`, from the book at `at` of `count` books in rows of
 /// `columns`: the arrow keys, Home, End, Page Up, and Page Down (four rows). Left and

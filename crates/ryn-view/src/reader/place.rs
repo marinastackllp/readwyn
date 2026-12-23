@@ -27,8 +27,7 @@ pub enum LinkAction {
     Footnote,
     /// The reader goes to the target of the link in the book.
     GoTo { chapter: u32, offset: u32 },
-    /// The system opens the address of a link that leaves the book, without a question
-    /// (`docs/reading/reader.md`, "Links and footnotes").
+    /// The system opens the address of a link that leaves the book, without a question.
     Open(String),
     /// Nothing: the address of the link is not one that a book can open.
     Nothing,
@@ -488,10 +487,9 @@ impl ReaderModel {
     /// [`Self::begin_turn`]. With `moves_caret` false, the caret of the screen reader stays
     /// where it is, in the spread that leaves: the front end asks for that for a turn with
     /// ← or → on a system whose screen reader says one character for each caret move after
-    /// these keys (Orca on Linux said a stray letter after each turn;
-    /// `docs/reading/reader.md`, "A screen reader that reads on"). A caret key then goes on
-    /// from the start of the spread that comes, as for each caret outside the pages that
-    /// show ([`ReaderModel::move_caret`]).
+    /// these keys (Orca on Linux said a stray letter after each turn).
+    /// A caret key then goes on from the start of the spread that comes, as for each caret
+    /// outside the pages that show ([`ReaderModel::move_caret`]).
     pub fn begin_turn_with(
         &mut self,
         to: SpreadRef,
@@ -560,8 +558,7 @@ impl ReaderModel {
 
     /// The place of ⌘↑ (`end` false) or ⌘↓ (`end` true), Ctrl+Home and Ctrl+End on Linux,
     /// in both views: the place of Home and End ([`Self::end_of_book`]). A screen reader
-    /// user presses these keys for the start and the end of a document
-    /// (`docs/ui/accessibility.md`, "The robots").
+    /// user presses these keys for the start and the end of a document.
     pub fn end_of_text(&self, end: bool) -> (u32, u32) {
         self.end_of_book(end)
     }
@@ -838,7 +835,7 @@ impl ReaderModel {
     /// The pages that show, for a screen reader ([`folio::spoken_place`]): the page of
     /// [`ReaderModel::page_line`], and in a spread of two pages the page beside it too
     /// ("Pages 12 to 13 of 300"). A turn of a spread moves two pages, and a screen reader
-    /// hears both (`docs/ui/accessibility.md`).
+    /// hears both.
     pub fn pages(&self) -> Option<folio::Pages> {
         let first = self.current_page()?;
         let shown = if self.scrolls() {

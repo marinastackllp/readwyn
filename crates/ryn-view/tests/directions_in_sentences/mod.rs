@@ -1,7 +1,7 @@
 //! The messages that name a direction of a sync ("Device → Readwyn") in a sentence, as the
-//! app makes them, for the tests of the fault W15 in each language (`docs/ui/text.md`, "The
-//! check of the screens in each language"): a line never breaks inside the name of a
-//! direction. Each test binary of a language sets its language first, then reads [`texts`].
+//! app makes them, for the tests of the fault W15 in each language: a line never
+//! breaks inside the name of a direction. Each test binary of a language sets its language
+//! first, then reads [`texts`].
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;

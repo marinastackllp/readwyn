@@ -105,8 +105,7 @@ impl Find {
     /// the text around it ("Match 2 of 41: …the keeper wound the lamp…"), else the count of
     /// the field ("No matches", "41 matches"). `None` without a query, and while the first
     /// answer of a query has not come: "No matches" would be wrong then. The find bar gives
-    /// it as a live status, so that a search, Return, and ⌘G say their result
-    /// (`docs/ui/accessibility.md`).
+    /// it as a live status, so that a search, Return, and ⌘G say their result.
     pub fn spoken_position(&self) -> Option<String> {
         if self.query.trim().is_empty() || (self.searching && self.matches.is_empty()) {
             return None;

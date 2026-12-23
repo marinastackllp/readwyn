@@ -1,9 +1,8 @@
 //! The forms of Japanese that the code makes, the faults AC1, AC2, and AC4 of the second
-//! review of the other languages (`docs/ui/text.md`, "The check of the screens in each
-//! language"): the Pages field of Edit details reads back the estimate in the words of the
-//! language, the count of a sync card takes no space before its bracket, and a date in a
-//! sentence never breaks. The language of a process is set once, before its first text, so
-//! these tests have a binary of their own.
+//! review of the other languages: the Pages field of Edit details reads back the
+//! estimate in the words of the language, the count of a sync card takes no space before
+//! its bracket, and a date in a sentence never breaks. The language of a process is set
+//! once, before its first text, so these tests have a binary of their own.
 
 use ryn_api::{Day, ReadingStats, StatsRange, Timestamp};
 

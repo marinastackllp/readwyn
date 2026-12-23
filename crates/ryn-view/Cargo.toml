@@ -10,7 +10,7 @@ license.workspace = true
 ryn-knobs.workspace = true
 log.workspace = true
 ryn-api.workspace = true
-# The text of the UI: the messages of `locales/` (`docs/ui/text.md`).
+# The text of the UI: the messages of `locales/`.
 ryn-text.workspace = true
 # The 3D library: the tier and the search of `library3d/state.rs`.
 ryn-library3d.workspace = true

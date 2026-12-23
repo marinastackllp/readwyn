@@ -21,9 +21,8 @@ fn row_lengths(grid: &CoverGrid) -> Vec<usize> {
     rows.into_iter().map(|(_, n)| n).collect()
 }
 
-/// The grid of the card of the top author for each count of covers
-/// (`docs/reading/stats.md`, "The grid of a card"): the covers, the rows from the top, and
-/// the width of a cover. The short row is on top.
+/// The grid of the card of the top author for each count of covers: the covers, the rows from
+/// the top, and the width of a cover. The short row is on top.
 const TABLE: [(usize, &[usize], f32); 12] = [
     (1, &[1], 96.),
     (2, &[2], 96.),

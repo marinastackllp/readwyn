@@ -188,8 +188,8 @@ pub struct SaveRequest {
     /// The number in the series that the save gives a series whose number field is empty:
     /// "1". The message after the save says it ([`ViewState::apply_saved_edit`]): otherwise
     /// the save says only "Saved 1 change", and the reader learns the number only from the
-    /// sheet the next time (`docs/ui/accessibility.md`, "The robots"). `None` if the user
-    /// typed the number or the save keeps the series.
+    /// sheet the next time. `None` if the user typed the number or the save keeps the
+    /// series.
     pub default_number: Option<String>,
 }
 
@@ -238,8 +238,7 @@ fn field_name(field: &Field) -> (String, bool) {
 
 /// The name of the field of the identifier `scheme` for a screen reader: "Identifier,
 /// ISBN", "Identifier, uri". A scheme that the app does not know is not named only by its
-/// raw name ("uri entry"): the name says that the field holds an identifier
-/// (`docs/ui/accessibility.md`, "The robots").
+/// raw name ("uri entry"): the name says that the field holds an identifier.
 pub fn identifier_spoken(scheme: &str) -> String {
     text!("edit-identifier-spoken", scheme = identifier_label(scheme))
 }
@@ -498,8 +497,7 @@ impl EditForm {
     /// The automatic section of the genres and the tags in the form: the rule of the
     /// backend (`ryn_library3d::automatic_genre`) once they differ from the stored ones,
     /// else the section that the backend gave. Otherwise the choice keeps the section of
-    /// the stored book after a new tag, and says the new section only after the save
-    /// (`docs/ui/accessibility.md`, "The robots").
+    /// the stored book after a new tag, and says the new section only after the save.
     fn draft_section_auto(&self) -> Genre {
         let (v, s) = (&self.values, &self.stored);
         if v.genres == s.genres && v.tags == s.tags {
@@ -655,8 +653,7 @@ impl EditForm {
     }
 
     /// The line under the Voice field while it is not changed: what the voice does, or
-    /// while the book has an audiobook, that the reader plays it only in its voice
-    /// (`docs/reading/listening.md`, section 6).
+    /// while the book has an audiobook, that the reader plays it only in its voice.
     pub fn voice_field_note(&self) -> String {
         match &self.audiobook_voice {
             Some(voice) => crate::listen::model::audiobook_voice_note(voice),
@@ -798,7 +795,7 @@ impl EditForm {
     /// field ([`EditForm::note`]), or what an empty number in the series becomes. A save
     /// gives a series without a number the number 1, and nothing else says so. The number
     /// says its rule also while it holds a number: a name that changes as the reader types
-    /// is said again after the first key (`docs/ui/accessibility.md`, "The robots").
+    /// is said again after the first key.
     pub fn spoken_note(&self, field: &Field) -> Option<&'static str> {
         if *field == Field::Number {
             return Some(text!("edit-note-number-default"));
@@ -1076,8 +1073,7 @@ impl EditForm {
     /// The name of the sheet for a screen reader, with the book that it edits: "Edit
     /// details of Walden, by Thoreau, Henry David". Orca speaks the description of the
     /// dialog only while the dialog holds no loose text, and then a description says the
-    /// author alone, without the title (`docs/ui/accessibility.md`, "The robots"). Orca always
-    /// speaks the name.
+    /// author alone, without the title. Orca always speaks the name.
     pub fn dialog_spoken(&self) -> String {
         let title = self.stored.title.as_str();
         if self.stored.authors.is_empty() {

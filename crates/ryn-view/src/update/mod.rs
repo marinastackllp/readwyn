@@ -1,5 +1,5 @@
 //! The notice of a new version on Linux (`LinuxLibrary.dc.html`). The backend checks
-//! readwyn.com at most once a day and has no notice on macOS (`docs/platforms/linux.md`, "Updates").
+//! readwyn.com at most once a day and has no notice on macOS.
 
 pub mod actions;
 

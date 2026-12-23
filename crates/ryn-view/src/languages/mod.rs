@@ -1,7 +1,6 @@
-//! The languages of the app and the fonts of their scripts (`docs/ui/text.md`, "The language
-//! of the app"; `docs/features.md`, "Languages"): the choice of Settings › Language, the
-//! part "Fonts for languages", the offer of a language at the top of the library, and the
-//! offer of a font in the reader.
+//! The languages of the app and the fonts of their scripts: the choice of Settings ›
+//! Language, the part "Fonts for languages", the offer of a language at the top of the
+//! library, and the offer of a font in the reader.
 
 pub mod actions;
 

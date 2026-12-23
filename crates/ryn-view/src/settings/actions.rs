@@ -79,7 +79,7 @@ pub fn load_dictionaries(backend: &dyn Backend) -> ApiResult<Vec<DictionaryInfo>
     backend.dictionaries()
 }
 
-/// Reads the fonts that the reader added (`docs/reading/reader.md`, "Added fonts").
+/// Reads the fonts that the reader added.
 pub fn load_reader_fonts(backend: &dyn Backend) -> ApiResult<Vec<AddedFont>> {
     backend.reader_fonts()
 }
@@ -240,9 +240,9 @@ pub fn set_appearance(backend: &dyn Backend, appearance: Appearance) -> ApiResul
     Ok(())
 }
 
-/// The accent icon helper of `accent` if this computer has its icon (`docs/storage.md`,
-/// "Accent icons"). `program` is the program of the helpers in the app. It downloads nothing,
-/// so the main thread can ask it. A failure gives none: the app shows the flat icon.
+/// The accent icon helper of `accent` if this computer has its icon. `program` is
+/// the program of the helpers in the app. It downloads nothing, so the main thread can ask it.
+/// A failure gives none: the app shows the flat icon.
 pub fn accent_icon(backend: &dyn Backend, accent: Accent, program: &Path) -> Option<PathBuf> {
     backend.accent_icon(accent, program).ok().flatten()
 }

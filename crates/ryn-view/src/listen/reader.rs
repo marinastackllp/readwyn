@@ -1,6 +1,6 @@
 //! Listening in the reader: the Listen button, the offer of a voice, the player bar, the
-//! sentence that is spoken, and the page that follows it (`docs/reading/listening.md`,
-//! "Listening in the reader"; `ReaderListening.dc.html`, `ReaderListenOffer.dc.html`).
+//! sentence that is spoken, and the page that follows it (`ReaderListening.dc.html`,
+//! `ReaderListenOffer.dc.html`).
 
 use std::ops::Range;
 
@@ -126,7 +126,7 @@ pub fn follows(new_shown: bool, previous_shown: Option<bool>) -> bool {
 /// `sentence` goes on into `shown`. Listening starts at the start of the sentence at the
 /// top of the spread, and that sentence can start on the page before. The page does not
 /// turn back to the first word and forward again, and the bar does not offer "Back to
-/// voice" (`docs/ui/accessibility.md`, "The robots").
+/// voice".
 pub fn waits_for_voice(word: &Range<u32>, sentence: &Range<u32>, shown: &Range<u32>) -> bool {
     word.end <= shown.start && sentence.start < shown.end && shown.start < sentence.end
 }

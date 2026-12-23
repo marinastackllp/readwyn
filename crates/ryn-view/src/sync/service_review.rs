@@ -39,7 +39,7 @@
 //! The same sheet imports a library export of Goodreads (`ImportGoodreads.dc.html`,
 //! `ImportGoodreadsReview.dc.html`, `ImportGoodreadsNothing.dc.html`,
 //! `ImportGoodreadsDone.dc.html`): the changes come from the export, in one direction, and
-//! nothing changes until "Import" (`docs/library/sync-services.md`, "The library export").
+//! nothing changes until "Import".
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -389,7 +389,7 @@ impl ServiceReview {
     }
 
     /// The books whose progress differs from the last progress sent. The sync does not send
-    /// it: the action "Send progress" of each book does (`docs/library/sync-services.md`, "Progress").
+    /// it: the action "Send progress" of each book does.
     pub fn progress(&self) -> &[ServiceProgressNote] {
         self.preview.as_ref().map_or(&[], |p| p.progress.as_slice())
     }

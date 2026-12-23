@@ -1,7 +1,7 @@
-//! The same device keeps what the Sync screen shows of it when only its details change
-//! (`docs/ui/accessibility.md`, "The robots"). The check for devices every two seconds finds
-//! other details of the same Kobo: otherwise the books that only the Kobo has leave the
-//! screen until the next load comes back, and the screen reader loses the focus on "Show".
+//! The same device keeps what the Sync screen shows of it when only its details change.
+//! The check for devices every two seconds finds other details of the same Kobo: otherwise
+//! the books that only the Kobo has leave the screen until the next load comes back, and
+//! the screen reader loses the focus on "Show".
 
 use super::*;
 use ryn_api::DeviceBookInfo;

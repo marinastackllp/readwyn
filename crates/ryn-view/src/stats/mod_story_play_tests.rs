@@ -1,6 +1,6 @@
-//! The story plays by itself (`docs/reading/stats.md`, "The story plays"): each card shows
-//! for its time ([`card_time`]), a pause or a hold stops the clock, and the last card stays. The clock
-//! of these tests is the time that the front end gives to [`StoryState::advance`].
+//! The story plays by itself: each card shows for its time ([`card_time`]), a pause or a hold
+//! stops the clock, and the last card stays. The clock of these tests is the time that the
+//! front end gives to [`StoryState::advance`].
 
 use std::time::Duration;
 

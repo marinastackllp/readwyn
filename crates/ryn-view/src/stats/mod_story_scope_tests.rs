@@ -1,6 +1,5 @@
-//! A story is always of one library (`docs/reading/stats.md`, "The years"). A late reply of
-//! the story of a year of one library never fills the story of the same year of another
-//! library.
+//! A story is always of one library. A late reply of the story of a year of one library never
+//! fills the story of the same year of another library.
 
 use super::*;
 

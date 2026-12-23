@@ -102,9 +102,9 @@ const HIGHLIGHT: Kind = |c| matches!(c, ReviewCard::MostHighlighted { .. });
 const WORDS: Kind = |c| matches!(c, ReviewCard::WordsSaved { .. });
 const SUMMARY: Kind = |c| matches!(c, ReviewCard::Summary { .. });
 
-/// The cards of the story of `review`, in the order of `docs/reading/stats.md`, "The
-/// cards". A review without cards (a year without a review) has no story, so it gets no
-/// framing card either. "Other places" is the lead-in of the top author and the top genre,
+/// The cards of the story of `review`, in the order of the documentation of this module. A
+/// review without cards (a year without a review) has no story, so it gets no framing card
+/// either. "Other places" is the lead-in of the top author and the top genre,
 /// and "Conversation" of the authors: each shows only with them. The order places each kind
 /// of card of the core (`each_kind_of_card_has_its_place` checks it).
 pub fn story_cards(review: &YearReview) -> Vec<StoryCard<'_>> {

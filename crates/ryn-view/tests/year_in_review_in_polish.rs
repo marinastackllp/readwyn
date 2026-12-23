@@ -1,9 +1,8 @@
-//! A month alone and a month in a date are two messages (`docs/ui/text.md`, "Known
-//! traps"). Polish writes a month in a date in the genitive ("20 maja 2026"), and a month
-//! alone in the nominative: the shelf of year in review ("maj"), the months that a screen
-//! reader speaks for the shelf, and the title of a month of the stats ("maj 2026"). The
-//! language of a process is set once, before its first text, so these tests have a binary
-//! of their own.
+//! A month alone and a month in a date are two messages. Polish writes a month in a
+//! date in the genitive ("20 maja 2026"), and a month alone in the nominative: the shelf of
+//! year in review ("maj"), the months that a screen reader speaks for the shelf, and the
+//! title of a month of the stats ("maj 2026"). The language of a process is set once,
+//! before its first text, so these tests have a binary of their own.
 
 use ryn_api::{BookId, Day, LibraryId, ReadingStats, ReviewBook, ShelfMonth, StatsRange, TopLists};
 use ryn_view::stats::{

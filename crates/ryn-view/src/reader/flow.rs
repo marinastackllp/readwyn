@@ -1,5 +1,5 @@
 //! The column of the view Scroll (`ReaderScroll`): the pages of the chapters near the
-//! view, put edge to edge (`docs/reading/reader.md`, "The view Scroll").
+//! view, put edge to edge.
 //!
 //! The column has no coordinates for the whole book: a place is a page of a chapter and a
 //! distance under the top of that page. The reader lays out only the chapters near the

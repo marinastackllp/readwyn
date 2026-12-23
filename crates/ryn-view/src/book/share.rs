@@ -1,6 +1,6 @@
 //! The image of a review (`BookReviewShare.dc.html`, `BookReviewShareWide.dc.html`): what
 //! the card shows of the book and of the review, its two shapes, and the name of the
-//! saved file. The front end paints the card (`docs/features.md`, "Share a review").
+//! saved file. The front end paints the card.
 
 use ryn_api::{BookDetail, ReadOutcome};
 use ryn_text::text;

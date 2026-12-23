@@ -1,6 +1,6 @@
 //! The sheet "<service> developer key" of Settings › Reading services: the developer key
 //! and its secret that the user enters for a reading service (`SettingsServiceKey.dc.html`,
-//! `SettingsServiceKeyRefused.dc.html`, `docs/library/sync-services.md`).
+//! `SettingsServiceKeyRefused.dc.html`).
 
 use ryn_api::{ApiResult, Backend, Connection, DeveloperKeyState, ServiceInfo, ServiceKey};
 

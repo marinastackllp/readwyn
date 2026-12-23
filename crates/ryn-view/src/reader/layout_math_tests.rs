@@ -1,4 +1,4 @@
-//! The formulas of a chapter in the layout of the reader (`docs/engine/maths.md`, "The drawing").
+//! The formulas of a chapter in the layout of the reader.
 
 use super::tests::FakeMeasure;
 use super::*;

@@ -1,5 +1,5 @@
 //! The rules of the page reader of a comic, apart from GPUI: which pages show together,
-//! where they go in the pages area, and what the footer says (`docs/reading/comics.md`).
+//! where they go in the pages area, and what the footer says.
 
 use ryn_api::{ComicPage, ReadingDirection};
 
@@ -18,7 +18,7 @@ pub const DEFAULT_ASPECT: f32 = 2.0 / 3.0;
 pub const ZOOM_STEP: f32 = 1.25;
 pub const MIN_ZOOM: f32 = 1.0;
 /// The largest zoom of the comic reader, as a factor of the fit. A zoom step, a pinch, or
-/// a scroll with ⌘ stops there (`docs/reading/comics.md`, "The page reader").
+/// a scroll with ⌘ stops there.
 pub const MAX_ZOOM: f32 = 4.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

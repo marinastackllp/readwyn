@@ -1,5 +1,5 @@
 //! The words of the rows of Settings for a screen reader, and the saved name that shows at
-//! once (`docs/ui/accessibility.md`, "The robots").
+//! once.
 
 use std::path::PathBuf;
 

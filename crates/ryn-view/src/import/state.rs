@@ -48,9 +48,9 @@ pub struct ImportForm {
     pub default_source: PathBuf,
     /// True once the folder chooser of the system opened over the sheet. When the window is
     /// active again, Orca presents the dialog again with its texts, and the reader would
-    /// hear the whole list of what comes over a second time before the focused control
-    /// (`docs/ui/accessibility.md`, "The robots"). The list is then no text of the dialog for
-    /// a screen reader: it was said when the sheet opened.
+    /// hear the whole list of what comes over a second time before the focused control.
+    /// The list is then no text of the dialog for a screen reader: it was said when the sheet
+    /// opened.
     pub left_for_chooser: bool,
 }
 
@@ -135,7 +135,7 @@ impl ImportForm {
 
     /// True if the sheet scans when it opens. In the App Sandbox without a source, the
     /// sheet waits for the user to pick the folder: the app reads no folder that the user
-    /// did not select (`docs/engine/server.md`, "The App Sandbox").
+    /// did not select.
     pub fn scans_at_open(&self, source: Option<&Path>) -> bool {
         source.is_some() || !self.sandboxed
     }
@@ -189,7 +189,7 @@ impl ImportForm {
     /// True if "Import into" offers a choice: a new library, or a library of the server.
     /// Without such a library, the only target is a new library, and the row is no radio
     /// group. Otherwise Orca says "A new library, selected radio button, 1 of 1", a choice
-    /// that is not there (`docs/ui/accessibility.md`, "The robots").
+    /// that is not there.
     pub fn offers_a_choice(&self) -> bool {
         !self.libraries.is_empty()
     }
@@ -386,7 +386,7 @@ impl ImportForm {
     /// whether "Import into" is a choice. The scan gives the time of the import. If the
     /// dialog took the focus while the scan ran, Orca would say "The time shows after you
     /// choose the library." although the library is chosen, and no later status would say
-    /// the time (`docs/ui/accessibility.md`, "The robots").
+    /// the time.
     pub fn takes_first_focus(&self) -> bool {
         self.waits_for_folder() || (self.libraries_known && self.scanning.is_none())
     }
@@ -420,8 +420,8 @@ impl ImportForm {
     }
 
     /// True if "Import" can start: a scan found books, the import takes a book and, for a
-    /// new library, no library of `libraries` has its name, without regard to case
-    /// (`docs/features.md`, row 9). `typed` is the text of the field of the name.
+    /// new library, no library of `libraries` has its name, without regard to case.
+    /// `typed` is the text of the field of the name.
     pub fn can_start(&self, typed: &str, libraries: &[LibraryInfo]) -> bool {
         let Some(request) = self.start_request(typed) else {
             return false;
@@ -591,7 +591,7 @@ impl ViewState {
     /// sheet first, and loads the libraries after this. Returns what a live status says if
     /// the window now shows another library than before. Otherwise the switch is silent:
     /// the focus goes to the search, whose name gives no library, and the reader does not
-    /// know which library shows (`docs/ui/accessibility.md`, "The robots").
+    /// know which library shows.
     pub fn apply_import_started(&mut self, job: Job) -> Option<&'static str> {
         self.library.extras.import_done = None;
         self.library.extras.jobs.retain(|j| j.id != job.id);

@@ -2,8 +2,8 @@
 //! Settings › E-readers. The load of the Sync screen reads the options of the Kobo only after
 //! it counted the changes of both directions, which reads the whole Kobo database. Until
 //! then, the switches of "Options for this device" do not show the defaults as the options
-//! of the Kobo, and a click on one does not store them as its options (`docs/features.md`,
-//! row 7: the Sync screen shows only the options of the device that it shows).
+//! of the Kobo, and a click on one does not store them as its options: the
+//! Sync screen shows only the options of the device that it shows.
 
 use std::collections::HashMap;
 

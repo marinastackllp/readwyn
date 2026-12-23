@@ -59,8 +59,8 @@ fn a_narrated_book_says_its_narration_without_a_voice() {
     assert_eq!(listen_item_line(true, Some(&none)), line);
 }
 
-/// A voice that the user chose for the book reads in place of the narration
-/// (`docs/reading/listening.md`): the line names the voice.
+/// A voice that the user chose for the book reads in place of the narration: the
+/// line names the voice.
 #[test]
 fn a_voice_chosen_for_a_narrated_book_wins_over_the_narration() {
     let line = listen_item_line(true, Some(&no_audiobook(false)));

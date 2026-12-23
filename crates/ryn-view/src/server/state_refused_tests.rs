@@ -1,7 +1,6 @@
 //! The changes from offline that the other Mac refused for good: the check of the server
 //! takes the books after the check of the connection, shows one error toast that names
-//! them, and reloads the books of the current library (`docs/features.md`, "Optimistic
-//! changes").
+//! them, and reloads the books of the current library.
 
 use std::collections::BTreeMap;
 

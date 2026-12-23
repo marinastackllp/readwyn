@@ -48,8 +48,7 @@ fn a_refused_bold_face_does_not_forget_the_regular_face_that_loaded() {
     let mut doc = doc();
     // The user picks Booker-Regular.ttf and Booker-Bold.ttf in "Add font…". Both pass the
     // check of the core, which keeps a copy of each in `fonts/`. The text system loads the
-    // regular face and refuses the bold face (`docs/reading/reader.md`, "Added fonts": "If the
-    // text system refuses a font that the check passed").
+    // regular face and refuses the bold face.
     let mut calls = 0;
     let applied = doc.apply_add_font_files(
         vec![

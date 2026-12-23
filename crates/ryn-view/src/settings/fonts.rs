@@ -1,6 +1,6 @@
-//! The list of the fonts that the reader added (`docs/reading/reader.md`, "Added fonts"), as the
-//! Font menus offer them. The front end keeps the faces of each font for its text system;
-//! this list holds only the id, the family, and whether the font shows.
+//! The list of the fonts that the reader added, as the Font menus offer them. The
+//! front end keeps the faces of each font for its text system; this list holds only the id,
+//! the family, and whether the font shows.
 
 use ryn_api::ReaderFont;
 
@@ -90,7 +90,7 @@ impl AddedFonts {
 /// True if the computer has `font`: an added font always, and a font of the app if
 /// `families` (the families that the text system knows, with the fonts of the app) names
 /// its family, without regard to case. The tile of a font that the computer lacks says
-/// "Not on this computer" (`docs/reading/reader.md`, "Fonts").
+/// "Not on this computer".
 pub fn on_this_computer(font: ReaderFont, families: &[String]) -> bool {
     match font {
         ReaderFont::Added(_) => true,

@@ -4,8 +4,7 @@ use ryn_api::{ReaderMargins, ReaderSettings};
 /// The least width of a layout: the least window of the app is 960 px of layout, and with
 /// Larger text at 200 % it grows to 1920 px, but never past 95 % of the display
 /// (`crate::a11y::apply_zoom_to` of `ryn-ui`). The layouts work down to a display of
-/// 1280 px (`docs/ui/accessibility.md`, "Larger text"): 1216 px of window, so 608 px of
-/// layout.
+/// 1280 px: 1216 px of window, so 608 px of layout.
 ///
 /// Under this width the layout is not defined: with the contents panel open, the column
 /// can start left of 392 px or end past the window, and the padding can be negative
@@ -30,7 +29,7 @@ fn closed_column_fits(width: f32, closed: &Geometry) -> bool {
 /// 1920 px, each margin, each page mode, and each text size from 12 to 36. Where the
 /// column of the closed panel fits right of the panel, the page keeps it, so the panel
 /// changes no line and no page number. Where it does not fit, the column is narrower,
-/// beside the panel (`docs/reading/reader.md`, "The pages and the turn buttons").
+/// beside the panel.
 #[test]
 fn the_text_never_lies_under_the_contents_panel() {
     let mut settings = Vec::new();

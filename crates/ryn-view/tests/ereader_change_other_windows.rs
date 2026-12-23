@@ -70,7 +70,7 @@ fn new_kobo() -> DeviceInfo {
 
 /// A backend that keeps the server's record of my Kobo (`known_devices`) and the library's
 /// record of it (`device_books`), with a rename and a forget in every library, as the core
-/// does (`docs/features.md` row 7).
+/// does.
 struct Records {
     known: Mutex<Vec<KnownDevice>>,
     registered: Mutex<Option<RegisteredDevice>>,
@@ -197,9 +197,9 @@ impl PartialBackend for Records {
     }
 
     /// I opened a finished book on my Kobo again: its status, progress, and time are 3
-    /// changes Device → Readwyn, unless "Keep finished books" is on (`docs/features.md` row
-    /// 7). The counts take the options of Settings › E-readers, as the core does for a
-    /// device without options of its own.
+    /// changes Device → Readwyn, unless "Keep finished books" is on. The counts take
+    /// the options of Settings › E-readers, as the core does for a device without options of
+    /// its own.
     fn sync_counts(&self, _: &LibraryId, _: &std::path::Path) -> ApiResult<SyncCounts> {
         self.read("sync_counts")?;
         let changes = if self.options.lock().skip_finished_when_reopened {

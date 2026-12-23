@@ -163,7 +163,7 @@ pub fn card_visual(card: &ReviewCard) -> Option<CardVisual<'_>> {
         }
         ReviewCard::FastestFinish { book, .. } => CardVisual::FastestFinish(book),
         // The book of the card first, then the other books with its rating, all of one
-        // size (`docs/reading/stats.md`, "The grid of a card").
+        // size.
         ReviewCard::HighestRated { book, covers, .. } => CardVisual::Grid(
             std::iter::once(book)
                 .chain(covers)

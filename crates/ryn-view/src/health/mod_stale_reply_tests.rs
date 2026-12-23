@@ -58,8 +58,7 @@ fn a_health_reply_of_the_library_before_does_not_show() {
     state.select_library(home.clone());
     state.go(Screen::Health);
 
-    // The panel of Home (a large library: its first count takes seconds,
-    // `docs/library/health.md`, "Speed") starts to load.
+    // The panel of Home (a large library: its first count takes seconds) starts to load.
     let home_load = state
         .health_load_request()
         .expect("the panel of Home loads");

@@ -1,9 +1,9 @@
 //! The changes of one book that show before the library stores them: the rating, the
-//! reading status, a shelf, and the reading progress (`docs/features.md`, "Optimistic
-//! changes"). The view shows the new value at once and marks it as pending. The reply
-//! confirms it, or the view shows the value from before again and the toast says why. A
-//! number in the request makes the reply of an older change of the same field stale. Only
-//! the view holds the pending values: the cache of the library stays as the log builds it.
+//! reading status, a shelf, and the reading progress. The view shows the new value
+//! at once and marks it as pending. The reply confirms it, or the view shows the value from
+//! before again and the toast says why. A number in the request makes the reply of an
+//! older change of the same field stale. Only the view holds the pending values: the cache
+//! of the library stays as the log builds it.
 
 use std::collections::HashMap;
 

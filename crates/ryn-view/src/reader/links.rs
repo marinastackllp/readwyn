@@ -1,6 +1,5 @@
 //! The links of a page: each link is one stop of the keyboard and one node for a screen
-//! reader, also when the lines of the page split it (`docs/ui/accessibility.md`, "Links and
-//! footnotes").
+//! reader, also when the lines of the page split it.
 
 use std::ops::Range;
 

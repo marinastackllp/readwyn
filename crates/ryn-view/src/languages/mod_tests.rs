@@ -204,7 +204,7 @@ fn remove_asks_first_only_for_the_font_that_the_app_needs() {
 #[test]
 fn the_offer_shows_in_each_step_until_not_now() {
     // The offer is in the language that it offers, while the app is in English: each text
-    // is the Tamil message (`docs/features.md`, row 47).
+    // is the Tamil message.
     let script = script_name_in("ta", Script::Tamil);
     let mut state = state(&["ta-IN"], None);
     let offer = state.offer("en", "ta").unwrap();

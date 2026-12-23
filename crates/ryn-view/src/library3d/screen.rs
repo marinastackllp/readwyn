@@ -37,8 +37,8 @@ pub struct Library3dScreen {
     pub covers_none: HashSet<usize>,
     /// The materials of the visit (`materials`).
     pub materials: super::materials::MaterialsView,
-    /// The book in front of the user in the shelf navigation (`docs/library/3d.md`, "Shelf
-    /// navigation"): a position in the shelf order.
+    /// The book in front of the user in the shelf navigation: a position in the
+    /// shelf order.
     pub cursor: Option<usize>,
     /// The user moves with the keys of the shelf navigation: the caption and the outline
     /// of the book in front show.
@@ -47,8 +47,7 @@ pub struct Library3dScreen {
     pub spoken: String,
     /// The same words came again: the label changes, so that a screen reader speaks them.
     spoken_again: bool,
-    /// The 3D library could not open: the state "failed" shows in place of the scene
-    /// (`docs/library/3d.md`, "When the 3D library cannot open").
+    /// The 3D library could not open: the state "failed" shows in place of the scene.
     pub failed: Option<Failure>,
 }
 

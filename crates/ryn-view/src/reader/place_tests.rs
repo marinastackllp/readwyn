@@ -593,7 +593,7 @@ fn layout_at(starts: &[u32]) -> Arc<ChapterLayout> {
 
 /// A new size, a new style, or the contents panel lays the book out again. The place
 /// stays at the offset that the last jump or turn showed: each new layout does not move it
-/// back to the start of the left page (`docs/reading/reader.md`, "The place").
+/// back to the start of the left page.
 #[test]
 fn a_new_layout_of_the_view_pages_keeps_the_offset_of_the_last_jump() {
     let mut model = model(1);

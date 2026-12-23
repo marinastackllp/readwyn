@@ -646,8 +646,8 @@ fn a_fault_of_this_mac_shows_under_the_card_of_a_connected_mac() {
 }
 
 /// M42: while the app shows the libraries of another device, the setting Readwyn server
-/// keeps its state (`docs/engine/server.md`). A server that was on still shares the libraries of
-/// this Mac, and the row says so (`SettingsRemoteServerOn.dc.html`).
+/// keeps its state. A server that was on still shares the libraries of this Mac, and the row
+/// says so (`SettingsRemoteServerOn.dc.html`).
 #[test]
 fn the_server_row_of_another_device_says_what_the_server_of_this_mac_does() {
     let text = ryn_api::system::text;

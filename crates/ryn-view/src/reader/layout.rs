@@ -42,8 +42,7 @@ impl FragmentFont {
         }
     }
 
-    /// The font of a glyph run of a formula: without letter space (`docs/engine/maths.md`,
-    /// "The drawing").
+    /// The font of a glyph run of a formula: without letter space.
     pub fn of_math(style: GlyphStyle) -> FragmentFont {
         FragmentFont {
             bold: style.bold,
@@ -341,13 +340,12 @@ pub struct Fragment {
     /// The target of the link of the fragment: the fragments of a run share the target of
     /// the run (`StyledRun::link`).
     pub link: Option<Arc<LinkTarget>>,
-    /// The drawing of a formula (`docs/engine/maths.md`, "The drawing"). The fragment then holds
-    /// the characters of the whole formula, and its width is the width of the drawing. A
-    /// formula is one unit of the canonical text: a hit test on it gives its first
-    /// character, and the nearest boundary is its start or its end ([`Fragment::index_at`]).
-    /// A selection, a highlight, a found word, or a mark of Listen that touches a formula
-    /// covers all of it. The page of a reading position counts the formula as its
-    /// characters.
+    /// The drawing of a formula. The fragment then holds the characters of the whole
+    /// formula, and its width is the width of the drawing. A formula is one unit of the
+    /// canonical text: a hit test on it gives its first character, and the nearest boundary
+    /// is its start or its end ([`Fragment::index_at`]). A selection, a highlight, a found
+    /// word, or a mark of Listen that touches a formula covers all of it. The page of a
+    /// reading position counts the formula as its characters.
     pub math: Option<Arc<MathBox>>,
     /// A text of the style of the book (`StyledRun::before`, `StyledRun::after`, the
     /// reading of ruby): no character of the canonical text. Only [`Line::generated`]
@@ -458,8 +456,8 @@ impl Line {
 
     /// True if this line ends with a hyphen of the layout inside a word that goes on at the
     /// start of `next`, also when `next` is the first line of the next page. A screen reader
-    /// and the keys take the word whole on this line (`docs/ui/accessibility.md`). A word that
-    /// goes on in a formula or in another link stays broken.
+    /// and the keys take the word whole on this line. A word that goes on in a formula or in
+    /// another link stays broken.
     pub fn breaks_word_into(&self, next: &Line) -> bool {
         let (Some(last), Some(first)) = (self.fragments.last(), next.fragments.first()) else {
             return false;
@@ -2727,8 +2725,8 @@ fn draw_border(
     }
 }
 
-/// The most columns of a table that the layout takes (`docs/security.md`): a cell after
-/// them is in the last column.
+/// The most columns of a table that the layout takes: a cell after them is in the last
+/// column. The cells of a hostile book can ask for many more.
 const MAX_COLUMNS: usize = 1000;
 
 /// The columns of a table: the left edge of the table, the width of each column, and the

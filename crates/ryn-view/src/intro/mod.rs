@@ -1,12 +1,10 @@
-//! The first run (`docs/ui/accessibility.md`, "The first run"): the sheet "Make Readwyn easy
-//! for you" with the accessibility choices, then a short introduction of 6 slides. Help ›
-//! Readwyn Introduction shows the slides again. "Skip" (on each slide but the last) and
-//! Escape close the slides, at the first run too, as the last button does
-//! (`design/quire/Introduction.dc.html`). The owner decided this on 2026-12-02
-//! (`docs/ui/accessibility.md`, "The decisions of the owner"). Escape does nothing on the sheet
-//! of the choices. Its quiet button "Skip introduction", left of "Next", ends the first run
-//! there without the slides, as "Skip" of a slide does; the choices of the sheet stay
-//! (`design/quire/FirstRunAccessibility.dc.html`).
+//! The first run: the sheet "Make Readwyn easy for you" with the accessibility choices, then
+//! a short introduction of 6 slides. Help › Readwyn Introduction shows the slides again.
+//! "Skip" (on each slide but the last) and Escape close the slides, at the first run too, as
+//! the last button does (`design/quire/Introduction.dc.html`). The owner decided this on
+//! 2026-12-02. Escape does nothing on the sheet of the choices. Its quiet button "Skip
+//! introduction", left of "Next", ends the first run there without the slides, as "Skip" of a
+//! slide does; the choices of the sheet stay (`design/quire/FirstRunAccessibility.dc.html`).
 
 pub mod actions;
 

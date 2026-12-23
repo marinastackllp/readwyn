@@ -50,8 +50,7 @@ pub struct Stat {
 impl Stat {
     /// The figure for a screen reader, its value and its label in one: "27 h 35 min time
     /// read". As two loose texts, the value over the label, flat review reads all the
-    /// labels on one line and all the values on another (`docs/ui/accessibility.md`, "The
-    /// robots").
+    /// labels on one line and all the values on another.
     pub fn spoken(&self) -> String {
         text!(
             "book-stat-spoken",
@@ -206,7 +205,7 @@ pub fn stats(detail: &BookDetail) -> Vec<Stat> {
 /// George Eliot, status Reading, 22 %". The words of the book alone are the words of its
 /// menu too, and the reader could not tell that a page opened. The status says the word
 /// "status", as the book of the library does: after the authors alone, "Next up" sounds
-/// like a part of the names (`docs/ui/accessibility.md`, "The robots").
+/// like a part of the names.
 pub fn page_spoken(row: &ryn_api::BookRow) -> String {
     let mut book = crate::format::book_spoken(&row.title, &row.authors, None, None);
     if let Some(status) = row.status {
@@ -229,8 +228,7 @@ pub fn page_spoken(row: &ryn_api::BookRow) -> String {
 /// The title of a book without its subtitle: the part before the first " / " or ": ". "The
 /// Odyssey" of "The Odyssey / Rendered into English prose …". The page says the whole title
 /// as it opens; the controls of the page say the short one, so that a long subtitle is not
-/// said again with each control (`docs/ui/accessibility.md`, "The robots"). A title without a
-/// separator stays whole.
+/// said again with each control. A title without a separator stays whole.
 pub fn short_title(title: &str) -> &str {
     [" / ", ": "]
         .iter()
@@ -243,10 +241,10 @@ pub fn short_title(title: &str) -> &str {
 
 /// The name of "Show in folder" of a file of the Details tab, for a screen reader: the
 /// button names its file, "Show in folder: Original, EPUB", so that the buttons of two
-/// files do not say the same words one after the other (`docs/ui/accessibility.md`, "The
-/// robots"). If another line of `lines` has the same label and format (two converted
-/// copies, one of each original), the name also says the name of the line: "Show in folder:
-/// For reading, EPUB 3, Converted from the PDF".
+/// files do not say the same words one after the other. If another line of
+/// `lines` has the same label and format (two converted copies, one of each original), the
+/// name also says the name of the line: "Show in folder: For reading, EPUB 3, Converted
+/// from the PDF".
 pub fn file_show_spoken(line: &FileLine, lines: &[FileLine]) -> String {
     let twin = lines
         .iter()
@@ -272,7 +270,7 @@ pub fn file_show_spoken(line: &FileLine, lines: &[FileLine]) -> String {
 
 /// The name of "Remove from device" of a copy on a device, for a screen reader: "Remove
 /// Meditations from Kobo Libra Colour (KEPUB)". It names the book, as the status after it
-/// does; the format is a detail (`docs/ui/accessibility.md`, "The robots").
+/// does; the format is a detail.
 pub fn device_remove_spoken(title: &str, file: &DeviceFile) -> String {
     text!(
         "book-remove-copy-from-device-spoken",
@@ -291,8 +289,7 @@ pub fn status_button(status: Option<ReadingStatus>) -> String {
 
 /// The name of the status button for a screen reader. Without a status the button shows
 /// "Set status", and a screen reader hears that the book has none: "Set status, No status".
-/// With a status it says what it shows, "Status: Reading" (`docs/ui/accessibility.md`, "The
-/// robots").
+/// With a status it says what it shows, "Status: Reading".
 pub fn status_button_spoken(status: Option<ReadingStatus>) -> String {
     match status {
         Some(_) => status_button(status),
@@ -301,8 +298,7 @@ pub fn status_button_spoken(status: Option<ReadingStatus>) -> String {
 }
 
 /// What a screen reader hears once a new status of the book is stored: "Status: Next up",
-/// or "No status". The status menu closes, and nothing else on the page says it
-/// (`docs/ui/accessibility.md`, "The robots").
+/// or "No status". The status menu closes, and nothing else on the page says it.
 pub fn status_said(status: Option<ReadingStatus>) -> String {
     match status {
         Some(status) => text!("book-status-button", status = status.label()),
@@ -402,8 +398,7 @@ pub fn status_choices_after(
 /// What a choice of the status menu does, for a screen reader: its description. The second
 /// line of Read, "Finished today, 9 Oct", sounds like a fact of the book, not like what the
 /// choice does. A status without a second line says what it means, so that a reader can
-/// tell To read from Next up (`docs/ui/accessibility.md`, "The robots"). "No status" gives its
-/// second line.
+/// tell To read from Next up. "No status" gives its second line.
 pub fn status_choice_description(choice: &StatusChoice, today: Timestamp) -> Option<String> {
     let Some(status) = choice.status else {
         return choice.sub.clone();
@@ -553,10 +548,10 @@ pub fn history(reads: &[ReadRecord]) -> Vec<HistoryLine> {
         .collect()
 }
 
-/// The line under the stars of the Review tab: which read the rating of the book rates
-/// (`docs/features.md`, row 2). The last read decides: a finished read takes each new
-/// rating while the book stays finished, and a read in progress gets the rating when it
-/// finishes. `None` without a read, or after an abandoned read.
+/// The line under the stars of the Review tab: which read the rating of the book rates.
+/// The last read decides: a finished read takes each new rating while the book stays
+/// finished, and a read in progress gets the rating when it finishes. `None` without a
+/// read, or after an abandoned read.
 pub fn rating_read_line(reads: &[ReadRecord]) -> Option<String> {
     let last = reads.iter().max_by_key(|read| read.number)?;
     match last.outcome {
@@ -865,9 +860,8 @@ pub fn offline_line(on: bool, detail: &BookDetail) -> String {
 }
 
 /// What a screen reader hears once "Available offline" ends without an error: "Kept on this
-/// computer" once the copy is made: the end is said, as the start is
-/// (`docs/ui/accessibility.md`, "The robots"). Nothing once the copy goes: the item says that
-/// it is off.
+/// computer" once the copy is made: the end is said, as the start is.
+/// Nothing once the copy goes: the item says that it is off.
 pub fn offline_said(on: bool) -> Option<&'static str> {
     on.then(|| text!("book-offline-kept"))
 }
@@ -876,7 +870,7 @@ pub fn offline_said(on: bool) -> Option<&'static str> {
 /// which the book goes, with the place that changes it. A Kobo takes an EPUB as KEPUB if
 /// "Options for this device" on the Sync page says so; `options` is `None` until those
 /// options load, and the line then names both formats. Another device, or a book without an
-/// EPUB, says its device alone (`docs/ui/accessibility.md`, "The robots").
+/// EPUB, says its device alone.
 pub fn send_description(
     device: Option<&DeviceInfo>,
     options: Option<DeviceOptions>,
@@ -1014,9 +1008,9 @@ pub struct MoreFacts {
 }
 
 /// The lines of the "More actions" menu, in their order (`BookMenu.dc.html`). A comic has
-/// no word count, no split, no listening, no highlights, and no copy for offline reading
-/// (`docs/reading/comics.md`). The groups: the reading, the reading data of the user, the details
-/// of the book, the device and the file, and the removal.
+/// no word count, no split, no listening, no highlights, and no copy for offline reading.
+/// The groups: the reading, the reading data of the user, the details of the book, the
+/// device and the file, and the removal.
 pub fn more_actions(detail: &BookDetail, facts: MoreFacts) -> Vec<MoreAction> {
     let readable = detail.row.readable;
     let comic = is_comic(detail);
@@ -1234,7 +1228,7 @@ pub fn or_not_set(value: Option<String>) -> String {
 /// A row of "About this edition" for a screen reader, its label and its value in one:
 /// "Genres: Classics, Fiction", "Pages: ~880, from the word count". A dash or an empty
 /// value says "Not set". As loose texts, the rows below the window are reached by no key,
-/// and flat review reads only the visible part (`docs/ui/accessibility.md`, "The robots").
+/// and flat review reads only the visible part.
 pub fn fact_spoken(label: &str, value: &str, note: Option<&str>) -> String {
     let value = match value.trim() {
         "" | "–" => text!("book-none"),
@@ -1257,7 +1251,7 @@ pub fn names_spoken(names: &[String]) -> String {
 }
 
 /// The name of "Change…" of the section in the 3D library, for a screen reader. The button
-/// alone says only "Change…", also on Where Am I (`docs/ui/accessibility.md`, "The robots").
+/// alone says only "Change…", also on Where Am I.
 pub fn section_change_spoken() -> &'static str {
     text!("book-section-change-spoken")
 }
