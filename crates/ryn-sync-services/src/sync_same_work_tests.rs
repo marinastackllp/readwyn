@@ -12,6 +12,8 @@ struct FakeService {
     works_fail: Option<u16>,
     /// The book ids of each call of `work_ids`.
     asked: Mutex<Vec<Vec<String>>>,
+    /// Each push: the remote id and the status.
+    pushed: Mutex<Vec<(String, Option<ReadingStatus>)>>,
 }
 
 impl FakeService {
@@ -24,6 +26,7 @@ impl FakeService {
                 .collect(),
             works_fail: None,
             asked: Mutex::new(Vec::new()),
+            pushed: Mutex::new(Vec::new()),
         }
     }
 
@@ -83,10 +86,12 @@ impl SyncService for FakeService {
     fn push(
         &self,
         _: &Credentials,
-        _: &str,
+        remote_id: &str,
         _: Option<&RemoteBook>,
-        _: &BookState,
+        local: &BookState,
     ) -> Result<(), SyncError> {
+        let push = (remote_id.to_owned(), local.status);
+        self.pushed.lock().unwrap().push(push);
         Ok(())
     }
     fn send_progress(&self, _: &Credentials, _: &str, _: u8) -> Result<(), SyncError> {
@@ -249,4 +254,134 @@ fn an_edition_of_the_isbn_search_on_a_shelf_or_none_asks_for_no_work() {
     assert!(left_out.is_empty(), "{left_out:?}");
     assert!(fake.asked().is_empty());
     assert!(none.asked().is_empty());
+}
+
+/// Edition A of the library: it synced with edition 100, which is on `status` on both sides.
+fn edition_a_in_the_library(status: ReadingStatus) -> (Candidate, RemoteBook) {
+    let mut shelved = on_a_shelf("100", Some("7"));
+    shelved.state.status = Some(status);
+    let candidate = Candidate {
+        book: BookId(2),
+        remote_id: Some("100".to_owned()),
+        isbn: Some("9780000000111".to_owned()),
+        local: shelved.state.clone(),
+        last_synced: Some(Timestamp(150)),
+        base: Some(ServiceBase::new("", shelved.state.shown())),
+        ..edition_b_in_the_library()
+    };
+    (candidate, shelved)
+}
+
+/// The library has two editions of a work, and the account has one: the edition of the book
+/// that synced with it. The other book has an earlier place in the library, and links to the
+/// same edition by the search of its ISBN, by its own ISBN, or by its identifier.
+#[test]
+fn two_books_of_the_library_never_sync_with_one_book_of_the_service() {
+    let to_read = |remote_id: Option<&str>, isbn: &str| Candidate {
+        remote_id: remote_id.map(str::to_owned),
+        isbn: Some(isbn.to_owned()),
+        local: BookState {
+            status: Some(ReadingStatus::ToRead),
+            ..BookState::default()
+        },
+        ..edition_b_in_the_library()
+    };
+    for second in [
+        to_read(None, "9780000000222"),
+        to_read(None, "9780000000111"),
+        to_read(Some("100"), "9780000000222"),
+    ] {
+        let link = (second.remote_id.clone(), second.isbn.clone());
+        let fake = Arc::new(FakeService::new(Some("200"), &[("200", "7")]));
+        let service: Arc<dyn SyncService> = fake.clone();
+        let (first, shelved) = edition_a_in_the_library(ReadingStatus::CurrentlyReading);
+        let mut errors = Vec::new();
+        let outcomes = exchange_all(
+            &service,
+            &credentials(),
+            vec![second, first],
+            &[shelved],
+            &mut errors,
+        );
+        // Edition 100 stays on "currently-reading", and only its own book syncs with it.
+        assert_eq!(*fake.pushed.lock().unwrap(), [], "{link:?}");
+        let synced: Vec<BookId> = outcomes.iter().map(|o| o.book).collect();
+        assert_eq!(synced, [BookId(2)], "{link:?}");
+        // The other book is left out with its reason.
+        assert_eq!(errors.len(), 1, "{link:?}: {errors:?}");
+    }
+}
+
+/// Two copies of a book with one ISBN, new to the service: the copy with the reading data
+/// syncs, also if it is the later one, and the copy without data is no failure.
+#[test]
+fn of_two_copies_the_copy_with_reading_data_syncs() {
+    let fake = FakeService::new(None, &[]);
+    let remote = [on_a_shelf("100", None)];
+    let copy = |book: u64, local: BookState| Candidate {
+        book: BookId(book),
+        isbn: Some("9780000000111".to_owned()),
+        local,
+        ..edition_b_in_the_library()
+    };
+    let rated = edition_b_in_the_library().local;
+    let mut left_out = Vec::new();
+    let planned = plan_books(
+        &fake,
+        &credentials(),
+        vec![copy(1, BookState::default()), copy(2, rated)],
+        &remote,
+        &HashMap::new(),
+        &mut left_out,
+    );
+    let books: Vec<BookId> = planned.iter().map(|p| p.candidate.book).collect();
+    assert_eq!(books, [BookId(2)]);
+    assert!(left_out.is_empty(), "{left_out:?}");
+}
+
+/// A copy without reading data synced before: it kept an empty base. It never keeps the copy
+/// that the user read out of the sync, whether the service has the book or not.
+#[test]
+fn a_copy_that_synced_without_reading_data_keeps_no_other_copy_out() {
+    let fake = FakeService::new(None, &[]);
+    let copy = |book: u64, local: BookState, base: Option<ServiceBookState>| Candidate {
+        book: BookId(book),
+        remote_id: Some("100".to_owned()),
+        local,
+        last_synced: base.is_some().then_some(Timestamp(150)),
+        base: base.map(|state| ServiceBase::new("", state)),
+        ..edition_b_in_the_library()
+    };
+    let rated = edition_b_in_the_library().local;
+    let sent = rated.shown();
+    let empty = || Some(ServiceBookState::default());
+    let shelved = [on_a_shelf("100", None)];
+    let cases: [(Vec<Candidate>, &[RemoteBook]); 2] = [
+        // The other copy never synced, and the service does not have the book.
+        (
+            vec![
+                copy(1, BookState::default(), empty()),
+                copy(2, rated.clone(), None),
+            ],
+            &[],
+        ),
+        // The other copy synced since. The first copy got a rating later, and does not take
+        // its place.
+        (
+            vec![copy(1, rated.clone(), empty()), copy(2, rated, Some(sent))],
+            &shelved,
+        ),
+    ];
+    for (candidates, remote) in cases {
+        let planned = plan_books(
+            &fake,
+            &credentials(),
+            candidates,
+            remote,
+            &HashMap::new(),
+            &mut Vec::new(),
+        );
+        let books: Vec<BookId> = planned.iter().map(|p| p.candidate.book).collect();
+        assert_eq!(books, [BookId(2)]);
+    }
 }

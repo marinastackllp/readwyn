@@ -433,11 +433,48 @@ fn search_edition(
     ))
 }
 
+/// The books that sync: one for each remote id of `found` (the book, its remote id, and
+/// whether that id is new to the book). `by_id` gives the books on the shelves of the service.
+/// The book that has the identifier of the service wins, then the book whose values the last
+/// sync kept, then the book with reading data, then the first one. So the same book wins at
+/// each sync. A book that has nothing to send and nothing to take keeps no other book out.
+fn syncing_books(
+    found: &[(Candidate, String, bool)],
+    by_id: &HashMap<&str, &RemoteBook>,
+) -> HashSet<BookId> {
+    let rank = |(candidate, id, new_identifier): &(Candidate, String, bool)| {
+        let no_data = !has_reading_data(&candidate.local);
+        let synced = candidate
+            .base
+            .as_ref()
+            .is_some_and(|b| b.state != ServiceBookState::default());
+        (
+            no_data && !by_id.contains_key(id.as_str()),
+            *new_identifier,
+            !synced,
+            no_data,
+        )
+    };
+    let mut first: HashMap<&str, &(Candidate, String, bool)> = HashMap::new();
+    for book in found {
+        let best = first.entry(book.1.as_str()).or_insert(book);
+        if rank(book) < rank(best) {
+            *best = book;
+        }
+    }
+    first.values().map(|(c, _, _)| c.book).collect()
+}
+
 /// Plans each book. It holds no library lock, and it sends no change: its only requests
 /// are the searches of an ISBN of a book with reading data and without an identifier of the
 /// service, and the works of the editions (`search_edition`).
 /// `known` gives the remote id of a book without a stored identifier whose change the user
 /// ticked: the review searched for its ISBN already.
+///
+/// Two books of the library can find one remote book: two editions of a work, or two copies.
+/// Only one of them syncs with it ([`syncing_books`]), and `left_out` names each other one
+/// that has reading data. Else the state of one book would replace the state of the other on
+/// the service, and then in the library.
 pub(crate) fn plan_books<'a>(
     service: &dyn SyncService,
     credentials: &Credentials,
@@ -452,7 +489,7 @@ pub(crate) fn plan_books<'a>(
         .iter()
         .filter_map(|r| r.isbn13.as_deref().map(|i| (i, r)))
         .collect();
-    let mut planned = Vec::new();
+    let mut found = Vec::new();
     let mut shelf_works = ShelfWorks::new(remote);
     // The words of an error that stops the searches ([`SyncError::stops_the_sync`]): each
     // later book that needs a search is left out with them, without a request.
@@ -498,9 +535,23 @@ pub(crate) fn plan_books<'a>(
             }
             new_identifier = remote_id.is_some();
         }
-        let Some(id) = remote_id else {
+        if let Some(id) = remote_id {
+            found.push((candidate, id, new_identifier));
+        }
+    }
+    let syncing = syncing_books(&found, &by_id);
+    let mut planned = Vec::new();
+    for (candidate, id, new_identifier) in found {
+        if !syncing.contains(&candidate.book) {
+            if has_reading_data(&candidate.local) {
+                left_out.push(ServiceLeftOut {
+                    book: candidate.book,
+                    title: candidate.title,
+                    reason: text!("core-service-another-book", service = service.name()),
+                });
+            }
             continue;
-        };
+        }
         let remote_book = by_id.get(id.as_str()).copied();
         // A book that was on the service at its last sync and is on no shelf there now
         // left the service: the review offers to add it back or to clear it here, each

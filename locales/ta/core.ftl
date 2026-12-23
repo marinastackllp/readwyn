@@ -373,6 +373,7 @@ core-service-busy = { $service } பணிமிகுதியாக உள்�
 core-service-failed = { $service }-ஆல் இப்போது பதிலளிக்க முடியவில்லை. பிறகு மீண்டும் முயலவும்.
 # The service answered with a text that is not what it gives.
 core-service-unreadable = { -brand-name }-ஆல் படிக்க முடியாத பதிலை { $service } அளித்தது. பிறகு மீண்டும் முயலவும்.
+core-service-another-book = இந்த நூலகத்திலுள்ள மற்றொரு புத்தகம் ஏற்கனவே { $service }-இல் உள்ள இந்தப் புத்தகத்துடன் ஒத்திசைக்கப்படுகிறது.
 # A reading service refused the access (an answer 401 or 403). The message takes no text of
 # the answer: `$service` is the name that the app gives the service, for example "Goodreads".
 core-service-access-refused = { $service } அணுகலை மறுத்தது. உங்கள் { $service } கணக்கை மீண்டும் இணைக்கவும்.

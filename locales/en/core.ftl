@@ -380,6 +380,9 @@ core-service-busy = { $service } is busy. Try again in a few minutes.
 core-service-failed = { $service } could not answer now. Try again later.
 # The service answered with a text that is not what it gives.
 core-service-unreadable = { $service } gave an answer that { -brand-name } could not read. Try again later.
+# "Left out" of a sync with a reading service, beside the title of a book: two books of the
+# library, for example two editions, are one book on the service, and only one of them syncs.
+core-service-another-book = Another book in this library already syncs with this book on { $service }.
 # A reading service refused the access (an answer 401 or 403). The message takes no text of
 # the answer: `$service` is the name that the app gives the service, for example "Goodreads".
 core-service-access-refused = { $service } refused the access. Connect your { $service } account again.

@@ -60,6 +60,8 @@ Readwyn uses the Goodreads ID of the book. A book without one, but with reading 
 
 The ISBN can find another edition of a book that is already on your Goodreads shelves. Readwyn then uses the edition on your shelves, and the review shows the changes to that edition. It does not add a second edition. If no shelf has an edition of the book, Readwyn uses the edition that the ISBN finds.
 
+If two books in your library, such as two editions, are one book on Goodreads, only one of them syncs. The other one shows under "Left out".
+
 Readwyn does not remove the second editions that an earlier sync added. Remove them on goodreads.com.
 
 ## Why a sync takes time

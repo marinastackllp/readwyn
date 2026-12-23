@@ -368,6 +368,7 @@ core-service-busy = { $service }は混み合っています。数分後にもう
 core-service-failed = { $service }は現在応答できません。後でもう一度お試しください。
 # The service answered with a text that is not what it gives.
 core-service-unreadable = { $service }から、{ -brand-name }が読み取れない応答が返されました。後でもう一度お試しください。
+core-service-another-book = このライブラリの別の本が、{ $service }のこの本とすでに同期しています。
 # A reading service refused the access (an answer 401 or 403). The message takes no text of
 # the answer: `$service` is the name that the app gives the service, for example "Goodreads".
 core-service-access-refused = { $service }がアクセスを拒否しました。{ $service }アカウントにもう一度接続してください。
