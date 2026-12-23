@@ -28,6 +28,10 @@ const MIN_RETRY_SCAN: usize = 16 * 1024 * 1024;
 /// The bytes before a keyword that the object scan reads to find a `%` on its line. The bound keeps
 /// the check of many headers on one long line linear.
 const MAX_COMMENT_LOOKBACK: usize = 256;
+/// The bytes of blanks and comments between the end that `/Length` gives and `endstream`; real files
+/// have an end of line there. After more, the search for `endstream` finds the end of the stream.
+/// The bound keeps the load of many streams linear.
+const MAX_BLANKS_BEFORE_ENDSTREAM: usize = 256;
 /// The zeros that a PNG predictor may add to a short last row, beyond twice the input. Without it,
 /// one byte of input with `/Columns` of 2^24 makes 256 MiB.
 const MAX_PREDICTOR_PADDING: usize = 64 * 1024;
@@ -1105,9 +1109,11 @@ fn parse_indirect_object(
         .and_then(|len| begin.checked_add(len))
         .filter(|&end| end <= data.len())
         .filter(|&end| {
-            let mut after = Lexer::new(data, end);
+            let reach = end + MAX_BLANKS_BEFORE_ENDSTREAM + b"endstream".len();
+            let near = &data[end..reach.min(data.len())];
+            let mut after = Lexer::new(near, 0);
             after.skip_whitespace();
-            data[after.pos..].starts_with(b"endstream")
+            near[after.pos..].starts_with(b"endstream")
         });
     let (end, next) = match declared_end {
         Some(end) => (end, end),
