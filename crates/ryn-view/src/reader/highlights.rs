@@ -516,7 +516,7 @@ impl ReaderMarks {
     }
 
     /// Opens the note editor of the open popover. It returns the text of the note, or
-    /// `None` if no popover is open.
+    /// `None` if no popover is open. The front end calls [`ReaderModel::begin_note_edit`].
     pub fn begin_note_edit(&mut self) -> Option<String> {
         let popover = self.popover.as_mut()?;
         popover.editing = true;

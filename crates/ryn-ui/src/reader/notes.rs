@@ -5,6 +5,7 @@ use ryn_view::book::NoteEdit;
 use ryn_view::reader::highlights::{self, ColorPicked, NewHighlightApplied};
 use ryn_view::reader::selection::{MenuAction, menu_action};
 use ryn_view::reader::source::Notice;
+use ryn_view::reader::unsaved::NoteStore;
 
 use super::*;
 
@@ -137,7 +138,7 @@ impl ReaderView {
             cx.notify();
             return;
         }
-        let Some(note) = self.model.marks.begin_note_edit() else {
+        let Some(note) = self.model.begin_note_edit() else {
             return;
         };
         self.note
@@ -151,12 +152,14 @@ impl ReaderView {
     /// highlight that "Add note" made removes that highlight, as Escape does
     /// (`drop_popovers`).
     pub fn cancel_note(&mut self, cx: &mut Context<Self>) {
-        if let Some(id) = self.model.marks.cancel_note() {
+        if let Some(id) = self.model.cancel_note() {
             self.delete_highlight_id(id, cx);
         }
         cx.notify();
     }
 
+    /// "Save note": the editor closes at once. If the store fails, the editor opens again with
+    /// the text ([`Self::reopen_note`]), and the toast says why.
     pub fn save_note(&mut self, cx: &mut Context<Self>) {
         let text = self.note.note_input.read(cx).text();
         // The editor closes: once the note is stored, a screen reader hears that it is
@@ -170,13 +173,94 @@ impl ReaderView {
         let Some(edit) = self.model.marks.save_note(text) else {
             return;
         };
-        self.store_highlight_saying(edit, Some(said.to_owned()), cx);
+        let beside = |view: &Self| (view.panels.panel, view.model.find.is_some());
+        let before = beside(self);
+        self.store_note(edit, said, cx, move |view, note, cx| {
+            if beside(view) == before {
+                view.reopen_note(&note.edit.id, cx);
+            }
+        });
         cx.notify();
     }
 
-    /// Stores the note and the colour of a highlight, then loads its chapter again, and
-    /// says `said` to a screen reader once the store answers.
-    pub(super) fn store_highlight_saying(
+    /// Stores a typed note, and says `said` to a screen reader once it is stored. If the store
+    /// fails, the toast says why, the text stays for the next note editor of the highlight
+    /// (`ryn_view::reader::unsaved`), and `failed` runs.
+    pub(super) fn store_note(
+        &mut self,
+        edit: NoteEdit,
+        said: &'static str,
+        cx: &mut Context<Self>,
+        failed: impl FnOnce(&mut Self, &NoteStore, &mut Context<Self>) + 'static,
+    ) {
+        let Some(note) = self.model.begin_note_store(edit) else {
+            return;
+        };
+        let chapter = self.chapter_of(&note.edit.id);
+        let (store, kept) = (note.clone(), note.clone());
+        let backend = self.backend.clone();
+        cx.spawn(async move |this, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move { store.run(backend.as_ref()) })
+                .await;
+            let shown = this.update(cx, |view, cx| {
+                match result {
+                    Ok(()) => {
+                        view.model.say(said);
+                        view.highlights_changed(chapter, cx);
+                    }
+                    Err(_) if view.model.pages.closed => return false,
+                    Err(error) => {
+                        view.model.doc.notice = Some(Notice::failure(error.message));
+                        failed(view, &note, cx);
+                    }
+                }
+                cx.notify();
+                true
+            });
+            // The book closed before the store ended: the window says why it failed.
+            if !shown.unwrap_or(false) {
+                let _ = cx.update(|cx| crate::shared::publish_note_failure(&kept, cx));
+            }
+        })
+        .detach();
+    }
+
+    /// Opens the note editor of highlight `id` again with the text that was not stored, unless
+    /// the user does something else by now: then the text waits for the next "Edit note".
+    fn reopen_note(&mut self, id: &str, cx: &mut Context<Self>) {
+        let busy = self.pointer.press.is_some()
+            || self.model.place.turn.is_some()
+            || self.popovers.word_menu.is_some()
+            || self.popovers.footnote.is_some()
+            || self.popovers.listen_menu.is_some()
+            || self.popovers.voice_picker.is_some()
+            || self.popovers.go_to_page.is_some();
+        if busy || !self.shows_highlight(id) {
+            return;
+        }
+        if let Some(text) = self.model.reopen_note(id) {
+            self.set_note_text(&text, cx);
+            self.note.focus_note = true;
+        }
+    }
+
+    /// True if a page that shows has a part of highlight `id`.
+    fn shows_highlight(&self, id: &str) -> bool {
+        let chapter = self.chapter_of(id);
+        let Some(highlight) = self.model.pages.placed_highlight(chapter, id) else {
+            return false;
+        };
+        let range = highlight.start..highlight.end;
+        self.shown_pages()
+            .iter()
+            .any(|shown| shown.chapter == chapter && highlights::range_on(&range, &shown.page))
+    }
+
+    /// Stores the colour of a highlight, then loads its chapter again, and says `said` to a
+    /// screen reader once the store answers. [`Self::store_note`] stores a note.
+    fn store_highlight_saying(
         &mut self,
         edit: NoteEdit,
         said: Option<String>,

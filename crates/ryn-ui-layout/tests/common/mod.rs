@@ -252,6 +252,8 @@ pub struct Fake {
     pub deleted_highlights: Shared<String>,
     /// True: `restore_highlight` fails, as it does for a book of a computer that is offline.
     pub restore_fails: Arc<Mutex<bool>>,
+    /// True: `update_highlight` fails, as it does for a book of a computer that is offline.
+    pub update_fails: Arc<Mutex<bool>>,
     /// For each page index, the number of `comic_page` calls that fail before the page
     /// extracts; and the number of calls of each page.
     pub page_failures: Arc<Mutex<HashMap<u32, u32>>>,
@@ -376,6 +378,7 @@ impl Fake {
             made_highlights: Arc::default(),
             deleted_highlights: Arc::default(),
             restore_fails: Arc::default(),
+            update_fails: Arc::default(),
             stats: None,
             next_stats: Arc::new(Mutex::new(None)),
             review: None,
@@ -1027,6 +1030,9 @@ impl ryn_api::PartialBackend for Fake {
     ) -> ApiResult<()> {
         if !self.stored_highlights {
             return unsupported();
+        }
+        if *self.update_fails.lock().unwrap() {
+            return Err(ApiError::other("The other computer is offline."));
         }
         let mut details = self.details.lock().unwrap();
         for detail in details.iter_mut().filter(|d| d.row.id == book) {

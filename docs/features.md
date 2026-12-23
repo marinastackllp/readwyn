@@ -418,7 +418,7 @@ The user selects text in the reader and highlights it in one of four colours, wi
 
 - When the mouse button is released, the selection popover opens above the selection: the four colour dots, "Add note", Look up, Copy, and Find in the book. Look up shows only for a selection of one to four words in one paragraph and opens the lookup popover of row 16.
 - A colour highlights the selection in that colour, which becomes the current colour. "Add note" highlights the selection in the current colour and opens the note editor of the new highlight.
-- The new highlight paints at once, before the library stores it (row 2, "Optimistic changes"). If the library refuses it, the highlight goes, and the toast of the reader says that the highlight was not saved, with the reason (`ReaderModel::begin_highlight`, `ReaderModel::roll_back_highlight`; `ReaderError.dc.html`).
+- The new highlight paints at once, before the library stores it (row 2, "Optimistic changes"). If the library refuses it, the highlight goes, and the toast says why (`ReaderModel::begin_highlight`, `ReaderModel::roll_back_highlight`; `ReaderError.dc.html`).
 - Copy and ⌘C put the selected text on the clipboard, with a blank line between paragraphs. Find in the book opens the find bar of row 19 on the selected text.
 - Copy, Find, Escape, and a press outside end the selection without a highlight.
 
@@ -432,11 +432,11 @@ A click on a highlight opens its popover (`Reader.dc.html`, `ReaderNotePopover.d
 
 ### The note editor
 
-"Add note" opens the note editor (`ReaderNote.dc.html`). "Save note" or Return stores the note. Shift+Return starts a new line. Cancel goes back to the popover. If "Add note" of a selection made the highlight, Cancel of its first note deletes the highlight. Cancel and Escape drop a typed text.
+"Add note" opens the note editor (`ReaderNote.dc.html`). "Save note" or Return stores the note. Shift+Return starts a new line. Cancel goes back to the popover. If "Add note" of a selection made the highlight, Cancel of its first note deletes the highlight. Cancel and Escape drop a typed text. If the store of a typed text fails, the toast says why, and the text stays for the next note editor of the highlight until the app ends (`crates/ryn-view/src/reader/unsaved.rs`).
 
 ### What the log stores
 
-The module doc of `crates/ryn-reading/src/highlights.rs` and the comments of `make_highlight` there give what the log stores of a highlight made in the reader: the source "mac", a new UUID, the shown text, the colour, the note, the anchor (`docs/storage.md`, "Highlight anchors"), and the title of its chapter (`ReaderDoc::chapter_title`).
+The module doc of `crates/ryn-reading/src/highlights.rs` and the comments of `make_highlight` there give what the log stores of a highlight made in the reader, with its anchor (`docs/storage.md`, "Highlight anchors").
 
 ### The note mark
 

@@ -71,14 +71,14 @@ impl ReaderView {
     }
 
     fn store_kept_note(&mut self, edit: NoteEdit, cx: &mut Context<Self>) {
-        self.store_highlight_saying(edit, Some(text!("reader-note-saved").to_owned()), cx);
+        self.store_note(edit, text!("reader-note-saved"), cx, |_, _, _| {});
     }
 
     /// Escape closes the popovers as [`Self::close_popovers`] does, but it drops the text of
     /// the note editor, as Cancel does.
     pub(super) fn drop_popovers(&mut self, cx: &mut Context<Self>) -> bool {
         let popover = self.model.marks.popover.is_some();
-        if let Some(id) = self.model.marks.close_popover() {
+        if let Some(id) = self.model.close_popover() {
             self.delete_highlight_id(id, cx);
         }
         let lookup = self.take_lookup(cx).is_some();

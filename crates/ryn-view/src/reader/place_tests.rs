@@ -459,14 +459,12 @@ fn the_close_takes_the_typed_note() {
     model.marks.popover = Some(popover(true));
     let target = model.highlight_target().expect("a book of a library");
     let edit = crate::book::NoteEdit::note("h".into(), "Read this again".into());
-    assert_eq!(
-        model.begin_close("Read this again").note,
-        Some((target, edit))
-    );
+    let note = model.begin_close("Read this again").note.expect("a note");
+    assert_eq!((note.target, note.edit), (target, edit));
 
     let mut model = self::model(1);
     model.marks.popover = Some(popover(false));
-    assert_eq!(model.begin_close("an earlier text").note, None);
+    assert!(model.begin_close("an earlier text").note.is_none());
 }
 
 #[test]
