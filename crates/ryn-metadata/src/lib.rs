@@ -591,7 +591,7 @@ fn send_get(
 /// Open Library redirects its covers to hosts of archive.org.
 fn cover_hosts(url: &str) -> &'static [&'static str] {
     if url.starts_with("https://covers.openlibrary.org/") {
-        &[".archive.org"]
+        &["archive.org", ".archive.org"]
     } else if url.starts_with("https://books.google.com/") {
         &["books.googleusercontent.com"]
     } else {

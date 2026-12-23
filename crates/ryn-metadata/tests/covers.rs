@@ -4,7 +4,7 @@ use std::time::Duration;
 use ryn_http::{FakeHttp, HttpClient, Method, Request, Response};
 use ryn_metadata::{
     Cover, GoogleBooksSource, LookupQuery, MAX_COVER_SIDE, MetadataSource, OpenLibrarySource,
-    Paced, cap_cover, fetch_all,
+    Paced, cap_cover, download_cover, fetch_all,
 };
 
 const EDITION: &str = include_str!("fixtures/openlibrary_edition.json");
@@ -243,6 +243,26 @@ fn cover_requests_name_the_app() {
     let agent = request.header_value("User-Agent").unwrap();
     assert!(agent.starts_with("Readwyn/"), "{agent}");
     assert!(agent.ends_with("(https://readwyn.com)"), "{agent}");
+}
+
+#[test]
+fn a_cover_of_open_library_follows_its_redirects_to_the_internet_archive() {
+    let http = FakeHttp::new();
+    http.on(
+        Method::Get,
+        OPEN_LIBRARY_LARGE,
+        Response::ok(jpeg(329, 500)),
+    );
+    download_cover(&http, OPEN_LIBRARY_LARGE).unwrap();
+    let request = &http.requests()[0];
+    let allowed = |hop, url| ryn_http::redirect_allowed(request, hop, url);
+
+    let archive =
+        "https://archive.org/download/l_covers_0015/l_covers_0015_16.zip/0015166231-L.jpg";
+    let storage = "https://ia802809.us.archive.org/view_archive.php?file=0015166231-L.jpg";
+    assert_eq!(allowed(1, archive), Ok(()));
+    assert_eq!(allowed(2, storage), Ok(()));
+    assert!(allowed(1, "https://evilarchive.org/x.jpg").is_err());
 }
 
 #[test]
