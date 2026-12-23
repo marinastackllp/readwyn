@@ -80,6 +80,16 @@ pub fn is_connection_error(stderr: &str) -> bool {
     })
 }
 
+fn pulled(success: bool, stderr: &str) -> Result<bool> {
+    if success {
+        Ok(true)
+    } else if stderr.contains("file does not exist") {
+        Ok(false)
+    } else {
+        Err(format!("incus file pull: {}", stderr.trim()))
+    }
+}
+
 pub struct Incus(ryn_incus::Incus);
 
 impl std::ops::Deref for Incus {
@@ -256,7 +266,7 @@ impl Incus {
             .stdin(Stdio::null())
             .output()
             .map_err(|e| format!("incus: {e}"))?;
-        Ok(out.status.success())
+        pulled(out.status.success(), &String::from_utf8_lossy(&out.stderr))
     }
 
     /// A script runs again after an error of the connection, so each script must be safe to run

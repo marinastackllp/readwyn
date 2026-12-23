@@ -212,6 +212,12 @@ pub fn send(
     let copy = Copy::new(std::process::id(), seconds);
     let dir = scratch()?.join(vm).join("copy");
     std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let manifest = dir.join("sent.sums");
+    let old = if incus.pull(vm, MANIFEST, &manifest)? {
+        parse_sums(&std::fs::read_to_string(&manifest).unwrap_or_default())
+    } else {
+        Sums::new()
+    };
     let relative = |paths: &[String]| -> String {
         paths
             .iter()
@@ -230,12 +236,6 @@ pub fn send(
             missing.len()
         ));
     }
-    let manifest = dir.join("sent.sums");
-    let old = if incus.pull(vm, MANIFEST, &manifest).unwrap_or(false) {
-        parse_sums(&std::fs::read_to_string(&manifest).unwrap_or_default())
-    } else {
-        Sums::new()
-    };
     let plan = plan(&old, &new, complete);
     eprintln!(
         "copy into {vm}: {} files to send, {} to remove",

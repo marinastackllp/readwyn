@@ -64,3 +64,16 @@ fn the_silence_of_an_agent_counts_only_while_incus_says_that_it_does_not_run() {
     }
     assert_eq!(silent, SILENT_EXEC);
 }
+
+#[test]
+fn a_pull_that_fails_says_that_the_file_is_missing_only_if_it_is_missing() {
+    assert_eq!(pulled(true, ""), Ok(true));
+    assert_eq!(pulled(false, "Error: file does not exist\n"), Ok(false));
+    for text in [
+        "Error: Get \"https://203.0.113.1:8443/1.0/instances/vm\": connection reset by peer\n",
+        "Error: Failed getting instance SFTP connection: Instance is not running\n",
+        "",
+    ] {
+        assert!(pulled(false, text).is_err(), "{text}");
+    }
+}
