@@ -103,7 +103,7 @@ fn fake_goodreads(env: &Env) {
     http.on(
         Method::Post,
         &format!("{GR}/review.xml"),
-        Response::new(201, "<review/>"),
+        Response::new(201, "<review><id>901</id></review>"),
     );
     http.on(
         Method::Post,

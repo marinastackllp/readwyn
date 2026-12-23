@@ -806,7 +806,62 @@ fn push_uses_review_id_from_add_to_shelf_response() {
                 "/shelf/add_to_shelf.xml",
                 &[("name", "read"), ("book_id", "50")]
             ),
-            call(Method::Put, "/review/2001.xml", &[("review[rating]", "4")]),
+            call(
+                Method::Put,
+                "/review/2001.xml",
+                &[("review[rating]", "4"), ("review[read_at]", "")]
+            ),
+        ]
+    );
+}
+
+/// Goodreads sets the date read to today when a book without one goes onto "read".
+#[test]
+fn a_book_read_without_a_date_keeps_no_date_read_when_it_goes_onto_read() {
+    let put_date = call(Method::Put, "/review/1001.xml", &[("review[read_at]", "")]);
+    let on_read = call(
+        Method::Post,
+        "/shelf/add_to_shelf.xml",
+        &[("name", "read"), ("book_id", "50")],
+    );
+    let local = BookState {
+        read_at: None,
+        ..read_state()
+    };
+    let fake = push_fake();
+    let remote = on_goodreads(
+        BookState {
+            status: Some(ReadingStatus::ToRead),
+            ..local.clone()
+        },
+        Some("1001"),
+    );
+    service(&fake)
+        .push(&credentials(), "50", Some(&remote), &local)
+        .unwrap();
+    assert_eq!(calls(&fake), [on_read, put_date]);
+}
+
+/// A new review puts the book on "read", and Goodreads sets its date read to today.
+#[test]
+fn a_new_review_of_a_book_without_a_date_read_clears_the_date_of_goodreads() {
+    let fake = push_fake();
+    let local = BookState {
+        rating: Some(16),
+        ..BookState::default()
+    };
+    service(&fake)
+        .push(&credentials(), "50", None, &local)
+        .unwrap();
+    assert_eq!(
+        calls(&fake),
+        [
+            call(
+                Method::Post,
+                "/review.xml",
+                &[("book_id", "50"), ("review[rating]", "4")]
+            ),
+            call(Method::Put, "/review/3001.xml", &[("review[read_at]", "")]),
         ]
     );
 }

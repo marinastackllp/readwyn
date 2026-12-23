@@ -70,7 +70,11 @@ fn connected() -> (Env, LibraryId) {
             Response::new(201, "<shelf/>"),
         ),
         (Method::Put, "/review/", Response::ok("<review/>")),
-        (Method::Post, "/review.xml", Response::new(201, "<review/>")),
+        (
+            Method::Post,
+            "/review.xml",
+            Response::new(201, "<review><id>901</id></review>"),
+        ),
         (
             Method::Post,
             "/user_status.xml",
