@@ -1,5 +1,5 @@
 //! The kinds of the faults of the network: a failed request names its fault, and a web
-//! page of a portal shows as one (`docs/storage.md`, "Faults of the computer", promise 3).
+//! page of a portal shows as one.
 
 use super::*;
 use std::net::TcpListener;

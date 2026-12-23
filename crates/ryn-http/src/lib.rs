@@ -18,21 +18,20 @@ use ureq::unversioned::transport::{
 
 /// The most bytes of a response body that [`UreqClient::send`] keeps in memory, after
 /// gzip decoding. The client decodes a gzip body whatever the request asked for, so the
-/// limit counts the decoded bytes: a small compressed body can expand a thousand times
-/// (`docs/security.md`). The answers of the metadata sources, the sync services, and the
-/// update check are a few hundred KB.
+/// limit counts the decoded bytes: a small compressed body can expand a thousand times.
+/// The answers of the metadata sources, the sync services, and the update check are a few
+/// hundred KB.
 pub const BODY_LIMIT: u64 = 64 * 1024 * 1024;
 
 /// The longest time that the body of a download may send no byte. A download has no time
 /// limit for the whole body (a dictionary of 500 MB on a slow line takes hours), but a
-/// host that stops sending must not hold the download for ever (`docs/security.md`). The
-/// limit holds for the reader of the body and for each wait of the socket, so the thread
-/// that reads the socket ends and closes it too.
+/// host that stops sending must not hold the download for ever. The limit holds for the
+/// reader of the body and for each wait of the socket, so the thread that reads the socket
+/// ends and closes it too.
 pub const DOWNLOAD_STALL: Duration = Duration::from_secs(60);
 
 /// The most redirects that one request follows. A real answer of a metadata source, a
-/// cover host, or downloads.readwyn.com redirects at most two or three times
-/// (`docs/security.md`).
+/// cover host, or downloads.readwyn.com redirects at most two or three times.
 pub const MAX_REDIRECTS: u32 = 5;
 
 const DOWNLOAD_CHUNK: usize = 1 << 16;
@@ -113,7 +112,7 @@ impl Request {
     }
 
     /// Keeps at most `bytes` of the body of the answer, and never more than [`BODY_LIMIT`]: a
-    /// small document (the update check) reads no more than it can be (`docs/security.md`).
+    /// small document (the update check) reads no more than it can be.
     pub fn limit(mut self, bytes: u64) -> Request {
         self.limit = bytes.min(BODY_LIMIT);
         self
@@ -383,8 +382,7 @@ pub trait HttpClient: Send + Sync {
 }
 
 /// Whether a request of the client of the app goes to `url` at hop `hop` of `request` (0 is
-/// the request itself, 1 its first redirect): the redirect policy of [`UreqClient`]
-/// (`docs/security.md`, "Outbound connections").
+/// the request itself, 1 its first redirect): the redirect policy of [`UreqClient`].
 ///
 /// - Each hop is https, and a request follows at most [`MAX_REDIRECTS`] redirects.
 /// - A redirect never goes into the local network: a loopback, private, link-local, or
@@ -551,7 +549,7 @@ fn tls() -> ureq::tls::TlsConfig {
 }
 
 impl Default for UreqClient {
-    /// The client of the app: https only, also after a redirect (`docs/security.md`).
+    /// The client of the app: https only, also after a redirect.
     fn default() -> Self {
         UreqClient::build(true, DOWNLOAD_STALL)
     }

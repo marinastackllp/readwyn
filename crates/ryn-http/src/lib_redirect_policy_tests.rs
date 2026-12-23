@@ -1,6 +1,5 @@
-//! The redirect policy of the client of the app (`docs/security.md`, "Outbound
-//! connections"): https only, never into the local network, and a pinned request stays on
-//! its hosts.
+//! The redirect policy of the client of the app: https only, never into the local network,
+//! and a pinned request stays on its hosts.
 
 use super::*;
 
