@@ -99,6 +99,10 @@ fn a_title_loses_its_series_and_keeps_other_brackets() {
         "Emma (Penguin Classics)"
     );
     assert_eq!(title_without_series("(Series, #2)"), "(Series, #2)");
+    assert_eq!(
+        title_without_series("The Killing Joke (Batman (1940-2011), #1)"),
+        "The Killing Joke"
+    );
 }
 
 #[test]
@@ -192,6 +196,70 @@ fn an_additional_author_does_not_stop_a_match() {
     assert_eq!(
         found_by(&plan),
         vec![(BookId(1), "1381".into(), ImportFoundBy::TitleAndAuthor)]
+    );
+}
+
+/// What the one row `title` of the export finds in a library with `books`, all by one author.
+fn found_titles(books: &[&str], title: &str) -> Match {
+    let author = "Brandon Sanderson";
+    let rows: Vec<HealthRow> = (1..)
+        .zip(books)
+        .map(|(id, title)| row(id, title, author))
+        .collect();
+    let candidates = rows
+        .iter()
+        .map(|r| candidate(r.id.0, &ReadingState::default()))
+        .collect();
+    let export = vec![export_row("1", title, author, read_with(12, "Short."))];
+    let plan = plan(&rows, candidates, export, SCHEME);
+    match plan.found.first() {
+        Some(found) => Ok((found.candidate.book, found.found_by)),
+        None => Err(plan.not_imported[0].reason),
+    }
+}
+
+#[test]
+fn a_row_does_not_find_a_book_of_its_series_with_another_subtitle() {
+    let title = |book| Ok((BookId(book), ImportFoundBy::TitleAndAuthor));
+    let secret_history = "Mistborn: Secret History (Mistborn, #3.5)";
+    assert_eq!(
+        found_titles(&["Mistborn: The Final Empire"], secret_history),
+        Err(ImportLeftReason::NotInLibrary)
+    );
+    assert_eq!(
+        found_titles(
+            &["Mistborn: The Final Empire", "Mistborn: Secret History"],
+            secret_history
+        ),
+        title(2)
+    );
+    // The series in the title of the library is no part of the subtitle.
+    assert_eq!(
+        found_titles(
+            &["Mistborn: Secret history (Mistborn Book 3.5)"],
+            secret_history
+        ),
+        title(1)
+    );
+    // Nor is an edition in brackets.
+    let sapiens = "Sapiens: A Brief History of Humankind";
+    for library in [
+        format!("{sapiens} (English Edition)"),
+        format!("{sapiens} (Sapiens, #1) [Illustrated]"),
+    ] {
+        assert_eq!(found_titles(&[&library], sapiens), title(1), "{library}");
+        assert_eq!(found_titles(&[sapiens], &library), title(1), "{library}");
+    }
+    // The brackets of a series can hold other brackets.
+    let year_one = "Batman: Year One";
+    let nested = "Batman: Year One (Batman (1940-2011), #404)";
+    assert_eq!(found_titles(&[year_one], nested), title(1));
+    assert_eq!(found_titles(&[nested], year_one), title(1));
+    // Only one side has a subtitle.
+    assert_eq!(found_titles(&["Dune: Deluxe Edition"], "Dune"), title(1));
+    assert_eq!(
+        found_titles(&["Dune"], "Dune: Deluxe Edition (Dune, #1)"),
+        title(1)
     );
 }
 
