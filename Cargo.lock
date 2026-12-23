@@ -7266,6 +7266,10 @@ dependencies = [
 [[package]]
 name = "ryn-cli-launcher"
 version = "0.1.0"
+dependencies = [
+ "tempfile",
+ "windows 0.61.3",
+]
 
 [[package]]
 name = "ryn-client"
