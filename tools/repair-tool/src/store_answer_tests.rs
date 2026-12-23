@@ -1,8 +1,3 @@
-//! The tests of `tools/repair answer` (`Store::answer`, `on_main`, `Git`), of the kept
-//! findings that a detector finds again, and of the confirmation of a landed finding of
-//! `owner`: each result, each refusal, and the answers of the owner of 2026-12-20 on records
-//! of the same form as the records of the state folder.
-
 use super::*;
 
 fn store() -> (tempfile::TempDir, Store) {
@@ -11,15 +6,12 @@ fn store() -> (tempfile::TempDir, Store) {
     (dir, store)
 }
 
-/// The full commits of `origin/main` that the stand-in repository knows.
 const FULL: &str = "cc9637a70d0f1e2a3b4c5d6e7f8091a2b3c4d5e6";
 const SITE: &str = "b8a461704ff658cf7f6d9d6047d9ef1c10f53b10";
 const LAND: &str = "99ac9100e0000000000000000000000000000000";
 const QUARANTINE: &str = "5a1e0c0de0000000000000000000000000000000";
 const WINDOW: &str = "a1d0c0de10000000000000000000000000000000";
 
-/// A stand-in [`Repo`]: `held` is the answer of `holds`, `test` says if each commit changes a
-/// file of tests.
 struct Stub {
     held: bool,
     test: bool,
@@ -51,8 +43,6 @@ impl Repo for Stub {
     }
 }
 
-/// A record of the form of the state folder, without the field `answer` (the records of
-/// 2026-12-20 have none).
 fn record(id: &str, detector: &str, kind: &str, state: &str, attempts: &str) -> Finding {
     let text = format!(
         r#"{{
@@ -122,8 +112,6 @@ fn the_answers_of_2026_12_20_end_three_records_and_three_wait_for_their_carrier(
         "owner",
         &failed_attempt(csv, "2026-12-20T00:01:07Z"),
     );
-    // It waits for the fix of the window of land-check: a landing named now would come back
-    // from the landings before it.
     let land_check = "land-check-macos-check-macos-not-run";
     store
         .save(&record(
@@ -135,8 +123,6 @@ fn the_answers_of_2026_12_20_end_three_records_and_three_wait_for_their_carrier(
         ))
         .expect("save");
     let window = "owner-repair-detectors-with-a-window-count-landings-before-the-fix-any";
-    // They wait for the landing of the decision of the owner, which the orchestrator wrote as
-    // the inbox finding owner-no-quarantine-files-on-an-e-reader-any.
     let kobo = "journeys-kobo-sync-macos";
     escalated(
         &store,
@@ -173,8 +159,6 @@ fn the_answers_of_2026_12_20_end_three_records_and_three_wait_for_their_carrier(
     assert_eq!(escalated_count(&store), 3);
     assert!(store.all_reminders().expect("reminders").is_empty());
 
-    // The repair of each carrier lands: `tools/repair landed` prints one command for each
-    // finding that it carries, and the orchestrator runs it.
     let printed = land(&store, quarantine, QUARANTINE);
     let text =
         format!("{quarantine} landed as {QUARANTINE}, which carries the answer of the owner");
@@ -206,8 +190,6 @@ fn escalated_count(store: &Store) -> usize {
         .count()
 }
 
-/// The repair of the finding `carrier` of `owner` lands as `commit`, with a test and the
-/// note line: the lines that `tools/repair landed` prints.
 fn land(store: &Store, carrier: &str, commit: &str) -> Vec<String> {
     store
         .start(
@@ -227,7 +209,6 @@ fn land(store: &Store, carrier: &str, commit: &str) -> Vec<String> {
     store.reminders(&landed).expect("reminders")
 }
 
-/// The orchestrator runs each printed command: each finding lands with `commit`.
 fn run_printed(store: &Store, printed: &[String], commit: &str) {
     for line in printed {
         let (id, text, words) = command_of(line);
@@ -245,8 +226,6 @@ fn run_printed(store: &Store, printed: &[String], commit: &str) {
     }
 }
 
-/// The id, the text, and the words of the result of a printed line
-/// `carried: ID: run tools/repair answer ID --text "TEXT" WORDS`.
 fn command_of(line: &str) -> (String, String, Vec<String>) {
     let (_, command) = line
         .split_once(": run tools/repair answer ")
@@ -397,7 +376,6 @@ fn a_fault_found_again_after_a_fix_that_the_owner_named_goes_back_to_the_owner()
     let finding = store.need(&id).expect("get");
     assert_eq!(finding.state, State::Escalated);
     assert!(path(&store, "escalated", &id).exists());
-    // No attempt failed, and no repair starts by itself.
     assert_eq!(
         finding.attempts[0].result.as_deref(),
         Some("failed: no fix and no commit")
@@ -442,7 +420,6 @@ fn an_answer_landed_of_a_finding_of_the_owner_needs_a_changed_test() {
     );
     assert!(refused.contains("needs a test"), "{refused}");
     assert_eq!(store.need(id).expect("get").state, State::Escalated);
-    // A test and no note line: the commit is on origin/main and cannot change.
     let finding = answer(&store, id, Decision::Landed("b8a461704".into())).expect("answer");
     assert_eq!(finding.state, State::Landed);
 }
@@ -490,7 +467,6 @@ fn an_answer_landed_with_a_commit_that_the_run_of_the_last_find_held_is_refused(
     assert_eq!(store.need(id).expect("get").state, State::Escalated);
 }
 
-/// A fault of a journey with noise: a time, a temporary folder, an address, and a commit.
 fn noisy(step: &str, seconds: u32, tmp: &str) -> Vec<String> {
     vec![
         format!("FAIL read-continue at step \"{step}\" after {seconds}.2 s"),
@@ -691,8 +667,6 @@ fn an_answer_landed_with_a_commit_that_is_not_on_origin_main_is_refused() {
     assert_eq!(finding.landing, None);
 }
 
-/// A repository with a commit on `origin/main`, a later commit only on `main`, and the tag
-/// `v1` of the first.
 fn repository() -> (tempfile::TempDir, String, String) {
     let dir = tempfile::tempdir().expect("temp");
     let repo = dir.path();
@@ -744,8 +718,6 @@ fn on_main_refuses_a_short_commit_of_two_commits() {
     let dir = tempfile::tempdir().expect("temp");
     let repo = dir.path();
     crate::detect::git(repo, &["init", "-q", "-b", "main"]).expect("init");
-    // 1500 commits with fixed dates: two of them share their first 4 digits, the same two in
-    // each run.
     let mut stream = String::new();
     for i in 1..=1500 {
         let text = format!("c{i}\n");
@@ -814,8 +786,6 @@ fn an_answer_carried_keeps_the_finding_escalated_and_names_its_carrier() {
     assert_eq!(store.carried_by(carrier).expect("carried"), [finding]);
 }
 
-/// A store with the open carrier `owner-q-any` and the finding `journeys-kobo-sync-macos`,
-/// which it carries.
 fn carried_store() -> (tempfile::TempDir, Store, &'static str, &'static str) {
     let (dir, store) = store();
     let (id, carrier) = ("journeys-kobo-sync-macos", "owner-q-any");
@@ -872,7 +842,6 @@ fn a_carrier_that_ended_without_a_landing_sends_the_finding_back_to_the_owner() 
              landing: escalate journeys-kobo-sync-macos again with the question of owner-q-any"
         )
     };
-    // A carrier that was kept or passed has no question: the finding goes with its own.
     let own = |how: &str| {
         format!(
             "carried: journeys-kobo-sync-macos: its carrier owner-q-any is {how}, with no \
@@ -880,7 +849,6 @@ fn a_carrier_that_ended_without_a_landing_sends_the_finding_back_to_the_owner() 
              owner-q-any carries no decision"
         )
     };
-    // `tools/repair escalate` of the carrier.
     let (_dir, store, _id, carrier) = carried_store();
     let ended = store
         .escalate(carrier, "Which?", &[], "t1")
@@ -890,11 +858,9 @@ fn a_carrier_that_ended_without_a_landing_sends_the_finding_back_to_the_owner() 
         store.all_reminders().expect("detect"),
         [without("escalated")]
     );
-    // `tools/repair answer CARRIER keep`.
     let ended = answer(&store, carrier, Decision::Keep).expect("keep");
     assert_eq!(store.reminders(&ended).expect("r"), [own("kept")]);
     assert_eq!(store.all_reminders().expect("detect"), [own("kept")]);
-    // A second failed attempt of the carrier.
     let (_dir, store, _id, carrier) = carried_store();
     let branch = format!("repair/{carrier}");
     for at in ["t1", "t2"] {
@@ -911,7 +877,6 @@ fn a_carrier_that_ended_without_a_landing_sends_the_finding_back_to_the_owner() 
             "{at}"
         );
     }
-    // A carrier confirmed without a landing: it passed without a repair.
     let (_dir, store, _id, carrier) = carried_store();
     let mut ended = store.need(carrier).expect("carrier");
     ended.state = State::Confirmed;
@@ -979,8 +944,6 @@ fn a_second_keep_moves_the_new_question_to_the_note_and_the_question_ends_with_o
     assert_eq!(finding.answer.expect("answer").saw, asked.output);
 }
 
-/// A store with the kept `not-run` finding `journeys-help-linux-not-run`, whose cause was
-/// `machine` when the owner kept it, and the run of a find again with `why`.
 fn kept_not_run() -> (
     tempfile::TempDir,
     Store,
@@ -1061,7 +1024,6 @@ fn a_pass_on_a_commit_that_does_not_hold_the_landing_leaves_a_landed_finding_as_
         found: vec![],
         passed: vec![Pass::all("journeys", "linux")],
     };
-    // `detect --commit` of an older main.
     let holds = |landing: &str, main: &str| landing == "l1" && main == "c2";
     let tally = store.record(&pass("c1"), &holds).expect("older");
     assert!(tally.confirmed.is_empty());
@@ -1094,7 +1056,6 @@ fn an_answer_carried_by_a_carried_finding_is_refused_and_names_the_end_of_the_ch
 #[test]
 fn a_finding_that_carries_others_cannot_be_carried_itself_so_no_cycle_is_possible() {
     let (_dir, store, id, carrier) = carried_store();
-    // The carrier goes to the owner, who answers it `carried` by another finding.
     store
         .escalate(carrier, "Which?", &[], "t1")
         .expect("escalate");
@@ -1109,7 +1070,6 @@ fn a_finding_that_carries_others_cannot_be_carried_itself_so_no_cycle_is_possibl
         )),
         "{refused}"
     );
-    // A cycle: the carrier cannot be carried by the finding that it carries.
     let refused = answer(&store, carrier, Decision::Carried(id.into())).expect_err("cycle");
     assert!(
         refused.contains(&format!(
@@ -1117,11 +1077,9 @@ fn a_finding_that_carries_others_cannot_be_carried_itself_so_no_cycle_is_possibl
         )),
         "{refused}"
     );
-    // The escalated carrier without an answer gives the line "with no landing".
     let ended = store.need(carrier).expect("carrier");
     assert_eq!(store.reminders(&ended).expect("r").len(), 1);
     assert!(store.reminders(&ended).expect("r")[0].contains("is escalated, with no landing"));
-    // After the carried finding moves to the other carrier, the first one can be carried.
     answer(&store, id, Decision::Carried(other.into())).expect("move");
     answer(&store, carrier, Decision::Carried(other.into())).expect("no chain now");
 }
@@ -1129,7 +1087,6 @@ fn a_finding_that_carries_others_cannot_be_carried_itself_so_no_cycle_is_possibl
 #[test]
 fn a_printed_command_that_is_refused_goes_to_the_owner_and_the_reminder_stops() {
     let (_dir, store) = store();
-    // A finding of `owner` carried by a finding of `journeys`.
     let owner = "owner-kindle-sync-check-misses-appledouble-files-any";
     escalated(&store, owner, "owner", "");
     let carrier = "journeys-kobo-sync-macos";
@@ -1144,7 +1101,6 @@ fn a_printed_command_that_is_refused_goes_to_the_owner_and_the_reminder_stops() 
     let landed = store.landed(carrier, LAND, "t2", &none).expect("landed");
     let printed = store.reminders(&landed).expect("reminders");
     assert_eq!(printed.len(), 1);
-    // The landing of the carrier changes no file of tests: the command is refused.
     let (id, text, words) = command_of(&printed[0]);
     let no_test = Stub {
         held: false,
@@ -1161,7 +1117,6 @@ fn a_printed_command_that_is_refused_goes_to_the_owner_and_the_reminder_stops() 
         .expect_err("no test");
     assert!(refused.contains("needs a test"), "{refused}");
     assert_eq!(store.all_reminders().expect("detect"), printed);
-    // The skill: escalate it again with a question that names the refusal.
     store
         .escalate(
             owner,
@@ -1257,7 +1212,6 @@ fn a_carried_finding_that_a_run_confirms_is_named_in_the_report() {
 fn a_kept_fault_that_comes_back_without_a_line_of_a_fault_says_no_other_line() {
     let (_dir, store) = store();
     let (id, run) = kept(&store, noisy("quit", 12, "QJdzBE"));
-    // Only the lines of the first output that carry no fault: the fault changed its form.
     let only = vec![noisy("quit", 12, "QJdzBE")[1].clone()];
     store
         .record(&run("c2", only), &|_, _| false)

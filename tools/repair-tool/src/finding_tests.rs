@@ -159,7 +159,6 @@ fn a_record_without_an_answer_writes_no_field_answer() {
     assert!(!written.contains("answer"), "{written}");
 }
 
-/// A finding of `state`, with the answer `decision` at `t9` if any.
 fn answered(id: &str, state: State, decision: Option<Decision>) -> Finding {
     Finding {
         id: id.into(),

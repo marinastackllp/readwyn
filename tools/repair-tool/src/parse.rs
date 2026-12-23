@@ -1,14 +1,7 @@
-//! The readers of the outputs of the checks: `ryn-journeys run` and `list`, `tools/land
-//! check`, the log of the landings, the logs of nextest, `cargo test`, and clippy, and `df`.
-
-/// The reader of the lines of `ryn-journeys run`: its one home is the journey step of
-/// `tools/land`.
 pub use ryn_land::journey::{JourneyLine, Verdict, journey_lines};
 
-/// The ids of the journeys in the output of `ryn-journeys list`: a line `<id>: <about>`
-/// that does not start with a space, and that the first step (`  1. <name>`) follows. A
-/// journey has at least one step. A message of the compiler (`warning: ...`, `help: ...`),
-/// which `cargo run -q` still prints before the list, has no step after it.
+/// `cargo run -q` still prints messages of the compiler (`warning: ...`) before the list: they have
+/// no step after them.
 pub fn journey_ids(list: &str) -> Vec<String> {
     let lines: Vec<&str> = list.lines().collect();
     lines
@@ -20,11 +13,6 @@ pub fn journey_ids(list: &str) -> Vec<String> {
         .collect()
 }
 
-/// The reason lines of the newest landings in a row of the output of `tools/land check`
-/// whose macOS check did not run because the macOS VM did not answer, newest first. A
-/// landing whose macOS check passed, or did not run for another reason, ends the row. A
-/// landing of documents only (`landed (documents only)`) skipped the check: it says nothing
-/// about the VM, so it is not in the row and does not end it.
 pub fn vm_not_answering(output: &str) -> Vec<String> {
     let reason = |commit: &str| {
         output
@@ -60,9 +48,6 @@ pub fn vm_not_answering(output: &str) -> Vec<String> {
     row
 }
 
-/// One commit of `git log --format='@@%H %ct %s' --name-only -- crates/`: its hash, its
-/// committer time, its subject, and the names of the folders `crates/<name>/` that it
-/// touches.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CrateCommit {
     pub hash: String,
@@ -71,8 +56,6 @@ pub struct CrateCommit {
     pub crates: std::collections::BTreeSet<String>,
 }
 
-/// The commits of the output of `git log --format='@@%H %ct %s' --name-only`, in its order.
-/// A path counts only if it is in a folder `crates/<name>/`.
 pub fn crate_commits(log: &str) -> Vec<CrateCommit> {
     let mut commits: Vec<CrateCommit> = Vec::new();
     for line in log.lines() {
@@ -105,8 +88,6 @@ pub fn crate_commits(log: &str) -> Vec<CrateCommit> {
     commits
 }
 
-/// The commits that fail `tools/land check`: `(commit, line)` for each line `<commit> no
-/// record  <subject>` or `<commit> wrong record: <why>  <subject>`.
 pub fn land_check_faults(output: &str) -> Vec<(String, String)> {
     output
         .lines()
@@ -119,12 +100,6 @@ pub fn land_check_faults(output: &str) -> Vec<(String, String)> {
         .collect()
 }
 
-/// One line of the log of the landings, which `tools/land` writes for each run of its
-/// checks (`ryn_land`, `landings.rs`): the fields, separated by a tab, are the time in UTC,
-/// the branch, the checked merge, `pass` or `fail`, the failed checks (`,`), the failed
-/// tests (`;`), the macOS check, and the journey (`pass`, `fail`, `skipped`, or
-/// `not-checked`, each with `: <note>` if it has one). An empty list is `-`. A line of a
-/// landing before the journey step has no journey: it reads as `-`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Landing {
     pub time: String,
@@ -167,12 +142,6 @@ pub fn landing_line(line: &str) -> Option<Landing> {
     })
 }
 
-/// The lines of the log of nextest or of `cargo test` that belong to the failed test
-/// `test` (`<binary> <name>`), at most 60.
-///
-/// - nextest: the line of its result (`FAIL [ 0.1s] (3/10) <binary> <name>`), and the
-///   indented output under it (`stdout ───`, `stderr ───`), up to the next line of a result.
-/// - `cargo test`: the block `---- <name> stdout ----`, up to the next block or `failures:`.
 pub fn test_output(log: &str, test: &str) -> Vec<String> {
     let name = test.rsplit(' ').next().unwrap_or(test);
     let lines: Vec<&str> = log.lines().collect();
@@ -206,8 +175,6 @@ pub fn test_output(log: &str, test: &str) -> Vec<String> {
     out
 }
 
-/// True if `line` is a line of a result of nextest: a word in capitals (`PASS`, `FAIL`,
-/// `SLOW`, `SIGSEGV`, `LEAK-FAIL`) or `Summary`, then ` [`.
 fn is_result_line(line: &str) -> bool {
     line.trim_start().split_once(" [").is_some_and(|(word, _)| {
         word == "Summary"
@@ -215,8 +182,6 @@ fn is_result_line(line: &str) -> bool {
     })
 }
 
-/// The packages of the lines `error: could not compile `NAME` ...` of a log of cargo, each
-/// once, in their order.
 pub fn not_compiled(log: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for line in log.lines() {
@@ -234,11 +199,6 @@ pub fn not_compiled(log: &str) -> Vec<String> {
     out
 }
 
-/// The texts of the output of a build that give a fault of the machine, not of the code: a
-/// full disk, a network that is down (in the host build of the driver or in the container),
-/// and the setup of the Windows tools in the work container (`tools/readwyn-windows`). Cargo
-/// retries after a `warning: spurious network error`, so a line that starts with `warning`
-/// is no fault of the machine.
 pub const MACHINE_FAULTS: [&str; 5] = [
     "No space left on device",
     "os error 28",
@@ -247,16 +207,15 @@ pub const MACHINE_FAULTS: [&str; 5] = [
     "the setup of the Windows builds",
 ];
 
-/// The first line of `log` that gives a fault of the machine ([`MACHINE_FAULTS`]).
+/// Cargo retries after a `warning: spurious network error`: a warning is no fault of the machine.
 pub fn machine_fault(log: &str) -> Option<&str> {
     log.lines().map(str::trim).find(|line| {
         !line.starts_with("warning") && MACHINE_FAULTS.iter().any(|text| line.contains(text))
     })
 }
 
-/// A package of the workspace: its name, its folder relative to the root of the workspace
-/// (`crates/ryn-api`), and the names of its targets as the test binaries of `cargo test` have
-/// them (`-` is `_`: `ryn_api`).
+/// The names in `targets` are the ones of the test binaries in the output of `cargo test`:
+/// `ryn_api`, not `ryn-api`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Member {
     pub name: String,
@@ -264,7 +223,6 @@ pub struct Member {
     pub targets: Vec<String>,
 }
 
-/// The packages in the output of `cargo metadata --no-deps --format-version 1`.
 pub fn members(metadata: &str) -> Result<Vec<Member>, String> {
     let value: serde_json::Value =
         serde_json::from_str(metadata).map_err(|e| format!("cargo metadata: {e}"))?;
@@ -302,11 +260,8 @@ pub fn members(metadata: &str) -> Result<Vec<Member>, String> {
         .collect())
 }
 
-/// The most lines of the diagnostics of a finding.
 const MOST_DIAGNOSTICS: usize = 60;
 
-/// The messages of clippy or of the compiler: each line that starts with `error` or
-/// `warning`, with its line of the place (`-->`), in their order.
 fn messages(log: &str) -> Vec<Vec<String>> {
     let mut out: Vec<Vec<String>> = Vec::new();
     let mut take_place = false;
@@ -325,7 +280,6 @@ fn messages(log: &str) -> Vec<Vec<String>> {
     out
 }
 
-/// The messages of clippy or of the compiler ([`messages`]), at most 60 lines.
 pub fn diagnostics(log: &str) -> Vec<String> {
     messages(log)
         .into_iter()
@@ -334,8 +288,6 @@ pub fn diagnostics(log: &str) -> Vec<String> {
         .collect()
 }
 
-/// [`diagnostics`] with the messages of `member` first: the messages with a place in its
-/// folder, and its lines `could not compile`. The messages of the other packages follow.
 pub fn diagnostics_of(log: &str, member: &Member) -> Vec<String> {
     let folder = format!("{}/", member.folder);
     let failed = format!("could not compile `{}`", member.name);
@@ -355,11 +307,9 @@ pub fn diagnostics_of(log: &str, member: &Member) -> Vec<String> {
         .collect()
 }
 
-/// The line that a command of the macOS VM prints at its end, with the status of its
-/// command: `orchard ssh` does not give that status.
+/// `orchard ssh` does not give the status of its command, so the script prints it.
 pub const STATUS_LINE: &str = "ryn-repair: status ";
 
-/// The status of the last status line of `output`.
 pub fn status(output: &str) -> Option<i32> {
     output
         .lines()

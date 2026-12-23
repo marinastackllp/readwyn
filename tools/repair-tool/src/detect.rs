@@ -1,20 +1,3 @@
-//! `tools/repair detect`: the run of the detectors on one commit, in the tree of the daily
-//! check, and the record of what they found.
-//!
-//! The tree of the daily check is the detached worktree `repair/daily-check` of the common
-//! git folder of the clone, one for each clone, as the tree of the landings of `tools/land`
-//! is. It is internal to the tool, so the tool makes it with `git worktree add`. The tree is
-//! the holder of the leases of the detectors (`dc-lease`), so the work container and the
-//! VMs of the daily check are not the ones of a session, and the build stays warm from one
-//! daily check to the next. The Linux detectors release the leases of the tree when they
-//! end, and the macOS detectors release the lease of the VM when they end.
-//!
-//! On SIGINT, SIGTERM, or SIGHUP (`ryn_land::signals`), the run ends the process group of
-//! each running command, releases each lease of the tree, and exits with 130. Its mark
-//! `<git common folder>/repair/<tree>.running` stays: the next run releases each lease of
-//! the tree first, also after a kill that no signal handler saw. The lock
-//! `<tree>.lock` beside it lets one run at a time use the tree, whatever its state folder.
-
 use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -27,7 +10,6 @@ use crate::say;
 use crate::store::{Pass, Run, Store, Tally};
 use std::sync::Mutex;
 
-/// The detectors that `--only` can name.
 pub const DETECTORS: [&str; 8] = [
     "owner",
     "landings",
@@ -39,7 +21,6 @@ pub const DETECTORS: [&str; 8] = [
     "macos",
 ];
 
-/// The detectors of `--only LIST`: the names of `LIST`, split at `,`, each of [`DETECTORS`].
 pub fn only(list: &str) -> Result<Vec<String>, String> {
     let only: Vec<String> = list.split(',').map(str::to_owned).collect();
     match only.iter().find(|o| !DETECTORS.contains(&o.as_str())) {
@@ -48,18 +29,11 @@ pub fn only(list: &str) -> Result<Vec<String>, String> {
     }
 }
 
-/// The options of `tools/repair detect`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Options {
-    /// The commit to check: a ref of the clone. Default: `origin/main` after a fetch.
     pub commit: Option<String>,
-    /// Only these detectors (`DETECTORS`).
     pub only: Option<Vec<String>>,
-    /// How long the macOS detectors wait for the lease of the VM.
     pub mac_wait: Duration,
-    /// The folder name of the tree in `<git common folder>/repair/`. Another name is another
-    /// tree, and another holder of the leases: a check of a scratch branch beside the daily
-    /// check.
     pub tree: String,
 }
 
@@ -82,7 +56,6 @@ impl Options {
     }
 }
 
-/// `git ARGS` in `dir`: its output without the end of the line, or the error.
 pub fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
     let mut command = std::process::Command::new("git");
     command.args(args).current_dir(dir);
@@ -98,14 +71,12 @@ pub fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
     Ok(String::from_utf8_lossy(&done.stdout).trim().to_owned())
 }
 
-/// The pools whose leases the tree of a run can hold.
 const POOLS: [&str; 3] = [
     macos::MACOS_POOL,
     detectors::LINUX_POOLS[0],
     detectors::LINUX_POOLS[1],
 ];
 
-/// The path of the tree `name` of the clone of `repo`: `<git common folder>/repair/<name>`.
 fn tree_path(repo: &Path, name: &str) -> Result<PathBuf, String> {
     let common = PathBuf::from(git(
         repo,
@@ -114,8 +85,6 @@ fn tree_path(repo: &Path, name: &str) -> Result<PathBuf, String> {
     Ok(common.join("repair").join(name))
 }
 
-/// The tree of the daily check at `commit`: made once, then reset, and cleaned of each
-/// untracked and ignored file except `target/`.
 fn tree_at(repo: &Path, name: &str, commit: &str) -> Result<PathBuf, String> {
     let tree = tree_path(repo, name)?;
     if !tree.join(".git").exists() {
@@ -130,19 +99,16 @@ fn tree_at(repo: &Path, name: &str, commit: &str) -> Result<PathBuf, String> {
     Ok(tree)
 }
 
-/// The time now, in UTC.
 pub fn now() -> time::OffsetDateTime {
     time::OffsetDateTime::now_utc()
 }
 
-/// A time as RFC 3339, to the second.
 pub fn stamp(at: time::OffsetDateTime) -> String {
     let at = at.replace_nanosecond(0).unwrap_or(at);
     at.format(&time::format_description::well_known::Rfc3339)
         .unwrap_or_default()
 }
 
-/// Why the host cannot build: its disk has less than `HOST_FREE_GIB` free.
 fn host_full(tree: &Path, logs: &Path) -> Option<String> {
     let path = tree.to_string_lossy().into_owned();
     let df = crate::run::run(
@@ -162,26 +128,19 @@ fn host_full(tree: &Path, logs: &Path) -> Option<String> {
     }
 }
 
-/// What a run of `tools/repair detect` did.
 pub struct Report {
     pub commit: String,
     pub tally: Tally,
     pub lines: Vec<String>,
     pub released: Vec<String>,
-    /// The reminders of the carried findings whose carrier landed or ended with no landing
-    /// (`Store::all_reminders`), after the run.
     pub carried: Vec<String>,
     pub seconds: u64,
 }
 
-/// Runs the detectors on the commit of `options` from the clone of `repo`, and records the
-/// findings in `store`.
 pub fn detect(repo: &Path, store: &Store, options: &Options) -> Result<Report, String> {
     run_detect(repo, store, options, &machine(ryn_land::dc_lease_program()))
 }
 
-/// The machine of a run with the program `dc_lease`: it reads the closed state of the pool
-/// `readwyn-macos` before each detector.
 fn machine(dc_lease: String) -> Machine {
     Machine {
         macos_closed: macos::pool_closed(&dc_lease),
@@ -189,14 +148,11 @@ fn machine(dc_lease: String) -> Machine {
     }
 }
 
-/// What a run reads of the machine: the `dc-lease` program of its releases, and the line of
-/// the close of the pool `readwyn-macos` (`macos::pool_closed`), if the owner closed it.
 struct Machine {
     dc_lease: String,
     macos_closed: Option<String>,
 }
 
-/// [`detect`] with the values of `machine`.
 fn run_detect(
     repo: &Path,
     store: &Store,
@@ -205,8 +161,6 @@ fn run_detect(
 ) -> Result<Report, String> {
     let program = machine.dc_lease.as_str();
     let start = std::time::Instant::now();
-    // The lock and the mark belong to the tree, not to the state folder: a run with another
-    // `RYN_REPAIR_DIR` uses the same tree and the same leases.
     let tree_path = tree_path(repo, &options.tree)?;
     if let Some(parent) = tree_path.parent() {
         std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
@@ -219,8 +173,7 @@ fn run_detect(
             tree_path.display()
         ));
     }
-    // A run that did not end (a kill, the end of a background task) left its mark, and can
-    // have left the leases of its tree: they go back first.
+    // A run that was killed left its mark, and can have left the leases of its tree.
     let mark = tree_path.with_extension("running");
     let stale = std::fs::read_to_string(&mark).ok();
     let mut released = Vec::new();
@@ -238,8 +191,6 @@ fn run_detect(
         repo,
         &["rev-parse", "--verify", &format!("{reference}^{{commit}}")],
     )?;
-    // `owner` and `landings` read only the state folder, and `co-change` reads only the
-    // history of git: they need no tree.
     let needs_tree = [
         "land-check",
         "gate",
@@ -281,7 +232,6 @@ fn run_detect(
         now: stamp(at),
         sums: Mutex::new((Tally::default(), Vec::new())),
     };
-    // The detectors of a run that did not end have no record: the run itself is a finding.
     if let Some(last) = &stale {
         let why = format!(
             "the run of tools/repair detect that started at {} did not end: the detectors \
@@ -310,9 +260,7 @@ fn run_detect(
             recorder.record(detector(&context));
         }
     }
-    // Each side records each detector when it ends, and releases its leases at its end:
-    // the Linux side does not keep a work container and a desktop VM while the macOS side
-    // waits for its VM.
+    // Each side releases its leases at its own end: the macOS side can wait long for its VM.
     std::thread::scope(|scope| {
         let mac = options.runs("macos").then(|| {
             scope.spawn(|| {
@@ -342,7 +290,6 @@ fn run_detect(
         }
     });
     drop(watch);
-    // A later run that starts without the mark and ends closes the finding of the mark.
     if stale.is_none() {
         let mut ended = Outcome::default();
         ended
@@ -370,19 +317,15 @@ fn run_detect(
     })
 }
 
-/// Records the outcome of each detector when it ends, so that a run that stops keeps the
-/// findings of the detectors that ended.
 struct Recorder<'a> {
     store: &'a Store,
     tree: &'a Path,
     commit: &'a str,
     now: String,
-    /// What the run recorded, and the lines of the detectors.
     sums: Mutex<(Tally, Vec<String>)>,
 }
 
 impl Recorder<'_> {
-    /// Records `outcome` in the store, and appends its lines to `runs.log`.
     fn record(&self, outcome: Outcome) {
         let run = Run {
             main: self.commit.to_owned(),
@@ -405,8 +348,6 @@ impl Recorder<'_> {
         }
     }
 
-    /// Keeps `line` for the report, and appends it to `runs.log` of the state folder with
-    /// the time of the run and the commit. The lines give the time of each daily check.
     fn line(&self, line: &str) {
         use std::io::Write;
         let path = self.store.dir.join("runs.log");
@@ -422,8 +363,6 @@ impl Recorder<'_> {
     }
 }
 
-/// The watcher of the signals of a run: on a signal, it ends the process group of each
-/// running command, releases each lease of the tree, and exits with 130. Its drop ends it.
 struct Watch {
     done: std::sync::Arc<AtomicBool>,
     thread: Option<std::thread::JoinHandle<()>>,
@@ -469,9 +408,6 @@ impl Drop for Watch {
     }
 }
 
-/// Releases the lease of each of `pools` that the tree holds, with the `dc-lease` program
-/// `program`: the handle of a lease is `<git folder>/dc-lease/<pool>.json` of the holder.
-/// Returns the pools.
 fn release_with(program: &str, tree: &Path, pools: &[&str]) -> Vec<String> {
     let path = tree.to_string_lossy().into_owned();
     let handles = git(tree, &["rev-parse", "--path-format=absolute", "--git-dir"])
@@ -494,7 +430,6 @@ fn release_with(program: &str, tree: &Path, pools: &[&str]) -> Vec<String> {
 }
 
 impl Report {
-    /// The lines of the report of the run.
     pub fn lines(&self) -> Vec<String> {
         let list = |ids: &[String]| {
             if ids.is_empty() {

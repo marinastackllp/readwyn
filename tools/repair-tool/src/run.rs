@@ -1,37 +1,25 @@
-//! A command of a detector: it runs with a time limit in the tree of the daily check, and
-//! its output goes to a log of the state folder.
-//!
-//! The command runs under `timeout -k 30 SECONDS`: at the limit, `timeout` ends the whole
-//! process group of the command (`cargo`, `dc-lease run`, and their children), not only
-//! its first process. `ryn_api::child::run` gets a deadline 60 s later, in case `timeout`
-//! itself hangs.
-//!
-//! On a signal (`ryn_land::signals`), [`stop_children`] ends the process group of each
-//! running command, and no command starts after it.
+//! `timeout` ends the whole process group of the command, not only its first process.
+//! The deadline of `ryn_api::child::run` comes 60 s later, in case `timeout` itself hangs.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-/// The exit status of `timeout` when the command passed its limit.
 const TIMED_OUT: i32 = 124;
 
-/// How a command of a detector ended.
 #[derive(Debug, Clone)]
 pub struct Ended {
-    /// The standard output and the standard error, in their order.
     pub text: String,
-    /// The exit status, or `None` if the command did not start or did not end.
+    /// Can be `Some(124)` after the time limit: [`Ended::completed`] tells if the command ran to
+    /// its end.
     pub status: Option<i32>,
     pub timed_out: bool,
-    /// Why the command did not start or did not end.
     pub error: Option<String>,
     pub seconds: u64,
     pub log: PathBuf,
 }
 
 impl Ended {
-    /// A command that did not start, because of `why`. It writes no log.
     pub fn not_started(log: PathBuf, why: &str) -> Ended {
         Ended {
             text: String::new(),
@@ -47,12 +35,10 @@ impl Ended {
         self.status == Some(0)
     }
 
-    /// True if the command ran to its end: it started, and it did not pass its limit.
     pub fn completed(&self) -> bool {
         self.status.is_some() && !self.timed_out
     }
 
-    /// Why the command did not run to its end.
     pub fn why_not_run(&self, limit: Duration) -> String {
         if self.timed_out {
             format!("it passed its time limit of {} min", limit.as_secs() / 60)
@@ -64,8 +50,6 @@ impl Ended {
     }
 }
 
-/// Runs `words` in `dir` with the limit `limit`, and writes its output to
-/// `<logs>/<label>.log`.
 pub fn run(dir: &Path, logs: &Path, label: &str, words: &[&str], limit: Duration) -> Ended {
     let mut command = Command::new("timeout");
     command
@@ -83,7 +67,6 @@ pub fn run(dir: &Path, logs: &Path, label: &str, words: &[&str], limit: Duration
     run_command(&mut command, logs, label, limit)
 }
 
-/// Runs `script` with `sh -c script sh ARGS...`, as [`run`] does.
 pub fn script(
     dir: &Path,
     logs: &Path,
@@ -137,14 +120,12 @@ fn run_command(command: &mut Command, logs: &Path, label: &str, limit: Duration)
     ended
 }
 
-/// Ends each running command of this process ([`stop_children_settled_of`]).
 pub fn stop_children() -> Vec<u32> {
     stop_children_settled_of(std::process::id())
 }
 
-/// [`stop_children_of`] in rounds, 500 ms apart, until a round after the first finds no
-/// child (at most 10 rounds): a thread that read `signalled()` just before the signal can
-/// start one command after the first round. After the signal, no command starts.
+/// A thread that read `signalled()` just before the signal can start one command after the first
+/// round.
 pub fn stop_children_settled_of(parent: u32) -> Vec<u32> {
     let mut stopped = stop_children_of(parent);
     for _ in 0..10 {
@@ -158,10 +139,6 @@ pub fn stop_children_settled_of(parent: u32) -> Vec<u32> {
     stopped
 }
 
-/// Sends SIGTERM to the process group of each child `timeout` of the process `parent`:
-/// `timeout` makes its own process group, so the command (`cargo`, `dc-lease run`) and its
-/// children end too, and `timeout -k 30` ends the rest. No other child gets the signal.
-/// Returns the ids of the children `timeout`.
 pub fn stop_children_of(parent: u32) -> Vec<u32> {
     let output = |words: &[&str]| {
         Command::new(words[0])
