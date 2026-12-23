@@ -1,12 +1,5 @@
-//! The built details of the grand hall: the strings, the balustrades, and the handrails of
-//! the stair, the wall under it; the joists, and the downlights under the galleries; the
-//! treatments of the doorways of the rooms; the oak wainscot and the picture rail of the
-//! hall walls; and the sockets and vents of the walls.
-
 use super::*;
 
-/// A box with the axes `along` (any direction), up (+y, so that its ends are plumb), and
-/// `across` (horizontal): a sloped board of a stair.
 fn sloped(
     mesh: &mut Mesh,
     centre: Vec3,
@@ -59,7 +52,6 @@ impl Builder<'_> {
             let s0 = n0 - along * (going * 1.2 / along.z.abs().max(0.1));
             let s1 = n1 + along * (going / along.z.abs().max(0.1));
             let len = (s1 - s0).length();
-            // The side toward the middle of the hall (x = 0) is the wall between the flights.
             let (inner, outer, out_dir) = if x0.abs() < x1.abs() {
                 (x0, x1, 1.0)
             } else {
@@ -69,7 +61,6 @@ impl Builder<'_> {
             let tint = self.board_tint(oak, seed_of(Vec3::new(x0, foot, z_foot)));
             for (x, w) in [
                 (outer + out_dir * 0.02, 0.02),
-                // On the flight, not in the wall beside it: only its foot showed there.
                 (inner + out_dir * 0.018, 0.018),
             ] {
                 let mid = (s0 + s1) * 0.5 + Vec3::new(x, -0.1, 0.0);
@@ -144,11 +135,8 @@ impl Builder<'_> {
                     [0; 3],
                 );
             }
-            // Under a flight that starts from the landing over the ground floor: a plaster
-            // wall on its open side and across its end, so that the space under the stair is a
-            // closed cupboard, not a gap under floating steps. The wall across the end reaches
-            // up to the last step in one piece: with a joint at the landing, its two parts
-            // had two tones.
+            // The end wall is one piece up to the last step: with a joint at the landing, its two
+            // parts have two tones.
             if fl.foot > 0.5 && fl.foot < 3.0 {
                 let plaster = self.c.plaster;
                 let (z_lo, z_hi) = (fl.min.z as f32, fl.max.z as f32);
@@ -183,15 +171,11 @@ impl Builder<'_> {
         }
     }
 
-    /// Under the galleries: oak joists every 1.2 m between the beams at the partitions, and a
-    /// recessed downlight between every second pair. The oak fascia has no moulding: a
-    /// moulding that touched its face made that face black in the bake, whatever its
-    /// light-map density.
+    /// The fascia has no moulding: a moulding that touches its face makes the face black in the
+    /// bake at each density.
     pub(super) fn gallery_details(&mut self) {
         let slabs = self.l.architecture.slabs.clone();
         let oak = self.c.oak;
-        // The joists end behind an edge beam under the fascia: without it, their cut ends
-        // stood free in the air at the open edge of a gallery.
         let has_joists = slabs.iter().any(|s| s.part == Arch::Joist);
         let mut beams: Vec<(Vec3, Vec3)> = Vec::new();
         for s in slabs.iter().filter(|_| has_joists) {
@@ -206,7 +190,6 @@ impl Builder<'_> {
                     Vec3::new(lo.x, lo.y - 0.18, hi.z),
                     Vec3::new(hi.x, lo.y, hi.z + 0.035),
                 ));
-                // The galleries have no fascia where the bridge meets them.
                 for (a, b) in [(lo.x - 0.035, lo.x), (hi.x, hi.x + 0.035)] {
                     beams.push((Vec3::new(a, lo.y - 0.24, lo.z), Vec3::new(b, lo.y, hi.z)));
                 }
@@ -321,8 +304,6 @@ impl Builder<'_> {
                     kind = (kind + 1) % 4;
                 }
                 last = kind;
-                // A threshold over the top of the wall under an upper doorway: the plaster
-                // showed as a white strip across the floor.
                 if bottom > 0.5 {
                     self.arch_box(
                         oak,
@@ -403,9 +384,6 @@ impl Builder<'_> {
         }
     }
 
-    /// An oak wainscot along the walls of the hall and of the galleries, between the openings:
-    /// a panel to 0.95 m with stiles every 0.6 m and a rail on top, over a painted skirting on
-    /// the galleries (the ground floor has one already).
     pub(super) fn wainscot(&mut self) {
         let arch = &self.l.architecture;
         let Some(hall) = arch.rooms.iter().find(|r| r.kind == layout::RoomKind::Hall) else {
@@ -420,7 +398,7 @@ impl Builder<'_> {
         {
             levels.push(s.max.y as f32);
         }
-        let mut runs: Vec<(f32, f32, f32, f32, f32)> = Vec::new(); // face, out, z0, z1, floor
+        let mut runs: Vec<(f32, f32, f32, f32, f32)> = Vec::new();
         for wall in arch.walls.iter().filter(|w| !w.along_x()) {
             let inward = v(wall.inward);
             let (lo, hi) = (v(wall.min), v(wall.max));
@@ -556,7 +534,6 @@ impl Builder<'_> {
             .filter(|o| o.kind == layout::OpeningKind::Doorway)
             .map(|o| o.to as f32)
             .fold(0.0f32, f32::max);
-        // (centre x, y, centre z, half width across, half length along z)
         let mut patches: Vec<(f32, f32, f32, f32, f32)> = Vec::new();
         let mut lane = |x: f32, y: f32, za: f32, zb: f32, width: f32| {
             let mut z = za;
@@ -633,7 +610,6 @@ impl Builder<'_> {
         }
     }
 
-    /// A white socket on a wall at `p` (`out` along x: the direction out of the wall).
     fn socket(&mut self, p: Vec3, out: f32, along_z: bool) {
         let paint = self.c.paint_small;
         let n = Vec3::new(out, 0.0, 0.0);

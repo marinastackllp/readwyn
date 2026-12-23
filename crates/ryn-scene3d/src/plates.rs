@@ -1,21 +1,11 @@
-//! The engraved brass plates: the labels of the sections, the signs of the runs and the
-//! rooms, and the directory boards. Their text is engraved, drawn once with the fonts of the
-//! spines into one atlas (Core Text, by `ryn_render3d::draw_text`); each plate shows its own
-//! rectangle of it. The bake does not see a plate on a wall: a plate is 8 mm thin, and in
-//! the light map of the wall behind it, it made a warm glow around its edges. The
-//! irradiance probes light the plate itself.
-
 use std::sync::OnceLock;
 
 use ryn_library3d::layout::{self, BoardLineKind};
 use ryn_render3d::{ColorSpace, SpineFonts, TextRun, Texture};
 
-/// The fonts of the plates. The app gives its own (`set_fonts`); else the font files of the
-/// checkout, else the system fonts.
 static FONTS: OnceLock<SpineFonts> = OnceLock::new();
 
-/// Sets the fonts of the plates (the faces of the spine titles). Call it once, before the
-/// first scene.
+/// Call it once, before the first scene.
 pub fn set_fonts(fonts: SpineFonts) {
     let _ = FONTS.set(fonts);
 }
@@ -28,14 +18,13 @@ fn fonts() -> &'static SpineFonts {
     })
 }
 
-/// A plate to draw: its size in metres and its text, in metres from its top-left corner.
+/// In metres, the text from the top-left corner.
 pub struct Plate {
     pub width: f32,
     pub height: f32,
     pub runs: Vec<TextRun>,
 }
 
-/// The atlas of all plates, and the texture rectangle (u0, v0, u1, v1) of each.
 pub struct Atlas {
     pub texture: Texture,
     pub rects: Vec<[f32; 4]>,
@@ -152,14 +141,10 @@ pub fn board(b: &layout::DirectoryBoard) -> Plate {
     }
 }
 
-/// Draws the plates into one atlas of at most 4096 pixels square: about 1,500 pixels a
-/// metre, fewer if the plates need more room. The face is a pale brushed brass (the material
-/// tints it) and the letters are dark, as engraved and filled.
 pub fn atlas(plates: &[Plate]) -> Atlas {
     const MAX: usize = 4096;
     let area: f32 = plates.iter().map(|p| p.width * p.height).sum();
     let mut ppm = 1500.0f32;
-    // Shelf packing loses some room: keep the area under 70 % of the atlas.
     let budget = (MAX * MAX) as f32 * 0.7;
     if area * ppm * ppm > budget {
         ppm = (budget / area.max(1e-6)).sqrt();
@@ -205,8 +190,7 @@ fn pack(plates: &[Plate], ppm: f32, max: usize) -> Option<Atlas> {
     let height = (y + row).max(4).next_power_of_two();
     let width = width.max(4).next_power_of_two();
     let mut rgba = vec![0u8; width * height * 4];
-    // The background between the plates: the face colour, so that the mipmaps do not darken
-    // the edges.
+    // The face colour between the plates, so that the mipmaps do not darken the edges.
     for p in rgba.chunks_exact_mut(4) {
         p.copy_from_slice(&[226, 226, 226, 255]);
     }

@@ -1,6 +1,3 @@
-//! The bays of a scene: the shelves, the objects on them (stacks, storage boxes,
-//! bookends, open books, cups), the lights of the bays, and the brass plates.
-
 use super::*;
 
 impl Builder<'_> {
@@ -19,9 +16,7 @@ impl Builder<'_> {
             let y = shelf.y as f32;
             boards.push(([side, w - side], [y - board, y], [-depth + 0.012, -0.004]));
         }
-        // The plinth closes the base from the floor to the lowest shelf, its face 1.5 cm
-        // behind the front of the sides: a deeper recess shows the floor between the sides
-        // from a crouch, and the bay reads as raised on two legs.
+        // A deeper recess shows the floor between the sides from a crouch.
         if bay.shelves.first().is_some_and(|s| s.y >= PLINTH) {
             boards.push((
                 [side, w - side],
@@ -78,8 +73,7 @@ impl Builder<'_> {
         let facing = o.facing as f32;
         let size = v(o.size);
         let on_shelf = matches!(o.spot, Spot::Shelf { .. });
-        // In a bay the probes are wider than a shelf and leak the light of the room onto it:
-        // the objects there take a light map.
+        // In a bay the probes are wider than a shelf and leak the light of the room onto it.
         let lighting = if on_shelf {
             MeshLighting::LightMap
         } else {
@@ -150,7 +144,6 @@ impl Builder<'_> {
             }
         }
         let at = v(b.point(xs as f64, sh.y, -0.16));
-        // Most stacks show their spines, some the edges of their pages.
         let turn = if hash(seed, 54) < 0.75 { -1.0 } else { 1.0 };
         let yaw = b.facing() as f32 + turn * std::f32::consts::FRAC_PI_2;
         self.book_stack_lit(at, yaw, seed ^ 0x5ac4, MeshLighting::LightMap, 1.0);
@@ -192,8 +185,6 @@ impl Builder<'_> {
             let (turn, scale) = self.picker.variation("basket");
             let name = ["wicker_basket_01", "wicker_basket_02"][k];
             let yaw = facing + (turn / TAU - 0.5) * 0.3;
-            // As tall as the slot allows, and never wider or deeper than the slot: a basket
-            // stays on its shelf.
             let height = model_size(name).map_or(size.y * 0.95 * scale, |m| {
                 let k = (size.y * 0.95 * scale / m[1])
                     .min(size.x * 0.92 / m[0])
@@ -213,7 +204,6 @@ impl Builder<'_> {
                 return;
             }
         }
-        // The cloths of the boxes: natural linen, a warm grey, olive, and rust.
         const BOXES: [[f32; 3]; 4] = [
             [1.0; 3],
             [0.62, 0.64, 0.68],
@@ -325,9 +315,8 @@ impl Builder<'_> {
             let (w, h) = (plate.width, plate.height);
             let f = Frame::yaw(*centre, *facing, 1.0);
             let t = 0.004;
-            // The plate is hidden from the bake: it is 8 mm thin, and in the light map of the
-            // wall behind it, it showed as a warm glow around its edges. Its own light comes
-            // from the probes.
+            // Hidden from the bake: a plate this thin gives a warm glow around its edges in the
+            // light map of the wall.
             let mesh = self
                 .meshes
                 .get(edge, MeshLighting::Probes, 0.0, true, *centre);
@@ -454,8 +443,6 @@ impl Builder<'_> {
         self.book_stack_lit(at, yaw, seed, MeshLighting::Probes, 1.0);
     }
 
-    /// A stack of 2 to 4 books lying flat at `at`, with the baked light `lighting` (a light
-    /// map in a bay, whose probes leak the light of the room onto the shelf).
     pub(super) fn book_stack_lit(
         &mut self,
         at: Vec3,
@@ -504,11 +491,8 @@ impl Builder<'_> {
         });
     }
 
-    /// A bound book without a title, a thing of the room: two boards and a spine of cloth
-    /// around its pages, which stand 3 mm behind the boards, with the rules and the label of an
-    /// old binding on some spines. `spine`: the direction that the spine faces; `up`: the
-    /// direction from the tail to the head; `size`: from the fore-edge to the spine, through
-    /// the pages, and from the tail to the head.
+    /// `size`: from the fore-edge to the spine, through the pages, from the tail to the head. `up`
+    /// goes from the tail to the head.
     pub(super) fn plain_book(
         &mut self,
         centre: Vec3,
@@ -521,8 +505,7 @@ impl Builder<'_> {
         const BOARD: f32 = 0.0013;
         const GOLD: [f32; 3] = [0.95, 0.66, 0.28];
         const LABELS: [[f32; 3]; 3] = [[0.10, 0.09, 0.09], [0.42, 0.10, 0.08], [0.95, 0.88, 0.72]];
-        // A texel of 5 cm shows the fall of the light over a book. With more, the plain books
-        // took a quarter of the light map of a hall, and its walls had less.
+        // With more texels, the plain books took a quarter of the light map of a hall.
         let density = self.object_density.min(20.0);
         let axes = [spine, up, spine.cross(up)];
         let (cover, colour) = self.cover((hash(seed, 5) * COVERS as f32) as usize);
@@ -538,7 +521,6 @@ impl Builder<'_> {
         let at = centre + spine * (w / 2.0 - BOARD);
         let half = [BOARD, h / 2.0, inner];
         oriented_box(mesh, at, axes, half, Uv::Unit, colour, true, [2, 0, 2]);
-        // The rules and the label, from the tail up, as parts of the height.
         let gold = GOLD.map(|c| c * (0.7 + 0.3 * hash(seed, 7)));
         let rule = |y: f32| (y - 0.0006 / h, y + 0.0006 / h, gold);
         let kind = hash(seed, 8);
@@ -553,7 +535,6 @@ impl Builder<'_> {
         if kind < 0.75 {
             bands.extend([rule(0.885), rule(0.91)]);
         }
-        // The cloth of the spine lies 0.5 mm in front of the edges of the boards.
         let corner = centre + spine * (w / 2.0 + 0.0005) + axes[2] * (t / 2.0) - up * (h / 2.0);
         geometry::banded(mesh, corner, axes[2] * -t, up * h, colour, &bands);
         let paper = self.c.paper;

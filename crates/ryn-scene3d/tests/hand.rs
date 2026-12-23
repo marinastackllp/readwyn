@@ -1,7 +1,3 @@
-//! The book in the hand near a solid: the user stands against a bay and takes a book out.
-//! The hold pose of the book is inside the bay, and the book must still show in front of
-//! it, lit as the light in front of the bay.
-
 use ryn_api::{BookId, Genre, Library3dBook, ReadingStatus};
 use ryn_library3d::Tier;
 use ryn_library3d::movement::{EYE, Input, Player, Pose, Vec3};
@@ -82,7 +78,6 @@ fn around(image: &Image, camera: &Camera, p: Vec3) -> [f32; 3] {
 fn a_book_taken_out_close_to_a_bay_shows_in_front_of_it() {
     let library = Library3d::new(books(600), Tier::Home);
     let world = library.world();
-    // A book at the height of the eye, and the user against its bay: W into the bay.
     let slot = (0..library.len())
         .step_by(5)
         .find(|&s| {
@@ -155,7 +150,6 @@ fn a_book_taken_out_close_to_a_bay_shows_in_front_of_it() {
         save(&image, name);
         image
     };
-    // A plain book colour in the hand: magenta, which no wood and no plaster has.
     let magenta = |mut m: MovedBook| {
         m.instance.color = [0.6, 0.02, 0.6];
         m

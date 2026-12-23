@@ -1,74 +1,3 @@
-//! Renders the scene of a sample library offscreen, without a window. It opens no window, so
-//! it runs on the host.
-//!
-//! - `render -- OUT.png COUNT [SLOT] [dusk] [plain] [exposure=E] [view=NAME]`: one picture of a
-//!   sample library of COUNT books, from the entrance, from the view of the book at SLOT, or
-//!   from the fixed view NAME of the layout. It bakes the light and sets the exposure as the
-//!   app does; `plain` renders without the baked light, `exposure=E` sets the exposure.
-//! - `render -- views VIEWS.json OUT [only=TEXT] [day|dusk]`: the fixed views of the realism
-//!   checks (`crates/ryn-scene3d/realism/views.json`), each in the Light and the Dark scheme,
-//!   into `OUT/<name>-day.png` and `OUT/<name>-dusk.png`. `only=TEXT` keeps the views whose
-//!   name contains TEXT. A view can set `eye` (the height of the camera), `back`, `fov`,
-//!   and `pitch` (radians, down below 0), for example a crouch: `"eye": 1.0, "pitch": -0.55`.
-//!
-//! - `render -- pack OUT`: the textures that the scenes of every tier use, in both lights,
-//!   compressed (ASTC 4 × 4 with mipmaps) into `OUT/packed/`, for the app bundle
-//!   (`tools/make-app`). A file that exists stays; a file that no scene uses goes.
-//! - `render -- publish OUT`: the materials as a download
-//!   (`docs/information/3d-library.md`, "Assets and their upload").
-//!   It packs the textures as `pack` does into `target/library3d-packed/`, records the
-//!   textures and the models that the scenes of each tier ask for (three sample libraries of
-//!   the tier: the smallest, a middle, and the largest, in both lights; `assets::record`,
-//!   `assets::clear_recorded`), and turns them into files (`assets::needed_files`): for macOS
-//!   the packed file of each texture, for Linux its source images, for both the glTF file and
-//!   the buffers of each model. It writes each file once into `OUT/library3d/<sha256>` (the
-//!   files to upload, the R2 keys), links each path of the two sets `OUT/sets/macos/` and
-//!   `OUT/sets/linux/` (the folders of the assets, for the VM runs) to it, and writes their table,
-//!   `crates/ryn-library3d/src/materials_table.rs`: each file with its path, its size, its
-//!   SHA-256, and the bits of the tiers that use it (`ryn_library3d::materials`). Run it from
-//!   the root of the repository.
-//! - `render -- bench COUNT W H [dusk] [view=NAME] [noao]`: the opening of the 3D library (the
-//!   layout, the scene with its assets, the renderer, and the bake or its cache), then 240
-//!   frames of a walk from the view (default: the entrance) at W × H, with the GPU time of
-//!   each frame, and the memory of the GPU. `noao` turns the screen-space occlusion off.
-//! - `render -- walk COUNT OUT [dusk] [size=WxH] [frames=N] [slot=SLOT] [until=M] [from=K] [to=K]`: the
-//!   frames of a walk for the website, into `OUT/0000.png`, `OUT/0001.png`, … at 1600 × 1000
-//!   (or `size`), 150 frames (or N). The walk starts at the entrance, goes down the grand hall
-//!   at the eye height of the player along the route of the layout, turns into the third
-//!   book room on the left, and comes to rest at the view of a book at eye height in the
-//!   middle of a bay of its back wall (or of the book at SLOT). The speed rises and falls
-//!   smoothly. With `until=M`, the walk is the first M metres of the route only, its speed a
-//!   half cosine wave from rest to rest over all the frames: a glide that can play forward
-//!   and back as a loop. With `from=K`, the run starts at frame K, to finish a run that
-//!   stopped; with `to=K`, it stops before frame K (`from=700 to=701` renders one still). A frame that the GPU does not complete is rendered again, up to three times.
-//!   The run stops if the scene does not find every texture and model.
-//!
-//! - `render -- read COUNT OUT [SLOT] [dusk] [reduce]`: the frames of "Read" from the view of
-//!   the book at SLOT (default: the middle of the shelf order), every 0.1 s, into
-//!   `OUT/read-<ms>.png` at 1280 × 800. `reduce` shows the read of Reduce Motion. The fade
-//!   and the wash of the view are not in the 3D frame.
-//!
-//! - `render -- seats COUNT OUT [dusk] [every=N] [only=I] [slot=SLOT] [stand] [closed]
-//!   [color=R,G,B] [noao] [shadows=off|hard|soft] [pages=PRINT.png] [share=S] [left]
-//!   [size=WxH]`: the seated view of each place to read (of every Nth, or of the place I),
-//!   with the book at SLOT open on the table, into `OUT/seat-<index>.png` at 1280 × 800 (or
-//!   `size`), and the metering of each view. `stand` views the floor under the table from
-//!   1.6 m behind the seat; `closed` lays the book closed; `color=` sets the colour of its
-//!   cover (linear RGB); `noao` and `shadows=` change the settings. `pages=` gives the
-//!   print of the pages of the reader (`READWYN_3D_PAGES_OUT` of the app), `share=` the
-//!   share read, and `left` a left page in the print.
-//!
-//! - `render -- art OUT.png`: every artwork of the prints (`ryn_scene3d::art::catalogue`) in
-//!   one sheet.
-//!
-//! - `render -- fade COUNT VIEW OUT [dusk]`: the frames of a window while the light bakes
-//!   and fades in, as the app draws them (the exposure 1 until the light is ready, then the
-//!   exposure of the light level over the fade of 0.5 s), every 50 ms, into
-//!   `OUT/fade-<ms>.png`, from the fixed view VIEW at 800 × 500.
-//!
-//! The sample library has the genre mix, the page counts, the authors, and the series of a
-//! large real library, as the sample library of the tests of `ryn-library3d`.
-
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
@@ -422,8 +351,6 @@ fn views(file: &str, out: &Path, rest: &[String]) {
         .map(|s| (s[0].as_u64().unwrap() as u32, s[1].as_u64().unwrap() as u32))
         .unwrap_or((1600, 1000));
     let only = rest.iter().find_map(|a| a.strip_prefix("only="));
-    // The camera of a photograph: the pitch up to `level` becomes a shift of the lens, so
-    // that the verticals stay vertical; each view can give its own field of view.
     let level = json["level"].as_f64().unwrap_or(0.0) as f32;
     let lights: Vec<Light> = if rest.iter().any(|a| a == "day") {
         vec![Light::Day]
@@ -536,10 +463,6 @@ fn render(
         exposure,
         ..ryn_scene3d::settings(light)
     };
-    // Experiments with the look: RENDER_TONE (neutral, aces, agx), RENDER_CONTRAST,
-    // RENDER_EXPOSURE (a factor of the exposure), RENDER_SCALE (the render scale),
-    // RENDER_CULLING=0 (no occlusion culling), and RENDER_AO=0, RENDER_LENS=0, and
-    // RENDER_MSAA=1 (no screen-space occlusion, no lens, one sample).
     match std::env::var("RENDER_TONE").as_deref() {
         Ok("agx") => settings.tone_map = ryn_render3d::ToneMap::Agx,
         Ok("aces") => settings.tone_map = ryn_render3d::ToneMap::AcesFilmic,
@@ -620,9 +543,6 @@ fn fonts_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../ryn-ui/assets/fonts")
 }
 
-/// The share of each genre (books out of about 10,000), the median page count, the spread
-/// of the page count (the sigma of a log-normal distribution), and the share of books in a
-/// series. The values of the sample library of the tests of `ryn-library3d`.
 const PROFILE: [(Genre, f64, f64, f64, f64); 26] = [
     (Genre::LiteraryFiction, 1450.0, 330.0, 0.35, 0.04),
     (Genre::HistoricalFiction, 470.0, 410.0, 0.3, 0.25),
@@ -881,8 +801,6 @@ fn sample_library(total: usize) -> Vec<Library3dBook> {
     books
 }
 
-/// The time from the submission of a frame to its completion on Linux: wgpu gives no GPU
-/// times of a command buffer.
 #[cfg(not(target_os = "macos"))]
 fn gpu_time_ms(command_buffer: &ryn_render3d::CommandBufferRef) -> f64 {
     command_buffer.gpu_ms()
@@ -1125,8 +1043,6 @@ fn walk(args: &[String]) {
         .find_map(|a| a.strip_prefix("slot=")?.parse().ok())
         .unwrap_or_else(|| walk_target(&library.layout));
 
-    // The path: the route of the layout to the view of the book, as the smooth curve of a
-    // glide.
     let start = Pose {
         pitch: 0.0,
         ..library.entrance()
@@ -1135,7 +1051,6 @@ fn walk(args: &[String]) {
     let route = library.layout.route_to_book(start.eye, slot);
     let curve = Curve::new(start.eye, &route.waypoints);
     let length = curve.length();
-    // With until=M: the first M metres, from rest to rest.
     let until: Option<f64> = args
         .iter()
         .find_map(|a| a.strip_prefix("until=")?.parse().ok());
@@ -1151,8 +1066,6 @@ fn walk(args: &[String]) {
     let pose_at = |u: f64| {
         let s = distance(u);
         let eye = curve.point_at(s);
-        // The view looks 4 m ahead along the path. It keeps looking down the hall over the
-        // first 8 m, while the path goes to the aisle, and turns to the book over the last 4 m.
         let ahead = curve.point_at((s + 4.0).min(length));
         let path_yaw = if ahead.distance(eye) > 0.05 {
             Pose::looking_at(eye, ahead).yaw
@@ -1223,7 +1136,7 @@ fn walk(args: &[String]) {
             moved_books: &[],
         };
         let t = Instant::now();
-        // The GPU of a virtual machine can fail a frame now and then: render it again.
+        // The GPU of a virtual machine can fail a frame now and then.
         let mut tries = 0;
         let image = loop {
             match renderer.render_image_settled(&frame, width, height) {
@@ -1257,9 +1170,6 @@ fn walk(args: &[String]) {
     );
 }
 
-/// The distance along a path of `length` at the share `u` of the time of a walk: the speed
-/// rises as half a cosine wave over the first 15 % of the time, holds, and falls the same
-/// way over the last 25 %.
 fn eased_distance(length: f64) -> impl Fn(f64) -> f64 {
     const STEPS: usize = 4096;
     let ramp = |x: f64| 0.5 - 0.5 * (std::f64::consts::PI * x.clamp(0.0, 1.0)).cos();
@@ -1278,9 +1188,6 @@ fn eased_distance(length: f64) -> impl Fn(f64) -> f64 {
     }
 }
 
-/// The book that the walk comes to: the third book room on the left of the ground floor
-/// (or the last one), the bay of its back wall nearest its middle, the shelf whose books
-/// are nearest 1.45 m high, and the middle book of that shelf.
 fn walk_target(layout: &ryn_library3d::layout::Library3d) -> usize {
     let rooms: Vec<_> = layout
         .places
@@ -1293,7 +1200,6 @@ fn walk_target(layout: &ryn_library3d::layout::Library3d) -> usize {
         let books = &layout.bays[b].books;
         layout.book_centre((books.start + books.end) / 2).z
     };
-    // The back wall faces the opening: its bays face away from the side of the room.
     let bay = room
         .bays
         .clone()
@@ -1319,8 +1225,6 @@ fn walk_target(layout: &ryn_library3d::layout::Library3d) -> usize {
     on_shelf[on_shelf.len() / 2]
 }
 
-/// Stops the run unless the scene found the folder of the assets and every texture and
-/// model that it asked for, and prints what it found.
 fn check_assets() {
     let root = ryn_scene3d::assets::root()
         .expect("no folder of the assets (tools/fetch-library3d-assets): plain materials");
@@ -1353,9 +1257,6 @@ fn check_assets() {
     println!("models: {}", models.join(", "));
 }
 
-/// The textures and the models that the scenes of each tier ask for: three sample libraries
-/// of the tier (its smallest, a middle, and its largest), in both lights.
-/// A tier, the textures that its scenes ask for, and its models.
 type TierAssets = (
     ryn_library3d::Tier,
     Vec<(PathBuf, ryn_scene3d::assets::Kind, u32)>,
@@ -1394,8 +1295,6 @@ fn pack(out: &Path) {
     pack_tiers(out, &record_tiers());
 }
 
-/// Packs every texture of `tiers` into `out/packed/`; a packed file that none of them uses
-/// goes.
 fn pack_tiers(out: &Path, tiers: &[TierAssets]) {
     use rayon::prelude::*;
     let source = ryn_scene3d::assets::root().expect("the assets (tools/fetch-library3d-assets)");
@@ -1450,7 +1349,6 @@ fn pack_tiers(out: &Path, tiers: &[TierAssets]) {
     );
 }
 
-/// `render -- publish OUT` (the module comment).
 fn publish(out: &Path) {
     use ryn_library3d::materials::{MaterialSet, tier_bit};
     use ryn_library3d::tier::Tier;
@@ -1509,8 +1407,6 @@ fn publish(out: &Path) {
             let to = dest.join(path);
             std::fs::create_dir_all(to.parent().expect("a file has a folder")).expect("folder");
             let sha = ryn_hash::sha256_hex(&data);
-            // The file of the server, named by its hash, never changes. The two sets share the
-            // models: one file on the server. The path of the set is a link to it.
             let key = hosted.join(&sha);
             if !key.exists() {
                 std::fs::write(&key, &data).unwrap_or_else(|e| panic!("{}: {e}", key.display()));

@@ -1,29 +1,3 @@
-//! The recorded runs of the 3D library offscreen: the sizes and the refresh rates
-//! that the VM cannot show (a 5K display, 120 Hz).
-//!
-//! ```text
-//! cargo run --release -p ryn-scene3d --example runbench -- RUN COUNT WIDTH HEIGHT HZ [dusk] [passes] [scale=S]
-//! ```
-//!
-//! `passes` prints the GPU time of each render pass over the frames of the run (the vertex stage,
-//! the fragment stage, and the whole pass from its first to its last sample, which overlaps the
-//! passes before it: min / p50 / p95 in milliseconds), and the triangles of the meshes, the books,
-//! and the draws of each frame (`Renderer::set_pass_timing` of the Metal renderer). `scale=S` turns
-//! the adaptive quality off and renders every frame at its lowest detail with the render scale S
-//! (no shadows, no occlusion, no fine detail). `noculling` turns the occlusion culling off.
-//!
-//! It builds the sample library of COUNT books (the sample of the tests of
-//! `ryn-library3d`, with statuses), its scene, and a renderer with the light bake
-//! (`RENDER_LIGHT_CACHE` names a cache folder), and plays the run file RUN at HZ frames per
-//! second of the simulation: the movement, the glides, and the books taken out, as the view
-//! of the app does. Each frame goes to the GPU on its own command buffer, and the bench
-//! waits for it: the GPU time of each frame is exact, and a frame of more than one refresh
-//! period of the GPU would miss the display. The packed assets of the app bundle come from
-//! `READWYN_LIBRARY3D_ASSETS`.
-//!
-//! The app plays the same files in the VM (`tools/readwyn-vm 3d-runs`), where the display
-//! decides the frame times.
-
 #[path = "../../ryn-library3d/tests/common/mod.rs"]
 mod common;
 
@@ -36,7 +10,6 @@ use ryn_library3d::movement::{Input, Player, Pose, Transition, Vec3};
 use ryn_render3d::{Camera, Frame, MovedBook, Renderer, Settings};
 use ryn_scene3d::{Library3d, Light, TAKE_OUT_TIME};
 
-/// The time that a book takes back to its shelf (the view of the app).
 const PUT_BACK_TIME: f64 = 0.45;
 const FOV_DEGREES: f32 = 55.0;
 
@@ -44,8 +17,6 @@ fn fonts_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../ryn-ui/assets/fonts")
 }
 
-/// The time from the submission of a frame to its completion on Linux: wgpu gives no GPU
-/// times of a command buffer.
 #[cfg(not(target_os = "macos"))]
 fn gpu_time_ms(command_buffer: &ryn_render3d::CommandBufferRef) -> f64 {
     command_buffer.gpu_ms()
@@ -139,7 +110,6 @@ impl Sim {
             Action::Down(keys) => {
                 keys.iter().for_each(|k| k.apply(&mut self.keys, true));
                 if self.keys.moves() {
-                    // A movement key stops a read where it is, as the view of the app does.
                     if let Some((plan, t)) = self.reading.take() {
                         let stop = library.cancel_read(&plan, t);
                         self.player = Player::take_over(library.world(), stop.pose);
@@ -224,8 +194,6 @@ impl Sim {
 
     fn step(&mut self, library: &Library3d, dt: f64) {
         if let Some((plan, time)) = &mut self.reading {
-            // In a run the reader does not open: "‹ Back" comes at once, and the user
-            // walks back to where they stood.
             *time += dt;
             if *time >= plan.duration() {
                 self.returning = Some((library.return_from(plan, false), 0.0));
@@ -392,8 +360,6 @@ fn main() {
         }),
         None => {
             renderer.set_settings(settings);
-            // The adaptive quality of the app, for the refresh rate, from the light on; the
-            // run starts after the fade of the light (0.5 s), as in the app.
             renderer.set_adaptive_quality(Some(ryn_render3d::AdaptiveQuality::for_refresh_rate(
                 hz as f32,
             )));
@@ -429,7 +395,6 @@ fn main() {
         let moved = sim.moved(&library, &pose);
         let (g, c) = frame(&mut renderer, camera(&pose), &moved);
         for (i, p) in renderer.pass_times().into_iter().enumerate() {
-            // The passes by their order in the frame: a label can come more than once.
             let key = format!("{i:02} {}", p.label);
             match pass_times.iter_mut().find(|(k, _)| *k == key) {
                 Some((_, v)) => v.push([p.vertex_ms, p.fragment_ms, p.total_ms]),

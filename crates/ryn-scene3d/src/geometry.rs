@@ -1,22 +1,15 @@
-//! The shapes of the scene: boxes with rounded edges and their own placement of the wood
-//! texture, turned profiles (legs, pots, lamp shades), and copies of the photo models. The
-//! meshes merge by material, by the kind of baked light, by the texels per metre of the light
-//! map, and by a cell of 10 m of the floor plan ([`Key`]), so that each draw stays small
-//! enough to be culled.
-
 use std::collections::HashMap;
 
 use ryn_render3d::math::Vec3;
 use ryn_render3d::{Mesh, MeshLighting};
 
-/// The size of a cell of the floor plan: the meshes of one material in one cell are one draw.
 pub const CELL: f32 = 10.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Key {
     pub material: usize,
     pub lighting: MeshLighting,
-    /// The texels per metre of the light map, in hundredths.
+    /// The texels per metre, in hundredths.
     pub density: u32,
     pub hidden: bool,
     pub cell: (i32, i32),
@@ -59,10 +52,8 @@ impl Meshes {
         &mut self.list[i]
     }
 
-    /// Leaves out each face in a plane of the axes that lies against one of the boxes `solids`:
-    /// the end of a shelf in the side of its bay, the back of a panel on a wall. No eye sees it,
-    /// and each such face took a chart of the light map: in the largest halls, they were most of
-    /// the map, and the light on the faces that show had a tenth of its texels.
+    /// Each hidden face takes a chart of the light map: in the largest halls they would be most of
+    /// the map.
     pub fn drop_covered(&mut self, solids: &Solids) {
         for mesh in &mut self.list {
             if mesh.lighting != MeshLighting::LightMap {
@@ -95,7 +86,6 @@ impl Meshes {
     }
 }
 
-/// The corners of the face that the six indices `t` give, if they are those of a [`quad`].
 fn quad_of(mesh: &Mesh, t: &[u32]) -> Option<[[f32; 3]; 4]> {
     let b = *t.first()?;
     if t != [b, b + 1, b + 2, b, b + 2, b + 3] {
@@ -104,7 +94,6 @@ fn quad_of(mesh: &Mesh, t: &[u32]) -> Option<[[f32; 3]; 4]> {
     Some([0, 1, 2, 3].map(|k| mesh.positions[b as usize + k]))
 }
 
-/// Keeps the vertices `kept` of the mesh and the triangles between them.
 fn keep_vertices(mesh: &mut Mesh, kept: &[bool]) {
     let mut to = Vec::with_capacity(kept.len());
     let mut next = 0u32;
@@ -134,7 +123,6 @@ fn keep_vertices(mesh: &mut Mesh, kept: &[bool]) {
         .collect();
 }
 
-/// The solid boxes of a scene (the walls, the slabs, the boards), in cells on the floor.
 #[derive(Default)]
 pub struct Solids {
     boxes: Vec<([f32; 3], [f32; 3])>,
@@ -158,8 +146,6 @@ impl Solids {
         }
     }
 
-    /// One of the boxes covers the whole face with the corners `c` and the normal `n`, to half
-    /// a millimetre.
     fn covers(&self, c: &[[f32; 3]; 4], n: [f32; 3]) -> bool {
         const IN: f32 = 0.0015;
         const SLACK: f32 = 0.0005;
@@ -182,16 +168,15 @@ impl Solids {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Uv {
-    /// Metres on each face, divided by `size`, and moved by `offset` (in texture units).
-    Metres { size: f32, offset: [f32; 2] },
-    /// Wood: as `Metres`, with the grain (v of the texture) along the box axis `grain`
-    /// (0, 1, 2: the axes of the box), on every face that has that axis.
+    Metres {
+        size: f32,
+        offset: [f32; 2],
+    },
     Wood {
         size: f32,
         grain: usize,
         offset: [f32; 2],
     },
-    /// 0 to 1 on each face, (0, 0) at the top left seen from the front, +y of the box up.
     Unit,
 }
 
@@ -215,8 +200,6 @@ pub fn seed_of(p: Vec3) -> u32 {
     (h ^ (h >> 32)) as u32
 }
 
-/// Adds a quad (corner `c`, edges `u` and `v`, front along u × v) with its own texture
-/// coordinates (at the four corners: c, c+u, c+u+v, c+v), tint, and edges.
 pub fn quad(
     mesh: &mut Mesh,
     c: Vec3,
@@ -250,10 +233,7 @@ pub fn quad(
         .extend([base, base + 1, base + 2, base, base + 2, base + 3]);
 }
 
-/// A [`quad`] of one tint with bands of other tints across it, in one piece, so that it is one
-/// chart of the light map: the rules and the label on the spine of a book. `bands`: from and to
-/// along `v` (0 to 1) and the tint, in order and apart. The texture coordinates are those of
-/// [`Uv::Unit`].
+/// `bands` are in order and apart. One piece, so that the face is one chart of the light map.
 pub fn banded(
     mesh: &mut Mesh,
     c: Vec3,
@@ -262,7 +242,6 @@ pub fn banded(
     tint: [f32; 3],
     bands: &[(f32, f32, [f32; 3])],
 ) {
-    // The tint changes over this part of the height.
     const STEP: f32 = 0.0005;
     let n = u.cross(v).normalize().to_array();
     let (a, b) = (u.length(), v.length());
@@ -296,9 +275,6 @@ pub fn banded(
     }
 }
 
-/// A box around `center` with the unit axes `axes` (right-handed) and the half sizes `half`,
-/// faces outward. Faces whose normal is in `skip` (±1 on an axis: `skip[axis]`) are left out,
-/// for example the back of a board against a wall. 2: both faces of the axis.
 #[allow(clippy::too_many_arguments)]
 pub fn oriented_box(
     mesh: &mut Mesh,
@@ -316,7 +292,6 @@ pub fn oriented_box(
                 continue;
             }
             let (i, j) = ((k + 1) % 3, (k + 2) % 3);
-            // e_i × e_j = e_k: the face +k uses (i, j), the face -k uses (j, i).
             let (ia, ib) = if s > 0.0 { (i, j) } else { (j, i) };
             let (ua, va) = (axes[ia], axes[ib]);
             let (hu, hv) = (half[ia], half[ib]);
@@ -324,10 +299,7 @@ pub fn oriented_box(
             let u = ua * (2.0 * hu);
             let v = va * (2.0 * hv);
             let uvs = match uv {
-                Uv::Unit => {
-                    // (0, 0) at the top left seen from the front, with +y of the box up.
-                    [[0.0, 1.0], [1.0, 1.0], [1.0, 0.0], [0.0, 0.0]]
-                }
+                Uv::Unit => [[0.0, 1.0], [1.0, 1.0], [1.0, 0.0], [0.0, 0.0]],
                 Uv::Metres { size, offset } | Uv::Wood { size, offset, .. } => {
                     let grain = match uv {
                         Uv::Wood { grain, .. } => Some(grain),
@@ -337,15 +309,12 @@ pub fn oriented_box(
                         Some(g) if g == ia => (2.0 * hv, 2.0 * hu, true),
                         _ => (2.0 * hu, 2.0 * hv, false),
                     };
-                    // Each face has its own part of the texture: the offset plus a step for
-                    // the face, so that the faces of one board differ too.
                     let fo = [
                         offset[0] + 0.37 * k as f32 + if s > 0.0 { 0.0 } else { 0.21 },
                         offset[1] + 0.53 * k as f32,
                     ];
                     let m = |a: f32, b: f32| [fo[0] + a / size, fo[1] + b / size];
                     if flip {
-                        // u of the texture along v of the face, v along u of the face.
                         [m(0.0, 0.0), m(0.0, lv), m(lu, lv), m(lu, 0.0)]
                     } else {
                         [m(0.0, 0.0), m(lu, 0.0), m(lu, lv), m(0.0, lv)]
@@ -389,8 +358,6 @@ pub fn longest(size: [f32; 3]) -> usize {
     }
 }
 
-/// A placement of a shape: its frame and its origin. A point p of the shape goes to
-/// origin + x·p.x + y·p.y + z·p.z.
 #[derive(Clone, Copy, Debug)]
 pub struct Frame {
     pub origin: Vec3,
@@ -400,8 +367,6 @@ pub struct Frame {
 }
 
 impl Frame {
-    /// Turned by `yaw` about +y (a facing of the layout: local +z goes to
-    /// (sin yaw, 0, cos yaw)), scaled by `scale`, at `origin`.
     pub fn yaw(origin: Vec3, yaw: f32, scale: f32) -> Frame {
         let (s, c) = yaw.sin_cos();
         Frame {
@@ -412,7 +377,6 @@ impl Frame {
         }
     }
 
-    /// The frame turned back by `tilt` about its own x axis (the top goes back, toward -z).
     pub fn tilted(self, tilt: f32) -> Frame {
         let (s, c) = tilt.sin_cos();
         Frame {
@@ -452,7 +416,6 @@ pub fn transformed(
             e.push([0.0; 4]);
         }
     }
-    // A mirrored frame turns the winding.
     let mirrored = frame.x.cross(frame.y).dot(frame.z) < 0.0;
     for t in indices.chunks_exact(3) {
         if mirrored {
@@ -463,14 +426,9 @@ pub fn transformed(
     }
 }
 
-/// A surface of revolution about the local y axis through the profile points (radius,
-/// height), from the bottom up, with `segments` around. `v` of the texture runs along the
-/// profile in metres divided by `tex`, `u` around in metres divided by `tex`. The ends are
-/// open: put a point of radius 0 at an end to close it. The normal of a point follows the
-/// profile from the point before it to the point after it; a point given twice makes a
-/// crease there. The turned pots and the bases of the lamps have a crease at their foot: a
-/// face turned down would take the light that the floor reflects, because the irradiance
-/// probes beside the foot see the floor below them, and the pot would glow where it stands.
+/// The ends are open: a point of radius 0 closes one. A point given twice makes a crease. A pot
+/// needs one at its foot: a face turned down there takes the light that the floor reflects, and
+/// glows.
 pub fn lathe(
     mesh: &mut Mesh,
     frame: &Frame,
@@ -512,7 +470,6 @@ pub fn lathe(
         for s in 0..segments as u32 {
             let a = i * row + s;
             let b = a + row;
-            // Counter-clockwise seen from outside: the ring goes from +x toward +z.
             indices.extend([a, b, a + 1, a + 1, b, b + 1]);
         }
     }
@@ -549,9 +506,6 @@ pub fn disc(
     transformed(mesh, frame, &positions, &normals, &uvs, &indices, tint);
 }
 
-/// A board bent along `path` (its middle line), with smooth faces: half its height along `up`
-/// and half its thickness `half`, and the grain of the wood along the path. `size` is the
-/// length of the texture in metres.
 pub fn bent_board(
     mesh: &mut Mesh,
     path: &[Vec3],
@@ -573,8 +527,6 @@ pub fn bent_board(
         })
         .collect();
     let [h, t] = half;
-    // The four long faces: the corners of the profile at both edges, in units of the halves, and
-    // the normal (along the side, along `up`).
     for (from, to, n) in [
         ([1.0f32, -1.0f32], [1.0f32, 1.0f32], [1.0f32, 0.0f32]),
         ([-1.0, 1.0], [-1.0, -1.0], [-1.0, 0.0]),
@@ -612,14 +564,9 @@ pub fn bent_board(
     }
 }
 
-/// An axis-aligned box from `min` to `max` whose faces are cut into pieces along the boxes
-/// `solid` that stand in front of them. Each piece is a chart of its own in the light map, so
-/// that the light of a part of a face outside the room (the end of a wall that reaches past a
-/// corner) does not bleed into the part inside. The texture coordinates and the rounded edges
-/// stay those of the whole face. A piece whose front lies inside such a box is left out: no
-/// eye sees it, and its edge in the plane of a wall drew a bright line on the wall. A box that
-/// meets the wall from behind does not cut the face: the charts of a wall differ a little in
-/// tone, and the cut showed as a strip on the wall.
+/// Each piece is a chart of its own in the light map: the light outside the room does not bleed
+/// into the part inside. A box behind the wall does not cut the face: the charts differ a little in
+/// tone, and the cut shows as a strip.
 #[allow(clippy::too_many_arguments)]
 pub fn aabb_cut(
     mesh: &mut Mesh,
@@ -637,7 +584,6 @@ pub fn aabb_cut(
         return;
     }
     let size = [hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]];
-    // The ends of the pieces of a face along the axis `k`: those of the boxes before it.
     let stops = |k: usize, before: &[([f32; 3], [f32; 3])]| {
         let mut s = vec![lo[k]];
         s.extend(

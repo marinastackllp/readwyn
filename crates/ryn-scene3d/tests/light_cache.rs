@@ -1,5 +1,3 @@
-//! The folder of the light cache of the 3D library and its pruning.
-
 use std::fs;
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime};
@@ -46,7 +44,6 @@ fn pruning_keeps_the_newest_cache_files_only() {
         f.set_modified(now - Duration::from_secs(100 - i * 10))
             .unwrap();
     }
-    // A file of another kind (a bake that writes its next file) stays.
     fs::write(dir.join("light-0.tmp4242"), b"x").unwrap();
     fs::write(dir.join("notes.txt"), b"x").unwrap();
     prune(&dir, KEEP);

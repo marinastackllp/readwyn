@@ -1,5 +1,3 @@
-//! The plants and the vessels of a scene: plants in their pots, and vases and bowls.
-
 use super::*;
 
 impl Builder<'_> {
@@ -28,8 +26,8 @@ impl Builder<'_> {
         let height = size.y;
         if self.photo {
             const FLOOR: [&str; 5] = ["monstera", "pachira a", "pachira c", "fig", "pachira d"];
-            // The fig and the monstera have 70,000 to 160,000 triangles: a large library with
-            // many plants takes the lighter trees.
+            // The fig and the monstera have 70,000 to 160,000 triangles: too many for a large
+            // library.
             const FLOOR_LIGHT: [&str; 4] = ["pachira a", "pachira c", "fern stand", "pachira d"];
             const SMALL: [&str; 6] = [
                 "aloe",
@@ -73,7 +71,6 @@ impl Builder<'_> {
                     !n.contains("dirt") && !n.contains("pebbles")
                 }),
                 "aloe" => self.model("potted_plant_04", p, turn, h, 1.0, lighting, &|_| true),
-                // A fern in a pot on a tall plant stand, for a place of a smaller tree.
                 "fern stand" if h < 1.9 => {
                     let stand =
                         self.model("side_table_tall_01", p, turn, 0.72, 1.0, lighting, &|_| {
@@ -214,8 +211,6 @@ impl Builder<'_> {
             lathe(
                 mesh,
                 &f,
-                // The foot rises straight from the floor: a face turned down would take the
-                // light that the floor reflects, and the pot would glow where it stands.
                 &[
                     (0.0, 0.0),
                     (r * 0.8, 0.0),
@@ -270,9 +265,6 @@ impl Builder<'_> {
         Some([r, r])
     }
 
-    /// A vase, a bowl, or another vessel in a slot. A model never takes more room than its
-    /// slot: a basket and a bowl scale down to the width and the depth of their slot, so
-    /// that nothing overhangs a shelf.
     pub(super) fn vessel(&mut self, p: Vec3, size: Vec3, glazed: bool, lighting: MeshLighting) {
         self.thing("vessel", Some(Rest::Stands), |b| {
             b.vessel_parts(p, size, glazed, lighting)
@@ -314,8 +306,7 @@ impl Builder<'_> {
                 "wooden_bowl_01" | "brass_pot_01" | "jug_01" | "ceramic_pot" | "wooden_bowl_02"
             );
             let h = size.y * scale * if flat { 0.6 } else { 1.0 };
-            // Never wider or deeper than the slot: a wide bowl scaled to the height of a
-            // vase would overhang its shelf.
+            // A wide bowl scaled to the height of a vase would overhang its shelf.
             let h = model_size(name).map_or(h, |m| {
                 let w = size.x.max(0.05) * 1.1;
                 let d = size.z.max(0.05) * 1.1;

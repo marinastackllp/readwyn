@@ -30,7 +30,6 @@ fn strips_put_several_veneers_side_by_side_in_one_tone() {
     );
     let out = strips(&a, &[b, c], &Kind::Color);
     let px = |x: usize| [out[x * 4], out[x * 4 + 1], out[x * 4 + 2]];
-    // The first strip is the first image; the middle strip keeps a quarter of its tone.
     assert_eq!(px(2), [100, 100, 100]);
     let mid = px(15);
     assert!(
@@ -111,8 +110,6 @@ fn strips_even_out_the_broad_tone_of_a_photo_and_keep_its_grain() {
 
 #[test]
 fn a_turned_image_runs_its_grain_up_and_turns_its_normals() {
-    // 2 × 1: a red texel left of a green one. Turned a quarter, the left texel goes to
-    // the bottom.
     let img = Rgba {
         width: 2,
         height: 1,
@@ -153,8 +150,6 @@ fn a_roughness_image_of_a_metal_keeps_the_metalness_of_its_material() {
         .unwrap();
     let t = decode(&path, &Kind::MetalRoughness, 512).unwrap();
     std::fs::remove_dir_all(&dir).ok();
-    // Occlusion 1, the roughness of the photo, and metalness 1: the factor of the
-    // material (1 for brass) is its metalness.
     assert_eq!(t.rgba, vec![255, 40, 255, 255, 255, 200, 255, 255]);
     let mut textures = Textures::default();
     let missing = textures.file("/nowhere/a.jpg", Kind::MetalRoughness, 512);
@@ -180,8 +175,6 @@ fn a_packed_file_has_the_same_name_under_every_root() {
     );
 }
 
-/// The download of the assets: the files that a scene needs, relative to the root. macOS
-/// reads the packed textures; Linux reads the sources.
 #[test]
 fn the_needed_files_are_the_packed_textures_or_the_sources_and_the_models() {
     let dir = tempfile::tempdir().expect("temp");
@@ -257,8 +250,6 @@ fn a_model_that_is_missing_is_an_error_that_names_it() {
     assert!(error.contains("vase"), "{error}");
 }
 
-/// A packed texture of an earlier run stays valid: its name is the 64-bit FNV-1a of
-/// `<PACK_VERSION>|<relative path>|<kind>|<max>`.
 #[test]
 fn the_name_of_a_packed_texture_is_the_fnv1a_of_its_key() {
     let root = Path::new("/assets");

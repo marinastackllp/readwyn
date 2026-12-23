@@ -1,9 +1,3 @@
-//! The bases of the bookcases: each bay and each bookcase, rack of magazines, and card
-//! catalogue that stands on a floor shows a solid face from the floor up to its lowest
-//! shelf across its width, set back at most 2 cm from the front of its sides. A deeper
-//! recess shows the floor between the sides from a crouch, and the piece reads as raised on
-//! two legs.
-
 use ryn_api::{BookId, Genre, Library3dBook};
 use ryn_library3d::Tier;
 use ryn_library3d::layout::{BAY_WIDTH, BOARD, BayRole, FurnitureKind, SIDE};
@@ -146,9 +140,7 @@ fn pieces(lib: &Library3d, t: &Traced) -> Vec<Piece> {
                 front: [f.position.x + s * hd, f.position.y, f.position.z + c * hd],
                 right: [c, 0.0, -s],
                 out: [s, 0.0, c],
-                // The sides of a piece of furniture are at most 2.4 cm thick.
                 inner: (-hw + 0.025, hw - 0.025),
-                // Each piece has its lowest shelf, drawer, or door at 8 cm or higher.
                 base: 0.08,
                 tris: t.triangles(thing),
             });

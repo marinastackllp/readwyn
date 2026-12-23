@@ -1,12 +1,4 @@
 //! The scene of the 3D library.
-//!
-//! The layout of a tier (`ryn_library3d::Library3d`: the bays, the place of each book, the
-//! labels, the signs, the directories, the objects, the architecture, and the solids)
-//! is data. This crate turns it into the scene description of the renderer
-//! (`ryn_render3d::Scene`): the meshes of the architecture, the bays, the furniture, the
-//! objects, and the plates, one instance for each book with its look and its marker, the
-//! sun, and the lamps. It also gives the book in the hand. It is part of the UI layer and
-//! has no GPUI dependency; it decides nothing about books.
 
 #![cfg_attr(not(test), warn(clippy::unwrap_used))]
 
@@ -30,49 +22,32 @@ use ryn_library3d::physical::shelf_jitter;
 use ryn_library3d::search::SearchIndex;
 use ryn_render3d::{BookInstance, MovedBook, Scene, SpineText};
 
-/// The size of a leaf of a book in millimetres: the shape of the pages of the reader on
-/// the open book.
 pub use ryn_render3d::book_mesh::leaf_size;
 
-/// The light of the scene: daylight in the Light scheme, dusk in the Dark scheme.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Light {
     Day,
     Dusk,
 }
 
-/// The key of the exposure in daylight and at dusk: the radiance that the walls of the room
-/// (the light level of the bake, `Scene::level_materials`) show as. In daylight, with a
-/// key of 0.36 and the AgX curve, the plaster of a room was a mid grey, and the light read
-/// as flat and grey.
+/// With a key of 0.36 in daylight, the plaster of a room is a mid grey, and the light reads as
+/// flat.
 pub const DAY_KEY: f32 = 0.5;
 pub const DUSK_KEY: f32 = 0.104;
-/// At dusk the lamps have a fixed brightness, and a camera exposes for the pools of their
-/// light, not for the walls: the exposure is [`DUSK_KEY`] / level to the power
-/// [`DUSK_LEVEL_WEIGHT`], times [`DUSK_EXPOSURE`] to the power of the rest. A large hall
-/// with few lamps stays darker than a small room that its lamps fill with light. With an
-/// exposure of 6, the metering of the view stood at its limit in most views, and a shelf
-/// away from the lamps was a dark brown.
+/// At dusk a camera exposes for the pools of light, not for the walls: a large hall with few lamps
+/// stays darker than a small room. With an exposure of 6, a shelf away from the lamps is a dark
+/// brown.
 pub const DUSK_EXPOSURE: f32 = 9.6;
 pub const DUSK_LEVEL_WEIGHT: f32 = 0.55;
 
-/// How much the exposure follows the light of the room of the camera
-/// (`ryn_render3d::Settings::room_metering`). At dusk less: a room lit by one lamp stays
-/// darker than a room lit by many.
 pub const ROOM_METERING: f32 = 0.5;
 pub const ROOM_METERING_DUSK: f32 = 0.3;
 
-/// The exposure before the light level is known, and without a bake.
 pub const PLAIN_EXPOSURE: f32 = 1.0;
 pub const MIN_EXPOSURE: f32 = 0.25;
-/// The largest exposure of the scene. A larger exposure that [`exposure`] gives for a low
-/// light level clamps to it.
+/// A larger exposure for a low light level clamps to it.
 pub const MAX_EXPOSURE: f32 = 64.0;
 
-/// The exposure of the scene in `light` with the light level `level` of the bake
-/// (`Renderer::light_level`), as a camera exposes for the walls of a room: [`DAY_KEY`] /
-/// level in daylight; at dusk, a darker picture that follows the level only in part
-/// ([`DUSK_EXPOSURE`]). Without a level, [`PLAIN_EXPOSURE`].
 pub fn exposure(light: Light, level: Option<f32>) -> f32 {
     let Some(level) = level.filter(|l| *l > 0.0) else {
         return PLAIN_EXPOSURE;
@@ -90,32 +65,19 @@ pub const DUSK_WHITE_BALANCE: [f32; 3] = [0.82, 1.0, 1.5];
 
 pub const SHADOW_SATURATION: f32 = 0.7;
 
-/// The image of a photograph in `light`: the AgX tone map with more contrast and
-/// saturation (AgX alone is soft and grey), a lower saturation of the shadows, a vignette
-/// and a faint fixed grain, the lens of a camera (a bloom and a softness, no chromatic
-/// aberration and no distortion), the room metering, and the metering of the picture. The
-/// comment of each field gives its reason.
 pub fn settings(light: Light) -> ryn_render3d::Settings {
-    // The image of a photograph: a little more contrast, darker corners as a wide lens has
-    // them, and a faint grain. At dusk the white balance is about half of the way to the
-    // warm lamps, as a photographer balances a room lit by lamps: the plaster near a lamp is
-    // a warm white, not an orange brown, the light of the lamps stays a little warm, and the
-    // sky outside is a deep blue.
+    // At dusk the white balance goes about half of the way to the warm lamps: the plaster near a
+    // lamp is a warm white, not an orange brown.
     let white_balance = match light {
-        // The sky of the day is a little blue on the plaster.
         Light::Day => [1.0, 1.0, 0.95],
         Light::Dusk => DUSK_WHITE_BALANCE,
     };
     ryn_render3d::Settings {
-        // A camera meters the room it stands in, but not all the way: a lit reading room
-        // stays brighter than the dark hall around it.
         room_metering: match light {
             Light::Day => ROOM_METERING,
             Light::Dusk => ROOM_METERING_DUSK,
         },
         fine_detail: knob_f32(ryn_knobs::RENDER_FINE_DETAIL, 1.0) > 0.5,
-        // And it meters the picture itself, centre-weighted: a close view of a shelf, a
-        // dark bay, or the book in the hand at dusk is exposed for what it shows.
         view_metering: knob_f32(
             ryn_knobs::RENDER_VIEW_METERING,
             match light {
@@ -127,61 +89,43 @@ pub fn settings(light: Light) -> ryn_render3d::Settings {
             Light::Day => knob_f32(ryn_knobs::RENDER_VIEW_KEY, VIEW_KEY_DAY),
             Light::Dusk => knob_f32(ryn_knobs::RENDER_VIEW_KEY, VIEW_KEY_DUSK),
         },
-        // The curve of a photograph: AgX rolls the highlights off over several stops, as
-        // film and a good sensor do. With the Neutral curve, a pale spine in a sun patch
-        // burnt out to white in blotches.
+        // With the Neutral curve, a pale spine in a sun patch burns out to white in blotches.
         tone_map: ryn_render3d::ToneMap::Agx,
         grade: ryn_render3d::Grade {
             white_balance,
-            // AgX is soft: a little more contrast and colour, as a photograph has.
             contrast: 1.2,
             saturation: 1.12,
-            // The shadows of a photograph are less saturated than its middle tones: the dark
-            // corners of a warm room stay a neutral warm, not orange.
             shadow_saturation: knob_f32(ryn_knobs::RENDER_SHADOW_SATURATION, SHADOW_SATURATION),
             vignette: 0.2,
             grain: 0.012,
-            // The lens of a camera: a soft glow around the windows and the lamps. No colour
-            // fringes: a good lens shows none, and a fringe of one pixel on every edge read
-            // as the halo of a sharpened picture. No distortion: the adaptive quality turns
-            // the lens off and on, and a distortion would change the framing.
+            // No colour fringes: on every edge they read as the halo of a sharpened picture. No
+            // distortion: the adaptive quality turns the lens off and on, and a distortion would
+            // change the framing.
             bloom: knob_f32(ryn_knobs::RENDER_BLOOM, 0.03),
             chromatic_aberration: knob_f32(ryn_knobs::RENDER_CA, 0.0),
             distortion: knob_f32(ryn_knobs::RENDER_DISTORTION, 0.0),
-            // The softness of a real lens: with 0.6 the grain of the wood and the weave of
-            // the cloths were gone, and below 0.4 the edges of the shelves shimmer in a pan.
+            // With 0.6 the grain of the wood is gone; below 0.4 the edges of the shelves shimmer in
+            // a pan.
             softness: knob_f32(ryn_knobs::RENDER_SOFTNESS, 0.45),
         },
         ..ryn_render3d::Settings::default()
     }
 }
 
-/// How much the exposure follows the picture itself (`ryn_render3d::Settings::view_metering`):
-/// at dusk more, because a shelf away from the lamps is dark.
 pub const VIEW_METERING: f32 = 0.6;
 pub const VIEW_METERING_DUSK: f32 = 0.8;
-/// The centre-weighted mean of the linear luminance of a view that the metering aims at:
-/// a bright room by day, a darker room at dusk, where the lamps make pools of light.
 pub const VIEW_KEY_DAY: f32 = 0.28;
 pub const VIEW_KEY_DUSK: f32 = 0.115;
 
-/// A value of the look from `knob`, for the experiments of the realism checks, else
-/// `default`.
 fn knob_f32(knob: ryn_knobs::Knob, default: f32) -> f32 {
     knob.var().and_then(|v| v.parse().ok()).unwrap_or(default)
 }
 
-/// The radius of the light of a lamp in the bake (`ryn_render3d::LightBake::lamp_radius`):
-/// the open bottom of a shade is 20 to 40 cm wide, and the shadow of a chair on the floor
-/// under a lamp is soft. With 4 cm the shadows were hard blotches of the texels.
+/// With 4 cm the shadows are hard blotches of the texels.
 pub const LAMP_RADIUS: f32 = 0.2;
 
-/// The configuration of the light bake of the scenes, with the cache folder `cache_dir`.
-/// The probes stand 0.3 m apart: the furniture and the plants on the floor (the models of
-/// chairs, tables, plants) take their light, because a light map of a detailed model is
-/// blotchy. A grid 0.5 m apart let the light of a sun patch leak onto a chair beside it.
-/// The filter of the bake has 3 steps (`denoise_steps`): with fewer, the large plaster
-/// walls are mottled.
+/// With probes 0.5 m apart, the light of a sun patch leaks onto a chair beside it. With fewer
+/// steps, the large plaster walls are mottled.
 pub fn light_bake(cache_dir: Option<std::path::PathBuf>) -> ryn_render3d::LightBake {
     ryn_render3d::LightBake {
         cache_dir,
@@ -192,7 +136,6 @@ pub fn light_bake(cache_dir: Option<std::path::PathBuf>) -> ryn_render3d::LightB
     }
 }
 
-/// A unit quaternion (x, y, z, w).
 pub type Quat = [f64; 4];
 
 pub fn quat_axis(axis: Vec3, angle: f64) -> Quat {
@@ -258,12 +201,8 @@ pub const SLIDE_TIME: f64 = 0.3;
 pub const BRING_TIME: f64 = 0.45;
 pub const TAKE_OUT_TIME: f64 = SLIDE_TIME + BRING_TIME;
 pub const SLIDE: f64 = 0.2;
-/// The distance of a book in the hand from the eye.
 pub const HOLD: f64 = 0.5;
-/// The farthest thing that a click reaches.
 pub const REACH: f64 = 12.0;
-/// A book in the hand that reaches into a solid takes its light this far in front of the
-/// solid, on the way from the eye.
 pub const LIGHT_MARGIN: f64 = 0.05;
 
 fn smooth(t: f64) -> f64 {
@@ -275,11 +214,9 @@ fn f3(v: Vec3) -> [f32; 3] {
     [v.x as f32, v.y as f32, v.z as f32]
 }
 
-/// The 3D library of one visit: the books, their layout, and the search index. The scene
-/// book with the index `slot` is the book at the position `slot` of the shelf order.
+/// A `slot` is the position of a book in the shelf order.
 pub struct Library3d {
-    /// The tier of the layout: the tier asked for, or a larger one if the books do not
-    /// fit in it.
+    /// The tier asked for, or a larger one if the books do not fit in it.
     pub tier: Tier,
     pub books: Vec<Library3dBook>,
     pub layout: layout::Library3d,
@@ -349,7 +286,6 @@ impl Library3d {
         look.style.seed = self.seeds[slot];
         let marker = look::marker(&p.marker, p.pull, p.inset);
         let t = self.layout.book_transform(slot);
-        // The room above the head of the book, for a slip: it stays under the shelf above.
         let shelf = self.layout.bays[p.bay].shelves[p.shelf];
         let top = p.size.height * p.lean.cos() + p.size.thickness * p.lean.sin().abs();
         let room = (shelf.clear - top) as f32;
@@ -378,8 +314,6 @@ impl Library3d {
             .collect()
     }
 
-    /// Takes the status and the progress of `books` (by book ID) for the markers. Gives
-    /// the slots whose status or progress changed.
     pub fn update_reading(&mut self, books: &[Library3dBook]) -> Vec<usize> {
         let mut changed = Vec::new();
         for b in books {
@@ -409,9 +343,6 @@ impl Library3d {
         changed
     }
 
-    /// Takes the status and the progress of `books` (see [`Library3d::update_reading`])
-    /// and gives the new instance of each changed book, for `Renderer::update_books`: a
-    /// change after the reader needs no new renderer.
     pub fn book_updates(&mut self, books: &[Library3dBook]) -> Vec<(u32, BookInstance)> {
         self.update_reading(books)
             .into_iter()
@@ -433,9 +364,6 @@ impl Library3d {
         self.layout.route_to_place(from, place)
     }
 
-    /// The instance of the book at `slot` while the user takes it out: `t` seconds after
-    /// the click, with the camera at `eye`. The book slides out of the shelf, then comes
-    /// to [`HOLD`] in front of the eye with its front cover toward the user.
     pub fn taken_out(&self, slot: usize, eye: &Pose, t: f64) -> BookInstance {
         let mut instance = self.instance(slot);
         let tr = self.layout.book_transform(slot);
@@ -455,19 +383,12 @@ impl Library3d {
 }
 
 impl Library3d {
-    /// The book at `slot` as the renderer moves it while the user takes it out: the
-    /// instance of [`Library3d::taken_out`], in the hand as it comes to the hand, so that
-    /// it draws in front of the room (a cupboard or a bay next to the eye does not hide it),
-    /// and lit by the light on the way from the eye in front of the first solid.
     pub fn moved_book(&self, slot: usize, eye: &Pose, t: f64) -> MovedBook {
         let instance = self.taken_out(slot, eye, t);
         let hand = smooth((t - SLIDE_TIME) / BRING_TIME);
         self.held(slot, instance, eye, hand)
     }
 
-    /// The book `instance` of `slot` for the renderer, `hand` (0 to 1) in the hand of the
-    /// camera at `eye`: it draws in front of the room as it comes to the hand, and takes the
-    /// light on the way from the eye in front of the first solid.
     pub fn held(&self, slot: usize, instance: BookInstance, eye: &Pose, hand: f64) -> MovedBook {
         let [x, y, z] = instance.position.map(f64::from);
         let book = Vec3::new(x, y, z);
@@ -483,9 +404,7 @@ impl Library3d {
     }
 }
 
-/// Where a book in the hand is, and its rotation: in front of the eye, a little left of
-/// the middle (the panel of the book is on the right), with the front cover (+x of the
-/// book) toward the user.
+/// A little left of the middle: the panel of the book is on the right.
 pub fn hold_pose(eye: &Pose) -> (Vec3, Quat) {
     let (sy, cy) = eye.yaw.sin_cos();
     let forward = Vec3::new(-sy, 0.0, -cy);
@@ -493,17 +412,12 @@ pub fn hold_pose(eye: &Pose) -> (Vec3, Quat) {
     let (sp, cp) = eye.pitch.sin_cos();
     let look = Vec3::new(-sy * cp, sp, -cy * cp);
     let pos = eye.eye + look * HOLD - right * 0.07 - Vec3::new(0.0, 0.01, 0.0);
-    // The +x axis of the book points back to the eye: a turn about y by the angle that
-    // takes +x to -forward.
     let to_eye = forward * -1.0;
     let angle = (-to_eye.z).atan2(to_eye.x);
     (pos, quat_axis(Vec3::new(0.0, 1.0, 0.0), angle))
 }
 
-/// The seed of the look of each book in the shelf order (`SpineStyle::seed`): the seed of
-/// its ID, or another one if the book before it on its shelf has that seed. The seed places
-/// the noise of the book (its grain, the tone of its pages, its wear): two books side by
-/// side with one seed showed the same grain.
+/// Two books side by side with one seed show the same grain.
 fn seeds(books: &[Library3dBook], layout: &layout::Library3d) -> Vec<u8> {
     let mut out: Vec<u8> = Vec::with_capacity(layout.books.len());
     for (slot, p) in layout.books.iter().enumerate() {
@@ -517,7 +431,6 @@ fn seeds(books: &[Library3dBook], layout: &layout::Library3d) -> Vec<u8> {
     out
 }
 
-/// True for the book being read: it stands forward and straight.
 fn stands_forward(book: &Library3dBook) -> bool {
     book.status == Some(ryn_api::ReadingStatus::CurrentlyReading)
 }

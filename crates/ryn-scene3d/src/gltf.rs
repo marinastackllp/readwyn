@@ -1,15 +1,7 @@
-//! A small reader of glTF 2.0 models (the `.gltf` JSON file with its `.bin` buffer and image
-//! files), as the Khronos specification describes them: the meshes of the default scene with
-//! their node transforms, and their metallic-roughness materials. It reads what the photo
-//! models of the 3D library use: triangles with positions,
-//! normals, and one set of texture coordinates, and materials with a base colour, normal,
-//! metallic-roughness, and occlusion texture, an alpha mask, and two sides.
-
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-/// A model: its parts in the coordinates of the model (metres, +y up), and their materials.
 #[derive(Clone, Debug, Default)]
 pub struct Model {
     pub parts: Vec<Part>,
@@ -26,7 +18,7 @@ pub struct Part {
     pub material: usize,
 }
 
-/// A metallic-roughness material. The texture paths are absolute.
+/// The texture paths must be absolute: `Textures::file` joins a relative path to the asset root.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ModelMaterial {
     pub name: String,
@@ -34,14 +26,11 @@ pub struct ModelMaterial {
     pub base_texture: Option<PathBuf>,
     pub normal_texture: Option<PathBuf>,
     pub normal_scale: f32,
-    /// G: roughness, B: metalness.
     pub metallic_roughness_texture: Option<PathBuf>,
     pub occlusion_texture: Option<PathBuf>,
     pub roughness: f32,
     pub metalness: f32,
-    /// `alphaMode` MASK: the cutoff.
     pub alpha_cutoff: Option<f32>,
-    /// `alphaMode` BLEND: a transparent surface (glass).
     pub blend: bool,
     pub double_sided: bool,
 }
@@ -130,7 +119,6 @@ fn array<'a>(v: &'a Value, key: &str) -> &'a [Value] {
     v[key].as_array().map_or(&[], |a| a.as_slice())
 }
 
-/// A column-major 4 × 4 matrix.
 type Mat = [f32; 16];
 const IDENTITY: Mat = [
     1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0,
@@ -272,8 +260,7 @@ impl Doc<'_> {
             })
             .collect();
         let n = positions.len();
-        // Normals turn with the inverse transpose; for the rotations and uniform scales of
-        // these models, the matrix itself and a normalisation do.
+        // Right only for rotations and uniform scales: other matrices need the inverse transpose.
         let normals: Vec<[f32; 3]> = match attrs["NORMAL"].as_u64() {
             Some(a) => self
                 .read(a as usize, 3)?
@@ -299,7 +286,6 @@ impl Doc<'_> {
             Some(a) => self.read_indices(a as usize)?,
             None => (0..n as u32).collect(),
         };
-        // A mirrored transform turns the winding of the triangles.
         let det = m[0] * (m[5] * m[10] - m[9] * m[6]) - m[4] * (m[1] * m[10] - m[9] * m[2])
             + m[8] * (m[1] * m[6] - m[5] * m[2]);
         if det < 0.0 {
