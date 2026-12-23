@@ -622,7 +622,18 @@ SyncCalls {
     }
     special {
         fn detect_device(&self) -> ApiResult<Option<DeviceInfo>>;
+        /// Sends books to the first connected device.
         fn send_to_device(&self, library: &LibraryId, books: &[BookId]) -> ApiResult<SendReport>;
+        /// Sends books to the device mounted at `device`, and to no other device: without a
+        /// device there, it is [`ErrorKind::NotConnected`]. A send to a device that the user
+        /// chose or read the name of uses this call, because a device that connects or leaves
+        /// changes which device is the first ([`SyncCalls::send_to_device`]).
+        fn send_to_mounted_device(
+            &self,
+            library: &LibraryId,
+            books: &[BookId],
+            device: &std::path::Path,
+        ) -> ApiResult<SendReport>;
         fn detect_devices(&self) -> ApiResult<Vec<DeviceInfo>>;
         /// Plans a sync between the library and the device mounted at `device`. It reads the device
         /// and the library and writes nothing.

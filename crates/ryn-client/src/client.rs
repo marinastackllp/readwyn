@@ -1435,6 +1435,97 @@ impl Client {
             .ok_or_else(|| ApiError::new(ErrorKind::NotConnected, text!("client-no-device")))
     }
 
+    /// Sends books to `device`, a device of this Mac, after the changes that wait
+    /// ([`Client::after_queue`]).
+    fn send_books_to(
+        &self,
+        library: &LibraryId,
+        books: &[BookId],
+        device: &DeviceInfo,
+    ) -> ApiResult<SendReport> {
+        let _write = ryn_device::facts::begin_write(&device.mount_point);
+        let options = self.local.options_of_mount(&device.mount_point)?;
+        let Some(wired) = self.remote_wired() else {
+            // The server of this Mac reads the e-reader at its mount: the same mount.
+            return self.on_host(|host| match host {
+                Host::InProcess(server) => {
+                    let core = server.core();
+                    core.send_to_device_at(library, books, &device.mount_point, &options)
+                }
+                Host::Socket(wired) => self.through_mirror(&device.mount_point, true, true, || {
+                    wired.send_to_device_at(library, books, &device.mount_point, &options)
+                }),
+            });
+        };
+        // The copy holds the file of each book of the send that is on the device in full:
+        // the send updates the row of a book that the Kobo has added only if it reads the
+        // file (`docs/devices/kobo.md`, "The details of a sent book").
+        // One lookup for the paths of all the books: it reads each folder of the device once
+        // (`Core::device_files_of`, `docs/security.md`). The recorded paths of each book on
+        // this device stay apart: a book with a path that the copy cannot hold is left out of
+        // the send.
+        let mut paths = Vec::new();
+        let mut recorded: Vec<(BookId, Vec<String>)> = Vec::new();
+        let mut seen = std::collections::HashSet::new();
+        for &book in books {
+            if !seen.insert(book) {
+                continue;
+            }
+            let of_book = wired.book_device_paths(library, book)?;
+            let on_this_device = of_book
+                .iter()
+                .filter(|(key, _, _)| device.key.as_ref() == Some(key))
+                .map(|(_, path, _)| path.clone())
+                .collect();
+            recorded.push((book, on_this_device));
+            // Only the paths of this device: a folder fault of another e-reader of this Mac
+            // does not stop a send to this one.
+            paths.extend(
+                of_book
+                    .into_iter()
+                    .filter(|(key, _, _)| device.key.as_ref() == Some(key)),
+            );
+        }
+        // A folder of the device that does not read stops the send: a file that the lookup
+        // cannot see is never a book that is not on the device, or the send would write it
+        // again (`docs/storage.md`, "Faults of the computer").
+        let sent = self
+            .local
+            .device_files_of_checked(&paths)?
+            .into_iter()
+            .filter(|file| file.mount == device.mount_point)
+            .map(|file| file.path)
+            .collect();
+        let (report, mut copy) = self.on_device_copy(
+            &wired,
+            &device.mount_point,
+            BookFiles::Named(sent),
+            |server, copy| {
+                // A book whose recorded path the copy cannot hold, or whose file on the
+                // device the copy leaves out, stays as it is: the send on the copy would not
+                // find the file and would write a second file of the book, or it would write
+                // to a path that the write-back does not take (`crate::device`). A path that
+                // the send makes for a book without a recorded path fits a copy
+                // (`ryn_device::files::sanitize_component`).
+                let (left_out, go) = copy.split_left_out(&recorded);
+                let mut report = if go.is_empty() {
+                    SendReport::default()
+                } else {
+                    wired.send_to_device_at(library, &go, server, &options)?
+                };
+                report.skipped.extend(
+                    left_out
+                        .into_iter()
+                        .map(|book| (book, text!("client-device-name-too-long").to_owned())),
+                );
+                Ok(report)
+            },
+        )?;
+        copy.write_back(&wired)?;
+        self.local.mtp_write_back(&device.mount_point)?;
+        Ok(report)
+    }
+
     fn preview_with(
         &self,
         library: &LibraryId,
@@ -1832,85 +1923,23 @@ impl SyncCalls for Client {
 
     fn send_to_device(&self, library: &LibraryId, books: &[BookId]) -> ApiResult<SendReport> {
         self.after_queue()?;
-        let device = self.first_device()?;
-        let _write = ryn_device::facts::begin_write(&device.mount_point);
-        let options = self.local.options_of_mount(&device.mount_point)?;
-        let Some(wired) = self.remote_wired() else {
-            // The server of this Mac reads the e-reader at its mount: the same mount.
-            return self.on_host(|host| match host {
-                Host::InProcess(server) => server.core().send_to_device(library, books),
-                Host::Socket(wired) => self.through_mirror(&device.mount_point, true, true, || {
-                    wired.send_to_device_at(library, books, &device.mount_point, &options)
-                }),
-            });
-        };
-        // The copy holds the file of each book of the send that is on the device in full:
-        // the send updates the row of a book that the Kobo has added only if it reads the
-        // file (`docs/devices/kobo.md`, "The details of a sent book").
-        // One lookup for the paths of all the books: it reads each folder of the device once
-        // (`Core::device_files_of`, `docs/security.md`). The recorded paths of each book on
-        // this device stay apart: a book with a path that the copy cannot hold is left out of
-        // the send.
-        let mut paths = Vec::new();
-        let mut recorded: Vec<(BookId, Vec<String>)> = Vec::new();
-        let mut seen = std::collections::HashSet::new();
-        for &book in books {
-            if !seen.insert(book) {
-                continue;
-            }
-            let of_book = wired.book_device_paths(library, book)?;
-            let on_this_device = of_book
-                .iter()
-                .filter(|(key, _, _)| device.key.as_ref() == Some(key))
-                .map(|(_, path, _)| path.clone())
-                .collect();
-            recorded.push((book, on_this_device));
-            // Only the paths of this device: a folder fault of another e-reader of this Mac
-            // does not stop a send to this one.
-            paths.extend(
-                of_book
-                    .into_iter()
-                    .filter(|(key, _, _)| device.key.as_ref() == Some(key)),
-            );
-        }
-        // A folder of the device that does not read stops the send: a file that the lookup
-        // cannot see is never a book that is not on the device, or the send would write it
-        // again (`docs/storage.md`, "Faults of the computer").
-        let sent = self
+        self.send_books_to(library, books, &self.first_device()?)
+    }
+
+    fn send_to_mounted_device(
+        &self,
+        library: &LibraryId,
+        books: &[BookId],
+        device: &Path,
+    ) -> ApiResult<SendReport> {
+        self.after_queue()?;
+        let device = self
             .local
-            .device_files_of_checked(&paths)?
+            .detect_devices()?
             .into_iter()
-            .filter(|file| file.mount == device.mount_point)
-            .map(|file| file.path)
-            .collect();
-        let (report, mut copy) = self.on_device_copy(
-            &wired,
-            &device.mount_point,
-            BookFiles::Named(sent),
-            |server, copy| {
-                // A book whose recorded path the copy cannot hold, or whose file on the
-                // device the copy leaves out, stays as it is: the send on the copy would not
-                // find the file and would write a second file of the book, or it would write
-                // to a path that the write-back does not take (`crate::device`). A path that
-                // the send makes for a book without a recorded path fits a copy
-                // (`ryn_device::files::sanitize_component`).
-                let (left_out, go) = copy.split_left_out(&recorded);
-                let mut report = if go.is_empty() {
-                    SendReport::default()
-                } else {
-                    wired.send_to_device_at(library, &go, server, &options)?
-                };
-                report.skipped.extend(
-                    left_out
-                        .into_iter()
-                        .map(|book| (book, text!("client-device-name-too-long").to_owned())),
-                );
-                Ok(report)
-            },
-        )?;
-        copy.write_back(&wired)?;
-        self.local.mtp_write_back(&device.mount_point)?;
-        Ok(report)
+            .find(|found| found.mount_point == device)
+            .ok_or_else(|| ryn_api::fault::Fault::DeviceGone.error())?;
+        self.send_books_to(library, books, &device)
     }
 
     fn detect_devices(&self) -> ApiResult<Vec<DeviceInfo>> {

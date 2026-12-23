@@ -599,6 +599,37 @@ fn send_to_device_reaches_a_kindle_without_books_also_through_another_mac() {
     );
 }
 
+/// A send that names its e-reader goes to that e-reader, not to the first one, with the
+/// library of this Mac and through another Mac. If that e-reader left, nothing goes to the
+/// other one.
+#[test]
+fn a_send_to_a_named_e_reader_never_goes_to_another_one() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let library_a = a.library_with_books();
+    let library_b = b.library_with_books();
+    let first = b.kindle().with_file_name("A Kindle");
+    let named = b.kindle();
+    let path = "documents/Dune - Frank Herbert.mobi";
+    write_kindle(&first, &[]);
+    let send = |library: &LibraryId| {
+        let dune = b.book_titled(library, "Dune");
+        write_kindle(&named, &[]);
+        assert_eq!(b.client.detect_devices().unwrap()[0].mount_point, first);
+        let report = b.client.send_to_mounted_device(library, &[dune], &named);
+        assert_eq!(report.unwrap().copied, [dune]);
+        assert!(named.join(path).is_file());
+
+        std::fs::remove_dir_all(&named).unwrap();
+        let gone = b.client.send_to_mounted_device(library, &[dune], &named);
+        assert_eq!(gone.unwrap_err().kind, ryn_api::ErrorKind::NotConnected);
+        assert!(!first.join(path).exists(), "the send went to {first:?}");
+    };
+    send(&library_b);
+    b.pair_with(&a, Level::Reading);
+    send(&library_a);
+}
+
 /// The backups of the e-readers are on the computer that the e-reader is connected to.
 /// While Mac B shows the libraries of Mac A, Settings › E-readers on Mac B lists and
 /// restores the backups of Mac B, never the backups of Mac A.

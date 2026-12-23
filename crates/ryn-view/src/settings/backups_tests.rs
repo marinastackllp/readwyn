@@ -485,6 +485,10 @@ impl Clara {
 }
 
 impl PartialBackend for Clara {
+    fn detect_devices(&self) -> ApiResult<Vec<DeviceInfo>> {
+        Ok(vec![clara()])
+    }
+
     fn device_options_for(&self, key: &str) -> ApiResult<DeviceOptions> {
         assert_eq!(key, format!("kobo:{CLARA_ID}"));
         // The Clara replaces highlights: merge is off.

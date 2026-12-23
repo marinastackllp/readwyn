@@ -104,6 +104,14 @@ impl DeviceSync<'_> {
         found
     }
 
+    /// The first connected e-reader, for a call that names none.
+    pub fn first_ereader(&self) -> ApiResult<Ereader> {
+        self.ereaders()
+            .into_iter()
+            .next()
+            .ok_or_else(|| ApiError::new(ErrorKind::NotConnected, text!("core-no-device")))
+    }
+
     /// The connected devices with an ID, by device key.
     fn connected_by_key(&self) -> BTreeMap<String, Ereader> {
         self.ereaders()

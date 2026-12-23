@@ -856,6 +856,15 @@ impl ryn_api::PartialBackend for Fake {
             skipped: vec![],
         })
     }
+    fn send_to_mounted_device(
+        &self,
+        library: &LibraryId,
+        books: &[BookId],
+        device: &std::path::Path,
+    ) -> ApiResult<SendReport> {
+        assert!(self.devices.iter().any(|d| d.mount_point == device));
+        PartialBackend::send_to_device(self, library, books)
+    }
     fn eject_device(&self, device: &std::path::Path) -> ApiResult<()> {
         self.ejected.lock().unwrap().push(device.to_path_buf());
         Ok(())

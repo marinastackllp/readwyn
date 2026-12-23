@@ -19,6 +19,9 @@ use ryn_api::{
 };
 use ryn_fixtures::mtp::{self as fixtures, Band};
 use ryn_mtp::testing::{Rules, VirtualBus, VirtualDevice};
+use ryn_view::book::state::BookTarget;
+use ryn_view::book::sync_first::{DeviceCopy, DeviceCopyRequest, remove_copy, send_again};
+use ryn_view::settings::backups::{RestoreRequest, RestoreTarget, restore};
 use support::Env;
 
 const DUNE: BookId = BookId(1);
@@ -336,6 +339,84 @@ fn a_kindle_that_another_program_holds_names_it_and_works_after_it_lets_go() {
     let device = found(&env);
     assert!(device.blocked.is_none(), "{:?}", device.blocked);
     assert_eq!(device.kind, DeviceKind::Kindle);
+}
+
+/// A Kindle that is connected but that Readwyn cannot read now, while the alert of "Send to
+/// device again", "Remove from device", or "Restore" is open: the action gives the reason and
+/// the steps, not that the Kindle was disconnected, and it changes nothing on the Kindle.
+#[test]
+fn an_alert_action_on_a_blocked_kindle_gives_the_reason_of_the_block() {
+    let env = Env::new();
+    let lib = env.imported();
+    let plugged = plug(&env, Band::Kindle5_17_1);
+    let mount = found(&env).mount_point;
+    sync(&env, &lib, &mount, SyncDirection::FromDevice);
+    let key = found(&env).key;
+    assert!(key.is_some(), "the Kindle synced");
+    let books = || {
+        fs::read_dir(plugged.device.join("documents"))
+            .unwrap()
+            .count()
+    };
+    let before = books();
+    let request = |sync_first| DeviceCopyRequest {
+        copy: DeviceCopy {
+            target: BookTarget {
+                library: lib.clone(),
+                book: DUNE,
+            },
+            device_name: "Kindle".into(),
+            mount: mount.clone(),
+            key: key.clone(),
+        },
+        sync_first,
+    };
+    // The Kindle connects again, and Readwyn cannot open its session.
+    let connect_again = |block: &dyn Fn()| {
+        plugged.bus.unplug(PLACE);
+        assert!(env.core.detect_devices().unwrap().is_empty());
+        block();
+        let device = VirtualDevice::new(ryn_mtp::KINDLE, PLACE, "Kindle", plugged.device.clone());
+        plugged.bus.plug(device);
+    };
+    let blocks: [(&dyn Fn(), &str); 2] = [
+        (&|| plugged.bus.busy_at_open(PLACE, 100), "is busy"),
+        (&|| plugged.bus.hold(PLACE, true), "Another program"),
+    ];
+    for (block, reason) in blocks {
+        connect_again(block);
+        for sync_first in [true, false] {
+            let request = request(sync_first);
+            let restore_request = RestoreRequest {
+                backup: "2026-09-02T10-00-00Z".into(),
+                time: "2 Sep, 10:00".into(),
+                target: RestoreTarget {
+                    name: "Kindle".into(),
+                    mount: mount.clone(),
+                    key: key.clone(),
+                },
+                sync_first: sync_first.then(|| lib.clone()),
+            };
+            for (action, error) in [
+                ("send", send_again(&env.core, &request).unwrap_err()),
+                ("removal", remove_copy(&env.core, &request).unwrap_err()),
+                ("restore", restore(&env.core, &restore_request).unwrap_err()),
+            ] {
+                assert_eq!(error.kind, ErrorKind::NotConnected, "{action}: {error:?}");
+                assert!(
+                    error.message.contains(reason),
+                    "{action}, sync_first {sync_first}: {}",
+                    error.message
+                );
+            }
+        }
+        assert_eq!(books(), before, "{reason}");
+    }
+    // The other program lets go: the same request works.
+    plugged.bus.hold(PLACE, false);
+    plugged.bus.busy_at_open(PLACE, 0);
+    remove_copy(&env.core, &request(false)).unwrap();
+    assert!(books() < before);
 }
 
 #[test]

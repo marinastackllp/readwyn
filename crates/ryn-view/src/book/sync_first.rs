@@ -129,21 +129,27 @@ impl ViewState {
 
 /// The send of "Send to device again": the new copy replaces the copy on the device. With
 /// `sync_first`, the sync Device → Readwyn of the book runs first, and an error of that
-/// sync stops the send.
+/// sync stops the send. It goes only to the device that the alert named
+/// ([`crate::sync::actions::check_device`]).
 pub fn send_again(backend: &dyn Backend, request: &DeviceCopyRequest) -> ApiResult<SendReport> {
     if request.sync_first {
         sync_book_first(backend, &request.copy)?;
     }
-    super::actions::send_to_device(backend, &request.copy.target)
+    let copy = &request.copy;
+    crate::sync::actions::check_device(backend, &copy.mount, copy.key.as_deref())?;
+    super::actions::send_to_mounted_device(backend, &copy.target, &copy.mount)
 }
 
 /// "Remove from device": the copy goes from the device. With `sync_first`, the sync Device
-/// → Readwyn of the book runs first, and an error of that sync stops the removal.
+/// → Readwyn of the book runs first, and an error of that sync stops the removal. The copy
+/// goes only from the device that the alert named, as in [`send_again`].
 pub fn remove_copy(backend: &dyn Backend, request: &DeviceCopyRequest) -> ApiResult<()> {
     if request.sync_first {
         sync_book_first(backend, &request.copy)?;
     }
-    super::actions::remove_from_device(backend, &request.copy.target, &request.copy.mount)
+    let copy = &request.copy;
+    crate::sync::actions::check_device(backend, &copy.mount, copy.key.as_deref())?;
+    super::actions::remove_from_device(backend, &copy.target, &copy.mount)
 }
 
 /// The sync Device → Readwyn of the book of `copy` ([`crate::sync::actions::sync_book_from_device`]).

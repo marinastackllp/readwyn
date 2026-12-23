@@ -8,9 +8,16 @@ impl SyncCalls for Core {
     }
 
     fn send_to_device(&self, library: &LibraryId, books: &[BookId]) -> ApiResult<SendReport> {
-        let device = self.device()?;
-        let options = self.options_of_mount(device.mount())?;
-        self.send_to_device_at(library, books, device.mount(), &options)
+        self.send_to_mounted_device(library, books, self.device_sync().first_ereader()?.mount())
+    }
+
+    fn send_to_mounted_device(
+        &self,
+        library: &LibraryId,
+        books: &[BookId],
+        device: &std::path::Path,
+    ) -> ApiResult<SendReport> {
+        self.send_to_device_at(library, books, device, &self.options_of_mount(device)?)
     }
 
     /// The connected e-readers, by mount point.
@@ -51,8 +58,7 @@ impl SyncCalls for Core {
     }
 
     fn device_books(&self, library: &LibraryId) -> ApiResult<DeviceContents> {
-        let device = self.device()?;
-        self.device_books_at(library, device.mount())
+        self.device_books_at(library, self.device_sync().first_ereader()?.mount())
     }
 
     fn device_options(&self) -> ApiResult<DeviceOptions> {

@@ -744,6 +744,15 @@ impl SyncCalls for Wired {
         not_here()
     }
 
+    fn send_to_mounted_device(
+        &self,
+        _library: &LibraryId,
+        _books: &[BookId],
+        _device: &Path,
+    ) -> ApiResult<SendReport> {
+        not_here()
+    }
+
     fn detect_devices(&self) -> ApiResult<Vec<DeviceInfo>> {
         not_here()
     }

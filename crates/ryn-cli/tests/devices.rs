@@ -152,6 +152,24 @@ fn a_book_sent_to_the_e_reader_is_removed_from_it_with_yes() {
     assert_eq!(on_device["in_library"], json!([]));
 }
 
+/// `--device` names the e-reader of the send, also if another one comes first in the order
+/// of the mount points.
+#[test]
+fn a_send_with_a_named_e_reader_goes_to_that_e_reader() {
+    let home = Home::new();
+    let other = home.kobo().with_file_name("A Kobo");
+    write_device(&other, &[]);
+    write_device(&home.kobo(), &[]);
+    let id = home.add(&moby()).to_string();
+    let mount = home.kobo().display().to_string();
+    let sent = home
+        .run(&["device", "send", &id, "--device", &mount])
+        .json();
+    assert_eq!(sent["copied"], json!([id.parse::<u64>().unwrap()]));
+    assert!(!other.join("Books").exists(), "the book went to {other:?}");
+    assert!(home.kobo().join("Books").is_dir());
+}
+
 /// The backups list newest first; a restore needs `--yes`, a known backup, and a backup of
 /// the kind of the connected e-reader (`docs/storage.md`, "kobo-backups/").
 #[test]
