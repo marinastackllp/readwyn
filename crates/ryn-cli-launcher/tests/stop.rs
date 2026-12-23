@@ -3,7 +3,7 @@
 #![cfg(unix)]
 
 use std::io::{BufRead, BufReader, Read};
-use std::os::unix::fs::PermissionsExt;
+use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use std::time::Duration;
@@ -12,10 +12,9 @@ use std::time::Duration;
 fn a_kill_of_the_launcher_ends_the_command() {
     let folder = tempfile::tempdir().unwrap();
     let launcher = folder.path().join("readwyn-cli");
-    std::fs::copy(env!("CARGO_BIN_EXE_readwyn-cli"), &launcher).unwrap();
+    ryn_test_rules::script::copy(Path::new(env!("CARGO_BIN_EXE_readwyn-cli")), &launcher);
     let app = folder.path().join("readwyn");
-    std::fs::write(&app, "#!/bin/sh\necho \"$@\"\nexec sleep 120\n").unwrap();
-    std::fs::set_permissions(&app, PermissionsExt::from_mode(0o755)).unwrap();
+    ryn_test_rules::script::write(&app, "#!/bin/sh\necho \"$@\"\nexec sleep 120\n");
 
     let mut child = Command::new(&launcher)
         .args(["job", "wait", "7"])
