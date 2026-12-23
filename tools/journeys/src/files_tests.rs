@@ -12,7 +12,6 @@ fn line(seq: u64, title: &str) -> String {
     encode_line(seq, Timestamp(1000), "owner-1", &event)
 }
 
-/// An app folder with one library: two log lines and one blob.
 fn sample() -> (tempfile::TempDir, PathBuf) {
     let home = tempfile::tempdir().unwrap();
     let app = home.path().join("readwyn");
@@ -110,7 +109,6 @@ fn a_file_that_comes_and_goes_is_a_change() {
     let (_home, library) = sample();
     let mut watch = Watch::start(&app_of(&library));
     assert_eq!(watch.changed(), None);
-    // The write that a full disk stops: the file goes before the next look.
     let file = library.join("blobs").join(".tmp-1-0");
     std::fs::write(&file, b"part").unwrap();
     std::fs::remove_file(&file).unwrap();
@@ -129,7 +127,6 @@ fn a_new_line_of_the_log_is_a_change() {
     assert!(watch.changed().unwrap().starts_with(library.join("log")));
 }
 
-/// A new file is the change, not its folder: a fault that the write triggers names the file.
 #[test]
 fn a_new_file_is_the_change_not_its_folder() {
     let (_home, library) = sample();

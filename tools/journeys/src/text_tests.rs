@@ -11,7 +11,6 @@ fn message(id: &str, args: &[(&str, &str)], part: bool) -> MessageName {
     }
 }
 
-/// The pattern of a message in `language`.
 fn pattern_in(language: &str, name: MessageName) -> Result<Pattern> {
     resolve(
         ryn_text::texts_of(language),
@@ -224,8 +223,6 @@ fn a_number_reads_as_its_language_writes_it() {
     assert_eq!(number_of("p. 3", "en"), None);
 }
 
-/// Each name of each journey file resolves in each language of `locales/`: a wrong message
-/// ID or a missing argument fails here, not in the VM.
 #[test]
 fn each_name_of_each_journey_resolves_in_each_language() {
     for path in crate::journey_files().unwrap() {
@@ -249,9 +246,6 @@ fn a_wrong_message_id_of_a_journey_fails_the_test_of_the_names() {
     assert_eq!(error, "j: de: no message \"reader-no-such-button\"");
 }
 
-/// A button that drops its label in a narrow window takes its tooltip as its name, with the
-/// keys of its shortcut on this system. The name of Find takes
-/// either name, and no other: not the tooltip without its keys, not other keys, not none.
 #[test]
 fn a_keys_name_is_the_label_of_the_shortcut_on_this_system() {
     let find: Name = serde_json::from_str(
@@ -287,8 +281,6 @@ fn a_keys_name_is_the_label_of_the_shortcut_on_this_system() {
     );
 }
 
-/// A fixed number beside a `#` hole stays a literal: "p. 2 of #" does not match page 1.
-/// The sample 2 of `#` gave "p. 2 of 2", and the fixed 2 became a hole too.
 #[test]
 fn a_fixed_number_beside_a_number_hole_stays_fixed() {
     let page = pattern(message(
@@ -313,6 +305,5 @@ fn a_fixed_number_beside_a_number_hole_stays_fixed() {
         samples_beside("p. 2 of \u{F8F0}0\u{F8F1}"),
         [0, 1, 3, 5, 22, 1_000_000]
     );
-    // 0 and 1 have no alternate: a message that shows them has no sample of them.
     assert_eq!(samples_beside("1 and 0"), [2, 5, 22, 1_000_000]);
 }

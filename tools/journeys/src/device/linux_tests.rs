@@ -56,16 +56,13 @@ fn only_a_folder_of_a_mount_root_is_where_the_app_looks() {
 
 #[test]
 fn only_the_disk_that_the_host_plugs_in_is_staged() {
-    // The values that the desktop VM showed on 2026-12-18, padded as the kernel pads them.
     assert!(staged(
         "QEMU    ",
         "QEMU HARDDISK   ",
         "QEMU USB HARDDRIVE\n"
     ));
-    // A real Kobo and a real Kindle on USB are never touched.
     assert!(!staged("Kobo    ", "eReader-4.45.23", "eReader"));
     assert!(!staged("Kindle  ", "Internal Storage", "Amazon Kindle"));
-    // A QEMU disk that is not the USB drive of the host (another product).
     assert!(!staged("QEMU    ", "QEMU HARDDISK   ", "Another USB drive"));
 }
 
@@ -76,9 +73,6 @@ fn only_a_named_virtual_machine_is_a_vm() {
     assert!(!is_vm(""));
 }
 
-/// A fake `/sys` under `root` with the USB disk `name` at the SCSI address `address`: its
-/// folder `block/<name>` links to the folder of the disk below the USB device, as the
-/// kernel links it.
 fn fake_usb_disk(root: &Path, name: &str, address: &str, values: [&str; 3]) {
     let [vendor, model, product] = values;
     let host = address.split(':').next().unwrap();
@@ -130,9 +124,6 @@ fn of_a_qemu_disk_a_kobo_and_a_kindle_only_the_qemu_disk_is_staged() {
     );
 }
 
-/// The plug-back of the fault E scans the address of the e-reader and ends well only if
-/// the address has a disk again: a scan that finds no disk fails, so a teardown keeps the
-/// state and the leftovers name the e-reader that is out.
 #[test]
 fn the_plug_back_script_fails_unless_the_address_has_a_disk_again() {
     let sys = tempfile::tempdir().unwrap();

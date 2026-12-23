@@ -1,19 +1,14 @@
-//! The record of a run: `steps.md` always, and at a failure `tree.txt`, `screen.png`,
-//! `app.log`, `cli-host.log`, the crash reports, and the outputs of the checks.
-
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crate::journey::Result;
 
-/// The record folder of one run of one journey.
 pub struct Record {
     pub dir: PathBuf,
     rows: Vec<String>,
 }
 
 impl Record {
-    /// A record in `dir`. The folder is made if it does not exist.
     pub fn new(dir: &Path) -> Result<Record> {
         std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         Ok(Record {
@@ -22,12 +17,10 @@ impl Record {
         })
     }
 
-    /// The path of a file of the record.
     pub fn file(&self, name: &str) -> PathBuf {
         self.dir.join(name)
     }
 
-    /// Writes a file of the record.
     pub fn write(&self, name: &str, text: &str) {
         let path = self.file(name);
         if let Err(e) = std::fs::write(&path, text) {
@@ -35,7 +28,6 @@ impl Record {
         }
     }
 
-    /// One row of `steps.md`: the step, its result, and its time.
     pub fn step(&mut self, number: usize, name: &str, outcome: &Result<String>, took: Duration) {
         let result = match outcome {
             Ok(detail) if detail.is_empty() => "ok".to_owned(),
@@ -50,7 +42,6 @@ impl Record {
         ));
     }
 
-    /// Writes `steps.md` with its title line.
     pub fn finish(&self, title: &str) {
         let mut text = format!("# {title}\n\n| # | Step | Result | Time |\n|---|---|---|---|\n");
         for row in &self.rows {
@@ -60,7 +51,6 @@ impl Record {
         self.write("steps.md", &text);
     }
 
-    /// Copies a file or a folder into the record, if it exists.
     pub fn copy(&self, from: &Path, name: &str) {
         if from.is_dir() {
             let Ok(list) = std::fs::read_dir(from) else {
@@ -77,7 +67,6 @@ impl Record {
     }
 }
 
-/// The text of a cell of a Markdown table: one line, without a bar.
 fn cell(text: &str) -> String {
     text.replace('|', "\\|").replace('\n', " ")
 }

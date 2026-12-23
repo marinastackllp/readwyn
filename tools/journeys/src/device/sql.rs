@@ -1,24 +1,4 @@
-//! The check `device_sql` on the files of an e-reader: its database read-only, the
-//! integrity of each database, and the files of the volume as a table.
-//!
-//! The SQL of a journey runs on one connection:
-//!
-//! - A Kobo: the schema `main` is `.kobo/KoboReader.sqlite` (`ryn_kobo::files::DATABASE`).
-//! - A Kindle: the schema `main` is `system/vocabulary/vocab.db`
-//!   (`ryn_kindle::vocab::VOCAB_DB`) if the Kindle has it, else an empty database.
-//! - Both: the table `files(path, size)` holds each file of the volume: its path from the
-//!   root of the volume with `/`, and its size in bytes.
-//! - Both: the function `whole_book(path)` gives `ok` if the book file at `path` is whole,
-//!   or the text of its fault ([`whole_book`]). A size check passes a cut file.
-//! - Both: the function `file_text(path)` gives the text of the file at `path`, for
-//!   example `system/collections.json`, or `NULL` if the volume has no such file
-//!   ([`file_text`]). SQLite's JSON functions read a JSON file from it.
-//!
-//! Each database opens with `ryn_device::database::open_for_reading`, the one read of a
-//! database of a device: it changes no file of the e-reader. A database with changes in a
-//! leftover `-wal` or `-journal` file is read from a copy with these files, so the check
-//! sees what the e-reader reads at its next start. The check does not refuse such a file:
-//! a Kobo keeps its database in WAL mode, and a `-wal` file after an eject is not a fault.
+//! A `-wal` file after an eject is no fault: a Kobo keeps its database in WAL mode.
 
 use std::io::Read;
 use std::path::{Component, Path};
@@ -35,10 +15,6 @@ use serde_json::Value;
 
 use super::{Kind, Wrong};
 
-/// Runs the check on the volume at `root`: `PRAGMA integrity_check` gives `ok` for each
-/// database, and `sql` gives the rows `expect`: an array of rows, each an array of its
-/// values (an integer or a real is a number, a text a string, a null `null`, and a blob
-/// the string of its bytes in hexadecimal). The text names what it read.
 pub fn check(root: &Path, kind: Kind, sql: &str, expect: &Value) -> Result<String, Wrong> {
     let files = files(root).map_err(Wrong::Machine)?;
     let (database, databases) = open(root, kind)?;
@@ -83,8 +59,6 @@ pub fn check(root: &Path, kind: Kind, sql: &str, expect: &Value) -> Result<Strin
     ))
 }
 
-/// Each file under `root`, not a link, with its path from `root` and its size, in the
-/// order of the paths.
 pub fn files(root: &Path) -> Result<Vec<(String, u64)>, String> {
     let mut found = Vec::new();
     let mut folders = vec![root.to_path_buf()];
@@ -119,13 +93,8 @@ pub fn files(root: &Path) -> Result<Vec<(String, u64)>, String> {
     Ok(found)
 }
 
-/// The largest file that `file_text` reads: 4 MiB. A collections file of a Kindle has some
-/// KB.
 const FILE_TEXT_LIMIT: u64 = 4 * 1024 * 1024;
 
-/// The text of the file `relative` of the volume at `root`, or `None` if the volume has no
-/// such file. A path out of the volume, a file over [`FILE_TEXT_LIMIT`], or a file that is
-/// not UTF-8 is an error: the check names no file that it cannot read.
 pub fn file_text(root: &Path, relative: &str) -> Result<Option<String>, String> {
     let leaves = Path::new(relative)
         .components()
@@ -151,19 +120,8 @@ pub fn file_text(root: &Path, relative: &str) -> Result<Option<String>, String> 
         .map_err(|_| format!("{relative} is not UTF-8 text"))
 }
 
-/// `ok` if the book file `relative` of the volume at `root` is whole, else the text of its
-/// fault. A cut copy has the right name and a size over 0, so the check reads the
-/// structure of the file:
-///
-/// - EPUB and KEPUB (`.epub`): the end of the central directory of the ZIP reads, and each
-///   entry reads to its end with the CRC-32 of the directory (the `zip` crate).
-/// - MOBI, AZW, AZW3, and PRC: the Palm database header has the type of a book, each
-///   record starts and ends inside the file, the last record is the end-of-file record,
-///   and the text records decompress to the text length of record 0 (`ryn_formats::palm`,
-///   the one reader of a Palm database, and `ryn_formats::mobi_text_bytes`). A copy of
-///   the right length with a zeroed tail has no end-of-file record.
-///
-/// Another file type is a fault: the check names no file that it cannot judge.
+/// A cut copy has the right name and a size over 0, and a copy with a zeroed tail has the right
+/// length: so the check reads the structure of the file.
 pub fn whole_book(root: &Path, relative: &str) -> String {
     let leaves = Path::new(relative)
         .components()
@@ -188,7 +146,6 @@ pub fn whole_book(root: &Path, relative: &str) -> String {
     fault.unwrap_or_else(|| "ok".to_owned())
 }
 
-/// The fault of a ZIP file, if it has one.
 fn zip_fault(path: &Path) -> Option<String> {
     let file = match std::fs::File::open(path) {
         Ok(file) => file,
@@ -212,7 +169,6 @@ fn zip_fault(path: &Path) -> Option<String> {
     None
 }
 
-/// The fault of a Palm database file, if it has one.
 fn palm_fault(path: &Path) -> Option<String> {
     let mut bytes = Vec::new();
     if let Err(e) = std::fs::File::open(path).and_then(|mut f| f.read_to_end(&mut bytes)) {
@@ -246,7 +202,6 @@ fn palm_fault(path: &Path) -> Option<String> {
     }
 }
 
-/// The database of the check: a database of the e-reader, or an empty one.
 enum Database {
     Device(ReadConnection),
     Empty(Connection),
@@ -261,8 +216,6 @@ impl Database {
     }
 }
 
-/// An error of [`open_for_reading`]: an error of a file or a database of the e-reader is a
-/// fault of the app, an error of the copy on this computer a wrong machine.
 struct ReadWrong(Wrong);
 
 impl From<rusqlite::Error> for ReadWrong {
@@ -293,7 +246,6 @@ impl ReadError for ReadWrong {
     }
 }
 
-/// Reads the database `relative` of the volume at `root` ([`open_for_reading`]).
 fn read_database(root: &Path, relative: &str) -> Result<Database, Wrong> {
     let copy = |from: &Path, to: &Path| {
         std::fs::copy(from, to)
@@ -308,7 +260,6 @@ fn read_database(root: &Path, relative: &str) -> Result<Database, Wrong> {
         })
 }
 
-/// The database of the check and the schemas of the databases of the e-reader.
 fn open(root: &Path, kind: Kind) -> Result<(Database, Vec<&'static str>), Wrong> {
     match kind {
         Kind::Kobo => {
@@ -328,7 +279,6 @@ fn open(root: &Path, kind: Kind) -> Result<(Database, Vec<&'static str>), Wrong>
     }
 }
 
-/// `PRAGMA <schema>.integrity_check` gives the one row `ok`.
 fn integrity(connection: &Connection, schema: &str) -> Result<(), Wrong> {
     let pragma = format!("PRAGMA {schema}.integrity_check");
     let rows = rows(connection, &pragma).map_err(Wrong::App)?;
@@ -339,9 +289,7 @@ fn integrity(connection: &Connection, schema: &str) -> Result<(), Wrong> {
     }
 }
 
-/// The temporary table `files` with each file of the volume. The connection of a copy
-/// runs no write (`query_only`), so it writes the table with `query_only` off, and turns
-/// it on again: only the copy on this computer gets the table.
+/// The connection of a copy runs no write (`query_only`).
 fn table(database: &Database, files: &[(String, u64)]) -> Result<(), String> {
     let connection = database.connection();
     let copy = matches!(database, Database::Device(read) if read.is_copy());
@@ -376,7 +324,6 @@ fn fill(connection: &Connection, files: &[(String, u64)]) -> Result<(), String> 
     Ok(())
 }
 
-/// The rows of `sql` as JSON. A statement that writes is refused: the check only reads.
 fn rows(connection: &Connection, sql: &str) -> Result<Vec<Value>, String> {
     let mut statement = connection
         .prepare(sql)

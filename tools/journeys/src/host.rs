@@ -1,22 +1,3 @@
-//! The host role: runs on the build server. It builds the app that ships, takes a VM of a
-//! pool under the lease of `dc-lease`, installs the app and the guest, runs the guest for
-//! each journey, and keeps the records in `target/journeys/<run>/<os>/`.
-//!
-//! - Linux: a work container (`tools/readwyn-linux box cargo`) builds `readwyn`,
-//!   `readwyn-cli`, and the programs beside the guest ([`GUEST_PROGRAMS`]: `ryn-journeys`,
-//!   and `ryn-server` and `ryn-check` of the other computer) each in its own cargo run, and
-//!   stages the content of the deb at the paths of the deb (the `assets` of
-//!   `crates/ryn-app/Cargo.toml`). The desktop VM of the pool `readwyn-linux-desktop` gets
-//!   that content, and the programs in `/usr/local/bin`. The guest runs as the desktop user
-//!   through `incus exec`.
-//! - macOS: the VM of the pool `readwyn-macos` builds `tools/make-app --sandbox` itself and
-//!   installs it in `/Applications`. The guest runs as a launchd job in the session of the
-//!   user, with the Accessibility and Screen Recording permissions of TCC.
-//!
-//! Each call of `incus`, `orchard`, and the guest has a deadline: no run holds a lease
-//! without an end. A machine that fails gives "not run", and the runs before it keep their
-//! results.
-
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
@@ -29,50 +10,34 @@ use crate::guest::{JOURNEY_LIMIT, Verdict};
 use crate::journey::{Journey, Result};
 use crate::{journey_files, take_option};
 
-/// The pools of the lease tool `dc-lease`. The guide of `dc-lease` is outside this repository;
-/// the rules of a lease are in `docs/information/vm-rules.md`, "Leases".
 const LINUX_BUILD_POOL: &str = "readwyn-linux";
 const LINUX_DESKTOP_POOL: &str = "readwyn-linux-desktop";
 const MACOS_POOL: &str = ryn_land::lease::MACOS_POOL;
 
-/// The tree of the repository in a work container (`tools/linux-driver`, `TREE`).
+/// The same folder as `TREE` of `tools/linux-driver`.
 const WORK_TREE: &str = "/work/readwyn";
 
-/// The user of the desktop session of the Linux VM: the images with a desktop have the
-/// user `ubuntu` with auto-login.
 const LINUX_USER: &str = "ubuntu";
 const LINUX_UID: &str = "1000";
 
-/// The time that a desktop VM has to show its desktop session after its start. On
-/// 2026-12-18 a stopped Linux VM answered `incus exec` after 16 s, and its desktop session
-/// was ready after 141 s.
+/// The desktop session of a stopped Linux VM was ready after 141 s.
 const SESSION_LIMIT: Duration = Duration::from_secs(300);
 
-/// The deadline of a build: a cargo run in the work container, or the build in the macOS
-/// VM. The first build of ONNX Runtime on macOS takes about 25 minutes.
+/// The first build of ONNX Runtime on macOS takes about 25 minutes.
 const BUILD_LIMIT: Duration = Duration::from_secs(3600);
 
-/// The deadline of one call of `incus` or `orchard` that is no build and no guest: a copy,
-/// a question, an install.
 const CALL_LIMIT: Duration = Duration::from_secs(600);
 
-/// The time that one run of the guest has, above the limit of a journey: the empty home,
-/// the copy of the record, and the start of the job.
 const GUEST_MARGIN: Duration = Duration::from_secs(300);
 
-/// The folder in the macOS VM whose build state a new tree of a checkout starts from: its
-/// `target` folder (a clone) and its `.tools` folder (a link).
 const MAC_SHARED: &str = "journeys";
 
-/// The folder of the tree of this checkout in the macOS VM, under the home folder.
 fn mac_tree() -> String {
     mac_tree_of(&repo())
 }
 
-/// The folder of the tree of the checkout `repo` in the macOS VM: `journeys-tree-` and the
-/// name of the checkout folder, as `dc-lease` names the holder. Each checkout has its own
-/// tree: in one tree, a send of another checkout changes files without a change of their
-/// time, and cargo kept the build of the other checkout (macOS, 2026-12-18).
+/// Each checkout has its own tree: in one tree, a send of another checkout changes files without a
+/// change of their time, and cargo keeps the old build.
 fn mac_tree_of(repo: &Path) -> String {
     let name: String = repo
         .file_name()
@@ -90,24 +55,10 @@ fn mac_tree_of(repo: &Path) -> String {
     format!("journeys-tree-{name}")
 }
 
-/// The script of the VM that makes the tree `tree`. Its `target` folder starts as an APFS
-/// clone of the one of [`MAC_SHARED`] (`cp -c`: no copy of the blocks), so the dependencies
-/// do not build again; after that, only the builds of this checkout change it. A shared
-/// `target` folder is not enough: cargo keys a crate of the workspace by its path in the
-/// workspace, not by the path of the workspace. Its `.tools` folder (the ONNX Runtime
-/// build) is a link: no cargo build writes it.
-///
-/// The files of a new tree start as an APFS clone of the tree of the newest send of another
-/// checkout (or of [`MAC_SHARED`]). If the VM has neither, the tree of the macOS check of
-/// `tools/land` (`~/readwyn-check/tree`) is the source. The clone leaves out the folders of
-/// a build. The sync then removes the files that this tree does not have and sends only
-/// the changed files. A send of the whole tree (7,385 files, 286 MB)
-/// did not end in 600 s on 2026-12-19. The file `target/.journeys-seeded` marks the clone.
-///
-/// At each send, the script writes the marker of the tree
-/// (`ryn_land::macos::space::TREE_USE`): the time, the computer `host`, and the checkout
-/// `checkout`. The cleanup before a build removes a tree whose checkout is gone or whose
-/// last send is older than 24 hours (`ryn_land::macos::space`).
+/// The `target` folder is an APFS clone, not a shared folder: cargo keys a crate of the workspace
+/// by its path in the workspace, not by the path of the workspace.
+/// The files of a new tree also start as a clone, so that the sync sends only the changed files: a
+/// send of the whole tree (286 MB) did not end in 600 s.
 fn mac_tree_script(tree: &str, checkout: &Path, host: &str) -> String {
     let skip = ["target", "target.part", ".tools"].join("|");
     format!(
@@ -138,44 +89,27 @@ fn mac_tree_script(tree: &str, checkout: &Path, host: &str) -> String {
     )
 }
 
-/// The time of a hold of the macOS VM for one run until the guest ends: the start of the VM,
-/// the stamp, the e-reader, the job, and the guest. Each call gets what is left
-/// (`crate::batch::Deadline`). With the four calls of `CLEANUP_LIMIT` after it, one hold
-/// lasts less than 20 minutes (`docs/information/vm-macos.md`, "Time and disk").
 const RUN_WORK_LIMIT: Duration = Duration::from_secs(17 * 60);
 
-/// The deadline of each call after the guest of a run hold: the bootout of the job, the
-/// archive of the record, its unpack, and the removal of the e-reader. They run also after
-/// `RUN_WORK_LIMIT`, so that no job of the guest and no copy of the e-reader stays.
+/// The cleanup calls run also after `RUN_WORK_LIMIT`, so that no job of the guest and no copy of
+/// the e-reader stays.
 const CLEANUP_LIMIT: Duration = Duration::from_secs(30);
 
-/// The file of the verdict of a run, which the step under the lease writes for the first
-/// step.
 const VERDICT_FILE: &str = "verdict.txt";
 
-/// The options of `run`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RunOptions {
     pub system: String,
     pub ids: Vec<String>,
     pub fault: Option<String>,
     pub repeat: u32,
-    /// The language of the system and of the app, if not the one of each journey.
     pub language: Option<String>,
-    /// The size of the screen of the Linux VM (`1024x768`), if not the size of its snapshot.
     pub screen: Option<String>,
-    /// The longest wait for a slot of the Linux desktop VM after the build; without it, the
-    /// run waits in the queue until a slot is free.
     pub slot_wait: Option<Duration>,
-    /// `--save-home DIR`: after a passing run, the saved home goes to `DIR/<system>/<build>/`
-    /// (`crate::home::keep`).
     pub save_home: Option<PathBuf>,
-    /// `--homes DIR`: the list of the saved homes, [`crate::home::LIST`] if not given.
     pub homes: Option<PathBuf>,
 }
 
-/// Parses `linux|macos [ID...] [--fault NAME] [--repeat N] [--language L] [--screen WxH]
-/// [--slot-wait SECONDS] [--save-home DIR] [--homes DIR]`.
 pub fn run_options(args: &[String]) -> Result<RunOptions> {
     let mut args = args.to_vec();
     let fault = take_option(&mut args, "--fault")?;
@@ -226,7 +160,6 @@ pub fn run_options(args: &[String]) -> Result<RunOptions> {
     if slot_wait.is_some() && system != "linux" {
         return Err("--slot-wait is the wait for the Linux desktop VM only".into());
     }
-    // The macOS VM gets the list of the tree with the tree (`mac_install_script`).
     if homes.is_some() && system != "linux" {
         return Err(format!(
             "--homes is for Linux: macOS reads {}/macos of the tree",
@@ -249,7 +182,6 @@ pub fn run_options(args: &[String]) -> Result<RunOptions> {
     })
 }
 
-/// The width and the height of `WIDTHxHEIGHT`, each above 0.
 fn screen_size(text: &str) -> Option<(u32, u32)> {
     let (width, height) = text.split_once('x')?;
     let width = width.parse::<u32>().ok().filter(|w| *w > 0)?;
@@ -257,13 +189,10 @@ fn screen_size(text: &str) -> Option<(u32, u32)> {
     Some((width, height))
 }
 
-/// The root of the repository.
 fn repo() -> PathBuf {
     ryn_test_rules::tree::tool_root()
 }
 
-/// The journey files of `ids`, or every journey file. With a fault, only the journeys that
-/// have it.
 fn chosen(ids: &[String], fault: Option<&str>) -> Result<Vec<(Journey, PathBuf)>> {
     let mut chosen = Vec::new();
     for path in journey_files()? {
@@ -285,8 +214,6 @@ fn chosen(ids: &[String], fault: Option<&str>) -> Result<Vec<(Journey, PathBuf)>
     Ok(chosen)
 }
 
-/// `run`: the first call builds, then runs itself again under the lease of the VM with
-/// `--inside` (the step that needs the VM). An error: the machine is wrong.
 pub fn run_command(args: &[String]) -> Result<Verdict> {
     let mut args = args.to_vec();
     let inside = take_option(&mut args, "--inside")?;
@@ -294,7 +221,6 @@ pub fn run_command(args: &[String]) -> Result<Verdict> {
     let options = run_options(&args)?;
     let journeys = chosen(&options.ids, options.fault.as_deref())?;
     let (journeys, empty) = expand(journeys, &options)?;
-    // Each journey on saved homes has an empty list: the run needs no build and no VM.
     if journeys.is_empty() {
         let run = run_folder(&options.system)?;
         let mut tally = Tally::default();
@@ -305,8 +231,7 @@ pub fn run_command(args: &[String]) -> Result<Verdict> {
         ("linux", None) => {
             let run = run_folder("linux")?;
             let begin = Instant::now();
-            // A release build or a package that fails is a fault of the tree, not of the
-            // machine: the run fails, and its line names the build.
+            // A build that fails is a fault of the tree, not of the machine: the run fails.
             if let Err(e) = build_linux(&run) {
                 let ids: Vec<&str> = journeys.iter().map(|(j, _)| j.id.as_str()).collect();
                 println!("{}", build_failure(&ids, &e, &run));
@@ -318,9 +243,7 @@ pub fn run_command(args: &[String]) -> Result<Verdict> {
         ("linux", Some(run)) => inside_lease(Path::new(&run), |run| {
             linux_vm(&options, &journeys, &empty, run)
         }),
-        // One hold of the VM for the build, then one for each run (`crate::batch`).
         ("macos", None) => {
-            // A signal ends the batch after the release of the hold (`crate::batch::hold`).
             #[cfg(unix)]
             ryn_land::signals::install();
             let run = run_folder("macos")?;
@@ -338,16 +261,10 @@ pub fn run_command(args: &[String]) -> Result<Verdict> {
     }
 }
 
-/// The label and the PASS line of a journey on saved homes whose list is empty.
 pub type EmptyList = (String, String);
 
-/// The runs of a run: each journey and its file.
 pub type Runs = Vec<(Journey, PathBuf)>;
 
-/// The runs of `journeys`: a journey with a `home` section runs once for each saved home of
-/// the system (`crate::home::listed`), and the others once. Also the label and the PASS
-/// line of each journey on saved homes whose list is empty: it says so, and it is no NOT
-/// RUN.
 pub fn expand(
     journeys: Vec<(Journey, PathBuf)>,
     options: &RunOptions,
@@ -387,8 +304,6 @@ pub fn expand(
     Ok((runs, empty))
 }
 
-/// The arguments of the saved homes of the guest for one run: `--home` with the folder of
-/// the home in the VM (`at`), and `--save-home` with the folder `home` of the record.
 fn home_args(
     journey: &Journey,
     at: Option<&str>,
@@ -405,8 +320,6 @@ fn home_args(
     args
 }
 
-/// Keeps the saved home of a passing run (`crate::home::keep`), if the run saves one, and
-/// gives the line of the run with the place of the home.
 fn keep_home(
     options: &RunOptions,
     verdict: Verdict,
@@ -428,9 +341,6 @@ fn keep_home(
     }
 }
 
-/// The FAIL line of a failed release build or package of a Linux run: `build: FAIL <ids> at
-/// step "the release build and the package": <error>`, then the other lines of the error,
-/// and the line `record: <run>` (the run folder holds [`BUILD_ERROR`]).
 fn build_failure(ids: &[&str], error: &str, run: &Path) -> String {
     let mut lines = error.lines();
     let first = lines.next().unwrap_or("no error");
@@ -446,13 +356,9 @@ fn build_failure(ids: &[&str], error: &str, run: &Path) -> String {
     out
 }
 
-/// The file of the run folder of a Linux run with the whole standard error of the failed
-/// step of its build: the error of the FAIL line keeps only its last lines.
 pub const BUILD_ERROR: &str = "build-error.log";
 
-/// A new record folder of a run: `target/journeys/<seconds since 1970>-<process id>/<os>/`.
-/// The process id keeps apart two runs that start in the same second: each has its own
-/// answer file of a hold (`crate::batch`).
+/// The process ID keeps apart two runs that start in the same second.
 fn run_folder(system: &str) -> Result<PathBuf> {
     let seconds = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -465,13 +371,8 @@ fn run_folder(system: &str) -> Result<PathBuf> {
     Ok(folder)
 }
 
-/// The program of the leases.
 const DC_LEASE: &str = "dc-lease";
 
-/// Runs this program again with `args` and `--inside RUN` under the lease of `pool` of the
-/// program `dc_lease`, and reads the verdict that it wrote. No verdict: `dc-lease` or the
-/// step under the lease failed, and the machine is wrong. With `slot_wait`, the run first
-/// takes a slot within that time ([`claim_within`]).
 fn under_lease(
     dc_lease: &str,
     pool: &str,
@@ -503,9 +404,6 @@ fn under_lease(
     verdict.ok_or_else(|| format!("dc-lease run {pool}: {status}, and the run wrote no verdict"))
 }
 
-/// Takes a slot of `pool` for the checkout with `dc-lease claim` within `limit`: the
-/// `dc-lease run` that follows keeps that slot. An error: no slot within `limit` (the wait
-/// in the queue ends), the owner closed the pool ([`closed_note`]), or the claim failed.
 fn claim_within(dc_lease: &str, pool: &str, limit: Duration) -> Result<()> {
     let mut claim = Command::new(dc_lease);
     claim.args(["claim", pool, "--repo"]).arg(repo());
@@ -528,7 +426,6 @@ fn claim_within(dc_lease: &str, pool: &str, limit: Duration) -> Result<()> {
     }
 }
 
-/// The step under the lease: runs `work`, and writes its verdict for [`under_lease`].
 fn inside_lease(run: &Path, work: impl FnOnce(&Path) -> Result<Verdict>) -> Result<Verdict> {
     let verdict = work(run).unwrap_or_else(|e| {
         println!("NOT RUN: {e}");
@@ -540,8 +437,6 @@ fn inside_lease(run: &Path, work: impl FnOnce(&Path) -> Result<Verdict>) -> Resu
     Ok(verdict)
 }
 
-/// The error of a command whose pool `pool` the owner closed (`ryn_land::lease::closed_after`):
-/// the run makes no other claim.
 fn closed_note(pool: &str) -> String {
     format!(
         "{}: no claim again (dc-lease status {pool})",
@@ -549,8 +444,6 @@ fn closed_note(pool: &str) -> String {
     )
 }
 
-/// Runs `command` with `input` for at most `limit`, and gives its standard output. An
-/// error says `what` failed, with the last lines of its standard error.
 fn call(
     command: &mut Command,
     input: Option<&[u8]>,
@@ -560,10 +453,6 @@ fn call(
     call_under(None, command, input, limit, what, None)
 }
 
-/// [`call`] of a command under the lease of a pool: `lease` is the program `dc-lease` and the
-/// pool (`dc-lease run`, or a wrapper that passes its status through). A close of the pool
-/// (`ryn_land::lease::closed_after`) gives [`closed_note`]. With `keep`, a command that
-/// fails also writes its whole standard error into that file.
 fn call_under(
     lease: Option<(&str, &str)>,
     command: &mut Command,
@@ -598,25 +487,17 @@ fn call_under(
     }
 }
 
-/// The binaries of the app that ships, built in the work container.
 const APP_BUILDS: [(&str, &str); 2] = [("ryn-app", "readwyn"), ("ryn-cli-launcher", "readwyn-cli")];
 
-/// The programs that go beside the guest in the VM: the guest, and the programs of the
-/// other computer of a journey (`crate::server`). Each package builds in its own cargo
-/// run, so that no feature of the runner reaches the app.
+/// Each package builds in its own cargo run, so that no feature of the runner reaches the app.
 pub const GUEST_PROGRAMS: [(&str, &str); 3] = [
     ("ryn-journeys", "ryn-journeys"),
     ("ryn-headless", "ryn-server"),
     ("ryn-client", "ryn-check"),
 ];
 
-/// The archive of the content of the deb in the work container.
 const LINUX_ROOT: &str = "target/journeys-root.tgz";
 
-/// Builds the release binaries in a work container (`tools/readwyn-linux box cargo`, which
-/// sends the tree first), stages the content of the deb there, and copies the archive of
-/// that content and the guest into `run/bin` under the lease of the work container. A
-/// failed step writes its whole standard error into [`BUILD_ERROR`] of `run`.
 fn build_linux(run: &Path) -> Result<()> {
     let repo = repo();
     let keep = run.join(BUILD_ERROR);
@@ -675,7 +556,6 @@ fn build_linux(run: &Path) -> Result<()> {
     Ok(())
 }
 
-/// The `assets` of `[package.metadata.deb]`: source, target, and mode of each file.
 pub fn deb_assets(cargo_toml: &str) -> Result<Vec<(String, String, String)>> {
     let start = cargo_toml
         .find("[package.metadata.deb]")
@@ -704,10 +584,6 @@ pub fn deb_assets(cargo_toml: &str) -> Result<Vec<(String, String, String)>> {
     Err("the assets of the deb have no end".into())
 }
 
-/// The script of the work container that stages the files of the deb as
-/// `tools/make-linux-packages` does, and packs them at their paths in [`LINUX_ROOT`].
-/// espeak-ng is the build of the container (`espeak-build container`), not the build of
-/// `zig cc`.
 pub fn stage_script(assets: &[(String, String, String)]) -> String {
     let mut script = format!(
         "set -e\n\
@@ -727,8 +603,8 @@ pub fn stage_script(assets: &[(String, String, String)]) -> String {
          rm -rf $root\n"
     );
     for (source, target, mode) in assets {
-        // cargo-deb reads `target/release/` in the target folder of the workspace, and
-        // the other sources from the folder of the package.
+        // cargo-deb reads `target/release/` in the target folder of the workspace, and the other
+        // sources from the folder of the package.
         let source = if source.starts_with("target/release/") {
             source.clone()
         } else {
@@ -750,7 +626,6 @@ pub fn stage_script(assets: &[(String, String, String)]) -> String {
     script
 }
 
-/// A relative path without its `..` parts.
 fn normalize(path: &str) -> String {
     let mut parts: Vec<&str> = Vec::new();
     for part in path.split('/') {
@@ -765,7 +640,6 @@ fn normalize(path: &str) -> String {
     parts.join("/")
 }
 
-/// The environment of the desktop session of the Linux VM.
 fn session_env() -> Vec<String> {
     let run = format!("/run/user/{LINUX_UID}");
     vec![
@@ -778,15 +652,10 @@ fn session_env() -> Vec<String> {
     ]
 }
 
-/// The new sessions of `gdm3` that a Linux run tries while the screen is black.
 const SESSION_RESTARTS: u32 = 3;
 
-/// The time that a desktop session has to draw something on the screen.
 const DRAW_LIMIT: Duration = Duration::from_secs(60);
 
-/// Waits for the desktop session of the user in the VM `name`, for at most
-/// [`SESSION_LIMIT`]: its login, its X authority, and a GNOME Shell other than `old`.
-/// Returns the process ID of that GNOME Shell.
 fn wait_session(incus: &Incus, name: &str, vm: &str, old: Option<&str>) -> Result<String> {
     let ready = format!(
         "loginctl list-sessions --no-legend | grep -q ' {LINUX_USER} ' && test -f /run/user/{LINUX_UID}/gdm/Xauthority && pgrep -u {LINUX_UID} -x gnome-shell"
@@ -802,11 +671,7 @@ fn wait_session(incus: &Incus, name: &str, vm: &str, old: Option<&str>) -> Resul
     })
 }
 
-/// Makes sure that the screen of the session in the VM `name` draws something
-/// (`ryn-journeys screen`). After the start of a VM, a session of GNOME can stay black, and
-/// a new session of `gdm3` draws. `shell` is the GNOME Shell of the session. A screen that
-/// stays black after [`SESSION_RESTARTS`] new sessions is a wrong machine: the run does not
-/// run.
+/// After the start of a VM, a session of GNOME can stay black, and a new session of `gdm3` draws.
 fn wake(incus: &Incus, name: &str, vm: &str, mut shell: String) -> Result<()> {
     let mut check: Vec<String> = vec![
         "exec".into(),
@@ -839,7 +704,6 @@ fn wake(incus: &Incus, name: &str, vm: &str, mut shell: String) -> Result<()> {
     }
 }
 
-/// `incus ARGS` with the deadline of a call.
 fn incus_call(incus: &Incus, args: &[&str]) -> Result<Vec<u8>> {
     let what = format!(
         "incus {}",
@@ -848,7 +712,6 @@ fn incus_call(incus: &Incus, args: &[&str]) -> Result<Vec<u8>> {
     call(&mut incus.command(args), None, CALL_LIMIT, &what)
 }
 
-/// The arguments of the guest for one run.
 fn guest_args(file: &str, record: &str, options: &RunOptions) -> Vec<String> {
     let mut args = vec![
         "guest".to_owned(),
@@ -865,11 +728,8 @@ fn guest_args(file: &str, record: &str, options: &RunOptions) -> Vec<String> {
     args
 }
 
-/// The folder in the Linux VM of the saved homes of the runs.
 const LINUX_HOMES: &str = "/tmp/journeys-home";
 
-/// Puts the saved home of a run of `journey` into the Linux VM `name`, and gives its folder
-/// there; `None` for a journey that does not start on a saved home.
 fn push_home(incus: &Incus, name: &str, journey: &Journey) -> Result<Option<String>> {
     let Some(saved) = journey.saved_home() else {
         return Ok(None);
@@ -903,9 +763,6 @@ fn push_home(incus: &Incus, name: &str, journey: &Journey) -> Result<Option<Stri
     Ok(Some(format!("{LINUX_HOMES}/{folder}")))
 }
 
-/// Takes the e-reader of a run of `journey` away after the run, whatever its result, in at
-/// most `limit` (`crate::device::unstage`). The verdict of the run stays: a removal that
-/// fails is a line of the output, and the stage of the next run removes the copy again.
 fn unstage(journey: &Journey, system: &str, vm: &str, limit: Duration) {
     if journey.device.is_some()
         && let Err(e) = crate::device::unstage(system, vm, limit)
@@ -914,16 +771,13 @@ fn unstage(journey: &Journey, system: &str, vm: &str, limit: Duration) {
     }
 }
 
-/// Starts the desktop VM `vm` (incus name `name`) if it does not run, and waits for its
-/// desktop session. Returns the process ID of its GNOME Shell.
 fn start_vm(incus: &Incus, name: &str, vm: &str) -> Result<String> {
     let list = incus_call(incus, &["list", name, "--format", "json"])?;
     let list: serde_json::Value =
         serde_json::from_slice(&list).map_err(|e| format!("incus list: {e}"))?;
     let running = ryn_incus::find(&list, vm).is_some_and(|i| i["status"] == "Running");
     if !running {
-        // The VM can be on its way up after the reset of the lease: a start then says that
-        // it already runs.
+        // The VM can be on its way up after the reset of the lease.
         match incus_call(incus, &["start", name]) {
             Err(e) if !e.contains("already running") => return Err(e),
             _ => {}
@@ -932,8 +786,6 @@ fn start_vm(incus: &Incus, name: &str, vm: &str) -> Result<String> {
     wait_session(incus, name, vm, None)
 }
 
-/// The step of a Linux run under the lease of the desktop VM: start the VM, install, and
-/// run the guest for each journey and each repeat.
 fn linux_vm(
     options: &RunOptions,
     journeys: &[(Journey, PathBuf)],
@@ -945,8 +797,6 @@ fn linux_vm(
     let incus = Incus::new()?;
     let name = incus.name(&vm);
     let begin = Instant::now();
-    // The words `VM_START` mark a VM that did not start: the journey step of `tools/land`
-    // reads them as a reason of the machine (`ryn_land::journey::MACHINE_REASONS`).
     let not_started = |e: String| format!("{}: {e}", ryn_land::journey::VM_START);
     let shell = start_vm(&incus, &name, &vm).map_err(not_started)?;
     eprintln!("VM start: {:.0} s", begin.elapsed().as_secs_f64());
@@ -988,7 +838,6 @@ fn linux_vm(
         for (journey, _) in journeys {
             let label = label(journey, options, round);
             let local = run.join(&label);
-            // A journey without a `device` starts without an e-reader.
             let staged = match &journey.device {
                 Some(device) => {
                     crate::device::stage("linux", &vm, device, crate::device::STAGE_LIMIT)
@@ -1092,8 +941,6 @@ fn linux_vm(
             tally.add(&label, verdict, &line, &local);
             unstage(journey, "linux", &vm, crate::device::STAGE_LIMIT);
             if hung {
-                // The guest or the VM hangs: the other runs would hang too. The processes
-                // of the guest and of the app in this VM end.
                 let _ = incus_call(
                     &incus,
                     &[
@@ -1126,10 +973,6 @@ fn linux_vm(
     Ok(tally.finish(run))
 }
 
-/// Sets the size of the screen of the session in the VM `name` to `size` (`1024x768`, a
-/// mode of `xrandr`), and gives the size before. The app takes its window from the screen
-/// at its start (`crates/ryn-ui/src/lib.rs`, `window_size`), so a smaller screen gives a
-/// narrower window.
 fn set_screen(incus: &Incus, name: &str, size: &str) -> Result<String> {
     let args = linux_user_exec(name, &screen_script(size));
     let refs: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -1142,8 +985,6 @@ fn set_screen(incus: &Incus, name: &str, size: &str) -> Result<String> {
     Ok(old)
 }
 
-/// The script of [`set_screen`]: prints the size of the screen, sets `size`, and fails if
-/// the screen did not take it.
 fn screen_script(size: &str) -> String {
     let size = shell_word(size);
     let current = r"xrandr --current | sed -n 's/.* current \([0-9]*\) x \([0-9]*\),.*/\1x\2/p'";
@@ -1152,8 +993,6 @@ fn screen_script(size: &str) -> String {
     )
 }
 
-/// The arguments of `incus` that run `script` with `bash` in the VM `name` as the desktop
-/// user, in the environment of the session.
 fn linux_user_exec(name: &str, script: &str) -> Vec<String> {
     let mut args: Vec<String> = vec![
         "exec".into(),
@@ -1173,11 +1012,6 @@ fn linux_user_exec(name: &str, script: &str) -> Vec<String> {
     args
 }
 
-/// The verdict and the line of a run with a fault after `ryn-journeys leftovers` in the
-/// VM (`check`: its output, or the error of the call). A run that left state that the
-/// check could not remove, or a check that failed, is `NOT RUN`: the next run would start
-/// on a wrong machine. State that the check removed stays in the line. A `NOT RUN` line
-/// of the journey `id` has the form of `crate::batch::not_run_summary`.
 pub fn after_leftovers(
     verdict: Verdict,
     line: String,
@@ -1209,9 +1043,6 @@ pub fn after_leftovers(
     }
 }
 
-/// Installs the content of the deb at its paths and the guest in the VM, as root, and
-/// gives the system the menu entry, the MIME type, the icons, and the udev rule, as the
-/// scripts of the package do.
 fn install_linux(incus: &Incus, name: &str, run: &Path) -> Result<()> {
     let bin = run.join("bin");
     let root = bin.join("journeys-root.tgz").display().to_string();
@@ -1253,8 +1084,6 @@ fn install_linux(incus: &Incus, name: &str, run: &Path) -> Result<()> {
     Ok(())
 }
 
-/// The name of the record of one run: `<id>[-<build>][-<fault>][-<language>][-<screen>]-<round>`,
-/// with the build of the saved home of a journey on saved homes.
 pub fn label(journey: &Journey, options: &RunOptions, round: u32) -> String {
     let fault = options
         .fault
@@ -1274,13 +1103,11 @@ pub fn label(journey: &Journey, options: &RunOptions, round: u32) -> String {
     format!("{}{fault}{language}{screen}-{round}", journey.run_id())
 }
 
-/// The results of the runs of a run.
 #[derive(Default)]
 pub struct Tally {
     passed: u32,
     failed: Vec<String>,
     not_run: Vec<String>,
-    /// A guest wrote no outcome: the machine is wrong, and the batch ends.
     hung: bool,
 }
 
@@ -1293,14 +1120,11 @@ impl Tally {
         }
     }
 
-    /// The line that `add` prints: the label and the last line of `line`.
     pub fn shown(label: &str, line: &str) -> String {
         let last = line.lines().last().unwrap_or("no answer of the guest");
         format!("{label}: {last}")
     }
 
-    /// Adds the PASS line of each journey on saved homes whose list is empty
-    /// ([`expand`]).
     pub fn passed_without_homes(&mut self, empty: &[(String, String)]) {
         for (label, line) in empty {
             println!("{}", Tally::shown(label, line));
@@ -1308,7 +1132,6 @@ impl Tally {
         }
     }
 
-    /// Counts a run whose line another step printed.
     pub fn count(&mut self, label: &str, verdict: Verdict) {
         match verdict {
             Verdict::Pass => self.passed += 1,
@@ -1317,8 +1140,6 @@ impl Tally {
         }
     }
 
-    /// The summary line, and the verdict of the run: a failure if a run failed, else "not
-    /// run" if a run did not run.
     pub fn finish(&self, run: &Path) -> Verdict {
         let total = self.passed as usize + self.failed.len() + self.not_run.len();
         println!(
@@ -1331,8 +1152,6 @@ impl Tally {
         self.verdict()
     }
 
-    /// The verdict of the runs: a failure if a run failed, else "not run" if a run did not
-    /// run.
     fn verdict(&self) -> Verdict {
         if !self.failed.is_empty() {
             Verdict::Fail
@@ -1344,7 +1163,6 @@ impl Tally {
     }
 }
 
-/// `orchard ssh vm VM SCRIPT`, with `input` on its standard input, for at most `limit`.
 fn mac_shell_for(vm: &str, script: &str, input: Option<&[u8]>, limit: Duration) -> Result<Vec<u8>> {
     let mut command = Command::new("orchard");
     command.args(["ssh", "vm", vm, script]);
@@ -1356,7 +1174,6 @@ fn mac_shell_for(vm: &str, script: &str, input: Option<&[u8]>, limit: Duration) 
     )
 }
 
-/// `orchard ssh vm VM SCRIPT` with the deadline of a call.
 fn mac_shell(vm: &str, script: &str, input: Option<&[u8]>) -> Result<Vec<u8>> {
     mac_shell_for(vm, script, input, CALL_LIMIT)
 }
@@ -1368,8 +1185,6 @@ fn first_line(script: &str) -> &str {
         .unwrap_or_default()
 }
 
-/// The files of the tree that a build needs: the tracked files and the new files that git
-/// does not ignore, with the hash of their content.
 fn tree_sums(scratch: &Path) -> Result<Vec<(String, String)>> {
     let repo = repo();
     let mut list = Command::new("git");
@@ -1409,17 +1224,15 @@ fn tree_sums(scratch: &Path) -> Result<Vec<(String, String)>> {
     Ok(sums.into_iter().zip(paths).collect())
 }
 
-/// Sends the files of the tree that differ in the tree of this checkout in the macOS VM
-/// ([`mac_tree`]). The VM hashes its own files: a hash of the last send is wrong if a send
-/// stopped half way.
+/// The VM hashes its own files: a hash of the last send is wrong if a send stopped half way.
 fn mac_sync(vm: &str, scratch: &Path) -> Result<()> {
     let tree = mac_tree();
     let host = ryn_land::macos::space::host_name();
     mac_shell(vm, &mac_tree_script(&tree, &repo(), &host), None)?;
     let sums = tree_sums(scratch)?;
-    // The removal comes before the hashes and the send. On the volume of the VM, which does
-    // not tell the case of a letter, a rename of `Foo.rs` to `foo.rs` with the same content
-    // sends nothing; a later removal of the listed `Foo.rs` would remove the only copy.
+    // The removal comes before the hashes and the send. The volume of the VM does not tell the case
+    // of a letter: a rename of `Foo.rs` to `foo.rs` sends nothing, and a later removal of `Foo.rs`
+    // would remove the only copy.
     mac_prune(vm, &tree, &sums)?;
     let paths: String = sums.iter().map(|(_, p)| format!("{p}\n")).collect();
     let old = mac_shell(vm, &mac_sums_script(&tree), Some(paths.as_bytes()))?;
@@ -1466,11 +1279,6 @@ fn mac_sync(vm: &str, scratch: &Path) -> Result<()> {
     Ok(())
 }
 
-/// The paths of the last send (`old`, lines of `hash path`) that this tree does not have.
-/// The tree of another session can have a file that this tree has not, for example a new
-/// crate: with it, the workspace of `crates/*` did not build. The VM removes each path in
-/// `~/journeys`, so a path that is empty, starts with `/`, or has a `..` part is left out: a
-/// broken line of the file of sums never removes a file outside the tree.
 fn gone_paths(old: &std::collections::BTreeSet<String>, sums: &[(String, String)]) -> Vec<String> {
     let here: std::collections::BTreeSet<&str> = sums.iter().map(|(_, p)| p.as_str()).collect();
     old.iter()
@@ -1480,13 +1288,10 @@ fn gone_paths(old: &std::collections::BTreeSet<String>, sums: &[(String, String)
         .collect()
 }
 
-/// True if `path` names a file inside the tree: not empty, not from `/`, and no `..` part.
 fn in_the_tree(path: &str) -> bool {
     !path.is_empty() && !path.starts_with('/') && !path.split('/').any(|part| part == "..")
 }
 
-/// The script of the VM that reads paths, one on each line, and writes `HASH PATH` for each
-/// path that is a file of the tree `tree`, in the form of `tree_sums`.
 fn mac_sums_script(tree: &str) -> String {
     format!(
         "mkdir -p ~/{tree} && cd ~/{tree} || exit 1\n\
@@ -1497,18 +1302,12 @@ fn mac_sums_script(tree: &str) -> String {
     )
 }
 
-/// The script that unpacks the changed files in the tree `tree` of the macOS VM. Each file
-/// gets the time of the unpack (`-m`), not its time here: a file older than the last build
-/// of the tree would leave that build in place (2026-12-18: `ryn-cli` did not find a
-/// constant of the new `ryn-knobs`).
+/// Each file gets the time of the unpack (`-m`): a file older than the last build of the tree would
+/// leave that build in place.
 fn mac_untar_script(tree: &str) -> String {
     format!("mkdir -p ~/{tree} && tar xzmf - -C ~/{tree}")
 }
 
-/// Removes each file of the tree `tree` in the macOS VM that the tree of this checkout does
-/// not have: a file of an earlier send (a file that this commit deleted or never had) must
-/// not reach the build of this tree. The paths that git ignores stay: the build folder
-/// `target`, `.tools`, and the other outputs of a build.
 fn mac_prune(vm: &str, tree: &str, sums: &[(String, String)]) -> Result<()> {
     let listed = mac_shell(vm, &mac_files_script(tree), None)?;
     let stale = stale_files(&repo(), &listed, sums)?;
@@ -1523,8 +1322,6 @@ fn mac_prune(vm: &str, tree: &str, sums: &[(String, String)]) -> Result<()> {
     Ok(())
 }
 
-/// The script of the VM that lists the files of the tree `tree`, each path after `./` and
-/// before a NUL, without the large folders that git ignores (`target`, `.tools`).
 fn mac_files_script(tree: &str) -> String {
     format!(
         "cd ~/{tree} 2>/dev/null || exit 0\n\
@@ -1532,14 +1329,10 @@ fn mac_files_script(tree: &str) -> String {
     )
 }
 
-/// The script of the VM that removes the files of the tree `tree` whose paths it reads, each
-/// before a NUL.
 fn mac_remove_script(tree: &str) -> String {
     format!("cd ~/{tree} && xargs -0 rm -f --")
 }
 
-/// The files of the list of the VM (`mac_files_script`) that are not in the tree of the
-/// hashes `sums` and that git does not ignore in the repository `repo`.
 fn stale_files(repo: &Path, listed: &[u8], sums: &[(String, String)]) -> Result<Vec<String>> {
     let tree: std::collections::BTreeSet<&str> = sums.iter().map(|(_, p)| p.as_str()).collect();
     let extra: Vec<String> = listed
@@ -1572,16 +1365,11 @@ fn stale_files(repo: &Path, listed: &[u8], sums: &[(String, String)]) -> Result<
         .collect())
 }
 
-/// The path of `PATH` for a build in the macOS VM: cargo, Homebrew, and the tools of the
-/// first ONNX Runtime build (CMake and a Python of 3.10 or later;
-/// `docs/information/vm-macos.md`, "Setup, start, and stop").
 const MAC_PATH: &str =
     "$HOME/journeys-venv/bin:$HOME/.cargo/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin";
 
-/// The guest in the macOS VM: a signed copy that keeps the permissions of TCC.
 const MAC_GUEST: &str = "/Users/admin/journeys-guest/ryn-journeys";
 
-/// The cargo runs of the programs beside the guest in the macOS VM, each on its own.
 pub fn mac_guest_builds() -> String {
     GUEST_PROGRAMS
         .iter()
@@ -1590,7 +1378,6 @@ pub fn mac_guest_builds() -> String {
         .join("; ")
 }
 
-/// The folder of the guest in the macOS VM.
 fn mac_guest_folder() -> String {
     Path::new(MAC_GUEST)
         .parent()
@@ -1598,7 +1385,6 @@ fn mac_guest_folder() -> String {
         .unwrap_or_default()
 }
 
-/// The script that installs the app and the guest in the macOS VM, as root.
 pub fn mac_install_script() -> String {
     let programs: Vec<&str> = GUEST_PROGRAMS.iter().map(|(_, program)| *program).collect();
     let programs = programs.join(" ");
@@ -1648,8 +1434,8 @@ launchctl kickstart -k gui/$(id -u)/com.apple.replayd
     )
 }
 
-/// The launchd job of one run of the guest in the session of the user (`gui/501`): a job
-/// there has the window server, and TCC asks no question of it.
+/// A job in the session of the user (`gui/501`) has the window server, and TCC asks no question of
+/// it.
 fn mac_job_script(label: &str, args: &[String], record: &str) -> String {
     let args: String = std::iter::once(MAC_GUEST.to_owned())
         .chain(args.iter().cloned())
@@ -1675,9 +1461,6 @@ sudo launchctl bootstrap gui/501 /tmp/journeys-{label}.plist
     )
 }
 
-/// The step of a macOS run under the lease of the VM, for one part of the batch
-/// (`crate::batch`): send the tree, build, and install; or run the guest as a launchd job
-/// for one journey and one repeat.
 fn mac_vm(
     options: &RunOptions,
     journeys: &[(Journey, PathBuf)],
@@ -1708,8 +1491,7 @@ fn mac_vm(
         return mac_run(vm.clone(), options, journeys, run, part, deadline);
     }
     let begin = Instant::now();
-    // The cleanup before the build (`ryn_land::macos::space`): this hold has the lease. The
-    // tree of this checkout stays: `mac_sync` writes its marker after the cleanup.
+    // The tree of this checkout stays: `mac_sync` writes its marker after the cleanup.
     use ryn_land::macos::space::{Space, Where, make_space};
     let space = make_space(
         &Where::vm_over_orchard_ssh(),
@@ -1741,7 +1523,6 @@ fn mac_vm(
         Space::Short { why, .. } | Space::Refused { why } => return Err(why),
     }
     mac_sync(&vm, run)?;
-    // The app and the guest build in two cargo runs (`tools/make-app` runs its own).
     let build = format!(
         "set -e; export PATH=\"{MAC_PATH}\"; cd ~/{}; tools/make-app --sandbox >&2; {}",
         mac_tree(),
@@ -1756,11 +1537,6 @@ fn mac_vm(
     Ok(crate::batch::Answer::Built)
 }
 
-/// One run of the guest in the macOS VM: the journey and the round of `part`. Each call
-/// until the end of the guest ends by `deadline`. Each call after it has `CLEANUP_LIMIT`:
-/// the bootout of the job, the archive of the record, its unpack, and the removal of the
-/// e-reader. If the stage of the e-reader or the start of the job fails, the e-reader goes
-/// away, and the run is NOT RUN.
 fn mac_run(
     vm: String,
     options: &RunOptions,
@@ -1778,7 +1554,6 @@ fn mac_run(
             }
             let label = label(journey, options, round);
             let local = run.join(&label);
-            // A journey without a `device` starts without an e-reader.
             let staged = match &journey.device {
                 Some(device) => {
                     crate::device::stage("macos", &vm, device, deadline.left(CALL_LIMIT))
@@ -1798,7 +1573,6 @@ fn mac_run(
             let record = format!("/tmp/journeys/{label}");
             let file = format!("{guest_folder}/{}.json", journey.id);
             let mut args = guest_args(&file, &record, options);
-            // The install copies the list of the tree beside the guest.
             let at = journey
                 .saved_home()
                 .map(|saved| format!("{guest_folder}/homes/{}", saved.build));
@@ -1846,7 +1620,6 @@ fn mac_run(
                 ),
             };
             let (verdict, line) = if options.fault.is_some() && !hung {
-                // In the run hold: the time that is left (`RUN_WORK_LIMIT`).
                 let leftovers = format!("{guest_folder}/ryn-journeys leftovers");
                 let check = mac_shell_for(&vm, &leftovers, None, deadline.left(CALL_LIMIT))
                     .map(|out| String::from_utf8_lossy(&out).into_owned());

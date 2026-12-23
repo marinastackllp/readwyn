@@ -2,7 +2,6 @@ use serde_json::json;
 
 use super::*;
 
-/// A home of the system of the test, saved from an app folder with one library file.
 fn saved_home(root: &Path, build: &str) -> (PathBuf, Saved) {
     let app = root.join("source/share/readwyn");
     std::fs::create_dir_all(app.join("Libraries/My library")).unwrap();
@@ -59,7 +58,6 @@ fn one_saved_home_is_listed_and_loads_into_an_empty_app_folder() {
     );
     assert_eq!(missing(&loaded, &["title".into()]), None);
     assert_eq!(missing(&loaded, &["page".into()]), Some("page"));
-    // A second save of the same build leaves the first one as it is.
     let again = keep(&root.path().join("record/home"), &root.path().join("list"));
     assert!(again.unwrap_err().contains("stays as it is"));
 }

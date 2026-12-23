@@ -1,23 +1,8 @@
-//! Fault N: the network ends.
+//! The cut first drops the packets, as when a cable comes out: a call on the way stalls. Then it
+//! refuses them, so no try of the app waits for its time limit.
 //!
-//! The network to the other computer of the journey (`crate::server`) ends, or, without
-//! one, the network to the internet (port 443: a download, such as a voice of `listen`).
-//! `inject` first drops the packets, as when a cable comes out: a call on the way stalls.
-//! After [`DROP_HOLD`] it refuses them, so the next connection fails at once and no try of
-//! the app waits for its time limit. Then it waits until the app shows the message of a
-//! fault of the network. `heal` lets the packets through again. The verbs `cut_network`
-//! and `restore_network` of a journey use the same cut ([`Network::cut`],
-//! [`Network::restore`]), without the wait for a message.
-//!
-//! - Linux: a route of the table `local` for the address of the other computer
-//!   (`127.0.0.2`): `blackhole` drops, then `unreachable` refuses (`EHOSTUNREACH`, as a
-//!   lost network gives; `prohibit` would give `EACCES`, a refusal of a permission). The desktop VM
-//!   has no `nft` and no `iptables`, and `ip` of iproute2 needs no new package. Linux has
-//!   no download fault: a journey without the other computer cannot have N there.
-//! - macOS: the packet filter (`pfctl`): a ruleset of its own with `block drop`, then
-//!   `block return` (a reset), on `lo0` for the port of the other computer, or for port
-//!   443. `heal` loads `/etc/pf.conf` again and gives back the reference that enabled the
-//!   filter.
+//! Linux: `unreachable` gives `EHOSTUNREACH`, as a lost network does; `prohibit` would give
+//! `EACCES`. The desktop VM has no `nft` and no `iptables`.
 
 use std::path::Path;
 use std::time::Duration;
@@ -26,14 +11,10 @@ use super::{As, Injected, Injector, MESSAGE_LIMIT, Sentry, as_root, wait_for_mes
 use crate::desktop::Desktop;
 use crate::journey::Result;
 
-/// The time that the packets vanish before the system refuses them.
 pub const DROP_HOLD: Duration = Duration::from_secs(2);
 
-/// The messages of a fault of the network: the messages of `locales/en/fault.ftl`, which
-/// a call that the fault stops shows, and the notice of the library while the other
-/// computer cannot be reached (`library-unreachable`, "Can’t reach …"): the library shows
-/// no message of `fault.ftl` for it, and Settings shows `fault-network-lost` only in its
-/// own window.
+/// `library-unreachable`: the library shows no message of `fault.ftl`, and Settings shows
+/// `fault-network-lost` only in its own window.
 pub const MESSAGES: [&str; 4] = [
     "fault-network-lost",
     "fault-network-slow",
@@ -41,30 +22,22 @@ pub const MESSAGES: [&str; 4] = [
     "library-unreachable",
 ];
 
-/// What the fault cuts.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Target {
-    /// The other computer of the journey: its address and its port.
     Server { ip: String, port: u16 },
-    /// The internet: port 443.
     Internet,
 }
 
-/// The two phases of the cut.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Cut {
-    /// The packets vanish.
     Drop,
-    /// The system refuses the packets at once.
     Refuse,
 }
 
 #[derive(Default)]
 pub struct Network {
     target: Option<Target>,
-    /// True while a cut is in place.
     cut: bool,
-    /// The messages that show the fault.
     messages: Vec<String>,
 }
 
@@ -85,9 +58,8 @@ impl Injector for Network {
             None => Target::Internet,
         };
         let teardown = teardown_script();
-        // A cut or a small disk that an earlier guest left.
         as_root(&super::fault_teardown(desktop.folders()))?;
-        // Check that the cut works on this system before the first step.
+        // Fails before the first step if this system cannot make the cut.
         cut_script(&target, Cut::Drop)?;
         Sentry::start("network", As::Root, &teardown)?;
         self.target = Some(target);
@@ -106,8 +78,6 @@ impl Injector for Network {
 }
 
 impl Network {
-    /// The cut, after `prepare`: the packets vanish for [`DROP_HOLD`], then the system
-    /// refuses them. It holds until [`Network::restore`] or the drop.
     pub fn cut(&mut self) -> Result<String> {
         let target = self
             .target
@@ -124,7 +94,6 @@ impl Network {
         ))
     }
 
-    /// The end of the cut.
     pub fn restore(&mut self) -> Result<String> {
         let target = self
             .target
@@ -137,7 +106,6 @@ impl Network {
 }
 
 impl Drop for Network {
-    /// A run that failed before its recovery gives the network back too.
     fn drop(&mut self) {
         let _ = self.mend();
     }
@@ -162,7 +130,6 @@ impl Target {
     }
 }
 
-/// The script of root that puts the cut in place.
 #[cfg(target_os = "linux")]
 pub fn cut_script(target: &Target, cut: Cut) -> Result<String> {
     let Target::Server { ip, .. } = target else {
@@ -179,17 +146,14 @@ pub fn cut_script(target: &Target, cut: Cut) -> Result<String> {
     Ok(format!("ip route replace {kind} {ip}/32 table local\n"))
 }
 
-/// The script of root that takes the cut away. It does nothing if no cut is in place.
 #[cfg(target_os = "linux")]
 pub fn teardown_script() -> String {
     format!("while ip route del {SERVER_IP}/32 table local 2>/dev/null; do :; done\n")
 }
 
-/// The address of the other computer on Linux, which the cut takes away whole.
 #[cfg(target_os = "linux")]
 const SERVER_IP: &str = crate::server::IP;
 
-/// The file with the reference of the packet filter that the cut enabled (`pfctl -E`).
 #[cfg(target_os = "macos")]
 const TOKEN: &str = "/tmp/ryn-journeys-pf.token";
 
@@ -227,7 +191,6 @@ true
     )
 }
 
-/// What a run of N can leave in the VM: a route of the cut.
 #[cfg(target_os = "linux")]
 pub fn leftovers() -> Result<Vec<String>> {
     let mut ip = std::process::Command::new("ip");
@@ -239,8 +202,6 @@ pub fn leftovers() -> Result<Vec<String>> {
         .collect())
 }
 
-/// What a run of N can leave in the VM: the packet filter that the cut enabled, and the
-/// rules of the cut.
 #[cfg(target_os = "macos")]
 pub fn leftovers() -> Result<Vec<String>> {
     let mut left = Vec::new();
@@ -258,7 +219,6 @@ pub fn leftovers() -> Result<Vec<String>> {
     Ok(left)
 }
 
-/// The routes of a cut of `ip` in the output of `ip route show table local`.
 #[cfg(any(target_os = "linux", test))]
 pub fn cut_routes<'t>(table: &'t str, ip: &str) -> Vec<&'t str> {
     table
@@ -274,8 +234,6 @@ pub fn cut_routes<'t>(table: &'t str, ip: &str) -> Vec<&'t str> {
         .collect()
 }
 
-/// The rules of a cut in the output of `pfctl -s rules`: a block of the port `port` of the
-/// other computer, or of port 443.
 #[cfg(any(target_os = "macos", test))]
 pub fn cut_rules(rules: &str, port: u16) -> Vec<&str> {
     let ports = [format!("port = {port}"), "port = 443".to_owned()];

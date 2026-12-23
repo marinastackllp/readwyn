@@ -4,27 +4,16 @@ use std::path::{Path, PathBuf};
 use super::*;
 use crate::desktop::Folders;
 
-/// A desktop with an app of one book page and a reader footer. A key `right` turns two
-/// pages and writes a line into the log of the library; `ctrl-q` quits. The button "Read"
-/// shows after `hidden_reads` snapshots.
 struct Fake {
     folders: Folders,
     running: bool,
     page: u32,
     hidden_reads: u32,
-    /// The page line shows twice.
     twice: bool,
-    /// An error toast of the app.
     alert: Option<String>,
-    /// The lines that the app writes into its log when it starts.
     log: Vec<String>,
-    /// The snapshots that fail before the next one succeeds.
     failing_reads: u32,
-    /// The text of the field that has the focus.
     field: String,
-    /// The field takes the focus only after a press of "Find", and then after this count
-    /// of snapshots: the app handles the press of the accessibility bus later than the
-    /// keys of the keyboard. Text typed before goes to the page, not to the field.
     find_delay: Option<u32>,
     find_pressed: bool,
     clear_fails: bool,
@@ -34,12 +23,8 @@ struct Fake {
     answers: VecDeque<CliAnswer>,
     calls: Vec<Vec<String>>,
     nodes: Vec<(usize, String)>,
-    /// The name of the main window.
     title: String,
-    /// The field takes each typed text and empties itself, as the field of a pairing code.
     takes_text: bool,
-    /// The lines that a key `right` also queues for another computer in
-    /// `Offline/server/queue.jsonl`.
     queues: usize,
 }
 
@@ -103,7 +88,6 @@ impl Fake {
         }
     }
 
-    /// The field has the focus.
     fn field_focused(&self) -> bool {
         match self.find_delay {
             None => true,
@@ -269,7 +253,6 @@ impl Desktop for Fake {
 
 const PAGE_LINE: &str = r##"{"id": "reader-page-line", "args": {"page": "#", "total": "#"}}"##;
 
-/// A journey of one book: read, turn, see the later page, quit with a check.
 fn read_and_turn(extra: &str, faults: &str) -> String {
     format!(
         r##"{{"id": "t", "about": "A test.", "steps": [
@@ -476,12 +459,10 @@ fn gone_does_not_pass_on_a_tree_that_the_app_did_not_serve() {
     let gone = r#",
     {"name": "no read button", "gone": {"role": "button", "name": {"id": "book-action-read-spoken", "args": {"title": "The Quiet Harbour"}}}}"#;
     let journey = read_and_turn(gone, "");
-    // The button stays: the step fails at its deadline.
     let (outcome, _) = run_fake(&mut fake, &journey, None, home.path());
     let (step, reason) = outcome.failure.unwrap();
     assert_eq!(step, "no read button");
     assert!(reason.contains("is still there"), "{reason}");
-    // A read that fails is no sign that the control is gone.
     let mut runner_fake = Fake::new(home.path());
     runner_fake.running = true;
     runner_fake.failing_reads = 100;
@@ -525,9 +506,6 @@ fn type_waits_for_the_value_of_the_field() {
     assert!(steps.contains("ok: the value \"harbour\""), "{steps}");
 }
 
-/// The app handles the press of Find later than the keys of the keyboard, as on Linux
-/// with AT-SPI: `type` waits until a text field has the focus, as a user waits for the
-/// caret, and the text reaches the field.
 #[test]
 fn type_waits_for_a_text_field_to_take_the_focus() {
     let home = tempfile::tempdir().unwrap();
@@ -541,8 +519,6 @@ fn type_waits_for_a_text_field_to_take_the_focus() {
     assert_eq!(fake.field, "harbour");
 }
 
-/// A field that never takes the focus fails `type` at its deadline, and names the control
-/// that has the focus.
 #[test]
 fn type_fails_if_no_text_field_takes_the_focus() {
     let home = tempfile::tempdir().unwrap();
@@ -610,8 +586,6 @@ fn fault_k_during_a_step_kills_at_the_first_write() {
         "the step acts whole"
     );
     assert!(steps.contains("fault K at the write of"), "{steps}");
-    // inotify names the new file. kqueue watches each folder and file that was there at the
-    // start, so it names the folder whose list changed (`files::Watch::changed`).
     let changed = if cfg!(target_os = "macos") {
         "My library/log"
     } else {
@@ -634,7 +608,6 @@ fn a_device_check_fails_for_the_app_and_does_not_run_for_the_machine() {
     );
 }
 
-/// A fault that came after its moment (E after the write ended) does not run the journey.
 #[test]
 fn a_fault_that_fails_fails_and_a_late_fault_does_not_run() {
     use crate::faults::NoFault;
@@ -749,8 +722,6 @@ fn the_main_window_of_the_libraries_of_another_computer_is_the_main_window() {
     assert_eq!(outcome.verdict, Verdict::Fail, "{outcome:?}");
 }
 
-/// `clears`: the field takes the text and empties itself, so `type` waits until no control
-/// holds the text, not for the text in the field.
 #[test]
 fn type_with_clears_passes_when_the_app_takes_the_text() {
     let home = tempfile::tempdir().unwrap();
@@ -763,7 +734,6 @@ fn type_with_clears_passes_when_the_app_takes_the_text() {
     assert!(steps.contains("ok: the app took the text"), "{steps}");
 }
 
-/// `clears` fails while a control still holds the typed text.
 #[test]
 fn type_with_clears_fails_while_the_field_holds_the_text() {
     let home = tempfile::tempdir().unwrap();
@@ -775,8 +745,6 @@ fn type_with_clears_fails_while_the_field_holds_the_text() {
     assert!(steps.contains("holds \"481516\""), "{steps}");
 }
 
-/// A fault K with `when.write.path` comes at the first write under that folder of the app
-/// folder, not at an earlier write into a library.
 #[test]
 fn fault_k_with_a_write_path_kills_at_a_write_under_that_folder() {
     let home = tempfile::tempdir().unwrap();
@@ -801,7 +769,6 @@ fn fault_k_with_a_write_path_kills_at_a_write_under_that_folder() {
     assert!(!steps.contains("0001.jsonl"), "{steps}");
 }
 
-/// The check `queue_empty` fails while a queue for another computer has lines.
 #[test]
 fn queue_empty_fails_while_changes_wait() {
     let journey = read_and_turn("", "").replace(
@@ -821,12 +788,9 @@ fn queue_empty_fails_while_changes_wait() {
     assert!(steps.contains("queue.jsonl has 2 lines"), "{steps}");
 }
 
-/// A journey without another computer fails a `library check` that exits 5: only the
-/// other computer refuses it.
 #[test]
 fn a_refused_library_check_fails_without_another_computer() {
     let home = tempfile::tempdir().unwrap();
-    // The files check comes first: its `library check` gets the refusal.
     let mut fake = Fake::new(home.path());
     fake.answers.push_back(CliAnswer {
         status: 5,
@@ -894,12 +858,10 @@ fn the_placeholder_device_becomes_the_mount_of_the_e_reader() {
     assert_eq!(with_device("no placeholder", mount), "no placeholder");
 }
 
-/// A journey on saved homes that checks a saved value of the record with `readwyn-cli`.
 const ON_HOME: &str = r#"{"id": "o", "about": "A test.", "home": {"values": ["title"]}, "steps": [
     {"name": "show", "cli": {"args": ["book", "show", "1"], "expect": [{"pointer": "/title", "equals_saved": "title"}]}}
 ]}"#;
 
-/// A saved home of the app folder `home/source/app` in `home/saved`, with its facts.
 fn saved_home(home: &Path) -> PathBuf {
     let app = home.join("source/app");
     std::fs::create_dir_all(app.join("Libraries/My library")).unwrap();
@@ -929,7 +891,6 @@ fn saved_home(home: &Path) -> PathBuf {
     to
 }
 
-/// The answers of a run of `ON_HOME`: its step, then the facts, with `highlights`.
 fn on_home_answers(fake: Fake, highlights: &str) -> Fake {
     fake.answer(r#"{"title": "A"}"#)
         .answer(r#"[{"id": 1, "title": "A", "last_read": "now"}]"#)
@@ -991,7 +952,6 @@ fn a_damaged_saved_home_fails_the_run_and_is_never_not_run() {
     let (outcome, steps) = run_on_home(&mut fake, home.path(), &homes);
     assert_eq!(outcome.verdict, Verdict::Fail, "{steps}");
     assert_eq!(outcome.failure.unwrap().0, "empty home and books");
-    // Without the folder of the home, the machine is wrong.
     let mut fake = Fake::new(home.path());
     let (outcome, _) = run_on_home(&mut fake, home.path(), &Homes::default());
     assert_eq!(outcome.verdict, Verdict::NotRun);

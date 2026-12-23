@@ -1,22 +1,12 @@
-//! The wait of a step: a condition read again and again until it holds or the deadline
-//! passes. No step sleeps for a fixed time.
-
 use std::time::{Duration, Instant};
 
-/// The deadline of one step. A step that waits longer fails, with the reason of its
-/// last read.
 pub const STEP_LIMIT: Duration = Duration::from_secs(10);
 
-/// The deadline of a start of the app or of a quit: the first start of a VM reads the fonts
-/// and the GPU driver from a cold disk.
+/// The first start of a VM reads the fonts and the GPU driver from a cold disk.
 pub const START_LIMIT: Duration = Duration::from_secs(30);
 
-/// The time between two reads of a condition.
 pub const POLL: Duration = Duration::from_millis(100);
 
-/// Reads `probe` each `poll` until it gives a value, for at most `limit`. `probe` gives
-/// `Err(reason)` while the condition does not hold. At the deadline the wait fails with
-/// the last reason and the time that it waited.
 pub fn until<T>(
     limit: Duration,
     poll: Duration,

@@ -1,6 +1,3 @@
-//! The desktop of the Linux desktop VM: the app in the paths of the deb, AT-SPI, XTEST
-//! keys, and the X11 screen. The guest runs as the desktop user in the session.
-
 use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -14,46 +11,28 @@ use super::{CliAnswer, Desktop, Folders, linux_locale, run_cli};
 use crate::journey::Result;
 use crate::wait::{POLL, STEP_LIMIT, until};
 
-/// The program of the app, where the deb puts it.
 const APP: &str = "/usr/bin/readwyn";
-/// The command-line program, where the deb puts it.
 const CLI: &str = "/usr/bin/readwyn-cli";
 
-/// The time of a call of `readwyn-cli` that `clear` makes.
 const CLEAR_CLI_LIMIT: Duration = Duration::from_secs(30);
 
-/// The programs that show the open dialog of the system for an app: the portal of the
-/// desktop (`org.freedesktop.portal.FileChooser`).
 const PORTALS: [&str; 2] = ["xdg-desktop-portal-gnome", "xdg-desktop-portal-gtk"];
 
-/// The keyring daemon of the desktop.
 const KEYRING_DAEMON: &str = "/usr/bin/gnome-keyring-daemon";
-/// The script that stops the keyring daemons of the units of the session. Auto-login leaves
-/// the login keyring of the VM locked, and the Secret Service then asks for its password in
-/// a dialog of the shell that takes the focus from the app.
+/// Auto-login leaves the login keyring of the VM locked, and the Secret Service then asks for its
+/// password in a dialog that takes the focus from the app.
 const KEYRING_STOP: &str = "systemctl --user stop journeys-keyring.service \
      gnome-keyring-daemon.socket gnome-keyring-daemon.service 2>/dev/null; true";
-/// The script that gives the user a new login keyring, unlocked, as a login with a password
-/// does, in the unit `journeys-keyring` of the session.
 const KEYRING_START: &str = r#"set -u
 rm -f "$HOME/.local/share/keyrings/login.keyring"
 systemd-run --user --quiet --unit=journeys-keyring --collect sh -c \
     "printf journeys | exec /usr/bin/gnome-keyring-daemon --unlock --components=secrets,pkcs11 --control-directory=$XDG_RUNTIME_DIR/keyring --foreground"
 "#;
-/// The tries of [`new_keyring`].
 const KEYRING_TRIES: u32 = 3;
 
-/// Gives the user a new login keyring, unlocked ([`KEYRING_START`]). D-Bus can also start
-/// the keyring daemon by itself (the `Exec` of
-/// `/usr/share/dbus-1/services/org.freedesktop.secrets.service`), outside each unit: if a
-/// program asks for the Secret Service between the stop and the start, that daemon loads
-/// the old login keyring locked, owns the Secret Service, and outlives each later stop of
-/// the units. On 2026-12-18 such a daemon showed the dialog "Authentication required" in
-/// each journey of a batch after its 8th. So the guest ends each keyring daemon of the
-/// user before the start, and after the start it checks that the owner of the Secret
-/// Service runs in `journeys-keyring` and that the login keyring is unlocked. It tries
-/// [`KEYRING_TRIES`] times. It deletes the login keyring of the user, so it runs only in a
-/// journeys VM ([`crate::vm::guard`]).
+/// D-Bus can also start the keyring daemon by itself, outside each unit: that daemon loads the old
+/// login keyring locked and outlives each stop of the units. So end each daemon before the start,
+/// and check the owner after it.
 fn new_keyring() -> Result<()> {
     crate::vm::guard()?;
     let mut last = String::new();
@@ -81,8 +60,6 @@ fn new_keyring() -> Result<()> {
     ))
 }
 
-/// Ok if the owner of the Secret Service runs in the unit `journeys-keyring` and its login
-/// keyring is unlocked.
 fn keyring_ready() -> Result<()> {
     let name = "org.freedesktop.secrets";
     let owner = busctl(
@@ -129,7 +106,6 @@ fn keyring_ready() -> Result<()> {
     }
 }
 
-/// The output of `busctl --user` with `head` and `tail`, trimmed.
 fn busctl(head: &[&str], tail: &[&str]) -> Result<String> {
     let output = Command::new("busctl")
         .arg("--user")
@@ -145,7 +121,6 @@ fn busctl(head: &[&str], tail: &[&str]) -> Result<String> {
     ))
 }
 
-/// [`super::screen_draws`] for the screen of this session.
 pub fn session_draws() -> Result<()> {
     let image = Display::open()?.screen()?;
     super::screen_draws(image.width, image.height, image.rgb)
@@ -155,7 +130,6 @@ pub struct System {
     folders: Folders,
     child: Option<Child>,
     app: Option<App>,
-    /// The locale of the session of a user of the language of the journey (`LANG`).
     locale: &'static str,
 }
 
@@ -166,7 +140,6 @@ fn home() -> Result<PathBuf> {
 }
 
 impl System {
-    /// The desktop of the session of this user, for a user of `language`.
     pub fn new(language: &str) -> Result<System> {
         let home = home()?;
         Ok(System {
@@ -193,11 +166,8 @@ impl System {
         self.app.as_ref().ok_or_else(|| "no app".to_owned())
     }
 
-    /// A program of the app with the locale of the user: the session of a user of the
-    /// language sets `LANG`, and no other variable of the locale. `languages_of_environment`
-    /// of `ryn-core` reads `LANGUAGE` only if `LC_ALL`, `LC_MESSAGES`, or `LANG` names a
-    /// locale other than C. Under `incus exec`, `LANG` is `C.UTF-8`, so `LANGUAGE` alone
-    /// left the app in English.
+    /// The app reads `LANGUAGE` only if `LC_ALL`, `LC_MESSAGES`, or `LANG` names a locale other
+    /// than C, and under `incus exec`, `LANG` is `C.UTF-8`.
     fn command(&self, program: &str) -> Command {
         let mut command = Command::new(program);
         command
@@ -209,8 +179,6 @@ impl System {
     }
 }
 
-/// The process IDs of the processes of this user whose program is `program`, or whose
-/// program has a file name of `names`.
 fn processes_of(program: &Path, names: &[&str]) -> Vec<u32> {
     let me = std::fs::metadata("/proc/self").map(|m| std::os::unix::fs::MetadataExt::uid(&m));
     let Ok(list) = std::fs::read_dir("/proc") else {
@@ -254,14 +222,11 @@ impl Desktop for System {
         "ctrl"
     }
 
-    /// The empty home. The snapshot `clean` of the desktop VM holds an app folder of an
-    /// earlier session (a library with a Tamil name): the clear removes it too.
     fn clear(&mut self) -> Result<()> {
         session_draws()?;
         if Path::new(CLI).exists() {
             self.cli(&["host".to_owned(), "stop".to_owned()], CLEAR_CLI_LIMIT)?;
         }
-        // The processes of this user only, each by its checked program file.
         for pid in processes_of(Path::new(APP), &[]) {
             let _ = run("kill", &["-KILL", &pid.to_string()]);
         }
@@ -321,7 +286,6 @@ impl Desktop for System {
     fn snapshot(&mut self) -> Result<Node> {
         let tree = self.app().and_then(App::snapshot);
         if tree.is_err() {
-            // The app may serve its tree later, or again: connect anew at the next read.
             self.app = None;
         }
         tree
@@ -351,8 +315,6 @@ impl Desktop for System {
         self.app()?.type_text(text)
     }
 
-    /// The portal shows the dialog in its own process: the guest reads the tree of that
-    /// process, opens the location field with Ctrl+L, types the path, and presses Return.
     fn open_file(&mut self, path: &Path, limit: Duration) -> Result<()> {
         let dialog = until(limit, POLL, || {
             let pids = processes_of(Path::new("/nonexistent"), &PORTALS);
@@ -372,9 +334,7 @@ impl Desktop for System {
                 PORTALS.join(", ")
             ))
         })?;
-        // The dialog of GTK 4 drops a key that comes before its focus is in place: Ctrl+L
-        // before a control of the dialog has the focus, and the path before the location
-        // field has it (2026-12-18).
+        // The dialog of GTK 4 drops a key that comes before its focus is in place.
         let focus = |ready: fn(&Node) -> bool, what: &str| {
             until(limit, POLL, || match dialog.snapshot() {
                 Ok(tree) if ready(&tree) => Ok(()),

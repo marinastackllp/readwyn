@@ -1,22 +1,7 @@
 //! `ryn-journeys`: the journey tests of the app that ships, in a desktop VM.
 //!
-//! - `ryn-journeys run linux|macos [ID...] [--fault NAME] [--repeat N] [--language L]`
-//!   runs on the build server: it builds the app that ships, takes a desktop VM, installs,
-//!   and runs the guest for each journey. Each run writes
-//!   `target/journeys/<run>/<os>/<id>[-<fault>][-<language>]-<round>/`.
-//! - `ryn-journeys guest FILE --record DIR [--fault NAME] [--language L]` runs one journey
-//!   in the VM as the desktop user.
-//! - `ryn-journeys leftovers` checks in the VM, after a run with a fault, that the run left
-//!   nothing: a mount, a cut of the network, the other computer, a stopped app. It removes
-//!   what it finds and checks again. Its one line is `clean`, `removed: …`, or `left: …`
-//!   (what stays), with the exit status 0; another exit status is an error of the check.
-//! - `ryn-journeys screen` checks in the Linux VM that the screen of the session draws
-//!   something: exit status 0 if it does, 2 if the screen is black.
-//! - `ryn-journeys list` reads every journey file, resolves its names in each language of
-//!   `locales/`, and prints its steps and faults.
-//!
-//! The exit status is 0 if each run passed, 1 if a run failed (the app is wrong), and 2 if
-//! a run did not run (the machine is wrong) and none failed.
+//! `ryn-journeys leftovers` ends with status 0 also if something stays (`left: …`): another exit
+//! status is an error of the check.
 
 mod batch;
 mod books;
@@ -49,12 +34,10 @@ const USAGE: &str = "usage:
   ryn-journeys leftovers
   ryn-journeys list";
 
-/// The folder of the journey files.
 pub fn journeys_folder() -> PathBuf {
     ryn_test_rules::tree::tool_root().join("tools/journeys/journeys")
 }
 
-/// Every journey file, in the order of their names.
 pub fn journey_files() -> Result<Vec<PathBuf>> {
     let folder = journeys_folder();
     let mut files: Vec<PathBuf> = std::fs::read_dir(&folder)
@@ -86,7 +69,6 @@ fn main() -> ExitCode {
     }
 }
 
-/// The value of the option `name` in `args`, and `args` without it.
 pub fn take_option(args: &mut Vec<String>, name: &str) -> Result<Option<String>> {
     let Some(at) = args.iter().position(|a| a == name) else {
         return Ok(None);
@@ -103,8 +85,6 @@ fn guest_command(args: &[String]) -> Result<Verdict> {
     guest_command_with(args, Path::new(vm::MARKER))
 }
 
-/// The guest, if `marker` says that this machine is a journeys VM (`vm`): it checks the
-/// marker before it reads, deletes, or changes anything.
 fn guest_command_with(args: &[String], marker: &Path) -> Result<Verdict> {
     vm::guard_at(marker)?;
     let mut args = args.to_vec();
@@ -135,16 +115,14 @@ fn guest_command_with(args: &[String], marker: &Path) -> Result<Verdict> {
     Ok(outcome.verdict)
 }
 
-/// The time that the sentries of the guest have to remove its state.
 const SENTRY_LIMIT: std::time::Duration = std::time::Duration::from_secs(10);
 
-/// The check of the leftovers of a run in the VM (`faults::leftovers`).
 fn leftovers_command() -> Result<Verdict> {
     vm::guard()?;
     let desktop = system_desktop("en")?;
     let folders = desktop.folders().clone();
-    // The sentries of the guest remove its state after its end: the server sentry waits
-    // 2 s before it kills.
+    // The sentries remove the state of the guest after its end: the server sentry waits 2 s before
+    // it kills.
     let mut found = faults::leftovers(&folders)?;
     let _ = wait::until(SENTRY_LIMIT, wait::POLL, || {
         found = faults::leftovers(&folders)?;
@@ -178,7 +156,6 @@ fn system_desktop(_language: &str) -> Result<Box<dyn desktop::Desktop>> {
     Err("the guest runs on Linux and macOS".to_owned())
 }
 
-/// The check of the host before the runs: a black session is a wrong machine.
 #[cfg(target_os = "linux")]
 fn screen() -> Result<Verdict> {
     desktop::session_draws().map(|()| Verdict::Pass)
