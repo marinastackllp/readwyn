@@ -423,6 +423,37 @@ fn a_link_covers_only_the_words_under_its_rectangle() {
     assert_eq!(web_links(&conversion.epub), expected);
 }
 
+#[test]
+fn a_link_that_goes_on_in_the_next_line_leaves_the_words_around_it() {
+    let page = line(
+        "F1",
+        10.0,
+        40.0,
+        520.0,
+        "The method is given in full in the second",
+    ) + &line(
+        "F1",
+        10.0,
+        40.0,
+        508.0,
+        "chapter, and the proof is in an annex.",
+    );
+    let link = |rect: &str, address: &str| {
+        format!(
+            "<< /Type /Annot /Subtype /Link /Rect [{rect}] \
+             /A << /S /URI /URI (https://example.com/{address}) >> "
+        )
+    };
+    let annots = link("40 505 245 529", "method")
+        + "/QuadPoints [195 529 245 529 195 517 245 517 40 517 75 517 40 505 75 505] >> "
+        + &link("200 505 225 517", "proof")
+        + ">>";
+    let conversion = convert(&pdf(&[page], &[&annots], None)).unwrap();
+    let expected = [("method", "the second chapter"), ("proof", "annex")]
+        .map(|(address, text)| (address.to_owned(), text.to_owned()));
+    assert_eq!(web_links(&conversion.epub), expected);
+}
+
 fn converted_text(pages: &[String]) -> String {
     let conversion = convert(&pdf(pages, &[], None)).unwrap();
     let structure = inspect::epub_structure(&conversion.epub).unwrap();

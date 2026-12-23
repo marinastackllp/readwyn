@@ -41,7 +41,8 @@ fn reads_the_outline_and_links() {
     );
     let links = nav.links(&pages[0]);
     assert_eq!(links.len(), 2);
-    assert_eq!((links[0].y0, links[0].y1), (80.0, 100.0));
+    let area = links[0].areas[0];
+    assert_eq!((area.y0, area.y1), (80.0, 100.0));
     assert_eq!(
         links[0].target,
         LinkTarget::Internal(Destination {
@@ -173,4 +174,58 @@ fn the_top_of_a_destination_on_a_sideways_page_comes_from_its_left_value() {
     assert_eq!(top(2, b"FitR", &rectangle), Some(312.0));
     assert_eq!(top(1, b"FitR", &rectangle), Some(200.0));
     assert_eq!(top(1, b"FitH", &[Some(720)]), Some(720.0));
+}
+
+#[test]
+fn a_link_has_one_area_for_each_quadrilateral_inside_its_rectangle() {
+    let doc = "%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n\
+            2 0 obj << /Type /Pages /Kids [3 0 R] /MediaBox [0 0 600 800] >> endobj\n\
+            3 0 obj << /Type /Page /Annots [5 0 R 6 0 R 7 0 R] >> endobj\n\
+            5 0 obj << /Subtype /Link /Rect [10 700 100 724] /Dest [0 /Fit] /QuadPoints \
+            [60 725 100 725 60 712 100 712 10 712 40 712 10 700 40 700] >> endobj\n\
+            6 0 obj << /Subtype /Link /Rect [10 700 100 724] /Dest [0 /Fit] /QuadPoints \
+            [60 624 100 624 60 612 100 612] >> endobj\n\
+            7 0 obj << /Subtype /Link /Rect [10 700 100 724] /Dest [0 /Fit] /QuadPoints \
+            [60 724 100 724 60 712] >> endobj\n";
+    let doc = Document::load(doc.as_bytes()).unwrap();
+    let pages = doc.pages();
+    let areas: Vec<Vec<[f64; 4]>> = Navigator::new(&doc, &pages)
+        .links(&pages[0])
+        .iter()
+        .map(|link| {
+            link.areas
+                .iter()
+                .map(|a| [a.x0, a.y0, a.x1, a.y1])
+                .collect()
+        })
+        .collect();
+    let rect = [10.0, 76.0, 100.0, 100.0];
+    assert_eq!(
+        areas,
+        [
+            vec![[60.0, 75.0, 100.0, 88.0], [10.0, 88.0, 40.0, 100.0]],
+            vec![rect],
+            vec![rect],
+        ]
+    );
+}
+
+#[test]
+fn many_links_that_share_one_quadrilateral_array_keep_their_rectangle() {
+    let doc = format!(
+        "%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n\
+            2 0 obj << /Type /Pages /Kids [3 0 R] /MediaBox [0 0 600 800] >> endobj\n\
+            3 0 obj << /Type /Page /Annots [{}] >> endobj\n\
+            5 0 obj << /Subtype /Link /Rect [0 0 9 9] /Dest [0 /Fit] /QuadPoints 6 0 R >> endobj\n\
+            6 0 obj [{}] endobj\n",
+        "5 0 R ".repeat(1_000),
+        "1 1 1 1 1 1 1 1 ".repeat(1_000)
+    );
+    let doc = Document::load(doc.as_bytes()).unwrap();
+    let pages = doc.pages();
+    let links = Navigator::new(&doc, &pages).links(&pages[0]);
+    assert_eq!(links.len(), 1_000);
+    assert_eq!(links.last().unwrap().areas.len(), 1);
+    let areas: usize = links.iter().map(|link| link.areas.len()).sum();
+    assert!(areas <= MAX_QUADRILATERALS + links.len(), "{areas}");
 }

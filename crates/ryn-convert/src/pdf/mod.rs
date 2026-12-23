@@ -7,7 +7,8 @@ use ryn_text::text;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use ryn_formats::pdf::{
-    Destination, ImageSource, LinkTarget, OutlineItem, PageLink, PdfDocument, PdfImage, PdfPage,
+    Area, Destination, ImageSource, LinkTarget, OutlineItem, PageLink, PdfDocument, PdfImage,
+    PdfPage,
 };
 
 use crate::ConvertError;
@@ -556,14 +557,15 @@ fn link_pieces(lines: &mut [Line], links: &[PageLink], first: usize) -> bool {
         }
     }
     points.sort_by(|a, b| a.0.total_cmp(&b.0));
-    let usable: Vec<usize> = (0..links.len())
-        .filter(|&k| {
-            let l = &links[k];
-            ![l.x0, l.y0, l.x1, l.y1].iter().any(|v| v.is_nan())
-        })
+    let areas: Vec<(Area, usize)> = links
+        .iter()
+        .enumerate()
+        .flat_map(|(k, link)| link.areas.iter().map(move |&area| (area, first + k)))
+        .filter(|(a, _)| ![a.x0, a.y0, a.x1, a.y1].iter().any(|v| v.is_nan()))
         .collect();
-    let mut starts: Vec<(f64, usize)> = usable.iter().map(|&k| (links[k].y0 - 2.0, k)).collect();
-    let mut ends: Vec<(f64, usize)> = usable.iter().map(|&k| (links[k].y1 + 2.0, k)).collect();
+    let mut starts: Vec<(f64, usize)> =
+        (0..areas.len()).map(|k| (areas[k].0.y0 - 2.0, k)).collect();
+    let mut ends: Vec<(f64, usize)> = (0..areas.len()).map(|k| (areas[k].0.y1 + 2.0, k)).collect();
     starts.sort_by(|a, b| a.0.total_cmp(&b.0));
     ends.sort_by(|a, b| a.0.total_cmp(&b.0));
     let mut active: BTreeSet<usize> = BTreeSet::new();
@@ -572,7 +574,7 @@ fn link_pieces(lines: &mut [Line], links: &[PageLink], first: usize) -> bool {
     for (cy, letters, piece) in points {
         while next_start < starts.len() && starts[next_start].0 <= cy {
             let k = starts[next_start].1;
-            if cy <= links[k].y1 + 2.0 {
+            if cy <= areas[k].0.y1 + 2.0 {
                 active.insert(k);
             }
             next_start += 1;
@@ -608,13 +610,13 @@ fn link_pieces(lines: &mut [Line], links: &[PageLink], first: usize) -> bool {
                 if checks > MAX_LINK_CHECKS {
                     return false;
                 }
-                let l = &links[k];
+                let (l, link) = &areas[k];
                 if cx >= l.x0 - margin
                     && cx <= l.x1 + margin
                     && cy >= l.y0 - 2.0
                     && cy <= l.y1 + 2.0
                 {
-                    found = Some(first + k);
+                    found = Some(*link);
                     break;
                 }
             }

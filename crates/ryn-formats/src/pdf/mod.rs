@@ -19,7 +19,7 @@ use document::Document;
 use encoding::decode_text_string;
 pub use font::FontFace;
 pub use image::PdfImage;
-pub use nav::{Destination, LinkTarget, OutlineItem, PageLink};
+pub use nav::{Area, Destination, LinkTarget, OutlineItem, PageLink};
 use ryn_parse::names::{
     ends_with_initials, first_last, is_last_name_of, is_name_ending, is_name_suffix,
 };

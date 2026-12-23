@@ -38,10 +38,7 @@ fn line(pieces: Vec<Piece>) -> Line {
 
 fn link(x0: f64, y0: f64, x1: f64, y1: f64) -> PageLink {
     PageLink {
-        x0,
-        y0,
-        x1,
-        y1,
+        areas: vec![Area { x0, y0, x1, y1 }],
         target: LinkTarget::Uri("https://example.com/".into()),
     }
 }
@@ -57,7 +54,8 @@ fn every_link(lines: &[Line], links: &[PageLink], first: usize) -> Vec<Option<us
             );
             links
                 .iter()
-                .position(|l| {
+                .position(|link| {
+                    let l = link.areas[0];
                     cx >= l.x0 - 1.0 && cx <= l.x1 + 1.0 && cy >= l.y0 - 2.0 && cy <= l.y1 + 2.0
                 })
                 .map(|k| first + k)
