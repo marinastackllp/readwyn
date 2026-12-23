@@ -319,6 +319,8 @@ pub struct Fake {
     /// The requests and the paired devices of the server of this Mac. A new pairing code
     /// opens the code again, as the server does after too many wrong codes.
     pub macs: Arc<Mutex<ryn_api::ConnectedMacs>>,
+    pub levels_set: Shared<(String, Level)>,
+    pub requests_answered: Shared<(String, bool, Level)>,
     pub codes_made: Arc<Mutex<usize>>,
     pub forgotten: Arc<Mutex<Vec<String>>>,
     /// The order of the `list_books` and `facets` calls: "list_books" or "facets".
@@ -446,6 +448,8 @@ impl Fake {
             shown_again: Arc::default(),
             undone_not_duplicates: Arc::default(),
             macs: Arc::default(),
+            levels_set: Arc::default(),
+            requests_answered: Arc::default(),
             codes_made: Arc::default(),
             forgotten: Arc::default(),
             call_order: Arc::default(),
@@ -582,6 +586,17 @@ impl ryn_api::PartialBackend for Fake {
     }
     fn connected_macs(&self) -> ApiResult<ryn_api::ConnectedMacs> {
         Ok(self.macs.lock().unwrap().clone())
+    }
+    fn set_mac_level(&self, id: &str, level: Level) -> ApiResult<()> {
+        self.levels_set.lock().unwrap().push((id.to_owned(), level));
+        Ok(())
+    }
+    fn answer_request(&self, id: &str, _: Timestamp, allow: bool, level: Level) -> ApiResult<()> {
+        self.requests_answered
+            .lock()
+            .unwrap()
+            .push((id.to_owned(), allow, level));
+        Ok(())
     }
     fn connect_to(&self, _: &str) -> ApiResult<Connection> {
         self.connection()

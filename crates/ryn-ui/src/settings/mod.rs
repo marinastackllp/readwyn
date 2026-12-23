@@ -238,15 +238,18 @@ fn first_height(tab: Tab) -> f32 {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SettingsMenu {
     Font,
     PageTurn,
     ListenAddress,
     PairLevel,
-    RequestLevel(u16),
-    MacLevel(u16),
-    Library3dTier(u16),
+    RequestLevel {
+        id: String,
+        at: ryn_api::Timestamp,
+    },
+    MacLevel(String),
+    Library3dTier(LibraryId),
     /// "Another language…" of Speak.
     SpeakLanguage,
 }
@@ -698,6 +701,7 @@ impl SettingsWindow {
             settings_actions::load_devices,
             |view, reply, cx| {
                 let applied = view.state.apply_devices(reply);
+                view.close_menu_of_gone_row();
                 if let Some(port) = applied.port {
                     let port = port.to_string();
                     view.port_input
@@ -860,7 +864,7 @@ impl SettingsWindow {
     }
 
     pub fn toggle_menu(&mut self, menu: SettingsMenu, cx: &mut Context<Self>) {
-        self.menu = if self.menu == Some(menu) {
+        self.menu = if self.menu.as_ref() == Some(&menu) {
             None
         } else {
             Some(menu)
@@ -871,6 +875,25 @@ impl SettingsWindow {
     pub fn close_menu(&mut self, cx: &mut Context<Self>) {
         if self.menu.take().is_some() {
             cx.notify();
+        }
+    }
+
+    pub(super) fn close_menu_of_gone_row(&mut self) {
+        let shown = match &self.menu {
+            Some(SettingsMenu::RequestLevel { id, at }) => {
+                let mut requests = self.state.macs.requests.iter();
+                requests.any(|r| r.id == *id && r.at == *at)
+            }
+            Some(SettingsMenu::MacLevel(id)) => {
+                self.state.macs.macs.iter().any(|mac| mac.id == *id)
+            }
+            Some(SettingsMenu::Library3dTier(id)) => {
+                self.state.libraries.iter().any(|l| l.id == *id)
+            }
+            _ => true,
+        };
+        if !shown {
+            self.menu = None;
         }
     }
 
@@ -1304,7 +1327,7 @@ impl SettingsWindow {
     }
 
     fn menu_backdrop(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        self.menu?;
+        self.menu.as_ref()?;
         Some(
             deferred(
                 div()

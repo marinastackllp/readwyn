@@ -42,7 +42,13 @@ fn the_level_read_says_a_sentence_that_stands_alone() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_settings(&mut cx, with_request(), Tab::Devices);
     view.update_in(vcx, |v, _, cx| {
-        v.toggle_menu(ryn_ui::settings::SettingsMenu::RequestLevel(0), cx)
+        v.toggle_menu(
+            SettingsMenu::RequestLevel {
+                id: "macbook-air".into(),
+                at: Timestamp(0),
+            },
+            cx,
+        )
     });
     settle(vcx);
     let nodes = tree(vcx);
@@ -148,7 +154,9 @@ fn other_devices_say_the_server_and_the_device_of_each_button() {
             "no {wanted} in {buttons:?}"
         );
     }
-    view.update_in(vcx, |v, _, cx| v.toggle_menu(SettingsMenu::MacLevel(0), cx));
+    view.update_in(vcx, |v, _, cx| {
+        v.toggle_menu(SettingsMenu::MacLevel("ipad".into()), cx)
+    });
     settle(vcx);
     assert_eq!(
         focused(vcx),
@@ -294,7 +302,13 @@ fn the_access_menu_has_the_name_of_its_button() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_settings(&mut cx, with_request(), Tab::Devices);
     view.update_in(vcx, |v, _, cx| {
-        v.toggle_menu(ryn_ui::settings::SettingsMenu::RequestLevel(0), cx)
+        v.toggle_menu(
+            SettingsMenu::RequestLevel {
+                id: "macbook-air".into(),
+                at: Timestamp(0),
+            },
+            cx,
+        )
     });
     settle(vcx);
     let nodes = tree(vcx);
