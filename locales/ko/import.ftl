@@ -172,6 +172,87 @@ import-sandbox-note = { $system ->
 }
 import-sandbox-button = calibre 서재 선택…
 
+### Import from an e-reader: crates/ryn-view/src/import/device.rs, and the boards
+### ImportDevice*.dc.html and WelcomeDevice.dc.html. "device" is the name of the e-reader:
+### "Kobo Clara 2E".
+
+# The title of the sheet, and the way on the welcome page.
+import-device-title = { $device }에서 가져오기
+# The item of the menu of "Add books".
+import-device-menu = { $device }에서 가져오기…
+# The line under import-device-title on the welcome page.
+import-device-welcome-line = 책을 이 서재로 복사합니다. 전자책 리더기는 그대로 유지됩니다.
+import-device-subtitle = { -brand-name }이 책을 복사합니다. 전자책 리더기는 그대로 유지됩니다.
+# The label of the list.
+import-device-books = 책
+# While the app reads the list of the books from the e-reader.
+import-device-reading = 전자책 리더기 읽는 중…
+# Under the label "Books": the count of the books that the library does not have.
+import-device-new = { $count ->
+   *[other] 전자책 리더기의 책 { $count }권이 { $library }에 없습니다.
+}
+# After import-device-new, if the library has some of the books.
+import-device-have = { $count ->
+   *[other] 다른 { $count }권은 이미 있습니다.
+}
+# The check box that ticks every book, or none.
+import-device-all = 모든 책
+# At the right of import-device-all: "3 of 4 chosen".
+import-device-chosen = { $total }권 중 { $chosen }권 선택
+# The heading over the books that cannot come in, with their count.
+import-device-cannot = 가져올 수 없는 책 · { $count }
+# Why a book cannot come in, at the right of its row.
+import-device-protected = 복사 방지가 있음
+import-device-cloud = 클라우드에만 있고 전자책 리더기에는 없음
+# "format" is the extension of the file: "TXT".
+import-device-format = { -brand-name }은 { $format } 파일을 읽지 못함
+import-device-gone = 파일이 전자책 리더기에 없음
+import-device-damaged = 파일이 손상됨
+# How far the user read a book on the e-reader, after its size: "1.1 MB · 62% read".
+import-device-read = { $percent } 읽음
+import-device-finished = 다 읽음
+import-device-not-opened = 열지 않음
+# A row for a screen reader, after its title: "by Jane Austen. 1.1 MB, 62% read". "facts"
+# also holds a reason: "by Andy Weir. Has copy protection".
+import-device-row-spoken = { $author } 지음. { $facts }
+# The notice under the list, and under it, when the sheet offers books.
+import-device-sync = 진행률, 하이라이트 및 메모는 동기화로 가져옵니다.
+import-device-sync-offer = 책을 가져온 다음 { -brand-name }이 동기화를 제안합니다.
+# The sheet when the library has every book of the e-reader.
+import-device-none = { $device }의 모든 책이 이미 { $library }에 있습니다.
+# The sheet when the e-reader has no book.
+import-device-no-books = { $device }에 책이 없습니다.
+import-device-cancel = 취소
+import-device-done = 완료
+# The title of the import in the sidebar while it runs.
+import-device-running = { $device }에서 가져오는 중
+# The notice in the library while the import runs, under its bar.
+import-device-note = { $device }의 연결을 유지하십시오. 가져오는 동안 책을 읽을 수 있습니다.
+# The notice after the import. "books" is a count: "10 books".
+import-device-imported = { $device }에서 { $books }을 { $library }(으)로 가져왔습니다.
+import-device-imported-none = { $device }에서 가져온 새 책이 없습니다.
+import-device-left-out = { $count ->
+   *[other] 책 { $count }권을 가져오지 못했습니다.
+}
+# A book that did not come in, and why, under import-device-left-out.
+import-device-why-protected = { $title }: 복사 방지가 있음
+import-device-why-cloud = { $title }: 클라우드에만 있고 전자책 리더기에는 없음
+import-device-why-format = { $title }: { -brand-name }은 { $format } 파일을 읽지 못함
+import-device-why-gone = { $title }: 파일이 전자책 리더기에 없음
+import-device-why-damaged = { $title }: 파일이 손상됨
+import-device-more = { $count ->
+   *[other] 그 밖에 책 { $count }권을 가져오지 못했습니다.
+}
+# The buttons of the notice.
+import-device-show = 새 책 보기
+import-device-bring = 진행률과 하이라이트 가져오기…
+# The notice after a fault. The message of the fault follows import-device-stopped, for
+# example "The disk is full. Make space on the disk, then try again."
+import-device-unplugged = 가져오기가 중단되었습니다. 전자책 리더기의 연결이 끊어졌습니다.
+import-device-stopped = 가져오기가 중단되었습니다.
+import-device-connect-again = { $books } 중 { $done }권이 { $library }에 있습니다. 나머지를 가져오려면 전자책 리더기를 연결하고 다시 가져오십시오.
+import-device-again = { $books } 중 { $done }권이 { $library }에 있습니다. 나머지를 가져오려면 다시 가져오십시오.
+
 ### "Import from Goodreads": crates/ryn-view/src/sync/service_review.rs,
 ### crates/ryn-ui/src/sync/goodreads_import.rs, and the boards ImportGoodreads*.dc.html.
 

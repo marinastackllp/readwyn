@@ -148,8 +148,8 @@ impl ReaderView {
     }
 
     /// Closes the note editor and keeps the note as it was. Cancel of the first note of a
-    /// highlight that "Add note" made removes that highlight, as Escape and a press
-    /// outside do (`close_popovers`).
+    /// highlight that "Add note" made removes that highlight, as Escape does
+    /// (`drop_popovers`).
     pub fn cancel_note(&mut self, cx: &mut Context<Self>) {
         if let Some(id) = self.model.marks.cancel_note() {
             self.delete_highlight_id(id, cx);

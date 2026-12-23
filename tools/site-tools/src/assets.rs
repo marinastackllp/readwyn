@@ -94,6 +94,7 @@ pub const HELP_SCREENS: &[&str] = &[
     "health-one-name",
     "health-small-cover-fetch",
     "import",
+    "import-device",
     "import-progress",
     "introduction-1",
     "library",

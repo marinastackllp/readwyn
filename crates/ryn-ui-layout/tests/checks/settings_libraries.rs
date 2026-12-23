@@ -148,6 +148,7 @@ fn the_line_of_a_compaction_wraps_inside_its_column() {
             message: None,
             warnings: Vec::new(),
             problem_books: 0,
+            device: None,
         }];
         cx.notify();
     });

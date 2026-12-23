@@ -388,6 +388,85 @@ pub fn write_device_at(mount: &Path, books: &[KoboBook], layout: &KoboLayout) {
     }
 }
 
+/// A book of the Kobo store: a row without a path, and a file with the ID as its name in
+/// the hidden folder `.kobo/kepub`.
+#[derive(Debug, Clone)]
+pub struct KoboStoreBook {
+    /// The `ContentID`.
+    pub id: String,
+    pub title: String,
+    pub attribution: String,
+    pub mime_type: String,
+    /// `None` for a book whose file is not on the device.
+    pub file: Option<Vec<u8>>,
+    /// `IsDownloaded`.
+    pub downloaded: bool,
+    /// `content_keys` holds a key for the book: it has copy protection.
+    pub key: bool,
+    /// `Accessibility`: 1 for a book that the account owns.
+    pub accessibility: i64,
+}
+
+impl KoboStoreBook {
+    /// A book of the account with the KEPUB `file`, without copy protection.
+    pub fn new(id: &str, title: &str, attribution: &str, file: Option<Vec<u8>>) -> KoboStoreBook {
+        KoboStoreBook {
+            id: id.to_owned(),
+            title: title.to_owned(),
+            attribution: attribution.to_owned(),
+            mime_type: "application/x-kobo-epub+zip".to_owned(),
+            downloaded: file.is_some(),
+            file,
+            key: false,
+            accessibility: 1,
+        }
+    }
+}
+
+/// Adds `books` of the Kobo store to the device at `mount` ([`write_device`]).
+pub fn add_store_books(mount: &Path, books: &[KoboStoreBook]) {
+    let conn = Connection::open(mount.join(".kobo/KoboReader.sqlite")).unwrap();
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS content_keys (
+           volumeId TEXT NOT NULL, elementId TEXT NOT NULL, elementKey TEXT,
+           PRIMARY KEY (volumeId, elementId))",
+    )
+    .unwrap();
+    let folder = mount.join(".kobo/kepub");
+    fs::create_dir_all(&folder).unwrap();
+    for book in books {
+        insert(
+            &conn,
+            "content",
+            &[
+                ("ContentID", &book.id),
+                ("ContentType", &"6"),
+                ("MimeType", &book.mime_type),
+                ("Title", &book.title),
+                ("Attribution", &book.attribution),
+                ("ReadStatus", &0),
+                ("___PercentRead", &0),
+                ("Accessibility", &book.accessibility),
+                (
+                    "IsDownloaded",
+                    &if book.downloaded { "true" } else { "false" },
+                ),
+                ("___UserID", &"00000000-0000-0000-0000-000000000001"),
+            ],
+        );
+        if book.key {
+            conn.execute(
+                "INSERT INTO content_keys VALUES (?1, 'chapter1.xhtml', 'a made-up key')",
+                [&book.id],
+            )
+            .unwrap();
+        }
+        if let Some(bytes) = &book.file {
+            fs::write(folder.join(&book.id), bytes).unwrap();
+        }
+    }
+}
+
 /// One entry of calibre's device book list, `metadata.calibre`.
 #[derive(Debug, Clone)]
 pub struct CalibreDeviceEntry {

@@ -317,11 +317,22 @@ impl ReaderView {
         cx.notify();
     }
 
-    /// Closes the open popover or panel. If none is open, closes the book.
+    /// Closes the open popover or panel. If none is open, closes the book. A text that the
+    /// user typed in the note editor is stored: "Close the Book" of the menu and Back come
+    /// here. Escape in the note editor is [`Self::leave_note`].
     pub fn close(&mut self, cx: &mut Context<Self>) {
-        if !self.close_open(cx) {
+        if self.store_typed_note(cx) {
+            self.note.focus_pages = true;
+            cx.notify();
+        } else if !self.close_open(cx) {
             self.close_book(cx);
         }
+    }
+
+    /// Escape while the note editor is open (`super::LeaveNote`): it closes what is open and
+    /// drops the typed text, as Cancel does.
+    pub(super) fn leave_note(&mut self, cx: &mut Context<Self>) {
+        self.close_open(cx);
     }
 
     /// Escape on a control of a bar (`super::LeaveBar`): it closes what is open, as
@@ -352,7 +363,7 @@ impl ReaderView {
         // The menu of a chip of the player bar (the voice or the speed) closes first.
         if self.popovers.listen_menu.take().is_some()
             || self.panels.panel.take().is_some()
-            || self.close_popovers(cx)
+            || self.drop_popovers(cx)
             || self.model.marks.selection.take().is_some()
             || self.escape_find(cx)
             || self.close_add_menu(cx)
@@ -365,7 +376,7 @@ impl ReaderView {
     }
 
     /// Closes the book, with its popovers and panels: files dropped on the reader take
-    /// the window to the library.
+    /// the window to the library. A typed note is stored (`BookClose::note`).
     pub fn close_book(&mut self, cx: &mut Context<Self>) {
         // The window leaves the full screen that the reader made: the next book opens with
         // its bars.
@@ -386,7 +397,10 @@ impl ReaderView {
         // the library, so the list reads what the close wrote
         // (`ryn_view::library::actions::refresh_after_close`). A window that replaced the
         // reader before the event came does not take it: the reader then runs it itself.
-        let close = Arc::new(parking_lot::Mutex::new(Some(self.model.begin_close())));
+        let typed = self.note_text(cx);
+        let close = Arc::new(parking_lot::Mutex::new(Some(
+            self.model.begin_close(&typed),
+        )));
         cx.emit(ReaderEvent::Closed(close.clone()));
         let backend = self.backend.clone();
         cx.spawn(async move |_, cx| {

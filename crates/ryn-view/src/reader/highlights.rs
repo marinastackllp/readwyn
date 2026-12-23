@@ -536,27 +536,39 @@ impl ReaderMarks {
         None
     }
 
-    /// Closes the popover without a save, as Escape and a press outside it do. If the
-    /// popover was the note editor of the first note of a highlight that "Add note" of a
-    /// selection made, this returns the id of that highlight, as Cancel does: the front end
-    /// deletes it.
+    /// Closes the popover without a save, as Escape does. If the popover was the note editor
+    /// of the first note of a highlight that "Add note" of a selection made, this returns the
+    /// id of that highlight, as Cancel does: the front end deletes it. An end that is not
+    /// Escape calls [`Self::take_typed_note`] first.
     pub fn close_popover(&mut self) -> Option<String> {
         let made = self.made_for_note.take();
         let popover = self.popover.take()?;
         (popover.editing && made.as_deref() == Some(popover.id.as_str())).then_some(popover.id)
     }
 
-    /// Closes the popover because its page goes or a panel opens: the user asked for no end
-    /// of the note. So the text `typed` of an open note editor is not lost: the front end
-    /// stores the returned edit, and a highlight that "Add note" made stays. A blank text
-    /// and the text of the stored note give no edit.
-    pub fn leave_popover(&mut self, typed: &str) -> Option<NoteEdit> {
-        self.made_for_note = None;
-        let popover = self.popover.take()?;
+    /// The text `typed` of an open note editor that ends without Cancel and without Escape,
+    /// for example at a press beside it: the popover closes, the front end stores the returned
+    /// edit, and a highlight that "Add note" made stays. A blank text and the text of the
+    /// stored note give no edit, and the popover stays open.
+    pub fn take_typed_note(&mut self, typed: &str) -> Option<NoteEdit> {
+        let popover = self.popover.as_ref()?;
         let changed = popover.editing
             && !typed.trim().is_empty()
             && popover.note.as_deref().unwrap_or_default() != typed;
-        changed.then(|| NoteEdit::note(popover.id, typed.to_owned()))
+        if !changed {
+            return None;
+        }
+        self.save_note(typed.to_owned())
+    }
+
+    /// Closes the popover because its page goes or a panel opens: the user asked for no end
+    /// of the note. The typed text is stored ([`Self::take_typed_note`]), and a highlight that
+    /// "Add note" made stays also without a text.
+    pub fn leave_popover(&mut self, typed: &str) -> Option<NoteEdit> {
+        let edit = self.take_typed_note(typed);
+        self.made_for_note = None;
+        self.popover = None;
+        edit
     }
 
     /// "Save" of the note editor: the popover closes, and its highlight is stored with the

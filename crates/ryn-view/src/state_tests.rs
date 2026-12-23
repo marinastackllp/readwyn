@@ -1910,6 +1910,7 @@ fn import_job(library: &str) -> ryn_api::Job {
         message: None,
         warnings: vec![],
         problem_books: 0,
+        device: None,
     }
 }
 
@@ -1962,6 +1963,7 @@ fn an_import_alone_shows_its_percent_and_no_empty_device() {
     assert_eq!(
         card_sections(&state),
         vec![CardSection::Import {
+            title: "Importing from calibre".into(),
             percent: 18,
             line: "214 of 1,206 · 6 min left".into(),
             note: "About 6 min left".into(),

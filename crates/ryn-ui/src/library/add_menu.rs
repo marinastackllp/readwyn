@@ -1,6 +1,6 @@
 //! "Add books" of the toolbar of the library with its arrow (`Library.dc.html`, `.split`),
-//! the menu of the arrow (`LibraryAddMenu.dc.html`): "Choose files…", "Import from
-//! calibre…", and "Import from Goodreads…", and the controls of the toolbar over an open Filter panel.
+//! the menu of the arrow (`LibraryAddMenu.dc.html`): "Choose files…", the import from each
+//! connected e-reader, "Import from calibre…", and "Import from Goodreads…", and the controls of the toolbar over an open Filter panel.
 
 use ryn_text::text;
 
@@ -90,6 +90,7 @@ impl LibraryWindow {
                     this.add_books(cx);
                 })),
             )
+            .children(self.device_import_items(t, cx))
             .child(
                 ui::menu_action(
                     "add-import-calibre",

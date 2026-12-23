@@ -16,6 +16,16 @@ const METER_WIDTH: f32 = 520.0;
 
 pub fn shell(t: &Theme, glyph: Icon) -> Div {
     let colors = &t.colors;
+    shell_in(glyph, colors.accent_wash, colors.accent_ink)
+}
+
+/// The notice of a job that a fault stopped (`.notice.warn`).
+pub fn warning_shell(t: &Theme, glyph: Icon) -> Div {
+    let colors = &t.colors;
+    shell_in(glyph, colors.warn_wash, colors.warn)
+}
+
+fn shell_in(glyph: Icon, fill: crate::theme::Rgba, ink: crate::theme::Rgba) -> Div {
     div()
         .flex()
         .items_start()
@@ -23,13 +33,8 @@ pub fn shell(t: &Theme, glyph: Icon) -> Div {
         .px(px(14.))
         .py(px(12.))
         .rounded(px(12.))
-        .bg(c(colors.accent_wash))
-        .child(
-            div()
-                .flex_none()
-                .mt(px(1.))
-                .child(icon(glyph, 16., c(colors.accent_ink))),
-        )
+        .bg(c(fill))
+        .child(div().flex_none().mt(px(1.)).child(icon(glyph, 16., c(ink))))
 }
 
 pub fn text_column(gap: f32) -> Div {
@@ -42,7 +47,7 @@ pub struct Running {
     pub now: Option<String>,
     /// The share of the job, from 0 to 100.
     pub percent: f32,
-    pub note: &'static str,
+    pub note: SharedString,
     pub stop: (&'static str, &'static str),
 }
 

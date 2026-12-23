@@ -1,5 +1,5 @@
-//! The question of a quit while an import from calibre runs in the app
-//! (`QuitWhileImporting.dc.html`). The import runs in the process of the app while the
+//! The question of a quit while an import runs in the app (`QuitWhileImporting.dc.html`):
+//! from calibre, or from an e-reader, which always runs in the app. The import runs in the process of the app while the
 //! server of this Mac runs in the app: a quit ends that process. Without the question,
 //! the import stopped in the middle of a book, and the next start removed the new library
 //! as an import that did not end (`docs/storage.md`, "An import that did not end"). So the
@@ -42,21 +42,18 @@ pub enum QuitStep {
 }
 
 impl ViewState {
-    /// The import from calibre that a quit of the app stops: a running import while the
+    /// The import that a quit of the app stops: an import from an e-reader of this
+    /// computer, or a running import from calibre while the
     /// window shows the libraries of this Mac and the server of this Mac runs in the app.
     /// The background server keeps its import when the app quits, and the import of
     /// another Mac runs there. A status that did not load counts as the server in the app.
     pub fn import_that_a_quit_stops(&self) -> Option<&Job> {
         let this_mac = self.server.connection.target == Target::ThisMac;
         let in_app = self.server.status.as_ref().is_none_or(|s| !s.background);
-        if !this_mac || !in_app {
-            return None;
-        }
-        self.library
-            .extras
-            .jobs
-            .iter()
-            .find(|job| job.runs(JobKind::Import))
+        let here = this_mac && in_app;
+        self.library.extras.jobs.iter().find(|job| {
+            job.runs(JobKind::Import) && (here || job.device.as_ref().is_some_and(|d| d.here))
+        })
     }
 
     /// A quit (Quit, or the close of the last library window): asks first if a quit
@@ -87,7 +84,13 @@ impl ViewState {
             .map(|l| l.name.clone())
             .unwrap_or_default();
         Some((
-            text!("window-quit-importing-title").to_string(),
+            match &job.device {
+                Some(device) => text!(
+                    "window-quit-importing-device-title",
+                    device = device.name.as_str()
+                ),
+                None => text!("window-quit-importing-title").to_string(),
+            },
             text!(
                 "window-quit-importing-text",
                 count = job.done,
