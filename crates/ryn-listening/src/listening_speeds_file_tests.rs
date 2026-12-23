@@ -1,5 +1,3 @@
-//! `Voices/speeds.json`: the measured real-time factor of each engine on this computer.
-
 use std::collections::BTreeMap;
 use std::fs;
 
@@ -7,8 +5,6 @@ use ryn_tts::catalog::Engine;
 
 use super::{SPEEDS, speeds, store_speed};
 
-/// An entry of an engine that a newer version measured, or a value that this version does
-/// not read, leaves the other engines as they are.
 #[test]
 fn an_engine_of_a_newer_version_leaves_the_other_speeds() {
     let dir = tempfile::tempdir().unwrap();
@@ -20,8 +16,6 @@ fn an_engine_of_a_newer_version_leaves_the_other_speeds() {
     assert_eq!(speeds(dir.path()), BTreeMap::from([(Engine::Kokoro, 0.4)]));
 }
 
-/// A new measure keeps each entry of the file that this version does not read, so a newer
-/// version does not measure its engines again.
 #[test]
 fn a_new_speed_keeps_the_entries_of_a_newer_version() {
     let dir = tempfile::tempdir().unwrap();
@@ -43,8 +37,6 @@ fn a_new_speed_keeps_the_entries_of_a_newer_version() {
     );
 }
 
-/// A byte order mark of UTF-8 in front of the file is not part of it, as in the other
-/// files of the app (`ryn_host::kept_json`). A new measure keeps the entries of the file.
 #[test]
 fn a_speeds_file_with_a_byte_order_mark_reads() {
     let dir = tempfile::tempdir().unwrap();

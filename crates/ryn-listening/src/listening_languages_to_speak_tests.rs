@@ -1,6 +1,3 @@
-//! The languages of the speech settings, over a `ryn_host::TestHost`: a language that the
-//! user adds stays in the settings file, once for each two-letter code.
-
 use super::*;
 
 use ryn_host::TestHost;

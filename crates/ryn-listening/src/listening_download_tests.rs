@@ -11,7 +11,6 @@ fn sha(bytes: &[u8]) -> &'static str {
     leak(ryn_hash::sha256_hex(bytes))
 }
 
-/// A pack of two files served by `http`.
 fn pack(http: &FakeHttp, first: &[u8], second: &[u8], second_sha: &'static str) -> Pack {
     http.on(
         Method::Get,
@@ -37,7 +36,6 @@ fn pack(http: &FakeHttp, first: &[u8], second: &[u8], second_sha: &'static str) 
             sha256: second_sha,
         },
     ]));
-    // Pocket TTS: a pack without the data of espeak-ng, so that only these files load.
     Pack {
         id: "test",
         engine: Engine::Pocket,
@@ -119,7 +117,6 @@ fn a_file_with_another_hash_fails_and_its_bytes_go() {
     assert!(error.contains("not the expected one"), "{error}");
     assert!(!dir.path().join(READY).exists());
     assert!(!part_of(&dir.path().join("b.bin")).exists());
-    // The checked file stays: a new download goes on from it.
     assert!(dir.path().join("a.bin").is_file());
 }
 
@@ -134,8 +131,6 @@ fn a_new_download_skips_the_files_that_are_there() {
     assert_eq!(asked, ["https://example.test/b"]);
 }
 
-/// A stop before the download begins writes no marker. A stop before the start makes no
-/// folder, and a stop during the request keeps the bytes (`downloads_faults_tests`).
 #[test]
 fn a_stop_before_the_start_writes_no_marker() {
     let dir = tempfile::tempdir().expect("dir");

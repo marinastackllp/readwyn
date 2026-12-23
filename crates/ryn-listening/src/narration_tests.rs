@@ -19,7 +19,6 @@ fn the_parts_of_a_narrated_chapter_are_its_pars_on_the_canonical_text() {
         .filter(|p| p.chapter == 0)
         .collect();
     assert_eq!(sentences.len(), parts.len());
-    // The canonical text of the chapter gives the range of each part.
     let mut epub = Epub::open(&path).unwrap();
     let html = decode_text_file(
         &epub
@@ -37,7 +36,6 @@ fn the_parts_of_a_narrated_chapter_are_its_pars_on_the_canonical_text() {
         assert_eq!(sentence.chapter, 0);
     }
     assert_eq!(book.sentences(1).unwrap().unwrap().len(), 7);
-    // After the last chapter.
     assert_eq!(book.sentences(2).unwrap(), None);
 }
 
@@ -56,8 +54,6 @@ fn the_clip_of_a_part_is_its_audio_at_the_rate_of_the_narrator() {
             "{chapter}/{index}: {} for {expected}",
             pcm.len()
         );
-        // A tone, then the silence after the part (0.35 s). The clip times count to the
-        // millisecond, so the last samples can hold the start of the next tone.
         assert!(pcm.iter().take(pcm.len() / 2).any(|v| v.abs() > 0.1));
         let gap = &pcm[pcm.len() - 6_000..pcm.len() - 100];
         assert!(gap.iter().all(|v| v.abs() < 1e-3));
@@ -72,7 +68,6 @@ fn a_book_without_media_overlays_or_with_audio_that_does_not_play_has_no_narrati
     assert!(BookNarration::open(&plain).is_none());
     assert!(BookNarration::open(&dir.path().join("missing.epub")).is_none());
 
-    // The same book with MP3 bytes in place of its first WAVE file.
     let files = narration::files(&Voice::Tone).unwrap();
     let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     for (name, bytes) in files {

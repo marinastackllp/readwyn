@@ -1,6 +1,3 @@
-//! Whether the reading file of a book has a recorded narration: the detail of a book gives
-//! it to "Listen" of the menu of the book (`BookDetail::narrated`, `BookMenu.dc.html`).
-
 use std::path::{Path, PathBuf};
 
 use ryn_api::{FileInfo, Format};
@@ -43,9 +40,7 @@ fn the_answer_for_a_file_is_kept_by_its_content_hash() {
     let path = write(&dir, "night.epub", &narration::epub(&Voice::Tone).unwrap());
     let known = KnownNarrations::default();
     assert!(known.of(&file(&path, "a")));
-    // The same content hash: the file is not opened again.
     std::fs::write(&path, ryn_fixtures::structure::epub()).unwrap();
     assert!(known.of(&file(&path, "a")));
-    // Another content hash: the file is opened.
     assert!(!known.of(&file(&path, "b")));
 }
