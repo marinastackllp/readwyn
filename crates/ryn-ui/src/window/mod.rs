@@ -417,7 +417,7 @@ impl LibraryWindow {
         view.load_crash_report(cx);
         view.load_languages(cx);
         view.reload_libraries(cx);
-        view.end_held_on_close(cx);
+        view.store_at_end(cx);
         view
     }
 

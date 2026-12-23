@@ -432,11 +432,11 @@ A click on a highlight opens its popover (`Reader.dc.html`, `ReaderNotePopover.d
 
 ### The note editor
 
-"Add note" opens the note editor (`ReaderNote.dc.html`). "Save note" or Return stores the note. Shift+Return starts a new line. Cancel goes back to the popover. If "Add note" of a selection made the highlight, Cancel of its first note deletes the highlight. Cancel and Escape drop a typed text.
+"Add note" opens the note editor (`ReaderNote.dc.html`). "Save note" or Return stores the note. Shift+Return starts a new line. Cancel goes back to the popover. If "Add note" of a selection made the highlight, Cancel of its first note deletes the highlight. Only Cancel and Escape drop a typed text.
 
 ### What the log stores
 
-The module doc of `crates/ryn-reading/src/highlights.rs` and the comments of `make_highlight` there give what the log stores of a highlight made in the reader: the source "mac", a new UUID, the shown text, the colour, the note, the anchor (`docs/storage.md`, "Highlight anchors"), and the title of its chapter (`ReaderDoc::chapter_title`).
+The module doc of `crates/ryn-reading/src/highlights.rs` and the comments of `make_highlight` there give what the log stores of a highlight made in the reader, with its anchor (`docs/storage.md`, "Highlight anchors").
 
 ### The note mark
 
