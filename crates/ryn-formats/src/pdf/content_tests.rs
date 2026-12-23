@@ -199,6 +199,31 @@ fn records_images_and_rules() {
 }
 
 #[test]
+fn an_inline_image_ends_at_an_ei_directly_after_the_end_mark_of_its_ascii_data() {
+    for (filter, data) in [
+        ("/F /AHx", "7f>"),
+        ("/Filter [/ASCIIHexDecode]", "7f>"),
+        ("/F /A85", "J,~>"),
+        ("/F [/ASCII85Decode /Fl]", "J,~>"),
+    ] {
+        let page = run(
+            DOC,
+            &format!(
+                "BI /W 1 /H 1 /BPC 8 /CS /G {filter} ID {data}EI \
+                 BT /F1 10 Tf 72 700 Td (Hello) Tj ET"
+            ),
+        );
+        assert_eq!(page.spans.len(), 1, "{filter}");
+        assert_eq!(page.spans[0].text, "Hello");
+        assert_eq!(page.inline_images.len(), 1);
+        assert_eq!(page.inline_images[0].1, data.as_bytes());
+    }
+    // In binary data, `>EI` is not the end.
+    let page = run(DOC, "BI /W 5 /H 1 /BPC 8 /CS /G ID a>EI b EI");
+    assert_eq!(page.inline_images[0].1, b"a>EI b");
+}
+
+#[test]
 fn a_spent_held_budget_of_the_document_records_nothing_more() {
     let content = "BT /F1 10 Tf 72 700 Td (Hello) Tj ET q 100 0 0 50 72 600 cm /Im Do Q \
              72 500 m 300 500 l S BI /W 1 /H 1 /BPC 8 /CS /G ID \x7f EI";

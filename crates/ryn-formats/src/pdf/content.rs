@@ -1217,9 +1217,22 @@ fn dict_size(dict: &Dict) -> usize {
         .sum()
 }
 
+/// The end mark of the data of an inline image whose first filter is an ASCII filter.
+fn ascii_end_mark(dict: &Dict) -> Option<&'static [u8]> {
+    let filter = match dict.get(b"F").or_else(|| dict.get(b"Filter"))? {
+        Object::Array(filters) => filters.first()?,
+        filter => filter,
+    };
+    match filter.as_name()? {
+        b"AHx" | b"ASCIIHexDecode" => Some(b">"),
+        b"A85" | b"ASCII85Decode" => Some(b"~>"),
+        _ => None,
+    }
+}
+
 /// Reads an inline image after its `BI` operator: the dictionary up to `ID`, then the
-/// data up to `EI`.
-fn inline_image<'a>(lexer: &mut Lexer<'a>) -> Option<(Dict, &'a [u8])> {
+/// data up to `EI`. White space comes before `EI`, or the end mark of an ASCII filter.
+pub(super) fn inline_image<'a>(lexer: &mut Lexer<'a>) -> Option<(Dict, &'a [u8])> {
     let mut dict = Dict::default();
     loop {
         let token = lexer.next_token()?.ok()?;
@@ -1233,17 +1246,23 @@ fn inline_image<'a>(lexer: &mut Lexer<'a>) -> Option<(Dict, &'a [u8])> {
             _ => return None,
         }
     }
+    let end_mark = ascii_end_mark(&dict);
     let data = lexer.data;
     let start = lexer.pos + 1;
     let mut i = start;
     while i + 2 <= data.len() {
-        if &data[i..i + 2] == b"EI"
-            && i > start
-            && is_whitespace(data[i - 1])
-            && data.get(i + 2).is_none_or(|&b| !is_regular(b))
-        {
-            lexer.pos = i + 2;
-            return Some((dict, &data[start..i - 1]));
+        if &data[i..i + 2] == b"EI" && data.get(i + 2).is_none_or(|&b| !is_regular(b)) {
+            let end = if is_whitespace(data[i - 1]) {
+                Some(start.max(i - 1))
+            } else {
+                end_mark
+                    .is_some_and(|mark| data[start..i].ends_with(mark))
+                    .then_some(i)
+            };
+            if let Some(end) = end {
+                lexer.pos = i + 2;
+                return Some((dict, &data[start..end]));
+            }
         }
         i += 1;
     }

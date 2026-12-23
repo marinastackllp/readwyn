@@ -8,7 +8,9 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use super::cmap::CMap;
-use super::content::{MAX_DOCUMENT_CONTENT, MAX_DOCUMENT_FORM_RUNS, MAX_FORM_BYTES, MAX_PAGE_TEXT};
+use super::content::{
+    MAX_DOCUMENT_CONTENT, MAX_DOCUMENT_FORM_RUNS, MAX_FORM_BYTES, MAX_PAGE_TEXT, inline_image,
+};
 use super::document::Document;
 use super::encoding::{glyph_text, macroman_char, winansi_char};
 use super::font::MAX_DIFFERENCES;
@@ -299,31 +301,14 @@ impl<'d> Extractor<'d> {
                         self.form_stack.pop();
                     }
                 }
-                b"ID" => skip_inline_image(&mut lexer),
+                b"BI" => {
+                    inline_image(&mut lexer);
+                }
                 _ => {}
             }
             operands.clear();
         }
     }
-}
-
-/// Skips the data of an inline image after its `ID` operator, up to `EI`.
-fn skip_inline_image(lexer: &mut Lexer<'_>) {
-    let data = lexer.data;
-    let mut i = lexer.pos + 1;
-    while i + 2 <= data.len() {
-        if &data[i..i + 2] == b"EI"
-            && super::object::is_whitespace(data[i - 1])
-            && data
-                .get(i + 2)
-                .is_none_or(|&b| !super::object::is_regular(b))
-        {
-            lexer.pos = i + 2;
-            return;
-        }
-        i += 1;
-    }
-    lexer.pos = data.len();
 }
 
 /// A font, reduced to what text extraction needs.
