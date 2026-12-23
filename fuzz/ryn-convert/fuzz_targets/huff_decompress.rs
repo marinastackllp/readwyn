@@ -3,18 +3,6 @@
 use libfuzzer_sys::fuzz_target;
 use ryn_convert::fuzz_api::{Huff, Pdb};
 
-// Input, in one of three forms:
-// - A Palm database (a real MOBI file): the first `HUFF` record and the `CDIC` records
-//   after it are the dictionary; every other record is a text record.
-// - Mode byte % 3 == 1: a big-endian u16 length L, L bytes of text, then the HUFF record
-//   and the CDIC records, split before each "CDIC".
-// - Mode byte % 3 == 2: a code-length byte, a phrase-count byte, the phrases (one byte
-//   with the final flag in bit 7 and the length in bits 0 to 6, then the bytes), then the
-//   text. The target builds a valid HUFF record with codes of that length, so the fuzzer
-//   reaches the decoder without guessing a table of 1,048 bytes.
-
-/// A HUFF record whose codes all have `length` bits (1 to 31). Code `c` selects phrase
-/// `2^length - 1 - c`.
 fn huff_record(length: u32) -> Vec<u8> {
     let mut r = b"HUFF".to_vec();
     r.extend_from_slice(&24u32.to_be_bytes());
@@ -44,7 +32,6 @@ fn huff_record(length: u32) -> Vec<u8> {
     r
 }
 
-/// A CDIC record with these phrases. `true` marks final bytes.
 fn cdic_record(phrases: &[(&[u8], bool)]) -> Vec<u8> {
     let mut r = b"CDIC".to_vec();
     r.extend_from_slice(&16u32.to_be_bytes());
@@ -154,7 +141,6 @@ fuzz_target!(|data: &[u8]| {
             run(&[&huff, &cdic], &[text]);
         }
         _ => {
-            // Arbitrary records with a fixed text: the dictionary parser alone.
             run(&split_records(rest), &[rest]);
         }
     }

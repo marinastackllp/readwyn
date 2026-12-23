@@ -3,8 +3,6 @@
 use libfuzzer_sys::fuzz_target;
 use ryn_convert::fuzz_api::{MobiPdb, MobiRecord0Header};
 
-// If the input is a Palm database, its record 0 is the input, so the seeds can be whole
-// books; else the input is record 0 itself.
 fuzz_target!(|data: &[u8]| {
     let pdb = MobiPdb::parse(data).ok();
     let record0 = pdb.as_ref().and_then(|p| p.record(0)).unwrap_or(data);
