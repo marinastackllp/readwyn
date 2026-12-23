@@ -1160,3 +1160,64 @@ fn the_lines_of_a_kept_review_follow_its_tab_after_a_pause() {
         "{after:?}"
     );
 }
+
+fn texts_of_the_review(change: impl FnOnce(&mut SyncPreview)) -> String {
+    let mut cx = TestAppContext::single();
+    let mut fake = two_changes_fake();
+    change(fake.sync.as_mut().unwrap());
+    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    update(&view, vcx, |v, _, cx| v.go(Screen::Sync, cx));
+    update(&view, vcx, |v, window, cx| {
+        v.preview_sync(PathBuf::from(MOUNT), SyncDirection::FromDevice, window, cx)
+    });
+    read_texts(&tree(vcx), "").join("\n")
+}
+
+#[test]
+fn a_review_shows_each_note_of_the_sync() {
+    let unread = ryn_text::text!("core-sync-highlights-left-out");
+    let no_book = ryn_text::text!("core-sync-tolino-no-book", count = 3);
+    let texts = texts_of_the_review(|preview| {
+        preview.rows.clear();
+        preview.notes = vec![unread.into(), no_book.clone()];
+    });
+    assert!(texts.contains(unread), "{texts}");
+    assert!(texts.contains(&no_book), "{texts}");
+}
+
+#[test]
+fn a_highlight_that_comes_in_without_a_place_is_not_left_out() {
+    let no_place = ryn_text::text!("core-sync-tolino-no-place", count = 1);
+    let texts = texts_of_the_review(|preview| preview.notes = vec![no_place.clone()]);
+    assert!(texts.contains(&no_place), "{texts}");
+    assert!(
+        !texts.contains(ryn_text::text!("sync-review-left-out")),
+        "{texts}"
+    );
+}
+
+#[test]
+fn a_review_with_a_part_left_out_does_not_say_that_both_sides_agree() {
+    let agree = ryn_text::text!("sync-review-nothing-change-device-app-agree");
+    let says_agree = |notes: Vec<String>, book: Option<BookId>, device_path: Option<&str>| {
+        texts_of_the_review(|preview| {
+            preview.rows.clear();
+            preview.notes = notes;
+            preview.left_out_rows = vec![LeftOutRow {
+                kind: LeftOutKind::Book,
+                device_path: device_path.map(str::to_owned),
+                book,
+                book_title: "Middlemarch".into(),
+                text: None,
+                reason: "The reason.".into(),
+            }];
+        })
+        .contains(agree)
+    };
+    let unread = ryn_text::text!("core-sync-highlights-left-out");
+    assert!(!says_agree(vec![unread.into()], None, None));
+    assert!(!says_agree(vec![], Some(BookId(1)), None));
+    assert!(!says_agree(vec![], None, Some("Books/Middlemarch.epub")));
+    assert!(says_agree(vec![], None, None));
+}

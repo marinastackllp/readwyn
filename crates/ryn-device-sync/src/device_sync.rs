@@ -1190,11 +1190,6 @@ impl BookPlanner<'_> {
                                 placer = Some(opened);
                             }
                             Err(reason) => {
-                                self.notes.push(text!(
-                                    "core-sync-highlights-cannot-go",
-                                    title = title.as_str(),
-                                    reason = reason.as_str()
-                                ));
                                 self.leave_out_highlight(
                                     (book, &device_key),
                                     &title,
@@ -1221,8 +1216,6 @@ impl BookPlanner<'_> {
                             Action::Insert(row),
                         ),
                         Err(reason) => {
-                            self.notes
-                                .push(format!("{title}: “{}”: {reason}", annotation.text));
                             self.leave_out_highlight(
                                 (book, &device_key),
                                 &title,

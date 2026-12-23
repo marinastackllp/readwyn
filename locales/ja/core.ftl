@@ -93,7 +93,6 @@ core-sync-no-place = デバイス上のコピーにハイライトの位置が�
 core-sync-progress-stays = 進捗は{ -brand-name }に残ります。{ $reason }
 core-sync-no-epub = ライブラリにこの本のEPUBがありません
 core-sync-no-highlights-kindle = ハイライトはKindleに送られません
-core-sync-highlights-cannot-go = { $title }：ハイライトをデバイスに送れません：{ $reason }
 core-sync-out-of-date = このプレビューは古くなっています。同期をもう一度開いてください。
 core-sync-other-device = 別のデバイスが接続されています。同期をもう一度開いてください。
 core-sync-kobo-adding-files = { $count ->

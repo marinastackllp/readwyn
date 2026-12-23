@@ -41,10 +41,21 @@ impl LibraryWindow {
             body = body.child(crate::sync::notice::sync_notice(t, notice));
         }
         let groups = dialog.groups();
-        if groups.is_empty() {
+        if view::sides_agree(&dialog.preview) {
             body = body.child(ui::sm(t).py(px(16.)).child(ryn_text::text!(
                 "sync-review-nothing-change-device-app-agree"
             )));
+        }
+        let notes = &dialog.preview.notes;
+        if !notes.is_empty() {
+            body = body.child(
+                ui::sm(t)
+                    .py(px(16.))
+                    .flex()
+                    .flex_col()
+                    .gap(px(6.))
+                    .children(notes.iter().map(|note| div().child(note.clone()))),
+            );
         }
         let now = Timestamp::now();
         if !groups.is_empty() {

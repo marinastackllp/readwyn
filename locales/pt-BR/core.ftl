@@ -93,7 +93,6 @@ core-sync-no-place = Sem posição na cópia do dispositivo ({ $reason }).
 core-sync-progress-stays = O progresso fica no { -brand-name }. { $reason }
 core-sync-no-epub = o livro não tem EPUB na biblioteca
 core-sync-no-highlights-kindle = os destaques não vão para um Kindle
-core-sync-highlights-cannot-go = { $title }: os destaques não podem ir para o dispositivo: { $reason }
 core-sync-out-of-date = Esta prévia está desatualizada. Abra a sincronização novamente.
 core-sync-other-device = Outro dispositivo está conectado agora. Abra a sincronização novamente.
 core-sync-kobo-adding-files = { $count ->

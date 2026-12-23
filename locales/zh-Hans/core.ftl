@@ -93,7 +93,6 @@ core-sync-no-place = 在设备上的副本中没有位置（{ $reason }）。
 core-sync-progress-stays = 进度保留在 { -brand-name } 中。{ $reason }
 core-sync-no-epub = 书库中这本书没有 EPUB
 core-sync-no-highlights-kindle = 高亮不会发送到 Kindle
-core-sync-highlights-cannot-go = { $title }：高亮无法发送到设备：{ $reason }
 core-sync-out-of-date = 此预览已过期。请重新打开同步。
 core-sync-other-device = 现在连接的是另一台设备。请重新打开同步。
 core-sync-kobo-adding-files = { $count ->

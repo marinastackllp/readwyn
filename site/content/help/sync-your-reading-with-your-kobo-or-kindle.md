@@ -37,7 +37,7 @@ You can run only one direction, or start with either. If you read on both sides,
 - "Add · Highlight" and "Add · Note" show the text of the highlight and the note.
 - "Keep · Word" or "Keep · Shelf" is not a change: it shows what merging keeps on the target. The count of the book says so, for example "1 change · 1 kept by merging".
 - "changed here later, on 9 Oct": the target changed this value after the source did.
-- "Left out · these don’t sync" lists what the sync does not carry, each with the reason. For example "Not on the device. Send it from its book page first."
+- "Left out · these don’t sync" lists what the sync does not carry, each with the reason. For example "Not on the device. Send it from its book page first." If the sync leaves out a whole part of the device, such as highlights that cannot be read, a sentence at the top of the list says so.
 - The two directions are tabs at the top of the sheet. A tab opens the review of its direction.
 
 ## After the sync
