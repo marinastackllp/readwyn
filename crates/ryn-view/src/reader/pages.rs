@@ -179,6 +179,9 @@ impl ReaderModel {
 
     pub fn use_layout_key(&mut self, key: LayoutKey) {
         if self.pages.layout_key != Some(key) {
+            if self.pages.layout_key.is_some() {
+                self.finish_turn_in_old_layout();
+            }
             if let (Some(_), None) = (self.pages.layout_key, self.place.target) {
                 // The start of the spread of a narrower layout is before the kept offset: without
                 // `relaid`, each new layout moves the place back.
@@ -216,6 +219,16 @@ impl ReaderModel {
                 self.check_count(chapter, &ends);
             }
         }
+    }
+
+    /// `pages.geometry` is already the one of the new layout.
+    fn finish_turn_in_old_layout(&mut self) {
+        let new = self.pages.geometry;
+        if let (Some(geometry), Some(pages)) = (&mut self.pages.geometry, self.pages.spread_pages) {
+            geometry.pages = pages;
+        }
+        self.finish_turn();
+        self.pages.geometry = new;
     }
 
     fn check_count(&mut self, chapter: u32, ends: &[u32]) {
@@ -601,3 +614,7 @@ mod keep_starts_tests;
 #[cfg(test)]
 #[path = "pages_last_layout_tests.rs"]
 mod last_layout_tests;
+
+#[cfg(test)]
+#[path = "pages_new_layout_in_a_turn_tests.rs"]
+mod new_layout_in_a_turn_tests;
