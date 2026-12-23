@@ -14,6 +14,7 @@
 mod merge;
 mod overlay;
 mod refs;
+mod rendition;
 mod source;
 mod split;
 
@@ -33,9 +34,13 @@ pub struct NewBook {
 }
 
 /// The metadata of a new book: the title, the authors (`dc:creator` with the role `aut`),
-/// the languages of the source books, each once, and the series (`belongs-to-collection`
-/// with `collection-type` `series` and `group-position`).
-fn metadata(book: &NewBook, languages: &[String]) -> crate::epub_out::Metadata {
+/// the languages of the source books, each once, the series (`belongs-to-collection`
+/// with `collection-type` `series` and `group-position`), and the properties `rendition`.
+fn metadata(
+    book: &NewBook,
+    languages: &[String],
+    rendition: &[rendition::Rendition],
+) -> crate::epub_out::Metadata {
     use crate::epub_out::{Dc, Metadata};
     let mut dc = vec![Dc::new("title", book.title.trim())];
     for author in book.authors.iter().filter(|a| !a.trim().is_empty()) {
@@ -60,6 +65,7 @@ fn metadata(book: &NewBook, languages: &[String]) -> crate::epub_out::Metadata {
                 .refine("group-position", &format_index(*index), None),
         );
     }
+    properties.extend(rendition.iter().map(|(name, value)| Dc::new(name, *value)));
     Metadata {
         uid: book.uid.clone(),
         uid_scheme: None,

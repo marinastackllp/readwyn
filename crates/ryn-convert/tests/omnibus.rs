@@ -1435,3 +1435,103 @@ fn a_merge_reads_an_ncx_with_the_type_of_plain_xml_and_leaves_it_out() {
     assert_eq!(labels, ["A Book", "One", "Two", "A Book", "One", "Two"]);
     assert!(!files(&merged).contains_key("book-1/OEBPS/toc.ncx"));
 }
+
+/// [`book_with_contents_page`] with these rendition properties.
+fn book_with_rendition(title: &str, properties: &[(&str, &str)]) -> Vec<u8> {
+    let metas: String = properties
+        .iter()
+        .map(|(name, value)| format!("<meta property=\"rendition:{name}\">{value}</meta>"))
+        .collect();
+    with(
+        &book_with_contents_page(title),
+        "OEBPS/content.opf",
+        "</metadata>",
+        &format!("{metas}</metadata>"),
+    )
+}
+
+#[test]
+fn a_merge_of_a_fixed_and_a_reflowable_book_keeps_the_layout_of_each_page() {
+    let fixed = book_with_rendition("Fixed", &[("layout", "pre-paginated"), ("spread", "none")]);
+    let fixed = with(
+        &fixed,
+        "OEBPS/content.opf",
+        "<itemref idref=\"nav\"/><itemref idref=\"c1\"/>",
+        "<itemref idref=\"nav\" properties=\"rendition:layout-reflowable\"/><itemref idref=\"c1\" properties=\"page-spread-left\"/>",
+    );
+    let flowing = book_with_rendition("Flowing", &[("layout", "reflowable")]);
+    let opf = text_of(&files(&merge_two(fixed, flowing)), "content.opf");
+    assert_eq!(
+        itemrefs(&opf),
+        [
+            "idref=\"b1-nav\" properties=\"rendition:layout-reflowable rendition:spread-none\"",
+            "idref=\"b1-c1\" properties=\"page-spread-left rendition:layout-pre-paginated rendition:spread-none\"",
+            "idref=\"b1-c2\" properties=\"rendition:layout-pre-paginated rendition:spread-none\"",
+            "idref=\"b2-nav\"",
+            "idref=\"b2-c1\"",
+            "idref=\"b2-c2\"",
+        ],
+        "{opf}"
+    );
+    assert!(!opf.contains("property=\"rendition:"), "{opf}");
+}
+
+#[test]
+fn a_merge_of_fixed_books_is_fixed_and_its_new_cover_pages_are_not() {
+    let source = |title: &str, spread: &str| MergeBook {
+        epub: book_with_rendition(title, &[("layout", "pre-paginated"), ("spread", spread)]),
+        title: title.into(),
+        cover: Some(PNG.to_vec()),
+    };
+    let options = MergeOptions {
+        book: new_book("Both", "urn:uuid:both"),
+        cover: None,
+        cover_pages: true,
+    };
+    let merged = merge(&[source("A", "both"), source("B", "auto")], &options).unwrap();
+    let opf = text_of(&files(&merged), "content.opf");
+    assert_eq!(opf.matches("property=\"rendition:layout\"").count(), 1);
+    assert!(opf.contains(">pre-paginated</meta>"), "{opf}");
+    let spread = |id: &str| format!("idref=\"{id}\" properties=\"rendition:spread-both\"");
+    assert_eq!(
+        itemrefs(&opf),
+        [
+            // A cover page has no size of its own, which a page of a fixed layout needs.
+            "idref=\"cover-page-1\" properties=\"rendition:layout-reflowable\"",
+            &spread("b1-nav"),
+            &spread("b1-c1"),
+            &spread("b1-c2"),
+            "idref=\"cover-page-2\" properties=\"rendition:layout-reflowable\"",
+            "idref=\"b2-nav\"",
+            "idref=\"b2-c1\"",
+            "idref=\"b2-c2\"",
+        ],
+        "{opf}"
+    );
+}
+
+#[test]
+fn a_split_of_a_fixed_book_gives_fixed_books() {
+    let source = book_with_rendition(
+        "Fixed",
+        &[
+            ("layout", "pre-paginated"),
+            ("orientation", "landscape"),
+            ("spread", "none"),
+        ],
+    );
+    let part = |entry| SplitPart {
+        entry,
+        book: new_book("Part", "urn:uuid:part"),
+    };
+    let options = SplitOptions {
+        parts: vec![part(0), part(1)],
+    };
+    for epub in split(&source, &options).unwrap() {
+        let opf = text_of(&files(&epub), "OEBPS/content.opf");
+        let read = ryn_formats::read_accessibility(&keep(&epub)).unwrap();
+        assert!(read.fixed_layout, "{opf}");
+        assert!(opf.contains(">landscape</meta>"), "{opf}");
+        assert!(opf.contains(">none</meta>"), "{opf}");
+    }
+}

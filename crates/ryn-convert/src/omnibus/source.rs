@@ -14,6 +14,7 @@ use ryn_formats::{
 use sha1::{Digest, Sha1};
 
 use super::refs::{rewrite_css, rewrite_markup};
+use super::rendition::{self, Rendition};
 use crate::ConvertError;
 use crate::epub_out::{self, TocEntry, media_type, split_reference};
 use crate::mobi6::MAX_TOC_ENTRIES;
@@ -103,6 +104,8 @@ pub(crate) struct Source {
     /// The names of the CSS classes of the text that the narration reads
     /// (`media:active-class` and `media:playback-active-class`), each with its property.
     pub overlay_classes: Vec<(String, String)>,
+    /// The rendition properties of the whole book.
+    pub rendition: Vec<Rendition>,
     /// The full path of the EPUB 3 navigation document.
     pub nav: Option<String>,
     /// The full path of the NCX.
@@ -423,6 +426,7 @@ impl Source {
             cover,
             overlay_lengths,
             overlay_classes,
+            rendition: rendition::read(metadata),
             nav,
             ncx,
             front_pages,

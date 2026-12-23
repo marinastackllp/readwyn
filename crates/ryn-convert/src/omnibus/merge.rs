@@ -9,7 +9,7 @@ use sha2::{Digest, Sha256};
 
 use super::refs::{Target, references, rewrite_css, rewrite_markup};
 use super::source::{Source, SourceItem};
-use super::{NewBook, overlay};
+use super::{NewBook, overlay, rendition};
 use crate::ConvertError;
 use crate::epub_out::{
     Item, Metadata, Overlay, Package, SpineRef, TocEntry, attribute, media_type,
@@ -146,7 +146,8 @@ fn cover_page(title: &str, image: &str, lang: Option<&str>) -> String {
 ///   narration with it (`overlay::kept`). The class of the active text is the one of the
 ///   first book with a narration, because a package has one.
 /// - The spine is the spine of each book in order, with `linear` and the spine properties
-///   of each item. The page progression direction is the direction of the first book. A
+///   of each item. A rendition property that all books have is one of the merged book, and
+///   each other one goes to the pages of its book (`rendition::of_page`). The page progression direction is the direction of the first book. A
 ///   book without a document in its spine stops the merge with an error.
 /// - The table of contents has one book entry for each source book, labelled with
 ///   [`MergeBook::title`], with the table of that book under it (`book_toc`); the NCX has
@@ -181,6 +182,11 @@ pub fn merge(books: &[MergeBook], options: &MergeOptions) -> Result<Vec<u8>, Con
         page_progression: sources[0].page_progression.clone(),
         ..Package::default()
     };
+    let shared = rendition::common(&sources);
+    // A new cover page names no size, and each page of a fixed layout must name one.
+    let cover_properties = shared
+        .contains(&("rendition:layout", "pre-paginated"))
+        .then(|| "rendition:layout-reflowable".to_owned());
     let mut ids: HashSet<String> = HashSet::new();
     // The new full path of each image and font, by its bytes.
     let mut stored: HashMap<[u8; 32], (String, String)> = HashMap::new();
@@ -397,11 +403,13 @@ pub fn merge(books: &[MergeBook], options: &MergeOptions) -> Result<Vec<u8>, Con
                 package.spine.push(SpineRef {
                     idref: id,
                     linear: true,
-                    properties: None,
+                    properties: cover_properties.clone(),
                 });
                 first_doc = Some(page_full);
             }
         }
+        let mut own = source.rendition.clone();
+        own.retain(|r| !shared.contains(r));
         let mut documents: HashSet<String> = HashSet::new();
         for (s, item) in &spine {
             if dropped.contains(&item.full) {
@@ -418,7 +426,7 @@ pub fn merge(books: &[MergeBook], options: &MergeOptions) -> Result<Vec<u8>, Con
             package.spine.push(SpineRef {
                 idref: id.clone(),
                 linear: s.linear,
-                properties: s.properties.clone(),
+                properties: rendition::of_page(s.properties.as_deref(), &own),
             });
         }
         let Some(first) = first_doc.or_else(|| documents.iter().min().cloned()) else {
@@ -484,7 +492,7 @@ pub fn merge(books: &[MergeBook], options: &MergeOptions) -> Result<Vec<u8>, Con
         };
         package.cover = Some(id);
     }
-    package.metadata = super::metadata(&options.book, &languages);
+    package.metadata = super::metadata(&options.book, &languages, &shared);
     package.metadata.properties.append(&mut classes.properties);
     package.write()
 }

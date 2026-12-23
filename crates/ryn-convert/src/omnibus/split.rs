@@ -433,7 +433,7 @@ fn file_properties(item: &SourceItem) -> Vec<String> {
 ///   with the narration of the texts of the new book (`overlay::kept`), and its audio.
 /// - The package document keeps the folder and the name of the source package document.
 ///   The metadata: the title of the part, the authors of the source book, the languages of
-///   the source book, and the new UUID. The page progression direction is the direction
+///   the source book, its rendition properties, and the new UUID. The page progression direction is the direction
 ///   of the source book. The NCX is new, and a new book has no page list.
 pub fn split(epub: &[u8], options: &SplitOptions) -> Result<Vec<Vec<u8>>, ConvertError> {
     if options.parts.is_empty() {
@@ -795,7 +795,7 @@ fn write_part(
         });
     }
     let toc = part_toc(&source.toc, &mut resolve, source, &dir, &in_book);
-    let mut metadata = super::metadata(book, &source.languages);
+    let mut metadata = super::metadata(book, &source.languages, &source.rendition);
     if !overlays.is_empty() {
         overlay::add_classes(&mut metadata, source);
     }
