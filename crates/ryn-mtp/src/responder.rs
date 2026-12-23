@@ -99,7 +99,8 @@ pub trait Responder: Send {
     fn model(&mut self) -> Option<String>;
     /// The free and total space of the storage.
     fn space(&mut self) -> Result<Space, MtpError>;
-    /// The entries of the folder `folder`. [`MtpError::NotFound`] if it is not there.
+    /// The entries of the folder `folder`. [`MtpError::NotFound`] if it is not there. A
+    /// folder with an object that the device does not describe gives a fault.
     fn list(&mut self, folder: &str) -> Result<Vec<Entry>, MtpError>;
     /// Forgets each folder that the responder listed: the next list asks the device.
     fn forget(&mut self);
@@ -202,12 +203,30 @@ fn download_bounded(
     bound.transfer(collect(chunks_of(download), from, len, whole))
 }
 
-/// The objects of the folder `parent`, as `Storage::list_objects` of `mtp-rs` gives them:
-/// an object that the device does not describe is left out, but a folder whose objects all
-/// fail gives the fault of the first. The start of the listing and each later description
-/// each have the call limit ([`Bound::ask`]). On a device with `GetObjectPropList`, the
-/// start is the whole listing of a folder other than the root ([`Limits`]). The outer
-/// error is a drop at the limit.
+/// The object of `item`, one item of a listing, or the fault of an object that the device
+/// lists and does not describe. Over USB, `mtp-rs` gives such an object as
+/// [`ListingItem::Skipped`]. On Windows it gives an object with an empty name, no size, and
+/// no time (`read_object_info` of its Windows Portable Devices backend): no file and no
+/// folder of a device has an empty name.
+fn described(item: Result<ListingItem, mtp_rs::Error>) -> Result<ObjectInfo, mtp_rs::Error> {
+    match item? {
+        ListingItem::Object(object) if object.filename.is_empty() => Err(mtp_rs::Error::Other {
+            // Not UI text: the detail of the message `mtp-other`, for the log.
+            detail: "the device listed an object and gave no name for it".to_owned(),
+        }),
+        ListingItem::Object(object) => Ok(object),
+        ListingItem::Skipped(skip) => Err(skip.error),
+    }
+}
+
+/// The objects of the folder `parent`. An object that the device lists and does not
+/// describe gives its fault ([`described`]): the folder did not read. A list without the
+/// object says that its file is gone from the device: the mirror then drops its copy, and a
+/// sync removes the highlights of the book from the library (`docs/process.md`, "The data
+/// of the user"). The start of the listing and each later description each have the call
+/// limit ([`Bound::ask`]). On a device with `GetObjectPropList`, the start is the whole
+/// listing of a folder other than the root ([`Limits`]). The outer error is a drop at the
+/// limit.
 fn list_bounded(
     storage: &Storage,
     parent: Option<ObjectHandle>,
@@ -219,20 +238,13 @@ fn list_bounded(
     };
     // No capacity from the count that the device names: it is not bounded.
     let mut objects = Vec::new();
-    let mut skipped = None;
     while let Some(item) = bound.ask(listing.next())? {
-        match item {
-            Ok(ListingItem::Object(object)) => objects.push(object),
-            Ok(ListingItem::Skipped(skip)) => {
-                skipped.get_or_insert(skip.error);
-            }
+        match described(item) {
+            Ok(object) => objects.push(object),
             Err(e) => return Ok(Err(e)),
         }
     }
-    match skipped {
-        Some(e) if objects.is_empty() => Ok(Err(e)),
-        _ => Ok(Ok(objects)),
-    }
+    Ok(Ok(objects))
 }
 
 /// Opens the session of a device: the future runs on the thread of the device, and drops
@@ -739,3 +751,7 @@ impl Drop for MtpResponder {
 #[cfg(test)]
 #[path = "responder_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "responder_undescribed_tests.rs"]
+mod undescribed_tests;
