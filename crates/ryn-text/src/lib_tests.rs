@@ -194,7 +194,7 @@ fn the_plural_variants_follow_the_rules_of_each_language() {
     assert_eq!(plural("fr", 1), "un");
     assert_eq!(plural("fr", 2), "autre");
     // The plural rules of Fluent (intl_pluralrules) have no `many` of French: a million
-    // takes `*[other]` (`docs/ui/text.md`, "Known traps").
+    // takes `*[other]`.
     assert_eq!(plural("fr", 1_000_000), "autre");
 }
 

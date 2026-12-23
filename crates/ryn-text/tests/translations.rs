@@ -1,8 +1,8 @@
-//! The checks of each translation (`docs/ui/text.md`, "A translation"): its syntax, its ids,
-//! its plural variants, its variables, its terms, and its variants of `$system`, against
-//! the English of `locales/en/`. And the list of the stale and the missing messages of each
-//! language: a message is stale if the English text that its translation records in
-//! `locales/<language>/source/` differs from the English text of `locales/en/` now.
+//! The checks of each translation: its syntax, its ids, its plural variants, its variables,
+//! its terms, and its variants of `$system`, against the English of `locales/en/`. And the
+//! list of the stale and the missing messages of each language: a message is stale if the
+//! English text that its translation records in `locales/<language>/source/` differs from the
+//! English text of `locales/en/` now.
 //!
 //! The checks read the embedded files, so they run on each system. The list reads the
 //! folders `source/` of the source tree: a test machine without the tree lists nothing.
@@ -318,7 +318,7 @@ fn due(
 }
 
 /// The folder `locales/` of the source tree of the run (`ryn_test_rules::tree`), or `None`
-/// after a skip on a test machine without the source tree (`docs/ui/text.md`).
+/// after a skip on a test machine without the source tree.
 fn locales() -> Option<PathBuf> {
     Some(ryn_test_rules::tree::source_tree()?.join("locales"))
 }
@@ -349,8 +349,8 @@ fn borrowed(files: &[(String, String)]) -> Vec<(&str, &str)> {
 
 /// Fails for each fault of a translation against its English ([`faults_of`] lists them). A
 /// plural variant can leave its count out: "[one] un livre". The default variant is
-/// `*[other]`. A failure in the words of a translation goes back to the rounds of a
-/// translation (`docs/ui/text.md`, "The rounds of a translation").
+/// `*[other]`. If you correct the words of a translation, another agent
+/// reviews them (`docs/information/text.md`, "Review a translation").
 #[test]
 fn each_translation_keeps_the_syntax_ids_plurals_variables_terms_and_system_variants() {
     let english = ryn_text::files(DEFAULT_LANGUAGE);
@@ -418,7 +418,7 @@ reader-chapter = Chapter { $title }
 ";
 
 /// The names of the languages are the same in every language: a translation leaves them
-/// out, and they are never due (`docs/ui/text.md`, "The rounds of a translation").
+/// out, and they are never due.
 #[test]
 fn the_names_of_the_languages_are_never_due() {
     let english = "\
@@ -616,8 +616,7 @@ fn a_translated_file_keeps_the_order_of_the_ids_of_its_english_file() {
     }
     assert!(
         faults.is_empty(),
-        "a translated file has the messages of its English file in the same order \
-         (docs/ui/text.md, \"The form of a translated file\"): {faults:?}"
+        "a translated file has the messages of its English file in the same order: {faults:?}"
     );
 }
 
@@ -736,8 +735,7 @@ fn a_translation_keeps_each_string_placeable_of_the_english() {
     }
     assert!(
         faults.is_empty(),
-        "a translation keeps each string placeable of the English message (docs/ui/text.md, \
-         \"The form of a translated file\"): {faults:?}"
+        "a translation keeps each string placeable of the English message: {faults:?}"
     );
 }
 
@@ -947,9 +945,9 @@ fn is_number(c: char) -> bool {
 const VERSIONED_FORMATS: [&str; 2] = ["EPUB", "MOBI"];
 
 /// A format name with a version number stays whole on its line in each language, English too: a
-/// no-break space (U+00A0) joins the number to the name (`docs/ui/text.md`, "Line breaks"). A line
-/// that starts with the number reads as a count. On Windows the Japanese note of the drop zone
-/// broke as "…MOBIとAZW3をEPUB" / "3に変換します。".
+/// no-break space (U+00A0) joins the number to the name. A line that starts with
+/// the number reads as a count. On Windows the Japanese note of the drop zone broke as
+/// "…MOBIとAZW3をEPUB" / "3に変換します。".
 #[test]
 fn a_format_name_keeps_its_version_number_on_its_line() {
     let mut faults = Vec::new();
@@ -977,9 +975,8 @@ fn a_format_name_keeps_its_version_number_on_its_line() {
 const NAMES_IN_SENTENCES: [&str; 1] = ["Export Library"];
 
 /// A name of more than one word in a sentence stays whole on its line in each language,
-/// English too: a no-break space (U+00A0) joins its words (`docs/ui/text.md`, "Line
-/// breaks", "A name in a sentence"). On Windows the Simplified Chinese error of the Goodreads
-/// import broke as "…请选择“Export" / "Library”生成的文件。".
+/// English too: a no-break space (U+00A0) joins its words. On Windows the Simplified
+/// Chinese error of the Goodreads import broke as "…请选择“Export" / "Library”生成的文件。".
 #[test]
 fn a_name_in_a_sentence_keeps_its_words_on_one_line() {
     let mut faults = Vec::new();
@@ -1421,7 +1418,7 @@ fn each_translated_message_has_its_record_of_the_english() {
     }
     assert!(
         faults.is_empty(),
-        "a translator who translates a message writes its English text into source/ (docs/ui/text.md, \"The record of the English\"):\n{}",
+        "a translator who translates a message writes its English text into source/:\n{}",
         faults.join("\n")
     );
 }

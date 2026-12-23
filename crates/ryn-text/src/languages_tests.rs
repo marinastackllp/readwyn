@@ -10,7 +10,7 @@ fn of(preferred: &[&str]) -> Option<&'static str> {
 
 #[test]
 fn each_row_of_the_table_of_system_languages_gives_its_language() {
-    // `docs/ui/text.md`, "The language of the app": the table of system languages.
+    // The table of system languages is in the documentation of `language_of_system`.
     let rows: &[(&str, &str)] = &[
         ("ta", "ta"),
         ("ta-IN", "ta"),

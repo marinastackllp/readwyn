@@ -1,6 +1,6 @@
-//! The language of the app (`docs/ui/text.md`, "The language of the app"): the rule that turns
-//! the preferred languages of the system and the choice of Settings into a folder of
-//! `locales/`, the scripts that some languages need, and the grouping of digits.
+//! The language of the app: the rule that turns the preferred languages of the system and
+//! the choice of Settings into a folder of `locales/`, the scripts that some languages need,
+//! and the grouping of digits.
 
 use crate::DEFAULT_LANGUAGE;
 
@@ -77,7 +77,7 @@ pub struct Decision {
 ///
 /// 1. The knob [`ryn_knobs::LANGUAGE`] (`variable`, `RYN_LANGUAGE`), for a translator and
 ///    the captures, if `locales/` has the folder. Only a debug build or a build with the
-///    feature `knobs` reads it (`docs/build-and-test.md`, "The developer knobs").
+///    feature `knobs` reads it.
 /// 2. The choice of Settings › Language (`chosen`), if `locales/` has the folder.
 /// 3. Else the first preferred language of the system that the app has
 ///    ([`language_of_system`]), else English.
@@ -85,7 +85,7 @@ pub struct Decision {
 ///    [`Script`]: Tamil, Japanese, Simplified Chinese, Traditional Chinese, and Korean), the
 ///    app is in English: it never shows boxes. The decision keeps the language that the user
 ///    wants ([`Decision::wanted`], `ryn_text::wanted_language`): the offer of the library
-///    shows it (`docs/features.md`, row 47).
+///    shows it.
 ///
 /// A language that the app does not have is ignored.
 pub fn decide(
@@ -242,8 +242,7 @@ const HANGUL: &[(u32, u32)] = &[
 
 /// True for the id of a message that draws before the font of its script is on this
 /// computer: the name of a language, the name of a script, and the offer of a language
-/// (`languages.ftl`). The app embeds a small font of their characters for each script
-/// (`docs/ui/design-assets.md`, "The fonts of the scripts").
+/// (`languages.ftl`). The app embeds a small font of their characters for each script.
 pub fn draws_before_font(id: &str) -> bool {
     ["languages-name-", "languages-script-", "languages-offer"]
         .iter()

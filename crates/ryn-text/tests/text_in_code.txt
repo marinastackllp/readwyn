@@ -1,3 +1,3 @@
-# The files that still have UI text in the code, each with its count of literals
-# (docs/ui/text.md, "The test of the text in the code"). Lower a count when you move text to
-# locales/; remove the line at 0. Never add a line or raise a count.
+# The files that still have UI text in the code, each with its count of literals.
+# Lower a count when you move text to locales/; remove the line at 0. Never add a line or
+# raise a count.
