@@ -147,3 +147,42 @@ fn without_a_match_the_highlight_is_unplaced() {
     assert_eq!(placed, Placement::Unplaced);
     assert_eq!(placed.range(), None);
 }
+
+#[test]
+fn a_text_without_the_soft_hyphens_of_the_book_places_in_each_edition() {
+    let soft = "Fear is the mind-kil\u{ad}ler, \u{200b} they\u{2060} said.";
+    let text = "Fear is the mind-killer, they said.";
+    let (one, two) = (["A won\u{ad}der.", soft], ["A won\u{ad}der.", text]);
+    let (one, two) = (chapter(&one), chapter(&two));
+    let anchor = anchored(&one, soft);
+    let stored = anchor.start as usize..anchor.end as usize;
+    let same = place(&one, &anchor.book_hash, &anchor, text);
+    assert_eq!(same, Placement::Stored(stored.clone()));
+    assert_eq!(place(&one, "bbbb", &anchor, text), Placement::Found(stored));
+    let without = place(&two, "bbbb", &anchor, text).range().unwrap();
+    assert_eq!(two.slice(without), text);
+    assert_eq!(place(&one, "bbbb", &anchor, "Fear."), Placement::Unplaced);
+}
+
+#[test]
+fn an_unseen_character_and_a_space_at_the_edge_of_a_text_are_not_in_its_place() {
+    for (paragraph, text) in [
+        ("One \u{200b} word", "\u{200b} word"),
+        ("One \u{200b} word next.", "\u{200b} word"),
+        ("One word \u{200b} next.", "word \u{200b}"),
+    ] {
+        let one = chapter(&[paragraph]);
+        let anchor = anchored(&one, text);
+        let other = chapter(&["Another start.", &paragraph.replace('\u{200b}', "")]);
+        for edition in [&one, &other] {
+            let placed = place(edition, "bbbb", &anchor, text).range();
+            let shown = placed.map(|r| edition.slice(r)).expect(paragraph);
+            assert_eq!(
+                shown.replace('\u{200b}', "").trim(),
+                "word",
+                "{paragraph:?}"
+            );
+            assert!(!shown.ends_with(' '), "{paragraph:?}: {shown:?}");
+        }
+    }
+}

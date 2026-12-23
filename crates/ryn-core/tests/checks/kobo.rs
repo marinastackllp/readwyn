@@ -1579,3 +1579,40 @@ fn a_book_with_a_decomposed_title_syncs_with_the_copy_of_the_recorded_path() {
     assert_eq!(recorded.len(), 1, "{recorded:?}");
     assert!(recorded[0].1.ends_with(".kepub.epub"), "{recorded:?}");
 }
+
+#[test]
+fn a_kobo_highlight_in_a_book_with_soft_hyphens_gets_its_place() {
+    const TEXT: &str = "It was a won\u{ad}der\u{ad}ful\u{200b} day.";
+    let env = Env::new();
+    let lib = env.imported();
+    let mut spec = ryn_fixtures::books::BookSpec::new("Soft Days", "Ann Author");
+    spec.chapters = vec![vec!["Before it.".into(), TEXT.into(), "After it.".into()]];
+    let book = env.add_new_book(&lib, "soft.epub", &spec);
+    let mut on_kobo = KoboBook::new("Books/Soft Days.kepub.epub", "Soft Days", "Ann Author");
+    on_kobo.read_status = 1;
+    on_kobo.opf_folder = Some("OEBPS".into());
+    on_kobo.file = Some(ryn_fixtures::books::kepub(&spec, "OEBPS"));
+    on_kobo.chapters = vec![("text/chapter1.xhtml".into(), None)];
+    let (span, sentence) = ryn_fixtures::books::kepub_spans(&spec.chapters[0])[1][0].clone();
+    assert_eq!(sentence.trim_end(), TEXT);
+    let mut highlight =
+        ryn_fixtures::kobo::KoboHighlight::new("soft", "text/chapter1.xhtml", TEXT, None);
+    highlight.start = Some((span.clone(), 0));
+    highlight.end = Some((span, TEXT.chars().count() as u32));
+    on_kobo.highlights = vec![highlight];
+    kobo_with(&env, on_kobo);
+
+    env.sync(&lib, SyncDirection::FromDevice);
+    let found = env.core.book(&lib, book).unwrap().annotations;
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(found[0].context.is_some(), "{found:?}");
+    let anchor = found[0].anchor.clone().expect("an anchor");
+    let epub = ryn_formats::BookText::open(&env.core.book_file(&lib, book).unwrap()).unwrap();
+    let chapter = epub.chapter(&anchor.chapter).unwrap();
+    let at = anchor.start as usize..anchor.end as usize;
+    assert_eq!(chapter.slice(at.clone()), TEXT);
+    for hash in [anchor.book_hash.as_str(), "another file"] {
+        let placed = ryn_formats::place(chapter, hash, &anchor, &found[0].text);
+        assert_eq!(placed.range(), Some(at.clone()), "{hash}");
+    }
+}

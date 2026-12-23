@@ -385,8 +385,10 @@ pub fn annotations(path: &str, clippings: &[&Clipping]) -> Vec<DeviceAnnotation>
                 return true;
             }
             budget -= cost;
-            let older_form = squeezed.contains(old.squeezed.as_str())
-                || old.squeezed.contains(squeezed.as_str());
+            let older_form = !squeezed.is_empty()
+                && !old.squeezed.is_empty()
+                && (squeezed.contains(old.squeezed.as_str())
+                    || old.squeezed.contains(squeezed.as_str()));
             // The new form keeps the ID of the oldest form, so that the library updates that
             // highlight and does not add a second one.
             if older_form && !replaced {

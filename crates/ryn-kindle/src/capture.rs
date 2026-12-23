@@ -11,6 +11,7 @@ use ryn_api::AnnotationLocation;
 use ryn_device::Capture;
 use ryn_device::DeviceAnnotation;
 use ryn_formats::{BookText, ChapterText, make_anchor, palm};
+use ryn_parse::clean::is_unseen;
 use unicode_normalization::UnicodeNormalization;
 
 const SEARCH_WINDOW: usize = 200;
@@ -306,8 +307,12 @@ impl KindleText {
     }
 }
 
+/// Composed form without the characters that a reader does not see, with each run of
+/// whitespace as one space, trimmed.
 fn spaced(text: &str) -> Vec<char> {
-    text.nfc()
+    text.chars()
+        .filter(|&c| !is_unseen(c))
+        .nfc()
         .collect::<String>()
         .split_whitespace()
         .collect::<Vec<_>>()
@@ -322,12 +327,19 @@ fn joins(c: char) -> bool {
         || ('\u{1161}'..='\u{11C2}').contains(&c)
 }
 
+/// The characters of `chars` in composed form, each with the range in `chars` of the
+/// characters that it comes from. A base character and the characters that join it
+/// compose together. The characters that a reader does not see are left out.
 fn compose(chars: &[char]) -> (Vec<char>, Vec<Range<usize>>) {
     let mut composed = Vec::with_capacity(chars.len());
     let mut origin = Vec::with_capacity(chars.len());
     let mut start = 0;
     while start < chars.len() {
         let mut end = start + 1;
+        if is_unseen(chars[start]) {
+            start = end;
+            continue;
+        }
         while end < chars.len() && joins(chars[end]) {
             end += 1;
         }

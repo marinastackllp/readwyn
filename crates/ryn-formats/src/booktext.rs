@@ -9,6 +9,7 @@ use std::thread;
 
 use parking_lot::Mutex;
 use ryn_api::{AnnotationContext, AnnotationLocation, Footnote, LabelPlace};
+use ryn_parse::clean::is_unseen;
 use ryn_parse::percent;
 use unicode_normalization::UnicodeNormalization;
 
@@ -535,6 +536,11 @@ fn spaced(text: &str) -> String {
         .join(" ")
 }
 
+fn seen(text: &str) -> String {
+    let seen: String = text.chars().filter(|&c| !is_unseen(c)).collect();
+    spaced(&seen)
+}
+
 fn note_label(text: &str) -> String {
     let digits: String = text
         .chars()
@@ -895,6 +901,10 @@ impl ChapterText {
         out.iter().rev().collect()
     }
 
+    /// The range without its outer spaces, if its text equals `quote` in composed form
+    /// with whitespace runs as one space, or if its shown text does
+    /// ([`ChapterText::shown_slice`]). The characters that a reader does not see
+    /// ([`ryn_parse::clean::is_unseen`]) do not count. Nothing else matches.
     pub fn quote(&self, range: Range<usize>, quote: &str) -> Option<Range<usize>> {
         if range.start > range.end || range.end > self.len() {
             return None;
@@ -906,10 +916,10 @@ impl ChapterText {
         while end > start && self.chars[end - 1] == ' ' {
             end -= 1;
         }
-        let quote = spaced(quote);
-        let matches = spaced(&self.slice(start..end)) == quote
-            || (self.has_hidden() && spaced(&self.shown_slice(start..end)) == quote);
-        (start < end && matches).then_some(start..end)
+        let quote = seen(quote);
+        let matches = seen(&self.slice(start..end)) == quote
+            || (self.has_hidden() && seen(&self.shown_slice(start..end)) == quote);
+        (!quote.is_empty() && matches).then_some(start..end)
     }
 
     fn paragraph_start(&self, position: usize) -> usize {
