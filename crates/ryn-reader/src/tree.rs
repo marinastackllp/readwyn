@@ -142,6 +142,7 @@ struct Frame {
     list_style: Option<ListStyle>,
     list_inside: bool,
     after: Option<String>,
+    generated_at: u64,
     rtl: bool,
     border_left: bool,
     border_right: bool,
@@ -179,6 +180,13 @@ struct RunBuild {
     before: Option<String>,
     after: Option<String>,
     ruby: Option<String>,
+}
+
+/// `ended`: the last element that gave text is closed.
+#[derive(Default)]
+struct Generated {
+    text: String,
+    ended: bool,
 }
 
 struct RubyBuild {
@@ -370,7 +378,8 @@ struct Builder<'a> {
     current: Option<BlockBuild>,
     pending_space: Option<(usize, Ink)>,
     frames_made: u64,
-    pending_generated: Option<String>,
+    pending_generated: Option<Generated>,
+    generated_made: u64,
     rubies: Vec<RubyBuild>,
     empty_markers: Vec<String>,
     empty_margin: f32,
@@ -835,13 +844,14 @@ impl<'a> Builder<'a> {
             list_style: declarations.list_style.or(parent.list_style),
             list_inside: declarations.list_inside.unwrap_or(parent.list_inside),
             after: None,
+            generated_at: self.generated_made,
             rtl,
             border_left: parent.border_left,
             border_right: parent.border_right,
             border_bottom: false,
             border_at: parent.border_at,
             border_right_at: parent.border_right_at,
-            block_at: if block {
+            block_at: if block || name == "hr" {
                 self.stack.len()
             } else {
                 parent.block_at
@@ -991,6 +1001,9 @@ impl<'a> Builder<'a> {
                 _ => BlockRole::Paragraph,
             };
             if !hidden {
+                if self.pending_generated.as_ref().is_some_and(|g| g.ended) {
+                    self.show_generated(position);
+                }
                 self.flush();
                 // Again after `flush`: the blocks before the element are not its blocks.
                 frame.out_at = self.out.len();
@@ -1066,11 +1079,11 @@ impl<'a> Builder<'a> {
                 declarations.margin_left.unwrap_or(0.0) + declarations.padding_left.unwrap_or(0.0);
             let halves = (room * 2.0).round().clamp(0.0, 40.0) as usize;
             if halves > 0 && !hidden && !keeps_layout {
-                let generated = self.pending_generated.get_or_insert_with(String::new);
-                generated.extend(std::iter::repeat_n('\u{2003}', halves / 2));
+                let mut room = "\u{2003}".repeat(halves / 2);
                 if halves % 2 == 1 {
-                    generated.push('\u{2002}');
+                    room.push('\u{2002}');
                 }
+                self.generate(&room);
             }
         }
         match name {
@@ -1132,9 +1145,7 @@ impl<'a> Builder<'a> {
                     && !hidden
                     && let Some(marker) = frame.marker.take()
                 {
-                    let generated = self.pending_generated.get_or_insert_with(String::new);
-                    generated.push_str(&marker);
-                    generated.push(' ');
+                    self.generate(&format!("{marker} "));
                 }
             }
             "a" => {
@@ -1260,15 +1271,71 @@ impl<'a> Builder<'a> {
                     space,
                 ));
             } else if let Some(text) = before.content.filter(|t| !t.is_empty()) {
-                self.pending_generated
-                    .get_or_insert_with(String::new)
-                    .push_str(&text);
+                self.generate(&text);
             }
         }
         frame.after = after
             .filter(shown)
             .and_then(|after| after.content)
             .filter(|t| !t.is_empty());
+    }
+
+    fn generate(&mut self, text: &str) {
+        self.pending_generated
+            .get_or_insert_with(Generated::default)
+            .text
+            .push_str(text);
+        self.generated_made += 1;
+    }
+
+    fn show_generated(&mut self, position: usize) {
+        let Some(mut text) = self
+            .pending_generated
+            .take()
+            .map(|generated| generated.text)
+            .filter(|text| !text.trim().is_empty())
+        else {
+            return;
+        };
+        if self.pending_space.take().is_some() {
+            text.insert(0, ' ');
+        }
+        let ink = self.ink();
+        self.start_line().runs.push(Some(RunBuild {
+            text: String::new(),
+            start: position,
+            chars: 0,
+            ink,
+            frame: UNKNOWN_FRAME,
+            before: Some(text),
+            after: None,
+            ruby: None,
+        }));
+    }
+
+    /// The element that ends must still be on top of the stack.
+    fn end_generated(&mut self, position: usize) {
+        let frame = self.top();
+        if frame.hidden || self.generated_made == frame.generated_at {
+            return;
+        }
+        match &*frame.name {
+            "table" | "thead" | "tbody" | "tr" => self.pending_generated = None,
+            "hr" => {
+                let below = std::mem::take(&mut self.pending_before);
+                self.show_generated(position);
+                match &mut self.current {
+                    Some(line) => line.block.space_after = below,
+                    None => self.pending_before = below,
+                }
+            }
+            _ if frame.block => self.show_generated(position),
+            _ => {
+                if let Some(generated) = &mut self.pending_generated {
+                    generated.ended = true;
+                }
+            }
+        }
     }
 
     fn open_table_part(
@@ -1467,6 +1534,7 @@ impl<'a> Builder<'a> {
                     .or_else(|| attribute(attrs, "href"));
                 if let Some(info) = src.and_then(|s| (self.resolver.image)(s)) {
                     let sized = self.image_style(attrs, style);
+                    self.show_generated(position);
                     if self
                         .current
                         .as_ref()
@@ -1505,6 +1573,7 @@ impl<'a> Builder<'a> {
                 }
             }
             "hr" => {
+                self.show_generated(position);
                 self.flush();
                 // In a browser, an `hr` that shows no line keeps its margins, and they do not join
                 // each other.
@@ -1537,6 +1606,7 @@ impl<'a> Builder<'a> {
                 ));
             }
             "br" => {
+                self.show_generated(position);
                 self.pending_space = None;
                 if std::mem::take(&mut self.after_inline_block) && self.current.is_none() {
                     return;
@@ -1617,6 +1687,7 @@ impl<'a> Builder<'a> {
         if self.stack.len() <= 1 {
             return;
         }
+        self.end_generated(position);
         let frame = self
             .stack
             .pop()
@@ -1640,11 +1711,22 @@ impl<'a> Builder<'a> {
         if frame.hidden {
             return;
         }
-        if let Some(text) = frame.after
-            && let Some(block) = &mut self.current
-            && let Some(Some(run)) = block.runs.last_mut()
-        {
-            run.after.get_or_insert_with(String::new).push_str(&text);
+        if let Some(text) = frame.after {
+            let waits =
+                self.pending_generated.is_some() && self.generated_made > frame.generated_at;
+            let last = self.current.as_mut().and_then(|b| b.runs.last_mut());
+            match last {
+                _ if waits => self.generate(&text),
+                Some(Some(run)) => run.after.get_or_insert_with(String::new).push_str(&text),
+                Some(None) => {
+                    self.generate(&text);
+                    self.show_generated(position);
+                }
+                None => {}
+            }
+        }
+        if name == "hr" {
+            self.flush();
         }
         if frame.block {
             self.flush();
@@ -1939,6 +2021,20 @@ impl<'a> Builder<'a> {
             .expect("the branch above fills `current`")
     }
 
+    fn start_line(&mut self) -> &mut BlockBuild {
+        let breaks = std::mem::take(&mut self.pending_breaks);
+        let inside = breaks > 0 && self.top().block_at == self.breaks_at;
+        let block = self.start_block();
+        if inside {
+            block
+                .runs
+                .extend(std::iter::repeat_n(None, breaks as usize));
+        } else if breaks > 0 {
+            block.block.lines_before = (block.block.lines_before + breaks).min(MAX_EMPTY_LINES);
+        }
+        block
+    }
+
     fn ink(&self) -> Ink {
         let top = self.top();
         Ink {
@@ -1954,16 +2050,7 @@ impl<'a> Builder<'a> {
             self.links[index].text.push(c);
         }
         self.after_inline_block = false;
-        let breaks = std::mem::take(&mut self.pending_breaks);
-        let inside = breaks > 0 && self.top().block_at == self.breaks_at;
-        let block = self.start_block();
-        if inside {
-            block
-                .runs
-                .extend(std::iter::repeat_n(None, breaks as usize));
-        } else if breaks > 0 {
-            block.block.lines_before = (block.block.lines_before + breaks).min(MAX_EMPTY_LINES);
-        }
+        let block = self.start_line();
         if before.is_none()
             && let Some(Some(run)) = block.runs.last_mut()
             && run.ink == ink
@@ -2069,6 +2156,7 @@ impl<'a> Builder<'a> {
                 _ => top.white_space,
             };
             if white_space != WhiteSpace::Normal && c == '\n' {
+                self.show_generated(position);
                 if let Some(block) = &mut self.current
                     && !block.runs.is_empty()
                 {
@@ -2084,7 +2172,8 @@ impl<'a> Builder<'a> {
                     });
                     let mut ink = self.ink();
                     ink.style.keep_spaces = !after_word;
-                    self.push_char(c, position, ink, None);
+                    let before = self.pending_generated.take().map(|g| g.text);
+                    self.push_char(c, position, ink, before);
                 }
             } else if has_text && self.pending_space.is_none() {
                 self.pending_space = Some((position, self.ink()));
@@ -2094,7 +2183,7 @@ impl<'a> Builder<'a> {
         if let Some((space, ink)) = self.pending_space.take() {
             self.push_char(' ', space, ink, None);
         }
-        let before = self.pending_generated.take();
+        let before = self.pending_generated.take().map(|g| g.text);
         if before.is_none() && self.extend_run(c, position) {
             return;
         }
@@ -2408,6 +2497,7 @@ fn walk_chapter<'a>(
         list_style: None,
         list_inside: false,
         after: None,
+        generated_at: 0,
         rtl: false,
         border_left: false,
         border_right: false,
@@ -2434,6 +2524,7 @@ fn walk_chapter<'a>(
         pending_space: None,
         frames_made: 0,
         pending_generated: None,
+        generated_made: 0,
         rubies: Vec::new(),
         empty_markers: Vec::new(),
         empty_margin: 0.0,

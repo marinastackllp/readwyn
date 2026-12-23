@@ -2313,3 +2313,137 @@ fn a_list_item_that_is_not_displayed_takes_no_number() {
         );
     }
 }
+
+#[test]
+fn the_text_of_a_before_of_an_empty_element_is_a_line_of_its_own() {
+    let shown = |css: &str, body: &str| -> Vec<String> {
+        blocks(css, body)
+            .iter()
+            .map(|b| match b {
+                RenderBlock::Text(t) => t
+                    .inlines
+                    .iter()
+                    .map(|i| match i {
+                        Inline::Text(run) => format!(
+                            "{}{}{}",
+                            run.before.as_deref().unwrap_or_default(),
+                            run.text,
+                            run.after.as_deref().unwrap_or_default()
+                        ),
+                        Inline::LineBreak => "|".to_owned(),
+                    })
+                    .collect(),
+                RenderBlock::Table { rows, .. } => rows
+                    .iter()
+                    .flatten()
+                    .map(|cell| {
+                        cell.iter()
+                            .flat_map(runs)
+                            .map(|run| {
+                                format!("[{}{}]", run.before.as_deref().unwrap_or(""), run.text)
+                            })
+                            .collect::<String>()
+                    })
+                    .collect::<Vec<_>>()
+                    .join(","),
+                RenderBlock::Rule { .. } => "rule".to_owned(),
+                RenderBlock::Image(_) => "image".to_owned(),
+            })
+            .collect()
+    };
+    let css = "hr { border: none } hr::before, .break::before { content: \"* * *\" } \
+               .break::after { content: \"!\" } .room { margin-left: 2em } \
+               ol { list-style-position: inside }";
+    for (body, lines) in [
+        ("<p>One.</p><hr/><p>Two.</p>", vec!["One.", "* * *", "Two."]),
+        ("<div>One.<hr/>Two.</div>", vec!["One.", "* * *", "Two."]),
+        (
+            "<p>One.</p><p class=\"break\"></p><p>Two.</p>",
+            vec!["One.", "* * *!", "Two."],
+        ),
+        (
+            "<p>One.</p><p class=\"break\"><br/></p><p>Two.</p>",
+            vec!["One.", "* * *|!", "Two."],
+        ),
+        (
+            "<p>One.</p><p><span class=\"break\"></span></p><p>Two.</p>",
+            vec!["One.", "* * *!", "Two."],
+        ),
+        (
+            "<p>One. <span class=\"break\"></span></p><p>Two.</p>",
+            vec!["One. * * *!", "Two."],
+        ),
+        (
+            "<p><span class=\"break\"></span>One.</p><p>Two.</p>",
+            vec!["* * *!One.", "Two."],
+        ),
+        (
+            "<p>One.<span class=\"room\"></span></p><p>Two.</p>",
+            vec!["One.", "Two."],
+        ),
+        ("<ol><li></li><li>One.</li></ol>", vec!["1. ", "2. One."]),
+        (
+            "<table><tr><td class=\"break\"></td><td>One.</td></tr></table><p>Two.</p>",
+            vec!["[* * *],[One.]", "Two."],
+        ),
+        (
+            "<table><tr class=\"break\"><td></td></tr></table><p>Two.</p>",
+            vec!["", "Two."],
+        ),
+        ("<p>One.</p><hr/>", vec!["One.", "* * *"]),
+        (
+            "<div>One.<span class=\"break\"></span><p>Two.</p></div>",
+            vec!["One.* * *!", "Two."],
+        ),
+        (
+            "<div><span class=\"break\"></span><p>Two.</p></div>",
+            vec!["* * *!", "Two."],
+        ),
+        (
+            "<div><span class=\"break\"></span><img src=\"a.png\"/></div>",
+            vec!["* * *!", "image"],
+        ),
+        (
+            "<p class=\"break\"><img src=\"a.png\"/></p><p>Two.</p>",
+            vec!["* * *", "image", "Two."],
+        ),
+        (
+            "<ol><li><img src=\"a.png\"/></li><li>One.</li></ol>",
+            vec!["1. ", "image", "2. One."],
+        ),
+        (
+            "<div>One.<br/><span class=\"break\"></span><br/>Two.</div>",
+            vec!["One.|* * *!|Two."],
+        ),
+        ("<p class=\"break\"><br/>One.</p>", vec!["* * *|One.!"]),
+        (
+            "<p>One.</p><p><br/><span class=\"break\"></span></p>",
+            vec!["One.", "|* * *!"],
+        ),
+        ("<ol><li><br/>One.</li></ol>", vec!["1. |One."]),
+        (
+            "<pre><span class=\"break\"></span>\nOne.</pre>",
+            vec!["* * *!|One."],
+        ),
+        (
+            "<pre><span class=\"break\"></span>  One.</pre>",
+            vec!["* * *!  One."],
+        ),
+    ] {
+        assert_eq!(shown(css, body), lines, "{body}");
+    }
+}
+
+#[test]
+fn the_text_of_a_before_of_an_hr_keeps_the_place_and_the_margins_of_the_hr() {
+    let blocks = blocks(
+        "p { margin: 0 } hr { border: none; margin: 2em 0 3em; text-align: center } \
+         hr::before { content: \"* * *\" }",
+        "<p>One.</p><hr/><p>Two.</p>",
+    );
+    let blocks = texts(&blocks);
+    assert_eq!(blocks.len(), 3);
+    assert_eq!(blocks[1].align, TextAlignment::Center);
+    assert_eq!((blocks[1].space_before, blocks[1].space_after), (2.0, 3.0));
+    assert_eq!(blocks[2].space_before, 0.0);
+}
