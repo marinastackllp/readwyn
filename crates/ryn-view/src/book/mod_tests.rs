@@ -1020,7 +1020,7 @@ fn a_load_of_another_book_first_saves_a_waiting_review() {
 }
 
 #[test]
-fn the_shown_file_is_the_reading_epub_else_the_first_file() {
+fn the_shown_file_is_the_epub_else_a_file_of_another_format() {
     let detail = middlemarch();
     let shown = shown_file(&detail).map(|f| f.format);
     assert_eq!(shown, Some(Format::Epub));

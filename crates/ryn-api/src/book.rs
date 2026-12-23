@@ -567,6 +567,14 @@ impl BookDetail {
         }
     }
 
+    /// The file that another app opens and that the file manager shows: the first file in the
+    /// order of [`Format::ALL`].
+    pub fn shown_file(&self) -> Option<&FileInfo> {
+        Format::ALL
+            .iter()
+            .find_map(|format| self.files.iter().find(|f| f.format == *format))
+    }
+
     /// The comic archive of the book: its first file in a comic format.
     pub fn comic_file(&self) -> Option<&FileInfo> {
         self.files.iter().find(|f| f.format.is_comic())

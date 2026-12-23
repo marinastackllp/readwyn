@@ -180,16 +180,12 @@ impl BookCalls for Core {
 
     fn book_file(&self, library: &LibraryId, book: BookId) -> ApiResult<PathBuf> {
         let detail = self.book(library, book)?;
-        Format::ALL
-            .iter()
-            .find_map(|format| detail.files.iter().find(|f| f.format == *format))
-            .map(|f| f.path.clone())
-            .ok_or_else(|| {
-                ApiError::not_found(text!(
-                    "core-no-book-file",
-                    title = detail.row.title.as_str()
-                ))
-            })
+        detail.shown_file().map(|f| f.path.clone()).ok_or_else(|| {
+            ApiError::not_found(text!(
+                "core-no-book-file",
+                title = detail.row.title.as_str()
+            ))
+        })
     }
 
     fn books_details(

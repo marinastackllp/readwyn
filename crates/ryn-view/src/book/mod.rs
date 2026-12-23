@@ -902,10 +902,9 @@ pub fn send_description(
     }
 }
 
-/// The file that the book screen names: the EPUB that the reader reads, else the first
-/// file.
+/// The file that "Open in …" names and opens.
 pub fn shown_file(detail: &BookDetail) -> Option<&FileInfo> {
-    detail.reading_epub().or(detail.files.first())
+    detail.shown_file()
 }
 
 pub fn open_in_label(app: Option<&str>) -> String {
