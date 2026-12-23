@@ -5,7 +5,7 @@ use ryn_api::{ApiError, ApiResult, CoverImage, CoverOrigin};
 use ryn_text::text;
 
 /// The bytes as a cover image, if they are an image that decodes
-/// (`ryn_formats::raster::decode_within`, `docs/security.md`):
+/// (`ryn_formats::raster::decode_within`):
 ///
 /// - A JPEG or a PNG of at most `crate::MAX_CHOSEN_COVER_PIXELS` keeps its bytes up to
 ///   the end of its image (`ryn_formats::image_end`): bytes after it, for example a whole

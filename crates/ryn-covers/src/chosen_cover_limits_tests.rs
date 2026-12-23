@@ -1,6 +1,6 @@
 //! A cover that the user chooses or pastes: a large PNG is scaled down while it decodes, a
 //! GIF becomes a PNG of its first frame on its logical screen, the bytes after an image go,
-//! and an image whose data is cut is refused (`docs/security.md`).
+//! and an image whose data is cut is refused.
 
 use super::*;
 

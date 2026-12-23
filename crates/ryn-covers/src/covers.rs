@@ -41,13 +41,13 @@ const MAX_THREADS: usize = 4;
 /// The largest thumbnail, as a multiple of each side of its box. A thumbnail that would
 /// be larger is scaled down until it fits, with the aspect ratio of its cover: its short
 /// side then covers less than its box. Only a cover wider than 8:3 or taller than 1:6
-/// reaches the limit (`docs/security.md`).
+/// reaches the limit.
 const MAX_THUMB_FACTOR: u32 = 4;
 
 /// The largest image file that the user can choose as a cover: 256 MiB. A cover from a
 /// camera or a scan is a few MB, a large uncompressed TIFF some tens of MB. The limit
 /// keeps a read of a huge or endless file (a device such as `/dev/zero`) from taking all
-/// memory (`docs/security.md`).
+/// memory.
 pub const MAX_COVER_FILE: u64 = 256 << 20;
 
 /// The JPEG quality of a thumbnail. At this quality and at full colour resolution, the
@@ -368,7 +368,7 @@ pub fn add_thumbnails<'a>(
 /// the header of the cover does not read, the cover is over `MAX_COVER_PIXELS` or another
 /// limit of [`decode_cover`], or it does not decode. The UI decodes a picture in full, without
 /// these limits, so it never gets such a cover: a GIF header before other bytes can claim
-/// gigapixels (`docs/security.md`).
+/// gigapixels.
 pub fn checked_thumbnail(folder: &Path, cover: &Path, size: ThumbBox) -> Option<PathBuf> {
     let stem = cover.file_stem()?.to_string_lossy().into_owned();
     for extension in ["jpg", "png"] {
@@ -430,8 +430,8 @@ pub fn thumbnail_size(width: u32, height: u32, size: ThumbBox) -> Option<(u32, u
 /// window cannot decode it as it is and the file write fails.
 fn make_thumbnail(folder: &Path, stem: &str, cover: &Path, size: ThumbBox) -> Option<PathBuf> {
     // A cover blob that is a link, a pipe, or a device is no picture: its read would never
-    // end, wait for ever, or read a file outside the library (`docs/security.md`, "Local
-    // storage"). The UI then never gets it either.
+    // end, wait for ever, or read a file outside the library. The UI then never
+    // gets it either.
     let bytes = read_cover(cover)?;
     // The size from the header alone: the header reader of the `image` crate inflates the
     // colour profile of a PNG and keeps its text chunks (`ryn_formats::raster`).

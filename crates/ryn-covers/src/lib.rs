@@ -21,5 +21,5 @@ pub use covers::{
 /// the library keeps it: 16 Mi pixels, for example 4096 x 4096. A larger JPEG or PNG is
 /// scaled down while it decodes ([`checked_image`]). The window decodes a cover in
 /// full: 64 MiB of RGBA at this size. A copy of `MAX_COVER_PIXELS` would take 256 MiB. The
-/// largest cover of `corpus/` has 2560 x 4093 pixels (`docs/security.md`).
+/// largest cover of `corpus/` has 2560 x 4093 pixels.
 pub(crate) const MAX_CHOSEN_COVER_PIXELS: u64 = 16 * 1024 * 1024;
