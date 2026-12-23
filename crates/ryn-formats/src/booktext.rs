@@ -1436,7 +1436,7 @@ impl EntryNames {
     }
 }
 
-fn unless_damaged(
+pub fn unless_damaged(
     read: Result<Option<Vec<u8>>, FormatError>,
 ) -> Result<Option<Vec<u8>>, FormatError> {
     match read {

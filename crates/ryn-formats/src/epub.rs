@@ -210,7 +210,13 @@ impl Book {
     }
 
     pub fn from_bytes(bytes: Vec<u8>) -> Result<Book, FormatError> {
-        Book::entries_of(Box::new(Cursor::new(bytes)))?.with_package()
+        Book::from_reader(Cursor::new(bytes))
+    }
+
+    pub fn from_reader(
+        source: impl Read + Seek + Send + Sync + 'static,
+    ) -> Result<Book, FormatError> {
+        Book::entries_of(Box::new(source))?.with_package()
     }
 
     pub(crate) fn with_package(mut self) -> Result<Book, FormatError> {

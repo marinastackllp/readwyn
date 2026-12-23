@@ -81,7 +81,7 @@ fn long_book() -> Arc<FakeBook> {
 }
 
 struct Opts {
-    book: Arc<FakeBook>,
+    book: Arc<dyn Book>,
     chapter: u32,
     offset: u32,
     word: bool,
@@ -784,6 +784,30 @@ fn one_clip_of_a_narration_that_does_not_read_is_skipped() {
     });
     wait(&run, "playing", |s| s.status == Status::Playing);
     play_until(&run, "Three.");
+}
+
+struct UnreadAfterTheCover;
+
+impl Book for UnreadAfterTheCover {
+    fn sentences(&self, chapter: u32) -> Result<Option<Vec<Sentence>>, String> {
+        match chapter {
+            0 => Ok(Some(Vec::new())),
+            _ => Err("The disk could not read a file.".to_owned()),
+        }
+    }
+}
+
+#[test]
+fn a_chapter_after_the_cover_that_does_not_read_fails_listening() {
+    let run = start_with(Opts {
+        book: Arc::new(UnreadAfterTheCover),
+        ..opts()
+    });
+    let state = wait(&run, "stopped", |s| s.status != Status::Preparing);
+    assert_eq!(
+        state.status,
+        Status::Failed("The disk could not read a file.".to_owned())
+    );
 }
 
 struct PassageBook;

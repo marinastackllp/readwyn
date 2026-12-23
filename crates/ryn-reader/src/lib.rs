@@ -14,6 +14,7 @@ use ryn_api::{
 };
 use ryn_formats::{
     BookText, ChapterText, Epub, FormatError, ReadBudget, Token, Tokenizer, local_name,
+    unless_damaged,
 };
 
 pub mod css;
@@ -58,6 +59,7 @@ const MAX_CHAPTER_NOTE_STEPS: usize = 16_000_000;
 const MAX_TOC_ENTRIES: usize = 100_000;
 
 pub struct ReaderDoc {
+    file: PathBuf,
     epub: RefCell<Epub>,
     text: BookText,
     spine: Vec<String>,
@@ -148,6 +150,7 @@ impl ReaderDoc {
             }
         }
         let mut doc = ReaderDoc {
+            file: path.to_owned(),
             epub: RefCell::new(epub),
             text,
             spine,
@@ -160,9 +163,13 @@ impl ReaderDoc {
             sheets: RefCell::new(SheetCache::default()),
             parsed_sheets: css::ParsedSheets::default(),
         };
-        let toc = doc.read_toc(&mut doc.epub.borrow_mut());
+        let toc = doc.read_toc(&mut doc.epub.borrow_mut())?;
         doc.toc = toc;
         Ok(doc)
+    }
+
+    pub fn file(&self) -> &Path {
+        &self.file
     }
 
     pub fn chapters(&self) -> &[String] {
@@ -247,23 +254,24 @@ impl ReaderDoc {
         note
     }
 
-    fn read(&self, path: &str) -> Option<Vec<u8>> {
-        self.epub.borrow_mut().read_entry(path).ok().flatten()
-    }
-
-    fn read_charged(&self, path: &str, limit: u64, budget: &Cell<u64>) -> Option<Vec<u8>> {
+    fn read_charged(
+        &self,
+        path: &str,
+        limit: u64,
+        budget: &Cell<u64>,
+    ) -> Result<Option<Vec<u8>>, FormatError> {
         let mut read = ReadBudget::new(budget.get());
         let result = self
             .epub
             .borrow_mut()
             .read_entry_charged(path, limit, &mut read);
-        let (bytes, cost) = match result {
-            Ok(Some(bytes)) => (Some(bytes), read.spent()),
-            Ok(None) => (None, 0),
-            Err(_) => (None, read.spent().max(FAILED_READ_COST)),
+        let cost = match &result {
+            Ok(Some(_)) => read.spent(),
+            Ok(None) => 0,
+            Err(_) => read.spent().max(FAILED_READ_COST),
         };
         budget.set(budget.get().saturating_sub(cost));
-        bytes
+        unless_damaged(result)
     }
 
     fn style_sheet(&self, css_path: &str, budget: &Cell<u64>) -> Option<String> {
@@ -275,6 +283,7 @@ impl ReaderDoc {
         }
         let text = self
             .read_charged(css_path, css::MAX_CSS_BYTES as u64, budget)
+            .ok()?
             .map(|bytes| ryn_formats::decode_text_file(&bytes));
         let mut sheets = self.sheets.borrow_mut();
         let size = text.as_ref().map_or(0, String::len);
@@ -309,7 +318,8 @@ impl ReaderDoc {
         if budget.get() == 0 {
             return None;
         }
-        let Some(bytes) = self.read_charged(&path, MAX_IMAGE_SIZE as u64, budget) else {
+        let read = self.read_charged(&path, MAX_IMAGE_SIZE as u64, budget);
+        let Some(bytes) = read.ok()? else {
             self.images.borrow_mut().insert(path, None);
             return None;
         };
@@ -383,10 +393,10 @@ impl ReaderDoc {
             // Not UI text: an error for developers: the reader asks only for a chapter of the book.
             .ok_or_else(|| FormatError::Malformed(format!("no chapter {index}")))?
             .clone();
-        // A document that does not read, or that is another kind of file, is an empty chapter: the
+        // A document that is damaged, or that is another kind of file, is an empty chapter: the
         // other chapters of the book still read.
-        let bytes = self
-            .read(&path)
+        let read = self.epub.borrow_mut().read_entry(&path);
+        let bytes = unless_damaged(read)?
             .filter(|bytes| !ryn_formats::is_binary_document(bytes))
             .unwrap_or_default();
         let html = ryn_formats::decode_text_file(&bytes);
@@ -531,16 +541,16 @@ impl ReaderDoc {
         ryn_formats::carry_bookmarks(&self.text, std::slice::from_mut(bookmark));
     }
 
-    fn read_toc(&self, epub: &mut Epub) -> Vec<TocEntry> {
+    fn read_toc(&self, epub: &mut Epub) -> Result<Vec<TocEntry>, FormatError> {
         let mut entries = Vec::new();
         if let Some(nav) = epub.nav_document()
-            && let Ok(Some(bytes)) = epub.read_entry(&nav)
+            && let Some(bytes) = unless_damaged(epub.read_entry(&nav))?
         {
             entries = self.resolve_toc(&nav, nav_toc(&ryn_formats::decode_text_file(&bytes)));
         }
         if entries.is_empty()
             && let Some(ncx) = epub.ncx_document()
-            && let Ok(Some(bytes)) = epub.read_entry(&ncx)
+            && let Some(bytes) = unless_damaged(epub.read_entry(&ncx))?
         {
             entries = self.resolve_toc(&ncx, ncx_toc(&ryn_formats::decode_text_file(&bytes)));
         }
@@ -554,7 +564,7 @@ impl ReaderDoc {
                 })
                 .collect();
         }
-        entries
+        Ok(entries)
     }
 
     fn resolve_toc(&self, document: &str, raw: Vec<(String, String, u32)>) -> Vec<TocEntry> {
@@ -809,3 +819,7 @@ mod lib_image_folder_tests;
 #[cfg(test)]
 #[path = "lib_png_for_window_tests.rs"]
 mod png_for_window_tests;
+
+#[cfg(test)]
+#[path = "lib_read_faults_tests.rs"]
+mod read_faults_tests;

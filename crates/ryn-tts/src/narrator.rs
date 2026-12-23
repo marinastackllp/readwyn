@@ -863,11 +863,16 @@ impl Narrator {
                         }
                     }
                     Ok(_) => {
-                        let first = start.next((chapter, 0)).ok().flatten();
+                        let first = start.next((chapter, 0));
+                        let mut inner = start.inner.lock();
                         match first {
-                            Some(pos) => start.inner.lock().cursor = pos,
-                            None => {
-                                start.inner.lock().status = Status::Ended;
+                            Ok(Some(pos)) => inner.cursor = pos,
+                            Ok(None) => {
+                                inner.status = Status::Ended;
+                                return;
+                            }
+                            Err(e) => {
+                                inner.status = Status::Failed(e);
                                 return;
                             }
                         }
