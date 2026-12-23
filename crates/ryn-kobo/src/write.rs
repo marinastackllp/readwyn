@@ -1186,6 +1186,7 @@ impl KoboDevice {
             let (kind_, color_) = (set_note.map_or("", kind), color::to_kobo(change.color));
             let mut optional = columns.kind_and_color(&kind_, &color_);
             match set_note {
+                // Not UI text: a column of the device database.
                 Some(note) => optional.push(("Annotation", note)),
                 // Not UI text: a column of the device database.
                 None => optional.retain(|(name, _)| *name != "Type"),
