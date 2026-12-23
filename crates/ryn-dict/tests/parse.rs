@@ -693,3 +693,45 @@ fn a_headword_of_one_word_said_twice_stays_whole() {
         "a priori"
     );
 }
+
+#[test]
+fn a_phrase_that_starts_with_a_name_is_a_phrase_of_its_own() {
+    let known = [
+        "for God's sake",
+        "God forbid",
+        "God willing",
+        "Rome was not built in a day",
+        "all roads lead to Rome",
+    ];
+    let god = made_up(
+        "god | ɡɒd | noun a deity. PHRASES for God's sake used to express impatience: hurry up. God willing, we leave soon. God forbid used to express a wish that a thing does not happen. God willing if all goes as one hopes.",
+        &known,
+    );
+    assert_eq!(terms(&god), ["for God's sake", "God forbid", "God willing"]);
+    let willing = phrase_entry(&god, "God willing").expect("the phrase");
+    assert_eq!(willing.parts[0].senses[0].text, "if all goes as one hopes");
+
+    let first = made_up(
+        "god | ɡɒd | noun a deity. PHRASES God forbid used to express a wish. God willing if all goes well.",
+        &known,
+    );
+    assert_eq!(terms(&first), ["God forbid", "God willing"]);
+
+    let rome = made_up(
+        "Rome | rəʊm | the capital of Italy. PHRASES all roads lead to Rome there are many ways to a goal. Rome was not built in a day a large task takes time.",
+        &known,
+    );
+    assert_eq!(
+        terms(&rome),
+        ["all roads lead to Rome", "Rome was not built in a day"]
+    );
+}
+
+#[test]
+fn an_example_that_starts_with_a_capital_is_not_a_phrase() {
+    let give = made_up(
+        "give | ɡɪv | verb hand over. PHRASES give someone five slap the hands of someone: Hail the hero. Give me five my man. give way yield. USAGE Give me is formal.",
+        &["give someone five", "give way", "Give me five"],
+    );
+    assert_eq!(terms(&give), ["give someone five", "give way"]);
+}

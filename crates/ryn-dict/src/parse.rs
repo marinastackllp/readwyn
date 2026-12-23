@@ -102,14 +102,22 @@ pub fn parse(text: &str, source: &str, terms: Terms) -> Option<Entry> {
     for (index, &(_, section, content)) in sections.iter().enumerate() {
         let content = content.trim();
         match section {
-            Section::Phrases => entry
-                .phrases
-                .extend(phrases(content, "", &entry.headword, terms)),
+            Section::Phrases => {
+                entry
+                    .phrases
+                    .extend(phrases(content, "", text, &entry.headword, terms))
+            }
             Section::PhrasalVerbs => {
                 entry
                     .phrases
                     // Not UI text: the words of the text of an English dictionary, data that the parser reads.
-                    .extend(phrases(content, "phrasal verb", &entry.headword, terms))
+                    .extend(phrases(
+                        content,
+                        "phrasal verb",
+                        text,
+                        &entry.headword,
+                        terms,
+                    ))
             }
             Section::Derivatives => entry.derivatives.extend(derivatives(content)),
             Section::Origin => {
@@ -560,13 +568,37 @@ fn subject(text: &str) -> Option<usize> {
     (capital && rest_lower && word.chars().count() >= 3 && next_lower).then_some(word.len())
 }
 
-fn phrase_starts(text: &str, headword: &str, terms: Terms) -> bool {
-    if !text.chars().next().is_some_and(char::is_lowercase) {
+fn is_name(word: &str, content: &str, entry: &str, headword: &str) -> bool {
+    let starts = |text: &str| {
+        text.strip_prefix(word)
+            .is_some_and(|rest| !rest.starts_with(char::is_alphanumeric))
+    };
+    headword.split_whitespace().any(starts)
+        || starts(content)
+        || entry.match_indices(word).any(|(i, _)| {
+            starts(&entry[i..])
+                && entry[..i]
+                    .strip_suffix(' ')
+                    .is_some_and(|before| before.ends_with(|c: char| c.is_lowercase() || c == ','))
+        })
+}
+
+fn phrase_starts(text: &str, content: &str, entry: &str, headword: &str, terms: Terms) -> bool {
+    let capital = text.chars().next().is_some_and(char::is_uppercase);
+    if capital {
+        let end = text.find(|c: char| !c.is_alphanumeric());
+        if !is_name(&text[..end.unwrap_or(text.len())], content, entry, headword) {
+            return false;
+        }
+    } else if !text.chars().next().is_some_and(char::is_lowercase) {
         return false;
     }
     let Some(length) = term_length(text, terms) else {
         return false;
     };
+    if capital && !text[length..].starts_with(' ') {
+        return false;
+    }
     let term = &text[..length];
     let stems: Vec<String> = headword
         .split_whitespace()
@@ -603,7 +635,7 @@ fn phrase_term(text: &str, terms: Terms) -> usize {
     length
 }
 
-fn phrases(content: &str, kind: &str, headword: &str, terms: Terms) -> Vec<Phrase> {
+fn phrases(content: &str, kind: &str, entry: &str, headword: &str, terms: Terms) -> Vec<Phrase> {
     let mut phrases = Vec::new();
     let mut start = 0;
     while start < content.len() {
@@ -614,7 +646,7 @@ fn phrases(content: &str, kind: &str, headword: &str, terms: Terms) -> Vec<Phras
             .into_iter()
             .filter(|&end| end >= term_length)
             .map(|end| end + 2)
-            .find(|&next| phrase_starts(&text[next..], headword, terms));
+            .find(|&next| phrase_starts(&text[next..], content, entry, headword, terms));
         let body_end = next.map_or(text.len(), |n| n - 1);
         phrases.push(phrase(
             &text[..term_length],

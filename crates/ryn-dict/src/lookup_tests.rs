@@ -13,6 +13,7 @@ const CHAPTER: &str = "chapter | ˈtʃaptə | noun a main division of a book.";
 const CHAPTER_11: &str = "Chapter 11 | ˌtʃaptər ɪˈlɛv(ə)n | noun protection from creditors.";
 const EMERGENCY: &str = "911 | ˌnʌɪnwʌnˈwʌn | noun the telephone number for emergencies.";
 const PAGO_PAGO: &str = "Pago Pago | ˌpɑːɡəʊ ˈpɑːɡəʊ | the chief port of American Samoa.";
+const GOD: &str = "god | ɡɒd | noun a deity. PHRASES for God's sake used to express impatience. God willing if all goes as one hopes.";
 const CAFE: &str = "cafe | ˈkafeɪ | noun a small restaurant.";
 const CAFE_NOIR: &str = "café noir | ˌkafeɪ ˈnwɑː | noun black coffee.";
 
@@ -40,6 +41,9 @@ impl Fake {
             ("chapter 11", CHAPTER_11),
             ("911", EMERGENCY),
             ("pago pago", PAGO_PAGO),
+            ("god", GOD),
+            ("for god's sake", GOD),
+            ("god willing", GOD),
         ]);
         Fake { definitions }
     }
@@ -244,5 +248,16 @@ fn a_name_of_one_word_said_twice_gives_its_entry() {
     assert_eq!(
         readings("the ship left Pago Pago at dawn", "Pago"),
         [reading("Pago Pago", 14, Some("Pago Pago"))]
+    );
+}
+
+#[test]
+fn a_phrase_with_a_capital_gives_its_own_entry() {
+    assert_eq!(
+        readings("we sail tomorrow, God willing", "God"),
+        [
+            reading("God willing", 18, Some("God willing")),
+            reading("God", 18, Some("god")),
+        ]
     );
 }
