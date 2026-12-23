@@ -8,7 +8,7 @@ use std::io::Read;
 use ryn_formats::refs::{Target, rewrite_css};
 use ryn_formats::{
     MAX_METADATA_LIST, Token, Tokenizer, clean_archive_path, decode_text_file, is_language_code,
-    local_name, resolve_href, twin_path,
+    local_name, publication_date, resolve_href, twin_path,
 };
 use ryn_parse::clean::{clean_text, clean_value};
 use ryn_parse::percent;
@@ -855,15 +855,8 @@ fn metadata(opf: &XmlElement, file: &[u8]) -> (Metadata, Option<String>) {
         }
     }
     // EPUB 3 allows one date.
-    let date = dates
-        .iter()
-        .find(|(event, _)| {
-            event
-                .as_deref()
-                .is_none_or(|ev| ev.to_ascii_lowercase().contains("publication"))
-        })
-        .or(dates.first());
-    if let Some((_, value)) = date {
+    let date = publication_date(dates.iter().map(|(event, value)| (event.as_deref(), value)));
+    if let Some(value) = date {
         dc.push(Dc::new("date", value.clone()));
     }
     let (uid, uid_scheme) = match uid {

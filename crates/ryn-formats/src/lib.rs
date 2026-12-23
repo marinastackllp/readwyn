@@ -54,7 +54,7 @@ pub use meta::{
     MAX_DECODED_IMAGE_BYTES, checked_image_extension, checked_isbn, classify_identifier,
     decode_cp1252, decode_text_file, decoded_image_bytes, encode_text_file, image_extension,
     image_too_large, is_binary_document, is_language_code, is_valid_isbn, normalize_date,
-    normalize_isbn,
+    normalize_isbn, publication_date,
 };
 pub use mobi::{extract_markup as mobi_markup, palmdoc_decompress, trailing_entries_size};
 pub use overlay::{Clip, PlacedClip, parse_smil, place_clips, read_media_overlays};

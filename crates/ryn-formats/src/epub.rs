@@ -13,7 +13,7 @@ use crate::html::html_to_text;
 use crate::markup::{Element, parse_document};
 use crate::meta::{
     checked_cover, classify_identifier, decode_text_file, image_extension, image_too_large,
-    is_binary_document, normalize_date,
+    is_binary_document, normalize_date, publication_date,
 };
 use crate::{EmbeddedMetadata, FormatError, MAX_COVER_PIXELS};
 
@@ -534,14 +534,7 @@ impl Book {
         }
         meta.description = texts("description").into_iter().next();
         meta.publisher = texts("publisher").into_iter().next();
-        let dates: Vec<&Element> = named("date").collect();
-        meta.pubdate = dates
-            .iter()
-            .find(|e| {
-                e.attr("event")
-                    .is_none_or(|ev| ev.to_ascii_lowercase().contains("publication"))
-            })
-            .or(dates.first())
+        meta.pubdate = publication_date(named("date").map(|e| (e.attr("event"), e)))
             .and_then(|e| normalize_date(&e.text()));
         meta.subjects = texts("subject");
         meta.series = self.series(&elements, &refined);

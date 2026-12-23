@@ -11,6 +11,22 @@ pub fn normalize_date(text: &str) -> Option<String> {
     normalize_date_at(text, ryn_api::local_offset)
 }
 
+pub fn publication_date<'e, T>(
+    events_and_dates: impl IntoIterator<Item = (Option<&'e str>, T)>,
+) -> Option<T> {
+    let mut other = None;
+    for (event, date) in events_and_dates {
+        let event = event.map(str::to_ascii_lowercase);
+        if event.as_deref().is_none_or(|e| e.contains("publication")) {
+            return Some(date);
+        }
+        if other.is_none() && event.is_some_and(|e| !e.contains("modification")) {
+            other = Some(date);
+        }
+    }
+    other
+}
+
 fn normalize_date_at(text: &str, offset_at: impl Fn(i64) -> i64) -> Option<String> {
     let text = text.trim();
     if let Some(instant) = Timestamp::parse_rfc3339(text) {

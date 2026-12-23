@@ -315,3 +315,30 @@ fn a_creator_with_several_roles_is_an_author_if_one_of_them_is_author() {
         ["Ann Artist", "Bob Writer"]
     );
 }
+
+#[test]
+fn a_date_of_modification_is_not_the_published_date() {
+    let pubdate = |dates: &str| {
+        let opf = format!(
+            r#"<package version="2.0"><metadata>{dates}</metadata><manifest/><spine/></package>"#
+        );
+        let (_dir, path) = write_epub(&opf, &[]);
+        read_metadata(&path).unwrap().pubdate
+    };
+    let modified = r#"<dc:date opf:event="modification">2021-07-04</dc:date>"#;
+    let created = r#"<dc:date opf:event="creation">2019-02-03</dc:date>"#;
+    let published = r#"<dc:date opf:event="original-publication">1935-01-01</dc:date>"#;
+    assert_eq!(pubdate(modified), None);
+    assert_eq!(
+        pubdate(&format!("{modified}{created}")).as_deref(),
+        Some("2019-02-03")
+    );
+    assert_eq!(
+        pubdate(&format!("{modified}{created}{published}")).as_deref(),
+        Some("1935-01-01")
+    );
+    assert_eq!(
+        pubdate("<dc:date>1935</dc:date>").as_deref(),
+        Some("1935-01-01")
+    );
+}
