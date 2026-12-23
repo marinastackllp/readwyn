@@ -1,5 +1,5 @@
-//! `watch` and `check`: a watcher of the tree of the work container for loop A
-//! (`docs/build-and-test.md`, "The loops of a task").
+//! `watch` and `check`: a watcher of the tree of the work container, which runs
+//! `cargo check` after each change of the code.
 //!
 //! `watch [CARGO-ARGS]` starts bacon without its screen (`bacon --headless --job check`) in
 //! the tree of the work container. bacon runs `cargo check CARGO-ARGS` each time a file of

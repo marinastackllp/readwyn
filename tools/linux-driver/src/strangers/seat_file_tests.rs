@@ -84,8 +84,7 @@ fn the_json_of_a_seat_reads_back_as_the_same_seat() {
 #[test]
 fn a_linux_seat_of_the_pool_names_the_holder_of_its_lease() {
     // `strangers seat` takes a slot of the pool `readwyn-strangers` through a holder of
-    // its own (docs/platforms/vm-linux.md, "The pool and the holders"); `strangers free`
-    // releases that lease.
+    // its own; `strangers free` releases that lease.
     let seat = parse(
         br#"{"kind": "linux", "vm": "readwyn-stranger-3", "remote": "remote-a", "out": "/r/a", "holder": "seat-2"}"#,
     )

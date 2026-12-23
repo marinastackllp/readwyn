@@ -1,6 +1,5 @@
-# The setup of the build container (docs/platforms/vm-linux.md, "The VM on the build server"). The
-# driver runs it as root with bash. Each part checks its result first, so a second run
-# continues. __TOOLCHAIN__ is the version of Rust of this Mac.
+# The setup of the build container. The driver runs it as root with bash. Each part checks
+# its result first, so a second run continues. __TOOLCHAIN__ is the version of Rust of this Mac.
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
 
@@ -8,9 +7,8 @@ cloud-init status --wait >/dev/null 2>&1 || true
 
 # The compilers and the libraries of Linux that the desktop app links against, and Java
 # for epubcheck of the conversion tests. 7-Zip makes the CB7 files of the tests of
-# ryn-formats (docs/build-and-test.md, "Checks that ran nothing"). The tests of
-# espeak-ng take the build of the pinned version that the driver makes after this script
-# (docs/platforms/vm-linux.md, "The tools of the work container").
+# ryn-formats. The tests of espeak-ng take the build of the pinned version that the
+# driver makes after this script.
 need=()
 for package in build-essential clang lld cmake nasm pkg-config git curl jq rsync zstd \
     locales ca-certificates libasound2-dev libdbus-1-dev libfontconfig-dev \

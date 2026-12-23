@@ -1,7 +1,7 @@
-//! The files that the harness writes for one stranger (docs/platforms/vm-linux.md, "The strangers"):
-//! a screenshot and a line of `actions.jsonl` for each action, the log of confusion
-//! (`confusion.jsonl` and `confusion.md`), the chapter (`chapter.md`), the summary, and
-//! `state.json` (the number of actions, and whether the stranger finished).
+//! The files that the harness writes for one stranger: a screenshot and a line of
+//! `actions.jsonl` for each action, the log of confusion (`confusion.jsonl` and
+//! `confusion.md`), the chapter (`chapter.md`), the summary, and `state.json` (the number of
+//! actions, and whether the stranger finished).
 
 use std::fs::{self, OpenOptions};
 use std::io::Write;

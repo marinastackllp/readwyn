@@ -47,8 +47,7 @@ fn the_guest_scripts_have_no_rm_and_fill_each_placeholder() {
 }
 
 /// "Restart now" of Settings starts a new process of the app and ends the old one. The new
-/// process must outlive the main process of the unit (`docs/platforms/vm-linux.md`, "A restart in a
-/// unit").
+/// process must outlive the main process of the unit.
 #[test]
 fn a_process_that_the_app_starts_outlives_the_unit() {
     let words = unit_words(None, false, &args(&["/opt/readwyn/readwyn"]));
@@ -71,8 +70,8 @@ fn the_next_run_ends_the_processes_of_the_old_unit() {
 }
 
 /// A command that only compiles takes no lease of the desktop VM, and a command that only
-/// uses the VM takes no work container (`docs/platforms/vm-linux.md`, "The build server: the connection and the leases"). `build` takes the
-/// lease of the VM itself, for its last step `install`.
+/// uses the VM takes no work container. `build` takes the lease of the VM itself, for its
+/// last step `install`.
 #[test]
 fn each_command_takes_the_lease_of_the_pools_that_it_uses() {
     for words in [
@@ -108,8 +107,7 @@ fn each_command_takes_the_lease_of_the_pools_that_it_uses() {
 
 /// `strangers image` builds the app in a work container. The other commands of the
 /// strangers take the lease of the pool `readwyn-strangers` themselves, through the holder
-/// of each seat (`docs/platforms/vm-linux.md`, "The pool and the holders"), not the lease
-/// of the checkout.
+/// of each seat, not the lease of the checkout.
 #[test]
 fn only_the_image_of_the_strangers_takes_a_lease_of_the_checkout() {
     assert_eq!(pools(&args(&["strangers", "image"])), [WORK_POOL]);
@@ -126,8 +124,8 @@ fn only_the_image_of_the_strangers_takes_a_lease_of_the_checkout() {
     }
 }
 
-/// The tree of a work container is the tree of `tools/readwyn-windows linux` too
-/// (`docs/platforms/vm-linux.md`, "The VM on the build server"): one tree and one `target`.
+/// The tree of a work container is the tree of `tools/readwyn-windows linux` too:
+/// one tree and one `target`.
 #[test]
 fn box_and_the_linux_check_share_one_tree() {
     assert_eq!(TREE, "/work/readwyn");
@@ -312,8 +310,8 @@ fn a_stream_sum_is_64_hex_digits() {
     assert_eq!(stream_sum(&format!("noise\n{sum}  /tmp/x\n")), Some(sum));
 }
 
-/// `build --capture` builds and stages only the capture binary of `ryn-ui`: loop C of a
-/// task needs no link of the app (`docs/platforms/vm-linux.md`, "The VM on the build server").
+/// `build --capture` builds and stages only the capture binary of `ryn-ui`: the
+/// captures need no link of the app.
 #[test]
 fn a_capture_build_builds_and_copies_only_the_capture_binary() {
     let options = build_options(&args(&["--capture"])).unwrap();
@@ -419,8 +417,7 @@ fn a_nextest_run_takes_the_profile_of_the_container_unless_it_names_one() {
     }
 }
 
-/// A run of tests in a work container sets `RYN_REQUIRE_ALL`, so a test that skips fails
-/// (docs/build-and-test.md, "Checks that ran nothing").
+/// A run of tests in a work container sets `RYN_REQUIRE_ALL`, so a test that skips fails.
 #[test]
 fn a_run_of_tests_requires_every_test() {
     assert_eq!(
@@ -535,8 +532,7 @@ fn another_cargo_command_keeps_its_words() {
 
 /// A run of tests in a work container takes the espeak-ng of the pinned version that `box
 /// setup build` builds into `.tools/` of the container: the espeak-ng of Ubuntu is older
-/// and gives other pinyin for Mandarin (`docs/platforms/vm-linux.md`, "The tools of the work
-/// container").
+/// and gives other pinyin for Mandarin.
 #[test]
 fn a_run_of_tests_takes_the_espeak_ng_of_the_container() {
     let program = "READWYN_ESPEAK=/work/readwyn/.tools/espeak/out/container/espeak-ng";

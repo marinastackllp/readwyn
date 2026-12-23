@@ -1,8 +1,8 @@
-//! The seat file of a stranger, `.strangers/seats/<CODE>.json` (docs/platforms/vm-linux.md, "The
-//! strangers"): the kind of the seat, its VM, the Incus remote of the VM, the folder of the
-//! record, and for a Linux seat the holder of its lease. `strangers seat` writes a Linux
-//! seat, `tools/readwyn-windows strangers seat` a Windows seat, and `start` of the MCP
-//! server, `strangers agent`, and `strangers free` read it.
+//! The seat file of a stranger, `.strangers/seats/<CODE>.json`: the kind of the seat, its VM,
+//! the Incus remote of the VM, the folder of the record, and for a Linux seat the holder of
+//! its lease. `strangers seat` writes a Linux seat, `tools/readwyn-windows strangers seat` a
+//! Windows seat, and `start` of the MCP server, `strangers agent`, and `strangers free` read
+//! it.
 //!
 //! ```json
 //! {"kind": "windows", "vm": "readwyn-win-1", "remote": "<remote>", "out": "/…/record"}

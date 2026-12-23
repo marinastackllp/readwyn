@@ -1,5 +1,5 @@
-//! The actions of a stranger on the screen of its VM (docs/platforms/vm-linux.md, "The strangers"),
-//! and the `xdotool` commands that send them in the X11 session of the VM.
+//! The actions of a stranger on the screen of its VM, and the `xdotool` commands that send
+//! them in the X11 session of the VM.
 
 use serde_json::Value;
 
@@ -424,16 +424,15 @@ fn windows_key(combo: &str) -> Result<String> {
 }
 
 /// True if `text` goes as it is through a line of `cmd.exe` and the ASCII file of a run in
-/// the session of a Windows VM (docs/platforms/vm-windows.md, "The desktop session"): printable ASCII
-/// without `%` (a variable of a batch file), `"`, and `\` (before a closing quote, it
-/// escapes the quote).
+/// the session of a Windows VM: printable ASCII without `%` (a variable of a batch file),
+/// `"`, and `\` (before a closing quote, it escapes the quote).
 fn plain_for_windows(text: &str) -> bool {
     text.chars()
         .all(|c| (c.is_ascii_graphic() || c == ' ') && !matches!(c, '%' | '"' | '\\'))
 }
 
 /// The words of `ryn-win-session do` that send the action in the desktop session of a
-/// Windows seat (docs/platforms/vm-linux.md, "A Windows seat"), and the pause before the screenshot:
+/// Windows seat, and the pause before the screenshot:
 /// the settle time of the action and 0.5 s, the shortest wait of a Linux seat. A `look`
 /// has no words. The modifiers of a click are held as on Linux (`HOLD` and `PAUSE`). A key
 /// name of X11 that `do` does not have (for example `Menu`) is an error before any input,

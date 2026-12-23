@@ -1,8 +1,7 @@
-//! The start states of the speech checks (`tools/linux-driver/speech/tasks.json`,
-//! `docs/platforms/vm-linux.md`, "The speech checks"): of each task, a check keeps only the start:
-//! the home, the commands of `ryn-check` before the app starts, the arguments of the app,
-//! and the commands of the other computer after the start. The checks do not read the other
-//! fields of an entry (the goal, the check of the result).
+//! The start states of the speech checks (`tools/linux-driver/speech/tasks.json`): of each
+//! task, a check keeps only the start: the home, the commands of `ryn-check` before the app
+//! starts, the arguments of the app, and the commands of the other computer after the start.
+//! The checks do not read the other fields of an entry (the goal, the check of the result).
 
 use serde_json::Value;
 

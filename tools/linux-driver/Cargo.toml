@@ -20,7 +20,7 @@ hex.workspace = true
 ryn-incus.workspace = true
 # The meaning of the exit status of `dc-lease`: the owner closed the pool (`ryn_land::lease`).
 ryn-land.workspace = true
-# The rule that reads the log of a test binary (docs/build-and-test.md, "Checks that ran nothing").
+# The source tree of the run, the private files, and the variable that makes a skipped test fail.
 ryn-test-rules.workspace = true
 serde_json.workspace = true
 

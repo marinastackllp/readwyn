@@ -1,5 +1,5 @@
-//! `capture [--language L] [OUT]`: the captures of `docs/platforms/linux.md`, "Captures of the
-//! screens", in the desktop VM of the build server.
+//! `capture [--language L] [OUT]`: the captures of the screens in the desktop VM of
+//! the build server.
 //!
 //! `ryn-vnc capture` (tools/vnc) drives the capture binary of `ryn-ui` as it does in a tart VM. Its
 //! commands in the guest go through `incus exec` from this Mac (`RYN_VNC_EXEC`), so a screen takes
@@ -28,7 +28,7 @@ const LINUX_SCREENS: [&str; 7] = [
 ];
 
 /// The screens of the macOS list that Linux leaves out: the access card of Sync shows only
-/// in the App Sandbox of macOS (`docs/platforms/linux.md`).
+/// in the App Sandbox of macOS.
 const MACOS_ONLY: [&str; 1] = ["sync-access"];
 
 /// The attempts of one capture. Each attempt after the first starts a new session of
@@ -104,8 +104,7 @@ pub fn script_fonts_in(folder: &Path) -> Result<Vec<String>> {
 }
 
 /// The number of captures that `themes` and `screens` ask for. An error if they ask for
-/// none: a capture of nothing would pass (docs/build-and-test.md, "Checks that ran
-/// nothing").
+/// none: a capture of nothing would pass.
 pub fn asked(themes: &[String], screens: &[String]) -> Result<usize> {
     if themes.is_empty() {
         return Err("no themes".into());

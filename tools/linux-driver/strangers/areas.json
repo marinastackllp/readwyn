@@ -1,5 +1,5 @@
 {
-  "about": "The areas of the manual that the strangers write (docs/platforms/vm-linux.md, \"The strangers\"). Each area has its goal in the words of a reader, the number of strangers of a round, and personas. A round takes personas that no earlier stranger of the area had. A prompt names no screen, control, file, or document of the app.",
+  "about": "The areas of the manual that the strangers write. Each area has its goal in the words of a reader, the number of strangers of a round, and personas. A round takes personas that no earlier stranger of the area had. A prompt names no screen, control, file, or document of the app.",
   "areas": [
     {
       "id": "first-run",

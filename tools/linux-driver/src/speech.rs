@@ -1,4 +1,4 @@
-//! The speech checks (`docs/platforms/vm-linux.md`, "The speech checks"; `docs/ui/accessibility.md`):
+//! The speech checks (`docs/information/screen-reader-checks.md`, "Speech checks with Orca"):
 //! fixed keys in the real app in the VM `readwyn-robots` of the build server, and what Orca
 //! must say, must not say, or may say only once after each step. The VM has seats: seat N is
 //! the user robotN with its own X server, Orca, and app. A check starts from the start state
@@ -23,8 +23,9 @@ use ryn_incus::Drive;
 use tasks::Task;
 
 // The instances of the server and the names in the VM keep the names of the robot users,
-// for which the VM was made (`docs/ui/accessibility.md`, "The robots"): a new name would need a
-// new VM, new volumes, and new seats. They are only here and in the scripts of `guest/`.
+// for which the VM was made
+// (`docs/information/screen-reader-checks.md`, "Decisions of the owner"): a new name would
+// need a new VM, new volumes, and new seats. They are only here and in the scripts of `guest/`.
 
 /// The VM of the seats, if no lease names one (`READWYN_SPEECH_VM`).
 pub const VM: &str = "readwyn-robots";
@@ -71,7 +72,7 @@ const COMMANDS: &[&str] = &[
 const USAGE: &str = "usage: readwyn-linux speech COMMAND [ARGS]
 
 The speech checks: fixed keys in the app in the VM of the seats, and what Orca must say
-after each step (docs/platforms/vm-linux.md, \"The speech checks\"). They run only when the owner asks.
+after each step. They run only when the owner asks.
 
   setup                 make the VM if it is missing, its seats, and the volume of the Kobo
                         image
@@ -692,7 +693,7 @@ for b in readwyn ryn-check ryn-make-fixtures ryn-make-library ryn-server; do
     mv {STAGE}/bin/$b.new {STAGE}/bin/$b
 done
 chmod -R a+rX {STAGE}/bin
-# The books of the base home and of the downloads (docs/platforms/vm-linux.md, "The speech checks").
+# The books of the base home and of the downloads.
 corpus={private}/corpus
 cp $corpus/epub2.0/pride-and-prejudice-pg1342wb20090324.epub \
    $corpus/epub2.0/great-expectations-pg1400wb20090325.epub \
@@ -771,10 +772,9 @@ fn copy_build(seats: &Seats) -> Result<()> {
     crate::copy_into_vm(&seats.incus, &seats.build, &seats.vm, None, &build_files())
 }
 
-/// ONNX Runtime of listening, where the app looks for it: `../lib/readwyn` from the program
-/// (`docs/platforms/linux.md`). It comes from `.tools/linux-sysroot/x86_64/onnxruntime/` of this
-/// checkout (`tools/fetch-linux-sysroot`; a worktree links the `.tools/` of the main
-/// checkout, `docs/build-and-test.md`).
+/// ONNX Runtime of listening, where the app looks for it: `../lib/readwyn` from the program.
+/// It comes from `.tools/linux-sysroot/x86_64/onnxruntime/` of this checkout
+/// (`tools/fetch-linux-sysroot`; a worktree links the `.tools/` of the main checkout).
 fn onnx_runtime(seats: &Seats) -> Result<()> {
     let lib = seats
         .repo
@@ -1419,8 +1419,7 @@ fn run_checks(seats: &Seats, rest: &[String]) -> Result<i32> {
 
 /// The checks of a run: the checks of `ids`, or every check if `ids` is empty. A run that
 /// would run no check, or a check that judges nothing (no step names a text of `says`,
-/// `not`, or `once`), is an error: it would pass without a check (docs/build-and-test.md,
-/// "Checks that ran nothing").
+/// `not`, or `once`), is an error: it would pass without a check.
 fn chosen(mut all: Vec<checks::Check>, ids: &[String]) -> Result<Vec<checks::Check>> {
     if let Some(missing) = ids.iter().find(|id| !all.iter().any(|c| &c.id == *id)) {
         return Err(format!("no check {missing}"));

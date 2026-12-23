@@ -1,11 +1,10 @@
-# The setup of the seats of the speech checks in their VM (docs/platforms/vm-linux.md, "The speech
-# checks"). The names in the VM (the users robotN, the units robot-*, the files
-# robots-open-link, /var/lib/robots, and /opt/robots) keep the names of the robot users, for
-# which the VM was made.
-# The driver runs it as root with bash. Each part checks its result first, so a second run
-# continues. __SEATS__ is the number of seats. Seat N is the user robotN with the X display
-# :(10+N), its own systemd user manager and D-Bus session, its own keyring, its own Orca,
-# and its own app.
+# The setup of the seats of the speech checks in their VM. The names in the VM
+# (the users robotN, the units robot-*, the files robots-open-link, /var/lib/robots, and
+# /opt/robots) keep the names of the robot users, for which the VM was made. The driver runs
+# it as root with bash. Each part checks its result first, so a second run continues.
+# __SEATS__ is the number of seats. Seat N is the user robotN with the X display :(10+N),
+# its own systemd user manager and D-Bus session, its own keyring, its own Orca, and its own
+# app.
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
 seats=__SEATS__

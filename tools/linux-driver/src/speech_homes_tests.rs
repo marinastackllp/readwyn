@@ -62,7 +62,7 @@ fn the_session_opens_the_book_in_the_reader_with_the_keys_of_a_reader() {
 #[test]
 fn the_home_fails_without_the_kept_page_starts_of_the_book() {
     let session = function("keeper_session");
-    // The file of the cache of "My library" for the book (docs/storage.md).
+    // The file of the cache of "My library" for the book.
     in_order(
         session,
         &[

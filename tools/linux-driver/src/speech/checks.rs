@@ -1,7 +1,6 @@
-//! The speech checks (`tools/linux-driver/speech/checks.json`, `docs/platforms/vm-linux.md`, "The
-//! speech checks"): a fixed sequence of keys from the start state of a task, and what Orca
-//! must say, must not say, or may say only once after a step. A check tests one behavior of
-//! the app with the real Orca, without an agent.
+//! The speech checks (`tools/linux-driver/speech/checks.json`): a fixed sequence of keys from
+//! the start state of a task, and what Orca must say, must not say, or may say only once after
+//! a step. A check tests one behavior of the app with the real Orca, without an agent.
 
 use serde_json::Value;
 

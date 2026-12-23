@@ -1,11 +1,11 @@
-# Makes the saved homes of one seat of the speech checks (docs/platforms/vm-linux.md, "The speech
-# checks"). The driver runs it as root with bash: `bash -s SEAT [HOME...]`. A saved home is
-# the whole home folder of the seat user after its setup, in /var/lib/robots/homes/<name>/<user>.
-# Each seat has its own copy, because the app keeps paths of the home in its files. The
-# homes: empty, base, kobo, kindle, stats, and peer (base, and the home of the other
-# computer in /var/lib/robots/homes/peer/<user>-peer). The home base, and each home that
-# starts from it, holds one reader session of The Keeper's Almanac in the app on the display
-# of the seat (keeper_session).
+# Makes the saved homes of one seat of the speech checks. The driver runs it as root with
+# bash: `bash -s SEAT [HOME...]`. A saved home is the whole home folder of the seat user
+# after its setup, in /var/lib/robots/homes/<name>/<user>. Each seat has its own copy,
+# because the app keeps paths of the home in its files. The homes: empty, base, kobo,
+# kindle, stats, and peer (base, and the home of the other computer in
+# /var/lib/robots/homes/peer/<user>-peer). The home base, and each home that starts from it,
+# holds one reader session of The Keeper's Almanac in the app on the display of the seat
+# (keeper_session).
 set -euo pipefail
 # The number of seats: seat N+__SEATS__ is the other computer of seat N.
 seats=__SEATS__
@@ -93,11 +93,11 @@ kept() {
     return 1
 }
 # One reader session of The Keeper's Almanac. The page of the book keeps the page starts
-# of the last layout of the reader in the cache (docs/storage.md, "The pages of the reader"), so that the
-# Highlights tab of a later session gives the page of the reader. The page starts need the
-# text system of a real window: the app runs on the display of the seat, and the keys of
-# a reader open the book in the reader (the path of the check
-# highlight-page-estimate-disagrees). The home fails without the file.
+# of the last layout of the reader in the cache, so that the Highlights tab of a later
+# session gives the page of the reader. The page starts need the text system of a real
+# window: the app runs on the display of the seat, and the keys of a reader open the book in
+# the reader (the path of the check highlight-page-estimate-disagrees). The home fails
+# without the file.
 keeper_session() {
     local title="The Keeper's Almanac" id library file status after started from
     id=$(book "$title")

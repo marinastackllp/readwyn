@@ -1,5 +1,4 @@
-//! `ryn-linux-box`: the driver of the Linux desktop VM of the build server
-//! (docs/platforms/vm-linux.md, "The VM on the build server").
+//! `ryn-linux-box`: the driver of the Linux desktop VM of the build server.
 //!
 //! The Mac holds the source tree and runs this driver. A build container of the server
 //! builds the app and the capture binary. The desktop VM runs them in its X11 session,
@@ -45,10 +44,9 @@ const COPY_PORTS: (u16, u16) = (7070, 8070);
 const SETUP_VM: &str = include_str!("../guest/setup-vm.sh");
 const SETUP_BUILD: &str = include_str!("../guest/setup-build.sh");
 /// The build of espeak-ng for the tests in the tree of a work container: `espeak-build
-/// container` (`docs/platforms/vm-linux.md`, "The tools of the work container"). It is
-/// espeak-ng 1.52.0, the version that the apps carry, with the data of every language. The
-/// espeak-ng of Ubuntu is older than the pinned version and gives other pinyin for Mandarin
-/// ([`cargo_words`]).
+/// container`. It is espeak-ng 1.52.0, the version that the apps carry, with the data of every
+/// language. The espeak-ng of Ubuntu is older than the pinned version and gives other pinyin
+/// for Mandarin ([`cargo_words`]).
 const ESPEAK: &str = ".tools/espeak/out";
 /// The temporary folder of a run of tests in a work container (`TMPDIR`): a folder of the
 /// tmpfs `/dev/shm`. The root of a work container is ZFS, and each sync of a file of the
@@ -362,7 +360,7 @@ fn run(args: &[String]) -> Result<i32> {
 /// Makes the build container from the image if it does not exist (16 CPUs, 24 GiB: the size
 /// of a work container of the pool), and runs `guest/setup-build.sh` in it. Then it builds
 /// [`ESPEAK`] in the container with `cargo run -p espeak-build -- container
-/// /work/readwyn/.tools` (`docs/reading/listening.md`, "Text to sounds").
+/// /work/readwyn/.tools`.
 fn setup_build(incus: &Incus, config: &Config) -> Result<()> {
     let build = &config.build;
     if incus.state(build).is_none() {
@@ -392,9 +390,9 @@ fn setup_build(incus: &Incus, config: &Config) -> Result<()> {
     )
 }
 
-/// The size of the desktop VM: its vCPUs, its memory in GiB, and its root disk in GiB. The table
-/// of the instances of `docs/platforms/vm-linux.md`, "The VM on the build server", gives the
-/// size of the VMs of the pool, and `vm_launch_words` makes a VM of that size.
+/// The size of the desktop VM: its vCPUs, its memory in GiB, and its root disk in GiB.
+/// `docs/information/vm-rules.md`, "The desktop VM of the build server", gives the same size,
+/// and `vm_launch_words` makes a VM of that size.
 const VM_SIZE: (u32, u32, u32) = (8, 8, 30);
 
 /// The words of `incus launch` for the desktop VM `name`: the image, and the size of
@@ -473,11 +471,11 @@ pub fn ignored_excludes(listed: &[u8]) -> Vec<String> {
 /// superuser as the user `nobody`), without a D-Bus session, voices, or a GPU, and without the tools of
 /// the Mac in `.tools/` (`tools/fetch-tools`): the sync leaves out `.tools/` of the checkout, and
 /// the container has only the tools that `box setup build` puts there (espeak-ng) and the tools
-/// that a person copies in (`docs/platforms/vm-linux.md`, "The tools of the work container"). So
-/// the tests that need one of them fail there (the comment of the profile `container` in
-/// `.config/nextest.toml`), and the tests that wait fixed times can fail under the load of the
-/// server. Leave out the four 3D crates and `ryn-convert` (`--exclude`), and compare a failure with
-/// a run of the same tests on `main`, in a worktree of its own.
+/// that a person copies in. So the tests that need one of them fail there (the comment of the
+/// profile `container` in `.config/nextest.toml`), and the tests that wait fixed times can fail
+/// under the load of the server. Leave out the four 3D crates and `ryn-convert` (`--exclude`;
+/// `docs/information/vm-rules.md`, "Work containers and `incus`"), and compare a failure with a
+/// run of the same tests on `main`, in a worktree of its own.
 fn cargo_words(rest: &[String]) -> Vec<String> {
     let mut words = vec!["cargo".to_owned()];
     words.extend(rest.iter().cloned());
@@ -548,10 +546,10 @@ fn cargo_subcommand(rest: &[String]) -> Option<&str> {
 }
 
 /// The words `cargo …` of a run of tests (`cargo test`, `cargo nextest run`) with the rules
-/// against a check that ran nothing (`docs/build-and-test.md`, "Checks that ran nothing"):
-/// `RYN_REQUIRE_ALL=1` in the environment, so that a test that skips fails, and, for
-/// `nextest run`, `--no-tests=fail` unless the words name `--no-tests`: nextest then fails
-/// a run that ran no test, for example a filter that matches nothing. Other words stay.
+/// against a check that ran nothing: `RYN_REQUIRE_ALL=1` in the environment, so that a test
+/// that skips fails, and, for `nextest run`, `--no-tests=fail` unless the words name
+/// `--no-tests`: nextest then fails a run that ran no test, for example a filter that
+/// matches nothing. Other words stay.
 pub fn test_run_words(mut words: Vec<String>) -> Vec<String> {
     let rest = words.get(1..).unwrap_or_default();
     let run = words
@@ -584,9 +582,8 @@ pub fn test_run_words(mut words: Vec<String>) -> Vec<String> {
 /// there before, and its `target/` is warm. rsync compares the files by their sums and keeps
 /// the times of the container (no `-t`): a file that changes gets the time of the sync, so
 /// cargo builds it again, also when the time of the file of this checkout is older than the
-/// last build (`docs/platforms/vm-linux.md`, "The build server: the connection and the leases").
-/// macOS has openrsync (protocol 29), so the sync uses only `-rl`, `--checksum`, `--delete`,
-/// `--exclude`, and `-e`.
+/// last build. macOS has openrsync (protocol 29), so the sync uses only `-rl`,
+/// `--checksum`, `--delete`, `--exclude`, and `-e`.
 pub fn sync(incus: &Incus, config: &Config) -> Result<()> {
     incus.up(&config.build, Duration::from_secs(300))?;
     let me = std::env::current_exe().map_err(|e| format!("this program: {e}"))?;
@@ -652,10 +649,10 @@ pub fn sync(incus: &Incus, config: &Config) -> Result<()> {
 }
 
 /// Sends the private files of the tree to the build container, if the container does not
-/// hold the files of that commit (`docs/build-and-test.md`, "The private files"). The files
-/// come from the store of this machine: `ryn_test_rules::private::fetch` brings them there
-/// first, if they are missing. A machine without access to the private repository cannot
-/// run the gate, so the error names the cause.
+/// hold the files of that commit. The files come from the store of this machine:
+/// `ryn_test_rules::private::fetch` brings them there first, if they are missing. A machine
+/// without access to the private repository cannot run the gate, so the error names the
+/// cause.
 fn sync_private(incus: &Incus, config: &Config, me: &Path) -> Result<()> {
     let folder = private::work_folder(&config.repo)?;
     if incus.sh_test(&config.build, None, &private::work_present_script(&folder)) {
@@ -703,8 +700,7 @@ pub fn build_options(rest: &[String]) -> Result<BuildOptions> {
 /// The script of the build container that builds the binaries of `options` and puts them,
 /// without their debug information, with their `SHA256SUMS`, into [`STAGE`]. A release build
 /// reads the developer knobs (the feature `knobs`), as a debug build does: the captures and the
-/// checks in the VM give the app knobs, for example `RYN_LANGUAGE` (`docs/build-and-test.md`,
-/// "The developer knobs").
+/// checks in the VM give the app knobs, for example `RYN_LANGUAGE`.
 pub fn build_script(options: BuildOptions) -> String {
     let (flag, dir) = if options.release {
         ("--release --features knobs", "release")
@@ -736,8 +732,8 @@ ls -l {STAGE}"#
 /// `sync`, then builds the app (`readwyn` of `ryn-app`) and the capture binary of
 /// `ryn-ui` in the build container, or with `--capture` only the capture binary, and copies
 /// them, without their debug information (`objcopy --strip-debug`), into [`BIN_DIR`] of the
-/// VM (`install`). The captures of loop C (`docs/build-and-test.md`, "The loops of a task")
-/// need no link of the app: with `--capture`, the app in the VM stays as it was.
+/// VM (`install`). The captures need no link of the app: with `--capture`, the app in the
+/// VM stays as it was.
 fn build(incus: &Incus, config: &Config, rest: &[String]) -> Result<i32> {
     let options = build_options(rest)?;
     sync(incus, config)?;
@@ -749,7 +745,7 @@ fn build(incus: &Incus, config: &Config, rest: &[String]) -> Result<i32> {
 }
 
 /// True if the lease tool `dc-lease` is on the PATH. Without it, the commands run without a
-/// lease (`docs/platforms/vm-linux.md`, "The build server: the connection and the leases").
+/// lease.
 pub fn dc_lease_on_path() -> bool {
     std::env::var_os("PATH")
         .is_some_and(|path| std::env::split_paths(&path).any(|d| d.join("dc-lease").is_file()))
@@ -1087,7 +1083,7 @@ fn unit_words(locale: Option<&Locale>, wait: bool, command: &[String]) -> Vec<St
         "--collect",
         "--quiet",
         // "Restart now" starts a new process of the app: the default kill mode would end
-        // it with the old one (`docs/platforms/vm-linux.md`, "A restart in a unit").
+        // it with the old one.
         "--property=KillMode=process",
     ]
     .map(String::from)
