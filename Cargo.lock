@@ -7836,6 +7836,7 @@ dependencies = [
  "ryn-host",
  "ryn-http",
  "ryn-parse",
+ "ryn-speech",
  "ryn-text",
  "ryn-tts",
  "serde_json",

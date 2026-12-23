@@ -22,7 +22,7 @@ fn speaking(
 ) -> thread::JoinHandle<()> {
     let before = fake.started().len();
     let s = speech.clone();
-    let handle = thread::spawn(move || s.speak(text, language));
+    let handle = thread::spawn(move || s.begin(|| ()).speak(text, language));
     let start = Instant::now();
     while fake.started().len() == before {
         assert!(
@@ -104,7 +104,7 @@ fn a_stop_stops_the_speech_and_the_speech_returns() {
     let fake = fake();
     let speech = Arc::new(Speech::new(fake.clone()));
     let handle = speaking(&speech, &fake, "forlorn", None);
-    speech.stop();
+    speech.stop(|| ());
     joins_soon(handle);
     assert_eq!(fake.stops(), 1);
     assert!(!fake.is_speaking());
@@ -118,7 +118,7 @@ fn a_new_speech_ends_the_one_that_goes_on() {
     let second = speaking(&speech, &fake, "gave", None);
     joins_soon(first);
     assert!(!second.is_finished(), "the new speech goes on");
-    speech.stop();
+    speech.stop(|| ());
     joins_soon(second);
     assert_eq!(
         fake.started()
@@ -133,7 +133,7 @@ fn a_new_speech_ends_the_one_that_goes_on() {
 fn a_stop_without_speech_does_nothing_harmful() {
     let fake = fake();
     let speech = Speech::new(fake.clone());
-    speech.stop();
+    speech.stop(|| ());
     assert!(!fake.is_speaking());
     assert!(fake.started().is_empty());
 }

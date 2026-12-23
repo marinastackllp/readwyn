@@ -1,50 +1,58 @@
 use ryn_api::listen::is_voice_id;
 use ryn_api::{ApiResult, BookDetail, BookId, BookVoice, LibraryId, WordBook};
-use ryn_speech::variety;
+use ryn_speech::{Turn, variety};
 use ryn_store::Event;
 
 use ryn_host::voice::{detect_later, language_code};
 
+use crate::listening::speech_tag;
 use crate::{Core, store_error};
 
 impl Core {
     pub(crate) fn speak_text(&self, text: &str, book: Option<&WordBook>) -> ApiResult<()> {
+        let turn = self.begin_speech();
         let (language, voice) = match book {
             Some(book) => self.book_language_and_voice(&book.library, book.book),
             None => (Ok(None), Ok(BookVoice::default())),
         };
         let language = language.ok().flatten();
-        self.speak_in_voice(text, language.as_deref(), &voice.unwrap_or_default());
+        self.speak_in_voice(&turn, text, language.as_deref(), &voice.unwrap_or_default());
         Ok(())
     }
 
     /// `language` and `voice` come from the server of the book.
-    pub fn speak_in_voice(&self, text: &str, language: Option<&str>, voice: &BookVoice) {
+    pub fn speak_in_voice(
+        &self,
+        turn: &Turn<'_>,
+        text: &str,
+        language: Option<&str>,
+        voice: &BookVoice,
+    ) {
         let language = language.map(language_code);
+        let language = language.as_deref();
         let chosen = voice.chosen.as_deref();
         let system_voice = chosen.filter(|id| !is_voice_id(id));
-        let system = speech_tag(
-            system_voice.or(voice.automatic.as_deref()),
-            language.as_deref(),
-        );
+        let system = speech_tag(system_voice.or(voice.automatic.as_deref()), language);
         let spoken = language
-            .as_deref()
             .or_else(|| Some(ryn_tts::catalog::voice(chosen?)?.tag))
             .or(system.as_deref());
         if system_voice.is_none()
             && spoken.is_some()
-            && let Ok(true) = self
-                .listening
-                .speak_term_with_voice(self, text, spoken, Some(voice))
+            && let Ok(true) =
+                self.listening
+                    .speak_term_with_voice(self, turn, text, spoken, Some(voice))
         {
             return;
         }
-        self.speech.speak(text, system.as_deref());
+        turn.speak(text, system.as_deref());
+    }
+
+    pub fn begin_speech(&self) -> Turn<'_> {
+        self.speech.begin(|| self.listening.end_term_clip())
     }
 
     pub(crate) fn stop_term_speech(&self) {
-        self.speech.stop();
-        self.listening.stop_voice_speech();
+        self.speech.stop(|| self.listening.end_term_clip());
     }
 
     /// Only an app of an earlier build with the same `PROTOCOL` asks for it.
@@ -83,15 +91,6 @@ impl Core {
         let code = language_code(language.split(['-', '_']).next().unwrap_or(language));
         self.speech.varieties(&code)
     }
-}
-
-fn speech_tag(voice: Option<&str>, language: Option<&str>) -> Option<String> {
-    let speaks = |tag: &str| {
-        let tag = ryn_tts::catalog::voice(tag).map_or(tag, |v| v.tag);
-        language.is_none_or(|l| ryn_speech::same_language(tag, l))
-    };
-    let tag = voice.filter(|tag| speaks(tag));
-    tag.or(language).map(str::to_owned)
 }
 
 fn detect(detail: &BookDetail) -> ApiResult<Event> {

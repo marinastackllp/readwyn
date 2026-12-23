@@ -12,14 +12,15 @@ use std::time::{Duration, Instant};
 use ryn_api::calls::*;
 use ryn_api::{BookEdit, BookId, WordBook};
 use ryn_core::{Core, Services};
-use ryn_speech::{FakeSpeaker, Speaker};
-use ryn_store::Clock;
+use ryn_speech::{FakeSpeaker, Speaker, Voice};
+use ryn_store::{Clock, StepClock};
 use ryn_tts::TtsError;
 use ryn_tts::engine::Synth;
 use ryn_tts::output::{Manual, Output};
 use support::Env;
 
 const PIRANESI: BookId = BookId(7);
+const ARAM: BookId = BookId(9);
 const LONG: Duration = Duration::from_secs(10);
 
 struct FakeVoice;
@@ -32,6 +33,53 @@ impl Synth for FakeVoice {
 
 fn fake_voice() -> ryn_core::listening::VoiceMaker {
     Arc::new(|_folder: &Path, _spec| Ok(Box::new(FakeVoice) as Box<dyn Synth>))
+}
+
+#[derive(Default)]
+struct Gate {
+    closed: AtomicBool,
+    reached: AtomicBool,
+}
+
+impl Gate {
+    fn pass(&self) {
+        while self.closed.load(Ordering::SeqCst) {
+            self.reached.store(true, Ordering::SeqCst);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+}
+
+struct GatedSpeaker {
+    gate: Arc<Gate>,
+    fake: Arc<FakeSpeaker>,
+}
+
+impl Speaker for GatedSpeaker {
+    fn voices(&self) -> Vec<Voice> {
+        self.fake.voices()
+    }
+
+    fn voice_for(&self, language: &str) -> Option<Voice> {
+        self.gate.pass();
+        self.fake.voice_for(language)
+    }
+
+    fn default_language(&self) -> Option<String> {
+        self.fake.default_language()
+    }
+
+    fn start(&self, text: &str, voice: Option<&str>) {
+        self.fake.start(text, voice);
+    }
+
+    fn stop(&self) {
+        self.fake.stop();
+    }
+
+    fn is_speaking(&self) -> bool {
+        self.fake.is_speaking()
+    }
 }
 
 fn tamil_speaker() -> Arc<FakeSpeaker> {
@@ -184,4 +232,88 @@ fn a_word_of_a_book_with_the_system_voice_speaks_in_the_system_voice() {
     assert!(output.queued().is_empty(), "{:?}", output.queued());
     speaker.finish();
     assert!(ended.recv_timeout(LONG).is_ok(), "the speech goes on");
+}
+
+#[test]
+fn a_stop_while_the_voice_of_the_book_is_looked_up_stops_the_speech() {
+    let output = Arc::new(Manual::new(24_000));
+    let clock = StepClock::at(support::START, 1000);
+    let (core, book) =
+        speech_core_with(output.clone(), fake_voice(), clock.clone(), tamil_speaker());
+    // The first speech of an imported book stores its voice, and the store asks the clock.
+    clock.hold();
+    let ended = in_thread(move || core.speak("forlorn", Some(&book)).unwrap());
+    until("the voice is looked up", || clock.a_read_waited());
+    core.stop_speaking().unwrap();
+    clock.release();
+    until("the speech ends or sounds", || {
+        ended.try_recv().is_ok() || !output.queued().is_empty()
+    });
+    assert!(output.queued().is_empty(), "{:?}", output.queued());
+}
+
+#[test]
+fn a_stop_while_the_system_looks_for_a_voice_stops_the_speech() {
+    let gate = Arc::new(Gate::default());
+    let fake = tamil_speaker();
+    let (core, book) = speech_core_with(
+        Arc::new(Manual::new(24_000)),
+        fake_voice(),
+        Arc::new(ryn_store::SystemClock),
+        Arc::new(GatedSpeaker {
+            gate: gate.clone(),
+            fake: fake.clone(),
+        }),
+    );
+    let aram = WordBook { book: ARAM, ..book };
+    gate.closed.store(true, Ordering::SeqCst);
+    let ended = in_thread(move || core.speak("அறம்", Some(&aram)).unwrap());
+    until("the system looks for a voice", || {
+        gate.reached.load(Ordering::SeqCst)
+    });
+    core.stop_speaking().unwrap();
+    gate.closed.store(false, Ordering::SeqCst);
+    until("the speech ends or sounds", || {
+        ended.try_recv().is_ok() || !fake.started().is_empty()
+    });
+    assert!(fake.started().is_empty(), "{:?}", fake.started());
+}
+
+#[test]
+fn a_new_word_or_sample_stops_the_one_of_the_other_kind_of_voice() {
+    let output = Arc::new(Manual::new(24_000));
+    let speaker = tamil_speaker();
+    let (core, english) = speech_core_with(
+        output.clone(),
+        fake_voice(),
+        Arc::new(ryn_store::SystemClock),
+        speaker.clone(),
+    );
+    let tamil = WordBook {
+        book: ARAM,
+        ..english.clone()
+    };
+    let system_word = |count: usize| {
+        let tamil = tamil.clone();
+        let ended = in_thread(move || core.speak("அறம்", Some(&tamil)).unwrap());
+        until("the system speaks", || speaker.started().len() == count);
+        ended
+    };
+
+    let first = system_word(1);
+    let second = in_thread(move || core.speak("forlorn", Some(&english)).unwrap());
+    until("the downloaded voice speaks", || output.queued().len() == 1);
+    assert!(!speaker.is_speaking(), "the word of the system goes on");
+    assert!(first.recv_timeout(LONG).is_ok(), "the first call goes on");
+
+    let third = system_word(2);
+    assert!(output.queued().is_empty(), "{:?}", output.queued());
+    assert!(second.recv_timeout(LONG).is_ok(), "the second call goes on");
+
+    let sample = in_thread(move || core.play_voice_sample("natural-heart").unwrap());
+    until("the sample plays", || output.queued().len() == 1);
+    assert!(!speaker.is_speaking(), "the word of the system goes on");
+    assert!(third.recv_timeout(LONG).is_ok(), "the third call goes on");
+    core.stop_speaking().unwrap();
+    assert!(sample.recv_timeout(LONG).is_ok(), "the sample goes on");
 }

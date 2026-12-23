@@ -2441,6 +2441,7 @@ impl DictionaryCalls for Client {
     }
 
     fn speak(&self, text: &str, book: Option<&WordBook>) -> ApiResult<()> {
+        let turn = self.local.begin_speech();
         if book.is_some() {
             self.restored()?;
         }
@@ -2450,7 +2451,7 @@ impl DictionaryCalls for Client {
         };
         let language = language.ok().flatten();
         self.local
-            .speak_in_voice(text, language.as_deref(), &voice.unwrap_or_default());
+            .speak_in_voice(&turn, text, language.as_deref(), &voice.unwrap_or_default());
         Ok(())
     }
 

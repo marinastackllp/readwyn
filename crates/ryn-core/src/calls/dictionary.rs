@@ -78,7 +78,8 @@ impl DictionaryCalls for Core {
     }
 
     fn play_voice_sample(&self, voice: &str) -> ApiResult<()> {
-        self.listening.play_sample(self, voice)
+        self.listening
+            .play_sample(self, &self.begin_speech(), voice)
     }
 
     fn ready_voices(&self, language: &str) -> ApiResult<Vec<ryn_api::VoiceOption>> {

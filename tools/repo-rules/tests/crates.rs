@@ -236,7 +236,7 @@ const CORE_AREAS_STILL_INSIDE: &[(&str, &str)] = &[];
 
 const CORE_AREAS_STILL_INSIDE_ENTRIES: usize = 0;
 
-const CORE_JOIN_LINES: usize = 1_594;
+const CORE_JOIN_LINES: usize = 1_593;
 
 const LONG_FUNCTION_LINES: usize = 12;
 
