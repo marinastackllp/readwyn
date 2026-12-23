@@ -33,8 +33,9 @@ pub struct LibraryFile {
     /// import again. The homes of the other rules of the mark: `spawn_import` and `import_now`
     /// (`crates/ryn-add/src/import.rs`), and `Slot::at_end` and `not_started`
     /// (`crates/ryn-core/src/jobs.rs`) for its removal at the end of the import;
-    /// [`remove_import_mark`] and `remove_left_mark` for the removal itself, also after a
-    /// removal that failed, and [`forget_left_mark`] for a library that is deleted;
+    /// `Core::stop` and `Jobs::stop` of the same file for its removal when the user stops the
+    /// import; [`remove_import_mark`] and `remove_left_mark` for the removal itself, also after
+    /// a removal that failed, and [`forget_left_mark`] for a library that is deleted;
     /// `import_stopped` and `import_of_another_process` for a mark of a process that stopped
     /// or that runs; `import_marked` for a `library.json` that does not read; and
     /// `undo_unfinished_imports` and `Core::hold_libraries` for the start.

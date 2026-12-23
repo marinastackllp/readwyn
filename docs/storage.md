@@ -734,7 +734,7 @@ The module doc of `crates/ryn-host/src/fault_probe.rs` gives the errors whose wo
 
 ### An import that did not end
 
-- A new library of an import from calibre has `"importing": true` in its `library.json` until the import ends in its process. The doc comment of `LibraryFile::importing` (`crates/ryn-core/src/config.rs`) names the homes of the rules of the mark.
+- A new library of an import from calibre has `"importing": true` in its `library.json` until the import ends or the user stops it. The doc comment of `LibraryFile::importing` (`crates/ryn-host/src/library_file.rs`) names the homes of its other rules.
 - A quit of the app is no stop in the middle of the import. If the import runs in the process of the app, Quit, the close of the library window, and, on macOS and Windows, a quit by the system (Quit of the Dock menu, a logout) ask first (`QuitWhileImporting.dc.html`). The module doc of `crates/ryn-view/src/import/quit.rs` and `STOP_WAIT` give "Stop and Quit".
 - If the process stops in the middle of the import, the mark stays. The next holder of the libraries removes each library with the mark, and each folder of `Libraries/` with the mark that `libraries.json` does not name (`Core::hold_libraries`). A library without the mark never goes.
 - If the write of `library.json` of a new library fails, the new folder goes, so a retry gets the same name.

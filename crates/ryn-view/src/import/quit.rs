@@ -4,7 +4,7 @@
 //! the import stopped in the middle of a book, and the next start removed the new library
 //! as an import that did not end (`docs/storage.md`, "An import that did not end"). So the
 //! quit asks first, and "Stop and Quit" stops the import as "Stop import" does: the books
-//! that arrived stay, and the app quits when the import has ended.
+//! that arrived stay, and the app quits when the import has ended, or after [`STOP_WAIT`].
 
 use std::time::Duration;
 
@@ -16,7 +16,9 @@ use crate::state::ViewState;
 
 /// How long "Stop and Quit" waits for the import to end. The import stops after its
 /// current book: a large book file or its conversion can take a while. After this time
-/// the app quits: the import then did not end, as after a kill.
+/// the app quits inside that book. The library and the books that arrived stay also then:
+/// the stop removed the mark of the import (`Core::stop` of `ryn-core`), so the next start
+/// does not undo it. Only the current book is not in the library.
 pub const STOP_WAIT: Duration = Duration::from_secs(60);
 
 /// How often "Stop and Quit" asks whether the import has ended.
@@ -141,11 +143,11 @@ pub fn jobs_for_quit(backend: &dyn Backend) -> JobsFound {
 }
 
 /// "Stop and Quit": stops the import `job` as "Stop import" does, and waits until it has
-/// ended, at most [`STOP_WAIT`]. The end of the import removes its mark, so the next
-/// start keeps the library and the books that arrived. An error of the stop is the error;
-/// a job list that does not load while the app waits ends the wait. `pause` waits
-/// [`STOP_POLL`] between two looks at the jobs: the UI gives `std::thread::sleep`, as the
-/// view crate starts no thread and no timer.
+/// ended, at most [`STOP_WAIT`]. The stop removes the mark of the import, so the next start
+/// keeps the library and the books that arrived, also if the wait ends before the import
+/// does. An error of the stop is the error; a job list that does not load while the app
+/// waits ends the wait. `pause` waits [`STOP_POLL`] between two looks at the jobs: the UI
+/// gives `std::thread::sleep`, as the view crate starts no thread and no timer.
 pub fn stop_import_for_quit(
     backend: &dyn Backend,
     job: JobId,

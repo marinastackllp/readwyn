@@ -55,10 +55,11 @@ pub fn import_marked(data_folder: &Path) -> ApiResult<bool> {
 }
 
 impl dyn AddHost + '_ {
-    /// Removes the mark of an import that ended in this process from the library `library`
-    /// (`LibraryFile::importing`): the books that arrived stay, and the next start does not
-    /// undo the import. A library that is gone has no mark to remove. If the write fails, the
-    /// mark goes before the next change of the library ([`remove_import_mark`]).
+    /// Removes the mark of an import that ended in this process, or that the user stopped, from
+    /// the library `library` (`LibraryFile::importing`): the books that arrived stay, and the
+    /// next start does not undo the import. A library that is gone has no mark to remove. If
+    /// the write fails, the mark goes before the next change of the library
+    /// ([`remove_import_mark`]).
     pub fn clear_import_mark(&self, library: &LibraryId) {
         if let Ok(info) = self.library(library) {
             let _ = remove_import_mark(&info.data_folder, library);
