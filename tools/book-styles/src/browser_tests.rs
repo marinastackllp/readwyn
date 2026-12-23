@@ -1,4 +1,14 @@
+use std::net::{TcpListener, UdpSocket};
+use std::sync::{Mutex, PoisonError};
+
 use super::*;
+
+/// Two instances of Chrome in one process would share the profile folder.
+static ONE_CHROME: Mutex<()> = Mutex::new(());
+
+fn fonts() -> PathBuf {
+    crate::list::repo().join("crates/ryn-ui/assets/fonts")
+}
 
 #[test]
 fn the_style_sheet_of_the_tool_sets_the_typography_of_the_reader() {
@@ -16,6 +26,7 @@ fn the_style_sheet_of_the_tool_sets_the_typography_of_the_reader() {
 #[test]
 #[ignore = "on request, a browser: runs headless Chrome; cargo test -p ryn-book-styles -- --ignored"]
 fn the_browser_gives_the_column_and_the_styles_of_a_chapter() {
+    let _one = ONE_CHROME.lock().unwrap_or_else(PoisonError::into_inner);
     let dir = std::env::temp_dir().join(format!("book-styles-test-{}", std::process::id()));
     fs::create_dir_all(&dir).expect("a folder");
     let page = dir.join("c.xhtml");
@@ -27,10 +38,9 @@ fn the_browser_gives_the_column_and_the_styles_of_a_chapter() {
 <body><p class="c" epub:type="z3998:signature">Centred</p><p>Plain text.</p></body></html>"#,
     )
     .expect("a page");
-    let fonts = crate::list::repo().join("crates/ryn-ui/assets/fonts");
     let mut chrome = Chrome::start().expect("Chrome starts");
     let (column, record) = chrome
-        .render(&page, &script(&user_css(&fonts)))
+        .render(&page, &script(&user_css(&fonts())))
         .expect("the page renders");
     fs::remove_dir_all(&dir).ok();
     assert_eq!(column.width(), WIDTH as u32);
@@ -43,4 +53,98 @@ fn the_browser_gives_the_column_and_the_styles_of_a_chapter() {
         "the size of the body is the size of the reader"
     );
     assert_eq!(first.text, "Centred Plain text.");
+}
+
+#[test]
+#[ignore = "on request, a browser: runs headless Chrome; cargo test -p ryn-book-styles -- --ignored"]
+fn a_chapter_reads_no_file_outside_its_book() {
+    let _one = ONE_CHROME.lock().unwrap_or_else(PoisonError::into_inner);
+    let dir = std::env::temp_dir().join(format!("book-styles-files-{}", std::process::id()));
+    let book = dir.join("book");
+    fs::create_dir_all(&book).expect("a folder");
+    fs::write(dir.join("notes.txt"), "a private note").expect("a file");
+    let page = book.join("c.xhtml");
+    fs::write(
+        &page,
+        r#"<html xmlns="http://www.w3.org/1999/xhtml"><body><p id="p">Nothing read.</p><script>
+const request = new XMLHttpRequest();
+request.open('GET', '../notes.txt', false);
+request.send();
+document.getElementById('p').textContent = request.responseText;
+</script></body></html>"#,
+    )
+    .expect("a page");
+    let mut chrome = Chrome::start().expect("Chrome starts");
+    let (_, record) = chrome
+        .render(&page, &script(&user_css(&fonts())))
+        .expect("the page renders");
+    let loaded = chrome
+        .call(
+            "Runtime.evaluate",
+            json!({"expression": "[...document.fonts].some(f => f.status === 'loaded')"}),
+        )
+        .expect("the state of the fonts");
+    fs::remove_dir_all(&dir).ok();
+    assert_eq!(record.elements[0].text, "Nothing read.");
+    assert_eq!(
+        loaded["result"]["value"], true,
+        "the page has the fonts of the reader"
+    );
+}
+
+#[test]
+#[ignore = "on request, a browser: runs headless Chrome; cargo test -p ryn-book-styles -- --ignored"]
+fn a_chapter_reaches_no_other_computer() {
+    let _one = ONE_CHROME.lock().unwrap_or_else(PoisonError::into_inner);
+    let web = TcpListener::bind("127.0.0.1:0").expect("a TCP port");
+    let stun = UdpSocket::bind("127.0.0.1:0").expect("a UDP port");
+    let web_port = web.local_addr().expect("an address").port();
+    let stun_port = stun.local_addr().expect("an address").port();
+    let (send, asked) = channel();
+    std::thread::spawn(move || {
+        // Each connection closes at once: an open one would hold the load of the page.
+        for connection in web.incoming() {
+            if connection.is_err() || send.send(()).is_err() {
+                break;
+            }
+        }
+    });
+    let dir = std::env::temp_dir().join(format!("book-styles-net-{}", std::process::id()));
+    fs::create_dir_all(&dir).expect("a folder");
+    let page = dir.join("c.xhtml");
+    fs::write(
+        &page,
+        format!(
+            r#"<html xmlns="http://www.w3.org/1999/xhtml"><body><p>Text.</p>
+<img src="http://127.0.0.1:{web_port}/a.png" alt=""/></body></html>"#
+        ),
+    )
+    .expect("a page");
+    let mut chrome = Chrome::start().expect("Chrome starts");
+    let (_, record) = chrome
+        .render(&page, &script(&user_css(&fonts())))
+        .expect("the page renders");
+    let gathered = chrome
+        .call(
+            "Runtime.evaluate",
+            json!({"awaitPromise": true, "expression": format!(
+                "new Promise(done => {{
+                   const peer = new RTCPeerConnection(
+                     {{ iceServers: [{{ urls: 'stun:127.0.0.1:{stun_port}' }}] }});
+                   peer.onicegatheringstatechange =
+                     () => peer.iceGatheringState === 'complete' && done('complete');
+                   peer.createDataChannel('a');
+                   peer.createOffer().then(offer => peer.setLocalDescription(offer));
+                 }})"
+            )}),
+        )
+        .expect("the state of the connection");
+    fs::remove_dir_all(&dir).ok();
+    assert_eq!(record.elements[0].text, "Text.");
+    assert_eq!(gathered["result"]["value"], "complete");
+    let requests = asked.try_iter().count();
+    stun.set_nonblocking(true)
+        .expect("a socket that does not wait");
+    let packets = usize::from(stun.recv(&mut [0; 64]).is_ok());
+    assert_eq!((requests, packets), (0, 0), "(web requests, UDP packets)");
 }
