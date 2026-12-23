@@ -700,6 +700,35 @@ const IDPF_LENGTH: usize = 1040;
 const ADOBE_ALGORITHM: &str = "http://ns.adobe.com/pdf/enc#RC";
 const ADOBE_LENGTH: usize = 1024;
 
+/// The most keys of the Adobe algorithm that the read tries on a font: a package can hold
+/// any number of identifiers, and each font tries each key.
+const MAX_ADOBE_KEYS: usize = 16;
+
+/// The key of the Adobe algorithm that an identifier gives: the 16 bytes of its UUID.
+/// `None` if the identifier is not a UUID.
+fn adobe_key(identifier: &str) -> Option<Vec<u8>> {
+    let hex: String = identifier
+        .trim()
+        .trim_start_matches("urn:uuid:")
+        .chars()
+        .filter(|c| *c != '-')
+        .collect();
+    (hex.len() == 32 && hex.chars().all(|c| c.is_ascii_hexdigit())).then(|| {
+        (0..16)
+            .map(|i| u8::from_str_radix(&hex[i * 2..i * 2 + 2], 16).unwrap_or(0))
+            .collect()
+    })
+}
+
+/// The first `length` bytes of `data`, made plain with `key`.
+fn plain_head(data: &[u8], length: usize, key: &[u8]) -> Vec<u8> {
+    data.iter()
+        .take(length)
+        .zip(key.iter().cycle())
+        .map(|(b, k)| b ^ k)
+        .collect()
+}
+
 /// The white space that the key of the IDPF algorithm leaves out of the unique identifier:
 /// the XML white space that the OCF specification names (space, tab, CR, and LF). Other
 /// white space, for example U+00A0, stays in the key.
@@ -740,6 +769,10 @@ fn element_ids(html: &str) -> HashSet<String> {
 ///   name a chapter or the package document.
 /// - Each font is made plain once: a font that the file names twice, also in other ASCII
 ///   case or through `.` segments, is found by one map of the folded paths.
+/// - The Adobe key is the UUID of an identifier, and the book does not name the identifier.
+///   The UUID of the unique identifier comes first, then the UUIDs of the other
+///   identifiers in document order, at most `MAX_ADOBE_KEYS`. The first key that gives a
+///   font is the key of that font.
 /// - A font whose plain bytes are no font (`epub_out::font_media_type`) is dropped, so the
 ///   new book holds no page or script that the obfuscation hid. A font that the file names
 ///   but that is not obfuscated (its bytes are a font as they are) keeps its bytes.
@@ -763,30 +796,22 @@ fn deobfuscate_fonts(
         .into_iter()
         .filter(|e| e.local() == "identifier")
         .collect();
-    let uid = uid_id
+    let unique = uid_id
         .and_then(|id| identifiers.iter().find(|e| e.attr("id") == Some(id)))
-        .or(identifiers.first())
-        .map(|e| e.raw_text())
-        .unwrap_or_default();
-    let idpf_key: Vec<u8> = {
+        .or(identifiers.first());
+    let idpf_keys: Vec<Vec<u8>> = {
+        let uid = unique.map(|e| e.raw_text()).unwrap_or_default();
         let compact: String = uid.chars().filter(|c| !is_key_space(*c)).collect();
-        Sha1::digest(compact.as_bytes()).to_vec()
+        vec![Sha1::digest(compact.as_bytes()).to_vec()]
     };
-    // The Adobe key is the 16 bytes of the UUID among the identifiers.
-    let adobe_key: Option<Vec<u8>> = identifiers.iter().find_map(|e| {
-        let text = e.text();
-        let hex: String = text
-            .trim()
-            .trim_start_matches("urn:uuid:")
-            .chars()
-            .filter(|c| *c != '-')
-            .collect();
-        (hex.len() == 32 && hex.chars().all(|c| c.is_ascii_hexdigit())).then(|| {
-            (0..16)
-                .map(|i| u8::from_str_radix(&hex[i * 2..i * 2 + 2], 16).unwrap_or(0))
-                .collect()
-        })
-    });
+    let mut known: HashSet<Vec<u8>> = HashSet::new();
+    let adobe_keys: Vec<Vec<u8>> = unique
+        .into_iter()
+        .chain(&identifiers)
+        .filter_map(|e| adobe_key(&e.text()))
+        .filter(|key| known.insert(key.clone()))
+        .take(MAX_ADOBE_KEYS)
+        .collect();
     // The fonts of the manifest, by their path in the archive.
     let fonts: HashSet<&str> = items
         .iter()
@@ -794,17 +819,14 @@ fn deobfuscate_fonts(
         .map(|i| i.full.as_str())
         .collect();
     // For each font to make plain, once: its path in the archive, the length that the
-    // algorithm obfuscates, and the key.
-    let mut fonts_to_open: Vec<(String, usize, &[u8])> = Vec::new();
+    // algorithm obfuscates, and the keys to try.
+    let mut fonts_to_open: Vec<(String, usize, &[Vec<u8>])> = Vec::new();
     {
         let mut seen: HashSet<&str> = HashSet::new();
         for file in &encrypted {
-            let (length, key): (usize, &[u8]) = match file.algorithm.trim() {
-                IDPF_ALGORITHM => (IDPF_LENGTH, idpf_key.as_slice()),
-                ADOBE_ALGORITHM => match &adobe_key {
-                    Some(key) => (ADOBE_LENGTH, key.as_slice()),
-                    None => continue,
-                },
+            let (length, keys) = match file.algorithm.trim() {
+                IDPF_ALGORITHM => (IDPF_LENGTH, idpf_keys.as_slice()),
+                ADOBE_ALGORITHM if !adobe_keys.is_empty() => (ADOBE_LENGTH, adobe_keys.as_slice()),
                 _ => continue,
             };
             let Some((name, _)) = paths.get(files, &resolve_href("", &file.uri)) else {
@@ -813,20 +835,18 @@ fn deobfuscate_fonts(
             if !fonts.contains(name.as_str()) || !seen.insert(name.as_str()) {
                 continue;
             }
-            fonts_to_open.push((name.clone(), length, key));
+            fonts_to_open.push((name.clone(), length, keys));
         }
     }
-    for (name, length, key) in fonts_to_open {
+    for (name, length, keys) in fonts_to_open {
         let Some(data) = files.get_mut(&name) else {
             continue;
         };
-        let head: Vec<u8> = data
+        let head = keys
             .iter()
-            .take(length)
-            .enumerate()
-            .map(|(i, b)| b ^ key[i % key.len()])
-            .collect();
-        if epub_out::font_media_type(&head).is_some() {
+            .map(|key| plain_head(data, length, key))
+            .find(|head| epub_out::font_media_type(head).is_some());
+        if let Some(head) = head {
             data[..head.len()].copy_from_slice(&head);
         } else if epub_out::font_media_type(data).is_none() {
             files.remove(&name);
