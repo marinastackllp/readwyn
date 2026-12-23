@@ -127,11 +127,7 @@ fn reserve_calibre_ids(
 
 fn imported_already(store: &StoreLock, book: BookId) -> ApiResult<bool> {
     let store = lock_store(store)?;
-    Ok(store
-        .cache()
-        .book(book, store.blobs())
-        .map_err(store_error)?
-        .is_some())
+    store.cache().book_id_used(book).map_err(store_error)
 }
 
 fn run_import(

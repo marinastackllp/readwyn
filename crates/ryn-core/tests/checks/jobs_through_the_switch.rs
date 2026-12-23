@@ -4,7 +4,7 @@ mod support;
 use std::time::{Duration, Instant};
 
 use ryn_api::calls::*;
-use ryn_api::health::{Check, DetailField};
+use ryn_api::health::{BookMerge, Check, DetailField};
 use ryn_api::{BookId, BookQuery, ImportInto, Job, JobId, JobKind, JobState, LibraryId};
 use ryn_core::Core;
 use ryn_fixtures::books::{self, BookSpec};
@@ -120,6 +120,50 @@ fn an_import_through_the_switch_goes_on_in_the_server_and_brings_each_book_once(
         expected_books,
         "each book of the calibre library is in once"
     );
+}
+
+#[test]
+fn an_import_through_the_switch_does_not_bring_back_a_removed_or_merged_book() {
+    let env = Env::new();
+    env.calibre_library();
+    let mine = env.core.ensure_a_library().unwrap().unwrap();
+    env.core.hold_jobs(true);
+    env.core.let_jobs_take(3);
+    let job = env
+        .core
+        .start_import(None, &ImportInto::Library(mine.id.clone()), &[])
+        .unwrap();
+    wait_for(&env.core, job.id, "the first books did not arrive", |j| {
+        j.done == 3
+    });
+    let arrived: Vec<BookId> = books_of(&env.core, &mine.id).iter().map(|b| b.0).collect();
+    let &[removed, kept, merged] = arrived.as_slice() else {
+        panic!("three books arrived: {arrived:?}");
+    };
+    env.core.remove_book(&mine.id, removed).unwrap();
+    env.core
+        .merge_duplicates(
+            &mine.id,
+            &BookMerge {
+                keep: kept,
+                others: vec![merged],
+                files: Vec::new(),
+            },
+        )
+        .unwrap();
+
+    let server = switch(&env);
+    let ended = finished(&server, job.id);
+
+    assert_eq!(ended.state, JobState::Done, "{ended:?}");
+    assert_eq!((ended.done, ended.percent), (ended.total, 100));
+    let books: Vec<BookId> = books_of(&server, &mine.id).iter().map(|b| b.0).collect();
+    assert!(books.contains(&kept));
+    assert!(
+        !books.contains(&removed) && !books.contains(&merged),
+        "the import brought back {removed} or {merged}: {books:?}"
+    );
+    assert_eq!(books.len() as u32, ended.total - 2);
 }
 
 #[test]

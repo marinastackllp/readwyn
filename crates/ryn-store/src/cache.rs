@@ -704,6 +704,15 @@ impl Cache {
             .is_some())
     }
 
+    pub fn book_id_used(&self, book: BookId) -> Result<bool, StoreError> {
+        Ok(self.conn.query_row(
+            "SELECT EXISTS (SELECT 1 FROM books WHERE id = ?1)
+                 OR EXISTS (SELECT 1 FROM removed_ids WHERE id = ?1)",
+            [book_key(book)],
+            |r| r.get(0),
+        )?)
+    }
+
     pub fn max_book_id(&self) -> Result<u64, StoreError> {
         let highest = self.conn.query_row(
             "SELECT MAX(COALESCE((SELECT MAX(id) FROM books), 0),
