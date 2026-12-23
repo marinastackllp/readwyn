@@ -1,4 +1,4 @@
-//! The drawing of a formula without a window (`docs/engine/maths.md`, "The drawing").
+//! The drawing of a formula without a window.
 
 use ryn_math::layout::{
     AXIS, FRACTION_GAP, FRACTION_OVERHANG, GlyphStyle, INLINE_FRACTION_SCALE, Item, LIMIT_GAP,

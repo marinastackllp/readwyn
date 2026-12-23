@@ -1,5 +1,6 @@
 //! The parts of a formula for navigation: a tree of parts, each with its role and its
-//! words. `docs/engine/maths.md`, "The parts", gives what AccessKit carries of them.
+//! words. `docs/information/reader.md`, "The page for a screen reader", gives what AccessKit
+//! carries of them.
 
 use std::slice;
 

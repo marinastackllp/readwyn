@@ -1,5 +1,5 @@
 //! The tree of a formula, the description of the publisher, and the limits on hostile
-//! input (`docs/engine/maths.md`, "The tree" and "Limits"; `docs/security.md`).
+//! input.
 
 use std::time::Duration;
 

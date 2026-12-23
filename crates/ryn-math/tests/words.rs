@@ -1,5 +1,5 @@
-//! Every English word of the crate comes from one table, `src/words.rs`, so that the
-//! words can move into a Fluent file (`docs/engine/maths.md`, "The table of words").
+//! Every English word of the crate comes from one table, `src/words.rs`. The text of
+//! each word is a message of `locales/en/math.ftl`.
 
 use std::collections::HashSet;
 use std::fs;
