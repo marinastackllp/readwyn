@@ -1,8 +1,3 @@
-// The reading nook (1 to 200 books): one wall with a built-in bookcase of pale wood and a high
-// window, an armchair, a reading lamp, and a small side table. One bay holds the books: they start
-// on the shelf at eye height (shelf 5 of 7), then go to the shelves below it, then to the shelves
-// above it (src/plan.js). The shelves without books hold objects.
-
 import * as THREE from 'three';
 import { BoxBuilder, addPortal } from './geometry.js';
 import { Bay, BAY, bindPlan } from './bay.js';
@@ -25,9 +20,8 @@ const WIN = { x0: 0.25, x1: 1.85, y0: 1.72, y1: 2.42 };
 export function buildNook({ books, mats, renderer }) {
   const group = new THREE.Group();
   const world = nookWorld();
-  const T = 0.2; // wall thickness
+  const T = 0.2;
 
-  // Floor, with darker edges along the walls.
   const floorB = new BoxBuilder({ texMetres: mats.floorMetres });
   const edgeAO = (p) => {
     const d = Math.min(p.x - ROOM.x0, ROOM.x1 - p.x, p.z - ROOM.z0, ROOM.z1 - p.z);
@@ -38,7 +32,6 @@ export function buildNook({ books, mats, renderer }) {
   floor.receiveShadow = true;
   group.add(floor);
 
-  // Walls and ceiling, with soft occlusion into the corners.
   const wallAO = (p) => {
     const dx = Math.min(Math.abs(p.x - ROOM.x0), Math.abs(ROOM.x1 - p.x));
     const dz = Math.min(Math.abs(p.z - ROOM.z0), Math.abs(ROOM.z1 - p.z));
@@ -48,8 +41,7 @@ export function buildNook({ books, mats, renderer }) {
   };
   const wallB = new BoxBuilder({ texMetres: 2 });
   const wallOpts = { ao: wallAO, seg: [12, 10, 12] };
-  // North wall, with the opening of the window. It is thinner than the others, so that the
-  // sun reaches deep into the room.
+  // The north wall is thinner than the others, so that the sun reaches deep into the room.
   const N = ROOM.z0;
   const TN = 0.12;
   wallB.addBox([ROOM.x0, 0, N - TN], [WIN.x0, ROOM.h, N], wallOpts);
@@ -60,14 +52,12 @@ export function buildNook({ books, mats, renderer }) {
   wallB.addBox([ROOM.x1, 0, ROOM.z0 - T], [ROOM.x1 + T, ROOM.h, ROOM.z1 + T], wallOpts);
   wallB.addBox([ROOM.x0, 0, ROOM.z1], [ROOM.x1, ROOM.h, ROOM.z1 + T], wallOpts);
   wallB.addBox([ROOM.x0 - T, ROOM.h, ROOM.z0 - T], [ROOM.x1 + T, ROOM.h + 0.1, ROOM.z1 + T], wallOpts);
-  // The window opening, where the light of the sky comes in (src/gi.js).
   addPortal([WIN.x0, WIN.y0, N - TN], [WIN.x1 - WIN.x0, 0, 0], [0, WIN.y1 - WIN.y0, 0], [0, 0, -1]);
   const walls = new THREE.Mesh(wallB.build(), mats.plaster);
   walls.castShadow = true;
   walls.receiveShadow = true;
   group.add(walls);
 
-  // Painted skirting boards (the door and the bookcase interrupt them), and the window sill in oak.
   const paintB = new BoxBuilder({ texMetres: 1 });
   skirting(paintB, -0.7, ROOM.z1, ROOM.x1, ROOM.z1, [0, -1]);
   skirting(paintB, ROOM.x0, ROOM.z1, -1.7, ROOM.z1, [0, -1]);
@@ -75,13 +65,11 @@ export function buildNook({ books, mats, renderer }) {
   skirting(paintB, ROOM.x1, ROOM.z0, ROOM.x1, ROOM.z1, [-1, 0]);
   skirting(paintB, ROOM.x0, ROOM.z0, -1.35, ROOM.z0, [0, 1]);
   skirting(paintB, -0.35, ROOM.z0, ROOM.x1, ROOM.z0, [0, 1]);
-  // The door frame: a painted architrave around the door of the south wall.
   for (const [a0, a1] of [[-1.72, -1.65], [-0.75, -0.68]]) paintB.addBox([a0, 0, ROOM.z1 - 0.02], [a1, 2.12, ROOM.z1], { grain: 'y' });
   paintB.addBox([-1.72, 2.05, ROOM.z1 - 0.02], [-0.68, 2.12, ROOM.z1], { grain: 'x' });
   const paint = new THREE.Mesh(paintB.build(), mats.paint);
   paint.castShadow = paint.receiveShadow = true;
   group.add(paint);
-  // A radiator under the window, a socket and a switch, two ceiling lights, and a smoke detector.
   group.add(radiator(mats.paintPlain, mats.brassSatin, 1.3, { x: 1.05, z: ROOM.z0 }));
   group.add(wallPlate(mats.paintPlain, mats.dark, { x: 1.9, y: 0.3, z: ROOM.z0 + 0.006 }));
   group.add(wallPlate(mats.paintPlain, mats.dark, { x: ROOM.x0 + 0.006, y: 0.3, z: 0.6, rotY: Math.PI / 2 }));
@@ -95,7 +83,6 @@ export function buildNook({ books, mats, renderer }) {
   group.add(smokeDetector(mats.paintPlain, { x: 0, y: ROOM.h, z: -0.2 }));
   const trimB = new BoxBuilder({ texMetres: 1 });
   trimB.addBox([WIN.x0 - 0.02, WIN.y0 - 0.03, N - TN], [WIN.x1 + 0.02, WIN.y0, N + 0.05], { grain: 'x' });
-  // Window frame and one mullion.
   trimB.addBox([WIN.x0, WIN.y0, N - 0.1], [WIN.x1, WIN.y0 + 0.04, N - 0.07], { grain: 'x' });
   trimB.addBox([WIN.x0, WIN.y1 - 0.04, N - 0.1], [WIN.x1, WIN.y1, N - 0.07], { grain: 'x' });
   trimB.addBox([WIN.x0, WIN.y0, N - 0.1], [WIN.x0 + 0.04, WIN.y1, N - 0.07], { grain: 'y' });
@@ -107,18 +94,15 @@ export function buildNook({ books, mats, renderer }) {
   trim.receiveShadow = true;
   group.add(trim);
 
-  // The sky outside the window.
   const sky = new THREE.Mesh(new THREE.PlaneGeometry(6, 3), new THREE.MeshBasicMaterial({ map: skyTexture(), color: new THREE.Color(1.6, 1.6, 1.6) }));
   sky.position.set(1, 2.2, N - 1.4);
   group.add(sky);
 
-  // The built-in bookcase: one bay with a pale-wood surround up to the ceiling.
   const bayX = -1.3;
   const front = N + BAY.depth + 0.02;
   const bay = new Bay(new THREE.Vector3(bayX, 0, front), new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, 1), { name: 'nook bay' });
   const woodB = new BoxBuilder({ texMetres: 1 });
   bay.build(woodB);
-  // The surround: two stiles, a top cupboard, and a plinth board.
   const S = 0.05;
   woodB.addBox([bayX - S, 0, N], [bayX, ROOM.h, front], { grain: 'y', seg: [1, 6, 2] });
   woodB.addBox([bayX + BAY.width, 0, N], [bayX + BAY.width + S, ROOM.h, front], { grain: 'y', seg: [1, 6, 2] });
@@ -127,12 +111,10 @@ export function buildNook({ books, mats, renderer }) {
   caseMesh.castShadow = true;
   caseMesh.receiveShadow = true;
   group.add(caseMesh);
-  // The joint line of the cupboard doors.
   const joint = new THREE.Mesh(new THREE.BoxGeometry(0.003, ROOM.h - BAY.height - 0.04, 0.002), new THREE.MeshStandardMaterial({ color: 0x8a7458, roughness: 0.9 }));
   joint.position.set(bayX + BAY.width / 2, (ROOM.h + BAY.height) / 2, front + 0.001);
   group.add(joint);
 
-  // The books: family sections from the shelf at eye height downwards, then upwards.
   const layout = planNook(books);
   layout.bays[0].real = bay;
   bindPlan(layout.placements, layout.labels, layout.bookends);
@@ -149,11 +131,9 @@ export function buildNook({ books, mats, renderer }) {
     group.add(plate);
   }
 
-  // The objects on the shelves without books, so that the bookcase looks styled.
   const withBooks = new Set(layout.placements.map((p) => p.shelf.index));
   const free = (i) => !withBooks.has(i);
   const at = (shelfIndex, x, z = -0.15) => bay.point(x, bay.shelves[shelfIndex].y, z);
-  // With the models (src/props.js), the objects are photo-scanned ceramics, plants, and baskets.
   const picker = new PropPicker(books.length + 1);
   const M = hasModels();
   const positioned = (make, p) => { const o = make(); o.position.copy(p); return o; };
@@ -186,7 +166,6 @@ export function buildNook({ books, mats, renderer }) {
     group.add(sb);
   }
 
-  // The armchair, the lamp, the side table, and the rug.
   if (M) {
     group.add(picker.armchair(new THREE.Vector3(0.95, 0, -0.75), -0.6));
     group.add(picker.pillow(new THREE.Vector3(0.95, 0.4, -0.75), -0.6));
@@ -220,14 +199,12 @@ export function buildNook({ books, mats, renderer }) {
   const r = rug(mats, 2.1, 1.5, { x: 0.45, z: -0.45 });
   group.add(r);
 
-  // A tall plant in the corner beside the bookcase, and a large print on the west wall.
   group.add(M ? picker.plant(new THREE.Vector3(-1.85, 0, -1.55), 1.25) : positioned(() => plant(mats, 3.2, 21), new THREE.Vector3(-1.85, 0, -1.55)));
   const wallPrint = framedPrint(mats, 0.62, 0.82);
   wallPrint.position.set(ROOM.x0 + 0.012, 1.55, -0.2);
   wallPrint.rotation.y = Math.PI / 2;
   group.add(wallPrint);
 
-  // A plain oak door in the south wall, behind the start position.
   const door = new THREE.Mesh(new THREE.BoxGeometry(0.9, 2.05, 0.04), mats.oak);
   door.position.set(-1.2, 1.025, ROOM.z1 - 0.01);
   door.receiveShadow = true;
@@ -237,7 +214,6 @@ export function buildNook({ books, mats, renderer }) {
   handle.position.set(-0.85, 1.0, ROOM.z1 - 0.05);
   group.add(handle);
 
-  // Lights: daylight through the high window, a soft fill, and the reading lamp.
   const sun = new THREE.DirectionalLight(0xfff6ea, 6.0);
   sun.position.set(4.3, 7.0, -5.9);
   sun.target.position.set(-0.2, 0, -0.4);
@@ -256,14 +232,12 @@ export function buildNook({ books, mats, renderer }) {
   const hemi = new THREE.HemisphereLight(0xe8eef5, 0xcdb59a, 0.15);
   group.add(hemi);
 
-  // The view in front of a book, for the search glide: around the furniture (src/views.js).
   const viewFor = (i, camPos) => {
     const p = layout.placements[i];
     const target = new THREE.Vector3(...bookSet.centres.slice(i * 3, i * 3 + 3));
     return { points: roomGlidePath(world, camPos, settleView(world, roomBookPath(p)).at(-1)), target };
   };
 
-  // The baked occlusion of the floor.
   const rect = { x0: ROOM.x0, x1: ROOM.x1, z0: ROOM.z0, z1: ROOM.z1 };
   const floorAO = bakeFloorAO(renderer, group, rect, { floorY: 0, topY: ROOM.h - 0.12, texelsPerMetre: 96, radius: 0.45 });
   applyFloorAO(floor, floorAO, rect);

@@ -1,32 +1,7 @@
-//! HUFF/CDIC text compression (compression type 17480).
-//!
-//! The text records hold Huffman codes. Each code selects a phrase of a dictionary. The
-//! `HUFF` record holds the code tables, and the `CDIC` records that follow it hold the
-//! phrases. A phrase is either final bytes or itself compressed text.
-//!
-//! `HUFF` record: the magic, the header length, the offset of the cache table (256
-//! big-endian `u32`), and the offset of the base table (64 big-endian `u32`). A cache
-//! entry, looked up with the first 8 bits of the code, holds the code length (bits 0 to
-//! 4), a flag that the length is final (bit 7), and the largest code of that length
-//! (bits 8 to 31). The base table holds, for each code length 1 to 32, the smallest and
-//! the largest code.
-//!
-//! `CDIC` record: the magic, the header length, the total count of phrases, and the bit
-//! count `b`. Each record holds up to `2^b` phrases. Its body starts with one `u16`
-//! offset for each phrase. A phrase starts with a `u16`: bit 15 marks final bytes, and
-//! bits 0 to 14 give the length.
-//!
-//! A crafted dictionary can nest compressed phrases so that a few bytes of codes ask for
-//! terabytes. The decoder keeps each phrase as a range of the copied `CDIC` records, and
-//! it refuses output and unpacked phrases past the limits below.
-
 use std::cell::{Cell, RefCell};
 use std::ops::Range;
 use std::sync::Arc;
 
-// `MAX_RECORD_OUTPUT`, the most bytes that one text record can decompress to, is the
-// limit of PalmDOC too (`ryn_formats::palm`). The text of the whole book has the limit
-// `crate::mobi::MAX_TEXT`, which `Section::text` checks after each record.
 use ryn_formats::palm::MAX_RECORD_OUTPUT;
 use ryn_parse::bytes::{be_u16, be_u32};
 
@@ -35,41 +10,30 @@ use crate::ConvertError;
 /// The deepest nesting of compressed phrases.
 const MAX_DEPTH: usize = 32;
 
-/// The most bytes that the unpacked compressed phrases of one dictionary can keep. A
-/// phrase of a real dictionary unpacks to a few words, and a dictionary holds at most a
-/// few ten thousand phrases, so a real dictionary keeps a few megabytes at most.
+/// The most bytes of the unpacked phrases of one dictionary. A real one keeps a few megabytes at
+/// most.
 const MAX_UNPACKED_PHRASES: usize = 64 << 20;
 
-/// The most phrases that one dictionary names, over all its `CDIC` records. The decoder
-/// keeps an entry of some 30 bytes for each phrase, so the limit keeps the table under
-/// about 32 MiB. A real dictionary holds a few ten thousand phrases; a `CDIC` record of
-/// 128 MiB can name 2^26 phrases.
+/// The most phrases of one dictionary. An entry takes about 30 bytes, and a real dictionary holds a
+/// few ten thousand phrases.
 const MAX_PHRASES: usize = 1 << 20;
 
 #[derive(Debug, Clone)]
 enum Phrase {
-    /// Final bytes: a range of `Huff::dictionary`.
     Final(Range<usize>),
-    /// Compressed text: a range of `Huff::dictionary`.
     Packed(Range<usize>),
-    /// Being decompressed: a phrase that refers to itself is corrupt.
     Busy,
-    /// A compressed phrase, unpacked.
     Done(Arc<[u8]>),
 }
 
 #[derive(Debug)]
 pub struct Huff {
-    /// For each first byte of a code: the code length, the final flag, and the largest
-    /// code of that length, left-aligned in 32 bits.
     cache: Vec<(u32, bool, u64)>,
     min_code: [u64; 33],
     max_code: [u64; 33],
-    /// The `CDIC` records, one after the other. Each phrase is a range of these bytes,
-    /// so phrases that overlap cost no copy.
+    /// Each phrase is a range of these bytes, so phrases that overlap cost no copy.
     dictionary: Vec<u8>,
     phrases: RefCell<Vec<Phrase>>,
-    /// The bytes of the unpacked phrases (`Phrase::Done`).
     unpacked: Cell<usize>,
 }
 
@@ -87,7 +51,6 @@ fn append(out: &mut Vec<u8>, bytes: &[u8], limit: usize) -> Result<(), ConvertEr
 }
 
 impl Huff {
-    /// Reads the `HUFF` record and the `CDIC` records.
     pub fn new(records: &[&[u8]]) -> Result<Huff, ConvertError> {
         // Not UI text: a detail of the converter, for developers.
         let (huff, cdics) = records.split_first().ok_or_else(|| bad("no HUFF record"))?;
@@ -149,7 +112,6 @@ impl Huff {
                 // Not UI text: a detail of the converter, for developers.
                 let head = be_u16(cdic, at).ok_or_else(|| bad("truncated phrase"))?;
                 let len = usize::from(head & 0x7FFF);
-                // `be_u16` read 2 bytes at `at`, so `at + 2` is inside the record.
                 let start = at + 2;
                 if len > cdic.len() - start {
                     // Not UI text: a detail of the converter, for developers.
@@ -173,8 +135,6 @@ impl Huff {
         })
     }
 
-    /// Decompresses the body of one text record. Fails if the record gives more than
-    /// `MAX_RECORD_OUTPUT` bytes.
     pub fn decompress(&self, data: &[u8]) -> Result<Vec<u8>, ConvertError> {
         let limit = MAX_RECORD_OUTPUT;
         let mut out = Vec::with_capacity(data.len().saturating_mul(3).min(limit));
@@ -182,8 +142,6 @@ impl Huff {
         Ok(out)
     }
 
-    /// Appends the phrases of the codes of `data` to `out`, which holds at most `limit`
-    /// bytes.
     fn unpack(
         &self,
         data: &[u8],
@@ -235,7 +193,6 @@ impl Huff {
                 break;
             }
             let index = (max.wrapping_sub(code) >> (32 - length)) as usize;
-            // A clone of a range or of an `Arc`: no copy of the bytes.
             let phrase = self
                 .phrases
                 .borrow()
@@ -250,7 +207,6 @@ impl Huff {
                 Phrase::Busy => return Err(bad("a phrase refers to itself")),
                 Phrase::Packed(range) => {
                     self.phrases.borrow_mut()[index] = Phrase::Busy;
-                    // The phrase can give at most the bytes that `out` still has room for.
                     let mut unpacked = Vec::new();
                     self.unpack(
                         &self.dictionary[range],

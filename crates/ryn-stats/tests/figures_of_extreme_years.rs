@@ -5,9 +5,6 @@ use ryn_api::{BookId, Day, LibraryId, StatsRange, Timestamp};
 use ryn_host::zone::Fixed;
 use ryn_stats::figures::{FactBook, FactSession, Facts, figures};
 
-/// A client at Level::Reading can send a StatsQuery with the year i32::MAX (or call
-/// YearReview with it). The figures of that year must come back quickly, with at most
-/// the 12 month bars of one year, and must not panic, wrap, or loop over 2^32 years.
 #[test]
 fn sec_year_figures_of_year_i32_max_stay_bounded() {
     let (tx, rx) = mpsc::channel();
@@ -37,10 +34,6 @@ fn sec_year_figures_of_year_i32_max_stay_bounded() {
     }
 }
 
-/// The log can hold a reading-time record with a start far before year 1 (a record of
-/// another device or a sync service). The All-time figures must still come back quickly:
-/// the range and its month bars start at 0001-01-01, not hundreds of millions of years
-/// before today.
 #[test]
 fn sec_all_time_figures_of_a_session_before_year_1_stay_bounded() {
     let (tx, rx) = mpsc::channel();
@@ -60,7 +53,6 @@ fn sec_all_time_figures_of_a_session_before_year_1_stay_bounded() {
             }],
             sessions: vec![FactSession {
                 book: 0,
-                // About 285 million years before 1970.
                 started: Timestamp(-9_000_000_000_000_000_000),
                 seconds: 600,
                 sample_words: 0,

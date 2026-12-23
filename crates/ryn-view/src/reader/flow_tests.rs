@@ -31,7 +31,6 @@ fn model(chapters: usize, view: ReadingView) -> ReaderModel {
     )
 }
 
-/// A chapter of `pages` pages of 10 characters and 100 px each.
 fn layout(pages: usize, complete: bool) -> Arc<ChapterLayout> {
     let page = |p: u32| {
         Arc::new(Page {
@@ -60,7 +59,6 @@ fn chapter(index: u32) -> Arc<RenderChapter> {
     })
 }
 
-/// The view Scroll with a view of `view_height`.
 fn scroll(view_height: f32) -> Geometry {
     Geometry {
         pages: 1,
@@ -78,8 +76,6 @@ fn scroll(view_height: f32) -> Geometry {
     }
 }
 
-/// A measure of fixed widths. The layouts of the tests are complete and the model has no
-/// layout key, so no layout uses it.
 struct FakeMeasure;
 
 impl Measure for FakeMeasure {
@@ -102,7 +98,6 @@ fn the_column_moves_by_what_is_laid_out_and_drops_its_anchor() {
     let mut model = model(2, ReadingView::Scroll);
     model.pages.layouts.insert(0, layout(3, true));
     model.pages.layouts.insert(1, layout(2, true));
-    // Without the geometry of the view Scroll the column does not move.
     assert!(!model.scroll_by(50.0));
     model.pages.geometry = Some(scroll(200.0));
     model.place.anchor = Some(4);
@@ -116,7 +111,6 @@ fn the_column_moves_by_what_is_laid_out_and_drops_its_anchor() {
         }
     );
     assert_eq!(model.place.anchor, None);
-    // Past the first page, the place goes to the next page.
     assert!(model.scroll_by(100.0));
     assert_eq!(
         model.column_place(),
@@ -126,14 +120,12 @@ fn the_column_moves_by_what_is_laid_out_and_drops_its_anchor() {
             y: 10.0
         }
     );
-    // Above the start of the book the column stops: the place does not move.
     model.set_column_place(Place {
         chapter: 0,
         page: 0,
         y: 0.0,
     });
     assert!(!model.scroll_by(-100.0));
-    // A place that waits to be found holds the column.
     model.place.target = Some(3);
     assert!(!model.scroll_by(50.0));
     assert_eq!(model.place.scroll_y, 0.0);

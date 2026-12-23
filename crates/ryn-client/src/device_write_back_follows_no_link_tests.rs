@@ -1,8 +1,3 @@
-//! The write-back of a device copy (a sync or a send with the server of another Mac)
-//! writes through no symbolic link of the device. A folder of the device that is a link to
-//! a folder of this Mac must not make the write-back replace a file of this Mac with the
-//! bytes that the server sends.
-
 use super::*;
 
 use std::io;
@@ -11,8 +6,6 @@ use std::time::Duration;
 
 const MINE: &[u8] = b"my thesis, the only copy";
 
-/// Serves one connection as the server of another Mac: the handshake, then `changed` for
-/// `DeviceChanges`, and the bytes "a book from the server" for each `GetFile`.
 fn serve_changes(stream: TcpStream, changed: Vec<String>) -> io::Result<()> {
     use ryn_protocol::wire::{Admission, Call, Hello, Opening, Reply, read_frame, write_frame};
     stream.set_read_timeout(Some(Duration::from_secs(10)))?;
@@ -52,12 +45,10 @@ fn serve_changes(stream: TcpStream, changed: Vec<String>) -> io::Result<()> {
 #[test]
 fn sec_the_write_back_does_not_write_through_a_link_of_the_device() {
     let base = tempfile::tempdir().unwrap();
-    // A folder of this Mac with a file of the user.
     let documents = base.path().join("home").join("Documents");
     fs::create_dir_all(&documents).unwrap();
     fs::write(documents.join("Thesis.pdf"), MINE).unwrap();
 
-    // A Kobo whose folder `Books` is a link to that folder.
     let mount = base.path().join("mount").join("KOBOeReader");
     fs::create_dir_all(mount.join(".kobo")).unwrap();
     std::os::unix::fs::symlink(&documents, mount.join("Books")).unwrap();
@@ -100,7 +91,6 @@ fn sec_the_write_back_does_not_write_through_a_link_of_the_device() {
         Some(crate::conn::fake::paired("other")),
     );
     let wired = Wired::local(pool);
-    // An error is a correct answer too: the write-back may refuse the path.
     let _ = copy.write_back(&wired);
 
     assert_eq!(

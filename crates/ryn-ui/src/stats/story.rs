@@ -1,10 +1,3 @@
-//! Year in review (`YearReview*.dc.html`): a story of cards over the whole window: the title at the
-//! top, the close button, one card (`CARD_W` by `CARD_H`) between a previous and a next button, the
-//! keys under it, and a bar with one segment for each card. The story plays by itself with music;
-//! the arrow keys, a click on a card, and the turn buttons move; Space and P pause it; a press on
-//! the card holds it; Escape closes. The last card copies the summary as a PNG, or saves it through
-//! the save panel.
-
 use std::time::Instant;
 
 use gpui::{Hsla, KeyDownEvent};
@@ -18,17 +11,12 @@ use crate::card_image::CardWords;
 use crate::stats::music::StoryMusic;
 use crate::window::prelude::*;
 
-/// The time between two ticks of the clock of the story: the bar moves 20 times a second.
 const TICK: Duration = Duration::from_millis(50);
-/// The controls over the card (`.ctl`): 28 px buttons, 45 px from the top of the card and
-/// 26 px from its right edge, so that their icons line up with the words of the card.
+/// The icons line up with the words of the card.
 const CONTROL: f32 = 28.;
 const CONTROLS_TOP: f32 = 45.;
 const CONTROLS_RIGHT: f32 = 26.;
-/// The room that the kicker leaves at its right for the controls (`.yc .kick`).
 const KICKER_ROOM: f32 = 64.;
-/// The music pill: 28 px high, closed on its bars, open on the bars, the song, and the
-/// button of mute.
 const PILL_CLOSED: f32 = PILL_PAD_LEFT + PILL_BARS_W + PILL_PAD_LEFT;
 const PILL_OPEN_MAX: f32 = 280.;
 const PILL_PAD_LEFT: f32 = 10.;
@@ -36,65 +24,44 @@ const PILL_PAD_RIGHT: f32 = 3.;
 const PILL_GAP: f32 = 8.;
 const PILL_BARS_W: f32 = 16.;
 const PILL_MUTE: f32 = 22.;
-/// The song in the open pill: the title, a dot, and the artist.
 const SONG_SIZE: f32 = 12.5;
 const SONG_DOT: f32 = 3.;
 const SONG_DOT_GAP: f32 = 6.;
 const SONG_DOT_ROOM: f32 = SONG_DOT_GAP + SONG_DOT + SONG_DOT_GAP;
-/// The time of the opening and of the closing of the pill, eased in and out
-/// (`ryn_view::reader::turn::ease`).
 const PILL_TIME: Duration = Duration::from_millis(250);
-/// The covers of the shelf: 96 px wide, 12 px apart.
 const SHELF_COVER_W: f32 = 96.;
 const SHELF_GAP: f32 = 12.;
 
-/// The state of the story that only the desktop needs: its clock, the press on the card, and its
-/// music.
 #[derive(Default)]
 pub(crate) struct StoryDesk {
-    /// The clock: a tick every [`TICK`] while the story shows.
     clock: Option<Task<()>>,
-    /// The time of the last tick.
     ticked: Option<Instant>,
-    /// The time when the pointer pressed on the card.
     pressed: Option<Instant>,
     music: Option<StoryMusic>,
-    /// The pointer is on the music pill.
     pill_hovered: bool,
-    /// How open the pill is, from 0 (closed) to 1 (open).
     pill_open: f32,
-    /// The time that the music played: the bars of the pill move with it.
     music_time: Duration,
 }
 
-/// What a move of the story changed on screen (`LibraryWindow::advance_story`).
 struct StoryMotion {
-    /// The story needs a new frame.
     redraw: bool,
-    /// The story needs each frame of the display: the pill opens or closes, or the shelf
-    /// plays. 20 ticks a second ([`TICK`]) move them in visible jumps.
+    /// The pill and the shelf need each frame of the display: 20 ticks a second move them in
+    /// visible jumps.
     frames: bool,
 }
 
-/// The card (`.yc`): 420 by 640, radius 20.
 const CARD_W: f32 = 420.;
 const CARD_H: f32 = 640.;
 const CARD_TOP: f32 = 22.;
 const CARD_X: f32 = 32.;
 const CARD_BOTTOM: f32 = 30.;
 const INNER: f32 = CARD_W - 2. * CARD_X;
-/// The gap between the toolbar and the card (`.stage`, `margin-top: 8px`).
 const STAGE_TOP: f32 = 8.;
-/// The room under the card: 18 px, the buttons of the image (32 px), 18 px, the line of keys
-/// (16 px), and 16 px to the edge of the window.
+/// 18 px, the buttons of the image (32 px), 18 px, the line of keys (16 px), and 16 px to the edge
+/// of the window.
 const BELOW_CARD: f32 = 18. + 32. + 18. + 16. + 16.;
-/// The lowest card. A window too low for it scrolls the story.
 const CARD_MIN_H: f32 = 480.;
 
-/// The height of the card in a window `window_h` high: 640 px, or less in a low window,
-/// so that the buttons of the image and the line of keys stay inside it
-/// (`YearReviewSummaryLow.dc.html`). A card whose words need more grows, and the story
-/// scrolls.
 fn card_height(window_h: f32) -> f32 {
     (window_h - TOOLBAR_HEIGHT - STAGE_TOP - BELOW_CARD).clamp(CARD_MIN_H, CARD_H)
 }
@@ -140,7 +107,6 @@ fn book_cover(t: &Theme, book: &ReviewBook, width: f32) -> Div {
         })
 }
 
-/// A caption (`.cap`): a bold line and a small line.
 fn caption(look: Look, title: &str, line: String) -> Div {
     div()
         .flex()
@@ -175,8 +141,6 @@ fn covers_row(t: &Theme, books: &[ReviewBook], width: f32, gap: f32) -> Div {
         .children(books.iter().map(|b| book_cover(t, b, width)))
 }
 
-/// The four bars of the music pill, 12 px high. While the music plays, each moves up and
-/// down at its own speed with `music_time`. Muted or paused, they are flat.
 fn pill_bars(ink: Hsla, sounds: bool, music_time: Duration) -> Div {
     let t = music_time.as_secs_f32();
     let speeds = [5.1_f32, 6.7, 4.3, 7.9];
@@ -199,10 +163,6 @@ fn pill_bars(ink: Hsla, sounds: bool, music_time: Duration) -> Div {
         }))
 }
 
-/// The mark at the left of the music pill (the owner, 2026-12-07, option "A"): the bars, or,
-/// with the music muted, the icon of the sound off in their place. As the pill opens
-/// (`open`, 0 to 1), the icon fades into the flat bars: the open pill shows the icon only on
-/// its button "Turn on the music".
 fn pill_mark(ink: Hsla, sounds: bool, muted: bool, open: f32, music_time: Duration) -> Div {
     let bars = pill_bars(ink, sounds, music_time);
     if !muted {
@@ -227,8 +187,6 @@ fn pill_mark(ink: Hsla, sounds: bool, muted: bool, open: f32, music_time: Durati
         )
 }
 
-/// The size and the line of the quote of "Words that stayed with you": smaller as it grows,
-/// so that a long quote stays on the card.
 fn quote_size(quote: &str) -> (f32, f32) {
     match quote.chars().count() {
         0..=120 => (28., 38.),
@@ -237,7 +195,6 @@ fn quote_size(quote: &str) -> (f32, f32) {
     }
 }
 
-/// One line of a framing card or of the card of the shelf, with its look and its alpha.
 fn framing_line(t: &Theme, lk: Look, text: String, line: LineLook, alpha: f32, size: f32) -> Div {
     let d = div().opacity(alpha).child(text);
     match line {
@@ -246,8 +203,6 @@ fn framing_line(t: &Theme, lk: Look, text: String, line: LineLook, alpha: f32, s
             .font_weight(FontWeight(500.))
             .text_size(px(size))
             .line_height(px((size * 1.24).round())),
-        // A language of a script without italic letters keeps the line upright: its
-        // colour marks it (`ryn_text::writes_italics`).
         LineLook::Emphasis => d
             .font_family(crate::theme::HEADLINE_FACE)
             .font_weight(FontWeight(500.))
@@ -269,8 +224,6 @@ fn framing_line(t: &Theme, lk: Look, text: String, line: LineLook, alpha: f32, s
     }
 }
 
-/// The words of a framing card in the middle of the card: each line fades in after the one
-/// before (`view::line_alpha`).
 fn framing_body(
     t: &Theme,
     lk: Look,
@@ -287,7 +240,6 @@ fn framing_body(
     let size = headline_size(window, &view::framing_lines(framing), size);
     div()
         .debug_selector(|| "story-framing".into())
-        // The card says its words as one text (`view::story_card_spoken`).
         .a11y_hidden()
         .flex_1()
         .flex()
@@ -306,9 +258,8 @@ fn framing_body(
         )
 }
 
-/// The size of the headline of a framing card: `size`, or smaller until the widest word
-/// of its lines fits the card. A translation can have a word wider than the card at
-/// `size` (Tamil "சந்தித்திருக்கிறீர்கள்"), and the line would break inside the word.
+/// A translation can have a word wider than the card (Tamil "சந்தித்திருக்கிறீர்கள்"), and the line
+/// would break inside the word.
 fn headline_size(window: &Window, lines: &[view::FramingLine], size: f32) -> f32 {
     let widest = lines
         .iter()
@@ -325,8 +276,6 @@ fn headline_size(window: &Window, lines: &[view::FramingLine], size: f32) -> f32
     }
 }
 
-/// Two lines in the middle of the card: the words of the breather or of the end of the
-/// shelf.
 fn shelf_words(t: &Theme, lk: Look, lines: [String; 2], alpha: [f32; 2]) -> Div {
     let [first, second] = lines;
     div()
@@ -351,8 +300,6 @@ fn shelf_words(t: &Theme, lk: Look, lines: [String; 2], alpha: [f32; 2]) -> Div 
         ))
 }
 
-/// The card of the shelf at `shown`: the breather over the faint covers of the year, the
-/// row of covers that glides back from December to January, and the last words.
 fn shelf_body(
     t: &Theme,
     lk: Look,
@@ -364,7 +311,6 @@ fn shelf_body(
     let books = view::shelf_books(shelf);
     let room = div()
         .debug_selector(|| "story-shelf".into())
-        // The card says its words as one text (`view::story_card_spoken`).
         .a11y_hidden()
         .flex_1()
         .relative()
@@ -373,7 +319,6 @@ fn shelf_body(
         .justify_center();
     match view::shelf_phase(shelf, shown, less_motion) {
         ShelfPhase::Breath { lines, covers } => {
-            // The covers of the year, faint, behind the words: a grid of small covers.
             let faint = div()
                 .absolute()
                 .top_0()
@@ -393,13 +338,11 @@ fn shelf_body(
             let step = SHELF_COVER_W + SHELF_GAP;
             let cover_h = (SHELF_COVER_W * 1.5).round();
             let (shown_books, offset): (Vec<(usize, &view::ShelfBook)>, f32) = if less_motion {
-                // One month at a time, in the middle of the card.
                 let month = view::shelf_month_shown(shelf, progress);
                 let list: Vec<_> = books.iter().filter(|b| b.month == month).collect();
                 let width = list.len() as f32 * step - SHELF_GAP;
                 (list.into_iter().enumerate().collect(), (INNER - width) / 2.)
             } else {
-                // From the latest cover at the left edge to the first cover in the middle.
                 let n = books.len().max(1) as f32;
                 let start = -(n - 1.) * step;
                 let stop = (INNER - SHELF_COVER_W) / 2.;
@@ -425,8 +368,6 @@ fn shelf_body(
                         .left(px(x))
                         .top_0(),
                 );
-                // The faint line under the books of one month, from its first book to its
-                // last, and the name under its last book.
                 let next_same = shown_books
                     .get(k + 1)
                     .is_some_and(|(_, n)| n.month == b.month);
@@ -460,16 +401,10 @@ fn shelf_body(
     }
 }
 
-/// The gap over the covers of the summary card (`.fill`, empty when the room is full).
 const COVERS_GAP: f32 = 14.;
 
-/// The covers of the summary card: the grid of `view::summary_grid`, centred on the card, and
-/// centred between the figures and the mark.
-///
-/// With six figures of one line and a headline of one line, the room is 222 px on a card of
-/// 640 px and 62 px on the card of 480 px; a figure on two lines takes 28 px of it.
-/// `ROOM_640` and `ROOM_480` of `crates/ryn-view/src/stats/card_summary_grid_tests.rs` copy
-/// these values: change them with the layout.
+/// `ROOM_640` and `ROOM_480` of `crates/ryn-view/src/stats/card_summary_grid_tests.rs` copy the
+/// room of this layout: change them with it.
 fn summary_covers(t: &Theme, covers: &[ReviewBook]) -> impl IntoElement {
     grid_covers(
         t,
@@ -480,9 +415,6 @@ fn summary_covers(t: &Theme, covers: &[ReviewBook]) -> impl IntoElement {
     )
 }
 
-/// The covers of the card of the top author or of the highest rated books: the grid of
-/// `view::card_grid`, at the left of the card and at the bottom of its room
-/// (`docs/information/reader.md`, "Cards of year in review").
 fn card_grid_covers(t: &Theme, covers: Vec<ReviewBook>) -> impl IntoElement {
     grid_covers(
         t,
@@ -493,21 +425,12 @@ fn card_grid_covers(t: &Theme, covers: Vec<ReviewBook>) -> impl IntoElement {
     )
 }
 
-/// The place of a grid of covers in the free room of its card.
 #[derive(Clone, Copy)]
 enum GridPlace {
-    /// At the bottom of the room, [`COVERS_GAP`] under the words.
     Bottom,
-    /// In the middle of the room: the space over the grid is the space under it.
     Middle,
 }
 
-/// The covers of a grid in the free room of the card. `grid` places `covers` in the width
-/// of the room and its height less [`COVERS_GAP`], and `place` gives the place of the grid
-/// in the room: the size of the covers does not change with the place. The room is known
-/// only after the layout, so the grid lays out its covers in the prepaint of a canvas, as a
-/// list lays out its items. A card too low for the smallest covers gives them the gap over
-/// them.
 fn grid_covers(
     t: &Theme,
     covers: Vec<ReviewBook>,
@@ -531,8 +454,6 @@ fn grid_covers(
                 .h(px(grid.height()))
                 .children(covers.iter().take(grid.count).enumerate().map(|(i, book)| {
                     let (x, y) = grid.place(i);
-                    // A cover without a picture shows its title, if it is readable at
-                    // the size of the grid (`CoverGrid::title`).
                     let title = if book.cover.is_none() {
                         let widest =
                             ui::widest_title_word(window, &book.title, view::GRID_TITLE_MAX);
@@ -550,8 +471,6 @@ fn grid_covers(
             element.layout_as_root(size.map(gpui::AvailableSpace::Definite), window, cx);
             let top = match place {
                 GridPlace::Bottom => bounds.bottom() - size.height,
-                // The gap of the card over the room and the gap under it are both 14 px,
-                // so the middle of the room is the middle between the figures and the mark.
                 GridPlace::Middle => bounds.top() + (bounds.size.height - size.height) / 2.,
             };
             let origin = gpui::point(bounds.left() + px(grid.left), top);
@@ -565,8 +484,6 @@ fn grid_covers(
     .min_h(px(COVERS_GAP))
 }
 
-/// A cover of the grid of the summary (`.cover.blank.mini`): without a picture, its title
-/// only, never broken inside a word, and no title if it is not readable.
 fn grid_cover(t: &Theme, book: &ReviewBook, width: f32, title: Option<view::GridTitle>) -> Div {
     div()
         .relative()
@@ -590,8 +507,6 @@ fn grid_cover(t: &Theme, book: &ReviewBook, width: f32, title: Option<view::Grid
         })
 }
 
-/// Mini bars (`.mini`): the peak in the accent, the others at 30 %.
-/// Bars of `values`: the bar `peak` in full `colour`, the others faint.
 fn mini(colour: Hsla, values: &[u64], height: f32, gap: f32, peak: usize, floor: f32) -> Div {
     let top = values.iter().copied().max().unwrap_or(1).max(1) as f32;
     let accent = colour;
@@ -615,7 +530,6 @@ fn mini(colour: Hsla, values: &[u64], height: f32, gap: f32, peak: usize, floor:
         }))
 }
 
-/// The toasts of the image of the card.
 const CARD_WORDS: CardWords = CardWords {
     copied: || ryn_text::text!("stats-story-copied-the-image"),
     not_copied: || ryn_text::text!("stats-story-not-copied"),
@@ -624,7 +538,6 @@ const CARD_WORDS: CardWords = CardWords {
 };
 
 impl LibraryWindow {
-    /// Opens the story of `year` of the current library.
     pub fn open_story(&mut self, year: i32, cx: &mut Context<Self>) {
         let library = self.state.library.current.clone();
         let Some(request) = self.state.stats.begin_story(year, library.as_ref()) else {
@@ -650,10 +563,8 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    /// Closes the story without a control to give the focus back to. Over the library, the
-    /// search takes the focus in the frame of the close: the card that opened the story
-    /// goes with it, and with the focus on the window for a frame, Orca says the name of
-    /// the screen and no control.
+    /// The card that opened the story goes with it. With the focus on the window for a frame, Orca
+    /// says the name of the screen and no control.
     pub fn close_story(&mut self, cx: &mut Context<Self>) {
         self.end_story();
         if self.state.screen == Screen::Library && !self.state.shows_welcome() {
@@ -664,9 +575,6 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    /// Closes the story with Escape or its close button. The focus goes back to the button
-    /// of its year on Stats (`back`), not to the window. A story that the card of
-    /// the library opened has no such button: the window takes the focus.
     fn close_story_to(&mut self, back: &FocusHandle, window: &mut Window, cx: &mut Context<Self>) {
         let year = self.state.stats.story.as_ref().map(|s| s.year);
         let button = self.state.screen == Screen::Stats
@@ -682,13 +590,11 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    /// The story goes: its clock stops, its music fades out, and the device closes.
     fn end_story(&mut self) {
         self.state.stats.story = None;
         self.desk.story = StoryDesk::default();
     }
 
-    /// Starts the clock and the music of a story that opens.
     fn start_story_clock(&mut self, cx: &mut Context<Self>) {
         let clock = cx.spawn(async move |this, cx| {
             loop {
@@ -708,21 +614,15 @@ impl LibraryWindow {
         };
     }
 
-    /// Opens the music pill at once, as if the pointer were on it: the capture
-    /// `story-1-music-open` draws it open.
     pub fn open_story_pill(&mut self) {
         self.desk.story.pill_hovered = true;
         self.desk.story.pill_open = 1.0;
     }
 
-    /// Stops the clock of the story: the captures draw a card at a set time
-    /// (`StoryPlay::shown`) with the controls of a story that plays.
     pub fn stop_story_clock(&mut self) {
         self.desk.story.clock = None;
     }
 
-    /// One tick of the clock: the story moves by the time since the last tick, and the
-    /// music follows the story. False once no story shows: the clock ends.
     fn tick_story(&mut self, cx: &mut Context<Self>) -> bool {
         let Some(motion) = self.advance_story(cx) else {
             return false;
@@ -733,11 +633,7 @@ impl LibraryWindow {
         true
     }
 
-    /// The story, its music, and the pill move by the time since the last move: on a tick
-    /// of the clock, and on each frame while a motion needs the frames. `None` once no story
-    /// shows.
     fn advance_story(&mut self, cx: &mut Context<Self>) -> Option<StoryMotion> {
-        // The clock of the executor: the tests move it (`advance_clock`).
         let now = cx.background_executor().now();
         let elapsed = self
             .desk
@@ -755,7 +651,6 @@ impl LibraryWindow {
         }
         let less_motion = crate::a11y::less_motion(cx);
         let desk = &mut self.desk.story;
-        // The bars of the pill move while the music plays, also on the last card.
         let bars = music == view::Music::Plays && !less_motion;
         if bars {
             desk.music_time = desk.music_time.saturating_add(elapsed);
@@ -778,8 +673,6 @@ impl LibraryWindow {
         })
     }
 
-    /// The pointer comes onto the music pill, or leaves it: the pill opens or closes. With
-    /// less motion, at once.
     fn hover_story_pill(&mut self, hovered: bool, cx: &mut Context<Self>) {
         let desk = &mut self.desk.story;
         desk.pill_hovered = hovered;
@@ -789,7 +682,6 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    /// Play and pause, with the button, Space, or P.
     pub fn toggle_story_play(&mut self, cx: &mut Context<Self>) {
         if let Some(story) = self.state.stats.story.as_mut() {
             story.toggle_play();
@@ -797,7 +689,6 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    /// Mutes the music or turns it on, with the button or M. The app remembers the choice.
     pub fn toggle_story_music(&mut self, cx: &mut Context<Self>) {
         let appearance = theme::appearance(cx);
         self.set_appearance(
@@ -810,7 +701,6 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    /// The pointer presses on the card: the story holds until it lets go.
     fn press_story(&mut self, cx: &mut Context<Self>) {
         if let Some(story) = self.state.stats.story.as_mut() {
             story.hold();
@@ -819,8 +709,6 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    /// The pointer lets the card go. A short press is a click: the next card shows
-    /// (`clicked`). A long press only held the story.
     fn release_story(&mut self, clicked: bool, cx: &mut Context<Self>) {
         let now = cx.background_executor().now();
         let held_for = self
@@ -849,9 +737,6 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    /// Follows the day every [`REVIEW_CARD_CHECK`] ([`Self::follow_day`]), so that the card
-    /// comes on 1 December and goes on 8 January while the window stays open. The backend
-    /// decides the season from the clock of this Mac.
     pub(crate) fn watch_review_card(&self, cx: &mut Context<Self>) -> Task<()> {
         cx.spawn(async move |this, cx| {
             loop {
@@ -863,9 +748,6 @@ impl LibraryWindow {
         })
     }
 
-    /// The day can be another one than before: asks for the card of the library again, and
-    /// counts Stats again if it shows the figures of another day. A count that fails, for
-    /// example while the other device sleeps, says nothing: the next check counts again.
     pub(crate) fn follow_day(&mut self, cx: &mut Context<Self>) {
         self.load_review_card(cx);
         let now = ryn_api::Timestamp::now();
@@ -874,8 +756,6 @@ impl LibraryWindow {
         }
     }
 
-    /// Loads the card of the current library. The answer for a library that is no longer
-    /// current is dropped.
     pub(crate) fn load_review_card(&mut self, cx: &mut Context<Self>) {
         let Some(library) = self.state.library.current.clone() else {
             return;
@@ -912,8 +792,6 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    /// The card "Your 2026 in books" over the library (`LibraryYearCard.dc.html`), in
-    /// the season of year in review.
     pub(crate) fn render_review_card(&self, t: &Theme, cx: &mut Context<Self>) -> Option<Div> {
         let colors = &t.colors;
         let card = self.state.stats.shown_card().cloned()?;
@@ -959,10 +837,9 @@ impl LibraryWindow {
                     ui::button("review-card-open", Kind::Primary)
                         .label(ryn_text::text!("stats-story-see-your-year"))
                         .build(t)
-                        // The button says that the story is of this year, and where the
-                        // other years are: readers who look for a past year try many other
-                        // places before Stats. It also names the key: the sidebar comes last
-                        // in the Tab order, and readers take the status tabs for it.
+                        // Readers who look for a past year try many other places before Stats. The
+                        // sidebar comes last in the Tab order, and readers take the status tabs for
+                        // it.
                         .a11y(
                             gpui::A11y::new(gpui::Role::Button).description(ryn_text::text!(
                                 "stats-story-see-your-year-spoken",
@@ -987,8 +864,6 @@ impl LibraryWindow {
         )
     }
 
-    /// What the image of the summary card shows, in the colours and faces of the theme.
-    /// None if no summary card shows.
     fn story_image(&self, cx: &mut Context<Self>) -> Option<crate::stats::review_image::Summary> {
         let story = self.state.stats.story.as_ref()?;
         let year = story.year;
@@ -1017,7 +892,6 @@ impl LibraryWindow {
         })
     }
 
-    /// "Copy image": the PNG of the summary card on the clipboard of the system.
     fn copy_story_image(&mut self, cx: &mut Context<Self>) {
         let Some(summary) = self.story_image(cx) else {
             return;
@@ -1026,7 +900,6 @@ impl LibraryWindow {
         self.copy_card(paint, CARD_WORDS, cx);
     }
 
-    /// "Save as image…": the PNG of the summary card.
     fn save_story_image(&mut self, cx: &mut Context<Self>) {
         let Some(year) = self.state.stats.story.as_ref().map(|story| story.year) else {
             return;
@@ -1048,8 +921,6 @@ impl LibraryWindow {
         if std::mem::take(&mut self.focus.focus_story) {
             window.focus(&self.focus.story_focus);
         }
-        // The pill and the shelf move on each frame of the display, not only on each tick.
-        // A story without its clock (the captures) does not move.
         if self.desk.story.clock.is_some() && self.advance_story(cx).is_some_and(|m| m.frames) {
             window.request_animation_frame();
         }
@@ -1059,7 +930,6 @@ impl LibraryWindow {
             .story
             .clone()
             .expect("`render` calls this only while a story shows");
-        // The button of this year on Stats takes the focus back when the story closes.
         let handles = crate::stats::screen::stats_focus(window, cx);
         handles.update(cx, |f, _| f.story_year = Some(story.year));
         let back = handles.read(cx).year.clone();
@@ -1107,15 +977,11 @@ impl LibraryWindow {
             .child(story_toolbar(t, story.year, back_close, cx))
             .child(below)
             .children(toast)
-            // The live statuses of the window stay in the tree with their keys while the
-            // story shows: if the story replaces the whole tree, Orca says "Library" again
-            // as it closes.
+            // If the story replaces the whole tree, Orca says "Library" again as it closes.
             .child(self.render_screen_status())
             .into_any_element()
     }
 
-    /// The stage of the story: the card between the buttons that turn it, and the controls
-    /// over the card.
     fn story_stage(
         &mut self,
         t: &Theme,
@@ -1126,15 +992,10 @@ impl LibraryWindow {
         let count = story.count();
         let first = story.index == 0;
         let last = story.is_last();
-        // The card is a live status with its words as one text: a screen reader hears them
-        // when it shows and when the story turns. The texts of the card are hidden:
-        // otherwise Orca reads each of them, and then the whole dialog again.
-        // The story itself is a dialog with its title as its name and its keys as its
-        // description.
+        // The texts of the card are hidden: otherwise Orca reads each of them, and then the whole
+        // dialog again.
         let card_h = card_height(f32::from(window.viewport_size().height));
         let fills: Vec<f32> = (0..count).map(|i| story.fill(i)).collect();
-        // The controls show on each card. On the last card the story has stopped, but the
-        // music plays on: only the music pill.
         let controls = story
             .card()
             .map(|card| self.story_controls(t, story, &card, last, window, cx));
@@ -1193,10 +1054,8 @@ impl LibraryWindow {
                     .child(
                         div()
                             .id("story-card")
-                            // A click on the card turns it, as Next card does, and a press
-                            // holds the story until the pointer lets go. It is no control
-                            // of its own: no Tab stop and no button without a name between
-                            // Close and Next card. The card in it is a live status.
+                            // It is no control of its own: no Tab stop and no button without a name
+                            // between Close and Next card.
                             .a11y(gpui::A11y::new(gpui::Role::GenericContainer))
                             .no_tab()
                             .on_mouse_down(
@@ -1230,10 +1089,6 @@ impl LibraryWindow {
             )
     }
 
-    /// The controls over the card (`.ctl`, `YearReview.dc.html`, `YearReviewPaused.dc.html`):
-    /// play and pause, and the music pill. Each button is a Tab stop with a name and its key.
-    /// They block the pointer, so that a click on them neither turns nor holds the card. On
-    /// the last card, only the pill: the story has stopped, and the music plays on.
     fn story_controls(
         &self,
         t: &Theme,
@@ -1302,9 +1157,6 @@ impl LibraryWindow {
         let desk = &self.desk.story;
         let open = ryn_view::reader::turn::ease(desk.pill_open);
         let sounds = story.music(muted) == view::Music::Plays;
-        // The pill grows to the width of its open content, so that it moves for the whole
-        // time of the opening and of the closing: the bars, the song, the button of mute, and
-        // the gaps and the padding between them.
         let family = t.text.body.family;
         let song_w = ui::text_width(
             window,
@@ -1350,8 +1202,6 @@ impl LibraryWindow {
                 cx.listener(|this, hovered: &bool, _, cx| this.hover_story_pill(*hovered, cx)),
             )
             .child(pill_mark(ink, sounds, muted, open, desk.music_time))
-            // The song in the ink of the card: the controls stand beside the card, not in
-            // it, so they take no colour from it. The title is bold, as on the mockup.
             .child(
                 div()
                     .debug_selector(|| "story-song".into())
@@ -1394,9 +1244,6 @@ impl LibraryWindow {
             .child(pill)
     }
 
-    /// One card (`.yc`), at least `height` high (`card_height`). `fills`: how full each
-    /// segment of the bar is (`StoryState::fill`). `clock`: the time of the card
-    /// (`StoryPlay::shown`) and "less motion", for the fades and the glide.
     #[allow(clippy::too_many_arguments)]
     fn render_card(
         &self,
@@ -1443,24 +1290,21 @@ impl LibraryWindow {
             .shadow(crate::theme::shadows(t.sheet_shadow))
             .bg(c(lk.fill))
             .text_color(c(lk.ink))
-            // The room at the top and at the bottom is a margin of the first and of the last
-            // line, not a padding: in a scroll, the auto height of a column with a `flex_1`
-            // spacer counts its padding twice, and a full card was up to 52 px too tall.
+            // Margins of the first and last line, not a padding: in a scroll, the auto height of a
+            // column with a `flex_1` spacer counts its padding twice, and a full card was up to 52
+            // px too tall.
             .px(px(CARD_X))
             .flex()
             .flex_col()
             .gap(px(14.))
             .overflow_hidden()
             .child(segs);
-        // The controls show on every card (`story_controls`): the kicker leaves them room.
         let words = |d: Div, words: Vec<Div>| {
             d.children(
                 words
                     .into_iter()
                     .enumerate()
-                    // The first word is the kicker (`.yc .kick`).
                     .map(|(i, w)| w.when(i == 0, |w| w.pr(px(KICKER_ROOM))))
-                    // The card says its texts as one text (`view::story_card_spoken`).
                     .map(|w| w.a11y_hidden()),
             )
         };
@@ -1469,7 +1313,6 @@ impl LibraryWindow {
             StoryCard::Review(card) => {
                 let text = view::card_text(year, card);
                 words(d, self.card_words(t, lk, &text, Some(card)))
-                    // The covers of a grid take the free room themselves (`grid_covers`).
                     .when(
                         !matches!(
                             view::card_visual(card),
@@ -1538,8 +1381,6 @@ impl LibraryWindow {
             Some(ReviewCard::TopAuthor { .. } | ReviewCard::TopGenre { .. })
         );
         if matches!(card, Some(ReviewCard::MostHighlighted { .. })) {
-            // "Words that stayed with you": the quote, large, in italics, smaller as it
-            // grows (`quote_size`).
             let (size, line) = quote_size(&text.headline);
             out.push(
                 div()
@@ -1596,9 +1437,6 @@ impl LibraryWindow {
                                 .face(crate::theme::TITLE_FACE, 22., 600.)
                                 .line_height(px(28.))
                                 .text_color(c(t.colors.accent_ink))
-                                // A long top genre or author wraps at a word, not cut
-                                // (`docs/information/reader.md`,
-                                // "Cards of year in review").
                                 .child(value.clone()),
                         )
                         .child(
@@ -1621,8 +1459,6 @@ impl LibraryWindow {
 
     fn card_visual(&self, t: &Theme, lk: Look, card: &ReviewCard) -> Option<Div> {
         let colors = &t.colors;
-        // The bars and their words in the colours of the card: since the framing cards,
-        // the top genre and "When you read" can stand on the accent.
         let (bar, track, quiet) = if lk.on_accent {
             (c(lk.ink), c(lk.ink).opacity(0.22), lk.soft)
         } else {
@@ -1804,7 +1640,6 @@ impl LibraryWindow {
     }
 }
 
-/// A button that turns the story: Previous card or Next card.
 fn story_turn(
     t: &Theme,
     id: &'static str,
@@ -1831,9 +1666,6 @@ fn story_turn(
         .when(on, |d| d.cursor_pointer())
 }
 
-/// Under the toolbar: the stage, "Copy image" and "Save as image…" on the last card, and
-/// the line of the keys. They scroll in a window too low for them
-/// (`YearReviewSummaryLow.dc.html`).
 fn story_below(
     t: &Theme,
     stage: Div,
@@ -1854,7 +1686,6 @@ fn story_below(
         .pb(px(16.))
         .child(stage);
     if last {
-        // "Copy image" and "Save as image…", 8 px apart (`YearReviewSummary.dc.html`).
         below = below.child(
             div()
                 .flex()
@@ -1885,7 +1716,6 @@ fn story_below(
                 ),
         );
     }
-    // The dialog has the keys as its description.
     below = below.child(
         div()
             .debug_selector(|| "story-keys".into())
@@ -1902,7 +1732,6 @@ fn story_below(
     below
 }
 
-/// The toolbar of the story: the title, which the dialog has as its name, and Close.
 fn story_toolbar(
     t: &Theme,
     year: i32,
@@ -1917,7 +1746,6 @@ fn story_toolbar(
         .flex()
         .items_center()
         .justify_center()
-        // The dialog has the title as its name.
         .child(
             div()
                 .a11y_hidden()

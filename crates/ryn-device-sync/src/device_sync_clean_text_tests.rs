@@ -1,5 +1,3 @@
-//! The collections of a device that become shelves get the clean text rule.
-
 use super::*;
 
 #[test]
@@ -29,10 +27,8 @@ fn a_shelf_finds_the_collection_of_its_name_in_another_form() {
     };
     assert_eq!(name_of(&[], &[]), None);
     assert_eq!(name_of(&[decomposed], &[]).as_deref(), Some(decomposed));
-    // The collection with the exact name of the shelf wins.
     let both = name_of(&[decomposed, composed], &[]);
     assert_eq!(both.as_deref(), Some(composed));
-    // A collection that takes no change counts only if no other has the shelf.
     assert_eq!(name_of(&[], &[decomposed]).as_deref(), Some(decomposed));
     let other = name_of(&[decomposed], &[composed]);
     assert_eq!(other.as_deref(), Some(decomposed));

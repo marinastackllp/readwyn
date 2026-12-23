@@ -54,9 +54,6 @@ fn reads_the_outline_and_links() {
 
 #[test]
 fn reads_a_name_tree_whose_nodes_share_arrays_once() {
-    // Two kids of the root share one `Names` array (object 6), and the root names
-    // its `Kids` array by reference (object 5) twice through an inline kid. Each
-    // name still resolves, and a link to page 1 by number resolves too.
     let doc = "%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R \
             /Names << /Dests << /Kids 5 0 R >> >> >> endobj\n\
             2 0 obj << /Type /Pages /Kids [3 0 R 4 0 R] /MediaBox [0 0 600 800] >> endobj\n\
@@ -88,9 +85,6 @@ fn reads_a_name_tree_whose_nodes_share_arrays_once() {
 
 #[test]
 fn reads_an_array_that_two_chains_of_references_share_once() {
-    // Objects 10 and 11 both refer to object 12, the `Kids` array of two kids. The
-    // walk reads object 12 once: two root kids, one kid of object 12, and its one
-    // name pair are four steps.
     let doc = "%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n\
             2 0 obj << /Type /Pages /Kids [3 0 R] /MediaBox [0 0 600 800] >> endobj\n\
             3 0 obj << /Type /Page >> endobj\n\

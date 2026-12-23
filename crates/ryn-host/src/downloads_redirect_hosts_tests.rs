@@ -1,5 +1,3 @@
-//! A pinned download follows a redirect only to its own host and its storage hosts.
-
 use ryn_http::{FakeHttp, Method, Redirects, Response};
 
 use super::*;

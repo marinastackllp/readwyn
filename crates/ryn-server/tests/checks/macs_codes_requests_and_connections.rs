@@ -24,7 +24,6 @@ fn pair(
     id: &str,
     now: Timestamp,
 ) -> Result<Level, PairError> {
-    // As the server does after CPace: a code that is not the open code is a wrong proof.
     let address = "192.168.1.31";
     let open = macs.code_for(address, now)?;
     if open != code {
@@ -45,7 +44,6 @@ fn pair_new(macs: &mut Macs, id: &str, level: Level, now: Timestamp) {
 
 #[test]
 fn mut_load_refuses_a_file_that_it_cannot_read() {
-    // A folder is no `macs.json`: only a missing file is a server without paired Macs.
     let dir = tempfile::tempdir().unwrap();
     assert!(Macs::load(dir.path()).is_err());
 }
@@ -187,6 +185,5 @@ fn mut_a_closed_connection_records_the_time_of_its_mac_only() {
             .last_connected
     };
     assert_eq!(last("b"), Some(at(5)));
-    // Mac C keeps the time of the connection that paired it.
     assert_eq!(last("c"), Some(at(1)));
 }

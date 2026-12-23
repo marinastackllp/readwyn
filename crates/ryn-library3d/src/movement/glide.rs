@@ -1,11 +1,3 @@
-//! The glide of the camera to a book or a room, and the fade that replaces it with
-//! Reduce Motion.
-//!
-//! The caller gives the way-points at eye height: the openings of the rooms, the foot and
-//! the top of a stair, and last the place to view from. The glide follows a smooth curve
-//! through them (centripetal Catmull-Rom), with a speed that rises and falls smoothly, and
-//! ends looking at the target.
-
 use super::player::{MAX_PITCH, Pose};
 use super::{Vec3, angle_delta};
 
@@ -13,13 +5,8 @@ use super::{Vec3, angle_delta};
 pub struct GlideOptions {
     pub min_speed: f64,
     pub max_speed: f64,
-    /// The cruise speed is the length of the path divided by this time, between the two
-    /// speeds above: a long path goes faster, up to the highest speed.
     pub cruise_time: f64,
-    /// The longest time to reach the cruise speed and to stop from it.
     pub ramp_time: f64,
-    /// The shortest time of the first turn of the view, to the direction of the path. A
-    /// short glide that starts away from its path turns no faster than this.
     pub turn_time: f64,
 }
 
@@ -35,8 +22,6 @@ impl Default for GlideOptions {
     }
 }
 
-/// A smooth curve through way-points (centripetal Catmull-Rom), as points close together
-/// with the distance along the curve to each.
 #[derive(Debug, Clone)]
 pub struct Curve {
     points: Vec<Vec3>,
@@ -45,9 +30,7 @@ pub struct Curve {
 }
 
 impl Curve {
-    /// The curve from `start` through `waypoints`. It drops a way-point within 5 cm of the
-    /// one before it, and adds a point every 4 m on a long straight part, so that the curve
-    /// does not swing wide at a corner.
+    /// The added points every 4 m keep the curve from a wide swing at a corner.
     pub fn new(start: Vec3, waypoints: &[Vec3]) -> Curve {
         let mut control = vec![start];
         let mut last = start;
@@ -120,16 +103,13 @@ pub struct Glide {
     speed: f64,
     ramp: f64,
     duration: f64,
-    /// The share of the time of the first turn.
-    turn: f64,
+    turn_share: f64,
     start: Pose,
     end: Pose,
     time: f64,
-    /// A short move (`Glide::ease`): one turn from the start to the end.
     ease: bool,
 }
 
-/// A centripetal Catmull-Rom point between `p1` and `p2` at `t` in [0, 1].
 fn catmull_rom(p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3, t: f64) -> Vec3 {
     let knot = |a: Vec3, b: Vec3| a.distance(b).sqrt().max(1e-6);
     let t0 = 0.0;
@@ -154,9 +134,6 @@ fn smoothstep(a: f64, b: f64, x: f64) -> f64 {
 }
 
 impl Glide {
-    /// A short move of the shelf navigation: the eye goes straight to `end`, and the view
-    /// turns straight to it, both on one smooth curve of 0.28 to 0.6 s. The view does not
-    /// turn to the direction of the path.
     pub fn ease(start: Pose, end: Pose) -> Glide {
         let curve = Curve::new(start.eye, &[end.eye]);
         let length = start.eye.distance(end.eye);
@@ -168,7 +145,7 @@ impl Glide {
             speed: (length / ramp).max(1e-6),
             ramp,
             duration,
-            turn: 0.0,
+            turn_share: 0.0,
             start,
             end,
             time: 0.0,
@@ -176,13 +153,10 @@ impl Glide {
         }
     }
 
-    /// A glide from the camera at `start` through `waypoints` to the last way-point, which
-    /// ends looking at `target`.
     pub fn new(start: Pose, waypoints: &[Vec3], target: Vec3, options: GlideOptions) -> Glide {
         let curve = Curve::new(start.eye, waypoints);
         let length = curve.length();
         let mut speed = (length / options.cruise_time).clamp(options.min_speed, options.max_speed);
-        // A short path: a shorter ramp, and no cruise if the ramps cover it.
         let ramp = options.ramp_time.min((length / speed).max(0.4));
         speed = speed.min(length / ramp).max(1e-6);
         let duration = 2.0 * ramp + (length - speed * ramp).max(0.0) / speed;
@@ -193,7 +167,7 @@ impl Glide {
             speed,
             ramp,
             duration,
-            turn: (options.turn_time / duration.max(1e-6)).clamp(0.18, 0.5),
+            turn_share: (options.turn_time / duration.max(1e-6)).clamp(0.18, 0.5),
             start,
             end: Pose::looking_at(end_eye, target),
             time: 0.0,
@@ -213,8 +187,6 @@ impl Glide {
         self.speed
     }
 
-    /// The distance along the path at the time `t`. The speed rises as half a cosine
-    /// wave over the ramp time, cruises, and falls the same way.
     pub fn distance_at(&self, t: f64) -> f64 {
         let (v, r, d) = (self.speed, self.ramp, self.duration);
         let t = t.clamp(0.0, d);
@@ -226,7 +198,6 @@ impl Glide {
         } else if t <= d - r {
             v * r / 2.0 + v * (t - r)
         } else {
-            // The stop mirrors the start: the two ramps and the cruise make the length.
             self.length - ramp_len(d - t)
         };
         s.clamp(0.0, self.length)
@@ -236,9 +207,6 @@ impl Glide {
         self.curve.point_at(s)
     }
 
-    /// The camera at the time `t` of the glide. The view turns from the start direction
-    /// to the direction of the path in the first part, and to the target in the last
-    /// half.
     pub fn pose_at(&self, t: f64) -> Pose {
         let u = (t / self.duration).clamp(0.0, 1.0);
         let s = self.distance_at(t);
@@ -259,7 +227,7 @@ impl Glide {
         let (mut yaw, mut pitch) = (self.start.yaw, self.start.pitch);
         if dir.length() > 1e-3 {
             let path = Pose::looking_at(eye, eye + Vec3::new(dir.x, dir.y * 0.4, dir.z));
-            let k = smoothstep(0.0, self.turn, u);
+            let k = smoothstep(0.0, self.turn_share, u);
             yaw += angle_delta(yaw, path.yaw) * k;
             pitch += (path.pitch - pitch) * k;
         }
@@ -281,7 +249,6 @@ impl Glide {
         self.pose_at(self.time)
     }
 
-    /// The camera now: where the player takes over if a key stops the glide.
     pub fn pose(&self) -> Pose {
         self.pose_at(self.time)
     }
@@ -291,8 +258,6 @@ impl Glide {
     }
 }
 
-/// The fade of Reduce Motion: the view fades out at the start, cuts to the end, and
-/// fades in.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Fade {
     pub from: Pose,
@@ -304,7 +269,6 @@ pub struct Fade {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct FadeFrame {
     pub pose: Pose,
-    /// How much the frame is covered: 0 is the clear view, 1 is fully covered.
     pub cover: f64,
 }
 
@@ -325,8 +289,6 @@ impl Fade {
         self.out + self.back
     }
 
-    /// The frame at the time `t`. The camera stays at the start while the view fades
-    /// out, and is at the end while it fades in.
     pub fn at(&self, t: f64) -> FadeFrame {
         if t < self.out {
             FadeFrame {
@@ -342,7 +304,6 @@ impl Fade {
     }
 }
 
-/// The move to a view: a glide, or a fade with Reduce Motion.
 #[derive(Debug, Clone)]
 pub enum Transition {
     Glide(Glide),
@@ -350,8 +311,6 @@ pub enum Transition {
 }
 
 impl Transition {
-    /// The move from `start` through `waypoints` to a view of `target`. With
-    /// `reduce_motion`, a fade from the start to the end pose of the glide.
     pub fn new(start: Pose, waypoints: &[Vec3], target: Vec3, reduce_motion: bool) -> Transition {
         let glide = Glide::new(start, waypoints, target, GlideOptions::default());
         if reduce_motion {

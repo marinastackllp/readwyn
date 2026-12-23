@@ -1,7 +1,3 @@
-//! A book that calibre put on an Android Tolino, with the title of a library book by another
-//! author, is another book: a sync brings nothing from it into the library, and a send writes
-//! beside its file, never over it.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -13,13 +9,10 @@ use ryn_fixtures::books::{BookSpec, epub};
 use ryn_fixtures::kobo::{CalibreDeviceEntry, write_calibre_device_files};
 use support::Env;
 
-/// "Emma" by Jane Austen in the library of the fixtures.
 const EMMA: BookId = BookId(3);
 const OTHER_EMMA: &str = "Books/Emma.epub";
 const MARKED: &str = "Emma Woodhouse drove a Mini Cooper to the village.";
 
-/// `authors` are the authors of the book in the list of calibre. calibre can leave them
-/// blank: then the author is the one of the EPUB.
 fn the_other_emma_stays(authors: &[&str]) {
     let env = Env::new();
     let lib = env.imported();

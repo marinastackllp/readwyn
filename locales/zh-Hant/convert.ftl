@@ -1,6 +1,3 @@
-## The messages of the converter: crates/ryn-convert. "Send to Kindle", a split and a
-## merge of books, and the warnings of an import show them.
-
 convert-styles-too-large-mobi = 書籍的樣式表太大，無法放入 MOBI 6 檔案
 convert-too-long-mobi = 書籍太長，無法放入 MOBI 6 檔案
 convert-pdf-no-text = PDF 沒有文字層

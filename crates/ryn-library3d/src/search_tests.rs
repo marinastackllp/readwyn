@@ -41,7 +41,6 @@ fn library() -> Vec<Library3dBook> {
     ]
 }
 
-/// The title, the field, the rank, the highlighted text, and the section path.
 type Found = (String, Field, Rank, String, String);
 
 fn found(query: &str) -> (Vec<Found>, usize) {
@@ -111,9 +110,6 @@ fn the_search_ignores_case_and_accents_both_ways() {
     assert_eq!(total, 0);
 }
 
-/// Each word of the query must be in the title, an author, or the series, in any order:
-/// "herbert dune" finds "Dune" by Frank Herbert (`SearchIndex::search`). The best
-/// match of any word gives the field, the rank, and the highlight.
 #[test]
 fn each_word_of_the_query_must_match_in_any_order() {
     let mut dune = book(1, "Dune", "Frank Herbert", Genre::ScienceFiction);
@@ -177,7 +173,6 @@ fn each_word_of_the_query_must_match_in_any_order() {
             "{query}"
         );
     }
-    // A word of the series counts.
     let (list, total) = found("chronicles frank");
     assert_eq!(total, 1);
     assert_eq!(list[0].0, "Dune");
@@ -213,7 +208,7 @@ fn at_most_eight_matches_show() {
 
 #[test]
 fn a_folded_range_maps_back_to_the_original_text() {
-    assert_eq!(original_range("Straße", 4..6), 4..6); // "ss" is "ß"
+    assert_eq!(original_range("Straße", 4..6), 4..6);
     assert_eq!(original_range("Straße", 4..5), 4..6);
     assert_eq!(original_range("Ça va", 0..2), 0..3);
 }

@@ -1,10 +1,5 @@
-//! The speech of a looked-up term and of a voice sample in a downloaded voice:
-//! one speech at a time. A new term or sample replaces the one that plays, and a stop stops
-//! the speech also while its voice loads.
-//!
-//! The output is a `Manual` output that never plays: a clip stays in its queue until a
-//! new speech or a stop takes it out. The core lives for the rest of the test process,
-//! because a speech that a failed test leaves never ends.
+//! The core lives for the rest of the test process: the speech that a failed test leaves never
+//! ends.
 
 #[path = "../support/mod.rs"]
 mod support;
@@ -25,7 +20,6 @@ use support::Env;
 const PIRANESI: BookId = BookId(7);
 const LONG: Duration = Duration::from_secs(10);
 
-/// A voice that says each text as 0.2 s of sound.
 struct FakeVoice;
 
 impl Synth for FakeVoice {
@@ -34,8 +28,6 @@ impl Synth for FakeVoice {
     }
 }
 
-/// A core with the pack `natural` ready, its voices from `maker`, and `output` for the
-/// speech, and the book that the terms are of.
 fn speech_core(
     output: Arc<Manual>,
     maker: ryn_core::listening::VoiceMaker,
@@ -57,8 +49,6 @@ fn speech_core(
     )
 }
 
-/// Runs `speech` on its own thread, and gives the channel that gets a message when it
-/// ends.
 fn in_thread(speech: impl FnOnce() + Send + 'static) -> mpsc::Receiver<()> {
     let (done, ended) = mpsc::channel();
     std::thread::spawn(move || {
@@ -115,7 +105,6 @@ fn a_new_term_or_sample_replaces_the_one_that_plays() {
     until("the first term plays", || output.queued().len() == 1);
     let playing = output.queued()[0];
 
-    // A second term: the first one stops, and only the second one is in the output.
     let term = book.clone();
     let second = in_thread(move || core.speak("vestibule", Some(&term)).unwrap());
     assert!(first.recv_timeout(LONG).is_ok(), "the first term goes on");
@@ -126,7 +115,6 @@ fn a_new_term_or_sample_replaces_the_one_that_plays() {
     assert_eq!(queued.len(), 1, "{queued:?}");
     let playing = queued[0];
 
-    // A sample after the term: the same.
     let sample = in_thread(move || core.play_voice_sample("natural-heart").unwrap());
     assert!(second.recv_timeout(LONG).is_ok(), "the second term goes on");
     until("the sample plays", || {

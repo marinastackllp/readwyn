@@ -1,10 +1,6 @@
-//! The grade of the picture after the tone map. Offscreen renders open no window, so
-//! these tests run on the host.
-
 use ryn_render3d::{Camera, Frame, Grade, Material, Mesh, Renderer, Scene, Settings};
 
-/// True on the paravirtual Metal driver of a VM. Its upscale of a lower render scale is not
-/// the upscale of a real GPU: the tests of the upscale hold on a real GPU and on lavapipe.
+/// Its upscale of a lower render scale is not the upscale of a real GPU.
 fn paravirtual_driver() -> bool {
     Renderer::with_default_device(&Scene::default(), Settings::default())
         .is_ok_and(|renderer| renderer.capabilities().device_name.contains("Paravirtual"))
@@ -116,9 +112,6 @@ fn the_upscale_of_a_lower_render_scale_draws_no_halo_at_an_edge() {
         ryn_test_rules::skip("the GPU is the paravirtual GPU of a VM: the test does not run");
         return;
     }
-    // A bright panel on a dark wall at half the render scale. A sharpening filter (a
-    // Catmull-Rom cubic) draws the dark side darker and the bright side brighter along the
-    // edge: the halo of a sharpened picture.
     let scene = Scene {
         meshes: vec![
             Mesh::quad([-6.0, -3.0, -3.0], [12.0, 0.0, 0.0], [0.0, 8.0, 0.0], 0),
@@ -172,10 +165,6 @@ fn below_half_the_render_scale_the_upscale_is_one_bilinear_sample() {
         ryn_test_rules::skip("the GPU is the paravirtual GPU of a VM: the test does not run");
         return;
     }
-    // The lowest levels of the adaptive quality:
-    // below the render scale 0.5, the upscale takes one bilinear sample, which spreads an
-    // edge over two texels of the render area. The cubic of five samples spreads it over
-    // four, at about 0.5 ms more of a 5K frame.
     let scene = Scene {
         meshes: vec![
             Mesh::quad([-6.0, -3.0, -3.0], [12.0, 0.0, 0.0], [0.0, 8.0, 0.0], 0),
@@ -216,8 +205,6 @@ fn below_half_the_render_scale_the_upscale_is_one_bilinear_sample() {
             )
             .expect("render")
     };
-    // The render area of 200 × 100 at the render scale S is the picture of the same view at
-    // 200 S × 100 S. The middle row of its bilinear upscale.
     let (w, h) = (200u32, 100u32);
     let largest_difference_from_bilinear = |render_scale: f32| {
         let (sw, sh) = (
@@ -242,13 +229,11 @@ fn below_half_the_render_scale_the_upscale_is_one_bilinear_sample() {
         eprintln!("render scale {render_scale}: at most {worst} from the bilinear upscale");
         worst
     };
-    // The picture interpolates its stored (sRGB) values. The cubic was up to 3 off.
     assert!(largest_difference_from_bilinear(0.4) <= 1);
 }
 
 #[test]
 fn the_shadow_saturation_turns_dark_warm_tones_toward_grey_and_keeps_bright_ones() {
-    // The plaster at the foot of a stair at dusk, and a bright warm wall.
     let dark = [0.17 * 0.25, 0.09 * 0.25, 0.007 * 0.25];
     let bright = [0.9, 0.6, 0.3];
     let plain = Grade::default();

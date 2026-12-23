@@ -1,14 +1,3 @@
-//! The commands of the audiobooks, the dictionaries, the conversion of a library, and the
-//! split of a book.
-//!
-//! - `audiobook create` and `dictionary download` wait as a job does
-//!   ([`Ctx::wait_job`](crate::commands::Ctx::wait_job)): `--no-wait` returns at once,
-//!   `--timeout` limits the wait, and the work goes on after the command ends. The work is
-//!   no job of `jobs`: `audiobook ID` and `dictionaries` show its progress.
-//! - The audiobook uses the voice of the book, as "Create audiobook" does. The program has
-//!   no command for the voices: the settings of the app choose them
-//!   (`docs/information/server.md`, "Add or change a command").
-
 use ryn_api::{ApiError, AudiobookState, DictionaryInfo, DictionaryState, SplitPart, SplitRequest};
 use serde_json::{Value, json};
 
@@ -24,7 +13,6 @@ pub(crate) fn audiobook(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     ))
 }
 
-/// `audiobook create`. The state `Failed` is an error.
 pub(crate) fn audiobook_create(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let library = ctx.library()?;
     let book = ctx.book(0)?;
@@ -42,7 +30,6 @@ pub(crate) fn audiobook_create(ctx: &mut Ctx<'_>) -> CliResult<Output> {
                 Ok(Waited::Running(format!("audiobook {}: {percent}%", book.0)))
             }
             AudiobookState::Failed { message } => Err(ApiError::other(message).into()),
-            // Ready, or stopped by `audiobook stop`.
             done => Ok(Waited::Done(done)),
         })?
     };
@@ -82,8 +69,6 @@ pub(crate) fn library_convert(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     })))
 }
 
-/// The parts of `--part ENTRY[=TITLE]`: the entry of the outline where each new book starts,
-/// and its title. Without a title, the label of the entry.
 fn parts(ctx: &Ctx<'_>, outline: &ryn_api::SplitOutline) -> CliResult<Vec<SplitPart>> {
     let mut parts: Vec<SplitPart> = Vec::new();
     for text in ctx.values("--part") {
@@ -119,12 +104,6 @@ fn parts(ctx: &Ctx<'_>, outline: &ryn_api::SplitOutline) -> CliResult<Vec<SplitP
     Ok(parts)
 }
 
-/// `book split`. An entry that is not `splittable` is a usage error.
-///
-/// A new book runs from its entry to the next one, so the text before the first part goes
-/// into no new book: `words_in_no_new_book` gives its words, as the split sheet names that
-/// text. With `--remove-book`, that text and the reading data of the book leave the
-/// library, so `--apply` needs `--yes` too. The preview does not.
 pub(crate) fn book_split(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let library = ctx.library()?;
     let book = ctx.book(0)?;
@@ -186,7 +165,6 @@ pub(crate) fn book_split(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     Ok(Output::Json(answer))
 }
 
-/// The dictionary named `wanted`, without regard to case.
 fn dictionary(ctx: &Ctx<'_>, wanted: &str) -> CliResult<DictionaryInfo> {
     let all = ctx.api()?.dictionaries()?;
     all.iter()
@@ -206,8 +184,6 @@ pub(crate) fn dictionaries(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     Ok(Output::List(json::value(&all), &[""]))
 }
 
-/// `dictionary download`. The state `Failed` is an error. A dictionary that the app does
-/// not download is a usage error.
 pub(crate) fn dictionary_download(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let found = dictionary(ctx, ctx.arg(0))?;
     if !found.downloadable {
@@ -241,7 +217,6 @@ pub(crate) fn dictionary_download(ctx: &mut Ctx<'_>) -> CliResult<Output> {
                     info.name
                 ))),
                 DictionaryState::Failed { message } => Err(ApiError::other(message.clone()).into()),
-                // Ready, or stopped by `dictionary stop`.
                 _ => Ok(Waited::Done(info)),
             }
         })?

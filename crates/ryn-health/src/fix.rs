@@ -1,7 +1,3 @@
-//! The fixes of Library health with their previews: "Fix case", "Use one name", and
-//! "Move to series". A fix never applies without a preview: the preview gives each change,
-//! and the save writes only the ticked ones.
-
 use ryn_text::text;
 use std::collections::{BTreeMap, HashMap};
 
@@ -64,9 +60,6 @@ fn case_changes(row: &HealthRow) -> Vec<FixChange> {
     changes
 }
 
-/// The changes of "Move to series" for one row: the title without the series
-/// information, and the series. A title whose series has no name gives none: the user
-/// names the series in Edit details.
 fn series_changes(row: &HealthRow) -> Vec<FixChange> {
     if row.series.is_some() {
         return Vec::new();
@@ -103,8 +96,6 @@ fn series_changes(row: &HealthRow) -> Vec<FixChange> {
     ]
 }
 
-/// The preview of a fix. `shown` are the books whose finding of the check shows (not
-/// ignored), for a fix of every finding.
 pub(crate) fn preview(
     rows: &[HealthRow],
     request: &FixRequest,
@@ -137,9 +128,6 @@ pub(crate) fn preview(
                 // Not UI text: an error for developers: the app names only a book of the check.
                 .ok_or_else(|| ApiError::not_found(format!("no book {book}")))?;
             let spellings = spellings_of(rows);
-            // The spellings of the name of the finding of the book; else, for a book
-            // whose authors all have the main spelling, of its first name with two
-            // spellings.
             let names: &BTreeMap<String, Vec<BookId>> = finding_name(row, &spellings)
                 .map(|(_, names)| names)
                 .or_else(|| {
@@ -209,8 +197,6 @@ pub(crate) fn preview(
     }
 }
 
-/// The records of the ticked changes. A change whose field no longer has `before` is an
-/// error: the book changed since the preview.
 pub(crate) fn events(rows: &[HealthRow], changes: &[FixChange]) -> ApiResult<Vec<Event>> {
     let by_id: HashMap<u64, &HealthRow> = rows.iter().map(|r| (r.id.0, r)).collect();
     let mut events = Vec::new();

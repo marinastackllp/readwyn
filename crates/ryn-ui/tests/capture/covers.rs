@@ -1,16 +1,6 @@
-//! The covers of the sample books of the capture screens.
-//!
-//! The covers are the files of `design/quire/covers/`, which `ryn-make-brand covers` draws
-//! (`tools/make-brand/src/covers.rs`): the boards show the same files. The binary holds the
-//! files, and writes them to a folder of the temporary folder of the system before the
-//! first screen needs one. So a capture needs no file beside the binary, and a capture
-//! never shows another picture: no variable names a folder of covers.
-
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
-/// The covers by title, each with its data: `(title, id)` names `design/quire/covers/<id>.jpg`,
-/// and a board names the same cover as `/_blob/<id>`.
 macro_rules! covers {
     ($(($title:literal, $id:literal)),* $(,)?) => {
         const COVERS: &[(&str, &str, &[u8])] = &[$((
@@ -52,8 +42,6 @@ covers![
     ("The Farthest Shore", "38749d7a631861f54fff513a6920f937"),
 ];
 
-/// The folder of the covers on this machine. The first call writes each cover that the
-/// folder does not hold with the data of this binary.
 fn folder() -> Option<&'static PathBuf> {
     static FOLDER: OnceLock<Option<PathBuf>> = OnceLock::new();
     FOLDER
@@ -71,8 +59,6 @@ fn folder() -> Option<&'static PathBuf> {
         .as_ref()
 }
 
-/// The file of the cover of the sample book `title`. A book without a cover has none: the
-/// app draws its cover.
 pub(crate) fn cover_of(title: &str) -> Option<PathBuf> {
     let (_, name, _) = COVERS.iter().find(|(t, _, _)| *t == title)?;
     Some(folder()?.join(name))

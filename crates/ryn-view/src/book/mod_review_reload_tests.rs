@@ -1,7 +1,3 @@
-//! A reload of the book details that read the review before its save, and that answers
-//! after the save, does not take back the review in the field. The next words that the user
-//! types save onto the new review.
-
 use parking_lot::Mutex;
 use ryn_api::{ApiResult, BookDetail, BookId, LibraryId, PartialBackend};
 
@@ -9,8 +5,6 @@ use super::actions;
 use super::{DetailLoaded, ReviewField};
 use crate::state::ViewState;
 
-/// A backend that keeps one book: `book` reads it, and `set_review` writes its review without
-/// the white space around it, as the library does.
 struct OneBook(Mutex<BookDetail>);
 
 impl PartialBackend for OneBook {
@@ -29,9 +23,6 @@ impl PartialBackend for OneBook {
     }
 }
 
-/// What the front end does with the reply of a load of the details: `apply_book_detail`,
-/// then `apply_detail_fields` with the text of the field (`LibraryWindow::load_detail` and
-/// `LibraryWindow::detail_loaded`). Returns the text that the review field shows after it.
 fn take_detail(
     state: &mut ViewState,
     asked: &super::DetailRequest,
@@ -52,8 +43,6 @@ fn take_detail(
     }
 }
 
-/// The save of the review after the wait of one second (`LibraryWindow::flush_review` and
-/// `LibraryWindow::send_review`): the request, the call, and the apply of its reply.
 fn save_review(state: &mut ViewState, backend: &OneBook, field: &str) {
     let save = state
         .book
@@ -78,33 +67,25 @@ fn a_reload_that_read_before_the_save_does_not_take_back_the_review() {
     state.library.current = Some(library);
     state.open_book(book);
 
-    // The book screen opens: the review field shows the stored review.
     let asked = state.detail_request(book).expect("a library is open");
     let reply = actions::load_detail(&backend, &asked).expect("the fake answers");
     let mut field = take_detail(&mut state, &asked, reply, "");
     assert_eq!(field, "Slow start.");
 
-    // The user types in the Review tab.
     field.push_str(" Then it grips you.");
     assert!(state.book.review.edited(&field));
 
-    // A reload of the details starts (for example after "Contains spoilers", or the
-    // refresh of the list while an import adds books). The backend reads the book now,
-    // before the review is saved.
     let reload = state.detail_request(book).expect("a library is open");
     let reloaded = actions::load_detail(&backend, &reload).expect("the fake answers");
 
-    // The wait of one second ends: the review saves, and its short reply comes first.
     save_review(&mut state, &backend, &field);
     assert_eq!(
         backend.0.lock().review.as_deref(),
         Some("Slow start. Then it grips you.")
     );
 
-    // The reply of the reload comes after the reply of the save.
     field = take_detail(&mut state, &reload, reloaded, &field);
 
-    // The user goes on typing, and the review saves again.
     field.push_str(" Five stars.");
     if state.book.review.edited(&field) {
         save_review(&mut state, &backend, &field);
@@ -146,8 +127,6 @@ fn a_reload_after_the_save_keeps_the_space_or_the_line_break_at_the_end_of_the_r
         let reply = actions::load_detail(&backend, &asked).expect("the fake answers");
         let mut field = take_detail(&mut state, &asked, reply, "");
 
-        // The user types and pauses: the review saves, and the change of the library loads
-        // the details again.
         field.push_str(typed);
         assert!(state.book.review.edited(&field));
         save_review(&mut state, &backend, &field);

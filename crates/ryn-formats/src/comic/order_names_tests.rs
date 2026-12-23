@@ -1,5 +1,3 @@
-//! The name of a page: the clean text rule, and a backslash as a folder separator.
-
 use super::*;
 
 #[test]

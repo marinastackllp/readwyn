@@ -10,7 +10,6 @@ name = "ryn-fetch-linux-sysroot"
 path = "src/main.rs"
 
 [dependencies]
-# The root of the repository of the run, not of the build.
 ryn-test-rules.workspace = true
 ryn-hash.workspace = true
 flate2.workspace = true

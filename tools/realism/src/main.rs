@@ -1,10 +1,3 @@
-//! Scores screenshots of the 3D library for realism with a vision model.
-//!
-//! The vision model is the `claude` CLI on this Mac (`claude -p` with only the Read tool).
-//! `REALISM_MODEL` chooses the model (default: the pinned judge, [`ryn_realism::MODEL`]), and
-//! `REALISM_RUNS` chooses the number of runs (default 3).
-//! `docs/information/3d-library.md`, "Realism scores", names the baseline of the app.
-
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 

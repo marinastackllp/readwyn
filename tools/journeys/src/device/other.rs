@@ -1,5 +1,3 @@
-//! The e-reader of a system without journeys: every part says so.
-
 use std::path::Path;
 
 use super::{Image, Wrong};

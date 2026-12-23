@@ -1,10 +1,3 @@
-//! A merge of duplicates from a calibre import keeps the calibre custom columns of the
-//! book that goes, where the kept book has no value of that column.
-//!
-//! The importer keeps a custom column without a native field as the extra field
-//! `#<label>`. Compaction deletes the records of the book that goes, so the merge copies
-//! each extra field that the kept book does not have.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -22,9 +15,6 @@ const NOTE: &str = "Signed by the author at the 1966 Worldcon";
 fn a_merge_keeps_the_calibre_custom_column_of_the_book_that_goes() {
     let env = Env::new();
     let root = env.home().join("Calibre Library");
-    // Two entries of one book in calibre, with the same ISBN: the EPUB, and the MOBI that
-    // the reader added later. Only the second has a value in the custom column
-    // "Source" (`#source`).
     let mut dune = standard_books().into_iter().next().unwrap();
     dune.custom.retain(|(label, _)| label != "source");
     let mut twin = dune.clone();
@@ -54,8 +44,6 @@ fn a_merge_keeps_the_calibre_custom_column_of_the_book_that_goes() {
         "the other entry has no value in the column"
     );
 
-    // Library health lists the two as one group. The merge sheet keeps the first book of
-    // the group at first; the reader presses "Merge".
     let health = env.core.library_health(&lib).unwrap();
     assert_eq!(health.duplicates.len(), 1, "{:?}", health.duplicates);
     let keep = health.duplicates[0].books[0].row.id;

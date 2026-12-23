@@ -1,10 +1,3 @@
-//! The speech of Windows, through `Windows.Media.SpeechSynthesis` (the OneCore voices,
-//! with BCP 47 tags). The voices are on the computer: speech needs no network.
-//!
-//! One thread owns the synthesizer and a `MediaPlayer` that plays what it makes.
-//! [`WindowsSpeaker`] sends it each start and stop, and the thread keeps the speaking state
-//! up to date while a text plays.
-
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
@@ -19,7 +12,6 @@ use windows::core::HSTRING;
 use crate::{Speaker, Voice, normalize_tag, same_language};
 
 const POLL: Duration = Duration::from_millis(20);
-/// A text that has not started to play after this long counts as ended.
 const START_LIMIT: Duration = Duration::from_secs(3);
 
 enum Command {
@@ -29,24 +21,19 @@ enum Command {
 
 #[derive(Default)]
 pub struct WindowsSpeaker {
-    /// The channel to the thread of the synthesizer, made on the first start.
     commands: Mutex<Option<Sender<Command>>>,
     state: Arc<State>,
-    /// True for a speaker that plays at volume 0, for tests.
     muted: bool,
 }
 
-/// What the speaker and the thread of the synthesizer share.
 #[derive(Default)]
 struct State {
     speaking: AtomicBool,
-    /// The commands that the thread has not received yet. While one waits, the end of an
-    /// older text does not clear `speaking`.
+    /// While a command waits, the end of an older text does not clear `speaking`.
     queued: AtomicUsize,
 }
 
-/// Keeps the multithreaded apartment of COM alive for the process, so that a thread that
-/// did not join an apartment can call WinRT.
+/// Without it, a thread that did not join an apartment of COM cannot call WinRT.
 fn ensure_apartment() {
     static DONE: std::sync::OnceLock<()> = std::sync::OnceLock::new();
     DONE.get_or_init(|| {
@@ -71,8 +58,6 @@ fn all_voices() -> Vec<VoiceInformation> {
 }
 
 impl WindowsSpeaker {
-    /// A speaker that plays at volume 0: the speech starts, goes on, and ends as with
-    /// sound. Tests use it so that they make no sound.
     pub fn muted() -> WindowsSpeaker {
         WindowsSpeaker {
             muted: true,
@@ -109,8 +94,6 @@ impl Speaker for WindowsSpeaker {
     }
 
     fn voice_for(&self, language: &str) -> Option<Voice> {
-        // The default voice first, if it speaks the language; then the first voice of the
-        // tag, then the first voice of the language.
         let wanted = normalize_tag(language);
         let default = SpeechSynthesizer::DefaultVoice()
             .ok()
@@ -147,7 +130,6 @@ impl Speaker for WindowsSpeaker {
     }
 }
 
-/// The thread of the synthesizer.
 fn run(commands: Receiver<Command>, state: Arc<State>, muted: bool) {
     ensure_apartment();
     let (Ok(synth), Ok(player)) = (SpeechSynthesizer::new(), MediaPlayer::new()) else {
@@ -201,7 +183,6 @@ fn run(commands: Receiver<Command>, state: Arc<State>, muted: bool) {
     }
 }
 
-/// Synthesizes `text` in `voice` and starts to play it. False if it cannot.
 fn speak(synth: &SpeechSynthesizer, player: &MediaPlayer, text: &str, voice: Option<&str>) -> bool {
     let chosen = voice
         .and_then(|id| {

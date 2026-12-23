@@ -1,16 +1,5 @@
-//! A picture of one page, for the curl turns.
-//!
-//! GPUI draws text only upright and unscaled, but it draws an image scaled into any
-//! rectangle. A curl turn therefore draws the turning sheet from a picture of its page.
-//! This module paints a laid-out page into a bitmap with the text engine that GPUI uses
-//! on the platform, so the picture matches the page on the screen: Core Text on macOS
-//! (`mac`), and cosmic-text with the bundled fonts on Linux (`linux`).
-//!
-//! The back of a sheet is the same picture, mirrored, with faint ink: the print of the
-//! other side that shows through the paper.
-//!
-//! The canvas of the platform ([`Canvas`], [`Surface`]) also paints the image of year in
-//! review (`crate::stats::review_image`).
+//! GPUI draws text only upright and unscaled, but it draws an image scaled. So a curl turn draws
+//! the sheet from a picture of its page, made with the text engine that GPUI uses on the platform.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -34,16 +23,13 @@ use linux as platform;
 
 use super::bookmarks::{RIBBON_HEIGHT, RIBBON_RIGHT, RIBBON_WIDTH};
 
-/// The share of ink that shows through the paper on the back of a sheet.
 const SHOW_THROUGH: f32 = 0.14;
-/// The width of the soft fold at the spine of a spread, on each page (`.spread`).
 pub const SPINE: f32 = 64.0;
 
 #[derive(Debug, Clone)]
 pub struct PageLook {
     pub family: String,
     pub spacing: Spacing,
-    /// The face of the running head and of the page number: the app face.
     pub folio_family: String,
     pub paper: Hsla,
     pub text: Hsla,
@@ -55,26 +41,19 @@ pub struct PageLook {
     pub page_width: f32,
     pub page_height: f32,
     pub margin_x: f32,
-    /// The top of the text, from the top edge of the page.
     pub margin_top: f32,
-    /// The top of the running head and of the page number, from the top edge, and the
-    /// heights of their lines.
     pub head_top: f32,
     pub head_height: f32,
     pub number_top: f32,
     pub number_height: f32,
-    /// Device pixels per logical pixel.
     pub scale: f32,
 }
 
-/// The size of the running head and of the page number (`.run`, `.folio`).
 pub const FOLIO_SIZE: f32 = 11.5;
 
-/// What a page shows, owned, so its picture can paint on another thread.
 pub struct OwnedArt {
     pub page: Option<Arc<Page>>,
     pub marks: Vec<(Rect, Hsla)>,
-    /// The note marks: the box of each, in text-column coordinates.
     pub notes: Vec<Rect>,
     pub head: Option<String>,
     pub number: Option<usize>,
@@ -96,14 +75,12 @@ impl OwnedArt {
     }
 }
 
-/// What a page shows. `page` is `None` for a blank page.
 pub struct PageArt<'a> {
     pub page: Option<&'a Page>,
     pub marks: &'a [(Rect, Hsla)],
     pub notes: &'a [Rect],
     pub head: Option<&'a str>,
     pub number: Option<usize>,
-    /// The side of the page that touches the spine of a spread, if any.
     pub spine: Option<Spine>,
     pub ribbon: bool,
 }
@@ -117,11 +94,10 @@ pub enum Spine {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Side {
     Front,
-    /// The back: the page mirrored, with faint ink.
     Back,
 }
 
-/// A bitmap in GPUI's byte order (B, G, R, A), `width` x `height` device pixels.
+/// `bytes` has the byte order of GPUI: B, G, R, A.
 pub struct Bitmap {
     pub width: usize,
     pub height: usize,
@@ -162,34 +138,25 @@ pub(crate) struct LineBounds {
     pub(crate) descent: f32,
 }
 
-/// One step of a path, in logical pixels.
 pub(crate) enum PathStep {
     Move(f64, f64),
     Line(f64, f64),
-    /// A quadratic curve: the control point, then the end point.
     Quad(f64, f64, f64, f64),
-    /// A cubic curve: the two control points, then the end point.
     Cubic(f64, f64, f64, f64, f64, f64),
     Close,
 }
 
-/// What a platform paints a page with. Positions and sizes are in logical pixels, with y
-/// down from the top of the page. A canvas of the back mirrors everything that it paints.
+/// Positions and sizes are in logical pixels, with y down from the top of the page.
 pub(crate) trait Canvas: Sized {
     type Font;
 
-    /// A transparent canvas of `width` x `height` device pixels, `scale` device pixels for
-    /// each logical pixel. `mirror` is the width of a page whose back the canvas paints: the
-    /// canvas mirrors everything across it.
+    /// `width` and `height` are in device pixels. `mirror` is the width of a page whose back the
+    /// canvas paints: the canvas mirrors everything across it.
     fn new(scale: f32, mirror: Option<f32>, width: usize, height: usize) -> Self;
     fn font(&mut self, family: &str, font: FragmentFont, size: f32) -> Option<Self::Font>;
     fn fill(&mut self, color: Hsla, x: f32, y: f32, w: f32, h: f32);
-    /// Strokes `path` with round caps and joins.
     fn stroke(&mut self, color: Hsla, width: f64, path: &[PathStep]);
-    /// Fills the closed `path`.
     fn fill_path(&mut self, color: Hsla, path: &[PathStep]);
-    /// Draws `text` with its baseline at (x, y). `gaps` holds the extra space after some
-    /// of its letters ([`Spacing::gaps`]).
     fn text(
         &mut self,
         text: &str,
@@ -200,17 +167,13 @@ pub(crate) trait Canvas: Sized {
     );
     fn bounds(&mut self, text: &str, font: &Self::Font) -> LineBounds;
     fn image(&mut self, image: &Image, x: f32, y: f32, w: f32, h: f32, alpha: Option<f32>);
-    /// The pixels in GPUI's byte order (B, G, R, A).
     fn into_bytes(self) -> Vec<u8>;
 }
 
 pub type Image = platform::Image;
 
-/// The canvas of this platform. The image of year in review paints on it too
-/// (`crate::stats::review_image`).
 pub(crate) type Surface = platform::Surface;
 
-/// The image of this platform for the RGBA pixels of `picture`.
 pub(crate) fn rgba_image(picture: image::RgbaImage) -> Image {
     Picture {
         width: picture.width() as usize,
@@ -220,14 +183,9 @@ pub(crate) fn rgba_image(picture: image::RgbaImage) -> Image {
     .image()
 }
 
-/// The decoded pictures of a book, each at the size that a page draws it, kept for the
-/// next page pictures. The reader keeps one, so the pictures go when the reader closes.
-/// The page pictures of a turn paint on a background thread, so the cache is shared: it
-/// keeps the pixels, and each paint makes its own image of them.
 #[derive(Default)]
 pub struct Pictures(Mutex<HashMap<(PathBuf, u32, u32), Option<Picture>>>);
 
-/// The pixels of a decoded picture, in RGBA.
 #[derive(Clone)]
 struct Picture {
     width: usize,
@@ -242,8 +200,6 @@ impl Picture {
 }
 
 impl Pictures {
-    /// The image file at `path`, scaled down to fit a `width` x `height` pixel box. An
-    /// image smaller than the box keeps its own size.
     pub fn get(&self, path: &Path, width: u32, height: u32) -> Option<Image> {
         let key = (path.to_owned(), width, height);
         if let Some(found) = self.0.lock().get(&key) {
@@ -268,11 +224,8 @@ impl Pictures {
     }
 }
 
-/// The RGBA pixels of `decoded`, scaled down to fit a `width` x `height` pixel box. An
-/// image smaller than the box keeps its own size. The scale works in premultiplied colour,
-/// so the colour of a transparent pixel does not show at the edge of an opaque one: the
-/// title page of Standard Ebooks (black letters with a white stroke on a transparent
-/// ground) has no grey fringe. The page pictures of the curl turns and the print use it.
+/// Scales in premultiplied colour, so the colour of a transparent pixel does not show at the edge
+/// of an opaque one (the title pages of Standard Ebooks).
 fn scaled(decoded: image::DynamicImage, width: u32, height: u32) -> image::RgbaImage {
     let mut rgba = decoded.to_rgba8();
     if rgba.width() <= width && rgba.height() <= height {
@@ -323,19 +276,16 @@ impl<C: Canvas> Painter<'_, C> {
         self.canvas.fill(color, x, y, w, h);
     }
 
-    /// Draws a note mark in `rect` of the page: the note icon in the muted ink, in the
-    /// room that the layout keeps after the highlight (`.nm`). The icon is
-    /// `assets/icons/note.svg`.
+    /// The outline of `assets/icons/note.svg`, which the page draws.
     fn note_mark(&mut self, rect: &Rect) {
         let look = self.look;
         let (x, y) = (
             (look.margin_x + rect.x) as f64,
             (look.margin_top + rect.y) as f64,
         );
-        // The icon fills the rect, on its 16-unit grid.
         let k = rect.width as f64 / 16.0;
         let at = |u: f64, v: f64| (x + u * k, y + v * k);
-        let mut path: Vec<(char, [f64; 4])> = vec![
+        let path = [
             ('M', [3.0, 3.0, 0.0, 0.0]),
             ('L', [13.0, 3.0, 0.0, 0.0]),
             ('Q', [14.0, 3.0, 14.0, 4.0]),
@@ -350,12 +300,6 @@ impl<C: Canvas> Painter<'_, C> {
             ('Q', [2.0, 3.0, 3.0, 3.0]),
             ('Z', [0.0; 4]),
         ];
-        path.extend([
-            ('M', [5.0, 6.0, 0.0, 0.0]),
-            ('L', [11.0, 6.0, 0.0, 0.0]),
-            ('M', [5.0, 8.5, 0.0, 0.0]),
-            ('L', [9.0, 8.5, 0.0, 0.0]),
-        ]);
         let steps: Vec<PathStep> = path
             .into_iter()
             .map(|(op, p)| {
@@ -379,8 +323,6 @@ impl<C: Canvas> Painter<'_, C> {
         self.spaced_text(text, font, color, (x, y), &[]);
     }
 
-    /// Draws the drawing of a formula with its baseline at `(x, y)`, as the page paints
-    /// it.
     fn math(&mut self, math: &MathBox, color: Hsla, (x, y): (f32, f32)) {
         let family = self.look.family.clone();
         for item in &math.items {
@@ -438,8 +380,6 @@ impl<C: Canvas> Painter<'_, C> {
         self.canvas.text(text, font, color, at, gaps);
     }
 
-    /// Draws one line of small text in the app face, centred in a band of the text
-    /// column `height` px tall, cut with an ellipsis if it is too wide.
     fn folio(&mut self, text: &str, top: f32, height: f32) {
         let look = self.look;
         let Some(font) = self
@@ -477,9 +417,7 @@ impl<C: Canvas> Painter<'_, C> {
         }
         for line in &page.lines {
             let baseline = oy + line.top + line.baseline;
-            // The label of a printed note is in the UI face, in accent-ink, without the
-            // letter space of the text (`.fnote .lb`). The picture has no weight 600: bold
-            // is the nearest.
+            // The picture has no weight 600: bold is the nearest.
             if let Some(marker) = line.marker.as_ref().filter(|m| m.note)
                 && let Some(font) = self.canvas.font(
                     &look.folio_family,
@@ -526,7 +464,6 @@ impl<C: Canvas> Painter<'_, C> {
                     .of(fragment.font)
                     .gaps(&fragment.text, fragment.size);
                 self.spaced_text(&fragment.text, &font, color, (x, y), &gaps);
-                // The lines go on over the space to the next word of their run.
                 let width = fragment.width + line.rule_gap(index);
                 if fragment.underline {
                     self.fill(color, x, y + fragment.size * 0.12, width, 1.0);
@@ -548,7 +485,6 @@ impl<C: Canvas> Painter<'_, C> {
             ) else {
                 continue;
             };
-            // Fit the picture in its rectangle, as the page does.
             let (iw, ih) = (picture.width() as f32, picture.height() as f32);
             let rect = image.rect;
             let fit = (rect.width / iw).min(rect.height / ih);
@@ -560,8 +496,6 @@ impl<C: Canvas> Painter<'_, C> {
         }
     }
 
-    /// The ribbon of a marked page (`.ribbon`): a band with a notch at its end, drawn in
-    /// rows of a device pixel.
     fn ribbon(&mut self) {
         let look = self.look;
         let (width, height) = (RIBBON_WIDTH, RIBBON_HEIGHT);
@@ -572,7 +506,6 @@ impl<C: Canvas> Painter<'_, C> {
         self.fill(look.ribbon, left, 0.0, width, notch);
         let mut y = notch;
         while y < height {
-            // Each half narrows to its outer edge at the end of the ribbon.
             let half = width / 2.0 * (y + row / 2.0 - notch) / (height - notch);
             let band = width / 2.0 - half;
             self.fill(look.ribbon, left, y, band, row);
@@ -581,15 +514,12 @@ impl<C: Canvas> Painter<'_, C> {
         }
     }
 
-    /// The soft fold at the spine of a spread: the `spine` shade at the edge that touches
-    /// the spine, fading to nothing 64 px into the page, as the reader draws it.
     fn spine(&mut self, spine: Spine) {
         const STRIPS: usize = 32;
         let look = self.look;
         let strip = SPINE / STRIPS as f32;
         let shade = look.spine;
         for i in 0..STRIPS {
-            // Strip 0 touches the spine.
             let share = 1.0 - (i as f32 + 0.5) / STRIPS as f32;
             let x = match spine {
                 Spine::Left => i as f32 * strip,
@@ -604,9 +534,6 @@ impl<C: Canvas> Painter<'_, C> {
     }
 }
 
-/// Text measurements with the text engine of the painter, for a layout without a window:
-/// `tools/book-styles` lays out a chapter with it and paints the pages with [`paint`]. The
-/// widths are natural: [`ryn_view::reader::layout::Spaced`] adds the spaces.
 pub struct PaintMeasure {
     family: String,
     canvas: std::cell::RefCell<platform::Surface>,
@@ -688,7 +615,6 @@ pub fn paint(art: &PageArt, look: &PageLook, side: Side, pictures: &Pictures) ->
     painter
         .canvas
         .fill(paper, 0.0, 0.0, look.page_width, look.page_height);
-    // The fold is in the paper, under the print.
     if let Some(spine) = art.spine {
         painter.spine(spine);
     }

@@ -1,6 +1,3 @@
-//! The conversion of an EPUB 2 package reads only the files that the book names
-//! (`read_listed`): an entry that the manifest does not list is not decompressed.
-
 use super::*;
 
 use std::io::Write;
@@ -11,11 +8,8 @@ const OPF: &[u8] = br#"<?xml version="1.0" encoding="utf-8"?><package xmlns="htt
 
 const CHAPTER: &[u8] = br#"<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>One</title></head><body><p>The only chapter.</p></body></html>"#;
 
-/// The bytes of the entry that the manifest does not list. A byte of it changes after
-/// its checksum is written, so a read of it fails.
 const MARKER: &[u8] = b"UNLISTED-BALLAST-MARKER-A";
 
-/// An EPUB 2 book of one chapter, with the extra entry `extra` that holds `MARKER`.
 fn book(extra: &str) -> Vec<u8> {
     let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     let stored =
@@ -43,7 +37,6 @@ fn book(extra: &str) -> Vec<u8> {
 #[test]
 fn an_entry_that_the_manifest_does_not_list_is_not_read() {
     let bytes = book("OEBPS/ballast/b1.bin");
-    // The control: a read of every entry reads the broken one and fails.
     assert!(read_zip(&bytes).is_err());
     let package = convert(&bytes, Kind::Epub2).unwrap();
     assert!(
@@ -57,8 +50,6 @@ fn an_entry_that_the_manifest_does_not_list_is_not_read() {
 
 #[test]
 fn an_entry_of_meta_inf_is_still_read() {
-    // The files of META-INF/ hold the encryption and the rights of the book, which the
-    // conversion checks, so they are read whether the manifest lists them or not.
     let bytes = book("META-INF/extra.xml");
     assert!(convert(&bytes, Kind::Epub2).is_err());
 }

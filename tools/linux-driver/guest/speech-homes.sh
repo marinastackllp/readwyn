@@ -1,13 +1,5 @@
-# Makes the saved homes of one seat of the speech checks. The driver runs it as root with
-# bash: `bash -s SEAT [HOME...]`. A saved home is the whole home folder of the seat user
-# after its setup, in /var/lib/robots/homes/<name>/<user>. Each seat has its own copy,
-# because the app keeps paths of the home in its files. The homes: empty, base, kobo,
-# kindle, stats, and peer (base, and the home of the other computer in
-# /var/lib/robots/homes/peer/<user>-peer). The home base, and each home that starts from it,
-# holds one reader session of The Keeper's Almanac in the app on the display of the seat
-# (keeper_session).
+# Each seat has its own copy of a saved home, because the app keeps paths of the home in its files.
 set -euo pipefail
-# The number of seats: seat N+__SEATS__ is the other computer of seat N.
 seats=__SEATS__
 seat=$1
 shift
@@ -16,8 +8,6 @@ names=("$@")
 user=robot$seat
 uid=$((2000 + seat))
 home=/home/$user
-# A local copy of the binaries of the shared volume: a binary on virtiofs can fail to start
-# ("Bad address") after the build replaced it. The driver syncs the copy after each build.
 bin=/var/lib/robots/bin
 data=/opt/robots/data
 homes=/var/lib/robots/homes
@@ -32,12 +22,10 @@ as_user() {
 check() {
     (cd "$home" && as_user "$bin/ryn-check" "$@")
 }
-# The ID of the book with the exact title, in the first library with books.
 book() {
     check books | jq -r --arg t "$1" '.ok[] | select(.title == $t) | .id' | head -1
 }
 
-# The skeleton: the files of the seat that the setup wrote, before any home.
 if [[ ! -d $skel ]]; then
     mkdir -p "$skel"
     rsync -a --include='.config/' --include='.config/robot/***' \
@@ -45,7 +33,6 @@ if [[ ! -d $skel ]]; then
         --exclude='*' "$home/" "$skel/"
 fi
 
-# The Natural voices: downloaded once for every seat (under a lock), then copied.
 voices() {
     local store=/var/lib/robots/voices target=$home/.local/share/readwyn/Voices
     mkdir -p "$store"
@@ -67,7 +54,6 @@ fresh() {
     rsync -a --delete "$skel/" "$home/"
     chown -R "$user:$user" "$home"
     bash "$seat_script" "$seat" up
-    # No ryn-check may serve the libraries when the app starts.
     sleep 1
 }
 finish() {
@@ -83,7 +69,6 @@ downloads() {
 calibre() {
     as_user "$bin/ryn-make-fixtures" "$home/Calibre Library" >/dev/null
 }
-# Exit status 0 when FILE holds JSON, at most SECONDS seconds from now.
 kept() {
     local file=$1 _
     for _ in $(seq "$2"); do
@@ -92,12 +77,7 @@ kept() {
     done
     return 1
 }
-# One reader session of The Keeper's Almanac. The page of the book keeps the page starts
-# of the last layout of the reader in the cache, so that the Highlights tab of a later
-# session gives the page of the reader. The page starts need the text system of a real
-# window: the app runs on the display of the seat, and the keys of a reader open the book in
-# the reader (the path of the check highlight-page-estimate-disagrees). The home fails
-# without the file.
+# The page starts need the text system of a real window, so the app itself makes the file.
 keeper_session() {
     local title="The Keeper's Almanac" id library file status after started from
     id=$(book "$title")
@@ -108,19 +88,16 @@ keeper_session() {
     fi
     file=$home/.cache/readwyn/$library/page-starts/$id.json
     status=$(check books | jq -r --argjson id "$id" '.ok[] | select(.id == $id) | .status // "none"')
-    # No ryn-check may serve the libraries when the app starts.
+    # No `ryn-check` may serve the libraries when the app starts.
     pkill -u "$user" -x ryn-check >/dev/null 2>&1 || true
     sleep 1
     from=$(bash "$seat_script" "$seat" start)
     from=${from##*$'\n'}
-    # The search of the library takes the typed title; Return opens the page of the first
-    # book that it finds, with the focus on Read; Return opens the reader.
     bash "$seat_script" "$seat" type home/keeper/1 "$from" Keeper >/dev/null
     sleep 2
     bash "$seat_script" "$seat" key home/keeper/2 "$from" Return >/dev/null
     bash "$seat_script" "$seat" key home/keeper/3 "$from" Return >/dev/null
-    # The reader writes the file when its count of the whole book ends. The page of the
-    # book writes it too when it shows after a complete count.
+    # If the reader did not write the file, the page of the book writes it after a complete count.
     kept "$file" 180 || true
     bash "$seat_script" "$seat" key home/keeper/4 "$from" Escape >/dev/null
     if ! kept "$file" 60; then
@@ -129,7 +106,6 @@ keeper_session() {
         bash "$seat_script" "$seat" stop >/dev/null 2>&1 || true
         return 1
     fi
-    # Quit, as a reader does; `finish` stops an app that is still there.
     bash "$seat_script" "$seat" key home/keeper/5 "$from" ctrl+q >/dev/null
     for _ in $(seq 30); do
         bash "$seat_script" "$seat" running || break
@@ -137,8 +113,6 @@ keeper_session() {
     done
     bash "$seat_script" "$seat" stop >/dev/null 2>&1 || true
     bash "$seat_script" "$seat" up
-    # The session must not change what the tasks of the home expect of the book: its
-    # status, and "Read" on its page (progress 0).
     after=$(check books | jq -r --argjson id "$id" '.ok[] | select(.id == $id) | .status // "none"')
     if [[ $after != "$status" ]]; then
         check set-status "$id" "$status" >/dev/null
@@ -151,14 +125,10 @@ keeper_session() {
 base() {
     fresh
     downloads
-    # The reader of every home but `empty` went through the first run before.
     check introduced >/dev/null
-    # A new folder each time: the tool refuses a folder that holds a library. Nothing deletes
-    # the old folders; /tmp is empty again after a boot.
     local source
     source=$(as_user mktemp -d /tmp/speech-calibre-XXXXXX)/library
     as_user "$bin/ryn-make-fixtures" "$source" >/dev/null
-    # The calibre library stays in its usual place after its import, and a friend's copy.
     calibre
     as_user "$bin/ryn-make-fixtures" "$home/Old Calibre" >/dev/null
     check import-into 'My library' "$source" >/dev/null
@@ -173,8 +143,6 @@ base() {
         set-status "$(book 'Walden')" next-up \
         shelf "$(book 'Pride and Prejudice')" 'Book club' \
         shelf "$(book 'Emma')" 'Book club' >/dev/null
-    # The place where the reader stopped in Pride and Prejudice: the start of chapter 21,
-    # about a third of the book.
     check position "$(book 'Pride and Prejudice')" 'The discussion of Mr. Collins' >/dev/null
     voices
     keeper_session
@@ -214,8 +182,6 @@ for name in "${names[@]}"; do
         base
         library=$(check libraries | jq -r '.ok[0].name')
         as_user "$bin/ryn-make-library" --home "$home" --reading-time --library "$library" --until "$(date -u -d tomorrow +%Y-%m-%dT00:00:00Z)" >/dev/null
-        # Three books finished in 2025, for the tasks about that year: the first, the
-        # longest (the most pages), and the last.
         as_user "$bin/ryn-make-library" --home "$home" --library "$library" \
             --finish "Grimm's Fairy Tales=2025-02-09T20:00:00Z" \
             --finish "Great Expectations=2025-06-21T20:00:00Z" \
@@ -228,12 +194,9 @@ for name in "${names[@]}"; do
     peer)
         base
         finish peer
-        # The other computer of this seat: seat N+8, with its own library and server.
         bash "$0" $((seat + seats)) peerhome
         ;;
     peerhome)
-        # The home of the other computer: a headless server on 127.0.0.1:(7400+N) of the
-        # seat N that it serves, with The Iliad and The Odyssey.
         fresh
         bash "$seat_script" "$seat" serve
         (cd "$home" && as_user "$bin/ryn-server" listen local $((7400 + seat - seats))) >/dev/null

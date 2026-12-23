@@ -8,10 +8,8 @@ use support::Env;
 
 const GR: &str = "https://www.goodreads.com";
 
-/// Dune of the imported library. It has the identifier `goodreads:234225`.
 const DUNE: BookId = BookId(1);
 
-/// A review list of one review of Dune: `inner` goes into the review.
 fn list_of_dune(inner: &str) -> String {
     format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?><GoodreadsResponse>\
@@ -85,7 +83,6 @@ fn sec_a_goodreads_time_after_now_is_no_change_and_no_time_of_a_read() {
     );
     let first = sync_all(&env.core, &lib, "goodreads").unwrap();
     assert!(first.errors.is_empty(), "{:?}", first.errors);
-    // Goodreads has the shelf that the sync sent.
     env.http.on(
         Method::Get,
         &format!("{GR}/review/list/4242.xml"),
@@ -96,9 +93,6 @@ fn sec_a_goodreads_time_after_now_is_no_change_and_no_time_of_a_read() {
              <date_updated>Fri Dec 31 23:59:59 -2359 9999</date_updated>",
         )),
     );
-    // The rating changes on both sides: Goodreads keeps 4 stars, and the user gives 3 here.
-    // A remote change of the year 9999 would count as newer than each change of the user, and
-    // the remote rating would win.
     env.core.set_rating(&lib, DUNE, Some(6)).unwrap();
     let second = sync_all(&env.core, &lib, "goodreads").unwrap();
     assert!(second.errors.is_empty(), "{:?}", second.errors);
@@ -109,7 +103,6 @@ fn sec_a_goodreads_time_after_now_is_no_change_and_no_time_of_a_read() {
         "{:?}",
         dune.row.shelves
     );
-    // No time of the year 9999 (or of the epoch, its fallback) reaches the library.
     let first_day = Timestamp::parse_rfc3339("2000-01-01T00:00:00Z").unwrap();
     let last_day = Timestamp::parse_rfc3339("3000-01-01T00:00:00Z").unwrap();
     let in_range = |t: Option<Timestamp>| t.is_none_or(|t| first_day < t && t < last_day);
@@ -152,7 +145,6 @@ fn sec_a_pull_takes_at_most_max_book_shelves_shelves_of_a_book() {
     assert!(pulled.iter().any(|s| s == "zoo00000"));
     let last = format!("zoo{:05}", MAX_BOOK_SHELVES - 1);
     assert!(pulled.contains(&last));
-    // The push removes the book from no remote shelf that the pull left out.
     let removed = env
         .http
         .requests_to(Method::Post, "/shelf/add_to_shelf.xml")
@@ -165,7 +157,6 @@ fn sec_a_pull_takes_at_most_max_book_shelves_shelves_of_a_book() {
     assert_eq!(removed, 0);
 }
 
-/// A review of the sync, then the sync with each change that the review ticks at the start.
 fn sync_all(
     core: &ryn_core::Core,
     library: &ryn_api::LibraryId,

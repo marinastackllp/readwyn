@@ -38,7 +38,6 @@ fn an_error_of_the_connection_is_not_an_error_of_the_script() {
         "Error: unexpected EOF\n",
         "Error: read tcp 192.0.2.1:1->203.0.113.1:8443: read: connection reset by peer\n",
         "Error: Unable to connect to: 203.0.113.1:8443 (context cancelled)\n",
-        // The agent of a VM that does not answer (2026-12-02).
         "Error: dial vsock vm(3275223150):8443: connect: connection timed out\n",
         "Error: VM agent isn't currently running\n",
         "Error: Failed to connect to the agent\n",
@@ -50,8 +49,6 @@ fn an_error_of_the_connection_is_not_an_error_of_the_script() {
     assert!(!is_connection_error("Error: the script failed\n"));
 }
 
-/// An exec ends only after Incus said for the whole time that the agent does not run: an
-/// answer that it runs, or no answer of Incus, starts the count again.
 #[test]
 fn the_silence_of_an_agent_counts_only_while_incus_says_that_it_does_not_run() {
     let mut silent = Duration::ZERO;
@@ -66,4 +63,17 @@ fn the_silence_of_an_agent_counts_only_while_incus_says_that_it_does_not_run() {
         silent = next_silence(silent, Some(false));
     }
     assert_eq!(silent, SILENT_EXEC);
+}
+
+#[test]
+fn a_pull_that_fails_says_that_the_file_is_missing_only_if_it_is_missing() {
+    assert_eq!(pulled(true, ""), Ok(true));
+    assert_eq!(pulled(false, "Error: file does not exist\n"), Ok(false));
+    for text in [
+        "Error: Get \"https://203.0.113.1:8443/1.0/instances/vm\": connection reset by peer\n",
+        "Error: Failed getting instance SFTP connection: Instance is not running\n",
+        "",
+    ] {
+        assert!(pulled(false, text).is_err(), "{text}");
+    }
 }

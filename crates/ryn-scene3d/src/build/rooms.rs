@@ -1,11 +1,5 @@
-//! The furniture of the lived-in rooms: sofas, coat stands with coats, umbrella stands,
-//! notice boards with their notices, trolleys of returned books, racks of magazines, and
-//! step stools. Each goes into the record of the builder (`Placed`).
-
 use super::*;
 
-/// The image of the paper things: four notice boards (cork with pinned notices) in the top
-/// three quarters, and eight magazine covers below them (sRGB, 1,024 × 1,024).
 pub(super) const GOODS: u32 = 1024;
 
 fn board_rect(k: u32) -> [f32; 4] {
@@ -60,7 +54,6 @@ fn text_marks(
     }
 }
 
-/// The image of the paper things (see [`GOODS`]), drawn once for the process.
 pub(super) fn goods_texture() -> Texture {
     static IMAGE: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
     Texture {
@@ -262,7 +255,6 @@ impl Builder<'_> {
     pub(super) fn sofa(&mut self, p: Vec3, facing: f32, s: Vec3) {
         const SOFAS: [&str; 3] = ["Sofa_01", "painted_wooden_sofa", "sofa_02"];
         let k = self.picker.next("sofa", SOFAS.len());
-        // At most two of the dark leather sofa in a scene: more of them read as a row.
         let dark = self.picker.counts.get("sofa_02").copied().unwrap_or(0);
         let name = if SOFAS[k] == "sofa_02" && dark >= 2 {
             SOFAS[(k + 1 + (seed_of(p) % 2) as usize) % SOFAS.len()]
@@ -285,9 +277,7 @@ impl Builder<'_> {
                     margin: 0.2,
                     strength: 0.75,
                 });
-                // A cushion or two in a corner of the seat, beside the arm: the leather sofa
-                // has thick arms (its seat ends at 0.7 of its half width), and a cushion at
-                // 0.62 went into the arm and through the back.
+                // The leather sofa has thick arms: its seat ends at 0.7 of its half width.
                 let corner = if name == "sofa_02" { 0.42 } else { 0.62 };
                 let seed = seed_of(p);
                 let f = Frame::yaw(p, yaw, 1.0);
@@ -597,8 +587,6 @@ impl Builder<'_> {
         });
     }
 
-    /// A notice board on a wall: an oak frame round cork with its notices (`p` is the middle
-    /// of the board on the face of the wall).
     pub(super) fn notice_board(&mut self, p: Vec3, facing: f32, s: Vec3) {
         let k = self.picker.next("notice", 4) as u32;
         let (_, size) = self.picker.variant("notice board");

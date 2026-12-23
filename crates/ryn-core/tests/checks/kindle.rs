@@ -1,5 +1,3 @@
-//! Kindle sync through the Backend API, with a synthetic classic Kindle (firmware 1 to 4).
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -31,8 +29,6 @@ fn dune_book() -> KindleBook {
     KindleBook::new(DUNE_PATH, spec, 0x00D0_0E01)
 }
 
-/// A classic Kindle with Dune (opened at 50 %, one highlight and one note) and a book
-/// that is not in the library.
 fn kindle_with_dune(env: &Env) -> KindleBook {
     let mut dune = dune_book();
     let html = dune.html();
@@ -94,7 +90,6 @@ fn device_to_readwyn_brings_progress_and_annotations_and_registers_the_kindle() 
         .core
         .preview_device_sync(&lib, &kindle(&env), SyncDirection::FromDevice)
         .unwrap();
-    // The Kindle keeps no status, rating, or time read: no rows of them.
     for row in &preview.rows {
         if let SyncItem::Field { field, .. } = &row.item {
             assert_eq!(*field, SyncField::Progress, "{row:?}");
@@ -159,9 +154,6 @@ fn device_to_readwyn_brings_progress_and_annotations_and_registers_the_kindle() 
     assert!(again.rows.is_empty(), "{:?}", again.rows);
 }
 
-/// A book that only the Kindle read opens in the reader at the place of the Kindle, and the
-/// reader names the Kindle. A later "Set" in the Details tab moves the place too, and names
-/// no device.
 #[test]
 fn the_reader_opens_at_the_place_of_the_kindle_and_names_it() {
     let env = Env::new();
@@ -213,8 +205,6 @@ fn a_library_colour_stays_when_the_kindle_has_none() {
 fn a_colour_of_kindle_firmware_5_18_comes_in_and_a_highlight_without_one_keeps_its_colour() {
     let env = Env::new();
     let lib = env.imported();
-    // A Kindle of firmware 5.18.1 with Dune as a KF8 book and two highlights: one blue,
-    // one without a colour value (`ryn_kindle::krds::color`).
     let mut dune = dune_book();
     dune.path = "documents/Dune - Frank Herbert.azw3".into();
     let html = dune.html();
@@ -262,7 +252,6 @@ fn a_colour_of_kindle_firmware_5_18_comes_in_and_a_highlight_without_one_keeps_i
     };
     assert_eq!(color(&blue_text), ryn_api::HighlightColor::Blue);
     assert_eq!(color(&plain_text), ryn_api::HighlightColor::Yellow);
-    // A colour set in Readwyn stays when the Kindle has none for the highlight.
     let plain = env
         .core
         .book(&lib, DUNE)
@@ -314,7 +303,6 @@ fn readwyn_to_device_writes_progress_and_shelves_after_a_backup() {
     let before = fs::read(&mbp).unwrap();
     let report = env.sync_at(&lib, &kindle(&env), SyncDirection::ToDevice);
     let backup = report.backup.expect("a backup");
-    // The backup names the Kindle: `<time>-kindle.<the first 8 digits of its ID>`.
     let id = ryn_device::identity::read_device_id(&kindle(&env)).unwrap();
     let suffix = ryn_device::backups::device_suffix("-kindle", Some(&id));
     assert!(suffix.starts_with("-kindle."), "{suffix}");
@@ -424,8 +412,6 @@ fn a_sent_book_is_mobi_and_its_kindle_highlights_anchor_exactly() {
     let files = env.core.device_files(&lib, DUNE).unwrap();
     assert_eq!(files[0].path, DUNE_PATH);
 
-    // The Kindle opens the book and highlights the second paragraph of the second
-    // chapter: the start and the end are bytes of the sent MOBI's text.
     let html = String::from_utf8(text.text.clone()).unwrap();
     let detail = env.core.book(&lib, DUNE).unwrap();
     let epub = ryn_formats::BookText::open(&detail.reading_epub().unwrap().path).unwrap();
@@ -469,12 +455,10 @@ fn a_sent_book_is_mobi_and_its_kindle_highlights_anchor_exactly() {
     );
 }
 
-/// The content type of the MOBI at `path` on the Kindle: its EXTH 501.
 fn content_type(path: &std::path::Path) -> Option<String> {
     ryn_kindle::header::read_header(path).and_then(|h| h.cde_type)
 }
 
-/// Sets "Send Kindle books as" of Settings › E-readers.
 fn send_kindle_books_as(env: &Env, as_type: KindleContentType) {
     let options = env.core.device_options().unwrap();
     env.core
@@ -517,18 +501,14 @@ fn a_send_after_a_change_of_the_content_type_writes_the_book_again_at_its_path()
     let report = env.core.send_to_device(&lib, &[DUNE]).unwrap();
     assert_eq!(report.copied, [DUNE], "{report:?}");
     let dune = kindle(&env).join(DUNE_PATH);
-    // The Kindle made the files beside the book: its reading state stays with the base
-    // name.
     let mbp = dune.with_extension("mbp");
     fs::write(&mbp, b"the reading state of the Kindle").unwrap();
     let book = fs::read(&dune).unwrap();
 
-    // A change of the setting changes nothing on the Kindle.
     send_kindle_books_as(&env, KindleContentType::Pdoc);
     assert_eq!(fs::read(&dune).unwrap(), book);
     assert_eq!(content_type(&dune).as_deref(), Some("EBOK"));
 
-    // The next send writes the file again at the recorded path, with the new type.
     let report = env.core.send_to_device(&lib, &[DUNE]).unwrap();
     assert_eq!(report.copied, [DUNE], "{report:?}");
     assert_eq!(content_type(&dune).as_deref(), Some("PDOC"));
@@ -548,7 +528,6 @@ fn a_send_after_a_change_of_the_content_type_writes_the_book_again_at_its_path()
         .collect();
     assert_eq!(mobis, ["Dune - Frank Herbert.mobi"]);
 
-    // The same bytes again: the send writes nothing.
     let again = env.core.send_to_device(&lib, &[DUNE]).unwrap();
     assert_eq!(again.already_on_device, [DUNE], "{again:?}");
     assert_eq!(fs::read(&dune).unwrap(), document);
@@ -575,8 +554,6 @@ fn highlights_of_a_kfx_book_come_from_my_clippings() {
         &ryn_fixtures::books::epub(&spec),
     );
     let book = env.core.add_books(&lib, &[file]).unwrap().added[0];
-    // A Kindle of firmware 5 with a KFX book from Send to Kindle, which Readwyn cannot
-    // read, and its clippings.
     let mount = kindle(&env);
     fs::create_dir_all(mount.join("documents/Red Rising_ABCDEF0123456789.sdr")).unwrap();
     fs::create_dir_all(mount.join("system")).unwrap();
@@ -614,7 +591,6 @@ fn highlights_of_a_kfx_book_come_from_my_clippings() {
         + "Dune (Frank Herbert)\r\n- Your Highlight on Location 1-2 | Added on Monday, September 28, 2026 1:06:00 AM\r\n\r\nNot on this Kindle.\r\n==========\r\n";
     fs::write(mount.join("documents/My Clippings.txt"), clippings).unwrap();
 
-    // The clippings file is no book; the KFX book has the title and author of its clippings.
     let device = env.core.detect_device().unwrap().unwrap();
     assert_eq!(device.book_count, Some(1));
     let contents = env.core.device_books(&lib).unwrap();
@@ -632,8 +608,6 @@ fn highlights_of_a_kfx_book_come_from_my_clippings() {
             _ => None,
         })
         .collect();
-    // The later form of the first highlight, and the text across two paragraphs as the
-    // library's EPUB has it.
     assert_eq!(
         added,
         [
@@ -671,7 +645,6 @@ fn only_shelf(env: &Env, lib: &ryn_api::LibraryId, shelf: &str) {
     env.core.set_shelf(lib, DUNE, shelf, true).unwrap();
 }
 
-/// `*` and the SHA-1 of the full path of a book on the Kindle.
 fn path_id(path: &str) -> String {
     use sha1::Digest;
     let digest = sha1::Sha1::digest(format!("/mnt/us/{path}").as_bytes());
@@ -698,7 +671,6 @@ fn shelf_rows(preview: &ryn_api::SyncPreview) -> Vec<&SyncItem> {
         .collect()
 }
 
-/// Membership of a smart shelf is no record of a book: no Kindle gets a collection of it.
 #[test]
 fn a_smart_shelf_goes_to_no_kindle() {
     let env = Env::new();
@@ -847,9 +819,6 @@ fn a_sync_without_collection_changes_has_no_restart_notice() {
     assert_eq!(report.notice, None);
 }
 
-/// A collection that only the Kindle has stays when the review merges. If that is the only
-/// collection row, the sync writes nothing to the file and asks for no restart (the review
-/// hides its notice too: `SyncDialog::notice`).
 #[test]
 fn a_kept_collection_alone_asks_for_no_restart() {
     let env = Env::new();
@@ -879,8 +848,6 @@ fn a_kept_collection_alone_asks_for_no_restart() {
     assert_eq!(fs::read_to_string(&file).unwrap(), before);
 }
 
-/// A collections file that is not a collections file (damaged, or an empty list) is not a
-/// missing file: Readwyn → Device plans no collection rows, and the other changes apply.
 #[test]
 fn a_damaged_collections_file_leaves_the_collections_out_of_the_sync() {
     let env = Env::new();
@@ -900,10 +867,6 @@ fn a_damaged_collections_file_leaves_the_collections_out_of_the_sync() {
     assert_eq!(fs::read_to_string(&file).unwrap(), "[]");
 }
 
-/// Two copies of the app sync the same Kindle at once (the second copy calls the first
-/// through its server, so both syncs run in one core). The preview and the apply of one
-/// sync never run with the apply of the other: each sync works, or its preview is out of
-/// date, and the Kindle files stay whole.
 #[test]
 fn two_syncs_of_one_kindle_at_once_never_write_over_each_other() {
     let env = Env::new();
@@ -951,7 +914,6 @@ fn two_syncs_of_one_kindle_at_once_never_write_over_each_other() {
     assert_eq!(device.read_annotations().len(), 2);
 }
 
-/// One clipping of `My Clippings.txt` of the KFX book Red Rising.
 fn red_rising_clipping(kind: &str, location: &str, minute: u32, text: &str) -> String {
     format!(
         "\u{feff}Red Rising (The Red Rising Trilogy, Book 1) (Brown, Pierce)\r\n\
@@ -960,9 +922,6 @@ fn red_rising_clipping(kind: &str, location: &str, minute: u32, text: &str) -> S
     )
 }
 
-/// Two highlights in one Kindle location, and a note on the second. The reader extends
-/// the first on the Kindle. Device → Readwyn, replacing, keeps the second highlight with
-/// its note, and the note stays on its own words.
 #[test]
 fn an_extended_clipping_highlight_leaves_the_ids_of_the_others_of_its_location() {
     const KFX: &str = "documents/Red Rising_ABCDEF0123456789.kfx";
@@ -1037,8 +996,6 @@ fn an_extended_clipping_highlight_leaves_the_ids_of_the_others_of_its_location()
     );
 }
 
-/// A sync matches a PDF on the Kindle to the library's Dune and records its path. "Send
-/// to device" of Dune writes the MOBI to a new file and keeps the PDF.
 #[test]
 fn send_to_a_kindle_does_not_write_the_mobi_over_a_pdf_of_the_book() {
     const PDF: &[u8] = b"%PDF-1.4\n% The reader's own PDF edition of Dune.\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n";
@@ -1067,7 +1024,6 @@ fn send_to_a_kindle_does_not_write_the_mobi_over_a_pdf_of_the_book() {
 fn progress_to_a_kindle_keeps_the_library_last_read_date() {
     let env = Env::new();
     let lib = env.imported();
-    // A classic Kindle with Dune, opened at 50 %.
     let mut dune = dune_book();
     let html = dune.html();
     dune.mbp = Some(kindle_mbp(
@@ -1080,7 +1036,6 @@ fn progress_to_a_kindle_keeps_the_library_last_read_date() {
     write_kindle(&kindle(&env), &[dune]);
     env.sync_at(&lib, &kindle(&env), SyncDirection::FromDevice);
 
-    // The reader reads on in Readwyn, then runs Readwyn → Device.
     env.core.record_progress(&lib, DUNE, 80.0).unwrap();
     let read_at = env.core.book(&lib, DUNE).unwrap().row.last_read;
     let report = env.sync_at(&lib, &kindle(&env), SyncDirection::ToDevice);
@@ -1089,7 +1044,6 @@ fn progress_to_a_kindle_keeps_the_library_last_read_date() {
         "the progress went to the Kindle: {report:?}"
     );
 
-    // Nothing was read on the Kindle since. Device → Readwyn has no progress to bring.
     let preview = env
         .core
         .preview_device_sync(&lib, &kindle(&env), SyncDirection::FromDevice)
@@ -1132,8 +1086,6 @@ fn a_kindle_highlight_extended_within_its_location_brings_its_new_text() {
         &ryn_fixtures::books::epub(&spec),
     );
     let book = env.core.add_books(&lib, &[file]).unwrap().added[0];
-    // A Kindle of firmware 5 with the book as KFX, which Readwyn cannot read: its
-    // highlights come from My Clippings.txt.
     let mount = kindle(&env);
     fs::create_dir_all(mount.join("documents/Red Rising_ABCDEF0123456789.sdr")).unwrap();
     fs::create_dir_all(mount.join("system")).unwrap();
@@ -1145,7 +1097,6 @@ fn a_kindle_highlight_extended_within_its_location_brings_its_new_text() {
     .unwrap();
     let clippings_file = mount.join("documents/My Clippings.txt");
 
-    // Day 1: the reader highlights a few words and syncs.
     fs::write(
         &clippings_file,
         red_rising_clipping("Highlight", "10-10", 1, SHORT),
@@ -1168,8 +1119,6 @@ fn a_kindle_highlight_extended_within_its_location_brings_its_new_text() {
     };
     assert_eq!(texts(&env), [SHORT], "the first sync brings the highlight");
 
-    // Day 2: the reader extends the highlight to the end of the sentence. The Kindle adds
-    // the new form to the file; it still starts and ends in location 10.
     fs::write(
         &clippings_file,
         red_rising_clipping("Highlight", "10-10", 1, SHORT)
@@ -1185,8 +1134,6 @@ fn a_kindle_highlight_extended_within_its_location_brings_its_new_text() {
     );
 }
 
-/// A `vocab.db` that does not read stops only My Words: the review names it in a note of
-/// `locales/en/`, and the progress and the highlights still sync.
 #[test]
 fn a_vocabulary_that_does_not_read_leaves_out_the_words_and_syncs_the_rest() {
     let env = Env::new();
@@ -1216,8 +1163,6 @@ fn a_vocabulary_that_does_not_read_leaves_out_the_words_and_syncs_the_rest() {
     assert_eq!(fs::read(vocabulary.join("vocab.db")).unwrap(), json);
 }
 
-/// A collection of the file in a form that Readwyn does not change keeps its bytes: the
-/// review leaves out its change with a note, and the rest of the sync goes on.
 #[test]
 fn a_collection_of_another_form_is_left_out_with_a_note() {
     let env = Env::new();
@@ -1242,8 +1187,6 @@ fn a_collection_of_another_form_is_left_out_with_a_note() {
     assert_eq!(fs::read_to_string(&file).unwrap(), before);
 }
 
-/// The text and the note of a highlight from the device lose a NUL and the other
-/// controls, and keep their lines.
 #[test]
 fn a_note_from_the_kindle_keeps_its_lines_and_loses_its_controls() {
     let env = Env::new();

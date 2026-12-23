@@ -1,12 +1,3 @@
-//! The Notebook of one library never lists the books of another library: a late reply of
-//! the load of the books with highlights of the library before a switch changes nothing.
-//!
-//! The test drives the calls of the desktop adapter `LibraryWindow::load_notebook_books`
-//! (`crates/ryn-ui/src/notebook/actions.rs`) and of `LibraryWindow::select_library`
-//! (`crates/ryn-ui/src/library/actions.rs`) in a fixed order, with a fake backend. The
-//! adapter runs each load on a thread of the background executor, so the reply of the load
-//! of a large library can come after the reply of a later load of a small library.
-
 use ryn_api::{
     ApiResult, BookId, BookQuery, BookRow, Format, LibraryId, PartialBackend, Timestamp,
 };
@@ -41,8 +32,6 @@ fn row(id: u64, title: &str, highlights: u32) -> BookRow {
     }
 }
 
-/// Two libraries. Book IDs belong to one library: book 1 of "novels" is "Pride and
-/// Prejudice", book 1 of "work" is "Payroll Handbook", which has no highlights.
 struct TwoLibraries;
 
 impl PartialBackend for TwoLibraries {
@@ -75,7 +64,6 @@ fn a_late_reply_of_the_library_before_does_not_fill_the_notebook() {
     let _loads = state.choose_library(library("novels"));
     state.go(Screen::Notebook);
 
-    // The Notebook of "novels" (a large library) loads its books with highlights.
     let Some(novels) = state.notebook.books_request(state.library.current.clone()) else {
         panic!("a library shows");
     };
@@ -83,8 +71,6 @@ fn a_late_reply_of_the_library_before_does_not_fill_the_notebook() {
         panic!("the books of novels");
     };
 
-    // Meanwhile the user presses ⌘2: "work" shows. The switch loads the books of the
-    // Notebook of "work" (`LibraryLoads::notebook_books`), and that reply comes first.
     let _loads = state.choose_library(library("work"));
     assert_eq!(state.screen, Screen::Notebook);
     let Some(work) = state.notebook.books_request(state.library.current.clone()) else {
@@ -100,7 +86,6 @@ fn a_late_reply_of_the_library_before_does_not_fill_the_notebook() {
     }
     assert_eq!(titles(&state), ["Tax Guide 2025"]);
 
-    // Then the slow reply of "novels" comes.
     let select = state.notebook.apply_books(&novels, novels_rows);
 
     assert_eq!(

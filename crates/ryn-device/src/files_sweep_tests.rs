@@ -1,10 +1,6 @@
-//! The temporary files of a write to an e-reader hold the ID of the process, and a write
-//! that stopped leaves no temporary file after the next start.
-
 use super::*;
 
-/// The name of a temporary file of a write of `name` by a process that does not run: a
-/// process ID above the limit of Linux and macOS.
+/// A process ID above the limit of Linux and macOS, so no process has it.
 fn stopped(name: &str) -> String {
     format!(".{name}.99999999-1a.tmp")
 }
@@ -17,7 +13,6 @@ fn a_temporary_file_of_a_device_write_holds_the_process_and_stays_beside_its_fil
     let name = temp.file_name().unwrap().to_string_lossy().into_owned();
     assert!(name.starts_with(".A - B.kepub.epub."), "{name}");
     assert_eq!(temp_process(&name), Some(std::process::id()));
-    // Two writes of one file get two names.
     assert_ne!(temp_file_of(target), temp);
 }
 
@@ -46,13 +41,11 @@ fn a_sweep_of_a_device_removes_only_the_files_of_stopped_writes() {
         "Books/A - B.kepub.epub",
         "Books/.A - B.kepub.epub.partial",
         "Books/.tmp-99999999-3",
-        // A hidden folder of the e-reader's own: Readwyn enters it never.
         ".kobo-images/.x.99999999-1a.tmp",
     ];
     for path in gone.iter().map(String::as_str).chain(kept) {
         fs::write(mount.join(path), b"x").unwrap();
     }
-    // A folder with the name of a temporary file is not one.
     let folder = format!("Books/{}", stopped("F.epub"));
     fs::create_dir(mount.join(&folder)).unwrap();
 
@@ -104,8 +97,6 @@ fn a_write_removes_the_temporary_files_of_stopped_writes_in_its_folder() {
     assert_eq!(names, ["A - B.kepub.epub"]);
 }
 
-/// The ID file of a device cannot take the place of a folder: the write fails, and it
-/// leaves no temporary file.
 #[test]
 fn a_device_id_write_that_fails_leaves_no_temporary_file() {
     let root = tempfile::tempdir().unwrap();

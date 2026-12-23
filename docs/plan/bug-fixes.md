@@ -69,7 +69,7 @@ The orchestrator uses subagents and worktrees. It does not fix the bugs one afte
 `tools/repo-rules` checks these limits. Run `cargo test -p ryn-repo-rules` before each landing.
 
 - `crates/ryn-core/src` cannot grow. Put new code in the crate of its area.
-- `docs/information/` holds only what the code does not give. Change a sentence of it only if the fix makes it false. The explanation goes into the doc comment of the code.
+- `docs/information/` holds only what the code does not give. Change a sentence of it only if the fix makes it false. The cause goes into the commit message. Write a comment only if `docs/information/architecture.md`, "Comments in code", allows it: a branch that adds more comment lines than it removes needs a reviewer (`tools/land docs-review`).
 - A new text of the interface goes through each language (`docs/information/text.md`). A new state of a screen needs its board first (`design/quire/README.md`).
 - A new dependency between two crates needs its row in `docs/information/architecture.md`, "The crates".
 

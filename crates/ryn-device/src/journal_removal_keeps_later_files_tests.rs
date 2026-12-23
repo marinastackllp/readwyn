@@ -1,7 +1,5 @@
 use super::*;
 
-/// The device folder of the book and the backup root of a removal of `Book.mobi` that
-/// stopped after the book file went: the `.mbp` file and the `.sdr` folder are there.
 fn stopped_removal(root: &Path) -> (PathBuf, PathBuf) {
     let mount = root.join("Reader");
     let folder = mount.join("documents/Author");
@@ -33,8 +31,6 @@ fn has_a_journal(backups: &Path) -> bool {
     })
 }
 
-/// After the stop, `Book.azw3` comes to the e-reader, and the e-reader keeps its highlights
-/// in the same `Book.sdr`. The recovery removes the files of the removed book only.
 #[test]
 fn the_highlights_of_a_later_book_of_the_same_name_stay() {
     let root = tempfile::tempdir().unwrap();
@@ -55,8 +51,6 @@ fn the_highlights_of_a_later_book_of_the_same_name_stay() {
     assert!(!has_a_journal(&backups));
 }
 
-/// A file of the removed book that the e-reader wrote again after the stop holds the data
-/// of a later book: it stays, beside the book and in its folder, also with the same length.
 #[test]
 fn a_file_that_changed_after_the_stop_stays() {
     let root = tempfile::tempdir().unwrap();

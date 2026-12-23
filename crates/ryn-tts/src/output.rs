@@ -1,10 +1,3 @@
-//! The sound output: a queue of clips that plays in order.
-//!
-//! [`system`] opens the default output device of this computer (CoreAudio on macOS, ALSA
-//! on Linux). If no device opens, for example in a VM without a sound card, a clock
-//! plays the queue in silence at the speed of real time, so the listening still moves
-//! through the book.
-
 use ryn_text::text;
 use std::collections::VecDeque;
 use std::sync::Arc;
@@ -13,27 +6,20 @@ use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
 
-/// The clip that plays, and how far it is.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Playing {
     pub id: u64,
-    /// The samples of the clip that played.
+    /// `played` and `len` are in samples.
     pub played: usize,
-    /// The samples of the clip.
     pub len: usize,
 }
 
 pub trait Output: Send + Sync {
-    /// The sample rate of the clips that [`Output::push`] takes.
     fn rate(&self) -> u32;
-    /// Adds a clip (mono samples at [`Output::rate`]) to the end of the queue.
     fn push(&self, id: u64, samples: Vec<f32>);
-    /// Empties the queue: the clip that plays stops at once.
     fn clear(&self);
     fn set_paused(&self, paused: bool);
-    /// The clip that plays. `None` if the queue is empty.
     fn playing(&self) -> Option<Playing>;
-    /// The ids of the clips in the queue, the one that plays first.
     fn queued(&self) -> Vec<u64>;
 }
 
@@ -44,7 +30,6 @@ struct Queue {
 }
 
 impl Queue {
-    /// Fills `out` (frames of `channels` samples) from the queue, and silence after it.
     fn fill(&mut self, out: &mut [f32], channels: usize) {
         let channels = channels.max(1);
         for frame in out.chunks_mut(channels) {
@@ -63,7 +48,6 @@ impl Queue {
         }
     }
 
-    /// Moves the queue on by `n` samples without sound.
     fn advance(&mut self, mut n: usize) {
         if self.paused {
             return;
@@ -90,7 +74,6 @@ impl Queue {
     }
 }
 
-/// The part of every output that holds the queue.
 #[derive(Default, Clone)]
 struct Shared(Arc<Mutex<Queue>>);
 
@@ -134,7 +117,6 @@ macro_rules! forward_queue {
     };
 }
 
-/// An output for tests: it plays only when the test moves it on.
 #[derive(Default)]
 pub struct Manual {
     queue: Shared,
@@ -149,7 +131,6 @@ impl Manual {
         }
     }
 
-    /// Plays `n` samples.
     pub fn advance(&self, n: usize) {
         self.queue.0.lock().advance(n);
     }
@@ -162,7 +143,6 @@ impl Output for Manual {
     forward_queue!();
 }
 
-/// An output without a device: it plays the queue in silence at the speed of real time.
 pub struct Clock {
     queue: Shared,
     stop: Arc<AtomicBool>,
@@ -211,7 +191,6 @@ impl Output for Clock {
     forward_queue!();
 }
 
-/// The default output device of this computer.
 pub struct Device {
     queue: Shared,
     rate: u32,
@@ -219,8 +198,7 @@ pub struct Device {
 }
 
 impl Device {
-    /// Opens the default output device. The stream lives on a thread of its own, because
-    /// a stream of `cpal` cannot move between threads on every system.
+    /// The stream has its own thread: a `cpal` stream cannot move between threads on every system.
     pub fn open() -> Result<Device, String> {
         use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
         let queue = Shared::default();
@@ -287,7 +265,6 @@ impl Output for Device {
     forward_queue!();
 }
 
-/// The output of this computer: the default device, else a [`Clock`].
 pub fn system() -> Arc<dyn Output> {
     match Device::open() {
         Ok(device) => Arc::new(device),

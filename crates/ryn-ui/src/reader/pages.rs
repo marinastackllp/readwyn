@@ -1,12 +1,6 @@
-//! The chapters and their pages on the desktop: the load of a chapter, the text measure of
-//! the window, and the counting of the pages between frames. `ryn_view::reader::pages`
-//! holds the rules.
-
 use super::*;
 
 impl ReaderView {
-    /// Asks the backend for the dictionaries, for the lookup popover: the credits, and
-    /// the download that the popover offers while no dictionary is ready.
     pub(super) fn load_dictionaries(&mut self, cx: &mut Context<Self>) {
         self.call(
             cx,
@@ -18,8 +12,6 @@ impl ReaderView {
         );
     }
 
-    /// Asks the backend once for the voice of the book, for "Speaking, English (UK)".
-    /// The first speech asks: the backend can read the book to find the voice.
     pub(super) fn load_voice(&mut self, cx: &mut Context<Self>) {
         let Some((library, book)) = self.model.doc.voice_request() else {
             return;
@@ -35,8 +27,6 @@ impl ReaderView {
         self.fetch_chapter(index, false, cx);
     }
 
-    /// Loads a chapter for its page count: the reader draws again when it arrives only
-    /// if the chapter is near the spread then, or if the load fails.
     pub(super) fn load_for_count(&mut self, index: u32, cx: &mut Context<Self>) {
         self.fetch_chapter(index, true, cx);
     }
@@ -52,9 +42,6 @@ impl ReaderView {
         );
     }
 
-    /// Takes the layouts of `geometry` and the current settings: a new size or new
-    /// settings drop the layouts that do not fit, and keep the place. It returns the
-    /// text measure of the reader font.
     pub(super) fn use_layout_key(
         &mut self,
         window: &Window,
@@ -75,7 +62,6 @@ impl ReaderView {
     pub(super) fn update_layouts(&mut self, window: &Window, geometry: Geometry) {
         let measure = self.use_layout_key(window, geometry);
         if geometry.scroll {
-            // The view Scroll has no spreads: a later view Pages starts its count again.
             self.model.pages.spread_pages = None;
             self.model.update_column(geometry, measure.as_ref());
             return;
@@ -83,7 +69,6 @@ impl ReaderView {
         self.model.update_spread_layouts(geometry, measure.as_ref());
     }
 
-    /// Lays out `chapter` until it has `need`, with the measure of the last render.
     pub(super) fn lay_out(&mut self, chapter: u32, need: Need, deadline: Option<Instant>) {
         let Some((_, _, _, measure)) = self.paint.measure.clone() else {
             return;
@@ -100,7 +85,6 @@ impl ReaderView {
         self.model.page_counts()
     }
 
-    /// The text measure of the reader font, with the widths that it measured before.
     fn layout_measure(&mut self, window: &Window) -> Rc<Spaced<GpuiMeasure>> {
         let (family, spacing) = (self.family(), self.spacing());
         let fonts = crate::languages::fonts::generation();
@@ -123,10 +107,6 @@ impl ReaderView {
         Spaced::new(GpuiMeasure::spaced(window, self.family(), spacing), spacing)
     }
 
-    /// Starts the counting of the pages of the whole book, if a chapter has no page
-    /// count and no counting runs. The counting lays out a slice every few milliseconds
-    /// (`paginate_slice`), outside the frames, until every chapter has its count. A new
-    /// size or new settings give new layouts: the slices that follow count for them.
     pub(super) fn start_counting(&mut self, window: &Window, cx: &mut Context<Self>) {
         if self.model.pages.closed
             || self.tasks.counting.is_some()
@@ -148,16 +128,7 @@ impl ReaderView {
         }));
     }
 
-    /// One slice of the counting of the pages: it loads a few chapters ahead, and lays
-    /// out loaded chapters for a few milliseconds. It waits while a page turns and while
-    /// the reader has no layout. The reader draws again only when the page numbers that
-    /// it shows change, or when a chapter near the spread gets all its pages. False when
-    /// every chapter has its page count.
-    ///
-    /// In the view Scroll the chapters near the view come first, in full, so that the
-    /// column can go on into them. A slice lasts at most 6 ms. While the column moves, a
-    /// slice lasts at most 2 ms and does only that work: a slice is time that a frame waits
-    /// for.
+    /// A slice is time that a frame waits for.
     fn paginate_slice(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         const AHEAD: usize = 4;
         const BUDGET: Duration = Duration::from_millis(6);
@@ -200,10 +171,6 @@ impl ReaderView {
         more
     }
 
-    /// Gives the backend the page starts of the whole book once the count of the whole
-    /// book ended (`ReaderModel::page_starts_to_keep`): the Highlights tab of a later
-    /// session gives the page of a highlight from them. An error changes nothing that the
-    /// reader shows.
     fn keep_page_starts(&mut self, cx: &mut Context<Self>) {
         let Some((target, starts)) = self.model.page_starts_to_keep() else {
             return;
@@ -230,13 +197,10 @@ impl ReaderView {
         self.model.folio_of(chapter, index, page, counts)
     }
 
-    /// Keeps `chapter` as chapter `index`, from read `read` of the backend, unless the
-    /// reader has the chapter from a later read.
     pub fn keep_chapter(&mut self, index: u32, read: u64, chapter: RenderChapter) {
         self.model.keep_chapter(index, read, chapter);
     }
 
-    /// Loads a chapter again after its highlights changed. The layout stays.
     pub(super) fn refresh_chapter(&mut self, index: u32, cx: &mut Context<Self>) {
         let request = self.model.chapter_request(index);
         self.call(

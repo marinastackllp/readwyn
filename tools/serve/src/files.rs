@@ -1,16 +1,3 @@
-//! `ryn-serve DIR PORT [PATH] [--gzip]`: serves a folder.
-//!
-//! - `tools/site check` and `tools/site vitals` serve the built site with `--gzip`: text
-//!   files (`.html`, `.css`, `.js`, `.json`, `.svg`, `.xml`, `.txt`) go out compressed if
-//!   the client accepts gzip, as the host sends them, so that Lighthouse measures the
-//!   sizes of the real transfer.
-//! - `prototypes/library-3d/serve [PORT]` serves the repository root for the 3D library
-//!   prototype, because the page reads `.design-cache/`.
-//!
-//! A folder gives its `index.html`; a folder without a slash at the end is redirected to
-//! the address with the slash, so that the relative links of its page work. The server
-//! prints the address of PATH (default `/`) when it listens.
-
 use std::fs::File;
 use std::io::Write;
 use std::net::TcpStream;
@@ -51,13 +38,10 @@ pub fn main(mut args: Vec<String>) {
 #[derive(Debug, PartialEq)]
 enum Answer {
     File(PathBuf),
-    /// A folder without the slash at the end: the address with the slash.
     Redirect(String),
     NotFound,
 }
 
-/// The file of the request target `target` under `root`. The target is decoded (`%20`),
-/// its query and fragment are dropped, and a target that leaves the root is not found.
 fn find(root: &Path, target: &str) -> Answer {
     let path = target.split(['?', '#']).next().unwrap_or("");
     let Some(decoded) = decode(path) else {
@@ -84,7 +68,6 @@ fn find(root: &Path, target: &str) -> Answer {
     }
 }
 
-/// The text of a percent-encoded path, or `None` if it is not UTF-8.
 fn decode(path: &str) -> Option<String> {
     String::from_utf8(ryn_parse::percent::decode_signed(path)).ok()
 }
@@ -124,8 +107,6 @@ fn content_type(file: &Path) -> &'static str {
     }
 }
 
-/// Whether the file goes out compressed: with `--gzip`, a text file to a client that
-/// accepts gzip.
 fn compress(options: &Options, file: &Path, accept_encoding: &str) -> bool {
     const TEXT: [&str; 7] = ["html", "css", "js", "json", "svg", "xml", "txt"];
     options.gzip

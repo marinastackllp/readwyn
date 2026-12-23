@@ -4,7 +4,6 @@ fn git_in(dir: &Path, args: &[&str]) {
     git(dir, args).expect("git");
 }
 
-/// A clone with one commit and its `origin/main`, and the store of a run.
 fn clone_and_store() -> (tempfile::TempDir, PathBuf, Store) {
     let dir = tempfile::tempdir().expect("temp");
     let repo = dir.path().join("clone");
@@ -30,9 +29,6 @@ fn clone_and_store() -> (tempfile::TempDir, PathBuf, Store) {
     (dir, repo, store)
 }
 
-/// The machine of a run with a `dc-lease` that writes its arguments to `calls`, while the
-/// owner closed the pool `readwyn-macos`: its `status` says so, and the run reads it as
-/// `detect` does (`machine`).
 fn closed_machine(dir: &Path) -> (Machine, PathBuf) {
     let calls = dir.join("calls");
     let fake = dir.join("dc-lease");
@@ -93,7 +89,6 @@ fn a_run_with_the_pool_closed_by_the_owner_records_one_finding_and_claims_no_vm(
 fn a_run_after_a_run_that_did_not_end_releases_the_leases_of_its_tree() {
     let (dir, repo, store) = clone_and_store();
     let (machine, calls) = closed_machine(dir.path());
-    // The first run makes the tree; then the tree holds two leases, and a run stops.
     run_detect(&repo, &store, &only_macos(), &machine).expect("detect");
     let tree = tree_path(&repo, "daily-check").expect("tree");
     let handles = PathBuf::from(
@@ -106,7 +101,6 @@ fn a_run_after_a_run_that_did_not_end_releases_the_leases_of_its_tree() {
     }
     let mark = tree.with_extension("running");
     std::fs::write(&mark, "t on c\n").expect("mark");
-    // A run of the detectors that need no tree releases the leases of the tree too.
     let owner = Options {
         only: Some(vec!["owner".into()]),
         ..Options::default()
@@ -138,13 +132,12 @@ fn a_second_run_in_the_same_tree_stops_also_with_another_state_folder() {
     let (dir, repo, store) = clone_and_store();
     let (machine, _calls) = closed_machine(dir.path());
     run_detect(&repo, &store, &only_macos(), &machine).expect("detect");
-    // A run of another state folder holds the lock of the tree.
     let lock_path = tree_path(&repo, "daily-check")
         .expect("tree")
         .with_extension("lock");
     let lock = File::create(&lock_path).expect("lock");
-    // A child that another test thread starts carries a copy of the handle of the lock of
-    // the first run until it starts its program: the lock goes free a moment later.
+    // A child that another test thread starts has a copy of the lock handle of the first run until
+    // it starts its program.
     let deadline = std::time::Instant::now() + Duration::from_secs(10);
     while let Err(e) = lock.try_lock() {
         assert!(std::time::Instant::now() < deadline, "held: {e:?}");
@@ -159,8 +152,6 @@ fn a_second_run_in_the_same_tree_stops_also_with_another_state_folder() {
 #[test]
 fn a_run_of_windows_clippy_runs_the_driver_in_the_tree_of_the_run_and_records_its_finding() {
     let (dir, repo, store) = clone_and_store();
-    // The commit of the run has a driver that writes the folder of its run, and fails
-    // without a line of the build: a not-run finding of the machine.
     let ran_in = dir.path().join("windows-ran-in");
     let wrapper = repo.join("tools").join("readwyn-windows");
     std::fs::create_dir_all(wrapper.parent().expect("tools")).expect("tools");
@@ -240,8 +231,6 @@ fn the_report_names_each_list_of_the_tally_on_its_own_line() {
     }
 }
 
-/// A commit in `repo` with the message `subject`, which is the new `origin/main`. Returns the
-/// first 10 characters of its hash.
 fn land(repo: &Path, subject: &str) -> String {
     let id = ["-c", "user.name=t", "-c", "user.email=t@t"];
     let words = [&id[..], &["commit", "-q", "--allow-empty", "-m", subject]].concat();
@@ -250,9 +239,6 @@ fn land(repo: &Path, subject: &str) -> String {
     git(repo, &["rev-parse", "--short=10", "HEAD"]).expect("hash")
 }
 
-/// Lands a stand-in `tools/land` in `repo`. Its `check RANGE` prints each commit of the range
-/// with its subject as the verdict, and fails if one is `no record`. If `repaired`, it takes
-/// `no record` for `landed`.
 fn land_stand_in(repo: &Path, repaired: bool) {
     let wrapper = repo.join("tools").join("land");
     std::fs::create_dir_all(wrapper.parent().expect("tools")).expect("tools");
@@ -289,7 +275,6 @@ fn land_check_reads_each_landing_after_its_last_run() {
             land(&repo, "landed  x");
         }
         run_detect(&repo, &store, &only_land_check(), &machine).expect("detect");
-        // The second run does not read the commit: it does not say that it passed.
         let state = store.need(&id).expect("the commit without a record").state;
         assert_eq!(state, State::Open, "run {run}");
     }

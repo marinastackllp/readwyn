@@ -1,12 +1,7 @@
-## The words of a formula, which a screen reader and Listen speak.
-## The board of maths in the reader: design/quire/ReaderMaths.dc.html.
-
-# Fractions.
 math-fraction = பின்னம்
 math-over = வகுத்தல்
 math-end-fraction = பின்னம் முடிவு
 
-# The numerators of common fractions.
 math-one = ஒன்று
 math-two = இரண்டு
 math-three = மூன்று
@@ -17,9 +12,6 @@ math-seven = ஏழு
 math-eight = எட்டு
 math-nine = ஒன்பது
 
-# The denominators of common fractions: one, and more than one. The words for one from
-# fifth to tenth are also the ordinals of roots and powers, as math-fourth is: "one fifth",
-# "fifth root of x", "x to the fifth power".
 math-half = பாதி
 math-halves = பாதிகள்
 math-third = மூன்றாம் பங்கு
@@ -39,10 +31,8 @@ math-ninths = ஒன்பதாம் பங்குகள்
 math-tenth = பத்தாம்
 math-tenths = பத்தாம் பங்குகள்
 
-# Ordinals of roots and powers.
 math-fourth = நான்காம்
 
-# Scripts.
 math-squared = வர்க்கம்
 math-cubed = கனம்
 math-to-the = அடுக்கு
@@ -52,6 +42,7 @@ math-end-power = அடுக்கு முடிவு
 math-sub = கீழொட்டு
 math-with-subscript = கீழொட்டுடன்
 math-end-subscript = கீழொட்டு முடிவு
+math-end-superscript = மேலொட்டு முடிவு
 math-left-sub = இடது கீழொட்டு
 math-left-super = இடது மேலொட்டு
 math-prime = டேஷ்
@@ -62,7 +53,6 @@ math-quantity = குழு
 math-end-quantity = குழு முடிவு
 math-base = அடிமானம்
 
-# Roots.
 math-square-root-of = வர்க்கமூலம்
 math-cube-root-of = கனமூலம்
 math-ordinal-root-of = மூலம்
@@ -71,7 +61,6 @@ math-root-with-index = குறியெண் கொண்ட மூலம்
 math-the = பின்வரும்
 math-end-root = மூலம் முடிவு
 
-# Under and over scripts, and accents.
 math-with = உடன்
 math-below = கீழே
 math-above = மேலே
@@ -85,7 +74,6 @@ math-check = செக்
 math-breve = பிரீவ்
 math-underline = அடிக்கோடு
 
-# Large operators and limits.
 math-sum = கூட்டுத்தொகை
 math-product = பெருக்குத்தொகை
 math-coproduct = இணைப் பெருக்குத்தொகை
@@ -101,7 +89,6 @@ math-over-set = மீது
 math-of = இன்
 math-as = ஆகும்போது
 
-# Functions.
 math-sine = சைன்
 math-cosine = கோசைன்
 math-tangent = டேன்ஜென்ட்
@@ -127,7 +114,6 @@ math-gcd = மீப்பெரு பொது வகுத்தி
 math-lcm = மீச்சிறு பொது மடங்கு
 math-mod = மாடுலோ
 
-# Fences.
 math-open-paren = இடது அடைப்புக்குறி
 math-close-paren = வலது அடைப்புக்குறி
 math-open-bracket = இடது சதுர அடைப்புக்குறி
@@ -147,7 +133,6 @@ math-end-floor = கீழ் முழுஎண் முடிவு
 math-ceiling-of = மேல் முழுஎண்
 math-end-ceiling = மேல் முழுஎண் முடிவு
 
-# Tables.
 math-matrix = { $rows }-க்கு { $columns } அணி
 math-end-matrix = அணி முடிவு
 math-determinant-size = { $rows }-க்கு { $columns } அணிக்கோவை
@@ -156,7 +141,6 @@ math-table = { $rows }-க்கு { $columns } அட்டவணை
 math-end-table = அட்டவணை முடிவு
 math-row = நிரை { $number }
 
-# Operators.
 math-plus = கூட்டல்
 math-minus = கழித்தல்
 math-times = பெருக்கல்
@@ -176,7 +160,6 @@ math-direct-sum = நேர் கூட்டல்
 math-tensor-product = டென்சர் பெருக்கம்
 math-ellipsis = புள்ளி புள்ளி புள்ளி
 
-# Relations.
 math-equals = சமம்
 math-not-equal = சமமில்லை
 math-less-than = இதைவிடக் குறைவு
@@ -202,7 +185,6 @@ math-divides = வகுக்கும்
 math-perpendicular = இதற்குச் செங்குத்து
 math-parallel = இதற்கு இணை
 
-# Arrows and logic.
 math-goes-to = இதை நோக்கிச் செல்கிறது
 math-maps-to = இதற்குப் பொருத்தப்படுகிறது
 math-left-arrow = இடது அம்புக்குறி
@@ -216,7 +198,6 @@ math-exists = ஏதேனும் ஒன்று உள்ளது
 math-therefore = ஆகவே
 math-because = ஏனெனில்
 
-# Symbols.
 math-infinity = முடிவிலி
 math-partial = பகுதி வகைக்கெழு
 math-del = டெல்
@@ -226,7 +207,6 @@ math-aleph = அலெஃப்
 math-h-bar = h பார்
 math-ell = எல்
 
-# Letters.
 math-capital = பெரிய { $letter }
 math-double-struck = இரட்டைக்கோட்டு { $letter }
 math-alpha = ஆல்ஃபா
@@ -254,11 +234,9 @@ math-chi = கை
 math-psi = ப்ஸை
 math-omega = ஒமேகா
 
-# Enclosures.
 math-crossed-out = குறுக்கே அடிக்கப்பட்டது
 math-end-crossed-out = குறுக்கே அடித்தல் முடிவு
 
-# The roles of the parts, for navigation.
 math-role-math = கணிதம்
 math-role-row = குழு
 math-role-identifier = அடையாளங்காட்டி
@@ -286,7 +264,6 @@ math-role-table-row = நிரை
 math-role-table-cell = கலம்
 math-role-enclosed = சூழப்பட்டது
 
-# The errors of the parser, for logs (not shown in the UI).
 math-error-not-math = மார்க்அப்பில் math உறுப்பு இல்லை
 math-error-malformed = சூத்திரத்தின் மார்க்அப் உடைந்துள்ளது
 math-error-too-deep = சூத்திரத்தின் உள்ளமைவு மிக ஆழமானது

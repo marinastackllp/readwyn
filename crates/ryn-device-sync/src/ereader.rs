@@ -1,7 +1,3 @@
-//! A connected e-reader: a Kobo, a Kindle, or an Android Tolino. The sync, the send, the
-//! Sync screen, and the book details call the device through this type, so that each maker
-//! keeps its own files.
-
 use std::path::{Path, PathBuf};
 
 use ryn_api::{ApiError, ApiResult, DeviceKind, UnavailableFeature};
@@ -15,11 +11,9 @@ use ryn_kobo::KoboDevice;
 pub enum Ereader {
     Kobo(KoboDevice),
     Kindle(KindleDevice),
-    /// A Tolino of the Android line.
     Tolino(AndroidTolino),
 }
 
-/// An error of an e-reader crate, which a fault of the computer can give.
 pub(crate) trait DeviceFault: std::fmt::Display {
     fn device_fault(&self) -> Option<ryn_api::fault::Fault> {
         None
@@ -48,8 +42,6 @@ impl DeviceFault for String {}
 
 impl DeviceFault for &str {}
 
-/// The error of a call that an e-reader stopped: the message of the fault of the computer
-/// (the e-reader left, its disk is read-only or full), else the words of the error.
 pub(crate) fn device_error(error: impl DeviceFault) -> ApiError {
     match error.device_fault() {
         Some(fault) => fault.error(),
@@ -57,19 +49,14 @@ pub(crate) fn device_error(error: impl DeviceFault) -> ApiError {
     }
 }
 
-/// True if the recorded device path `path` names a file of the form that a send writes:
-/// it ends in `ending` (`.mobi`, `.kepub.epub`, `.epub`, `.cbz`), in any case. A sync
-/// records the path of every book that it matches, also a PDF or an AZW3 of the same
-/// book. A send writes over the file at the path, so a path of another form gives way to
-/// the default path, and that file stays.
+/// A sync records the path of every book that it matches, also a PDF or an AZW3, and a send writes
+/// over the file at the path.
 pub(crate) fn has_form(path: &str, ending: &str) -> bool {
     path.to_ascii_lowercase().ends_with(ending)
 }
 
-/// True if `relative` is a path inside a device: relative, with no empty, `.`, or `..`
-/// part, not hidden, and with no NUL or backslash. A device database or the log gives the
-/// path of a book on the device; a path that climbs out of the device or is absolute
-/// must never reach a write or a delete.
+/// A device database or the log gives the path: a path that leaves the device must never reach a
+/// write or a delete.
 pub(crate) fn is_device_key(relative: &str) -> bool {
     !relative.starts_with('.')
         && !ryn_device::files::has_windows_syntax(relative)
@@ -79,10 +66,7 @@ pub(crate) fn is_device_key(relative: &str) -> bool {
             .all(|part| !part.is_empty() && part != "." && part != "..")
 }
 
-/// True if `relative` is a path inside the folder `root` ([`is_device_key`]) whose parts
-/// are no symbolic links. A part that does not exist yet is fine: a write makes it. A
-/// symbolic link on a device can point anywhere on the Mac, so a write or a delete
-/// through it would change a file outside the device.
+/// A symbolic link on a device can point anywhere on the Mac.
 pub(crate) fn is_inside(root: &Path, relative: &str) -> bool {
     if !is_device_key(relative) {
         return false;
@@ -93,7 +77,6 @@ pub(crate) fn is_inside(root: &Path, relative: &str) -> bool {
         match std::fs::symlink_metadata(&path) {
             Ok(meta) if meta.file_type().is_symlink() => return false,
             Ok(_) => {}
-            // The rest of the path does not exist.
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return true,
             Err(_) => return false,
         }
@@ -101,10 +84,8 @@ pub(crate) fn is_inside(root: &Path, relative: &str) -> bool {
     true
 }
 
-/// Every e-reader under the folders of `mount_roots`, by mount point. A folder that has the
-/// signs of a Kindle and of an Android Tolino is a Tolino, not a Kindle: a Kindle send
-/// writes a MOBI book into `documents/`, which the Tolino does not read
-/// (`ryn_device::android_tolino::is_android_tolino`).
+/// An Android Tolino can also have the signs of a Kindle. It is never a Kindle here: a Kindle send
+/// writes a MOBI book, which the Tolino does not read.
 pub(crate) fn detect_in(mount_roots: &[PathBuf]) -> Vec<Ereader> {
     let mut found: Vec<Ereader> = ryn_kobo::detect_in(mount_roots)
         .into_iter()
@@ -142,7 +123,6 @@ impl Ereader {
         }
     }
 
-    /// The volume name.
     pub fn name(&self) -> &str {
         match self {
             Ereader::Kobo(d) => &d.name,
@@ -167,7 +147,6 @@ impl Ereader {
         }
     }
 
-    /// The key of the device with this ID: `kobo:<id>`, `kindle:<id>`, or `tolino:<id>`.
     pub fn key_of(&self, id: &str) -> String {
         match self {
             Ereader::Kobo(_) => ryn_kobo::identity::device_key(id),
@@ -180,13 +159,10 @@ impl Ereader {
         self.device_id().map(|id| self.key_of(&id))
     }
 
-    /// As [`Ereader::device_id`], but an ID file that the disk cannot read is an error of
-    /// the e-reader, not "no ID" (`ryn_device::identity::read_device_id_checked`).
     pub fn device_id_checked(&self) -> ApiResult<Option<String>> {
         ryn_device::identity::read_device_id_checked(self.mount()).map_err(device_error)
     }
 
-    /// As [`Ereader::key`], with the errors of [`Ereader::device_id_checked`].
     pub fn key_checked(&self) -> ApiResult<Option<String>> {
         Ok(self.device_id_checked()?.map(|id| self.key_of(&id)))
     }
@@ -199,7 +175,6 @@ impl Ereader {
         }
     }
 
-    /// As [`Ereader::model`], but a fault of the disk at the read of the model is an error.
     pub fn model_checked(&self) -> ApiResult<Option<String>> {
         match self {
             Ereader::Kobo(d) => crate::device_sync::model_checked(d),
@@ -216,10 +191,6 @@ impl Ereader {
         }
     }
 
-    /// The drawing: `kobo-390`; for a Kindle, whose model is not known, `kindle-keyboard`
-    /// for firmware 1 to 4 and `kindle` for the others. A Kobo-made Tolino has the drawing
-    /// of the Kobo with the same hardware (`ryn_kobo::drawing_product`): `kobo-390` for the
-    /// Tolino Vision Color (690). An Android Tolino has no drawing of its own.
     pub fn art(&self) -> Option<String> {
         match self {
             Ereader::Kobo(d) => d
@@ -277,10 +248,7 @@ impl Ereader {
         }
     }
 
-    /// The root folder and the relative path of the device key `key`: the mount, or for
-    /// a Kobo, the card for a key after `card:`. The root is `None` for a card that is not
-    /// mounted. `None` for a `card:` key of a Kindle or a Tolino: Readwyn uses no card of
-    /// either.
+    /// The root is `None` for a card that is not mounted.
     pub(crate) fn split_key<'k>(&self, key: &'k str) -> Option<(Option<&PathBuf>, &'k str)> {
         match (self, key.strip_prefix("card:")) {
             (Ereader::Kobo(d), Some(relative)) => Some((d.card.as_ref(), relative)),
@@ -289,9 +257,6 @@ impl Ereader {
         }
     }
 
-    /// True if the device key `key` stays inside the device: a path of `is_inside` the
-    /// mount, or for a Kobo, a path after `card:` inside its card. The path of a card that
-    /// is not mounted gets the check of `is_device_key` only.
     pub fn is_safe_key(&self, key: &str) -> bool {
         match self.split_key(key) {
             Some((Some(root), relative)) => is_inside(root, relative),
@@ -300,18 +265,12 @@ impl Ereader {
         }
     }
 
-    /// The file of the device key `key` if it stays inside the device
-    /// ([`Ereader::is_safe_key`]) and its root is mounted. The file need not exist.
     pub fn checked_path(&self, key: &str) -> Option<PathBuf> {
         let (root, relative) = self.split_key(key)?;
         let root = root?;
         is_inside(root, relative).then(|| root.join(relative))
     }
 
-    /// The file of the device key `key`, found through `finder`: a step that looks up the
-    /// files of many books reads each folder of the device once. `None` for a key that leaves
-    /// the device ([`Ereader::checked_path`]). A folder of the path that does not read is the
-    /// error: a send and a removal never take such a book as one that is not on the device.
     pub fn file_of_checked_with(
         &self,
         key: &str,
@@ -327,8 +286,6 @@ impl Ereader {
         }
     }
 
-    /// `Ereader::book_file` through `finder`: a step that looks up the files of many
-    /// books reads each folder of the device once.
     pub fn find_book_file(
         &self,
         book: &DeviceBook,
@@ -341,11 +298,6 @@ impl Ereader {
         }
     }
 
-    /// Deletes the book file with key `key` from the device. A key that leaves the device
-    /// ([`Ereader::is_safe_key`]) deletes nothing: the book is not on the device. On a
-    /// Kindle, the book and the files beside it go as one step, with a journal in
-    /// `backup_root` (the folder `kobo-backups` of the app) until the end
-    /// (`KindleDevice::remove_book_noted`).
     pub fn remove_book(&self, key: &str, backup_root: Option<&Path>) -> ApiResult<bool> {
         if !self.is_safe_key(key) {
             return Ok(false);
@@ -358,15 +310,12 @@ impl Ereader {
     }
 }
 
-/// The model of an Android Tolino: the name of its product line. The device does not name
-/// its model on its storage.
 fn tolino_model() -> String {
     // Not UI text: the name of a product line.
     "Tolino".to_owned()
 }
 
-/// The e-reader at `mount`: a device under `mount_roots`, else the device copy that
-/// another Mac uploaded there.
+/// A mount outside `mount_roots` is the device copy that another Mac uploaded.
 pub(crate) fn at(mount_roots: &[PathBuf], mount: &Path) -> ApiResult<Ereader> {
     let mut found = detect_in(mount_roots);
     if let Some(parent) = mount.parent()

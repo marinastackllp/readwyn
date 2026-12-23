@@ -1,7 +1,3 @@
-//! A book file from the desktop: what the window does with a file that the system gave it,
-//! and the add of a file that the reader shows. The backend decides which library has the
-//! file.
-
 use std::path::PathBuf;
 
 use ryn_api::{AddReport, BookLink, FileContent, FileId, OpenFile, ReaderSettings};
@@ -19,7 +15,6 @@ impl LibraryWindow {
         ryn_view::opened::take_file_urls(urls)
     }
 
-    /// Says `text` in the toast of what shows: the reader, the comic, or the window.
     pub(crate) fn say(&mut self, text: String, error: bool, cx: &mut Context<Self>) {
         let notice = if error {
             Notice::failure(text.clone())
@@ -38,15 +33,11 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    /// Opens the first of `paths`: a double click in Finder or in the file manager. The
-    /// other files stay closed, and the toast says so. Until the answer comes, the window
-    /// stays as it is, so a file that does not read changes nothing.
     pub fn open_book_files(&mut self, paths: Vec<PathBuf>, cx: &mut Context<Self>) {
         let Some(start) = self.state.open_file_start(&paths) else {
             return;
         };
         cx.activate(true);
-        // Every sheet except a review of matching books stays under the reader.
         let (request, more) = match start {
             OpenFileStart::Refused(text) => {
                 self.say(text, true, cx);
@@ -136,7 +127,6 @@ impl LibraryWindow {
                 .is_some_and(|c| c.read(cx).shows_book(library, book))
     }
 
-    /// The reader that shows closes as "Back" closes it: it saves its place.
     pub(crate) fn close_open_reader(&mut self, cx: &mut Context<Self>) {
         if let Some(reader) = self.reader.clone() {
             reader.update(cx, |reader, cx| reader.close_book(cx));
@@ -230,7 +220,6 @@ impl LibraryWindow {
         let Some((_, copy)) = self.reader_file(cx) else {
             return;
         };
-        // The window shows the library of the added book.
         if self.state.is_other_library(&library) && self.asks_before_switch(cx) {
             return;
         }
@@ -312,8 +301,6 @@ impl LibraryWindow {
             _ => false,
         };
         if !in_place {
-            // "Add to that book" of the review: the book reads a file of its own. The reader
-            // opens that book at its saved place.
             let backend = self.backend.clone();
             let settings = self.reader_settings(cx);
             let keep = library.clone();

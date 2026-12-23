@@ -17,7 +17,6 @@ fn library() -> LibraryId {
     LibraryId("a".into())
 }
 
-/// The Kobo Clara 2E at `MOUNT`, with Middlemarch (book 1) on it.
 fn clara() -> DeviceInfo {
     DeviceInfo {
         name: "KOBOeReader".into(),
@@ -28,7 +27,6 @@ fn clara() -> DeviceInfo {
     }
 }
 
-/// The copy of Middlemarch on the Kobo Clara 2E.
 fn kobo_copy() -> DeviceFile {
     DeviceFile {
         key: "kobo:1".into(),
@@ -41,8 +39,6 @@ fn kobo_copy() -> DeviceFile {
     }
 }
 
-/// A state whose book screen shows Middlemarch (book 1) of library "a", with the Kobo
-/// connected and its contents loaded.
 fn shows_middlemarch() -> ViewState {
     let mut state = ViewState::default();
     state.library.current = Some(library());
@@ -101,8 +97,6 @@ fn the_alert_of_remove_from_device_tells_what_the_device_loses() {
     );
 }
 
-/// The default button gives the send with the sync first, the other button without it.
-/// The alert gives its send once, and Cancel gives none.
 #[test]
 fn the_alert_of_send_to_device_again_gives_its_send_once() {
     let mut state = shows_middlemarch();
@@ -128,7 +122,6 @@ fn the_alert_of_send_to_device_again_gives_its_send_once() {
     assert_eq!(state.take_send_again(true), None);
 }
 
-/// Without a device that the library can read, nothing asks: there is no send.
 #[test]
 fn send_to_device_again_without_a_readable_device_asks_nothing() {
     let mut state = shows_middlemarch();
@@ -142,8 +135,6 @@ fn send_to_device_again_without_a_readable_device_asks_nothing() {
     assert_eq!(state.book.confirm_send_again, None);
 }
 
-/// A switch of the library, or a move to another place, closes the alert: its copy belongs
-/// to a book of the library before.
 #[test]
 fn a_switch_of_the_library_closes_the_alert_of_send_to_device_again() {
     let mut state = shows_middlemarch();
@@ -170,8 +161,6 @@ fn the_removal_of_the_alert_names_the_copy_and_the_device() {
     );
 }
 
-/// A backend with a Kobo whose preview of Device → Readwyn has rows of Middlemarch (book 1)
-/// and of Persuasion (book 2). It records each call that changes something.
 struct Kobo {
     calls: Mutex<Vec<String>>,
     options: DeviceOptions,
@@ -183,7 +172,6 @@ impl Kobo {
     fn new(preview: fn() -> ApiResult<SyncPreview>) -> Kobo {
         Kobo {
             calls: Mutex::new(Vec::new()),
-            // The device replaces highlights: merge is off.
             options: DeviceOptions {
                 merge: false,
                 ..DeviceOptions::default()
@@ -265,9 +253,6 @@ fn row(id: u32, book: u64, item: SyncItem) -> SyncRow {
     }
 }
 
-/// Middlemarch: a highlight of the Kobo (row 1), progress (row 2), a highlight that only
-/// the library has (row 3), and a rating that changed later in the library (row 4).
-/// Persuasion: a highlight (row 5).
 fn preview() -> ApiResult<SyncPreview> {
     let version = HighlightVersion {
         note: None,
@@ -332,9 +317,6 @@ fn preview() -> ApiResult<SyncPreview> {
     })
 }
 
-/// "Sync first, then send": the sync Device → Readwyn of Middlemarch applies first, then
-/// the send runs. The sync merges although the device replaces, so the highlight that only
-/// the library has stays. It takes only the rows of Middlemarch that the review ticks.
 #[test]
 fn sync_first_then_send_syncs_the_book_from_the_device_and_then_sends_it() {
     let kobo = Kobo::new(preview);
@@ -374,7 +356,6 @@ fn sync_first_then_remove_syncs_the_book_from_the_device_and_then_removes_it() {
     );
 }
 
-/// "Send without syncing" and "Remove without syncing" read nothing from the device.
 #[test]
 fn the_action_without_the_sync_reads_nothing_from_the_device() {
     let kobo = Kobo::new(preview);
@@ -387,7 +368,6 @@ fn the_action_without_the_sync_reads_nothing_from_the_device() {
     assert_eq!(kobo.calls(), ["send [BookId(1)]", "remove BookId(1)"]);
 }
 
-/// A book without a change on the device applies no sync: the action runs at once.
 #[test]
 fn a_book_without_a_change_on_the_device_applies_no_sync() {
     let kobo = Kobo::new(|| {
@@ -406,8 +386,6 @@ fn a_book_without_a_change_on_the_device_applies_no_sync() {
     );
 }
 
-/// A sync that fails stops the action: the copy on the device stays as it was, and the
-/// error says so.
 #[test]
 fn a_failed_sync_first_sends_nothing_and_removes_nothing() {
     let kobo = Kobo::new(|| {

@@ -4,7 +4,6 @@ use ryn_host::TestHost;
 
 use super::*;
 
-/// "Add books" finds a match for the file once. The book of the match is gone when the run ends.
 struct TestHealthHost {
     host: TestHost,
     health: KnownHealth,

@@ -1,6 +1,3 @@
-//! A number of a series past the last `u32` makes no empty place: the place would end at
-//! the last `u32`, not at the number before the book.
-
 use crate::{BookId, SeriesRef, Timestamp};
 
 use super::*;
@@ -32,7 +29,6 @@ fn book(id: u64, number: f64) -> BookRow {
     }
 }
 
-/// The places of `numbers`: "1", or "-2..9" for an empty place.
 fn shown(numbers: &[f64]) -> Vec<String> {
     let rows = numbers
         .iter()

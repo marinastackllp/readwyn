@@ -1,6 +1,3 @@
-//! The format of a Palm database with hostile files: a MOBI book whose first bytes are the
-//! `mimetype` entry of an EPUB, and a Plucker database named `.pdb`.
-
 mod common;
 
 use common::builders::zip_file;
@@ -9,7 +6,6 @@ use ryn_api::Format;
 use ryn_fixtures::books::{BookSpec, MobiCompression, mobi};
 use ryn_formats::{detect_format, extract_text, read_metadata};
 
-/// A ZIP local header of a stored entry `mimetype` with `application/epub+zip`: 58 bytes.
 fn mimetype_entry() -> Vec<u8> {
     let data = b"application/epub+zip";
     let mut out = b"PK\x03\x04".to_vec();
@@ -50,7 +46,6 @@ fn a_zip_file_whose_first_name_puts_bookmobi_at_offset_60_is_no_mobi_book() {
 
 #[test]
 fn sec_a_palm_database_of_another_type_is_no_book_file() {
-    // A Plucker document: type "Data", creator "Plkr", with two records of text.
     let mut bytes = vec![0u8; 78];
     bytes[..8].copy_from_slice(b"Zoo Book");
     bytes[60..68].copy_from_slice(b"DataPlkr");
@@ -65,7 +60,6 @@ fn sec_a_palm_database_of_another_type_is_no_book_file() {
         let (_dir, path) = write_temp(name, &bytes);
         assert_eq!(detect_format(&path), None, "{name}");
     }
-    // A file too short for a Palm database header still goes by its extension.
     let (_dir, path) = write_temp("Short.pdb", b"short");
     assert_eq!(detect_format(&path), Some(Format::Mobi));
 }

@@ -1,6 +1,4 @@
-// An abort ends the whole test binary, so the test runs the layout in a child process
-// (this test binary again, filtered to this test) and checks the exit status of the
-// child.
+// An abort ends the whole test binary, so the test runs the layout in a child process.
 
 use std::process::{Command, Stdio};
 use std::sync::Arc;
@@ -27,8 +25,6 @@ fn span(text: &str, x0: f64, x1: f64, baseline: f64, size: f64) -> TextSpan {
     }
 }
 
-/// The page: `/MediaBox [0 0 1000000000000000 800]`, eight one-word
-/// lines at the left edge, and one word near the right edge.
 fn huge_page() -> PageContent {
     let mut spans: Vec<TextSpan> = (0..8)
         .map(|i| span("a", 10.0, 16.0, 100.0 + 20.0 * f64::from(i), 12.0))
@@ -51,7 +47,6 @@ fn huge_page() -> PageContent {
 #[test]
 fn sec_column_gutter_of_a_huge_page_does_not_abort() {
     if std::env::var_os(CHILD).is_some() {
-        // The child: lay out the page. A histogram of one bin for each point aborts here.
         let lines = layout::page_lines(&huge_page(), 0);
         assert!(
             lines.iter().any(|l| l.text().contains('a')),

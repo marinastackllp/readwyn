@@ -20,7 +20,6 @@ fn query(title: &str, identifiers: &[(&str, &str)]) -> LookupQuery {
     }
 }
 
-/// A cover ID of 0 is no cover: the source takes the next positive ID.
 #[test]
 fn mut_a_cover_id_of_zero_is_skipped() {
     let http = Arc::new(FakeHttp::new());
@@ -41,8 +40,6 @@ fn mut_a_cover_id_of_zero_is_skipped() {
     );
 }
 
-/// A title that is all in parentheses is not a series suffix: it stays, so another
-/// title in parentheses does not match it.
 #[test]
 fn mut_a_title_all_in_parentheses_keeps_its_parentheses() {
     let http = Arc::new(FakeHttp::new());

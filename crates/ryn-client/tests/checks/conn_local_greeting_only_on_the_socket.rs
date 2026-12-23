@@ -1,8 +1,3 @@
-// A greeting with `local: true` lets the Mac in without a key: the server of this Mac
-// sends it only on its Unix socket, to the same user. A device at an
-// address that the user typed that greets with `local: true` over TCP does not get
-// `Opening::Local`, and no call goes to it: it must pair first.
-
 use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
@@ -19,12 +14,8 @@ use ryn_protocol::wire::{
 use ryn_server::{LibraryLock, Server};
 use ryn_store::StepClock;
 
-/// A server ID that this Mac never paired with: it has no pinned key here.
 const NEW_SERVER_ID: &str = "local-greeting-new-server";
 
-/// One connection of the device: it proves its own key, greets with `local: true`,
-/// admits any opening as Admin, and answers every call with `null`. Each opening and each
-/// call that it gets goes into `frames`.
 fn serve_local_greeting(stream: TcpStream, frames: Arc<Mutex<Vec<String>>>) -> std::io::Result<()> {
     stream.set_read_timeout(Some(Duration::from_secs(10)))?;
     let (mut read, mut write) = crate::fake::tls(stream, NEW_SERVER_ID)?;
@@ -60,7 +51,6 @@ fn serve_local_greeting(stream: TcpStream, frames: Arc<Mutex<Vec<String>>>) -> s
     }
 }
 
-/// Starts the device on 127.0.0.1. Gives its address and the frames that it gets.
 fn device() -> (String, Arc<Mutex<Vec<String>>>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap().to_string();
@@ -150,7 +140,6 @@ fn sec_a_local_greeting_over_tcp_does_not_connect_the_app() {
             .connect_to(&address)
             .map(|connection| connection.state);
         let _ = tx.send(state);
-        // The client stays alive until the test ends.
         std::thread::sleep(Duration::from_secs(30));
         drop(client);
     });

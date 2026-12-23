@@ -1,8 +1,3 @@
-//! The book reader. It lays out the render tree that the backend gives, divides it into
-//! pages, shows one or two pages, and turns pages with an animation. It holds no
-//! business logic: the render tree, the highlights, and the reading position come from
-//! the backend.
-
 use std::collections::HashSet;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -123,53 +118,29 @@ actions!(
 
 // Not UI text: a key context.
 pub const READER_CONTEXT: &str = "Reader";
-/// The key context of the reader in full screen: Escape leaves full screen.
 // Not UI text: a key context.
 const FULL_SCREEN_CONTEXT: &str = "Reader full_screen";
-/// The key context of the colour dots of a popover: a radio group, where the arrow keys
-/// move through the colours.
 // Not UI text: a key context.
 pub const COLOURS_CONTEXT: &str = "Colours";
-/// The key context of a row of tabs in the reader (the tabs of the contents panel): the arrow
-/// keys choose a tab there and do not turn the page.
 // Not UI text: a key context.
 pub const TABS_CONTEXT: &str = "ReaderTabs";
-/// The key context of the bars of the reader: the top bar, the footer, and the player
-/// bar. Space presses the control of a bar that has the focus, and Escape gives the focus
-/// back to the page.
 // Not UI text: a key context.
 pub const BAR_CONTEXT: &str = "ReaderBar";
-/// The key context of a panel over the pages (the Text panel): its controls take the arrow
-/// keys and Space, and the page under it does not turn.
 // Not UI text: a key context.
 pub const PANEL_CONTEXT: &str = "ReaderPanel";
-/// The stable key of the node of what the reader says (`ReaderModel::say`); the number of
-/// the message changes it.
 const SAID_KEY: u64 = 0x7265_6164_6572_7361;
 
-/// The key bindings of the reader. A key binding of a screen wins over the key listener of
-/// an element in it, so the page keys exclude the context `Menu`
-/// (`Reader && !TextInput && !Menu && …`): the arrow keys then move through an open menu. A
-/// predicate of a key binding tests the innermost key context: `Reader && Colours` never
-/// matches, because `Reader` and `Colours` are two contexts, so the colour keys of the
-/// reader name only `Colours` ([`COLOURS_CONTEXT`]). The comic reader excludes `Menu` too.
+/// A binding of a screen wins over the key listener of an element in it: so the page keys exclude
+/// `Menu`.
+/// A predicate tests the innermost key context: `Reader && Colours` never matches.
 pub fn bindings() -> Vec<KeyBinding> {
-    // The page keys do not apply while a text field in the reader (the note editor) or a
-    // menu has the focus: there, Space and the arrow keys edit the text or move through
-    // the items. In a row of tabs (`TABS_CONTEXT`), the arrow keys choose a tab, and Space
-    // presses the tab. In the colour dots of a popover, the arrow keys pick a colour. A
-    // predicate tests the innermost context, so the colour keys name only `Colours`.
     // Not UI text: a predicate of key contexts.
     let pages = Some("Reader && !TextInput && !Menu && !ReaderTabs && !ReaderPanel");
-    // Space and Shift-Space turn the page, except on a control of a bar: there Space
-    // presses the control, as on every other button.
     // Not UI text: a predicate of key contexts.
     let space = Some("Reader && !TextInput && !Menu && !ReaderTabs && !ReaderBar && !ReaderPanel");
     let colours = Some(COLOURS_CONTEXT);
-    // → and ← turn the page. On Linux they keep the caret of the screen reader where it is
-    // (`ReaderView::arrow_turn`): Orca says one character for the caret move after these
-    // keys, a stray letter after each turn. On macOS they move the caret to the start of
-    // the spread, as the other page keys do, and the menu Go shows → for Next Page.
+    // On Linux, → and ← keep the caret of the screen reader where it is: Orca says one character
+    // for a caret move after these keys, a stray letter after each turn.
     let (right, left) = if bars::FOCUS_SAYS_ITS_DESCRIPTION {
         (
             crate::keys::binding("right", NextPageByArrow, pages),
@@ -194,29 +165,17 @@ pub fn bindings() -> Vec<KeyBinding> {
         crate::keys::binding("pageup", PreviousPage, pages),
         crate::keys::binding("up", LineUp, pages),
         crate::keys::binding("down", LineDown, pages),
-        // ⌥← and ⌥→ (Ctrl+← and Ctrl+→ on Linux) move the caret of the screen reader by
-        // a word, as in a text.
         crate::keys::binding("alt-right", CaretNextWord, pages),
         crate::keys::binding("alt-left", CaretPreviousWord, pages),
-        // Home and End: the start and the end of the line of the caret of the screen reader
-        // in the view Pages, the start and the end of the book in the view Scroll. With
-        // Shift they select to the start or the end of the line.
         crate::keys::binding("home", StartOfBook, pages),
         crate::keys::binding("end", EndOfBook, pages),
         crate::keys::binding("shift-home", SelectLineStart, pages),
         crate::keys::binding("shift-end", SelectLineEnd, pages),
-        // ⌘↑ and ⌘↓ (Ctrl+Home and Ctrl+End on Linux), the keys of the start and the end
-        // of a document, in both views: Home and End move only the column of the view Scroll.
         crate::keys::binding("cmd-up", StartOfText, pages),
         crate::keys::binding("cmd-down", EndOfText, pages),
         crate::keys::binding("escape", CloseReader, Some(READER_CONTEXT)),
-        // In full screen, Escape on the page leaves full screen; the book stays open.
         crate::keys::binding("escape", LeaveFullScreen, Some("Reader && full_screen")),
-        // Escape in the note editor drops the typed text. `CloseReader` stores it: the menu
-        // has that action too.
         crate::keys::binding("escape", LeaveNote, Some("Reader && note_editor")),
-        // Escape on a control of a bar closes what is open, else gives the focus back to
-        // the page: only Escape on the page closes the book.
         crate::keys::binding("escape", LeaveBar, Some(BAR_CONTEXT)),
         crate::keys::binding("cmd-f", FindInBook, Some(READER_CONTEXT)),
         crate::keys::binding("cmd-g", FindNext, Some(READER_CONTEXT)),
@@ -228,21 +187,15 @@ pub fn bindings() -> Vec<KeyBinding> {
             contents::ShowHighlights,
             Some(READER_CONTEXT),
         ),
-        // Edit › Copy: the action of a text field, so that a focused field takes it first.
+        // The action of a text field, so that a focused field takes it first.
         crate::keys::binding("cmd-c", crate::input::Copy, pages),
-        // Shift+→ and Shift+← select one character, as in a text, not a word.
         crate::keys::binding("shift-right", SelectNextCharacter, pages),
         crate::keys::binding("shift-left", SelectPreviousCharacter, pages),
         crate::keys::binding("shift-down", SelectNextLine, pages),
         crate::keys::binding("shift-up", SelectPreviousLine, pages),
-        // ⌥⇧→ and ⌥⇧← (Ctrl+Shift+→ and Ctrl+Shift+← on Linux), the keys that select by a
-        // word in a text, select by a word too.
         crate::keys::binding("alt-shift-right", SelectNextWord, pages),
         crate::keys::binding("alt-shift-left", SelectPreviousWord, pages),
-        // While the player bar shows, Space pauses and goes on (`ReaderListening.dc.html`).
-        // It comes after the page keys: the later binding wins. On a control of a bar or of
-        // a panel over the pages (the Text panel, Look up, the Highlight dialog), Space
-        // presses the control.
+        // After the page keys: the later binding wins.
         crate::keys::binding(
             "space",
             PlayPause,
@@ -254,20 +207,15 @@ pub fn bindings() -> Vec<KeyBinding> {
     .collect::<Vec<_>>()
 }
 
-/// A press held this long, and moved less than [`DRAG_DISTANCE`], looks up the word under
-/// the pointer.
 pub const HOLD: Duration = Duration::from_millis(300);
-/// A press that moves this far is a drag: it selects.
 pub const DRAG_DISTANCE: f32 = 4.0;
 
 #[derive(Debug, Clone, Copy)]
 pub struct Palette {
     pub page: theme::Rgba,
-    /// Around the pages.
     pub chrome: theme::Rgba,
     pub text: theme::Rgba,
     pub muted: theme::Rgba,
-    /// A link of the book: the colour `accent-ink` of the page.
     pub link: theme::Rgba,
     pub rule: theme::Rgba,
     pub spine: theme::Rgba,
@@ -275,8 +223,6 @@ pub struct Palette {
     pub dark: bool,
 }
 
-/// The reader colours of a theme: `reader-page`, `reader-ground`, `reader-ink`,
-/// `reader-ink-2`, `accent-ink` for links, and `spine`. The selection is `sel`.
 pub fn palette(theme: &Theme) -> Palette {
     let c = &theme.colors;
     Palette {
@@ -292,9 +238,6 @@ pub fn palette(theme: &Theme) -> Palette {
     }
 }
 
-/// The theme of the reader: the app theme, or for the page theme Light, Sepia, or Dark
-/// the theme of that colour with the app's accent. The whole reader takes it: the
-/// ground, the sheet, the bars, and the popovers, so the bars read on the ground.
 pub fn reader_theme(page: PageTheme, app: &'static Theme) -> &'static Theme {
     match page {
         PageTheme::App => app,
@@ -315,47 +258,31 @@ pub enum ReaderPanel {
 struct Press {
     at: gpui::Point<gpui::Pixels>,
     offset: Option<u32>,
-    /// The character under the pointer, if it is on a word: a hold looks it up.
+    /// `None` if the pointer is not on a word.
     character: Option<u32>,
-    /// The number of the press, so the hold timer knows that its press goes on.
     serial: u64,
     moved: bool,
-    /// The pointer at the last move of the button.
     pointer: gpui::Point<gpui::Pixels>,
-    /// The press closed a popover. A drag still selects; a click does nothing else.
     dismissed: bool,
-    /// The hold looked up the word: the release does nothing else.
     held: bool,
 }
 
-/// What the close of a book stores, until the window or the reader takes it.
 pub type PendingClose = Arc<parking_lot::Mutex<Option<ryn_view::reader::place::BookClose>>>;
 
 pub enum ReaderEvent {
     AddFile(LibraryId),
-    /// The book closed. The window takes what the close stores and runs it
-    /// ([`ryn_view::reader::place::finish_close`]); if it does not, the reader runs it.
     Closed(PendingClose),
 }
 
 const COUNT_PAUSE: Duration = Duration::from_millis(4);
-/// The time without a move after which the column of the view Scroll is at rest. The first
-/// frame at rest on a new page stores the position and asks for the time left, as a new
-/// spread does (`ReaderModel::settle`). A move inside a page stores nothing. A jump
-/// stores its place at once, and the close stores the exact place. Private reading stores
-/// nothing (`ReaderModel::save_position_request`).
 const COLUMN_REST: Duration = Duration::from_millis(400);
-/// The pictures that the view Scroll keeps decoded: a view and the views next to it, not
-/// every image of the book. The view Pages keeps every image until the book closes.
+/// Enough for a view and the views next to it.
 const COLUMN_IMAGES: usize = 24;
 
 pub struct ReaderView {
     backend: Arc<dyn Backend>,
-    /// The state of the reader that every front end shares: the book, the pages, the
-    /// place, the marks, and the find bar.
     pub model: ReaderModel,
     focus: FocusHandle,
-    /// The app theme of the last render.
     theme: &'static Theme,
     pub pointer: ReaderPointer,
     pub note: ReaderNote,
@@ -365,22 +292,16 @@ pub struct ReaderView {
     toast: ReaderToast,
     tasks: ReaderTasks,
     paint: ReaderPaint,
-    /// The pause of the place of the page for a screen reader (`pause`).
     pause: pause::PlacePause,
-    /// The fonts of the scripts, for the offer of a font (`ReaderScriptOffer.dc.html`).
     languages: ryn_view::languages::LanguagesState,
-    /// Full screen: the bars hide (`full_screen`).
     pub full_screen: full_screen::FullScreenUi,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 struct FootnoteRef {
-    /// The text of the reference: "1", "*".
     label: String,
-    /// The note in the book: "Go to the note" shows it.
     chapter: u32,
     offset: u32,
-    /// The box of the reference, in window coordinates.
     at: Option<Rect>,
 }
 
@@ -389,11 +310,9 @@ pub(super) struct ShownPage {
     pub page: Arc<layout::Page>,
     pub left: f32,
     pub top: f32,
-    /// Under this line of the window the next page of the column starts.
     pub bottom: f32,
 }
 
-/// The pictures of the sheet that a curl turn moves.
 struct Sheets {
     from: SpreadRef,
     to: SpreadRef,
@@ -401,7 +320,6 @@ struct Sheets {
     back: Arc<RenderImage>,
 }
 
-/// The pictures of a curl turn's sheet, ready to paint on any thread.
 struct SheetJob {
     from: SpreadRef,
     to: SpreadRef,
@@ -448,7 +366,6 @@ impl ReaderView {
         Self::new_as(backend, library, book, settings, false, cx)
     }
 
-    /// [`Self::new`], that reads privately if `private` is true.
     pub fn new_as(
         backend: Arc<dyn Backend>,
         library: LibraryId,
@@ -460,9 +377,6 @@ impl ReaderView {
         Self::with_first_chapter(backend, library, book, None, settings, private, cx)
     }
 
-    /// [`Self::new_as`] with the chapter that the open of the book read with it
-    /// ([`ryn_view::reader::open::FirstChapter`]): the reader does not read that chapter
-    /// again.
     pub fn with_first_chapter(
         backend: Arc<dyn Backend>,
         library: LibraryId,
@@ -480,8 +394,6 @@ impl ReaderView {
         Self::with_model(backend, model, cx)
     }
 
-    /// The reader of a book file outside every library: it reads privately, and its bar
-    /// offers the add.
     pub fn for_file(
         backend: Arc<dyn Backend>,
         file: source::OutsideFile,
@@ -498,7 +410,6 @@ impl ReaderView {
         cx: &mut Context<Self>,
     ) -> ReaderView {
         model.marks.unsaved = crate::shared::unsaved_notes(cx);
-        // The window focuses the reader when it shows it.
         let focus = cx.focus_handle();
         let chapter = model.place.spread.chapter;
         let note_scroll = ScrollHandle::new();
@@ -574,8 +485,7 @@ impl ReaderView {
                 contents_tab: bookmarks::ContentsTab::default(),
                 focus_contents: false,
                 contents_tabs: cx.focus_handle(),
-                // The contents panel opens with the focus in this field, after the tabs.
-                // Orca says no description of a panel: the field says where the tabs are.
+                // Orca says no description of a panel, so this field says where the tabs are.
                 contents_input: cx.new(|cx| {
                     TextInput::new(text!("reader-contents-placeholder"), cx)
                         .bare()
@@ -641,8 +551,6 @@ impl ReaderView {
             }
         })
         .detach();
-        // A screen reader hears the keys of the page once, when the book opens: the keys
-        // that read, turn, and select need no guess.
         view.say_keys();
         view.load_chapter(chapter, cx);
         view.load_dictionaries(cx);
@@ -662,9 +570,6 @@ impl ReaderView {
         });
     }
 
-    /// Runs `work` on a background thread, then `done` on the main thread. The reader
-    /// draws again if `done` returns true, or if `work` fails: the footer shows the
-    /// error.
     fn call_quietly<T: Send + 'static>(
         &mut self,
         cx: &mut Context<Self>,
@@ -683,8 +588,6 @@ impl ReaderView {
         });
     }
 
-    /// Runs `work` on a background thread, then `done` with its result on the main thread.
-    /// The reader draws again if `done` returns true. `done` shows an error itself.
     fn call_result<T: Send + 'static>(
         &mut self,
         cx: &mut Context<Self>,
@@ -699,9 +602,6 @@ impl ReaderView {
         .detach();
     }
 
-    /// The room of the bars above and under the pages: the top bar and the footer, or in
-    /// full screen the ground of `ReaderFullScreen.dc.html`. The top of the room of the pages
-    /// in the window is the first.
     pub fn bars_room(&self) -> (f32, f32) {
         if self.full_screen.on() {
             (full_screen::GROUND_TOP, full_screen::GROUND_BOTTOM)
@@ -710,9 +610,6 @@ impl ReaderView {
         }
     }
 
-    /// The page geometry of the reader in `window`: the room between the top bar and the
-    /// footer ([`Self::bars_room`]), and under the text the room of the offer of a voice
-    /// ([`Self::with_offer_room`]).
     fn area_geometry(&self, window: &Window) -> Geometry {
         let viewport = window.viewport_size();
         let (top, bottom) = self.bars_room();
@@ -725,24 +622,18 @@ impl ReaderView {
         self.with_offer_room(geometry, f32::from(viewport.height))
     }
 
-    /// The text size of the page: the chosen size, or the theme's reader size.
     pub fn font_size(&self) -> f32 {
         self.model.doc.settings.size()
     }
 
-    /// The text size that the screen shows (`ReaderSettings::screen_size`): the size
-    /// stepper and ⌘+ step from it.
     pub fn screen_font_size(&self) -> f32 {
         self.model.doc.settings.screen_size(self.model.doc.zoom)
     }
 
-    /// The text size of the layout of the page: the chosen size on the screen, or the
-    /// default that Larger text makes bigger (`ReaderSettings::page_size`).
     pub fn page_font_size(&self) -> f32 {
         self.model.doc.settings.page_size(self.model.doc.zoom)
     }
 
-    /// The line height as a multiple of the text size.
     pub fn line_spacing(&self) -> f32 {
         self.model.doc.settings.line_spacing.factor()
     }
@@ -751,10 +642,7 @@ impl ReaderView {
         crate::fonts::family_of(self.model.doc.settings.font)
     }
 
-    /// Says the keys of the page to a screen reader (`ReaderModel::say`): F1, and the
-    /// opening of the book.
     pub fn say_keys(&mut self) {
-        // The keys of the start and the end of the book, and Tab to the links of the page.
         let (start, end) = if cfg!(target_os = "macos") {
             ("⌘↑".to_owned(), "⌘↓".to_owned())
         } else {
@@ -763,15 +651,11 @@ impl ReaderView {
                 crate::keys::linux_label("⌘End"),
             )
         };
-        // The key that selects the next word: ⌥⇧→ on macOS, Ctrl+Shift+→ on Linux, where
-        // Ctrl takes the place of ⌥ for the word keys (`crate::keys::LINUX_KEYS`).
         let word = if cfg!(target_os = "macos") {
             "⌥⇧→".to_owned()
         } else {
             crate::keys::linux_label("⌘⇧→")
         };
-        // ⇧⌘H opens the tab Highlights of the contents panel, which only a book of a library
-        // has (`ReaderModel::has_highlights_tab`): the selector of the message.
         let tab = if self.model.has_highlights_tab() {
             "highlights"
         } else {
@@ -790,7 +674,6 @@ impl ReaderView {
         ));
     }
 
-    /// The theme that the reader draws with: the app theme, or that of its page colour.
     pub fn theme(&self) -> &'static Theme {
         self.theme
     }
@@ -820,9 +703,8 @@ impl Render for ReaderView {
         let frame = self.turn_frame(geometry, window, cx);
         self.settle_place(geometry, cx);
 
-        // After the end of a turn: the first page of the spread that this frame draws
-        // gives the document of the chapter. A stale spread would give none, and the
-        // focus of the screen reader would leave the page for a frame.
+        // After the end of a turn: with a stale spread, the focus of the screen reader leaves the
+        // page for a frame.
         self.prepare_chapter_text(geometry, window, cx);
         let measure = self.page_measure(window);
         self.schedule_shaping(window, cx);
@@ -836,14 +718,11 @@ impl Render for ReaderView {
         let lookup = self.render_lookup(term, viewport, window, cx);
         let word_menu = self.render_word_menu(viewport, cx);
         self.model.pages.shown = self.shown_numbers();
-        // The footer shows the address of a link that leaves the book while it has the
-        // focus or the pointer.
         self.model.place.link_address = self
             .focused_link(window)
             .and_then(|(link, _)| link.target.web)
             .or_else(|| self.pointer.hover_address.clone());
         self.start_counting(window, cx);
-        // The live status of the find bar says a result once the typing pauses.
         let typing = self.find_ui.typing.is_some();
         if let Some(find) = &mut self.model.find {
             find.update_status(typing);
@@ -856,9 +735,7 @@ impl Render for ReaderView {
         let find_results = self.render_find_results(area_width, window, cx);
         let drag_listener = self.drag_listener(cx);
         let context = self.key_context();
-        // VoiceOver does not say a change of the selection of a document: on macOS a live
-        // status says the words of the selection of the keyboard. Orca says the selection
-        // of the page itself.
+        // VoiceOver does not say a change of the selection of a document. Orca does.
         let spoken_selection = cfg!(target_os = "macos")
             .then(|| self.model.spoken_key_selection())
             .flatten()
@@ -869,8 +746,6 @@ impl Render for ReaderView {
                         .live(gpui::Live::Polite),
                 )
             });
-        // What the reader says without a move of the focus (`ReaderModel::say`): a live
-        // status that draws nothing. A new message is a node of its own.
         let said = self.model.said.words.clone().map(|words| {
             div().a11y(
                 gpui::A11y::new(gpui::Role::Status)
@@ -879,16 +754,12 @@ impl Render for ReaderView {
                     .key(SAID_KEY ^ self.model.said.serial),
             )
         });
-        // A screen reader reads the window: Up, Down, Home, and End of the view Pages move
-        // its caret on the page (`ReaderView::caret_key`, `ReaderView::home_or_end`).
         let reads = window.a11y_collecting();
         let reader = div()
             .key_context(context)
-            // The reader holds its focus, but is not the tab stop: the canvas of the page is
-            // (`canvas::PageCanvas`, after the top bar). `Window::insert_tab_stop` marks the
-            // shared handle as a tab stop, and a clone of the handle takes that mark: without
-            // `tab_stop(false)`, the reader was a stop before the top bar, Tab came round to
-            // it from the footer, and the top bar was out of reach.
+            // The canvas of the page is the tab stop, not the reader. `Window::insert_tab_stop`
+            // marks the shared handle, and a clone takes that mark: without `tab_stop(false)`, Tab
+            // never reaches the top bar.
             .track_focus(&self.focus.clone().tab_stop(false));
         let reader = self
             .with_reader_keys(reader, reads, cx)
@@ -902,9 +773,8 @@ impl Render for ReaderView {
             .flex_col()
             .bg(color(palette.chrome))
             .text_color(color(palette.text))
-            // The chrome of the reader (the bars, the offer of a voice) is in the UI face,
-            // as the library window: a text without a face of its own would take the face
-            // of the system, which can lack the weight 600 of a title.
+            // A text without a face of its own takes the face of the system, which can lack the
+            // weight 600.
             .font_family(t.text.body.family)
             .child(drag_listener)
             .children(bars.top_room)
@@ -928,8 +798,7 @@ impl Render for ReaderView {
                     .pointer_hidden()
                     .then(full_screen::hidden_pointer),
             );
-        // The book's pictures are cached with the reader, so they go when it closes. GPUI's
-        // app-wide image cache keeps every image, in memory and on the GPU, for good.
+        // GPUI's app-wide image cache keeps every image, in memory and on the GPU, for good.
         image_cache(retain_all("reader-pictures"))
             .size_full()
             .child(reader)
@@ -937,8 +806,6 @@ impl Render for ReaderView {
 }
 
 impl ReaderView {
-    /// The start of a frame: the zoom, the reduced motion, and the start or the end of full
-    /// screen.
     fn start_frame(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.model.doc.zoom = window.zoom();
         self.model.doc.less_motion = crate::a11y::less_motion(cx);
@@ -958,19 +825,15 @@ impl ReaderView {
         }
     }
 
-    /// The keyboard focus of the frame.
     fn take_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        // The pages keep the keyboard focus, except while the note editor is open. A field
-        // that opens with the focus gets it here, in the frame that first draws it: the
-        // check of the pages below sees only the elements of the last frame, and would take
-        // the focus of a new field back to the pages (for example on the first ⌘F).
+        // A field that opens takes the focus here, in the frame that first draws it:
+        // `contains_focused` sees only the last frame, and would give the focus back to the pages.
         let text_focus = self
             .panels
             .focus_text
             .take()
             .filter(|_| self.panels.panel == Some(ReaderPanel::Settings));
         if let Some(to) = text_focus {
-            // The level of the Text panel changed: its first control takes the focus.
             window.focus(match to {
                 text::TextFocus::Back => &self.panels.back_focus,
                 text::TextFocus::Customize => &self.panels.customize_focus,
@@ -984,7 +847,6 @@ impl ReaderView {
         } else if std::mem::take(&mut self.panels.focus_bookmark)
             && self.panels.panel == Some(ReaderPanel::Contents)
         {
-            // After a removal: the next bookmark, else the tabs, not the window.
             if self.panels.bookmark_row_focus.is_some() {
                 window.focus(&self.panels.bookmark_focus);
             } else {
@@ -1002,14 +864,10 @@ impl ReaderView {
                 || !(self.focus.contains_focused(window, cx)
                     || self.find_field_focused(window, cx)))
         {
-            // `contains_focused` reads the last frame: the field of a find bar that opens
-            // in this frame is not in it yet, so the field is named on its own.
             window.focus(&self.focus);
         }
     }
 
-    /// The geometry of the page area, the chapters that it needs, and their layouts. A new
-    /// layout follows the place after a pause.
     fn prepare_geometry(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Geometry {
         let geometry = self.area_geometry(window);
         self.model.pages.geometry = Some(geometry);
@@ -1022,9 +880,6 @@ impl ReaderView {
         let key_before = self.model.pages.layout_key;
         let per_before = self.model.pages.spread_pages;
         self.update_layouts(window, geometry);
-        // The page that takes the focus with a new layout says its place after a pause
-        // (`pause`), so that it is said once. A new count of the pages of a spread is a new
-        // layout too: the contents panel keeps the column of the page.
         let relaid = (key_before.is_some() && self.model.pages.layout_key != key_before)
             || (per_before.is_some()
                 && self.model.pages.spread_pages.is_some()
@@ -1034,8 +889,6 @@ impl ReaderView {
         geometry
     }
 
-    /// A curl turn starts once the pictures of its sheet are painted. The pictures of a
-    /// turn that ended go.
     fn prepare_sheets(&mut self, geometry: Geometry, window: &mut Window, cx: &mut Context<Self>) {
         match self.model.place.turn {
             Some(turn) if CurlStyle::of(turn.kind).is_some() => {
@@ -1044,7 +897,6 @@ impl ReaderView {
                         self.paint.stale_pictures.extend([old.front, old.back]);
                     }
                     self.start_sheets(&turn, geometry, window, cx);
-                    // The turn has not started: it starts when the pictures arrive.
                     if let Some(turn) = &mut self.model.place.turn {
                         turn.started = Instant::now();
                     }
@@ -1061,8 +913,6 @@ impl ReaderView {
         }
     }
 
-    /// The frame of the turn of this frame, with its turn and its progress, or `None`. A
-    /// turn at its end finishes.
     fn turn_frame(
         &mut self,
         geometry: Geometry,
@@ -1098,8 +948,6 @@ impl ReaderView {
         frame
     }
 
-    /// Save the position once the place is known (after opening or a jump). The view
-    /// Scroll does this when the column is at rest on a new page.
     fn settle_place(&mut self, geometry: Geometry, cx: &mut Context<Self>) {
         if self.model.place.turn.is_none()
             && self.model.place.target.is_none()
@@ -1113,8 +961,6 @@ impl ReaderView {
         }
     }
 
-    /// The layers of the pages: a curl, a turn, the column of the view Scroll, or the
-    /// spread.
     fn render_layers(
         &self,
         frame: Option<(Turn, f32, TurnFrame)>,
@@ -1126,7 +972,6 @@ impl ReaderView {
         match frame {
             Some((turn, t, frame)) => match (curling, &self.paint.sheets) {
                 (true, Some(sheets)) => self.render_curl(&turn, sheets, t, geometry, measure),
-                // The pictures are not painted yet: the turn has not started.
                 (true, None) => vec![self.render_spread(turn.from, geometry, measure)],
                 (false, _) => self.render_turn(&turn, frame, geometry, measure),
             },
@@ -1135,7 +980,8 @@ impl ReaderView {
         }
     }
 
-    /// A drag on the pages goes on over the bars, over a panel, and outside the window.
+    /// Of the window: a drag on the pages goes on over the bars, over a panel, and outside the
+    /// window.
     fn drag_listener(&self, cx: &mut Context<Self>) -> gpui::Canvas<()> {
         let this = cx.entity().downgrade();
         gpui::canvas(
@@ -1169,8 +1015,6 @@ impl ReaderView {
         .size_full()
     }
 
-    /// The key context of the reader. "listening": Space pauses while the player bar shows.
-    /// "full_screen": Escape leaves full screen. "note_editor": Escape drops the typed text.
     fn key_context(&self) -> gpui::KeyContext {
         let context = match (self.model.listen.bar_shows(), self.full_screen.on()) {
             // Not UI text: a key context.
@@ -1189,13 +1033,9 @@ impl ReaderView {
         context
     }
 
-    /// The keys of the reader on its root: the end of the quiet place of Say All, Return on
-    /// a link, and F1.
     fn with_reader_keys(&self, reader: Div, reads: bool, cx: &mut Context<Self>) -> Div {
         reader
-            // A key ends the quiet place of Say All, a bare modifier that goes down too
-            // (`end_quiet_place`). A modifier that goes up ends nothing: VoiceOver reads on
-            // after its keys go up.
+            // A modifier that goes up ends nothing: VoiceOver reads on after its keys go up.
             .capture_key_down(
                 cx.listener(|view, _: &gpui::KeyDownEvent, _, cx| view.end_quiet_place(cx)),
             )
@@ -1206,9 +1046,6 @@ impl ReaderView {
                     }
                 },
             ))
-            // Return on a link of the page that has the focus follows it. F1 says the keys
-            // of the page: how to read, turn, and select. It is a key of the reader alone,
-            // not a command of a menu.
             .on_key_down(cx.listener(|view, event: &gpui::KeyDownEvent, window, cx| {
                 let stroke = &event.keystroke;
                 if stroke.modifiers.modified() {
@@ -1223,9 +1060,6 @@ impl ReaderView {
                     cx.stop_propagation();
                 }
             }))
-            // On Linux and Windows, F1 opens the window "Keyboard shortcuts"
-            // (`crate::shortcuts`): while a screen reader reads the window, it says the keys
-            // of the page in its place, as on macOS.
             .on_action(
                 cx.listener(move |view, _: &crate::shortcuts::OpenShortcuts, _, cx| {
                     if reads {
@@ -1238,7 +1072,6 @@ impl ReaderView {
             )
     }
 
-    /// The actions of the reader on its root, and the drag of the progress track.
     fn with_reader_actions(&self, reader: Div, reads: bool, cx: &mut Context<Self>) -> Div {
         reader
             .on_action(cx.listener(|view, _: &NextPage, _, cx| view.next_page(cx)))
@@ -1283,9 +1116,7 @@ impl ReaderView {
             .on_action(cx.listener(|view, _: &SelectPreviousLine, _, cx| {
                 view.select_by_key(KeyStep::PreviousLine, cx)
             }))
-            // The menu key opens the menu of the selection only on the page (or a link of
-            // it): on a control of a bar (for example Listen), it would open a menu of the
-            // text that the user does not look at. There the key does nothing.
+            // On a control of a bar, it would open a menu of a text that the user does not look at.
             .on_action(cx.listener(|view, _: &crate::menus::BookMenu, window, cx| {
                 if view.focus.is_focused(window) || view.focused_link(window).is_some() {
                     view.open_selection_menu(window, cx)
@@ -1314,9 +1145,7 @@ impl ReaderView {
                 cx.listener(|view, _: &contents::ShowHighlights, _, cx| view.toggle_highlights(cx)),
             )
             .on_action(cx.listener(|view, _: &crate::input::Copy, _, cx| view.copy_selection(cx)))
-            // Up and Down move the column of the view Scroll, and the caret of a screen
-            // reader in the view Pages (`ReaderView::caret_key`). Without a screen reader the
-            // view Pages has no handler, so Go › Line Down and Line Up are off there.
+            // Without a handler, Go › Line Down and Line Up are off.
             .when(self.model.scrolls() || reads, |d| {
                 d.on_action(
                     cx.listener(|view, _: &LineUp, _, cx| {
@@ -1333,8 +1162,6 @@ impl ReaderView {
             .on_action(cx.listener(|view, _: &CaretPreviousWord, _, cx| {
                 view.caret_key(KeyStep::PreviousWord, cx)
             }))
-            // Home and End show the first and the last spread of the book. While a screen
-            // reader reads the view Pages, they move its caret on its line, as in a document.
             .on_action(cx.listener(move |view, _: &StartOfBook, _, cx| {
                 if reads {
                     view.home_or_end(false, cx)
@@ -1359,7 +1186,6 @@ impl ReaderView {
                 cx.listener(|view, _: &StartOfText, _, cx| view.go_to_end_of_text(false, cx)),
             )
             .on_action(cx.listener(|view, _: &EndOfText, _, cx| view.go_to_end_of_text(true, cx)))
-            // A drag of the progress track goes on over the whole window.
             .on_mouse_move(cx.listener(|view, event: &gpui::MouseMoveEvent, _, cx| {
                 if view.pointer.scrub.is_some() && event.pressed_button == Some(MouseButton::Left) {
                     view.scrub_to(event.position, cx);
@@ -1375,8 +1201,6 @@ impl ReaderView {
             )
     }
 
-    /// The page area: the spread with its card, its layers, and its edge, the scroll bar,
-    /// and the turn buttons.
     fn render_area(
         &self,
         geometry: Geometry,
@@ -1426,8 +1250,6 @@ impl ReaderView {
             .on_scroll_wheel(
                 cx.listener(|view, event: &ScrollWheelEvent, _, cx| view.scroll(event, cx)),
             )
-            // The spread: one card of `reader-page` with the theme's radius, edge,
-            // and shadow.
             .child(
                 div()
                     .debug_selector(|| "reader-spread".into())
@@ -1447,7 +1269,6 @@ impl ReaderView {
                     .top_0()
                     .w(px(geometry.spread_width()))
                     .h(px(geometry.view_height))
-                    // A curling sheet may rise past the edges of the page.
                     .when(!curling, |d| d.overflow_hidden())
                     .children(layers),
             )

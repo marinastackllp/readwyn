@@ -39,6 +39,5 @@ fn a_folder_under_a_removable_mount_point_names_its_volume() {
 #[test]
 fn a_link_to_the_start_up_disk_is_not_another_volume() {
     let dir = tempfile::tempdir().unwrap();
-    // The temporary folder is on the start-up disk.
     assert_eq!(volume_of(dir.path()), None);
 }

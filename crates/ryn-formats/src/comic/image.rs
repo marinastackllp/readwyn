@@ -1,27 +1,17 @@
-//! The size of an image from its header: JPEG, PNG, GIF, WebP, BMP, and TIFF. The reader
-//! does not decode the image.
-
 use std::io::Read;
 
 use ryn_parse::bytes::{be_u16, be_u32, be_u64, le_u16, le_u24, le_u32, le_u64};
 
-/// The most bytes of one entry that [`size_from_reader`] reads. A JPEG can have large
-/// APPn segments (Exif, ICC profiles) before its frame header.
+/// A JPEG can have large APPn segments (Exif, ICC profiles) before its frame header.
 pub(crate) const HEAD_LIMIT: usize = 256 * 1024;
 
 #[derive(Debug, PartialEq, Eq)]
 enum Probe {
     Size(u32, u32),
-    /// The header needs at least this many bytes.
     Need(usize),
-    /// The bytes are not a known image, or the header is broken.
     Invalid,
 }
 
-/// The size in pixels (width, height) of a JPEG, PNG, GIF, WebP, BMP, or TIFF image, from
-/// its header: the SOF marker of a JPEG (also a progressive JPEG), the IHDR chunk of a PNG,
-/// the logical screen of a GIF, and the VP8, VP8L, or VP8X chunk of a WebP. `None` if the
-/// bytes are not one of these images, the header is cut, or a side is 0.
 pub fn image_size(bytes: &[u8]) -> Option<(u32, u32)> {
     match probe(bytes) {
         Probe::Size(width, height) => Some((width, height)),
@@ -29,23 +19,14 @@ pub fn image_size(bytes: &[u8]) -> Option<(u32, u32)> {
     }
 }
 
-/// What the decode of a page image costs, as the page reader decodes it: every frame of
-/// an animated image, each as RGBA (`crates/ryn-ui/src/comic`, with GPUI's image loader).
+/// The page reader (GPUI's image loader) decodes and keeps every frame of an animation, each as
+/// RGBA.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DecodeCost {
-    /// The bytes of the decoded frames: each frame on the canvas that the header gives, at
-    /// the larger of 4 bytes and the bytes of the decoded form for each pixel (8 for a PNG
-    /// of 16 bits for each channel of RGBA).
     Bytes(u64),
-    /// A frame of a GIF lies outside the logical screen that the header gives: the size in
-    /// the header does not bound the decode, and the image is damaged.
     FrameOutsideScreen,
 }
 
-/// The cost of the decode of a JPEG, PNG, GIF, WebP, BMP, or TIFF image, from its headers
-/// ([`DecodeCost`]). The frames of a GIF and of an animated WebP count from their headers,
-/// without a decode. `None` if the bytes are not one of these images, or [`image_size`]
-/// gives no size.
 pub fn decode_cost(bytes: &[u8]) -> Option<DecodeCost> {
     let (width, height) = image_size(bytes)?;
     let pixels = u64::from(width) * u64::from(height);
@@ -68,8 +49,7 @@ pub fn decode_cost(bytes: &[u8]) -> Option<DecodeCost> {
     Some(DecodeCost::Bytes(pixels.saturating_mul(4)))
 }
 
-/// The bytes of one pixel of a PNG in the form that its decode gives, by the bit depth
-/// and the colour type of its IHDR chunk: 1 to 8 bytes. A palette image decodes to RGBA.
+/// A palette image decodes to RGBA.
 pub(crate) fn png_bytes_per_pixel(b: &[u8]) -> Option<u64> {
     let depth = *b.get(24)?;
     let channels = match *b.get(25)? {
@@ -83,9 +63,6 @@ pub(crate) fn png_bytes_per_pixel(b: &[u8]) -> Option<u64> {
     Some(if depth == 16 { channels * 2 } else { channels })
 }
 
-/// The frames of a GIF of the logical screen `width` x `height`, by its image
-/// descriptors: at least 1. `None` if a frame lies outside the logical screen. A walk that
-/// meets a cut or unknown block stops there, with the frames that it found.
 fn gif_frames(b: &[u8], width: u32, height: u32) -> Option<u64> {
     let table = |packed: u8| {
         if packed & 0x80 == 0 {
@@ -99,7 +76,6 @@ fn gif_frames(b: &[u8], width: u32, height: u32) -> Option<u64> {
         return Some(1);
     };
     let mut at = 13 + table(packed);
-    // Skips the data sub-blocks from `at`: each has a length byte, and a 0 ends them.
     let skip_blocks = |mut at: usize| -> Option<usize> {
         loop {
             let len = usize::from(*b.get(at)?);
@@ -112,13 +88,10 @@ fn gif_frames(b: &[u8], width: u32, height: u32) -> Option<u64> {
     };
     loop {
         match b.get(at) {
-            // An extension: its label, then its sub-blocks.
             Some(0x21) => match skip_blocks(at + 2) {
                 Some(next) => at = next,
                 None => break,
             },
-            // An image descriptor: its place and size, a local colour table, the minimum
-            // code size of LZW, then the sub-blocks of the image data.
             Some(0x2C) => {
                 let (Some(left), Some(top), Some(w), Some(h), Some(&packed)) = (
                     le_u16(b, at + 1),
@@ -145,7 +118,6 @@ fn gif_frames(b: &[u8], width: u32, height: u32) -> Option<u64> {
     Some(frames.max(1))
 }
 
-/// The `ANMF` chunks (the frames) of an animated WebP. 0 for a still WebP.
 fn webp_frames(b: &[u8]) -> u64 {
     let mut frames = 0u64;
     let mut at = 12usize;
@@ -153,7 +125,6 @@ fn webp_frames(b: &[u8]) -> u64 {
         if id == b"ANMF" {
             frames += 1;
         }
-        // A chunk of an odd length has a byte of padding.
         let Some(next) = usize::try_from(len)
             .ok()
             .and_then(|len| at.checked_add(8)?.checked_add(len)?.checked_add(len & 1))
@@ -165,9 +136,6 @@ fn webp_frames(b: &[u8]) -> u64 {
     frames
 }
 
-/// Whether the bytes are a GIF or a WebP of more than one frame, by their headers. A GIF
-/// with a frame outside its logical screen is no animation here: [`decode_cost`] finds
-/// it damaged.
 pub fn is_animated(bytes: &[u8]) -> bool {
     let Some((width, height)) = image_size(bytes) else {
         return false;
@@ -178,12 +146,7 @@ pub fn is_animated(bytes: &[u8]) -> bool {
     bytes.starts_with(b"RIFF") && webp_frames(bytes) > 1
 }
 
-/// The first frame of an animated GIF or WebP ([`is_animated`]) as a PNG: a still
-/// picture. The window decodes each frame of an animation and keeps all of them, so a
-/// page or a cover of 250 frames took 250 times the memory of one.
-/// `None` if the image is no animation, if its first frame does not decode, or if the
-/// decoder panics. The caller checks the size of the image first (`check_page` of
-/// `ryn-core`, [`decode_cost`]).
+/// The caller checks the size of the image first ([`decode_cost`]).
 pub fn still_frame(bytes: &[u8]) -> Option<Vec<u8>> {
     if !is_animated(bytes) {
         return None;
@@ -218,17 +181,10 @@ pub fn still_frame(bytes: &[u8]) -> Option<Vec<u8>> {
     .flatten()
 }
 
-/// Reads the start of an image from `reader` until its header gives the size. Reads at
-/// most [`HEAD_LIMIT`] bytes. `None` if the image gives no size in that part or the read
-/// fails: an entry of an archive that does not read is a damaged entry.
 pub(crate) fn size_from_reader(reader: &mut dyn Read) -> Option<(u32, u32)> {
     read_size(reader).ok().flatten()
 }
 
-/// [`size_from_reader`] that tells a failed read from an image without a size: `Ok(None)` if
-/// the image gives no size, the error of the read if a read fails. A file of this computer
-/// that does not read is a fault of the computer, not a fact of the image
-/// (`raster::file_size`).
 pub(crate) fn read_size(reader: &mut dyn Read) -> std::io::Result<Option<(u32, u32)>> {
     let mut buf = Vec::new();
     let mut want = 64;
@@ -237,7 +193,6 @@ pub(crate) fn read_size(reader: &mut dyn Read) -> std::io::Result<Option<(u32, u
         if buf.len() < want && !eof {
             let missing = (want - buf.len()) as u64;
             (&mut *reader).take(missing).read_to_end(&mut buf)?;
-            // `read_to_end` stops early only at the end of the entry.
             eof = buf.len() < want;
         }
         match probe(&buf) {
@@ -282,8 +237,6 @@ fn sized(width: u32, height: u32) -> Probe {
     }
 }
 
-/// Walks the marker segments up to the first frame header (SOFn). The frame header
-/// holds the height and then the width.
 fn jpeg(b: &[u8]) -> Probe {
     let mut i = 2;
     loop {
@@ -295,17 +248,14 @@ fn jpeg(b: &[u8]) -> Probe {
         }
         let marker = b[i + 1];
         match marker {
-            // A fill byte before a marker.
             0xFF => {
                 i += 1;
                 continue;
             }
-            // Markers without a length: TEM, SOI, and RSTn.
             0x01 | 0xD8 | 0xD0..=0xD7 => {
                 i += 2;
                 continue;
             }
-            // The end of the image or the scan before a frame header.
             0xD9 | 0xDA | 0x00 => return Probe::Invalid,
             _ => {}
         }
@@ -315,7 +265,6 @@ fn jpeg(b: &[u8]) -> Probe {
         if len < 2 {
             return Probe::Invalid;
         }
-        // SOF0 to SOF15, without DHT (C4), JPG (C8), and DAC (CC).
         if matches!(marker, 0xC0..=0xCF) && !matches!(marker, 0xC4 | 0xC8 | 0xCC) {
             let (Some(height), Some(width)) = (be_u16(b, i + 5), be_u16(b, i + 7)) else {
                 return Probe::Need(i + 9);
@@ -326,7 +275,6 @@ fn jpeg(b: &[u8]) -> Probe {
     }
 }
 
-/// The IHDR chunk follows the signature: the width and the height as 32-bit big-endian.
 fn png(b: &[u8]) -> Probe {
     let (Some(width), Some(height)) = (be_u32(b, 16), be_u32(b, 20)) else {
         return Probe::Need(24);
@@ -337,7 +285,6 @@ fn png(b: &[u8]) -> Probe {
     sized(width, height)
 }
 
-/// The logical screen of a GIF: the width and the height as 16-bit little-endian.
 fn gif(b: &[u8]) -> Probe {
     let (Some(width), Some(height)) = (le_u16(b, 6), le_u16(b, 8)) else {
         return Probe::Need(10);
@@ -348,8 +295,6 @@ fn gif(b: &[u8]) -> Probe {
     sized(width.into(), height.into())
 }
 
-/// The first chunk of a WebP file: `VP8 ` (lossy), `VP8L` (lossless), or `VP8X`
-/// (extended, with the canvas size).
 fn webp(b: &[u8]) -> Probe {
     if b.len() < 30 {
         return Probe::Need(30);
@@ -380,9 +325,7 @@ fn webp(b: &[u8]) -> Probe {
     }
 }
 
-/// The info header of a BMP follows the file header of 14 bytes. The core header (12 bytes)
-/// has 16-bit sides; the later headers (16 to 124 bytes) have signed 32-bit sides, and a
-/// negative height is a bitmap stored from the top down.
+/// A negative height is a bitmap stored from the top down.
 fn bmp(b: &[u8]) -> Probe {
     let Some(header) = le_u32(b, 14) else {
         return Probe::Need(18);
@@ -408,9 +351,6 @@ fn bmp(b: &[u8]) -> Probe {
     }
 }
 
-/// A TIFF gives its size in its first IFD: the tags ImageWidth (256) and ImageLength
-/// (257), as SHORT (3) or LONG (4), and in a BigTIFF also as LONG8 (16). The IFD can be
-/// anywhere in the file.
 fn tiff(b: &[u8]) -> Probe {
     let big_endian = b.starts_with(b"MM");
     let u16_at = |at| {
@@ -437,7 +377,6 @@ fn tiff(b: &[u8]) -> Probe {
     let Some(version) = u16_at(2) else {
         return Probe::Need(4);
     };
-    // (the offset of the first IFD, the size of its count, the size of an entry)
     let (ifd, count_size, entry_size) = match version {
         42 => match u32_at(4) {
             Some(offset) => (u64::from(offset), 2, 12),

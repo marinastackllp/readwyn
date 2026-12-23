@@ -1,8 +1,5 @@
 #![no_main]
 
-// The input is fields separated by NUL bytes: the chapter HTML, the start span ID, the
-// start offset, the end span ID, the end offset, and the highlight text.
-
 use libfuzzer_sys::fuzz_target;
 use ryn_formats::ChapterText;
 
@@ -21,6 +18,5 @@ fuzz_target!(|data: &[u8]| {
     let quote = fields.next().unwrap_or("");
     let chapter = ChapterText::parse(html);
     let _ = ryn_kobo::kepub::locate(&chapter, (start_id, start), (end_id, end), quote);
-    // The spans that the converter makes, over the same text.
     let _ = ryn_kobo::kepub::locate(&chapter, ("kobo.1.1", start), ("kobo.1.1", end), quote);
 });

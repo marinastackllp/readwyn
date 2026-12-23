@@ -54,7 +54,6 @@ fn mut_a_clipping_without_text_in_another_language_is_a_bookmark() {
 
 #[test]
 fn mut_the_day_is_a_short_number_not_the_year() {
-    // The year before the day: the day is the number of one or two digits.
     let expected = jiff::civil::date(2023, 11, 3)
         .at(10, 0, 0, 0)
         .to_zoned(jiff::tz::TimeZone::system())

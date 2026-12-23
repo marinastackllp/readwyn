@@ -1,11 +1,3 @@
-//! The reader, the Notebook, the stats, and the language chips in Tamil, round 3 of the
-//! review: a Tamil text is longer than English, and each screen changes its layout to
-//! hold it. The language of a process is set once, before its first text, so these tests
-//! have a binary of their own.
-//!
-//! The text of these tests is 0.6 em a character (`common::FAKE_TEXT_EXCESS`): a Tamil
-//! word of many characters is wide here as it is wide on the screen.
-
 mod common;
 
 use common::*;
@@ -13,8 +5,6 @@ use gpui::{Bounds, Pixels, TestAppContext, VisualTestContext};
 use ryn_api::*;
 use ryn_view::state::{BookTab, Screen};
 
-/// Sets the language of the process to Tamil. The first call sets it; the calls after it
-/// change nothing.
 fn tamil() {
     ryn_text::set_language(ryn_text::Decision {
         language: "ta".to_owned(),
@@ -37,7 +27,6 @@ fn middlemarch_reader(
     open_reader(cx, fake, book, chapter, 1280., 800.)
 }
 
-/// True if `inner` is inside `outer`, with half a pixel of play.
 fn inside(inner: Bounds<Pixels>, outer: Bounds<Pixels>) -> bool {
     f(inner.left()) + 0.5 >= f(outer.left())
         && f(inner.right()) <= f(outer.right()) + 0.5
@@ -45,9 +34,6 @@ fn inside(inner: Bounds<Pixels>, outer: Bounds<Pixels>) -> bool {
         && f(inner.bottom()) <= f(outer.bottom()) + 0.5
 }
 
-/// V7. The offer of a voice stays over the line of the footer: its long Tamil note made it
-/// grow down to the bottom of the window, over the percent of the footer. A taller offer
-/// gets a room under the text of the pages (`ReaderListenOffer.dc.html`, `in_german_w24.rs`).
 #[test]
 fn the_offer_of_a_voice_leaves_the_line_of_the_footer_clear() {
     use ryn_view::listen::reader::ListenOffer;
@@ -69,8 +55,6 @@ fn the_offer_of_a_voice_leaves_the_line_of_the_footer_clear() {
     });
     settle(vcx);
     let offer = bounds(vcx, "reader-player");
-    // The line of the footer starts 18 px under the top of the footer: its padding, the
-    // track, and 8 px.
     let line_top = 800. - ryn_view::reader::geometry::FOOTER_HEIGHT + 18.;
     assert!(
         f(offer.bottom()) <= line_top + 0.5,
@@ -82,9 +66,6 @@ fn the_offer_of_a_voice_leaves_the_line_of_the_footer_clear() {
     );
 }
 
-/// V8. The line of a font that the computer lacks keeps the padding of its tile: its three
-/// Tamil lines made the tile grow without room above and under them, and the top line
-/// touched the edge of the tile.
 #[test]
 fn the_line_of_a_missing_font_keeps_the_padding_of_its_tile() {
     let mut cx = TestAppContext::single();
@@ -104,8 +85,6 @@ fn the_line_of_a_missing_font_keeps_the_padding_of_its_tile() {
         };
         missing += 1;
         assert!(inside(line, tile), "font {n}: {line:?} in {tile:?}");
-        // The edge of 1 px and a padding of 4 px over the line; the name (16 px), the edge,
-        // and the padding under it.
         assert!(
             f(line.top()) + 0.5 >= f(tile.top()) + 5.,
             "font {n}: {line:?} keeps the padding of {tile:?}"
@@ -118,9 +97,6 @@ fn the_line_of_a_missing_font_keeps_the_padding_of_its_tile() {
     assert!(missing > 0, "a font is missing on the computer of the test");
 }
 
-/// V11. The Export menu of the highlights of a book is as wide as the name of each file
-/// (up to the widest second line of a menu), so that a name keeps one line: the menu kept
-/// the width of its board, and "Middlemarch - ஹைலைட்டுகள்.md" broke after "-".
 #[test]
 fn the_export_menu_holds_each_file_name_on_one_line() {
     tamil();
@@ -147,7 +123,6 @@ fn the_export_menu_holds_each_file_name_on_one_line() {
         let name = ryn_view::book::highlights::export_file_name(&detail, format);
         let line = drawn(&name, 12.);
         assert!(line <= ryn_ui::ui::SECOND_LINE_MAX, "{line}");
-        // The padding of the menu and of the item, the icon and its gap, and the line.
         assert!(
             f(menu.size.width) >= 5. + 10. + 16. + 10. + line + 10. + 5. - 0.5,
             "{menu:?} is narrower than “{name}” ({line} px)"
@@ -155,13 +130,10 @@ fn the_export_menu_holds_each_file_name_on_one_line() {
     }
 }
 
-/// The width of `text` on one line in the text of these tests: 0.6 em a character.
 fn drawn(text: &str, size: f32) -> f32 {
     text.chars().count() as f32 * 0.6 * size
 }
 
-/// V12. The line of the streak keeps its "·" on the line of the word before it: the second
-/// line started with "· 3–25 ஆக.".
 #[test]
 fn the_line_of_the_streak_keeps_its_dot_after_a_word() {
     tamil();
@@ -189,9 +161,6 @@ fn the_line_of_the_streak_keeps_its_dot_after_a_word() {
     }
 }
 
-/// V13. The chip of English says "English" in the Filter panel, as the chips of the other
-/// languages say their own names ("Français", "தமிழ்"): it said "ஆங்கிலம்". A screen
-/// reader hears the name in Tamil first.
 #[test]
 fn english_has_a_name_of_its_own_in_the_chips_of_the_languages() {
     tamil();

@@ -1,7 +1,3 @@
-// The kept bytes of a dictionary go on only with an answer 206 whose `Content-Range` starts
-// at their end. Any other answer to the range request starts the download again from the
-// first byte.
-
 use super::*;
 
 use std::time::SystemTime;
@@ -11,8 +7,6 @@ use ryn_http::{Download, HttpError, Response};
 const DATA: &[u8] = b"the whole file of the dictionary";
 const KEPT: &[u8] = b"junk";
 
-/// A host that answers a range request with `status` and `range`, and a request without a
-/// range with the whole file. It records the `Range` header of each request.
 struct Host {
     status: u16,
     range: Option<String>,
@@ -25,7 +19,6 @@ impl HttpClient for Host {
     }
 
     fn download(&self, request: &Request) -> Result<Download, HttpError> {
-        // A redirect of the file stays on the host of its address.
         assert_eq!(request.redirects, ryn_http::Redirects::Within(Vec::new()));
         let range = request.header_value("Range").map(str::to_owned);
         self.calls.lock().push(range.clone());
@@ -52,7 +45,6 @@ impl HttpClient for Host {
     }
 }
 
-/// A dictionary that keeps the bytes that its install reads.
 struct Kept {
     urls: Vec<String>,
     partial: PathBuf,
@@ -106,13 +98,10 @@ fn job() -> Job {
     }
 }
 
-/// Runs a download with the kept bytes [`KEPT`] against a host that answers the range
-/// request with `status` and `range`. Gives the installed bytes and the requests.
 fn resume(status: u16, range: Option<&str>) -> (Vec<u8>, Vec<Option<String>>) {
     resume_from(KEPT, status, range)
 }
 
-/// [`resume`] with the kept bytes `kept`.
 fn resume_from(kept: &[u8], status: u16, range: Option<&str>) -> (Vec<u8>, Vec<Option<String>>) {
     let dir = tempfile::tempdir().expect("dir");
     let partial = dir.path().join("dictionary.partial");
@@ -167,9 +156,6 @@ fn sec_a_416_starts_the_download_again_from_the_first_byte() {
     }
 }
 
-/// A full disk stopped the build, and the file of the download stayed whole. The next
-/// download asks for the bytes after it: the server has none, and its 416 gives the length
-/// of the kept bytes as the length of the whole file.
 #[test]
 fn a_416_for_the_whole_kept_file_builds_the_index_and_downloads_nothing_again() {
     let (installed, calls) = resume_from(DATA, 416, Some("bytes */32"));
@@ -177,8 +163,6 @@ fn a_416_for_the_whole_kept_file_builds_the_index_and_downloads_nothing_again() 
     assert_eq!(calls, [Some("bytes=32-".to_owned())]);
 }
 
-/// The app cannot reach the first host, or the first host has the file no more (`gone`). The
-/// second host has the file, and would go on from any byte.
 struct SecondHost {
     gone: bool,
     calls: Mutex<Vec<Option<String>>>,
@@ -211,8 +195,6 @@ impl HttpClient for SecondHost {
     }
 }
 
-/// The kept bytes came from the first address. The second address starts from the first
-/// byte: the bytes of two addresses never mix.
 #[test]
 fn sec_the_second_address_starts_from_the_first_byte() {
     for gone in [false, true] {

@@ -156,7 +156,6 @@ fn compound_tags_and_paths_map() {
 
 #[test]
 fn a_longer_tag_maps_by_the_genre_inside_it() {
-    // The last genre word of the tag names the genre.
     assert_eq!(one("Regency Historical Romance"), Genre::Romance);
     assert_eq!(one("Napoleonic Military History"), Genre::History);
     assert_eq!(one("Cozy Animal Mystery"), Genre::MysteryThriller);
@@ -165,11 +164,9 @@ fn a_longer_tag_maps_by_the_genre_inside_it() {
     assert_eq!(one("Science Fiction Classics"), Genre::ScienceFiction);
     assert_eq!(one("Celtic mythology"), Genre::MythLegend);
     assert_eq!(one("Scandinavian crime novels"), Genre::MysteryThriller);
-    // A longer term wins over a shorter one that ends at the same word.
     assert_eq!(one("American True Crime"), Genre::SocietyPolitics);
     assert_eq!(one("Applied Political Science"), Genre::SocietyPolitics);
     assert_eq!(one("British Natural History"), Genre::ScienceTechnology);
-    // A short word with another meaning matches only a whole tag.
     assert_eq!(one("Children"), Genre::Childrens);
     assert_eq!(
         one("Family & Relationships / Children with Special Needs"),
@@ -224,7 +221,6 @@ fn the_audience_comes_before_the_subject() {
     ] {
         assert_eq!(genre(&["Fantasy"], &[tag]), Genre::Childrens, "{tag}");
     }
-    // A genre with few votes does not give the audience.
     assert_eq!(
         genre(
             &[
@@ -243,7 +239,6 @@ fn the_audience_comes_before_the_subject() {
 
 #[test]
 fn the_genres_of_the_metadata_source_count_in_their_order() {
-    // Goodreads: "Fiction" says only that the book is fiction.
     assert_eq!(
         genre(&["Fiction", "Mystery", "Thriller", "Suspense"], &[]),
         Genre::MysteryThriller
@@ -287,9 +282,7 @@ fn the_genres_of_the_metadata_source_count_in_their_order() {
         genre(&["Nonfiction", "History", "Science"], &[]),
         Genre::History
     );
-    // The metadata source comes before the calibre tags.
     assert_eq!(genre(&["Horror"], &["Science Fiction"]), Genre::Horror);
-    // A metadata genre that says only "fiction" lets a specific tag decide.
     assert_eq!(
         genre(&["Fiction", "Classics"], &["Science Fiction"]),
         Genre::ScienceFiction
@@ -298,7 +291,6 @@ fn the_genres_of_the_metadata_source_count_in_their_order() {
 
 #[test]
 fn myth_and_legend_holds_the_retellings() {
-    // Madeline Miller and Stephen Fry, with genres as Goodreads gives them.
     assert_eq!(
         genre(
             &[
@@ -342,7 +334,6 @@ fn myth_and_legend_holds_the_retellings() {
         genre(&[], &["Fiction", "kindle", "mythology"]),
         Genre::MythLegend
     );
-    // Myth & legend far down the list does not win.
     assert_eq!(
         genre(
             &["Classics", "Poetry", "Fiction", "Fantasy", "Mythology"],
@@ -354,7 +345,6 @@ fn myth_and_legend_holds_the_retellings() {
 
 #[test]
 fn the_calibre_tags_count_by_the_most_tags() {
-    // Tags of a memoir: one says "Historical fiction", five say biography.
     let memoir = [
         "General",
         "Friendship",
@@ -381,7 +371,6 @@ fn the_calibre_tags_count_by_the_most_tags() {
         "Neurology",
     ];
     assert_eq!(genre(&[], &memoir), Genre::BiographyMemoir);
-    // A tag that says "Fiction" leaves out the nonfiction genres: a novel of priests.
     let novel = [
         "General",
         "Fiction",
@@ -394,7 +383,6 @@ fn the_calibre_tags_count_by_the_most_tags() {
         "Clergy",
     ];
     assert_eq!(genre(&[], &novel), Genre::HistoricalFiction);
-    // Spanish tags of a science-fiction novel.
     assert_eq!(
         genre(&[], &["Novela", "Ciencia ficción"]),
         Genre::ScienceFiction
@@ -404,7 +392,6 @@ fn the_calibre_tags_count_by_the_most_tags() {
         genre(&[], &["Fiction", "Literary", "Coming of Age", "Sagas"]),
         Genre::LiteraryFiction
     );
-    // A tie goes to the earlier tag.
     assert_eq!(genre(&[], &["Horror", "Fantasy"]), Genre::Horror);
     assert_eq!(genre(&[], &["Fantasy", "Horror"]), Genre::Fantasy);
 }
@@ -441,8 +428,6 @@ fn the_owners_choice_comes_first() {
 
 #[test]
 fn a_novel_takes_no_nonfiction_genre() {
-    // The subject headings of a library for a family saga of priests: each names the
-    // topic of the novel. The calibre tags give the genre.
     let thorn_birds = [
         "Catholic Church",
         "Catholics",
@@ -465,15 +450,12 @@ fn a_novel_takes_no_nonfiction_genre() {
         genre(&thorn_birds, &thorn_birds_tags),
         Genre::HistoricalFiction
     );
-    // Without the tags, the headings "X in fiction" still say that the book is fiction.
     assert_eq!(genre(&thorn_birds, &[]), Genre::LiteraryFiction);
     assert_eq!(one("Clergy in fiction"), Genre::LiteraryFiction);
-    // A dystopia: the first genre is its topic.
     assert_eq!(
         genre(&["Resistance to Government", "Dystopias", "Fiction"], &[]),
         Genre::ScienceFiction
     );
-    // In a novel, History is Historical fiction.
     assert_eq!(
         genre(&["History", "Fiction"], &[]),
         Genre::HistoricalFiction
@@ -482,7 +464,6 @@ fn a_novel_takes_no_nonfiction_genre() {
         genre(&[], &["Fiction", "Philosophy"]),
         Genre::LiteraryFiction
     );
-    // A book that says both kinds keeps the order of the genres.
     assert_eq!(
         genre(&["Philosophy", "Classics", "Nonfiction", "Fiction"], &[]),
         Genre::PhilosophyReligion

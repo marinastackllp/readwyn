@@ -1,15 +1,13 @@
-//! The normalization of titles, authors, series, and ISBNs that the duplicates and the
-//! checks compare.
-
 use unicode_normalization::UnicodeNormalization;
 use unicode_normalization::char::is_combining_mark;
 
-/// Case folded, accents folded (Unicode NFKD without the combining marks), each run of
-/// punctuation and space as one space. An apostrophe joins its word: "Don’t" gives "dont".
+fn is_apostrophe(c: char) -> bool {
+    matches!(c, '\'' | '’' | 'ʼ' | '‘')
+}
+
 pub fn fold(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut space = true;
-    // Most titles and names are ASCII: they need no decomposition.
     if text.is_ascii() {
         for b in text.bytes() {
             if b == b'\'' {
@@ -32,8 +30,7 @@ pub fn fold(text: &str) -> String {
         if is_combining_mark(c) {
             continue;
         }
-        // An apostrophe joins its word: "Don’t" folds to "dont".
-        if matches!(c, '\'' | '’' | 'ʼ' | '‘') {
+        if is_apostrophe(c) {
             continue;
         }
         if c.is_alphanumeric() {
@@ -50,7 +47,6 @@ pub fn fold(text: &str) -> String {
     out
 }
 
-/// The leading articles of a language (ISO 639-2), in folded form. English always counts.
 fn articles(language: Option<&str>) -> &'static [&'static str] {
     match language {
         Some("fra" | "fre") => &["le", "la", "les", "l", "un", "une"],
@@ -64,10 +60,6 @@ fn articles(language: Option<&str>) -> &'static [&'static str] {
     }
 }
 
-/// The normalized title: folded, without the subtitle after the first ":", and without a
-/// leading "the", "a", or "an", or a leading article of the book's language (French,
-/// German, Spanish, Italian, Portuguese, Dutch, Swedish). A title of one word keeps it. For
-/// a French or Italian book, a leading "l'" goes too: "L'Étranger" gives "etranger".
 pub(crate) fn title_key(title: &str, language: Option<&str>) -> String {
     let main = title.split(':').next().unwrap_or(title);
     let folded = fold(main);
@@ -78,14 +70,11 @@ pub(crate) fn title_key(title: &str, language: Option<&str>) -> String {
             words.remove(0);
         }
     }
-    // A French elision: "L'Étranger" folds to "letranger".
+    // `fold` joins an elision: "L'Étranger" is "letranger" here.
     if let Some(first) = words.first_mut()
         && matches!(language, Some("fra" | "fre" | "ita"))
         && let Some(rest) = first.strip_prefix('l')
-        && main
-            .trim_start()
-            .get(1..2)
-            .is_some_and(|c| matches!(c, "'" | "’"))
+        && main.trim_start().chars().nth(1).is_some_and(is_apostrophe)
         && !rest.is_empty()
     {
         *first = rest;
@@ -93,10 +82,7 @@ pub(crate) fn title_key(title: &str, language: Option<&str>) -> String {
     words.join(" ")
 }
 
-/// The normalized author: folded, "Last, First" as "First Last", and initials without dots
-/// and spaces, so "J.R.R. Tolkien", "J. R. R. Tolkien", and "Tolkien, J. R. R." are one
-/// name. A "|" counts as a comma: a calibre library keeps "Miller, Madeline" as
-/// "Miller| Madeline", and an earlier import kept that spelling.
+/// calibre stores the comma of an author as "|": "Miller| Madeline".
 pub fn author_key(name: &str) -> String {
     let name = name.trim().replace('|', ",");
     let name = name.as_str();
@@ -125,7 +111,6 @@ pub fn author_key(name: &str) -> String {
     out.join(" ")
 }
 
-/// The sorted set of the normalized authors. Unknown authors count as none.
 pub(crate) fn authors_key(authors: &[String]) -> Vec<String> {
     let mut keys: Vec<String> = authors
         .iter()
@@ -137,9 +122,6 @@ pub(crate) fn authors_key(authors: &[String]) -> Vec<String> {
     keys
 }
 
-/// An ISBN as ISBN-13, if it has a valid length and check digit: 10 or 13 characters
-/// without hyphens and spaces. A valid ISBN-10 becomes its ISBN-13. An invalid ISBN matches
-/// nothing.
 pub fn isbn13(value: &str) -> Option<String> {
     let digits: String = value
         .chars()
@@ -195,9 +177,6 @@ pub enum OneCase {
     Lower,
 }
 
-/// The case of a text whose cased letters are all upper case or all lower case. A text
-/// with fewer than 3 cased letters, or with one cased word of 3 letters or fewer (an
-/// acronym such as "BBC"), has none. So a script without case has none.
 pub fn one_case(text: &str) -> Option<OneCase> {
     let (mut upper, mut lower, mut words, mut in_word) = (0usize, 0usize, 0usize, false);
     for c in text.chars() {
@@ -224,10 +203,6 @@ pub fn one_case(text: &str) -> Option<OneCase> {
     }
 }
 
-/// True if a title looks like a file name: no space, and an underscore, three or more
-/// parts between hyphens, or a last part "pg" and digits (the number of a Project
-/// Gutenberg file). "the-first-six-books-of-euclid-pg21076" is one; "spider-man" is not.
-/// Case does not count such a title: "Fix case" would keep the file name.
 pub fn file_name_like(title: &str) -> bool {
     let title = title.trim();
     if title.is_empty() || title.contains(char::is_whitespace) {
@@ -244,15 +219,11 @@ pub fn file_name_like(title: &str) -> bool {
         || (parts.len() > 1 && parts.last().is_some_and(|p| gutenberg(p)))
 }
 
-/// The small words that a title in title case keeps in lower case, except as its first
-/// or last word.
 const SMALL: [&str; 17] = [
     "a", "an", "and", "as", "at", "but", "by", "for", "in", "nor", "of", "on", "or", "the", "to",
     "up", "via",
 ];
 
-/// A title in title case: each word with a capital first letter, the small words in
-/// lower case except the first and the last word and a word after ":".
 pub fn title_case(text: &str) -> String {
     let lower = text.to_lowercase();
     let words: Vec<&str> = lower.split(' ').collect();
@@ -272,8 +243,6 @@ pub fn title_case(text: &str) -> String {
     out.join(" ")
 }
 
-/// A name in title case: each part with a capital first letter, also after "-", "'",
-/// and ".": "o'brien" gives "O'Brien", "j.r.r." gives "J.R.R.".
 pub fn name_case(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut start = true;
@@ -305,7 +274,6 @@ fn capitalize(word: &str) -> String {
     out
 }
 
-/// The title, the series name, and the number of a series in a title ([`series_in_title`]).
 #[derive(Debug, Clone, PartialEq)]
 pub struct TitleSeries {
     pub title: String,
@@ -313,17 +281,8 @@ pub struct TitleSeries {
     pub index: f64,
 }
 
-/// Series information in a title: the title without it, and the series name and number
-/// if the title names them. "Dune (Dune Chronicles, Book 1)" gives ("Dune",
-/// Some("Dune Chronicles"), 1); "Leviathan Wakes #1" gives ("Leviathan Wakes", None, 1).
-///
-/// The information is at the end of the title: a part in round or square brackets with
-/// "Book", "#", "Vol.", "Vol", "Volume", "Part", or "No." and a number, or ", Book 3",
-/// " - Book 3", ": Book 3", " Book 3", or " #3". The number is in digits or a word up to
-/// ten, and has at most 6 characters.
 pub fn series_in_title(title: &str) -> Option<TitleSeries> {
     let trimmed = title.trim();
-    // A bracketed part at the end: "(Book 2)", "[Expanse #3]", "(The Expanse, Book 1)".
     if let Some(open) = trimmed.rfind(['(', '['])
         && trimmed.ends_with([')', ']'])
     {
@@ -342,7 +301,6 @@ pub fn series_in_title(title: &str) -> Option<TitleSeries> {
             });
         }
     }
-    // "Title #3" or "Title, Book 3" at the end.
     // Not UI text: the words of a series in a title of a book, data that the check reads.
     for marker in [" #", ", Book ", ", book ", " - Book ", ": Book ", " Book "] {
         if let Some(at) = trimmed.rfind(marker) {
@@ -365,10 +323,9 @@ pub fn series_in_title(title: &str) -> Option<TitleSeries> {
     None
 }
 
-/// A bracketed series part: "Book 2", "#3", "Vol. 4", "The Expanse, Book 1", "Expanse #3".
 fn series_part(inner: &str) -> Option<(Option<String>, f64)> {
     let inner = inner.trim();
-    // Each marker is ASCII. A fold of only ASCII keeps the byte offsets of `inner`.
+    // Fold only ASCII: the byte offsets must stay those of `inner`.
     let lower = inner.to_ascii_lowercase();
     for marker in ["book ", "#", "vol. ", "vol ", "volume ", "part ", "no. "] {
         if let Some(at) = lower.rfind(marker) {

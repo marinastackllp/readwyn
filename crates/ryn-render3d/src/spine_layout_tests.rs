@@ -47,7 +47,6 @@ fn a_square_mark_is_a_little_smaller_than_the_box_of_a_circle() {
     assert_eq!(of(MarkKind::Square), (96.0, 192.0, 8.0, 16.0));
 }
 
-/// Every character is one unit wide at size 1.
 struct Chars;
 
 struct CharsLine(f64);
@@ -77,15 +76,12 @@ fn a_title_wraps_at_its_spaces() {
     assert_eq!(lines, ["The Moon", "and", "Sixpence"]);
 }
 
-/// A Japanese or Chinese title wraps between its characters, by the rule of
-/// `ryn_text::line_break`: "。" never starts a line, and "「" never ends one.
 #[test]
 fn a_japanese_title_wraps_between_its_characters() {
     let lines = wrap(&mut Chars, &(), 1.0, "吾輩は猫である", 0.0, 4.0);
     assert_eq!(lines, ["吾輩は猫", "である"]);
     let lines = wrap(&mut Chars, &(), 1.0, "あいう「猫」", 0.0, 4.0);
     assert_eq!(lines, ["あいう", "「猫」"]);
-    // Korean wraps at its spaces.
     let lines = wrap(&mut Chars, &(), 1.0, "채식주의자 한강", 0.0, 6.0);
     assert_eq!(lines, ["채식주의자", "한강"]);
 }

@@ -1,5 +1,3 @@
-//! Goodreads tests. Every request goes to `FakeHttp`. No test uses the network.
-
 use std::sync::Arc;
 
 use ryn_api::{DeveloperKeyState, ReadingStatus, Timestamp};
@@ -249,8 +247,6 @@ fn ids(list: &[&str]) -> Vec<String> {
     list.iter().map(|id| (*id).to_owned()).collect()
 }
 
-/// An answer of `book.id_to_work_id` with one `<item>` for each of `works`, in the form of
-/// the real answer (`tests/fixtures/id_to_work_id.xml`). An empty work is an empty item.
 fn works_answer(works: &[&str]) -> Response {
     let items: String = works
         .iter()
@@ -269,8 +265,6 @@ fn works_answer(works: &[&str]) -> Response {
 
 #[test]
 fn work_ids_maps_book_ids_to_their_works_in_one_request() {
-    // `book.id_to_work_id` takes one or more book ids and answers one item for each, in the
-    // order of the book ids.
     let fake = Arc::new(FakeHttp::new());
     fake.on(
         Method::Get,
@@ -288,8 +282,6 @@ fn work_ids_maps_book_ids_to_their_works_in_one_request() {
 
 #[test]
 fn work_ids_of_a_book_that_goodreads_does_not_know_is_no_work() {
-    // The real answer to a known, an unknown, and a known book: the status 207 and an empty
-    // item in the middle.
     let fake = Arc::new(FakeHttp::new());
     let mut answer = Response::ok(fixture("id_to_work_id.xml"));
     answer.status = 207;
@@ -304,8 +296,7 @@ fn work_ids_of_a_book_that_goodreads_does_not_know_is_no_work() {
     assert_eq!(works.len(), 2);
     assert_eq!(works.get("50").map(String::as_str), Some("7050"));
     assert_eq!(works.get("51").map(String::as_str), Some("7051"));
-    // Only unknown books: Goodreads answers 404, and a request without a route of the fake
-    // gets 404 too.
+    // The fake answers 404 to a request without a route, as Goodreads does for only unknown books.
     let works = service(&fake)
         .work_ids(&credentials(), &ids(&["98"]))
         .unwrap();
@@ -332,8 +323,6 @@ fn work_ids_of_no_book_sends_nothing_and_leaves_out_an_id_that_is_not_digits() {
 
 #[test]
 fn work_ids_that_do_not_match_the_book_ids_one_to_one_are_a_fault() {
-    // The order is the only key of the answer: an answer with another count of items names
-    // no work for certain.
     let fake = Arc::new(FakeHttp::new());
     for (ids, answer) in [
         ("50,51", works_answer(&["7050"])),
@@ -348,7 +337,6 @@ fn work_ids_that_do_not_match_the_book_ids_one_to_one_are_a_fault() {
         );
     }
     let service = service(&fake);
-    // A web page in place of the answer is the page of a portal: a fault of the network.
     assert!(
         service
             .work_ids(&credentials(), &ids(&["54"]))
@@ -420,7 +408,6 @@ fn fetch_library_pages_and_maps_fields() {
                 state: BookState {
                     status: Some(ReadingStatus::Read),
                     shelves: vec!["favorites".to_owned(), "owned".to_owned()],
-                    // Without `<precise_rating>`, `<rating>5</rating>` gives whole stars.
                     rating: Some(20),
                     review: Some("அருமையான கதைகள். Strong stories.".to_owned()),
                     review_spoilers: false,
@@ -476,10 +463,8 @@ fn fetch_library_pages_and_maps_fields() {
                 state: BookState {
                     status: Some(ReadingStatus::DidNotFinish),
                     shelves: vec![],
-                    // `<precise_rating>1.75</precise_rating>` wins over `<rating>2</rating>`.
                     rating: Some(7),
                     review: Some("Too slow & too long.".to_owned()),
-                    // The review has `<spoiler_flag>true</spoiler_flag>`.
                     review_spoilers: true,
                     percent_read: None,
                     started_at: time("2024-04-02T00:00:00Z"),
@@ -491,7 +476,6 @@ fn fetch_library_pages_and_maps_fields() {
         ]
     );
 
-    // The user id is cached for the token.
     service.fetch_library(&credentials()).unwrap();
     assert_eq!(fake.requests_to(Method::Get, "/api/auth_user").len(), 1);
 }
@@ -578,7 +562,6 @@ fn push_sends_nothing_when_nothing_differs() {
     let remote = on_goodreads(
         BookState {
             percent_read: None,
-            // The same date at another time of day.
             read_at: time("2024-01-03T09:00:00Z"),
             ..read_state()
         },
@@ -668,7 +651,6 @@ fn push_updates_rating_and_review_with_put_when_review_id_is_known() {
         Some("1001"),
     );
     let local = BookState {
-        // A quarter star goes as it is: Goodreads keeps it.
         rating: Some(15),
         review: Some("நல்ல நூல்.".to_owned()),
         ..read_state()
@@ -775,8 +757,6 @@ fn push_creates_review_with_post_when_review_id_is_unknown() {
                     ("review[review]", "அருமை."),
                 ]
             ),
-            // Goodreads ignores the date read of a new review: it goes with a PUT to the id
-            // of the answer.
             call(
                 Method::Put,
                 "/review/3001.xml",
@@ -820,7 +800,6 @@ fn push_uses_review_id_from_add_to_shelf_response() {
     );
 }
 
-/// Goodreads sets the date read to today when a book without one goes onto "read".
 #[test]
 fn a_book_read_without_a_date_keeps_no_date_read_when_it_goes_onto_read() {
     let put_date = call(Method::Put, "/review/1001.xml", &[("review[read_at]", "")]);
@@ -847,7 +826,6 @@ fn a_book_read_without_a_date_keeps_no_date_read_when_it_goes_onto_read() {
     assert_eq!(calls(&fake), [on_read, put_date]);
 }
 
-/// A new review puts the book on "read", and Goodreads sets its date read to today.
 #[test]
 fn a_new_review_of_a_book_without_a_date_read_clears_the_date_of_goodreads() {
     let fake = push_fake();
@@ -951,7 +929,6 @@ fn a_normal_shelf_named_like_a_status_survives_a_push() {
     let service = service(&fake);
     let remote = service.fetch_library(&credentials()).unwrap().remove(0);
     assert_eq!(remote.state.status, Some(ReadingStatus::Read));
-    // The local side has no shelf named like a status: the pull skips it.
     let local = BookState {
         shelves: vec!["owned".to_owned()],
         ..remote.state.clone()
@@ -964,10 +941,6 @@ fn a_normal_shelf_named_like_a_status_survives_a_push() {
     assert_eq!(pushed, [], "the push removes the Goodreads shelf next-up");
 }
 
-/// Goodreads checks the signature of a PUT without the fields of its form: a PUT signed
-/// with them got 401 "Invalid OAuth Request" in the live check of 2026-11-27, and the same
-/// PUT signed without them changed the rating. A POST is signed with the fields of its form
-/// (RFC 5849, section 3.4.1.3).
 #[test]
 fn a_put_is_signed_without_its_form_fields_and_a_post_with_them() {
     let fake = push_fake();
@@ -1014,9 +987,6 @@ fn a_put_is_signed_without_its_form_fields_and_a_post_with_them() {
     );
 }
 
-/// A book on no shelf, without a status: the push creates its review with the rating and the
-/// text, then sends the date read with a PUT to the id of the answer. The live check of
-/// 2026-11-27 showed that Goodreads ignores `review[read_at]` of a new review.
 #[test]
 fn a_new_review_gets_its_date_read_with_a_put_to_the_id_of_the_answer() {
     let fake = push_fake();
@@ -1061,8 +1031,6 @@ fn a_new_review_gets_its_date_read_with_a_put_to_the_id_of_the_answer() {
     );
 }
 
-/// The answer of a new review without the id of the review: the date read cannot go, so
-/// the push fails, and the next sync sends it again.
 #[test]
 fn a_new_review_without_an_id_in_the_answer_fails_when_a_date_read_must_go() {
     let fake = push_fake();
@@ -1099,8 +1067,6 @@ fn token_fake() -> Arc<FakeHttp> {
     fake
 }
 
-/// The key that the user saved wins over the key of the configuration, and its removal
-/// returns to it.
 #[test]
 fn a_saved_key_wins_over_the_configured_key_and_its_removal_returns_to_it() {
     let fake = token_fake();
@@ -1143,8 +1109,6 @@ fn a_saved_key_wins_over_the_configured_key_and_its_removal_returns_to_it() {
     );
 }
 
-/// The question "would this key change the key in use" gives the answer of `use_saved_key`
-/// and changes nothing.
 #[test]
 fn a_question_about_a_key_gives_the_answer_of_its_use_and_keeps_the_key_in_use() {
     let fake = token_fake();
@@ -1167,7 +1131,6 @@ fn a_question_about_a_key_gives_the_answer_of_its_use_and_keeps_the_key_in_use()
     assert_eq!(service.developer_key(), DeveloperKeyState::Saved);
 }
 
-/// Without a key of the configuration, the service has no key until the user saves one.
 #[test]
 fn without_a_configured_key_a_saved_key_lets_the_service_connect() {
     let fake = token_fake();
@@ -1187,7 +1150,6 @@ fn without_a_configured_key_a_saved_key_lets_the_service_connect() {
     assert_eq!(service.developer_key(), DeveloperKeyState::Missing);
 }
 
-/// A check signs one request with the key that it checks, and leaves the key in use.
 #[test]
 fn a_check_of_a_key_signs_with_that_key_and_keeps_the_key_in_use() {
     let fake = token_fake();
@@ -1202,7 +1164,6 @@ fn a_check_of_a_key_signs_with_that_key_and_keeps_the_key_in_use() {
     );
     assert_eq!(service.developer_key(), DeveloperKeyState::Configured);
 
-    // Goodreads refuses a wrong key or secret with 401.
     fake.on(
         Method::Get,
         &format!("{BASE}/oauth/request_token"),

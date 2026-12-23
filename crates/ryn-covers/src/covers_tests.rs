@@ -18,10 +18,8 @@ fn a_jpeg_decodes_at_the_smallest_scale_that_covers_the_box() {
     let cover = dir.path().join("cover.jpg");
     let bytes = ryn_fixtures::books::cover_jpeg_sized([200, 30, 30], [60, 10, 10], 1400, 2100);
     fs::write(&cover, bytes).unwrap();
-    // 1/4 gives 350 x 525, which covers 320 x 480; 1/8 would not.
     let image = decode_jpeg_scaled(&cover, 320, 480).unwrap();
     assert_eq!((image.width(), image.height()), (350, 525));
-    // A file that is not a JPEG decodes in full.
     let png = dir.path().join("cover.png");
     image.save(&png).unwrap();
     assert!(decode_jpeg_scaled(&png, 320, 480).is_none());

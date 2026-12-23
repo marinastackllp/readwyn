@@ -1,6 +1,3 @@
-//! The name of a file that the app writes onto a device gets the clean text rule
-//! (`ryn_parse::clean`).
-
 use super::*;
 
 #[test]

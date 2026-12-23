@@ -1,26 +1,11 @@
-//! Numbers as words. espeak-ng reads numbers, dates, and times itself, in each language. The
-//! MIT phonemizers (`piper-plus-g2p`) read no digits in Spanish, French, Portuguese, and
-//! Swedish, and the English rules of Piper run a number together ("42" as one word). The
-//! text that goes to these phonemizers and to Pocket TTS gets its numbers as words first.
-//! Kokoro English reads numbers itself.
-//!
-//! - A run of digits is a whole number. A separator of thousands (",", ".", a space, or
-//!   an apostrophe, as the language writes it) joins groups of three digits.
-//! - The decimal mark of the language followed by digits reads as "point", "coma", and
-//!   so on, then each digit.
-//! - In English, Swedish, German, and Dutch, a number from 1100 to 1999 without a
-//!   separator reads as a year: "nineteen eighty-four", "nittonhundraåttiofyra",
-//!   "achttienhonderdvijftien".
-//! - A language without number words keeps its digits.
+//! espeak-ng and Kokoro English read numbers themselves. The MIT phonemizers and Pocket TTS get
+//! words: `piper-plus-g2p` reads no digits in Spanish, French, Portuguese, and Swedish, and its
+//! English rules run a number together ("42" as one word).
 
 use ryn_parse::roman::roman;
 
-/// `text` with each year as words of the language of `tag`, and the other numbers as
-/// they are: the step before espeak-ng, which reads a year as an amount ("one thousand
-/// eight hundred forty-two"). A year is a whole number of four digits from 1100 to 1999,
-/// in the languages that read years (above).
+/// espeak-ng reads a year as an amount ("one thousand eight hundred forty-two").
 pub fn years(text: &str, tag: &str) -> String {
-    // Dutch has no number words of its own here, only its years.
     if crate::catalog::primary(tag) == "nl" {
         return each_year(text, nl_year);
     }
@@ -30,8 +15,6 @@ pub fn years(text: &str, tag: &str) -> String {
     each_year(text, |n| year(n, lang))
 }
 
-/// `text` with each year (a whole number of four digits from 1100 to 1999) as the words
-/// of `words`.
 fn each_year(text: &str, words: impl Fn(u64) -> String) -> String {
     let chars: Vec<char> = text.chars().collect();
     let mut out = String::with_capacity(text.len() + 16);
@@ -46,7 +29,6 @@ fn each_year(text: &str, words: impl Fn(u64) -> String) -> String {
         while chars.get(i).is_some_and(char::is_ascii_digit) {
             i += 1;
         }
-        // A part of a longer number ("3.1842", "1842,5", "18:42") or of a word ("A1842").
         let joined = |at: Option<&char>, beyond: Option<&char>| {
             at.is_some_and(|c| c.is_alphanumeric())
                 || (at.is_some_and(|c| matches!(c, '.' | ',' | ':'))
@@ -71,9 +53,7 @@ fn each_year(text: &str, words: impl Fn(u64) -> String) -> String {
     out
 }
 
-/// True if the digits from `start` to `end` have a currency sign beside them ("$1500",
-/// "£ 1200", "1500€"). misaki speaks the currency only if the number after the sign is in
-/// digits.
+/// misaki speaks the currency only if the number after the sign is in digits.
 fn is_amount(chars: &[char], start: usize, end: usize) -> bool {
     let sign = |c: Option<&char>| c.is_some_and(|c| matches!(c, '$' | '£' | '€'));
     let before = match &chars[..start] {
@@ -83,8 +63,6 @@ fn is_amount(chars: &[char], start: usize, end: usize) -> bool {
     sign(before.last()) || sign(chars.get(end))
 }
 
-/// `text` with each number as words of the language of `tag` ("es-ES"). A digit after a
-/// letter ("A4", "MP3") stays as it is.
 pub fn spell(text: &str, tag: &str) -> String {
     let Some(lang) = Lang::of(tag) else {
         return text.to_owned();
@@ -93,7 +71,6 @@ pub fn spell(text: &str, tag: &str) -> String {
     let mut out = String::with_capacity(text.len() + 16);
     let mut i = 0;
     while i < chars.len() {
-        // A time: "3:15" reads as "3 15".
         if chars[i] == ':'
             && i > 0
             && chars[i - 1].is_ascii_digit()
@@ -141,7 +118,6 @@ pub fn spell(text: &str, tag: &str) -> String {
     out
 }
 
-/// The words of `n` in the language of `tag`. Digits if the language has no words.
 pub fn words(n: u64, tag: &str) -> String {
     match Lang::of(tag) {
         Some(lang) => words_of(n, lang),
@@ -187,12 +163,10 @@ impl Lang {
         if self == Lang::En { '.' } else { ',' }
     }
 
-    /// The separators of thousands that the language writes.
     fn thousands(self) -> &'static [char] {
         match self {
             Lang::En => &[','],
             Lang::Fr | Lang::Sv => &[' ', '\u{a0}', '\u{202f}'],
-            // A Swiss book writes "10'000".
             Lang::De => &['.', ' ', '\u{a0}', '\u{202f}', '\'', '’'],
             _ => &['.'],
         }
@@ -212,9 +186,6 @@ impl Lang {
     }
 }
 
-/// Reads the whole number at `start`: its value (`None` if [`spell`] reads it digit by
-/// digit: a number of more than 12 digits, or a code such as "007"), true if a separator of
-/// thousands joined groups, and the index after it.
 fn read_whole(chars: &[char], start: usize, lang: Lang) -> (Option<u64>, bool, usize) {
     let mut i = start;
     let mut text = String::new();
@@ -223,8 +194,6 @@ fn read_whole(chars: &[char], start: usize, lang: Lang) -> (Option<u64>, bool, u
         i += 1;
     }
     let mut grouped = false;
-    // A separator of thousands joins only a first group of one to three digits and
-    // groups of exactly three digits after it.
     if text.len() <= 3
         && !text.starts_with('0')
         && let Some(sep) = chars.get(i)
@@ -258,7 +227,6 @@ fn digits(chars: &[char], lang: Lang) -> String {
         .join(" ")
 }
 
-/// A Dutch number below 100 as one word: "vijfentwintig", "tweeëntwintig".
 fn nl_below_hundred(n: u64) -> String {
     // Not UI text: the words of a number in the language of the book, which the voice speaks: data of that language.
     const SMALL: [&str; 20] = [
@@ -294,14 +262,12 @@ fn nl_below_hundred(n: u64) -> String {
         _ if n.is_multiple_of(10) => TENS[n / 10].to_owned(),
         _ => {
             let unit = SMALL[n % 10];
-            // "tweeëntwintig", "drieëntwintig": the diaeresis after an "e".
             let and = if unit.ends_with('e') { "ën" } else { "en" };
             format!("{unit}{and}{}", TENS[n / 10])
         }
     }
 }
 
-/// A year of Dutch: "achttienhonderdvijftien", one word.
 fn nl_year(n: u64) -> String {
     // Not UI text: the words of a number in the language of the book, which the voice speaks: data of that language.
     format!(
@@ -311,8 +277,6 @@ fn nl_year(n: u64) -> String {
     )
 }
 
-/// The Dutch ordinal of `n` (1 to 999) as one word: "derde", "vijfentwintigste",
-/// "honderdtwaalfde". `None` for another number.
 pub(crate) fn nl_ordinal(n: u64) -> Option<String> {
     // Not UI text: the words of a number in the language of the book, which the voice speaks: data of that language.
     const SMALL: [&str; 20] = [
@@ -399,7 +363,6 @@ fn words_of(n: u64, lang: Lang) -> String {
     }
 }
 
-/// Splits `n` into its billions, millions, thousands, and the rest.
 fn scales(n: u64) -> [u64; 4] {
     [
         n / 1_000_000_000,
@@ -408,8 +371,6 @@ fn scales(n: u64) -> [u64; 4] {
         n % 1000,
     ]
 }
-
-// English.
 
 const EN_ONES: [&str; 20] = [
     "zero",
@@ -478,8 +439,6 @@ fn en(n: u64) -> String {
     }
     parts.join(" ")
 }
-
-// Spanish.
 
 const ES_ONES: [&str; 30] = [
     "cero",
@@ -563,7 +522,6 @@ fn es_below_1000(n: u64) -> String {
     parts.join(" ")
 }
 
-/// "uno" before a noun ("mil", "millones") is "un": "veintiún mil".
 fn es_apocope(words: String) -> String {
     if let Some(stem) = words.strip_suffix("veintiuno") {
         // Not UI text: the words of a number in the language of the book, which the voice speaks: data of that language.
@@ -582,7 +540,6 @@ fn es(n: u64) -> String {
     }
     let [billions, millions, thousands, rest] = scales(n);
     let mut parts = Vec::new();
-    // Spanish counts a thousand millions: "mil millones".
     let millions_all = billions * 1000 + millions;
     if millions_all == 1 {
         // Not UI text: the words of a number in the language of the book, which the voice speaks: data of that language.
@@ -620,8 +577,6 @@ fn es(n: u64) -> String {
     parts.join(" ")
 }
 
-// French.
-
 const FR_ONES: [&str; 20] = [
     "zéro", "un", "deux", "trois", "quatre", "cinq", "six", "sept", "huit", "neuf", "dix", "onze",
     "douze", "treize", "quatorze", "quinze", "seize", "dix-sept", "dix-huit", "dix-neuf",
@@ -636,7 +591,6 @@ const FR_TENS: [&str; 7] = [
     "soixante",
 ];
 
-/// 0 to 99. `last`: nothing follows, so 80 is "quatre-vingts".
 fn fr_below_100(n: u64, last: bool) -> String {
     let n = n as usize;
     match n {
@@ -669,7 +623,6 @@ fn fr_below_100(n: u64, last: bool) -> String {
     }
 }
 
-/// 0 to 999. `last`: nothing follows ("cents", "quatre-vingts" take their "s").
 fn fr_below_1000(n: u64, last: bool) -> String {
     let (h, rest) = (n / 100, n % 100);
     let mut parts = Vec::new();
@@ -717,8 +670,6 @@ fn fr(n: u64) -> String {
     }
     parts.join(" ")
 }
-
-// Portuguese.
 
 fn pt_ones(n: usize, european: bool) -> &'static str {
     const ONES: [&str; 20] = [
@@ -837,7 +788,6 @@ fn pt(n: u64, european: bool) -> String {
     }
     if rest > 0 {
         let words = pt_below_1000(rest, european);
-        // "mil e cem", "mil e vinte", but "mil duzentos e trinta".
         if !parts.is_empty() && (rest < 100 || rest % 100 == 0) {
             parts.push(format!("e {words}"));
         } else {
@@ -846,8 +796,6 @@ fn pt(n: u64, european: bool) -> String {
     }
     parts.join(" ")
 }
-
-// Swedish.
 
 const SV_ONES: [&str; 20] = [
     "noll", "ett", "två", "tre", "fyra", "fem", "sex", "sju", "åtta", "nio", "tio", "elva", "tolv",
@@ -922,8 +870,6 @@ fn sv(n: u64) -> String {
     parts.join(" ")
 }
 
-// German.
-
 const DE_ONES: [&str; 20] = [
     "null",
     "eins",
@@ -950,7 +896,6 @@ const DE_TENS: [&str; 10] = [
     "", "", "zwanzig", "dreißig", "vierzig", "fünfzig", "sechzig", "siebzig", "achtzig", "neunzig",
 ];
 
-/// 0 to 999. `alone`: the number ends here, so 1 is "eins" and not "ein".
 fn de_below_1000(n: u64, alone: bool) -> String {
     let (h, rest) = (n / 100, n % 100);
     let mut s = String::new();
@@ -977,7 +922,6 @@ fn de_below_1000(n: u64, alone: bool) -> String {
     s
 }
 
-/// The words of `n`. `alone`: the number ends with its last word ("eins").
 fn de(n: u64, alone: bool) -> String {
     if n == 0 {
         return DE_ONES[0].to_owned();
@@ -1011,8 +955,6 @@ fn de(n: u64, alone: bool) -> String {
     }
     parts.join(" ")
 }
-
-// Italian.
 
 const IT_ONES: [&str; 20] = [
     "zero",
@@ -1058,7 +1000,6 @@ fn it_below_100(n: u64) -> String {
     let tens = IT_TENS[t];
     match u {
         0 => tens.to_owned(),
-        // "ventuno", "ventotto": the tens lose their vowel before a vowel.
         1 | 8 => format!("{}{}", &tens[..tens.len() - 1], IT_ONES[u]),
         // Not UI text: the words of a number in the language of the book, which the voice speaks: data of that language.
         3 => format!("{tens}tré"),
@@ -1077,7 +1018,6 @@ fn it_below_1000(n: u64) -> String {
     }
     if rest > 0 {
         let tail = it_below_100(rest);
-        // "centotto", "novecentottanta": "cento" loses its vowel before "o".
         if h > 0 && tail.starts_with('o') {
             s.pop();
         }
@@ -1120,10 +1060,6 @@ fn it(n: u64) -> String {
     parts.join(" ")
 }
 
-// Roman numerals.
-
-/// The words before a Roman numeral that make it the number of a part of a book:
-/// "Chapter XIV" reads "Chapter 14". In lower case. Readwyn's own list.
 fn part_words(lang: &str) -> &'static [&'static str] {
     // Not UI text: the words of a book in its language, which the voice reads: data of that language.
     match lang {
@@ -1207,9 +1143,8 @@ fn part_words(lang: &str) -> &'static [&'static str] {
     }
 }
 
-/// True if a book can count to 50 and more after `word`, a word of [`part_words`]:
-/// "Chapter L" is a number, and "Part C" a letter. A novel in letters has "LETTER L." as
-/// a `heading`; in a sentence, "the letter C" is a letter.
+/// Only after these words are "L", "C", "D", and "M" numbers: "Chapter L", but not "Part C". A
+/// novel in letters has "LETTER L." as a heading.
 fn counts_high(word: &str, heading: bool) -> bool {
     // Not UI text: the words of a book in its language, which the voice reads: data of that language.
     match word {
@@ -1221,8 +1156,6 @@ fn counts_high(word: &str, heading: bool) -> bool {
     }
 }
 
-/// True if a numeral after `word`, in lower case and no word of [`part_words`], counts
-/// things and not rulers: "World War II", "Apollo XI".
 fn counts_things(word: &str, lang: &str) -> bool {
     // Not UI text: the words of a book in its language, which the voice reads: data of that language.
     let words: &[&str] = match lang {
@@ -1271,8 +1204,6 @@ fn counts_things(word: &str, lang: &str) -> bool {
     matches!(word, "apollo" | "saturn" | "gemini" | "amendment") || words.contains(&word)
 }
 
-/// True if a numeral of one letter after `word`, in lower case, is a letter that stands for
-/// a name: "Mr X", "Malcolm X".
 fn has_letter_as_name(word: &str, letter: &str) -> bool {
     // Not UI text: the words of a book in its language, which the voice reads: data of that language.
     const TITLES: &[&str] = &[
@@ -1327,9 +1258,6 @@ fn has_letter_as_name(word: &str, letter: &str) -> bool {
         || (letter == "X" && (THINGS.contains(&word) || word == "generation"))
 }
 
-/// True if the English "I" before a word and after the thing `words[k - 1]` can be the
-/// pronoun: "I told Mark I left", "After the Second World War I went home". "World War I
-/// began" and "a Type I error" have the number.
 fn pronoun_after_thing(chars: &[char], words: &[Word], k: usize) -> bool {
     // Not UI text: the words of a book in its language, which the voice reads: data of that language.
     const BEFORE_THING: &[&str] = &[
@@ -1355,8 +1283,6 @@ fn pronoun_after_thing(chars: &[char], words: &[Word], k: usize) -> bool {
             .any(|j| BEFORE_THING.contains(&word(j - 1).as_str()))
 }
 
-/// The words before a Roman numeral that make it a century, read as a number: "siglo
-/// XIX" reads "siglo 19". In lower case.
 fn century_words(lang: &str) -> &'static [&'static str] {
     // Not UI text: the words of a book in its language, which the voice reads: data of that language.
     match lang {
@@ -1366,15 +1292,10 @@ fn century_words(lang: &str) -> &'static [&'static str] {
     }
 }
 
-/// The ordinal of `n` for a regnal number ("Henry VIII", "Karl V."), in the language
-/// `lang`: words where the voice does not read the digits as an ordinal, else digits that
-/// the voice reads as the number that the language says there. `None` if Readwyn has no
-/// words for the ordinal: the number then reads as digits.
 fn regnal(n: u64, lang: &str) -> Option<String> {
     // Not UI text: the words of a number in the language of the book, which the voice speaks: data of that language.
     let table: &[&str] = match lang {
         "en" => return Some(format!("the {}", en_ordinal(n))),
-        // French says the cardinal, but "premier" for one.
         "fr" => {
             return Some(if n == 1 {
                 "premier".to_owned()
@@ -1529,7 +1450,6 @@ fn regnal(n: u64, lang: &str) -> Option<String> {
     table.get(i).map(|w| (*w).to_owned())
 }
 
-/// The English ordinal of `n` in words: "eighth", "twenty-first".
 fn en_ordinal(n: u64) -> String {
     let words = en(n);
     let cut = words.rfind([' ', '-']).map_or(0, |i| i + 1);
@@ -1549,8 +1469,6 @@ fn en_ordinal(n: u64) -> String {
     format!("{head}{last}")
 }
 
-/// The German ordinal of `n` in words with a capital, as after "der": "Fünfte". `None`
-/// from 100 on.
 fn de_ordinal(n: u64) -> Option<String> {
     if !(1..100).contains(&n) {
         return None;
@@ -1570,7 +1488,6 @@ fn de_ordinal(n: u64) -> Option<String> {
     Some(first.to_uppercase().chain(chars).collect())
 }
 
-/// The French ordinal of `n` in words: "dix-neuvième", "premier".
 fn fr_ordinal(n: u64) -> String {
     if n == 1 {
         return "premier".to_owned();
@@ -1588,32 +1505,18 @@ fn fr_ordinal(n: u64) -> String {
     format!("{head}{last}")
 }
 
-/// A word of a text: its characters, from `start` to `end` (indexes of characters).
 #[derive(Debug, Clone, Copy)]
 struct Word {
     start: usize,
     end: usize,
 }
 
-/// True if `word` has a capital and then small letters only: "Henry", "Пётр".
 fn is_name(word: &[char]) -> bool {
     word.len() >= 2 && word[0].is_uppercase() && word[1..].iter().all(|c| c.is_lowercase())
 }
 
-/// `text` with each Roman numeral that stands for a number as the language of `tag`
-/// reads it. A numeral counts only where it is one:
-///
-/// - after a word of a part of a book ("Chapter XIV", "CHAPITRE IV"): the number;
-/// - alone, or at the start of the text before a full stop ("XIV.", "IV. The ball"): a
-///   heading or a list mark, the number;
-/// - after a word of a century in Spanish and Portuguese ("siglo XIX"): the number;
-/// - with the French ordinal endings ("XIXe", "Ier"): the ordinal;
-/// - after a name ("Henry VIII", "Karl V."): the ordinal of the language ([`regnal`]).
-///   "I" counts there only before a mark or at the end of the text: "Henry I." but not
-///   "Then Tom and I left". After a thing ("World War II", [`counts_things`]): the number.
-///
-/// The number goes as digits, which the voice or [`spell`] reads; an ordinal goes as
-/// words where Readwyn has them.
+/// Only where a numeral counts: a number in digits ("Chapter XIV", "XIV." alone, "siglo XIX",
+/// "World War II"), or an ordinal in words ("XIXe", "Henry VIII").
 pub fn roman_numerals(text: &str, tag: &str) -> String {
     let lang = crate::catalog::primary(tag);
     let chars: Vec<char> = text.chars().collect();
@@ -1645,8 +1548,6 @@ pub fn roman_numerals(text: &str, tag: &str) -> String {
     out
 }
 
-/// True if `letters` in capitals are a word of the language `lang` that is a Roman numeral
-/// only by its letters: "CHAPITRE DIX" is not 509, and "LIBRO DI" is not 501.
 pub(crate) fn is_word_in_capitals(letters: &str, lang: &str) -> bool {
     // Not UI text: the words of a book in its language, which the voice reads: data of that language.
     match letters {
@@ -1657,14 +1558,12 @@ pub(crate) fn is_word_in_capitals(letters: &str, lang: &str) -> bool {
     }
 }
 
-/// The letters at the start of `text`.
 fn first_word(text: &str) -> &str {
     text.split(|c: char| !c.is_alphabetic())
         .next()
         .unwrap_or_default()
 }
 
-/// True if the English "I" before `after` is "I'm", "I'd", "I'll", or "I've".
 fn is_contraction(after: &str) -> bool {
     // Not UI text: the words of a book in its language, which the voice reads: data of that language.
     after.strip_prefix(['\'', '’']).is_some_and(|rest| {
@@ -1675,9 +1574,6 @@ fn is_contraction(after: &str) -> bool {
     })
 }
 
-/// True if the English "I" between `word`, a word of a part of a book, and `after` is the
-/// pronoun: "No. I don't", "the book I read". "Book I was", with a capital, and "part I
-/// of" are numbers.
 fn pronoun_after_part(word: &str, gap: &str, after: &str) -> bool {
     if is_contraction(after) {
         return true;
@@ -1710,8 +1606,6 @@ fn pronoun_after_part(word: &str, gap: &str, after: &str) -> bool {
     goes_on && !after_number
 }
 
-/// True if the English `word`, in lower case, is a word that starts a sentence before the
-/// pronoun "I" ("But I, too", "Am I?") and no name before a regnal number.
 fn is_before_pronoun(word: &str) -> bool {
     // Not UI text: the words of a book in its language, which the voice reads: data of that language.
     const SHORT: &[&str] = &[
@@ -1735,17 +1629,13 @@ fn is_before_pronoun(word: &str) -> bool {
         )
 }
 
-/// True if an ellipsis follows: "...", ". . .", or " .", which is the start of a spaced
-/// ellipsis that the split of the sentences cut.
+/// " ." is the start of a spaced ellipsis that the split of the sentences cut.
 fn trails_off(after: &str) -> bool {
     let mut marks = after.chars().filter(|c| !c.is_whitespace());
     marks.next() == Some('.')
         && (after.starts_with(char::is_whitespace) || marks.next() == Some('.'))
 }
 
-/// What the word `k` reads as if it is a Roman numeral in its place, and the index of
-/// the character after the text that it replaces.
-/// The marks around the numeral of a heading: "-IV-", "[IV]", "(IV)", "— IV —".
 const FRAME: [char; 8] = ['-', '–', '—', '(', ')', '[', ']', '.'];
 
 fn read_numeral(
@@ -1756,8 +1646,8 @@ fn read_numeral(
     lang: &str,
 ) -> Option<(String, usize)> {
     let word = words[k];
-    // The French ordinals: "XIXe siècle", "François Ier". "Vie", "Lie", and "Ce" are
-    // words: the ending counts only before "siècle", or for "Ier" and "Ire" after a name.
+    // "Vie", "Lie", and "Ce" are words: the ending counts only before "siècle", or for "Ier" and
+    // "Ire" after a name.
     if lang == "fr" {
         let next: String = words
             .get(k + 1)
@@ -1801,17 +1691,13 @@ fn read_numeral(
             .iter()
             .collect::<String>()
     });
-    // The characters between the word before and the numeral.
     let gap: String = match k.checked_sub(1) {
         Some(j) => chars[words[j].end..word.start].iter().collect(),
         None => chars[..word.start].iter().collect(),
     };
     let after: String = chars[word.end..].iter().collect();
     let lower = before.as_deref().map(str::to_lowercase);
-    // "L. Smith", "C. Brown", "D. Alonso", "M. Dupont": one of these letters before a
-    // full stop and more text is an initial.
     let initial = matches!(letters, "L" | "C" | "D" | "M");
-    // "Part D" and "Section C" have a letter as their name.
     let heading = k == 1 && matches!(after.trim(), "" | ".");
     let part = lower
         .as_deref()
@@ -1830,18 +1716,13 @@ fn read_numeral(
         .as_deref()
         .is_some_and(|w| century_words(lang).contains(&w))
         && gap.trim().is_empty();
-    // A heading or a list mark: the numeral alone, or first and before a full stop. A
-    // heading can have dashes or brackets around its numeral ("-IV-", "[IV]").
     let frame = |text: &str| {
         text.chars()
             .all(|c| c.is_whitespace() || FRAME.contains(&c))
     };
     let first = k == 0 && frame(&gap);
-    // A heading whose title is in capitals: "II OÙ PASSEPARTOUT EST CONVAINCU". "I" and
-    // one letter can start a sentence in capitals ("I AM"), and "I" and "V" are words of
-    // Italian, Polish, Czech, and Swedish. In French, "I", "V", and "X" are no words ("V
-    // DANS LEQUEL"). A Spanish book can have the title of a translation in capitals ("I
-    // QUATTRO CAVALIERI DELL'APOCALIPSE"), where "I" is the Italian article.
+    // One letter can start a sentence in capitals ("I AM"), and "I" and "V" are words of Italian,
+    // Polish, Czech, and Swedish. In French, "I", "V", and "X" are no words.
     let one_letter = matches!(letters, "I" | "V" | "X") && lang == "fr";
     let title_in_capitals = (letters.chars().count() >= 2 || one_letter)
         && after.starts_with(' ')
@@ -1849,17 +1730,14 @@ fn read_numeral(
             .split(|c: char| !c.is_alphabetic())
             .next()
             .is_some_and(|w| w.chars().count() >= 2 && w.chars().all(char::is_uppercase));
-    // A numeral in marks ("-IV-"): a title in lower case can follow it ("-I- Perdido"),
-    // and a comma in a table of contents ("-I-, -II-,").
     let marked = !gap.trim().is_empty();
     let mut rest = after.chars();
     let closed = rest.next().is_some_and(|c| FRAME.contains(&c) && c != '.') && {
         let rest = rest.as_str();
         rest.starts_with(' ') || frame(rest.trim().trim_end_matches([',', ';']))
     };
-    // "CI" alone is a word of Italian, Spanish, and Portuguese, and "CAPITOLO CI" is 101.
+    // "CI" alone is a word of Italian, Spanish, and Portuguese, but "CAPITOLO CI" is 101.
     let common_word = letters == "CI" && matches!(lang, "it" | "es" | "pt");
-    // A letter that trails off or breaks off ("I...", "I . . .", "I—") is no heading.
     let one = letters.chars().count() == 1;
     let trails_off = one && trails_off(&after);
     let breaks_off = one && !marked && after.starts_with(['—', '–', '-']);
@@ -1872,8 +1750,7 @@ fn read_numeral(
             || after.starts_with(") ")
             || (marked && closed)
             || title_in_capitals);
-    // A list of numerals: "I., II., III." in a table of contents. Two letters alone are
-    // initials ("C. D. Smith") or a word twice ("I, I think").
+    // Two letters alone are initials ("C. D. Smith") or a word twice ("I, I think").
     let listed = |j: usize, between: &str| {
         let other: String = chars[words[j].start..words[j].end].iter().collect();
         roman(&other).is_some()
@@ -1883,7 +1760,6 @@ fn read_numeral(
                 .chars()
                 .all(|c| c.is_whitespace() || FRAME.contains(&c) || matches!(c, ',' | ';'))
     };
-    // "In Chapter II, I argue": the English "I" before a word that is no numeral.
     let pronoun = lang == "en" && letters == "I" && {
         let next = first_word(after.trim_start_matches([' ', ',', '—', '–']));
         is_contraction(&after) || next == "I" || (!next.is_empty() && roman(next).is_none())
@@ -1894,9 +1770,6 @@ fn read_numeral(
         || words
             .get(k + 1)
             .is_some_and(|w| listed(k + 1, &chars[word.end..w.start].iter().collect::<String>()));
-    // Czech: the century before its word ("XVII. století"): the number with its stop, an
-    // ordinal that espeak-ng reads in the case of the sentence. Russian: the century
-    // before "в." or "век" ("Московии XVII в."), not a regnal number after a name.
     let century_after = (lang == "cs"
         && after.starts_with(". ")
         && after[2..].trim_start().to_lowercase().starts_with("stol"))
@@ -1910,7 +1783,6 @@ fn read_numeral(
     if part || century || alone || list || century_after {
         return Some((n.to_string(), word.end));
     }
-    // The thing or the things that the numeral counts: "Type II", "Chapters II and III".
     let thing = lower.as_deref().is_some_and(|w| counts_things(w, lang));
     let things = lang == "en"
         && lower
@@ -1919,8 +1791,6 @@ fn read_numeral(
             .is_some_and(|w| {
                 (counts_things(w, lang) && w != "mark") || part_words(lang).contains(&w)
             });
-    // A regnal number: after a name, with one space between. A name in capitals
-    // ("HENRY VIII") counts before a numeral of two letters, or "V" or "X".
     let name = k.checked_sub(1).is_some_and(|j| {
         let before = &chars[words[j].start..words[j].end];
         let capitals = before.len() >= 3
@@ -1928,14 +1798,13 @@ fn read_numeral(
             && (letters.chars().count() >= 2 || matches!(letters, "V" | "X") || thing);
         (is_name(before) || capitals) && gap == " "
     });
-    // A regnal number is small: "Vitamin C" and "Block D" are no kings. "Super Bowl XLII"
-    // counts higher, and "Type C" has a letter.
+    // "Vitamin C" and "Block D" are no kings, "Type C" has a letter, and "Super Bowl XLII" a
+    // number.
     if !name || (n >= 40 && (one || !thing)) {
         return None;
     }
-    // "I" is a word in English, and a word after a sentence start in other languages
-    // ("I promessi sposi"): it counts only before a mark or at the end.
-    // "V" is a preposition of Czech, Slovak, and Polish ("Fabry V elektrárně").
+    // "I" is a word in English and in other languages ("I promessi sposi"). "V" is a preposition of
+    // Czech, Slovak, and Polish.
     let word_letter = letters == "I" || (letters == "V" && matches!(lang, "cs" | "sk" | "pl"));
     let counted = thing && lang != "it" && !(lang == "en" && pronoun_after_thing(chars, words, k));
     if word_letter && !counted && after.trim_start().starts_with(char::is_alphanumeric) {
@@ -1958,7 +1827,6 @@ fn read_numeral(
     if thing || things {
         return Some((n.to_string(), word.end));
     }
-    // The full stop of a German ordinal ("Karl V. kam") goes, unless it ends the text.
     let mut end = word.end;
     if lang == "de" && after.starts_with('.') && !after[1..].trim().is_empty() {
         end += 1;
@@ -1967,10 +1835,6 @@ fn read_numeral(
     Some((spoken, end))
 }
 
-// Finnish ordinals.
-
-/// The Finnish ordinal of `n` (1 to 99): the nominative ("kolmas"), or the essive of a
-/// date ("kolmantena").
 fn fi_ordinal(n: u64, essive: bool) -> Option<String> {
     // Not UI text: the words of a number in the language of the book, which the voice speaks: data of that language.
     const NOMINATIVE: [&str; 10] = [
@@ -1998,8 +1862,8 @@ fn fi_ordinal(n: u64, essive: bool) -> Option<String> {
         "kahdeksantena",
         "yhdeksäntenä",
     ];
-    // In a compound, 1 and 2 have the stems "yhde-" and "kahde-".
-    // Not UI text: the words of a number in the language of the book, which the voice speaks: data of that language.
+    // Not UI text: the words of a number in the language of the book, which the voice speaks: data
+    // of that language.
     const COMPOUND: [&str; 10] = [
         "",
         "yhdes",
@@ -2053,8 +1917,7 @@ fn fi_ordinal(n: u64, essive: bool) -> Option<String> {
     })
 }
 
-/// The names of the months in German, with the old spellings, after the day of a date
-/// ("den 30. Mai").
+/// With the old spellings.
 // Not UI text: the German names of the months, which the voice speaks.
 pub(crate) const DE_MONTHS: [&str; 17] = [
     "Januar",
@@ -2076,9 +1939,6 @@ pub(crate) const DE_MONTHS: [&str; 17] = [
     "December",
 ];
 
-/// The number of the day of a German date that starts at `rest`: one or two digits from
-/// 1 to 31, a full stop, a space, and the name of a month ([`DE_MONTHS`]). The number and
-/// the characters of the digits and the stop, or `None`.
 pub(crate) fn de_day(rest: &[char]) -> Option<(u64, usize)> {
     let digits = rest.iter().take_while(|c| c.is_ascii_digit()).count();
     if !(1..=2).contains(&digits) || rest.get(digits) != Some(&'.') {
@@ -2094,9 +1954,7 @@ pub(crate) fn de_day(rest: &[char]) -> Option<(u64, usize)> {
     ((1..=31).contains(&n) && DE_MONTHS.contains(&word.as_str())).then_some((n, digits + 1))
 }
 
-/// German: the day of a date ("den 30. Mai", "Am 12. Oktober") as its ordinal in words:
-/// "dreißigsten", "zwölften", and "erste" after "der", "die", or "das". Pocket TTS reads
-/// the digits as a cardinal.
+/// Pocket TTS reads the day of a date ("den 30. Mai") as a cardinal.
 pub fn german_dates(text: &str) -> String {
     let chars: Vec<char> = text.chars().collect();
     let mut out = String::with_capacity(text.len() + 16);
@@ -2125,12 +1983,7 @@ pub fn german_dates(text: &str) -> String {
     out
 }
 
-/// Finnish: an ordinal in digits ("3.") as its word, where Finnish reads one: a number
-/// of one or two digits with a full stop alone (a heading or a list mark: "3." as
-/// "kolmas") or before a word in lower case ("3. luku", "Neiti Regina 4." stays as a
-/// title), and the day of a date before "p:nä" ("8. p:nä" as "kahdeksantena päivänä").
-/// espeak-ng reads them as cardinals. A number before a full stop that ends a sentence
-/// stays.
+/// espeak-ng reads an ordinal in digits ("3. luku", "8. p:nä") as a cardinal.
 pub fn finnish_ordinals(text: &str) -> String {
     let chars: Vec<char> = text.chars().collect();
     let mut out = String::with_capacity(text.len() + 16);

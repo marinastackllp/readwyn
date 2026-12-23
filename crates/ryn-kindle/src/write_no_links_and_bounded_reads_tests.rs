@@ -8,7 +8,6 @@ use crate::clippings::{self, ClipKind, Clipping};
 use crate::collections::path_item;
 use crate::{Generation, KindleDevice};
 
-/// A Kindle volume at `<root>/Kindle` with `documents/` and `system/`.
 fn kindle(root: &Path) -> KindleDevice {
     let mount = root.join("Kindle");
     fs::create_dir_all(mount.join("documents")).unwrap();
@@ -61,13 +60,11 @@ fn a_write_of_progress_keeps_only_the_newest_kindle_backups() {
     let device = kindle(root.path());
     let backups = root.path().join("backups");
     let extra = 5;
-    // Each old backup holds a file: a folder without a file is no backup.
     for minute in 0..ryn_device::backups::KEEP_BACKUPS + extra {
         let old = backups.join(format!("2026-10-01T10-{minute:02}-00Z-kindle"));
         fs::create_dir_all(old.join("documents")).unwrap();
         fs::write(old.join("documents/a.mbp"), b"an old position").unwrap();
     }
-    // The backups of a Kobo are not the Kindle's to prune.
     for minute in 0..3 {
         fs::create_dir_all(backups.join(format!("2026-10-01T10-{minute:02}-00Z"))).unwrap();
     }
@@ -155,9 +152,6 @@ fn the_collections_file_and_its_books_follow_no_link() {
     assert_eq!(device.read_collections(), None);
 }
 
-/// A classic Kindle without `system/collections.json`, whose volume holds a symbolic link
-/// at the name of the temporary file of the collections write: the first write of the
-/// collections changes no file of the Mac.
 #[cfg(unix)]
 #[test]
 fn the_first_collections_write_follows_no_link_at_its_temporary_file() {

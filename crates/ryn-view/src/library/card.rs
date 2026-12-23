@@ -1,6 +1,3 @@
-//! The status card of the library (`LibraryStatusStack.dc.html`) and the place of Sync in
-//! the sidebar.
-
 use ryn_api::{Level, Timestamp};
 
 use crate::state::ViewState;
@@ -31,27 +28,19 @@ pub enum CardSection {
         id: String,
         name: String,
         level: Level,
-        /// The pairing number in two groups of three ("731 054"), and what the owner
-        /// checks before Allow (`PairRequest::same_number`).
         number: String,
         same_number: String,
-        /// The time of the request (`PairRequest::at`): Allow and Deny answer only this
-        /// request.
         at: Timestamp,
     },
     Device {
         title: String,
         line: String,
         needs_access: bool,
-        /// [`crate::sync::state::SyncState::card_hints`].
         hints: Vec<String>,
     },
-    /// An MTP device that Readwyn cannot read now: its name and "Connected · busy", without
-    /// a button (`SyncMtpBusy.dc.html`, `SyncMtpHeld.dc.html`).
     Blocked {
         title: String,
         line: String,
-        /// As for [`CardSection::Device`].
         hints: Vec<String>,
     },
     NoDevice {
@@ -65,13 +54,10 @@ pub enum CardSection {
         id: String,
         name: String,
         line: String,
-        /// The level and the time of the request (`AccessRequest::level`,
-        /// `AccessRequest::at`): Allow and Deny answer only this request.
         level: Level,
         at: Timestamp,
     },
     Import {
-        /// "Importing from calibre".
         title: String,
         percent: u8,
         line: String,
@@ -86,11 +72,6 @@ pub enum CardSection {
     },
 }
 
-/// The sections of the status card, in their fixed order (`LibraryStatusStack.dc.html`):
-/// the requests to pair, the access requests, the import that runs, the changes that wait
-/// for the other device, then the device (always last). A device that Readwyn does not support
-/// shows only without a supported device. A Guest Mac shows its access in
-/// place of the device. "No device" shows only on a card without another section.
 pub fn card_sections(state: &ViewState) -> Vec<CardSection> {
     let mut sections = Vec::new();
     let remote = state.server.connection.shows_another_mac();
@@ -151,8 +132,6 @@ pub fn card_sections(state: &ViewState) -> Vec<CardSection> {
             let hints = state.sync.card_hints();
             let title = crate::sync::device_name(device, registered, known);
             match &device.blocked {
-                // An MTP device that Readwyn cannot read now: no review
-                // (`SyncMtpBusy.dc.html`, `SyncMtpHeld.dc.html`).
                 Some(blocked) => sections.push(CardSection::Blocked {
                     title,
                     line: crate::sync::blocked_card_line(blocked),

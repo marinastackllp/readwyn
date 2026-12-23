@@ -1,14 +1,7 @@
-//! The header of a raster image and its decodes: the size comes from the header alone,
-//! a PNG decodes without its colour profile and its text chunks, a GIF frame outside its
-//! logical screen is clipped, a cut or mislabelled image does not decode, a JPEG of CMYK
-//! decodes at a scale, a JPEG of too many scans is refused, and a large PNG decodes scaled
-//! down row by row.
-
 use std::io::Write;
 
 use super::*;
 
-/// The CRC-32 of a PNG chunk.
 fn crc32(bytes: &[u8]) -> u32 {
     let mut crc = 0xFFFF_FFFFu32;
     for &byte in bytes {
@@ -36,8 +29,6 @@ fn zlib(data: &[u8]) -> Vec<u8> {
     encoder.finish().unwrap()
 }
 
-/// A grey PNG of `width` x `height` pixels of the value `grey`, with `extra` chunks
-/// between its header and its image data.
 fn grey_png(width: u32, height: u32, grey: u8, extra: &[(&[u8; 4], Vec<u8>)]) -> Vec<u8> {
     let mut out = b"\x89PNG\r\n\x1a\n".to_vec();
     let mut header = Vec::new();
@@ -75,8 +66,6 @@ fn noise(width: u32, height: u32) -> DynamicImage {
 
 #[test]
 fn the_decoded_bytes_of_a_png_come_from_its_header_alone() {
-    // A colour profile whose chunk has a wrong checksum: a decoder that reads the chunks
-    // before the image data fails on it, the header alone does not.
     let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
     let mut header = Vec::new();
     header.extend_from_slice(&600u32.to_be_bytes());
@@ -99,7 +88,6 @@ fn header_of(bytes: &[u8]) -> Header {
 #[test]
 fn a_png_decodes_without_its_colour_profile_and_its_text_chunks() {
     let mut profile = b"zoo profile\0\0".to_vec();
-    // 16 MiB of profile, and a limit of 1 MiB for the decode.
     profile.extend(zlib(&vec![0u8; 16 << 20]));
     let mut extra = vec![(b"iCCP", profile)];
     for _ in 0..1000 {
@@ -117,7 +105,6 @@ fn a_png_cut_in_its_image_data_does_not_decode() {
     let png = encoded(&noise(60, 90), ImageFormat::Png);
     assert!(decodes(&png));
     let cut = &png[..png.len() - 1000];
-    // The header still reads: only a decode shows the cut.
     assert!(header(cut).is_some());
     assert!(!decodes(cut));
     assert!(crate::meta::checked_cover(cut.to_vec()).is_none());
@@ -133,8 +120,6 @@ fn a_png_signature_before_a_jpeg_is_no_image() {
     assert!(crate::meta::checked_cover(bytes).is_none());
 }
 
-/// A GIF with a logical screen of `screen` x `screen` pixels and one frame of `frame` x
-/// `frame` pixels at the top left, of the colour 1 of its palette.
 fn gif_with_frame(screen: u16, frame: u16) -> Vec<u8> {
     let mut out = Vec::new();
     {
@@ -155,13 +140,13 @@ fn gif_with_frame(screen: u16, frame: u16) -> Vec<u8> {
 #[test]
 fn a_gif_frame_outside_its_screen_decodes_clipped_to_the_screen() {
     let gif = gif_with_frame(1, 300);
-    // The header does not bound the decode of the frame.
     assert_eq!(decoded_bytes(&gif), Some(u64::MAX));
-    let picture = decode_within(&gif, 16 << 20).unwrap().into_rgba8();
+    let picture = decode_within(&gif, 16 << 20, MAX_DECODED_IMAGE_BYTES)
+        .unwrap()
+        .into_rgba8();
     assert_eq!(picture.dimensions(), (1, 1));
     assert_eq!(picture.get_pixel(0, 0).0, [200, 100, 50, 255]);
     assert!(first_frame_decodes(&gif));
-    // The control: a frame within its screen.
     let gif = gif_with_frame(40, 40);
     assert_eq!(decoded_bytes(&gif), Some(40 * 40 * 4));
     let picture = decode(&gif, MAX_DECODED_IMAGE_BYTES).unwrap();
@@ -175,8 +160,6 @@ fn the_rows_of_an_interlaced_gif_fill_the_frame_in_four_passes() {
     assert_eq!(interlaced_row(0, 1), 0);
 }
 
-/// A baseline JPEG of CMYK of `side` x `side` pixels with an Adobe marker: each block is
-/// one DC code and one EOB code of 1 bit each, so all of its pixels have one colour.
 fn cmyk_jpeg(side: u16) -> Vec<u8> {
     let mut b = vec![0xFF, 0xD8];
     b.extend_from_slice(&[0xFF, 0xEE, 0x00, 0x0E]);
@@ -206,14 +189,11 @@ fn cmyk_jpeg(side: u16) -> Vec<u8> {
 fn a_cmyk_jpeg_decodes_at_a_scale() {
     let jpeg = cmyk_jpeg(512);
     let image = decode_scaled(&jpeg, 64, 64).unwrap();
-    // 1/8 of 512 x 512, as RGB: the full image is never decoded.
     assert_eq!((image.width(), image.height()), (64, 64));
     assert_eq!(image.color(), image::ColorType::Rgb8);
     assert!(decodes(&jpeg));
 }
 
-/// A grey progressive JPEG of 16 x 16 pixels with one DC scan and `scans` scans of the
-/// first band of AC coefficients.
 fn progressive_jpeg(scans: usize) -> Vec<u8> {
     let mut b = vec![0xFF, 0xD8, 0xFF, 0xDB, 0x00, 0x43, 0x00];
     b.extend_from_slice(&[1u8; 64]);
@@ -241,19 +221,17 @@ fn a_jpeg_of_too_many_scans_is_refused_before_its_decode() {
     assert!(decode_scaled(&many, 16, 16).is_none());
     assert!(decode(&many, MAX_DECODED_IMAGE_BYTES).is_none());
     assert!(!decodes(&many));
-    assert!(decode_within(&many, 16 << 20).is_none());
+    assert!(decode_within(&many, 16 << 20, MAX_DECODED_IMAGE_BYTES).is_none());
 }
 
 #[test]
 fn a_png_over_the_limit_decodes_scaled_down_row_by_row() {
     let png = grey_png(300, 200, 200, &[]);
-    let picture = decode_within(&png, 10_000).unwrap();
-    // Blocks of 3 x 3 pixels: 100 x 67 pixels, at most 10,000.
+    let picture = decode_within(&png, 10_000, MAX_DECODED_IMAGE_BYTES).unwrap();
     assert_eq!((picture.width(), picture.height()), (100, 67));
     let grey = picture.into_luma8();
     assert!(grey.pixels().all(|p| p.0 == [200]));
-    // A picture within the limit decodes as it is.
-    let picture = decode_within(&png, 60_000).unwrap();
+    let picture = decode_within(&png, 60_000, MAX_DECODED_IMAGE_BYTES).unwrap();
     assert_eq!((picture.width(), picture.height()), (300, 200));
     assert_eq!(scale_step(300, 200, 10_000), Some(3));
     assert_eq!(scale_step(12_000, 12_000, 16 << 20), Some(3));
@@ -271,7 +249,6 @@ fn the_format_of_a_name_is_its_extension() {
     assert_eq!(format_of_name("art.svg"), None);
 }
 
-/// A GIF of a logical screen of 4000 x 4000 pixels and `frames` frames of 1 x 1 pixel.
 fn gif_of_frames(frames: usize) -> Vec<u8> {
     let mut b = b"GIF89a".to_vec();
     b.extend_from_slice(&[
@@ -290,21 +267,15 @@ fn a_book_image_shows_only_as_the_format_of_its_name_and_within_its_frames() {
     let png = encoded(&noise(20, 30), ImageFormat::Png);
     assert!(book_image_shows("OEBPS/images/chart.png", &png));
     assert!(book_image_shows("OEBPS/images/chart", &png));
-    // A PNG named as a GIF, and a BMP named as a PNG.
     assert!(!book_image_shows("OEBPS/images/scan.gif", &png));
     let bmp = encoded(&noise(20, 30), ImageFormat::Bmp);
     assert!(!book_image_shows("OEBPS/images/chart.png", &bmp));
     assert!(book_image_shows("OEBPS/images/chart.bmp", &bmp));
-    // Each frame of an animation decodes on the whole screen: 64 MB each.
     assert!(book_image_shows("frames.gif", &gif_of_frames(2)));
     assert!(!book_image_shows("frames.gif", &gif_of_frames(10)));
-    // Bytes that are no raster image are judged by their own check.
     assert!(book_image_shows("art.svg", b"<svg/>"));
 }
 
-/// The size of an image file: a file that does not open or whose read fails gives the error
-/// of the system, so that a caller never takes a disk error for an image without a size.
-/// A file that is no image gives no size.
 #[test]
 fn the_size_of_a_file_tells_a_read_error_from_no_image() {
     let dir = tempfile::tempdir().unwrap();
@@ -312,17 +283,35 @@ fn the_size_of_a_file_tells_a_read_error_from_no_image() {
     std::fs::write(&text, b"not an image").unwrap();
     assert!(matches!(file_size(&text), Ok(None)));
     assert!(file_size(&dir.path().join("gone.jpg")).is_err());
-    // A folder is no regular file: no size, and no error. On Windows the open of a folder
-    // fails, and the error is the answer.
+    // On Windows the open of a folder fails.
     #[cfg(unix)]
     assert!(matches!(file_size(dir.path()), Ok(None)));
-    // The memory file of this process opens and is a regular file; its read at the start
-    // fails with an error of the system (Linux).
+    // The memory file of this process opens and is a regular file, but its read at the start fails.
     #[cfg(target_os = "linux")]
     {
         let memory = std::path::PathBuf::from(format!("/proc/{}/mem", std::process::id()));
         assert!(file_size(&memory).is_err());
     }
+}
+
+#[test]
+fn a_jpeg_that_only_the_full_decode_reads_decodes_over_the_pixel_limit_too() {
+    let picture = RgbImage::from_pixel(100, 50, image::Rgb([40, 90, 160]));
+    let mut jpeg = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new(&mut jpeg)
+        .encode_image(&picture)
+        .unwrap();
+    let scan = jpeg.windows(2).position(|w| w == [0xFF, 0xDA]).unwrap();
+    let length = usize::from(u16::from_be_bytes([jpeg[scan + 2], jpeg[scan + 3]]));
+    // jpeg-decoder refuses a baseline scan with a successive approximation, zune-jpeg ignores it.
+    jpeg[scan + 1 + length] = 1;
+    assert!(matches!(jpeg_scaled(&jpeg, 100, 50, 10_000), Scaled::Other));
+    let whole = decode_within(&jpeg, 10_000, MAX_DECODED_IMAGE_BYTES).unwrap();
+    assert_eq!((whole.width(), whole.height()), (100, 50));
+    let small = decode_within(&jpeg, 1_000, MAX_DECODED_IMAGE_BYTES)
+        .expect("the larger JPEG decodes in full and then scales down");
+    assert_eq!((small.width(), small.height()), (44, 22));
+    assert!(decode_within(&jpeg, 1_000, 100 * 50 * 3 - 1).is_none());
 }
 
 #[test]

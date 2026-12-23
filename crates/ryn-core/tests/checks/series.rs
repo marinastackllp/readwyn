@@ -1,5 +1,3 @@
-//! Group series and the page of a series through the Backend API.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -34,8 +32,6 @@ fn book(events: &mut Vec<Event>, id: u64, title: &str, author: &str, series: Opt
     }
 }
 
-/// The five books of Barsetshire (book 4 is missing), with 1 and 2 read and 3 in progress,
-/// and two other books.
 fn library() -> (Env, LibraryId) {
     let mut events = Vec::new();
     for (id, title, number) in [

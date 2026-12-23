@@ -24,8 +24,6 @@ fn bkmk(start: u32, end: u32, position: u32) -> Vec<u8> {
 
 #[test]
 fn many_bkmk_records_of_one_position_move_its_annotations_once() {
-    // 100,000 highlights of one header position, then 100,000 `BKMK` records of it: a
-    // walk of the annotations for each record takes 10^10 steps.
     let mut records: Vec<(&[u8; 4], Vec<u8>, u32)> = vec![(b"BPAR", bpar(43, 1), 0)];
     for i in 0..100_000 {
         records.push((b"DATA", header(53), 2 * i + 1));
@@ -34,7 +32,6 @@ fn many_bkmk_records_of_one_position_move_its_annotations_once() {
     for _ in 0..100_000 {
         records.push((b"BKMK", bkmk(43, 53, 53), 0));
     }
-    // A later annotation of the same position takes the range of a later record.
     records.push((b"DATA", header(53), 300_001));
     records.push((b"DATA", utf16("The second"), 300_002));
     records.push((b"BKMK", bkmk(60, 70, 53), 0));

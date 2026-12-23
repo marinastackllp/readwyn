@@ -1,6 +1,3 @@
-//! The phonemizer comparison: `piper-plus-g2p` against espeak-ng on the frequent words of
-//! each language, and the symbols of the phonemizers that a voice cannot say.
-
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -12,19 +9,12 @@ use ryn_tts::phonemes;
 use crate::ipa;
 use crate::pronounce::sentences;
 
-/// One language of the comparison.
 pub struct Language {
-    /// The tag that `ryn_tts::phonemes::for_piper` takes.
     pub tag: &'static str,
-    /// The voice of espeak-ng.
     pub espeak: &'static str,
-    /// The books of `corpus/` (of the private files) in the language.
     pub books: &'static [&'static str],
 }
 
-/// The languages of the comparison. A language without a book in `corpus/` (Portuguese,
-/// Swedish) takes the words of its test sentences. [`run`] takes the most frequent words
-/// (`--words`, 1000 if not given).
 pub const LANGUAGES: &[Language] = &[
     Language {
         tag: "en-US",
@@ -70,10 +60,6 @@ pub struct Options {
     pub out: PathBuf,
 }
 
-/// The words of `text`: runs of letters between spaces, without the punctuation around
-/// them, in lower case. A word with an apostrophe, a digit, or a hyphen inside is left
-/// out. Each word comes with the number of times it occurs in lower case, so a word that
-/// only occurs with a capital (a name) can be left out.
 pub fn word_counts(text: &str) -> HashMap<String, (usize, usize)> {
     let mut counts: HashMap<String, (usize, usize)> = HashMap::new();
     for raw in text.split_whitespace() {
@@ -91,8 +77,6 @@ pub fn word_counts(text: &str) -> HashMap<String, (usize, usize)> {
     counts
 }
 
-/// The `n` most frequent words that occur at least once in lower case, most frequent
-/// first; a tie goes in alphabetical order.
 pub fn frequent(counts: &HashMap<String, (usize, usize)>, n: usize) -> Vec<(String, usize)> {
     let mut list: Vec<(String, usize)> = counts
         .iter()
@@ -118,7 +102,6 @@ fn espeak(voice: &str, word: &str) -> Result<String, String> {
     Ok(String::from_utf8_lossy(&out.stdout).trim().to_owned())
 }
 
-/// espeak-ng for each word, on a few threads.
 fn espeak_all(voice: &str, words: &[String]) -> Result<Vec<String>, String> {
     let threads = 8;
     let chunk = words.len().div_ceil(threads).max(1);
@@ -137,8 +120,7 @@ fn espeak_all(voice: &str, words: &[String]) -> Result<Vec<String>, String> {
     })
 }
 
-/// The symbols of `ipa` that a Piper voice drops: the longest key of the map at each
-/// place, as `ryn_tts::engine::piper_ids` reads it.
+/// The match must be the same as in `ryn_tts::engine::piper_ids`.
 fn piper_dropped(ipa: &str, keys: &HashSet<String>, longest: usize) -> Vec<char> {
     let chars: Vec<char> = ipa.chars().collect();
     let mut dropped = Vec::new();
@@ -158,7 +140,6 @@ fn piper_dropped(ipa: &str, keys: &HashSet<String>, longest: usize) -> Vec<char>
     dropped
 }
 
-/// The symbols that a voice can take.
 enum Inventory {
     Piper(HashSet<String>, usize),
     Kokoro(HashSet<char>),
@@ -195,8 +176,6 @@ fn inventory(folder: &Path, engine: Engine) -> Option<Inventory> {
     }
 }
 
-/// For each pack and voice tag, each symbol that the voice drops: the times, and up to three
-/// texts.
 type Drops = BTreeMap<(String, String), BTreeMap<char, (usize, Vec<String>)>>;
 
 struct Sample {
@@ -219,7 +198,6 @@ struct LanguageResult {
     changes: Vec<((String, String), usize)>,
 }
 
-/// The phoneme changes from `a` to `b`: (from, to), "" for none.
 fn changes(a: &str, b: &str) -> Vec<(String, String)> {
     let (a, b) = (ipa::units(a), ipa::units(b));
     let (n, m) = (a.len(), b.len());
@@ -257,8 +235,6 @@ fn changes(a: &str, b: &str) -> Vec<(String, String)> {
     out
 }
 
-/// Prints the phonemes of `text` in the language `tag`: what Piper and Kokoro get from
-/// `ryn-tts`, and what espeak-ng writes.
 pub fn show(tag: &str, text: &str) -> Result<(), String> {
     let piper = phonemes::for_piper(tag, None).and_then(|p| p.phonemes(text));
     let kokoro = phonemes::for_kokoro(tag).and_then(|p| p.phonemes(text));
@@ -275,7 +251,6 @@ pub fn show(tag: &str, text: &str) -> Result<(), String> {
 
 pub fn run(opts: &Options) -> Result<(), String> {
     let mut results = Vec::new();
-    // (pack, voice tag) → symbol → (times, example words)
     let mut drops = Drops::new();
     for lang in LANGUAGES {
         let primary = catalog::primary(lang.tag);
@@ -356,12 +331,9 @@ pub fn run(opts: &Options) -> Result<(), String> {
         result.changes = cc;
         results.push(result);
 
-        // The symbols that the voices of the language drop, on the words and the test
-        // sentences.
         let mut texts: Vec<String> = words.clone();
         texts.extend(sentences(&primary).iter().map(|s| (*s).to_owned()));
         for voice in catalog::voices() {
-            // English: every English voice, under en-US.
             let ours = voice.tag == lang.tag
                 || (lang.tag == "en-US" && catalog::primary(voice.tag) == "en");
             if !ours {
@@ -386,7 +358,6 @@ pub fn run(opts: &Options) -> Result<(), String> {
             let entry = drops.entry(key).or_default();
             for t in &texts {
                 let p = phonemizer.phonemes(t).unwrap_or_default();
-                // Quotation marks and the opening marks of Spanish are not sounds.
                 let marks = ['¿', '¡', '«', '»', '“', '”', '„', '‘', '’', '…'];
                 for c in inv.dropped(&p).into_iter().filter(|c| !marks.contains(c)) {
                     let e = entry.entry(c).or_default();
@@ -408,9 +379,6 @@ fn pct(a: usize, b: usize) -> String {
     format!("{:.1} %", 100.0 * a as f64 / b.max(1) as f64)
 }
 
-/// The report. For each language: the share of words with any difference, the mean edit
-/// distance per word in phonemes, and the share of phonemes that differ (the edit distance
-/// divided by the phonemes of espeak-ng).
 fn report(results: &[LanguageResult], drops: &Drops) -> String {
     let mut s = String::new();
     let _ = writeln!(s, "### Difference per language\n");

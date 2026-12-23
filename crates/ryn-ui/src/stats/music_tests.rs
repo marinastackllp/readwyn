@@ -1,6 +1,5 @@
 use super::*;
 
-/// A track of `frames` frames at 1,000 Hz whose every sample is 1.
 fn ones(frames: usize) -> Arc<Track> {
     Arc::new(Track {
         frames: vec![[1.0, 1.0]; frames],
@@ -8,14 +7,12 @@ fn ones(frames: usize) -> Arc<Track> {
     })
 }
 
-/// A deck with `track` on a stereo device of 1,000 Hz.
 fn deck(track: Arc<Track>) -> Deck {
     let mut deck = Deck::default();
     deck.load(track, 1_000);
     deck
 }
 
-/// The stereo frames of `seconds` of the device.
 fn play(deck: &mut Deck, seconds: f32) -> Vec<f32> {
     let mut out = vec![0.0; (seconds * 1_000.0) as usize * 2];
     deck.fill(&mut out, 2);
@@ -26,8 +23,6 @@ fn last(out: &[f32]) -> f32 {
     out.last().copied().unwrap_or(f32::NAN)
 }
 
-/// The decoded track has the length of the downloaded file: a new file without the LAME
-/// tag (the delay and the padding of the encoder) gets a gap at its loop.
 #[test]
 fn the_track_decodes_to_a_loop_of_108_seconds() {
     let track = decode(TRACK).expect("the track of the app decodes");

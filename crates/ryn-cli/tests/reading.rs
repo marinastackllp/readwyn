@@ -1,6 +1,3 @@
-//! The text of a book, the search in it, the highlights, the bookmarks, and My Words through
-//! `readwyn-cli`.
-
 mod common;
 
 use std::io::ErrorKind;
@@ -47,7 +44,6 @@ fn the_text_of_a_chapter_prints_as_markdown() {
     assert!(run.stdout.contains("Call me Ishmael."), "{}", run.stdout);
     assert!(run.stdout.contains("I went to sea."), "{}", run.stdout);
     assert!(!run.stdout.contains("Carpet-Bag rested"), "{}", run.stdout);
-    // The paragraphs stay apart.
     assert!(
         run.stdout.contains("Ishmael.\n\nSome years"),
         "{}",
@@ -277,7 +273,6 @@ fn an_export_gives_the_page_that_the_reader_kept_for_a_highlight() {
     let chapter = made["chapter_index"].as_u64().unwrap() as usize;
     assert!(chapter > 0, "{made}");
     let reader = home.core.reader_book(&library, BookId(id)).unwrap();
-    // Each chapter before the highlight has 40 pages.
     let chapters = (0..reader.chapter_lengths.len())
         .map(|c| {
             Some(if c < chapter {
@@ -487,8 +482,6 @@ fn a_bookmark_that_waited_for_another_computer_is_removed_when_it_is_back() {
     assert_eq!(left, json!([]));
 }
 
-/// `highlight delete` prints the highlight in full, and `highlight restore` takes that output
-/// back: the highlight returns with its ID, text, color, and note.
 #[test]
 fn a_deleted_highlight_is_restored_from_the_output_of_the_deletion() {
     let home = Home::new();
@@ -523,8 +516,6 @@ fn a_deleted_highlight_is_restored_from_the_output_of_the_deletion() {
     assert_eq!(listed[0]["highlights"][0]["id"], hid.as_str());
     assert_eq!(listed[0]["highlights"][0]["note"], "Famous opening");
 
-    // A highlight that is not there is not found, and an input that is no highlight is a
-    // usage error.
     assert_eq!(
         home.run(&["highlight", "delete", &id, "no-such-highlight"])
             .code,
@@ -541,8 +532,6 @@ fn a_deleted_highlight_is_restored_from_the_output_of_the_deletion() {
     );
 }
 
-/// `book progress --chapter N` puts the position at the start of chapter N of `book toc`;
-/// `book show` then gives the time left from that position.
 #[test]
 fn the_reading_position_goes_to_a_chapter_and_the_time_left_follows() {
     let home = Home::new();
@@ -565,18 +554,14 @@ fn the_reading_position_goes_to_a_chapter_and_the_time_left_follows() {
 
     let wrong = home.run(&["book", "progress", &id, "--chapter", "9"]);
     assert_eq!(wrong.code, 2);
-    // Without --chapter, a percent is needed.
     assert_eq!(home.run(&["book", "progress", &id]).code, 2);
 }
 
-/// The last line of the standard error of a run that failed: its error.
 fn last_error(stderr: &str) -> serde_json::Value {
     serde_json::from_str(stderr.lines().last().unwrap_or_default())
         .unwrap_or_else(|e| panic!("no JSON error ({e}): {stderr:?}"))
 }
 
-/// A script must not take the file of `> notes.md` on a full disk for a saved export. A closed
-/// pipe, as of `| head`, is no error.
 #[test]
 fn an_export_that_cannot_be_written_is_an_error() {
     let home = Home::new();
@@ -592,8 +577,6 @@ fn an_export_that_cannot_be_written_is_an_error() {
     }
 }
 
-/// The output of `highlight delete` is the only copy of the highlight. If the standard output
-/// does not take it, the standard error has it, and `highlight restore` reads it from there.
 #[test]
 fn a_deleted_highlight_is_not_lost_with_the_output_of_the_deletion() {
     for kind in [ErrorKind::StorageFull, ErrorKind::BrokenPipe] {
@@ -618,8 +601,6 @@ fn a_deleted_highlight_is_not_lost_with_the_output_of_the_deletion() {
     }
 }
 
-/// Adds an EPUB 3 whose first chapter holds codes of a terminal, and returns its ID. An older
-/// EPUB converts when it is added, and the conversion removes a part of these characters.
 fn add_book_with_terminal_codes(home: &Home) -> String {
     let mut files = ryn_fixtures::structure::files();
     let (_, chapter) = files

@@ -1,6 +1,3 @@
-//! The footer says that the e-reader keeps the old details only for a change that a send of
-//! the book gives that e-reader.
-
 use super::tests::middlemarch;
 use super::*;
 use ryn_api::{DeviceContents, DeviceInfo, DeviceKind, FileInfo, Format};
@@ -21,7 +18,6 @@ fn sheet_on(kind: DeviceKind, detail: &BookDetail) -> EditForm {
     state.edit_form(detail).unwrap()
 }
 
-/// True if the footer has the note after `change` alone.
 fn noted(kind: DeviceKind, detail: &BookDetail, change: impl Fn(&mut EditForm)) -> bool {
     let mut form = sheet_on(kind, detail);
     change(&mut form);

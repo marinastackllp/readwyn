@@ -1,13 +1,3 @@
-//! The screens in Tamil, group L of the faults of round 2 of the check of the screens in
-//! each language: the menu of a book, the device card and the guest card of the sidebar,
-//! the menu of the libraries, the list of the library, and My Words. A translation is
-//! often longer than English, and the screen changes its layout for it. The language of a
-//! process is set once, before its first text, so these tests have a binary of their own
-//! (`tests/languages.rs`).
-//!
-//! `NoopTextSystem` gives each character the same width (0.6 em): a Tamil text is a little
-//! wider here than in Noto Sans Tamil.
-
 mod common;
 
 use std::path::PathBuf;
@@ -20,7 +10,6 @@ use ryn_text::text;
 use ryn_ui::window::{Menu, MenuSpot};
 use ryn_view::state::{Layout, NotebookView, Screen};
 
-/// The language of the process: Tamil. The call is a no-op after the first.
 fn tamil() {
     ryn_text::set_language(ryn_text::Decision {
         language: "ta".to_owned(),
@@ -28,7 +17,6 @@ fn tamil() {
     });
 }
 
-/// The width of `text` at `size` px in the text system of the tests.
 fn width_of(text: &str, size: f32) -> f32 {
     text.chars().count() as f32 * 0.6 * size
 }
@@ -43,10 +31,6 @@ fn named(vcx: &mut VisualTestContext, name: String) -> Bounds<Pixels> {
         .expect("the element is drawn")
 }
 
-/// U2: the menu of a book in the library holds each item in a window of 800 px. A second
-/// line of an item ("Kobo Clara 2E · நூலகத்தில் அப்படியே இருக்கும்") makes the menu wider
-/// and keeps one line, so that the menu is not higher than the window, and "Remove from
-/// library…" shows without a scroll.
 #[test]
 fn the_menu_of_a_book_shows_its_last_item_in_the_window() {
     tamil();
@@ -59,8 +43,6 @@ fn the_menu_of_a_book_shows_its_last_item_in_the_window() {
     settle(vcx);
     let menu = drawn(vcx, "library-book-menu");
     assert!(f(menu.bottom()) <= 800., "{menu:?}");
-    // "Open Library மற்றும் Google Books-இலிருந்து" keeps one line: the padding of the
-    // menu and of the item, the icon and its gap, and the line.
     let line = width_of(text!("book-fetch-metadata-line"), 12.);
     assert!(line <= ryn_ui::ui::SECOND_LINE_MAX, "{line}");
     assert!(
@@ -80,10 +62,6 @@ fn the_menu_of_a_book_shows_its_last_item_in_the_window() {
     );
 }
 
-/// U3 (it replaces T1 of `in_tamil_a`): the eject button of the device card never stands
-/// on a row of its own. If the widest word of the line fits beside the button, the button
-/// stays beside the line; else ("இணைக்கப்பட்டது" with a longer status) it goes to the row
-/// of the name, and the line takes the width under it.
 #[test]
 fn the_eject_button_stays_on_the_row_of_the_name_of_the_device() {
     tamil();
@@ -103,7 +81,6 @@ fn the_eject_button_stays_on_the_row_of_the_name_of_the_device() {
         "{eject:?} in {head:?}"
     );
     if f(eject.top()) < f(line.top()) {
-        // On the row of the name: the line takes the room under the button.
         assert!(
             f(eject.left()) >= f(name.right()),
             "{eject:?} after {name:?}"
@@ -113,7 +90,6 @@ fn the_eject_button_stays_on_the_row_of_the_name_of_the_device() {
             "{line:?} under {eject:?}"
         );
     } else {
-        // Beside the line: the line ends before the button.
         assert!(
             f(line.right()) <= f(eject.left()),
             "{line:?} under {eject:?}"
@@ -121,8 +97,6 @@ fn the_eject_button_stays_on_the_row_of_the_name_of_the_device() {
     }
 }
 
-/// U4: the menu of the libraries on another computer is as wide as its action at the size
-/// that it draws (13.5 px): "இந்தக் கணினியில் உள்ள நூலகங்களைப் பயன்படுத்து" is not cut.
 #[test]
 fn the_libraries_menu_holds_its_action_at_its_drawn_size() {
     tamil();
@@ -149,7 +123,6 @@ fn the_libraries_menu_holds_its_action_at_its_drawn_size() {
     });
     settle(vcx);
     let menu = drawn(vcx, "libraries-menu");
-    // The padding of the menu and of the item, the icon, its gap, and the label.
     let label = text!("window-use-libraries-here");
     let needed = 5. + 10. + 16. + 10. + width_of(label, 13.5) + 10. + 5.;
     assert!(
@@ -158,7 +131,6 @@ fn the_libraries_menu_holds_its_action_at_its_drawn_size() {
     );
 }
 
-/// The library of a guest of Sid's iMac: the guest card shows in the sidebar.
 fn guest(cx: &mut TestAppContext) -> (gpui::Entity<ryn_ui::LibraryWindow>, &mut VisualTestContext) {
     tamil();
     let mut fake = middlemarch_on_shelves();
@@ -181,8 +153,6 @@ fn guest(cx: &mut TestAppContext) -> (gpui::Entity<ryn_ui::LibraryWindow>, &mut 
     (view, vcx)
 }
 
-/// U5: the heading of the guest card keeps its words whole ("தனிப்பட்ட வாசிப்பு"): the
-/// badge goes under the heading before a word of the heading breaks.
 #[test]
 fn the_heading_of_the_guest_card_breaks_no_word() {
     let mut cx = TestAppContext::single();
@@ -201,8 +171,6 @@ fn the_heading_of_the_guest_card_breaks_no_word() {
     assert!(f(badge.right()) <= f(card.right()), "{badge:?} in {card:?}");
 }
 
-/// The list of the library with the books and the statuses of the sample library, a Kobo,
-/// and three books selected.
 fn sample_list(
     cx: &mut TestAppContext,
 ) -> (gpui::Entity<ryn_ui::LibraryWindow>, &mut VisualTestContext) {
@@ -256,17 +224,10 @@ fn sample_list(
     (view, vcx)
 }
 
-/// U6: the longer headers and statuses of Tamil do not take the room of the titles: the
-/// title of a selected book takes the room before its check ("Klara and the Sun"). A long
-/// title ("Tomorrow, and Tomorrow, and Tomorrow") keeps it whole if the other columns can
-/// give the room; a date is one unit and keeps its width (V4 of round 3, `in_tamil_p`), so
-/// a title that still does not fit takes its whole column and ends with "…".
 #[test]
 fn the_titles_of_the_list_keep_their_room() {
     let mut cx = TestAppContext::single();
     let (_view, vcx) = sample_list(&mut cx);
-    // A title is at most 260 px wide (`.tbl .bk b`): the letters of the tests make
-    // "Tomorrow, and Tomorrow, and Tomorrow" wider than that.
     let whole = |title: &str| width_of(title, 13.).min(260.) - 0.5;
     let klara = named(vcx, "list-title 4".to_owned());
     assert!(
@@ -275,8 +236,6 @@ fn the_titles_of_the_list_keep_their_room() {
     );
     let long = "Tomorrow, and Tomorrow, and Tomorrow";
     let drawn = named(vcx, "list-title 2".to_owned());
-    // The column of the device starts 10 px before its check; the title ends 10 px before
-    // the column of the device.
     let device = named(vcx, "row-on-device 1".to_owned());
     assert!(
         f(drawn.size.width) >= whole(long) || f(drawn.right()) >= f(device.left()) - 20. - 1.,
@@ -284,7 +243,6 @@ fn the_titles_of_the_list_keep_their_room() {
     );
 }
 
-/// Three saved words with an entry each, as `NotebookWords.dc.html` shows them.
 fn three_words() -> Fake {
     let mut fake = Fake::new(vec![detail(row(1, "Middlemarch", &["George Eliot"]))]);
     let book = WordBook {
@@ -331,8 +289,6 @@ fn three_words() -> Fake {
     fake
 }
 
-/// U7: with the full entry of a word open, the rows of the other words keep the width of
-/// the column: their dates and arrows stand at its right edge.
 #[test]
 fn the_closed_words_keep_the_width_of_the_column_beside_an_open_entry() {
     tamil();

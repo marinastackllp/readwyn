@@ -1,9 +1,3 @@
-//! What a reader reads: a book of a library, or a book file outside every library.
-//!
-//! A file is no library. The reader asks [`Source`] for what it reads; a change of
-//! reading data needs a library ([`Source::library`]), so that no such call exists for a
-//! file.
-
 use std::path::PathBuf;
 
 use ryn_api::{
@@ -23,8 +17,6 @@ pub enum Source {
 }
 
 impl Source {
-    /// The library of a book of a library. A file has none, and no call that changes
-    /// reading data.
     pub fn library(&self) -> Option<&LibraryId> {
         match self {
             Source::Library(library) => Some(library),
@@ -75,7 +67,6 @@ impl Source {
         }
     }
 
-    /// Releases the book. A file goes with its copy.
     pub fn close(&self, backend: &dyn Backend, book: BookId) -> ApiResult<()> {
         match self {
             Source::Library(library) => backend.close_reader(library, book),
@@ -84,19 +75,15 @@ impl Source {
     }
 }
 
-/// A library that can take a file: a line of the menu "Add to".
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AddTarget {
     pub library: LibraryId,
     pub name: String,
     pub books: u32,
-    /// The library that the window shows. The button adds to it.
     pub current: bool,
 }
 
 impl AddTarget {
-    /// The book count of the line: "1 book", "412 books". The menu does not group the
-    /// digits.
     pub fn ungrouped_books_text(&self) -> String {
         text!("reader-add-target-books", count = self.books)
     }
@@ -105,12 +92,9 @@ impl AddTarget {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OutsideFile {
     pub id: FileId,
-    /// The copy in the cache folder: the file that an add adds.
     pub copy: PathBuf,
-    /// The libraries that can take the book. Without one, the bar has no add button.
     pub targets: Vec<AddTarget>,
     pub menu: bool,
-    /// An add runs: the button takes no click.
     pub adding: bool,
 }
 
@@ -125,7 +109,6 @@ impl OutsideFile {
         }
     }
 
-    /// The library of the button: the current library, else the first that can take it.
     pub fn target(&self) -> Option<&AddTarget> {
         self.targets
             .iter()
@@ -146,17 +129,14 @@ impl OutsideFile {
         }
     }
 
-    /// The text of the selection popover in the place of the colours.
     pub fn selection() -> &'static str {
         text!("reader-file-no-highlights")
     }
 
-    /// The tooltip of the bookmark button, which is off.
     pub fn bookmark() -> &'static str {
         text!("reader-file-no-bookmark-tip")
     }
 
-    /// The empty list of bookmarks.
     pub fn no_bookmarks() -> &'static str {
         text!("reader-file-no-bookmarks")
     }
@@ -166,22 +146,17 @@ impl OutsideFile {
 pub struct Notice {
     pub text: String,
     pub error: bool,
-    /// The highlight that Undo of the toast brings back (`ReaderHighlightDeleted.dc.html`).
     pub undo: Option<Box<UndoHighlight>>,
-    /// The toast of an error covered this toast before ([`Notices::show`]).
     pub after_error: bool,
 }
 
-/// What Undo of the toast of the reader restores after a delete of a highlight.
 #[derive(Debug, Clone, PartialEq)]
 pub struct UndoHighlight {
     pub delete: UndoDelete,
-    /// The chapter of the highlight: the reader reads it again after the Undo.
     pub chapter: u32,
 }
 
 impl Notice {
-    /// The toast of a step that ended, or of a fact.
     pub fn info(message: impl Into<String>) -> Self {
         Notice {
             text: message.into(),
@@ -191,8 +166,6 @@ impl Notice {
         }
     }
 
-    /// The toast after a delete of a highlight of `chapter`, with the words of the Notebook.
-    /// `undo` is `None` if the library did not list the highlight: the toast has no Undo then.
     pub fn highlight_deleted(undo: Option<UndoDelete>, chapter: u32) -> Self {
         let text = deleted_highlight_text(undo.as_ref().map(|undo| &undo.annotation));
         Notice {
@@ -201,7 +174,6 @@ impl Notice {
         }
     }
 
-    /// The toast after an Undo that failed: it keeps the Undo, so that the user can try again.
     pub fn undo_failed(message: impl Into<String>, undo: Box<UndoHighlight>) -> Self {
         Notice {
             undo: Some(undo),
@@ -209,9 +181,6 @@ impl Notice {
         }
     }
 
-    /// The toast of a step of the reader that stopped: a bookmark, a highlight, the place,
-    /// or Listen (`ReaderError.dc.html`, `ComicReaderError.dc.html`). `message` says what
-    /// happened and what to do (`docs/information/text.md`, "Messages of failure").
     pub fn failure(message: impl Into<String>) -> Self {
         Notice {
             text: message.into(),
@@ -222,25 +191,17 @@ impl Notice {
     }
 }
 
-/// The toast of the reader, and the toasts whose Undo waits under it. A failure never destroys
-/// data (`docs/information/storage.md`, "Never lose data of the user"), so each new toast goes
-/// through [`Notices::show`], which keeps the Undo that it covers. The window follows the same
-/// rule (`crate::book::BookState::undo_toast_replaced`).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Notices {
     shown: Option<Notice>,
-    /// Oldest first. Each one has an Undo.
     waiting: Vec<Notice>,
 }
 
 impl Notices {
-    /// The toast that shows.
     pub fn shown(&self) -> Option<&Notice> {
         self.shown.as_ref()
     }
 
-    /// Shows `notice` in the place of the toast that shows. The Undo of that toast waits if
-    /// `notice` is an error, or if the Undo itself failed before. Else it ends with its toast.
     pub fn show(&mut self, notice: Notice) {
         let by_error = notice.error;
         if let Some(mut covered) = self.shown.replace(notice)
@@ -252,14 +213,11 @@ impl Notices {
         }
     }
 
-    /// The toast that shows ended by its time, or the user closed it: its Undo ends too, and
-    /// the newest toast that waits shows.
     pub fn end(&mut self) {
         self.shown = None;
         self.show_waiting();
     }
 
-    /// If no toast shows, the newest toast that waits shows. Returns true if one does.
     pub fn show_waiting(&mut self) -> bool {
         if self.shown.is_some() {
             return false;
@@ -268,13 +226,12 @@ impl Notices {
         self.shown.is_some()
     }
 
-    /// The press of Undo: takes what it restores, and the toast goes. A toast that waits shows
-    /// after the reply ([`Self::show_waiting`]), so that a second press does not take its Undo.
+    /// A toast that waits shows after the reply ([`Self::show_waiting`]), so that a second press
+    /// does not take its Undo.
     pub fn take_undo(&mut self) -> Option<Box<UndoHighlight>> {
         self.shown.take_if(|notice| notice.undo.is_some())?.undo
     }
 
-    /// The book closes: takes each toast with an Undo, oldest first, for the window.
     pub fn take_undos(&mut self) -> Vec<Notice> {
         let shown = self.shown.take_if(|notice| notice.undo.is_some());
         let mut undos = std::mem::take(&mut self.waiting);
@@ -292,8 +249,6 @@ impl From<Option<Notice>> for Notices {
     }
 }
 
-/// "Opened at your place from Kindle.": the notice of a book that opens at the progress of a
-/// sync of `device`, not at the place of the reader (`ReaderBook::opened_from_device`).
 pub fn device_place_notice(device: Option<ryn_api::DeviceKind>) -> Option<Notice> {
     device.map(|device| {
         Notice::info(text!(
@@ -303,10 +258,7 @@ pub fn device_place_notice(device: Option<ryn_api::DeviceKind>) -> Option<Notice
     })
 }
 
-/// "Opened from your Classics library." A library whose name says "library" keeps it
-/// once: "Opened from your Home library.", "Opened from My library."
 pub fn opened_from(library: &str) -> String {
-    // The sentence does not repeat a word of the name that the user gave the library.
     if library.to_lowercase().starts_with("my ") {
         return text!("reader-opened-from-own", library = library);
     }
@@ -316,14 +268,11 @@ pub fn opened_from(library: &str) -> String {
     text!("reader-opened-from", library = library)
 }
 
-/// The sentence for the other files of a double click on several files.
 pub fn other_files(count: usize) -> Option<String> {
     (count > 0).then(|| text!("reader-other-files", count = count))
 }
 
 impl ReaderDoc {
-    /// Marks the add of the file as running or not, and closes the menu "Add to". The
-    /// reader stays open while the review of matching books or an add runs.
     pub fn set_adding(&mut self, adding: bool) {
         if let Some(file) = &mut self.file {
             file.adding = adding;
@@ -331,8 +280,6 @@ impl ReaderDoc {
         }
     }
 
-    /// Starts the add of the file. It returns false while an add runs, and for a book of a
-    /// library: nothing changes then.
     pub fn start_add(&mut self) -> bool {
         if self.file.as_ref().is_none_or(|f| f.adding) {
             return false;
@@ -351,11 +298,7 @@ impl ReaderModel {
         self.doc.source == Source::File(file)
     }
 
-    /// The file is now `book` of `library`: the bar becomes the bar of a book of a
-    /// library, the place stays, and it is saved from now on. It returns false if the book
-    /// reads another file than the file that shows, or if it has a stored place ("Add to
-    /// that book" of a book that the user read): nothing changes then, and the front end
-    /// opens the book anew at its stored place. The place of the file must not overwrite it.
+    /// A book with a stored place opens anew: the place of the file must not overwrite it.
     pub fn attach(&mut self, library: LibraryId, book: ReaderBook, private: bool) -> bool {
         if book.chapters != self.doc.book.chapters
             || book.chapter_lengths != self.doc.book.chapter_lengths

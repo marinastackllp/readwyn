@@ -1,13 +1,3 @@
-//! The commands of the details and the covers from the metadata sources: the fetch runs as
-//! jobs, the review of what they found, and its use.
-//!
-//! - `details fetch` and `covers find` start the jobs of "Fetch missing details" and "Find
-//!   better covers". They store nothing. `details found JOB` and `covers found JOB` give
-//!   the review, and `details apply JOB` and `covers apply JOB` store it, as the review
-//!   sheets do.
-//! - An image goes to a file, not into the JSON: `covers found` gives the files of the
-//!   cache of the server, and `book lookup --cover-out FILE` writes the found cover.
-
 use ryn_api::health::{DetailField, FieldPick};
 use ryn_api::{BookEdit, CoverImage, FetchQuery};
 use serde_json::{Value, json};
@@ -23,8 +13,6 @@ pub(crate) fn fetch(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     ctx.job_result(job)
 }
 
-/// `details found`. The fields of a change are fields that the book has no value in, so a
-/// change has no current value.
 pub(crate) fn found(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let found = ctx.api()?.found_details(job_id(ctx.arg(0))?)?;
     Ok(Output::List(json::value(&found), &["/changes", "/kept"]))
@@ -68,8 +56,6 @@ pub(crate) fn apply(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     })))
 }
 
-/// A cover image without its bytes: its format, its size, and the size of the cover it
-/// replaces. With `out`, the bytes go to that file, and its path is in the answer.
 fn cover(image: &CoverImage, out: Option<&str>) -> CliResult<Value> {
     let mut value = json!({
         "format": image.extension,
@@ -90,8 +76,6 @@ fn cover(image: &CoverImage, out: Option<&str>) -> CliResult<Value> {
     Ok(value)
 }
 
-/// `book lookup`. `FetchQuery` has no ISBN. To ask by another ISBN, change it with `book
-/// edit --identifier isbn=...` first.
 pub(crate) fn lookup(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let library = ctx.library()?;
     let book = ctx.book(0)?;
@@ -164,8 +148,6 @@ pub(crate) fn covers_apply(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     })))
 }
 
-/// `book cover ID --taller`: the tallest cover of the sources replaces the cover if it is
-/// taller. A cover that the user chose stays.
 pub(crate) fn taller_cover(ctx: &Ctx<'_>) -> CliResult<Output> {
     let library = ctx.library()?;
     let book = ctx.book(0)?;

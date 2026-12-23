@@ -1,8 +1,3 @@
-//! "Send to device again", "Remove from device", and "Restore" change only the e-reader that
-//! the alert names. If another e-reader connects or takes its place while the alert is open or while
-//! the sync first runs, that other e-reader keeps its copy of the book, with the reading
-//! that the library does not have.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -20,8 +15,6 @@ use support::Env;
 const DUNE: BookId = BookId(1);
 const DUNE_KEPUB: &str = "Frank Herbert/Dune - Frank Herbert.kepub.epub";
 
-/// A library, and two Kobos with Dune that synced with it. The other Kobo comes first in
-/// the order of the mount points. Neither is connected: each is a folder of `away`.
 struct TwoKobos {
     env: Env,
     lib: LibraryId,
@@ -54,12 +47,10 @@ impl TwoKobos {
         fs::rename(mount, self.away.join(name)).unwrap();
     }
 
-    /// A mount point before the mount point of `Env::kobo`.
     fn first_mount(&self) -> PathBuf {
         self.env.paths.mount_roots[0].join("A Kobo")
     }
 
-    /// The request of the alert for the Kobo that is connected now.
     fn request(&self, sync_first: bool) -> DeviceCopyRequest {
         let device = self.env.core.detect_device().unwrap().unwrap();
         assert!(device.key.is_some(), "the Kobo synced: {device:?}");
@@ -95,13 +86,10 @@ fn write_kobo_with_dune(mount: &Path) {
     write_calibre_device_files(mount, "main", &[entry]);
 }
 
-/// The bytes of the copy of Dune on the Kobo at `mount`.
 fn dune_at(mount: &Path) -> Vec<u8> {
     fs::read(mount.join(DUNE_KEPUB)).unwrap()
 }
 
-/// The other Kobo connects after the alert named my Kobo, at a mount point that comes
-/// first: the send still goes to my Kobo.
 #[test]
 fn send_again_goes_to_the_named_kobo_if_another_one_comes_first() {
     for sync_first in [true, false] {
@@ -122,7 +110,6 @@ fn send_again_goes_to_the_named_kobo_if_another_one_comes_first() {
     }
 }
 
-/// My Kobo leaves while the alert is open: nothing goes to the Kobo that stays.
 #[test]
 fn send_again_stops_if_the_named_kobo_left() {
     for sync_first in [true, false] {
@@ -143,8 +130,6 @@ fn send_again_stops_if_the_named_kobo_left() {
     }
 }
 
-/// Each Kobo has the volume name `KOBOeReader`, so another Kobo can take the mount point of
-/// the named one: the send and the removal stop.
 #[test]
 fn another_kobo_at_the_same_mount_point_keeps_its_copy() {
     for sync_first in [true, false] {
@@ -171,7 +156,6 @@ fn another_kobo_at_the_same_mount_point_keeps_its_copy() {
     }
 }
 
-/// A backup that names no e-reader: the core cannot tell that it is not of the other Kobo.
 #[test]
 fn a_restore_leaves_another_kobo_at_the_same_mount_point_as_it_is() {
     const DATABASE: &str = ".kobo/KoboReader.sqlite";

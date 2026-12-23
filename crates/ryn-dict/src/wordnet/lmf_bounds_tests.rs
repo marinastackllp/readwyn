@@ -1,7 +1,3 @@
-//! The bounds of the reader of the WN-LMF file: a file over a bound fails the read with its
-//! message, a list keeps at most its bound of items, and the reader reads no DTD and
-//! expands no other entity.
-
 use super::*;
 
 use std::io::Write;
@@ -85,8 +81,6 @@ fn the_reader_gives_the_parts_of_an_entry_and_of_a_synset() {
 
 #[test]
 fn an_attribute_value_keeps_its_tab_and_line_break() {
-    // The value is unescaped only, as quick-xml 0.38 gave it: `Attribute::unescape_value`
-    // of 0.40 and later turns a tab and a line break into spaces.
     let mut reader =
         Reader::from_str("<Lemma writtenForm=\"one\ttwo\r\nthree &#9; four\" partOfSpeech=\"n\"/>");
     let Ok(Event::Empty(start)) = reader.read_event() else {
@@ -127,7 +121,6 @@ fn sec_a_doctype_with_declarations_and_an_unknown_entity_fail_the_read() {
     );
     assert!(items(external.as_bytes()).is_err());
     let unknown = lmf(&body.replace("cat", "&ext;"));
-    // The words of the XML reader go to the log, not into the message.
     let error = items(unknown.as_bytes()).unwrap_err();
     assert_eq!(error, text!("dict-wordnet-not-read"));
     let in_text = lmf(r#"<Synset id="s"><Definition>a &big; thing</Definition></Synset>"#);
@@ -193,7 +186,6 @@ fn sec_an_element_too_deep_or_with_too_many_attributes_fails_the_read() {
 
 #[test]
 fn sec_a_file_that_inflates_far_more_than_xml_fails_early() {
-    // Small elements, so that no event passes its bound first.
     let mut file = b"<?xml version=\"1.0\"?><LexicalResource>".to_vec();
     file.extend_from_slice(&b"<x/>".repeat((INFLATE_MARGIN as usize) + (8 << 20)));
     let data = gzip(&file);

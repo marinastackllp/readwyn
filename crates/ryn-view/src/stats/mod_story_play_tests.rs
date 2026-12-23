@@ -1,7 +1,3 @@
-//! The story plays by itself: each card shows for its time ([`card_time`]), a pause or a hold
-//! stops the clock, and the last card stays. The clock of these tests is the time that the
-//! front end gives to [`StoryState::advance`].
-
 use std::time::Duration;
 
 use super::*;
@@ -18,8 +14,6 @@ fn summary() -> ReviewCard {
     }
 }
 
-/// A story of `cards` summary cards, with its cards. Its framing cards come first: Opening,
-/// Rain on the window, Moments, and Closing ([`story_cards`]).
 fn story(cards: usize) -> StoryState {
     let mut state = StatsState::default();
     let home = ryn_api::LibraryId("home".into());
@@ -38,7 +32,6 @@ fn story(cards: usize) -> StoryState {
 
 const SECOND: Duration = Duration::from_secs(1);
 
-/// The index of the first summary card of `story`.
 fn first_summary(story: &StoryState) -> usize {
     story
         .cards()
@@ -104,7 +97,6 @@ fn the_card_of_the_shelf_turns_after_the_time_of_its_shelf() {
         .iter()
         .position(|c| matches!(c, StoryCard::Shelf(_)))
         .expect("the shelf");
-    // 2 covers: 4 s of breath, 3.2 s of glide, 0.8 s of fade, and 6 s of last words.
     assert_eq!(story.card_time(), Duration::from_millis(14_000));
     let shelf = story.index;
     assert!(!story.advance(Duration::from_millis(13_999)));
@@ -221,7 +213,6 @@ fn the_music_plays_with_the_story_and_goes_on_on_the_last_card() {
     story.toggle_play();
     story.index = story.count() - 1;
     assert!(story.is_last() && !story.runs(), "the story stops");
-    // The owner, 2026-12-06: the music keeps playing on the last card.
     assert_eq!(story.music(false), Music::Plays, "the last card");
     assert_eq!(story.music(true), Music::Paused, "muted on the last card");
     story.hold();

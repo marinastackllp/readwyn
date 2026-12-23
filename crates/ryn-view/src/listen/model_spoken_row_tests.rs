@@ -42,7 +42,6 @@ fn spoken(voice: Option<VoiceOption>, offer: Option<VoicePack>, language: &str) 
     rows[0].spoken.clone()
 }
 
-/// The chosen voice says its accent, which the drawn line does not name.
 #[test]
 fn a_row_with_a_voice_says_the_language_and_the_voice_with_its_accent() {
     assert_eq!(
@@ -51,7 +50,6 @@ fn a_row_with_a_voice_says_the_language_and_the_voice_with_its_accent() {
     );
 }
 
-/// A comma stands for each middle dot of the drawn line, and the sentence has one full stop.
 #[test]
 fn a_row_without_a_voice_says_the_language_and_its_line() {
     let offer = |state| Some(pack("natural", state));
@@ -73,7 +71,6 @@ fn a_line_that_names_its_language_is_said_alone() {
     assert_eq!(spoken(None, None, "ta"), "No voices for Tamil yet.");
 }
 
-/// The alert of "Remove…" names the one voice of a download, or the group.
 #[test]
 fn the_alert_names_the_voice_of_a_download_of_one_voice() {
     let settings = SpeakSettings {

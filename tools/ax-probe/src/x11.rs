@@ -1,8 +1,3 @@
-//! The X11 display of a Linux desktop: the window of a process comes to the front, as a
-//! click on its entry in the task bar does, and the screen gives its image. A key of AT-SPI
-//! goes to the window that has the focus of the system, so [`crate::linux::App::key`]
-//! brings the window of the app to the front first, as the macOS client does.
-
 use x11rb::connection::Connection;
 use x11rb::protocol::xproto::{
     AtomEnum, ClientMessageEvent, ConnectionExt as _, EventMask, ImageFormat, Window,
@@ -15,13 +10,11 @@ fn error(e: impl std::fmt::Display) -> String {
     format!("X11: {e}")
 }
 
-/// A connection to the display of `DISPLAY`, with the authority of `XAUTHORITY`.
 pub struct Display {
     conn: RustConnection,
     root: Window,
 }
 
-/// The image of a screen: `width` × `height` pixels, three bytes (red, green, blue) each.
 pub struct Image {
     pub width: u32,
     pub height: u32,
@@ -45,7 +38,6 @@ impl Display {
             .atom)
     }
 
-    /// The values of the 32-bit property `name` of `window`.
     fn cardinals(&self, window: Window, name: &str, kind: AtomEnum) -> Result<Vec<u32>> {
         let atom = self.atom(name)?;
         let reply = self
@@ -57,8 +49,6 @@ impl Display {
         Ok(reply.value32().map(Iterator::collect).unwrap_or_default())
     }
 
-    /// The top windows of the process `pid`, by `_NET_WM_PID` of the windows that the
-    /// window manager lists.
     pub fn windows_of(&self, pid: u32) -> Result<Vec<Window>> {
         let mut windows = Vec::new();
         for window in self.cardinals(self.root, "_NET_CLIENT_LIST", AtomEnum::WINDOW)? {
@@ -73,7 +63,6 @@ impl Display {
         Ok(windows)
     }
 
-    /// The window that has the focus of the window manager, or 0 for none.
     pub fn active_window(&self) -> Result<Window> {
         Ok(self
             .cardinals(self.root, "_NET_ACTIVE_WINDOW", AtomEnum::WINDOW)?
@@ -82,9 +71,7 @@ impl Display {
             .unwrap_or(0))
     }
 
-    /// Asks the window manager to activate `window`, as a task bar does (EWMH
-    /// `_NET_ACTIVE_WINDOW` with the source 2, a pager). The window manager acts later:
-    /// the caller waits for [`Display::active_window`].
+    /// The window manager acts later: the caller waits for [`Display::active_window`].
     pub fn activate(&self, window: Window) -> Result<()> {
         let atom = self.atom("_NET_ACTIVE_WINDOW")?;
         // Source 2 (a pager), time 0 (now), no window of this client is active.
@@ -100,7 +87,6 @@ impl Display {
         self.conn.flush().map_err(error)
     }
 
-    /// The image of the whole screen.
     pub fn screen(&self) -> Result<Image> {
         let screen = &self.conn.setup().roots[0];
         let (width, height) = (screen.width_in_pixels, screen.height_in_pixels);
@@ -120,8 +106,7 @@ impl Display {
         if bits != 32 {
             return Err(format!("X11: a screen of {bits} bits per pixel"));
         }
-        // A pixel of 32 bits in the byte order of a little-endian server: blue, green, red,
-        // and a byte that is not used.
+        // The byte order of a little-endian server: blue, green, red, and a byte that is not used.
         let rgb = reply
             .data
             .as_chunks::<4>()

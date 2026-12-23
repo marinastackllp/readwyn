@@ -1,6 +1,3 @@
-//! The faults of the computer at the core: each fault gives its message of
-//! `locales/en/fault.ftl`, and never a silent change.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -8,8 +5,6 @@ use ryn_api::calls::*;
 use ryn_api::{BookQuery, ErrorKind};
 use support::Env;
 
-/// A library whose folder is gone (a disk that left, a folder that the user moved) says so,
-/// and does not open as an empty library. When the folder comes back, the library is whole.
 #[test]
 fn a_library_whose_folder_is_gone_says_so() {
     let env = Env::new();
@@ -48,8 +43,6 @@ fn a_library_whose_folder_is_gone_says_so() {
     );
 }
 
-/// A library whose folder goes while it is open: a new book does not make the folder again
-/// (a second, partial library under the old name), it gives the message of the fault.
 #[test]
 fn a_book_added_after_the_folder_went_does_not_make_it_again() {
     let env = Env::new();
@@ -78,8 +71,6 @@ fn a_book_added_after_the_folder_went_does_not_make_it_again() {
     assert!(!folder.exists(), "the app made the folder again");
 }
 
-/// A power loss or a kill in the middle of a save leaves a temporary file. The next start
-/// removes it, and the temporary files of a process that runs stay (`ryn_api::fs_temp`).
 #[cfg(unix)]
 #[test]
 fn a_start_removes_the_temporary_files_of_a_stopped_process() {
@@ -94,7 +85,7 @@ fn a_start_removes_the_temporary_files_of_a_stopped_process() {
         .unwrap()
         .data_folder;
     let app = env.paths.app_support.clone();
-    // A process ID that no process has: above the limit of Linux and macOS.
+    // The process ID is above the limit of Linux and macOS, so no process has it.
     let stopped = app.join(".settings.json.99999999-1a.tmp");
     let blob = folder.join("blobs/.tmp-99999999-0");
     let running = app.join(ryn_api::fs_temp::temporary_name("settings.json"));
@@ -104,8 +95,6 @@ fn a_start_removes_the_temporary_files_of_a_stopped_process() {
     env.restart();
     env.core.list_books(&lib, &BookQuery::default()).unwrap();
     assert!(!stopped.exists());
-    // The blobs have a sweep of their own, on a thread of its own after the open of the
-    // library.
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
     while blob.exists() && std::time::Instant::now() < deadline {
         std::thread::sleep(std::time::Duration::from_millis(10));
@@ -114,9 +103,6 @@ fn a_start_removes_the_temporary_files_of_a_stopped_process() {
     assert!(running.exists());
 }
 
-/// An import from calibre whose process stopped (a power loss, a kill) left a library with
-/// the mark of an unfinished import. The next process that takes the libraries removes it,
-/// and the import works again under the same name.
 #[test]
 fn a_start_undoes_an_import_that_did_not_end() {
     let mut env = Env::new();
@@ -128,14 +114,12 @@ fn a_start_undoes_an_import_that_did_not_end() {
         .into_iter()
         .find(|l| l.id == lib)
         .unwrap();
-    // The identity file as an import that has not ended leaves it.
     let file = info.data_folder.join("library.json");
     let mut identity: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
     identity["importing"] = serde_json::Value::Bool(true);
     std::fs::write(&file, serde_json::to_vec(&identity).unwrap()).unwrap();
     env.restart();
-    // The process takes the libraries (`Server::with_lock`).
     env.core.hold_libraries();
     assert!(env.core.libraries().unwrap().iter().all(|l| l.id != lib));
     assert!(!info.data_folder.exists());
@@ -143,18 +127,12 @@ fn a_start_undoes_an_import_that_did_not_end() {
     assert_eq!(again.library.name, info.name);
 }
 
-/// A second copy of the app starts while the first copy makes a new library. The new folder
-/// has a temporary name with the ID of the process that makes it until its identity file is
-/// in it, and then its own name (`Core::create_library_marked`). The start keeps such a
-/// folder of a process that runs, also while it is empty, and removes the one of a process
-/// that stopped. A library made in one step leaves no temporary folder.
 #[test]
 fn a_start_keeps_the_new_library_folder_of_a_process_that_runs() {
     let mut env = Env::new();
     let root = env.paths.libraries_root.clone();
     std::fs::create_dir_all(&root).unwrap();
     let running = root.join(ryn_api::fs_temp::temporary_name("library"));
-    // A process ID that no process has: above the limit of Linux and macOS.
     let stopped = root.join(".library.99999999-1a.tmp");
     std::fs::create_dir(&running).unwrap();
     std::fs::create_dir(&stopped).unwrap();

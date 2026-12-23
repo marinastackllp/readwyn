@@ -1,23 +1,5 @@
-//! The layouts of the Kobo device database that Readwyn knows, and the check before a
-//! write (`docs/information/kobo.md`, "Writes to the Kobo database").
-//!
-//! The firmware records the version of the database in `DbVersion.version` and upgrades
-//! the database step by step. Readwyn reads and writes the databases of versions
-//! [`OLDEST_VERSION`] (firmware 3.19) to [`NEWEST_VERSION`] (firmware 6.0), the Kobo-made
-//! Tolino firmware 5.x included. Before a write, [`Layout::check`] compares the version
-//! and the columns of each table that Readwyn reads or writes with the layout of that
-//! version. If they differ, Readwyn writes nothing.
-//!
-//! The data of this module is Readwyn's own description of the layouts of the private note
-//! `kobo-database.md`: for each column, the first and the last database version that has
-//! it. The test fixtures keep a separate description
-//! (`crates/ryn-fixtures/src/kobo_layouts.rs`), so that a mistake in one of them shows in
-//! the tests.
-//!
-//! Each rule of the Kobo code that depends on the firmware holds for every supported
-//! version. The tests run each read and each write against the layout of each database
-//! version that a known firmware writes, and against the layouts of the upgrade paths
-//! (`crates/ryn-kobo/tests/checks/layout_every_database_version.rs`).
+//! `crates/ryn-fixtures/src/kobo_layouts.rs` keeps a separate description on purpose: a mistake in
+//! one of them shows in the tests.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -26,13 +8,10 @@ use rusqlite::types::Value;
 use ryn_api::{DeviceFeature, UnavailableFeature};
 use ryn_text::text;
 
-/// The oldest database version that Readwyn writes: firmware 3.19, the last firmware of
-/// the Kobo Mini.
 pub const OLDEST_VERSION: i64 = 126;
-/// The newest database version that Readwyn writes: firmware 6.0.
 pub const NEWEST_VERSION: i64 = 222;
 
-/// A column: its name, and the first and the last database version that has it.
+/// The name, and the first and the last database version that has the column.
 type Column = (&'static str, i64, i64);
 
 const N: i64 = NEWEST_VERSION;
@@ -259,8 +238,6 @@ const USER: &[Column] = &[
     ("DeviceRegistrationId", 211, N),
 ];
 
-/// The tables that Readwyn reads or writes: the name, the first database version that
-/// has the table, and its columns.
 // Not UI text: the names of the tables of the device database.
 const TABLES: [(&str, i64, &[Column]); 7] = [
     ("content", 1, CONTENT),
@@ -272,18 +249,16 @@ const TABLES: [(&str, i64, &[Column]); 7] = [
     ("user", 1, USER),
 ];
 
-/// Columns that one upgrade path of the firmware never added. A database of such a path
-/// lacks every column of the group, also after later upgrades; a database of the other
-/// paths has every column of it.
+/// Columns that one upgrade path of the firmware never added. A database has all of them or none,
+/// also after later upgrades.
 struct PathVariant {
     first: i64,
     last: i64,
     columns: &'static [(&'static str, &'static str)],
 }
 
-/// Firmware 3.19 has its own step 126. A Kobo that ran it keeps none of the columns of
-/// the step 126 of firmware 4.0. Firmware 5.x and 6.0 make a new database, so the path
-/// ends at version 176.
+/// Firmware 3.19 has its own step 126, without the columns of the step 126 of firmware 4.0.
+/// Firmware 5.x and 6.0 make a new database, so the path ends at 176.
 const STEP_126_OF_3_19: PathVariant = PathVariant {
     first: 126,
     last: 176,
@@ -314,9 +289,8 @@ const STEP_98_OF_3_4_1: PathVariant = PathVariant {
 
 const VARIANTS: [&PathVariant; 2] = [&STEP_126_OF_3_19, &STEP_98_OF_3_4_1];
 
-/// Columns that firmware 5.18 adds with a coded name, and that step 222 of firmware 6.0
-/// renames: the table, the plain name, the coded name, and the versions that can have the
-/// coded name.
+/// Firmware 5.18 adds these columns with a coded name, and step 222 of firmware 6.0 renames them:
+/// the table, the plain name, the coded name, and the versions that can have it.
 // Not UI text: the names of the tables and the columns of the device database.
 const CODED_NAMES: [(&str, &str, &str, i64, i64); 3] = [
     (
@@ -336,22 +310,15 @@ const CODED_NAMES: [(&str, &str, &str, i64, i64); 3] = [
     ("user", "StackSubscription", "_14d35ff1c5b210b5_", 210, 221),
 ];
 
-/// Why Readwyn does not write to a device database.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LayoutProblem {
-    /// `DbVersion` has no number.
     NoVersion,
-    /// A database of a firmware older than 3.19.
     TooOld(i64),
-    /// A database of a firmware newer than 6.0 that Readwyn does not know.
     TooNew(i64),
-    /// The columns of a table differ from the layout of the version.
     Table { version: i64, table: &'static str },
 }
 
 impl LayoutProblem {
-    /// The reason that the user sees: one sentence for the error of the write and for
-    /// the list "Not available on this Kobo" of the Sync screen.
     pub fn reason(&self) -> String {
         match self {
             LayoutProblem::NoVersion => text!("kobo-layout-no-version").to_owned(),
@@ -364,15 +331,9 @@ impl LayoutProblem {
     }
 }
 
-/// The version and the columns of the tables that Readwyn uses, as a device database has
-/// them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Layout {
-    /// `DbVersion.version`, as the firmware reads it: the value of the first row as an
-    /// integer. `None` if the table, its row, or the number is missing.
     pub version: Option<i64>,
-    /// The columns of each table of [`TABLES`], in lower case (SQLite compares the names
-    /// without case). A table that the database does not have is missing.
     tables: BTreeMap<&'static str, BTreeSet<String>>,
 }
 
@@ -403,14 +364,12 @@ impl Layout {
         Ok(Layout { version, tables })
     }
 
-    /// True if the database has the table.
     pub fn has_table(&self, table: &str) -> bool {
         self.tables
             .keys()
             .any(|name| name.eq_ignore_ascii_case(table))
     }
 
-    /// True if the database has the column of the table.
     pub fn has(&self, table: &str, column: &str) -> bool {
         self.tables
             .iter()
@@ -418,9 +377,6 @@ impl Layout {
             .is_some_and(|(_, columns)| columns.contains(&column.to_ascii_lowercase()))
     }
 
-    /// `Ok` if Readwyn knows this layout: the version is one that Readwyn writes, and
-    /// each table that Readwyn reads or writes has the columns of that version, with the
-    /// known differences of the upgrade paths ([`VARIANTS`], [`CODED_NAMES`]).
     pub fn check(&self) -> Result<(), LayoutProblem> {
         let version = self.version.ok_or(LayoutProblem::NoVersion)?;
         if version < OLDEST_VERSION {
@@ -429,7 +385,6 @@ impl Layout {
         if version > NEWEST_VERSION {
             return Err(LayoutProblem::TooNew(version));
         }
-        // The columns that the upgrade path of this database never added.
         let mut left_out: BTreeSet<(&str, String)> = BTreeSet::new();
         for variant in VARIANTS {
             if !(variant.first..=variant.last).contains(&version) {
@@ -484,19 +439,7 @@ impl Layout {
 }
 
 impl crate::KoboDevice {
-    /// The parts of e-reader support that this Kobo lacks, with the reasons. The Sync
-    /// screen lists them, and the review has no rows of them.
-    ///
-    /// - A layout that Readwyn does not know ([`Layout::check`]) takes every part of
-    ///   Readwyn → Device: Readwyn writes nothing to such a database.
-    /// - A database without `Bookmark.Color` (database versions before 175: the 4.38 line
-    ///   and older) has no highlight colours.
-    /// - A database without `content.TimeSpentReading` (a Kobo that ran firmware 3.19) has
-    ///   no time read.
-    /// - A database without `WordList` (before firmware 4.3) has no My Words.
-    ///
-    /// A device whose database cannot be read lacks nothing here: the read of the sync
-    /// names that error.
+    /// A database that does not read lacks nothing here: the read of the sync names that error.
     pub fn unavailable(&self) -> Vec<UnavailableFeature> {
         let Ok(layout) = self.layout() else {
             return Vec::new();
@@ -552,7 +495,6 @@ impl crate::KoboDevice {
     }
 }
 
-/// The column names of a table in lower case. Empty if the database has no such table.
 fn columns_of(conn: &Connection, table: &str) -> rusqlite::Result<BTreeSet<String>> {
     conn.prepare("SELECT name FROM pragma_table_info(?1)")?
         .query_map([table], |r| r.get::<_, String>(0))?

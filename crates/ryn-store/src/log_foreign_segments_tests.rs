@@ -1,7 +1,3 @@
-//! A segment that another device or a sync tool wrote: a byte order mark, a line of
-//! many megabytes, one record repeated a million times, two names of one file. The reader
-//! takes each in a safe form and within a small memory.
-
 use super::*;
 use ryn_api::BookId;
 
@@ -62,7 +58,6 @@ fn a_line_longer_than_the_limit_is_left_out_and_the_others_read() {
     assert_eq!(seqs(&segment), [1, 3]);
     assert!(!segment.discarded_partial);
     assert_eq!(segment.len, text.len() as u64);
-    // The cache marks the whole segment as applied, so the next open reads nothing again.
     let last = segment.offsets[1];
     assert_eq!(last, (text.len() - line(3, &title(1, "C")).len()) as u64);
 }
@@ -140,7 +135,6 @@ fn two_names_of_one_file_are_one_segment() {
         fs::hard_link(&first, link).unwrap();
     }
     assert_eq!(list_segments(dir.path()).unwrap(), [first]);
-    // The writer still numbers its segment after every name.
     let writer = SegmentWriter::open(dir.path(), "owner-1").unwrap();
     assert_eq!(writer.segment_name(), "000941.jsonl");
 }

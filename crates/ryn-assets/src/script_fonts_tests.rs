@@ -22,7 +22,6 @@ fn table(bytes: &[u8]) -> Vec<FontFile> {
     }]
 }
 
-/// A body that gives `cut` bytes and then fails, as a lost connection does.
 struct Cut {
     data: io::Cursor<Vec<u8>>,
     left: usize,
@@ -40,9 +39,6 @@ impl Read for Cut {
     }
 }
 
-/// A host that sends `body`. The first request without a range loses the connection after
-/// `cut` bytes, if `cut` is set. A range request gets the rest with 206. It records the
-/// `Range` header of each request.
 struct Host {
     body: Vec<u8>,
     cut: Mutex<Option<usize>>,
@@ -101,7 +97,6 @@ impl ryn_http::HttpClient for Host {
     }
 }
 
-/// Waits until the download of Tamil is not running.
 fn settled(downloads: &Downloads, paths: &Paths, table: &[FontFile]) -> ScriptFont {
     let end = Instant::now() + Duration::from_secs(10);
     loop {
@@ -147,7 +142,6 @@ fn a_download_that_stops_in_the_middle_goes_on_from_where_it_stopped() {
         vec![None, Some("bytes=20-".to_owned())]
     );
     assert_eq!(faces_in(&paths, &table, Script::Tamil), vec![FACE.to_vec()]);
-    // The user downloaded the font to use it.
     assert_eq!(second.used, Some(ScriptFontUse::Readwyn));
 }
 
@@ -191,7 +185,6 @@ fn a_font_file_that_changed_after_its_check_is_not_used() {
     let file = folder_of(&paths, Script::Tamil).join("NotoSansTamil.ttf");
     let other: Vec<u8> = FACE.iter().map(|b| b ^ 1).collect();
     std::fs::write(&file, &other).unwrap();
-    // The note of the check still names the pinned hash, but the bytes changed.
     assert!(faces_in(&paths, &table, Script::Tamil).is_empty());
 }
 
@@ -215,7 +208,6 @@ fn remove_deletes_the_files_of_the_script_and_its_choice() {
     let state = downloads.state(&paths, &table).remove(0);
     assert!(!state.ready);
     assert_eq!(state.used, None);
-    // A second remove finds nothing and is fine.
     downloads.remove(&paths, Script::Tamil).unwrap();
 }
 
@@ -240,8 +232,6 @@ fn each_file_of_the_table_of_the_app_has_an_address_under_fonts() {
     }
 }
 
-/// Settings that do not read: the removal fails with the fault, and the font stays with its
-/// choice. A removal leaves only the lock of the downloads beside the folder of the font.
 #[test]
 fn remove_with_settings_that_do_not_read_keeps_the_font() {
     let home = tempfile::tempdir().unwrap();
@@ -263,7 +253,6 @@ fn remove_with_settings_that_do_not_read_keeps_the_font() {
     std::fs::remove_dir(&file).unwrap();
     std::fs::write(&file, kept).unwrap();
     downloads.remove(&paths, Script::Tamil).unwrap();
-    // Only the lock of the downloads stays beside the folder of the font.
     let left: Vec<String> = std::fs::read_dir(paths.script_fonts_folder())
         .unwrap()
         .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
@@ -272,7 +261,6 @@ fn remove_with_settings_that_do_not_read_keeps_the_font() {
     assert!(left.is_empty(), "{left:?}");
 }
 
-/// A font file that does not read: the state says why, the font is not silently missing.
 #[cfg(unix)]
 #[test]
 fn a_font_file_that_does_not_read_says_why() {
@@ -282,7 +270,6 @@ fn a_font_file_that_does_not_read_says_why() {
     let folder = folder_of(&paths, Script::Tamil);
     std::fs::create_dir_all(&folder).unwrap();
     let path = folder.join(table[0].name);
-    // A link to itself: each open of it fails.
     std::os::unix::fs::symlink(&path, &path).unwrap();
     let state = Downloads::default().state(&paths, &table).remove(0);
     assert!(!state.ready);
@@ -292,7 +279,6 @@ fn a_font_file_that_does_not_read_says_why() {
     );
 }
 
-/// If the app folder is gone, the state of a font says so.
 #[test]
 fn a_font_in_an_app_folder_that_is_gone_says_why() {
     let home = tempfile::tempdir().unwrap();
@@ -307,8 +293,6 @@ fn a_font_in_an_app_folder_that_is_gone_says_why() {
     );
 }
 
-/// A choice of the downloaded font that the settings cannot keep: the download says why, and
-/// does not say that it worked.
 #[test]
 fn a_choice_that_is_not_saved_fails_the_download() {
     let home = tempfile::tempdir().unwrap();
@@ -330,9 +314,6 @@ fn a_choice_that_is_not_saved_fails_the_download() {
     );
 }
 
-/// A start whose files are all there still checks them under the lock of the downloads. If a
-/// removal took the files meanwhile, the start downloads them again, and saves the choice
-/// only with them.
 #[test]
 fn a_start_after_a_removal_that_took_the_files_downloads_them_again() {
     let home = tempfile::tempdir().unwrap();
@@ -345,17 +326,13 @@ fn a_start_after_a_removal_that_took_the_files_downloads_them_again() {
         .unwrap();
     assert!(settled(&downloads, &paths, &table).ready);
     let folder = folder_of(&paths, Script::Tamil);
-    // The removal of a second copy of the app holds the lock.
     let removal = downloads::hold(&downloads::beside(&folder), &AtomicBool::new(false))
         .unwrap()
         .unwrap();
     let host = Host::new(FACE, None);
-    // The start returns at once: its download waits for the lock on its own thread, and
-    // checks the files only once it holds the lock.
     downloads
         .start(&paths, &table, host.clone(), Script::Tamil)
         .unwrap();
-    // The removal takes the choice and the files, then frees the lock.
     let mut stored = config::Settings::read(&paths).unwrap();
     stored.script_fonts.remove(Script::Tamil.id());
     stored.save(&paths, &[]).unwrap();

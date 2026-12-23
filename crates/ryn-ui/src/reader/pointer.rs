@@ -1,13 +1,9 @@
-//! The mouse and the trackpad on the pages: the press, the hold, the drag of a selection,
-//! the release, and the scroll.
-
 use ryn_view::reader::click::{ClickHits, ClickTarget, LinkHit};
 use ryn_view::reader::unsaved::NoteStore;
 
 use super::*;
 
 impl ReaderView {
-    /// A click on the pages: a mouse press and release at one point.
     pub fn click(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         self.mouse_down(event.position, window, cx);
         self.release(event.position, event.click_count, window, cx);
@@ -20,9 +16,6 @@ impl ReaderView {
         Some(self.model.in_text_chapter(shown.chapter, offset))
     }
 
-    /// The canonical-text offset that a drag reaches at a window position. In the view
-    /// Scroll a pointer outside the column counts at its nearest line in the view, and past
-    /// an edge with no more column in the chapter it reaches the end of the chapter.
     fn drag_offset(&self, window: &Window, position: gpui::Point<gpui::Pixels>) -> Option<u32> {
         let Some(geometry) = self.model.pages.geometry.filter(|g| g.scroll) else {
             return self.offset_under(window, position);
@@ -50,17 +43,11 @@ impl ReaderView {
         layout::char_at(&shown.page, x, y, &measure)
     }
 
-    /// Closes the popovers and the menu. It returns true if one was open. The selection
-    /// ends with its popover or its menu. A text that the user typed in the note editor is
-    /// stored. Without a text, the editor of a new note closes as Cancel does: the highlight
-    /// that "Add note" made for it goes too.
     pub(super) fn close_popovers(&mut self, cx: &mut Context<Self>) -> bool {
         let typed = self.store_typed_note(cx);
         self.drop_popovers(cx) || typed
     }
 
-    /// Stores the text of the note editor and closes it, if the user typed one
-    /// (`ReaderModel::take_typed_note`). It returns false if there is nothing to store.
     pub(super) fn store_typed_note(&mut self, cx: &mut Context<Self>) -> bool {
         let typed = self.note_text(cx);
         let Some(note) = self.model.take_typed_note(&typed) else {
@@ -74,8 +61,7 @@ impl ReaderView {
         self.store_note(note, text!("reader-note-saved"), cx, |_, _, _| {});
     }
 
-    /// Closes the popovers as [`Self::close_popovers`] does, but does not store the text of the
-    /// note editor. Escape also drops a text whose store failed (`Self::escape_open`).
+    /// Does not store the text of the note editor.
     pub(super) fn drop_popovers(&mut self, cx: &mut Context<Self>) -> bool {
         let popover = self.model.marks.popover.is_some();
         if let Some(id) = self.model.marks.close_popover() {
@@ -90,9 +76,8 @@ impl ReaderView {
         popover || lookup || menu || selected
     }
 
-    /// Closes the popovers as [`Self::close_popovers`] does, for a cause that is no end of
-    /// the note by the user: a highlight that "Add note" made stays also without a text
-    /// (`ReaderModel::leave_popover`).
+    /// Not an end of the note by the user: a highlight that "Add note" made stays also without a
+    /// text.
     pub(super) fn leave_popovers(&mut self, cx: &mut Context<Self>) -> bool {
         let popover = self.model.marks.popover.is_some();
         let typed = self.note_text(cx);
@@ -102,26 +87,20 @@ impl ReaderView {
         self.drop_popovers(cx) || popover
     }
 
-    /// A press of the mouse button on the pages starts a selection. Held still, it
-    /// looks up the word under the pointer.
     pub fn mouse_down(
         &mut self,
         position: gpui::Point<gpui::Pixels>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        // A click on the page ends the wash of the note that "Go to the note" reached
-        // (`ReaderFootnoteEnd.dc.html`).
         if self.model.place.note_wash.take().is_some() {
             cx.notify();
         }
-        // The docked contents panel stays open; the footnote and the Text panel close.
         if self.close_footnote() || self.close_text_panel() {
             self.model.marks.selection = None;
             cx.notify();
             return;
         }
-        // A press closes a popover and can still start a selection or a lookup.
         let dismissed = self.close_popovers(cx);
         self.press_chapter(position);
         let offset = if self.model.place.turn.is_none() {
@@ -153,7 +132,6 @@ impl ReaderView {
         cx.notify();
     }
 
-    /// The view Scroll: the text of a press belongs to the chapter under it.
     fn press_chapter(&mut self, position: gpui::Point<gpui::Pixels>) {
         if self.scrolls() {
             self.model.place.pressed_chapter =
@@ -161,8 +139,6 @@ impl ReaderView {
         }
     }
 
-    /// The press `serial` was held still: look up the word under it. The popover opens
-    /// while the button is still down.
     fn hold(&mut self, serial: u64, cx: &mut Context<Self>) {
         let Some(press) = &mut self.pointer.press else {
             return;
@@ -177,9 +153,6 @@ impl ReaderView {
         self.look_up(character, cx);
     }
 
-    /// A press of the secondary button on the pages: the right-click menu of the
-    /// selection, the highlight, or the word under the pointer. On white space, a margin
-    /// or an image it only closes what is open.
     pub fn secondary_down(
         &mut self,
         position: gpui::Point<gpui::Pixels>,
@@ -203,9 +176,6 @@ impl ReaderView {
         cx.notify();
     }
 
-    /// A move with the button down selects from the press to the pointer. A move of
-    /// 4 px or more makes the press a drag, also after a hold opened the lookup: the
-    /// popover closes and the selection starts at the pressed word.
     pub fn mouse_move(
         &mut self,
         position: gpui::Point<gpui::Pixels>,
@@ -228,7 +198,6 @@ impl ReaderView {
         self.follow_edge(window, cx);
     }
 
-    /// Selects from the press to `position`. The press becomes a drag.
     pub(crate) fn select_to(
         &mut self,
         position: gpui::Point<gpui::Pixels>,
@@ -252,9 +221,6 @@ impl ReaderView {
         cx.notify();
     }
 
-    /// The release of the button: after a drag, the selection popover opens under the
-    /// selection. After a hold, nothing else happens. A click opens a highlight, follows
-    /// a link, or turns the page.
     pub fn mouse_up(
         &mut self,
         position: gpui::Point<gpui::Pixels>,
@@ -264,8 +230,6 @@ impl ReaderView {
         self.release(position, 1, window, cx);
     }
 
-    /// The release of the button as [`ReaderView::mouse_up`], with the count of the click:
-    /// the second click of a double-click does not turn the page.
     pub fn release(
         &mut self,
         position: gpui::Point<gpui::Pixels>,
@@ -323,8 +287,6 @@ impl ReaderView {
         }
     }
 
-    /// A move of the pointer without a press: the footer shows the address of the link
-    /// that leaves the book under it.
     pub(super) fn hover(&mut self, position: gpui::Point<gpui::Pixels>, cx: &mut Context<Self>) {
         let address = (self.model.place.turn.is_none())
             .then(|| self.page_point(position))
@@ -336,8 +298,6 @@ impl ReaderView {
         }
     }
 
-    /// The page that shows under a window position, and the position in the page's text
-    /// column.
     fn page_point(&self, position: gpui::Point<gpui::Pixels>) -> Option<(ShownPage, f32, f32)> {
         let geometry = self.model.pages.geometry?;
         let (x, y) = (f32::from(position.x), f32::from(position.y));
@@ -351,8 +311,6 @@ impl ReaderView {
         })
     }
 
-    /// The pages that show: the pages of the spread, or the pages of the column in the
-    /// view.
     pub(crate) fn shown_pages(&self) -> Vec<ShownPage> {
         let Some(geometry) = self.model.pages.geometry else {
             return Vec::new();
@@ -400,7 +358,6 @@ impl ReaderView {
             .collect()
     }
 
-    /// The chapter that the selection, the popovers, and the menu belong to.
     pub(crate) fn text_chapter(&self) -> u32 {
         self.model.place.text_chapter()
     }
@@ -409,7 +366,6 @@ impl ReaderView {
         self.model.scrolls()
     }
 
-    /// A trackpad swipe or a scroll turns one page per gesture.
     pub fn scroll(&mut self, event: &ScrollWheelEvent, cx: &mut Context<Self>) {
         if self.scrolls() {
             let dy = match event.delta {

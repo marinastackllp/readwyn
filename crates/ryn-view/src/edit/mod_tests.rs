@@ -112,7 +112,6 @@ fn a_book_without_an_author_opens_with_an_empty_authors_field() {
     assert!(form.values.authors.is_empty());
     assert_eq!(form.heading, "Middlemarch (Penguin Classics)");
     assert_eq!(form.changes(), 0);
-    // A new name replaces the stored "Unknown".
     form.values.authors.push("Euclid".into());
     assert_eq!(
         form.edit().unwrap().authors,
@@ -406,9 +405,6 @@ fn a_fetch_adds_genres_replaces_an_estimate_and_names_its_sources() {
     assert!(form.edit().unwrap().fetched_from.is_empty());
 }
 
-/// M53 of the manual: a second "Fetch details" kept the genres, the page count, and the
-/// identifiers of the first fetch in the sheet. It replaces them now; what the user typed
-/// stays.
 #[test]
 fn a_second_fetch_replaces_what_the_first_fetch_filled_and_keeps_what_the_user_typed() {
     let mut form = form();
@@ -431,7 +427,6 @@ fn a_second_fetch_replaces_what_the_first_fetch_filled_and_keeps_what_the_user_t
         ["Classics", "Fiction", "Literary fiction", "Victorian"]
     );
     assert_eq!(form.values.pages, "904");
-    // The user types over one fetched identifier.
     for (scheme, value) in &mut form.values.identifiers {
         if scheme == "amazon" {
             *value = "B999".into();
@@ -447,13 +442,9 @@ fn a_second_fetch_replaces_what_the_first_fetch_filled_and_keeps_what_the_user_t
         field_sources: BTreeMap::new(),
     };
     assert_eq!(form.apply_lookup(&second, None), 3);
-    // The genres of the first fetch go; the genres of the book stay.
     assert_eq!(form.values.genres, ["Classics", "Fiction", "Romance"]);
     assert_eq!(form.added(&Field::Genres), Some(vec!["Romance".to_owned()]));
-    // The page count of the second fetch replaces the one of the first.
     assert_eq!(form.values.pages, "912");
-    // The identifiers of the first fetch go, the typed one stays, and the second fetch
-    // fills its own.
     assert_eq!(form.values.identifier("google"), "");
     assert!(!form.changed(&Field::Identifier("google".into())));
     assert_eq!(form.values.identifier("openlibrary"), "OL2M");
@@ -462,8 +453,6 @@ fn a_second_fetch_replaces_what_the_first_fetch_filled_and_keeps_what_the_user_t
         form.fetch_notice().map(|n| n.0).as_deref(),
         Some("Fetched from Open Library. 3 fields changed.")
     );
-    // A third fetch without values leaves the sheet as it was before the fetches, but for
-    // what the user typed.
     let empty = MetadataLookup {
         sources_used: vec!["google".into()],
         ..MetadataLookup::default()
@@ -486,7 +475,6 @@ fn a_second_fetch_keeps_a_value_that_the_user_changed_after_the_first() {
         ..MetadataLookup::default()
     };
     form.apply_lookup(&first, None);
-    // The user types a page count, and removes a fetched genre by hand.
     form.values.pages = "900".into();
     form.values.genres.retain(|g| g != "Fiction");
     let second = MetadataLookup {
@@ -496,10 +484,7 @@ fn a_second_fetch_keeps_a_value_that_the_user_changed_after_the_first() {
         ..MetadataLookup::default()
     };
     form.apply_lookup(&second, None);
-    // A typed page count is not an estimate: the second fetch does not replace it.
     assert_eq!(form.values.pages, "900");
-    // The genres that the user changed stay as the user left them, and the second fetch
-    // adds its own.
     assert_eq!(form.values.genres, ["Classics", "Victorian", "Romance"]);
 }
 
@@ -650,8 +635,6 @@ fn speaker(id: &str, name: &str, tag: &str, accent: &str, quality: VoiceQuality)
     }
 }
 
-/// English with Heart and Fable ready, Cori ready, and Joe not downloaded. `chosen`
-/// names the voice of English in Settings.
 fn english(chosen: Option<&str>) -> SpeakLanguage {
     let mut joe = speaker(
         "standard-joe",
@@ -698,13 +681,11 @@ fn english(chosen: Option<&str>) -> SpeakLanguage {
 #[test]
 fn the_voice_is_automatic_with_its_source_until_the_user_chooses_one() {
     let mut form = form();
-    // Before the backend answers, the field names the language.
     assert_eq!(form.voice_text(), "English");
     assert_eq!(
         form.voice_note().as_deref(),
         Some("Automatic · from the spelling")
     );
-    // The book is British English: Automatic picks the British Natural voice.
     form.set_listening(Some(english(None)));
     assert_eq!(form.voice_text(), "Fable");
     assert_eq!(
@@ -756,7 +737,6 @@ fn the_menu_lists_the_ready_voices_by_quality_then_the_system_voice() {
         .map(|v| (v.name.as_str(), v.accent.as_str()))
         .collect();
     assert_eq!(names, [("Heart", "American"), ("Fable", "British")]);
-    // Joe is not downloaded: the menu does not list it.
     assert_eq!(menu.groups[1].voices.len(), 1);
     assert_eq!(menu.system_line, "Only for looked-up words · English (UK)");
     assert!(!menu.system_chosen);
@@ -821,7 +801,6 @@ fn a_change_of_language_sets_the_voice_back_to_automatic() {
     form.set_language(Some("tam".into()));
     assert!(form.changed(&Field::Voice));
     assert_eq!(form.values.voice, None);
-    // Until the voices of the new language come, the field names the language.
     assert_eq!(form.voice_text(), "Tamil");
     assert_eq!(form.voice_note().as_deref(), Some("Automatic"));
 }
@@ -965,7 +944,6 @@ fn library() -> LibraryId {
 
 const OTHER_BOOK: BookId = BookId(2);
 
-/// Another book of the library of the sheet.
 fn other_book(form: &EditForm) -> EditBook {
     EditBook {
         book: OTHER_BOOK,
@@ -973,7 +951,6 @@ fn other_book(form: &EditForm) -> EditBook {
     }
 }
 
-/// The book with the ID of the book of the sheet in another library.
 fn other_library(form: &EditForm) -> EditBook {
     EditBook {
         library: LibraryId("other".into()),
@@ -1041,7 +1018,6 @@ fn fetch_from(source: &str) -> CoverSource {
     }
 }
 
-/// The user typed a new title and another author, and did not save.
 fn typed_form() -> EditForm {
     let mut form = form();
     form.values.title = "  Middlemarch  ".into();
@@ -1148,9 +1124,6 @@ fn a_metadata_reply_with_a_cover_names_the_source_of_the_cover() {
     assert_eq!(form.cover_from.as_deref(), Some("Open Library"));
 }
 
-/// The cover of "Fetch details" says only "New cover · Open Library"
-/// (`EditDetailsFetched.dc.html`). Only "Fetch a cover" shows both sizes
-/// (`CoversFetch.dc.html`).
 #[test]
 fn a_cover_of_fetch_metadata_shows_no_sizes() {
     let mut form = form();
@@ -1170,7 +1143,6 @@ fn a_cover_of_fetch_metadata_shows_no_sizes() {
     assert!(form.apply_metadata(&lookup, &form.edit_book()));
     assert!(form.cover_line().is_some());
     assert_eq!(form.cover_sizes(), None);
-    // As the capture of the sheet does: the sheet shows the cover of the lookup.
     form.set_cover(Some(fetched.clone()), Some("Open Library".into()));
     assert_eq!(form.cover_sizes(), None);
     let asked = form.edit_book();
@@ -1214,8 +1186,6 @@ fn a_saved_edit_shows_how_many_fields_changed() {
     );
 }
 
-/// "Save 2 changes" saves the series and its number, and the core counts them as one field:
-/// the message says the count of "Save", not "Saved 1 change".
 #[test]
 fn the_message_after_a_save_says_the_count_of_save() {
     let mut form = form();
@@ -1235,7 +1205,6 @@ fn the_message_after_a_save_says_the_count_of_save() {
     assert_eq!(state.notices.message.as_deref(), Some("Saved 2 changes."));
 }
 
-/// Each Undo names its field and says what it takes back, not only "Undo".
 #[test]
 fn an_undo_says_its_field_and_what_it_takes_back() {
     let mut form = form();
@@ -1272,8 +1241,6 @@ fn a_name_that_goes_in_or_out_of_a_list_is_spoken() {
     );
 }
 
-/// The scheme "uri" has the label "Web address", so that its field says that it holds an
-/// identifier, not only "uri entry". A scheme that the app does not know keeps its name.
 #[test]
 fn the_field_of_an_identifier_says_that_it_is_an_identifier() {
     assert_eq!(identifier_spoken("uri"), "Identifier, Web address");
@@ -1326,7 +1293,6 @@ fn a_text_field_reads_and_takes_its_text() {
     assert_eq!(form.values.series, "Penguin");
     assert!(form.set_text(&Field::Identifier("goodreads".into()), "1".into()));
     assert_eq!(form.values.identifier("goodreads"), "1");
-    // An identifier that the form does not have, and a field that is not text.
     assert!(!form.set_text(&Field::Identifier("asin".into()), "B0".into()));
     assert!(!form.set_text(&Field::Cover, "x".into()));
     assert_eq!(form.changes(), 2);
@@ -1361,7 +1327,6 @@ fn the_placeholders_follow_the_stored_pages_and_the_genres() {
     assert_eq!(form.placeholder(&Field::Authors), "Add author");
     assert_eq!(form.placeholder(&Field::Tags), "Add tag");
     assert_eq!(form.placeholder(&Field::Identifier("isbn".into())), "–");
-    // A list of genres has no placeholder.
     assert_eq!(form.placeholder(&Field::Genres), "");
     form.values.genres.clear();
     assert_eq!(form.placeholder(&Field::Genres), "Add genre");
@@ -1544,7 +1509,6 @@ fn the_form_opens_for_an_admin_and_names_the_device_that_holds_the_book() {
     assert_eq!(state.edit_form(&middlemarch()), None);
 }
 
-/// A word of a line of added names: its texts, and true for a name in bold.
 fn word(runs: &[(&str, bool)]) -> Vec<(String, bool)> {
     runs.iter()
         .map(|(text, bold)| ((*text).to_owned(), *bold))
@@ -1598,7 +1562,6 @@ fn the_voices_of_a_language_that_the_sheet_no_longer_shows_change_nothing() {
     assert_eq!(french.language, "fra");
     assert_eq!(german.book, form.book);
     form.apply_language_voices(&german, lang("de"));
-    // The reply for French comes last: the sheet shows German.
     form.apply_language_voices(&french, lang("fr"));
     assert_eq!(form.listen, lang("de"));
 
@@ -1607,15 +1570,11 @@ fn the_voices_of_a_language_that_the_sheet_no_longer_shows_change_nothing() {
     let mut other = none.clone();
     other.book = OTHER_BOOK;
     form.apply_language_voices(&other, lang("ta"));
-    // The voices of German went with the choice of the language.
     assert_eq!(form.listen, None);
     form.apply_language_voices(&none, lang("en"));
     assert_eq!(form.listen, lang("en"));
 }
 
-/// Undo of the language is the choice of the stored language: the voices of the other
-/// language go, with the voice that the user chose among them, and nothing says that this
-/// computer has no voice for the stored language.
 #[test]
 fn undo_of_the_language_takes_back_the_voices_and_the_voice_of_the_other_language() {
     let mut detail = middlemarch();
@@ -1665,8 +1624,6 @@ fn the_voices_of_the_first_load_wait_for_no_later_language() {
     assert_eq!(form.listen, Some(french));
 }
 
-/// The first Tab after Title says the list and how many names it holds, not only "Remove
-/// Unknown push button".
 #[test]
 fn a_name_of_a_list_says_its_list_and_its_place() {
     assert_eq!(name_place_spoken(&Field::Authors, 1, 2), "Author 1 of 2");
@@ -1674,8 +1631,6 @@ fn a_name_of_a_list_says_its_list_and_its_place() {
     assert_eq!(name_place_spoken(&Field::Tags, 1, 1), "Tag 1 of 1");
 }
 
-/// The save gives the series the number 1 when the number is empty: the empty number says
-/// what it becomes, and a typed number says nothing more.
 #[test]
 fn an_empty_number_in_the_series_says_that_it_becomes_1() {
     let mut form = form();
@@ -1683,23 +1638,17 @@ fn an_empty_number_in_the_series_says_that_it_becomes_1() {
         form.spoken_note(&Field::Number),
         Some("1 if you leave it empty")
     );
-    // The name keeps its note while the field holds a number: otherwise the name changes at
-    // the first digit, and Orca says the new name "Number in series" after the key.
     form.values.number = "2".into();
     assert_eq!(
         form.spoken_note(&Field::Number),
         Some("1 if you leave it empty")
     );
-    // The other notes stay: the page count from the word count.
     assert_eq!(form.spoken_note(&Field::Pages), form.note(&Field::Pages));
     assert!(form.note(&Field::Pages).is_some());
-    // The drawn note under the number does not change.
     form.values.number.clear();
     assert_eq!(form.note(&Field::Number), None);
 }
 
-/// A placeholder that stands for "no value" is not spoken: the empty Series said "Series
-/// entry None.", as if the field held the word. A placeholder that says what to do stays.
 #[test]
 fn a_placeholder_of_no_value_is_not_spoken() {
     let mut form = form();
@@ -1717,9 +1666,7 @@ fn a_placeholder_of_no_value_is_not_spoken() {
     assert_eq!(form.spoken_placeholder(&Field::Title), Some("Title"));
     assert_eq!(form.spoken_placeholder(&Field::Tags), Some("Add tag"));
     assert_eq!(form.spoken_placeholder(&Field::Authors), Some("Add author"));
-    // The book has genres: the field shows no placeholder.
     assert_eq!(form.spoken_placeholder(&Field::Genres), None);
-    // A book without a page count asks for a word count: that placeholder says what to do.
     form.stored.pages.clear();
     assert_eq!(
         form.spoken_placeholder(&Field::Pages),
@@ -1727,8 +1674,6 @@ fn a_placeholder_of_no_value_is_not_spoken() {
     );
 }
 
-/// The save of a series without a number gives the book the number 1, and the message says
-/// the number, not only "Saved 1 change".
 #[test]
 fn the_message_after_a_save_says_the_number_that_a_series_gets() {
     let mut form = form();
@@ -1747,17 +1692,13 @@ fn the_message_after_a_save_says_the_number_that_a_series_gets() {
         state.notices.message.as_deref(),
         Some("Saved 1 change. The number in the series is 1.")
     );
-    // A typed number is the user's own: the message says only the count.
     form.values.number = "2".into();
     assert_eq!(form.save_request().unwrap().default_number, None);
-    // A save that keeps the series says nothing of a number.
     let mut form = self::form();
     form.values.title = "Middlemarch".into();
     assert_eq!(form.save_request().unwrap().default_number, None);
 }
 
-/// The name of the dialog says the book: otherwise Orca names the dialog "Edit details" and
-/// then says the author alone, "Thoreau, Henry David".
 #[test]
 fn the_name_of_the_sheet_says_its_book() {
     let mut form = form();
@@ -1772,9 +1713,6 @@ fn the_name_of_the_sheet_says_its_book() {
     );
 }
 
-/// The automatic section follows the genres and the tags of the form, with the rule of the
-/// backend: after the tag "poetry" goes into the form, the section choice says "Automatic
-/// (Poetry)" before the save, not the automatic section of the stored book.
 #[test]
 fn the_automatic_section_follows_the_tags_of_the_form() {
     let mut detail = middlemarch();
@@ -1792,13 +1730,10 @@ fn the_automatic_section_follows_the_tags_of_the_form() {
         form.section_menu().first(),
         Some(SectionItem::Automatic { label, chosen: true }) if label == "Automatic (Poetry)"
     ));
-    // The stored genres and tags keep the section that the backend gave.
     form.remove_name(&Field::Tags, 0);
     assert_eq!(form.section_text(), "Automatic (Other)");
 }
 
-/// While the book has an audiobook, the line under the Voice field says that the reader
-/// plays it only in its voice: another voice reads without it (finding M15 of the manual).
 #[test]
 fn the_voice_field_says_that_the_audiobook_plays_only_in_its_voice() {
     let mut form = form();

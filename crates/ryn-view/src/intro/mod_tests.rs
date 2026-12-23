@@ -20,8 +20,6 @@ fn the_first_run_starts_with_the_choices_and_ends_after_the_last_slide() {
     assert!(intro.advance());
 }
 
-/// In an empty library, the last button says where it goes (`Introduction.dc.html`). With
-/// books, it stays "Start reading" (`IntroductionStartReading.dc.html`).
 #[test]
 fn the_last_button_goes_to_the_library_when_the_library_has_no_books() {
     let mut intro = Intro::again();
@@ -34,8 +32,6 @@ fn the_last_button_goes_to_the_library_when_the_library_has_no_books() {
     assert_eq!(intro.next_label(false), "Start reading");
 }
 
-/// Each slide but the last has "Skip", and Escape closes the slides at the first run too.
-/// The sheet of the choices does not close.
 #[test]
 fn skip_and_escape_close_the_slides_of_the_first_run() {
     let mut intro = Intro::first_run();
@@ -74,9 +70,6 @@ fn help_shows_the_slides_again_and_they_can_close() {
     assert!(!intro.ends_first_run());
 }
 
-/// "Skip" shows on each slide but the last, at the first run and when Help shows the
-/// slides again. The last slide has its last button, which does the same. The sheet of the
-/// choices has "Skip introduction" in place of "Skip" ([`Intro::can_skip_choices`]).
 #[test]
 fn skip_shows_on_each_slide_but_the_last() {
     for mut intro in [Intro::first_run(), Intro::again()] {
@@ -94,8 +87,6 @@ fn skip_shows_on_each_slide_but_the_last() {
     }
 }
 
-/// Escape on a slide of the first run does what "Skip" does: the introduction ends, and
-/// the first run does not show again. Escape on the sheet of the choices does nothing.
 #[test]
 fn escape_on_a_slide_of_the_first_run_ends_it_and_not_on_the_choices() {
     let mut intro = Intro::first_run();
@@ -109,9 +100,6 @@ fn escape_on_a_slide_of_the_first_run_ends_it_and_not_on_the_choices() {
     }
 }
 
-/// "Skip introduction" of the sheet of the choices ends the first run at once: the slides
-/// do not show, the choices that the user made on the sheet stay, and the first run does
-/// not show again (`FirstRunAccessibility.dc.html`).
 #[test]
 fn skip_introduction_on_the_choices_ends_the_first_run_without_the_slides() {
     let intro = Intro::first_run();
@@ -138,8 +126,6 @@ fn skip_introduction_on_the_choices_ends_the_first_run_without_the_slides() {
     assert_eq!(intro.slide(), None, "no slide showed");
 }
 
-/// "Skip introduction" is only on the sheet of the choices: the slides have "Skip", and
-/// the slides of Help do not change whether the first run ended.
 #[test]
 fn skip_introduction_is_only_on_the_choices() {
     let mut intro = Intro::first_run();
@@ -154,7 +140,6 @@ fn skip_introduction_is_only_on_the_choices() {
     assert_eq!(again.ended(chosen), chosen);
 }
 
-/// "Skip" says what it skips: its tooltip and its name for a screen reader.
 #[test]
 fn skip_names_what_it_skips() {
     let intro = Intro::again();
@@ -193,9 +178,6 @@ fn each_slide_has_one_sentence_and_there_are_six_at_most() {
     }
 }
 
-/// The sentences name the buttons as the screens draw them: the page of a book draws
-/// "More actions" as the icon button "…", and the reader always shows "Aa" (its label
-/// "Text" shows only in a wide window).
 #[test]
 fn the_sentences_name_the_buttons_as_the_screens_draw_them() {
     let book = Slide::of(Picture::BookMenu).sentence;
@@ -207,8 +189,6 @@ fn the_sentences_name_the_buttons_as_the_screens_draw_them() {
     assert!(!reader.contains("“Text”"), "{reader}");
 }
 
-/// Return presses "Next" on the sheet of the choices. On a slide it presses "Next" while the
-/// focus is on "Next" or on no control; Return on "Back" presses "Back".
 #[test]
 fn return_presses_next_unless_another_control_of_a_slide_has_the_focus() {
     let mut intro = Intro::first_run();
@@ -221,7 +201,6 @@ fn return_presses_next_unless_another_control_of_a_slide_has_the_focus() {
     assert!(!intro.return_presses_next(true));
 }
 
-/// The tooltips of "Back" and "Next" name the arrow keys that do the same.
 #[test]
 fn back_and_next_name_their_arrow_keys() {
     assert_eq!(Intro::first_run().next_tip(false), None);
@@ -235,8 +214,6 @@ fn back_and_next_name_their_arrow_keys() {
     assert_eq!(intro.next_tip(true), Some("Go to my library · →"));
 }
 
-/// The picture of the last slide gives the short form of the welcome page: the same files
-/// that "Add books" takes, comics too, and no folder ("Add books" takes files).
 #[test]
 fn the_start_slide_and_the_welcome_page_name_the_same_files() {
     let picture = text!("intro-picture-add-books-line");

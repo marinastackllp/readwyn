@@ -6,7 +6,6 @@ use super::*;
 use crate::reader::place::{BookClose, CloseRequest, PositionRequest};
 use crate::reader::source::Source;
 
-/// A backend that records the order of its calls.
 #[derive(Default)]
 struct Calls(Mutex<Vec<&'static str>>);
 
@@ -38,10 +37,6 @@ impl PartialBackend for Calls {
     }
 }
 
-/// The list after a close comes after the writes of the close. Before, the window listed
-/// the books while the reader still wrote: the close changed the version of the library
-/// between the list and the facets, and the facets of a library of 10,000 books were
-/// counted again: "Close reader" at 10,000 books took 95 ms.
 #[test]
 fn the_list_after_a_close_comes_after_the_writes_of_the_close() {
     let library = LibraryId("lib".into());

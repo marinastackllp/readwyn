@@ -1,4 +1,3 @@
-// The expected marks of one place are a list of one range.
 #![allow(clippy::single_range_in_vec_init)]
 
 use super::*;
@@ -25,7 +24,6 @@ fn the_tile_of_a_series_says_what_it_counts() {
         "6 of 6 · 3 read"
     );
     assert_eq!(series_tile_line(&group(5, Some(6), Some(0))), "5 of 6");
-    // A Guest Mac gets no reading values.
     assert_eq!(series_tile_line(&group(5, Some(6), None)), "5 of 6");
     assert_eq!(
         series_tile_line(&group(2, None, Some(1))),
@@ -103,7 +101,6 @@ fn the_search_results_list_the_books_of_a_series_row() {
     assert_eq!(results.books[0].title, "The Warden");
 }
 
-/// The words of "herbert dune" mark "Dune" in the title and "Herbert" in the author line.
 #[test]
 fn each_word_of_the_search_marks_its_field() {
     let mut dune = row(1, "Dune", "Frank Herbert", Some("Dune Chronicles"));
@@ -115,10 +112,8 @@ fn each_word_of_the_search_marks_its_field() {
     };
     let results = search_results(&[dune], &facets, "herbert dune");
     assert_eq!(results.books[0].title_marks, [0..4]);
-    // The author line shows the first author that has a mark.
     assert_eq!(results.books[0].sub, "Frank Herbert");
     assert_eq!(results.books[0].sub_marks, [6..13]);
-    // No author or series holds both words.
     assert!(results.authors.is_empty());
     assert!(results.series.is_empty());
     let rows = [row(1, "Dune", "Frank Herbert", None)];
@@ -361,7 +356,6 @@ fn the_time_left_rounds_up_to_minutes() {
     assert_eq!(time_left(7200), "About 2 h left");
 }
 
-/// The time left goes on after "·" of the stack line in small letters (AD2).
 #[test]
 fn the_stack_line_goes_on_after_its_dot_in_small_letters() {
     let line = |seconds| {
@@ -551,7 +545,6 @@ fn a_list_row_shows_a_bar_while_reading_and_a_dash_without_a_value() {
         }
     );
 
-    // A book that the reader gave up has its percent, without the bar.
     book.status = Some(ReadingStatus::DidNotFinish);
     book.rating = Some(0);
     assert_eq!(
@@ -592,8 +585,6 @@ fn a_screen_reader_hears_the_chosen_search_result_and_its_place() {
     assert_eq!(results.spoken(9), "");
 }
 
-/// The status of the search says "result 1 of 1" and, on the first result, the keys that
-/// the foot of the results shows.
 #[test]
 fn the_first_search_result_says_the_keys_of_the_results() {
     let rows = vec![
@@ -614,8 +605,6 @@ fn the_first_search_result_says_the_keys_of_the_results() {
     assert_eq!(results.said(9), "");
 }
 
-/// A book says that Return opens its page, and an author or a series that Return shows only
-/// its books. "Return opens" alone does not say what Return opens.
 #[test]
 fn the_first_search_result_says_what_return_does() {
     let rows = vec![row(1, "Klara and the Sun", "Kazuo Ishiguro", None)];
@@ -637,8 +626,6 @@ fn the_first_search_result_says_what_return_does() {
     );
 }
 
-/// A book of the search says its title, its author, and the status and the progress that
-/// its button in the grid says.
 #[test]
 fn a_book_of_the_search_says_its_status_and_its_progress() {
     let mut pride = row(1, "Pride and Prejudice", "Jane Austen", None);
@@ -654,10 +641,6 @@ fn a_book_of_the_search_says_its_status_and_its_progress() {
     );
 }
 
-/// The tile of a series has a name of its own that says "series" and its place. The place
-/// says "position" and does not count the tiles as books ("1 of 20 books shown" in a
-/// library of 21 books): "books shown" sounds like a count of the filters. A series says
-/// what it counts.
 #[test]
 fn a_series_says_that_it_is_a_series_and_its_place_counts_items() {
     let mut head = row(10, "Dune", "Frank Herbert", Some("Dune"));
@@ -696,9 +679,6 @@ fn a_series_says_that_it_is_a_series_and_its_place_counts_items() {
     );
 }
 
-/// The facts of a book say its series and its number. The series is named as a series,
-/// after its number: "Dune, book 3, in English, book 1 of 2" uses "book" for two numbers, and
-/// "selected, Dune, book 3" sounds like the book Dune.
 #[test]
 fn the_facts_of_a_book_say_its_series_and_its_number() {
     let mut great = row(
@@ -725,10 +705,6 @@ fn the_facts_of_a_book_say_its_series_and_its_number() {
     );
 }
 
-/// The name always says the status, and the description says "in English", so that books do
-/// not say their status in different places and a language alone does not say only
-/// "English". A missing status says "no reading status": a bare "No status" does not say
-/// which status, and sounds like the name of another button.
 #[test]
 fn a_book_says_its_status_in_its_name_and_its_language_as_a_fact() {
     let mut emma = row(1, "Emma", "Jane Austen", None);
@@ -752,8 +728,6 @@ fn a_book_says_its_status_in_its_name_and_its_language_as_a_fact() {
     assert_eq!(book_description(&emma), "4 of 5 stars, in English");
 }
 
-/// The status in the name of a book has the word "status": "Walden, by Thoreau, Henry
-/// David, Next up" says the status after the authors with no word that it is a status.
 #[test]
 fn the_status_in_the_name_of_a_book_says_that_it_is_a_status() {
     let mut walden = row(1, "Walden", "Thoreau, Henry David", None);
@@ -764,9 +738,6 @@ fn the_status_in_the_name_of_a_book_says_that_it_is_a_status() {
     );
 }
 
-/// A book is a push button, and Orca 46 says neither the place nor the selected state of a
-/// push button. The description says both: "selected" first, then the place. The
-/// description ends with the words that Return opens the page of the book.
 #[test]
 fn a_book_says_its_place_and_whether_it_is_selected() {
     let mut emma = row(1, "Emma", "Jane Austen", None);
@@ -793,8 +764,6 @@ fn a_book_says_its_place_and_whether_it_is_selected() {
         book_item_description(&emma, picked),
         "selected, in English, position 1 of 2, Return opens its page"
     );
-    // The row of a series says no facts of one book, and that Return opens the page of
-    // the series.
     let series = BookItem {
         series: true,
         ..item
@@ -813,9 +782,6 @@ fn a_book_says_its_place_and_whether_it_is_selected() {
     );
 }
 
-/// The number in the series and the place of the book say different words, and the series
-/// does not come first: "selected, Dune, book 3, in English, book 1 of 2" sounds like the
-/// book Dune.
 #[test]
 fn the_number_in_the_series_and_the_place_say_different_words() {
     let mut children = row(1, "Children of Dune", "Frank Herbert", Some("Dune"));
@@ -843,8 +809,6 @@ fn the_number_in_the_series_and_the_place_say_different_words() {
     assert!(!words.starts_with("selected, Dune,"), "{words}");
 }
 
-/// A kept book says that it is kept, as its icon shows. A book says its audiobook while it
-/// is being made and once it is ready.
 #[test]
 fn a_book_says_that_it_is_kept_and_its_audiobook() {
     let emma = row(1, "Emma", "Jane Austen", None);
@@ -891,8 +855,6 @@ fn a_book_says_that_it_is_kept_and_its_audiobook() {
     assert_eq!(BookAudiobook::of(&failed), None);
 }
 
-/// A row of the list says its title, author, status, language, and the dates of its columns
-/// Last read and Added.
 #[test]
 fn a_row_of_the_list_says_its_dates() {
     let now = Timestamp(1_790_000_000_000);
@@ -918,7 +880,6 @@ fn a_row_of_the_list_says_its_dates() {
         book_item_description(&emma, item),
         "Not read yet, Added Yesterday, position 3 of 21, Return opens its page"
     );
-    // A Guest device does not know if the book was read.
     let on_a_guest = BookItem {
         guest: true,
         ..item
@@ -927,7 +888,6 @@ fn a_row_of_the_list_says_its_dates() {
         book_item_description(&emma, on_a_guest),
         "Added Yesterday, position 3 of 21, Return opens its page"
     );
-    // A tile of the grid has no dates.
     let tile = BookItem {
         list_at: None,
         ..item
@@ -938,7 +898,6 @@ fn a_row_of_the_list_says_its_dates() {
     );
 }
 
-/// "Showing 0 of 21 books:" ended in its colon: the spoken line names the filters after it.
 #[test]
 fn the_line_of_the_filters_names_them_after_its_colon() {
     let line = "Showing 2 of 21 books:";
@@ -949,8 +908,6 @@ fn the_line_of_the_filters_names_them_after_its_colon() {
     );
 }
 
-/// "All 1 page tab": the count after the name of a status tab sounded like a page. It
-/// says what it counts, and that the filters limit it.
 #[test]
 fn a_status_tab_says_that_it_counts_books() {
     assert_eq!(status_tab_spoken("All", Some(21), false), "All, 21 books");
@@ -965,7 +922,6 @@ fn a_status_tab_says_that_it_counts_books() {
     assert_eq!(status_tab_spoken("All", None, false), "All");
 }
 
-/// "Filter 1 push button": the badge of Filter said a bare number.
 #[test]
 fn the_filter_button_says_what_its_badge_counts() {
     assert_eq!(filter_button_spoken(0), "Filter");
@@ -973,9 +929,6 @@ fn the_filter_button_says_what_its_badge_counts() {
     assert_eq!(filter_button_spoken(3), "Filter, 3 filters on");
 }
 
-/// The name of a series says that it is a series, without the status of one of its books
-/// ("Dune, by Frank Herbert, status Reading, 45 %" is the name of a book). Return says
-/// which page it opens.
 #[test]
 fn a_series_says_that_it_is_a_series_in_its_name() {
     let mut head = row(10, "Dune", "Frank Herbert", Some("Dune"));
@@ -986,8 +939,6 @@ fn a_series_says_that_it_is_a_series_in_its_name() {
     assert!(!name.contains("status"), "{name}");
 }
 
-/// The description of a book of another computer that this computer does not keep names the
-/// other computer.
 #[test]
 fn a_book_that_only_another_computer_has_says_so() {
     let mut odyssey = row(2, "The Odyssey", "Homer", None);
@@ -1008,9 +959,6 @@ fn a_book_that_only_another_computer_has_says_so() {
     );
 }
 
-/// The spoken line names a chosen status tab first, because the tab also narrows the books:
-/// "Showing 0 of 21 books: Shelf: favorites" in the tab Reading sounds like an empty shelf.
-/// All is not named.
 #[test]
 fn the_line_of_the_filters_names_the_chosen_status_tab() {
     let line = "Showing 0 of 21 books:";
@@ -1025,10 +973,6 @@ fn the_line_of_the_filters_names_the_chosen_status_tab() {
     );
 }
 
-/// The tabs do not show during a search, but the status tab still narrows it: the words of
-/// a search that matches nothing name the tab, and the books that match in All. "No books
-/// match “Meditations” in titles, authors and series" alone is wrong for a book of the
-/// library.
 #[test]
 fn a_search_that_matches_nothing_names_the_hidden_status_tab() {
     let line = search_line(0, "Meditations");
@@ -1047,8 +991,6 @@ fn a_search_that_matches_nothing_names_the_hidden_status_tab() {
 
 #[test]
 fn a_tile_names_every_author_of_the_book() {
-    // `ComicImportError.dc.html`, `ComicLibraryFilter.dc.html`: "Mira Okafor, Tomas
-    // Lindqvist" under the cover; the tile cuts the line with "…" if it is too long.
     let mut comic = row(1, "The Lantern Keeper", "Mira Okafor", None);
     comic.authors.push("Tomas Lindqvist".into());
     assert_eq!(tile_authors(&comic), "Mira Okafor, Tomas Lindqvist");

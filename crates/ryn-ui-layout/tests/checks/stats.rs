@@ -1,10 +1,3 @@
-//! Stats and year in review: the place in the sidebar, the sections of Stats inside the
-//! page, the range and the scope of the query, the story and its keys, and the card of the
-//! library.
-//!
-//! The keyboard and a screen reader in Stats: the sections, the ranges, the top lists, and
-//! the year in review.
-
 use crate::common;
 
 use std::collections::HashMap;
@@ -200,8 +193,6 @@ fn the_range_and_the_scope_change_the_query() {
     assert_eq!(queries.last().unwrap().scope, StatsScope::All);
 }
 
-/// A range away from today has "Today" in the row of the arrows (`StatsWeekPast.dc.html`);
-/// it asks for the range that holds today.
 #[test]
 fn today_goes_back_to_the_range_of_today() {
     let mut cx = TestAppContext::single();
@@ -249,7 +240,6 @@ fn a_guest_device_has_no_stats() {
         refused_pin: None,
     };
     let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
-    // The bounds of a first frame can stay: the view state says that Stats is gone.
     assert!(view.update(vcx, |v, _| !v.state.shows_stats()));
     update(&view, vcx, |v, _, cx| v.go(Screen::Stats, cx));
     assert!(view.update(vcx, |v, _| v.state.screen != Screen::Stats));
@@ -289,8 +279,6 @@ fn stats_counts_again_for_another_library() {
     assert!(view.update(vcx, |v, _| v.state.screen == Screen::Stats));
 }
 
-/// In the scope All libraries, Stats lists the years of the current library, and a year
-/// opens the story of that library.
 #[test]
 fn all_libraries_list_and_open_the_years_of_the_current_library() {
     let mut cx = TestAppContext::single();
@@ -313,8 +301,6 @@ fn all_libraries_list_and_open_the_years_of_the_current_library() {
     );
 }
 
-/// The card of year in review is of the current library: a choice of another library
-/// takes the card of the library before off at once and asks for the card of the new one.
 #[test]
 fn the_card_of_the_year_follows_the_current_library() {
     let mut cx = TestAppContext::single();
@@ -329,7 +315,6 @@ fn the_card_of_the_year_follows_the_current_library() {
         Some(&LibraryId("home".into()))
     );
     assert!(view.update(vcx, |v, _| v.state.stats.shown_card().is_some()));
-    // The other library has no reading in the year: no card.
     *card.lock().unwrap() = None;
     update(&view, vcx, |v, _, cx| {
         v.select_library(LibraryId("kids".into()), cx)
@@ -340,7 +325,6 @@ fn the_card_of_the_year_follows_the_current_library() {
         Some(&LibraryId("kids".into()))
     );
     assert!(view.update(vcx, |v, _| v.state.stats.card.is_none()));
-    // A card closed in one library stays open in the other.
     *card.lock().unwrap() = Some(season_card(2026, false));
     update(&view, vcx, |v, _, cx| {
         v.select_library(LibraryId("home".into()), cx)
@@ -392,7 +376,6 @@ fn the_story_moves_with_the_keys_and_escape_closes_it() {
     vcx.simulate_keystrokes("right");
     settle(vcx);
     assert_eq!(index(vcx), Some(1));
-    // Space pauses and plays the story, as P does: it does not turn the card.
     vcx.simulate_keystrokes("space");
     settle(vcx);
     assert_eq!(index(vcx), Some(1));
@@ -421,9 +404,6 @@ fn the_story_moves_with_the_keys_and_escape_closes_it() {
     assert!(vcx.debug_bounds("sidebar").is_some());
 }
 
-/// A window of 720 px, the height of a usual Linux window, keeps the last card, its two
-/// buttons, and the line of keys inside it (`YearReviewSummaryLow.dc.html`). The names fit
-/// their columns: a long name wraps, and a card that needs more room grows and scrolls.
 #[test]
 fn a_low_window_keeps_the_last_card_its_button_and_its_keys_inside() {
     let mut cx = TestAppContext::single();
@@ -435,7 +415,6 @@ fn a_low_window_keeps_the_last_card_its_button_and_its_keys_inside() {
             ..
         } = card
         {
-            // The test faces give each character 1 em: short names stay on one line.
             *top_author = Some("Eliot".into());
             *top_genre = Some("Poetry".into());
         }
@@ -466,7 +445,6 @@ fn a_low_window_keeps_the_last_card_its_button_and_its_keys_inside() {
     }
 }
 
-/// `count` finished books without a picture: "Book 1" to "Book `count`".
 fn review_books(count: u64) -> Vec<ReviewBook> {
     (1..=count)
         .map(|i| ReviewBook {
@@ -480,7 +458,6 @@ fn review_books(count: u64) -> Vec<ReviewBook> {
         .collect()
 }
 
-/// Goes to the last card of the open story with the Right arrow key.
 fn to_last(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
     let count = view.update(vcx, |v, _| {
         v.state.stats.story.as_ref().map_or(0, |s| s.count())
@@ -494,7 +471,6 @@ fn to_last(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
     }
 }
 
-/// Shows the first card of the open story that `is` takes.
 fn show_card(
     view: &Entity<LibraryWindow>,
     vcx: &mut VisualTestContext,
@@ -509,7 +485,6 @@ fn show_card(
     settle(vcx);
 }
 
-/// Opens the story of `fake` in a window `window_h` high, on its last card.
 fn open_last_card(
     cx: &mut TestAppContext,
     fake: Fake,
@@ -522,7 +497,6 @@ fn open_last_card(
     (view, vcx)
 }
 
-/// The labels of the figures of the summary card.
 const FIGURE_LABELS: [&str; 6] = [
     "story-figure-label-0",
     "story-figure-label-1",
@@ -532,8 +506,6 @@ const FIGURE_LABELS: [&str; 6] = [
     "story-figure-label-5",
 ];
 
-/// The space between the last label of the figures and the top of the grid, and the space
-/// between the bottom of the grid and the mark of the summary card.
 fn space_over_and_under_the_summary_grid(vcx: &mut VisualTestContext) -> (f32, f32) {
     let grid = bounds(vcx, "story-summary-covers");
     let labels = FIGURE_LABELS
@@ -545,8 +517,7 @@ fn space_over_and_under_the_summary_grid(vcx: &mut VisualTestContext) -> (f32, f
     (f(grid.top()) - labels, f(mark.top()) - f(grid.bottom()))
 }
 
-/// A summary with `covers`, and figures of one line: the test platform gives a letter
-/// 0.6 em.
+/// The names are short, so that each figure has one line at 0.6 em a letter.
 fn fake_summary(covers: u64) -> Fake {
     let mut fake = fake();
     if let Some(ReviewCard::Summary {
@@ -563,8 +534,6 @@ fn fake_summary(covers: u64) -> Fake {
     fake
 }
 
-/// The summary card of a year of 27 books or more: its 27 covers and its six figures fit
-/// the card of 640 px and the lowest card of 480 px, in 3 rows of 9 centred on the card.
 #[test]
 fn twenty_seven_covers_fit_the_summary_card_at_640_and_at_480() {
     for (window_h, card_h) in [(800., 640.), (600., 480.)] {
@@ -578,8 +547,6 @@ fn twenty_seven_covers_fit_the_summary_card_at_640_and_at_480() {
         );
         let grid = bounds(vcx, "story-summary-covers");
         assert!(f(grid.size.height) > 0., "{grid:?}");
-        // The mark (20 px), the place of the card (16 px), the bottom (30 px), and their
-        // gaps are under the grid.
         let under = f(card.bottom()) - f(grid.bottom());
         assert!(
             under >= 14. + 20. + 14. + 16. + 30. - 0.5,
@@ -594,15 +561,12 @@ fn twenty_seven_covers_fit_the_summary_card_at_640_and_at_480() {
             f(card.right()) - f(grid.right()),
         );
         assert!((left - right).abs() <= 0.5, "centred: {grid:?} in {card:?}");
-        // 9 columns of covers 2 by 3, 1/8 of a cover apart, in 3 rows.
         let cover_w = f(grid.size.width) / (9. + 8. / 8.);
         let rows = 3. * 1.5 * cover_w + 2. * cover_w / 8.;
         assert!((f(grid.size.height) - rows).abs() <= 0.5, "{grid:?}");
     }
 }
 
-/// The summary card with 9 covers: the grid is centred between the last label of the
-/// figures and the mark, and across the card.
 #[test]
 fn the_summary_grid_is_centred_between_the_figures_and_the_mark() {
     let mut cx = TestAppContext::single();
@@ -619,8 +583,6 @@ fn the_summary_grid_is_centred_between_the_figures_and_the_mark() {
     assert!((left - right).abs() <= 0.5, "centred: {grid:?} in {card:?}");
 }
 
-/// The grid of the card of the top author starts at the left edge of the words, and ends
-/// at the bottom of its room, 14 px over the place of the card.
 #[test]
 fn the_grid_of_the_top_author_sits_at_the_left_and_at_the_bottom() {
     let mut cx = TestAppContext::single();
@@ -659,8 +621,6 @@ fn the_grid_of_the_top_author_sits_at_the_left_and_at_the_bottom() {
     );
 }
 
-/// The last card has "Copy image" and "Save as image…" side by side on every system,
-/// over the line of keys (`YearReviewSummary.dc.html`).
 #[test]
 fn the_last_card_offers_copy_image_and_save_as_image() {
     let mut cx = TestAppContext::single();
@@ -686,9 +646,6 @@ fn the_last_card_offers_copy_image_and_save_as_image() {
     assert!((middle - card_middle).abs() < 0.5, "the row is centred");
 }
 
-/// A figure of the summary card that does not fit its column wraps to more lines, and its
-/// label moves down under it: the top genre "Historical fiction" and a long author show
-/// in full, not cut.
 #[test]
 fn a_long_top_genre_and_author_wrap_on_the_summary_card() {
     const VALUES: [&str; 6] = [
@@ -707,7 +664,6 @@ fn a_long_top_genre_and_author_wrap_on_the_summary_card() {
     to_last(&view, vcx);
     let short = bounds(vcx, VALUES[1]);
     assert_eq!(f(short.size.height), 28., "\"30\" is one line: {short:?}");
-    // 4: the top author, 5: the top genre, side by side in the last row.
     for i in [4, 5] {
         let value = bounds(vcx, VALUES[i]);
         let label = bounds(vcx, LABELS[i]);
@@ -727,8 +683,6 @@ fn a_long_top_genre_and_author_wrap_on_the_summary_card() {
     }
 }
 
-/// "Copy image" puts the PNG of the summary card on the clipboard and says so in the
-/// toast, as "Saved the image." does.
 #[test]
 fn copy_image_puts_the_png_of_the_summary_on_the_clipboard() {
     let mut cx = TestAppContext::single();
@@ -757,7 +711,6 @@ fn copy_image_puts_the_png_of_the_summary_on_the_clipboard() {
     assert_eq!(toast.as_deref(), Some("Copied the image."));
 }
 
-/// The index of the card that the story shows.
 fn story_index(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> Option<usize> {
     view.update(vcx, |v, _| v.state.stats.story.as_ref().map(|s| s.index))
 }
@@ -768,23 +721,18 @@ fn story_playing(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> b
     })
 }
 
-/// Moves the clock of the test by `ms` and lets the story tick.
 fn wait(vcx: &mut VisualTestContext, ms: u64) {
     vcx.executor()
         .advance_clock(std::time::Duration::from_millis(ms));
     settle(vcx);
 }
 
-/// The story plays by itself: after 10 seconds of the clock of the test, the next card
-/// shows. A paused story does not move, and the last card stays.
 #[test]
 fn the_story_plays_by_itself_and_a_pause_stops_it() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open(&mut cx, fake(), Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, _, cx| v.open_story(2025, cx));
     settle(vcx);
-    // Opening (6 s), Totals (10 s), Rain on the window, the streak, Moments, Closing, and the
-    // summary.
     wait(vcx, 5_900);
     assert_eq!(
         story_index(&view, vcx),
@@ -822,10 +770,6 @@ fn the_story_plays_by_itself_and_a_pause_stops_it() {
     assert_eq!(story_index(&view, vcx), Some(6), "the last card stays");
 }
 
-/// Play and pause, and the music pill, sit over the top right of the card, with their names
-/// and keys for a screen reader. A click on them neither turns the card nor holds the
-/// story. The pill opens under the pointer and shows the song. The last card has only the
-/// pill: the story has stopped, the music plays on.
 #[test]
 fn the_controls_of_the_story_sit_over_the_card_and_press_with_their_keys() {
     let mut cx = TestAppContext::single();
@@ -855,8 +799,6 @@ fn the_controls_of_the_story_sit_over_the_card_and_press_with_their_keys() {
     );
     let song = node_named(vcx, Role::Group, "Music: Bluebonnet by Kistol");
     assert!(song.is_some(), "a screen reader hears the song");
-    // The test reads the debug bounds of every frame since the window opened: the icon of
-    // the sound off has not drawn before the mute.
     assert!(
         vcx.debug_bounds("story-pill-muted").is_none(),
         "the closed pill shows the bars while the music plays"
@@ -945,7 +887,6 @@ fn the_controls_of_the_story_sit_over_the_card_and_press_with_their_keys() {
         settle(vcx);
     }
     assert_eq!(story_index(&view, vcx), Some(count - 1), "the last card");
-    // GPUI keeps the debug bounds of earlier frames: the tree of the last frame tells.
     assert!(
         node_named(vcx, Role::Button, "Play").is_none(),
         "no pause on the last card"
@@ -956,7 +897,6 @@ fn the_controls_of_the_story_sit_over_the_card_and_press_with_their_keys() {
     );
 }
 
-/// A press on the card holds the story; a short press turns the card, as a click.
 #[test]
 fn a_press_on_the_card_holds_the_story() {
     let mut cx = TestAppContext::single();
@@ -1048,10 +988,6 @@ fn season_card(year: i32, closed: bool) -> ReviewTeaser {
     }
 }
 
-/// In December, the season of the card, the sidebar has the row "Your 2026 in books" at its
-/// bottom, over the device card (the owner, 2026-12-07). It is a button for the keyboard
-/// and a screen reader. A click opens the story of the year of the current library, and
-/// the row stays after the card of the library closes.
 #[test]
 fn in_december_the_sidebar_has_the_row_of_the_year_over_the_device_card() {
     let mut cx = TestAppContext::single();
@@ -1071,9 +1007,6 @@ fn in_december_the_sidebar_has_the_row_of_the_year_over_the_device_card() {
         f(device.top() - row.bottom()) <= 12.,
         "{row:?} just over {device:?}"
     );
-    // The stack of covers: 40 px with 8 px above and below. The title takes a second line
-    // if it does not fit (a translation): in the test text system, "Your 2026 in books" is
-    // 0.4 px wider than its column, and the row is higher.
     assert!(f(row.size.height) >= 56.0, "{row:?}");
     let nodes = tree(vcx);
     let (_, button) = find_with_id(&nodes, Role::Button, "Your 2026 in books")
@@ -1103,8 +1036,6 @@ fn in_december_the_sidebar_has_the_row_of_the_year_over_the_device_card() {
     );
     update(&view, vcx, |v, _, cx| v.close_story(cx));
     settle(vcx);
-    // The bounds of a debug selector stay after the element goes: the tree of the frame
-    // tells what shows.
     let nodes = tree(vcx);
     assert!(find_with_id(&nodes, Role::Button, "See your year").is_none());
     assert!(
@@ -1113,7 +1044,6 @@ fn in_december_the_sidebar_has_the_row_of_the_year_over_the_device_card() {
     );
 }
 
-/// A card that the user closed in an earlier session keeps the row of the season.
 #[test]
 fn a_closed_card_keeps_the_row_of_the_season() {
     let mut cx = TestAppContext::single();
@@ -1124,7 +1054,6 @@ fn a_closed_card_keeps_the_row_of_the_season() {
     assert!(vcx.debug_bounds("nav-year-review").is_some());
 }
 
-/// In March, outside the season, the sidebar has no row: the past years stay in Stats.
 #[test]
 fn in_march_the_sidebar_has_no_row_of_the_year() {
     let mut cx = TestAppContext::single();
@@ -1154,8 +1083,6 @@ fn stats_shows_its_kept_figures_at_once_and_then_the_new_count() {
             )
         })
     };
-    // Before the count returns, Stats shows the figures that it kept: the first frame
-    // after the switch draws them.
     view.update(vcx, |v, cx| v.go(Screen::Stats, cx));
     assert_eq!(seconds(vcx), (Some(21 * 3600), true));
     vcx.update(|window, _| window.refresh());
@@ -1169,8 +1096,6 @@ fn stats_shows_its_kept_figures_at_once_and_then_the_new_count() {
     assert_eq!(seconds(vcx), (Some(22 * 3600), false));
 }
 
-/// All time with one month of dated time draws one bar as wide as a bar of a year
-/// (`StatsYear.dc.html`), not one bar over the whole chart.
 #[test]
 fn all_time_with_one_month_draws_a_narrow_bar() {
     let mut cx = TestAppContext::single();
@@ -1192,7 +1117,6 @@ fn all_time_with_one_month_draws_a_narrow_bar() {
     let chart = bounds(vcx, "stats-chart");
     let bar = bounds(vcx, "stats-bar-0");
     assert_eq!(bar.left(), chart.left(), "the bar starts the chart");
-    // Twelve places 4 px apart, as the months of a year.
     let year_bar = (f(chart.size.width) - 11. * 4.) / 12.;
     assert!(
         (f(bar.size.width) - year_bar).abs() < 1.,
@@ -1216,8 +1140,6 @@ fn a_long_library_name_keeps_the_scope_in_the_toolbar() {
     assert!(f(scope.size.width) <= 220. + 120., "{scope:?}");
 }
 
-/// The figure counts the pages of the books finished in the range, and its name says so
-/// (`Stats.dc.html`).
 #[test]
 fn the_figure_of_pages_names_the_finished_books() {
     assert_eq!(
@@ -1240,7 +1162,6 @@ fn review_2025() -> YearReview {
     }
 }
 
-/// The library window with the card "Your 2025 in books".
 fn open_with_card(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
     let mut fake = Fake::new(vec![detail(row(1, "Middlemarch", &["George Eliot"]))]);
     fake.review = Some(review_2025());
@@ -1258,9 +1179,6 @@ fn open_with_card(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut Visua
     (view, vcx)
 }
 
-/// The story that the card opened closes with the focus on the search, in the frame of the
-/// close, and the status of the screen keeps its node through the story: otherwise Orca
-/// says "Library" again and no control.
 #[test]
 fn the_story_of_the_card_closes_to_the_search_without_the_name_of_the_screen() {
     let mut cx = TestAppContext::single();
@@ -1298,7 +1216,6 @@ fn see_your_year_says_where_the_other_years_are() {
     assert!(said.contains("Stats"), "{said:?}");
 }
 
-/// The library window with the card "Your 2025 in books".
 fn open_with_totals_card(
     cx: &mut TestAppContext,
 ) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
@@ -1325,8 +1242,6 @@ fn open_with_totals_card(
     open_with(cx, fake)
 }
 
-/// "See your year" names the key from the search to Stats, not only that Stats is in the
-/// sidebar.
 #[test]
 fn see_your_year_names_the_key_to_stats() {
     let mut cx = TestAppContext::single();
@@ -1353,7 +1268,6 @@ fn september() -> ReadingStats {
     }
 }
 
-/// The window on Stats, with the tree for screen readers.
 fn open_stats_of(
     cx: &mut TestAppContext,
     books: Fake,
@@ -1366,9 +1280,6 @@ fn open_stats_of(
     (view, vcx)
 }
 
-/// The live names of the tree of the last frame that a screen reader speaks after the tree
-/// `before`: a live node speaks as it is added and as its name changes. A live node that
-/// stays with the same name says nothing again (AccessKit).
 fn said_anew(vcx: &mut VisualTestContext, before: &HashMap<NodeId, Node>) -> Vec<String> {
     live_names(&tree(vcx))
         .into_iter()
@@ -1384,7 +1295,6 @@ fn said_anew(vcx: &mut VisualTestContext, before: &HashMap<NodeId, Node>) -> Vec
 
 const RANGES: [&str; 4] = ["Week", "Month", "Year", "All time"];
 
-/// The year 2026 by month: the period after 2025, with twelve bars.
 fn year_2026() -> ReadingStats {
     ReadingStats {
         range: StatsRange::Year,
@@ -1402,7 +1312,6 @@ fn year_2026() -> ReadingStats {
     }
 }
 
-/// The node of the live status that names the screen ("Stats").
 fn screen_status(vcx: &mut VisualTestContext) -> Option<NodeId> {
     tree(vcx)
         .into_iter()
@@ -1410,7 +1319,6 @@ fn screen_status(vcx: &mut VisualTestContext) -> Option<NodeId> {
         .map(|(id, _)| id)
 }
 
-/// 2025 with three books finished, the latest first.
 fn finished_2025() -> ReadingStats {
     let book = |id, title: &str, author: &str, finished| FinishedBook {
         library: LibraryId("home".into()),
@@ -1445,8 +1353,6 @@ fn finished_2025() -> ReadingStats {
     }
 }
 
-/// Right on the tab "Year" said nothing, and Tab went from tab to tab: the tabs of the
-/// period are one tab stop, and the arrow keys choose the period and take the focus.
 #[test]
 fn the_period_tabs_are_one_tab_stop_that_the_arrows_move() {
     let mut cx = TestAppContext::single();
@@ -1482,8 +1388,6 @@ fn the_period_tabs_are_one_tab_stop_that_the_arrows_move() {
     );
 }
 
-/// Home and End on the tabs of the period and of the order of the top lists choose the first
-/// and the last tab, and the focus goes with them (`ui::choice_move`).
 #[test]
 fn home_and_end_choose_the_first_and_the_last_tab_of_stats() {
     let mut cx = TestAppContext::single();
@@ -1512,8 +1416,6 @@ fn home_and_end_choose_the_first_and_the_last_tab_of_stats() {
     }
 }
 
-/// Previous changed the year in silence, and the tab Year said only "selected": a live
-/// status says the period that shows, when Stats opens and when the period changes.
 #[test]
 fn the_period_is_said_when_it_changes() {
     let mut cx = TestAppContext::single();
@@ -1544,8 +1446,6 @@ fn the_period_is_said_when_it_changes() {
     );
 }
 
-/// Right on "By time read" said nothing: the order of the top lists is one tab stop, and
-/// the arrow keys choose it.
 #[test]
 fn the_order_of_the_top_lists_moves_with_the_arrows() {
     let mut cx = TestAppContext::single();
@@ -1568,9 +1468,6 @@ fn the_order_of_the_top_lists_moves_with_the_arrows() {
     );
 }
 
-/// The top lists had no name, and a row said "· 0 books" without what it counts: each
-/// list is a group with its title, and each row says its place, its time, and the books
-/// finished.
 #[test]
 fn a_top_list_is_a_group_and_its_rows_say_what_they_count() {
     let mut cx = TestAppContext::single();
@@ -1601,9 +1498,6 @@ fn a_top_list_is_a_group_and_its_rows_say_what_they_count() {
     );
 }
 
-/// A tile of Books finished said the title twice and the rating as star characters
-/// ("5 ★ characters"): the tile says the title once, the day with its year, and the rating
-/// in words.
 #[test]
 fn a_finished_book_says_its_title_once_and_its_rating_in_words() {
     let mut cx = TestAppContext::single();
@@ -1627,8 +1521,6 @@ fn a_finished_book_says_its_title_once_and_its_rating_in_words() {
     assert!(parts.is_empty(), "the parts of the tile: {parts:?}");
 }
 
-/// Return on an author opened the library in silence, and the focus fell to the window:
-/// the books take the focus.
 #[test]
 fn a_row_of_a_top_list_gives_the_focus_to_the_books() {
     let mut cx = TestAppContext::single();
@@ -1646,8 +1538,6 @@ fn a_row_of_a_top_list_gives_the_focus_to_the_books() {
     );
 }
 
-/// The flat review never reached the top lists under the bottom of the window, also with
-/// the focus on a row: the focus scrolls its section into the window.
 #[test]
 fn the_focus_scrolls_the_top_lists_into_the_window() {
     let mut cx = TestAppContext::single();
@@ -1668,9 +1558,6 @@ fn the_focus_scrolls_the_top_lists_into_the_window() {
     );
 }
 
-/// Return on "2025 in books" said only "Readwyn frame", and Escape put the focus on the
-/// frame: the story is a dialog with its title, its card is a live status, and Escape
-/// gives the focus back to the button of its year.
 #[test]
 fn the_story_is_a_dialog_that_says_its_card_and_gives_the_focus_back() {
     let mut cx = TestAppContext::single();
@@ -1716,9 +1603,6 @@ fn the_story_is_a_dialog_that_says_its_card_and_gives_the_focus_back() {
     );
 }
 
-/// The first Escape in the 3D library closed the card of the controls in silence and
-/// seemed to do nothing, and "Back to the library" left the focus on the frame: the
-/// closed card is said, and the next Escape gives the focus to the books.
 #[test]
 fn escape_says_that_the_card_closed_and_the_next_escape_gives_the_focus_to_the_books() {
     let mut cx = TestAppContext::single();
@@ -1755,9 +1639,6 @@ fn escape_says_that_the_card_closed_and_the_next_escape_gives_the_focus_to_the_b
     );
 }
 
-/// Previous and Next change the period, and the live status says the period and what Stats
-/// counted in it: with only the period, the books finished of the period were heard only in
-/// the flat review.
 #[test]
 fn the_status_says_the_figures_of_the_period() {
     let mut cx = TestAppContext::single();
@@ -1772,9 +1653,6 @@ fn the_status_says_the_figures_of_the_period() {
     );
 }
 
-/// The status that names the screen keeps its node: its key is stable
-/// (`render_screen_status`). With a new id each time the page held another count of nodes,
-/// Orca said "Stats" twice as Stats opened, and again before each new period.
 #[test]
 fn the_name_of_the_screen_keeps_its_node_while_the_period_changes() {
     let mut cx = TestAppContext::single();
@@ -1794,9 +1672,6 @@ fn the_name_of_the_screen_keeps_its_node_while_the_period_changes() {
     assert_eq!(screen_status(vcx), before);
 }
 
-/// Previous to the first period turns Previous off, and the focus goes to the other arrow:
-/// otherwise it falls to the frame, Orca says "Readwyn frame", and Tab starts again at the
-/// rail.
 #[test]
 fn an_arrow_that_turns_off_gives_the_focus_to_the_other_arrow() {
     let mut cx = TestAppContext::single();
@@ -1817,8 +1692,6 @@ fn an_arrow_that_turns_off_gives_the_focus_to_the_other_arrow() {
     );
 }
 
-/// In Top authors and the other top lists, each list is one tab stop, and the Up and Down
-/// arrow keys move from row to row.
 #[test]
 fn the_arrow_keys_move_in_a_top_list() {
     let mut cx = TestAppContext::single();
@@ -1860,9 +1733,6 @@ fn the_arrow_keys_move_in_a_top_list() {
     );
 }
 
-/// Year in review: the card is one text, the title is the name of the dialog, and the keys
-/// are its description. With loose texts, Orca read each text of the card and then the
-/// whole dialog with its title and its hint again.
 #[test]
 fn the_card_is_one_text_and_the_dialog_has_no_loose_texts() {
     let mut cx = TestAppContext::single();
@@ -1872,9 +1742,6 @@ fn the_card_is_one_text_and_the_dialog_has_no_loose_texts() {
     press(vcx, "enter");
     settle(vcx);
     assert!(view.read_with(vcx, |v, _| v.state.stats.story.is_some()));
-    // The status of the screen ("Stats") stays in the tree with its key and its name under
-    // the story, so that it is not said again as the story closes: it says nothing as the
-    // story opens either.
     let said_now = said_anew(vcx, &before);
     assert_eq!(
         said_now,
@@ -1902,8 +1769,6 @@ fn the_card_is_one_text_and_the_dialog_has_no_loose_texts() {
     assert!(loose.is_empty(), "{loose:?}");
 }
 
-/// The books finished are a group that says their order, each tile says its year and its
-/// place, and they are one tab stop that the arrow keys move.
 #[test]
 fn the_books_finished_are_a_group_that_says_its_order_and_the_years() {
     let mut cx = TestAppContext::single();
@@ -1961,7 +1826,6 @@ fn the_books_finished_are_a_group_that_says_its_order_and_the_years() {
     );
 }
 
-/// 2025: Walden (352 pages) and Middlemarch (no page count) finished.
 fn year_2025() -> ReadingStats {
     let book = |id, title: &str, author: &str, finished, pages| FinishedBook {
         library: LibraryId("home".into()),
@@ -2035,7 +1899,6 @@ fn year_2025_fake() -> Fake {
     fake
 }
 
-/// The window on Stats, with the tree for screen readers.
 fn open_2025_stats(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
     let (view, vcx) = open(cx, year_2025_fake(), Appearance::default(), 1280., 800.);
     vcx.update(|window, _| window.set_a11y_forced(true));
@@ -2044,8 +1907,6 @@ fn open_2025_stats(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut Visu
     (view, vcx)
 }
 
-/// A tile of Books finished says the page count of its book, and a book without one says
-/// none: a reader who looks for the longest book finished does not open each book.
 #[test]
 fn a_book_finished_says_its_length() {
     let mut cx = TestAppContext::single();
@@ -2067,8 +1928,6 @@ fn a_book_finished_says_its_length() {
     );
 }
 
-/// Escape on a book that the reader opened from Books finished goes back to Stats, not to
-/// the library, and the tile that opened the book has the focus again.
 #[test]
 fn escape_on_a_book_of_books_finished_goes_back_to_its_tile() {
     let mut cx = TestAppContext::single();
@@ -2094,8 +1953,6 @@ fn escape_on_a_book_of_books_finished_goes_back_to_its_tile() {
     );
 }
 
-/// October 2026: Middlemarch and Persuasion finished, the top lists, and the year in
-/// review of 2025.
 fn october_with_top_lists() -> ReadingStats {
     let first = Day::new(2026, 10, 1);
     ReadingStats {
@@ -2168,7 +2025,6 @@ fn year_review() -> YearReview {
     }
 }
 
-/// The window on Stats of October 2026, with the tree for screen readers.
 fn open_october_stats(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
     let mut books = two_books_counted();
     books.stats = Some(october_with_top_lists());
@@ -2180,9 +2036,6 @@ fn open_october_stats(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut V
     (view, vcx)
 }
 
-/// Return on Stats of the sidebar gives the focus to the range of Stats: with the focus on
-/// the item, Tab went through Library health, Sync, and Settings first, and Orca kept the
-/// flat review of the screen before.
 #[test]
 fn return_on_stats_of_the_sidebar_gives_the_focus_to_the_range() {
     let mut cx = TestAppContext::single();
@@ -2197,7 +2050,6 @@ fn return_on_stats_of_the_sidebar_gives_the_focus_to_the_range() {
     );
 }
 
-/// The same on Stats.
 #[test]
 fn escape_on_stats_shows_the_library() {
     escape_on_place_shows_the_library("Stats");
@@ -2222,7 +2074,6 @@ fn the_arrows_of_stats_name_the_period_that_they_go_to() {
     );
 }
 
-/// Each order tab of Stats says what it orders: Orca 46 says no name of a row of tabs.
 #[test]
 fn the_order_tabs_of_stats_say_what_they_order() {
     let mut cx = TestAppContext::single();
@@ -2238,8 +2089,6 @@ fn the_order_tabs_of_stats_say_what_they_order() {
     }
 }
 
-/// A book of Books finished says that the arrow keys move from book to book, that Return
-/// opens it, and that the Menu key opens "More actions" of the book.
 #[test]
 fn a_finished_book_of_stats_says_its_keys_and_the_menu_key_opens_its_actions() {
     let mut cx = TestAppContext::single();
@@ -2275,8 +2124,6 @@ fn a_finished_book_of_stats_says_its_keys_and_the_menu_key_opens_its_actions() {
     assert_eq!(menu, Some(Menu::More));
 }
 
-/// In the story, the click area of the card is no Tab stop and no button without a name:
-/// Tab goes from Close through the controls of the card to Next card.
 #[test]
 fn the_card_of_the_story_is_no_tab_stop_and_no_button() {
     let mut cx = TestAppContext::single();
@@ -2296,7 +2143,6 @@ fn the_card_of_the_story_is_no_tab_stop_and_no_button() {
         "Tab reaches Close: {:?}",
         focused(vcx)
     );
-    // The controls of the card come between Close and Next card ("The story plays").
     press(vcx, "tab");
     assert_eq!(focused(vcx), Some((Role::Button, "Pause".to_owned())));
     press(vcx, "tab");
@@ -2308,9 +2154,6 @@ fn the_card_of_the_story_is_no_tab_stop_and_no_button() {
     assert_eq!(focused(vcx), Some((Role::Button, "Next card".to_owned())));
 }
 
-/// A card of the story is as high as its room, and a taller content makes it only as tall
-/// as the content. Before, the layout counted the padding of the card twice, and "Your
-/// fastest finish" was 21 px taller than the other cards (`YearReviewFastest.dc.html`).
 #[test]
 fn a_full_card_of_the_story_has_no_room_of_its_own() {
     let mut cx = TestAppContext::single();
@@ -2342,7 +2185,6 @@ fn a_full_card_of_the_story_has_no_room_of_its_own() {
     });
     let card = bounds(vcx, "story-card-body");
     let spacer = bounds(vcx, "story-card-room");
-    // A card over its least height has no free room.
     assert!(f(card.size.height) > 480., "{card:?}");
     assert_eq!(f(spacer.size.height), 0., "{spacer:?} in {card:?}");
     let place = bounds(vcx, "story-card-place");
@@ -2353,14 +2195,10 @@ fn a_full_card_of_the_story_has_no_room_of_its_own() {
             ryn_view::stats::StoryCard::Review(ReviewCard::WordsSaved { .. })
         )
     });
-    // A word: a line of 24 px, 6 px at its top and its bottom, and its edge
-    // (`YearReviewWords.dc.html`).
     let word = bounds(vcx, "story-word");
     assert_eq!(f(word.size.height), 38., "{word:?}");
 }
 
-/// The covers of the finished books fill their row (`.fin`: `1fr`): the last cover ends at
-/// the edge of the pane. Before, a width in whole pixels left up to 6 px.
 #[test]
 fn a_full_row_of_finished_books_ends_at_the_edge() {
     for width in [1280., 1281., 1300., 1337.] {
@@ -2387,7 +2225,6 @@ fn a_full_row_of_finished_books_ends_at_the_edge() {
         let count = (0..20).take_while(|&i| tile(vcx, i).top() == top).count();
         assert!((2..20).contains(&count), "{count} covers in the first row");
         let last = tile(vcx, count - 1);
-        // The padding of the pane (18 px) and its edge.
         assert!(
             (f(pane.right()) - f(last.right()) - 19.).abs() < 0.6,
             "{width} px: {last:?} in {pane:?}"
@@ -2395,9 +2232,6 @@ fn a_full_row_of_finished_books_ends_at_the_edge() {
     }
 }
 
-/// The user steps to the month before and back, and leaves Stats open over the end of the
-/// month: the range does not hold today. When the window comes to the front again, "Today"
-/// shows and Next goes on.
 #[test]
 fn stats_counts_again_when_the_window_comes_back_on_another_day() {
     let mut cx = TestAppContext::single();
@@ -2424,7 +2258,6 @@ fn stats_counts_again_when_the_window_comes_back_on_another_day() {
     assert_eq!(shown.next, Some(Day::new(2026, 11, 1)), "Next is off");
 }
 
-/// Stats stays open in front over the end of the month: it goes on to the new month.
 #[test]
 fn stats_that_stays_open_goes_on_to_the_range_of_the_new_day() {
     let mut cx = TestAppContext::single();
@@ -2447,8 +2280,6 @@ fn stats_that_stays_open_goes_on_to_the_range_of_the_new_day() {
     assert_eq!((shown.first, shown.today), (november, november));
 }
 
-/// The server of the library sleeps when the day changes: the count that the user did not
-/// ask for fails and says nothing, the figures stay, and the next check counts again.
 #[test]
 fn a_failed_count_of_the_new_day_says_nothing() {
     let mut cx = TestAppContext::single();

@@ -1,5 +1,3 @@
-//! The backend calls of the page reader of a comic.
-
 use std::path::PathBuf;
 
 use ryn_api::{ApiResult, Backend, TimeLeft};
@@ -12,7 +10,6 @@ pub fn save_position(backend: &dyn Backend, request: &SavePosition) -> ApiResult
     backend.set_reading_position(&request.library, request.book, &request.position)
 }
 
-/// Reads the time left from the place. A failure gives no time left, and it is no error.
 pub fn update_time_left(
     backend: &dyn Backend,
     request: &TimeLeftRequest,
@@ -22,7 +19,6 @@ pub fn update_time_left(
         .ok())
 }
 
-/// Extracts the image of one page.
 pub fn load_page(backend: &dyn Backend, request: &PageRequest) -> ApiResult<PathBuf> {
     request
         .source

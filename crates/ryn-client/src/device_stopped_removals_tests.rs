@@ -1,12 +1,6 @@
-//! The removal of a copy of an e-reader that a stop interrupted: its moved folder
-//! (`.removing-<pid>-…`, `ryn_server::removal::remove_later`) goes at the next copy when
-//! the process of the removal no longer runs, and the removal of a process that runs keeps
-//! its folder, also when the folder is old.
-
 use super::*;
 use std::time::{Duration, SystemTime};
 
-/// Waits until `path` is gone, at most 5 s: the removal runs on a thread of its own.
 fn gone(path: &Path) -> bool {
     let end = std::time::Instant::now() + Duration::from_secs(5);
     while std::time::Instant::now() < end {
@@ -18,7 +12,6 @@ fn gone(path: &Path) -> bool {
     false
 }
 
-/// The ID of a process that ran and ended.
 fn stopped_process() -> u32 {
     let mut child = std::process::Command::new("true").spawn().unwrap();
     let pid = child.id();
@@ -26,8 +19,6 @@ fn stopped_process() -> u32 {
     pid
 }
 
-/// A moved copy at `copies/<name>` with one book, its folders made an hour ago: the time of
-/// a copy that a long preview or a slow removal moved.
 fn moved_copy(copies: &Path, name: &str) -> PathBuf {
     let folder = copies.join(name);
     fs::create_dir_all(folder.join("1-0a1b/documents")).unwrap();

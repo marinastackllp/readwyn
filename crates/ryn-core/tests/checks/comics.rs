@@ -1,8 +1,3 @@
-//! Comics through the Backend API: adding CBZ, CB7, and CBT archives with their
-//! `ComicInfo.xml`, the page reader, the reading position, progress, and time, and the
-//! send to a Kobo. The archives are the self-made corpus in `corpus/comics/` of the
-//! private files.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -17,8 +12,6 @@ use ryn_fixtures::kobo::write_device;
 use ryn_store::StepClock;
 use support::{Env, START};
 
-/// The folder `corpus/comics` of the private files (`ryn_test_rules::private`), or `None`
-/// after a skip if the private files are absent. The caller returns.
 fn comics() -> Option<PathBuf> {
     ryn_test_rules::private::file("corpus/comics")
 }
@@ -110,7 +103,6 @@ fn a_cb7_manga_reads_right_to_left_and_a_cbt_takes_its_title_from_the_file_name(
     env.core.close_reader(&lib, manga).unwrap();
 
     let detail = env.core.book(&lib, harbour).unwrap();
-    // A title from a file name is readable: "harbour-sketches.cbt".
     assert_eq!(detail.row.title, "Harbour sketches");
     assert_eq!(detail.row.formats, [Format::Cbt]);
     assert_eq!(
@@ -225,7 +217,6 @@ fn reading_a_comic_stores_the_page_progress_and_the_time_read() {
         env.core.book(&lib, book).unwrap().row.percent_read,
         Some(100.0)
     );
-    // "Read again": a comic read to its end opens on its cover.
     let finished = env.core.open_comic(&lib, book).unwrap();
     assert_eq!(finished.position, None);
 }
@@ -239,7 +230,6 @@ fn the_time_left_of_a_comic_counts_pages() {
     let lib = library(&env);
     let book = add(&env, &lib, &comics, LANTERN);
     let comic = env.core.open_comic(&lib, book).unwrap();
-    // Without a history, a page takes 30 seconds: 5 pages are left from page 6 of 10.
     let left = env
         .core
         .reading_time_left(&lib, book, &comic.position_of(5))
@@ -294,7 +284,6 @@ fn comic_page_samples_do_not_change_the_reading_speed_of_words() {
             .unwrap();
     }
     env.core.close_reader(&lib, book).unwrap();
-    // 9 pages in 3 minutes, averaged with 2 pages a minute for 10 minutes.
     let ppm = (9.0 + 2.0 * 10.0) / (3.0 + 10.0);
     let again = env.core.open_comic(&lib, book).unwrap();
     let left = env
@@ -305,7 +294,6 @@ fn comic_page_samples_do_not_change_the_reading_speed_of_words() {
         left.book_seconds,
         Some((5.0_f64 * 60.0 / ppm).ceil() as u64)
     );
-    // The words per minute stay at the default: a comic has no words.
     assert_eq!(left.words_per_minute, 250);
     env.core.close_reader(&lib, book).unwrap();
 }
@@ -421,7 +409,7 @@ fn the_book_screen_names_the_page_where_the_reader_opens() {
     assert_eq!((facts.pages, facts.page), (12, 1));
     assert_eq!(facts.direction, ReadingDirection::RightToLeft);
     let comic = env.core.open_comic(&lib, book).unwrap();
-    // Page 9 of 12: 66 %, which gives page 8 if the page came from the percent.
+    // Page 9 of 12 is 66 %, which gives page 8 if the page came from the percent.
     env.core
         .set_reading_position(&lib, book, &comic.position_of(8))
         .unwrap();
@@ -450,7 +438,6 @@ fn two_open_comics_keep_their_page_files() {
     let manga = add(&env, &lib, &comics, NIGHT_TRAIN);
     env.core.open_comic(&lib, lantern).unwrap();
     let page = env.core.comic_page(&lib, lantern, 1).unwrap();
-    // Another reader (another Mac through the server) opens another comic.
     env.core.open_comic(&lib, manga).unwrap();
     env.core.comic_page(&lib, manga, 1).unwrap();
     assert!(page.is_file(), "the page of the first comic stays");
@@ -482,7 +469,6 @@ fn a_removed_comic_takes_its_cache_files_with_it() {
     assert!(!page.exists());
 }
 
-/// A PNG whose header says `width` x `height`, without image data.
 fn png_header(width: u32, height: u32) -> Vec<u8> {
     let mut png = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR".to_vec();
     png.extend(width.to_be_bytes());

@@ -1,6 +1,3 @@
-//! The live status of the find bar says each new result, also with the same words, and no
-//! second full stop.
-
 use ryn_api::{BookMatch, MatchContext};
 
 use super::*;
@@ -23,8 +20,6 @@ fn context(text: &str) -> MatchContext {
     }
 }
 
-/// A find bar on `query` with the matches at `starts`, the first current, with the text
-/// `around` the first match and the key of the next match.
 fn find(query: &str, starts: &[u32], around: &str) -> Find {
     let mut find = Find::new();
     find.query = query.into();
@@ -37,8 +32,6 @@ fn find(query: &str, starts: &[u32], around: &str) -> Find {
     find
 }
 
-/// The text of a match can end its sentence ("…the extra hour of a winter night."): the
-/// keys follow it without a second full stop.
 #[test]
 fn a_text_that_ends_a_sentence_gets_no_second_full_stop() {
     let one = find(
@@ -63,7 +56,6 @@ fn a_text_that_ends_a_sentence_gets_no_second_full_stop() {
         quoted.spoken_position().as_deref(),
         Some("Match 1 of 1: “Light the lamp.” Return shows it on the page.")
     );
-    // A text in the middle of a sentence keeps the full stop of the message.
     let middle = find("lamp", &[10], "the keeper lit the lamp at dusk");
     assert_eq!(
         middle.spoken_position().as_deref(),
@@ -71,9 +63,6 @@ fn a_text_that_ends_a_sentence_gets_no_second_full_stop() {
     );
 }
 
-/// A new query without a match says "No matches" again: "harbour office" and then
-/// "harbour", both without a match, each say it. The status does not keep its words and its
-/// node.
 #[test]
 fn a_new_query_without_a_match_is_said_again() {
     let mut bar = find("harbour office", &[], "");
@@ -86,8 +75,6 @@ fn a_new_query_without_a_match_is_said_again() {
     assert_ne!(bar.said_serial, first, "the second query is a new result");
 }
 
-/// The status does not say the same result again while nothing changed: each frame keeps
-/// its serial.
 #[test]
 fn the_same_result_keeps_its_serial() {
     let mut bar = find("harbour", &[], "");
@@ -95,7 +82,6 @@ fn the_same_result_keeps_its_serial() {
     let first = bar.said_serial;
     bar.update_status(false);
     assert_eq!(bar.said_serial, first);
-    // The same match with a longer query is still the same result (find-status-repeat).
     let mut bar = find("lam", &[10, 20], "the lamp");
     bar.update_status(false);
     let first = bar.said_serial;
@@ -104,8 +90,6 @@ fn the_same_result_keeps_its_serial() {
     assert_eq!(bar.said_serial, first);
 }
 
-/// A key without a match to go to, for example ⌘G after "No matches", says the result
-/// again.
 #[test]
 fn a_key_without_a_match_says_the_result_again() {
     let mut bar = find("harbour", &[], "");
@@ -115,7 +99,6 @@ fn a_key_without_a_match_says_the_result_again() {
     assert!(bar.say_again());
     assert_ne!(bar.said_serial, first);
     assert_eq!(bar.status_words(), Some("No matches"));
-    // A status that says nothing yet says nothing again.
     let mut quiet = Find::new();
     assert!(!quiet.say_again());
 }

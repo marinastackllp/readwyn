@@ -1,23 +1,6 @@
-//! The spine-title atlas.
-//!
-//! The nearest books get a slot in one R8 texture (`R8Unorm` coverage) with mipmaps. The
-//! shader colours the coverage with the ink of the book. A worker thread draws the
-//! spine text of a book into an upload buffer. The thread that encodes the frames then
-//! writes the image from that buffer into the slot, and the new `atlas_rect` of the book
-//! (and of the book that lost the slot) into the book buffer. The CPU never writes into the
-//! atlas or the book buffer while the GPU can read them: all changes run in the order of
-//! the command queue, so a frame that the GPU has not drawn yet still sees the slots of the
-//! time when it was encoded.
-//!
-//! The spine images come from a second texture beside the title atlas: RGBA8 sRGB with mipmaps,
-//! with each slot at the place of the title slot of the same number, at half the size. A slot of
-//! the image atlas and the slot of the title atlas with the same number belong to the same book, so
-//! `atlas_rect` addresses both. The shader samples the image a quarter of a texel inside the edges
-//! of the slot, so that a neighbour slot does not bleed in. A book with an image and no slot shows
-//! the far colour (its mean colour).
-//!
-//! Both renderers use this code. `atlas` of each backend gives the textures, the upload
-//! buffers, and the copies.
+//! The CPU never writes into the atlas or the book buffer while the GPU can read them.
+//! All changes run in the order of the command queue, so a frame that the GPU has not drawn yet
+//! still sees its own slots.
 
 use std::{
     collections::VecDeque,
@@ -47,19 +30,13 @@ use crate::{
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SpineAtlasConfig {
-    /// The pixels of one slot across the spine. A power of two of at least 32.
     pub slot_width: u32,
-    /// The pixels of one slot along the spine. A multiple of `slot_width / 4`.
     pub slot_height: u32,
-    /// The number of slots. The nearest books take all but a few, so that a slot is always
-    /// free for the next book that comes near.
     pub slots: u32,
-    /// Books farther than this from the camera, in metres, get no title.
+    /// In metres.
     pub max_distance: f32,
-    /// The most spine images that one frame copies into the atlas, with a blit pass before
-    /// the scene pass on the thread that encodes the frames. A spine with an image copies
-    /// into both atlases and counts twice. With one count, the frames of a long glide past
-    /// 60,000 books missed the refresh more often than without the images.
+    /// A spine with an image counts twice. With one count, the frames of a long glide past 60,000
+    /// books missed the refresh more often.
     pub uploads_per_frame: u32,
 }
 
@@ -77,49 +54,28 @@ impl Default for SpineAtlasConfig {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct SpineStatus {
-    /// The books that the last choice wants in the atlas.
     pub wanted: u32,
-    /// The books whose title the atlas shows.
     pub shown: u32,
-    /// Spine images that the worker draws or that wait for an upload.
     pub in_flight: u32,
-    /// Spine images that the worker drew, in total.
     pub drawn: u64,
-    /// Spine images that a frame copied into the atlas, in total.
     pub uploaded: u64,
-    /// Spine images that were drawn on the thread that encodes the frames. Always 0.
     pub drawn_on_render_thread: u64,
-    /// The time of the worker to draw the spine images, in total, in ms.
     pub draw_ms: f64,
-    /// The time of the encoding thread for the uploads, in total, in ms.
     pub upload_ms: f64,
-    /// Spine images of the source (`Renderer::set_spine_images`) that a frame copied into
-    /// the spine image atlas, in total.
     pub images_uploaded: u64,
-    /// The calls of the source by the worker, in total: one for each batch of jobs.
     pub image_batches: u64,
-    /// The largest batch of books in one call of the source.
     pub largest_batch: u32,
-    /// The upload passes that copied nothing, in total. It stays 0: the paravirtual Metal
-    /// driver of a VM aborts on a blit encoder without a command.
     pub empty_upload_passes: u64,
-    /// The bytes of the GPU memory of the spine-title atlas, with its mip levels.
     pub title_atlas_bytes: u64,
-    /// The bytes of the GPU memory of the spine image atlas, with its mip levels. 0: no
-    /// source of spine images.
     pub image_atlas_bytes: u64,
 }
 
 const NONE: u32 = u32::MAX;
-/// The most spine images that wait for the worker at a time, and the most books of one call
-/// of the source of spine images.
+/// The spine images that wait for the worker, and the books of one call of the source.
 const MAX_IN_FLIGHT: usize = 32;
-/// The bytes of a book from its `color` to the end of its `band_color`: the part of the
-/// instance that the image of a book changes.
+/// The bytes of a BookInstance from `color` to the end of `band_color`.
 pub(crate) const LOOK_BYTES: u64 = 28;
 
-/// The look that the spine image gives a book: the kind of the image, its mean colour (the
-/// far colour), and the ink of the title.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Look {
     kind: SpineImageKind,
@@ -128,8 +84,6 @@ pub(crate) struct Look {
 }
 
 impl Look {
-    /// `b` with this look: the mean colour, the kind bits, and over a ground the ink as the
-    /// band colour with `Ink::Band` and no foil.
     pub(crate) fn apply(&self, b: BookInstance) -> BookInstance {
         const INK_FOIL: u32 = 1 << 8 | 3 << 9;
         BookInstance {
@@ -145,8 +99,7 @@ impl Look {
     }
 }
 pub(crate) enum CoverSource {
-    /// A cover image, and the aspect ratio (width / height) of the front board: the worker
-    /// crops the image at its centre to it.
+    /// With the aspect ratio (width / height) of the front board.
     Image(crate::Texture, f32),
     Plain {
         text: Option<Arc<SpineText>>,
@@ -155,15 +108,11 @@ pub(crate) enum CoverSource {
         band: [f32; 3],
         size: [f32; 3],
     },
-    /// The first printed page: a half-title or a title page with the title and
-    /// the author.
     Page {
         text: Option<Arc<SpineText>>,
         style: u32,
         size: [f32; 3],
     },
-    /// The pages of the reader (`crate::OpenPages`): the left page and the right page side
-    /// by side.
     Spread(crate::OpenPages),
 }
 
@@ -172,7 +121,6 @@ impl CoverSource {
         matches!(self, CoverSource::Page { .. } | CoverSource::Spread(_))
     }
 
-    /// For the pages of the reader: whether the left half has a page.
     fn spread(&self) -> Option<bool> {
         match self {
             CoverSource::Spread(pages) => Some(pages.left),
@@ -209,7 +157,6 @@ enum Done {
         slot: u32,
         generation: u32,
         buffer: UploadBuffer,
-        /// The spine image in the layout of the image atlas, if the source gave one.
         image: Option<(UploadBuffer, SlotImage)>,
         /// The books of the call of the source, on the first job of each call; else 0.
         batch: u32,
@@ -224,10 +171,6 @@ enum Done {
     },
 }
 
-/// The worker thread of the spines (`ryn-render3d spines`). It takes the chosen books
-/// without a slot as one batch, nearest first, and asks the source of spine images once for
-/// the batch. It draws each spine into a new shared buffer, with its mip levels, and sends
-/// the buffer back. It also draws the plain covers and the first printed pages.
 pub(crate) struct Worker {
     jobs: Option<Sender<Job>>,
     done: Receiver<Done>,
@@ -235,8 +178,6 @@ pub(crate) struct Worker {
 }
 
 impl Worker {
-    /// A worker for title slots of `slot` pixels (the image slots are half as large) that
-    /// asks `source` for the spine images.
     pub(crate) fn new(
         device: &Device,
         slot: (u32, u32),
@@ -248,8 +189,6 @@ impl Worker {
         let spawned = std::thread::Builder::new()
             .name("ryn-render3d spines".into())
             .spawn(move || worker_main(device, slot, source, job_rx, done_tx));
-        // The system refuses a thread when it is out of resources. The library then stays
-        // usable: the books show no titles, and a job that is sent does nothing.
         let thread = match spawned {
             Ok(thread) => Some(thread),
             Err(e) => {
@@ -309,8 +248,6 @@ fn worker_main(
             Job::Fonts(f) => fonts = Some(FontSet::new(&f)),
             Job::Source(s) => source = s,
             Job::Spine(first) => {
-                // The jobs that wait (at most MAX_IN_FLIGHT) make one batch: one call of
-                // the source for all of them.
                 let mut batch = vec![first];
                 while batch.len() < MAX_IN_FLIGHT {
                     match jobs.try_recv() {
@@ -337,7 +274,6 @@ fn worker_main(
                     let start = Instant::now();
                     let (w, h) = (levels[0].1 as usize, levels[0].2 as usize);
                     let mut base = vec![0u8; w * h];
-                    // A printed spine has its own title.
                     if !matches!(&image, Some(i) if i.kind == SpineImageKind::Printed) {
                         draw_spine(
                             fonts,
@@ -413,8 +349,6 @@ fn worker_main(
                         (w, h, rgba, true)
                     }
                     CoverSource::Page { text, style, size } => {
-                        // The page under the front board: the page block less the overhang
-                        // at the fore-edge and the joint at the spine.
                         let shape = crate::book_mesh::BookShape::of(style, size);
                         let pw = size[2] * 1000.0 - shape.overhang - shape.round - shape.corner;
                         let ph = size[1] * 1000.0 - 2.0 * shape.overhang;
@@ -441,7 +375,6 @@ fn worker_main(
     }
 }
 
-/// Writes level 0 and its box-filtered mip levels into the buffer of a spine image.
 fn write_mips(base: &[u8], levels: &[(u64, u32, u32)], out: &mut [u8]) {
     let mut current = base.to_vec();
     for (k, &(offset, w, h)) in levels.iter().enumerate() {
@@ -466,14 +399,11 @@ fn write_mips(base: &[u8], levels: &[(u64, u32, u32)], out: &mut [u8]) {
 
 #[derive(Clone, Copy, Default)]
 struct Slot {
-    /// The book whose title the slot shows on the GPU timeline after the last encoded frame.
     shown: Option<u32>,
-    /// The book whose image the worker draws for this slot, and the generation of the job.
     reserved: Option<u32>,
     generation: u32,
 }
 
-/// The books of one culling chunk, for the choice of the nearest books.
 pub(crate) struct ChunkRef {
     pub start: u32,
     pub count: u32,
@@ -481,36 +411,27 @@ pub(crate) struct ChunkRef {
 }
 
 pub(crate) struct Atlas {
-    /// A number of this atlas: the work of an atlas that a new one replaced is dropped.
     id: u32,
     config: SpineAtlasConfig,
     cols: u32,
     rows: u32,
     pub(crate) texture: Texture,
     levels: Vec<(u64, u32, u32)>,
-    /// The spine image atlas: RGBA8 sRGB,
-    /// slots of half the size of the title slots at the same places. `None`: no source.
     pub(crate) images: Option<Texture>,
     image_levels: Vec<(u64, u32, u32)>,
     slots: Vec<Slot>,
-    /// For each book: the slot whose image the GPU shows, or NONE.
     book_slot: Vec<u32>,
     reserved: Vec<bool>,
     texts: Vec<Option<Arc<SpineText>>>,
-    /// The books whose spine shows no text ([`SpineDirection::Blank`]).
     blank: Vec<bool>,
-    /// Centre, spine direction, style, size, colour, and band colour of each book, as the
-    /// caller gave them.
     centres: Vec<Vec3>,
     spines: Vec<Vec3>,
     styles: Vec<u32>,
     sizes: Vec<[f32; 3]>,
     colors: Vec<[f32; 3]>,
     band_colors: Vec<[f32; 3]>,
-    /// The look that the spine image of each book gives it, on the GPU timeline after the
-    /// last encoded frame. It stays when the book loses its slot.
+    /// On the GPU timeline after the last encoded frame. A look stays when the book loses its slot.
     looks: Vec<Option<Look>>,
-    /// The books whose look the next frame writes into the book buffer.
     dirty_looks: Vec<u32>,
     bounds: Vec<Aabb>,
     wanted: Vec<bool>,
@@ -606,16 +527,11 @@ impl Atlas {
         (self.config.slot_width, self.config.slot_height)
     }
 
-    /// The largest distance of a title and of a spine image, in metres.
     pub(crate) fn max_distance(&self) -> f32 {
         self.config.max_distance
     }
 
-    /// Creates (`on`) or drops the spine image atlas, for a new source of spine images.
-    /// Every book loses its slot, so that the next frames draw each spine again with the
-    /// images of the new source, and its look: the next frame writes the colours of the
-    /// caller back. Gives the books that lost a slot: the caller clears their rectangles on
-    /// the GPU.
+    /// Gives the books that lost a slot: the caller clears their rectangles on the GPU.
     pub(crate) fn set_images(&mut self, device: &Device, on: bool) -> Vec<u32> {
         let images = on.then(|| {
             let (sw, sh) = (self.config.slot_width / 2, self.config.slot_height / 2);
@@ -631,7 +547,6 @@ impl Atlas {
         let shown = self.shown_books();
         for s in self.slots.iter_mut() {
             if s.reserved.is_some() {
-                // The image in work comes from the old source: a new generation drops it.
                 s.generation = s.generation.wrapping_add(1);
             }
             *s = Slot {
@@ -651,16 +566,12 @@ impl Atlas {
         shown
     }
 
-    /// Takes the looks of the books from the atlas that this one replaces: the book buffer
-    /// keeps them until a new image comes.
     pub(crate) fn keep_looks(&mut self, old: &Atlas) {
         if old.looks.len() == self.looks.len() {
             self.looks.clone_from(&old.looks);
         }
     }
 
-    /// `b` (as the caller gives it) as the GPU has it: with the look of its spine image, and
-    /// with [`FLAG_NO_PRINT`] if its spine shows no text.
     pub(crate) fn on_gpu(&self, book: u32, mut b: BookInstance) -> BookInstance {
         let i = book as usize;
         if self.blank.get(i) == Some(&true) {
@@ -684,14 +595,11 @@ impl Atlas {
         s
     }
 
-    /// Whether the atlas still has work for the last choice.
     pub(crate) fn busy(&self) -> bool {
         self.in_flight > 0 || !self.ready.is_empty() || !self.queue.is_empty()
     }
 
-    /// Takes the new place and look of a book. A new style or size makes its title image
-    /// stale: the book loses its slot (true: the caller clears its rectangle on the GPU),
-    /// and the next choice draws it again.
+    /// True: the book lost its slot, and the caller clears its rectangle on the GPU.
     pub(crate) fn update_book(&mut self, book: u32, b: &BookInstance) -> bool {
         let i = book as usize;
         let redraw = self.styles[i] != b.style || self.sizes[i] != b.size;
@@ -708,7 +616,6 @@ impl Atlas {
         }
         for s in self.slots.iter_mut() {
             if s.reserved == Some(book) {
-                // The image in work shows the old look: a new generation drops it.
                 s.reserved = None;
                 s.generation = s.generation.wrapping_add(1);
             }
@@ -754,8 +661,6 @@ impl Atlas {
         ]
     }
 
-    /// Chooses the books that get a slot: the nearest books whose spine faces the camera,
-    /// in the view, nearer than `max_distance`.
     fn choose(&mut self, camera: Vec3, frustum: &Frustum, chunks: &[ChunkRef]) {
         let reserve = (self.slots.len() / 8).clamp(1, 16);
         let want = self.slots.len().saturating_sub(reserve).max(1);
@@ -771,7 +676,6 @@ impl Atlas {
         near_chunks.sort_by(|a, b| a.0.total_cmp(&b.0));
         let mut candidates: Vec<(f32, u32)> = Vec::new();
         for &(d, ci) in &near_chunks {
-            // Enough candidates, and the next chunks are all farther than the farthest one.
             if candidates.len() >= want * 2
                 && candidates.iter().map(|c| c.0).fold(0.0, f32::max) < d * d
             {
@@ -780,7 +684,6 @@ impl Atlas {
             let c = &chunks[ci];
             for i in c.start..c.start + c.count {
                 let iu = i as usize;
-                // A spine without text needs a slot only for its image.
                 if self.texts[iu].is_none() || self.blank[iu] && self.images.is_none() {
                     continue;
                 }
@@ -809,7 +712,6 @@ impl Atlas {
             .collect();
     }
 
-    /// A slot for a new image: a free one, else one whose book is no longer wanted.
     fn free_slot(&self) -> Option<u32> {
         let free = self
             .slots
@@ -823,9 +725,6 @@ impl Atlas {
         .map(|s| s as u32)
     }
 
-    /// The work of one frame: chooses the books, sends drawing jobs to the worker, and
-    /// encodes the uploads of the images that the worker drew. `book_buffer` gets the new
-    /// rectangles of the books that got or lost a slot.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn update(
         &mut self,
@@ -924,7 +823,6 @@ impl Atlas {
             let x = (slot % self.cols) * self.config.slot_width;
             let y = (slot / self.cols) * self.config.slot_height;
             copies.levels(&buffer, &self.levels, 1, &self.texture, (x, y));
-            // The spine image goes into the same place of the image atlas, at half the size.
             let look = match (image, &self.images) {
                 (Some((buffer, slot_image)), Some(images)) => {
                     copies.levels(&buffer, &self.image_levels, 4, images, (x / 2, y / 2));
@@ -937,7 +835,6 @@ impl Atlas {
                 }
                 _ => None,
             };
-            // A spine with an image copies into both atlases.
             let cost = if look.is_some() { 2 } else { 1 };
             if self.looks[book as usize] != look {
                 self.looks[book as usize] = look;
@@ -961,8 +858,6 @@ impl Atlas {
         if !rects.is_empty() {
             copies.rects(book_buffer, &rects);
         }
-        // The colour, the style, and the band colour of the books whose look changed: one
-        // copy each, from a whole instance of the book as the GPU has it.
         if !self.dirty_looks.is_empty() {
             let books: Vec<BookInstance> = self
                 .dirty_looks
@@ -976,9 +871,8 @@ impl Atlas {
         self.status.upload_ms += start.elapsed().as_secs_f64() * 1000.0;
     }
 
-    /// Takes the finished jobs at the front of the queue that have nothing to copy: their
-    /// book lost the slot, or a new source cleared it. A job that stays at the front has a
-    /// copy to make, so an upload pass is never empty (`SpineStatus::empty_upload_passes`).
+    /// Keeps an upload pass from being empty: the paravirtual Metal driver of a VM aborts on a blit
+    /// encoder without a command.
     fn drop_stale_jobs(&mut self) {
         let render_thread = std::thread::current().id();
         while let Some(done) = self.ready.front() {
@@ -1009,8 +903,6 @@ impl Atlas {
         }
     }
 
-    /// The colour, the style, and the band colour of a book as the caller gave them, in an
-    /// instance with the other fields at their defaults.
     fn caller_instance(&self, book: u32) -> BookInstance {
         let i = book as usize;
         BookInstance {
@@ -1060,9 +952,6 @@ fn distance_to_box(p: Vec3, b: &Aabb) -> f32 {
     o.length()
 }
 
-/// The cover textures of the moved books: at most a few, the last used kept. And the pages
-/// of the open books (a first printed page, or the pages of the reader): only while the
-/// book is moved (`Covers::keep_pages`).
 #[derive(Default)]
 pub(crate) struct Covers {
     entries: Vec<CoverEntry>,
@@ -1071,11 +960,9 @@ pub(crate) struct Covers {
 
 struct CoverEntry {
     book: u32,
-    /// The pages of an open book, not the cover.
     page: bool,
-    /// The pages of the reader, and whether their left half has a page.
+    /// For the pages of the reader: whether their left half has a page.
     spread: Option<bool>,
-    /// A cover image of the caller, not the plain cover.
     image: bool,
     request: u64,
     texture: Option<Texture>,
@@ -1083,15 +970,11 @@ struct CoverEntry {
     used: u64,
 }
 
-/// The most cover textures of moved books that the renderer keeps, and apart from them the
-/// most page textures of open books. A new request over the limit removes the texture of
-/// its kind that was used longest ago. The renderer keeps the covers of the last few
-/// books, so a new take-out of a book needs no new image.
+/// The covers of moved books, and apart from them the pages: a new take-out of one of the last
+/// books needs no new image.
 const MAX_COVERS: usize = 4;
 
 impl Covers {
-    /// Asks the worker for the cover (or the first page) of a book. A new request replaces
-    /// the old one.
     pub(crate) fn request(&mut self, worker: &Worker, book: u32, source: CoverSource, now: u64) {
         let page = source.is_page();
         let spread = source.spread();
@@ -1132,7 +1015,6 @@ impl Covers {
             .any(|e| e.book == book && e.page == page)
     }
 
-    /// True if the covers hold a cover image of the caller for the book (asked or ready).
     pub(crate) fn has_image(&self, book: u32) -> bool {
         self.entries
             .iter()
@@ -1145,8 +1027,6 @@ impl Covers {
             .any(|e| e.book == book && e.page == page && e.texture.is_some())
     }
 
-    /// The pages of the reader of a book, if they are ready: whether their left half has
-    /// a page.
     pub(crate) fn spread(&self, book: u32) -> Option<bool> {
         self.entries
             .iter()
@@ -1154,14 +1034,12 @@ impl Covers {
             .and_then(|e| e.spread)
     }
 
-    /// True if the pages of the reader of a book wait for the worker or are ready.
     pub(crate) fn has_spread(&self, book: u32) -> bool {
         self.entries
             .iter()
             .any(|e| e.book == book && e.page && e.spread.is_some())
     }
 
-    /// Drops the pages of the books that no frame moves: the book went back to its shelf.
     pub(crate) fn keep_pages(&mut self, moved: impl Fn(u32) -> bool) {
         self.entries.retain(|e| !e.page || moved(e.book));
     }
@@ -1177,8 +1055,6 @@ impl Covers {
         }
     }
 
-    /// The texture of the cover (or the first page) of a book, if it is ready. Encodes its
-    /// mipmaps the first time.
     pub(crate) fn texture(
         &mut self,
         device: &Device,
@@ -1206,7 +1082,6 @@ impl Covers {
     }
 }
 
-/// Receives the covers when no atlas exists.
 pub(crate) fn receive_covers(worker: &Worker, covers: &mut Covers) {
     while let Ok(d) = worker.done.try_recv() {
         if let Done::Cover {

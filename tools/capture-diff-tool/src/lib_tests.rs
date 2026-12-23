@@ -87,8 +87,6 @@ fn a_changed_capture_gives_its_pixels_its_area_and_a_diff() {
     );
     let written = image::open(&diff).unwrap().to_rgba8();
     assert_eq!(written.dimensions(), (20, 20));
-    // A changed pixel is tinted red; the frame around the area is red; a pixel far from
-    // the area keeps its colour.
     let tinted = written.get_pixel(4, 4);
     assert!(tinted[0] > tinted[1] && tinted[0] > tinted[2]);
     assert_ne!(*tinted, Rgba([250, 250, 250, 255]));
@@ -251,8 +249,6 @@ fn approve_copies_only_the_named_captures_and_replaces_the_old_one() {
         (6, 6)
     );
     assert!(!f.approved.join("dark-a.png").exists());
-    // After the approval, the comparison finds the approved screen the same, and the other
-    // screen new.
     let reports = compare(&f.approved, &f.new, &f.out, &Options::default()).unwrap();
     assert_eq!(reports[0].name, "dark-a");
     assert_eq!(reports[0].verdict, Verdict::New);

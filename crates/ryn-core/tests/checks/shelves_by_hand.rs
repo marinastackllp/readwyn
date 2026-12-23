@@ -1,5 +1,3 @@
-//! The rename and the delete of a shelf by hand through the calls of the core.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -39,7 +37,6 @@ fn library(env: &mut Env) -> LibraryId {
     lib.id
 }
 
-/// The shelves by hand of the library, each with its count of books.
 fn shelves(env: &Env, lib: &LibraryId) -> Vec<(String, u32)> {
     let mut list: Vec<(String, u32)> = env
         .core
@@ -143,7 +140,6 @@ fn shelf_rule(condition: SmartCondition, shelf: &str) -> SmartRules {
     }
 }
 
-/// Each smart shelf of the library: its name, the value of its first rule, and its count.
 fn smart_shelves(env: &Env, lib: &LibraryId) -> Vec<(String, String, u32)> {
     let shelves = env.core.facets(lib).unwrap().smart_shelves;
     shelves
@@ -221,7 +217,6 @@ fn a_delete_takes_every_book_off_and_the_books_stay() {
     assert!(titles_on(&env, &lib, "Book club").is_empty());
     let all = env.core.list_books(&lib, &BookQuery::default()).unwrap();
     assert_eq!(all.len(), 3);
-    // A shelf that is gone already changes nothing.
     env.core.remove_shelf(&lib, "Book club").unwrap();
     env.core.rename_shelf(&lib, "Book club", "Club").unwrap();
     assert_eq!(shelves(&env, &lib), [shelf("Victorian", 2)]);

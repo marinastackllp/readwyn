@@ -9,9 +9,6 @@ fn png(width: u32, height: u32) -> Vec<u8> {
     encoded.into_inner()
 }
 
-/// A cover that `cap_cover` keeps as it is (a PNG inside the cap, upright) gets the size of
-/// its image, not the size that the caller gave. A field that the kept cover takes from the
-/// input would keep the wrong size.
 #[test]
 fn mut_a_kept_cover_gets_the_size_of_its_image() {
     let bytes = png(30, 40);

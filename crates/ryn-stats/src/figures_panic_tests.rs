@@ -1,12 +1,8 @@
-//! A sum of the figures stays in its type: a damaged cache or a hostile log can give a
-//! value near the end of the range, and a few of them must not overflow.
-
 use super::super::zone::Fixed;
 use super::tests::{book, finish, session};
 use super::*;
 
 const TODAY: Day = Day::new(2026, 10, 22);
-/// The largest value that the cache can hold.
 const HUGE: u64 = i64::MAX as u64;
 
 #[test]

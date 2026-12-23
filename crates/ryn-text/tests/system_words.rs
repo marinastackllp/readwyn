@@ -1,22 +1,12 @@
-//! The words of each system. A message that names the computer chooses its words by
-//! `$system`: `[mac]` for macOS, `[windows]` only where Windows has words of its own, and the
-//! default variant `*[other]` for Linux and every other system.
-//!
-//! The tests read the embedded files of `locales/en/`, so they run on each system.
-
 use std::collections::BTreeSet;
 
 use fluent_syntax::ast;
 use ryn_text::{Arg, DEFAULT_LANGUAGE, SYSTEM_ARGUMENT, Texts};
 
-/// The values of `$system`.
 const SYSTEMS: [&str; 3] = ["mac", "windows", "linux"];
 
-/// The keys that a selector on `$system` can have.
 const KEYS: [&str; 3] = ["mac", "windows", "other"];
 
-/// What a message uses: its variables, and the variant keys of each selector on `$system`,
-/// each with the key of its default variant.
 #[derive(Default)]
 struct Uses {
     variables: BTreeSet<String>,
@@ -76,7 +66,6 @@ fn inline_uses(inline: &ast::InlineExpression<&str>, uses: &mut Uses) {
     }
 }
 
-/// Each English message that has a selector on `$system`, with what it uses.
 fn system_messages() -> Vec<(String, String, Uses)> {
     let mut out = Vec::new();
     for (file, source) in ryn_text::files(DEFAULT_LANGUAGE) {
@@ -162,15 +151,11 @@ fn each_message_that_chooses_by_the_system_formats_on_each_system() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
-/// The messages that only macOS shows: the sandbox of the Mac App Store and the permission
-/// of macOS for a removable volume.
 const MAC_ONLY: [&str; 2] = [
     "import-sandbox-note",
     "sync-screen-finder-window-opens-at-device",
 ];
 
-/// Linux and Windows have no Finder: no message names it there. A message that shows a file
-/// in the file manager says "Folder" on them.
 #[test]
 fn no_message_names_the_finder_on_linux_or_windows() {
     let texts = Texts::from_sources(
@@ -212,8 +197,6 @@ fn no_message_names_the_finder_on_linux_or_windows() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
-/// The messages of the file manager and of this computer that every system shows have the
-/// words of each system: no "Finder" and no "Mac" on Windows and Linux.
 #[test]
 fn the_file_manager_and_this_computer_have_the_words_of_each_system() {
     let texts = Texts::from_sources(
@@ -242,9 +225,6 @@ fn the_file_manager_and_this_computer_have_the_words_of_each_system() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
-/// The key that opens the chosen result of the library search has one name on each system:
-/// "Return" on a Mac, and on Windows and Linux the name that the keyboard and the window
-/// "Keyboard shortcuts" give it (`ui-key-enter`, "Enter").
 #[test]
 fn the_key_of_the_library_search_has_the_name_of_each_system() {
     let texts = Texts::from_sources(
@@ -268,9 +248,6 @@ fn the_key_of_the_library_search_has_the_name_of_each_system() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
-/// The key that takes out a book in the 3D library, in the caption of the shelves and in
-/// the search, has the same name as in the library search: "Return" on a Mac, and on
-/// Windows and Linux the name of `ui-key-enter` ("Enter").
 #[test]
 fn the_key_of_the_3d_library_has_the_name_of_each_system() {
     let texts = Texts::from_sources(

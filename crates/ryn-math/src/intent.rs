@@ -1,29 +1,19 @@
-//! The `intent` attribute of MathML 4: a name, a number, or a reference to a part
-//! (`$name`), with arguments in parentheses, for example `binomial($n,$k)`.
-
-/// The longest intent that the parser reads. A longer intent is ignored.
+/// A longer intent is ignored.
 const MAX_INTENT: usize = 512;
-/// The deepest nesting of arguments that the parser reads.
+/// The deepest nesting of arguments; a deeper intent is ignored.
 const MAX_INTENT_DEPTH: usize = 8;
 /// The most arguments of one application.
 const MAX_ARGUMENTS: usize = 16;
 
-/// A parsed intent.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Intent {
-    /// A concept or a literal, as words: `x-coordinate` gives `x coordinate`.
     Name(String),
-    /// A number.
     Number(String),
-    /// A reference to the descendant with the attribute `arg` of this name.
     Reference(String),
-    /// A head with its arguments.
     Apply(Box<Intent>, Vec<Intent>),
-    /// Properties only (`:unit`): the element speaks as it would without an intent.
     Properties,
 }
 
-/// Parses an intent. Gives `None` if the text is not an intent.
 pub(crate) fn parse(text: &str) -> Option<Intent> {
     if text.len() > MAX_INTENT {
         return None;
@@ -44,7 +34,6 @@ pub(crate) fn parse(text: &str) -> Option<Intent> {
     (parser.at == parser.bytes.len()).then_some(intent)
 }
 
-/// The words of an intent that is a name alone, for the description of a formula.
 pub(crate) fn literal(text: &str) -> Option<String> {
     match parse(text)? {
         Intent::Name(name) => Some(name),
@@ -144,7 +133,6 @@ impl Parser<'_> {
     }
 }
 
-/// A name as words: `_`, `-`, and `.` are spaces.
 fn words_of_name(name: &str) -> String {
     let spaced: String = name
         .chars()

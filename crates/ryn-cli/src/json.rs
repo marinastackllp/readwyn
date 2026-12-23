@@ -1,17 +1,3 @@
-//! The JSON of the answers: the fields that a reader of the output needs, with plain names,
-//! times in RFC 3339, and ratings in stars.
-//!
-//! - A book has its `id`, `title`, `authors`, `series` (`name` and `index`), `status`,
-//!   `shelves`, `stars`, `progress`, `last_read`, `added`, `languages`, `formats`,
-//!   `readable`, `highlights`, and `notes` ([`row`]). `book show` adds the details, the
-//!   reads, and the files ([`detail`]).
-//! - A time is RFC 3339 in UTC, for example `2026-12-05T10:00:00Z` ([`time`]).
-//! - A rating is in stars, 0.25 to 5, in quarter stars: 3.75. The stored rating is in
-//!   quarter stars, 1 to 20 ([`stars`]).
-//! - `progress` is the percent read, 0 to 100.
-//! - A status is `to-read`, `next-up`, `currently-reading`, `read`, or `did-not-finish`.
-//!   No status is `null` ([`status`]).
-
 use ryn_api::{
     Annotation, BookDetail, BookRow, Bookmark, LibraryInfo, ReadingStatus, SeriesRef, Timestamp,
 };
@@ -26,7 +12,6 @@ pub(crate) fn time(time: Option<Timestamp>) -> Value {
     time.map_or(Value::Null, |t| Value::String(t.to_rfc3339()))
 }
 
-/// A rating of quarter stars, 1 to 20, in stars: 3.75.
 pub(crate) fn stars(rating: Option<u8>) -> Value {
     rating.map_or(Value::Null, |r| {
         json!(f64::from(r) / f64::from(ryn_api::rating::QUARTERS))
@@ -131,7 +116,6 @@ pub(crate) fn bookmark(bookmark: &Bookmark) -> Value {
     })
 }
 
-/// A book in a list of other things: its ID, title, and authors.
 pub(crate) fn book_ref(id: u64, title: &str, authors: &[String]) -> Value {
     json!({ "id": id, "title": title, "authors": authors })
 }

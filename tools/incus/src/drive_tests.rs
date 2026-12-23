@@ -107,7 +107,6 @@ fn a_clone_with_the_name_of_the_image_volume_is_never_deleted() {
     let mut image = drive(&incus);
     image.clone = image.volume.clone();
     assert!(image.deletes_no_image().is_err());
-    // The removal stops before its first call of incus.
     let removed = image.remove();
     assert!(
         removed

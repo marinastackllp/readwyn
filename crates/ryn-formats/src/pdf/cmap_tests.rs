@@ -56,7 +56,6 @@ fn the_first_range_that_holds_a_code_decides() {
     assert_eq!(cmap.lookup(b"\x00\x05").as_deref(), Some("f"));
     assert_eq!(cmap.lookup(b"\x00\x11").as_deref(), Some("B"));
     assert_eq!(cmap.lookup(b"\x00\x13").as_deref(), Some("t"));
-    // The third range holds 0x21 to 0x30 and has one text, for 0x11.
     assert_eq!(cmap.lookup(b"\x00\x21"), None);
     assert_eq!(cmap.lookup(b"\x11"), None);
     assert_eq!(cmap.cid(b"\x00\x11"), Some(101));
@@ -85,4 +84,20 @@ fn a_cid_past_u32_is_no_cid() {
     );
     assert_eq!(cmap.cid(b"\x00"), Some(u32::MAX));
     assert_eq!(cmap.cid(b"\x01"), None);
+}
+
+#[test]
+fn without_a_codespace_range_each_code_has_the_length_of_its_mapping() {
+    let cmap = CMap::parse(
+        b"2 beginbfchar <41> <0041> <8140> <3042> endbfchar\n\
+              1 beginbfrange <8210> <8212> <3044> endbfrange",
+    );
+    assert_eq!(cmap.code_length(b"\x41\x81"), Some(1));
+    assert_eq!(cmap.code_length(b"\x81\x40"), Some(2));
+    assert_eq!(cmap.code_length(b"\x82\x11"), Some(2));
+    assert_eq!(cmap.code_length(b"\x99\x99"), Some(1));
+    assert_eq!(cmap.code_length(b"\x81"), Some(1));
+    let empty_code = CMap::parse(b"2 beginbfchar <> <0041> <8140> <3042> endbfchar");
+    assert_eq!(empty_code.code_length(b"\x99\x99"), Some(2));
+    assert_eq!(CMap::parse(b"").code_length(b"\x41"), None);
 }

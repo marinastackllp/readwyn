@@ -56,8 +56,6 @@ fn the_mesh_stays_inside_the_box_of_the_book() {
         ..flat_back
     }
     .bits();
-    // A common book, thin books (2 mm and 0.8 mm), and shallow books (20 mm and 6 mm deep):
-    // the limits of the corner and of the round keep the parts inside the box.
     for size in [
         SIZE,
         [2.0, 240.0, 160.0],
@@ -120,7 +118,6 @@ fn the_boards_of_a_hardcover_overhang_the_page_block() {
 #[test]
 fn a_hardcover_spine_is_round_and_a_paperback_spine_flat_with_round_corners() {
     let spine_z = |style: u32, x: f32| {
-        // The z of the outside of the spine at x (mm from the middle), on its outline.
         let s = shape(style);
         let points: Vec<[f32; 3]> = template()[..SPINE_VERTICES]
             .iter()
@@ -148,7 +145,6 @@ fn the_parts_of_a_thin_or_shallow_book_keep_their_limits() {
         ..SpineStyle::from_bits(hardcover())
     }
     .bits();
-    // Thickness, height, depth in millimetres: a usual book, thin books, and shallow books.
     let sizes = [
         SIZE,
         [0.8, 240.0, 160.0],

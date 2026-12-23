@@ -3,9 +3,7 @@ use std::time::Duration;
 
 use ryn_formats::Epub;
 
-/// The number of manifest items. All of them have the id "a".
 const ITEMS: usize = 150_000;
-/// The number of itemrefs in the spine. All of them name the id "b", which no item has.
 const ITEMREFS: usize = 150_000;
 
 fn write_crafted_epub(path: &std::path::Path) {
@@ -67,12 +65,8 @@ fn sec_spine_lookup_is_not_quadratic_in_unmatched_itemrefs() {
     let path = dir.join("crafted.epub");
     write_crafted_epub(&path);
 
-    // The open parses the OPF once, in linear time. Only the spine lookup is timed.
     let book = Epub::open(&path).expect("the crafted EPUB opens");
 
-    // Over the budget of CPU time (`ryn_test_rules::cpu`), each itemref scans every
-    // manifest item.
-    // A quiet run under nextest took 0.14 s of CPU time (2026-12-18).
     let len = ryn_test_rules::cpu::within(
         Duration::from_secs(10),
         "spine_documents of many unmatched itemrefs",

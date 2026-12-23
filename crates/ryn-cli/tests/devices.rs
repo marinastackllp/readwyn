@@ -1,7 +1,3 @@
-//! The e-readers and the reading services through `readwyn-cli`: a sync of some rows, the
-//! removal of books from a Kobo, the name, the options, and the record of an e-reader, and the
-//! accounts of the services (the module doc of `crates/ryn-cli/src/devices.rs`).
-
 mod common;
 
 use common::{Home, moby};
@@ -9,7 +5,6 @@ use ryn_fixtures::books::{BookSpec, epub};
 use ryn_fixtures::kobo::{KoboBook, write_device};
 use serde_json::{Value, json};
 
-/// A Kobo with Moby-Dick and Emma of the library, each read in part on the Kobo.
 fn kobo_with_progress(home: &Home) -> (u64, u64) {
     let moby_id = home.add(&moby());
     let emma = BookSpec::new("Emma", "Jane Austen");
@@ -71,7 +66,6 @@ fn a_sync_applies_only_the_rows_that_are_not_skipped() {
     assert!(progress(&home, moby_id) > 0.0);
     assert_eq!(progress(&home, emma_id), 0.0);
 
-    // A row that the preview does not have is a usage error, and so are both options.
     assert_eq!(
         home.run(&["device", "sync", "--apply", "--only", "999"])
             .code,
@@ -88,7 +82,6 @@ fn a_sync_applies_only_the_rows_that_are_not_skipped() {
 fn an_e_reader_is_renamed_its_options_changed_and_forgotten() {
     let home = Home::new();
     kobo_with_progress(&home);
-    // The record of the Kobo comes with its first applied sync.
     home.run(&["device", "sync", "--apply"]).json();
     let known = home.run(&["devices"]).json()["known"][0].clone();
     let key = known["key"].as_str().unwrap().to_owned();
@@ -118,7 +111,6 @@ fn an_e_reader_is_renamed_its_options_changed_and_forgotten() {
     assert_eq!(again["options"]["convert_to_kepub"], false);
     assert_eq!(home.run(&["device", "options", "--merge", "maybe"]).code, 2);
 
-    // A connected e-reader is not forgotten; after it goes, `--yes` forgets it.
     assert_eq!(
         home.run(&["device", "forget", "--device", &key, "--yes"])
             .code,
@@ -268,8 +260,6 @@ fn a_book_that_is_not_on_the_e_reader_does_not_stop_the_removal_of_the_others() 
     }
 }
 
-/// `--device` names the e-reader of the send, also if another one comes first in the order
-/// of the mount points.
 #[test]
 fn a_send_with_a_named_e_reader_goes_to_that_e_reader() {
     let home = Home::new();
@@ -306,8 +296,6 @@ fn the_books_of_a_named_e_reader_are_those_of_that_e_reader() {
     assert_eq!(books["in_library"], json!([emma_id]), "{books}");
 }
 
-/// `device import` lists the books that the library does not have, and brings in the ones
-/// that a KEY or `--all` names. A book that cannot come in keeps its reason.
 #[test]
 fn the_books_of_the_e_reader_come_into_the_library() {
     let home = Home::new();
@@ -353,8 +341,6 @@ fn the_books_of_the_e_reader_come_into_the_library() {
     assert!(unknown.stderr.contains("not-found"), "{}", unknown.stderr);
 }
 
-/// The backups list newest first; a restore needs `--yes`, a known backup, and a backup of
-/// the kind of the connected e-reader.
 #[test]
 fn the_backups_are_listed_and_a_restore_checks_the_backup() {
     let home = Home::new();
@@ -383,7 +369,6 @@ fn the_backups_are_listed_and_a_restore_checks_the_backup() {
             .code,
         3
     );
-    // A Kobo backup is not restored yet, and a Kindle backup is not for a Kobo.
     for name in [
         "2026-09-02T10-00-00Z",
         "2026-09-01T10-00-00Z-kindle.1a2b3c4d",
@@ -408,8 +393,6 @@ fn the_account_of_a_service_is_named_disconnected_and_its_history_listed() {
     assert_eq!(history, json!([]));
     let disconnected = home.run(&["service", "disconnect", &id]).json();
     assert_eq!(disconnected, json!({ "service": id, "connected": false }));
-    // The key comes from the standard input only: an input without a secret is a usage
-    // error, and `--remove` needs no input.
     let env = ryn_cli::Env {
         input: Some("only-a-key".into()),
         ..ryn_cli::Env::default()
@@ -417,7 +400,6 @@ fn the_account_of_a_service_is_named_disconnected_and_its_history_listed() {
     assert_eq!(home.run_with(&env, &["service", "key", &id]).code, 2);
     let removed = home.run(&["service", "key", &id, "--remove"]).json();
     assert_eq!(removed["key"], "removed");
-    // A connection that never began does not finish.
     assert_ne!(home.run(&["service", "connect", &id, "--finish"]).code, 0);
 
     for args in [

@@ -1,10 +1,5 @@
-//! A cover blob of a library folder that another device wrote can be a link, a named pipe,
-//! or a device: the core makes no thumbnail of it and decodes nothing, and the
-//! UI gets no picture.
-
 use super::*;
 
-/// A small PNG at `path`: a cover that is its own thumbnail.
 fn small_png(path: &Path) {
     image::RgbImage::from_pixel(20, 30, image::Rgb([200, 40, 40]))
         .save(path)

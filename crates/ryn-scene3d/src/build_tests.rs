@@ -1,7 +1,6 @@
 use super::*;
 
-/// The light up through the open top of a floor lamp is a faint wide wash on the
-/// ceiling: a bright pool there showed in the window glass at dusk as a glare ring.
+/// A bright pool on the ceiling shows in the window glass at dusk as a glare ring.
 #[test]
 fn a_floor_lamp_washes_the_ceiling_faintly() {
     let lamp = layout::Lamp {
@@ -40,7 +39,6 @@ fn the_contact_texture_is_dark_in_the_middle_and_clear_at_the_edge() {
     assert!(at(0, 32) < 10 && at(32, 0) < 10 && at(0, 0) < 10);
 }
 
-/// A cornice, a skirting, and a radiator take only the parts of a wall that nothing covers.
 #[test]
 fn the_open_runs_of_a_wall_leave_out_what_covers_it() {
     let runs = |covered: &[(f32, f32)]| architecture::open_runs(0.0, 10.0, covered);

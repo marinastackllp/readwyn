@@ -73,8 +73,6 @@ fn mut_annotation_book_key_names_the_storage() {
     assert_eq!(sd.book_key(), "card:Tamil/aram.kepub.epub");
 }
 
-/// The device reads an integer `Hidden` as false and the text `true` as true
-/// ([`ryn_kobo::device_flag`]).
 #[test]
 fn mut_only_a_text_hidden_value_hides_a_row() {
     let mut book = KoboBook::new("Books/A - B.kepub.epub", "B", "A");
@@ -241,9 +239,7 @@ fn mut_sanitize_replaces_control_characters() {
 
 #[test]
 fn mut_sanitize_keeps_exactly_200_utf16_units_and_230_bytes() {
-    // Tamil letters of 3 bytes: the limit of 230 bytes of UTF-8 cuts first, after 76.
     assert_eq!(sanitize_component(&"அ".repeat(500)), "அ".repeat(76));
-    // Cyrillic letters of 2 bytes: exactly 230 bytes stay.
     assert_eq!(sanitize_component(&"ж".repeat(300)), "ж".repeat(115));
     assert_eq!(sanitize_component(&"a".repeat(300)), "a".repeat(200));
 }
@@ -294,7 +290,6 @@ fn mut_a_calibre_book_id_with_the_same_title_matches() {
         library_book(3, "Emma", "Jane Austen", None),
         library_book(7, "Dune", "Frank Herbert", None),
     ];
-    // The device title differs, so only calibre's list can match the book.
     let device = vec![device_book("Books/x.epub", false, "Something else", "X")];
     let calibre = vec![CalibreEntry {
         lpath: "Books/x.epub".into(),

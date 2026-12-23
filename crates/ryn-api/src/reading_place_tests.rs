@@ -18,7 +18,6 @@ mod ticks {
             entry(0, 1, 0),
             entry(1, 1, 150),
             entry(0, 2, 200),
-            // Too close to the tick before it.
             entry(0, 2, 202),
             entry(0, 3, 0),
         ];
@@ -47,7 +46,6 @@ mod ticks {
         assert_eq!(place_at_share(0.1, &lengths), (1, 0));
         assert_eq!(place_at_share(0.25, &lengths), (1, 150));
         assert_eq!(place_at_share(0.7, &lengths), (2, 300));
-        // The end of the book is the end of the last chapter.
         assert_eq!(place_at_share(1.0, &lengths), (2, 600));
         assert_eq!(place_at_share(1.5, &lengths), (2, 600));
         assert_eq!(place_at_share(-1.0, &lengths), (0, 0));
@@ -57,7 +55,6 @@ mod ticks {
     #[test]
     fn the_reader_opens_at_the_progress_if_it_differs_from_the_stored_place() {
         let lengths = [100, 300, 600];
-        // The progress of the stored place: the stored place.
         assert_eq!(
             open_place(&lengths, Some((1, 150)), Some(25.0)),
             Some((1, 150))
@@ -67,7 +64,6 @@ mod ticks {
             Some((1, 150))
         );
         assert_eq!(open_place(&lengths, Some((1, 150)), None), Some((1, 150)));
-        // "Set" or a device sync moved the progress: the place at the progress.
         assert_eq!(
             open_place(&lengths, Some((1, 150)), Some(70.0)),
             Some((2, 300))
@@ -77,7 +73,6 @@ mod ticks {
             open_place(&lengths, Some((0, 0)), Some(70.0)),
             Some((2, 300))
         );
-        // No place and no progress: the start.
         assert_eq!(open_place(&lengths, None, None), None);
         assert_eq!(open_place(&lengths, None, Some(0.0)), None);
         assert_eq!(open_place(&lengths, Some((0, 0)), Some(0.0)), Some((0, 0)));
@@ -109,12 +104,10 @@ mod path {
     fn the_current_entry_is_the_last_one_at_or_before_the_place() {
         let toc = middlemarch();
         assert_eq!(current_entry(&toc, 0, 10), Some(0));
-        // The deepest entry at the same place wins.
         assert_eq!(current_entry(&toc, 2, 0), Some(3));
         assert_eq!(current_entry(&toc, 2, 4999), Some(3));
         assert_eq!(current_entry(&toc, 2, 5000), Some(4));
         assert_eq!(current_entry(&toc, 3, 9), Some(5));
-        // Front matter before the first entry.
         let late = vec![entry("One", 0, 1, 0)];
         assert_eq!(current_entry(&late, 0, 100), None);
     }
@@ -127,7 +120,6 @@ mod path {
             Some("Book II · Chapter XX")
         );
         assert_eq!(chapter_path(&toc, 0, 0).as_deref(), Some("Prelude"));
-        // A top-level entry keeps its whole title.
         assert_eq!(
             chapter_path(&toc, 1, 50).as_deref(),
             Some("Book I · Miss Brooke")
@@ -207,9 +199,6 @@ mod ranges {
     }
 
     fn chapter() -> RenderChapter {
-        // "As it is, the quickest" (0..22), a space, "of us walk about" (23..39), a
-        // space, then a verse of two lines: "well wadded" (40..51) and "with stupidity."
-        // (52..67).
         RenderChapter {
             index: 0,
             path: "c.xhtml".into(),
@@ -230,7 +219,6 @@ mod ranges {
         assert_eq!(range_text(&c, 10..22), "the quickest");
         assert_eq!(range_text(&c, 14..33), "quickest\n\nof us walk");
         assert_eq!(range_text(&c, 45..67), "wadded\nwith stupidity.");
-        // A range that ends on the space between paragraphs takes no blank paragraph.
         assert_eq!(range_text(&c, 10..23), "the quickest");
     }
 
@@ -308,7 +296,6 @@ mod paragraphs {
         assert_eq!(offsets, [0, 1, 2, 3, 4, 5, 6]);
     }
 
-    /// A run of white space is one space of the canonical text, whatever it holds.
     #[test]
     fn the_line_breaks_between_two_words_share_one_offset() {
         let verse = |first: &str| TextBlock {

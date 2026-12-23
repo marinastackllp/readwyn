@@ -60,14 +60,12 @@ fn nothing_is_removed_while_the_kobo_adds_books() {
             .join("Books/Herbert - Dune.kepub.epub")
             .exists()
     );
-    // A book that the Kobo has not added yet can go: the Kobo never saw it.
     assert!(device.remove_book("Books/New.epub").unwrap());
     assert!(!device.mount.join("Books/New.epub").exists());
 }
 
 #[test]
 fn a_book_with_decomposed_letters_in_its_path_stays_while_the_kobo_adds_books() {
-    // The path as a library title can give it: `É` as `E` + U+0301.
     let path = "Books/Clarke - E\u{301}dition.kepub.epub";
     let root = tempfile::tempdir().unwrap();
     let book = KoboBook::new(path, "E\u{301}dition", "Clarke");
@@ -75,7 +73,6 @@ fn a_book_with_decomposed_letters_in_its_path_stays_while_the_kobo_adds_books() 
     let device = crate::detect(root.path()).remove(0);
     std::fs::write(device.mount.join("Books/New.epub"), b"new").unwrap();
 
-    // The Kobo has added the book: its row is read in composed form (NFC).
     assert!(device.remove_book(path).is_err());
     assert!(device.mount.join(path).exists());
 }

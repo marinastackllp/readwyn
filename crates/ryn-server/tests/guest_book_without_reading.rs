@@ -1,7 +1,3 @@
-//! A Mac paired as a Guest gets a book without the reading values of the owner: no review,
-//! rating, reads, time read, progress, or last-read time
-//! (`docs/information/server.md`, "What a level can see and do").
-
 use std::net::TcpStream;
 use std::sync::Arc;
 use std::time::Duration;
@@ -50,8 +46,6 @@ fn a_guest_mac_gets_no_review_rating_or_reads_of_a_book() {
     let library = server.core().libraries().unwrap()[0].id.clone();
     let address = server.tcp_address().expect("the server listens");
 
-    // The owner reads a book on the Mac of the server: a finished read, a rating, and a
-    // private review.
     let file = dir.path().join("incoming").join("Piranesi.epub");
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
     std::fs::write(
@@ -79,7 +73,6 @@ fn a_guest_mac_gets_no_review_rating_or_reads_of_a_book() {
         "the owner sees the review"
     );
 
-    // Another Mac pairs at the Guest level and asks for the book.
     let code = server.new_pairing_code(Level::Guest).unwrap().code;
     let key = HybridKey::generate();
     let stream = TcpStream::connect(address).unwrap();

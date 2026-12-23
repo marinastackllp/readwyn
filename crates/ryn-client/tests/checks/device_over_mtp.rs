@@ -1,7 +1,3 @@
-//! An MTP Kindle of this computer whose library another process holds: the background server
-//! of this computer, or Readwyn on another computer. The app holds the session with the
-//! Kindle, and the server changes the mirror or a copy of it.
-
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -16,7 +12,6 @@ use ryn_server::{LibraryLock, Server, ServerConfig};
 use ryn_store::StepClock;
 
 const DUNE: BookId = BookId(1);
-/// The place of the Kindle on the bus.
 const PLACE: u64 = 1;
 
 fn clock() -> Arc<StepClock> {
@@ -36,7 +31,6 @@ fn core(paths: &Paths) -> Arc<Core> {
     Arc::new(Core::new(paths.clone(), services).unwrap())
 }
 
-/// The folders of a computer with Readwyn server on, and the server that holds its libraries.
 fn computer(home: &Path, name: &str) -> (Paths, Arc<Server>) {
     let mut paths = Paths::for_home(home);
     paths.mount_roots = vec![home.join("Volumes")];
@@ -62,21 +56,17 @@ fn client(core: Arc<Core>, host: Host, name: &str) -> Client {
     Client::new(core, host, identity, secrets, Arc::new(NoAgent))
 }
 
-/// The app with the Kindle.
 struct App {
     _dir: tempfile::TempDir,
     _servers: Vec<Arc<Server>>,
     client: Client,
     library: LibraryId,
     bus: VirtualBus,
-    /// The storage of the Kindle.
     kindle: PathBuf,
-    /// The mirror of the Kindle.
     mount: PathBuf,
 }
 
 impl App {
-    /// The background server of this computer holds the library.
     fn with_background_server() -> App {
         let dir = tempfile::tempdir().unwrap();
         let (paths, server) = computer(&dir.path().join("home"), "Mac A");
@@ -91,7 +81,6 @@ impl App {
         App::plug(dir, vec![server], client, library)
     }
 
-    /// Readwyn on another computer holds the library.
     fn with_another_computer() -> App {
         let dir = tempfile::tempdir().unwrap();
         let (paths_a, server_a) = computer(&dir.path().join("a"), "Mac A");
@@ -130,7 +119,6 @@ impl App {
         app
     }
 
-    /// Connects the Kindle, and gives its mirror.
     fn connect(&self) -> PathBuf {
         let kindle = VirtualDevice::new(ryn_mtp::KINDLE, PLACE, "Kindle", self.kindle.clone());
         self.bus.plug(kindle);
@@ -167,14 +155,10 @@ fn apps() -> [(&'static str, App); 2] {
     ]
 }
 
-/// A refresh of the mirror that failed after the review: the apply brings the mirror to the
-/// state of the Kindle first, and while that fails, neither side changes.
 #[test]
 fn an_apply_after_a_refresh_that_failed_changes_no_side() {
     for (name, app) in apps() {
         let preview = app.preview();
-        // A file at the place of the folder of the reading state of Dune: the files of the
-        // folder cannot come into the mirror.
         let sdr = app.mount.join("documents/Dune - Frank Herbert.sdr");
         std::fs::remove_dir_all(&sdr).unwrap();
         std::fs::write(&sdr, b"x").unwrap();
@@ -197,8 +181,6 @@ fn an_apply_after_a_refresh_that_failed_changes_no_side() {
     }
 }
 
-/// "Remove from device" of a book whose Kindle leaves, or is busy, before the file goes: the
-/// server keeps the record of the book, so a second removal finds it.
 #[test]
 fn a_removal_that_the_kindle_does_not_take_keeps_the_record_of_the_book() {
     use ryn_mtp::MtpError;

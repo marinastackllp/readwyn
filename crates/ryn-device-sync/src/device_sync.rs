@@ -1,23 +1,3 @@
-//! The directed sync with a device: one direction at a time, with a preview.
-//!
-//! A sync is two steps. `DeviceSync::preview_sync` builds the plan: it reads the device and
-//! the library, compares each book with [`ryn_device::plan::plan_book`], and writes nothing.
-//! The core keeps the plan: the last plan of each direction of one device and library, so
-//! that the review can show the other direction again without a new read of the device.
-//! `DeviceSync::apply_sync` applies the rows that the user left checked, and then forgets every
-//! plan: an apply changes the device, so the plan of the other direction is out of date. If a
-//! checked row would replace or delete a value of the library that changed after the preview,
-//! the apply writes no row and gives `core-sync-out-of-date` ([`changed_after_review`]).
-//!
-//! Each device has an identity: the UUID in `.readwyn/device-id`, and the device key
-//! `kobo:<uuid>` in the log. A device without the file gets a new UUID when a sync
-//! applies.
-//!
-//! A sync never adds a book to the device and never deletes one from it: books go to the
-//! device only with "Send to device", and "Remove from device" deletes them. A sync plans
-//! only the books that are on the device during the sync: the highlights of a book that left
-//! the device stay in the library, also when the sync replaces.
-
 use ryn_text::text;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -49,32 +29,23 @@ pub struct PendingSync {
     library: LibraryId,
     pub mount: PathBuf,
     direction: SyncDirection,
-    /// The device key of the sync.
     key: String,
     left_out: u32,
-    /// The device's ID when the plan was built; `None` before its first sync.
     device_id: Option<String>,
-    /// The ID to write to the device, for a device without one.
     new_id: Option<String>,
-    /// Records that every applied sync writes: the registration of the device and the
-    /// device paths of its books.
     housekeeping: Vec<Event>,
-    /// Captures of stored highlights that had none (device to Readwyn only).
     captures: Vec<StoredCapture>,
     rows: Vec<(SyncRow, Action)>,
 }
 
 impl PendingSync {
-    /// True if `other` is a plan of the same device: the device at the same path, or a
-    /// device with the same ID. A sync through another Mac reads a new copy of the device,
-    /// at a new path, for each preview.
+    /// A sync through another Mac reads a new copy of the device, at a new path, for each preview.
     fn same_device(&self, other: &PendingSync) -> bool {
         self.mount == other.mount || (self.device_id.is_some() && self.device_id == other.device_id)
     }
 }
 
 enum Action {
-    // To the library.
     AddToLibrary {
         annotation: DeviceAnnotation,
         capture: Option<AnnotationCapture>,
@@ -86,7 +57,6 @@ enum Action {
     RemoveFromLibrary {
         id: String,
     },
-    // `was` is the value of the library that the plan read ([`changed_after_review`]).
     LibraryStatus {
         state: ReadState,
         at: Timestamp,
@@ -99,7 +69,6 @@ enum Action {
         was: (Option<f32>, Option<Timestamp>),
     },
     LibraryRating {
-        /// In quarter stars.
         quarters: u8,
         at: Timestamp,
         was: Option<u8>,
@@ -109,37 +78,26 @@ enum Action {
         at: Timestamp,
         was: Option<u64>,
     },
-    /// The book goes into a library shelf (`on`) or leaves it.
     LibraryShelf {
         shelf: String,
         on: bool,
     },
-    // To the device.
     Insert(NewBookmark),
     UpdateOnDevice {
         change: BookmarkChange,
-        /// Only the device has a note: it stays if the sync merges
-        /// ([`ryn_api::keeps_note`]).
         only_note: bool,
     },
     DeleteOnDevice(String),
     DeviceValues(BookChange),
     CollectionAdd(Membership),
     CollectionRemove(Membership),
-    // A word of My Words, in either direction.
     Word(WordAction),
 }
 
-/// The EPUB of the library book through which highlight positions map, in both
-/// directions, to and from a book on the device whose package has `version` (a KEPUB made
-/// from an EPUB 2 says `2.0`, one from an EPUB 3 says `3.0`): the file of the book's file
-/// group with the same major version. The EPUB 2 original and the converted EPUB 3 have the
-/// same chapters and canonical text, so a highlight anchored in the converted EPUB 3 is at
-/// the same text in the EPUB 2 original. Without a file of that version, the reading EPUB:
-/// the converted EPUB 3, else the original EPUB. Readwyn never rewrites a KEPUB on the
-/// device to make the positions work. A file of the library that the disk cannot read is
-/// an error of the Mac: the sync never takes the reading EPUB because one read failed, so a
-/// highlight never gets the content hash of another file in its anchor.
+/// Highlight positions map through the EPUB with the major version of the book on the device: a
+/// KEPUB made from an EPUB 2 says `2.0`, one from an EPUB 3 says `3.0`.
+/// A file that the disk cannot read is an error, not a reason for the reading EPUB: a highlight
+/// must not get the content hash of another file in its anchor.
 pub(crate) fn library_file<'d>(
     detail: &'d ryn_api::BookDetail,
     version: Option<&str>,
@@ -163,12 +121,31 @@ pub(crate) fn library_file<'d>(
     Ok(detail.reading_epub())
 }
 
+/// The conversion can rename a chapter, and the reader looks for an anchor in the reading EPUB.
+fn anchor_file<'d>(
+    detail: &'d ryn_api::BookDetail,
+    epub: Option<&'d ryn_api::FileInfo>,
+) -> ApiResult<Option<&'d ryn_api::FileInfo>> {
+    let (Some(epub), Some(reading)) = (epub, detail.reading_epub()) else {
+        return Ok(epub);
+    };
+    if epub.path == reading.path {
+        return Ok(Some(epub));
+    }
+    let chapters = |file: &ryn_api::FileInfo| match ryn_formats::Epub::open(&file.path) {
+        Ok(book) => Ok(book.spine_documents()),
+        Err(ryn_formats::FormatError::Io(error)) => {
+            Err(ryn_api::fault::io_error(&file.path, &error))
+        }
+        Err(_) => Ok(Vec::new()),
+    };
+    let kept: HashSet<String> = chapters(reading)?.into_iter().collect();
+    let renamed = chapters(epub)?.iter().any(|path| !kept.contains(path));
+    Ok(Some(if renamed { reading } else { epub }))
+}
+
 use crate::ereader::device_error;
 
-/// The error of a write to the database of a Kobo. A row of the write that is in the
-/// database already means that another sync wrote to the Kobo after the preview, for
-/// example a second copy of the app: the preview is out of date. The transaction of the
-/// write rolled back, so the Kobo is as before the write.
 fn kobo_write_error(error: ryn_kobo::KoboError) -> ApiError {
     if error.is_conflict() {
         return ApiError::invalid(text!("core-sync-out-of-date"));
@@ -195,8 +172,6 @@ fn library_status_label(state: ReadState) -> &'static str {
     state.to_library().label()
 }
 
-/// The percent read as the review shows it: "22%", with the estimated page of a book of
-/// `pages` pages ("22% · ~p. 194").
 fn progress_label(progress: Progress, pages: Option<u32>) -> String {
     let page = pages
         .and_then(|pages| ryn_api::PageNumber::estimated_at(f32::from(progress.percent), pages));
@@ -214,15 +189,11 @@ fn rating_label(stars: u8) -> String {
     )
 }
 
-/// [`rating_label`] for the lock tests of `ryn-core` (the feature `test-support`).
 #[cfg(feature = "test-support")]
 pub fn label_of_rating(stars: u8) -> String {
     rating_label(stars)
 }
 
-/// The two progress labels of a review row. A change can differ only in its last-read
-/// date (the percent is the same in whole numbers): both labels then add the date, so
-/// that the row does not show the same value on both sides ("100% · read 9 Oct 2026").
 fn progress_labels(
     from: Option<Progress>,
     to: Progress,
@@ -247,8 +218,6 @@ fn progress_labels(
     )
 }
 
-/// The two time-read labels of a review row. Two times in the same minute show their
-/// seconds, so that the row does not show the same value on both sides.
 fn time_labels(from: Option<u64>, to: u64) -> (Option<String>, String) {
     if from.is_some_and(|f| f / 60 == to / 60) {
         (from.map(exact_time_label), exact_time_label(to))
@@ -257,7 +226,6 @@ fn time_labels(from: Option<u64>, to: u64) -> (Option<String>, String) {
     }
 }
 
-/// A time read with its seconds: "35 h 26 min 40 s".
 fn exact_time_label(seconds: u64) -> String {
     text!(
         "core-sync-time-and-seconds",
@@ -287,8 +255,6 @@ fn library_reading(state: &ryn_store::ReadingState) -> Reading {
     }
 }
 
-/// The device's reading values. As a source, a book that was never opened has no state
-/// and no progress: it carries nothing. As a target (`target`), it is unread at 0 %.
 fn device_reading(book: &DeviceBook, target: bool) -> Reading {
     let opened = book.read_status > 0 || book.last_read.is_some();
     let percent = book.percent_read.or(target.then_some(0.0));
@@ -305,9 +271,8 @@ fn device_reading(book: &DeviceBook, target: bool) -> Reading {
     }
 }
 
-/// The highlights of the library for the plan. The library has a note as the user wrote it,
-/// and a note of a device comes under the clean text rule ([`clean_texts`]): the plan
-/// compares both under that rule.
+/// The notes of a device come clean (`clean_texts`), so the plan compares the notes of the library
+/// in that form too.
 fn library_highlights(annotations: &[Annotation]) -> Vec<plan::Highlight> {
     annotations
         .iter()
@@ -330,15 +295,13 @@ fn device_highlights(annotations: &[&DeviceAnnotation]) -> Vec<plan::Highlight> 
             note: a.note.clone(),
             color: a.color,
             modified: a.modified,
-            // Only a highlight from `My Clippings.txt` keeps its ID when the reader extends
-            // or shortens it.
+            // Only a highlight from `My Clippings.txt` keeps its ID when the reader extends or
+            // shortens it.
             text: from_clippings(a).then(|| a.text.clone()),
         })
         .collect()
 }
 
-/// The note `device` of a device, or the note `library` as the user wrote it if the clean
-/// text rule ([`clean_texts`]) makes them equal: such a note did not change.
 fn note_as_written(library: &Option<String>, device: &Option<String>) -> Option<String> {
     let clean = library.as_deref().map(clean_lines).unwrap_or_default();
     if clean.trim() == device.as_deref().unwrap_or_default().trim() {
@@ -348,20 +311,15 @@ fn note_as_written(library: &Option<String>, device: &Option<String>) -> Option<
     }
 }
 
-/// True if the device highlight comes from `My Clippings.txt`.
 fn from_clippings(device: &DeviceAnnotation) -> bool {
     ryn_kindle::clippings::location_of(device).is_some()
 }
 
-/// True if a device highlight from `My Clippings.txt` has other words than the library's
-/// highlight of its ID, whitespace ignored: the reader extended or shortened it.
 fn new_words(current: &Annotation, device: &DeviceAnnotation) -> bool {
     from_clippings(device)
         && ryn_device::squeeze(&current.text) != ryn_device::squeeze(&device.text)
 }
 
-/// The library books with what device matching needs, with the device paths recorded
-/// under `device_key`.
 pub(crate) fn library_books(
     store: &Store,
     device_key: &str,
@@ -392,13 +350,11 @@ pub(crate) fn library_books(
         .collect())
 }
 
-/// The model name of a device, from its `.kobo/version`.
 pub(crate) fn model(device: &KoboDevice) -> Option<String> {
     device.version()?.product_id.map(model_of_product)
 }
 
-/// As [`model`], but a fault of the disk at the read of `.kobo/version` is an error: the
-/// registration of a Kobo must not keep "no model" for a read that failed.
+/// The registration of a Kobo must not keep "no model" for a read that failed.
 pub(crate) fn model_checked(device: &KoboDevice) -> ApiResult<Option<String>> {
     let version = device.version_checked().map_err(device_error)?;
     Ok(version.and_then(|v| v.product_id).map(model_of_product))
@@ -411,8 +367,6 @@ fn model_of_product(product: u32) -> String {
     }
 }
 
-/// A library annotation as a record with the device's note, colour, position, and
-/// modification time. A note that only the library has stays if the sync merges (`merge`).
 fn updated_event(
     book: BookId,
     current: &Annotation,
@@ -432,8 +386,6 @@ fn updated_event(
     let new_words = new_words(current, device);
     let capture = capture.unwrap_or_else(|| {
         if new_words {
-            // The stored capture is of the old words. Without one, a later sync looks for
-            // the place of the new words again.
             return AnnotationCapture::default();
         }
         AnnotationCapture {
@@ -450,8 +402,8 @@ fn updated_event(
         } else {
             AnnotationKind::Highlight
         },
-        // A clipping that the sync found in the EPUB has the text of the EPUB there, which
-        // can differ from the stored text in its spaces.
+        // A clipping with a place has the text of the EPUB, which can differ from the stored text
+        // in its spaces.
         text: if new_words || (from_clippings(device) && placed) {
             device.text.clone()
         } else {
@@ -475,25 +427,16 @@ fn updated_event(
     }
 }
 
-/// The capture of a stored highlight that the sync does not change: its context, anchor,
-/// and location, with the position on the device. The preview keeps only these. The
-/// apply takes the rest of the highlight (note, colour, kind) from the library as it is
-/// then, because the reader can change or delete the highlight while the review is open.
+/// The apply takes the rest of the highlight from the library as it is then: the reader can change
+/// or delete it while the review is open.
 struct StoredCapture {
     book: BookId,
     id: String,
     position: String,
     capture: AnnotationCapture,
-    /// The text of the highlight as the library's EPUB has it at the anchor of `capture`,
-    /// for a highlight that the sync found by its text (`library_texts` of
-    /// [`BookPlanner::plan`]).
     text: Option<String>,
 }
 
-/// The capture of a highlight whose update the sync does not apply: the user left the row
-/// unticked, or only the note differs and the sync merges ([`ryn_api::keeps_note`]). The
-/// highlight stays as it is, and still gets the place that the sync found for it. New words
-/// that do not come in bring no place.
 fn capture_of_unchanged((row, action): &(SyncRow, Action)) -> Option<StoredCapture> {
     let (
         SyncItem::UpdateHighlight {
@@ -512,13 +455,10 @@ fn capture_of_unchanged((row, action): &(SyncRow, Action)) -> Option<StoredCaptu
         id: annotation.id.clone(),
         position: annotation.position.clone(),
         capture: capture.clone(),
-        // The plan gave a clipping with a capture the text of the EPUB.
         text: from_clippings(annotation).then(|| annotation.text.clone()),
     })
 }
 
-/// A stored annotation as a record with a new capture from the device. It takes the text of
-/// the EPUB with the anchor: the reader marks a highlight only where the EPUB has its text.
 fn captured_event(
     book: BookId,
     current: &Annotation,
@@ -551,9 +491,6 @@ fn captured_event(
     }
 }
 
-/// The records of the captures of stored highlights, each built from the highlight as the
-/// library has it now. A capture of a highlight that is gone, or that has other words
-/// (whitespace ignored) than the capture, is left out.
 fn captured_events(
     host: &dyn Host,
     store: &Store,
@@ -592,38 +529,18 @@ struct DeviceState {
     books: Vec<DeviceBook>,
     calibre: Vec<ryn_device::calibre::CalibreEntry>,
     annotations: Vec<DeviceAnnotation>,
-    /// The `WordList` table; `None` on a firmware without My Words.
     words: Option<Vec<ryn_device::words::DeviceWord>>,
     dict_languages: Vec<String>,
-    /// The collections of each book, by `ContentID`; `None` on a firmware without
-    /// collections.
     collections: Option<HashMap<String, BTreeSet<String>>>,
-    /// The device has no collections file yet, and Readwyn → Device can make one (a
-    /// classic Kindle): that direction plans from no collections.
     collections_new: bool,
-    /// The names of the collections that Readwyn neither reads nor changes: a collection of
-    /// a Kindle's file in another form (`ryn_kindle::collections::fixed`).
     fixed_collections: HashSet<String>,
-    /// What the read of the device left out, as notes of the review: a file that does not
-    /// read stops only its own part of the sync.
     notes: Vec<String>,
-    /// What Readwyn → Device leaves out, as notes of the review: a table of the device
-    /// database that reads but takes no write (`ryn_kobo::schema::LeftOut::unwritten`).
     write_notes: Vec<String>,
-    /// True if the highlights of the device did not read (a Kobo whose `Bookmark` table
-    /// does not read): no highlight of the library is missing on the device
-    /// (`ryn_device::plan::Side::unread_highlights`).
     unread_highlights: bool,
-    /// The keys of the books whose own highlights did not read (a Kindle keeps them in a file
-    /// beside each book, `ryn_kindle::Annotations::unread`) or can be those of another book
-    /// of the same title (`ryn_device::titles::ByTitle::shared`), as `unread_highlights` for
-    /// one book.
     unread_books: HashSet<String>,
-    /// The IDs of the highlights that stay out of the sync for their length
-    /// ([`clean_texts`]). They are on the device: the plan adds none of them to it, and
-    /// takes none of them as deleted there.
+    /// They are on the device: the plan adds none of them to it, and takes none of them as deleted
+    /// there.
     too_long: HashSet<String>,
-    /// The keys of the books of the highlights of `too_long`.
     books_too_long: HashSet<String>,
 }
 
@@ -634,10 +551,6 @@ impl DeviceState {
             Ereader::Kindle(kindle) => return DeviceState::read_kindle(kindle).map(clean_texts),
             Ereader::Tolino(tolino) => return DeviceState::read_tolino(tolino).map(clean_texts),
         };
-        // A table of the device database that does not read, or that takes no write (a view,
-        // a table that computes its values or lacks columns, a table with a trigger), leaves
-        // out its part of the sync with a note, and the rest of the sync goes on. A `content`
-        // table that does not read is an error.
         let left_out = device.left_out().map_err(device_error)?;
         let collections = device.read_collections().map_err(device_error)?.map(|all| {
             let mut by_book: HashMap<String, BTreeSet<String>> = HashMap::new();
@@ -659,9 +572,6 @@ impl DeviceState {
             .iter()
             .map(|part| left_out_note(*part, false).to_owned())
             .collect();
-        // A `WordList` that does not read (more than `MAX_WORDS` rows, values of another
-        // type) leaves out My Words, and the rest of the sync goes on, as for a Kindle.
-        // A fault of the disk stops the plan with the fault, as for the other tables.
         let words = match device.read_words() {
             Ok(words) => words,
             Err(e) if e.fault().is_some() => return Err(device_error(e)),
@@ -707,11 +617,10 @@ impl DeviceState {
     }
 
     fn read_kindle(device: &ryn_kindle::KindleDevice) -> ApiResult<DeviceState> {
-        // A file of the Kindle that the disk cannot read stops the plan with the fault: the
-        // plan never takes it as empty.
+        // A file that the disk cannot read stops the plan: the plan never takes it as empty.
         let found = device.read_collections_checked().map_err(device_error)?;
-        // Only a missing file is a new one: a damaged file stays as it is, and the sync
-        // leaves the collections out.
+        // Only a missing file is a new one: a damaged file stays as it is, and the sync leaves the
+        // collections out.
         let collections_new = device.generation == ryn_kindle::Generation::Classic
             && fs_entry_missing(&device.mount.join(ryn_kindle::collections::FILE));
         let collections = found.map(|all| {
@@ -724,9 +633,6 @@ impl DeviceState {
             }
             by_book
         });
-        // `vocab.db` that does not read (damaged, not SQLite, a link, values that SQLite
-        // computes) leaves out My Words, and the rest of the sync goes on.
-        // A fault of the disk stops the plan with the fault, as for the other files.
         let mut notes = Vec::new();
         let words = match device.read_words() {
             Ok(words) => words,
@@ -755,10 +661,6 @@ impl DeviceState {
         })
     }
 
-    /// An Android Tolino gives its books and the highlights and notes of `notes.txt`; it
-    /// has no words and no collections that a computer can reach (`crate::tolino`). An entry
-    /// of `notes.txt` whose form the parser does not know stays out, and the review counts
-    /// it.
     fn read_tolino(device: &ryn_device::android_tolino::AndroidTolino) -> ApiResult<DeviceState> {
         let state = crate::tolino::read_state(device)?;
         let mut notes = Vec::new();
@@ -787,7 +689,6 @@ impl DeviceState {
     }
 }
 
-/// True if nothing is at `path`, not even a symbolic link.
 fn fs_entry_missing(path: &Path) -> bool {
     matches!(
         std::fs::symlink_metadata(path),
@@ -795,14 +696,6 @@ fn fs_entry_missing(path: &Path) -> bool {
     )
 }
 
-/// The device state with the text and the note of each annotation under the clean text
-/// rule, with their lines kept (`ryn_parse::clean::clean_lines`): a device can write a NUL,
-/// a carriage return, or a character that hides letters into them.
-///
-/// A highlight whose text or note is longer than `ryn_device::MAX_ANNOTATION_TEXT` stays
-/// on the device: the sync leaves it out with the note `core-sync-highlight-too-long`, so
-/// that a crafted device file cannot fill the log and the disk. Its ID goes to
-/// [`DeviceState::too_long`], and the key of its book to [`DeviceState::books_too_long`].
 fn clean_texts(mut state: DeviceState) -> DeviceState {
     let (too_long, books_too_long) = (&mut state.too_long, &mut state.books_too_long);
     state.annotations.retain(|annotation| {
@@ -825,8 +718,6 @@ fn clean_texts(mut state: DeviceState) -> DeviceState {
     state
 }
 
-/// The note of the review for a part of a Kobo that the sync leaves out: `unread` if its
-/// table does not read, else its table takes no write.
 fn left_out_note(part: ryn_kobo::schema::Part, unread: bool) -> &'static str {
     use ryn_kobo::schema::Part;
     match (part, unread) {
@@ -846,16 +737,11 @@ fn unplaced_reason(reason: &str) -> String {
     text!("core-sync-no-place", reason = reason)
 }
 
-/// The shelf that the name of a collection or of a shelf means, in the form of
-/// [`reading::check_shelf_name`]: two names of one shelf give the same text. A name that
-/// cannot be a shelf keeps its clean text, and a name of only hidden characters gives none.
 fn shelf_of_name(name: &str) -> Option<String> {
     let name = clean_value(name)?;
     Some(reading::check_shelf_name(&name).unwrap_or(name))
 }
 
-/// The shelves that the names of the collections or of the shelves of a book mean
-/// ([`shelf_of_name`]).
 fn shelves_of_names(names: &BTreeSet<String>) -> BTreeSet<String> {
     names
         .iter()
@@ -863,10 +749,7 @@ fn shelves_of_names(names: &BTreeSet<String>) -> BTreeSet<String> {
         .collect()
 }
 
-/// The exact name on the device of the collection of each shelf ([`shelf_of_name`]), so a
-/// book goes into the collection that is there, also if its name is in another Unicode
-/// form. Of two names of one shelf, the name of the shelf itself wins, else the first in
-/// order. A collection of `fixed` counts only if no other has the shelf.
+/// A book goes into the collection that is there, also if its name is in another Unicode form.
 fn names_of_collections(
     collections: &HashMap<String, BTreeSet<String>>,
     fixed: &HashSet<String>,
@@ -893,53 +776,32 @@ fn names_of_collections(
     names
 }
 
-/// True if `target` is later than `source`, when both are known.
 fn later(target: Option<Timestamp>, source: Option<Timestamp>) -> bool {
     matches!((target, source), (Some(t), Some(s)) if t > s)
 }
 
 struct BookPlanner<'a> {
-    /// What the plan reads from the library, read before the plan reads the device.
     snapshot: &'a LibrarySnapshot<'a>,
     device: &'a Ereader,
     direction: SyncDirection,
     skip_finished: bool,
-    /// Counting only: no captures of highlight context.
     count_only: bool,
     now: Timestamp,
     rows: Vec<(SyncRow, Action)>,
     captures: Vec<StoredCapture>,
     notes: Vec<String>,
     left_out: Vec<LeftOutRow>,
-    /// The highlights that come to the library without a place in the book: an Android
-    /// Tolino gives no place, and the marked text is not in the book once.
     unplaced: usize,
     collections: Option<&'a HashMap<String, BTreeSet<String>>>,
-    /// The name on the device of the collection of each shelf ([`names_of_collections`]),
-    /// for Readwyn → Device.
     collection_names: HashMap<String, String>,
-    /// The collections that Readwyn neither reads nor changes
-    /// (`DeviceState::fixed_collections`).
     fixed_collections: &'a HashSet<String>,
-    /// The shelves that `fixed_collections` mean ([`shelf_of_name`]).
     fixed_shelves: HashSet<String>,
-    /// What the device lacks (`DeviceInfo::unavailable`).
     lacks: HashSet<DeviceFeature>,
-    /// True if the highlights of the device did not read (`DeviceState::unread_highlights`).
     unread_highlights: bool,
-    /// The books whose own highlights did not read (`DeviceState::unread_books`).
     unread_books: &'a HashSet<String>,
-    /// The highlights of the device that stay out for their length (`DeviceState::too_long`).
     too_long: &'a HashSet<String>,
-    /// The books of the highlights of `too_long` (`DeviceState::books_too_long`).
     books_too_long: &'a HashSet<String>,
-    /// The books with a highlight on the device that the sync leaves out
-    /// ([`SyncPreview::unread_highlights`]).
     books_unread: Vec<BookId>,
-    /// The files of the books, and the files beside them on a Kindle, found through one
-    /// read of each folder of the device for the whole plan: a read of the folder for each
-    /// book made the plan of a large device quadratic in the number of books when the
-    /// names on the device are in another Unicode form or letter case.
     finder: FileFinder,
     folders: FatFolders,
 }
@@ -966,11 +828,6 @@ impl BookPlanner<'_> {
         self.rows.push((row, action));
     }
 
-    /// Marks the last row as one whose target is newer: `target` is later than `source`,
-    /// to the second ([`Timestamp`]). Progress compares the last-read times of the two
-    /// sides, a rating the times of the ratings, and the time spent the time of the
-    /// library's last time-read record (a session in the reader, or the device's last-read
-    /// time of an earlier sync) with the device's last-read time (`DateLastRead` of a Kobo).
     fn mark_newer(&mut self, target: Option<Timestamp>, source: Option<Timestamp>) {
         if later(target, source)
             && let Some((row, _)) = self.rows.last_mut()
@@ -980,8 +837,6 @@ impl BookPlanner<'_> {
         }
     }
 
-    /// Leaves out a highlight of `book`, whose file on the device has the device key
-    /// `device_path`.
     fn leave_out_highlight(
         &mut self,
         (book, device_path): (BookId, &str),
@@ -1006,7 +861,6 @@ impl BookPlanner<'_> {
         on_device: &[&DeviceAnnotation],
     ) -> ApiResult<()> {
         let snapshot = self.snapshot;
-        // The snapshot has each matched book: a book that is not there was removed.
         let known = snapshot
             .books
             .get(&book)
@@ -1032,17 +886,11 @@ impl BookPlanner<'_> {
             SyncDirection::FromDevice => plan::plan_book(&device, &library),
             SyncDirection::ToDevice => plan::plan_book(&library, &device),
         };
-        // What the device lacks has no rows.
         let to_device = self.direction == SyncDirection::ToDevice;
         let lacks = |feature| self.lacks.contains(&feature);
-        // A device that takes no reading values (a Kobo whose database Readwyn does not
-        // know) has no rows of them to it.
         let takes_reading = !(to_device && lacks(DeviceFeature::ReadingToDevice));
-        // A device whose highlights only grow (`notes.txt` of an Android Tolino) only adds
-        // to the library: a highlight that the library has keeps its note, its colour, its
-        // text, and its time, also after a saved change on the device, and a highlight that
-        // the device no longer has stays in the library. A deletion on the device never
-        // comes to the library: the entry stays in the file.
+        // `notes.txt` of an Android Tolino only grows, and the entry of a deleted highlight stays
+        // in it: only new highlights come to the library.
         let adds_only = !to_device && lacks(DeviceFeature::HighlightDeletions);
         changes.retain(|c| match c {
             Change::Add { id } | Change::OnlyOnTarget { id } if self.too_long.contains(id) => false,
@@ -1066,7 +914,6 @@ impl BookPlanner<'_> {
             }
             _ => true,
         });
-        // The highlights of the other books of the device read, so the review names the book.
         if unread_book && !to_device {
             self.left_out.push(LeftOutRow {
                 kind: LeftOutKind::Book,
@@ -1077,7 +924,6 @@ impl BookPlanner<'_> {
                 device_path: Some(device_key.clone()),
             });
         }
-        // A Kindle takes progress only for a book with a file of the Kindle's own form.
         if to_device
             && let Ereader::Kindle(kindle) = self.device
             && changes.iter().any(|c| matches!(c, Change::Progress { .. }))
@@ -1094,8 +940,6 @@ impl BookPlanner<'_> {
                 device_path: Some(device_key.clone()),
             });
         }
-        // "Keep finished books": a book that the library shows as finished keeps its
-        // reading data when it is opened again on the device.
         if self.direction == SyncDirection::FromDevice
             && self.skip_finished
             && state
@@ -1118,10 +962,6 @@ impl BookPlanner<'_> {
             .collect();
         let device_by_id: HashMap<&str, &DeviceAnnotation> =
             on_device.iter().map(|a| (a.id.as_str(), *a)).collect();
-        // The library file of the version of the book on the device (case 1), else the
-        // reading EPUB, whose chapters are then found by their text (case 2).
-        // A book file that the disk cannot read stops the plan with the fault: the plan never
-        // takes another file of the library.
         let device_version = match self.device {
             Ereader::Kobo(kobo) => kobo
                 .book_version_checked_with(device_book, &mut self.finder)
@@ -1136,19 +976,13 @@ impl BookPlanner<'_> {
             .collect();
         let group: Vec<&str> = group.iter().map(String::as_str).collect();
 
-        // Captures (context, footnotes, page, anchor) of the device highlights that come
-        // to the library, and of stored ones without a complete capture, so a later sync
-        // completes a highlight that an earlier sync could not place. The sync opens the
-        // book file once for all of them.
+        // A stored highlight without a complete capture counts too: a later sync completes what an
+        // earlier sync could not place.
         let mut captured: HashMap<String, AnnotationCapture> = HashMap::new();
-        // The text of a highlight as the library's EPUB has it, where the device's text
-        // differs in its spaces (a highlight from `My Clippings.txt`).
         let mut library_texts: HashMap<String, String> = HashMap::new();
         if self.direction == SyncDirection::FromDevice && !self.count_only {
             let stored = &known.captures;
             let complete = |id: &str| stored.get(id).is_some_and(|c| c.location.is_some());
-            // A stored highlight whose words changed on the device is captured again for
-            // its new words.
             let wanted: Vec<&DeviceAnnotation> = on_device
                 .iter()
                 .copied()
@@ -1157,10 +991,11 @@ impl BookPlanner<'_> {
                 })
                 .collect();
             if !wanted.is_empty() {
-                let library_epub = epub.map(|f| (f.path.as_path(), f.content_hash.as_str()));
+                let library_epub =
+                    anchor_file(detail, epub)?.map(|f| (f.path.as_path(), f.content_hash.as_str()));
                 captured = match self.device {
-                    // A book file that the disk cannot read stops the plan with the fault: a
-                    // highlight never comes without its anchor.
+                    // A book file that the disk cannot read stops the plan: a highlight never comes
+                    // without its anchor because of a fault.
                     Ereader::Kobo(kobo) => kobo
                         .capture_checked_with(&wanted, library_epub, &mut self.finder)
                         .map_err(device_error)?,
@@ -1193,7 +1028,6 @@ impl BookPlanner<'_> {
                 })
                 .collect();
             }
-            // Stored highlights that the sync does not change get their capture now.
             let changed: HashSet<&str> = changes
                 .iter()
                 .filter_map(|c| match c {
@@ -1218,8 +1052,6 @@ impl BookPlanner<'_> {
 
         let mut placer = None;
         let mut placer_error: Option<String> = None;
-        // The library highlights that go to the device: the placer works out their
-        // places in the book on the device at once.
         let to_place: Vec<&Annotation> = if to_device {
             changes
                 .iter()
@@ -1269,8 +1101,6 @@ impl BookPlanner<'_> {
                 }
                 (SyncDirection::FromDevice, Change::Update { id, target_newer }) => {
                     let current = by_id[id.as_str()];
-                    // A device highlight without a colour that the library has (every
-                    // highlight of a device without colours) keeps the library's colour.
                     let mut annotation = device_by_id[id.as_str()].clone();
                     if annotation.color.is_none() {
                         annotation.color = Some(current.color);
@@ -1285,7 +1115,6 @@ impl BookPlanner<'_> {
                         book,
                         &title,
                         SyncItem::UpdateHighlight {
-                            // The new words of a highlight that the reader extended.
                             text: if new_words {
                                 annotation.text.clone()
                             } else {
@@ -1327,7 +1156,7 @@ impl BookPlanner<'_> {
                         continue;
                     }
                     if placer.is_none() {
-                        let opened = match (epub, self.device) {
+                        let opened = match (anchor_file(detail, epub)?, self.device) {
                             (None, _) => Err(text!("core-sync-no-epub").to_owned()),
                             (Some(epub), Ereader::Kobo(kobo)) => {
                                 ryn_kobo::position::Placer::open_with(
@@ -1340,8 +1169,6 @@ impl BookPlanner<'_> {
                             (Some(_), Ereader::Kindle(_)) => {
                                 Err(text!("core-sync-no-highlights-kindle").to_owned())
                             }
-                            // An Android Tolino lacks highlights to the device: the plan has
-                            // no row of them (`crate::tolino::unavailable`).
                             (Some(_), Ereader::Tolino(_)) => {
                                 Err(text!("core-tolino-lacks-highlights-to-device").to_owned())
                             }
@@ -1422,9 +1249,8 @@ impl BookPlanner<'_> {
                         },
                     );
                 }
-                // The Kobo changes `DateModified` only with the note or the colour, which
-                // an update carries. A date-only difference is no change of the highlight:
-                // the library keeps its date.
+                // The Kobo changes `DateModified` only with the note or the colour, which an update
+                // carries, so the library keeps its date.
                 (SyncDirection::FromDevice, Change::Date { .. }) => {}
                 (SyncDirection::ToDevice, Change::Date { id }) => {
                     let annotation = by_id[id.as_str()];
@@ -1466,7 +1292,6 @@ impl BookPlanner<'_> {
                     );
                 }
                 (direction, Change::Status { from, to }) => {
-                    // The library side names its own status: "To read" → "Reading".
                     let item = match direction {
                         SyncDirection::FromDevice => SyncItem::Field {
                             field: SyncField::Status,
@@ -1493,8 +1318,6 @@ impl BookPlanner<'_> {
                     self.push(book, &title, item, false, action);
                 }
                 (direction, Change::Progress { from, to }) => {
-                    // Device → Readwyn goes from the library to the device; Readwyn →
-                    // Device the other way.
                     let device_ahead = match direction {
                         SyncDirection::FromDevice => from.is_none_or(|f| f.percent < to.percent),
                         SyncDirection::ToDevice => from.is_some_and(|f| f.percent > to.percent),
@@ -1554,7 +1377,6 @@ impl BookPlanner<'_> {
                     }
                 }
                 (direction, Change::TimeSpent { from, to }) => {
-                    // As progress: the device is ahead if it has more time read.
                     let device_ahead = match direction {
                         SyncDirection::FromDevice => from.is_none_or(|f| f < to),
                         SyncDirection::ToDevice => from.is_some_and(|f| f > to),
@@ -1578,8 +1400,6 @@ impl BookPlanner<'_> {
                         }),
                     };
                     self.push(book, &title, item, false, action);
-                    // As progress: the library's time read changed at its last record,
-                    // the device's at its last read.
                     match direction {
                         SyncDirection::FromDevice => {
                             self.mark_newer(state.time_spent_at, device_book.last_read)
@@ -1599,11 +1419,7 @@ impl BookPlanner<'_> {
         Ok(())
     }
 
-    /// True if the sync leaves out a change of the collection or the shelf `name` of the
-    /// target: the collection has a form in the Kindle's file that Readwyn neither reads nor
-    /// changes. Device → Readwyn does not know its books, so a book stays on the shelf. The
-    /// review gets the note `kindle-collection-form` once, and the rest of the sync goes
-    /// on.
+    /// Device → Readwyn does not know the books of such a collection, so a book stays on the shelf.
     fn leaves_out_collection(&mut self, name: &str) -> bool {
         let fixed = match self.direction {
             SyncDirection::FromDevice => {
@@ -1621,16 +1437,10 @@ impl BookPlanner<'_> {
         true
     }
 
-    /// True if the device is a Kobo that keeps the collection `name` for itself: Readwyn
-    /// neither reads nor writes it (`ryn_kobo::collections::is_system_collection`).
     fn device_keeps_collection(&self, name: &str) -> bool {
         matches!(self.device, Ereader::Kobo(_)) && ryn_kobo::collections::is_system_collection(name)
     }
 
-    /// The shelf rows of `book`. A library shelf is a collection of the same name on the Kobo
-    /// or the classic Kindle: a shelf that only the source has goes to the target
-    /// ([`SyncItem::AddShelf`]), and a shelf that only the target has follows the merge option
-    /// ([`SyncItem::TargetOnlyShelf`]).
     fn plan_shelves(
         &mut self,
         book: BookId,
@@ -1652,8 +1462,8 @@ impl BookPlanner<'_> {
         let empty = BTreeSet::new();
         let on_device = collections.get(&device_book.content_id).unwrap_or(&empty);
         let in_library: BTreeSet<String> = library_shelves.iter().cloned().collect();
-        // The two sides compare by the shelf that each name means. Readwyn → Device
-        // keeps the names of the device as they are, so it changes the exact collection.
+        // Readwyn → Device keeps the names of the device as they are, so it changes the exact
+        // collection.
         let (source, target) = match self.direction {
             SyncDirection::FromDevice => (on_device, &in_library),
             SyncDirection::ToDevice => (&in_library, on_device),
@@ -1665,9 +1475,7 @@ impl BookPlanner<'_> {
             content_id: device_book.content_id.clone(),
         };
         for shelf in source_shelves.difference(&target_shelves) {
-            // A device collection whose name cannot be a library shelf (blank, longer
-            // than `reading::MAX_SHELF_NAME`, or a status) stays out of the review: the
-            // apply would refuse it and fail the whole sync.
+            // The apply would refuse such a name and fail the whole sync.
             if self.direction == SyncDirection::FromDevice
                 && reading::check_shelf_name(shelf).is_err()
             {
@@ -1679,7 +1487,6 @@ impl BookPlanner<'_> {
             {
                 continue;
             }
-            // Such a shelf stays in Readwyn, with the reason.
             if self.direction == SyncDirection::ToDevice && self.device_keeps_collection(shelf) {
                 self.left_out.push(LeftOutRow {
                     kind: LeftOutKind::Shelf,
@@ -1721,7 +1528,6 @@ impl BookPlanner<'_> {
                 },
                 SyncDirection::ToDevice => Action::CollectionRemove(member(shelf)),
             };
-            // The review shows the name of a collection under the clean text rule.
             let item = SyncItem::TargetOnlyShelf {
                 shelf: clean_text(shelf),
             };
@@ -1730,12 +1536,6 @@ impl BookPlanner<'_> {
     }
 }
 
-/// The captures of the highlights of one book on a Kindle: from the book's MOBI text, and
-/// for a highlight from `My Clippings.txt`, from its text in the library's EPUB. Such a
-/// highlight also gets its text as the library's EPUB has it, in the second map. The file of
-/// the book is found through `finder` (`BookPlanner::finder`). `stored` holds the highlights
-/// of the library by ID, and `group` the content hashes of the files of the book: a stored
-/// highlight with new words keeps its place ([`earlier_places`]).
 fn kindle_capture(
     kindle: &ryn_kindle::KindleDevice,
     device_book: &DeviceBook,
@@ -1747,8 +1547,6 @@ fn kindle_capture(
     HashMap<String, ryn_device::Capture>,
     HashMap<String, String>,
 )> {
-    // A fault of the disk of the Mac at the read of the library's EPUB stops the plan with
-    // its message: a highlight never comes without its anchor.
     let library = match library_epub {
         Some((path, hash)) => match BookText::open(path) {
             Ok(text) => Some((text, hash)),
@@ -1773,7 +1571,6 @@ fn kindle_capture(
             texts.insert(id, text);
         }
     }
-    // A book that the disk cannot read stops the plan with the fault.
     let text = if positioned.is_empty() {
         None
     } else {
@@ -1785,16 +1582,11 @@ fn kindle_capture(
         }
     };
     if let Some(text) = text {
-        // Each section of the book is matched with a library chapter once, not once for
-        // each annotation: a book with many highlights stays fast.
         captures.extend(ryn_kindle::capture::captures(&text, library, &positioned));
     }
     Ok((captures, texts))
 }
 
-/// The places in the library's EPUB of the stored words of the highlights `wanted`, by ID:
-/// the chapter and the range in its canonical text. A highlight that the library has without
-/// an anchor, or whose stored words are not at it, has none.
 fn earlier_places<'a>(
     library: &BookText,
     wanted: &[&'a DeviceAnnotation],
@@ -1811,14 +1603,8 @@ fn earlier_places<'a>(
     wanted.iter().filter_map(place).collect()
 }
 
-/// The captures of highlights from `notes.txt` of an Android Tolino, each with the
-/// highlight text as the library's EPUB has it. The entry has no place that the library can
-/// use: the page of the device depends on its font settings. So a highlight is found by its
-/// marked text in the library's EPUB, with whitespace ignored and in NFC
-/// ([`ryn_kindle::capture::capture_by_text`]). A text that the EPUB has once gets its
-/// anchor, its context, and the page of the library; a text that it has more than once, or
-/// not at all, gets none: the highlight comes without a place, and the review says so
-/// (`core-sync-tolino-no-place`).
+/// The page in `notes.txt` depends on the font settings of the device, so a highlight is found by
+/// its text in the library's EPUB.
 fn tolino_capture(
     wanted: &[&DeviceAnnotation],
     library_epub: Option<(&Path, &str)>,
@@ -1829,8 +1615,6 @@ fn tolino_capture(
     let Some((path, hash)) = library_epub else {
         return Ok((HashMap::new(), HashMap::new()));
     };
-    // A fault of the disk of the Mac at the read of the library's EPUB stops the plan with
-    // its message: a highlight never comes without its anchor because of a fault.
     let library = match BookText::open(path) {
         Ok(text) => text,
         Err(ryn_formats::FormatError::Io(e)) => return Err(ryn_api::fault::io_error(path, &e)),
@@ -1845,12 +1629,6 @@ fn tolino_capture(
     Ok((captures, texts))
 }
 
-/// The place of a device highlight in the library EPUB, at the anchor that the capture
-/// found: the title of the entry of the table of contents there, the index of the chapter,
-/// and the share of the chapter before the anchor, as a highlight made in the reader gets
-/// them. So the Notebook, the Highlights tab, "Copy all", and "Export" show the highlight
-/// under the title of its own chapter, and a highlight from `My Clippings.txt` shows in
-/// reading order, not in the order of the clippings.
 #[derive(Debug, Clone)]
 struct AnchorPlace {
     title: Option<String>,
@@ -1859,10 +1637,6 @@ struct AnchorPlace {
 }
 
 impl AnchorPlace {
-    /// The chapter index and the progress of a highlight: the ones of its place in the
-    /// library EPUB, else its own. The library orders the highlights of a book by them
-    /// (reading order). The own index is a number in the file of the device: a file with a
-    /// title page that the library EPUB lacks counts one chapter more.
     fn chapter(
         place: Option<&AnchorPlace>,
         index: Option<u32>,
@@ -1875,16 +1649,9 @@ impl AnchorPlace {
     }
 }
 
-/// The places of device highlights, by book and highlight ID.
 type Places = HashMap<(BookId, String), AnchorPlace>;
 
 impl DeviceSync<'_> {
-    /// The places of the device highlights that have an anchor in the library EPUB. They give
-    /// the chapter index, and the title of the chapter for a highlight without one (a Kindle
-    /// gives no title). A book without an EPUB, whose EPUB is gone,
-    /// or whose EPUB is damaged, gives no places. A fault of the disk or of the network at
-    /// the open of the EPUB is the error: the sync never saves the highlights without their
-    /// chapter.
     fn anchor_places(
         &self,
         library: &LibraryId,
@@ -1920,8 +1687,6 @@ impl DeviceSync<'_> {
                 drop(open.take());
                 let doc = match self.host.open_doc(library, book) {
                     Ok((doc, _)) => Some(doc),
-                    // A file of the library that is gone is no fault of a read: the book
-                    // has no EPUB to place the highlights in.
                     Err(error)
                         if matches!(
                             error.kind,
@@ -1954,13 +1719,8 @@ impl DeviceSync<'_> {
         Ok(places)
     }
 
-    /// The mounted e-reader at `mount`: a device under the mount root, or a copy of a
-    /// device that another Mac uploaded to the server (a folder with the device's files).
     pub(crate) fn ereader_at(&self, mount: &Path) -> ApiResult<Ereader> {
         if self.is_mtp_mirror(mount) {
-            // The mirror of a device that left, or that Readwyn cannot read now, is no
-            // e-reader (`crate::mtp`). A background server reads the mirror that the app
-            // gives it.
             if self.holds_mtp_mirror(mount)
                 && !self.mtp_ereaders().iter().any(|d| d.mount() == mount)
             {
@@ -1973,10 +1733,6 @@ impl DeviceSync<'_> {
         crate::ereader::at(&self.host.paths().mount_roots, mount)
     }
 
-    /// Finishes each write to `device` that stopped in the middle (a kill, a power loss, an
-    /// e-reader that left): its files go back as before that write, or, if every file was
-    /// written, only the journal of the write goes (`ryn_device::journal::recover`).
-    /// An error leaves the journal for the next try.
     pub(crate) fn finish_stopped_writes(&self, device: &Ereader) -> ApiResult<()> {
         let backups = self.host.paths().app_support.join("kobo-backups");
         ryn_device::journal::recover(&backups, device.mount()).map_err(device_error)
@@ -1992,7 +1748,6 @@ impl DeviceSync<'_> {
         self.preview_sync_with(library, mount, direction, &options)
     }
 
-    /// The options of the device at `mount`: its own, or the default options.
     pub fn options_of_mount(&self, mount: &Path) -> ApiResult<DeviceOptions> {
         let key = self.ereader_at(mount).ok().and_then(|d| d.key());
         match key {
@@ -2001,8 +1756,6 @@ impl DeviceSync<'_> {
         }
     }
 
-    /// The change counts of both directions of a sync with the device at `mount`, with
-    /// the device options of the Mac that the device is connected to. It writes nothing.
     pub fn sync_counts_with(
         &self,
         library: &LibraryId,
@@ -2050,8 +1803,6 @@ impl DeviceSync<'_> {
         })
     }
 
-    /// The preview of a sync with the device at `mount`, with the device options of the
-    /// Mac that the device is connected to.
     pub fn preview_sync_with(
         &self,
         library: &LibraryId,
@@ -2059,8 +1810,6 @@ impl DeviceSync<'_> {
         direction: SyncDirection,
         options: &ryn_api::DeviceOptions,
     ) -> ApiResult<SyncPreview> {
-        // An error of the e-reader names the fault that a probe of the e-reader finds
-        // (`fault_probe::refine_device`).
         self.on_device(
             mount,
             self.preview_sync_of(library, mount, direction, options),
@@ -2074,15 +1823,10 @@ impl DeviceSync<'_> {
         direction: SyncDirection,
         options: &ryn_api::DeviceOptions,
     ) -> ApiResult<SyncPreview> {
-        // A preview waits for the apply of another sync: it reads the e-reader after that
-        // write, and its plan replaces the plan of any other preview.
         let _turn = self.host.device_sync_fields().device_sync_turn.lock();
         self.mtp_refresh(mount)?;
         let device = self.ereader_at(mount)?;
-        // A sync that stopped in the middle goes back first: the plan reads the e-reader
-        // as before that sync.
         self.finish_stopped_writes(&device)?;
-        // On an MTP device, the files that went back go to the device too.
         self.mtp_write_back(mount)?;
         let state = DeviceState::read(&device)?;
         let words = self.host.stored_words()?;
@@ -2092,8 +1836,6 @@ impl DeviceSync<'_> {
             .device_sync_fields()
             .next_preview
             .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        // The plan reads the e-reader and parses the books without the library lock
-        // (`Core::plan_sync`).
         let input = BuildInput {
             library,
             state: &state,
@@ -2104,8 +1846,6 @@ impl DeviceSync<'_> {
             id,
         };
         let (preview, pending) = self.plan_sync(&device, &input)?;
-        // The last plan of each direction of one device and library: a plan of another
-        // device or library, and the earlier plan of this direction, go.
         let mut kept = self.host.device_sync_fields().pending_sync.lock();
         kept.retain(|p| {
             p.direction != direction && &p.library == library && p.same_device(&pending)
@@ -2123,8 +1863,6 @@ impl DeviceSync<'_> {
         preview: u64,
         choices: &SyncChoices,
     ) -> ApiResult<SyncReport> {
-        // One sync writes at a time. The plan of a preview that came after this preview
-        // replaced it: this apply is out of date.
         let _turn = self.host.device_sync_fields().device_sync_turn.lock();
         let mount = self
             .host
@@ -2138,15 +1876,14 @@ impl DeviceSync<'_> {
             self.mtp_refresh_stale(mount)?;
         }
         let report = self.apply_sync_in_turn(library, preview, choices);
-        // On an MTP device, the changes of the mirror go to the device within the turn: a
-        // preview that refreshes the mirror waits for them (`crate::mtp`).
+        // Within the turn: a preview that refreshes the mirror of an MTP device waits for these
+        // changes.
         match mount {
             Some(mount) => self.after_device_write(&mount, report),
             None => report,
         }
     }
 
-    /// `DeviceSync::apply_sync` while the caller holds the turn of the device syncs.
     fn apply_sync_in_turn(
         &self,
         library: &LibraryId,
@@ -2167,12 +1904,8 @@ impl DeviceSync<'_> {
             pending
         };
         let device = self.ereader_at(&pending.mount)?;
-        // An ID file that the disk cannot read is a fault of the e-reader, not another
-        // e-reader.
         let now = device.device_id_checked()?;
         if now != pending.device_id {
-            // An ID that the plan read and the e-reader no longer gives: the e-reader left
-            // or cannot read its files; the probe of the call finds which.
             if now.is_none() {
                 return Err(ryn_api::fault::Fault::DeviceGone.error());
             }
@@ -2194,13 +1927,13 @@ impl DeviceSync<'_> {
                     && row.action(choices.merge) != ryn_api::SyncAction::Keep
             })
             .count() as u32;
-        // The places of the highlights in the library EPUB, before the first write: a fault
-        // of the disk at the open of the EPUB stops the sync before it changes anything.
+        // Before the first write: a fault at the open of an EPUB stops the sync before it changes
+        // anything.
         let places = self.anchor_places(library, &chosen, &captures)?;
         let mut report = SyncReport::default();
 
-        // The device changes, gathered first, so that a device that is still adding
-        // books stops the sync before anything is written.
+        // The device changes come first, so that a device that is still adding books stops the sync
+        // before anything is written.
         let mut write = DeviceWrite::default();
         let mut values: Vec<BookChange> = Vec::new();
         let mut value_at: HashMap<String, usize> = HashMap::new();
@@ -2221,8 +1954,6 @@ impl DeviceSync<'_> {
                 Action::CollectionAdd(member) => write.collection_adds.push(member.clone()),
                 Action::CollectionRemove(member) => write.collection_removes.push(member.clone()),
                 Action::DeviceValues(change) => {
-                    // The changes of one book by its `ContentID` in a map: many books cost
-                    // no search of the list for each change.
                     let at = value_at.get(&change.content_id).copied();
                     match at.and_then(|at| values.get_mut(at)) {
                         Some(v) => {
@@ -2246,11 +1977,7 @@ impl DeviceSync<'_> {
         if !write.is_empty()
             && let Ereader::Kobo(kobo) = &device
         {
-            // A database whose layout Readwyn does not know gets no write, and the sync
-            // changes nothing else either.
             kobo.check_layout().map_err(device_error)?;
-            // The message names the files, so the user can find a file that the Kobo
-            // never adds.
             let adding = kobo.books_being_added().map_err(device_error)?;
             if !adding.is_empty() {
                 return Err(ApiError::other(text!(
@@ -2265,7 +1992,6 @@ impl DeviceSync<'_> {
             device.write_device_id(id)?;
         }
 
-        // The record of the sync, for "Recent syncs".
         let sync_record = |at: Timestamp| Event::SyncApplied {
             peer: pending.key.clone(),
             direction: Some(pending.direction),
@@ -2274,11 +2000,8 @@ impl DeviceSync<'_> {
             left_out: pending.left_out,
             at,
         };
-        // All records of the sync go to the library in one append: after
-        // a fault, the library is as before the sync or as after it, never a part of it. A
-        // sync without a write to the e-reader records itself in the same append; a sync
-        // with one records itself after the write. `docs/information/kobo.md`,
-        // "Writes to the Kobo database", gives the order of the two writes.
+        // One append for all records: after a fault, the library is as before the sync or as after
+        // it, never a part of it.
         let writes_device = !write.is_empty();
         ryn_host::with_store(self.host, library, |store| {
             let mut states = HashMap::new();
@@ -2309,7 +2032,6 @@ impl DeviceSync<'_> {
             }
             ryn_host::store::append(store, events)
         })?;
-        // The words of My Words: in the app's own log, or on the device.
         let mut word_events = Vec::new();
         for (row, action) in &chosen {
             let Action::Word(action) = action else {
@@ -2358,9 +2080,6 @@ impl DeviceSync<'_> {
                     report.backup = Some(written.backup);
                 }
                 Ereader::Kindle(kindle) => {
-                    // A Kindle takes progress and, on a classic Kindle, collections; the
-                    // plan has no other rows to it. All files go as one step: if one write
-                    // fails, the files written before it go back.
                     let changes: Vec<ryn_kindle::write::ProgressChange> = write
                         .books
                         .iter()
@@ -2383,7 +2102,6 @@ impl DeviceSync<'_> {
                             now,
                         )
                         .map_err(device_error)?;
-                    // A write without a change makes no backup.
                     report.backup = written.made_backup().map(Path::to_path_buf);
                     if collections {
                         report.shelves_added += written.added;
@@ -2391,8 +2109,6 @@ impl DeviceSync<'_> {
                         report.notice = Some(ryn_kindle::collections::restart_toast().to_owned());
                     }
                 }
-                // An Android Tolino takes nothing from a sync: the plan has no row to it
-                // (`crate::tolino::unavailable`).
                 Ereader::Tolino(_) => {}
             }
         }
@@ -2406,13 +2122,7 @@ impl DeviceSync<'_> {
     }
 }
 
-/// At the start of the app (`Core::new`), before the app reads a file of an e-reader: each
-/// write to a connected e-reader that stopped in the middle finishes
-/// (`Core::finish_stopped_writes`), then what a stopped write left in the backups goes
-/// (`ryn_device::journal::tidy`). An e-reader that does not answer keeps its journal for its
-/// next sync. Then the temporary files of each write to the e-reader whose process no longer
-/// runs go (`ryn_device::files::sweep_device`): a send that stopped leaves no part of a book
-/// on the e-reader.
+/// Runs before the app reads a file of an e-reader.
 pub fn finish_stopped_writes_at_start(paths: &crate::config::Paths) {
     let backups = paths.app_support.join("kobo-backups");
     let devices = crate::ereader::detect_in(&paths.mount_roots);
@@ -2430,12 +2140,6 @@ pub fn finish_stopped_writes_at_start(paths: &crate::config::Paths) {
     }
 }
 
-/// True if the library has another value than the review showed for this row, and the apply
-/// of the row would replace or delete it: the user changed a highlight or a reading value
-/// while the review was open, for example on a paired computer. The user approved the
-/// change of the value that the row showed, so the apply is out of date and writes nothing.
-/// A highlight that is gone has nothing to lose. A shelf row and a word row say all that
-/// they change: the book on the shelf, and the word.
 fn changed_after_review(
     store: &Store,
     states: &mut HashMap<BookId, ryn_store::ReadingState>,
@@ -2480,14 +2184,7 @@ fn changed_after_review(
     }
 }
 
-/// The records of the library for the row `action` of `book`. `states` holds the reading
-/// state of each book with the records of the rows before this one: all rows go in one
-/// append, and a later row (a rating after a finished read) reads the state as the rows
-/// before it left it. `shelves` holds the shelves of each book with the shelf rows before
-/// this one, read once for the apply: a book of many shelf rows costs no read and no
-/// search of its shelves for each row. `device` is the key of the
-/// device of the sync: a progress records it as its source. `merge` is the merge option of
-/// the sync.
+/// All rows go in one append, so `states` and `shelves` hold what the rows before this one changed.
 fn library_events(
     (host, store): (&dyn Host, &Store),
     states: &mut HashMap<BookId, ryn_store::ReadingState>,
@@ -2577,7 +2274,6 @@ fn library_events(
         }
         Action::LibraryRating { quarters, at, .. } => {
             report.values_set += 1;
-            // After the status row: a finished read takes the rating of the device.
             let current = &*state_of(store, states, book)?;
             reading::rating_events(book, current, Some(*quarters), *at)?
         }
@@ -2624,8 +2320,6 @@ fn library_events(
     Ok(events)
 }
 
-/// The reading state of `book` in `states`: the state of the library, read once, with the
-/// records of the rows so far ([`fold_reading`]).
 fn state_of<'a>(
     store: &Store,
     states: &'a mut HashMap<BookId, ryn_store::ReadingState>,
@@ -2639,8 +2333,6 @@ fn state_of<'a>(
     })
 }
 
-/// True if `event` changes a value of the reading state that a later row reads. The shelf
-/// rows keep the shelves of a book in their own set ([`library_events`]).
 fn changes_reading(event: &Event) -> bool {
     matches!(
         event,
@@ -2651,9 +2343,8 @@ fn changes_reading(event: &Event) -> bool {
     )
 }
 
-/// Applies `events` to `state` as the cache applies them: the status, the reads (by their
-/// number), the progress, and the rating. The reading records of a later row of the same
-/// sync read these values (`reading::status_events`, `reading::rating_events`).
+/// Applies `events` to `state` as the cache applies them: the later rows of the same sync read
+/// these values.
 fn fold_reading(state: &mut ryn_store::ReadingState, events: &[Event]) {
     for event in events {
         match event {
@@ -2695,8 +2386,6 @@ fn fold_reading(state: &mut ryn_store::ReadingState, events: &[Event]) {
     }
 }
 
-/// The records that register the device with key `key` in the library, if it is not
-/// registered yet.
 fn identity_events(store: &Store, device: &Ereader, key: &str) -> ApiResult<Vec<Event>> {
     let unknown = store
         .cache()
@@ -2706,9 +2395,6 @@ fn identity_events(store: &Store, device: &Ereader, key: &str) -> ApiResult<Vec<
     registration(device, key, unknown.then(|| store.now()))
 }
 
-/// The record that registers the device with key `key`, first seen at `first_seen`. A
-/// device that the library knows (`first_seen` is `None`) gets no record. It reads the
-/// model from the device.
 fn registration(
     device: &Ereader,
     key: &str,
@@ -2725,12 +2411,8 @@ fn registration(
     }])
 }
 
-/// Refuses a device whose `.readwyn/device-id` holds no ID that this version reads (a newer
-/// version wrote it, or it is damaged, [`ryn_device::identity::holds_unread_id`]): the
-/// preview of a sync and a send stop with `core-device-id-unreadable`, Readwyn keeps the
-/// file, and nothing writes to the device or registers it. The user updates Readwyn, or
-/// removes the file: the device then counts as a new device. An ID file that the disk
-/// cannot read gives the message of its fault.
+/// A newer version of Readwyn can have written the file, so Readwyn keeps it, and nothing writes to
+/// the device.
 fn check_id_file(device: &Ereader) -> ApiResult<()> {
     match ryn_device::identity::holds_unread_id(device.mount()) {
         Ok(false) => Ok(()),
@@ -2739,9 +2421,6 @@ fn check_id_file(device: &Ereader) -> ApiResult<()> {
     }
 }
 
-/// The key of the device. A device without an ID gets one now: the ID file is written,
-/// and the device is registered in the library. A device whose ID file does not read is
-/// refused ([`check_id_file`]).
 pub(crate) fn identify(store: &mut Store, device: &Ereader) -> ApiResult<String> {
     let (id, new) = match device.device_id() {
         Some(id) => (id, false),
@@ -2769,22 +2448,14 @@ struct BuildInput<'a> {
     id: u64,
 }
 
-/// What the plan of a sync reads from the device before it reads the library: the ID of
-/// the device, its key, and what it lacks.
 struct DeviceIdentity {
-    /// The device's ID; `None` before its first sync.
     device_id: Option<String>,
-    /// The ID to write to the device, for a device without one.
     new_id: Option<String>,
-    /// The device key of the sync.
     key: String,
-    /// What the device lacks (`DeviceInfo::unavailable`).
     lacks: HashSet<DeviceFeature>,
 }
 
 impl DeviceIdentity {
-    /// The identity of `device`. A device whose ID file does not read is refused
-    /// ([`check_id_file`]): no plan gives it a new ID.
     fn read(device: &Ereader) -> ApiResult<DeviceIdentity> {
         let device_id = device.device_id();
         let (key, new_id) = match &device_id {
@@ -2804,38 +2475,25 @@ impl DeviceIdentity {
     }
 }
 
-/// What the plan of a sync reads from the library, as owned values. The plan reads the
-/// device and parses the books from this copy, without the library lock
-/// (`Core::plan_sync`).
 struct LibrarySnapshot<'s> {
-    /// The version of the store at the read (`Store::version`).
     version: u64,
     now: Timestamp,
-    /// The registration of the device, if the library has it.
     registered: Option<ryn_store::RegisteredDevice>,
-    /// The time at which the library first sees a device that it does not know.
     first_seen: Option<Timestamp>,
     library: Vec<ryn_device::calibre::LibraryBook>,
-    /// The device books that match a library book.
     matches: Vec<(BookId, &'s DeviceBook)>,
-    /// Each matched library book.
     books: HashMap<BookId, KnownBook>,
 }
 
-/// One matched library book of a [`LibrarySnapshot`].
 struct KnownBook {
     detail: ryn_api::BookDetail,
     state: ryn_store::ReadingState,
-    /// The stored captures of its highlights. Empty unless the plan is Device → Readwyn
-    /// and not a count.
     captures: HashMap<String, AnnotationCapture>,
-    /// Its first language, for My Words. `None` if the device has no words.
     language: Option<String>,
 }
 
 impl<'s> LibrarySnapshot<'s> {
-    /// Reads what the plan needs from `store`, for the device with key `key`. It reads no
-    /// file of the device and parses no book: the caller holds the library lock.
+    /// The caller holds the library lock: this reads no file of the device and parses no book.
     fn take(
         host: &dyn Host,
         store: &Store,
@@ -2886,34 +2544,19 @@ impl<'s> LibrarySnapshot<'s> {
     }
 }
 
-/// Runs once for each build of the plan of a sync, after the read of the library and
-/// before the plan reads the device, with the mount of the device, for the tests of the
-/// locks.
 #[cfg(any(test, feature = "test-support"))]
 pub type PlanPause = std::sync::Arc<dyn Fn(&Path) + Send + Sync>;
 
 #[cfg(any(test, feature = "test-support"))]
 pub static PLAN_PAUSE: parking_lot::Mutex<Option<PlanPause>> = parking_lot::const_mutex(None);
 
-/// The most builds of one plan (`Core::plan_sync`).
+/// The most builds of one plan while the library changes.
 const MAX_BUILDS: usize = 3;
 
 impl DeviceSync<'_> {
-    /// Builds the plan of a sync in three steps, so that the other calls of the library
-    /// go on while the plan reads the device and parses the books:
-    ///
-    /// 1. Under the library lock, a short read of the library ([`LibrarySnapshot`]).
-    /// 2. Without the lock, the plan from that read: the reads of the device (the model,
-    ///    the book files, the highlights) and the parse of the books.
-    /// 3. Under the lock again, a check of the version of the store. If the library did
-    ///    not change since step 1, the plan stands. Else the plan reads the library again
-    ///    and builds again, at most [`MAX_BUILDS`] builds in all. If the library changed
-    ///    during each build, the result is the error "out of date".
-    ///
-    /// So a plan always comes from one state of the library, and no plan from an earlier
-    /// state reaches the apply. A build that fails while the library changes also builds
-    /// again. The counts of a sync (`count_only`) lead to no apply: the counts of the last
-    /// build stand, also if the library changed during it.
+    /// The build runs without the library lock, so a change of the library during it makes the plan
+    /// build again: a plan always comes from one state of the library.
+    /// The counts lead to no apply, so the counts of the last build stand.
     fn plan_sync(
         &self,
         device: &Ereader,
@@ -2942,8 +2585,6 @@ impl DeviceSync<'_> {
     }
 }
 
-/// Builds the plan of a sync from `snapshot` and the device. It reads the device and
-/// writes nothing.
 fn build(
     snapshot: &LibrarySnapshot,
     device: &Ereader,
@@ -2983,7 +2624,6 @@ fn build(
             .push(annotation);
     }
 
-    // A classic Kindle without a collections file takes collections from none.
     let no_collections = HashMap::new();
     let collections = state
         .collections
@@ -3030,8 +2670,8 @@ fn build(
         finder: FileFinder::new(),
         folders: FatFolders::default(),
     };
-    // Two device files of one library book (an EPUB of an earlier send and the KEPUB of a
-    // later one): the file at the recorded device path counts, else the one read last.
+    // A library book can have two files on the device: an EPUB of an earlier send and the KEPUB of
+    // a later one.
     let mut chosen: HashMap<BookId, usize> = HashMap::new();
     for (i, (book, device_book)) in matches.iter().enumerate() {
         let better = chosen.get(book).is_none_or(|&j| {
@@ -3052,10 +2692,8 @@ fn build(
         if chosen.get(book) != Some(&i) {
             continue;
         }
-        // Remember where the device keeps the book, so the next sync matches by path. A
-        // path that leaves the device (an absolute path or a `..` part from the device
-        // database, or a symbolic link on the device) is never recorded: a later send or
-        // removal would write or delete outside the device.
+        // A path that leaves the device is never recorded: a later send or removal would write or
+        // delete outside the device.
         let path = device_book.key();
         if recorded.get(book) != Some(&path) && device.is_safe_key(&path) {
             housekeeping.push(Event::DevicePathSet {
@@ -3109,7 +2747,6 @@ fn build(
             }
         }
     }
-    // The words of My Words, for the synced books.
     let mut left_out = Vec::new();
     let words_go =
         direction == SyncDirection::FromDevice || !lacks.contains(&DeviceFeature::MyWordsToDevice);
@@ -3173,7 +2810,6 @@ fn build(
     left_out_rows.extend(left_out_books);
     left_out_rows.extend(left_out_highlights);
     rows.sort_by(|(a, _), (b, _)| a.book_title.cmp(&b.book_title).then(a.id.cmp(&b.id)));
-    // The device gives its name: it gets the clean text rule.
     let device_name = snapshot
         .registered
         .as_ref()
@@ -3181,7 +2817,6 @@ fn build(
         .or_else(|| device.model())
         .unwrap_or_else(|| device.name().to_owned());
     let device_name = clean_text(&device_name).trim().to_owned();
-    // A classic Kindle loads the collections at its next restart.
     let collection_rows = rows.iter().any(|(_, action)| {
         matches!(
             action,

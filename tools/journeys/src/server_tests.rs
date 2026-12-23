@@ -118,8 +118,6 @@ fn an_add_that_adds_nothing_is_an_error() {
     assert!(review.contains("added nothing"), "{review}");
 }
 
-/// The other computer refuses `library check` only below the level Admin: at Admin the
-/// files check of the journey needs exit status 0 (`fault-network`).
 #[test]
 fn a_section_is_below_admin_only_if_no_level_is_admin() {
     for (json, below) in [

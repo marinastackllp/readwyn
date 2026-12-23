@@ -1,9 +1,3 @@
-//! "Split into books…" and "Merge into one book…" stay linear in the size of a book with
-//! long lists: many links to footnotes in one file, a long table of contents in one file,
-//! a long manifest with a long table of contents or a long spine, and a manifest that
-//! writes its file names in another case than the archive. Each lookup by an ID or a path
-//! uses a map.
-
 use std::io::Write;
 use std::time::Duration;
 
@@ -12,17 +6,14 @@ use ryn_convert::omnibus::{
     MergeBook, MergeOptions, NewBook, SplitOptions, SplitPart, merge, outline, split,
 };
 
-/// The CPU time (`ryn_test_rules::cpu`) that one split, merge, or outline may take. A
-/// run under nextest took 3.3 s to 15.4 s of CPU time for each book of these tests (the
-/// merge of 80,000 entries the most, 2026-12-18), so the budget is about ten times the
-/// most. A quadratic run takes many times the budget.
+/// The slowest work of these tests takes 15.4 s of CPU time under nextest, and the budget is about
+/// ten times that.
 const TIME_LIMIT: Duration = Duration::from_secs(150);
 
 const CONTAINER: &str = "<?xml version=\"1.0\"?><container version=\"1.0\" xmlns=\"urn:oasis:names:tc:opendocument:xmlns:container\"><rootfiles><rootfile full-path=\"OEBPS/content.opf\" media-type=\"application/oebps-package+xml\"/></rootfiles></container>";
 
 const START: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><html xmlns=\"http://www.w3.org/1999/xhtml\"><head><title>Start</title></head><body><p>The start of the book.</p></body></html>";
 
-/// An EPUB with `mimetype`, the container, and `files`, all stored.
 fn epub(files: Vec<(String, Vec<u8>)>) -> Vec<u8> {
     let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     let stored =
@@ -38,14 +29,12 @@ fn epub(files: Vec<(String, Vec<u8>)>) -> Vec<u8> {
     zip.finish().unwrap().into_inner()
 }
 
-/// The package document of an EPUB 3 book with `manifest` and `spine`.
 fn opf(title: &str, manifest: &str, spine: &str) -> String {
     format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?><package xmlns=\"http://www.idpf.org/2007/opf\" version=\"3.0\" unique-identifier=\"uid\"><metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><dc:identifier id=\"uid\">urn:uuid:{title}</dc:identifier><dc:title>{title}</dc:title><dc:language>en</dc:language><meta property=\"dcterms:modified\">2026-01-01T00:00:00Z</meta></metadata><manifest>{manifest}</manifest><spine>{spine}</spine></package>"
     )
 }
 
-/// A navigation document whose table of contents has the entries `links` (href, label).
 fn nav(links: impl Iterator<Item = (String, String)>) -> String {
     let mut nav = String::from(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?><html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:epub=\"http://www.idpf.org/2007/ops\"><head><title>Contents</title></head><body><nav epub:type=\"toc\"><ol>\n",
@@ -66,8 +55,6 @@ fn new_book(title: &str, uid: &str) -> NewBook {
     }
 }
 
-/// Runs `work` on a thread, and gives its result if it took less than `TIME_LIMIT` of CPU
-/// time. Over it, the test fails with `what`: the quadratic work that the test rules out.
 fn within<T: Send + 'static>(
     what: &str,
     work: impl FnOnce() -> Result<T, ConvertError> + Send + 'static,
@@ -115,7 +102,6 @@ fn sec_a_split_of_one_file_with_many_links_to_footnotes_ends_in_time() {
             },
         ],
     };
-    // Over the budget, each link to a footnote searches the whole document for its ID.
     let result = within(
         &format!("the split of a one-file book with {NOTES} footnotes"),
         move || split(&epub, &options),
@@ -168,7 +154,6 @@ fn sec_a_merge_with_a_long_table_of_contents_in_one_file_ends_in_time() {
         cover: None,
         cover_pages: false,
     };
-    // Over the budget, each entry decodes and searches the whole document for its ID.
     let result = within(
         &format!("the merge of a one-file book with {ENTRIES} entries in its table of contents"),
         move || merge(&books, &options),
@@ -188,7 +173,6 @@ fn sec_the_outline_of_a_long_manifest_and_a_long_table_of_contents_ends_in_time(
             "<item id=\"c{k:06}\" href=\"text/chapter-of-the-long-book-{k:06}.xhtml\" media-type=\"application/xhtml+xml\"/>\n"
         ));
     }
-    // Each entry names a chapter file that the manifest does not list.
     let toc = (0..ENTRIES).map(|k| {
         (
             "text/chapter-of-the-long-book-999999.xhtml".to_owned(),
@@ -203,7 +187,6 @@ fn sec_the_outline_of_a_long_manifest_and_a_long_table_of_contents_ends_in_time(
         ("OEBPS/nav.xhtml".into(), nav(toc).into_bytes()),
         ("OEBPS/text/start.xhtml".into(), START.as_bytes().to_vec()),
     ]);
-    // Over the budget, each entry walks the whole manifest to find its item.
     let result = within(
         &format!(
             "the outline of a book with {ITEMS} manifest items and {ENTRIES} entries in its table of contents"
@@ -217,7 +200,6 @@ fn sec_the_outline_of_a_long_manifest_and_a_long_table_of_contents_ends_in_time(
     );
 }
 
-/// A PNG of one pixel.
 const PNG: &[u8] = &[
     0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0x0D, b'I', b'H', b'D', b'R', 0, 0, 0,
     1, 0, 0, 0, 1, 8, 6, 0, 0, 0, 0x1F, 0x15, 0xC4, 0x89, 0, 0, 0, 0x0D, b'I', b'D', b'A', b'T',
@@ -229,8 +211,6 @@ const PNG: &[u8] = &[
 fn sec_the_outline_of_a_long_manifest_and_a_long_spine_ends_in_time() {
     const ITEMS: usize = 100_000;
     const SPINE: usize = 100_000;
-    // A picture book: the manifest lists `ITEMS` pages, and the spine names the last page
-    // `SPINE` times.
     let mut manifest = String::new();
     for k in 0..ITEMS {
         manifest.push_str(&format!(
@@ -246,7 +226,6 @@ fn sec_the_outline_of_a_long_manifest_and_a_long_spine_ends_in_time() {
         ),
         ("OEBPS/page.png".into(), PNG.to_vec()),
     ]);
-    // Over the budget, each spine entry walks the whole manifest to find its item.
     let result = within(
         &format!("the outline of a book with {ITEMS} manifest items and {SPINE} spine entries"),
         move || outline(&epub),
@@ -261,8 +240,6 @@ fn sec_the_outline_of_a_long_manifest_and_a_long_spine_ends_in_time() {
 #[test]
 fn sec_the_outline_of_a_manifest_in_another_case_than_the_archive_ends_in_time() {
     const PICTURES: usize = 60_000;
-    // Each picture with a capital letter in the manifest where the archive has a small
-    // one, as a book made on a file system that ignores case can have.
     let mut manifest = String::from(
         "<item id=\"start\" href=\"start.xhtml\" media-type=\"application/xhtml+xml\"/>\n",
     );
@@ -285,7 +262,6 @@ fn sec_the_outline_of_a_manifest_in_another_case_than_the_archive_ends_in_time()
         )
     }));
     let epub = epub(files);
-    // Over the budget, each item walks every file of the archive.
     let result = within(
         &format!(
             "the outline of a book with {PICTURES} pictures whose manifest names differ in case from the archive"

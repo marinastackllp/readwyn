@@ -1,6 +1,3 @@
-//! The fake servers of these tests speak protocol version 3: TLS 1.3 and a
-//! `ServerProof` of one key, then the frames of the test.
-
 use std::net::TcpStream;
 
 use ryn_api::Level;
@@ -16,15 +13,11 @@ pub fn key() -> &'static HybridKey {
     KEY.get_or_init(HybridKey::generate)
 }
 
-/// Runs TLS and sends the `ServerProof` of [`key`] for `server_id` on `stream`. Gives the
-/// read side and the write side.
 pub fn tls(stream: TcpStream, server_id: &str) -> std::io::Result<(Side, Side)> {
     let config = tls::server_config(&key().ed25519_seed());
     tls::accept_with_proof(config, key(), server_id, stream).map(|(halves, _)| halves)
 }
 
-/// The greeting of the fake server `server_id` to a Mac that paired with it over TCP:
-/// the status `Paired`, not local. The Mac then proves its key with `Opening::Prove`.
 pub fn greeting(server_id: &str, server_name: &str) -> Greeting {
     Greeting {
         protocol: PROTOCOL,
@@ -39,15 +32,12 @@ pub fn greeting(server_id: &str, server_name: &str) -> Greeting {
     }
 }
 
-/// The admission of the fake server after any opening: Admin.
 pub fn welcome() -> Admission {
     Admission::Welcome {
         level: Level::Admin,
     }
 }
 
-/// The key of a Mac that paired with the fake server `server_id`: its pinned key is
-/// [`key`], so the Mac sends Hello to the fake server and proves its own key.
 pub fn paired(server_id: &str) -> PairedKey {
     PairedKey {
         server_id: server_id.into(),

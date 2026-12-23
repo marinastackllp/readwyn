@@ -1,19 +1,7 @@
-//! The far level of detail of a dense mesh: vertex clustering. The vertices of a mesh
-//! fall into the cells of a grid; each cell keeps one of its vertices, and a triangle with two
-//! corners in one cell goes. The far detail is only a list of indices into the vertices of the
-//! mesh: it needs no new vertices.
-//!
-//! A model lit by the irradiance probes (a plant, a chair, a cup) has many small triangles.
-//! Far away, a pixel covers several of them. The vertex stage pays for all of them, and the
-//! fragment stage shades whole 2 × 2 quads for tiny triangles.
-
 use std::collections::HashMap;
 
-/// The triangles of `indices` over `positions` and `normals`, with the vertices of each cell
-/// of `cell` metres merged into one of them: the vertex nearest to the mean of the cell.
-/// The vertices of a cell merge only if their normals point to the same side (the largest
-/// component of the normal and its sign), so that the two faces of a thin leaf or a
-/// board stay apart. A triangle whose corners fall into fewer than three cells goes.
+/// The vertices of a cell of `cell` metres merge only if their normals point to the same side, so
+/// that the two faces of a thin leaf or a board stay apart.
 pub fn cluster(
     positions: &[[f32; 3]],
     normals: &[[f32; 3]],
@@ -76,8 +64,6 @@ pub fn cluster(
     out
 }
 
-/// A fast hash of small keys (the multiply of FxHash): the cells of a mesh, not input
-/// from outside.
 #[derive(Clone, Copy, Default)]
 struct Fx;
 

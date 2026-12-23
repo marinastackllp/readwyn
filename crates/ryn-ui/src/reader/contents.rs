@@ -1,10 +1,3 @@
-//! The contents panel of the reader (`ReaderContents`): a panel docked at the left of the
-//! window, with the tabs Contents, Bookmarks, and, for a book of a library, Highlights. The
-//! tab Contents has the table of contents as a tree and a field that finds a chapter;
-//! `bookmarks.rs` draws the tab Bookmarks. The tab Highlights (`ReaderHighlights.dc.html`)
-//! lists the highlights of the book, and Export and Open in Notebook under them. While the
-//! panel is open, the spread moves right and shows one page.
-
 use std::path::PathBuf;
 
 use gpui::{AnyElement, Corner, Stateful, anchored, deferred};
@@ -19,32 +12,16 @@ use super::bookmarks::ContentsTab;
 
 use super::*;
 
-gpui::actions!(
-    readwyn_reader,
-    [
-        /// ⇧⌘H and "Show Highlights" of the Book menu: the contents panel opens on the tab
-        /// Highlights, or closes if it shows that tab.
-        ShowHighlights,
-        /// "Open in Notebook" of the tab Highlights: the library window closes the book and
-        /// shows its highlights in the Notebook (`LibraryWindow::notebook_from_reader`).
-        OpenInNotebook
-    ]
-);
+gpui::actions!(readwyn_reader, [ShowHighlights, OpenInNotebook]);
 
-/// The key of "Show Highlights", as the menus write it.
 // Not UI text: a key of `crate::keys`.
 pub const SHOW_HIGHLIGHTS_KEY: &str = "cmd-shift-h";
 
-/// The state of the tab Highlights that only the desktop has: its highlights, the row that
-/// takes the focus when the tab opens, and the Export menu.
 pub struct HighlightsPanel {
     pub tab: HighlightsTab,
-    /// The row that holds `row_focus`: the row of the reading place when the tab opens.
     pub(super) focus_row: Option<usize>,
     pub(super) row_focus: gpui::FocusHandle,
-    /// The Export menu of the foot is open.
     pub export_menu: bool,
-    /// The folder of the last export: the chooser of the next one opens there.
     pub(super) last_export: Option<PathBuf>,
 }
 
@@ -60,8 +37,6 @@ impl HighlightsPanel {
     }
 }
 
-/// The description of the panel and of its field "Find a chapter": the tabs at its top,
-/// with Highlights for a book of a library (`ReaderModel::has_highlights_tab`).
 pub fn panel_spoken(highlights: bool) -> &'static str {
     if highlights {
         text!("reader-contents-panel-highlights-spoken")
@@ -70,16 +45,12 @@ pub fn panel_spoken(highlights: bool) -> &'static str {
     }
 }
 
-/// The room of the tabs of the contents panel: the panel less its padding of 14 px, the gap
-/// of 8 px, and the close button of 28 px.
+/// The width of the panel less its padding of 14 px, the gap of 8 px, and the close button of 28
+/// px.
 const TABS_ROOM: f32 = CONTENTS_WIDTH - 2.0 * 14.0 - 8.0 - 28.0;
 
-/// True if the label and the count of each tab of the contents panel (`tabs`) fit an even
-/// share of [`TABS_ROOM`] in the type of the chosen tab, 4 px narrower: the share of a
-/// tab can take some of its padding, as the English labels do.
 fn tabs_fit(t: &Theme, window: &Window, tabs: &[(ContentsTab, &str, Option<u32>)]) -> bool {
     let count = tabs.len().max(1) as f32;
-    // The edge and the padding of the control (1 px each), and the gaps of 2 px.
     let share = (TABS_ROOM - 4.0 - 2.0 * (count - 1.0)) / count;
     let family = t.text.body.family;
     tabs.iter().all(|(_, label, shown)| {
@@ -91,12 +62,8 @@ fn tabs_fit(t: &Theme, window: &Window, tabs: &[(ContentsTab, &str, Option<u32>)
     })
 }
 
-/// The most lines of the hint of an empty tab: more than any translation takes.
 const HINT_LINES: usize = 6;
 
-/// An empty tab of the contents panel (`.none` of `ReaderBookmarksEmpty.dc.html` and
-/// `ReaderHighlightsEmpty.dc.html`): its icon, its title, and `line`, which says how to add
-/// the first entry.
 pub(super) fn empty_tab(t: &Theme, glyph: Icon, title: &'static str, line: String) -> Div {
     div()
         .flex()
@@ -122,12 +89,9 @@ pub(super) fn empty_tab(t: &Theme, glyph: Icon, title: &'static str, line: Strin
                 .text_color(color(t.colors.ink))
                 .child(title),
         )
-        // A hint that wraps (a translation) centres each line, as `.none` of the boards.
         .child(fit_text(line, HINT_LINES).centres_lines())
 }
 
-/// The tab without a highlight (`ReaderHighlightsEmpty.dc.html`), with `line` under its
-/// title. The tab itself says both to a screen reader.
 fn no_highlights(t: &Theme, line: &str) -> Div {
     empty_tab(
         t,
@@ -139,7 +103,6 @@ fn no_highlights(t: &Theme, line: &str) -> Div {
     .a11y_hidden()
 }
 
-/// `ReaderHighlightsFailed.dc.html`. The tab itself says both texts to a screen reader.
 fn highlights_not_loaded(t: &Theme, reason: &str) -> Div {
     empty_tab(
         t,
@@ -151,11 +114,6 @@ fn highlights_not_loaded(t: &Theme, reason: &str) -> Div {
     .a11y_hidden()
 }
 
-/// A panel docked at the left of the window (`.side-panel`), under the top bar: `head`, then
-/// `list`. The contents panel of the reader and the list of bookmarks of a comic are these.
-/// For a screen reader it is a group with the name `name` and the description
-/// `description`: Orca says them when the focus goes into the panel. `width` is 320 px
-/// (`.side-panel`) or, for the panel of the reader, [`CONTENTS_WIDTH`].
 pub(crate) fn side_panel(
     t: &Theme,
     id: &'static str,
@@ -193,17 +151,12 @@ pub(crate) fn side_panel(
         .into_any_element()
 }
 
-/// Where a row of the contents stands among the rows, for the arrow keys: the last row,
-/// and whether the row before it has a twisty, which is a stop of Tab after that row.
 #[derive(Debug, Clone, Copy)]
 struct RowAround {
     last: bool,
     previous_branch: bool,
 }
 
-/// What ↓ and ↑ do on a row of the contents or on its twisty: the focus goes to the next or
-/// the row before, over the stops between them (`stops` for ↓ and for ↑). ↓ on the last row
-/// stays. Other keys go on.
 fn step_rows(
     event: &gpui::KeyDownEvent,
     last: bool,
@@ -224,8 +177,6 @@ fn step_rows(
 }
 
 impl ReaderView {
-    /// Says the chapters that the filter of the contents finds (`contents::spoken_filter`),
-    /// so that a screen reader hears the result while the user types in "Find a chapter".
     pub(super) fn say_contents_filter(&mut self) {
         let spoken = ryn_view::reader::contents::spoken_filter(
             &self.model.doc.book.toc,
@@ -236,8 +187,6 @@ impl ReaderView {
         }
     }
 
-    /// The page in the book of `offset` of `chapter`: exact if the chapter is laid out,
-    /// else estimated from the page counts.
     pub(super) fn page_of(&self, chapter: u32, offset: u32) -> Option<usize> {
         self.model.page_of(&self.page_counts(), chapter, offset)
     }
@@ -246,9 +195,6 @@ impl ReaderView {
         self.model.current_entry(self.current_offset())
     }
 
-    /// Opens or closes the contents panel. It opens with the branches of the current
-    /// entry open, so that its row shows, on the tab that it showed last. It loads the
-    /// highlights again: the tab Highlights says their count.
     pub fn toggle_contents(&mut self, cx: &mut Context<Self>) {
         if self.panels.panel != Some(ReaderPanel::Contents) {
             let open = self.model.opening_branches();
@@ -266,8 +212,6 @@ impl ReaderView {
         }
     }
 
-    /// The highlights of `chapter` changed in the library: the page reads the chapter again,
-    /// and an open contents panel loads its highlights and their count again.
     pub(super) fn highlights_changed(&mut self, chapter: u32, cx: &mut Context<Self>) {
         self.refresh_chapter(chapter, cx);
         if self.panels.panel == Some(ReaderPanel::Contents) {
@@ -275,11 +219,6 @@ impl ReaderView {
         }
     }
 
-    /// ⇧⌘H (Ctrl+Shift+H on Linux and Windows) and "Show Highlights" of the Book menu
-    /// (`ReaderHighlights.dc.html`): the panel opens on the tab Highlights, with the focus on
-    /// the row of the first highlight at or after the reading place; or it closes if it
-    /// shows that tab, and the page takes the focus. A book without the tab does nothing.
-    /// This is the way from the reader to the highlights of the book.
     pub fn toggle_highlights(&mut self, cx: &mut Context<Self>) {
         if !self.model.has_highlights_tab() {
             return;
@@ -294,8 +233,6 @@ impl ReaderView {
             return;
         }
         if self.panels.panel == Some(ReaderPanel::Contents) {
-            // The keyboard goes to the panel: the bar over the page closes, as it does when
-            // the panel opens (`toggle_panel`).
             self.leave_popovers(cx);
             self.show_contents_tab(ContentsTab::Highlights, cx);
         } else {
@@ -308,8 +245,6 @@ impl ReaderView {
         cx.notify();
     }
 
-    /// Loads the highlights of the book for the tab Highlights. A book without the tab
-    /// loads nothing.
     pub(super) fn load_highlights(&mut self, cx: &mut Context<Self>) {
         if !self.model.has_highlights_tab() {
             return;
@@ -332,17 +267,11 @@ impl ReaderView {
         );
     }
 
-    /// The rows of the tab Highlights, in reading order.
     pub fn highlight_rows(&self) -> Vec<HighlightRow> {
         self.model
             .highlight_rows(self.panels.highlights.tab.annotations())
     }
 
-    /// Gives the keyboard focus to the contents panel that the keyboard just opened: its
-    /// field "Find a chapter" on the tab Contents, its tabs on the tab Bookmarks, and on the
-    /// tab Highlights the row of the first highlight at or after the reading place, or the
-    /// tabs when the tab has no highlight. While the highlights load, the panel waits: it
-    /// asks again at the next frame.
     pub(super) fn focus_contents_panel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         match self.panels.contents_tab {
             ContentsTab::Contents => window.focus(&self.panels.contents_input.focus_handle(cx)),
@@ -373,11 +302,6 @@ impl ReaderView {
         cx.notify();
     }
 
-    /// Shows the highlight `id` of the tab Highlights, as a click on its row does:
-    /// the panel closes, the reader shows the page of the highlight, and the popover of the
-    /// highlight opens under it with the focus on its colour, so that the colours, the note,
-    /// Copy, and Delete are a key away (`ReaderHighlights.dc.html`). Private reading changes
-    /// no highlight: the page takes the focus.
     pub fn show_highlight(&mut self, id: &str, cx: &mut Context<Self>) {
         let Some(row) = self.highlight_rows().into_iter().find(|row| row.id == id) else {
             return;
@@ -401,9 +325,6 @@ impl ReaderView {
         cx.notify();
     }
 
-    /// Exports the highlights of the book in `format`, as the Export of the Notebook does:
-    /// the chooser of the system, then the file, the toast "Exported.", and the name of the
-    /// file and its folder for a screen reader.
     pub fn export_highlights(&mut self, format: ExportFormat, cx: &mut Context<Self>) {
         self.panels.highlights.export_menu = false;
         cx.notify();
@@ -446,10 +367,6 @@ impl ReaderView {
         );
     }
 
-    /// Shows entry `index` of the table of contents, as a click on its row does: the
-    /// contents panel closes, and the page takes the focus in the same frame. If the focus
-    /// stayed a frame on the row that went, the footer would say the new place as news, and
-    /// the page would say it again.
     pub fn open_entry(&mut self, index: usize, cx: &mut Context<Self>) {
         let Some((chapter, offset)) = self.model.entry_place(index) else {
             return;
@@ -466,9 +383,6 @@ impl ReaderView {
         cx.notify();
     }
 
-    /// The contents panel (`.side-panel`): docked at the left under the top bar, the
-    /// head with the tabs, the close button, and on the tab Contents "Find a chapter",
-    /// then the tree or the list of bookmarks.
     pub(super) fn render_contents(
         &self,
         window: &Window,
@@ -484,8 +398,6 @@ impl ReaderView {
             tab => tab,
         };
         let on_contents = tab == ContentsTab::Contents;
-        // The rows of the tab Highlights, for the list and for the count of the tab. `None`
-        // for a book without the tab, and without a load that worked.
         let highlight_rows = (has_highlights && self.panels.highlights.tab.detail.is_some())
             .then(|| self.highlight_rows());
         let current = self.current_entry();
@@ -501,8 +413,6 @@ impl ReaderView {
             .fitted_icon()
             .tooltip(text!("reader-contents-close"))
             .build(t)
-            // The tooltip stays "Close"; a screen reader hears what the button closes, because
-            // on Windows the window has its own Close button.
             .a11y(gpui::A11y::labeled(
                 gpui::Role::Button,
                 text!("reader-contents-close-spoken"),
@@ -535,7 +445,6 @@ impl ReaderView {
                     .child(close),
             )
             .when(on_contents, |head| {
-                // ↓ in "Find a chapter" goes to the first row, as Tab does.
                 let has_rows = !rows.is_empty();
                 head.child(
                     ui::field(t, false)
@@ -559,8 +468,6 @@ impl ReaderView {
                         ),
                 )
             });
-        // The rows take the arrow keys, and the page under the panel does not turn or move
-        // its caret (`PANEL_CONTEXT`).
         let mut tree = div()
             .id("contents-list")
             .key_context(PANEL_CONTEXT)
@@ -599,9 +506,6 @@ impl ReaderView {
                 self.render_highlight_list(highlight_rows.unwrap_or_default(), cx)
             }
         };
-        // The panel opens with the focus in its field, after the tabs: its description says
-        // where the tabs are. Orca says no description of a panel, so the field says it too
-        // (`ReaderPanels::contents_input`).
         let name = if has_highlights {
             text!("reader-contents-panel-highlights")
         } else {
@@ -618,9 +522,8 @@ impl ReaderView {
         ))
     }
 
-    /// The tabs of the panel: Contents, Bookmarks, and Highlights for a book of a library.
-    /// `shown` is the tab that shows. `highlights` is `None` without the tab Highlights, and
-    /// else the count of the highlights once they loaded.
+    /// `highlights` is `None` without the tab Highlights, else the count once the highlights
+    /// loaded.
     fn render_contents_tabs(
         &self,
         window: &Window,
@@ -649,17 +552,11 @@ impl ReaderView {
             ));
         }
         let order: Vec<ContentsTab> = tabs.iter().map(|(tab, _, _)| *tab).collect();
-        // The tabs are one tab stop. The arrow keys choose the tab beside, and do not turn
-        // the page under the panel: the key context keeps the page keys out, so the arrow
-        // keys reach the listener.
         let name = if highlights.is_some() {
             text!("reader-contents-tabs-highlights")
         } else {
             text!("reader-contents-tabs")
         };
-        // The tabs share the row evenly. If the labels do not fit their shares (a
-        // translation), a tab is never narrower than its label, and the last tab wraps to a
-        // second row.
         let fit = tabs_fit(t, window, &tabs);
         let mut seg = ui::seg(t)
             .key_context(TABS_CONTEXT)
@@ -681,9 +578,6 @@ impl ReaderView {
                     cx.stop_propagation();
                 }),
             );
-        // The chosen tab Bookmarks without a bookmark says so, and how to set one: the text
-        // of the empty list is no tab stop. The tab Highlights without a highlight says so
-        // too.
         let empty = |tab: ContentsTab| match tab {
             ContentsTab::Bookmarks if count == 0 => Some(text!(
                 "reader-bookmarks-none-spoken",
@@ -737,9 +631,6 @@ impl ReaderView {
         seg
     }
 
-    /// The list of the tab Highlights (`ReaderHighlights.dc.html`): a row for each highlight
-    /// in reading order, then Export and Open in Notebook. Without a highlight, the empty
-    /// tab (`ReaderHighlightsEmpty.dc.html`).
     fn render_highlight_list(&self, rows: Vec<HighlightRow>, cx: &mut Context<Self>) -> AnyElement {
         let t = self.theme;
         if self.panels.highlights.tab.waits() {
@@ -783,7 +674,6 @@ impl ReaderView {
         let mut list = div()
             .id("highlight-list")
             .debug_selector(|| "highlight-list".into())
-            // The rows take the arrow keys: the page under the panel does not move.
             .key_context(PANEL_CONTEXT)
             .a11y(gpui::A11y::labeled(
                 gpui::Role::Group,
@@ -810,10 +700,6 @@ impl ReaderView {
             .into_any_element()
     }
 
-    /// A row of the tab Highlights (`.bmk`): the dot of its colour, its chapter, and its
-    /// page; its text in the reader face; its note. The row says all of it as its name, and
-    /// the drawn texts are hidden. The first row, and the row that takes the focus when the
-    /// tab opens, also say the keys of the list.
     fn highlight_row(
         &self,
         index: usize,
@@ -907,8 +793,6 @@ impl ReaderView {
                     .child(text)
                     .children(note),
             )
-            // ↓ and ↑ go to the next row and the row before. ↓ on the last row and ↑ on the
-            // first stay.
             .on_key_down(move |event: &gpui::KeyDownEvent, window, cx| {
                 if event.keystroke.modifiers.modified() {
                     return;
@@ -924,13 +808,9 @@ impl ReaderView {
             .on_click(cx.listener(move |view, _, _, cx| view.show_highlight(&id, cx)))
     }
 
-    /// The foot of the tab Highlights (`.hl-foot`): Export, with its menu over it, and Open
-    /// in Notebook.
     fn render_highlights_foot(&self, count: usize, cx: &mut Context<Self>) -> Div {
         let t = self.theme;
         let open = self.panels.highlights.export_menu;
-        // The button says its count, as its menu does ("Export 14 highlights"), and whether
-        // its menu is open.
         let export = ui::button("highlights-export", Kind::Normal)
             .size(Size::Small)
             .label(text!("reader-highlights-export"))
@@ -953,7 +833,6 @@ impl ReaderView {
         let mut anchor = div().relative().flex_none().child(export);
         if open {
             let menu = self.render_export_menu(count, cx);
-            // The menu opens over the button: the foot is at the bottom of the window.
             anchor = anchor.child(
                 div().absolute().top(px(-6.)).left_0().size_0().child(
                     deferred(
@@ -987,9 +866,6 @@ impl ReaderView {
             )
     }
 
-    /// The Export menu of the tab Highlights: its heading and name "Export 14 highlights",
-    /// then each format with the name of its file (`BookHighlightsExport.dc.html`). Escape
-    /// closes it, and the focus goes back to Export.
     fn render_export_menu(&self, count: usize, cx: &mut Context<Self>) -> AnyElement {
         let t = self.theme;
         let heading = ryn_view::book::highlights::export_heading(count);
@@ -1022,12 +898,6 @@ impl ReaderView {
         menu.into_any_element()
     }
 
-    /// A row of the contents panel (`.toc`): the twisty of a branch, the title, and the
-    /// page. The row of the reading place is `accent-wash` in `accent-ink`.
-    ///
-    /// ↓ and ↑ go to the next row and the row before, and → and ← open and close a branch,
-    /// as in a tree. The twisty of a branch is a stop of Tab after its row: the arrow keys
-    /// go over it.
     fn contents_row(
         &self,
         row: ContentsRow,
@@ -1047,8 +917,6 @@ impl ReaderView {
         };
         let hover = t.colors.hover;
         let index = row.entry;
-        // Entries under a top-level entry are 13 px; a leaf has no twisty, so its text
-        // lines up with the text of the top level.
         let deep = row.depth > 0;
         let indent = if deep {
             30.0 + (row.depth - 1) as f32 * 16.0
@@ -1070,8 +938,6 @@ impl ReaderView {
                 .items_center()
                 .justify_center()
                 .children(glyph.map(|g| icon(g, 12., color(t.colors.icon))))
-                // A screen reader hears the twisty as the button that shows the entries under
-                // the row, with its state. A row without them has no twisty to press.
                 .when_some(row.branch, |d, open| {
                     d.a11y(gpui::A11y::labeled(gpui::Role::Button, parts).expanded(open))
                 })
@@ -1081,14 +947,12 @@ impl ReaderView {
                             cx.stop_propagation();
                             view.toggle_branch(index, cx)
                         }))
-                        // From the twisty, ↓ goes to the next row and ↑ to its own row.
                         .on_key_down(move |event: &gpui::KeyDownEvent, window, cx| {
                             step_rows(event, around.last, (1, 1), window, cx)
                         })
                 })
         });
         let branch = row.branch;
-        // ↓ goes over the twisty of this row, and ↑ over the twisty of the row before.
         let stops = (
             1 + usize::from(branch.is_some()),
             1 + usize::from(around.previous_branch),
@@ -1101,8 +965,6 @@ impl ReaderView {
         div()
             .id(("toc", index))
             .debug_selector(move || format!("contents-row {index}"))
-            // A screen reader says the title and "page 12": the page column alone is a bare
-            // number.
             .a11y(gpui::A11y::labeled(gpui::Role::Button, spoken))
             .flex()
             .flex_none()
@@ -1122,9 +984,8 @@ impl ReaderView {
             })
             .when(!row.current, |d| d.hover(move |s| s.bg(color(hover))))
             .children(twisty)
-            // The row says its title and its page as its name: the drawn texts are hidden.
-            // Otherwise Orca reads them as loose text of the panel, and not the description
-            // of the panel that says where its tabs are.
+            // The name of the row says these texts: if they are not hidden, Orca reads them as
+            // loose text of the panel, and not the description of the panel.
             .child(
                 div()
                     .flex_1()

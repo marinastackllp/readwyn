@@ -1,9 +1,5 @@
-//! The plan of a library: what each book gets. It is a pure function of the size and the
-//! number of source books, so the same size gives the same library.
-
 use ryn_api::{HighlightColor, ReadingStatus, Timestamp};
 
-/// SplitMix64: a small, fast, deterministic random number generator.
 pub struct Rng(u64);
 
 impl Rng {
@@ -31,8 +27,6 @@ impl Rng {
         &items[self.below(items.len() as u64) as usize]
     }
 
-    /// An index into `weights`, with the chance of each index in proportion to its
-    /// weight.
     pub fn weighted(&mut self, weights: &[u32]) -> usize {
         let total: u32 = weights.iter().sum();
         let mut n = self.below(total as u64) as u32;
@@ -55,13 +49,12 @@ impl Rng {
 }
 
 const DAY: i64 = 86_400_000;
-/// 2016-01-01: the first book of each library was added then.
+/// 2016-01-01.
 const FIRST_ADDED: i64 = 1_451_606_400_000;
-/// 2026-09-01: the last book was added then.
+/// 2026-09-01.
 const LAST_ADDED: i64 = 1_788_220_800_000;
-/// 2026-09-30: no reading happens after this date.
+/// 2026-09-30.
 const LAST_READ: i64 = 1_790_726_400_000;
-/// The progress of the latest book, the book that the perf run opens.
 pub const LATEST_PROGRESS: f32 = 40.;
 
 const ADJECTIVES: [&str; 40] = [
@@ -248,7 +241,6 @@ const SHELVES: [&str; 10] = [
     "re-read",
 ];
 
-/// ISO 639-1 codes and their weights: most books are in English.
 const LANGUAGES: [(&str, u32); 9] = [
     ("en", 80),
     ("fr", 5),
@@ -271,7 +263,6 @@ const COVER_WIDTHS: [(u32, u32); 7] = [
     (1600, 5),
 ];
 
-/// The shares of the statuses. The rest of the books have no status.
 const STATUS_SHARES: [(ReadingStatus, f64); 5] = [
     (ReadingStatus::ToRead, 0.30),
     (ReadingStatus::NextUp, 0.04),
@@ -280,8 +271,6 @@ const STATUS_SHARES: [(ReadingStatus, f64); 5] = [
     (ReadingStatus::DidNotFinish, 0.04),
 ];
 
-/// One highlight: a chapter (a fraction of the long chapters), a start (a fraction of
-/// the chapter), a length in characters, a colour, and an optional note.
 #[derive(Debug, Clone, PartialEq)]
 pub struct HighlightPlan {
     pub chapter: f64,
@@ -302,7 +291,6 @@ pub struct CoverPlan {
 #[derive(Debug, Clone, PartialEq)]
 pub struct BookPlan {
     pub index: usize,
-    /// The source book whose text it has.
     pub source: usize,
     pub title: String,
     pub authors: Vec<String>,
@@ -312,23 +300,16 @@ pub struct BookPlan {
     pub cover: CoverPlan,
     pub added: Timestamp,
     pub status: Option<ReadingStatus>,
-    /// The start of the current or last read.
     pub started: Option<Timestamp>,
-    /// The last progress.
     pub last_read: Option<Timestamp>,
     pub progress: Option<f32>,
     pub shelves: Vec<String>,
     pub rating: Option<u8>,
     pub highlights: Vec<HighlightPlan>,
-    /// The tags of the book (`--genres`), as calibre tags.
     pub tags: Vec<String>,
-    /// The page count of the book (`--genres`): the books of the source files are short,
-    /// and the 3D library takes the thickness of a book from its page count.
     pub pages: Option<u32>,
 }
 
-/// The genres of the 3D library with their share of a library and their median page count:
-/// mostly fiction, as the sample library of the prototype.
 const GENRES: [(&str, u32, f64); 25] = [
     ("Literary fiction", 14, 330.0),
     ("Historical fiction", 6, 410.0),
@@ -357,12 +338,6 @@ const GENRES: [(&str, u32, f64); 25] = [
     ("Reference & learning", 1, 520.0),
 ];
 
-/// Gives each book a tag from the genres of the 3D library, so that the books fill its
-/// sections; one book in fifty gets a tag that maps to no genre and stands in Other. A
-/// series stays in the genre of its first book. Each book gets a page count around the
-/// median of its genre (a log-normal spread of 0.3), so that the books fill the shelves
-/// as a real library does. The random values have their own seed: the rest of the plan
-/// does not change.
 pub fn with_genres(books: &mut [BookPlan]) {
     let mut rng = Rng::new(0x9e7e_5000 ^ books.len() as u64);
     let weights = GENRES.map(|(_, w, _)| w);
@@ -374,7 +349,6 @@ pub fn with_genres(books: &mut [BookPlan]) {
         } else {
             vec![genre.0.to_owned()]
         };
-        // A normal value (Box-Muller) for the spread of the page count.
         let (u1, u2) = (rng.unit().max(1e-12), rng.unit());
         let z = (-2.0 * u1.ln()).sqrt() * (std::f64::consts::TAU * u2).cos();
         book.pages = Some((genre.2 * (0.3 * z).exp()).round().clamp(24.0, 1400.0) as u32);
@@ -426,8 +400,6 @@ fn between(rng: &mut Rng, from: i64, to: i64) -> i64 {
     from + rng.below((to - from).max(1) as u64) as i64
 }
 
-/// The number of books that get a share of `n`: at least one in a library of 10 books
-/// or more.
 fn count(n: usize, share: f64) -> usize {
     let c = (n as f64 * share).round() as usize;
     if n >= 10 { c.max(1) } else { c }
@@ -459,7 +431,6 @@ pub fn plan(n: usize, sources: usize) -> Vec<BookPlan> {
             });
             let width = COVER_WIDTHS[rng.weighted(&COVER_WIDTHS.map(|(_, w)| w))].0;
             let height = (width as f64 * (1.45 + rng.unit() * 0.15)) as u32;
-            // Books come in order: book `index` was added at its share of the span.
             let step = span / n.max(1) as i64;
             let added = FIRST_ADDED + step * index as i64 + rng.below(step as u64) as i64;
             BookPlan {
@@ -504,7 +475,6 @@ pub fn plan(n: usize, sources: usize) -> Vec<BookPlan> {
             }
         }
     }
-    // The latest book, which the library shows first, is read now.
     if n > 0 && books[n - 1].status != Some(ReadingStatus::CurrentlyReading) {
         if let Some(other) = books
             .iter()
@@ -533,8 +503,6 @@ pub fn plan(n: usize, sources: usize) -> Vec<BookPlan> {
                 });
             }
         }
-        // Quarter stars (`ryn_api::rating`), in steps of a half star: 2 to 5 stars for a
-        // read book.
         let half_stars = match book.status {
             Some(ReadingStatus::Read) if rng.below(10) < 8 => Some(4 + rng.below(7) as u8),
             Some(ReadingStatus::DidNotFinish) if rng.below(10) < 3 => Some(1 + rng.below(5) as u8),
@@ -546,15 +514,13 @@ pub fn plan(n: usize, sources: usize) -> Vec<BookPlan> {
         book.rating = half_stars.map(|h| h * 2);
     }
 
-    // The perf run opens the latest book (`crates/ryn-app/tests/perf.rs`, `main`). It is
-    // the text of the first source at the same place in each size, so the rows of the sizes
-    // compare. The random values above stay as they were.
+    // The perf run opens the latest book: the same text at the same place in each size, so that the
+    // sizes compare.
     if let Some(latest) = books.last_mut() {
         latest.source = 0;
         latest.progress = Some(LATEST_PROGRESS);
     }
 
-    // Shelves: about a third of the books are on one to three shelves.
     for book in &mut books {
         if rng.below(100) < 35 {
             let mut shelves: Vec<String> = (0..1 + rng.below(3))
@@ -569,8 +535,6 @@ pub fn plan(n: usize, sources: usize) -> Vec<BookPlan> {
         books[0].shelves = vec![SHELVES[0].to_owned()];
     }
 
-    // Highlights: about one book in eight, mostly books that were read. Most have a few;
-    // some have many.
     let highlighted: Vec<usize> = {
         let mut chosen: Vec<usize> = (0..n)
             .filter(|&i| {

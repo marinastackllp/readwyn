@@ -1,14 +1,9 @@
-//! A value of a custom column that is too long for a record of the log: the import leaves it
-//! out with a warning, and the book and its other values come over.
-
 use super::*;
 
 use ryn_fixtures::calibre;
 use ryn_store::SystemClock;
 use ryn_store::log::MAX_RECORD_BYTES;
 
-/// Adds the custom column `label` of the type "comments" (its table is
-/// `custom_column_<id>`), with a value of `size` bytes for `book`.
 fn add_column(conn: &Connection, id: i64, label: &str, book: i64, size: usize) {
     conn.execute_batch(&format!(
         "INSERT INTO custom_columns (id, label, name, datatype, is_multiple, normalized)
@@ -26,7 +21,7 @@ fn a_custom_value_too_long_for_a_record_is_skipped_and_its_book_stays() {
     let dir = tempfile::tempdir().unwrap();
     let source = dir.path().join("Calibre Library");
     calibre::write_standard_library(&source);
-    // The last book of the import: its records are the end of the log.
+    // The records of the last book are the end of the log.
     let last = CalibreLibrary::open(&source)
         .unwrap()
         .rows

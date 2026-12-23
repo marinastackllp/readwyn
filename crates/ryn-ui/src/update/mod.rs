@@ -1,11 +1,6 @@
-//! The notice of a new version on Linux (`LinuxLibrary.dc.html`): a card in the sidebar
-//! above the device card, with "Download" and "Later". The backend checks readwyn.com at
-//! most once a day and has no notice on macOS.
-
 use crate::window::prelude::*;
 
-/// The time between two asks for the notices while the window is open. The backend
-/// answers from its last check within the day.
+/// The backend answers from its last check within the day.
 pub const UPDATE_CHECK: Duration = Duration::from_secs(60 * 60);
 
 impl LibraryWindow {
@@ -32,7 +27,6 @@ impl LibraryWindow {
         );
     }
 
-    /// "Later": hides the notice of the card until the next version.
     pub fn later_update(&mut self, cx: &mut Context<Self>) {
         let Some(notice) = self.state.take_update_notice() else {
             return;
@@ -46,7 +40,6 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    /// The card of the notice (`.card` in the sidebar of `LinuxLibrary.dc.html`).
     pub(crate) fn render_update_card(&self, t: &Theme, cx: &mut Context<Self>) -> Option<Div> {
         let colors = &t.colors;
         let notice = self.state.update_notice()?.clone();

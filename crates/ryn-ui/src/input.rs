@@ -1,14 +1,4 @@
-//! A text field with a single-line mode and a multi-line mode.
-//!
-//! Adapted from the `input` example of GPUI (Apache-2.0, Zed Industries). It supports
-//! typing, IME composition, selection, the clipboard, and Unicode text such as Tamil.
-//!
-//! In the multi-line mode, the text wraps to the width of the field, Shift+Enter inserts
-//! a line break, Up and Down move between visual rows, and Home and End go to the start
-//! and end of the line. Enter submits in both modes, and Cmd+Enter always submits.
-//!
-//! The field takes the macOS editing keys: Option with an arrow or Backspace acts on
-//! words, Command with an arrow or Backspace acts on lines, and Shift selects.
+//! Adapted from the `input` example of GPUI (Apache-2.0, Zed Industries).
 
 use std::ops::Range;
 
@@ -88,9 +78,6 @@ use line::TextElement;
 
 pub const CONTEXT: &str = "TextInput";
 
-/// The text that a single-line field draws. A single-line layout cannot hold a line
-/// break, so each one is drawn as a space; the content keeps it. A line break and a space
-/// are both one byte, so offsets into the content stay valid for the drawn text.
 pub(crate) fn display_text(content: &str) -> SharedString {
     if content.contains(['\n', '\r']) {
         content.replace(['\n', '\r'], " ").into()
@@ -200,9 +187,6 @@ pub fn bindings() -> Vec<KeyBinding> {
     .collect::<Vec<_>>()
 }
 
-/// The height of a hard line of `rows` visual rows. An empty line is the space between
-/// two paragraphs: with a `gap`, it is that high, not a whole line (`.ctx p + p` of
-/// `NotebookContext.dc.html`: 12 px).
 fn hard_line_height(rows: usize, empty: bool, line_height: Pixels, gap: Option<Pixels>) -> Pixels {
     match gap {
         Some(gap) if empty => gap,
@@ -210,9 +194,6 @@ fn hard_line_height(rows: usize, empty: bool, line_height: Pixels, gap: Option<P
     }
 }
 
-/// How far a single-line field shows its text moved to the left: `scroll`, kept between
-/// the start of the text and its end with the caret. A field aligned right and wider than
-/// its text moves the text to its right edge: the scroll is then negative.
 fn field_scroll(
     scroll: Pixels,
     text_width: Pixels,
@@ -238,10 +219,8 @@ pub enum InputEvent {
 #[derive(Clone)]
 struct LaidLine {
     start: usize,
-    /// The top of the line, relative to the text origin.
     y: Pixels,
     line: WrappedLine,
-    /// The height of an empty line between two paragraphs (`TextInput::paragraph_gap`).
     gap: Option<Pixels>,
 }
 
@@ -255,7 +234,6 @@ impl LaidLine {
         )
     }
 
-    /// The local start offset of each visual row.
     fn row_starts(&self) -> Vec<usize> {
         let runs = self.line.runs();
         std::iter::once(0)
@@ -276,11 +254,7 @@ pub struct TextInput {
     multiline: bool,
     read_only: bool,
     italic: bool,
-    /// A range of the content drawn as a highlight of a book (`mark`): a rounded fill
-    /// behind each row of text (`with_mark`).
     mark: Option<Mark>,
-    /// The ranges of the content drawn as the label of a footnote, with the label that
-    /// is drawn over each (`with_note_labels`).
     note_labels: Vec<(Range<usize>, SharedString)>,
     selected_range: Range<usize>,
     selection_reversed: bool,
@@ -289,54 +263,31 @@ pub struct TextInput {
     last_lines: Vec<LaidLine>,
     last_line_height: Pixels,
     last_bounds: Option<Bounds<Pixels>>,
-    /// The x position that Up and Down keep while the cursor moves between rows.
     goal_x: Option<Pixels>,
     is_selecting: bool,
-    /// Where the right-click text menu is open, in window coordinates.
+    /// In window coordinates.
     menu: Option<Point<Pixels>>,
     palette: &'static Theme,
-    /// Draws no field chrome: the screen draws it (the search field).
     bare: bool,
-    /// Up and Down go to the owner (a menu under the field) instead of moving the
-    /// cursor. Single-line fields only.
     passes_arrows: bool,
-    /// Return starts a new line and Cmd+Return submits. Multi-line fields only.
     return_breaks_lines: bool,
-    /// How far a single-line field shows its text scrolled to the left, so the caret
-    /// stays in view.
     scroll_x: Pixels,
-    /// Where the caret was drawn in the last frame, in window coordinates.
+    /// In window coordinates.
     last_caret: Option<Bounds<Pixels>>,
-    /// The scroll container of a multi-line field: it scrolls the caret into view after
-    /// each move of the caret or edit.
     reveal_in: Option<ScrollHandle>,
-    /// The caret offset and the content length that were last scrolled into view.
     revealed: Option<(usize, usize)>,
-    /// The least height of a multi-line field, with its padding and edge.
     min_height: Pixels,
-    /// The name of the field for a screen reader: the label beside it. Without it, the
-    /// placeholder names the field.
     a11y_label: Option<SharedString>,
-    /// The placeholder for a screen reader, if it is not the placeholder that the field
-    /// shows: `Some(None)` gives none. A field whose placeholder is a sample value ("None",
-    /// "–") then says only its label.
+    /// `Some(None)` gives a screen reader no placeholder: a sample value ("None", "–") sounds like
+    /// the text of the field.
     a11y_placeholder: Option<Option<SharedString>>,
-    /// The description of the field for a screen reader: a hint that it says after the name
-    /// and the role when the field takes the focus.
     a11y_description: Option<SharedString>,
-    /// The height of the space between two paragraphs of a multi-line text, in place of
-    /// an empty line.
     paragraph_gap: Option<Pixels>,
-    /// A single-line field shows a text narrower than the field at its right edge.
     align_right: bool,
-    /// The steps of the edits for Undo and Redo (`undo`).
     history: undo::History,
-    /// The next edit is a step of its own: a paste or a cut.
     own_step: bool,
 }
 
-/// The text field where the user selected last. Only that field keeps a selection, as in
-/// macOS, where selecting text in one place clears the selection elsewhere.
 #[derive(Default)]
 struct SelectionOwner(Option<WeakEntity<TextInput>>);
 
@@ -384,16 +335,11 @@ impl TextInput {
         }
     }
 
-    /// Draws the empty line between two paragraphs `gap` px high, as the margin between
-    /// two paragraphs of a board, not as a whole empty line. The text keeps the line
-    /// break: a copy has the blank line.
     pub fn paragraph_gap(mut self, gap: f32) -> TextInput {
         self.paragraph_gap = Some(px(gap));
         self
     }
 
-    /// Shows a text narrower than the single-line field at its right edge (`.tnum` in a field with
-    /// `justify-content: flex-end`: the 64 px field of Progress of `BookDetails.dc.html`).
     pub fn align_right(mut self) -> TextInput {
         self.align_right = true;
         self
@@ -408,8 +354,6 @@ impl TextInput {
         self.last_caret
     }
 
-    /// Makes a multi-line field at least `height` px high instead of 72 px. A bare field
-    /// inside a box with its own padding and edge gives the box the rest.
     pub fn min_height(mut self, height: f32) -> TextInput {
         self.min_height = px(height);
         self
@@ -432,8 +376,6 @@ impl TextInput {
         self
     }
 
-    /// Return starts a new line, and Cmd+Return submits: for long text such as a
-    /// description. Without it, Return submits and Shift+Return starts a new line.
     pub fn return_breaks_lines(mut self) -> TextInput {
         self.return_breaks_lines = true;
         self
@@ -445,17 +387,11 @@ impl TextInput {
             read_only: true,
             ..TextInput::new("", cx)
         };
-        // A read-only text is not a stop of Tab.
         input.focus_handle = input.focus_handle.clone().tab_stop(false);
         input.content = normalize_newlines(text).into();
         input
     }
 
-    /// Draws `range` of a read-only multi-line text as a highlight of `color` (`mark`):
-    /// the `mark-*` fill of the theme behind it, `height` px high in the middle of each
-    /// line and 1 px wider at each end. A mark as high as the line has no gap between its
-    /// rows (`.quote mark`). With `reader_ink`, the marked text is in
-    /// `reader-ink` (`.ctx mark`).
     pub fn with_mark(
         mut self,
         range: Range<usize>,
@@ -472,37 +408,26 @@ impl TextInput {
         self
     }
 
-    /// Draws each range of `labels` of a read-only text as the label of a footnote: the
-    /// `<sup>` of `NotebookContext.dc.html`, its label ("1") in `accent-ink` and the UI face
-    /// at 11 px and weight 600, raised as `vertical-align: super`. The glyph of the range in
-    /// the text ("¹") keeps its room in the line and draws nothing (`note_label_room`).
     pub fn with_note_labels(mut self, labels: Vec<(Range<usize>, SharedString)>) -> TextInput {
         self.note_labels = labels;
         self
     }
 
-    /// The name of the field for a screen reader: the label beside it.
     pub fn a11y_label(mut self, label: impl Into<SharedString>) -> TextInput {
         self.a11y_label = Some(label.into());
         self
     }
 
-    /// Changes the name of the field for a screen reader.
     pub fn set_a11y_label(&mut self, label: impl Into<SharedString>) {
         self.a11y_label = Some(label.into());
     }
 
-    /// The description of the field for a screen reader: a hint that Orca says after the
-    /// name and the role when the field takes the focus. Orca says no description of a
-    /// panel or a group around the field.
+    /// Orca says no description of a panel or a group around the field.
     pub fn a11y_description(mut self, description: impl Into<SharedString>) -> TextInput {
         self.a11y_description = Some(description.into());
         self
     }
 
-    /// Gives a screen reader `placeholder` in place of the placeholder that the field
-    /// shows, or no placeholder for `None`: a placeholder that is a sample value ("None",
-    /// "–") sounds like the text of the field.
     pub fn set_a11y_placeholder(&mut self, placeholder: Option<SharedString>) {
         self.a11y_placeholder = Some(placeholder);
     }
@@ -528,12 +453,10 @@ impl TextInput {
         self.content.to_string()
     }
 
-    /// The placeholder that the field shows while it is empty.
     pub fn placeholder(&self) -> &str {
         &self.placeholder
     }
 
-    /// Replaces the text without reporting a change. The cursor goes to the end.
     pub fn set_text(&mut self, text: &str, cx: &mut Context<Self>) {
         let text = if self.multiline {
             normalize_newlines(text)
@@ -549,15 +472,12 @@ impl TextInput {
         cx.notify();
     }
 
-    /// Selects the whole text, so that a key replaces it.
     pub fn select_all_text(&mut self, cx: &mut Context<Self>) {
         self.selected_range = 0..self.content.len();
         self.selection_reversed = false;
         cx.notify();
     }
 
-    /// Gives the field `text` from elsewhere (a reload, another Mac) and keeps the caret and the
-    /// selection where they were, inside the new text. The same text changes nothing.
     pub fn sync_text(&mut self, text: &str, cx: &mut Context<Self>) {
         let text = if self.multiline {
             normalize_newlines(text)
@@ -571,7 +491,6 @@ impl TextInput {
         self.content = text.into();
         self.marked_range = None;
         self.goal_x = None;
-        // A step of the field does not undo a text that came from elsewhere.
         self.history.clear();
         cx.notify();
     }
@@ -597,10 +516,8 @@ impl TextInput {
         }
     }
 
-    /// Up and Down go to the owner instead of moving the caret: in a field that passes the
-    /// arrows, and in a single-line field of a menu, where they move through the items.
-    /// Otherwise the field of a new shelf at the end of a menu of shelves keeps Up and
-    /// Down, and the arrow keys cannot go back to the shelves.
+    /// Else the field of a new shelf at the end of a menu keeps Up and Down, and the arrow keys
+    /// cannot go back to the shelves.
     fn passes_arrows_in(&self, window: &Window) -> bool {
         !self.multiline
             && (self.passes_arrows
@@ -805,7 +722,6 @@ impl TextInput {
         self.delete_to(target, window, cx);
     }
 
-    /// At the start of a line, it deletes the line break.
     fn delete_to_line_start(
         &mut self,
         _: &DeleteToLineStart,
@@ -820,7 +736,6 @@ impl TextInput {
         self.delete_to(target, window, cx);
     }
 
-    /// At the end of a line, it deletes the line break.
     fn delete_to_line_end(
         &mut self,
         _: &DeleteToLineEnd,
@@ -930,7 +845,6 @@ impl TextInput {
         laid.start + local.min(laid.line.len())
     }
 
-    /// Moves the cursor one visual row up (`direction` -1) or down (1).
     fn move_vertically(&mut self, direction: f32, select: bool, cx: &mut Context<Self>) {
         let target = if !self.multiline {
             if direction < 0.0 {
@@ -973,13 +887,10 @@ impl TextInput {
         if self.menu.take().is_some() {
             cx.notify();
         } else {
-            // Escape then reaches an enclosing dialog.
             cx.propagate();
         }
     }
 
-    /// A press or Select All in this field: the other field gives its selection up, and a
-    /// composition ends, so the next edit acts on the new selection.
     fn claim_selection(&mut self, cx: &mut Context<Self>) {
         self.end_composition();
         let this = cx.entity().downgrade();
@@ -1004,7 +915,6 @@ impl TextInput {
         cx.notify();
     }
 
-    /// Handles a mouse press as a click on the text would. Window tests use it.
     pub fn mouse_down(
         &mut self,
         event: &MouseDownEvent,
@@ -1270,7 +1180,6 @@ impl TextInput {
                 None => vec![run],
             },
         };
-        // The labels of the footnotes, while no composition is under way.
         let runs = if self.marked_range.is_none() && !self.content.is_empty() {
             let family: SharedString = self.palette.text.body.family.into();
             let room = |run: &mut TextRun| note_label_room(run, &family);
@@ -1286,32 +1195,26 @@ impl TextInput {
     }
 }
 
-/// The size of the label of a footnote (`<sup>` of `NotebookContext.dc.html`).
 const NOTE_LABEL_SIZE: f32 = 11.;
 
-/// The glyph of the label of a footnote in the text: it keeps its room in the line, in
-/// the UI face at weight 600, and draws nothing. The label is drawn over it at
-/// `NOTE_LABEL_SIZE` (`NoteRow::label_top`): a run of text has no size of its own.
+/// A run of text has no size of its own, so the glyph only keeps its room, and the label is drawn
+/// over it.
 fn note_label_room(run: &mut TextRun, family: &SharedString) {
     run.color = gpui::hsla(0., 0., 0., 0.);
     run.font.family = family.clone();
     run.font.weight = gpui::FontWeight(600.);
 }
 
-/// The row of wrapped text that holds the label of a footnote.
 struct NoteRow {
     top: Pixels,
     line_height: Pixels,
-    /// The ascent and the descent of the text of the row.
     ascent: Pixels,
     descent: Pixels,
     font_size: Pixels,
 }
 
 impl NoteRow {
-    /// The top of a label whose ascent is `label_ascent`: its baseline stands over the
-    /// baseline of the row by a third of the size of the text and 1 px, as a browser
-    /// raises `vertical-align: super`.
+    /// As a browser raises `vertical-align: super`.
     fn label_top(&self, label_ascent: Pixels) -> Pixels {
         let baseline =
             self.top + (self.line_height - self.ascent - self.descent) / 2. + self.ascent;
@@ -1319,8 +1222,6 @@ impl NoteRow {
     }
 }
 
-/// `runs` with `range` of their text drawn by `style`: a run that `range` cuts is split at
-/// its ends, and only the parts inside `range` take the style.
 fn restyle(runs: Vec<TextRun>, range: &Range<usize>, style: impl Fn(&mut TextRun)) -> Vec<TextRun> {
     let mut out = Vec::with_capacity(runs.len() + 2);
     let mut start = 0;
@@ -1396,7 +1297,6 @@ impl EntityInputHandler for TextInput {
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        // Every edit goes through here: typing, Backspace, Delete, Enter, and paste.
         let own_step = std::mem::take(&mut self.own_step);
         if self.read_only {
             return;
@@ -1530,7 +1430,6 @@ struct AreaPrepaint {
     cursor: Option<PaintQuad>,
     selections: Vec<PaintQuad>,
     marks: Vec<PaintQuad>,
-    /// The labels of the footnotes, at their origins (`TextInput::with_note_labels`).
     labels: Vec<(Point<Pixels>, ShapedLine)>,
 }
 
@@ -1542,8 +1441,6 @@ impl IntoElement for TextAreaElement {
     }
 }
 
-/// The labels of the footnotes of `input`, shaped at `NOTE_LABEL_SIZE` and placed over
-/// the room of their glyphs in `lines` (`note_label_room`).
 fn note_labels(
     input: &TextInput,
     lines: &[LaidLine],
@@ -1617,22 +1514,14 @@ fn lay_out(
     laid
 }
 
-/// One row of the wrapped text of a multi-line field, as a screen reader reads it.
 struct A11yRow<'a> {
     laid: &'a LaidLine,
-    /// The row in its hard line.
     row: usize,
-    /// The start and the end of the row in its hard line, without the line break.
     local: Range<usize>,
-    /// The bytes of the content that the run of the row holds: the row, and the line
-    /// break after the last row of a hard line.
     range: Range<usize>,
 }
 
-/// Gives a screen reader a run of text for each row of the wrapped text `lines` of a
-/// multi-line field, with the caret and the selection `selected`. Without it,
-/// Orca reads only the placeholder of the note field. The run of the last row of a hard line
-/// ends with its line break.
+/// Without these runs, Orca reads only the placeholder of the note field.
 fn a11y_rows(
     lines: &[LaidLine],
     content: &str,
@@ -1652,7 +1541,6 @@ fn a11y_rows(
                 end += 1;
             }
             let range = laid.start + row_start..end.min(content.len());
-            // A run without text is no run: an empty last line.
             if range.is_empty() || content.get(range.clone()).is_none() {
                 continue;
             }
@@ -1667,8 +1555,8 @@ fn a11y_rows(
     let ranges: Vec<Range<usize>> = rows.iter().map(|r| r.range.clone()).collect();
     for (row, part) in rows.iter().zip(row_selections(&ranges, selected)) {
         let text = &content[row.range.clone()];
-        // A run measures each character from its own left edge. The first index of a
-        // wrapped row is also the end of the row above: the row starts at 0.
+        // The first index of a wrapped row is also the end of the row above, so the row starts at
+        // 0.
         let x_of = |i: usize| {
             if i == 0 {
                 return px(0.);
@@ -1697,10 +1585,6 @@ fn a11y_rows(
     }
 }
 
-/// The part of the selection `selected` (bytes of the content) in each run of `rows` (the
-/// bytes of the content that each run holds), relative to the start of the run. An empty
-/// selection is the caret: it is in the run that holds the character after it, else at the
-/// end of the last run. A run without a part gives `None`.
 fn row_selections(rows: &[Range<usize>], selected: &Range<usize>) -> Vec<Option<Range<usize>>> {
     if selected.is_empty() {
         let caret = selected.start;
@@ -1827,7 +1711,6 @@ impl Element for TextAreaElement {
                 for (row, &row_start) in starts.iter().enumerate() {
                     let row_end = starts.get(row + 1).copied().unwrap_or(laid.line.len());
                     let (from, to) = (laid.start + row_start, laid.start + row_end);
-                    // The line break at the end of a hard line is selectable too.
                     let reach = if row + 1 == starts.len() && !last_line {
                         to + 1
                     } else {
@@ -1988,7 +1871,7 @@ impl Element for TextAreaElement {
         }
         let lines = std::mem::take(&mut prepaint.lines);
         self.input.update(cx, |input, _cx| {
-            // A placeholder is not content; clicks then go to offset 0.
+            // A placeholder is not content: a click then goes to offset 0.
             input.last_lines = if input.content.is_empty() {
                 Vec::new()
             } else {
@@ -2004,12 +1887,10 @@ impl Render for TextInput {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.palette = theme::active(cx);
         let focused = self.focus_handle.is_focused(window);
-        // The input method writes into the field with the focus only.
         if !focused {
             self.end_composition();
         }
-        // A field in a top bar keeps its presses: the bar does not move the window
-        // (`crate::chrome::claim`).
+        // A field in a top bar keeps its presses: the bar does not move the window.
         let field = crate::chrome::claim(div())
             .flex()
             .key_context(CONTEXT)
@@ -2093,18 +1974,14 @@ impl Render for TextInput {
     }
 }
 
-/// The field of a multi-line text: a block that fills its parent. A width of 100% stays
-/// unresolved in some layouts (a parent that takes its width from flex grow), and the
-/// text then wraps at every letter. An auto width fills a block parent, and flex grow
-/// fills a flex row. In the block, the text's own width of 100% resolves.
+/// A width of 100% stays unresolved in some layouts (a parent that takes its width from flex grow),
+/// and the text then wraps at every letter.
 fn fill_width(mut field: gpui::Div) -> gpui::Div {
     field.style().size.width = Some(gpui::Length::Auto);
     field.block().flex_grow().min_w_0()
 }
 
 impl TextInput {
-    /// What the field tells a screen reader: a text field with its name and its text, or
-    /// the text of a read-only field.
     fn a11y(&self) -> gpui::A11y {
         if self.read_only {
             return gpui::A11y::new(gpui::Role::Label).value(self.content.clone());

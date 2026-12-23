@@ -1,6 +1,3 @@
-//! A write that stops at each of its steps, on a device of the tests that stops where a
-//! test tells it to.
-
 use std::collections::BTreeMap;
 
 use super::*;
@@ -11,33 +8,20 @@ const OTHER: &str = "documents/Other.mobi";
 const OLD: &[u8] = b"the old book, which the user reads";
 const NEW: &[u8] = b"the new book, which the sync sends to the device";
 
-/// How the device stops at a step.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Stop {
-    /// The device refuses the step, and stays.
     Refused,
-    /// The device leaves during the step. The step is not done, but an upload leaves the
-    /// first half of its file.
     Leaves,
-    /// The device does the step, and leaves before its answer.
     LeavesAfter,
-    /// The device does the step, but its answer comes after the time limit. It stays, and
-    /// answers the next call.
     Late,
-    /// The device does the step, but answers with a fault that does not end the session. It
-    /// stays.
     Fails,
 }
 
-/// A device of one folder of files.
 struct Device {
     files: BTreeMap<String, Vec<u8>>,
     renames: bool,
-    /// True if the device says that it renames, but refuses each rename.
     refuses_renames: bool,
-    /// The number of steps (uploads, renames, deletes) that the device took or refused.
     steps: usize,
-    /// The step at which the device stops, and how.
     stop: Option<(usize, Stop)>,
     gone: bool,
 }
@@ -59,7 +43,6 @@ impl Device {
         }
     }
 
-    /// How the device stops at this step, if it stops.
     fn step(&mut self) -> Result<Option<Stop>, MtpError> {
         if self.gone {
             return Err(MtpError::Gone);
@@ -69,7 +52,6 @@ impl Device {
         Ok(self.stop.filter(|(at, _)| *at == n).map(|(_, stop)| stop))
     }
 
-    /// The answer of the device after it did a step.
     fn answer(&mut self, stop: Option<Stop>) -> Result<(), MtpError> {
         match stop {
             Some(Stop::LeavesAfter) => {
@@ -82,7 +64,6 @@ impl Device {
         }
     }
 
-    /// The device comes back, and stops no more.
     fn back(&mut self) {
         self.gone = false;
         self.stop = None;
@@ -140,7 +121,6 @@ impl Files for Device {
         assert!(self.renames, "a rename on a device without a rename");
         let stop = self.step()?;
         let target = join(split(path).0, name);
-        // As Android (`MtpStorageManager`): no rename to a name that the folder has.
         if self.refuses_renames || self.files.contains_key(&target) {
             return Err(MtpError::Refused(path.to_owned()));
         }
@@ -188,7 +168,6 @@ impl Files for Device {
     }
 }
 
-/// The list of the folder after the device came back: it ends the write that stopped.
 fn list_again(device: &mut Device) -> Vec<String> {
     device.back();
     let listed = device.list(FOLDER).unwrap();
@@ -199,8 +178,6 @@ fn list_again(device: &mut Device) -> Vec<String> {
         .collect()
 }
 
-/// The file at the path is the old file or the new file, whole, or no file if the device
-/// had none before the write. The folder holds no other file of the write.
 fn assert_whole(device: &Device, old: Option<&[u8]>, listed: &[String], case: &str) {
     let now = device.files.get(PATH).map(Vec::as_slice);
     assert!(
@@ -221,8 +198,6 @@ fn assert_whole(device: &Device, old: Option<&[u8]>, listed: &[String], case: &s
     assert_eq!(listed, expected, "{case}: the list");
 }
 
-/// A write that stops at any step leaves the device files whole: the old state or the new
-/// state.
 #[test]
 fn a_write_that_stops_at_any_step_leaves_the_old_file_or_the_new_file() {
     for renames in [true, false] {
@@ -237,14 +212,12 @@ fn a_write_that_stops_at_any_step_leaves_the_old_file_or_the_new_file() {
                     device.stop = Some((at, stop));
                     let result = write(&mut device, PATH, NEW, Some(1_800_000_000));
                     if device.steps <= at {
-                        // The write ended before the step.
                         assert_eq!(result, Ok(()), "{case}");
                         let listed = list_again(&mut device);
                         assert_whole(&device, Some(NEW), &listed, &case);
                         break;
                     }
                     if stop == Stop::Refused && renames {
-                        // The device stays: the write rolls back at once.
                         let now = device.files.get(PATH).map(Vec::as_slice);
                         assert!(now == old || now == Some(NEW), "{case}: at once");
                     }
@@ -259,8 +232,6 @@ fn a_write_that_stops_at_any_step_leaves_the_old_file_or_the_new_file() {
     }
 }
 
-/// In a write without a rename, the copy of the new file goes only if the old file is still
-/// there: a device can delete the old file and still answer with a fault.
 #[test]
 fn a_failed_delete_of_the_old_file_keeps_one_whole_file_on_the_device() {
     for (stop, left) in [
@@ -271,7 +242,6 @@ fn a_failed_delete_of_the_old_file_keeps_one_whole_file_on_the_device() {
     ] {
         let case = format!("{stop:?} at the delete of the old file");
         let mut device = Device::new(false, Some(OLD));
-        // Step 0 uploads the copy, step 1 deletes the old file.
         device.stop = Some((1, stop));
         assert!(write(&mut device, PATH, NEW, None).is_err(), "{case}");
         let listed = list_again(&mut device);
@@ -280,8 +250,6 @@ fn a_failed_delete_of_the_old_file_keeps_one_whole_file_on_the_device() {
     }
 }
 
-/// A device that says that it renames, but refuses the rename of a file, still takes the
-/// write: the write goes on without a rename.
 #[test]
 fn a_device_that_refuses_a_rename_takes_the_write_without_one() {
     for old in [Some(OLD), None] {
@@ -293,8 +261,6 @@ fn a_device_that_refuses_a_rename_takes_the_write_without_one() {
     }
 }
 
-/// The list leaves out the files of a write that stopped, and never shows them as files of
-/// the device.
 #[test]
 fn a_list_ends_each_stopped_write_of_the_folder() {
     let mut device = Device::new(true, Some(OLD));
@@ -305,8 +271,6 @@ fn a_list_ends_each_stopped_write_of_the_folder() {
     assert_whole(&device, Some(OLD), &listed, "a stop after the upload");
 }
 
-/// The name of a new copy on the device keeps its form: the first 16 hexadecimal digits
-/// of the SHA-256 of the bytes.
 #[test]
 fn the_short_hash_is_the_start_of_the_sha256_in_hexadecimal() {
     assert_eq!(short_hash(b"abc"), "ba7816bf8f01cfea");

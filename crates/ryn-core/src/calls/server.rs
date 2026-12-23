@@ -1,5 +1,3 @@
-//! The area trait `ServerCalls` of [`ryn_api::Backend`] for [`Core`].
-
 use crate::*;
 
 fn no_server<T>() -> ApiResult<T> {
@@ -8,8 +6,6 @@ fn no_server<T>() -> ApiResult<T> {
 }
 
 impl Core {
-    /// "Reset…" of an `access.json` that does not parse (`FolderAccess::reset`). Outside the
-    /// App Sandbox the app keeps no such file, and the call is an error.
     fn reset_folder_access(&self) -> ApiResult<()> {
         match &self.access {
             Some(access) => access.reset(self.services.clock.now()).map(|_| ()),
@@ -33,8 +29,6 @@ impl ServerCalls for Core {
         no_server()
     }
 
-    /// The core resets `access.json`. The settings and the key of the server belong to the
-    /// server (`ryn_server::Server::reset_damaged_file`).
     fn reset_damaged_file(&self, file: ryn_api::DamagedFile) -> ApiResult<()> {
         match file {
             ryn_api::DamagedFile::FolderAccess => self.reset_folder_access(),

@@ -1,6 +1,3 @@
-//! The footer while the player bar shows (`ReaderListening.dc.html`): the line has no pages
-//! left, because the player bar gives the time of the voice.
-
 use super::*;
 use crate::reader::source::Source;
 use std::sync::Arc;
@@ -25,7 +22,6 @@ fn model() -> ReaderModel {
         book,
         ReaderSettings::default(),
     );
-    // Chapter 0 has 15 pages, laid out; the place is on its first page.
     let page = |p: u32| {
         Arc::new(Page {
             lines: vec![],
@@ -63,14 +59,12 @@ fn the_footer_has_no_pages_left_while_the_player_bar_shows() {
         None,
         "the player bar gives the only time left"
     );
-    // A link address and a kept place still show at the end of the line.
     model.place.link_address = Some("https://example.com/tides".to_owned());
     assert_eq!(
         model.footer_end_text(false).as_deref(),
         Some("https://example.com/tides")
     );
     model.place.link_address = None;
-    // The player bar closes: the pages left of the reading come back.
     model.listen.open = false;
     assert_eq!(
         model.footer_end_text(false).as_deref(),

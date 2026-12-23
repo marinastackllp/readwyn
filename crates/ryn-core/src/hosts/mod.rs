@@ -1,13 +1,3 @@
-//! The glue between `Core` and the area crates: `impl ryn_host::Host for Core`, and one file
-//! for each area crate with the methods of `Core` that forward to it
-//! (`docs/information/architecture.md`, "`ryn-core` and the area crates").
-//!
-//! A host trait of an area (`ReadingHost`, `HealthHost`, …) is imported only in the glue file
-//! of its area, never at the root of `ryn-core`: `calls/*.rs` import `crate::*`, and two host
-//! traits with a method of the same name (`known_thumbs`, `book`) make a call ambiguous
-//! (E0034). A module of `ryn-core` reaches an area through `Core::as_<area>` (for example
-//! `self.as_reading().open_doc(…)`) or `Core::device_sync`.
-
 use std::path::Path;
 use std::sync::Arc;
 

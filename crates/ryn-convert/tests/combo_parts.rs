@@ -1,7 +1,3 @@
-//! The MOBI 6 part and the KF8 part of each combo file of the corpus (row 9 of
-//! `corpus/manifest.json`). The split tool cuts each combo file at its `BOUNDARY` record
-//! and converts nothing; each part then gets the checks of [`check_run`].
-
 mod support;
 
 use ryn_convert::SourceKind;
@@ -57,8 +53,8 @@ fn the_split_tool_cuts_at_the_boundary_and_converts_nothing() {
             entry.file
         );
         assert_eq!(records(&mobi6), all[..boundary], "{}", entry.file);
-        // The KF8 part is the records after it, unchanged except the first-image field of
-        // its record 0, with copies of the shared resource records.
+        // The split changes only the first-image field of record 0, and it adds copies of the
+        // shared resource records.
         let kf8_records = records(&kf8);
         let after = &all[boundary + 1..];
         assert_eq!(kf8_records[0][..0x6C], after[0][..0x6C], "{}", entry.file);
@@ -80,7 +76,6 @@ fn the_split_tool_cuts_at_the_boundary_and_converts_nothing() {
     }
 }
 
-/// The runs of part `index` of each combo file, or `None` after a skip (`support::row`).
 fn part_runs(index: usize) -> Option<Vec<Run>> {
     let combos = row(9)?;
     let runs = parallel(&combos, |entry| {
@@ -114,7 +109,6 @@ fn row_16_the_kf8_part_of_each_combo_file() {
         return;
     };
     assert_runs(&runs);
-    // The KF8 part converts to the same book as the combo file.
     for entry in combos {
         let combo = ryn_convert::convert(&entry.bytes()).unwrap();
         let (_, b) = parts(&entry.bytes());

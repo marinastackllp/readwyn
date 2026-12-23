@@ -12,14 +12,6 @@ use ryn_parse::percent;
 use ryn_server::opds::catalogue::Catalogue;
 use ryn_server::opds::http::read_request;
 
-// The target reads the requests with `http::read_request`, as the server does, and
-// answers each over one library with two books. The library lives in one folder of the
-// temporary folder for each process, which the target never deletes.
-//
-// If the first byte is odd, the target puts "GET /opds/<library>" before the rest of the
-// bytes, so that the fuzzer reaches the feeds of the library without the random ID of
-// the library.
-
 struct Env {
     core: Core,
     library: LibraryId,

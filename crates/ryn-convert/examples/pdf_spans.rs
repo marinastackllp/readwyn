@@ -1,7 +1,3 @@
-//! Prints the text spans of PDF pages, for debugging the PDF converter.
-//!
-//! Usage: `cargo run -p ryn-convert --example pdf_spans -- BOOK.pdf [FIRST [LAST]]`.
-
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let data = std::fs::read(&args[0]).expect("the PDF");

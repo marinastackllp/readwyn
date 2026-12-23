@@ -102,7 +102,6 @@ fn a_chapter_reaches_no_other_computer() {
     let stun_port = stun.local_addr().expect("an address").port();
     let (send, asked) = channel();
     std::thread::spawn(move || {
-        // Each connection closes at once: an open one would hold the load of the page.
         for connection in web.incoming() {
             if connection.is_err() || send.send(()).is_err() {
                 break;

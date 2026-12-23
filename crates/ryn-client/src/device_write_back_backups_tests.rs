@@ -1,10 +1,5 @@
-//! The backups of a write-back through another Mac have the names of the backups of a
-//! sync on this Mac (`<time>/`, `<time>-kindle/`), so the prune keeps only the newest
-//! `KEEP_BACKUPS` of each kind.
-
 use super::*;
 
-/// The folders of `backups` whose names end with `suffix`.
 fn folders(backups: &Path, suffix: &str) -> Vec<String> {
     let mut names: Vec<String> = fs::read_dir(backups)
         .unwrap()
@@ -74,7 +69,6 @@ fn a_kindle_check_backs_up_into_a_folder_of_its_time() {
     let changes = vec![(sidecar.to_owned(), Some(b"new positions".to_vec()))];
     copy.check_and_back_up_kindle(&changes).unwrap();
     let backup = copy.backup().unwrap();
-    // The name is the time of the backup, as `2026-10-03T20-19-47Z-kindle`.
     let names = folders(&copy.backups, "-kindle");
     assert_eq!(names.len(), 1);
     let name = backup.file_name().unwrap().to_string_lossy().into_owned();
@@ -84,9 +78,6 @@ fn a_kindle_check_backs_up_into_a_folder_of_its_time() {
     assert_eq!(fs::read(backup.join(sidecar)).unwrap(), b"positions");
 }
 
-/// A Kobo with a `-wal` file that is not empty: the backup holds the database and its
-/// `-wal` file, as a backup of a sync on this Mac does. A database without its `-wal`
-/// file does not match the device.
 #[test]
 fn a_kobo_write_back_backs_up_the_wal_file_too() {
     let base = tempfile::tempdir().unwrap();

@@ -1,20 +1,13 @@
-//! The books of a journey: synthetic files of `crates/ryn-fixtures`, written into the
-//! Downloads folder of the guest before the first step.
-
 use std::path::Path;
 
 use ryn_fixtures::books::{BookSpec, MobiCompression, cbz, epub, kepub, mobi, pdf, prose};
 
 use crate::journey::{Book, BookFormat, Result};
 
-/// The sentences of each paragraph of prose.
 const SENTENCES: usize = 5;
 
-/// The bytes of a broken book: a ZIP header and then nothing that a reader can open.
 const BROKEN: &[u8] = b"PK\x03\x04this file is cut off and holds no book";
 
-/// The prose of `book`: `chapters` chapters of `paragraphs` paragraphs each, with a table
-/// of contents.
 fn spec_of(book: &Book) -> BookSpec {
     let title = book.title.as_deref().unwrap_or_default();
     let author = book.author.as_deref().unwrap_or_default();
@@ -35,7 +28,6 @@ fn spec_of(book: &Book) -> BookSpec {
     spec
 }
 
-/// The bytes of a book that is no copy.
 pub fn bytes_of(book: &Book) -> Vec<u8> {
     match book.format {
         BookFormat::Epub => epub(&spec_of(book)),
@@ -51,10 +43,6 @@ pub fn bytes_of(book: &Book) -> Vec<u8> {
     }
 }
 
-/// Writes each book into `folder`, after it removes each entry that is there: a file of
-/// an earlier run (an export, a book of another journey) would show in the file dialog,
-/// and a save under its name would ask to replace it. A copy has the bytes of the book
-/// that it names.
 pub fn write(books: &[Book], folder: &Path) -> Result<()> {
     std::fs::create_dir_all(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
     let entries = std::fs::read_dir(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
@@ -86,8 +74,6 @@ pub fn write(books: &[Book], folder: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Writes the standard calibre library of `crates/ryn-fixtures` into `folder`, which must
-/// not be there yet: [`write`] emptied the Downloads folder. Gives the titles of its books.
 pub fn write_calibre(folder: &Path) -> Result<Vec<String>> {
     if folder.exists() {
         return Err(format!("{} is there already", folder.display()));

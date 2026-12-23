@@ -1,7 +1,6 @@
 use super::*;
 use serde_json::json;
 
-/// A Kobo volume with a database in WAL mode, a sent book, and a book folder.
 fn kobo() -> tempfile::TempDir {
     let root = tempfile::tempdir().unwrap();
     std::fs::create_dir_all(root.path().join(".kobo")).unwrap();
@@ -40,7 +39,6 @@ fn the_sql_of_a_journey_reads_the_kobo_database_and_the_files() {
         &json!([["Readwyn/The Quiet Harbour.kepub.epub", 4]]),
     );
     assert!(sizes.is_ok(), "{sizes:?}");
-    // The check wrote nothing beside the database.
     let names: Vec<String> = std::fs::read_dir(root.path().join(".kobo"))
         .unwrap()
         .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
@@ -90,7 +88,6 @@ fn a_broken_database_fails_its_integrity_check() {
         .unwrap();
     let pages: i64 = db.query_row("PRAGMA page_count", [], |r| r.get(0)).unwrap();
     drop(db);
-    // The last page holds the index: zeros in its middle break it.
     let mut bytes = std::fs::read(&path).unwrap();
     let page = bytes.len() / usize::try_from(pages).unwrap();
     let last = bytes.len() - page;
@@ -135,7 +132,6 @@ fn a_kindle_has_its_files_and_its_words_as_the_schema_main() {
 fn the_changes_of_a_leftover_wal_count_and_the_e_reader_keeps_its_files() {
     let root = kobo();
     let path = root.path().join(KOBO_DATABASE);
-    // A writer that keeps its connection open leaves its changes in the -wal file.
     let writer = Connection::open(&path).unwrap();
     writer
         .execute_batch(
@@ -163,7 +159,6 @@ fn the_changes_of_a_leftover_wal_count_and_the_e_reader_keeps_its_files() {
         &json!([[2]]),
     );
     assert!(seen.is_ok(), "{seen:?}");
-    // The read went through a copy: the files of the e-reader are as they were.
     assert_eq!(std::fs::read(&wal).unwrap(), before);
     let mut names: Vec<String> = std::fs::read_dir(volume.path().join(".kobo"))
         .unwrap()
@@ -186,10 +181,6 @@ fn a_leftover_rollback_journal_rolls_back_in_the_copy_and_the_e_reader_keeps_its
     )
     .unwrap();
     let committed = std::fs::read(&path).unwrap();
-    // A writer that stops in a transaction: a small cache writes the changed pages into the
-    // database file, after the old pages went into the -journal file. The rows of a second
-    // table push the root page of `content` out of the cache, so the database file alone
-    // does not give the committed rows.
     db.execute_batch(
         "PRAGMA cache_size=1;
          BEGIN;
@@ -216,8 +207,6 @@ fn a_leftover_rollback_journal_rolls_back_in_the_copy_and_the_e_reader_keeps_its
         std::fs::read(&journal).unwrap(),
     );
     assert!(!before.1.is_empty());
-    // A rollback changes the rows only if SQLite spilled pages of the transaction into the
-    // database file: else the check sees one book also without a rollback.
     assert!(before.0 != committed, "no page was spilled");
     let alone = tempfile::tempdir().unwrap();
     std::fs::write(alone.path().join("KoboReader.sqlite"), &before.0).unwrap();
@@ -231,7 +220,6 @@ fn a_leftover_rollback_journal_rolls_back_in_the_copy_and_the_e_reader_keeps_its
         !matches!(books, Ok(1)),
         "the database file alone gives the committed rows"
     );
-    // The e-reader rolls the transaction back at its next start: the check sees one book.
     let seen = check(
         volume.path(),
         Kind::Kobo,
@@ -239,7 +227,6 @@ fn a_leftover_rollback_journal_rolls_back_in_the_copy_and_the_e_reader_keeps_its
         &json!([[1]]),
     );
     assert!(seen.is_ok(), "{seen:?}");
-    // The rollback happened in the copy: the files of the e-reader are as they were.
     let after = (
         std::fs::read(volume.path().join(KOBO_DATABASE)).unwrap(),
         std::fs::read(&journal).unwrap(),
@@ -247,7 +234,6 @@ fn a_leftover_rollback_journal_rolls_back_in_the_copy_and_the_e_reader_keeps_its
     assert!(after == before, "the files of the e-reader changed");
 }
 
-/// A ZIP file with one stored entry of `text`.
 fn zip_of(text: &[u8]) -> Vec<u8> {
     use std::io::Write;
     let mut out = std::io::Cursor::new(Vec::new());
@@ -260,10 +246,7 @@ fn zip_of(text: &[u8]) -> Vec<u8> {
     out.into_inner()
 }
 
-/// A Palm database of a PalmDOC book with `texts` text records.
 fn palm_of(texts: usize) -> Vec<u8> {
-    // Record 0 (a PalmDOC header without compression), `texts` text records of 100 bytes,
-    // and the end-of-file record.
     let mut record0 = vec![0u8; 16];
     record0[..2].copy_from_slice(&1u16.to_be_bytes());
     record0[4..8].copy_from_slice(&u32::try_from(texts * 100).unwrap().to_be_bytes());
@@ -291,10 +274,8 @@ fn a_whole_book_is_ok_and_a_cut_or_changed_book_names_its_fault() {
     let whole = zip_of(b"application/epub+zip");
     std::fs::write(root.path().join("a.kepub.epub"), &whole).unwrap();
     assert_eq!(whole_book(root.path(), "a.kepub.epub"), "ok");
-    // The first half of the bytes, as a send that stopped.
     std::fs::write(root.path().join("half.epub"), &whole[..whole.len() / 2]).unwrap();
     assert!(whole_book(root.path(), "half.epub").contains("ZIP directory"));
-    // One changed byte of the stored entry: its CRC-32 does not hold.
     let mut changed = whole.clone();
     let at = changed.windows(4).position(|w| w == b"appl").unwrap();
     changed[at] = b'A';
@@ -306,13 +287,11 @@ fn a_whole_book_is_ok_and_a_cut_or_changed_book_names_its_fault() {
     assert_eq!(whole_book(root.path(), "b.mobi"), "ok");
     std::fs::write(root.path().join("half.mobi"), &mobi[..mobi.len() / 2]).unwrap();
     assert!(whole_book(root.path(), "half.mobi").contains("BadRecord"));
-    // The right length, and the last 150 bytes are zero: a send that wrote only a part.
     let mut zeroed = mobi.clone();
     let tail = zeroed.len() - 150;
     zeroed[tail..].fill(0);
     std::fs::write(root.path().join("zeroed.mobi"), &zeroed).unwrap();
     assert!(whole_book(root.path(), "zeroed.mobi").contains("end-of-file record"));
-    // Record 0 names more text than the text records give.
     let mut long = mobi.clone();
     let at = 78 + 4 * 8 + 2 + 4;
     long[at..at + 4].copy_from_slice(&500u32.to_be_bytes());
@@ -354,9 +333,6 @@ fn a_left_temp_file_names_itself() {
     assert!(seen.contains("Readwyn/book.kepub.epub.tmp"), "{seen}");
 }
 
-/// `file_text` gives the text of a file of the volume, `NULL` for a missing file, and an
-/// error for a path out of the volume or bytes that are no text. The JSON functions of
-/// SQLite read a JSON file from it.
 #[test]
 fn the_sql_of_a_journey_reads_the_text_of_a_file() {
     let root = kobo();

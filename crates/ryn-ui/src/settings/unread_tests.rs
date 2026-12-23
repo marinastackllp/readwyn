@@ -1,7 +1,3 @@
-//! A change in the Settings window while the stored settings did not read: the window holds
-//! the defaults, and a save writes the whole group, so the change reads the settings again
-//! and does not store the defaults.
-
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -9,7 +5,6 @@ use ryn_api::{ApiError, Library3dSettings, PartialBackend, ReaderSettings};
 
 use super::*;
 
-/// The settings of this computer. While `away` is true, they do not read.
 struct ThisMac {
     library3d: Mutex<Library3dSettings>,
     reader: Mutex<ReaderSettings>,
@@ -66,8 +61,6 @@ fn reader_of_the_user() -> ReaderSettings {
     }
 }
 
-/// The Settings window on `tab`, opened while the settings do not read. They read again
-/// after it.
 fn opened_while_away(
     cx: &mut gpui::TestAppContext,
     tab: Tab,
@@ -100,7 +93,6 @@ fn look_speed_over_settings_that_did_not_read_keeps_the_other_3d_settings() {
     view.update(vcx, |v, cx| v.set_look_speed(0.003, cx));
     vcx.run_until_parked();
     assert_eq!(*backend.library3d.lock().unwrap(), library3d_of_the_user());
-    // The window now shows the settings of the user, and the next change is stored.
     view.update(vcx, |v, cx| v.set_look_speed(0.003, cx));
     vcx.run_until_parked();
     assert_eq!(
@@ -116,7 +108,6 @@ fn look_speed_over_settings_that_did_not_read_keeps_the_other_3d_settings() {
 fn a_reader_setting_over_settings_that_did_not_read_keeps_the_other_ones() {
     let mut cx = gpui::TestAppContext::single();
     let (backend, view, vcx) = opened_while_away(&mut cx, Tab::Reading);
-    // As a press of a radio of "Page colour" does it.
     let sepia = |v: &mut SettingsWindow, cx: &mut Context<SettingsWindow>| {
         let next = ReaderSettings {
             page_theme: Some(ryn_api::PageTheme::Sepia),

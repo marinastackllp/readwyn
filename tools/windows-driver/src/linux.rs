@@ -1,33 +1,17 @@
-//! `linux ...`: the Linux check container `readwyn-linux-check` on the build server.
-//! A part of the Windows work changes shared code, so each part ends with the check that
-//! Linux still builds, lints, and passes its tests. The container runs it, so the Mac does
-//! not.
-//!
-//! - `linux setup`: makes the container from Ubuntu 24.04 (`images:ubuntu/24.04`) and installs
-//!   the build tools, the libraries that the app links against, and Rust of the version of
-//!   the Mac.
-//! - `linux sync`: sends the source tree, as `sync` does for the build VM.
-//! - `linux build|clippy|test [CARGO-ARGS]` and `linux cargo SUB [ARGS]`.
-
 use std::time::Duration;
 
 use crate::incus::{Incus, Result};
 use crate::{prepare_sync, scratch};
 
-/// The tree in the container.
 pub const TREE: &str = "/work/readwyn";
-/// The list of the sums of the files of the tree in the container.
 const SUMS_FILE: &str = "/work/readwyn.sums";
-/// The image of the container.
 const IMAGE: &str = "images:ubuntu/24.04";
 const SETUP: &str = include_str!("../guest/linux-setup.sh");
 
-/// The container: `READWYN_LINUX_CHECK`, else `readwyn-linux-check`.
 pub fn container() -> String {
     std::env::var("READWYN_LINUX_CHECK").unwrap_or_else(|_| "readwyn-linux-check".into())
 }
 
-/// The lines of the files to remove, as paths below the tree.
 pub fn removal_lines(remove: &[String]) -> String {
     remove
         .iter()
@@ -35,13 +19,12 @@ pub fn removal_lines(remove: &[String]) -> String {
         .collect()
 }
 
-/// The tests that the container cannot run. The tests of the Secret Service
-/// (`crates/ryn-secrets/tests/secret_service.rs`) and the speech need a desktop session with
-/// D-Bus, a keyring, and speech-dispatcher: they run in the Linux VM. The check of a
-/// cover file without read permission needs a user other than root: the container runs as
-/// root, and root reads every file. The budget of the stats of 60,000 books is set on the
-/// Mac: the CPU of the server (2018) counts the first range in 985 ms in a debug build, the
-/// Mac in 127 ms. The Mac and the Linux VMs of the Mac check it.
+/// The tests of the Secret Service and the speech need a desktop session with D-Bus, a keyring, and
+/// speech-dispatcher.
+/// The check of a cover file without read permission needs a user other than root: the container
+/// runs as root.
+/// The CPU of the server (2018) counts the first range of the 60,000 books in 985 ms in a debug
+/// build, the Mac in 127 ms.
 pub const SKIPPED_IN_THE_CONTAINER: [&str; 9] = [
     "a_secret_round_trips_through_the_secret_service",
     "a_secret_of_another_collection_is_found_through_the_secret_service",
@@ -54,8 +37,8 @@ pub const SKIPPED_IN_THE_CONTAINER: [&str; 9] = [
     "a_library_of_60000_books_counts_each_range_in_less_than_100_ms",
 ];
 
-/// The crates whose tests draw on the GPU. In a container or a VM without a GPU they draw
-/// on the CPU (lavapipe, WARP) and take hours: `test` leaves them out unless they are named.
+/// In a container or a VM without a GPU, their tests draw on the CPU (lavapipe, WARP) and take
+/// hours.
 pub const GPU_CRATES: [&str; 4] = [
     "ryn-render3d",
     "ryn-render3d-demo",
@@ -63,8 +46,6 @@ pub const GPU_CRATES: [&str; 4] = [
     "ryn-library3d",
 ];
 
-/// The default arguments of `test` for Windows: the workspace without [`GPU_CRATES`] and
-/// without [`crate::xwin::NOT_FOR_WINDOWS`].
 pub fn windows_test_args() -> Vec<String> {
     let mut args = crate::xwin::workspace_args(&[]);
     for name in GPU_CRATES {
@@ -73,8 +54,6 @@ pub fn windows_test_args() -> Vec<String> {
     args
 }
 
-/// The default arguments of each cargo command: for `test`, the workspace without the desktop
-/// crates and [`GPU_CRATES`]; the whole workspace for the others.
 pub fn default_args(sub: &str) -> Vec<String> {
     let mut args: Vec<&str> = vec!["--workspace"];
     match sub {
@@ -96,7 +75,6 @@ pub fn default_args(sub: &str) -> Vec<String> {
     args.into_iter().map(str::to_owned).collect()
 }
 
-/// A command of bash: each argument in single quotes.
 pub fn bash_line(program: &str, args: &[String]) -> String {
     let mut out = program.to_owned();
     for arg in args {
@@ -161,10 +139,8 @@ fn setup(incus: &Incus, vm: &str, toolchain: &str) -> Result<i32> {
     bash(incus, vm, "bash /root/linux-setup.sh")
 }
 
-/// The bash script that makes the list of sums of the container ([`SUMS_FILE`]) again from
-/// the files of the tree: the files of the list that exist, with their sums now. `tools/
-/// readwyn-linux box` writes the same tree with rsync, so the list of the last sync of this
-/// driver can be out of date. A file that the list names and that is gone leaves the list.
+/// `tools/readwyn-linux box` writes the same tree with rsync, so the list of the last sync of this
+/// driver can be out of date.
 pub fn real_sums_script() -> String {
     format!(
         "if [ -f {SUMS_FILE} ]; then cd {TREE} && cut -d' ' -f2- {SUMS_FILE} | tr '\\n' '\\0' \
@@ -203,9 +179,7 @@ pub(crate) fn sync(incus: &Incus, vm: &str) -> Result<()> {
     Ok(())
 }
 
-/// A `sync` comes first: the container is a slot of a pool, and the last command in it can
-/// have been of another checkout. The private files of the tree come next
-/// ([`crate::private::to_container`]).
+/// The container is a slot of a pool: the last command in it can have been of another checkout.
 pub(crate) fn cargo(incus: &Incus, vm: &str, sub: &str, args: Vec<String>) -> Result<i32> {
     sync(incus, vm)?;
     let private = crate::private::to_container(incus, vm)?;
@@ -214,8 +188,6 @@ pub(crate) fn cargo(incus: &Incus, vm: &str, sub: &str, args: Vec<String>) -> Re
     run_job(incus, vm, &cargo_script(&all, &private))
 }
 
-/// The script of a cargo command in the tree of the container. The command gets the folder
-/// `private` of the private files of the tree in the variable `READWYN_PRIVATE`.
 pub fn cargo_script(words: &[String], private: &str) -> String {
     format!(
         "cd {TREE} && CARGO_TERM_COLOR=never RUST_TEST_THREADS={} {}={private} {}",
@@ -225,12 +197,8 @@ pub fn cargo_script(words: &[String], private: &str) -> String {
     )
 }
 
-/// The folder of the jobs in the container.
 const JOBS: &str = "/work/jobs";
 
-/// The bash command that starts `command` as the job `id`, apart from the exec: its
-/// output goes to `/work/jobs/<id>.log`, then its status to `<id>.done`. An exec of an
-/// hour breaks when the connection to the server drops; the job goes on.
 pub fn job_start(id: &str, command: &str) -> String {
     let inner = job_body(
         command,
@@ -243,19 +211,14 @@ pub fn job_start(id: &str, command: &str) -> String {
     )
 }
 
-/// The bash text of a job: `command` in a subshell, so that an `exit` of the command ends
-/// only the subshell and each of its lines writes to `log`; then its status goes to `done`.
 pub fn job_body(command: &str, log: &str, done: &str) -> String {
     format!("( {command}\n) > {log} 2>&1; echo $? > {done}")
 }
 
-/// Runs `command` in the container as a job, waits for it, prints its output, and returns
-/// its status.
 pub(crate) fn run_job(incus: &Incus, vm: &str, command: &str) -> Result<i32> {
     run_job_output(incus, vm, command).map(|(status, _)| status)
 }
 
-/// [`run_job`], which also returns the output of the job.
 pub(crate) fn run_job_output(incus: &Incus, vm: &str, command: &str) -> Result<(i32, String)> {
     let id = format!("ryn-job-{}", std::process::id());
     crate::job::start_with_retries(
@@ -270,7 +233,6 @@ pub(crate) fn run_job_output(incus: &Incus, vm: &str, command: &str) -> Result<(
     let start = std::time::Instant::now();
     let status = loop {
         std::thread::sleep(Duration::from_secs(15));
-        // A pull that fails (the connection dropped) is a try that found nothing.
         if incus
             .pull(vm, &format!("{JOBS}/{id}.done"), &done)
             .unwrap_or(false)

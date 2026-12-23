@@ -1,7 +1,4 @@
-//! The tree of an app as one snapshot, the same on each system: the role of each node in
-//! one vocabulary, its name, value, and description, its state, and its bounds.
-
-/// A rectangle of the screen, in points (macOS) or pixels (Linux), from the top left.
+/// In points (macOS) or pixels (Linux), from the top left of the screen.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Rect {
     pub x: f64,
@@ -10,32 +7,22 @@ pub struct Rect {
     pub height: f64,
 }
 
-/// One node of a snapshot of the tree.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Node {
-    /// The number of the node in its snapshot. [`crate::App::press`] takes it.
     pub id: usize,
-    /// The role in the vocabulary of [`mac_role`] and [`atspi_role`]: `button`, `text`,
-    /// `document`, ... A role that the vocabulary does not know keeps its name of the system.
     pub role: String,
-    /// The role as the system names it (`AXButton`, `push button`).
     pub native_role: String,
-    /// The name that a screen reader speaks.
     pub name: String,
     pub value: String,
     pub description: String,
     pub focused: bool,
-    /// False for a control that the user cannot use now.
     pub enabled: bool,
-    /// True for a window that has the keyboard focus of the system, and for the app that it
-    /// belongs to.
     pub active: bool,
     pub bounds: Option<Rect>,
     pub children: Vec<Node>,
 }
 
 impl Node {
-    /// Each node of the tree, this node first, depth first: the order of a screen reader.
     pub fn each(&self) -> Vec<&Node> {
         let mut ordered = Vec::new();
         fn visit<'a>(node: &'a Node, ordered: &mut Vec<&'a Node>) {
@@ -48,7 +35,6 @@ impl Node {
         ordered
     }
 
-    /// The first node, depth first, for which `matches` is true.
     pub fn find(&self, matches: &dyn Fn(&Node) -> bool) -> Option<&Node> {
         if matches(self) {
             return Some(self);
@@ -56,13 +42,10 @@ impl Node {
         self.children.iter().find_map(|c| c.find(matches))
     }
 
-    /// The node that has the keyboard focus, if one has it.
     pub fn focused(&self) -> Option<&Node> {
         self.find(&|n| n.focused)
     }
 
-    /// One line of the node: the role, the name, the value and the description if they
-    /// differ from the name, the state, and the bounds.
     pub fn line(&self) -> String {
         let mut line = self.role.clone();
         if self.role != self.native_role && !self.native_role.is_empty() {
@@ -95,7 +78,6 @@ impl Node {
         line
     }
 
-    /// The tree as text: one line for each node, indented by its depth.
     pub fn render(&self) -> String {
         let mut out = String::new();
         fn visit(node: &Node, depth: usize, out: &mut String) {
@@ -111,12 +93,6 @@ impl Node {
     }
 }
 
-/// The role of the vocabulary for a role and a subrole of the AX API of macOS. AccessKit
-/// gives a dialog as a window with the subrole `AXDialog`, an alert (`Role::Alert`: an
-/// error toast) and a live status as a group with the subroles `AXApplicationAlert` and
-/// `AXApplicationStatus`, a toggle button (Listen) as a check box with the toggle subrole,
-/// and a tab as a radio button with the subrole `AXTabButton`. AT-SPI gives
-/// these two as `toggle button` and `page tab`: one role on both systems.
 pub fn mac_role(role: &str, subrole: &str) -> String {
     let role = match role {
         "AXApplication" => "application",
@@ -128,12 +104,10 @@ pub fn mac_role(role: &str, subrole: &str) -> String {
         "AXTextField" | "AXTextArea" | "AXComboBox" => "textfield",
         "AXWebArea" => "document",
         "AXCheckBox" if subrole == "AXSwitch" => "switch",
-        // A check box of the system has no subrole; AccessKit gives a toggle button its
-        // toggle subrole (`NSAccessibilityToggleSubrole`).
+        // A check box of the system has no subrole. AccessKit gives a toggle button its toggle
+        // subrole.
         "AXCheckBox" if !subrole.is_empty() => "button",
         "AXCheckBox" => "checkbox",
-        // AccessKit gives a tab (`Role::Tab`) as a radio button with the subrole
-        // `AXTabButton`.
         "AXRadioButton" if subrole == "AXTabButton" => "tab",
         "AXRadioButton" => "radio",
         "AXRadioGroup" => "radiogroup",
@@ -157,9 +131,8 @@ pub fn mac_role(role: &str, subrole: &str) -> String {
     role.to_owned()
 }
 
-/// The role of the vocabulary for a role name of AT-SPI (`GetRoleName`). AccessKit gives an
-/// alert (`Role::Alert`: an error toast) as `notification`, an alert dialog as `alert`, and
-/// a live status as `status bar`.
+/// AccessKit gives an alert (an error toast) as `notification`, an alert dialog as `alert`, and a
+/// live status as `status bar`.
 pub fn atspi_role(role: &str) -> String {
     let role = match role {
         "application" => "application",
@@ -192,8 +165,7 @@ pub fn atspi_role(role: &str) -> String {
     role.to_owned()
 }
 
-/// True for a role whose children a snapshot does not read: the page of the reader holds
-/// the text of a whole chapter, and a walk of it made Orca hang.
+/// The page of the reader holds the text of a whole chapter, and a walk of it made Orca hang.
 pub fn is_document(role: &str) -> bool {
     role == "document"
 }

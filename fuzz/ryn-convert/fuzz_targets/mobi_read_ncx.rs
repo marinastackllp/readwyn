@@ -3,11 +3,6 @@
 use libfuzzer_sys::fuzz_target;
 use ryn_convert::fuzz_api::{MobiPdb, MobiSection, mobi_read_ncx};
 
-// A timeout input of this target did not minimize. Its regression test is
-// crates/ryn-convert/tests/checks/mobi_ncx_huge_cncx_count.rs.
-
-// A combo file has two books: the records before the `BOUNDARY` record, and the records
-// after it.
 fuzz_target!(|data: &[u8]| {
     let Ok(pdb) = MobiPdb::parse(data) else {
         return;

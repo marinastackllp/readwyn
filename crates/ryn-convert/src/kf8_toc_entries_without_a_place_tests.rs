@@ -3,7 +3,6 @@ use crate::indx::tests::{TestEntry, cncx_record, index_records};
 use crate::mobi::tests::record0;
 use crate::pdb::{Pdb, tests::pdb};
 
-/// An offset inside a script has no place in the converted book, so its entry is lost.
 #[test]
 fn a_kf8_chapter_stays_under_its_part_after_an_entry_without_a_place() {
     let text = "<html><body><script>var zoo;</script><p>Part 1</p><p>Part 2</p>\

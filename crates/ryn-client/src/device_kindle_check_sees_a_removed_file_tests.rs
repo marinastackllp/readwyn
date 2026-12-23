@@ -1,13 +1,5 @@
-//! The check of a file of a Kindle that this Mac copied, at the write-back. If the file went
-//! away, a write of it gives `client-device-changed`, and a removal of it is no conflict.
-//! Another entry than a regular file at its path (a folder) gives `client-device-changed`, and
-//! a link gives `client-device-link`. A file that does not read gives the error of the
-//! e-reader. A file that the copy did not have is no change. A refused write-back leaves no
-//! backup.
-
 use super::*;
 
-/// A copy of a Kindle at `base`, with the hash of each file of `recorded`.
 fn copy_at(base: &Path, recorded: &[(&str, &[u8])]) -> DeviceCopy {
     let mount = base.join("Volumes").join("Kindle");
     let root = base.join("copies").join("x").join("Kindle");
@@ -39,7 +31,6 @@ const SIDECAR: &str = "documents/Book.sdr/Book.mbp";
 fn a_copied_sidecar_that_went_away_refuses_the_write_back() {
     let base = tempfile::tempdir().unwrap();
     fs::create_dir_all(base.path().join("app")).unwrap();
-    // This Mac copied the sidecar; the other copy removed it from the Kindle since.
     let mut copy = copy_at(base.path(), &[(SIDECAR, b"positions")]);
     let changes = vec![(SIDECAR.to_owned(), Some(b"new positions".to_vec()))];
     let result = copy.check_and_back_up_kindle(&changes);
@@ -68,8 +59,6 @@ fn a_copied_sidecar_that_became_a_folder_refuses_the_write_back() {
 fn a_new_sidecar_that_the_copy_did_not_have_is_no_change_of_the_kindle() {
     let base = tempfile::tempdir().unwrap();
     fs::create_dir_all(base.path().join("app")).unwrap();
-    // The Kindle had no sidecar when this Mac copied it, and has none now: the write-back
-    // makes it.
     let mut copy = copy_at(base.path(), &[]);
     let changes = vec![(SIDECAR.to_owned(), Some(b"new positions".to_vec()))];
     assert_eq!(copy.check_and_back_up_kindle(&changes), Ok(()));
@@ -80,21 +69,16 @@ fn a_new_sidecar_that_the_copy_did_not_have_is_no_change_of_the_kindle() {
 fn a_removal_of_a_copied_sidecar_that_is_gone_already_is_no_conflict() {
     let base = tempfile::tempdir().unwrap();
     fs::create_dir_all(base.path().join("app")).unwrap();
-    // Both copies remove the sidecar: the other copy removed it first, and the removal of
-    // this copy has nothing left to do.
     let mut copy = copy_at(base.path(), &[(SIDECAR, b"positions")]);
     let changes: Vec<(String, Option<Vec<u8>>)> = vec![(SIDECAR.to_owned(), None)];
     assert_eq!(copy.check_and_back_up_kindle(&changes), Ok(()));
     assert!(copy.backup().is_none());
 }
 
-/// A copied sidecar that does not read stops the write-back with the error of the e-reader,
-/// not with "the device changed", and nothing is backed up.
 #[cfg(unix)]
 #[test]
 fn a_copied_sidecar_that_does_not_read_stops_the_write_back() {
     use std::os::unix::fs::PermissionsExt as _;
-    // Root reads a file of mode 000.
     // SAFETY: `geteuid` only reads the ID of the user.
     if unsafe { libc::geteuid() } == 0 {
         ryn_test_rules::skip("the test runs as the superuser, who reads a file of mode 000");
@@ -138,7 +122,6 @@ fn a_refusal_after_an_earlier_file_leaves_no_backup() {
     fs::create_dir_all(base.path().join("app")).unwrap();
     const FIRST: &str = "documents/A.sdr/A.mbp";
     let mut copy = copy_at(base.path(), &[(FIRST, b"a"), (SIDECAR, b"positions")]);
-    // The first file is as this Mac copied it; the second went away.
     let first = copy.mount.join(FIRST);
     fs::create_dir_all(first.parent().unwrap()).unwrap();
     fs::write(&first, b"a").unwrap();

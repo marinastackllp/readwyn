@@ -1,8 +1,3 @@
-//! What the Details tab, the review, and the history of reads show about a book: the
-//! dates of its files, its word count, and its last metadata fetch, the spoiler flag and
-//! the review on a reading service, the rating of each finished read, and the time read
-//! in the reader.
-
 use std::sync::Arc;
 
 use ryn_api::{BookId, Format, ReadOutcome, Timestamp};
@@ -174,10 +169,8 @@ fn the_review_has_a_spoiler_flag_and_a_date_on_each_service() {
     assert_eq!(detail.service_reviews[0].updated, Timestamp(1_500));
     let state = lib.store.cache().reading_state(BOOK).unwrap().unwrap();
     assert!(state.review_spoilers);
-    // The flag is reading data: a reading-service sync sees the change.
     assert_eq!(state.changed_at, Some(Timestamp(2_000)));
 
-    // The service has no review of the book any more.
     lib.append_at(
         3_000,
         vec![Event::ServiceReviewUpdated {
@@ -227,7 +220,6 @@ fn time_read_in_the_reader_adds_to_the_time_read_and_to_the_speed() {
     assert_eq!(state.time_spent_at, Some(Timestamp(4_000)));
     assert_eq!(lib.store.cache().reading_speed().unwrap(), (3_000, 660));
 
-    // A device sync sets the time read to the device's value; the speed stays.
     lib.append_at(
         5_000,
         vec![Event::TimeSpentRecorded {
@@ -350,11 +342,9 @@ fn the_base_and_the_last_progress_sent_of_a_service_read_back() {
             last_sent: Some(sent),
         }]
     );
-    // The base is no reading data: a sync that keeps it is no local change.
     let state = lib.store.cache().reading_state(BOOK).unwrap().unwrap();
     assert_eq!(state.changed_at, None);
 
-    // The next sync found the book on "read" on the service.
     lib.append_at(
         3_000,
         vec![Event::ServiceBaseSet {
@@ -375,8 +365,6 @@ fn the_base_and_the_last_progress_sent_of_a_service_read_back() {
     assert_eq!(progress[0].last_sent, Some(sent));
 }
 
-/// The notes of a conversion in part stay with the converted file: Library health lists the
-/// book. A later conversion of the whole file takes the book from the list.
 #[test]
 fn the_notes_of_a_conversion_in_part_are_kept() {
     let mut lib = Library::new();
@@ -415,7 +403,6 @@ fn the_notes_of_a_conversion_in_part_are_kept() {
     );
     assert_eq!(cache.conversions_of(BOOK).unwrap()[0].notes, [note]);
 
-    // A later converter converts the whole file.
     lib.append_at(
         3_000,
         vec![Event::ConversionAdded {

@@ -1,7 +1,4 @@
-//! The dressing without the models (plain materials), as the app shows a library before the
-//! download of its materials: a thing of a model is drawn as a design of the builder and
-//! takes its turn and size from the count of that design. A test binary of its own: the
-//! choice of the assets holds for the whole process.
+//! A test binary of its own: the choice of the assets holds for the whole process.
 
 #[path = "support/dressing.rs"]
 mod support;

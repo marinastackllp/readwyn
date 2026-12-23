@@ -1,30 +1,21 @@
-//! The tree of a landing: a detached `git worktree` of the clone at
-//! `<git common folder>/land/landing`. The merge and every check run there, at the commit
-//! that the landing pushes, so an edit in a checkout of a person cannot reach a check.
-//!
-//! The path is fixed for each clone, so the tree is also a fixed holder of the leases
-//! (`dc-lease` names a holder by its checkout), and the work container that it held last
-//! keeps a warm build for it. Only a landing that holds the turn uses the tree.
+//! The path is fixed for each clone: `dc-lease` names a holder by its checkout, so the work
+//! container that the tree held last keeps a warm build for it.
 
 use std::fs::File;
 use std::path::PathBuf;
 
 use crate::git::Git;
 
-/// The tree of the landings of a clone, locked for this process.
 pub struct Tree {
     pub git: Git,
     _lock: File,
 }
 
-/// The folder of the files of `tools/land` in the clone of `git`:
-/// `<git common folder>/land`.
 pub fn folder(git: &Git) -> Result<PathBuf, String> {
     Ok(git.folder("--git-common-dir")?.join("land"))
 }
 
 impl Tree {
-    /// The tree of the clone of `git`, made if it is missing, at the commit `at`.
     pub fn open(git: &Git, at: &str) -> Result<Tree, String> {
         let land = folder(git)?;
         std::fs::create_dir_all(&land).map_err(|e| format!("{}: {e}", land.display()))?;
@@ -62,8 +53,6 @@ impl Tree {
         Ok(tree)
     }
 
-    /// Puts the tree at the commit `at`, without a change, an untracked file, or an ignored
-    /// file. Only the build folder `target/` stays, so the build stays warm.
     pub fn reset(&self, at: &str) -> Result<(), String> {
         let _ = self.git.output(&["merge", "--abort"]);
         self.git.run(&["checkout", "-q", "-f", "--detach", at])?;
@@ -72,13 +61,10 @@ impl Tree {
         Ok(())
     }
 
-    /// The commit of the tree.
     pub fn head(&self) -> Result<String, String> {
         self.git.run(&["rev-parse", "HEAD"])
     }
 
-    /// The paths that changed in the tree, or that are untracked (ignored files do not
-    /// count).
     pub fn changes(&self) -> Result<Vec<String>, String> {
         Ok(self
             .git

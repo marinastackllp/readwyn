@@ -3,7 +3,6 @@ use super::*;
 #[test]
 fn a_copy_of_a_device_that_left_gives_the_message_of_the_fault() {
     let dir = tempfile::tempdir().unwrap();
-    // The volume of the Kobo is gone: the e-reader was unplugged.
     let mount = dir.path().join("media").join("KOBOeReader");
     let error = match DeviceCopy::make(
         &mount,

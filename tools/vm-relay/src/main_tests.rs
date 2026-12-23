@@ -33,7 +33,6 @@ fn a_capture_holds_the_bytes_of_each_direction() {
     let dir = std::env::temp_dir().join(format!("ryn-relay-capture-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     assert_eq!(echo_through_relay(Some((dir.clone(), 7))), b"world");
-    // The up direction ends when its thread sees the shutdown; give it a moment.
     for _ in 0..50 {
         if std::fs::read(dir.join("7-up.bin")).unwrap_or_default() == b"hello" {
             break;
@@ -42,7 +41,6 @@ fn a_capture_holds_the_bytes_of_each_direction() {
     }
     assert_eq!(std::fs::read(dir.join("7-up.bin")).unwrap(), b"hello");
     assert_eq!(std::fs::read(dir.join("7-down.bin")).unwrap(), b"world");
-    // Plain bytes are no TLS: the check fails them.
     let found = tls_check::check_folder(&dir).unwrap();
     assert_eq!(found.len(), 1);
     assert!(!found[0].1.passes());

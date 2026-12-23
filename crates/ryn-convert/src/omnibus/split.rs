@@ -1,5 +1,3 @@
-//! Cuts one EPUB book into several EPUB 3 books at entries of its table of contents.
-
 use ryn_text::text;
 use std::collections::{HashMap, HashSet};
 
@@ -13,39 +11,27 @@ use super::{NewBook, overlay};
 use crate::ConvertError;
 use crate::epub_out::{Item, Overlay, Package, SpineRef, TocEntry, is_own_file, relative};
 
-/// Elements without content. HTML files can write them without a closing slash.
 const VOID: [&str; 13] = [
     "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track",
     "wbr",
 ];
 
-/// One entry of the table of contents, as the split sheet lists it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct OutlineEntry {
     pub label: String,
-    /// 0 for a top-level entry.
     pub depth: u32,
-    /// The words of the book before the place of the entry.
     pub words_before: u64,
-    /// The entry points to a document of the reading order, so a new book can start
-    /// there.
     pub splittable: bool,
-    /// The entry points to a front page: the cover, the title page, or the dedication, as
-    /// the guide of the package or the landmarks of the navigation document name them.
-    /// A reference without a fragment names the start of its document. The label of the
-    /// entry does not count.
     pub front_page: bool,
 }
 
-/// The table of contents of a book, flat in its order, and the words of the book.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Outline {
     pub entries: Vec<OutlineEntry>,
     pub words: u64,
 }
 
-/// One new book of a split: the entry of [`Outline::entries`] where it starts, and its
-/// metadata.
+/// `entry` is the index in [`Outline::entries`] where the book starts.
 #[derive(Debug, Clone, Default)]
 pub struct SplitPart {
     pub entry: usize,
@@ -57,9 +43,8 @@ pub struct SplitOptions {
     pub parts: Vec<SplitPart>,
 }
 
-/// The entries of a table of contents in their order, with their depths. The list holds
-/// references: a copy of each entry would copy its children too, so a deep table would
-/// take memory with the square of its entries.
+/// References, because a copy of each entry would copy its children too: a deep table would take
+/// memory with the square of its entries.
 fn flatten<'a>(entries: &'a [TocEntry], depth: u32, out: &mut Vec<(&'a TocEntry, u32)>) {
     for e in entries {
         out.push((e, depth));
@@ -67,13 +52,9 @@ fn flatten<'a>(entries: &'a [TocEntry], depth: u32, out: &mut Vec<(&'a TocEntry,
     }
 }
 
-/// The pages of the spine of a book ([`spine_pages`]): the spine item and the decoded text.
-/// The text of a page that is no document and no SVG file is empty.
 struct Documents<'a> {
     source: &'a Source,
     docs: Vec<(&'a SourceItem, bool, Option<String>, String)>,
-    /// The index in `docs` of the first document of each full path, so that a lookup
-    /// does not read every document.
     positions: HashMap<String, usize>,
 }
 
@@ -95,8 +76,6 @@ fn spine_pages(source: &Source) -> Vec<(&SourceItem, bool, Option<String>)> {
         .collect()
 }
 
-/// The index of the first document of each full path in `items`, so that a lookup does
-/// not read every document.
 fn first_positions<'a>(items: impl IntoIterator<Item = &'a SourceItem>) -> HashMap<String, usize> {
     let mut positions = HashMap::new();
     for (index, item) in items.into_iter().enumerate() {
@@ -105,7 +84,6 @@ fn first_positions<'a>(items: impl IntoIterator<Item = &'a SourceItem>) -> HashM
     positions
 }
 
-/// The index in `positions` ([`first_positions`]) of the document at `path`.
 fn position_of(source: &Source, positions: &HashMap<String, usize>, path: &str) -> Option<usize> {
     let full = source
         .item_at(path)
@@ -139,21 +117,14 @@ impl<'a> Documents<'a> {
     }
 }
 
-/// The table of contents of the EPUB `epub`, for the split sheet.
-///
-/// The documents are read one at a time, in the reading order: each one is decoded and
-/// parsed into its canonical text only (`ChapterText::parse_for_reading`), the entries
-/// that point into it take their places, and it goes before the next one. A book of
-/// 100,000 entries in 2,000 documents held the
-/// parsed text of every document, with the text as the file has it, and took more than
-/// 1 GiB.
+/// Each document goes before the next one is read. With the text of all in memory, a book of
+/// 100,000 entries in 2,000 documents took more than 1 GiB.
 pub fn outline(epub: &[u8]) -> Result<Outline, ConvertError> {
     let source = Source::read(epub)?;
     let items = spine_pages(&source);
     let positions = first_positions(items.iter().map(|(item, ..)| *item));
     let mut flat = Vec::new();
     flatten(&source.toc, 0, &mut flat);
-    // The document and the fragment of each entry, and the entries of each document.
     let targets: Vec<(Option<usize>, Option<&str>)> = flat
         .iter()
         .map(|(e, _)| {
@@ -167,8 +138,6 @@ pub fn outline(epub: &[u8]) -> Result<Outline, ConvertError> {
             list.push(entry);
         }
     }
-    // For each entry in a document: the position in the text of its document, and the
-    // words of the book before it.
     let mut found: Vec<Option<(usize, u64)>> = vec![None; flat.len()];
     let mut words = 0;
     for ((item, ..), entries) in items.iter().zip(&entries_of) {
@@ -189,9 +158,8 @@ pub fn outline(epub: &[u8]) -> Result<Outline, ConvertError> {
         }
         words += count_words(&chapter.text());
     }
-    // The places (document, position in its text) where a splittable entry starts. A
-    // later entry at the same place is not splittable: two books cannot start at one place
-    // (`convert-same-place`), so the sheet does not offer it.
+    // Two books cannot start at one place (`convert-same-place`), so a later entry at the same
+    // place is not splittable.
     let mut places: HashSet<(usize, usize)> = HashSet::new();
     let entries = flat
         .iter()
@@ -221,19 +189,14 @@ pub fn outline(epub: &[u8]) -> Result<Outline, ConvertError> {
     Ok(Outline { entries, words })
 }
 
-/// A place in a document where a new book starts.
 #[derive(Debug, Clone, Default)]
 struct Cut {
     /// The byte offset of the start tag of the element. 0 is the start of the document.
     offset: usize,
-    /// The elements that are open at the cut, inside `body`: the name as written.
     open: Vec<String>,
-    /// The start tags of these elements, without their IDs.
     reopen: Vec<String>,
 }
 
-/// What one pass over a document finds: the end of the start tag of `body`, the cuts at
-/// the elements with the IDs of `wanted`, and the byte offset of every ID.
 struct Scan {
     body_end: Option<usize>,
     cuts: HashMap<String, Cut>,
@@ -266,8 +229,6 @@ fn scan(html: &str, wanted: &HashSet<&str>) -> Scan {
                     if local == "body" && !self_closing {
                         in_body = true;
                         out.body_end = Some(range.end);
-                        // The ID of `body` belongs to the piece at the top of the
-                        // document, so a link or an entry that names it stays.
                         if let Some(id) = id {
                             if wanted.contains(id.as_str()) {
                                 out.cuts.insert(id.clone(), Cut::default());
@@ -314,11 +275,8 @@ fn scan(html: &str, wanted: &HashSet<&str>) -> Scan {
     out
 }
 
-/// The part of a document from the cut `from` to the cut `to`. A cut gives two documents
-/// with the path of the source document, one in each new book. The first one ends before
-/// the cut element and closes the elements that are open there. The second one repeats
-/// the document up to and including the start tag of `body`, and the start tags of the
-/// open parent elements of the cut element without their `id`, so the CSS still applies.
+/// The second piece repeats the start tags of the open parent elements without their `id`, so the
+/// CSS still applies.
 fn piece(html: &str, body_end: usize, from: Option<&Cut>, to: Option<&Cut>) -> String {
     let end = to.map_or(html.len(), |c| c.offset);
     let mut out = String::with_capacity(end + 512);
@@ -343,7 +301,6 @@ fn piece(html: &str, body_end: usize, from: Option<&Cut>, to: Option<&Cut>) -> S
     out
 }
 
-/// One document of a new book.
 struct Piece {
     doc: usize,
     starts_at_top: bool,
@@ -351,11 +308,6 @@ struct Piece {
     html: String,
 }
 
-/// The manifest properties of a content document that depend on its content: `svg`,
-/// `mathml`, and `scripted` come and go with the content; `switch` and `remote-resources`
-/// stay only if the document still holds them; `nav` and `cover-image` go. A new book holds
-/// no script and no remote resource, so `Package::write` removes `scripted` and
-/// `remote-resources` afterwards.
 fn document_properties(html: &str, original: &[String]) -> Vec<String> {
     let mut svg = false;
     let mut math = false;
@@ -403,8 +355,6 @@ fn document_properties(html: &str, original: &[String]) -> Vec<String> {
         .collect()
 }
 
-/// The manifest properties of a file of a new book that is not one of its documents: `nav`
-/// and `cover-image` go.
 fn file_properties(item: &SourceItem) -> Vec<String> {
     let properties = item.properties.iter();
     properties
@@ -447,7 +397,6 @@ pub fn split(epub: &[u8], options: &SplitOptions) -> Result<Vec<Vec<u8>>, Conver
     let mut flat = Vec::new();
     flatten(&source.toc, 0, &mut flat);
 
-    // The place of each part: the document and the ID.
     let mut wanted: HashMap<usize, HashSet<String>> = HashMap::new();
     let mut places = Vec::new();
     for part in &options.parts {
@@ -476,7 +425,6 @@ pub fn split(epub: &[u8], options: &SplitOptions) -> Result<Vec<Vec<u8>>, Conver
             (doc, scan(&docs.docs[doc].3, &ids))
         })
         .collect();
-    // Each part: (document, cut, index of the part).
     let mut starts: Vec<(usize, Option<Cut>, usize)> = places
         .iter()
         .enumerate()
@@ -559,13 +507,6 @@ pub fn split(epub: &[u8], options: &SplitOptions) -> Result<Vec<Vec<u8>>, Conver
     Ok(books.into_iter().map(|(_, b)| b).collect())
 }
 
-/// Where a reference of a new book points: a document of the book keeps its path; a
-/// document or a fragment of another book is gone, and the link loses its `href`. A link
-/// without a fragment is gone too if the start of the document is in another book. The ID
-/// of `body` belongs to the part at the start of the document. A fragment names the
-/// element with that `id` (or `xml:id`); a fragment that no element of the source document
-/// has keeps its `href`. A link to a page that is no document of the reading order stays:
-/// the page is a file of each book that uses it (`take_files`).
 fn resolve_in(
     source: &Source,
     in_book: &HashMap<&str, &Piece>,
@@ -582,7 +523,6 @@ fn resolve_in(
     match (in_book.get(full.as_str()), fragment) {
         (None, _) => Target::Gone,
         (Some(p), Some(f)) => {
-            // A fragment that the source does not have either stays as it is.
             if p.ids.contains(f) || !source.has_id(&full, f) {
                 Target::Keep
             } else {
@@ -594,9 +534,6 @@ fn resolve_in(
     }
 }
 
-/// Takes the files `wanted` into the files of a new book, and the files that those files
-/// use, with the fallback of each. `taken` holds the paths that the book has. A document of
-/// the reading order comes only from its piece.
 fn take_files<'a>(
     source: &'a Source,
     spine_docs: &HashSet<&str>,
@@ -637,8 +574,7 @@ fn write_part(
     mut pieces: Vec<Piece>,
     book: &NewBook,
 ) -> Result<Vec<u8>, ConvertError> {
-    // The markup of each piece leaves the piece, and goes once it is rewritten, so the part
-    // holds one copy of its documents, not two.
+    // The markup leaves the pieces, so the part holds one copy of its documents, not two.
     let markup: Vec<String> = pieces
         .iter_mut()
         .map(|p| std::mem::take(&mut p.html))
@@ -658,8 +594,8 @@ fn write_part(
             (p, rewrite_markup(&html, full, full, &mut resolve))
         })
         .collect();
-    // A document outside the reading order that no document of the book links to joins
-    // the reading order: the links to it were in another book. It keeps its text.
+    // A document outside the reading order that no document of the book links to joins the reading
+    // order: the links to it were in another book.
     let mut linked: HashSet<String> = HashSet::new();
     for (p, html) in &rewritten {
         let full = full_of(p);
@@ -691,7 +627,6 @@ fn write_part(
             linear: *linear || !linked.contains(item.full.as_str()),
             properties: properties.clone(),
         });
-        // A page that is no document keeps its bytes, if no link of it changed.
         let whole = source
             .data(&item.full)
             .filter(|_| !item.is_document() && html == *text);
@@ -708,14 +643,10 @@ fn write_part(
             data: whole.cloned().unwrap_or_else(|| encode_text_file(html)),
         });
     }
-    // The files that the documents use, and the files that those files use.
     let mut taken: HashSet<String> = in_book.keys().map(|k| (*k).to_owned()).collect();
     let mut resources: Vec<&SourceItem> = Vec::new();
     take_files(source, &spine_docs, wanted, &mut taken, &mut resources);
-    // The narration of the documents, with its audio files.
     let mut overlays: Vec<Overlay> = Vec::new();
-    // The length of each SMIL file of the book in milliseconds. `None`: it narrates no text
-    // of this book.
     let mut lengths: HashMap<&str, Option<u64>> = HashMap::new();
     let mut cut: HashMap<&str, String> = HashMap::new();
     let mut wanted: Vec<String> = Vec::new();
@@ -774,8 +705,6 @@ fn write_part(
         let Some(data) = source.data(&item.full) else {
             continue;
         };
-        // A linked page or a drawing can link to a chapter of another book. It keeps its
-        // bytes, if no link of it changed.
         let rewritten = (item.is_document() || item.is_svg())
             .then(|| decode_text_file(data))
             .and_then(|text| {
@@ -818,8 +747,6 @@ fn write_part(
     package.write()
 }
 
-/// The table of contents of a new book: the entries whose targets are in the book. An
-/// entry whose target is not gives its place to its children.
 fn part_toc(
     entries: &[TocEntry],
     resolve: &mut dyn FnMut(&str, Option<&str>) -> Target,
@@ -835,7 +762,6 @@ fn part_toc(
             .item_at(path)
             .map_or_else(|| path.to_owned(), |i| i.full.clone());
         if in_book.contains_key(full.as_str()) && resolve(&full, fragment) == Target::Keep {
-            // A fragment that the document does not have points to the document.
             let fragment = fragment.filter(|f| source.has_id(&full, f));
             let href = relative(dir, &full);
             out.push(TocEntry {

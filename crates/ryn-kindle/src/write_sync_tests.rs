@@ -1,5 +1,3 @@
-//! A sync writes its files to a Kindle as one step.
-
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -14,7 +12,6 @@ use crate::write::ProgressChange;
 const DUNE: &str = "documents/Dune - Frank Herbert.mobi";
 const DUNE_MBP: &str = "documents/Dune - Frank Herbert.mbp";
 
-/// A classic Kindle at `<root>/Kindle` with Dune, opened at the middle of its text.
 fn kindle(root: &Path) -> KindleDevice {
     let mut spec = BookSpec::new("Dune", "Frank Herbert");
     spec.chapters = vec![
@@ -44,7 +41,6 @@ fn progress(percent: u8) -> ProgressChange {
     }
 }
 
-/// The journals under `backups`, in every backup folder.
 fn journals(backups: &Path) -> Vec<PathBuf> {
     let Ok(entries) = fs::read_dir(backups) else {
         return Vec::new();
@@ -77,15 +73,12 @@ fn a_sync_writes_progress_and_collections_and_leaves_no_journal() {
     assert!(journals(&backups).is_empty());
 }
 
-/// The write of the collections fails after the write of the `.mbp` file: both stay as
-/// before the sync, and no temporary file and no journal stay.
 #[test]
 fn a_sync_whose_collections_write_fails_after_an_mbp_write_leaves_both_as_before() {
     let root = tempfile::tempdir().unwrap();
     let device = kindle(root.path());
     let backups = root.path().join("backups");
     let before = fs::read(device.mount.join(DUNE_MBP)).unwrap();
-    // A folder in the place of the temporary file of the collections: their write fails.
     fs::create_dir_all(device.mount.join("system/.collections.json.partial/stuck")).unwrap();
     let result = device.write_sync(
         &[progress(80)],
@@ -106,8 +99,6 @@ fn a_sync_whose_collections_write_fails_after_an_mbp_write_leaves_both_as_before
     assert!(journals(&backups).is_empty());
 }
 
-/// A book whose `.mbp` file holds the position already gets no write and no backup: a read
-/// of the device that failed in the plan does not make a write of the same values.
 #[test]
 fn a_book_at_its_position_already_gets_no_write() {
     let root = tempfile::tempdir().unwrap();
@@ -138,9 +129,6 @@ fn a_book_at_its_position_already_gets_no_write() {
     assert!(!again.backup.exists());
 }
 
-/// A sync whose every change is a new file (the first `collections.json` of a classic
-/// Kindle) has no old file to back up: its backup folder goes after the write, and the
-/// report names no backup.
 #[test]
 fn a_sync_of_new_files_only_names_no_backup() {
     let root = tempfile::tempdir().unwrap();

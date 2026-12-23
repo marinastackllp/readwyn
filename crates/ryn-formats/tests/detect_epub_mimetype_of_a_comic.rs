@@ -1,6 +1,3 @@
-//! An archive whose `mimetype` entry names an EPUB but that holds only page images is a
-//! comic.
-
 mod common;
 
 use std::io::Write;
@@ -40,7 +37,6 @@ fn an_epub_with_its_container_stays_an_epub() {
     ]);
     let (_d, path) = write_temp("Book.epub", &bytes);
     assert_eq!(detect_format(&path), Some(Format::Epub));
-    // A broken EPUB without pages stays an EPUB, and its reader gives the error.
     let bytes = zip_of(&[("mimetype", b"application/epub+zip"), ("a.txt", b"x")]);
     let (_d, path) = write_temp("Broken.epub", &bytes);
     assert_eq!(detect_format(&path), Some(Format::Epub));

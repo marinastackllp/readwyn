@@ -1,7 +1,3 @@
-//! The open of a store holds only the slot of its library ([`Core::store`]): a library
-//! opens while another library replays its log, a second call of the same library waits
-//! for that open and gets the same store, and a close during an open keeps no store.
-
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, mpsc};
@@ -12,8 +8,6 @@ use ryn_api::{ErrorKind, LibraryId};
 
 use crate::Core;
 
-/// How long a test waits for a step that must come. A regression fails the test, and does
-/// not hang it.
 const WAIT: Duration = Duration::from_secs(10);
 
 fn core(home: &Path) -> Core {
@@ -39,10 +33,8 @@ fn core(home: &Path) -> Core {
     .unwrap()
 }
 
-/// Pauses the first open of the store of `paused`, just before its log replays. The open
-/// sends on the first channel when it pauses, and goes on when the second channel sends or
-/// drops. A test keeps the sender in its scope, so a failed assertion drops it and the
-/// paused open ends.
+/// Keep the sender in the scope of the threads: a failed assertion then drops it, and the paused
+/// open ends.
 fn pause_first_open(core: &Core, paused: &LibraryId) -> (mpsc::Receiver<()>, mpsc::Sender<()>) {
     let (entered_tx, entered_rx) = mpsc::channel();
     let (gate_tx, gate_rx) = mpsc::channel::<()>();
@@ -58,7 +50,6 @@ fn pause_first_open(core: &Core, paused: &LibraryId) -> (mpsc::Receiver<()>, mps
     (entered_rx, gate_tx)
 }
 
-/// Two libraries whose stores are closed.
 fn two_closed_libraries(core: &Core) -> (LibraryId, LibraryId) {
     let a = core.create_library("A").unwrap().id;
     let b = core.create_library("B").unwrap().id;
@@ -67,7 +58,6 @@ fn two_closed_libraries(core: &Core) -> (LibraryId, LibraryId) {
     (a, b)
 }
 
-/// Waits until `done` is true, at most [`WAIT`].
 fn wait_until(what: &str, done: impl Fn() -> bool) {
     let started = Instant::now();
     while !done() {
@@ -145,7 +135,6 @@ fn a_close_during_an_open_gives_the_call_an_error_and_keeps_no_store() {
             core.close_all();
             let _ = closed_tx.send(());
         });
-        // The close takes the slot out of the map and marks it, then waits for the open.
         wait_until("the close marks the slot of A", || slot.is_closed());
         assert!(!core.stores.lock().contains_key(a));
 
@@ -160,7 +149,6 @@ fn a_close_during_an_open_gives_the_call_an_error_and_keeps_no_store() {
         );
         assert!(!core.stores.lock().contains_key(a), "no store of A is open");
     });
-    // The next call opens the library again.
     core.with_store(&a, |_| Ok(())).unwrap();
 }
 
@@ -178,7 +166,7 @@ fn a_call_that_waits_for_a_slot_that_a_close_takes_opens_a_new_slot() {
         scope.spawn(move || {
             let _ = opened_tx.send(core.store(a));
         });
-        // The map, this test, and the call hold the slot: the call waits for its lock.
+        // The map, this test, and the call hold the slot.
         wait_until("the call takes the slot of A", || {
             Arc::strong_count(&slot) == 3
         });

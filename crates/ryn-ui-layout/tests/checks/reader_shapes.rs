@@ -1,6 +1,3 @@
-//! The shapes of the pages near the spread (`ryn_ui::reader::shapes`): a page turn paints
-//! the shapes that the reader made between frames.
-
 use crate::common;
 
 use common::*;
@@ -30,10 +27,8 @@ fn a_shape_is_kept_while_it_is_used_and_goes_after_three_preparations_without_us
         let again = shapes.shape(text.clone(), px(19.), run(&text), window);
         assert_eq!(shapes.len(), 1, "the second request takes the kept shape");
         assert_eq!(first.width, again.width);
-        // Another size is another shape.
         shapes.shape(text.clone(), px(24.), run(&text), window);
         assert_eq!(shapes.len(), 2);
-        // A shape that a paint uses in each preparation stays.
         for _ in 0..5 {
             shapes.next_generation();
             shapes.shape(text.clone(), px(19.), run(&text), window);
@@ -50,10 +45,6 @@ fn a_shape_is_kept_while_it_is_used_and_goes_after_three_preparations_without_us
     });
 }
 
-/// A turn to the next spread lays out the pages up to the spread after it
-/// (`spread_need`). The preparation between frames lays them out first, so the first
-/// frame of the turn paginates nothing. It starts `PREPARE_DELAY` after the frame that
-/// asked for it: the frame that shows a new spread does not wait for it.
 #[test]
 fn the_preparation_lays_out_the_pages_that_a_turn_to_the_next_spread_needs() {
     let mut cx = TestAppContext::single();
@@ -82,14 +73,11 @@ fn the_preparation_lays_out_the_pages_that_a_turn_to_the_next_spread_needs() {
     );
 }
 
-/// A spread at the end of a chapter: the next spread is in the next chapter. The
-/// preparation asks for that chapter, and lays it out when it arrives, so the first frame
-/// of the turn into it paginates nothing. The counting of the pages starts at
-/// chapter 0: it reaches chapter 301 much later.
+/// The counting of the pages starts at chapter 0 and reaches chapter 301 much later, so only the
+/// preparation lays it out here.
 #[test]
 fn the_preparation_lays_out_the_next_chapter_at_the_end_of_a_chapter() {
     let mut cx = TestAppContext::single();
-    // One paragraph: each chapter has one page.
     let chapter = chapter(PROSE, 1, vec![]);
     let mut book = reader_book("Middlemarch", &chapter, 3);
     book.chapters = (0..400).map(|c| format!("c{c}.xhtml")).collect();
@@ -116,7 +104,6 @@ fn the_preparation_lays_out_the_next_chapter_at_the_end_of_a_chapter() {
         !next_ready(vcx),
         "the preparation waits until the frame is out"
     );
-    // The first preparation asks for chapter 31; the second one lays it out.
     for _ in 0..2 {
         vcx.executor().advance_clock(PREPARE_DELAY);
         settle(vcx);

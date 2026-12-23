@@ -1,13 +1,8 @@
-// The shelf and the light of the 3D library of the landing page (site/templates/landing.html).
-// page.js has the page of the reader. Without the scripts, the page shows the same content.
 (() => {
   "use strict";
   const $ = (r, s) => r.querySelector(s);
   const $$ = (r, s) => [...r.querySelectorAll(s)];
 
-  // The shelf. A book that opens stands in front of the shelf: no other book moves, and the
-  // place of the first line has the height of the longest line. --dx is the way of the cover
-  // from the edge of its spine: the cover is in the middle over the spine, inside the window.
   const shelf = $(document, "[data-shelf]"), books = $$(shelf, ".bk");
   const out = $(document, "[data-line-out]"), by = $(document, "[data-by-out]"), hint = $(document, "[data-hint]");
   const place = () => {
@@ -19,7 +14,6 @@
       b.style.setProperty("--dx", (to - x).toFixed(1) + "px");
       b.disabled = x + w < 8 || x > vw - 8;
     });
-    // The lines are measured in one box out of the flow: one layout, not one for each line.
     const box = document.createElement("div");
     box.style.cssText = `position:absolute;visibility:hidden;width:${out.parentNode.clientWidth}px`;
     box.append(...books.map((b) => { const p = out.cloneNode(); p.textContent = b.dataset.line; return p; }));
@@ -53,7 +47,6 @@
   requestAnimationFrame(() => requestAnimationFrame(() => shelf.classList.add("go")));
   addEventListener("resize", place);
 
-  // The light of the 3D library starts as the scheme of the page.
   const room = $(document, "[data-room]"), lamp = $(room, "[data-lamp]");
   const light = (eve) => { room.classList.toggle("eve", eve); lamp.setAttribute("aria-checked", eve); };
   lamp.hidden = false;

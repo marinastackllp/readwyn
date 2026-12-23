@@ -1,8 +1,3 @@
-//! A book file or a folder of a Kindle that does not read stops the copy for the server of
-//! another Mac with the fault. A copy without the text of a book with highlights shows the
-//! server a book without highlights, and a sync that replaces removes them from the library.
-//! The fault comes from `ryn_device::files::test_faults`: root reads a file without permission.
-
 use super::*;
 
 use ryn_device::files::test_faults::fail_reads_of;
@@ -13,8 +8,6 @@ const QUOTE: &str = "Fear is the mind-killer.";
 const DUNE: &str = "documents/Herbert/Dune.mobi";
 const EMMA: &str = "documents/Emma.mobi";
 
-/// A Kindle of firmware 5 at the mount: Dune with a highlight in its `.sdr` folder, and Emma
-/// without one.
 fn kindle(base: &Path) -> PathBuf {
     let mount = base.join("Volumes").join("Kindle");
     let mut spec = BookSpec::new("Dune", "Frank Herbert");
@@ -44,15 +37,12 @@ fn copy_of(base: &Path, mount: &Path) -> ApiResult<DeviceCopy> {
     )
 }
 
-/// The texts of the highlights that the sync reads from the Kindle at `mount`.
 fn highlights(mount: &Path) -> Vec<String> {
     let device = ryn_kindle::KindleDevice::at(mount).unwrap();
     let read = device.read_annotations_checked().unwrap();
     read.found.into_iter().map(|a| a.text).collect()
 }
 
-/// Checks that the copy stops with the fault while `relative` does not read, and that it
-/// holds the highlight after that.
 fn assert_stops_while_unread(relative: &str) {
     let base = tempfile::tempdir().unwrap();
     let mount = kindle(base.path());
@@ -98,8 +88,6 @@ fn a_copy_stops_when_a_folder_of_books_does_not_read() {
     assert_stops_while_unread("documents/Herbert");
 }
 
-/// The copy of the text of a book, after the read of its highlights: a book that stops to
-/// read between the two is no book without text.
 #[test]
 fn a_text_that_does_not_read_is_no_empty_file() {
     let base = tempfile::tempdir().unwrap();

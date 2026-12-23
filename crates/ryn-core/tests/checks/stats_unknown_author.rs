@@ -1,10 +1,3 @@
-//! Stats and Year in review do not count "Unknown", the stored name of a book without an
-//! author, as an author.
-//!
-//! The top authors add the time and the books finished to each author of the book.
-//! `crates/ryn-api/src/details.rs`: "No author is stored as "Unknown"." A book without an
-//! author has no author to add to.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -25,8 +18,6 @@ fn a_book_without_an_author_gives_no_top_author() {
     let env = Env::with_clock(StepClock::at(now, 1));
     let lib = env.imported();
 
-    // Two books without an author (for example two PDFs whose files name none). Edit
-    // details stores an empty author list as "Unknown".
     for book in [CHILDREN, EMMA] {
         env.core
             .edit_details(
@@ -42,8 +33,6 @@ fn a_book_without_an_author_gives_no_top_author() {
     let author = env.core.book(&lib, PIRANESI).unwrap().row.authors[0].clone();
     assert_ne!(author, "Unknown");
 
-    // This year the user finishes the two books without an author and one book of a
-    // real author.
     for book in [CHILDREN, EMMA, PIRANESI] {
         env.core
             .set_status(&lib, book, Some(ReadingStatus::Read))

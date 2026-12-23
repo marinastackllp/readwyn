@@ -1,21 +1,5 @@
-//! The rules for the book files that the app writes from a book: a KEPUB, a converted
-//! EPUB, a MOBI, and the books of a split or a merge. A reading system that opens such
-//! a file runs no script, sends no form, loads no frame or plug-in, follows no refresh,
-//! and loads no resource from outside the book.
-//!
-//! The rules have one home each: [`element_action`] (the elements, by their local name in
-//! any case), [`clean_attribute`] (the attributes), [`safe_url`] (a link and a resource,
-//! as a browser reads the URL: with its references and its CSS escapes decoded),
-//! [`safe_declaration`] and [`clean_css`] (CSS), [`clean_document`] (the markup that an
-//! HTML parser reads otherwise than an XML parser), and [`clean_package`] (a package
-//! file). A `data:` URL of an SVG image is not a safe resource (`DATA_TYPES`).
-//!
-//! [`clean_document`] cleans an XHTML or SVG document and keeps every other byte: the
-//! text, the safe markup, and so the canonical text (`ChapterText`) stay. Only the text
-//! of a removed element (`script`) goes. [`clean_css`] cleans a style sheet in the same
-//! way. The converters of `ryn-convert`, which build a new tree, use the same rules
-//! through [`element_action`], [`clean_attribute`], [`safe_declaration`], and
-//! [`safe_url`].
+//! The rules for the book files that the app writes from a book. Every other byte stays, and so
+//! does the canonical text (`ChapterText`).
 
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
@@ -25,36 +9,26 @@ use ryn_parse::{bytes, entities, escape, percent};
 use crate::markup::{MAX_TAG_ATTRIBUTES, Token, Tokenizer, declaration_parts, local_name};
 use crate::meta::{decode_text_file, is_binary_document};
 
-/// The void elements of the canonical-text rules (`booktext.rs`): an element of these
-/// names has no content, also without a closing slash.
+/// The void elements of the canonical-text rules (`booktext.rs`).
 const VOID: [&str; 13] = [
     "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track",
     "wbr",
 ];
 
-/// What a URL of a document names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UrlUse {
-    /// A link that the reading system follows only when the user chooses it: the `href`
-    /// of `a` and `area`. It can name a web page or a mail address.
     Link,
-    /// A file that the reading system loads by itself: an image, a style sheet, a font, or
-    /// an SVG `use`. It must be a file of the book, or a `data:` image, font, or sound.
     Resource,
 }
 
-/// What the cleaner does with an element.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {
     Keep,
-    /// The start and end tags go; the content stays, so the text of the book stays.
     Unwrap,
-    /// The element goes with its content: its content is code, not text.
     Remove,
 }
 
-/// The `data:` media types that a resource can have: images that run no code, fonts,
-/// and sounds and videos.
+/// Only images that run no code, so no SVG image.
 const DATA_TYPES: [&str; 12] = [
     "image/png",
     "image/jpeg",
@@ -70,8 +44,6 @@ const DATA_TYPES: [&str; 12] = [
     "video/",
 ];
 
-/// The attributes that always go: they send a form, ping a server, change the base of
-/// every URL, or hold a list of URLs or a whole document.
 const DROPPED: [&str; 6] = [
     "action",
     "formaction",
@@ -81,8 +53,6 @@ const DROPPED: [&str; 6] = [
     "srcdoc",
 ];
 
-/// The attributes of SVG whose value can hold `url(...)`: a paint server, a filter, a
-/// clip, a mask, a marker, a cursor, or a value of an animation.
 const URL_VALUES: [&str; 15] = [
     "fill",
     "stroke",
@@ -101,13 +71,11 @@ const URL_VALUES: [&str; 15] = [
     "values",
 ];
 
-/// The folder of a path in the book, with a final `/`, or empty.
 fn folder_of(path: &str) -> &str {
     path.rfind('/').map_or("", |i| &path[..=i])
 }
 
-/// A URL as a browser reads it: without tab, line feed, and carriage return, without
-/// leading and trailing spaces and control characters, and with `\` as `/`.
+/// As a browser reads it.
 fn normalized(url: &str) -> String {
     let joined: String = url
         .chars()
@@ -116,8 +84,6 @@ fn normalized(url: &str) -> String {
     joined.trim_matches(|c: char| c <= ' ').replace('\\', "/")
 }
 
-/// The scheme of a normalized URL in ASCII lowercase, for example `https`, or `None`
-/// for a relative URL.
 fn scheme(url: &str) -> Option<String> {
     let colon = url.find(':')?;
     let name = &url[..colon];
@@ -128,7 +94,6 @@ fn scheme(url: &str) -> Option<String> {
     .then(|| name.to_ascii_lowercase())
 }
 
-/// A `data:` URL of a media type of [`DATA_TYPES`].
 fn safe_data(url: &str) -> bool {
     let rest = url.get(5..).unwrap_or_default();
     let end = rest.find([';', ',']).unwrap_or(rest.len());
@@ -136,9 +101,6 @@ fn safe_data(url: &str) -> bool {
     DATA_TYPES.iter().any(|t| media.starts_with(t))
 }
 
-/// A relative path that stays inside the book when it is read from `folder`: it climbs
-/// no higher than the root of the book. Percent escapes count as their characters, so
-/// `%2e%2e` is `..`.
 fn stays_inside(folder: &str, url: &str) -> bool {
     let path = url.split(['?', '#']).next().unwrap_or_default();
     let path = percent::decode(path).replace('\\', "/");
@@ -159,17 +121,8 @@ fn stays_inside(folder: &str, url: &str) -> bool {
     true
 }
 
-/// Whether a document of the folder `folder` can keep the URL `url` for the use `kind`.
-/// Without a folder, a relative path stays and only the scheme counts.
-///
-/// - A link can name `http`, `https`, or `mailto`.
-/// - A resource can have no scheme but `data:` with a media type of an image, a font, or
-///   a sound.
-/// - A URL without a scheme is a path of the book: it does not start with `/` (an
-///   absolute path, or `//` of another server) and does not climb above the root.
-/// - A character reference that is still in the URL before the first `/`, `?`, or `#`
-///   makes the URL unsafe, because another parser can read a scheme there:
-///   `javascript&colon;`, or `javascript&#58` without its `;`.
+/// A character reference that is still in the URL is unsafe before the first `/`, `?`, or `#`:
+/// another parser can read a scheme there, for example in `javascript&colon;` or `javascript&#58`.
 pub fn safe_url(url: &str, folder: Option<&str>, kind: UrlUse) -> bool {
     let url = normalized(url);
     // The `#` of `&#` starts a character reference, not a fragment.
@@ -200,8 +153,6 @@ pub fn safe_url(url: &str, folder: Option<&str>, kind: UrlUse) -> bool {
     folder.is_none_or(|folder| stays_inside(folder, &url))
 }
 
-/// A value that starts with a URL of a script: `javascript:`, `vbscript:`, or
-/// `livescript:`.
 fn names_a_script(value: &str) -> bool {
     matches!(
         scheme(&normalized(value)).as_deref(),
@@ -209,14 +160,7 @@ fn names_a_script(value: &str) -> bool {
     )
 }
 
-/// What the cleaner does with the element `name` (a local name) with the attributes
-/// `attrs`.
-///
-/// - `script` and the `handler` and `listener` of SVG go with their content.
-/// - An animation of SVG that sets an `href` goes: it can make a link of a script.
-/// - A form, a form field, a frame, a plug-in (`object`, `embed`, `applet`), `base`, and
-///   a `meta` with an `http-equiv` other than `Content-Type` (for example a refresh) lose
-///   their tags. Their content stays.
+/// An animation of SVG that sets an `href` can make a link of a script.
 pub fn element_action<'a>(
     name: &str,
     attrs: impl IntoIterator<Item = (&'a str, &'a str)>,
@@ -241,8 +185,6 @@ pub fn element_action<'a>(
     }
 }
 
-/// A name that XML allows for an attribute: letters, digits, `-`, `_`, `.`, and `:`, not
-/// starting with a digit, `-`, or `.`.
 fn is_attribute_name(name: &str) -> bool {
     let mut chars = name.chars();
     chars
@@ -251,8 +193,6 @@ fn is_attribute_name(name: &str) -> bool {
         && chars.all(|c| c.is_alphanumeric() || matches!(c, '-' | '_' | '.' | ':'))
 }
 
-/// The use of the URL in the attribute `name` of the element `element` (local names), if the
-/// attribute holds a URL.
 fn url_use(element: &str, name: &str) -> Option<UrlUse> {
     match name {
         "href" if matches!(element, "a" | "area") => Some(UrlUse::Link),
@@ -265,26 +205,12 @@ fn url_use(element: &str, name: &str) -> Option<UrlUse> {
     }
 }
 
-/// Whether a rule reads the attribute `name` of the element `element` (local names) as CSS, a
-/// URL, or the name of an attribute. The value of another attribute is text.
 fn is_read_by_a_rule(element: &str, name: &str) -> bool {
     matches!(name, "style" | "attributename")
         || URL_VALUES.contains(&name)
         || url_use(element, name).is_some()
 }
 
-/// The value that the attribute `name` of the element `element` (a local name) keeps, or
-/// `None` if the attribute goes. `value` is decoded. `folder` is the folder of the
-/// document in the book, if the caller knows it.
-///
-/// - An event attribute (`on...`), `xml:base`, and the attributes of [`DROPPED`] go, and
-///   so does an attribute whose name XML does not allow.
-/// - `style` keeps its safe declarations ([`clean_declarations`]).
-/// - A URL attribute keeps a URL that [`safe_url`] allows: `href` of `a` and `area`,
-///   `cite`, and `longdesc` are links; `src`, every other `href`, and the other URL
-///   attributes name resources.
-/// - An attribute of [`URL_VALUES`] keeps only safe `url(...)` values.
-/// - Another attribute goes if its value starts with a URL of a script.
 pub fn clean_attribute<'v>(
     element: &str,
     name: &str,
@@ -322,9 +248,8 @@ pub fn clean_attribute<'v>(
     safe.then_some(Cow::Borrowed(value))
 }
 
-/// The CSS of an attribute as an XML parser reads it: a line break is a space. An HTML
-/// parser keeps the break, which ends a string, so a value with a break and a string or an
-/// escape is written with spaces, and both read the same.
+/// An XML parser reads a line break in an attribute as a space. An HTML parser keeps it, and it
+/// ends a string. With spaces, both read the same.
 fn one_line_css(css: &str) -> Cow<'_, str> {
     if css.contains(['\n', '\r']) && css.contains(['"', '\'', '\\']) {
         Cow::Owned(css.replace("\r\n", " ").replace(['\n', '\r'], " "))
@@ -333,7 +258,6 @@ fn one_line_css(css: &str) -> Cow<'_, str> {
     }
 }
 
-/// The CSS with a space in place of each comment.
 pub fn without_comments(css: &str) -> String {
     let mut out = String::with_capacity(css.len());
     let mut end = 0;
@@ -346,7 +270,6 @@ pub fn without_comments(css: &str) -> String {
     out
 }
 
-/// Whether a CSS string has no closing quote on its line.
 pub fn has_open_string(css: &str) -> bool {
     let mut end = 0;
     while end < css.len() {
@@ -360,7 +283,6 @@ pub fn has_open_string(css: &str) -> bool {
     false
 }
 
-/// Splits the declarations of a `style` attribute or a rule at each `;` outside brackets.
 pub fn split_declarations(css: &str) -> Vec<&str> {
     let mut parts = Vec::new();
     let mut start = 0;
@@ -384,9 +306,6 @@ pub fn split_declarations(css: &str) -> Vec<&str> {
     parts
 }
 
-/// Whether a CSS declaration (`property: value`) is safe: it is no `behavior` or
-/// `-moz-binding` (they load code in old engines), it holds no `expression(...)`, and
-/// each URL in it is a safe resource ([`clean_css`]).
 pub fn safe_declaration(declaration: &str, folder: Option<&str>) -> bool {
     let lower = declaration.to_ascii_lowercase();
     let property = lower.split(':').next().unwrap_or_default().trim();
@@ -395,9 +314,6 @@ pub fn safe_declaration(declaration: &str, folder: Option<&str>) -> bool {
         && matches!(clean_css_in(declaration, folder), Cow::Borrowed(_))
 }
 
-/// The declarations of a `style` attribute without the unsafe ones
-/// ([`safe_declaration`]). A value with only safe declarations stays as it is. If the
-/// declarations that stay are not safe side by side, none stays.
 pub fn clean_declarations<'a>(css: &'a str, folder: Option<&str>) -> Cow<'a, str> {
     let parts = split_declarations(css);
     if parts.iter().all(|d| safe_declaration(d, folder)) {
@@ -414,9 +330,6 @@ pub fn clean_declarations<'a>(css: &'a str, folder: Option<&str>) -> Cow<'a, str
     Cow::Owned(if safe { kept } else { String::new() })
 }
 
-/// The CSS escape whose `\` is at `at`: up to six hexadecimal digits and one white space,
-/// or one other character. Returns the character, or `None` for a `\` before a line break
-/// or the end, and the byte offset after the escape. CR LF is one white space.
 fn escape_at(text: &str, at: usize) -> (Option<char>, usize) {
     let rest = text.get(at + 1..).unwrap_or_default();
     let digits = rest
@@ -447,8 +360,7 @@ fn escape_at(text: &str, at: usize) -> (Option<char>, usize) {
     }
 }
 
-/// The CSS name at `start`, with its escapes decoded, and the byte offset after it, or an
-/// empty name and `start`. CSS reads a NUL as U+FFFD, a character of a name.
+/// CSS reads a NUL as U+FFFD, a character of a name.
 fn ident(css: &str, start: usize) -> (String, usize) {
     let mut name = String::new();
     let mut end = start;
@@ -469,7 +381,6 @@ fn ident(css: &str, start: usize) -> (String, usize) {
     (name, end)
 }
 
-/// The text of a CSS string or URL with its escapes decoded.
 fn unescaped(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut at = 0;
@@ -486,9 +397,6 @@ fn unescaped(text: &str) -> String {
     out
 }
 
-/// The byte offset after the CSS string that starts with the quote at `open`: after its
-/// closing quote, or at the line break or the end where it stops. The `bool` says whether
-/// it has its closing quote.
 pub fn string_end(css: &str, open: usize) -> (usize, bool) {
     let bytes = css.as_bytes();
     let mut i = open + 1;
@@ -503,23 +411,15 @@ pub fn string_end(css: &str, open: usize) -> (usize, bool) {
     (bytes.len(), false)
 }
 
-/// A token of CSS (CSS Syntax Level 3), as far as the end of a token or a URL depends on it.
 enum CssToken {
-    /// A white space or a comment.
     Gap,
-    /// A string, decoded.
     Text(String),
-    /// `url(...)` with a URL without quotes, decoded.
     Url(String),
-    /// A name with its `(`. The name is in ASCII lowercase.
     Function(String),
-    /// `@import`.
     Import,
-    /// Another token, with its first byte.
     Other(u8),
 }
 
-/// The token of `css` at `at`, which is before the end, and the byte offset after it.
 fn css_token(css: &str, at: usize) -> (CssToken, usize) {
     let bytes = css.as_bytes();
     let rest = css.get(at..).unwrap_or_default();
@@ -564,8 +464,7 @@ fn css_token(css: &str, at: usize) -> (CssToken, usize) {
     }
 }
 
-/// The URL without quotes at `start`, after `url(`, and the byte offset after its `)`. The
-/// first `)` without a `\` ends it, also after a quote, a `(`, or a comment.
+/// The first `)` without a `\` ends the URL, also after a quote, a `(`, or a comment.
 fn bare_url(css: &str, start: usize) -> (String, usize) {
     let mut end = start;
     while let Some(&b) = css.as_bytes().get(end) {
@@ -579,38 +478,31 @@ fn bare_url(css: &str, start: usize) -> (String, usize) {
     (unescaped(url), (end + 1).min(css.len()))
 }
 
-/// Whether the strings in the CSS function `name` (in lowercase) are URLs.
 fn holds_urls(name: &str) -> bool {
     matches!(name, "url" | "src" | "image")
         || name.ends_with("image-set")
         || name.ends_with("cross-fade")
 }
 
-/// Whether the CSS function `name` (in lowercase) gives a value that stands in another place.
-/// The value can be the string of a URL.
+/// The value comes from another place, and it can be the string of a URL.
 fn takes_a_value(name: &str) -> bool {
     matches!(name, "var" | "attr" | "inherit") || name.starts_with("--")
 }
 
-/// The outermost open function of [`holds_urls`], while [`clean_css_in`] reads it.
 struct UrlFunction {
     start: usize,
-    /// It is the target of an `@import`.
     imported: bool,
-    /// The count of its brackets that are open.
     depth: usize,
     unsafe_url: bool,
 }
 
-/// [`clean_css`] for the folder `folder`, or without a folder.
 fn clean_css_in<'a>(css: &'a str, folder: Option<&str>) -> Cow<'a, str> {
     let unsafe_url = |url: &str| !safe_url(url, folder, UrlUse::Resource);
-    // The byte ranges that go, in order and without overlaps.
     let mut cuts: Vec<(usize, usize)> = Vec::new();
     let mut open: Option<UrlFunction> = None;
     // Only white space, comments, and cuts stand between an `@import` and the token.
     let mut import = false;
-    // The end of the last word without quotes, so that no text is read twice.
+    // So that no text is read twice.
     let mut word_end = 0;
     let mut end = 0;
     while end < css.len() {
@@ -674,7 +566,6 @@ fn clean_css_in<'a>(css: &'a str, folder: Option<&str>) -> Cow<'a, str> {
             }
             CssToken::Other(_) => {}
         }
-        // A function without its last `)` ends with the text.
         if let Some(function) = open.take_if(|f| f.depth == 0 || end == css.len())
             && function.unsafe_url
         {
@@ -691,25 +582,18 @@ fn clean_css_in<'a>(css: &'a str, folder: Option<&str>) -> Cow<'a, str> {
     for (from, to) in cuts {
         out.push_str(css.get(last..from).unwrap_or_default());
         last = to;
-        // Without it, the two sides of the cut can join to one token. A space does not do: an
-        // escape before the cut would take it.
+        // Without it, the two sides of the cut can join to one token. An escape before the cut
+        // would take a space.
         out.push_str("/**/");
     }
     out.push_str(css.get(last..).unwrap_or_default());
     Cow::Owned(out)
 }
 
-/// A style sheet of the book file `path` without its unsafe URLs: each `url(...)`,
-/// `src(...)`, `image(...)`, `image-set(...)`, or `cross-fade(...)` with a URL that
-/// [`safe_url`] does not allow as a resource, or with a value from another place
-/// (`var(...)`), goes, and so does the string or the word of an `@import`. The declaration
-/// or the rule that held it then no longer parses, so the reading system skips it. A sheet
-/// with only safe URLs stays as it is.
 pub fn clean_css<'a>(css: &'a str, path: &str) -> Cow<'a, str> {
     clean_css_in(css, Some(folder_of(path)))
 }
 
-/// The rules that a file of a book needs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FileRules {
     pub css: bool,
@@ -717,9 +601,8 @@ pub struct FileRules {
 }
 
 impl FileRules {
-    /// The rules for the file `path` with the bytes `data`. `media_types` are the types, in
-    /// lowercase, that the manifest gives it. A file whose name and types disagree gets the
-    /// rules of each, because a reading system can go by either.
+    /// A file whose name and types disagree gets the rules of each, because a reading system can go
+    /// by either.
     pub fn of<'t>(
         media_types: impl IntoIterator<Item = &'t str>,
         path: &str,
@@ -736,23 +619,22 @@ impl FileRules {
             .any(|e| lower.ends_with(e))
                 || (lower.ends_with(".xml") && !in_meta_inf),
         };
-        // The rules would damage an image, and an XML parser refuses its bytes. A reading
-        // system can read XHTML that does not parse as HTML, so XHTML has no exception.
+        // The rules would damage an image, and an XML parser refuses its bytes. A reading system
+        // can read XHTML that does not parse as HTML, so XHTML has no exception.
         let binary = is_binary_document(data);
         let xml_can_parse = rules.markup || !binary;
         for media_type in media_types {
-            // The media types of the Office files hold `openxml`; the files are ZIP archives.
             let xml = media_type.contains("xml") && !media_type.contains("openxml");
             rules.css |= media_type.contains("css");
             rules.markup |= media_type.contains("html") || (xml && xml_can_parse);
         }
-        // A chapter can load a style sheet or open a page that the manifest does not name,
-        // or names with another type.
+        // A chapter can load a style sheet or open a page that the manifest does not name, or names
+        // with another type.
         if !rules.css && !rules.markup && !binary && !in_meta_inf {
             rules.css = true;
             let text = decode_text_file(data);
-            // An obfuscated font can start with `<` and hold no NUL byte in its head. The
-            // control characters show it: a page holds none of them.
+            // An obfuscated font can start with `<` and hold no NUL byte in its head, but it holds
+            // control characters. A page holds none of them.
             let control = |c: char| c < ' ' && !matches!(c, '\t' | '\n' | '\u{C}' | '\r');
             rules.markup = bytes::text_without_boms(&text)
                 .trim_start()
@@ -762,7 +644,6 @@ impl FileRules {
         rules
     }
 
-    /// The text of the file `path` after its rules.
     pub fn clean(self, text: &str, path: &str) -> String {
         match (self.css, self.markup) {
             (false, false) => text.to_owned(),
@@ -776,9 +657,8 @@ impl FileRules {
 /// The most passes of [`clean_as_both`]. Only a crafted file still changes after them.
 const MAX_PASSES: usize = 8;
 
-/// A text that is safe as a style sheet and as markup. What one rule removes can end a
-/// comment or a string of the other language, so the passes go on until nothing changes. A
-/// text that still changes after [`MAX_PASSES`] becomes empty.
+/// What one rule removes can end a comment or a string of the other language, so the passes go on
+/// until nothing changes.
 fn clean_as_both(text: &str, path: &str) -> String {
     let mut text = text.to_owned();
     for _ in 0..MAX_PASSES {
@@ -791,10 +671,8 @@ fn clean_as_both(text: &str, path: &str) -> String {
     String::new()
 }
 
-/// An open element of [`clean_document`].
 struct Open {
     name: String,
-    /// The element lost its tags ([`Action::Unwrap`]), so its end tag goes too.
     unwrapped: bool,
 }
 
@@ -806,8 +684,6 @@ fn write_attribute(name: &str, value: &str, out: &mut String) {
     out.push('"');
 }
 
-/// The attribute at the start of `source`, up to its closing quote, or `None` if its value has
-/// no quotes.
 fn quoted_attribute<'s>(source: &'s str, name: &str) -> Option<&'s str> {
     let value = source.get(name.len()..)?.trim_ascii_start();
     let value = value.strip_prefix('=')?.trim_ascii_start();
@@ -816,7 +692,6 @@ fn quoted_attribute<'s>(source: &'s str, name: &str) -> Option<&'s str> {
     source.get(..source.len() - after.len())
 }
 
-/// Writes a start tag with the attributes `attrs`.
 fn start_tag(name: &str, attrs: &[(&str, Cow<'_, str>)], self_closing: bool, out: &mut String) {
     out.push('<');
     out.push_str(name);
@@ -826,14 +701,12 @@ fn start_tag(name: &str, attrs: &[(&str, Cow<'_, str>)], self_closing: bool, out
     out.push_str(if self_closing { "/>" } else { ">" });
 }
 
-/// Whether the markup `raw` holds a `<` after its first character. An HTML parser that reads
-/// `raw` as text, or ends it early, can start or end an element there.
+/// An HTML parser that reads `raw` as text, or ends it early, can start or end an element there.
 fn holds_a_tag(raw: &str) -> bool {
     raw.get(1..).is_some_and(|rest| rest.contains('<'))
 }
 
-/// A comment that every parser reads as a comment: it ends with `-->`, and it holds no
-/// `<`, `>`, or `--!`, so an HTML parser cannot end it early (`<!-->`, `--!>`).
+/// An HTML parser ends a comment early at `<!-->` or `--!>`.
 fn safe_comment(comment: &str) -> bool {
     comment
         .strip_prefix("<!--")
@@ -841,11 +714,7 @@ fn safe_comment(comment: &str) -> bool {
         .is_some_and(|body| !body.contains(['<', '>']) && !body.contains("--!"))
 }
 
-/// Writes the markup between two tokens of the tokenizer: comments, declarations,
-/// processing instructions, end tags without a name, and a start tag that does not end.
-/// The XML declaration, a `DOCTYPE` without its internal subset (whose entities could
-/// hold markup), safe comments, and end tags without a name stay; the rest goes. A
-/// declaration with a `<` in it ([`holds_a_tag`]) goes too.
+/// The entities of the internal subset of a `DOCTYPE` could hold markup.
 fn clean_gap(gap: &str, out: &mut String) {
     let mut rest = gap;
     while !rest.is_empty() {
@@ -859,8 +728,6 @@ fn clean_gap(gap: &str, out: &mut String) {
             }
             end
         } else if rest.starts_with("<!") {
-            // The same end as the tokenizer finds: quotes and comments of the subset can
-            // hold `]` and `>` (`markup::declaration_parts`).
             let (end, subset) = declaration_parts(rest);
             let declaration = rest.get(..end).unwrap_or(rest);
             let doctype = declaration
@@ -894,7 +761,6 @@ fn clean_gap(gap: &str, out: &mut String) {
             out.push_str(&rest[..end]);
             end
         } else {
-            // A start tag that does not end: the parser gives no token after it.
             rest.len()
         };
         rest = rest.get(end..).unwrap_or_default();
@@ -911,8 +777,8 @@ fn only_plain_comments(gap: &str) -> bool {
     })
 }
 
-/// Whether an HTML parser can read a reference of `raw` otherwise than [`entities::decode`]:
-/// it knows more names, and it needs no `;` (`&#114l(;` starts with an `r`).
+/// An HTML parser knows more names than [`entities::decode`], and it needs no `;` (`&#114l(;`
+/// starts with an `r`).
 fn has_unknown_reference(raw: &str) -> bool {
     raw.split('&').skip(1).any(|after| {
         if !after.starts_with(|c: char| c == '#' || c.is_ascii_alphabetic()) {
@@ -932,8 +798,8 @@ fn has_unknown_reference(raw: &str) -> bool {
     })
 }
 
-/// The text of the content of a `style` element as an XML parser reads it, or `None` if an
-/// HTML parser can find another text in an SVG image, where it decodes the content too.
+/// `None` if an HTML parser can find another text in an SVG image, where it decodes the content
+/// too.
 fn style_text(content: &str) -> Option<String> {
     let mut text = String::new();
     let mut tokens = Tokenizer::new(content);
@@ -959,8 +825,8 @@ fn style_text(content: &str) -> Option<String> {
     only_plain_comments(content.get(read..)?).then_some(text)
 }
 
-/// Writes the content of a `style` element, which must be safe with its markup decoded (XML)
-/// and as it is (HTML). `prefixed`: an HTML parser reads the content as markup (`svg:style`).
+/// The content must be safe with its markup decoded (XML) and as it is (HTML).
+/// `prefixed`: an HTML parser reads the content as markup (`svg:style`).
 fn clean_style(content: &str, folder: &str, prefixed: bool, out: &mut String) {
     // Some HTML parsers drop a NUL, others replace it.
     let content = content.replace('\0', "");
@@ -986,44 +852,28 @@ fn clean_style(content: &str, folder: &str, prefixed: bool, out: &mut String) {
         .unwrap_or_else(|| entities::decode(content));
     let mut written = String::new();
     escape::write_style(&clean_css_in(&text, Some(folder)), &mut written);
-    // The escapes change what an HTML parser reads. Only a crafted sheet is unsafe there.
+    // The escapes change what an HTML parser reads.
     if safe(&written) {
         out.push_str(&written);
     }
 }
 
-/// An open `svg:style`, whose content the tokenizer gives as markup.
 struct PrefixedStyle {
-    /// Its place in the stack.
     at: usize,
     out_tag: usize,
     out_content: usize,
     src_content: usize,
 }
 
-/// Cleans an XHTML or SVG document of the book file `path` (its path in the book) with
-/// the rules of this module, and keeps every other byte.
-///
-/// - [`element_action`] decides each element. The end tag of an element closes the
-///   innermost open element of its name and every element inside it, as in the
-///   canonical text.
-/// - [`clean_attribute`] decides each attribute. A start tag with a changed attribute is
-///   written again; another start tag keeps its bytes.
-/// - [`clean_style`] decides the content of a `style` element.
-/// - A `link` that loses its `href` goes.
-/// - A CDATA section that holds `<` becomes escaped text: an HTML parser ends a CDATA
-///   section at its first `>`.
-/// - [`clean_gap`] decides the markup between the tokens.
 pub fn clean_document(src: &str, path: &str) -> String {
     let folder = folder_of(path);
     let mut out = String::with_capacity(src.len());
     let mut tokens = Tokenizer::new(src);
     let mut copied = 0usize;
     let mut stack: Vec<Open> = Vec::new();
-    // The count of open elements of each name, so that an end tag of a name that is not
-    // open does not search the whole stack.
+    // The count for each name, so that an end tag of a name that is not open does not search the
+    // whole stack.
     let mut open: HashMap<String, usize> = HashMap::new();
-    // The place in `stack` of the element that goes with its content.
     let mut removing: Option<usize> = None;
     let mut style: Option<PrefixedStyle> = None;
     while let Some(token) = tokens.next() {
@@ -1068,7 +918,6 @@ pub fn clean_document(src: &str, path: &str) -> String {
                 let mut changed = attrs.len() >= MAX_TAG_ATTRIBUTES || holds_a_tag(raw);
                 let mut tag = format!("<{name}");
                 let mut has_href = false;
-                // Each name of an attribute is a part of `raw`.
                 let offset = |i: usize| {
                     attrs.get(i).map_or(raw.len(), |(n, _)| {
                         n.as_ptr() as usize - raw.as_ptr() as usize
@@ -1095,7 +944,6 @@ pub fn clean_document(src: &str, path: &str) -> String {
                 }
                 let had_href = attrs.iter().any(|(n, _)| local_name(n) == "href");
                 if local == "link" && had_href && !has_href {
-                    // A `link` that lost its target goes. It is void, so nothing is open.
                     continue;
                 }
                 let out_tag = out.len();
@@ -1168,7 +1016,6 @@ pub fn clean_document(src: &str, path: &str) -> String {
                     out.push_str(raw);
                 }
             }
-            // The content of a `style` element: a `script` always goes.
             Token::Raw(content) => {
                 if removing.is_none() {
                     clean_style(content, folder, false, &mut out);
@@ -1185,19 +1032,14 @@ pub fn clean_document(src: &str, path: &str) -> String {
     out
 }
 
-/// The elements of a package file that name a file: a manifest `item`, a `reference` of
-/// the guide, and a `link` of the metadata.
 const PACKAGE_REFERENCES: [&str; 3] = ["item", "reference", "link"];
 
-/// Whether the attributes of a package element name a file of the book: an `href` that
-/// [`safe_url`] allows for a resource of the folder `folder`.
 fn names_a_book_file(attrs: &[(&str, String)], folder: &str) -> bool {
     attrs
         .iter()
         .any(|(n, v)| local_name(n) == "href" && safe_url(v, Some(folder), UrlUse::Resource))
 }
 
-/// The value of the attribute whose local name is `name`.
 fn attribute_value<'v>(attrs: &'v [(&str, String)], name: &str) -> Option<&'v str> {
     attrs
         .iter()
@@ -1205,18 +1047,8 @@ fn attribute_value<'v>(attrs: &'v [(&str, String)], name: &str) -> Option<&'v st
         .map(|(_, v)| v.trim())
 }
 
-/// Cleans a package file (OPF) of the book file `path` (its path in the book) with the
-/// rules of this module, and keeps every other byte:
-///
-/// - A manifest `item`, a `reference` of the guide, and a `link` of the metadata whose
-///   `href` names no file of the book go: a URL of a server, an absolute path, a drive
-///   (`C:\`), a share (`\\server`), or a path above the root of the book ([`safe_url`]).
-///   The `itemref` of each item that goes goes too, so the spine names no such file.
-/// - An `href` that stays has `/` in place of each `\`, as `archive_path` reads it.
-/// - [`clean_document`] then cleans the result as an XML document.
 pub fn clean_package(src: &str, path: &str) -> String {
     let folder = folder_of(path);
-    // The IDs of the items that go.
     let mut gone: HashSet<String> = HashSet::new();
     for token in Tokenizer::new(src) {
         if let Token::Start { name, attrs, .. } = token
@@ -1230,7 +1062,6 @@ pub fn clean_package(src: &str, path: &str) -> String {
     let mut out = String::with_capacity(src.len());
     let mut tokens = Tokenizer::new(src);
     let mut copied = 0usize;
-    // The local name of an element that goes with its content, while it is open.
     let mut skipping: Option<String> = None;
     while let Some(token) = tokens.next() {
         let range = tokens.token_range();

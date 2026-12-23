@@ -1,10 +1,5 @@
-//! The engines: Kokoro and Piper on ONNX Runtime.
-//!
-//! - Every session runs on the CPU: `AutoDevicePolicy::PreferCPU`. The default policy of
-//!   `ort` adds CoreML on macOS, and CoreML crashes on the Piper models.
-//! - A [`Synth`] speaks one sentence and returns mono samples at [`crate::audio::RATE`].
-//! - The sessions of a model file are shared: the voices of one Kokoro pack load the
-//!   model once.
+//! The default policy of `ort` adds CoreML on macOS, and CoreML crashes on the Piper models: each
+//! session uses `AutoDevicePolicy::PreferCPU`.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -21,24 +16,20 @@ use crate::audio::{RATE, resample};
 use crate::catalog::{self, Engine, VoiceSpec};
 use crate::phonemes::{self, Phonemizer};
 
-/// The most tokens of one call of Kokoro, without the two pads.
+/// Without the two pads.
 pub const KOKORO_MAX_TOKENS: usize = 510;
 
-/// The threads of one session. Synthesis runs beside the UI, so it does not take every
-/// core.
+/// Not every core: synthesis runs beside the UI.
 pub fn threads() -> usize {
     std::thread::available_parallelism()
         .map(|n| (n.get() / 2).clamp(1, 4))
         .unwrap_or(2)
 }
 
-/// A voice that speaks.
 pub trait Synth: Send {
-    /// The samples of `text` at [`RATE`], at the normal speed.
+    /// The samples are at [`RATE`].
     fn speak(&mut self, text: &str) -> Result<Vec<f32>, TtsError>;
 
-    /// The text that the phonemizer or the model reads for `text`: `text` after the
-    /// steps of the text before the voice. `tts-check book` shows it.
     fn input(&self, text: &str) -> String {
         text.to_owned()
     }
@@ -48,8 +39,6 @@ fn engine_error(e: impl std::fmt::Display) -> TtsError {
     TtsError::Engine(e.to_string())
 }
 
-/// Where Linux finds the ONNX Runtime library: the knob `READWYN_ONNXRUNTIME`
-/// ([`ryn_knobs::ONNXRUNTIME`]), else `../lib/readwyn/libonnxruntime.so` from the program.
 #[cfg(target_os = "linux")]
 fn runtime_library() -> PathBuf {
     if let Some(path) = ryn_knobs::ONNXRUNTIME.var_os() {
@@ -60,9 +49,8 @@ fn runtime_library() -> PathBuf {
     dir.join("../lib/readwyn/libonnxruntime.so")
 }
 
-/// Where Windows finds the ONNX Runtime library: `onnxruntime.dll` beside `readwyn.exe`, by
-/// its full path, else the knob `READWYN_ONNXRUNTIME`. Windows 11 has an older
-/// `onnxruntime.dll` in `System32`: a load by its bare name can take that copy.
+/// Windows 11 has an older `onnxruntime.dll` in `System32`: a load by the bare name can take that
+/// copy.
 #[cfg(windows)]
 fn runtime_library() -> PathBuf {
     let exe = std::env::current_exe().unwrap_or_default();
@@ -79,10 +67,9 @@ fn runtime_library() -> PathBuf {
         .unwrap_or(beside)
 }
 
-/// The ONNX Runtime of the engines. Start it before the first tensor: a tensor before it
-/// loads the library by its bare name, and Linux has no such library on its path. The
-/// environment turns the telemetry of ONNX Runtime off: telemetry is on by default, and
-/// ONNX Runtime sends it on Windows.
+/// Start it before the first tensor: a tensor before it loads the library by its bare name, and
+/// Linux has no such library on its path.
+/// The telemetry of ONNX Runtime is on by default, and ONNX Runtime sends it on Windows.
 pub(crate) fn environment() -> Result<&'static ort::environment::Environment, TtsError> {
     static ENV: OnceLock<Result<ort::environment::Environment, String>> = OnceLock::new();
     ENV.get_or_init(|| {
@@ -90,7 +77,6 @@ pub(crate) fn environment() -> Result<&'static ort::environment::Environment, Tt
         let builder = ort::init_from(runtime_library()).map_err(|e| e.to_string())?;
         #[cfg(target_os = "macos")]
         let builder = ort::init();
-        // Listening uses no network: no telemetry of ONNX Runtime either.
         builder
             .with_name("readwyn")
             .with_telemetry(false)
@@ -104,7 +90,6 @@ pub(crate) fn environment() -> Result<&'static ort::environment::Environment, Tt
 
 pub(crate) type Shared = Arc<Mutex<Session>>;
 
-/// The session of a model file: the one that is loaded, else a new one.
 pub(crate) fn session(path: &Path) -> Result<Shared, TtsError> {
     static LOADED: OnceLock<Mutex<HashMap<PathBuf, Weak<Mutex<Session>>>>> = OnceLock::new();
     let loaded = LOADED.get_or_init(Mutex::default);
@@ -134,10 +119,6 @@ pub(crate) fn session(path: &Path) -> Result<Shared, TtsError> {
     Ok(shared)
 }
 
-/// Loads the model `path` with the options of a session of listening and writes the model to
-/// `out` as ONNX Runtime optimized it, or, if `optimize` is false, as ONNX Runtime read it,
-/// with the type of each value: the operators and the types that the build of ONNX Runtime
-/// needs (`tools/ort-build`).
 pub fn save_model(path: &Path, out: &Path, optimize: bool) -> Result<(), TtsError> {
     let env = environment()?;
     let level = if optimize {
@@ -158,7 +139,6 @@ pub fn save_model(path: &Path, out: &Path, optimize: bool) -> Result<(), TtsErro
     Ok(())
 }
 
-/// The voice `voice` of the pack in `folder`.
 pub fn load(folder: &Path, voice: &VoiceSpec) -> Result<Box<dyn Synth>, TtsError> {
     let pack = catalog::pack(voice.pack).ok_or_else(|| TtsError::Missing(voice.pack.to_owned()))?;
     let inner: Box<dyn Synth> = match pack.engine {
@@ -169,8 +149,6 @@ pub fn load(folder: &Path, voice: &VoiceSpec) -> Result<Box<dyn Synth>, TtsError
     Ok(Box::new(Tidy(inner)))
 }
 
-/// An engine whose units go through [`crate::audio::tidy`]: the same loudness and the
-/// same edges for every voice.
 struct Tidy(Box<dyn Synth>);
 
 impl Synth for Tidy {
@@ -183,9 +161,6 @@ impl Synth for Tidy {
     }
 }
 
-// Kokoro.
-
-/// The token of each symbol of Kokoro, from the `tokenizer.json` of the pack.
 pub fn kokoro_vocab(tokenizer_json: &str) -> Result<HashMap<char, i64>, TtsError> {
     let json: serde_json::Value = serde_json::from_str(tokenizer_json).map_err(engine_error)?;
     let vocab = json["model"]["vocab"]
@@ -202,8 +177,6 @@ pub fn kokoro_vocab(tokenizer_json: &str) -> Result<HashMap<char, i64>, TtsError
     Ok(map)
 }
 
-/// The tokens of `phonemes`, in parts of at most [`KOKORO_MAX_TOKENS`]. A part ends at a
-/// space where it can. Symbols that Kokoro does not know are left out.
 pub fn kokoro_tokens(phonemes: &str, vocab: &HashMap<char, i64>) -> Vec<Vec<i64>> {
     let symbols: Vec<char> = phonemes.chars().filter(|c| vocab.contains_key(c)).collect();
     let mut parts = Vec::new();
@@ -233,8 +206,6 @@ pub fn kokoro_tokens(phonemes: &str, vocab: &HashMap<char, i64>) -> Vec<Vec<i64>
     parts
 }
 
-/// The style row of a Kokoro voice for `tokens` tokens: the voice file holds one row of
-/// 256 floats for each length.
 pub fn kokoro_style(voice: &[f32], tokens: usize) -> Option<&[f32]> {
     let rows = voice.len() / 256;
     let row = tokens.min(rows.checked_sub(1)?);
@@ -243,7 +214,6 @@ pub fn kokoro_style(voice: &[f32], tokens: usize) -> Option<&[f32]> {
 
 struct Kokoro {
     session: Shared,
-    /// The language of the voice: "en-GB".
     tag: &'static str,
     vocab: HashMap<char, i64>,
     voice: Vec<f32>,
@@ -310,12 +280,8 @@ impl Synth for Kokoro {
     }
 }
 
-// Piper.
-
-/// The phoneme ids of Piper for `ipa`: `^`, then each phoneme followed by the pad `_`,
-/// then `$`. A phoneme is the longest key of `map` at the place; a character without a
-/// key is left out. Without `pads`, only `^` gets a pad: a voice of pinyin learned a pad
-/// after each syllable, and its front end puts the pads in `ipa` ([`crate::pinyin`]).
+/// Without `pads`: a voice of pinyin learned a pad after each syllable, and its front end puts the
+/// pads in `ipa` ([`crate::pinyin`]).
 pub fn piper_ids(ipa: &str, map: &HashMap<String, Vec<i64>>, pads: bool) -> Vec<i64> {
     let longest = map.keys().map(|k| k.chars().count()).max().unwrap_or(1);
     let id = |key: &str| map.get(key).cloned().unwrap_or_default();
@@ -346,15 +312,12 @@ pub fn piper_ids(ipa: &str, map: &HashMap<String, Vec<i64>>, pads: bool) -> Vec<
 
 struct Piper {
     session: Shared,
-    /// The language of the voice: "en-GB".
     tag: &'static str,
     map: HashMap<String, Vec<i64>>,
     scales: [f32; 3],
     rate: u32,
     phonemizer: Phonemizer,
-    /// A pad after each phoneme ([`piper_ids`]); not for a voice of pinyin.
     pads: bool,
-    /// The speaker of a model of several speakers: the input `sid`.
     speaker: Option<i64>,
 }
 
@@ -367,8 +330,6 @@ impl Piper {
             serde_json::from_value(config["phoneme_id_map"].clone()).map_err(engine_error)?;
         let inference = &config["inference"];
         let scale = |key: &str, default: f64| inference[key].as_f64().unwrap_or(default) as f32;
-        // A model of several speakers needs the speaker: the one that `engine_voice`
-        // names after a colon ("model:F"), else the first one.
         let speakers = config["num_speakers"].as_u64().unwrap_or(1);
         let speaker = (speakers > 1).then(|| {
             voice

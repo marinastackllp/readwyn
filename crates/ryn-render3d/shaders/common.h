@@ -1,12 +1,10 @@
-// The shared types and the lighting of the 3D library renderer.
-// Each struct has the layout of the Rust struct of the same name, with or without `Gpu`,
-// in src/gpu.rs or src/scene.rs.
+// Each struct has the layout of the Rust struct of the same name, with or without `Gpu`, in
+// src/gpu.rs or src/scene.rs.
 
 #pragma once
 #include <metal_stdlib>
 using namespace metal;
 
-// Vertex buffer indices.
 #define VERTICES 0
 #define INSTANCES 1
 #define FRAME 2
@@ -15,7 +13,6 @@ using namespace metal;
 #define CONTACTS 5
 #define BOOK_MESH 6
 #define BOOK_LIST 7
-// Fragment buffer indices.
 #define FRAG_FRAME 0
 #define FRAG_MATERIAL 1
 #define FRAG_LAMPS 2
@@ -25,7 +22,6 @@ using namespace metal;
 #define FRAG_BOOK_LIGHT 6
 #define FRAG_PROBES 7
 #define FRAG_REFL 8
-// Texture indices.
 #define TEX_BASE 0
 #define TEX_NORMAL 1
 #define TEX_EMISSIVE 2
@@ -45,7 +41,6 @@ using namespace metal;
 #define TEX_SOURCE 0
 
 #define MAX_LAMPS 8
-// The baked light samples of one book.
 #define BOOK_LIGHT_SAMPLES 8
 
 struct MeshVertex {
@@ -58,8 +53,6 @@ struct MeshVertex {
   float4 edge;
 };
 
-// The grid of the irradiance probes: the first probe and the spacing (w), and the
-// number of probes along each axis.
 struct ProbeGrid {
   float4 origin;
   uint4 dims;
@@ -69,24 +62,21 @@ struct FrameUniforms {
   float4x4 view_proj;
   float4x4 sun_view_proj;
   float4 camera_position;
-  float4 sun_direction; // w: 1 if there is a sun
+  float4 sun_direction;
   float4 sun_color;
-  float4 ambient;       // w: 1 if the cube maps give the indirect light
-  float4 shadow;        // x: filter, y: texel size, z: normal offset, w: depth bias
-  float4 env;           // x: intensity, y: last prefiltered mip, z: lamp count, w: exposure (0: none)
-  float4 gi;            // x: 1 if the light is baked, y: the weight of the baked light (fade), z: 1 with the fine detail
+  float4 ambient;
+  float4 shadow;
+  float4 env;
+  float4 gi;            // x: 1 if the light is baked, y: the weight of the baked light, z: 1 with the fine detail
   ProbeGrid probes;
-  // The screen-space occlusion: x: strength (a power; 0: off), y: occlusion pixels per render pixel,
-  // z, w: a and b of the depth (distance = b / (depth + a)).
   float4 ao;
-  float4 ao_area; // xy: the size of the occlusion area in pixels
-  float4 refl;      // xyz: the origin of the grid of the reflection probes, w: its cell (0: off)
-  float4 refl_dims; // x: the last mip of the reflection probes, yzw: the cells of the grid
+  float4 ao_area;
+  float4 refl;
+  float4 refl_dims;
 };
 
-// A reflection probe.
 struct ReflProbe {
-  float4 capture; // w: 1 when its cube map is drawn
+  float4 capture;
   float4 lo;      // w: the border with the probe before it, along the room (or far away)
   float4 hi;      // w: the border with the probe after it
 };
@@ -94,18 +84,18 @@ struct ReflProbe {
 struct MaterialUniforms {
   float4 base_color;
   float4 emissive;   // w: the large-scale variation
-  float4 params; // roughness, metalness, normal scale, light-map intensity
-  uint4 maps;    // has normal map, has light map, double sided, lighting (0 old, 1 baked map, 2 probes)
-  uint4 kinds;   // has ORM map, view panorama, planks, decal
-  float4 extra;  // bevel radius, alpha cutoff, panorama turn, plank tone spread
-  float4 planks; // width, shortest, longest, texture size; of a window view: x the pull
+  float4 params;
+  uint4 maps;
+  uint4 kinds;
+  float4 extra;
+  float4 planks;
 };
 
 struct Lamp {
   float4 position_range;
-  float4 color;     // w: 0 point, 1 spot
-  float4 direction; // w: cosine of the outer angle
-  float4 params;    // x: cosine of the inner angle
+  float4 color;
+  float4 direction;
+  float4 params;
 };
 
 struct BookInstance {
@@ -124,50 +114,44 @@ struct BookInstance {
 struct BookDraw {
   uint hidden[8];
   uint hidden_count;
-  uint cover; // 1: the front (+x) shows the cover texture
-  uint moved; // 1: a moved book: the probes light it
-  uint mesh;  // 1: the modelled mesh of the book; 0: the box
-  uint list;  // 1: the instance is the place of the book in the list of the visible books (BOOK_LIST)
-  float hand; // a moved book: 0 on the shelf to 1 in the hand
-  packed_float3 light_shift; // a moved book: the shift of the point where its light is sampled
-  float open; // a moved book: the angle of its front board, opened about the joint (radians)
-  uint page;  // a moved book: what the leaves show from TEX_PAGE (PAGE_TITLE, PAGE_SPREAD, PAGE_LEFT)
-  float share; // a moved book with the pages of the reader: the share of the page block read
-  // A moved book that lies on a surface with a light map: the light-map coordinates of a
-  // point are (dot(under_u.xyz, (x, z, 1)), dot(under_v.xyz, (x, z, 1))); under_u.w: the
-  // height of the surface; under_v.w: the share of its light (0: the probes).
+  uint cover;
+  uint moved;
+  uint mesh;
+  uint list;
+  float hand;
+  packed_float3 light_shift;
+  float open;
+  uint page;
+  float share;
   packed_float4 under_u;
   packed_float4 under_v;
 };
 
-// One vertex of the template of the book mesh (src/book_mesh.rs): the position in mm is
-// anchor × size + (dot(x, s), dot(y, s), dot(z, s)) for the shape s of the book (boards,
-// overhang, round, corner).
 struct BookMeshVertex {
   packed_float3 anchor;
-  uint face; // the face of the box (0 to 5) + the part × 8
+  uint face;
   float4 x;
   float4 y;
   float4 z;
 };
 
 struct BookUniforms {
-  float4 accent; // rgb: the accent colour of the slips (linear)
-  float4 spine;  // x: where the spine images begin to fade into the far colour, y: where they end (m)
+  float4 accent;
+  float4 spine;
 };
 
 struct PostUniforms {
-  float4 params; // x: exposure, y: curve (0 neutral, 1 ACES, 2 AgX), zw: render area
-  float4 grade;  // x: contrast, y: saturation, z: vignette, w: grain
-  float4 white;  // rgb: white balance, w: aspect ratio
-  float4 lens;   // x: bloom, y: chromatic aberration, z: distortion, w: zoom of the distortion
-  float4 bloom;  // xy: the area of the source (0 to 1), zw: the size of a source texel (uv)
-  float4 tone;   // x: the saturation of the darkest tones, y: the softness of the lens (pixels),
-                 // z: 1 for a bilinear upscale (a render scale below 0.5)
+  float4 params;
+  float4 grade;
+  float4 white;
+  float4 lens;
+  float4 bloom;
+  float4 tone;
+                 // tone.z: 1 for a bilinear upscale (a render scale below 0.5)
 };
 
 struct FilterUniforms {
-  float4 params; // x: face, y: roughness, z: source face size, w: source mip count
+  float4 params;
 };
 
 struct FullscreenOut {
@@ -187,32 +171,19 @@ struct SurfaceParams {
   float roughness;
   float metalness;
   float3 emissive;
-  // Multiplies the indirect light: baked occlusion.
   float3 occlusion;
-  // Replaces the diffuse light of the environment if `has_light_map`.
   float3 light_map;
   bool has_light_map;
-  // The baked light: the diffuse light of everything
-  // but the sun (as irradiance / π), the visibility of the sun, and whether the baked
-  // light holds the diffuse light of the lamps.
+  // `baked_light` is irradiance / π, without the sun.
   bool baked;
   float3 baked_light;
   float sun_visibility;
   bool baked_lamps;
-  // The shadow map with one filtered tap: the light without the bake while the baked light
-  // fades in, so that the fade costs little.
   bool fast_shadow;
-  // `sun_visibility` holds the visibility of the sun also without `baked`: the light
-  // without the bake while the baked light fades in keeps the baked shadows.
   bool sun_known;
-  // The screen-space occlusion of the indirect light (1: none), and the screen-space
-  // shadow of the sun (1: none).
   float ssao;
   float sun_contact;
-  // A factor of the reflection of the environment: 2 for the two panes of a window.
   float reflection;
-  // The reflection of the probe of the room, and
-  // the luminance of the light of that probe from the side of the normal.
   bool local;
   float3 local_specular;
   float local_irradiance;
@@ -244,10 +215,6 @@ inline SurfaceParams surface_defaults() {
   return s;
 }
 
-// The screen-space occlusion at the fragment `pos` ([[position]]): the blurred occlusion of
-// the half-resolution pass, upsampled with the weights of the four nearest texels by their
-// distance, so that the occlusion of a far wall does not bleed onto the edge of a near
-// book.
 inline void ssao_apply(thread SurfaceParams &sp, float4 pos, constant FrameUniforms &f,
                        texture2d<float> ao) {
   if (f.ao.x <= 0.0) {
@@ -258,11 +225,8 @@ inline void ssao_apply(thread SurfaceParams &sp, float4 pos, constant FrameUnifo
   float2 uv = min(pos.xy * f.ao.y, f.ao_area.xy - 0.5) / size;
   float2 a;
   if (f.gi.z > 0.5) {
-    // The fine detail: the four nearest texels, each by its bilinear weight times the match
-    // of its distance with the distance of the fragment, so that the occlusion of a near
-    // object does not leave a bright rim on the dark corner behind it (and the other way
-    // round). One bilinear sample (without the fine detail) leaves a bright rim of 1 to 2
-    // occlusion texels there.
+    // One bilinear sample leaves a bright rim of 1 to 2 occlusion texels where a near object meets
+    // a dark corner behind it.
     constexpr sampler g(filter::nearest, address::clamp_to_edge);
     float t = f.ao.w / (pos.z + f.ao.z);
     float2 q = uv * size - 0.5;
@@ -280,15 +244,10 @@ inline void ssao_apply(thread SurfaceParams &sp, float4 pos, constant FrameUnifo
   } else {
     a = ao.sample(s, uv).xz;
   }
-  // The strength is a power: above 1 it deepens the occlusion.
   sp.ssao = pow(saturate(a.x), f.ao.x);
   sp.sun_contact = saturate(a.y);
 }
 
-// Specular anti-aliasing (the normal variance of Kaplanyan et al., "Stable Specular
-// Highlights", 2016): where the normal changes within a pixel (a bevel, the weave, a rounded
-// spine far away), the roughness grows by that change, so that a highlight does not break
-// into bright speckles that come and go.
 inline void specular_aa(thread SurfaceParams &s) {
   float3 dx = dfdx(s.normal);
   float3 dy = dfdy(s.normal);
@@ -298,17 +257,13 @@ inline void specular_aa(thread SurfaceParams &s) {
   s.roughness = sqrt(sqrt(saturate(a * a + widen)));
 }
 
-// The baked light of a point is the irradiance on its geometric surface: it does not see
-// the fine relief of a normal map, a rounded edge, or the round back of a book. Most of the
-// light of a room comes from in front of a surface, so a normal turned away from the
-// geometric normal `gn` receives less: about 0.8 of it at 37°. The relief then shows in
-// the diffuse light too, not only in the highlights.
+// The baked light knows only the geometric surface. Without this factor it does not show the relief
+// of a normal map.
 inline float bent_light(float3 n, float3 gn) {
   return saturate(0.35 + 0.65 * dot(n, gn));
 }
 
-// The occlusion of the light that bounces between the surfaces of a crevice: brighter
-// surfaces lose less light (Jimenez et al. 2016, the fit of the multiple bounces).
+// The fit of the multiple bounces of Jimenez et al. 2016 (GTAO).
 inline float3 ao_multi_bounce(float v, float3 albedo) {
   float3 a = 2.0404 * albedo - 0.3324;
   float3 b = -4.7951 * albedo + 0.6417;
@@ -316,9 +271,6 @@ inline float3 ao_multi_bounce(float v, float3 albedo) {
   return max(float3(v), ((v * a + b) * v + c) * v);
 }
 
-// The baked light of a book face at `local` (the position in the box, -0.5 to 0.5). The
-// samples: 0 to 3 on the spine (+z) from the tail to the head, 4 the head (+y), 5 the
-// front cover (+x), 6 the back cover (-x), 7 the fore-edge (-z) and the tail.
 template <typename T>
 inline float4 book_light(device const T *data, uint book, uint face, float3 local) {
   uint base = book * BOOK_LIGHT_SAMPLES;
@@ -335,9 +287,6 @@ inline float4 book_light(device const T *data, uint book, uint face, float3 loca
   }
 }
 
-// The light of the probes at `p` for the normal `n` (irradiance / π): the six directions
-// of each of the eight probes around the point, weighted by their validity, so that the
-// probes inside solids do not darken the light.
 template <typename T>
 inline float3 probe_light(device const T *data, ProbeGrid g, float3 p, float3 n) {
   if (g.dims.x == 0u) {
@@ -386,7 +335,6 @@ inline float3 f_schlick(float3 f0, float v_dot_h) {
   return f0 + (1.0 - f0) * pow(1.0 - v_dot_h, 5.0);
 }
 
-// The light that one light of `irradiance` from direction `l` reflects toward `v`.
 inline float3 direct_light(float3 n, float3 v, float3 l, float3 irradiance,
                            float3 diffuse_color, float3 f0, float a) {
   float n_dot_l = dot(n, l);
@@ -401,8 +349,7 @@ inline float3 direct_light(float3 n, float3 v, float3 l, float3 irradiance,
   return (diffuse_color / M_PI_F + specular) * irradiance * n_dot_l;
 }
 
-// The split-sum factors of the specular environment light, by the analytic fit of
-// Karis ("Physically Based Shading on Mobile").
+// The analytic fit of Karis ("Physically Based Shading on Mobile").
 inline float2 env_brdf(float roughness, float n_dot_v) {
   const float4 c0 = float4(-1.0, -0.0275, -0.572, 0.022);
   const float4 c1 = float4(1.0, 0.0425, 1.04, -0.04);
@@ -421,22 +368,10 @@ constant float2 poisson16[16] = {
     float2(-0.24188840, 0.99706507),  float2(-0.81409955, 0.91437590),
     float2(0.19984126, 0.78641367),   float2(0.14383161, -0.14100790)};
 
-// 1 where the sun reaches the point, 0 in full shadow. With the baked light, a surface that
-// faces the sun (a light-mapped surface, or a book in its place) takes the visibility from
-// the shadow map where the map covers the point and the shadows are on, so that the
-// shadows of chair legs, of window bars on the floor, and of a shelf on the spines below it
-// are crisp. Elsewhere, and with `ShadowQuality::Off`, the baked visibility stays. The bake
-// alone has the texels of the light map (4 to 10 cm) and a few samples for a book: a chair
-// leg, a lamp post, or the gap under a table casts no shadow in it, the edge of a sun patch
-// is a blur of its texels, and the shadow of a shelf on the spines below it is a blotch.
-// Against shadow acne, the sample point moves along the normal (`f.shadow.z`), the shadow
-// pass has a slope-scaled depth bias, and the comparison has a small constant bias
-// (`f.shadow.w`). `outside`: the value where the
-// shadow map does not cover the point, or the shadows are off. `needed`: the surface has no
-// other visibility of the sun (a mesh of the probes, a moved book): with the shadows off, it
-// takes the one filtered tap, so that it does not stand in the full sun inside a bay.
-// `few`: 4 filtered taps for `ShadowQuality::Soft`, and 16 more only at the edge of a
-// shadow (the surfaces with a baked light, which are most of the picture).
+// With baked light, the shadow map still gives the crisp shadows: a texel of the light map (4 to 10
+// cm) loses a chair leg or a window bar.
+// `needed`: the surface has no other visibility of the sun, so it takes one tap also with the
+// shadows off.
 inline float sun_visibility(float3 position, float3 normal, constant FrameUniforms &f,
                             depth2d<float> shadow_map, bool fast = false, float outside = 1.0,
                             bool needed = false, bool few = false) {
@@ -462,11 +397,8 @@ inline float sun_visibility(float3 position, float3 normal, constant FrameUnifor
   float sum = 0.0;
   float radius = 2.5 * f.shadow.y;
   if (few) {
-    // Four taps on the corners of a square, each a 2 × 2 comparison: 16 texels. Only where
-    // they disagree (the edge of a shadow) the 16 taps of the disc follow, so that the edge
-    // is soft and the cost stays small. The corners reach as far as the disc: with a
-    // smaller square, the disc began inside its own edge, and the soft band jumped to 0 or
-    // 1 along the stair steps of the texels.
+    // The corners reach as far as the disc: with a smaller square, the soft band jumps to 0 or 1
+    // along the stair steps of the texels.
     for (int i = 0; i < 4; i++) {
       float2 o = float2((i & 1) ? 0.75 : -0.75, (i & 2) ? 0.75 : -0.75);
       sum += shadow_map.sample_compare(s, uv + o * radius, depth);
@@ -481,11 +413,8 @@ inline float sun_visibility(float3 position, float3 normal, constant FrameUnifor
   return few ? sum / 20.0 : sum / 16.0;
 }
 
-// The visibility of the sun on a book in the hand: the
-// soft filter at every quality of the shadows, as the light of the room. Without
-// the filter, the room takes the soft visibility of the bake: the disc is three times as
-// wide, so that a window bar does not draw a hard dark line over the book. 1 where the map
-// does not cover the point.
+// Without the filter, the room takes the soft visibility of the bake. The disc is then three times
+// as wide, so that a window bar draws no hard line over the book.
 inline float held_sun_visibility(float3 position, float3 normal, constant FrameUniforms &f,
                                  depth2d<float> shadow_map) {
   if (f.shadow.y <= 0.0) {
@@ -501,9 +430,6 @@ inline float held_sun_visibility(float3 position, float3 normal, constant FrameU
                       compare_func::less_equal);
   float depth = ndc.z - f.shadow.w;
   float radius = 2.5 * f.shadow.y * (f.shadow.x < 0.5 ? 3.0 : 1.0);
-  // As the meshes with `few`: four taps on the corners of a square, and the 16 of the disc
-  // only at the edge of a shadow. The book in the hand covers a large part of the view:
-  // 16 taps everywhere cost about 0.4 ms of a frame at 5K.
   float sum = 0.0;
   for (int i = 0; i < 4; i++) {
     float2 o = float2((i & 1) ? 0.75 : -0.75, (i & 2) ? 0.75 : -0.75);
@@ -520,9 +446,6 @@ inline float held_sun_visibility(float3 position, float3 normal, constant FrameU
 
 inline float luminance(float3 c) { return dot(c, float3(0.2126, 0.7152, 0.0722)); }
 
-// The colour of a surface lit by the sun, the lamps, and the environment. With baked
-// light, the sun's visibility and the diffuse light come from the bake, and the lamps add
-// only their specular light if the bake holds their diffuse light.
 inline float3 shade_one(SurfaceParams s, constant FrameUniforms &f, constant Lamp *lamps,
                         depth2d<float> shadow_map, texturecube<float> prefiltered,
                         texturecube<float> irradiance) {
@@ -548,18 +471,13 @@ inline float3 shade_one(SurfaceParams s, constant FrameUniforms &f, constant Lam
   }
 
   int lamp_count = int(f.env.z);
-  // The bake holds the diffuse light of the lamps: only their highlights remain, and a
-  // rough surface has none worth the cost.
   bool lamp_specular_only = s.baked && s.baked_lamps;
-  // The glass of a window (`reflection` above 1) takes no highlight of a lamp: the
-  // highlight of a point light on smooth glass is a large bright ellipse, not the shape of
-  // the lamp.
+  // The glass of a window (`reflection` above 1) takes no highlight: a point light on smooth glass
+  // gives a large bright ellipse, not the shape of the lamp.
   if (!(lamp_specular_only && roughness > 0.8) && s.reflection <= 1.0) {
     float3 lamp_diffuse = lamp_specular_only ? float3(0.0) : diffuse_color;
-    // The lamps of a frame cast no shadows. With the baked light, the bake knows how much
-    // of their light reaches the point: the highlights of all lamps together are at most
-    // the baked irradiance over the irradiance of the lamps without shadows, so that a
-    // lamp behind a wall puts no highlight on the floor in front of it.
+    // The lamps of a frame cast no shadows, so the baked irradiance limits their highlights: a lamp
+    // behind a wall puts none on the floor in front of it.
     float3 lamp_light = float3(0.0);
     float unshadowed = 0.0;
     for (int i = 0; i < lamp_count; i++) {
@@ -604,8 +522,8 @@ inline float3 shade_one(SurfaceParams s, constant FrameUniforms &f, constant Lam
     specular_light = f.ambient.rgb;
   }
   if (s.baked) {
-    // The probe's reflections are of one point of the room: where the bake is darker
-    // than the probe (under a shelf, in a corner), the reflections darken as much.
+    // The probe reflects one point of the room: where the bake is darker (under a shelf, in a
+    // corner), the reflections darken as much.
     float probe = s.local ? s.local_irradiance * f.env.x : luminance(diffuse_light);
     float ratio = luminance(s.baked_light) / max(probe, 1e-4);
     specular_light *= saturate(ratio);
@@ -625,11 +543,6 @@ inline float3 shade_one(SurfaceParams s, constant FrameUniforms &f, constant Lam
   return color;
 }
 
-// `shade_one`, and while the baked light fades in (`f.gi.y` below 1), mixed with the
-// light without the bake, so that the change does not pop. The scene and book fragments
-// call it. Without the baked light, the direct light of the sun and the lamps is Lambert
-// diffuse plus GGX specular (`direct_light`), and a lamp falls off with the inverse square
-// of the distance, times a window that reaches 0 at its range.
 inline float3 shade(SurfaceParams s, constant FrameUniforms &f, constant Lamp *lamps,
                     depth2d<float> shadow_map, texturecube<float> prefiltered,
                     texturecube<float> irradiance) {
@@ -644,10 +557,6 @@ inline float3 shade(SurfaceParams s, constant FrameUniforms &f, constant Lamp *l
   return c;
 }
 
-// The reflection of one probe: rgb the reflected light, a the mean light around the normal.
-// The reflected ray ends on the box of the room, and the cube map of the probe is sampled
-// toward that end (the parallax correction). A rough surface reflects a wide cone: its
-// direction moves toward the plain reflected ray.
 inline float4 probe_reflection(thread const SurfaceParams &s, float3 r, ReflProbe pr, uint slice,
                                float mips, texturecube_array<float> cubes) {
   float3 inv = 1.0 / select(r, float3(1e-6), abs(r) < 1e-6);
@@ -661,10 +570,6 @@ inline float4 probe_reflection(thread const SurfaceParams &s, float3 r, ReflProb
                 luminance(cubes.sample(cube, s.normal, slice, level(mips)).rgb));
 }
 
-// The reflection of the probes of the room at `p`: the grid gives the probe of the point a
-// little in front of the surface. Within `PROBE_BLEND` of the border of two parts of one
-// room, the two probes blend: else the floor changed its tone at a hard line. False if no
-// drawn probe covers the point.
 constant float PROBE_BLEND = 1.5;
 inline bool local_reflection(thread SurfaceParams &s, float3 v, constant FrameUniforms &f,
                              constant ReflProbe *probes, texture3d<ushort> grid,
@@ -705,8 +610,6 @@ inline bool local_reflection(thread SurfaceParams &s, float3 v, constant FrameUn
   return true;
 }
 
-// The direction of the texel at `uv` (v = 0 at the top row) of a face of a cube map, in
-// Metal's face order: +x, -x, +y, -y, +z, -z.
 inline float3 cube_direction(int face, float2 uv) {
   float sc = uv.x * 2.0 - 1.0;
   float tc = uv.y * 2.0 - 1.0;

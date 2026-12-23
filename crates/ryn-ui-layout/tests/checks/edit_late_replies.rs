@@ -1,6 +1,3 @@
-//! A reply that comes to the sheet "Edit details" after a newer choice of the user changes
-//! nothing, also if the sheet that asked is closed and another one is open.
-
 use crate::common;
 
 use common::*;
@@ -15,7 +12,6 @@ fn reopen(v: &mut LibraryWindow, window: &mut Window, cx: &mut Context<LibraryWi
     assert!(v.edit_form().is_some(), "another sheet is open");
 }
 
-/// The sheet of a book, with an image on the clipboard.
 fn sheet_with_an_image(
     cx: &mut TestAppContext,
 ) -> (Entity<LibraryWindow>, &mut gpui::VisualTestContext) {

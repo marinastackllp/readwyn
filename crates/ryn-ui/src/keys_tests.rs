@@ -1,7 +1,5 @@
 use super::*;
 
-/// The shortcuts on Linux: each ⌘ shortcut with Ctrl, the
-/// text fields as on Linux, and Back with Alt+←.
 #[test]
 fn linux_has_the_shortcuts_of_the_table() {
     for (mac, linux) in [
@@ -76,9 +74,6 @@ fn macos_keeps_its_shortcuts() {
     assert_eq!(label("⇧⌘G"), "⇧⌘G");
 }
 
-/// Each shortcut that a text of the UI names goes through `label`, so that Linux shows
-/// "Ctrl+Alt+G". On 2026-11-20 Orca read the tooltip of
-/// the page number of the reader on Linux as "Go to page… ⌥⌘G".
 #[test]
 fn each_shortcut_of_a_text_goes_through_label() {
     fn files(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
@@ -103,7 +98,6 @@ fn each_shortcut_of_a_text_goes_through_label() {
         }
         let source = std::fs::read_to_string(&path).unwrap_or_default();
         for (number, line) in source.lines().enumerate() {
-            // `keys::label` or `keys::label_in_text`.
             if line.contains("shortcut = ") && !line.contains("keys::label") {
                 bare.push(format!("{}:{}", path.display(), number + 1));
             }
@@ -112,9 +106,6 @@ fn each_shortcut_of_a_text_goes_through_label() {
     assert!(bare.is_empty(), "shortcuts without keys::label: {bare:?}");
 }
 
-/// A bound keystroke in the form that `label` reads: the modifiers in the order of macOS
-/// (⌃⌥⇧⌘), then the key. The window "Keyboard shortcuts" shows each key of the menus
-/// with it (`crates/ryn-ui/src/shortcuts.rs`).
 #[test]
 fn a_bound_keystroke_has_the_form_that_label_reads() {
     for (bound, form) in [
@@ -158,7 +149,6 @@ fn a_bound_keystroke_has_the_form_that_label_reads() {
     });
 }
 
-/// On Linux and Windows the form gives the words of `label`: "Ctrl+Alt+=", "Alt+←".
 #[cfg(not(target_os = "macos"))]
 #[test]
 fn linux_labels_a_bound_keystroke_in_words() {
@@ -181,8 +171,6 @@ fn linux_labels_a_bound_keystroke_in_words() {
     }
 }
 
-/// A key in a sentence is one unit: GPUI breaks a line before "+", and the hint of a note
-/// in Tamil broke as "புதிய வரிக்கு Shift" / "+Enter" (U10).
 #[test]
 fn a_key_in_a_sentence_has_no_break_inside_it() {
     assert_eq!(

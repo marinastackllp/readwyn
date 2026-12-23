@@ -1,8 +1,3 @@
-//! The device path of a book: two library books with the same title and first author
-//! get two files on the e-reader. A send never writes over the file of another book: of
-//! another library, of a title in another letter case (the FAT volume of an e-reader finds
-//! a name in any letter case), or a file that no library knows.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -13,7 +8,6 @@ use ryn_fixtures::kindle::write_kindle;
 use ryn_fixtures::kobo::write_device;
 use support::Env;
 
-/// The device path that the log records for `book`.
 fn recorded_path(env: &Env, lib: &LibraryId, book: BookId) -> Option<String> {
     env.core
         .book_device_paths(lib, book)
@@ -27,7 +21,6 @@ fn recorded_path(env: &Env, lib: &LibraryId, book: BookId) -> Option<String> {
 fn a_second_book_of_the_same_title_and_author_keeps_the_first_on_the_kobo() {
     let env = Env::new();
     let lib = env.core.create_library("Main").unwrap().id;
-    // Two translations of one work: the same title and the same first author, another text.
     let mut fagles = BookSpec::new("The Odyssey", "Homer");
     fagles.chapters = vec![vec![
         "Sing to me of the man, Muse, the man of twists and turns.".into(),
@@ -62,14 +55,12 @@ fn a_second_book_of_the_same_title_and_author_keeps_the_first_on_the_kobo() {
     );
 }
 
-/// Two translations of the Odyssey: the same title and first author, another text.
 fn odyssey(text: &str) -> BookSpec {
     let mut spec = BookSpec::new("The Odyssey", "Homer");
     spec.chapters = vec![vec![text.into()]];
     spec
 }
 
-/// Two editions of one novel whose titles differ only in the letter case.
 fn pride(title: &str, text: &str) -> BookSpec {
     let mut spec = BookSpec::new(title, "Jane Austen");
     spec.chapters = vec![vec![text.into()]];
@@ -83,12 +74,10 @@ const PLAIN: &str = "It is a truth universally acknowledged, that a single man i
 const ANNOTATED: &str =
     "Introduction. Austen began the novel in 1796, under the title First Impressions.";
 
-/// The mount of the Kindle of the tests.
 fn kindle(env: &Env) -> std::path::PathBuf {
     env.paths.mount_roots[0].join("Kindle")
 }
 
-/// The form in which the FAT volume of an e-reader compares a path.
 fn fat(path: &str) -> String {
     path.to_lowercase()
 }
@@ -96,7 +85,6 @@ fn fat(path: &str) -> String {
 #[test]
 fn a_send_from_a_second_library_keeps_the_book_of_the_first_library_on_the_kobo() {
     let env = Env::new();
-    // Two libraries that send to one Kobo.
     let first_lib = env.core.create_library("Main").unwrap().id;
     let second_lib = env.core.create_library("Classics").unwrap().id;
     let first = env.add_new_book(&first_lib, "odyssey-fagles.epub", &odyssey(FAGLES));
@@ -150,8 +138,6 @@ fn a_title_that_differs_only_in_letter_case_gets_its_own_file_on_the_kobo() {
     assert_eq!(report.copied, [second], "{report:?}");
     let second_path = recorded_path(&env, &lib, second).expect("the send records a device path");
 
-    // The Kobo's volume is FAT32, which keeps the letter case of a name but finds a file
-    // in any letter case: two paths that differ only in the case name one file there.
     assert_ne!(
         fat(&second_path),
         fat(&first_path),
@@ -166,8 +152,6 @@ fn a_file_that_no_library_knows_stays_on_the_kobo() {
     let lib = env.core.create_library("Main").unwrap().id;
     let book = env.add_new_book(&lib, "odyssey.epub", &odyssey(FAGLES));
     write_device(&env.kobo(), &[]);
-    // A file that the user copied to the Kobo, at the default path of the book in another
-    // letter case.
     let own = env.kobo().join("Books/homer - the odyssey.KEPUB.EPUB");
     std::fs::create_dir_all(own.parent().unwrap()).unwrap();
     std::fs::write(&own, b"the user's own file").unwrap();
@@ -177,7 +161,6 @@ fn a_file_that_no_library_knows_stays_on_the_kobo() {
     assert_eq!(std::fs::read(&own).unwrap(), b"the user's own file");
     let path = recorded_path(&env, &lib, book).unwrap();
     assert_eq!(path, "Books/Homer - The Odyssey (2).kepub.epub");
-    // The next send finds the book at its own path.
     let again = env.core.send_to_device(&lib, &[book]).unwrap();
     assert_eq!(again.already_on_device, [book], "{again:?}");
     assert_eq!(recorded_path(&env, &lib, book).unwrap(), path);
@@ -222,8 +205,6 @@ fn a_send_from_a_second_library_keeps_the_book_of_the_first_library_on_the_kindl
     assert_eq!(report.copied, [first], "{report:?}");
     let first_path = recorded_path(&env, &first_lib, first).unwrap();
     let first_bytes = std::fs::read(kindle(&env).join(&first_path)).unwrap();
-    // The file of the first book is gone from the device, but the first library still
-    // records its path: the book of the second library does not take it.
     std::fs::remove_file(kindle(&env).join(&first_path)).unwrap();
 
     let report = env.core.send_to_device(&second_lib, &[second]).unwrap();
@@ -264,10 +245,6 @@ fn two_titles_that_differ_only_in_letter_case_in_one_send_get_two_files_on_the_k
     );
 }
 
-/// The copy of the device on the server of another computer keeps the names that the
-/// device stores, on a file system that compares names byte for byte (ext4 on Linux). The
-/// FAT volume of the Kobo finds `Books/` and `books/` as one folder, and the send finds a
-/// file as the FAT volume does, so it sees in the same way that the path is taken.
 #[test]
 #[cfg_attr(windows, ignore = "NTFS finds a name in any letter case by design")]
 fn a_file_that_no_library_knows_in_a_folder_of_another_letter_case_stays_on_the_kobo() {
@@ -275,16 +252,10 @@ fn a_file_that_no_library_knows_in_a_folder_of_another_letter_case_stays_on_the_
     let lib = env.core.create_library("Main").unwrap().id;
     let book = env.add_new_book(&lib, "odyssey.epub", &odyssey(FAGLES));
     write_device(&env.kobo(), &[]);
-    // A book that the user copied to the Kobo, in a folder `books` that the user made, at
-    // the default path of the library book: the FAT volume of the Kobo finds it at
-    // `Books/Homer - The Odyssey.kepub.epub`.
     let own = env.kobo().join("books/Homer - The Odyssey.kepub.epub");
     std::fs::create_dir_all(own.parent().unwrap()).unwrap();
     std::fs::write(&own, b"the user's own file").unwrap();
     if env.kobo().join("Books").exists() {
-        // A file system that finds a name in any letter case (APFS on a Mac): the folder
-        // is found byte for byte too. The copy of a device on a Linux server is on a file
-        // system that keeps the two names apart.
         ryn_test_rules::skip("the file system of the test finds a name in any letter case");
         return;
     }
@@ -300,23 +271,18 @@ fn a_file_that_no_library_knows_in_a_folder_of_another_letter_case_stays_on_the_
     );
     let path = recorded_path(&env, &lib, book).expect("the send records a device path");
     assert_eq!(path, "Books/Homer - The Odyssey (2).kepub.epub");
-    // The new file goes into the folder that the FAT volume finds: no second folder.
     assert!(
         env.kobo()
             .join("books/Homer - The Odyssey (2).kepub.epub")
             .is_file()
     );
     assert!(!env.kobo().join("Books").exists());
-    // The next send finds the book at its own path.
     let again = env.core.send_to_device(&lib, &[book]).unwrap();
     assert_eq!(again.already_on_device, [book], "{again:?}");
     assert_eq!(recorded_path(&env, &lib, book).unwrap(), path);
 }
 
-/// A folder of the Kobo that does not read is a fault of the e-reader, never a folder
-/// without files: the check whether the default path of the book is free cannot see the
-/// file that the user copied there, so the send stops and writes over no file. The fault
-/// comes from `ryn_device::files::test_faults`: root reads a folder without permission.
+/// The fault comes from `test_faults`: root reads a folder without permission.
 #[test]
 #[cfg_attr(windows, ignore = "NTFS finds a name in any letter case by design")]
 fn a_send_stops_when_the_folder_of_the_path_does_not_read() {
@@ -351,9 +317,6 @@ fn a_send_stops_when_the_folder_of_the_path_does_not_read() {
     assert_eq!(recorded_path(&env, &lib, book), None);
 }
 
-/// The records of the device paths of `lib` are lost while the files stay on the e-reader:
-/// a send that a fault stopped before its append, or a power loss that took the append. The
-/// test forgets the device, which removes the records and keeps the files.
 fn lose_the_records(env: &Env, lib: &LibraryId, book: BookId) -> String {
     let (key, path, _) = env.core.book_device_paths(lib, book).unwrap().remove(0);
     env.core.forget_device(&key).unwrap();
@@ -361,9 +324,6 @@ fn lose_the_records(env: &Env, lib: &LibraryId, book: BookId) -> String {
     path
 }
 
-/// A file at the default path that no library records, with the bytes that the send writes,
-/// is the file of the book that an earlier send wrote: the next send writes nothing there
-/// and records the path. A second file of the book would stay on the e-reader for ever.
 #[test]
 fn a_file_of_the_same_bytes_without_its_record_is_the_file_of_the_book_on_the_kobo() {
     let env = Env::new();

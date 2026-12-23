@@ -1,7 +1,3 @@
-//! The check of the files of the libraries with the code of `ryn-store`, without the core:
-//! each line of each log segment is whole with its CRC-32, and each blob has the hash of its
-//! name. This check does not trust the program that wrote the files.
-
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
@@ -10,18 +6,15 @@ use ryn_store::log::read_segment;
 
 use crate::journey::Result;
 
-/// What the check read, for the record.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct FilesReport {
     pub libraries: usize,
     pub segments: usize,
     pub records: usize,
     pub blobs: usize,
-    /// Each fault: a file and what is wrong with it.
     pub faults: Vec<String>,
 }
 
-/// The data folders of the libraries of `libraries.json` in the app folder `app`.
 pub fn library_folders(app: &Path) -> Result<Vec<PathBuf>> {
     let path = app.join("libraries.json");
     let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
@@ -41,7 +34,6 @@ pub fn library_folders(app: &Path) -> Result<Vec<PathBuf>> {
         .collect()
 }
 
-/// Checks the files of each library of the app folder `app`.
 pub fn check(app: &Path) -> Result<FilesReport> {
     let mut report = FilesReport::default();
     for folder in library_folders(app)? {
@@ -51,7 +43,6 @@ pub fn check(app: &Path) -> Result<FilesReport> {
     Ok(report)
 }
 
-/// Checks the log and the blobs of one library folder.
 pub fn check_library(folder: &Path, report: &mut FilesReport) {
     for path in entries(&folder.join("log"), "jsonl", report) {
         match read_segment(&path) {
@@ -99,9 +90,6 @@ pub fn check_library(folder: &Path, report: &mut FilesReport) {
     }
 }
 
-/// Each queue of changes for another computer in the folder `offline` (`Offline` of the app
-/// folder: `<server>/queue.jsonl`, `crates/ryn-client/src/offline.rs`), with its count of
-/// lines that are not empty. A missing folder has none.
 pub fn queues(offline: &Path) -> Result<Vec<(PathBuf, usize)>> {
     let Ok(list) = std::fs::read_dir(offline) else {
         return Ok(Vec::new());
@@ -122,11 +110,8 @@ pub fn queues(offline: &Path) -> Result<Vec<(PathBuf, usize)>> {
     Ok(queues)
 }
 
-/// The length and the time of change of a file.
 type Stamp = (PathBuf, u64, Option<SystemTime>);
 
-/// The folders under `roots` and the stamp of each file in them, in the order of their
-/// paths: two stamps differ after a write. A missing root gives none.
 fn walk(roots: &[PathBuf]) -> (Vec<PathBuf>, Vec<Stamp>) {
     let mut folders = roots.to_vec();
     let mut seen = Vec::new();
@@ -152,10 +137,8 @@ fn walk(roots: &[PathBuf]) -> (Vec<PathBuf>, Vec<Stamp>) {
     (seen, found)
 }
 
-/// The changes of the files of the libraries of an app folder after `Watch::start`. The
-/// kernel keeps each event (inotify on Linux, kqueue on macOS), so a file that the app makes
-/// and removes between two looks still counts: a write that a full disk stops leaves no
-/// file. A change of the stamps counts too, also on a system without the events.
+/// The events also count a file that the app makes and removes between two looks: a write that a
+/// full disk stops leaves no file.
 pub struct Watch {
     roots: Roots,
     before: Vec<Stamp>,
@@ -163,13 +146,10 @@ pub struct Watch {
 }
 
 impl Watch {
-    /// Starts to watch the files of the libraries of `app`. No library yet: no file.
     pub fn start(app: &Path) -> Watch {
         Watch::of(Roots::Libraries(app.to_path_buf()))
     }
 
-    /// Starts to watch the files under `folder`, for example the folder `Offline` of the
-    /// app folder.
     pub fn folder(folder: &Path) -> Watch {
         Watch::of(Roots::Folder(folder.to_path_buf()))
     }
@@ -184,8 +164,6 @@ impl Watch {
         }
     }
 
-    /// The first change since the start: the file, or the folder whose list changed. `None`
-    /// if nothing changed.
     pub fn changed(&mut self) -> Option<PathBuf> {
         if let Some(path) = self.events.as_mut().and_then(events::Events::next) {
             return Some(path);
@@ -202,12 +180,8 @@ impl Watch {
     }
 }
 
-/// What a [`Watch`] watches.
 enum Roots {
-    /// The folders of the libraries of an app folder, read again at each look: a library
-    /// that the step makes counts too.
     Libraries(PathBuf),
-    /// One folder.
     Folder(PathBuf),
 }
 
@@ -220,8 +194,6 @@ impl Roots {
     }
 }
 
-/// The events of inotify: one watch on each folder, for each entry that comes, changes, or
-/// goes.
 #[cfg(target_os = "linux")]
 mod events {
     use std::collections::HashMap;
@@ -265,9 +237,7 @@ mod events {
             })
         }
 
-        /// The path of the first waiting event, without a wait.
         pub fn next(&mut self) -> Option<PathBuf> {
-            // u64 words align the buffer for the header of an event.
             let mut buffer = [0u64; 512];
             let size = std::mem::size_of_val(&buffer);
             // SAFETY: the buffer has `size` bytes, and fd does not block.
@@ -278,7 +248,6 @@ mod events {
         }
     }
 
-    /// The path of the first event of `bytes`: the folder of its watch, and its name.
     fn first(bytes: &[u8], folders: &HashMap<i32, PathBuf>) -> Option<PathBuf> {
         let header = std::mem::size_of::<libc::inotify_event>();
         if bytes.len() < header {
@@ -288,7 +257,7 @@ mod events {
         let event: libc::inotify_event = unsafe { std::ptr::read_unaligned(bytes.as_ptr().cast()) };
         let end = (header + event.len as usize).min(bytes.len());
         let name = bytes[header..end].split(|byte| *byte == 0).next()?;
-        // A full queue (IN_Q_OVERFLOW) has no watch: something changed.
+        // A full queue (`IN_Q_OVERFLOW`) has no watch: something changed.
         let folder = folders
             .get(&event.wd)
             .map_or(Path::new("/"), PathBuf::as_path);
@@ -296,9 +265,8 @@ mod events {
     }
 }
 
-/// The events of kqueue: one watch on each folder for each entry that comes or goes, and one
-/// on each file for each write. kqueue names no entry of a folder, so the list of each folder
-/// at the open gives the entry that came or went, as inotify names it on Linux.
+/// kqueue names no entry of a folder, so the list of each folder at the open gives the entry that
+/// came or went.
 #[cfg(target_os = "macos")]
 mod events {
     use std::collections::HashMap;
@@ -310,7 +278,6 @@ mod events {
     pub struct Events {
         queue: OwnedFd,
         watched: HashMap<usize, (OwnedFd, PathBuf)>,
-        /// The entries of each watched folder at the open.
         lists: HashMap<PathBuf, Vec<PathBuf>>,
     }
 
@@ -370,7 +337,6 @@ mod events {
             })
         }
 
-        /// The path of the first waiting event, without a wait.
         pub fn next(&mut self) -> Option<PathBuf> {
             // SAFETY: kevent is plain data; zero is a valid value of each field.
             let mut event: libc::kevent = unsafe { std::mem::zeroed() };
@@ -402,7 +368,6 @@ mod events {
         }
     }
 
-    /// The entries of `folder`, in the order of their paths.
     fn entries(folder: &Path) -> Vec<PathBuf> {
         let mut list: Vec<PathBuf> = std::fs::read_dir(folder)
             .map(|list| list.flatten().map(|entry| entry.path()).collect())
@@ -411,8 +376,6 @@ mod events {
         list
     }
 
-    /// The first entry of `folder` that came since `before`, else the first that went, else
-    /// the folder (an entry that came and went).
     fn entry_that_changed(folder: &Path, before: &[PathBuf]) -> PathBuf {
         let now = entries(folder);
         now.iter()
@@ -422,7 +385,6 @@ mod events {
     }
 }
 
-/// No events on another system: the stamps alone.
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
 mod events {
     use std::path::PathBuf;
@@ -440,8 +402,6 @@ mod events {
     }
 }
 
-/// The regular files of `folder` with the extension `extension` (any for an empty one), in
-/// the order of their names. A missing folder has none.
 fn entries(folder: &Path, extension: &str, report: &mut FilesReport) -> Vec<PathBuf> {
     let Ok(list) = std::fs::read_dir(folder) else {
         return Vec::new();

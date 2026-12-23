@@ -1,10 +1,3 @@
-//! The card of the last time that Readwyn closed unexpectedly
-//! (`LibraryClosedUnexpectedly.dc.html`): a card in the sidebar above the device card, with
-//! "Show report" and "Dismiss". It shows once the window opens, if the app or the background
-//! server wrote a report that the user did not dismiss (`ryn_platform::crash::pending`).
-//! "Show report" shows the report file in Finder, or in the file manager of the system
-//! (`reveal_path`).
-
 use crate::window::prelude::*;
 
 impl LibraryWindow {
@@ -20,7 +13,6 @@ impl LibraryWindow {
         );
     }
 
-    /// "Dismiss": the card and its report do not show again.
     pub fn dismiss_crash_report(&mut self, cx: &mut Context<Self>) {
         let Some(report) = self.state.crash.dismiss() else {
             return;
@@ -34,7 +26,6 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    /// The card (`.card` in the sidebar of `LibraryClosedUnexpectedly.dc.html`).
     pub(crate) fn render_crash_card(&self, t: &Theme, cx: &mut Context<Self>) -> Option<Div> {
         let colors = &t.colors;
         let path = self.state.crash.report()?.path.clone();
@@ -64,8 +55,6 @@ impl LibraryWindow {
                         )
                         .child(ui::sm(t).child(ryn_text::text!("crash-saved"))),
                 )
-                // The two buttons share the row. If their labels do not fit side by side
-                // (a translation), each takes a row of its own.
                 .child(
                     div()
                         .flex()

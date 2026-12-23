@@ -1,11 +1,8 @@
-//! The formulas of a chapter in the layout of the reader.
-
 use super::tests::FakeMeasure;
 use super::*;
 use ryn_api::{Formula, RunStyle, StyledRun};
 
 fn config() -> LayoutConfig {
-    // 10 px text: 5 px per character, 20 characters per line.
     LayoutConfig {
         width: 100.0,
         height: 200.0,
@@ -38,7 +35,6 @@ fn formula(start: u32, text: &str, mathml: &str, block: bool) -> Formula {
     }
 }
 
-/// A chapter of one paragraph "Let x + 1 be." where "x + 1" is a formula.
 fn inline_chapter(mathml: &str) -> RenderChapter {
     RenderChapter {
         blocks: vec![RenderBlock::Text(TextBlock {
@@ -75,7 +71,6 @@ fn a_formula_is_one_fragment_with_its_text_and_its_drawing() {
     assert_eq!((f.start, f.end()), (4, 9));
     let drawing = f.math.as_ref().expect("the drawing of the formula");
     assert_eq!(f.width, drawing.width);
-    // The drawing is narrower than the five characters of its text.
     assert!(f.width < 25.0, "{}", f.width);
     assert_eq!(page.start, 0);
     assert_eq!(page.end, 13);
@@ -86,12 +81,9 @@ fn a_formula_is_one_unit_for_a_selection_and_a_hit_test() {
     let layout = paginate(&inline_chapter(SUM), &config(), &FakeMeasure);
     let page = &layout.pages[0];
     let f = fragments(page)[1].clone();
-    // A range inside the formula covers the whole drawing.
     let rects = range_rects(page, 5..6, &FakeMeasure);
     assert_eq!(rects.len(), 1);
     assert_eq!((rects[0].x, rects[0].width), (f.x, f.width));
-    // A point on the formula is on its first character; the nearest boundary is its
-    // start or its end.
     let line = &page.lines[0];
     let y = line.top + line.height / 2.0;
     assert_eq!(char_at(page, f.x + f.width * 0.9, y, &FakeMeasure), Some(4));
@@ -154,7 +146,6 @@ fn a_display_formula_is_centred_without_an_indent_with_half_a_line_around_it() {
     let f = &lines[1].fragments[0];
     let middle = f.x + f.width / 2.0;
     assert!((middle - 50.0).abs() < 0.01, "{middle}");
-    // Half a line (7.5 px) above and below the formula.
     assert_eq!(lines[1].top - (lines[0].top + lines[0].height), 7.5);
     assert_eq!(lines[2].top - (lines[1].top + lines[1].height), 7.5);
 }
@@ -196,7 +187,6 @@ fn a_formula_that_does_not_parse_shows_its_text() {
 
 #[test]
 fn a_word_with_a_formula_never_breaks_inside_the_formula() {
-    // "(x + 1)," as one word at the end of a full line: it moves to the next line whole.
     let chapter = RenderChapter {
         blocks: vec![RenderBlock::Text(TextBlock {
             scale: 1.0,

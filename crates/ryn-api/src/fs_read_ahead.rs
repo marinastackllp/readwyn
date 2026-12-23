@@ -1,28 +1,11 @@
-//! A request to the system to read a file ahead, in large reads, before a program reads it
-//! a page at a time.
-//!
-//! SQLite reads the cache of a library through a memory map. If the file is not in
-//! the memory of the system (after a start of the computer, or after a large build), each
-//! page that a statement reads waits for its own read of the disk. The first list of a
-//! library of 10,000 books then took 100 ms in the macOS VM, against 21 ms from the memory
-//! of the system.
-//!
-//! The request does not wait for the reads. A failure changes nothing: the program reads
-//! the file as before.
-//!
-//! The request runs on a thread of its own. Reason: on macOS, the request itself
-//! (`F_RDADVISE`) does not return at once. On 2026-12-15 in the macOS VM, it took 12.8 ms
-//! for the cache of 10,000 books (47 MB), also with the file in memory, and the first
-//! switch to the library waited for it.
+//! SQLite reads the cache of a library through a memory map: each page that is not in memory waits
+//! for its own read of the disk. The request has its own thread because `F_RDADVISE` of macOS does
+//! not return at once (12.8 ms for 47 MB).
 
 use std::fs::File;
 use std::path::Path;
 use std::thread::JoinHandle;
 
-/// Asks the system to read the first `max` bytes of the file at `path` ahead, on a thread
-/// of its own. The caller can drop the handle: the thread ends by itself. On a system
-/// without such a request, or if the file does not open, nothing happens and there is no
-/// handle.
 pub fn read_ahead(path: &Path, max: u64) -> Option<JoinHandle<()>> {
     if !ADVISES {
         return None;
@@ -38,7 +21,6 @@ pub fn read_ahead(path: &Path, max: u64) -> Option<JoinHandle<()>> {
         .ok()
 }
 
-/// True on a system with a request to read ahead.
 const ADVISES: bool = cfg!(any(
     target_os = "macos",
     target_os = "linux",

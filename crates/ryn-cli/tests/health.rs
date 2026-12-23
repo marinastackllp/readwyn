@@ -1,6 +1,3 @@
-//! Library health, the duplicates, the upkeep of a library, and the details and covers from
-//! the sources through `readwyn-cli` (the module doc of `crates/ryn-cli/src/health.rs`).
-
 mod common;
 
 use common::{Home, moby, path};
@@ -10,12 +7,10 @@ use ryn_fixtures::books::BookSpec;
 use ryn_store::Event;
 use serde_json::{Value, json};
 
-/// A home with a book whose title has the wrong case: a finding of the check `case`.
 fn wrong_case(home: &Home) -> u64 {
     home.add(&BookSpec::new("the remains of the day", "Kazuo Ishiguro"))
 }
 
-/// A home with Moby-Dick twice: a group of duplicates.
 fn twice(home: &Home) -> (u64, u64) {
     let first = home.add(&moby());
     let mut other = moby();
@@ -70,8 +65,6 @@ fn a_finding_has_an_id_and_its_fix_is_previewed_then_applied() {
     assert_eq!(title, "The Remains of the Day");
 }
 
-/// "Fix case" and "Move to series" both change the title of the book. One run of both would
-/// keep one title and still set the series, so the command makes neither.
 #[test]
 fn two_fixes_that_give_a_book_different_titles_are_refused_and_change_nothing() {
     let home = Home::new();
@@ -94,7 +87,6 @@ fn two_fixes_that_give_a_book_different_titles_are_refused_and_change_nothing() 
         }
     }
 
-    // The same finding twice gives the same change, and one fix after the other works.
     home.run(&["health", "fix", "case", &case, "--apply"])
         .json();
     home.run(&["health", "fix", &series, "--apply"]).json();
@@ -191,7 +183,6 @@ fn book_merge_keeps_the_first_book_and_removes_the_others() {
     .json();
     let books = home.run(&["books"]).json();
     assert_eq!(ids(&books["books"]), vec![second]);
-    // A merge needs another book.
     assert_eq!(
         home.run(&["book", "merge", &second.to_string(), &second.to_string()])
             .code,
@@ -199,8 +190,6 @@ fn book_merge_keeps_the_first_book_and_removes_the_others() {
     );
 }
 
-/// The user can name the kept book for a format that only the other book has. The merge
-/// removes the other book, so it would remove the only file of the format.
 #[test]
 fn a_merge_that_takes_a_file_from_a_book_without_it_is_refused_and_keeps_each_book() {
     let home = Home::new();
@@ -216,7 +205,6 @@ fn a_merge_that_takes_a_file_from_a_book_without_it_is_refused_and_keeps_each_bo
         .as_u64()
         .unwrap();
     let (keep, other) = (pdf.to_string(), epub.to_string());
-    // The kept book has no EPUB, the other book has no PDF, and the third ID is in no merge.
     for file in [
         format!("epub={pdf}"),
         format!("pdf={epub}"),
@@ -266,7 +254,6 @@ fn books_that_are_no_duplicates_never_match_until_unignored() {
     assert_eq!(home.run(&["duplicates", "merge", "999"]).code, 3);
 }
 
-/// The list of the groups ends at `MAX_GROUPS`. A merge finds the group of a book past it.
 #[test]
 fn a_group_past_the_end_of_the_list_is_merged_by_the_id_of_its_book() {
     let home = Home::new();
@@ -274,7 +261,6 @@ fn a_group_past_the_end_of_the_list_is_merged_by_the_id_of_its_book() {
     let events: Vec<Event> = (1..=pairs * 2)
         .map(|id| Event::BookAdded {
             book: BookId(id),
-            // The groups come by title: the books of the last pair are the last group.
             title: format!("Volume {:04}", id.div_ceil(2)),
             authors: vec!["Ursula Vane".into()],
             added_at: Timestamp(id as i64),
@@ -327,8 +313,6 @@ fn the_library_is_checked_compacted_and_ordered() {
     assert_eq!(home.run(&["library", "order", "Nothing"]).code, 3);
 }
 
-/// Without a metadata source, a fetch of details or covers ends with each book kept: the
-/// job runs, and its review has nothing to apply.
 #[test]
 fn a_fetch_of_details_and_covers_runs_as_a_job_and_its_review_applies() {
     let home = Home::new();
@@ -360,8 +344,6 @@ fn a_fetch_of_details_and_covers_runs_as_a_job_and_its_review_applies() {
     assert_eq!(home.run(&["details", "found", "999999"]).code, 3);
 }
 
-/// A wrong key of `--fields` is a mistake in the command: the fix does not run. A key that a
-/// change of another field has, as `authors` for the title, is no mistake.
 #[test]
 fn a_fix_with_a_wrong_key_of_fields_changes_nothing() {
     let home = Home::new();

@@ -1,13 +1,7 @@
-// Tests of `crates/ryn-reading/src/search.rs`: the context of a match of Find in the book
-// speaks each formula with the words that the reader speaks for it, not with the text of
-// its MathML.
-
 use ryn_reader::ReaderDoc;
 
 use super::*;
 
-/// The sample book of `ryn_fixtures::structure`, open in the reader. Its third chapter
-/// has the display formula (a+b)/2, then "A simpler rule, x+1, counts the extra hour".
 fn keeper() -> (tempfile::TempDir, ReaderDoc) {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("keeper.epub");
@@ -52,13 +46,9 @@ fn a_formula_after_a_match_is_its_spoken_words() {
         "{:?}",
         context.after
     );
-    // The display formula before the match is a block of its own: the context stays in the
-    // paragraph of the match.
     assert_eq!(context.before, "A ");
 }
 
-/// The context of a match stays in its block: no text of the block before or after it, and
-/// no "…" at the edge of the block.
 #[test]
 fn the_context_of_a_match_stays_in_its_block() {
     let (_dir, doc) = keeper();
@@ -69,7 +59,6 @@ fn the_context_of_a_match_stays_in_its_block() {
     assert!(!context.before.contains("fraction"), "{:?}", context.before);
 }
 
-/// A block that is longer than the context on a side is cut there with "…", as before.
 #[test]
 fn a_long_block_is_cut_with_an_ellipsis() {
     let (_dir, doc) = keeper();
@@ -81,8 +70,6 @@ fn a_long_block_is_cut_with_an_ellipsis() {
 #[test]
 fn a_formula_with_a_description_is_its_description() {
     let (_dir, doc) = keeper();
-    // `alttext="d equals 3.57 times the square root of h"`: 40 characters, so the context
-    // of 40 characters starts after its first word.
     let context = context_of(&doc, "kilometres");
     assert!(
         context
@@ -100,7 +87,6 @@ fn the_place_of_a_match_does_not_move_with_the_words_of_a_formula() {
     let found = search_doc(&doc, "extra hour");
     let m = found.matches[0];
     let chapter = doc.chapter_text(m.chapter as usize).unwrap();
-    // The match is on the canonical text, where the formula is "x+1".
     assert_eq!(
         chapter.slice(m.start as usize..m.end as usize),
         "extra hour"

@@ -1,9 +1,3 @@
-//! A read of `vocab.db` changes no file of the Kindle: no rollback of a journal, no
-//! checkpoint of a WAL, no new file, and no removal of a file. Each check reads the words
-//! through the path of the sync (`KindleDevice::read_words`) and compares each file of the
-//! folder of the database, the list of the files, and the time of the folder with their
-//! state before the read.
-
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::{Duration, SystemTime};
@@ -12,8 +6,6 @@ use ryn_fixtures::kindle::{VOCAB_WORDS, VocabFiles, write_vocab};
 use ryn_fixtures::sqlite::name_super_journal;
 use ryn_kindle::KindleDevice;
 
-/// Each file of `folder` with its bytes and its modification time, and the modification
-/// time of the folder: a new or a removed file changes the time of the folder.
 #[derive(Debug, PartialEq, Eq)]
 struct Files {
     files: BTreeMap<String, (Vec<u8>, SystemTime)>,
@@ -35,8 +27,6 @@ fn files_of(folder: &Path) -> Files {
     Files { files, folder }
 }
 
-/// Reads the words of a Kindle whose `vocab.db` is in the state `state`, and gives the
-/// files before and after the read, with the words.
 fn read_in(state: VocabFiles) -> (Files, Files, Vec<String>) {
     let root = tempfile::tempdir().unwrap();
     let mount = root.path().join("Kindle");
@@ -99,10 +89,6 @@ fn a_read_of_a_database_in_wal_mode_without_its_files_makes_no_file() {
     check(VocabFiles::Wal);
 }
 
-/// A `-journal` file whose end names a super-journal: after a rollback, SQLite deletes the
-/// file of that name, also a file outside the device. The read refuses the database, and
-/// the file stays. The error is no fault of the computer, so the sync leaves out My Words
-/// with a note (`ryn_device_sync::device_sync`).
 #[test]
 fn a_journal_that_names_a_super_journal_is_refused_and_the_named_file_stays() {
     let root = tempfile::tempdir().unwrap();

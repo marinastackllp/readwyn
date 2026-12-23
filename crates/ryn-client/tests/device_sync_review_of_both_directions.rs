@@ -1,12 +1,3 @@
-//! The review of a device sync shows the other direction again without a new read of the
-//! device (`SyncState::show_kept_direction` of `ryn-view`). Apply on that review uses the
-//! preview that the core kept for that direction (`crates/ryn-device-sync/src/device_sync.rs`).
-//!
-//! On this Mac, the core keeps the last preview of each direction. Through another Mac,
-//! each preview works on a new copy of the device (`DeviceCopy`), and the server of the
-//! other Mac keeps one preview of each Mac: the client keeps the copy of each preview, so
-//! an apply that the server refuses does not lose the copy of another preview.
-
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -125,7 +116,6 @@ impl Mac {
             .unwrap()
     }
 
-    /// The texts of the highlights on the Kobo of this Mac.
     fn kobo_highlights(&self) -> Vec<String> {
         ryn_kobo::detect(&self.paths.mount_roots[0])
             .remove(0)
@@ -144,8 +134,6 @@ fn every_change() -> SyncChoices {
     }
 }
 
-/// Piranesi on a Kobo at `mount`, as the KEPUB of the standard book, opened, with no Kobo
-/// highlight.
 fn piranesi_on_kobo(mount: &Path) {
     let spec = ryn_fixtures::calibre::standard_books()
         .into_iter()
@@ -170,7 +158,6 @@ fn piranesi_on_kobo(mount: &Path) {
     write_device(mount, std::slice::from_ref(&book));
 }
 
-/// A green highlight of [`QUOTE`] in Piranesi, made on `mac`.
 fn highlight_the_quote(mac: &Mac, library: &LibraryId) {
     let epub = mac.server.core().book_file(library, PIRANESI).unwrap();
     let text = ryn_formats::BookText::open(&epub)
@@ -205,7 +192,6 @@ fn the_review_of_the_other_direction_applies_on_this_mac() {
 
     let to_device = mac.preview(&library, SyncDirection::ToDevice);
     let from_device = mac.preview(&library, SyncDirection::FromDevice);
-    // The user goes back to the tab Readwyn → Device, and applies it.
     let report = mac
         .client
         .apply_device_sync(&library, to_device.id, &every_change())
@@ -227,25 +213,18 @@ fn the_review_of_the_other_direction_applies_through_another_mac() {
     highlight_the_quote(&a, &library);
     b.pair_with(&a, Level::Reading);
     piranesi_on_kobo(&b.kobo());
-    // A Kobo that a sync of Readwyn met before has its ID: through another Mac, each preview
-    // reads a new copy of the device at a new path, and the ID says that it is the same
-    // device. A Kobo without an ID gets it only at its first apply.
     ryn_kobo::detect(&b.paths.mount_roots[0])
         .remove(0)
         .write_device_id("6f1d2c3b-4a5e-4f60-8b7c-9d0e1f2a3b4c")
         .unwrap();
 
-    // The reader reviews To the device first, then the other tab, then goes back.
     let to_device = b.preview(&library, SyncDirection::ToDevice);
     let from_device = b.preview(&library, SyncDirection::FromDevice);
-    // The server of Mac A keeps the latest preview of each direction of each Mac, with its
-    // copy of the device: the review of the other direction, shown again, applies.
     let report = b
         .client
         .apply_device_sync(&library, to_device.id, &every_change())
         .unwrap();
     assert_eq!(report.highlights_added, 1, "{report:?}");
-    // The apply changed the device: the preview of the other direction is out of date.
     assert!(
         b.client
             .apply_device_sync(&library, from_device.id, &every_change())

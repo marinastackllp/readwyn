@@ -1,6 +1,3 @@
-//! The delete of a highlight in the reader with its Undo, and the close of a bar whose page
-//! goes.
-
 use parking_lot::Mutex;
 use ryn_api::{
     Annotation, AnnotationKind, ApiError, ApiResult, BookDetail, BookId, HighlightColor, LibraryId,
@@ -10,7 +7,6 @@ use ryn_api::{
 use super::*;
 use crate::reader::source::{Notice, Source};
 
-/// A library with one book. With `lost`, the library cannot be read.
 struct OneBook {
     detail: Mutex<BookDetail>,
     lost: bool,
@@ -92,7 +88,6 @@ fn a_delete_gives_the_whole_highlight_to_its_undo() {
     assert_eq!(failed.undo, Some(undo), "the user can try again");
 }
 
-/// Without the highlight there is no Undo to offer, so a library that cannot be read keeps it.
 #[test]
 fn a_library_that_cannot_be_read_deletes_nothing() {
     let backend = library(vec![annotation("h", None)], true);
@@ -100,7 +95,6 @@ fn a_library_that_cannot_be_read_deletes_nothing() {
     assert_eq!(backend.detail.lock().annotations.len(), 1);
 }
 
-/// Another device deleted the highlight first: the message has no Undo.
 #[test]
 fn a_highlight_that_the_library_does_not_list_has_no_undo() {
     let backend = library(vec![], false);
@@ -139,8 +133,6 @@ fn marks(note: Option<&str>, editing: bool) -> ReaderMarks {
     marks
 }
 
-/// The page goes under the bar: the bar closes, a typed note is stored, and no highlight is
-/// deleted.
 #[test]
 fn a_bar_whose_page_goes_keeps_the_typed_note_and_the_highlight() {
     let mut first = marks(None, true);
@@ -164,8 +156,6 @@ fn a_bar_whose_page_goes_keeps_the_typed_note_and_the_highlight() {
     }
 }
 
-/// A press beside the editor stores a typed note and keeps the highlight that "Add note" made.
-/// Without a new text the popover stays for its close, which removes that highlight.
 #[test]
 fn an_end_that_is_not_cancel_takes_only_a_new_text() {
     let mut first = marks(None, true);
@@ -185,8 +175,6 @@ fn an_end_that_is_not_cancel_takes_only_a_new_text() {
     assert_eq!(empty.close_popover(), Some("h".into()));
 }
 
-/// The bar and the delete of a highlight belong to its own chapter, not to the chapter of the
-/// place.
 #[test]
 fn a_highlight_is_found_in_its_own_chapter() {
     let mut model = model();

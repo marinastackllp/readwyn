@@ -16,7 +16,6 @@ fn file() -> IconFile {
     }
 }
 
-/// A folder with the program of the app, as `Contents/Helpers/readwyn-icon`.
 fn program(dir: &Path, app: &str) -> PathBuf {
     let helpers = dir.join(app).join("Contents/Helpers");
     fs::create_dir_all(&helpers).expect("folder");
@@ -59,14 +58,12 @@ fn a_helper_is_ready_only_when_its_icon_is_on_this_computer() {
     let folder = dir.path().join("Accent Icons");
     let program = program(dir.path(), "Readwyn.app");
     assert_eq!(ready(&folder, Accent::Mint, &file(), &program), Ok(None));
-    // A part of the icon is not the icon.
     let car = folder.join("Readwyn Mint.app/Contents/Resources/Assets.car");
     fs::create_dir_all(car.parent().expect("folder")).expect("folder");
     fs::write(&car, &CAR[..4]).expect("part");
     assert_eq!(ready(&folder, Accent::Mint, &file(), &program), Ok(None));
 }
 
-// The helper is a symbolic link to the program: Windows does not make one.
 #[cfg(unix)]
 #[test]
 fn the_download_makes_the_helper_with_a_link_to_the_program_of_the_app() {
@@ -97,8 +94,6 @@ fn the_download_makes_the_helper_with_a_link_to_the_program_of_the_app() {
         assert!(plist.contains(part), "{part}\n{plist}");
     }
     assert!(!plist.contains('@'), "{plist}");
-    // Only the helper and the lock of the downloads stay: no folder of the download, and no
-    // lock in the helper.
     let mut names: Vec<String> = fs::read_dir(&folder)
         .expect("folder")
         .map(|e| e.expect("entry").file_name().to_string_lossy().into_owned())
@@ -117,12 +112,10 @@ fn the_download_makes_the_helper_with_a_link_to_the_program_of_the_app() {
         ready(&folder, Accent::Mint, &file(), &program),
         Ok(Some(helper))
     );
-    // A helper that is ready downloads nothing.
     fetch(&http, &folder, Accent::Mint, &file(), &program).expect("again");
     assert_eq!(http.requests().len(), 1);
 }
 
-// The helper is a symbolic link to the program: Windows does not make one.
 #[cfg(unix)]
 #[test]
 fn a_helper_links_to_the_program_of_the_app_where_it_is_now() {
@@ -139,13 +132,11 @@ fn a_helper_links_to_the_program_of_the_app_where_it_is_now() {
         fs::read_link(helper.join("Contents/MacOS/readwyn-icon")).expect("link"),
         moved
     );
-    // A missing Info.plist comes back.
     fs::remove_file(helper.join("Contents/Info.plist")).expect("remove");
     ready(&folder, Accent::Mint, &file(), &moved).expect("ready");
     assert!(helper.join("Contents/Info.plist").is_file());
 }
 
-// The helper is a symbolic link to the program: Windows does not make one.
 #[cfg(unix)]
 #[test]
 fn a_new_icon_of_the_accent_replaces_the_helper() {
@@ -167,7 +158,6 @@ fn a_failed_download_makes_no_helper() {
     let dir = tempfile::tempdir().expect("dir");
     let folder = dir.path().join("Accent Icons");
     let program = program(dir.path(), "Readwyn.app");
-    // The server sends other bytes of the same size.
     let http = FakeHttp::new();
     http.on(
         Method::Get,
@@ -176,7 +166,6 @@ fn a_failed_download_makes_no_helper() {
     );
     assert!(fetch(&http, &folder, Accent::Mint, &file(), &program).is_err());
     assert_eq!(ready(&folder, Accent::Mint, &file(), &program), Ok(None));
-    // Offline: the fake answers 404 without a route.
     assert!(fetch(&FakeHttp::new(), &folder, Accent::Mint, &file(), &program).is_err());
     assert!(!folder.join("Readwyn Mint.app").exists());
 }
@@ -190,7 +179,6 @@ fn an_app_without_the_program_makes_no_helper() {
     assert!(!folder.join("Readwyn Mint.app").exists());
 }
 
-// The helper is a symbolic link to the program: Windows does not make one.
 #[cfg(unix)]
 #[test]
 fn sec_an_icon_of_the_pinned_size_with_other_bytes_is_not_ready_and_is_downloaded_again() {
@@ -208,8 +196,6 @@ fn sec_an_icon_of_the_pinned_size_with_other_bytes_is_not_ready_and_is_downloade
     assert_eq!(http.requests().len(), 1);
 }
 
-/// An error of a fault of the computer gives the message of the fault, not the words of the
-/// system.
 #[test]
 fn a_fault_of_the_computer_gives_its_message() {
     let error = io::Error::from(io::ErrorKind::StorageFull);
@@ -219,8 +205,6 @@ fn a_fault_of_the_computer_gives_its_message() {
     );
 }
 
-/// A write of the Info.plist that a stop left goes with the sweep of the start; the helper
-/// stays.
 #[test]
 fn the_sweep_removes_a_stopped_write_in_a_helper() {
     let dir = tempfile::tempdir().expect("dir");
@@ -228,7 +212,6 @@ fn the_sweep_removes_a_stopped_write_in_a_helper() {
     let contents = folder.join("Readwyn Mint.app/Contents");
     fs::create_dir_all(&contents).expect("folder");
     fs::write(contents.join("Info.plist"), b"plist").expect("plist");
-    // A process ID that no process has.
     let stopped = contents.join(".Info.plist.2147483000-1.tmp");
     fs::write(&stopped, b"pl").expect("temporary");
     sweep(&folder);
@@ -236,8 +219,6 @@ fn the_sweep_removes_a_stopped_write_in_a_helper() {
     assert!(contents.join("Info.plist").exists());
 }
 
-/// The folder of the link goes only under the helper, which is there: a helper whose folder
-/// went away gets no new folder under its old name.
 #[test]
 fn a_helper_that_went_away_gets_no_new_folder() {
     let dir = tempfile::tempdir().expect("dir");

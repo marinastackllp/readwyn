@@ -84,8 +84,6 @@ fn a_later_form_of_a_highlight_replaces_the_older_and_notes_join_their_highlight
     assert_eq!(found[0].position, "loc:509-510");
     assert_eq!(location_of(&found[0]), Some(509));
     assert!(found[0].modified > found[0].created);
-    // The extended highlight keeps the ID of its oldest form ("The" at 509-509), so the
-    // library updates that highlight. The next highlight of 509-509 is the second.
     assert!(found[0].id.starts_with("kindle-") && found[0].id.ends_with("-loc509-509"));
     assert!(found[1].id.ends_with("-loc509-509-2"), "{}", found[1].id);
 }
@@ -137,7 +135,6 @@ fn a_clipping_title_goes_to_the_book_with_the_longest_name_it_names() {
         ["Red Rising (The Red Rising Trilogy, Book 1)"]
     );
     assert_eq!(titles("documents/A Primer_CD46.azw").len(), 1);
-    // "Dunes of Arrakis" names no book: "Dune" ends inside a word.
     assert_eq!(found.values().map(Vec::len).sum::<usize>(), 4);
 }
 

@@ -1,6 +1,3 @@
-//! "Save" of a sheet that fails: the sheet shows with what the user typed, under the toast
-//! of the error. It closes when the save works.
-
 use crate::common;
 
 use std::sync::{Arc, Mutex};
@@ -13,7 +10,6 @@ use gpui::{
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
 
-/// A window with four books, and the switch that makes each save fail. It is on.
 fn full_disk(
     cx: &mut TestAppContext,
     mut fake: Fake,
@@ -37,7 +33,6 @@ fn says_the_error(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
     });
 }
 
-/// Opens "Edit details" of book 1 and types a description.
 fn type_a_description(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
     update(view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
     update(view, vcx, |v, window, cx| v.open_edit(window, cx));
@@ -83,8 +78,6 @@ fn edit_details_keeps_its_input_until_the_save_works() {
     assert_eq!(edits[0].1.description, Some(Some("A long text.".into())));
 }
 
-/// While a save runs, a second press of Save sends nothing, and Cancel does not say that it
-/// discards changes that go to the library.
 #[test]
 fn a_sheet_whose_save_runs_takes_no_second_save_and_no_cancel() {
     let mut cx = TestAppContext::single();
@@ -103,8 +96,6 @@ fn a_sheet_whose_save_runs_takes_no_second_save_and_no_cancel() {
     assert_eq!(description(&view, vcx), None, "the sheet closed");
 }
 
-/// Runs `save`, and then the keys `keys` and a click on each of `clicks`, before the save
-/// gives its reply.
 fn act_while_it_saves(
     view: &Entity<LibraryWindow>,
     vcx: &mut VisualTestContext,
@@ -147,7 +138,6 @@ fn focus_field(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, name: 
     });
 }
 
-/// Opens "Edit details" of book 1 and types a new title.
 fn type_a_title(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
     update(view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
     update(view, vcx, |v, window, cx| v.open_edit(window, cx));
@@ -156,9 +146,6 @@ fn type_a_title(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
     settle(vcx);
 }
 
-/// A sheet whose save runs takes no input. Otherwise a title that goes back to its old text
-/// in that time shows in the sheet while the library gets the new one, and no later save
-/// sends the old title.
 #[test]
 fn the_fields_keep_what_the_save_sends_while_it_runs() {
     let mut cx = TestAppContext::single();
@@ -180,7 +167,6 @@ fn the_fields_keep_what_the_save_sends_while_it_runs() {
         assert_eq!(field.read(cx).text(), title, "the field shows the title");
     });
 
-    // The save works: the sheet closes, and the library has the title that it showed.
     *fails.lock().unwrap() = false;
     act_while_it_saves(&view, vcx, LibraryWindow::save_edit, &back, &[undo]);
     assert!(!view.read_with(vcx, |v, _| v.edit_open()), "it closed");
@@ -188,7 +174,6 @@ fn the_fields_keep_what_the_save_sends_while_it_runs() {
     assert_eq!(edits.len(), 1);
     assert_eq!(edits[0].1.title.as_deref(), Some(title.as_str()));
 
-    // After a save that failed, the fields take input again.
     drop(edits);
     *fails.lock().unwrap() = true;
     type_a_title(&view, vcx);
@@ -199,8 +184,6 @@ fn the_fields_keep_what_the_save_sends_while_it_runs() {
     assert!(title.is_some_and(|title| title.ends_with("Newer")));
 }
 
-/// A name typed while the save runs is in no list and in no request: the field does not take
-/// it, so that the sheet never closes over it.
 #[test]
 fn a_field_of_names_takes_no_name_while_a_save_runs() {
     let mut cx = TestAppContext::single();
@@ -217,8 +200,6 @@ fn a_field_of_names_takes_no_name_while_a_save_runs() {
     });
 }
 
-/// A picture that comes while the save runs (the reply of a fetch, a file that the user
-/// chose) is not in that save.
 #[test]
 fn a_sheet_whose_save_runs_takes_no_new_cover() {
     let mut cx = TestAppContext::single();
@@ -265,7 +246,6 @@ fn the_sheet_of_many_books_takes_no_input_while_its_save_runs() {
     act_while_it_saves(&view, vcx, LibraryWindow::save_many, &["a", "b"], &clicks);
     says_the_error(&view, vcx);
     assert_eq!(form(vcx), sent);
-    // The typed letters are not in the field either: a second save would add them.
     update(&view, vcx, |v, window, cx| v.save_many(window, cx));
     assert_eq!(form(vcx), sent);
 }
@@ -297,7 +277,6 @@ fn the_sheet_of_many_books_keeps_its_input_until_the_save_works() {
     assert_eq!(publisher(&view, vcx).as_deref(), Some("Penguin"));
 
     *fails.lock().unwrap() = false;
-    // A second press while the save runs sends nothing.
     update(&view, vcx, |v, window, cx| {
         v.save_many(window, cx);
         v.save_many(window, cx);
@@ -309,8 +288,6 @@ fn the_sheet_of_many_books_keeps_its_input_until_the_save_works() {
     assert_eq!(edits[0].1.publisher, Some(Some("Penguin".into())));
 }
 
-/// A merge and a split take long: their sheet closes while they run, and it shows again with
-/// its input if they fail.
 #[test]
 fn the_merge_sheet_shows_again_with_its_input_if_the_merge_fails() {
     let mut cx = TestAppContext::single();

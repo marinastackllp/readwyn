@@ -1,14 +1,8 @@
-//! The search of the library (`LibrarySearch.dc.html`): the search field of the toolbar,
-//! the results under it, and the keys that move in the results.
-
 use super::grid::{SEARCH_WIDTH, SEARCH_WIDTH_FOCUSED};
 use crate::window::prelude::*;
 use ryn_text::text;
 
 impl LibraryWindow {
-    /// The search field (`.field`): the search icon, the text, and ⌘K.
-    /// The field takes its presses: a double click on it does not maximize the window
-    /// (`crate::chrome::claim`).
     pub(crate) fn search_box(&self, t: &Theme, width: f32, focused: bool) -> Div {
         crate::chrome::claim(ui::field(t, focused))
             .relative()
@@ -26,10 +20,6 @@ impl LibraryWindow {
             .child(ui::kbd(t, "⌘K"))
     }
 
-    /// The search field of the library (`LibrarySearch.dc.html`): 360 px wide while it
-    /// has the keyboard focus, and at least `least` px, the width that holds its whole
-    /// placeholder. With a search, it counts the books and has a clear button; while the
-    /// user types, the results show under it.
     pub(crate) fn library_search(
         &mut self,
         t: &Theme,
@@ -46,9 +36,6 @@ impl LibraryWindow {
             SEARCH_WIDTH
         }
         .max(least);
-        // The whole field takes its presses: a double or triple click on its frame does
-        // not maximize the window (`crate::chrome::claim`), and a press anywhere on it
-        // puts the focus in the text.
         let mut field = crate::chrome::claim(ui::field(t, focused))
             .debug_selector(|| "library-search".into())
             .on_mouse_down(
@@ -81,7 +68,7 @@ impl LibraryWindow {
                             text!("library-clear-search"),
                         ))
                         .flex_none()
-                        // 24 px: the least click target.
+                        // The least click target.
                         .size(px(24.))
                         .mr(px(-5.))
                         .my(px(-1.))
@@ -107,16 +94,11 @@ impl LibraryWindow {
         let menu = open
             .then(|| self.search_menu(t, query.as_deref().unwrap_or(""), cx))
             .flatten();
-        // The wrapper has the width: it shrinks to 160 px when the toolbar is narrow (Larger
-        // text), and the field fills it.
         self.anchor_below(field, menu, 4.)
             .flex()
             .w(px(width))
             .min_w(px(160.))
             .flex_shrink()
-            // The field shrinks to its least width when the toolbar has no room (the caption
-            // buttons of Windows under Larger text): without it, the wrapper keeps the width
-            // of the field.
             .min_w(px(160.))
             .on_action(cx.listener(|this, _: &crate::input::Up, _, cx| this.move_search(-1, cx)))
             .on_action(cx.listener(|this, _: &crate::input::Down, _, cx| {
@@ -136,8 +118,6 @@ impl LibraryWindow {
             }))
     }
 
-    /// The search results (`.menu.res`): books, authors, and series, with the part that
-    /// matches marked, and the keys at the foot. `None` if nothing matches.
     fn search_menu(&self, t: &Theme, query: &str, cx: &mut Context<Self>) -> Option<AnyElement> {
         let colors = &t.colors;
         let results = ryn_view::library::search_results(
@@ -154,14 +134,8 @@ impl LibraryWindow {
             .extras
             .search_index
             .min(results.len() - 1);
-        // The focus stays in the field: a screen reader hears the chosen result from this
-        // live status, after a pause in the typing and after each arrow key. While the
-        // books of the new letters have not come, the results are those of the letters
-        // before: the status waits, so that it does not say a book that does not match. It
-        // waits for the pause too: with a status after each letter, Orca read the results
-        // of the letters before in the middle of the typing. The first result also says
-        // the keys of the foot of the results: "result 1 of 1" alone leaves the reader to
-        // guess the way to the result.
+        // The status waits for the books of the letters and for a pause in the typing. Otherwise
+        // Orca reads the results of the letters before while the user types.
         let fresh = self.state.library.rows_answer_search() && self.desk.search_settled();
         let mut menu = ui::menu_list(t, "search-results")
             .debug_selector(|| "search-results".into())
@@ -260,8 +234,6 @@ impl LibraryWindow {
         )
     }
 
-    /// A search result (`.rr`): 6 px by 10 px in, radius 7; the result that Return opens
-    /// is on `accent-wash` and says "Return".
     #[allow(clippy::too_many_arguments)]
     fn search_row(
         &self,
@@ -296,7 +268,6 @@ impl LibraryWindow {
                     .flex()
                     .flex_col()
                     .child(div().font_weight(FontWeight(500.)).truncate().child(title))
-                    // `.rr small` keeps the 20 px line of the window, as the title does.
                     .child(
                         div()
                             .text_size(px(12.))
@@ -320,9 +291,6 @@ impl LibraryWindow {
             }))
     }
 
-    /// Down after the last search result, or with no result: the books take the focus, on
-    /// the book of the chosen result if it shows. The introduction says that the arrow keys
-    /// move through the books from the search.
     fn search_to_books(&mut self, cx: &mut Context<Self>) {
         if self.state.visible_rows().is_empty() {
             cx.notify();
@@ -335,8 +303,6 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    /// A letter of the search: the status of the results waits until no letter came for
-    /// `SEARCH_PAUSE`. Each new letter starts the pause again.
     pub(crate) fn search_typed(&mut self, cx: &mut Context<Self>) {
         self.desk.search_pause = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(SEARCH_PAUSE).await;
@@ -348,8 +314,6 @@ impl LibraryWindow {
         }));
     }
 
-    /// An arrow key in the results. It ends the pause of the typing: the chosen result
-    /// is said at once.
     fn move_search(&mut self, step: isize, cx: &mut Context<Self>) {
         let paused = self.desk.search_pause.take().is_some();
         if self.state.library.move_search(step) || paused {
@@ -361,8 +325,6 @@ impl LibraryWindow {
         match self.state.library.apply_search_entry(index) {
             None => {}
             Some(ryn_view::library::SearchPicked::Book(book)) => self.select_book(book, cx),
-            // An author or a series: its books show, and the first of them takes the focus,
-            // not the emptied search field, eight tabs from the books.
             Some(ryn_view::library::SearchPicked::Filter) => {
                 self.inputs
                     .search
@@ -383,14 +345,11 @@ impl LibraryWindow {
     }
 }
 
-/// The height of the box of a mark, in parts of the text size: the letters of Geist from the
-/// ascent to the descent, as the box of an inline `u`.
+/// In parts of the text size: the letters of Geist from the ascent to the descent.
 const MARK_HEIGHT: f32 = 1.3;
 
-/// Text with each part that matches the search on `mark-yellow` (`.rr u`): a box as high as
-/// the letters, with round corners. The background of a text run has square corners and the
-/// height of the line. The marks are in the order of the text and do not overlap
-/// ([`ryn_api::search_marks`]).
+/// The background of a text run has square corners and the height of the line, so the marks are
+/// boxes of their own.
 fn marked(t: &Theme, text: &str, marks: &[std::ops::Range<usize>]) -> Div {
     let line = gpui::StyledText::new(text.to_owned());
     let (layout, marks) = (line.layout().clone(), marks.to_vec());
@@ -411,8 +370,6 @@ fn marked(t: &Theme, text: &str, marks: &[std::ops::Range<usize>]) -> Div {
         .child(line)
 }
 
-/// The boxes of `marks` in a text of one line, each `height` high in the middle of the line.
-/// A mark behind the "…" of a cut text has no box.
 fn mark_boxes(
     layout: &gpui::TextLayout,
     marks: &[std::ops::Range<usize>],
@@ -441,9 +398,7 @@ fn mark_boxes(
         .collect()
 }
 
-/// The left and the right edge of each part of a line that shows the letters of `mark`.
-/// `glyphs` gives the index and the x of each glyph from the left to the right, so the
-/// indices of a right-to-left text go down. `width` is the width of the line.
+/// `glyphs` goes from the left to the right, so the indices of a right-to-left text go down.
 fn mark_spans(
     glyphs: &[(usize, gpui::Pixels)],
     width: gpui::Pixels,

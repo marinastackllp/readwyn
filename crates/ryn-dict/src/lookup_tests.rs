@@ -11,7 +11,6 @@ const DEUS: &str =
 const EX: &str = "ex | ɛks | noun a former partner: my ex.";
 const CAFE: &str = "cafe | ˈkafeɪ | noun a small restaurant.";
 
-/// A source with a few terms. A term matches whole words, in any case.
 struct Fake {
     definitions: BTreeMap<&'static str, &'static str>,
 }

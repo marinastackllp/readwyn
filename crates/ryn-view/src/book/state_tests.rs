@@ -16,7 +16,6 @@ fn library() -> LibraryId {
     LibraryId("a".into())
 }
 
-/// A state whose book screen shows `book` of library "a".
 fn shows_book(book: BookId) -> ViewState {
     let mut state = ViewState::default();
     state.library.current = Some(library());
@@ -24,7 +23,6 @@ fn shows_book(book: BookId) -> ViewState {
     state
 }
 
-/// The audiobook request of `book` of library "a", as the front end makes it.
 fn audiobook_of(book: BookId) -> BookTarget {
     BookTarget {
         library: library(),
@@ -32,7 +30,6 @@ fn audiobook_of(book: BookId) -> BookTarget {
     }
 }
 
-/// Loads the details of `book` through a request, as the front end does.
 fn load(state: &mut ViewState, book: BookId, detail: Option<BookDetail>) -> DetailLoaded {
     state.library.current.get_or_insert_with(library);
     let asked = state.detail_request(book).expect("a library is open");
@@ -98,7 +95,6 @@ fn the_device_files_belong_to_the_selected_book() {
     };
     let asked = |state: &ViewState, book| state.device_files_request(book).expect("a library");
     assert!(state.book.device_files_of(BookId(1)).is_empty());
-    // The answer for a book that is no longer selected changes nothing.
     let other = asked(&state, BookId(2));
     state.apply_device_files(&other, vec![file.clone()]);
     assert!(state.book.device_files_of(BookId(2)).is_empty());
@@ -132,7 +128,6 @@ fn the_more_menu_removes_a_book_from_the_device_that_holds_it() {
         mount_point: mount.clone(),
         ..Default::default()
     }]);
-    // Not on the device: only "Send to device".
     let actions = state.book_more_actions(&detail);
     assert!(actions.contains(&MoreAction::SendToDevice));
     assert!(!actions.contains(&MoreAction::RemoveFromDevice));
@@ -154,7 +149,6 @@ fn the_more_menu_removes_a_book_from_the_device_that_holds_it() {
         .position(|a| *a == MoreAction::RemoveFromDevice);
     assert_eq!(remove, send.map(|s| s + 1));
     assert_eq!(state.book_device_file(BookId(1)), Some(&file));
-    // A Guest Mac saves no reading data and removes nothing.
     guest(&mut state);
     assert!(
         !state
@@ -190,10 +184,6 @@ fn the_more_menu_of_the_state_reads_the_level_and_the_device() {
     );
 }
 
-/// The progress note names the device only if the next Readwyn → Device sync takes the
-/// progress to it: a Kobo does, a Kobo whose database Readwyn does not know does not, and
-/// no Kindle does for sure (a Kindle of firmware 5 and later takes no progress, and a
-/// classic Kindle takes it only for a book that it opened).
 #[test]
 fn the_progress_note_names_only_a_device_that_takes_the_progress() {
     use ryn_api::{DeviceContents, DeviceFeature, DeviceInfo, DeviceKind, UnavailableFeature};
@@ -431,7 +421,6 @@ fn the_undo_shows_only_with_its_own_toast_and_is_taken_once() {
     assert_eq!(state.book.take_undo(), None);
 }
 
-/// A state whose toast 1 offers the Undo of a deleted highlight with a note.
 fn undo_of_a_note() -> (ViewState, UndoDelete) {
     let mut state = ViewState::default();
     let target = BookTarget {
@@ -524,7 +513,6 @@ fn a_later_message_ends_an_undo_unless_the_undo_failed_before() {
         (Some("Offline."), true)
     );
 
-    // The user closes the toast: the Undo ends.
     state.book.offer_undo_again(undo, waiting.error, 5);
     state.notices.message = None;
     state.book.undo_toast_ended();
@@ -545,7 +533,6 @@ fn the_remove_alert_opens_closes_and_ends_in_the_library() {
     assert_eq!(state.screen_after_removal(), Screen::Library);
 }
 
-/// The copy of Middlemarch on a Kobo Clara 2E.
 fn kobo_copy() -> DeviceFile {
     DeviceFile {
         key: "kobo:1".into(),
@@ -558,8 +545,6 @@ fn kobo_copy() -> DeviceFile {
     }
 }
 
-/// "Remove from device" asks first: the alert opens and nothing else changes. Cancel
-/// closes it, and the copy stays.
 #[test]
 fn the_alert_of_remove_from_device_opens_and_cancel_closes_it() {
     let mut state = shows_book(BookId(1));
@@ -577,7 +562,6 @@ fn the_alert_of_remove_from_device_opens_and_cancel_closes_it() {
     assert_eq!(state.book.device_files_of(BookId(1)), [kobo_copy()]);
 }
 
-/// The button of the alert takes the copy once: a second press removes nothing.
 #[test]
 fn the_alert_of_remove_from_device_gives_its_copy_once() {
     let mut state = shows_book(BookId(1));
@@ -587,8 +571,6 @@ fn the_alert_of_remove_from_device_gives_its_copy_once() {
     assert_eq!(state.book.take_device_removal(), None);
 }
 
-/// A switch of the library, or a move to another place, closes the alert: its copy belongs
-/// to a book of the library before.
 #[test]
 fn a_switch_of_the_library_closes_the_alert_of_remove_from_device() {
     let mut state = shows_book(BookId(1));
@@ -635,10 +617,8 @@ fn a_loaded_book_fills_the_review_and_the_progress_fields() {
             progress: "22".into(),
         }
     );
-    // The reload after the save of the same text keeps the field and its caret.
     let fields = book.apply_detail_fields(Some(library()), &detail, "Old.");
     assert_eq!(fields.review, None);
-    // Another Mac changed the review of the same book: the caret stays.
     detail.review = Some("Newer.".into());
     let fields = book.apply_detail_fields(Some(library()), &detail, "Old.");
     assert_eq!(fields.review, Some(ReviewField::Sync("Newer.".into())));
@@ -669,7 +649,6 @@ fn a_loaded_book_first_saves_the_waiting_review_of_another_book() {
     );
     assert_eq!(fields.review, Some(ReviewField::Set(String::new())));
     assert_eq!(book.review.book, Some(BookId(2)));
-    // Without a library the wait still stops, and nothing is sent.
     book.apply_detail_fields(None, &first, "");
     book.review.edited("Changed.");
     let fields = book.apply_detail_fields(None, &second, "Changed.");
@@ -709,7 +688,6 @@ fn the_saved_review_updates_the_draft_and_the_detail_of_its_book() {
         "Other.",
     );
     assert_eq!(book.review.saved, "Saved.");
-    // The save of book 1 of another library changes neither the draft nor the detail.
     let other = LibraryId("other".into());
     book.apply_review_saved(
         &BookTarget {
@@ -752,7 +730,6 @@ fn an_older_detail_of_the_same_book_changes_nothing() {
         Some("Renamed")
     );
     assert_eq!(state.book.selected, Some(BookId(1)));
-    // A reply that applied once does not apply again.
     assert_eq!(
         state.apply_book_detail(&newer, Some(middlemarch())),
         DetailLoaded::Ignored
@@ -832,8 +809,6 @@ fn the_audiobook_belongs_to_the_selected_book_and_creating_asks_again() {
         Some(ryn_api::AudiobookState::Creating { percent: 3, .. })
     ));
     assert!(state.book.audiobook_of(BookId(2)).is_none());
-    // A reply for a book that is not selected changes nothing, and the screen keeps
-    // asking for the selected book.
     assert_eq!(
         state.apply_audiobook(&audiobook_of(BookId(2)), creating(9)),
         AudiobookApplied::Ignored
@@ -850,9 +825,6 @@ fn the_audiobook_belongs_to_the_selected_book_and_creating_asks_again() {
     );
 }
 
-/// An audiobook that the menu of a book of the library started can end while its page does
-/// not show, and the page says the end only as it shows. While the page does not show, the
-/// end goes to the toast; while it shows, the page says it.
 #[test]
 fn the_end_of_an_audiobook_goes_to_the_toast_while_the_page_does_not_show() {
     let ready = || ryn_api::AudiobookState::Ready {
@@ -884,11 +856,9 @@ fn the_end_of_an_audiobook_goes_to_the_toast_while_the_page_does_not_show() {
             .as_deref()
             .is_some_and(|m| m.starts_with("The audiobook of the whole book is ready"))
     );
-    // A state that was not being created says nothing: the page loaded it.
     state.notices.message = None;
     state.apply_audiobook(&audiobook_of(BookId(1)), ready());
     assert_eq!(state.notices.message, None);
-    // The page shows: it says the end itself.
     let mut state = shows_book(BookId(1));
     state.screen = Screen::Book;
     state.apply_audiobook(
@@ -928,21 +898,18 @@ fn no_audiobook(voices: &[(&str, &str)]) -> ryn_api::AudiobookState {
 #[test]
 fn create_audiobook_asks_for_the_voice_only_when_there_is_a_choice() {
     let mut state = shows_book(BookId(1));
-    // One ready voice: no question; the audiobook starts in that voice.
     state.apply_audiobook(
         &audiobook_of(BookId(1)),
         no_audiobook(&[("natural-heart", "Heart")]),
     );
     assert!(!state.book.ask_audiobook_voice(BookId(1)));
     assert_eq!(state.book.audiobook_voice, None);
-    // Several: the sheet opens on the voice that the book uses now.
     state.apply_audiobook(
         &audiobook_of(BookId(1)),
         no_audiobook(&[("natural-heart", "Heart"), ("standard-cori", "Cori")]),
     );
     assert!(state.book.ask_audiobook_voice(BookId(1)));
     assert_eq!(state.book.audiobook_voice.as_deref(), Some("natural-heart"));
-    // Cancel closes it.
     state.book.close_audiobook_voice();
     assert_eq!(state.book.audiobook_voice, None);
 }
@@ -955,7 +922,6 @@ fn the_picked_voice_is_written_only_if_it_is_not_the_voice_of_the_book() {
         no_audiobook(&[("natural-heart", "Heart"), ("standard-cori", "Cori")]),
     );
     assert!(state.book.ask_audiobook_voice(BookId(1)));
-    // Create with the voice of the book: nothing to write.
     assert_eq!(state.book.take_audiobook_voice(BookId(1)), Some(None));
     assert_eq!(state.book.audiobook_voice, None);
     assert!(state.book.ask_audiobook_voice(BookId(1)));
@@ -964,7 +930,6 @@ fn the_picked_voice_is_written_only_if_it_is_not_the_voice_of_the_book() {
         state.book.take_audiobook_voice(BookId(1)),
         Some(Some("standard-cori".to_owned()))
     );
-    // Without an open sheet there is nothing to create.
     assert_eq!(state.book.take_audiobook_voice(BookId(1)), None);
 }
 
@@ -979,14 +944,12 @@ fn the_accessibility_of_the_selected_book_loads_until_it_is_there() {
         book: BookId(1),
     };
     assert_eq!(state.accessibility_request(), Some(target.clone()));
-    // A request that failed leaves nothing: the next look asks again.
     assert_eq!(state.accessibility_request(), Some(target.clone()));
     assert_eq!(state.accessibility(), None);
     let claims = ryn_api::BookAccessibility {
         features: vec!["MathML".into()],
         ..Default::default()
     };
-    // The answer for a book that is no longer selected changes nothing.
     let other = BookTarget {
         library: library(),
         book: BookId(2),
@@ -996,7 +959,6 @@ fn the_accessibility_of_the_selected_book_loads_until_it_is_there() {
     state.apply_accessibility(target, claims.clone());
     assert_eq!(state.accessibility(), Some(&claims));
     assert_eq!(state.accessibility_request(), None, "it is there");
-    // Book 1 of another library is another book.
     state.library.current = Some(LibraryId("b".into()));
     assert_eq!(state.accessibility(), None);
     assert_eq!(
@@ -1022,7 +984,6 @@ fn a_waiting_review_is_not_saved_into_the_next_library() {
     let mut state = ViewState::default();
     state.library.current = Some(first.clone());
 
-    // The reader opens book 1 of the first library, and the review field takes its review.
     let detail = middlemarch();
     let book = detail.row.id;
     state.open_book(book);
@@ -1031,19 +992,15 @@ fn a_waiting_review_is_not_saved_into_the_next_library() {
         .book
         .apply_detail_fields(state.library.current.clone(), &detail, "");
 
-    // The reader types a review. The save waits one second for more typing.
     let typed = "A review of the book of the first library.";
     assert!(
         state.book.review.edited(typed),
         "the typed review waits for its save"
     );
 
-    // Within that second, the reader switches to the second library, which has a book
-    // with the same ID.
     state.choose_library(second.clone());
     assert_eq!(state.library.current, Some(second.clone()));
 
-    // The wait ends: the front end asks for the save while the second library shows.
     let save = state.book.review.save_request(typed);
 
     if let Some(save) = save {
@@ -1059,8 +1016,6 @@ fn a_waiting_review_is_not_saved_into_the_next_library() {
     }
 }
 
-/// The shelf of a page said that it shows the books of its shelf, but it added the shelf
-/// to the filters that were on: the library showed the books of two shelves.
 #[test]
 fn show_in_library_shows_the_books_of_that_shelf_alone() {
     let mut state = ViewState::default();
@@ -1072,9 +1027,6 @@ fn show_in_library_shows_the_books_of_that_shelf_alone() {
     assert_eq!(state.library.query.filter.text.as_deref(), Some("dune"));
 }
 
-/// A send that the e-reader stopped names the fault with one full stop: the message of
-/// the fault ends with its own, and "Not copied" puts no second one after it. A reason that
-/// is a clause gets the full stop of the message.
 #[test]
 fn a_send_that_failed_has_one_full_stop_after_its_reason() {
     let mut state = ViewState::default();
@@ -1097,8 +1049,6 @@ fn a_send_that_failed_has_one_full_stop_after_its_reason() {
         state.notices.message.as_deref(),
         Some("Not copied: a Kindle does not read comics. The device did not change.")
     );
-    // A reason that ends a sentence in another way keeps its end: a question, an ellipsis,
-    // a closing quote mark, and the full-width full stop.
     for (reason, shown) in [
         (
             "Is it full?",

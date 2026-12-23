@@ -1,7 +1,3 @@
-//! Reads an EPUB (version 2 or 3) for merge and split: the files, the manifest, the
-//! spine, and the table of contents. It changes nothing but the path of a file that is
-//! not clean, and the references to it (`clean_names`).
-
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -24,13 +20,10 @@ use crate::xml::{self, XmlElement};
 #[derive(Debug, Clone)]
 pub(crate) struct SourceItem {
     pub id: String,
-    /// The full path in the archive.
     pub full: String,
-    /// The media type of the file, not always the one of the manifest ([`item_media_type`]).
     pub media_type: String,
     pub properties: Vec<String>,
     pub fallback: Option<String>,
-    /// The ID of the item of the SMIL file with the narration of the document.
     pub media_overlay: Option<String>,
 }
 
@@ -47,7 +40,6 @@ impl SourceItem {
         self.media_type == "text/css"
     }
 
-    /// A SMIL file: the narration of documents (EPUB 3 media overlays).
     pub fn is_smil(&self) -> bool {
         self.media_type == "application/smil+xml"
     }
@@ -61,7 +53,6 @@ impl SourceItem {
                 || self.properties.iter().any(|p| p == "nav"))
     }
 
-    /// A font by its media type.
     pub fn is_font(&self) -> bool {
         let m = self.media_type.as_str();
         m.starts_with("font/")
@@ -70,7 +61,6 @@ impl SourceItem {
             || m == "application/vnd.ms-opentype"
     }
 
-    /// An image or a font: a file that two books can share.
     pub fn is_shared_kind(&self) -> bool {
         let m = self.media_type.as_str();
         (m.starts_with("image/") && m != "image/svg+xml") || self.is_font()
@@ -90,53 +80,29 @@ pub(crate) struct Source {
     pub opf: String,
     pub items: Vec<SourceItem>,
     pub spine: Vec<SourceSpine>,
-    /// The table of contents: the entries of the navigation document, else (no navigation
-    /// document, or no entry in it) the entries of the NCX. Each href is a full path, with
-    /// `#` and the decoded fragment if it has one.
+    /// Each href is a full path, with `#` and the decoded fragment if it has one.
     pub toc: Vec<TocEntry>,
     pub languages: Vec<String>,
     pub page_progression: Option<String>,
-    /// The ID of the cover image item.
+    /// The item ID.
     pub cover: Option<String>,
-    /// The length of the narration of each SMIL file in milliseconds, by its item ID, as the
-    /// package gives it (`media:duration`).
+    /// In milliseconds, by the item ID of the SMIL file.
     overlay_lengths: HashMap<String, u64>,
-    /// The names of the CSS classes of the text that the narration reads
-    /// (`media:active-class` and `media:playback-active-class`), each with its property.
     pub overlay_classes: Vec<(String, String)>,
     /// The rendition properties of the whole book.
     pub rendition: Vec<Rendition>,
-    /// The full path of the EPUB 3 navigation document.
     pub nav: Option<String>,
-    /// The full path of the NCX.
     pub ncx: Option<String>,
-    /// The front pages of the book: the cover, the title page, and the dedication, as the
-    /// guide of the package and the landmarks of the navigation document name them. Each
-    /// is the item ID of its document, with the fragment of the reference if it has one.
     front_pages: HashSet<(String, Option<String>)>,
-    /// The paths of `files` by their lowercase path.
     paths: Paths,
-    /// The index in `items` of the first item of each ID, of each full path, and of each
-    /// full path in ASCII lowercase: a lookup does not read the whole manifest, so a book
-    /// of many files takes linear time.
     by_id: HashMap<String, usize>,
     by_full: HashMap<String, usize>,
     by_lower: HashMap<String, usize>,
-    /// The element IDs of each document that [`Source::has_id`] read, by its path in the
-    /// archive.
     ids: RefCell<HashMap<String, HashSet<String>>>,
 }
 
-/// The folder of a full path, and the full path of an href, as the rewrite of the
-/// references reads them (`ryn_formats::refs`).
 pub(crate) use ryn_formats::refs::{directory, full_href};
 
-/// Gives each file of the manifest whose path is not clean a clean path
-/// (`ryn_formats::clean_archive_path`), or a twin of it if another file has that path
-/// (`ryn_formats::twin_path`). The references of the documents, the SVG files, the style
-/// sheets, the SMIL files, and the NCX, the entries of the table of contents, and the paths
-/// of the navigation document and the NCX follow. So a book that the merge or the split
-/// writes has no file name that hides letters, shows them in a false order, or breaks a line.
 fn clean_names(
     files: &mut BTreeMap<String, Vec<u8>>,
     items: &mut [SourceItem],
@@ -153,7 +119,6 @@ fn clean_names(
     if renamed.is_empty() {
         return;
     }
-    // A reference in another ASCII case finds the file too, as `Source::item_at` finds it.
     let mut resolve = |path: &str, fragment: Option<&str>| renamed.target(path, fragment);
     for item in items.iter() {
         let markup = item.is_document()
@@ -195,10 +160,9 @@ fn clean_names(
     rename_toc(toc, &renamed);
 }
 
-/// The entries of `toc` with the new path of each renamed file ([`clean_names`]).
 fn rename_toc(toc: &mut [TocEntry], renamed: &Renamed) {
     for entry in toc {
-        // A file name can hold `#` ([`split_reference`]).
+        // A file name can hold `#`.
         let (path, fragment) = split_reference(&entry.href, |p| renamed.get_exact(p).is_some());
         if let Some(new) = renamed.get_exact(path) {
             entry.href = match fragment {
@@ -210,11 +174,8 @@ fn rename_toc(toc: &mut [TocEntry], renamed: &Renamed) {
     }
 }
 
-/// The media type of the manifest item `full`, in lowercase and without parameters. A
-/// document that the reader shows (`ryn_formats::is_html_document`) is XHTML, also if the
-/// manifest gives it another type (`application/xml`) or none; `text/html` stays. So a merge
-/// and a split know each chapter, and the new book names it with a type of EPUB 3. A file
-/// of binary bytes is no document.
+/// A document that the reader shows is XHTML, also if the manifest gives it another type
+/// (`application/xml`) or none.
 fn item_media_type(declared: Option<&str>, full: &str, data: Option<&Vec<u8>>) -> String {
     let declared = declared.unwrap_or("application/octet-stream");
     let essence = declared.split(';').next().unwrap_or_default();
@@ -237,8 +198,6 @@ fn join_fragment(path: String, fragment: Option<String>) -> String {
 
 impl Source {
     pub fn read(bytes: &[u8]) -> Result<Source, ConvertError> {
-        // Only the files that the book names: an entry that the manifest does not list
-        // is not decompressed.
         let mut files = opf::read_listed(bytes)?;
         opf::check_drm(&files)?;
         let paths = Paths::new(&files);
@@ -264,8 +223,6 @@ impl Source {
                     continue;
                 };
                 let full = resolve_href(&base, href);
-                // One map of the folded paths: a manifest of many items that name no file
-                // of the archive costs one lookup for each item, not a search of all files.
                 let (full, data) = match paths.get(&files, &full) {
                     Some((name, data)) => (name.clone(), Some(data)),
                     None => (full, None),
@@ -285,8 +242,6 @@ impl Source {
                 });
             }
         }
-        // An image or a font of the archive that the manifest forgot is an item too, so
-        // a merge and a split keep it.
         let listed: HashSet<String> = items.iter().map(|i| i.full.to_ascii_lowercase()).collect();
         let mut used_ids: HashSet<String> = items.iter().map(|i| i.id.clone()).collect();
         let mut n = 0;
@@ -390,8 +345,7 @@ impl Source {
         {
             toc = ncx_toc(&xml::parse(&decode_text_file(bytes)), ncx);
         }
-        // Before `clean_names`: the references hold the paths of the archive. The item IDs
-        // stay.
+        // Before `clean_names`: the references hold the paths of the archive.
         let mut references = guide_front_pages(package, &opf_full);
         if let Some(nav) = &nav
             && let Some(doc) = &nav_doc
@@ -402,8 +356,8 @@ impl Source {
 
         deobfuscate_fonts(&mut files, &paths, &doc, &items);
         clean_names(&mut files, &mut items, &mut toc, &mut nav, &mut ncx);
-        // `clean_names` renames files, and `deobfuscate_fonts` can drop one: the map of the
-        // folded paths is made again.
+        // `clean_names` renames files, and `deobfuscate_fonts` can drop one, so the map is made
+        // again.
         let paths = Paths::new(&files);
         let mut by_id = HashMap::with_capacity(items.len());
         let mut by_full = HashMap::with_capacity(items.len());
@@ -438,18 +392,14 @@ impl Source {
         })
     }
 
-    /// The first item with the ID `id`.
     pub fn item(&self, id: &str) -> Option<&SourceItem> {
         self.items.get(*self.by_id.get(id)?)
     }
 
-    /// The position of the first item with the ID `id` in the manifest.
     pub fn position(&self, id: &str) -> Option<usize> {
         self.by_id.get(id).copied()
     }
 
-    /// The first item with the full path `full`, else the first one whose path differs
-    /// only in ASCII case.
     pub fn item_at(&self, full: &str) -> Option<&SourceItem> {
         let index = self
             .by_full
@@ -458,10 +408,6 @@ impl Source {
         self.items.get(*index)
     }
 
-    /// The path and the fragment of an entry of [`Source::toc`]. The entry is not
-    /// encoded, and a file name can hold `#` (`C#.xhtml`): the path ends at the first `#`
-    /// before which an item of the book ends ([`split_reference`]). An empty fragment is
-    /// none.
     pub fn split_href<'h>(&self, href: &'h str) -> (&'h str, Option<&'h str>) {
         let (path, fragment) = split_reference(href, |p| self.item_at(p).is_some());
         (path, fragment.filter(|f| !f.is_empty()))
@@ -471,8 +417,6 @@ impl Source {
         self.paths.get(&self.files, full).map(|(_, v)| v)
     }
 
-    /// Takes the bytes of the file `full` out of the book, as [`Source::data`] finds it.
-    /// The file stays in the book with no bytes.
     pub fn take_data(&mut self, full: &str) -> Option<Vec<u8>> {
         let key = self.paths.get(&self.files, full)?.0.clone();
         self.files.get_mut(&key).map(std::mem::take)
@@ -485,9 +429,6 @@ impl Source {
             .collect()
     }
 
-    /// The document at `full` has an element with the ID `id`. The IDs of a document are
-    /// read once, on the first question about it: a table of contents and the links of
-    /// a book can name the IDs of one long document many times.
     pub fn has_id(&self, full: &str, id: &str) -> bool {
         let Some((name, data)) = self.paths.get(&self.files, full) else {
             return false;
@@ -498,15 +439,11 @@ impl Source {
             .contains(id)
     }
 
-    /// The SMIL file with the narration of the document `item`. An overlay that names no
-    /// item, or an item that is not a SMIL file, is none, as the reader takes it.
     pub fn overlay(&self, item: &SourceItem) -> Option<&SourceItem> {
         self.item(item.media_overlay.as_deref()?)
             .filter(|smil| smil.is_smil())
     }
 
-    /// The length of the narration of the whole SMIL file `smil` in milliseconds: the length
-    /// that the package gives, else the length of its clips.
     pub fn overlay_length(&self, smil: &SourceItem) -> u64 {
         self.overlay_lengths
             .get(&smil.id)
@@ -522,9 +459,6 @@ impl Source {
         self.data(&item.full)
     }
 
-    /// An entry of the contents that points to `fragment` of the document with the item
-    /// ID `item` points to a front page ([`Source::front_pages`]). A reference without a
-    /// fragment names the start of its document: `at_start` tells if the entry is there.
     pub fn is_front_page(&self, item: &str, fragment: Option<&str>, at_start: bool) -> bool {
         (at_start && self.front_pages.contains(&(item.to_owned(), None)))
             || fragment.is_some_and(|f| {
@@ -534,8 +468,6 @@ impl Source {
     }
 }
 
-/// The lengths and the class names of the narration that `metadata` of a package gives
-/// ([`Source::overlay_classes`]).
 fn narration(metadata: Option<&XmlElement>) -> (HashMap<String, u64>, Vec<(String, String)>) {
     let mut lengths = HashMap::new();
     let mut classes = Vec::new();
@@ -557,9 +489,7 @@ fn narration(metadata: Option<&XmlElement>) -> (HashMap<String, u64>, Vec<(Strin
     (lengths, classes)
 }
 
-/// A guide type or a landmark type of a front page: the cover, the title page, or the
-/// dedication. The guide of EPUB 2 writes `title-page`; the structural semantics of EPUB 3
-/// write `titlepage`.
+/// The guide of EPUB 2 writes `title-page`; the structural semantics of EPUB 3 write `titlepage`.
 fn is_front_page_kind(kind: &str) -> bool {
     matches!(
         kind.to_ascii_lowercase().as_str(),
@@ -567,8 +497,6 @@ fn is_front_page_kind(kind: &str) -> bool {
     )
 }
 
-/// The full path and the fragment of each reference of the guide of the package
-/// document that names a front page.
 fn guide_front_pages(package: &XmlElement, opf_full: &str) -> Vec<(String, Option<String>)> {
     let Some(guide) = package.elements().find(|e| e.local() == "guide") else {
         return Vec::new();
@@ -581,8 +509,6 @@ fn guide_front_pages(package: &XmlElement, opf_full: &str) -> Vec<(String, Optio
         .collect()
 }
 
-/// The full path and the fragment of each link of the landmarks of the navigation
-/// document whose type names a front page.
 fn landmark_front_pages(doc: &XmlElement, nav_full: &str) -> Vec<(String, Option<String>)> {
     let Some(landmarks) = doc.descendants().into_iter().find(|e| {
         e.local() == "nav"
@@ -603,9 +529,6 @@ fn landmark_front_pages(doc: &XmlElement, nav_full: &str) -> Vec<(String, Option
         .collect()
 }
 
-/// The item ID of the document of each reference, with its fragment. The path of a
-/// reference finds its item in any ASCII case, as [`Source::item_at`] finds it. A
-/// reference to a file that the manifest does not list names no front page.
 fn front_page_items(
     items: &[SourceItem],
     references: Vec<(String, Option<String>)>,
@@ -613,7 +536,6 @@ fn front_page_items(
     if references.is_empty() {
         return HashSet::new();
     }
-    // One map of the paths: a long guide costs one lookup for each reference.
     let mut ids: HashMap<String, &str> = HashMap::with_capacity(items.len());
     for item in items {
         ids.entry(item.full.to_ascii_lowercase())
@@ -655,8 +577,6 @@ fn with_children(
     }
 }
 
-/// The table of contents of a navigation document: at most `MAX_TOC_ENTRIES` entries, in
-/// document order; the later entries are left out.
 fn nav_toc(doc: &XmlElement, nav_full: &str) -> Vec<TocEntry> {
     fn list(ol: &XmlElement, base: &str, left: &mut usize) -> Vec<TocEntry> {
         let mut out = Vec::new();
@@ -692,8 +612,6 @@ fn nav_toc(doc: &XmlElement, nav_full: &str) -> Vec<TocEntry> {
         .unwrap_or_default()
 }
 
-/// The table of contents of an NCX: at most `MAX_TOC_ENTRIES` entries, in document order;
-/// the later entries are left out.
 fn ncx_toc(doc: &XmlElement, ncx_full: &str) -> Vec<TocEntry> {
     fn points(e: &XmlElement, base: &str, left: &mut usize) -> Vec<TocEntry> {
         let mut out = Vec::new();
@@ -726,29 +644,20 @@ fn ncx_toc(doc: &XmlElement, ncx_full: &str) -> Vec<TocEntry> {
         .unwrap_or_default()
 }
 
-/// The label of an entry of the table of contents: on one line, and under the clean text
-/// rule of `ryn_parse::clean`, as the reader shows it.
 fn words(text: &str) -> String {
     let clean = ryn_parse::clean::clean_text(text);
     clean.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// The algorithm of font obfuscation of the EPUB specification (OCF, "Font obfuscation"):
-/// it obfuscates the first `IDPF_LENGTH` bytes of a font.
 const IDPF_ALGORITHM: &str = "http://www.idpf.org/2008/embedding";
 const IDPF_LENGTH: usize = 1040;
 
-/// The older Adobe algorithm of font obfuscation: it obfuscates the first `ADOBE_LENGTH`
-/// bytes of a font.
 const ADOBE_ALGORITHM: &str = "http://ns.adobe.com/pdf/enc#RC";
 const ADOBE_LENGTH: usize = 1024;
 
-/// The most keys of the Adobe algorithm that the read tries on a font: a package can hold
-/// any number of identifiers, and each font tries each key.
+/// A package can hold any number of identifiers, and each font tries each key.
 const MAX_ADOBE_KEYS: usize = 16;
 
-/// The key of the Adobe algorithm that an identifier gives: the 16 bytes of its UUID.
-/// `None` if the identifier is not a UUID.
 fn adobe_key(identifier: &str) -> Option<Vec<u8>> {
     let hex: String = identifier
         .trim()
@@ -763,7 +672,6 @@ fn adobe_key(identifier: &str) -> Option<Vec<u8>> {
     })
 }
 
-/// The first `length` bytes of `data`, made plain with `key`.
 fn plain_head(data: &[u8], length: usize, key: &[u8]) -> Vec<u8> {
     data.iter()
         .take(length)
@@ -772,20 +680,17 @@ fn plain_head(data: &[u8], length: usize, key: &[u8]) -> Vec<u8> {
         .collect()
 }
 
-/// The white space that the key of the IDPF algorithm leaves out of the unique identifier:
-/// the XML white space that the OCF specification names (space, tab, CR, and LF). Other
-/// white space, for example U+00A0, stays in the key.
+/// The OCF specification removes only this white space from the key. Other white space, for example
+/// U+00A0, stays.
 fn is_key_space(c: char) -> bool {
     matches!(c, ' ' | '\t' | '\r' | '\n')
 }
 
-/// A file that the merge or the split may make plain: a font by its media type, or a file
-/// of the generic type `application/octet-stream`, which some books give their fonts.
+/// Some books give their fonts the type `application/octet-stream`.
 fn may_be_font(item: &SourceItem) -> bool {
     item.is_font() || item.media_type == "application/octet-stream"
 }
 
-/// The IDs of the elements of a document (also `xml:id`).
 fn element_ids(html: &str) -> HashSet<String> {
     let mut out = HashSet::new();
     for token in Tokenizer::new(html) {
@@ -801,24 +706,11 @@ fn element_ids(html: &str) -> HashSet<String> {
     out
 }
 
-/// The fonts that `META-INF/encryption.xml` obfuscates, made plain again. Obfuscation
-/// depends on the unique identifier of the package, and a new book has a new one. The
-/// two algorithms are the IDPF algorithm of the EPUB specification (OCF, "Font
-/// obfuscation") and the older Adobe algorithm:
-///
-/// - The read of `encryption.xml` streams its tokens and stops after
-///   `opf::MAX_ENCRYPTION_TOKENS` ([`opf::encrypted_files`]).
-/// - Only a font of the manifest ([`may_be_font`]) is made plain: `encryption.xml` can
-///   name a chapter or the package document.
-/// - Each font is made plain once: a font that the file names twice, also in other ASCII
-///   case or through `.` segments, is found by one map of the folded paths.
-/// - The Adobe key is the UUID of an identifier, and the book does not name the identifier.
-///   The UUID of the unique identifier comes first, then the UUIDs of the other
-///   identifiers in document order, at most `MAX_ADOBE_KEYS`. The first key that gives a
-///   font is the key of that font.
-/// - A font whose plain bytes are no font (`epub_out::font_media_type`) is dropped, so the
-///   new book holds no page or script that the obfuscation hid. A font that the file names
-///   but that is not obfuscated (its bytes are a font as they are) keeps its bytes.
+/// Obfuscation depends on the unique identifier of the package, and a new book has a new one.
+/// `encryption.xml` can name a chapter or the package document, so only a font of the manifest is
+/// made plain.
+/// A font whose plain bytes are no font is dropped, so the new book holds no page or script that
+/// the obfuscation hid.
 fn deobfuscate_fonts(
     files: &mut BTreeMap<String, Vec<u8>>,
     paths: &Paths,
@@ -855,14 +747,11 @@ fn deobfuscate_fonts(
         .filter(|key| known.insert(key.clone()))
         .take(MAX_ADOBE_KEYS)
         .collect();
-    // The fonts of the manifest, by their path in the archive.
     let fonts: HashSet<&str> = items
         .iter()
         .filter(|i| may_be_font(i))
         .map(|i| i.full.as_str())
         .collect();
-    // For each font to make plain, once: its path in the archive, the length that the
-    // algorithm obfuscates, and the keys to try.
     let mut fonts_to_open: Vec<(String, usize, &[Vec<u8>])> = Vec::new();
     {
         let mut seen: HashSet<&str> = HashSet::new();

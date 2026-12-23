@@ -1,7 +1,3 @@
-//! The restore of a Kobo backup: the database of the backup goes back on the Kobo through a
-//! temporary file, a sync, and a rename, the database that it replaces goes to a new
-//! backup, and a fault at any step leaves the old or the new state.
-
 use std::collections::BTreeMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
@@ -15,9 +11,6 @@ const VOLUME: &str = "file:///mnt/onboard/Books/A - B.kepub.epub";
 const NOW: Timestamp = Timestamp(1_790_000_100_000);
 const LATER: Timestamp = Timestamp(1_790_000_200_000);
 
-/// A Kobo with an ID and one book, with a change of the Kobo in the `-wal` file of its
-/// database, after a write that rated the book: the backup of the write holds the state
-/// before it. Gives the state before the write and the backup folder.
 fn device_after_a_write() -> (tempfile::TempDir, KoboDevice, Vec<String>, PathBuf) {
     let root = tempfile::tempdir().unwrap();
     let mut book = KoboBook::new("Books/A - B.kepub.epub", "B", "A");
@@ -63,7 +56,6 @@ fn backup_names(root: &tempfile::TempDir) -> Vec<String> {
     names
 }
 
-/// Makes the files of `.kobo` the files `files`.
 fn put_files(device: &KoboDevice, files: &BTreeMap<String, Vec<u8>>) {
     let folder = device.mount.join(".kobo");
     for name in kobo_files(device).into_keys() {
@@ -92,8 +84,6 @@ fn a_restore_puts_the_database_of_a_backup_back_and_its_new_backup_undoes_it() {
     let undo = device
         .restore_backup(&folder, &backups(&root), LATER)
         .unwrap();
-    // The state of the backup comes back with the change of the Kobo that its `-wal`
-    // file held, and the Kobo finds no `-wal`, `-shm`, or `-journal` file.
     assert_eq!(kobo_state(&device), before);
     let names: Vec<String> = kobo_files(&device).into_keys().collect();
     assert_eq!(names, ["KoboReader.sqlite", "version"]);
@@ -122,7 +112,6 @@ fn each_fault_of_a_restore_leaves_the_old_or_the_new_state() {
         Step::RestoreRenamed,
     ] {
         for fault in [Fault::Fail, Fault::Stop] {
-            // Each case starts from the files after the write.
             put_files(&device, &files);
             plan(&[(step, fault)]);
             let result = catch_unwind(AssertUnwindSafe(|| {
@@ -142,7 +131,6 @@ fn each_fault_of_a_restore_leaves_the_old_or_the_new_state() {
     }
 }
 
-/// Highlights that the Kobo made after the backup: the database grows by many pages.
 const MANY_HIGHLIGHTS: &str = "INSERT INTO Bookmark (BookmarkID, VolumeID, ContentID,
         StartContainerPath, StartContainerChildIndex, StartOffset, EndContainerPath,
         EndContainerChildIndex, EndOffset, Text, DateCreated, ChapterProgress, Hidden)
@@ -152,9 +140,6 @@ const MANY_HIGHLIGHTS: &str = "INSERT INTO Bookmark (BookmarkID, VolumeID, Conte
         'span#kobo\\.1\\.1', -99, 4, 'Text of the highlight ' || i,
         '2026-10-03T11:15:15.102', 0.5, 'false' FROM n;";
 
-/// Restores the backup `folder` with a fault at each step of the restore, each time from
-/// the files that `device` has now. The Kobo must then read the state `before` of the
-/// backup or the state that it has now, whole.
 fn assert_each_fault_keeps_a_whole_state(
     root: &tempfile::TempDir,
     device: &KoboDevice,
@@ -197,8 +182,6 @@ fn assert_each_fault_keeps_a_whole_state(
     assert_eq!(names, ["KoboReader.sqlite", "version"]);
 }
 
-/// The Kobo changed its database after the backup and left USB mode without a clean close:
-/// its `-wal` file holds pages of the newer database.
 #[test]
 fn each_fault_of_a_restore_keeps_the_newer_wal_file_away_from_the_backup() {
     let (root, device, before, folder) = device_after_a_write();
@@ -216,8 +199,6 @@ fn each_fault_of_a_restore_keeps_the_newer_wal_file_away_from_the_backup() {
     assert_each_fault_keeps_a_whole_state(&root, &device, &before, &folder);
 }
 
-/// The Kobo stopped in a transaction after the backup: its `-journal` file holds pages of
-/// the newer database, and SQLite rolls the database back with it at the next open.
 #[test]
 fn each_fault_of_a_restore_keeps_the_newer_journal_away_from_the_backup() {
     let (root, device, before, folder) = device_after_a_write();
@@ -244,8 +225,6 @@ fn each_fault_of_a_restore_keeps_the_newer_journal_away_from_the_backup() {
     assert_each_fault_keeps_a_whole_state(&root, &device, &before, &folder);
 }
 
-/// A restore replaces a damaged database: a `-wal` file that SQLite cannot put into it goes,
-/// and the new backup keeps both files.
 #[test]
 fn a_restore_replaces_a_damaged_database_with_a_wal_file() {
     let (root, device, before, folder) = device_after_a_write();
@@ -268,8 +247,6 @@ fn a_restore_replaces_a_damaged_database_with_a_wal_file() {
     );
 }
 
-/// Another program reads the database of the Kobo, so the changes of its `-wal` file cannot
-/// go into it: the restore fails, and the Kobo keeps its database with these changes.
 #[test]
 fn a_restore_of_a_database_that_another_program_holds_changes_nothing() {
     let (root, device, _before, folder) = device_after_a_write();

@@ -1,8 +1,3 @@
-//! A quit, or a close of the library window, while "Edit details" (of one book or of many
-//! books) has changes that the library does not have. The app ended at once, and the typed
-//! changes were lost without a word. Now it asks "Discard N changes?" first, as Escape and
-//! "Cancel" do, and the user quits again after the answer.
-
 use crate::common;
 
 use std::path::PathBuf;
@@ -16,7 +11,6 @@ use crate::quit_while_importing::{alert_open, importing, open_shelf};
 
 pub const TYPED: &str = "A long description that the user typed.";
 
-/// "Edit details" of a book in a window with room for all its fields.
 fn sheet_of_one(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
     sheet_over(
         cx,
@@ -34,7 +28,6 @@ fn sheet_over(
     (view, vcx)
 }
 
-/// The user types a description, and does not save it.
 pub fn type_description(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
     update(view, vcx, |v, _, cx| {
         v.edit_form_mut().expect("the sheet").values.description = TYPED.into();
@@ -61,7 +54,6 @@ pub fn click(vcx: &mut VisualTestContext, element: &'static str) {
     settle(vcx);
 }
 
-/// The sheet and its typed description are there, and the alert asks over them.
 pub fn asks_first(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
     view.read_with(vcx, |v, _| {
         assert!(v.edit_open(), "the sheet stays");
@@ -76,8 +68,6 @@ fn may_close(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> bool 
     update(view, vcx, |v, window, cx| v.close_may_go_on(window, cx))
 }
 
-/// The close button of the window. "Keep editing" keeps the text, and the next close asks
-/// again. After "Discard changes" the close goes on.
 #[test]
 fn a_close_of_the_window_with_a_typed_description_asks_first() {
     let mut cx = TestAppContext::single();
@@ -94,7 +84,6 @@ fn a_close_of_the_window_with_a_typed_description_asks_first() {
     assert!(may_close(&view, vcx), "nothing is unsaved now");
 }
 
-/// ⌘W in the sheet, which the user presses to close the sheet.
 #[test]
 fn the_close_key_with_a_typed_description_asks_first() {
     let mut cx = TestAppContext::single();
@@ -106,7 +95,6 @@ fn the_close_key_with_a_typed_description_asks_first() {
     asks_first(&view, vcx);
 }
 
-/// Quit (⌘Q), and a quit by the system.
 #[test]
 fn a_quit_with_a_typed_description_asks_first() {
     let mut cx = TestAppContext::single();
@@ -121,7 +109,6 @@ fn a_quit_with_a_typed_description_asks_first() {
     asks_first(&view, vcx);
 }
 
-/// A sheet without a change does not hold the window.
 #[test]
 fn a_close_with_an_unchanged_sheet_goes_on() {
     let mut cx = TestAppContext::single();
@@ -129,7 +116,6 @@ fn a_close_with_an_unchanged_sheet_goes_on() {
     assert!(may_close(&view, vcx));
 }
 
-/// The sheet of many books, with a tag that is typed and not yet in its list.
 #[test]
 fn a_close_with_a_typed_tag_for_many_books_asks_first() {
     let mut cx = TestAppContext::single();
@@ -147,8 +133,6 @@ fn a_close_with_a_typed_tag_for_many_books_asks_first() {
     });
 }
 
-/// A book file from the desktop opens over the sheet. The question needs the sheet, so the
-/// file closes, and the alert has the keys.
 #[test]
 fn a_close_with_a_book_file_over_the_changed_sheet_shows_the_question() {
     let mut cx = TestAppContext::single();
@@ -179,8 +163,6 @@ fn a_close_with_a_book_file_over_the_changed_sheet_shows_the_question() {
     view.read_with(vcx, |v, _| assert!(v.edit_open() && !v.discard_open()));
 }
 
-/// "Import from calibre" of the menu File opens its sheet over the changed sheet: the alert
-/// shows over both.
 #[test]
 fn the_question_shows_over_a_sheet_that_covers_the_changed_sheet() {
     let mut cx = TestAppContext::single();
@@ -193,8 +175,6 @@ fn the_question_shows_over_a_sheet_that_covers_the_changed_sheet() {
     view.read_with(vcx, |v, _| assert!(v.edit_open() && !v.discard_open()));
 }
 
-/// The save can fail, and then only the sheet has the text: a close in that time waits. The
-/// saved sheet goes, and the next close goes on.
 #[test]
 fn a_close_while_the_save_runs_waits_for_the_save() {
     let mut cx = TestAppContext::single();
@@ -209,8 +189,6 @@ fn a_close_while_the_save_runs_waits_for_the_save() {
     assert!(may_close(&view, vcx));
 }
 
-/// "Stop and Quit" ends the app, so the question of the import comes after the question of
-/// the changes.
 #[test]
 fn a_quit_while_an_import_runs_asks_for_the_changes_first() {
     let mut cx = TestAppContext::single();

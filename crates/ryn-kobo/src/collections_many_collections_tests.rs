@@ -1,7 +1,3 @@
-//! A write of many collections with long names: the write looks up the collections
-//! of the device in one scan of `Shelf`, so it ends within the time of a write, and the
-//! database reads again after it.
-
 use super::*;
 use crate::write::DeviceWrite;
 use std::time::Duration;
@@ -11,20 +7,15 @@ use ryn_fixtures::kobo::{KoboBook, add_empty_collection, write_device};
 
 const EMMA: &str = "file:///mnt/onboard/Books/Austen - Emma.kepub.epub";
 
-/// The collections of the write: a library shelf becomes a collection of the same name.
 const COLLECTIONS: usize = 10_000;
 
-/// The budget of CPU time of the write (`ryn_test_rules::cpu`): the write took 0.91 s to
-/// 1.02 s under nextest in a work container (2026-12-18), so about ten times that. A lookup of
-/// each name by its own scan of `Shelf` would read about 100 million rows of 500 bytes.
-/// The limit of a guarded write on the clock (`WRITE_TIME_LIMIT`, 5 s) is raised for the
-/// write of this test: the write ended in about 4 s in a gate, and under 8 writers of large
-/// files in the same container it passed the 5 s in 13 runs of 30, and the deadline
-/// stopped it.
+/// About ten times the CPU time of the write. A scan of `Shelf` for each name would read about 100
+/// million rows.
+/// The test raises `WRITE_TIME_LIMIT` (5 s on the clock), because the write passed it on a busy
+/// computer.
 const WRITE_BUDGET: Duration = Duration::from_secs(10);
 
 fn name(i: usize) -> String {
-    // A name of 500 bytes that differs from the others in its first bytes.
     format!("{i:05}{}", "x".repeat(495))
 }
 
@@ -34,7 +25,6 @@ fn sec_a_write_of_many_long_collections_ends_and_reads_again() {
     let emma = KoboBook::new("Books/Austen - Emma.kepub.epub", "Emma", "Austen");
     write_device(&root.path().join("KOBOeReader"), &[emma]);
     let device = crate::detect(root.path()).remove(0);
-    // A deleted collection of a name of the write is used again, not made twice.
     add_empty_collection(&device.mount, &name(7));
     let conn = Connection::open(device.mount.join(".kobo/KoboReader.sqlite")).unwrap();
     conn.execute(

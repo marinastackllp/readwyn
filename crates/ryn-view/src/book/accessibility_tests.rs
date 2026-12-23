@@ -10,7 +10,6 @@ fn strings(values: &[&str]) -> Vec<String> {
     values.iter().map(|v| (*v).to_owned()).collect()
 }
 
-/// The statements of the group `kind`, as text, or `None` if the group does not show.
 fn statements(a: &BookAccessibility, kind: GroupKind) -> Option<Vec<String>> {
     groups(a)
         .into_iter()

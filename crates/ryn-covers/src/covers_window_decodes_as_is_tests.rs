@@ -1,15 +1,9 @@
-//! A small cover is its own thumbnail only if the window can decode it as it is: the window
-//! decodes a picture in full with the `image` crate, which inflates the colour profile of a
-//! PNG and keeps each of its text chunks. A cover of 0.5 MB with a colour profile of 500 MB
-//! took 500 MB in the window.
-
 use std::io::Write;
 
 use ryn_api::{BookId, Timestamp};
 
 use super::*;
 
-/// The CRC-32 of a PNG chunk.
 fn crc32(bytes: &[u8]) -> u32 {
     let mut crc = 0xFFFF_FFFFu32;
     for &byte in bytes {
@@ -36,8 +30,6 @@ fn zlib(data: &[u8]) -> Vec<u8> {
     encoder.finish().unwrap()
 }
 
-/// A grey PNG of `width` x `height` pixels with the chunks `extra` between its header and
-/// its image data.
 fn grey_png(width: u32, height: u32, extra: &[(&[u8; 4], Vec<u8>)]) -> Vec<u8> {
     let mut out = b"\x89PNG\r\n\x1a\n".to_vec();
     let mut header = Vec::new();
@@ -58,7 +50,6 @@ fn grey_png(width: u32, height: u32, extra: &[(&[u8; 4], Vec<u8>)]) -> Vec<u8> {
     out
 }
 
-/// A colour profile of 16 MiB of zeros: about 16 KB in the file.
 fn profile() -> (&'static [u8; 4], Vec<u8>) {
     let mut data = b"zoo profile\0\0".to_vec();
     data.extend(zlib(&vec![0u8; 16 << 20]));
@@ -69,8 +60,6 @@ fn texts(count: usize) -> Vec<(&'static [u8; 4], Vec<u8>)> {
     vec![(b"tEXt", b"Comment\0zoo".to_vec()); count]
 }
 
-/// Checks that `picture` is a thumbnail that the core wrote for `cover`, of `width` x
-/// `height` pixels, that the window can decode as it is.
 fn assert_clean_thumbnail(picture: Option<PathBuf>, cover: &Path, width: u32, height: u32) {
     let picture = picture.expect("a picture for the window");
     assert_ne!(picture, cover);
@@ -84,12 +73,10 @@ fn assert_clean_thumbnail(picture: Option<PathBuf>, cover: &Path, width: u32, he
 fn a_small_png_cover_with_a_colour_profile_gets_a_thumbnail_of_its_own_size() {
     let dir = tempfile::tempdir().unwrap();
     let thumbs = dir.path().join("thumbs");
-    // Less than 1.5 times the grid box: before the rule, the cover was its own thumbnail.
     let cover = dir.path().join("0123456789abcdef.png");
     fs::write(&cover, grey_png(300, 450, &[profile()])).unwrap();
     assert_eq!(thumbnail_size(300, 450, GRID), None);
     assert_clean_thumbnail(checked_thumbnail(&thumbs, &cover, GRID), &cover, 300, 450);
-    // The hostile cover: 600 x 900 pixels, its own thumbnail on the book screen.
     let book = dir.path().join("fedcba9876543210.png");
     fs::write(&book, grey_png(600, 900, &[profile()])).unwrap();
     assert_eq!(thumbnail_size(600, 900, BOOK), None);
@@ -155,7 +142,6 @@ fn an_index_file_from_before_the_rule_is_not_trusted() {
     fs::write(&cover, grey_png(300, 450, &[profile()])).unwrap();
     let thumbs = dir.path().join("thumbs");
     fs::create_dir_all(&thumbs).unwrap();
-    // The form before the rule: the cover as its own thumbnail.
     let since = modified(&thumbs)
         .unwrap()
         .duration_since(SystemTime::UNIX_EPOCH)

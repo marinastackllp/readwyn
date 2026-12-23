@@ -1,8 +1,3 @@
-//! "Import from calibre" keeps a plain-text Goodreads review as it is: a "<" that does not
-//! start a tag is text.
-//!
-//! calibre keeps the text of a comments column as given: HTML, or plain text.
-
 use std::sync::Arc;
 
 use ryn_api::BookId;

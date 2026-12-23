@@ -1,11 +1,3 @@
-//! The pictures of the slides of the introduction (`design/quire/Introduction.dc.html`, and
-//! slides 2 to 5 in `design/quire/IntroductionSlides.dc.html`):
-//! crops of the screens of the app, drawn with the widgets of the app over sample data,
-//! with a soft highlight of the accent on the control that the sentence names (`.pic-mark`
-//! of `design/quire/quire.css`), not the focus ring, so that a reader does not take a
-//! picture for a live control. A screen reader skips them: the sentence says what they
-//! show.
-
 use gpui::prelude::FluentBuilder;
 use gpui::{
     AnyElement, Div, FontWeight, InteractiveElement, IntoElement, ParentElement, Styled, div, px,
@@ -17,7 +9,6 @@ use crate::assets::{Icon, icon};
 use crate::theme::{Theme, shadows};
 use crate::ui::{self, Check, Kind, TextStyled, c};
 
-/// The height of the picture area (`.pic`) and of the crop in it (`.shot`).
 const MIDDLEMARCH: &str = "Middlemarch"; // Not UI text: a title of a book.
 const STUDY: &str = "A study"; // Not UI text: a subtitle of a book.
 const ELIOT: &str = "George Eliot"; // Not UI text: an author.
@@ -27,10 +18,8 @@ const PIRANESI: &str = "Piranesi"; // Not UI text: a title of a book.
 
 const PIC_HEIGHT: f32 = 262.;
 const SHOT_HEIGHT: f32 = 260.;
-/// The soft shadow of the crop: `rgba(13,16,23,.3)`, light and dark.
 const SHOT_SHADOW: crate::theme::Rgba = 0x0d10174d;
 
-/// The picture area of a slide: the crop of `picture` on `well`, cut at the bottom.
 pub fn picture(t: &Theme, picture: Picture) -> Div {
     let shot = match picture {
         Picture::Search => search(t),
@@ -61,7 +50,7 @@ pub fn picture(t: &Theme, picture: Picture) -> Div {
                 .overflow_hidden()
                 .rounded_t(px(12.))
                 .bg(c(t.colors.win))
-                // GPUI draws the last shadow on top, CSS the first (`.shot`).
+                // GPUI draws the last shadow on top, CSS the first.
                 .shadow(shadows(&[
                     crate::theme::Shadow::new(0., 12., 30., -14., SHOT_SHADOW),
                     crate::theme::Shadow::new(0., 0., 0., 1., t.colors.line),
@@ -72,11 +61,8 @@ pub fn picture(t: &Theme, picture: Picture) -> Div {
         )
 }
 
-/// The width of the soft highlight round a control of a picture (`.pic-mark`).
 const MARK_WIDTH: f32 = 5.;
 
-/// The soft highlight round a control of a picture whose corners have `radius`: `sel`
-/// (the accent, see through), 5 px wide, right against the edge of the control.
 fn mark(t: &Theme, radius: f32) -> Div {
     div()
         .debug_selector(|| "intro-picture-mark".into())
@@ -90,7 +76,6 @@ fn mark(t: &Theme, radius: f32) -> Div {
         .border_color(c(t.colors.sel))
 }
 
-/// A box with the soft highlight round `child`.
 fn marked(t: &Theme, radius: f32, child: impl IntoElement) -> Div {
     div()
         .debug_selector(|| "intro-picture-marked".into())
@@ -100,7 +85,6 @@ fn marked(t: &Theme, radius: f32, child: impl IntoElement) -> Div {
         .child(mark(t, radius))
 }
 
-/// A blank cover with its title and author, as the grid draws a book without a cover.
 fn blank_cover(t: &Theme, width: f32, title: &str, author: &str) -> Div {
     div()
         .relative()
@@ -150,9 +134,6 @@ fn search(t: &Theme) -> AnyElement {
 }
 
 fn book_menu(t: &Theme) -> AnyElement {
-    // The menu of the board is 230 px wide; a longer item widens it, so that each item
-    // shows whole (`.menu.grows`): a font of another system can be wider ("தனிப்பட்ட
-    // முறையில் படி" in Nirmala UI of Windows).
     let menu = ui::menu_list(t, "intro-book-menu")
         .min_w(px(230.))
         .child(
@@ -193,8 +174,6 @@ fn book_menu(t: &Theme) -> AnyElement {
                                 .label(text!("intro-picture-read"))
                                 .build(t),
                         )
-                        // The page of a book draws "More actions" as the icon button
-                        // "…", without a label (`Book.dc.html`).
                         .child(marked(
                             t,
                             8.,
@@ -225,8 +204,6 @@ fn reader_text(t: &Theme) -> AnyElement {
             .text_size(px(size))
             .child(text)
     };
-    // The button "Aa" of the reader with its panel open, without the label "Text": the
-    // reader shows the label only in a wide window (`reader::bars::LABELS_WIDTH`).
     let text_button = div()
         .size(px(32.))
         .flex()
@@ -450,7 +427,6 @@ fn start(t: &Theme) -> AnyElement {
                     )),
             )
             .child(
-                // The text wraps inside the card (`.way .tx`: `min-width: 0`).
                 div()
                     .flex_1()
                     .min_w_0()

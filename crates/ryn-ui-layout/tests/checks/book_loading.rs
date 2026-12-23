@@ -1,16 +1,6 @@
-//! The book screen before the detail of its book comes (`BookLoading.dc.html`,
-//! `BookLoadingSkeleton.dc.html`): the cover, the title, and the authors of the row show at
-//! once where the loaded page draws them, and the skeleton shows only after
-//! `ui::SKELETON_DELAY`.
-//!
-//! The test platform of GPUI runs each backend call on the thread of the test, so a backend
-//! that blocks in `book()` would block the test too. A test holds the reply back with
-//! [`hold_reply`] instead, and lets it come with a refresh of the library.
-//!
-//! `debug_bounds` keeps the bounds of every element that an earlier frame drew. A selector
-//! proves that an element shows only if no earlier frame of the test drew it. That the
-//! skeleton went, the tests read from the tree for screen readers: its status "Loading…"
-//! comes and goes with it ([`skeleton_shows`]).
+//! GPUI's test platform runs each backend call on the thread of the test: a backend that blocks
+//! would block the test. Hold a reply back with [`hold_reply`], and let it come with a refresh of
+//! the library.
 
 use crate::common;
 
@@ -23,12 +13,10 @@ use ryn_api::*;
 use ryn_ui::LibraryWindow;
 use ryn_ui::ui::SKELETON_DELAY;
 
-/// The library of Middlemarch alone.
 fn middlemarch() -> Fake {
     Fake::new(vec![detail(row(1, "Middlemarch", &["George Eliot"]))])
 }
 
-/// The library window over `fake` at 1280 × 800, with the tree for screen readers.
 fn window(
     cx: &mut TestAppContext,
     fake: Fake,
@@ -39,14 +27,12 @@ fn window(
     (view, vcx)
 }
 
-/// Asks the detail of `book` once more: the reply of the load that the selection started is
-/// stale and changes nothing, so the page waits as for a slow reply. The reply of a later
-/// load (`LibraryWindow::refresh` loads the detail of the selected book) counts.
+/// The new request makes the reply of the running load stale, so the page waits for a later load
+/// (`LibraryWindow::refresh`).
 fn hold_reply(v: &mut LibraryWindow, book: BookId) {
     let _ = v.state.detail_request(book);
 }
 
-/// Opens the page of `book`, with its reply held back ([`hold_reply`]).
 fn select_held(view: &gpui::Entity<LibraryWindow>, vcx: &mut VisualTestContext, book: BookId) {
     update(view, vcx, |v, _, cx| {
         v.select_book(book, cx);
@@ -54,24 +40,20 @@ fn select_held(view: &gpui::Entity<LibraryWindow>, vcx: &mut VisualTestContext, 
     });
 }
 
-/// Lets the clock of the test run on by `by`, and draws.
 fn wait(vcx: &mut VisualTestContext, by: Duration) {
     vcx.executor().advance_clock(by);
     settle(vcx);
 }
 
-/// The element `name` was drawn in this frame or in an earlier one.
+/// Also true if only an earlier frame drew the element.
 fn shows(vcx: &mut VisualTestContext, name: &'static str) -> bool {
     vcx.debug_bounds(name).is_some()
 }
 
-/// The skeleton shows in this frame: its status says "Loading…" to a screen reader. The
-/// bars are hidden from screen readers, and their selector stays after they go.
 fn skeleton_shows(vcx: &mut VisualTestContext) -> bool {
     live_statuses(vcx).contains(&ryn_text::message("book-loading").to_owned())
 }
 
-/// The cover, the title, and the first author.
 fn head(vcx: &mut VisualTestContext) -> [Bounds<Pixels>; 3] {
     ["book-cover", "book-title", "book-author-0"].map(|name| bounds(vcx, name))
 }
@@ -87,7 +69,7 @@ fn the_cover_the_title_and_the_authors_show_at_once_where_the_loaded_page_draws_
         let mut appearance = Appearance::default();
         appearance.accessibility.larger_text = larger;
         let (view, vcx) = open(&mut cx, middlemarch(), appearance, 1280., 800.);
-        // The frame of the selection: the backend call of the detail has not run yet.
+        // The backend call of the detail has not run yet.
         view.update_in(vcx, |v, _, cx| v.select_book(BookId(1), cx));
         assert!(
             shows(vcx, "book-loading"),

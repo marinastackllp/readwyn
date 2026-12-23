@@ -1,7 +1,3 @@
-//! Readwyn converts at import and stores both files of the file group, the original file
-//! and the converted EPUB 3. The books that were in the library before get a converted
-//! EPUB 3 too. A file that does not convert keeps its original only.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -21,7 +17,6 @@ fn spec(title: &str) -> BookSpec {
     spec
 }
 
-/// A PalmDOC book: a Palm database of type `TEXtREAd` with one uncompressed text record.
 fn palmdoc(title: &str, text: &str) -> Vec<u8> {
     let mut record0 = vec![0u8; 16];
     record0[0..2].copy_from_slice(&1u16.to_be_bytes());
@@ -106,9 +101,7 @@ fn each_book_in_an_older_format_gets_a_file_group_of_two_files_at_import() {
             (Format::Epub, 2, true),
             (Format::Oeb, 2, true),
             (Format::Mobi, 2, true),
-            // An EPUB 3 needs no conversion.
             (Format::Epub, 1, true),
-            // A PDF gets a converted EPUB 3 too.
             (Format::Pdf, 2, true),
         ]
     );
@@ -134,8 +127,6 @@ fn each_book_in_an_older_format_gets_a_file_group_of_two_files_at_import() {
         let reader = env.core.open_reader(&lib, book).unwrap();
         assert!(!reader.chapters.is_empty());
     }
-    // An EPUB 2 keeps its chapter paths in the converted EPUB 3, so an anchor made in one
-    // file of the group is valid in the other.
     let d = env.core.book(&lib, report.added[1]).unwrap();
     let a = ryn_formats::BookText::open(&d.converted_original().unwrap().path).unwrap();
     let b = ryn_formats::BookText::open(&d.reading_epub().unwrap().path).unwrap();
@@ -160,7 +151,6 @@ fn a_book_without_a_conversion_record_gets_its_file_group() {
     let mut env = Env::new();
     let lib = library(&env);
     let data = env.core.libraries().unwrap()[0].data_folder.clone();
-    // A log with a MOBI book without a conversion record.
     let mobi = ryn_fixtures::books::mobi(&spec("Before"), MobiCompression::PalmDoc);
     let hash = ryn_hash::sha256_hex(&mobi);
     std::fs::create_dir_all(data.join("blobs")).unwrap();
@@ -199,9 +189,6 @@ fn a_book_without_a_conversion_record_gets_its_file_group() {
     assert_eq!(env.core.book(&lib, BookId(1)).unwrap().files.len(), 2);
 }
 
-/// A PDF that a library holds from a version without PDF conversion (its record says
-/// that it needs no conversion, from converter 2) gets its converted EPUB 3 when the
-/// library opens.
 #[test]
 fn a_pdf_that_was_in_the_library_before_gets_its_file_group() {
     let mut env = Env::new();
@@ -252,10 +239,8 @@ fn a_pdf_that_was_in_the_library_before_gets_its_file_group() {
 fn a_file_that_does_not_convert_keeps_its_original_only() {
     let env = Env::new();
     let lib = library(&env);
-    // A MOBI whose text has a compression that the converter does not know: the metadata
-    // reads, the text does not. The file is not damaged, so it is added. (A count of text
-    // records past the records keeps the text that the file holds, and a damaged text is
-    // refused.)
+    // The converter does not know this compression: the metadata reads, the text does not. A
+    // damaged text is refused.
     let mut mobi = ryn_fixtures::books::mobi(&spec("Broken"), MobiCompression::None);
     let record0 = u32::from_be_bytes(mobi[78..82].try_into().unwrap()) as usize;
     mobi[record0..record0 + 2].copy_from_slice(&3u16.to_be_bytes());
@@ -266,7 +251,6 @@ fn a_file_that_does_not_convert_keeps_its_original_only() {
     assert_eq!(d.files.len(), 1, "the original stays");
     assert!(d.reading_epub().is_none());
     assert!(!d.row.readable);
-    // The failure is recorded, so the library does not try again with this converter.
     assert_eq!(env.core.convert_library(&lib).unwrap(), Default::default());
 }
 
@@ -296,8 +280,6 @@ fn the_calibre_import_converts_the_books_in_older_formats() {
     assert!(grouped > 0);
 }
 
-/// An EPUB 3 needs no conversion. The check reads the file once and records its result,
-/// so a later `convert_library` (each time a library is selected) reads no file.
 #[test]
 fn an_epub3_is_read_once_to_check_for_conversion() {
     let env = Env::new();
@@ -309,7 +291,6 @@ fn an_epub3_is_read_once_to_check_for_conversion() {
     let report = env.core.add_books(&lib, &[file]).unwrap();
     let book = report.added[0];
     let blob = env.core.book(&lib, book).unwrap().files[0].path.clone();
-    // Without its file, a check would fail: the file does not read.
     std::fs::remove_file(&blob).unwrap();
     assert_eq!(env.core.convert_library(&lib).unwrap(), Default::default());
 }
@@ -319,7 +300,6 @@ fn an_epub3_that_was_in_the_library_before_is_checked_once() {
     let mut env = Env::new();
     let lib = library(&env);
     let data = env.core.libraries().unwrap()[0].data_folder.clone();
-    // A log of a version that did not record that an EPUB 3 needs no conversion.
     let epub3 = ryn_convert::convert(&ryn_fixtures::books::epub(&spec("Before")))
         .unwrap()
         .epub;

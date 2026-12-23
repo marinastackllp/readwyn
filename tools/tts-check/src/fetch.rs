@@ -1,18 +1,3 @@
-//! Downloads: the packs of the catalog, the Whisper models, and the books of the check
-//! of a book.
-//!
-//! - A Piper file goes to `<tools>/tts/piper/<file name of its URL>`, and the folder of
-//!   the pack, `<tools>/tts/packs/<pack id>/`, links it under `PackFile::name`.
-//! - Each other file of a pack (`Pack::all_files`: a Kokoro or Pocket TTS file, the data
-//!   of espeak-ng, the pronunciation data) goes to `<tools>/tts/packs/<pack id>/<name>`,
-//!   as the app downloads it. A file of readwyn.com comes from the copy of the site in
-//!   the checkout (`site/static/`), which the site publishes.
-//! - A Whisper model goes to `<tools>/whisper/<model>/`.
-//! - A book of `corpus/listening-books.json` goes to `<books>/<id>.epub`, one book at a
-//!   time.
-//!
-//! Each file is checked against its SHA-256 before it takes its name.
-
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
@@ -20,12 +5,10 @@ use sha2::{Digest, Sha256};
 
 use ryn_tts::catalog::{self, Engine};
 
-/// A Whisper model on Hugging Face, pinned to one revision.
 pub struct WhisperModel {
     pub name: &'static str,
     pub repo: &'static str,
     pub revision: &'static str,
-    /// (file, size, SHA-256)
     pub files: &'static [(&'static str, u64, &'static str)],
 }
 
@@ -80,19 +63,15 @@ pub fn whisper_model(name: &str) -> Option<&'static WhisperModel> {
     WHISPER.iter().find(|m| m.name == name)
 }
 
-/// The folder of a Whisper model.
 pub fn whisper_dir(tools: &Path, model: &WhisperModel) -> PathBuf {
     tools.join("whisper").join(model.name)
 }
 
-/// The SHA-256 of a file, in hex.
 pub fn sha256_file(path: &Path) -> Result<String, String> {
     let file = std::fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
     ryn_hash::sha256_hex_of(file).map_err(|e| e.to_string())
 }
 
-/// Downloads `url` to `dest` unless `dest` is there with the right size. An empty `sha`
-/// or a zero `size` is not checked.
 fn download(url: &str, dest: &Path, size: u64, sha: &str) -> Result<(), String> {
     if dest.is_file() {
         let len = std::fs::metadata(dest).map(|m| m.len()).unwrap_or(0);
@@ -131,7 +110,6 @@ fn download(url: &str, dest: &Path, size: u64, sha: &str) -> Result<(), String> 
     std::fs::rename(&part, dest).map_err(|e| e.to_string())
 }
 
-/// The last segment of a URL, percent-decoded.
 pub fn url_file_name(url: &str) -> String {
     let last = url.rsplit('/').next().unwrap_or(url);
     let bytes = last.as_bytes();
@@ -152,11 +130,8 @@ pub fn url_file_name(url: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-/// The prefix of the files that readwyn.com serves from `site/static/` of the checkout.
 const SITE: &str = "https://readwyn.com/";
 
-/// Puts the file of `url` at `dest`: a copy of `site/static/` for a file of readwyn.com,
-/// else a download. The SHA-256 is checked in both cases.
 fn fetch_file(url: &str, dest: &Path, size: u64, sha: &str) -> Result<(), String> {
     let Some(path) = url.strip_prefix(SITE) else {
         return download(url, dest, size, sha);
@@ -180,7 +155,6 @@ fn fetch_file(url: &str, dest: &Path, size: u64, sha: &str) -> Result<(), String
     Ok(())
 }
 
-/// Downloads every pack of the catalog (or those of `only`) into `<tools>/tts/packs/`.
 pub fn packs(tools: &Path, only: Option<&[String]>) -> Result<(), String> {
     let tts = tools.join("tts");
     for pack in catalog::packs() {
@@ -188,7 +162,6 @@ pub fn packs(tools: &Path, only: Option<&[String]>) -> Result<(), String> {
             continue;
         }
         let folder = tts.join("packs").join(pack.id);
-        // The files of the voices of a Piper pack are shared by name in `piper/`.
         let own: &[catalog::PackFile] = if pack.engine == Engine::Piper {
             piper_files(&tts, pack)?;
             pack.files
@@ -206,8 +179,6 @@ pub fn packs(tools: &Path, only: Option<&[String]>) -> Result<(), String> {
     Ok(())
 }
 
-/// Downloads the files of the voices of a Piper pack into `<tools>/tts/piper/` and
-/// links them in the folder of the pack.
 fn piper_files(tts: &Path, pack: &catalog::Pack) -> Result<(), String> {
     let stem = pack
         .files
@@ -240,7 +211,6 @@ fn piper_files(tts: &Path, pack: &catalog::Pack) -> Result<(), String> {
     Ok(())
 }
 
-/// Downloads a Whisper model.
 pub fn whisper(tools: &Path, model: &WhisperModel) -> Result<PathBuf, String> {
     let dir = whisper_dir(tools, model);
     for (file, size, sha) in model.files {
@@ -253,7 +223,6 @@ pub fn whisper(tools: &Path, model: &WhisperModel) -> Result<PathBuf, String> {
     Ok(dir)
 }
 
-/// One book of the list of the check of a book (`corpus/listening-books.json`).
 #[derive(Debug, Clone)]
 pub struct Book {
     pub id: String,
@@ -263,7 +232,6 @@ pub struct Book {
     pub sha256: String,
 }
 
-/// The books of the list `list`.
 pub fn book_list(list: &Path) -> Result<Vec<Book>, String> {
     let bytes = std::fs::read(list).map_err(|e| format!("{}: {e}", list.display()))?;
     let json: serde_json::Value =
@@ -290,14 +258,10 @@ pub fn book_list(list: &Path) -> Result<Vec<Book>, String> {
         .collect()
 }
 
-/// The file of a book in the folder `books`.
 pub fn book_file(books: &Path, book: &Book) -> PathBuf {
     books.join(format!("{}.epub", book.id))
 }
 
-/// Downloads the books of `list` (only those of the languages `languages`, if given)
-/// into `books`, one book at a time, and checks each SHA-256. A book whose SHA-256 the
-/// list does not give yet downloads, and its SHA-256 is printed for the list.
 pub fn books(list: &Path, books: &Path, languages: Option<&[String]>) -> Result<(), String> {
     for book in book_list(list)? {
         if languages.is_some_and(|l| !l.contains(&book.language)) {

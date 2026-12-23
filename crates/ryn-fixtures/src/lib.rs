@@ -1,4 +1,4 @@
-//! Synthetic test fixtures. None of this data comes from a real library.
+//! Synthetic test fixtures.
 
 pub mod books;
 pub mod calibre;
@@ -14,10 +14,8 @@ pub mod structure;
 
 pub use books::{BookSpec, MobiCompression};
 
-/// The options of each entry of a fixture zip. The zip crate names the system of the
-/// computer that writes the file (DOS on Windows, Unix elsewhere); a fixture names Unix, so
-/// that it has the same bytes on every system. The caches of the tests are keyed by these
-/// bytes.
+/// The zip crate names the system that writes the file (DOS on Windows). The bytes must be the same
+/// on every system, because they key the caches of the tests.
 pub fn zip_options() -> zip::write::SimpleFileOptions {
     zip::write::SimpleFileOptions::default().system(zip::System::Unix)
 }

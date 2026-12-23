@@ -27,7 +27,6 @@ fn temp_root(name: &str) -> PathBuf {
 fn sec_compaction_does_not_delete_blobs_of_another_library_through_a_link() {
     let root = temp_root("sec_s45_2");
 
-    // The owner's own library "My library" keeps a book file.
     let mine_data = root.join("my-library");
     let victim_blob = {
         let mut mine = Store::open(
@@ -64,14 +63,10 @@ fn sec_compaction_does_not_delete_blobs_of_another_library_through_a_link() {
         "setup: the book file of My library exists"
     );
 
-    // The attacker replaces `blobs/` of the shared library with a link to the blob
-    // folder of My library.
     let shared_data = root.join("shared-library");
     std::fs::create_dir_all(&shared_data).unwrap();
     std::os::unix::fs::symlink(mine_data.join("blobs"), shared_data.join("blobs")).unwrap();
 
-    // The attacker writes records into the shared library: book 9 with the file blob of My
-    // library, then its removal.
     {
         let mut other = Store::open(
             &shared_data,
@@ -100,10 +95,6 @@ fn sec_compaction_does_not_delete_blobs_of_another_library_through_a_link() {
             .unwrap();
     }
 
-    // The owner opens the shared library and runs Compact. The compaction refuses before
-    // its commit point: no segment changes, so the library stays as it was. An error after
-    // the commit point would leave rewritten segments under a cache that still holds the
-    // purged books.
     let mut shared = Store::open(
         &shared_data,
         &root.join("shared-cache/index.db"),

@@ -1,12 +1,3 @@
-//! The book screen gives the date of a read on the day of this computer, not in UTC.
-//!
-//! In New York, a book that the reader marks Read at 21:00 on 31\u{a0}December\u{a0}2025 finishes at
-//! 02:00 UTC on 1\u{a0}January\u{a0}2026. Stats and Year in review count the read on its local day,
-//! 31\u{a0}December\u{a0}2025. The book screen must give the same
-//! day: its read history and the line "Finished today, …" of the status menu.
-//!
-//! This test sets `TZ` of its process, so it is the only test of its binary.
-
 use ryn_api::{ReadOutcome, ReadRecord, ReadingStatus, Timestamp};
 
 #[test]
@@ -15,7 +6,6 @@ fn the_book_screen_gives_the_local_day_of_a_finish() {
     // environment while it changes.
     unsafe { std::env::set_var("TZ", "America/New_York") };
 
-    // 31\u{a0}December\u{a0}2025, 21:00 in New York (UTC-5).
     let evening = Timestamp::parse_rfc3339("2025-12-31T21:00:00-05:00").unwrap();
     assert_eq!(
         evening,

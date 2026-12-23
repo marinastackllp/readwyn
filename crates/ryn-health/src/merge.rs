@@ -1,9 +1,5 @@
-//! The merge of books ("Combine copies…" of Clean up). A merge is one append: the records
-//! that copy the files, the reading data, and the missing details of the other books to the
-//! kept book, the record `books_merged`, and a `book_removed` record for each other book. Every
-//! Mac of the server applies the same merge. The kept book has its own records after the merge,
-//! so compaction of the removed books loses nothing, and compaction frees their blobs later.
-//! The comments of `events` give the rule of each part of a book.
+//! The kept book gets its own record of everything that it takes: compaction drops the records of
+//! the removed books and frees their blobs.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
@@ -63,8 +59,6 @@ fn parts(
     Ok((kept, others))
 }
 
-/// The original of a book whose reading file the reader opens (`BookDetail::reading_epub`):
-/// the place, the bookmarks, and the highlights of the book belong to that file.
 fn reading_original(p: &Part) -> Option<&StoredFormat> {
     let reading = p.detail.reading_epub()?;
     let hash = reading
@@ -74,9 +68,8 @@ fn reading_original(p: &Part) -> Option<&StoredFormat> {
     p.formats.iter().find(|f| f.blob.hash == hash)
 }
 
-/// The kept book with the files that it has after the merge. `moved` names each format whose
-/// file it gets from another book. As in the cache, such a file joins the book after each
-/// file that is there.
+/// The order of the files follows the cache, here and in `read_first`: a file that moves joins the
+/// book after each file that is there.
 fn after_the_merge(kept: &Part, others: &[Part], moved: &[(Format, BookId)]) -> BookDetail {
     let mut detail = kept.detail.clone();
     for (format, from) in moved {
@@ -84,7 +77,6 @@ fn after_the_merge(kept: &Part, others: &[Part], moved: &[(Format, BookId)]) -> 
             let file = p.formats.iter().find(|f| f.format == *format)?;
             Some(file.blob.hash.clone())
         };
-        // The original with the content hash `hash`, or the file that it converted to.
         let in_group = |f: &FileInfo, hash: &str| match &f.converted_from {
             Some(original) => original == hash,
             None => f.format == *format && f.content_hash == hash,
@@ -106,8 +98,6 @@ fn after_the_merge(kept: &Part, others: &[Part], moved: &[(Format, BookId)]) -> 
     detail
 }
 
-/// Puts the original of `format` before the other originals of `detail`, as the cache does for
-/// the field `reads` of `books_merged`.
 fn read_first(detail: &mut BookDetail, format: Format) {
     let originals = detail.files.iter().filter(|f| f.converted_from.is_none());
     let earliest = originals.filter_map(|f| f.added).min();
@@ -119,8 +109,6 @@ fn read_first(detail: &mut BookDetail, format: Format) {
     }
 }
 
-/// The content hash of the EPUB that the reader opens for a book. `None` for a comic: its
-/// places name pages, and each archive of the comic has them.
 fn reading_hash(detail: &BookDetail) -> Option<&str> {
     if detail.is_comic() {
         return None;
@@ -128,21 +116,14 @@ fn reading_hash(detail: &BookDetail) -> Option<&str> {
     detail.reading_epub().map(|f| f.content_hash.as_str())
 }
 
-/// The first time after `at`.
 fn just_after(at: Timestamp) -> Timestamp {
     Timestamp(at.0.saturating_add(1))
 }
 
-/// What makes two reads the same read: their start, their finish, and their outcome.
 fn read_key(read: &ReadRecord) -> (Option<Timestamp>, Option<Timestamp>, ReadOutcome) {
     (read.started, read.finished, read.outcome)
 }
 
-/// The reads of the other books that the kept book does not have. The reads are looked up
-/// by their keys in a set, so the time grows with their count, not with its square.
-///
-/// A book has at most one read in progress, and none while its status is "Read" or "Did not
-/// finish": the reads in progress of the books become one read ([`open_read_start`]).
 fn new_reads<'a>(kept: &Part, others: &'a [Part]) -> Vec<&'a ReadRecord> {
     let mut seen: HashSet<_> = kept.state.reads.iter().map(read_key).collect();
     let mut reads: Vec<&ReadRecord> = Vec::new();
@@ -171,8 +152,6 @@ fn in_progress(read: &ReadRecord) -> bool {
     read.outcome == ReadOutcome::InProgress
 }
 
-/// The start of the read in progress after the merge: the earliest start of the reads in
-/// progress of the books.
 fn open_read_start(kept: &Part, others: &[Part]) -> Option<Timestamp> {
     std::iter::once(kept)
         .chain(others)
@@ -182,7 +161,6 @@ fn open_read_start(kept: &Part, others: &[Part]) -> Option<Timestamp> {
         .min()
 }
 
-/// The shelves of the other books that the kept book is not on, in their order, each once.
 fn new_shelves(kept: &Part, others: &[Part]) -> Vec<String> {
     let mut seen: HashSet<&str> = kept.state.shelves.iter().map(String::as_str).collect();
     let mut shelves: Vec<String> = Vec::new();
@@ -196,9 +174,6 @@ fn new_shelves(kept: &Part, others: &[Part]) -> Vec<String> {
     shelves
 }
 
-/// The identifiers of the other books whose scheme the kept book does not have, from the
-/// first other book that has it. This covers the links to reading services, for example
-/// `goodreads`. The kept book keeps its own reading-service review state.
 fn new_identifiers(kept: &Part, others: &[Part]) -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = Vec::new();
     for other in others {
@@ -213,10 +188,6 @@ fn new_identifiers(kept: &Part, others: &[Part]) -> Vec<(String, String)> {
     out
 }
 
-/// The extra fields of the other books whose key the kept book does not have, from the first other
-/// book that has it: the calibre custom columns (`#<label>`), for example. A key that names one
-/// file or one calibre book stays out: `calibre:uuid`, `calibre:id`, and the reading direction of a
-/// comic.
 fn new_extras(kept: &Part, others: &[Part]) -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = Vec::new();
     for other in others {
@@ -234,11 +205,6 @@ fn new_extras(kept: &Part, others: &[Part]) -> Vec<(String, String)> {
     out
 }
 
-/// The records of the details that the kept book gets. A detail that the kept book has stays; a
-/// missing one comes from the first other book that has it. The tags are the union, as the
-/// shelves are: the user typed each of them. The title stays, because each book has one. The
-/// author "Unknown" is no author. An automatic voice and an automatic section are no choice of
-/// the user.
 fn new_details(kept: &Part, others: &[Part]) -> Vec<Event> {
     let book = kept.detail.row.id;
     let kept = &kept.detail;
@@ -341,8 +307,7 @@ fn new_details(kept: &Part, others: &[Part]) -> Vec<Event> {
             words: d.word_count,
         });
     }
-    // A page count that the user typed, or that came from calibre or a fetch, takes the place
-    // of an estimate. An estimate comes only with the word count that gives it.
+    // An estimate comes only with the word count that gives it.
     if kept.page_count.is_none() || kept.page_count_estimated {
         let pages = first(&|d| d.page_count.is_some() && !d.page_count_estimated)
             .or(words.filter(|d| kept.page_count.is_none() && d.page_count.is_some()));
@@ -357,8 +322,6 @@ fn new_details(kept: &Part, others: &[Part]) -> Vec<Event> {
     events
 }
 
-/// The highlights and notes of the other books, with their IDs, unless the kept book has a
-/// highlight with that ID.
 fn new_annotations<'a>(kept: &Part, others: &'a [Part]) -> Vec<(BookId, &'a ryn_api::Annotation)> {
     let mut ids: HashSet<&str> = kept
         .detail
@@ -377,8 +340,6 @@ fn new_annotations<'a>(kept: &Part, others: &'a [Part]) -> Vec<(BookId, &'a ryn_
     out
 }
 
-/// The bookmarks of the other books, each with its book, with their IDs, places, and times,
-/// unless the kept book has a bookmark with that ID.
 fn new_bookmarks<'a>(kept: &Part, others: &'a [Part]) -> Vec<(&'a Part, &'a Bookmark)> {
     let mut ids: HashSet<&str> = kept
         .detail
@@ -397,7 +358,6 @@ fn new_bookmarks<'a>(kept: &Part, others: &'a [Part]) -> Vec<(&'a Part, &'a Book
     out
 }
 
-/// The first other book whose reading state has a value, if the kept book has none.
 fn first_with<'a>(
     kept: &Part,
     others: &'a [Part],
@@ -409,8 +369,6 @@ fn first_with<'a>(
     others.iter().find(|p| has(&p.state))
 }
 
-/// The time read that a device recorded and its date, and the times in the reader, that the
-/// kept book gets.
 type NewTime = (Option<(u64, Option<Timestamp>)>, Vec<StatsSession>);
 
 fn new_time(store: &Store, kept: &Part, others: &[Part]) -> ApiResult<NewTime> {
@@ -438,8 +396,6 @@ fn new_time(store: &Store, kept: &Part, others: &[Part]) -> ApiResult<NewTime> {
     Ok((device, new))
 }
 
-/// The kinds of reading data, beside the shelves, the reads, and the highlights, that the
-/// kept book gets.
 fn new_reading(store: &Store, kept: &Part, others: &[Part]) -> ApiResult<Vec<ReadingData>> {
     let gets = |has: fn(&ReadingState) -> bool| first_with(kept, others, has).is_some();
     let (device, sessions) = new_time(store, kept, others)?;
@@ -461,23 +417,19 @@ fn new_reading(store: &Store, kept: &Part, others: &[Part]) -> ApiResult<Vec<Rea
     Ok(new.map(|(kind, _)| kind).collect())
 }
 
-/// Bookmarks that belong to another file than the EPUB `file`, which the kept book reads
-/// after the merge.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Carry {
     file: PathBuf,
     bookmarks: Vec<Bookmark>,
 }
 
-/// A [`Carry`] and its bookmarks at the places of their texts in its file.
 pub(crate) struct Carried {
     of: Carry,
     bookmarks: Vec<Bookmark>,
 }
 
 impl Carry {
-    /// Finds the places. It reads and parses the file, so it runs without the lock of the
-    /// library. The reader cannot open a damaged file: its bookmarks keep their places.
+    /// It reads and parses the file, so it runs without the lock of the library.
     pub(crate) fn find(self) -> ApiResult<Carried> {
         let found = ryn_host::contained(|| {
             let text = BookText::open_for_reading(&self.file)?;
@@ -499,14 +451,11 @@ impl Carry {
     }
 }
 
-/// The records of a merge, or the bookmarks whose places they need first.
 pub(crate) enum Step {
     Append(Vec<Event>),
     Find(Carry),
 }
 
-/// The bookmarks of the kept book and the new ones (`new_bookmarks`) that belong to another
-/// file than the one that the book reads after the merge. `None` if there are none.
 fn bookmarks_to_carry(kept: &Part, others: &[Part], after: &BookDetail) -> Option<Carry> {
     let hash = reading_hash(after)?;
     let own = kept.detail.bookmarks.iter().map(|b| (kept, b));
@@ -572,7 +521,6 @@ pub(crate) fn plan(
     })
 }
 
-/// The file of `format` that the book `from` of the merge has.
 fn file_of<'a>(
     kept: &'a Part,
     others: &'a [Part],
@@ -591,8 +539,6 @@ fn file_of<'a>(
         .ok_or_else(|| ApiError::invalid(format!("book {from} has no {format} file")))
 }
 
-/// The records of the merge. `carried` holds the places that an earlier call asked for
-/// ([`Step::Find`]).
 pub(crate) fn events(
     host: &dyn Host,
     store: &Store,
@@ -601,23 +547,17 @@ pub(crate) fn events(
 ) -> ApiResult<Step> {
     let keep = merge.keep;
     let (kept, others) = parts(host, store, keep, &merge.others)?;
-    // Each chosen file exists, also a file of the kept book. The merge removes the other
-    // books, so a choice of a file that the kept book does not have would lose their file.
+    // The merge removes the other books, so a choice of a file that the kept book does not have
+    // would lose their file.
     for (format, from) in &merge.files {
         file_of(&kept, &others, *format, *from)?;
     }
     let now = store.now();
     let mut events = Vec::new();
-    // Formats: the kept book keeps its own file of a format unless the user chose the
-    // file of another book in the sheet; it gets each format that it does not have. A
-    // chosen file replaces the file of the kept book (`format_removed`, then
-    // `format_added`). A file comes with its conversion record: the converted EPUB 3, the
-    // failure, or "not needed".
     let mut formats: BTreeSet<Format> = BTreeSet::new();
     for p in &others {
         formats.extend(p.formats.iter().map(|f| f.format));
     }
-    // Each format whose file the kept book gets from another book, with that book.
     let mut moved: Vec<(Format, BookId)> = Vec::new();
     for format in formats {
         let chosen = merge
@@ -674,7 +614,6 @@ pub(crate) fn events(
             });
         }
     }
-    // The cover, if the kept book has none: the cover of the first other book that has one.
     if store.cache().cover_of(keep).map_err(store_error)?.is_none() {
         for p in &others {
             if let Some(cover) = store
@@ -682,7 +621,6 @@ pub(crate) fn events(
                 .cover_of(p.detail.row.id)
                 .map_err(store_error)?
             {
-                // The cover keeps its origin: a cover that the user chose stays chosen.
                 let origin = store
                     .cache()
                     .cover_origin(p.detail.row.id)
@@ -696,8 +634,6 @@ pub(crate) fn events(
             }
         }
     }
-    // The spine image, if the kept book has none: of the first other book that has one. It
-    // keeps its origin, as the cover does.
     let spine_of = |book: BookId| store.cache().spine_info(book, store.blobs());
     if spine_of(keep).map_err(store_error)?.is_none() {
         for p in &others {
@@ -724,28 +660,19 @@ pub(crate) fn events(
     for shelf in new_shelves(&kept, &others) {
         events.push(Event::ShelfAdded { book: keep, shelf });
     }
-    // Status, progress, rating, and review (with "Contains spoilers"): the values of the kept
-    // book; a missing one comes from the first other book that has it.
     if let Some(p) = first_with(&kept, &others, |s| s.status.is_some()) {
         events.push(Event::StatusSet {
             book: keep,
             status: p.state.status,
         });
     }
-    // The reading place: the place of the kept book. Without one, the place of the book
-    // whose EPUB the kept book now reads, else of the first other book that has one, with
-    // the time of its record. A place without progress gives way to a place with progress,
-    // also the place of the kept book: it is the start of a book that the user only looked
-    // at, or a place in a book without text. The place belongs to the reading file of its
-    // book: the kept book takes it only if it gets the original of that file (the file moves
-    // to it, or the kept book has the same file). The kept book then reads that file, also if
-    // it has an older original: `books_merged` names the format of that original (`reads`).
-    // So the place, the bookmarks, and the highlights of the copy that the user read stay in
-    // the file that the kept book opens.
-    // If the kept book reads another file after the merge, its place belongs to the file that
-    // goes. The kept book then takes the place of another book only at its own progress, and
-    // its progress comes after the place that it has: the reader opens at the progress if the
-    // place is not there.
+    // A place without progress gives way to a place with progress: the user only looked at the
+    // start of that book, or the book has no text.
+    // A place belongs to the reading file of its book, so it comes only with the original of that
+    // file (`reads`).
+    // If its own reading file goes, the kept book takes a place only at its own progress in whole
+    // percent. Its progress comes after the place: the reader opens at the progress if the place is
+    // not there.
     let mut reads = None;
     let own_place = store
         .cache()
@@ -771,18 +698,15 @@ pub(crate) fn events(
             (!has_progress, Some(p.detail.row.id) != epub_from)
         });
         for p in from {
-            // Without progress on both sides, the kept book keeps its place.
             if own_place.is_some() && p.state.percent_read.is_none() {
                 break;
             }
-            // The progress of a place is in whole percent (`open_place` of `ryn-api`).
             if replaced.is_some_and(|own| p.state.percent_read.map(f32::floor) != Some(own.floor()))
             {
                 continue;
             }
-            // The place of a comic is the name and the index of a page. The reader finds the
-            // page in each archive of the comic, and opens at the progress if the page is not
-            // at that progress (`ryn_api::comic::place_page`).
+            // The place of a comic names a page, and the reader finds the page in each archive of
+            // the comic.
             let format = if p.detail.is_comic() {
                 None
             } else {
@@ -815,9 +739,8 @@ pub(crate) fn events(
             }
         }
     }
-    // The progress. If the kept book gets the progress of another book but not its place, the
-    // progress comes after the place that the kept book has: the reader opens at the later of
-    // the two.
+    // The reader opens at the later of the place and the progress, so a progress without its place
+    // comes after the place of the kept book.
     if let Some(p) = first_with(&kept, &others, |s| s.percent_read.is_some()) {
         let at = p.state.progress_at.unwrap_or(now);
         events.push(Event::ProgressRecorded {
@@ -861,11 +784,6 @@ pub(crate) fn events(
             });
         }
     }
-    // Reads, dates, and time read: the union, with one read in progress. The new reads get the numbers after the last
-    // read of the kept book. So a read of the kept book that is in progress can have a lower
-    // number than a finished read: the reading model finds the read in progress by its
-    // outcome, not by its number, and the last finished read by its finish date
-    // (`crates/ryn-host/src/reading.rs`).
     let open_start = open_read_start(&kept, &others);
     if let Some(open) = kept.state.reads.iter().rfind(|r| in_progress(r))
         && open.started != open_start
@@ -881,8 +799,6 @@ pub(crate) fn events(
     }
     let mut number = kept.state.reads.iter().map(|r| r.number).max().unwrap_or(0);
     for read in new_reads(&kept, &others) {
-        // A read of a hostile log can have the largest number: the merge then has no
-        // number for the next read.
         number = number
             .checked_add(1)
             // Not UI text: an error for developers: a merge keeps the read numbers.
@@ -900,12 +816,8 @@ pub(crate) fn events(
             rating: read.rating,
         });
     }
-    // The time read of the device: the time read of a book less its time in the reader,
-    // which each `reading_time_recorded` record already added to it. It comes over only
-    // if the kept book has none, from the first other book where it is above 0. So the time
-    // in the reader of the kept book does not stop it. The record replaces the time read of
-    // the kept book, so it holds the time in the reader of the kept book too; the copies of
-    // the records below add the time in the reader of the other books.
+    // This record replaces the time read of the kept book, so it holds the time in the reader of
+    // the kept book too.
     let (device, sessions) = new_time(store, &kept, &others)?;
     if let Some((seconds, at)) = device {
         events.push(Event::TimeSpentRecorded {
@@ -924,9 +836,6 @@ pub(crate) fn events(
             sample_pages: session.sample_pages,
         });
     }
-    // Highlights and notes: all of them move, with their anchors and their device
-    // positions. The placement rules place them in the kept book when it opens.
-    // A highlight that does not place shows under "Not found in this copy".
     for (from, a) in new_annotations(&kept, &others) {
         let position = store
             .cache()
@@ -952,10 +861,6 @@ pub(crate) fn events(
             location: a.location.clone(),
         });
     }
-    // Bookmarks move too. A place belongs to the reading file of its book, so a bookmark of
-    // another file goes to the place of its text in the file that the kept book reads now,
-    // also a bookmark of the kept book whose file goes. A bookmark whose text is not there
-    // stays in the list, without a page.
     if let Some(format) = reads {
         read_first(&mut after, format);
     }
@@ -988,7 +893,6 @@ pub(crate) fn events(
             created: b.created,
         });
     }
-    // The details: those that the kept book does not have, and each tag of the other books.
     events.extend(new_details(&kept, &others));
     for (scheme, value) in new_identifiers(&kept, &others) {
         events.push(Event::IdentifierSet {
@@ -1004,9 +908,6 @@ pub(crate) fn events(
             value: Some(value),
         });
     }
-    // Device paths: a path of a removed book moves to the kept book on each device where
-    // the kept book has none. Otherwise the copy stays on the device as a file without a
-    // library book. The removed book loses each path.
     let mut devices: HashSet<String> = store
         .cache()
         .book_device_paths(keep)

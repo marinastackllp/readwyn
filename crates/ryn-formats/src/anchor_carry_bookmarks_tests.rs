@@ -1,5 +1,3 @@
-//! The places of the bookmarks of another file of a book: `carry_bookmarks`.
-
 use std::io::Write;
 
 use ryn_api::Timestamp;
@@ -7,7 +5,6 @@ use ryn_fixtures::books::{self, BookSpec};
 
 use super::*;
 
-/// A book with the paragraphs of each chapter: `OEBPS/text/chapter1.xhtml` and so on.
 fn book(chapters: &[&[&str]]) -> BookText {
     let mut spec = BookSpec::new("Harbour", "Mira Okafor");
     let owned = |c: &&[&str]| c.iter().map(|p| (*p).to_owned()).collect();
@@ -18,7 +15,6 @@ fn book(chapters: &[&[&str]]) -> BookText {
     BookText::open_for_reading(file.path()).unwrap()
 }
 
-/// The place of a bookmark of `text` at `offset` of chapter `chapter` in `book`.
 fn carried(book: &BookText, chapter: usize, offset: u32, text: &str) -> (String, u32) {
     let mut bookmarks = [Bookmark {
         id: "one".into(),
@@ -86,7 +82,6 @@ fn a_text_at_two_places_gives_a_page_only_at_the_place_of_the_bookmark() {
     assert_eq!(carried(&book, 2, 9, "The end."), at(2, 9), "at the space");
 }
 
-/// The bookmark keeps the shown text: the reading of ruby is not in it.
 #[test]
 fn a_text_across_hidden_text_gives_its_place() {
     let ruby = "The <ruby>lamp<rt>light</rt></ruby> burns.";

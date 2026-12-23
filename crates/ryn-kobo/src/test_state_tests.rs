@@ -1,7 +1,3 @@
-//! The helpers of the tests that check the files of a Kobo after a read or a write: the
-//! files of `.kobo`, the state that the Kobo reads from its database, and a database with
-//! a `-wal` file that holds changes.
-
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
@@ -10,7 +6,6 @@ use rusqlite::Connection;
 
 use crate::KoboDevice;
 
-/// Each file of the folder `.kobo` of the device, with its bytes.
 pub(crate) fn kobo_files(device: &KoboDevice) -> BTreeMap<String, Vec<u8>> {
     let folder = device.mount.join(".kobo");
     fs::read_dir(&folder)
@@ -29,10 +24,6 @@ pub(crate) fn kobo_files(device: &KoboDevice) -> BTreeMap<String, Vec<u8>> {
         .collect()
 }
 
-/// The rows of each table of the device database as the Kobo reads them when it leaves
-/// USB mode: the database with its `-wal` and `-journal` files, after the recovery of
-/// SQLite. The read runs on a copy, so the device files stay as they are. The database
-/// must pass `PRAGMA integrity_check`.
 pub(crate) fn kobo_state(device: &KoboDevice) -> Vec<String> {
     let copy = tempfile::tempdir().unwrap();
     let database = device.database();
@@ -79,9 +70,6 @@ pub(crate) fn kobo_state(device: &KoboDevice) -> Vec<String> {
     rows
 }
 
-/// Runs `change` on the device database in WAL mode and leaves the change in a `-wal`
-/// file beside the database, as a Kobo that left USB mode without a clean close does: the
-/// database file does not hold the change yet.
 pub(crate) fn change_in_wal(device: &KoboDevice, change: &str) {
     let scratch = tempfile::tempdir().unwrap();
     let copy = scratch.path().join("KoboReader.sqlite");
@@ -91,7 +79,6 @@ pub(crate) fn change_in_wal(device: &KoboDevice, change: &str) {
         .unwrap();
     conn.pragma_update(None, "wal_autocheckpoint", 0).unwrap();
     conn.execute_batch(change).unwrap();
-    // The files while the connection is open: the change is in the `-wal` file only.
     fs::copy(&copy, device.database()).unwrap();
     fs::copy(
         scratch.path().join("KoboReader.sqlite-wal"),

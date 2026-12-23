@@ -8596,6 +8596,7 @@ dependencies = [
 name = "ryn-words"
 version = "0.1.0"
 dependencies = [
+ "flate2",
  "log",
  "parking_lot",
  "ryn-api",

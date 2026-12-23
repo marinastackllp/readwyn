@@ -1,6 +1,3 @@
-//! The log line of a request that failed escapes each control character of the
-//! request: a reader app cannot write lines or terminal codes into the log of the server.
-
 use super::*;
 
 #[test]
@@ -26,7 +23,6 @@ fn a_plain_request_logs_as_it_came() {
         log_line("GET", "/opds/search?q=Klara", "the store is locked"),
         "opds: GET /opds/search?q=Klara: the store is locked"
     );
-    // Letters of any script stay as they are.
     assert_eq!(log_line("GET", "/opds/அறம்", "x"), "opds: GET /opds/அறம்: x");
 }
 

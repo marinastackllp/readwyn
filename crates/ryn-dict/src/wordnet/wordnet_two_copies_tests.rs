@@ -1,7 +1,3 @@
-//! Two copies of the app on one folder of the dictionaries: a copy finds the index that the
-//! other copy installed, and a start removes the temporary file of a build that a stopped
-//! process left.
-
 use super::*;
 
 use crate::wordnet::test_files::cat;
@@ -53,7 +49,6 @@ fn a_start_removes_the_build_that_a_stopped_process_left_and_keeps_the_download(
     let dir = tempfile::tempdir().expect("a temporary folder");
     let folder = dir.path().join(FOLDER);
     fs::create_dir(&folder).expect("the folder of WordNet");
-    // A process with this ID never runs (`fs_temp::process_runs`).
     let left = format!(".{FILE}.{}-1.tmp", u32::MAX);
     assert_eq!(fs_temp::temporary_process(&left), Some(u32::MAX));
     fs::write(folder.join(&left), b"half an index").expect("the left build");

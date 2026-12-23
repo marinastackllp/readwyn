@@ -1,15 +1,3 @@
-//! The Kobo and the Kindle of the checks.
-//!
-//! - `upload` copies an image of this Mac (`~/kobo/kobo.img`, `~/kindle/kindle.img`) once
-//!   into a custom block volume of Incus: the volume goes to the Windows VM as an empty disk,
-//!   the image goes in as a gzip file, and the VM writes it to the disk, which stays
-//!   offline, so Windows never writes to the image. An image without a partition table
-//!   (the Kobo) goes after an MBR of one partition. The volume then leaves the Windows VM.
-//! - `attach` gives the Windows VM a clone of the volume as a USB disk: Windows sees a fixed
-//!   drive on the USB bus with a drive letter. `detach` removes the clone.
-//!
-//! The image on this Mac is never written.
-
 use std::io::{BufReader, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -17,23 +5,16 @@ use std::time::Duration;
 use crate::incus::{Incus, Result};
 use crate::{ps, scratch, win_vm};
 
-/// The storage pool of the volumes.
 const POOL: &str = "default";
 
-/// An e-reader of the checks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Device {
-    /// The name of the command and of the device of the Windows VM.
     pub name: &'static str,
-    /// The custom volume that holds the image.
     pub volume: &'static str,
-    /// The image on this Mac, relative to the home folder.
     pub image: &'static str,
-    /// The variable of the environment that names another image.
     pub variable: &'static str,
-    /// The image is a file system without a partition table: its volume gets an MBR with
-    /// one partition over the image ([`mbr_sector`]), because Windows mounts nothing of
-    /// such a disk.
+    /// Windows mounts nothing of a disk without a partition table: such an image gets an MBR
+    /// ([`mbr_sector`]).
     pub partition: bool,
 }
 
@@ -53,17 +34,12 @@ pub const KINDLE: Device = Device {
     partition: false,
 };
 
-/// The size of a volume for an image of `bytes`: whole MiB, at least the image.
 pub fn volume_mib(bytes: u64) -> u64 {
     bytes.div_ceil(1 << 20)
 }
 
-/// The first MiB of a volume with a partition table: the MBR, then nothing up to the
-/// partition.
 const PARTITION_START: u64 = 1 << 20;
 
-/// The size of the volume of `device` for an image of `bytes`: one more MiB for the
-/// partition table of an image without one.
 pub fn volume_mib_of(device: &Device, bytes: u64) -> u64 {
     volume_mib(bytes)
         + if device.partition {
@@ -73,14 +49,11 @@ pub fn volume_mib_of(device: &Device, bytes: u64) -> u64 {
         }
 }
 
-/// The MBR of a disk with one FAT32 partition (LBA, type 0x0C) from the first MiB over an
-/// image of `bytes`.
 pub fn mbr_sector(bytes: u64) -> [u8; 512] {
     let mut mbr = [0u8; 512];
     let first = (PARTITION_START / 512) as u32;
     let count = u32::try_from(bytes.div_ceil(512)).unwrap_or(u32::MAX);
     let entry = &mut mbr[446..462];
-    // The CHS fields stay 0: Windows reads the LBA fields.
     entry[4] = 0x0C;
     entry[8..12].copy_from_slice(&first.to_le_bytes());
     entry[12..16].copy_from_slice(&count.to_le_bytes());
@@ -89,15 +62,11 @@ pub fn mbr_sector(bytes: u64) -> [u8; 512] {
     mbr
 }
 
-/// The volume of the clone of `device` for the VM `vm`.
 pub fn clone_name(device: &Device, vm: &str) -> String {
     format!("{vm}-{}", device.name)
 }
 
-/// The PowerShell script that writes the gzip image `gz` of `bytes` to the empty disk of
-/// its volume. It takes the disk offline first, so that Windows mounts no volume of it,
-/// and writes whole sectors. With `partition`, it writes the MBR of [`mbr_sector`] first
-/// and the image from the first MiB.
+/// The disk goes offline first, so that Windows mounts no volume of it.
 pub fn write_script(gz: &str, bytes: u64, partition: bool) -> String {
     let extra = if partition { PARTITION_START } else { 0 };
     let size = (volume_mib(bytes) << 20) + extra;
@@ -142,7 +111,6 @@ exit 0"#,
     )
 }
 
-/// The image of `device` on this Mac.
 fn image_of(device: &Device) -> Result<PathBuf> {
     if let Some(path) = std::env::var_os(device.variable) {
         return Ok(PathBuf::from(path));
@@ -151,13 +119,11 @@ fn image_of(device: &Device) -> Result<PathBuf> {
     Ok(home.join(device.image))
 }
 
-/// True if the storage pool of the volumes has the volume `volume`.
 pub(crate) fn volume_exists(incus: &Incus, volume: &str) -> bool {
     let target = format!("{}:{POOL}", incus.remote());
     incus.succeeds(&["storage", "volume", "show", &target, volume])
 }
 
-/// Copies the image of `device` into its volume, once.
 pub fn upload(incus: &Incus, device: &Device) -> Result<i32> {
     if volume_exists(incus, device.volume) {
         eprintln!("{}: the volume {} exists", device.name, device.volume);
@@ -180,10 +146,8 @@ pub fn upload(incus: &Incus, device: &Device) -> Result<i32> {
     ])?;
     let vm = win_vm();
     let result = write_into(incus, device, &image, bytes, &vm, &pool);
-    // The volume leaves the Windows VM also after a failure.
     let detached = incus.run(&["storage", "volume", "detach", &pool, device.volume, &vm]);
     if !matches!(result, Ok(0)) {
-        // A volume with a part of the image must not count as done.
         incus.run(&["storage", "volume", "delete", &pool, device.volume])?;
     }
     detached?;
@@ -205,7 +169,6 @@ fn write_into(
     let guest = format!("C:/work/{}.img.gz", device.name);
     eprintln!("{}: sending the image", device.name);
     incus.push(&gz, vm, &guest)?;
-    // The gzip file is a copy of a private image: it leaves the scratch folder at once.
     let _ = std::fs::remove_file(&gz);
     // The disk shows in the VM a moment after the attach.
     std::thread::sleep(Duration::from_secs(5));
@@ -240,8 +203,6 @@ fn gzip(from: &Path, to: &Path) -> Result<()> {
         .map_err(|e| format!("{}: {e}", to.display()))
 }
 
-/// Gives the VM `vm` a new clone of the volume of `device` as a USB disk, and prints
-/// the drive letter that Windows gives it.
 pub fn attach(incus: &Incus, device: &Device, vm: &str) -> Result<i32> {
     if !volume_exists(incus, device.volume) {
         upload(incus, device)?;
@@ -268,8 +229,7 @@ pub fn attach(incus: &Incus, device: &Device, vm: &str) -> Result<i32> {
         "io.bus=usb",
     ])?;
     std::thread::sleep(Duration::from_secs(10));
-    // The USB disk of QEMU is a fixed drive (it does not say "removable"): every lettered
-    // volume but the system drive of the Windows VM is the device.
+    // The USB disk of QEMU is a fixed drive: it does not say "removable".
     incus.ps(
         vm,
         r#"Get-Volume | Where-Object { $_.DriveLetter -and $_.DriveLetter -ne "C" -and $_.DriveType -in "Removable", "Fixed" } |
@@ -279,7 +239,6 @@ exit 0"#,
     )
 }
 
-/// Removes the device of `device` from the VM `vm` and deletes its clone.
 pub fn detach(incus: &Incus, device: &Device, vm: &str) -> Result<i32> {
     let name = incus.name(vm);
     let _ = incus.succeeds(&["config", "device", "remove", &name, device.name]);

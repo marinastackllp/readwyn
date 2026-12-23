@@ -1,6 +1,3 @@
-//! A late reply of the selection of a book in the Notebook, which the backend read before a
-//! change of a note, does not put the old note back into the highlights dialog.
-
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
@@ -96,7 +93,6 @@ fn detail(note: Option<String>) -> BookDetail {
     }
 }
 
-/// A library with one book and one highlight with a note.
 struct OneNote {
     note: Mutex<Option<String>>,
 }
@@ -128,7 +124,6 @@ impl PartialBackend for OneNote {
     }
 }
 
-/// What the `done` closure of `LibraryWindow::select_notebook_book` does with a reply.
 fn reply_of_select(state: &mut ViewState, asked: &NotebookSelect, detail: BookDetail) {
     let NotebookDetailReply::Show { build_highlights } = state.notebook_detail_reply(asked) else {
         return;
@@ -139,8 +134,6 @@ fn reply_of_select(state: &mut ViewState, asked: &NotebookSelect, detail: BookDe
     state.notebook.apply_detail(detail);
 }
 
-/// What `LibraryWindow::save_annotation` and then `LibraryWindow::reload_annotations` do
-/// when the user saves `text` in the note editor of the highlight.
 fn save_note(state: &mut ViewState, backend: &OneNote, text: String) {
     let target = state.highlight_target().expect("the dialog shows a book");
     let index = state
@@ -159,7 +152,6 @@ fn save_note(state: &mut ViewState, backend: &OneNote, text: String) {
     state.apply_reloaded_annotations(reloaded, &request);
 }
 
-/// The text that the note editor opens with (`LibraryWindow::edit_annotation`).
 fn editor_text(state: &ViewState) -> String {
     let index = state
         .book
@@ -181,7 +173,6 @@ fn a_late_selection_reply_does_not_bring_back_an_old_note() {
     state.library.current = Some(library());
     state.screen = Screen::Notebook;
 
-    // The Notebook selects the book, and its highlights show.
     let asked = state
         .notebook
         .begin_select_book(BOOK, state.library.current.clone())
@@ -190,23 +181,18 @@ fn a_late_selection_reply_does_not_bring_back_an_old_note() {
     reply_of_select(&mut state, &asked, first);
     assert_eq!(editor_text(&state), "Teh opening line.");
 
-    // The user clicks the book in the list again (or comes back with "Open in
-    // Notebook"). The backend reads the book now; its reply is slow.
     let asked = state
         .notebook
         .begin_select_book(BOOK, state.library.current.clone())
         .expect("a library is open");
     let late = select_notebook_book(&backend, &asked).expect("the detail");
 
-    // Meanwhile the user corrects the note in the dialog: the save and its reload end.
     save_note(&mut state, &backend, "The opening line.".into());
     assert_eq!(editor_text(&state), "The opening line.");
     assert_eq!(backend.stored().as_deref(), Some("The opening line."));
 
-    // The slow reply of the second selection comes now.
     reply_of_select(&mut state, &asked, late);
 
-    // The user opens the note again, adds a sentence, and saves.
     let text = format!("{} Read it aloud.", editor_text(&state));
     save_note(&mut state, &backend, text);
 

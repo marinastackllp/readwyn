@@ -1,4 +1,4 @@
-//! The buffer and texture indices of the Metal shaders (`shaders/common.h`).
+//! The same numbers as in `shaders/common.h`.
 
 pub const VERTICES: u64 = 0;
 pub const INSTANCES: u64 = 1;

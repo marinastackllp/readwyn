@@ -1,6 +1,3 @@
-//! A front end draws the thumbnail of a cover, never the cover file: a cover that the core
-//! cannot make a thumbnail of draws as a book without a cover.
-
 use ryn_api::{BookRow, Timestamp};
 
 use super::*;

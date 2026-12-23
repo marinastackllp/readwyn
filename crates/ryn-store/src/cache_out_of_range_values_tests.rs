@@ -1,11 +1,7 @@
-//! A value outside the range of its type, from a damaged cache or a hostile record, must
-//! not become another value when the cache stores it or reads it.
-
 use tempfile::TempDir;
 
 use super::*;
 
-/// The SHA-256 hash of `hello`.
 const HASH: &str = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824";
 
 fn open() -> (TempDir, Cache) {
@@ -14,7 +10,6 @@ fn open() -> (TempDir, Cache) {
     (dir, cache)
 }
 
-/// Adds a row to `books` with SQL: a damaged cache can hold what no record gives.
 fn add_book(cache: &Cache, id: i64) {
     cache
         .connection()
@@ -130,7 +125,6 @@ fn a_hostile_size_stays_in_the_range_of_the_cache() {
     let formats = cache.formats_of(BookId(1)).unwrap();
     assert_eq!(formats.len(), 3);
     assert!(formats.iter().all(|f| f.size == i64::MAX as u64));
-    // The sum of the sizes of a book does not overflow.
     assert_eq!(cache.health_rows().unwrap()[0].size, u64::MAX);
 }
 

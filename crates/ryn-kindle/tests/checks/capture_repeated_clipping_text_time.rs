@@ -31,9 +31,6 @@ fn clip(id: &str, location: u32, text: &str) -> DeviceAnnotation {
 fn sec_clippings_of_a_short_repeated_text_end_in_bounded_time() {
     use ryn_fixtures::books::{BookSpec, epub};
 
-    // Chapter 1: 10,000 occurrences of "e". Chapter 2: one text found once, which gives
-    // the ratio of a location to a place. Chapter 3: 10,000 printed-page markers, which
-    // each `BookText::location` call of a place in chapter 1 scans.
     let mut spec = BookSpec::new("Dune", "Frank Herbert");
     let pages = 10_000usize;
     spec.chapters = vec![
@@ -55,8 +52,6 @@ fn sec_clippings_of_a_short_repeated_text_end_in_bounded_time() {
     std::thread::spawn(move || {
         let library = BookText::open(&path).unwrap();
         let mut clippings = vec![clip("anchor", 500, "Qwzyx glyph quark.")];
-        // 80 highlights of "e", each at its own location, as a crafted My Clippings.txt
-        // gives them (their ranges do not overlap, so no older form goes).
         clippings.extend((0..80u32).map(|n| clip(&format!("e{n}"), 1 + 2 * n, "e")));
         let wanted: Vec<&DeviceAnnotation> = clippings.iter().collect();
         let found = capture_by_text(&library, "e0e0", &wanted);

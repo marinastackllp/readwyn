@@ -1,5 +1,3 @@
-//! The area trait `ReaderCalls` of [`ryn_api::Backend`] for [`Core`].
-
 use crate::*;
 
 impl ReaderCalls for Core {

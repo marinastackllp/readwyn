@@ -26,9 +26,6 @@ fn title(book: u64, title: &str) -> Event {
     }
 }
 
-/// The safe behavior: the writer never panics on the planted segment, and it never hands
-/// out a sequence number that is not greater than a number already in the log. It either
-/// refuses the log at open, or refuses the append.
 #[test]
 fn sec_planted_max_sequence_does_not_make_appends_silently_reuse_low_numbers() {
     let root = std::env::temp_dir().join(format!(
@@ -38,7 +35,6 @@ fn sec_planted_max_sequence_does_not_make_appends_silently_reuse_low_numbers() {
     let _ = fs::remove_dir_all(&root);
     let log_dir = root.join("log");
     fs::create_dir_all(&log_dir).unwrap();
-    // The victim's own segment from an earlier launch.
     fs::write(
         log_dir.join("000001.jsonl"),
         log::encode_line(
@@ -49,7 +45,6 @@ fn sec_planted_max_sequence_does_not_make_appends_silently_reuse_low_numbers() {
         ),
     )
     .unwrap();
-    // The planted segment: a valid line with the largest sequence number and ts 0.
     fs::write(
         log_dir.join("999999.jsonl"),
         log::encode_line(u64::MAX, Timestamp(0), "owner-1", &title(404, "planted")),
@@ -67,7 +62,6 @@ fn sec_planted_max_sequence_does_not_make_appends_silently_reuse_low_numbers() {
         ),
     };
     let Ok(mut writer) = opened else {
-        // Refusing the log at open is a safe answer.
         return;
     };
 
@@ -76,7 +70,7 @@ fn sec_planted_max_sequence_does_not_make_appends_silently_reuse_low_numbers() {
     }));
     match appended {
         Err(_) => panic!("SegmentWriter::append panicked after the planted record"),
-        Ok(Err(_)) => {} // Refusing the append is a safe answer.
+        Ok(Err(_)) => {}
         Ok(Ok(records)) => {
             for record in &records {
                 assert!(
@@ -94,10 +88,6 @@ fn sec_planted_max_sequence_does_not_make_appends_silently_reuse_low_numbers() {
     }
 }
 
-/// The writer reads only the end of the newest segment of the
-/// log, so a record with a higher number in an older segment escapes it. The cache then
-/// holds that number as applied. The safe behavior: the store refuses the library at open,
-/// or the next change gets a number above the planted one and reaches the cache.
 #[test]
 fn sec_a_high_number_in_an_older_segment_does_not_make_the_cache_skip_changes() {
     let dir = tempfile::tempdir().unwrap();
@@ -117,7 +107,6 @@ fn sec_a_high_number_in_an_older_segment_does_not_make_the_cache_skip_changes() 
 
     let mut store = match open(&library, &dir.path().join("cache/index.db"), 3_000) {
         Ok(store) => store,
-        // Refusing the library is a safe answer.
         Err(StoreError::Invalid(_)) => return,
         Err(error) => panic!("the open failed with an unexpected error: {error}"),
     };
@@ -133,10 +122,6 @@ fn sec_a_high_number_in_an_older_segment_does_not_make_the_cache_skip_changes() 
     );
 }
 
-/// The check of the case above must not break a sound library. The cache is not in the
-/// data folder that a user backs up, so after a restore the kept cache has applied
-/// numbers that the restored log no longer holds. The store opens the library, the cache
-/// shows the restored log, and the next change reaches the cache.
 #[test]
 fn sec_a_restored_log_under_a_newer_cache_opens_and_keeps_the_next_change() {
     let dir = tempfile::tempdir().unwrap();
@@ -147,7 +132,6 @@ fn sec_a_restored_log_under_a_newer_cache_opens_and_keeps_the_next_change() {
         .unwrap()
         .append(vec![added(1, "Dune")])
         .unwrap();
-    // The backup holds the log as it is now.
     let backup = restored.join("log");
     fs::create_dir_all(&backup).unwrap();
     for entry in fs::read_dir(library.join("log")).unwrap() {
@@ -159,7 +143,6 @@ fn sec_a_restored_log_under_a_newer_cache_opens_and_keeps_the_next_change() {
         .append(vec![added(2, "Emma")])
         .unwrap();
 
-    // The restored log under the newer cache.
     let mut store = open(&restored, &cache, 3_000).expect("a restored library opens");
     assert!(
         !store.cache().book_exists(BookId(2)).unwrap(),

@@ -1,6 +1,5 @@
 use super::*;
 
-/// Record 0 with a MOBI header of 232 bytes, a full name, and EXTH entries.
 pub fn record0(title: &str, exth: &[(u32, &str)], text_length: u32, uid: u32) -> Vec<u8> {
     let mut r = vec![0u8; 16 + 232];
     r[0..2].copy_from_slice(&2u16.to_be_bytes());
@@ -49,7 +48,6 @@ fn record_0_gives_the_title_authors_length_and_asin() {
 #[test]
 fn a_field_past_the_declared_header_still_counts_on_a_kindle() {
     let mut r = record0("Title", &[(113, "B00TEST")], 10, 7);
-    // A declared header of 8 bytes: the fields stay, and EXTH is not at its place.
     r[20..24].copy_from_slice(&8u32.to_be_bytes());
     let header = parse_record0(&r, b"Name\0");
     assert_eq!(header.unique_id, Some(7));
@@ -95,7 +93,6 @@ fn exth_entry(kind: u32, size: u32, data: &[u8]) -> Vec<u8> {
 fn an_exth_entry_that_is_too_short_clears_its_value_and_ends_the_list() {
     let mut entries = exth_entry(113, 11, b"B00");
     entries.extend(exth_entry(501, 12, b"EBOK"));
-    // Size 4: shorter than the 8 bytes of its own head.
     entries.extend(exth_entry(113, 4, b""));
     entries.extend(exth_entry(100, 9, b"X"));
     let header = parse_record0(&with_raw_exth(&entries, 4), b"\0");
@@ -160,7 +157,6 @@ fn a_palmdoc_book_has_its_database_name() {
     assert_eq!(header.unique_id, None);
 }
 
-/// `record0` with the encoding field 1200 and each text value in UTF-16LE.
 fn utf16_record0(title: &str, exth: &[(u32, &str)]) -> Vec<u8> {
     let wide = |text: &str| -> Vec<u8> { text.encode_utf16().flat_map(u16::to_le_bytes).collect() };
     let mut r = vec![0u8; 16 + 232];

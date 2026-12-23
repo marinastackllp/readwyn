@@ -54,8 +54,6 @@ fn sec_admin_mac_cannot_download_a_private_pdf_through_add_books() {
     let library = server.core().libraries().unwrap()[0].id.clone();
     let address = server.tcp_address().expect("the server listens");
 
-    // A private PDF of the server user, in the home folder: outside the cache, the
-    // uploads, and every library.
     let private = dir
         .path()
         .join("home")
@@ -91,7 +89,6 @@ fn sec_admin_mac_cannot_download_a_private_pdf_through_add_books() {
         }
     );
 
-    // GetFile alone refuses the private file: it is outside the roots.
     write_frame(
         &mut stream,
         &Call::GetFile {
@@ -106,8 +103,6 @@ fn sec_admin_mac_cannot_download_a_private_pdf_through_add_books() {
         "GetFile gave the private file directly: {direct:?}"
     );
 
-    // Mac B names the private file in AddBooks instead of a file that it uploaded with
-    // PutFile.
     write_frame(
         &mut stream,
         &Call::AddBooks {
@@ -124,7 +119,6 @@ fn sec_admin_mac_cannot_download_a_private_pdf_through_add_books() {
     };
 
     if let Some(book) = added.first() {
-        // Show what the paired Mac gets: the path of the library copy, then its bytes.
         let mut leaked: Vec<u8> = Vec::new();
         write_frame(
             &mut stream,

@@ -1,12 +1,3 @@
-// The page: renderer, scenes, input, search, selection, and the frame loop.
-//
-// URL options: scene=nook|home|gallery|hall|auto, books=<count> (generated books), dpr=<pixel
-// ratio>, view=<preset> (a fixed camera for screenshots), find=<title> (glides to a book after
-// load), bench=1 (a scripted walk and glide that measures the frame times into window.__bench),
-// run=<trace> (plays traces/<trace>.json and measures every frame into window.__run), look=<speed>
-// (the mouse look speed), hfov=<degrees> or fov=<degrees> (the field of view), debug=collide (draws
-// the solids). README.md lists them all.
-
 import * as THREE from 'three';
 import { loadFonts } from './spines.js';
 import { makeMaterials } from './furniture.js';
@@ -38,11 +29,9 @@ renderer.setPixelRatio(Number(params.get('dpr')) || Math.min(window.devicePixelR
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE[params.get('tone') ?? 'NeutralToneMapping'];
-// The look: the baked light, the window views, the schemes, and the image (src/look.js).
 const look = new Look(renderer);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-// Shadows are computed once per scene, not each frame.
 renderer.shadowMap.autoUpdate = false;
 
 const scene = new THREE.Scene();
@@ -50,9 +39,6 @@ const camera = new THREE.PerspectiveCamera(fitFov(window.innerWidth / window.inn
 scene.add(camera);
 const pmrem = new THREE.PMREMGenerator(renderer);
 
-// The vertical field of view: from a natural horizontal field of view (75°, `hfov=`), kept between
-// 45° and 62° vertically, so that a wide window does not stretch the edges and a tall window does
-// not zoom in. `fov=` sets the vertical field of view directly.
 function fitFov(aspect) {
   if (params.has('fov')) return Number(params.get('fov'));
   const h = ((Number(params.get('hfov')) || 75) * Math.PI) / 180;
@@ -69,7 +55,6 @@ let glide = null;
 let afterGlide = null;
 const selection = new Selection(scene, camera, makePanel());
 const frustum = new THREE.Frustum();
-// How many spine textures to draw per frame. Screenshots raise it so that the atlas fills at once.
 const atlasBudget = Number(params.get('budget')) || 8;
 const projScreen = new THREE.Matrix4();
 
@@ -97,7 +82,6 @@ function makePanel() {
 $('p-open').addEventListener('click', () => ($('p-note').textContent = 'The prototype does not open books.'));
 $('p-back').addEventListener('click', () => selection.release());
 
-// The average luminance of a captured cube map, from a sample of its pixels.
 function averageLuminance(rt) {
   const n = rt.width;
   const buf = new Uint16Array(n * n * 4);
@@ -113,7 +97,6 @@ function averageLuminance(rt) {
   return sum / count;
 }
 
-// Renders the room once from its middle into a cube map, and uses it as the environment light.
 function captureEnvironment(ctx) {
   const rt = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType });
   const cube = new THREE.CubeCamera(0.05, 60, rt);
@@ -131,8 +114,6 @@ function captureEnvironment(ctx) {
   return env;
 }
 
-// The number of generated books from the URL, or null for the defaults: the owner's 22 books in
-// the nook and the home library, 3,000 books in the gallery, and 10,000 books in the hall.
 const bookCount = params.has('books') ? Math.max(1, Math.round(Number(params.get('books')) || 1)) : null;
 const DEFAULT_COUNT = { gallery: 3000, hall: 10000 };
 const BUILDERS = { nook: buildNook, home: buildHome, gallery: buildGallery, hall: buildHall };
@@ -158,9 +139,6 @@ async function buildScene(name) {
   return scenes[name];
 }
 
-// Uploads every geometry and texture of a scene once, so that nothing uploads the first time it
-// comes into view (a level of detail of a distant room, for example): one render of everything,
-// without culling, into a small target.
 function warmUp(ctx) {
   const lods = [], culled = [];
   ctx.group.traverse((o) => {
@@ -200,22 +178,18 @@ async function enterScene(name) {
   await look.prepare(ctx);
   renderer.toneMappingExposure = ctx.exposure;
   if (!ctx.env) {
-    // A neutral first environment for the capture, then the captured room itself.
     const { RoomEnvironment } = await import('three/addons/environments/RoomEnvironment.js');
     ctx.firstEnv = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     ctx.env = captureEnvironment(ctx);
   }
   scene.environment = ctx.env;
-  // A scene with `envLuminance` (the gallery) scales its environment light to that level, so that a
-  // short room, whose capture sees more of its sunlit floor, is not brighter than a long one.
+  // So that a short room, whose capture sees more of its sunlit floor, is not brighter than a long
+  // one.
   const envScale = ctx.envTarget && ctx.envLuminance ? Math.min(1.2, Math.max(0.35, ctx.envTarget / ctx.envLuminance)) : 1;
   scene.environmentIntensity = ctx.envIntensity * envScale;
-  // The far plane reaches the end of the longest hall.
   camera.far = Math.max(80, (ctx.geometry?.z1 ?? ctx.plan?.geometry?.length ?? 0) + 25);
   camera.updateProjectionMatrix();
   renderer.shadowMap.needsUpdate = true;
-  // Compiles every material now, so that no shader compiles while the user walks. The selected
-  // book uses its own materials; a hidden copy of them compiles here too.
   if (!ctx.compiled) {
     const probe = selection.probeMesh();
     scene.add(probe);
@@ -239,7 +213,6 @@ async function enterScene(name) {
   history.replaceState(null, '', u);
 }
 
-// Fixed cameras for screenshots.
 function applyView(view) {
   if (!view || !current) return;
   const set = (x, y, z, yaw, pitch) => {
@@ -256,7 +229,6 @@ function applyView(view) {
       chair: () => set(1.6, 0, 1.3, 0.75, -0.12),
     },
     home: {
-      // The shelving wall faces +z; the front of its bays is at z = -2.28.
       overview: () => set(0, 0, 2.15, 0, 0.03),
       shelf: () => set(-0.9, 0, -1.5, 0, -0.28),
       near: () => set(-1.35, 0, -1.9, 0, -0.55),
@@ -264,9 +236,6 @@ function applyView(view) {
       ladder: () => set(2.3, 0, 0.6, 0.7, 0.28),
     },
     hall: {
-      // Room i on a side has its centre at z = 6.8 + 7.3 i. The openings are at |x| = G.nave (5 m
-      // with one floor), the back walls at |x| = G.back. Room 0 is on the left (x > 0); a yaw of
-      // -π/2 looks along +x.
       overview: () => set(0, 0, 1.6, Math.PI, 0.04),
       far: () => set(0, 0, current.rooms.at(-1).z + 4, 0, 0.1),
       room: () => set(G.nave - 2.0, 0, 6.8, -Math.PI / 2, -0.02),
@@ -275,10 +244,7 @@ function applyView(view) {
       table: () => set(G.back - 1.1, 0, 8.9, Math.PI / 2 - 0.45, 0.02),
       reading: () => set(-(G.nave - 2.0), 0, current.rooms.filter((r) => r.floor === 0).at(-1).z, Math.PI / 2, -0.02),
       nave: () => set(-(G.nave - 1.0), 0, 12.0, Math.PI - 0.55, 0.12),
-      // The entrance directory, on the right wall by the door.
       directory: () => set(-(G.nave - 1.7), 0, (G.zWall(0) + G.wall) / 2, Math.PI / 2, -0.06),
-      // More than one floor: the hall from the ground floor, looking up at the galleries; a gallery;
-      // the foot of the stair; the landing; the bridge; and the directories at the stair.
       up: () => set(-1.2, 0, G.runEnd * 0.42, Math.PI + 0.12, 0.5),
       gallery: () => set(G.nave - 1.5, G.storey, G.runEnd * 0.3, Math.PI - 0.32, -0.12),
       stairfoot: () => set(-2.6, 0, G.zs - 6.5, Math.PI + 0.25, 0.22),
@@ -290,7 +256,6 @@ function applyView(view) {
       upper: () => set(-(G.nave - 1.5), G.storey, G.runEnd * 0.55, Math.PI + 0.45, -0.05),
     },
     gallery: {
-      // The entrance is at z = 0 and the room runs along +z. The left wall is at x = +4.5.
       overview: () => set(0, 0, 1.0, Math.PI, 0.05),
       run: () => set(GL.halfWidth - 0.32 - 2.7, 0, current.runs[0].z, -Math.PI / 2, 0.0),
       near: () => set(GL.halfWidth - 0.32 - 0.36, 0, current.runs[0].z - 0.2, -Math.PI / 2, -0.32),
@@ -301,12 +266,10 @@ function applyView(view) {
       window: () => set(2.6, 0, current.runs[0].z1 + 0.9, -Math.PI / 2 - 0.5, 0.18),
     },
   };
-  // `view=cam:x,y,z,yaw,pitch`: any fixed camera (the feet at y), for the realism views.
   if (view.startsWith('cam:')) set(...view.slice(4).split(',').map(Number));
   else V[current.name]?.[view]?.();
 }
 
-// --- Input ---
 let locked = false;
 canvas.addEventListener('click', () => {
   if (!current) return;
@@ -325,7 +288,6 @@ document.addEventListener('mousemove', (e) => {
   if (locked && player && !glide && !selection.busy) player.look(e.movementX, e.movementY);
 });
 
-// The camera follows the player, or the glide.
 function pose() {
   return glide ? glide.pose : player.view();
 }
@@ -335,7 +297,6 @@ function syncCamera() {
   camera.rotation.set(p.pitch, p.yaw, 0, 'YXZ');
 }
 
-// A wireframe of every solid, for debugging: walls in red, walkable solids in green.
 function debugMesh(world) {
   const g = new THREE.Group();
   for (const s of world.solids) {
@@ -353,7 +314,6 @@ function centreRay() {
   return ray;
 }
 
-// The book or the sign under the crosshair, if no wall stands in front of it.
 function aimed() {
   if (!current) return null;
   const rc = centreRay();
@@ -361,7 +321,6 @@ function aimed() {
   const wall = current.world.raycast(rc.ray, 30);
   let sign = null;
   if (current.signs.length) {
-    // A sign glides to its room or run; a directory to the room of the line under the crosshair.
     const hits = rc.intersectObjects(current.signs, false);
     if (hits.length && hits[0].distance < wall + 0.05) {
       const ud = hits[0].object.userData;
@@ -387,12 +346,10 @@ function pick() {
 
 function startGlide(view, then) {
   if (selection.busy) selection.finish();
-  // A glide to another floor is long: it goes by the stair.
   glide = new Glide(pose(), settleView(current.world, view.points), view.target, view.long ? { speed: 4.5, maxDuration: 18 } : {});
   afterGlide = then ?? null;
 }
 
-// A movement key stops the glide: the player goes on from the pose and the velocity of the glide.
 function cancelGlide() {
   player.takeOver(glide.pose, glide.velocity);
   glide = null;
@@ -423,7 +380,6 @@ window.addEventListener('keydown', (e) => {
 window.addEventListener('keyup', (e) => player?.keyUp(e.code));
 window.addEventListener('blur', () => player?.clearKeys());
 
-// --- Search ---
 let results = [];
 let resultIndex = 0;
 function openSearch() {
@@ -476,16 +432,13 @@ function goToBook(i) {
   });
 }
 
-// --- Frame loop ---
 const clock = new THREE.Clock();
 let frames = 0, fpsTime = 0;
 let hoverTick = 0;
-// The frame times of the current benchmark part, or null when no benchmark runs.
 let recording = null;
 let slowFrames = [];
 let lastWork = [0, 0, 0];
 
-// The logic of one frame, without the render. Tests call it through window.__app.tick.
 function update(dt) {
   if (!current) return;
   {
@@ -525,7 +478,6 @@ function frame(now) {
     const t1 = performance.now();
     look.render(scene, camera);
     const t2 = performance.now();
-    // The slow frames of a benchmark, with the time of the previous frame's work.
     if (recording && raw > 1 / 60 + 0.0005) slowFrames.push({ ms: +(raw * 1000).toFixed(1), prevUpdateMs: lastWork[0], prevRenderMs: lastWork[1], prevSpines: lastWork[2] });
     lastWork = [+(t1 - t0).toFixed(1), +(t2 - t1).toFixed(1), current.bookSet.lastDrawn ?? 0];
   }
@@ -555,8 +507,6 @@ for (const b of document.querySelectorAll('[data-scene]')) {
   });
 }
 
-// The scheme buttons: the scheme changes the bake and the materials, so the page loads again
-// with `scheme=` set and the current scene kept. The bake cache makes the second visit fast.
 for (const b of document.querySelectorAll('[data-scheme]')) {
   b.classList.toggle('on', b.dataset.scheme === look.scheme);
   b.addEventListener('click', (e) => {
@@ -569,7 +519,6 @@ for (const b of document.querySelectorAll('[data-scheme]')) {
   });
 }
 
-// --- Benchmark: a scripted walk and two glides, with the frame times of each part. ---
 async function bench() {
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const stats = (list) => {
@@ -589,7 +538,6 @@ async function bench() {
   const out = { gpu: dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : 'unknown', size: [innerWidth, innerHeight], pixelRatio: renderer.getPixelRatio() };
   await wait(2000);
   slowFrames = [];
-  // Walks down the hall between the tables and the columns, then turns and walks back.
   const hall = current.name === 'hall' || current.name === 'gallery';
   player.place(hall ? (current.name === 'gallery' ? 2.6 : 2.2) : 0, 0, hall ? 2.6 : 1.8, Math.PI * (hall ? 1 : 0), 0);
   recording = [];
@@ -605,7 +553,6 @@ async function bench() {
   player.clearKeys();
   out.walk = stats(recording);
   await wait(500);
-  // Glides to a book far away, then to another.
   const books = current.bookSet.books;
   const targets = hall ? [books.length - 30, Math.floor(books.length * 0.35)] : [0, books.length - 1];
   recording = [];
@@ -626,10 +573,6 @@ async function bench() {
   console.log('bench', JSON.stringify(out));
 }
 
-// --- Recorded runs: a trace (traces/NAME.json, src/trace.js) played in real time. The run
-// measures every frame (the time between animation frames) and checks the movement of each frame.
-// The result goes to window.__run and the console. `start=ANCHOR` overrides the start of the trace,
-// for example `start=gallery1` for the first floor of the hall. ---
 let run = null;
 async function startRun(name, { delay = 1500 } = {}) {
   const trace = await (await fetch(new URL(`../traces/${name}.json`, import.meta.url))).json();
@@ -672,7 +615,7 @@ async function startRun(name, { delay = 1500 } = {}) {
   };
   const runner = new TraceRunner(trace, app);
   const rec = [], deltas = [], glidePen = [];
-  // Marks for a DevTools performance trace of the run (frames.mjs).
+  // For a DevTools performance trace of the run (frames.mjs).
   performance.mark('run-start');
   let t = 0, lastNow = null;
   const out = { trace: name, scene: current.name, books: current.count, start: startName, size: [innerWidth, innerHeight], pixelRatio: renderer.getPixelRatio() };
@@ -706,7 +649,7 @@ async function startRun(name, { delay = 1500 } = {}) {
         out.movement = { failures: checked.failures, ...checked.stats, ...walkTimes(rec), glideMaxPen: +Math.max(0, ...glidePen).toFixed(3) };
         out.traceFailures = runner.failures;
         out.pass = out.missed === 0 && !checked.failures.length && !runner.failures.length;
-        // The camera every quarter second, for the repeat check of realism.mjs.
+        // For the repeat check of realism.mjs.
         out.poses = rec.filter((r, k) => k === 0 || Math.floor(r.t * 4) !== Math.floor(rec[k - 1].t * 4)).map((r) => ({ x: r.x, y: r.y, z: r.z, yaw: r.yaw, pitch: r.pitch }));
         window.__run = out;
         console.log('run', JSON.stringify({ ...out, poses: out.poses.length }));

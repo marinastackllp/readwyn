@@ -1,8 +1,4 @@
 #!/bin/bash
-# Serves the boards of the design system Quire (design/quire/) and opens their index in
-# the browser: tools/view-boards [PORT] (default 8750). Ctrl-C stops it.
-# The server is tools/serve (ryn-serve --boards); tools/serve/src/boards.rs lists what it
-# serves.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 exec cargo run -q --release -p ryn-serve -- --boards "$@"

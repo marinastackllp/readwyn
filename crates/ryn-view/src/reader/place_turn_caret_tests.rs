@@ -1,8 +1,3 @@
-//! The caret of the screen reader at a page turn: a turn moves it to the start of the spread
-//! that comes, and a turn that the front end asks to keep it (← or → on Linux) leaves it in
-//! place. Orca says one character for the caret move after ← or →: a stray letter after each
-//! turn.
-
 use super::*;
 use crate::reader::layout::{ChapterLayout, Page};
 use ryn_api::ReaderBook;
@@ -76,8 +71,6 @@ fn a_turn_that_keeps_the_caret_leaves_it_in_the_spread_that_left() {
 
 #[test]
 fn a_turn_that_keeps_the_caret_pins_a_caret_at_the_start_of_the_spread_that_left() {
-    // Without a caret, the document puts it at the start of the spread that shows: the
-    // turn pins it at the start of the spread that leaves, so that it does not move.
     let mut model = model();
     model.place.spread = spread(2);
     model.place.a11y_caret = None;

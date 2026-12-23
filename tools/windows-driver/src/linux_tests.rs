@@ -44,8 +44,6 @@ fn a_job_of_the_container_runs_apart_from_the_exec_and_writes_its_status_last() 
     assert!(start.ends_with("< /dev/null > /dev/null 2>&1 &"));
 }
 
-/// The tests of the build VM of Windows leave out the 3D crates: they draw with WARP and
-/// take hours. `test -p ryn-render3d` runs them when they are named.
 #[test]
 fn the_windows_tests_leave_out_the_crates_that_draw_on_the_gpu() {
     let args = windows_test_args();
@@ -57,9 +55,6 @@ fn the_windows_tests_leave_out_the_crates_that_draw_on_the_gpu() {
     assert!(!args.contains(&"ryn-ui".to_owned()));
 }
 
-/// `tools/readwyn-linux box` writes the same tree with rsync. Before each sync, the list of
-/// sums in the container is made again from the files there, so a file that `box` changed
-/// is sent again and not taken as unchanged.
 #[test]
 fn the_sums_of_the_container_come_from_its_files() {
     let script = real_sums_script();
@@ -103,10 +98,6 @@ fn a_file_changed_behind_the_sync_gets_its_new_sum_and_a_missing_file_leaves_the
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
-/// A command of a job can end with `exit` and span lines: its whole output goes to the log,
-/// and its status still reaches the status file. Without a subshell, `exit` ended the shell
-/// of the job before it wrote the status, and the driver waited for ever. It runs bash, so it
-/// runs where the driver runs: on a Mac or on Linux.
 #[cfg(unix)]
 #[test]
 fn a_job_writes_the_status_of_a_command_that_exits_and_the_output_of_each_line() {
@@ -127,8 +118,6 @@ fn a_job_writes_the_status_of_a_command_that_exits_and_the_output_of_each_line()
     assert_eq!(std::fs::read_to_string(&log).unwrap(), "first\nsecond\n");
 }
 
-/// A cargo command of the container finds the private files of the tree (the test books) by
-/// the variable `READWYN_PRIVATE`.
 #[test]
 fn a_cargo_command_of_the_container_gets_the_folder_of_the_private_files() {
     let script = cargo_script(&["test".to_owned()], "/work/readwyn-private/0123");

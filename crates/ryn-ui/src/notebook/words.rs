@@ -1,11 +1,3 @@
-//! The My Words view of the Notebook (`NotebookWords.dc.html`): "All books" and the books
-//! with saved words at the left; at the right every word of My Words, newest first,
-//! grouped by headword (`.wd`). A group shows the headword and its pronunciation, the
-//! first sense on two lines at most, and each looked-up term with its book and its date.
-//! A click opens the full entry in place, with the parts of the lookup popover
-//! (`EntryDrawer`) and the speak button of the headword; a second click closes it. Under the
-//! pointer, a group shows "Remove".
-
 use gpui::AnyElement;
 use ryn_api::{SavedWord, WordGroup};
 use ryn_view::notebook as view;
@@ -14,7 +6,6 @@ use crate::notebook::screen::{book_item, list_row};
 use crate::reader::EntryDrawer;
 use crate::window::prelude::*;
 
-/// The widest text of a word group (`.wd .def`, `.wt`, `.full`).
 const WORD_MAX: f32 = 640.0;
 
 impl LibraryWindow {
@@ -26,8 +17,6 @@ impl LibraryWindow {
             .map_or(0, |w| w.books.len() + 1)
     }
 
-    /// The rows `range` of the book list of the Words view: row 0 is "All books", row
-    /// `i` the book `i - 1` with saved words.
     pub(crate) fn word_rows(
         &mut self,
         range: std::ops::Range<usize>,
@@ -96,7 +85,6 @@ impl LibraryWindow {
                 .child(ryn_text::text!("notebook-words-loading"))
                 .into_any_element();
         };
-        // After a remove, a live status says which word went: the group itself is gone.
         // Each remove is a new node, so a screen reader says each one.
         let said = self.state.notebook.words_said.clone().map(|(turn, said)| {
             div().id(("words-said", turn)).absolute().size_0().a11y(
@@ -106,12 +94,8 @@ impl LibraryWindow {
             )
         });
         if words.total == 0 {
-            // The words of a Kobo or a Kindle come in only with a sync: the text says so,
-            // and "Go to Sync" opens the Sync page (`NotebookWordsEmpty.dc.html`). A reader
-            // can look for the words of the device in My Words.
             let sync = state::sync_place(&self.state) == state::SyncPlace::Shown;
             let help = if sync {
-                // The name of the direction stays whole (`directions_whole_message`).
                 ryn_view::sync::directions_whole_message(ryn_text::text!(
                     "notebook-no-words-help-sync"
                 ))
@@ -166,7 +150,6 @@ impl LibraryWindow {
             .items_center()
             .gap(px(10.))
             .pb(px(10.))
-            // A long line of the order wraps, and "Copy all" keeps its whole width.
             .child(
                 ui::sm(t)
                     .debug_selector(|| "words-count".into())
@@ -193,8 +176,8 @@ impl LibraryWindow {
                     .child(view::no_words_text(&self.state.notebook.words_query)),
             );
         }
-        // The groups are a list of their own: each says its place in it. Otherwise Orca
-        // counts the place from all the nodes of the parent ("17 of 18").
+        // Without a list of its own, Orca counts the place of a group from all the nodes of the
+        // parent ("17 of 18").
         let count = words.groups.len();
         let mut groups = div()
             .flex()
@@ -206,8 +189,6 @@ impl LibraryWindow {
         list.child(groups).children(said).into_any_element()
     }
 
-    /// A word group (`.wd`): the headword and its pronunciation, the first sense or the
-    /// full entry, the terms, and "Remove" and the chevron at the right.
     #[allow(clippy::too_many_arguments)]
     fn word_group(
         &self,
@@ -258,11 +239,9 @@ impl LibraryWindow {
                     .child(state::pronunciation_text(p))
             }));
         if open {
-            // The speak button (`.btn-plain.btn-ic`, 26 px).
             head = head.child(
                 ui::say(t, ("word-say", index), self.word_speaks(&group.headword)).on_click(
                     cx.listener(move |this, _: &ClickEvent, _, cx| {
-                        // A click on the button does not close the group.
                         cx.stop_propagation();
                         this.toggle_word_speech(index, cx)
                     }),
@@ -270,9 +249,7 @@ impl LibraryWindow {
             );
         }
         head = head.child(div().flex_1());
-        // "Remove" names its word for a screen reader. It is in each group, also at rest:
-        // there it is clear and out of the flow of the row, so the group draws as without
-        // it, but Shift-Tab from the group after reaches it, as Tab does from the group.
+        // "Remove" is in the tree also at rest, so that Shift-Tab from the next group reaches it.
         let terms = group.terms.len();
         let remove = ui::button(("remove-words", index), Kind::Normal)
             .size(Size::Small)
@@ -283,17 +260,15 @@ impl LibraryWindow {
                 view::state::remove_words_name(&group.headword, terms),
             ))
             .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
-                // The first click of a double click removed the group that was here: the
-                // second one does not remove or open the group that took its place.
+                // The first click of a double click removed its group: the second one must not
+                // remove the group that took its place.
                 if ui::repeats(event) {
                     cx.stop_propagation();
                     return;
                 }
-                // At rest "Remove" is clear: a click there goes to the group.
                 if this.desk.hovered_word != Some(index) && this.desk.focused_word != Some(index) {
                     return;
                 }
-                // A click on "Remove" does not open the group.
                 cx.stop_propagation();
                 this.remove_word_group_in(index, window, cx)
             }));
@@ -304,7 +279,6 @@ impl LibraryWindow {
         });
         if entry.is_some() {
             head = head.child(div().flex_none().child(icon(
-                // The twisty of 12 px (`NotebookWords.dc.html`, `.hw`).
                 if open {
                     Icon::TwistyOpen
                 } else {
@@ -320,8 +294,6 @@ impl LibraryWindow {
                 item = item.child(ui::sm(t).child(self.state.notebook.no_entry_text()));
             }
             Some(entry) if open => {
-                // `.full`: the parts of the lookup popover, then the source under a
-                // hairline.
                 item = item.child(
                     div()
                         .max_w(px(width))
@@ -342,8 +314,6 @@ impl LibraryWindow {
             }
             Some(entry) => {
                 if let Some((pos, sense)) = state::first_sense(entry) {
-                    // `.def`: the part of speech in the label style, then the first
-                    // sense, on two lines at most.
                     let indent = if pos.is_empty() {
                         0.0
                     } else {
@@ -376,12 +346,8 @@ impl LibraryWindow {
             }
         }
         item = item.children(group.terms.iter().map(|term| word_term(t, term, width)));
-        // Tab reaches the row: "Remove" shows while the focus is in it, as under the
-        // pointer. A screen reader hears the headword, the first sense, and whether the
-        // full entry is open. The id comes from the headword, not the place: after a
-        // remove, the group that takes the place is a new node, and a screen reader says
-        // it. The description also says that Tab reaches Remove: otherwise nothing says
-        // that a Remove button comes after the word.
+        // The id comes from the headword, not the index: after a remove, the group that takes the
+        // place is a new node, and a screen reader says it.
         let mut a11y = gpui::A11y::labeled(gpui::Role::ListItem, group.headword.clone())
             .position(index + 1, count);
         let sense = entry.and_then(state::first_sense).map(|(_, sense)| sense);
@@ -397,10 +363,7 @@ impl LibraryWindow {
             ))
             .tab_control()
             .a11y(a11y)
-            // After a remove, the focus goes to this group (`remove_word_group_in`).
             .when(target, |row| row.track_focus(&self.notebook.word_focus))
-            // ↓ and ↑ go to the next and the previous word, so that Tab through each Remove
-            // is not the only way.
             .on_key_down(
                 cx.listener(move |this, event: &gpui::KeyDownEvent, window, cx| {
                     this.word_group_key(index, count, event, window, cx)
@@ -423,9 +386,8 @@ impl LibraryWindow {
                     cx.notify();
                 }
             }))
-            // A flex column stretches the item to the width of the column. In a block row
-            // the item took its own text width beside an open entry, so the arrows, the
-            // dates, and Remove of a closed word stood in the middle of the column.
+            // A block row gives the item only its own text width beside an open entry. A flex
+            // column stretches it.
             .flex()
             .flex_col()
             .py(px(16.))
@@ -455,8 +417,6 @@ impl LibraryWindow {
         }))
     }
 
-    /// ↓ or ↑ in the word group `index` of `count`: the focus goes to the next or the
-    /// previous group, which tracks `word_focus` (`word_target`). The ends stay.
     fn word_group_key(
         &mut self,
         index: usize,
@@ -482,7 +442,6 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    /// The pointer goes into the row `index` (`on`) or leaves it.
     fn hover_word_group(&mut self, index: usize, on: bool, cx: &mut Context<Self>) {
         let now = if on {
             Some(index)
@@ -498,10 +457,8 @@ impl LibraryWindow {
     }
 }
 
-/// One looked-up term (`.wt`): the term, "in" and the book title, and the date at the
-/// right. A term without a book shows the term and the date only.
 fn word_term(t: &Theme, term: &SavedWord, width: f32) -> Div {
-    // Margins instead of a gap: GPUI misplaces the gap of a row aligned by baseline.
+    // Margins, not a gap: GPUI misplaces the gap of a row aligned by baseline.
     let selector = term.term.clone();
     let mut line = div()
         .debug_selector(move || format!("word-term {selector}"))
@@ -512,9 +469,8 @@ fn word_term(t: &Theme, term: &SavedWord, width: f32) -> Div {
         .text_size(px(12.5))
         .line_height(px(20.))
         .text_color(c(t.colors.ink_2))
-        // A long term or title ends with "…"; the date stays at the right. The box of
-        // each is a flex row: in a block box of a row aligned by baseline, the text
-        // got no width and showed "…" alone.
+        // Each box is a flex row: in a block box of a row aligned by baseline, the text gets no
+        // width and shows "…" alone.
         .child(
             div()
                 .flex()

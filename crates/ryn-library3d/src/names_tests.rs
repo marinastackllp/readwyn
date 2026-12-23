@@ -21,7 +21,6 @@ fn other_forms_of_a_name() {
     assert_eq!(surname("ஜெயமோகன்"), "ஜெயமோகன்");
     assert_eq!(surname("Douglas Preston & Lincoln Child"), "Preston");
     assert_eq!(surname("  "), "");
-    // A first word that looks like a particle is the given name.
     assert_eq!(surname("Le Corbusier"), "Corbusier");
 }
 

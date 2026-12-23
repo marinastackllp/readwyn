@@ -1,6 +1,3 @@
-//! A number of days between stored dates stays in the range of the figure: it does not
-//! wrap around.
-
 use super::day_count;
 
 #[test]

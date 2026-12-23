@@ -1,7 +1,3 @@
-// A host that answers 200 with a chunked body (no Content-Length) that does not end must
-// not fill the partial file in the data folder. The download stops writing long before
-// the body passes the announced size of the dictionary by a large factor.
-
 use super::*;
 
 use std::sync::atomic::AtomicU64;
@@ -10,13 +6,9 @@ use std::time::SystemTime;
 use ryn_http::{Download, HttpError, Response};
 
 const ANNOUNCED: u64 = 1000;
-/// The bytes that the hostile host sends: far more than the announced size.
 const SENT: u64 = 128 * 1024 * 1024;
-/// The most bytes that a safe download keeps for an announced size of 1000 bytes.
 const BOUND: u64 = 16 * 1024 * 1024;
 
-/// A body that sends `left` bytes and then ends. It stands for a body without end, with a
-/// cap so that a failing test does not fill the disk.
 struct Endless {
     left: u64,
 }
@@ -30,7 +22,6 @@ impl Read for Endless {
     }
 }
 
-/// A host that answers every download with 200, no length, and the endless body.
 struct HostileHost;
 
 impl HttpClient for HostileHost {
@@ -48,7 +39,6 @@ impl HttpClient for HostileHost {
     }
 }
 
-/// A dictionary that counts the bytes that its install reads.
 struct Small {
     partial: PathBuf,
     installed: Arc<AtomicU64>,

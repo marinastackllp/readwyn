@@ -1,7 +1,3 @@
-//! An ASIN that breaks the collections of a Kindle: an ASIN and a
-//! content type with `^` and `"` could close the item of the collections file and name
-//! other items. The header keeps only an ASIN and a type that can name one book.
-
 use super::*;
 use crate::header::tests::record0;
 

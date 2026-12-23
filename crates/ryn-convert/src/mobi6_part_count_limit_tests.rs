@@ -10,8 +10,6 @@ fn text_of(nodes: &[Node], out: &mut String) {
     }
 }
 
-/// 100,000 page breaks: a page break after each short
-/// paragraph. A chapter for each page break gives more files than an EPUB reader opens.
 #[test]
 fn sec_many_page_breaks_give_a_bounded_count_of_chapters_with_the_whole_text() {
     let breaks = MAX_PARTS * 2 + 7;

@@ -1,28 +1,15 @@
-//! The save of an export of the highlights: the file chooser of the system, then the write
-//! of the file. The Notebook, the Highlights tab of the page of a book, and the tab
-//! Highlights of the reader save the same file in the same way (`ReaderHighlights.dc.html`,
-//! `BookHighlightsExport.dc.html`).
-
 use std::path::{Path, PathBuf};
 
 use gpui::Context;
 use ryn_api::HighlightExport;
 use ryn_view::notebook as view;
 
-/// A file that an export wrote.
 pub(crate) struct Saved {
-    /// What a screen reader hears: the name of the file and its folder. The toast of the
-    /// Notebook names only the file (`NotebookExported.dc.html`).
     pub(crate) said: String,
-    /// The folder of the file: the chooser of the next export opens there.
     pub(crate) folder: Option<PathBuf>,
-    /// The file that the user chose: "Show in Finder" of the toast ("Show in folder" on
-    /// Linux and Windows) shows it in the file manager.
     pub(crate) path: PathBuf,
 }
 
-/// What a screen reader hears before the chooser shows: the folder in which it opens. The
-/// chooser of the system does not say it.
 pub(crate) fn chooser_opens(folder: &Path) -> String {
     if folder.as_os_str().is_empty() {
         ryn_text::text!("window-chooser-opens").to_owned()
@@ -34,9 +21,6 @@ pub(crate) fn chooser_opens(folder: &Path) -> String {
     }
 }
 
-/// Asks for the file of `export` in the chooser of the system, which opens in `folder`, then
-/// writes it and runs `done` with the file, or with the message of the error: a fault of the
-/// computer gives its own message. A chooser that the user cancels runs nothing.
 pub(crate) fn save_export<V: 'static>(
     export: HighlightExport,
     folder: &Path,
@@ -48,8 +32,6 @@ pub(crate) fn save_export<V: 'static>(
         let Ok(Ok(Some(path))) = path.await else {
             return;
         };
-        // A screen reader also hears the folder of the file, so the reader knows what was
-        // written and where.
         let file = path
             .file_name()
             .map(|name| name.to_string_lossy().into_owned())

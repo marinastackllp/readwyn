@@ -1,14 +1,9 @@
-//! A removal of a book from a Kindle is one step: the book goes first, then the files
-//! beside it, with a journal on the Mac.
-
 use super::*;
 use ryn_fixtures::books::BookSpec;
 use ryn_fixtures::kindle::{KindleBook, kindle_mbp, write_kindle};
 
 const BOOK: &str = "documents/Book 1 - Author 1.mobi";
 
-/// A classic Kindle with one opened book (an `.mbp` file and a `.sdr` folder beside it)
-/// and another book, and the backup folder `<root>/app/kobo-backups` of an app folder.
 fn device() -> (tempfile::TempDir, KindleDevice, PathBuf) {
     let root = tempfile::tempdir().unwrap();
     let mut book = KindleBook::new(BOOK, BookSpec::new("Book 1", "Author 1"), 1);
@@ -50,8 +45,6 @@ fn a_removal_with_a_journal_removes_the_book_and_the_files_beside_it() {
     assert!(!device.remove_book_noted(BOOK, Some(&backups)).unwrap());
 }
 
-/// A removal that stopped after the book went: the next start (`journal::recover`)
-/// removes the `.mbp` file and the `.sdr` folder, so the Kindle is as after the removal.
 #[test]
 fn a_removal_that_stopped_after_the_book_finishes_at_the_next_start() {
     let (_root, device, backups) = device();

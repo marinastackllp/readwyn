@@ -1,13 +1,9 @@
-//! A small element tree for package files (OPF), NCX files, and container files. Names
-//! keep their prefix; [`XmlElement::local`] gives the local name in lowercase.
-
 use std::collections::HashMap;
 
 use ryn_formats::{Token, Tokenizer, local_name};
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct XmlElement {
-    /// The name as written, for example `dc:Title`.
     pub name: String,
     pub attrs: Vec<(String, String)>,
     pub children: Vec<XmlNode>,
@@ -24,7 +20,6 @@ impl XmlElement {
         local_name(&self.name)
     }
 
-    /// The value of the attribute whose local name is `name`, ignoring case.
     pub fn attr(&self, name: &str) -> Option<&str> {
         self.attrs
             .iter()
@@ -32,7 +27,6 @@ impl XmlElement {
             .map(|(_, v)| v.as_str())
     }
 
-    /// The attribute with exactly this name, for example `opf:role`.
     pub fn attr_exact(&self, name: &str) -> Option<&str> {
         self.attrs
             .iter()
@@ -40,8 +34,6 @@ impl XmlElement {
             .map(|(_, v)| v.as_str())
     }
 
-    /// The text of the element and of its descendants, without the white space at its
-    /// ends.
     pub fn text(&self) -> String {
         self.raw_text().trim().to_owned()
     }
@@ -49,7 +41,6 @@ impl XmlElement {
     /// The text of the element and of its descendants, as the file has it: the white
     /// space at its ends stays. A `br` is a space.
     pub fn raw_text(&self) -> String {
-        // A walk with its own stack: the depth of a tree costs no thread stack.
         let mut out = String::new();
         let mut pending = vec![self.children.iter()];
         while let Some(top) = pending.last_mut() {
@@ -76,7 +67,6 @@ impl XmlElement {
         })
     }
 
-    /// All descendants in document order.
     pub fn descendants(&self) -> Vec<&XmlElement> {
         let mut out = Vec::new();
         let mut pending = vec![self.children.iter()];
@@ -95,7 +85,6 @@ impl XmlElement {
         out
     }
 
-    /// The first descendant in document order whose local name is `local` (lowercase).
     pub fn find(&self, local: &str) -> Option<&XmlElement> {
         let mut pending = vec![self.children.iter()];
         while let Some(top) = pending.last_mut() {
@@ -115,7 +104,7 @@ impl XmlElement {
         None
     }
 
-    /// Whether [`XmlElement::local`] is `local`, without a copy of the name.
+    /// `local` must be in lowercase.
     pub fn is_local(&self, local: &str) -> bool {
         let own = self.name.rsplit(':').next().unwrap_or(self.name.as_str());
         own.len() == local.len()
@@ -126,29 +115,19 @@ impl XmlElement {
     }
 }
 
-/// The deepest nesting of elements that [`parse`] keeps. A start tag below this depth
-/// becomes a child of the deepest open element, as in
-/// `ryn_formats::markup::parse_document`. Real package, NCX, and container files nest
-/// fewer than 20 levels. The limit keeps the recursive drop and clone of a tree within
-/// any thread stack, and it bounds the search of an end tag.
+/// The deepest nesting that [`parse`] keeps, so that the recursive drop and clone of a tree fit any
+/// thread stack. Real files nest fewer than 20 levels.
 const MAX_DEPTH: usize = 256;
 
-/// The most nodes (elements and texts) that [`parse`] keeps; the parse stops there, and
-/// gives the tree of the part before. A node takes about 150 bytes with its strings, so a
-/// navigation document of a million entries (3 million nodes) took more than 1 GiB. A
-/// package file of a book of 80,000 chapters has about 240,000 nodes.
+/// The parse stops at this count of elements and texts. A node takes about 150 bytes, and a book of
+/// 80,000 chapters has about 240,000 nodes.
 pub(crate) const MAX_NODES: usize = 1_000_000;
 
-/// Parses XML. The root is an element named `#document`. The tree keeps at most
-/// [`MAX_NODES`] nodes.
 pub fn parse(src: &str) -> XmlElement {
     let mut stack = vec![XmlElement {
         name: "#document".into(),
         ..XmlElement::default()
     }];
-    // The lowercase local name of each element of `stack` (the root has none), and the
-    // count of the open elements of each name. An end tag of a name that is not open
-    // then costs no search of the stack.
     let mut names: Vec<String> = vec![String::new()];
     let mut open: HashMap<String, usize> = HashMap::new();
     fn close(

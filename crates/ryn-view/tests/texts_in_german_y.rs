@@ -1,9 +1,3 @@
-//! The forms of German that the code makes, the faults Y1, Y3, and Y6 of the review of
-//! German: a percent has a no-break space before "%" (`ryn_text::percent`), a quote takes
-//! the German marks „…“ (`ryn_text::quoted`), and a date never breaks between its day and
-//! its month. The language of a process is set once, before its first text, so these tests
-//! have a binary of their own.
-
 use ryn_api::Day;
 
 fn german() {

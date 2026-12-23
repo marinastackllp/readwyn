@@ -1,7 +1,5 @@
 use super::*;
 
-/// A variable that every test process has, so that a read shows the gate and not the
-/// environment.
 const SET: Knob = Knob("PATH");
 
 #[test]
@@ -18,8 +16,6 @@ fn a_knob_reads_the_variable_of_its_name() {
     assert_eq!(read(true, LANGUAGE, env), None);
 }
 
-/// The gate of this test build: a debug build and a build with the feature `on` read the
-/// knobs; `cargo test --release -p ryn-knobs` is a build without them and reads none.
 #[test]
 fn this_build_reads_the_knobs_only_in_a_debug_build_or_with_the_feature() {
     assert_eq!(ON, cfg!(debug_assertions) || cfg!(feature = "on"));

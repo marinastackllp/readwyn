@@ -6,8 +6,6 @@ use super::*;
 use crate::detectors::tests::context;
 use crate::finding::Observation;
 
-/// A stand-in `dc-lease` in `dir` that writes each call to `dir/calls`. Its claim runs
-/// `claim` (a shell command), and each other command prints a line of a held slot.
 fn stand_in(dir: &Path, claim: &str) -> String {
     let fake = dir.join("dc-lease");
     ryn_test_rules::script::write(
@@ -21,7 +19,6 @@ fn stand_in(dir: &Path, claim: &str) -> String {
     fake.to_string_lossy().into_owned()
 }
 
-/// The context of a test in `dir`, with the stand-in `dc-lease` whose claim runs `claim`.
 fn context_with(dir: &Path, claim: &str) -> Context {
     Context {
         dc_lease: stand_in(dir, claim),
@@ -29,8 +26,6 @@ fn context_with(dir: &Path, claim: &str) -> Context {
     }
 }
 
-/// The ids of the findings of `outcome` without the fault of `ryn-journeys list`: the
-/// temporary folder of a test has no workspace.
 fn part_ids(outcome: &Outcome) -> Vec<String> {
     outcome
         .found
@@ -40,7 +35,6 @@ fn part_ids(outcome: &Outcome) -> Vec<String> {
         .collect()
 }
 
-/// The ids of the not-run findings of each part.
 const EACH_PART: [&str; 6] = [
     "journeys-run-macos-not-run",
     "macos-clippy-clippy-macos-not-run",
@@ -60,7 +54,6 @@ fn a_full_host_disk_gives_a_not_run_finding_of_each_part() {
     let ids: Vec<String> = outcome.found.iter().map(Observation::id).collect();
     assert_eq!(ids, EACH_PART);
     assert!(outcome.found.iter().all(|f| f.kind == Kind::NotRun));
-    // No pass: no part claimed, so the run does not know that the pool is open.
     assert_eq!(outcome.passed, []);
 }
 
@@ -68,15 +61,12 @@ fn a_full_host_disk_gives_a_not_run_finding_of_each_part() {
 fn a_macos_vm_without_a_lease_in_the_limit_gives_a_not_run_finding_of_each_part() {
     let dir = tempfile::tempdir().expect("temp");
     std::fs::create_dir_all(dir.path().join("logs")).expect("logs");
-    // The claim waits for ever, as the claim of a slot that another session holds.
     let outcome = macos(&context_with(dir.path(), "sleep 600"), None);
     assert_eq!(part_ids(&outcome), EACH_PART);
-    // The journeys take no lease here: the batch of `ryn-journeys` takes its own holds.
     let clippy = outcome.found.iter().find(|f| f.detector == "macos-clippy");
     let why = clippy.expect("clippy").output.join(" ");
     assert!(why.contains("no lease of readwyn-macos"), "{why}");
     assert!(why.contains("readwyn-vm  other  held"), "{why}");
-    // The message names the real time of the wait: 1 s, the `mac_wait` of the context.
     assert!(why.contains("after a wait of 1 s"), "{why}");
     assert!(
         outcome
@@ -92,7 +82,6 @@ fn no_part_starts_later_than_the_part_limit_before_the_end_of_the_macos_time() {
     let dir = tempfile::tempdir().expect("temp");
     let logs = dir.path().join("logs");
     std::fs::create_dir_all(&logs).expect("logs");
-    // A macOS time shorter than one part: a part that started now would end after it.
     let total = PART_LIMIT - Duration::from_secs(1);
     let start = Instant::now();
     let outcome = macos_within(&context_with(dir.path(), "exit 1"), None, total);
@@ -102,7 +91,6 @@ fn no_part_starts_later_than_the_part_limit_before_the_end_of_the_macos_time() {
         let why = part.output.join(" ");
         assert!(why.contains("the macOS time of the run ended"), "{why}");
     }
-    // No claim of the VM: no command of a part wrote a log.
     let ran: Vec<String> = std::fs::read_dir(&logs)
         .expect("logs")
         .flatten()
@@ -112,9 +100,6 @@ fn no_part_starts_later_than_the_part_limit_before_the_end_of_the_macos_time() {
     assert!(ran.is_empty(), "{ran:?}");
 }
 
-/// The decision of the owner of 2026-12-21: the part `rest` of the tests holds the VM up to
-/// 1 hour, each other part 20 minutes. With a macOS time of 30 minutes, each part of 20
-/// minutes claims the VM, and the part `rest` does not start: it would end after the time.
 #[test]
 fn the_part_rest_of_the_tests_starts_no_later_than_one_hour_before_the_end_of_the_macos_time() {
     let dir = tempfile::tempdir().expect("temp");
@@ -140,8 +125,6 @@ fn the_part_rest_of_the_tests_starts_no_later_than_one_hour_before_the_end_of_th
     }
 }
 
-/// A hold of the part `rest` keeps its time after 20 minutes: its commands and the
-/// watchdog in the VM get the time up to 1 hour. A hold of another part has no time left.
 #[test]
 fn a_hold_of_the_part_rest_has_time_left_after_20_minutes_and_ends_within_1_hour() {
     let dir = tempfile::tempdir().expect("temp");
@@ -166,8 +149,6 @@ fn a_hold_of_the_part_rest_has_time_left_after_20_minutes_and_ends_within_1_hour
     assert!(why.text.contains("60 minutes at most"), "{}", why.text);
 }
 
-/// A context in `dir` whose run of `tools/repair detect` started `ago` before now, with a
-/// stand-in `dc-lease` whose claim passes.
 fn started_ago(dir: &Path, ago: Duration) -> Context {
     std::fs::create_dir_all(dir.join("logs")).expect("logs");
     Context {
@@ -176,12 +157,10 @@ fn started_ago(dir: &Path, ago: Duration) -> Context {
     }
 }
 
-/// The run started so long ago that `left` is left before `run_end`.
 fn ago_for(left: Duration) -> Duration {
     RUN_TIME - RUN_RESERVE - left
 }
 
-/// The limit of the hold of a part with `limit` and `least`, or why the part got none.
 fn hold_limit(context: &Context, limit: Duration, least: Duration) -> Result<Duration, String> {
     let deadline = Instant::now() + MACOS_TIME;
     match Hold::take(context, "tests x", limit, least, deadline, None) {
@@ -191,7 +170,6 @@ fn hold_limit(context: &Context, limit: Duration, least: Duration) -> Result<Dur
     }
 }
 
-/// The claims of the stand-in `dc-lease` in `dir`.
 fn claims(dir: &Path) -> usize {
     verbs(dir).iter().filter(|v| v.starts_with("claim")).count()
 }
@@ -204,16 +182,12 @@ fn the_part_rest_holds_the_vm_the_whole_hour_when_the_run_started_a_short_time_a
     assert_eq!(claims(dir.path()), 1);
 }
 
-/// On a day when the earlier parts take long, the part `rest` gets less than 1 hour: the
-/// run ends at 2 hours, and a run that the end of its background task stops records no
-/// macOS result.
 #[test]
 fn the_part_rest_holds_the_vm_until_the_end_of_the_run_when_that_end_is_near() {
     let dir = tempfile::tempdir().expect("temp");
     let left = Duration::from_secs(30 * 60);
     let context = started_ago(dir.path(), ago_for(left));
     let limit = hold_limit(&context, REST_LIMIT, REST_LEAST).expect("a hold");
-    // The hold ends at the end of the run: the claim came after `left` was measured.
     assert!(limit <= left, "{limit:?}");
     assert!(limit > left - Duration::from_secs(60), "{limit:?}");
 }
@@ -229,17 +203,13 @@ fn the_part_rest_does_not_claim_the_vm_when_the_end_of_the_run_is_too_near() {
     );
     assert!(why.contains("2 hours at most"), "{why}");
     assert!(why.contains("20 minutes at least"), "{why}");
-    // The message is not the one of the 60 minutes of the part.
     assert!(!why.contains("60 minutes"), "{why}");
     assert_eq!(claims(dir.path()), 0);
 }
 
-/// The other parts keep their 20 minutes, and start only with 20 minutes before the end of
-/// the run: a part that the end of the run would stop loses each macOS result of the run.
 #[test]
 fn the_other_parts_hold_the_vm_20_minutes_and_start_only_with_20_minutes_before_the_end_of_the_run()
 {
-    // The run started now, and the run started 30 minutes before its end.
     for ago in [Duration::ZERO, ago_for(Duration::from_secs(30 * 60))] {
         let dir = tempfile::tempdir().expect("temp");
         let context = started_ago(dir.path(), ago);
@@ -261,8 +231,6 @@ fn the_other_parts_hold_the_vm_20_minutes_and_start_only_with_20_minutes_before_
     assert_eq!(claims(dir.path()), 0);
 }
 
-/// Only the part `rest` holds the VM longer than 20 minutes, and the macOS time of a run is
-/// the sum of the limits of its parts: clippy and each group of the tests.
 #[test]
 fn only_the_part_rest_holds_the_vm_longer_than_20_minutes_and_the_macos_time_holds_each_part() {
     for group in TEST_GROUPS {
@@ -322,7 +290,6 @@ fn the_last_group_of_the_tests_is_the_rest_of_the_workspace() {
             assert!(rest.contains(&format!("--exclude {package}")), "{rest}");
         }
     }
-    // The baseline of calibre runs in a group that ends inside one hold, not in the rest.
     assert!(rest.contains("--exclude ryn-pdf-eval"), "{rest}");
     assert_eq!(group_packages(&["ryn-a", "ryn-b"]), "-p ryn-a -p ryn-b");
     let command = group_command(&["ryn-core"]);
@@ -332,9 +299,8 @@ fn the_last_group_of_the_tests_is_the_rest_of_the_workspace() {
     );
 }
 
-/// Runs `script` under the watchdog in its own process group, so that the `kill -TERM 0` of
-/// the watchdog ends only the processes of the test, never the test runner. The standard
-/// library makes the group (`setpgid(2)`), because macOS has no program `setsid`.
+/// The `kill -TERM 0` of the watchdog must not reach the test runner. macOS has no program
+/// `setsid`.
 fn run_watched(script: &str, limit: Duration) -> (String, Duration) {
     let start = Instant::now();
     let out = Command::new("sh")
@@ -353,14 +319,9 @@ fn a_command_within_its_limit_gives_its_status() {
     let (out, took) = run_watched("echo hello; false", Duration::from_secs(30));
     assert_eq!(parse::status(&out), Some(1), "{out}");
     assert!(out.contains("hello"), "{out}");
-    // The watchdog does not keep the output open.
     assert!(took < Duration::from_secs(10), "{took:?}");
 }
 
-/// The processes of the process group `group` that are still alive after the end of its
-/// leader. `ps -A -o pid=,pgid=` gives the same columns on macOS and on Linux. A process
-/// that got its signal can take a short time to end, so the list must stay empty for a
-/// moment, not only once.
 fn processes_left_in(group: u32) -> Vec<String> {
     let deadline = Instant::now() + Duration::from_secs(3);
     loop {
@@ -373,7 +334,6 @@ fn processes_left_in(group: u32) -> Vec<String> {
             .filter(|line| {
                 let mut columns = line.split_whitespace();
                 let pgid = columns.nth(1).and_then(|p| p.parse::<u32>().ok());
-                // A zombie (`Z`) holds no resource and goes when init reaps it.
                 let zombie = columns.next().is_some_and(|stat| stat.starts_with('Z'));
                 pgid == Some(group) && !zombie
             })
@@ -388,8 +348,6 @@ fn processes_left_in(group: u32) -> Vec<String> {
 
 #[test]
 fn a_command_within_its_limit_leaves_no_process_of_its_watchdog() {
-    // owner-repair-watchdog-leaves-its-sleep-process-any: `kill $watchdog` ended the subshell
-    // of the watchdog and not its `sleep`, which stayed until the limit.
     let child = Command::new("sh")
         .args(["-c", &watched("echo hello", Duration::from_secs(30))])
         .process_group(0)
@@ -404,7 +362,6 @@ fn a_command_within_its_limit_leaves_no_process_of_its_watchdog() {
     );
     let left = processes_left_in(group);
     assert!(left.is_empty(), "left in the group: {left:?}");
-    // As in the VM: `perl` gives the shell its own group, with the number of the shell.
     let child = Command::new("sh")
         .args([
             "-c",
@@ -427,7 +384,6 @@ fn a_command_within_its_limit_leaves_no_process_of_its_watchdog() {
 fn the_watchdog_ends_a_command_and_its_children_at_the_limit() {
     let dir = tempfile::tempdir().expect("temp");
     let child_mark = dir.path().join("child");
-    // A child that would write its mark after 4 s: the watchdog ends it at 1 s.
     let script = format!("(sleep 4; touch {}) & sleep 30", child_mark.display());
     let (out, took) = run_watched(&script, Duration::from_secs(1));
     assert_eq!(parse::status(&out), None, "no status line: {out}");
@@ -438,8 +394,6 @@ fn the_watchdog_ends_a_command_and_its_children_at_the_limit() {
 
 #[test]
 fn the_watchdog_of_the_vm_ends_only_the_processes_of_its_script() {
-    // As in the VM, without `setsid`: the command shares the process group of this test
-    // until `perl` gives it its own. A watchdog of the wrong group would end this test.
     let start = Instant::now();
     let out = Command::new("sh")
         .args([
@@ -466,18 +420,15 @@ fn the_watchdog_of_the_vm_ends_only_the_processes_of_its_script() {
 
 #[test]
 fn the_watchdog_names_no_variable_that_zsh_reads_only() {
-    // zsh in the VM refused `status=$?` ("read-only variable: status") on 2026-12-18.
     let script = watched("true", Duration::from_secs(5));
     for name in ["status=", "pipestatus=", "ERRNO=", "HISTCMD="] {
         assert!(!script.contains(name), "{name} in {script}");
     }
 }
 
-/// The line of `dc-lease status readwyn-macos` of a pool that the owner closed.
 const CLOSED_LINE: &str =
     "closed since 2026-12-19 08:00:00 UTC (3 min) by user@machine, with --now: a test";
 
-/// The status of the pool closed with [`CLOSED_LINE`].
 fn closed_status() -> String {
     format!("readwyn-macos:\n  {CLOSED_LINE}\n  readwyn-vm  free")
 }
@@ -501,7 +452,6 @@ fn a_closed_macos_pool_gives_one_not_run_finding_and_runs_no_command() {
     assert_eq!(found.cause, Some(crate::finding::Cause::Machine));
     assert_eq!(found.command, "dc-lease status readwyn-macos");
     assert!(outcome.passed.is_empty());
-    // Each command of a detector writes its log: no log, no call of `dc-lease`.
     let ran: Vec<_> = std::fs::read_dir(&logs).expect("logs").flatten().collect();
     assert!(ran.is_empty(), "{ran:?}");
 }
@@ -524,9 +474,6 @@ fn a_test_of_a_group_keeps_the_name_without_the_group_and_its_pass_confirms_it()
     );
 }
 
-/// The packages of a stand-in workspace: `ryn-core` is in the group `core`, `ryn-convert` in
-/// the group `convert`, the others in the group `rest`, and both `ryn-core` and `ryn-client`
-/// have a test binary `checks`.
 fn stand_in_members() -> Vec<crate::parse::Member> {
     let member = |name: &str, targets: &[&str]| crate::parse::Member {
         name: name.into(),
@@ -566,10 +513,6 @@ fn the_binaries_of_a_group_are_only_its_own() {
     );
 }
 
-/// A stand-in state folder with an `open` finding of `macos-tests` with no attempt for each
-/// test of `open`, and a `landed` finding (landing `l1`) for each test of `landed`. Then one
-/// run of the group of `packages` with the output `log` and the status `status`, on a commit
-/// that holds `l1`. Gives the store, the tally of the run, and the id of a test.
 fn after_a_run_of_a_group(
     packages: &[&str],
     open: &[&str],
@@ -624,8 +567,6 @@ fn after_a_run_of_a_group(
     (dir, store, tally, id)
 }
 
-/// The output of a run of the group `rest`, in the form of the log of 2026-12-22, with the
-/// test lines `tests` of the lib of `ryn_land` and its result line `ryn_land_result`.
 fn rest_log(tests: &str, ryn_land_result: &str, end: &str) -> String {
     format!(
         "\
@@ -661,11 +602,6 @@ const IGNORED: &str = "device_through_another_mac a_second_send_keeps_a_decompos
 const OTHER_GROUP: &str = "checks core::gone";
 const NAMED: &str = "ryn_land tests::passes_again";
 
-/// Owner finding `owner-repair-finding-of-a-test-that-no-longer-runs-never-ends-any`: a
-/// finding of a test that is gone (renamed) stayed `open`, and a landed finding of a test that
-/// its repair made `ignored` stayed `landed`, after each run of the group `rest` of
-/// 2026-12-22, because a run passed only the tests that it named `ok`. A run of the group
-/// with status 0 confirms them now. A test of a binary name of another group stays as it is.
 #[test]
 fn a_group_that_ran_to_its_end_confirms_a_test_that_is_ignored_or_gone() {
     let log = rest_log(
@@ -701,8 +637,6 @@ fn a_group_that_ran_to_its_end_confirms_a_test_that_is_ignored_or_gone() {
     assert_eq!(record(OTHER_GROUP).state, crate::finding::State::Open);
 }
 
-/// A run of the group with another status than 0 (a test failed, a binary crashed) passes no
-/// binary: it confirms only the tests that it named `ok`, and finds each failed test again.
 #[test]
 fn a_run_of_a_group_with_a_failure_confirms_only_the_tests_that_it_named() {
     let fails = "ryn_land tests::still_fails";
@@ -735,9 +669,6 @@ fn a_run_of_a_group_with_a_failure_confirms_only_the_tests_that_it_named() {
     );
 }
 
-/// The start of a run of `ryn_convert` in the form of the log of the group `convert` of
-/// 2026-12-22 (lines 218 to 227): a test starts a child test process with a filter, which
-/// writes to the same output.
 const CHILD_START: &str = "\
      Running unittests src/lib.rs (/Users/admin/readwyn-check/target/repair-tests/debug/deps/ryn_convert-0123abcd)
 
@@ -747,11 +678,6 @@ test a::first ... ok
 running 1 test
 ";
 
-/// The review of the repair of the owner finding
-/// `owner-repair-finding-of-a-test-that-no-longer-runs-never-ends-any`: the line of a child
-/// test process joined the line `FAILED` of the parent, so the run did not find the failed
-/// test, and the result line of the parent made the binary count as ended. The binary gets no
-/// pass, and the finding stays `open`.
 #[test]
 fn a_test_that_fails_after_a_joined_line_of_a_child_stays_open() {
     let still = "ryn_convert a::still_fails";
@@ -778,8 +704,6 @@ ryn-repair: status 101
     );
 }
 
-/// The same review: the child printed its result line, then the parent aborted and printed
-/// none, so a test that never ran counted as gone. The binary gets no pass.
 #[test]
 fn a_test_that_a_crash_after_a_child_kept_from_running_stays_open() {
     let not_reached = "ryn_convert a::not_reached";
@@ -805,11 +729,6 @@ ryn-repair: status 101
     );
 }
 
-/// The second review of the same repair: a part of a child test process joined the whole
-/// line `FAILED` of the parent (form A: the start of the result line of the child; form B: the
-/// `ok` of the child, after an ignored line of the parent that took the name of the child), so
-/// the run did not find `ryn_convert a::q` again. The binary gets no pass, and the finding
-/// stays `open`.
 #[test]
 fn a_test_that_fails_after_a_part_of_a_child_stays_open() {
     let q = "ryn_convert a::q";
@@ -839,14 +758,9 @@ fn a_test_that_fails_after_a_part_of_a_child_stays_open() {
     }
 }
 
-/// The start of a run of 3 tests of `ryn_convert`.
 const CONVERT_START: &str = "     Running unittests src/lib.rs (/Users/admin/readwyn-check/target/repair-tests/debug/deps/ryn_convert-0123abcd)\n\n\
                              running 3 tests\ntest a::first ... ok\n";
 
-/// The third review of the same repair: a carriage return and spaces after `FAILED` (T2), and
-/// a part of a child before the line `FAILED` with a line `FAILED` of the child (T8), hid the
-/// failed test from `failed_tests`, while the run counted as ended. The run ends with status
-/// 101 and libtest calls it `FAILED`: no pass, and the finding stays `open`.
 #[test]
 fn a_hidden_failure_confirms_nothing() {
     let q = "ryn_convert a::q";
@@ -869,8 +783,6 @@ fn a_hidden_failure_confirms_nothing() {
     }
 }
 
-/// The same review (T15): a whole result line of another process, then a crash. The run gives
-/// no pass of the binary.
 #[test]
 fn a_crash_after_a_result_line_passes_no_binary() {
     let log = format!(
@@ -892,7 +804,6 @@ fn a_crash_after_a_result_line_passes_no_binary() {
 
 #[test]
 fn a_script_with_single_quotes_runs_unchanged_under_the_watchdog() {
-    // `ryn_land::macos::build_script` has single quotes.
     let script = "echo 'a  b'; echo \"it's\"; sh -c 'exit 4'";
     let out = Command::new("sh")
         .args([
@@ -908,8 +819,6 @@ fn a_script_with_single_quotes_runs_unchanged_under_the_watchdog() {
 
 #[test]
 fn the_script_of_the_cleanup_runs_under_the_watchdog_of_the_vm() {
-    // The scripts of `ryn_land::macos::space` are here-documents of `/bin/sh`: in the
-    // subshell of the watchdog they keep their lines and give the status line after them.
     use ryn_land::macos::space::{STAND_IN_MARKER, Where, probe_script};
     let folder = tempfile::tempdir().expect("temp");
     std::fs::write(folder.path().join(STAND_IN_MARKER), "").expect("marker");
@@ -954,7 +863,6 @@ fn a_disk_that_the_cleanup_cannot_free_gives_its_own_finding_with_the_largest_fo
         found.output
     );
 
-    // A cleanup that could not run (a build outside the lease) is no finding of the disk.
     let mut outcome = Outcome::default();
     let short = Space::Short {
         why: "a build outside the lease runs".into(),
@@ -964,7 +872,6 @@ fn a_disk_that_the_cleanup_cannot_free_gives_its_own_finding_with_the_largest_fo
     assert!(outcome.found.is_empty());
     assert!(outcome.passed.is_empty());
 
-    // A cleanup that refused to run (its guard) is no finding of the disk either.
     let mut outcome = Outcome::default();
     let refused = Space::Refused {
         why: "the cleanup of the macOS VM refused to run: the machine is not a VM: no build ran"
@@ -980,7 +887,6 @@ fn a_disk_that_the_cleanup_cannot_free_gives_its_own_finding_with_the_largest_fo
     assert!(outcome.found.is_empty());
     assert!(outcome.passed.is_empty());
 
-    // A disk with the space confirms the finding, and the line names what the cleanup removed.
     let mut outcome = Outcome::default();
     let enough = Space::Enough {
         free_gib: 31,
@@ -1000,7 +906,6 @@ fn the_build_script_of_tools_land_prints_the_line_after_clippy() {
     let script = ryn_land::macos::build_script("c1");
     assert!(script.contains(ryn_land::macos::BUILD_ENDED), "{script}");
     assert!(script.contains("clippy --workspace"), "{script}");
-    // The command of a finding of clippy is the command of the build, with its variables.
     assert!(script.contains(ryn_land::macos::CLIPPY), "{script}");
     assert_eq!(
         *CLIPPY,
@@ -1009,10 +914,6 @@ fn the_build_script_of_tools_land_prints_the_line_after_clippy() {
     assert!(CLIPPY.contains("CARGO_INCREMENTAL=0 "), "{}", *CLIPPY);
 }
 
-/// A home folder for `finish_tree`, with the tree of the tests in `readwyn-check/tree`:
-/// stand-in fetch scripts that write a file into `.tools`, and a stand-in `cargo` in
-/// `bin` that writes its folder and its arguments to `cargo-call` and ends with `status`.
-/// The `PATH` that the second value gives finds the stand-in `cargo` first.
 fn tree_home(status: u8) -> (tempfile::TempDir, String) {
     let home = tempfile::tempdir().expect("temp");
     let tools = home.path().join("readwyn-check/tree/tools");
@@ -1043,7 +944,6 @@ fn tree_home(status: u8) -> (tempfile::TempDir, String) {
     (home, path)
 }
 
-/// Runs `finish_tree` in `home` with the `PATH` `path`.
 fn run_finish_tree(home: &Path, path: &str) -> std::process::Output {
     Command::new("sh")
         .arg("-c")
@@ -1054,9 +954,6 @@ fn run_finish_tree(home: &Path, path: &str) -> std::process::Output {
         .expect("sh")
 }
 
-/// The tree of the tests in the VM has the tools and the assets of the 3D library in its
-/// `.tools`, kept beside the tree: the tests of `ryn-scene3d` need the models. The end of
-/// the tree runs in a home folder of its own.
 #[test]
 fn the_tree_of_the_tests_gets_the_tools_and_the_assets_of_the_3d_library() {
     let (home, path) = tree_home(0);
@@ -1075,11 +972,6 @@ fn the_tree_of_the_tests_gets_the_tools_and_the_assets_of_the_3d_library() {
     assert_eq!(marker.trim(), "c1");
 }
 
-/// The tree of the tests in the VM gets the crates of every target into the cargo cache of
-/// the VM. A build on macOS downloads only the crates of macOS, and the test
-/// `linux_dependencies` of `ryn-core` reads the dependencies of the Linux targets with
-/// `cargo metadata --offline`: without the crates of Linux, it failed with "failed to
-/// download `accesskit_unix`" (2026-12-19).
 #[test]
 fn the_tree_of_the_tests_gets_the_crates_of_every_target() {
     let (home, path) = tree_home(0);
@@ -1098,8 +990,6 @@ fn the_tree_of_the_tests_gets_the_crates_of_every_target() {
     assert!(!args.iter().any(|a| a.starts_with("--target")), "{call}");
 }
 
-/// A failed fetch of the crates is no tree of this run: the marker stays away, so the next
-/// part sends the tree again.
 #[test]
 fn a_failed_fetch_of_the_crates_writes_no_marker() {
     let (home, path) = tree_home(101);
@@ -1113,9 +1003,6 @@ fn a_failed_fetch_of_the_crates_writes_no_marker() {
     );
 }
 
-/// The VM keeps the private files of a commit in the store of `ryn_test_rules::private`, so
-/// a test there finds them without a variable. The unpack of a send leaves the folder of
-/// the commit whole or absent, and the check passes only for a whole folder.
 #[test]
 fn the_private_files_of_a_commit_unpack_into_the_store_of_the_vm() {
     let home = tempfile::tempdir().expect("temp");
@@ -1145,7 +1032,6 @@ fn the_private_files_of_a_commit_unpack_into_the_store_of_the_vm() {
         std::fs::read_to_string(store.join("c1/corpus/a.epub")).expect("the book"),
         "a book"
     );
-    // The files of another commit are not there, and no folder of a send in work stays.
     assert!(!sh(&private_present("c2")));
     let names: Vec<_> = std::fs::read_dir(&store)
         .expect("store")
@@ -1154,7 +1040,6 @@ fn the_private_files_of_a_commit_unpack_into_the_store_of_the_vm() {
     assert_eq!(names, ["c1"]);
 }
 
-/// A hold whose part has no time left, with no lease to release.
 fn spent_hold(context: &Context) -> Hold<'_> {
     Hold {
         context,
@@ -1195,7 +1080,6 @@ fn a_part_with_no_time_left_sends_no_tree() {
     let context = context_with(dir.path(), "true");
     let hold = spent_hold(&context);
     let start = Instant::now();
-    // `send` runs `send_and_run` with the time that the part still has: none.
     let why = hold.send().expect_err("no time");
     assert!(
         start.elapsed() < Duration::from_secs(2),
@@ -1216,8 +1100,6 @@ fn a_part_with_no_time_left_sends_no_tree() {
 
 #[test]
 fn the_end_of_a_part_fits_in_its_reserve() {
-    // The last command of the work ends by `left()` plus its host grace; then the clean
-    // with its host grace, and the release.
     assert!(END_RESERVE >= HOST_GRACE + CLEAN_LIMIT + HOST_GRACE + RELEASE_TIME);
 }
 
@@ -1238,10 +1120,6 @@ fn the_macos_lease_goes_back_after_the_journeys_and_before_the_claim_of_clippy()
     assert!(calls[1].starts_with("claim readwyn-macos"), "{calls:?}");
 }
 
-/// A stand-in `dc-lease` in `dir` that writes the first line of each call but `status` to
-/// `dir/calls` (a script of the VM has many lines): its `status` prints `status`, and the
-/// command `verb` ends with 69 and the message of a closed pool. Each other command gives a
-/// slot.
 fn closing_stand_in(dir: &Path, verb: &str, status: &str) -> String {
     let fake = dir.join("dc-lease");
     ryn_test_rules::script::write(
@@ -1257,7 +1135,6 @@ fn closing_stand_in(dir: &Path, verb: &str, status: &str) -> String {
     fake.to_string_lossy().into_owned()
 }
 
-/// The calls of the stand-in in `dir` without the tree: `claim readwyn-macos`.
 fn verbs(dir: &Path) -> Vec<String> {
     std::fs::read_to_string(dir.join("calls"))
         .unwrap_or_default()
@@ -1274,7 +1151,6 @@ fn the_status_of_dc_lease_tells_a_closed_pool_from_an_open_one() {
     assert_eq!(pool_closed(&closed).as_deref(), Some(CLOSED_LINE));
     let open = closing_stand_in(dir.path(), "none", "readwyn-macos:\n  readwyn-vm  free");
     assert_eq!(pool_closed(&open), None);
-    // No `dc-lease`: the first claim tells.
     assert_eq!(
         pool_closed(&dir.path().join("none").display().to_string()),
         None
@@ -1297,7 +1173,6 @@ fn a_claim_that_ends_with_69_stops_the_macos_parts_with_one_finding_of_the_close
         "{:?}",
         start.elapsed()
     );
-    // The journeys of the temporary folder do not run; no part claims after the 69.
     assert_eq!(
         part_ids(&outcome),
         ["journeys-run-macos-not-run", "macos-closed-macos-not-run"]
@@ -1319,7 +1194,6 @@ fn a_claim_that_ends_with_69_stops_the_macos_parts_with_one_finding_of_the_close
 fn a_close_now_during_a_part_ends_the_part_and_no_later_part_claims() {
     let dir = tempfile::tempdir().expect("temp");
     std::fs::create_dir_all(dir.path().join("logs")).expect("logs");
-    // The claim gets the VM; then `dc-lease run` ends with 69, as after a close with `--now`.
     let context = Context {
         dc_lease: closing_stand_in(dir.path(), "run", &closed_status()),
         ..context(dir.path())
@@ -1335,7 +1209,6 @@ fn a_close_now_during_a_part_ends_the_part_and_no_later_part_claims() {
         part_ids(&outcome),
         ["journeys-run-macos-not-run", "macos-closed-macos-not-run"]
     );
-    // One command after the claim, and the release of the hold: the lease does not stay.
     assert_eq!(
         verbs(dir.path()),
         [
@@ -1377,7 +1250,6 @@ fn a_hold_that_a_close_ended_starts_no_command_of_the_vm() {
         dc_lease: closing_stand_in(dir.path(), "none", ""),
         ..context(dir.path())
     };
-    // A hold with all its time left, after a command ended with 69.
     let hold = Hold {
         context: &context,
         part: "tests x".into(),
@@ -1398,13 +1270,11 @@ fn a_hold_that_a_close_ended_starts_no_command_of_the_vm() {
 #[test]
 fn the_time_of_the_macos_journeys_grows_with_their_number_and_ends_no_journey_early() {
     let wait = Duration::from_secs(60 * 60);
-    // One hold of 20 minutes and one wait for the VM for each journey, after the build.
     for count in [1, 14, 16, 40] {
         let limit = journeys_limit(count, wait);
         let each = u32::try_from(count).expect("count") * (PART_LIMIT + wait);
         assert!(limit >= JOURNEYS_BUILD + each, "{count}: {limit:?}");
     }
     assert!(journeys_limit(16, wait) > journeys_limit(15, wait));
-    // The total limit of 2026-12-19 (40 minutes) left 5 of 14 journeys NOT RUN.
     assert!(journeys_limit(14, Duration::ZERO) > Duration::from_secs(14 * 20 * 60));
 }

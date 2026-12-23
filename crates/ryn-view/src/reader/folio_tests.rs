@@ -26,7 +26,6 @@ fn the_line_under_the_pages_names_the_page_of_the_book() {
         page_line(Some(196), Some(880)).as_deref(),
         Some("p. 196 of 880")
     );
-    // While the app counts the pages, the line says so (`ReaderCounting.dc.html`).
     assert_eq!(page_line(Some(3), None).as_deref(), Some("p. 3 of …"));
     assert_eq!(page_line(None, Some(880)), None);
 }
@@ -77,7 +76,6 @@ fn the_left_page_names_the_book_and_the_right_page_the_chapter() {
     );
     assert_eq!(head(PageSide::Left, 2, 4000, 5200), None);
     assert_eq!(head(PageSide::Single, 2, 4000, 5200), None);
-    // Before the first entry, only the left page has a head.
     let late = vec![entry("One", 0, 1, 0)];
     assert_eq!(
         running_head(&late, "Book", PageSide::Left, 0, 10, 900).as_deref(),
@@ -116,8 +114,6 @@ fn a_screen_reader_hears_the_place_in_words() {
         spoken_place(Some(pages(12, 13, Some(24))), "50%"),
         "Pages 12 to 13 of 24, 50%"
     );
-    // While the app counts the pages, the place says no total; the footer says the place
-    // once, with the total when it comes (`SpokenPlace`), so the words say no "counting".
     assert_eq!(spoken_place(Some(pages(3, 3, None)), "1%"), "Page 3, 1%");
     assert_eq!(
         spoken_place(Some(pages(2, 3, None)), "1%"),
@@ -133,7 +129,6 @@ fn a_page_number_finds_its_chapter_and_its_page_in_the_chapter() {
     assert_eq!(locate_page(&counts, 3), Some((0, 2)));
     assert_eq!(locate_page(&counts, 4), Some((1, 0)));
     assert_eq!(locate_page(&counts, 8), Some((1, 4)));
-    // The chapter after the eighth page is not counted yet.
     assert_eq!(locate_page(&counts, 9), None);
     assert_eq!(locate_page(&counts, 0), None);
     assert_eq!(locate_page(&[Some(2)], 3), None);
@@ -151,15 +146,11 @@ fn the_page_field_takes_a_number_of_the_book_only() {
     assert_eq!(page_range(880), "1\u{2013}880");
 }
 
-/// The footer says the place of a new book once, not again as the page and then the total
-/// of the pages become known.
 #[test]
 fn the_footer_says_a_place_once() {
     let pages = |first, last, total| Pages { first, last, total };
     let mut spoken = SpokenPlace::default();
-    // The page is not known yet: the percent alone is no news.
     assert_eq!(spoken.words(None, "0%"), ("0%".to_owned(), false));
-    // The place where the book opens waits for the total of the pages: no news before it.
     assert_eq!(
         spoken.words(Some(pages(1, 2, None)), "0%"),
         ("Pages 1 to 2, 0%".to_owned(), false)
@@ -168,12 +159,10 @@ fn the_footer_says_a_place_once() {
         spoken.words(Some(pages(1, 2, Some(773))), "0%"),
         ("Pages 1 to 2 of 773, 0%".to_owned(), true)
     );
-    // A turn says the new place with its total.
     assert_eq!(
         spoken.words(Some(pages(3, 4, Some(773))), "0%"),
         ("Pages 3 to 4 of 773, 0%".to_owned(), true)
     );
-    // A later place without a total keeps its words when the total comes.
     assert_eq!(
         spoken.words(Some(pages(5, 6, None)), "1%"),
         ("Pages 5 to 6, 1%".to_owned(), true)
@@ -184,10 +173,6 @@ fn the_footer_says_a_place_once() {
     );
 }
 
-/// Where Am I on the page says the page and the percent: the document of the page has the
-/// place as its description, with the words that the footer said, and the look at them
-/// changes nothing. A total of the pages that the footer did not say is in the description
-/// once it is known.
 #[test]
 fn the_place_of_the_document_keeps_the_words_of_the_footer() {
     let pages = |first, last, total| Pages { first, last, total };
@@ -210,10 +195,6 @@ fn the_place_of_the_document_keeps_the_words_of_the_footer() {
     );
 }
 
-/// The description of the place where the book opens waits for the total of the pages, and
-/// then says the place once with it. Otherwise the place is said without the total ("Pages
-/// 267 to 268, 28%"), Where Am I keeps these words after the total is known, and Orca drops
-/// "Page 1, 0%" as a description too like the name "Page".
 #[test]
 fn the_place_where_the_book_opens_waits_for_the_total_of_the_pages() {
     let pages = |first, last, total| Pages { first, last, total };
@@ -238,9 +219,6 @@ fn the_place_where_the_book_opens_waits_for_the_total_of_the_pages() {
     );
 }
 
-/// The first place after a change of the view names the view: otherwise "Page 226, 28%"
-/// after the change to the view Scroll, for the place of "Pages 267 to 268", has no word
-/// that the view counts its pages again.
 #[test]
 fn the_first_place_after_a_change_of_the_view_names_the_view() {
     let pages = |first, last, total| Pages { first, last, total };
@@ -257,27 +235,22 @@ fn the_first_place_after_a_change_of_the_view_names_the_view() {
         "Scroll view: Page 226, 28%. The pages of this view are counted again."
     );
     assert!(news);
-    // The words stay while the place stays.
     assert_eq!(
         spoken
             .words_at(Some(pages(226, 226, Some(777))), "28%", scroll_view)
             .0,
         "Scroll view: Page 226, 28%. The pages of this view are counted again."
     );
-    // The description says the place alone, with the total once it is known: the name of
-    // the document says the view.
     assert_eq!(
         spoken.peek_at(Some(pages(226, 226, Some(777))), "28%", scroll_view),
         "Page 226 of 777, 28%"
     );
-    // The next place does not name the view.
     assert_eq!(
         spoken
             .words_at(Some(pages(227, 227, Some(777))), "28%", scroll_view)
             .0,
         "Page 227 of 777, 28%"
     );
-    // Back to the view Pages.
     assert_eq!(
         spoken
             .words_at(Some(pages(267, 268, Some(914))), "28%", pages_view)
@@ -286,8 +259,6 @@ fn the_first_place_after_a_change_of_the_view_names_the_view() {
     );
 }
 
-/// On a spread of two pages, the description names the page of the caret when it is not the
-/// first page of the spread, so that Where Am I tells on which page a line is.
 #[test]
 fn the_description_of_a_spread_names_the_page_of_the_caret() {
     let pages = |first, last, total| Pages { first, last, total };
@@ -310,7 +281,6 @@ fn the_description_of_a_spread_names_the_page_of_the_caret() {
         "Pages 1 to 2 of 32, 0%",
         "a caret outside the spread names no page"
     );
-    // The footer does not name the page of the caret.
     assert_eq!(
         spoken
             .words_at(Some(pages(1, 2, Some(32))), "0%", at(Some(2)))
@@ -319,7 +289,6 @@ fn the_description_of_a_spread_names_the_page_of_the_caret() {
     );
 }
 
-/// The description that a turn keeps.
 #[test]
 fn a_held_description_stays_until_the_next_hold() {
     let mut spoken = SpokenPlace::default();
@@ -328,10 +297,6 @@ fn a_held_description_stays_until_the_next_hold() {
     assert_eq!(spoken.held(), Some("Pages 1 to 2 of 32, 0%"));
 }
 
-/// After a change of the view, before the total of the new view is known, the place says
-/// that the pages are counted again; with the total, it gives it. "Scroll view: Page 226,
-/// 28%" for the place of "Pages 267 to 268 of 914" has no total and no word that the view
-/// counts its pages in another way.
 #[test]
 fn a_change_of_the_view_says_that_its_pages_are_counted_again() {
     let pages = |first, last, total| Pages { first, last, total };
@@ -358,11 +323,6 @@ fn a_change_of_the_view_says_that_its_pages_are_counted_again() {
     );
 }
 
-/// The Contents panel narrows the reader to one page, and the footer says "Page 12, 33%"
-/// before the pages of the new layout are counted. The description gives the total of the
-/// pages once it is known, and the footer keeps the words that it said: a description that
-/// keeps the old words is dropped by Orca as too like the name "Page", and Tab to the page
-/// says no page.
 #[test]
 fn the_description_gives_the_total_of_the_pages_once_it_is_known() {
     let pages = |first, last, total| Pages { first, last, total };
@@ -383,9 +343,6 @@ fn the_description_gives_the_total_of_the_pages_once_it_is_known() {
     );
 }
 
-/// A new layout at the same place (a new text size) has other page counts. The footer
-/// keeps no total of the old layout: one place on the screen has one page count. A place
-/// said without a total still keeps its words when the total comes.
 #[test]
 fn the_footer_keeps_no_total_of_another_layout() {
     let pages = |first, last, total| Pages { first, last, total };

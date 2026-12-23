@@ -13,8 +13,6 @@ fn the_last_line_with_the_prefix_gives_the_numbers() {
 
 #[test]
 fn a_retina_capture_is_cropped_at_twice_the_points_and_scaled_down() {
-    // 8 x 6 pixels for a screen of 4 x 3 points; the bounds (1, 1, 2, 1) in points
-    // are the pixels (2, 2) to (6, 4).
     let screen = RgbImage::from_fn(8, 6, |x, y| {
         if (2..6).contains(&x) && (2..4).contains(&y) {
             image::Rgb([200, 100, 50])

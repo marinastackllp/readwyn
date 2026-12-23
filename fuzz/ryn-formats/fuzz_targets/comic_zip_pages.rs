@@ -4,7 +4,6 @@ use libfuzzer_sys::fuzz_target;
 use ryn_api::Format;
 use ryn_formats::comic::{self, ZipPages};
 
-/// The most entries that one run reads, so that a run stays short.
 const MAX_READS: usize = 32;
 
 fuzz_target!(|data: &[u8]| {

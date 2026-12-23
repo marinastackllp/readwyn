@@ -7,8 +7,6 @@ use ryn_dict::Lexicon;
 
 const RUN: &str = "run | rʌn | verb move at a speed faster than a walk: he ran across the road.";
 
-/// A source with one word, "run". It finds a word in time that grows with the position
-/// and the length of the word only, as a real source does.
 struct RunOnly;
 
 impl Lexicon for RunOnly {
@@ -41,8 +39,6 @@ impl Lexicon for RunOnly {
 
 #[test]
 fn sec_entry_of_a_long_saved_term_returns_in_time() {
-    // 100,000 words, 400 KB: a term that a crafted Kobo WordList row or a paired device
-    // can save.
     let term = "run ".repeat(100_000);
     let (tx, rx) = mpsc::channel();
     thread::spawn(move || {
@@ -57,8 +53,6 @@ fn sec_entry_of_a_long_saved_term_returns_in_time() {
     assert_eq!(result.unwrap(), None);
 }
 
-/// Open English WordNet installed in `dir` from a small file: "give" with its form "gave",
-/// "give up", and a headword of `TERM_WORDS + 1` (33) words.
 fn wordnet(dir: &std::path::Path, long: &str) -> ryn_dict::wordnet::WordNet {
     let file = format!(
         r#"<?xml version="1.0" encoding="UTF-8"?>
@@ -82,15 +76,12 @@ fn wordnet(dir: &std::path::Path, long: &str) -> ryn_dict::wordnet::WordNet {
 #[test]
 fn sec_wordnet_entry_of_a_term_over_the_cap_of_words_is_none() {
     use ryn_dict::Dictionary;
-    // 33 words: one more than the cap of `crates/ryn-dict/src/lookup.rs` (TERM_WORDS).
     let long = (0..33)
         .map(|i| format!("w{i}"))
         .collect::<Vec<_>>()
         .join(" ");
     let dir = tempfile::tempdir().unwrap();
     let dictionary = wordnet(dir.path(), &long);
-    // Every dictionary gives the same answer for a long term: no entry, even though the
-    // index has the headword.
     assert_eq!(dictionary.entry(&long).map(|e| e.headword), None);
     assert_eq!(
         dictionary.entry("give up").map(|e| e.headword).as_deref(),

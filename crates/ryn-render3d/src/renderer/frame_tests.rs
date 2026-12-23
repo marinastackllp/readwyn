@@ -8,8 +8,6 @@ fn the_levels_of_a_prefiltered_cube_map_rise_from_smooth_to_rough() {
     assert_eq!(roughness_of(0, 1), 0.0);
 }
 
-/// A sun patch keeps the colour of the sun and burns out no more than the pull, however far
-/// the metering lifts the exposure of a dark room; a sun below the pull stays as it is.
 #[test]
 fn the_exposure_does_not_burn_out_a_sun_patch() {
     let sun = [30.0, 27.0, 22.0, 0.0];

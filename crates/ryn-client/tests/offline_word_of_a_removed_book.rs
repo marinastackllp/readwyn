@@ -1,8 +1,3 @@
-//! A word that this Mac saved to My Words while the other Mac could not be reached
-//! reaches My Words when the queue goes, also if the owner deleted its book, or merged
-//! its book into a duplicate, on the other Mac meanwhile. If the user deletes a
-//! book or a library, its terms stay without a book.
-
 use std::sync::Arc;
 
 use ryn_api::calls::*;
@@ -58,9 +53,7 @@ fn a_word_saved_offline_stays_when_its_book_was_deleted_or_merged() {
     let rows = core.list_books(&library, &BookQuery::default()).unwrap();
     let readable: Vec<BookId> = rows.iter().filter(|r| r.readable).map(|r| r.id).collect();
     assert!(readable.len() >= 2, "the fixture has two readable books");
-    // `merged` goes into its duplicate `kept` in "Combine copies…" of Library health on the iMac.
     let (merged, kept) = (readable[0], readable[1]);
-    // `deleted` is a third book that the owner deletes on the iMac.
     let deleted = rows
         .iter()
         .map(|r| r.id)
@@ -70,9 +63,6 @@ fn a_word_saved_offline_stays_when_its_book_was_deleted_or_merged() {
     let offline = Offline::new(dir.path().join("Offline"));
     offline.set_server(Some("server"));
 
-    // On the train, the MacBook reads its kept copies, looks up two words, and presses
-    // "Save to My Words" (the dictionaries are on this Mac): each save waits in the queue
-    // (`Client::save_word` -> `Offline::queue_word`).
     offline
         .queue_word("forlornness", &library, deleted)
         .unwrap();
@@ -81,8 +71,6 @@ fn a_word_saved_offline_stays_when_its_book_was_deleted_or_merged() {
         .unwrap();
     assert_eq!(offline.pending().words, 2, "the two words wait");
 
-    // Meanwhile on the iMac, the owner deletes one book and merges the other into its
-    // duplicate.
     core.remove_book(&library, deleted).unwrap();
     core.merge_duplicates(
         &library,
@@ -94,7 +82,6 @@ fn a_word_saved_offline_stays_when_its_book_was_deleted_or_merged() {
     )
     .unwrap();
 
-    // The MacBook reaches the iMac again, and the queue goes.
     let server: &dyn Backend = &*core;
     offline.flush(server).unwrap();
     assert!(

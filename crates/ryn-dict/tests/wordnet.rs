@@ -1,10 +1,3 @@
-//! Open English WordNet for offline use: the index that the download builds, and the
-//! lookup in it.
-//!
-//! The fixture `tests/fixtures/wordnet.xml` is synthetic: entries in the WN-LMF format of
-//! Open English WordNet, with definitions and examples written for the test. It has a
-//! French lexicon and an entry without a definition.
-
 use std::io::Write;
 use std::path::Path;
 use std::time::Duration;
@@ -85,7 +78,6 @@ fn sense(number: Option<u32>, text: &str, example: Option<&str>) -> Sense {
 #[test]
 fn the_file_installs_from_gzip_or_plain_xml_and_keeps_english_only() {
     let (_dir, dictionary) = installed();
-    // The French lexicon has "chat", and a noun "give": neither is in the index.
     assert!(dictionary.entry("chat").is_none());
     let parts: Vec<String> = entry(&dictionary, "give")
         .parts
@@ -108,14 +100,12 @@ fn an_entry_has_its_pronunciation_senses_first_example_and_derived_words() {
     let give = entry(&dictionary, "give");
     assert_eq!(give.headword, "give");
     assert_eq!(give.source, NAME);
-    // The pronunciation of `US`: the lemma has no pronunciation without a variety.
     assert_eq!(give.pronunciation.as_deref(), Some("ɡɪv"));
     assert_eq!(give.parts.len(), 1);
     assert_eq!(give.parts[0].name, "verb");
     assert_eq!(
         give.parts[0].senses,
         [
-            // The first example, without its `dc:source`.
             sense(
                 Some(1),
                 "hand a thing to a person so that they hold it",
@@ -124,7 +114,6 @@ fn an_entry_has_its_pronunciation_senses_first_example_and_derived_words() {
             sense(Some(2), "offer time or work for a cause", None),
         ]
     );
-    // Each derived word once, in the order of the senses; not the antonym.
     assert_eq!(
         give.derivatives,
         [
@@ -141,7 +130,6 @@ fn an_entry_has_its_pronunciation_senses_first_example_and_derived_words() {
     assert_eq!(give.origin, None);
     assert!(give.parent.is_none());
     assert!(give.phrases.is_empty());
-    // A pronunciation without a variety comes first.
     assert_eq!(
         entry(&dictionary, "goose").pronunciation.as_deref(),
         Some("ɡuːs")
@@ -154,7 +142,6 @@ fn one_headword_in_two_parts_of_speech_keeps_the_order_of_the_file() {
     let look = entry(&dictionary, "look");
     let parts: Vec<&str> = look.parts.iter().map(|p| p.name.as_str()).collect();
     assert_eq!(parts, ["noun", "verb"]);
-    // The only sense of a part of speech has no number.
     assert_eq!(look.parts[0].senses[0].number, None);
 }
 
@@ -178,8 +165,6 @@ fn an_irregular_or_a_regular_form_gives_the_entry_of_its_base_form() {
             "{form}"
         );
     }
-    // A candidate of the rules counts only in its part of speech: "boxing" would be the
-    // verb "box", and the index has "box" as a noun only.
     assert!(dictionary.entry("boxing").is_none());
 }
 
@@ -283,7 +268,6 @@ fn a_word_without_an_entry_and_a_position_off_a_word() {
     assert!(dictionary.entry("").is_none());
 }
 
-/// The fixture with `from` replaced by `to`.
 fn changed(from: &str, to: &str) -> Vec<u8> {
     String::from_utf8(fixture())
         .unwrap()
@@ -406,8 +390,6 @@ fn the_credit_names_the_licence_and_the_source() {
     assert!(!credit.text.contains("ShareAlike"), "{}", credit.text);
 }
 
-/// The WordNet License asks that its notice goes with each copy of the database: the install
-/// writes its text beside the index, the credit names the file, and the removal takes it.
 #[test]
 fn the_install_keeps_the_wordnet_license_beside_the_index() {
     let (dir, dictionary) = installed();
@@ -426,7 +408,6 @@ fn the_install_keeps_the_wordnet_license_beside_the_index() {
     assert!(dictionary.attribution().unwrap().notice.is_none());
 }
 
-/// An installed index of `count` made-up words, `word0` to `word{count - 1}`.
 fn index_of(count: usize) -> (tempfile::TempDir, WordNet) {
     let mut entries = String::new();
     let mut synsets = String::new();
@@ -452,12 +433,6 @@ fn index_of(count: usize) -> (tempfile::TempDir, WordNet) {
     (dir, dictionary)
 }
 
-/// The index answers a lookup without reading the whole file: a lookup in an index of
-/// 60,000 words takes about the CPU time of a lookup in an index of 1,500 words. A read
-/// of the whole file takes 40 times as long in the large index. The two sizes are
-/// measured in turn, 3 times, and the least time of each counts: the load of the server
-/// changes both alike. In a work container, the 4 lookups took 4.2 ms in both sizes
-/// (2026-12-18).
 #[test]
 fn a_lookup_in_a_large_index_takes_a_few_milliseconds() {
     let (_small_dir, small) = index_of(1_500);

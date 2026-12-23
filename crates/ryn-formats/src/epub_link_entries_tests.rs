@@ -1,6 +1,3 @@
-//! An entry of a book archive that is a symbolic link is no file of the book, and the name
-//! of the entry that a read of a path in another ASCII case finds.
-
 use std::io::{Cursor, Write};
 
 use super::*;
@@ -10,8 +7,6 @@ use crate::{BookText, ChapterText};
 
 const OPF: &str = "<package version=\"3.0\"><manifest><item id=\"c1\" href=\"ch1.xhtml\" media-type=\"application/xhtml+xml\"/><item id=\"c2\" href=\"ch2.xhtml\" media-type=\"application/xhtml+xml\"/><item id=\"cover\" href=\"images/cover.jpg\" media-type=\"image/jpeg\" properties=\"cover-image\"/></manifest><spine><itemref idref=\"c1\"/><itemref idref=\"c2\"/></spine></package>";
 
-/// An EPUB whose second chapter is a link to `/etc/passwd`, and whose cover image is a
-/// link to `../../../../etc/hosts`. The data of a link entry is its target.
 fn linked_book() -> Vec<u8> {
     let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
     let stored =

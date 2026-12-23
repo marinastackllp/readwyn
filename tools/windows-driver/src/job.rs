@@ -1,7 +1,5 @@
-//! A long script in the build VM as a job: a scheduled task of `SYSTEM` runs it, writes its
-//! output to `C:\work\jobs\<id>.log` and then its status to `<id>.done`, and the driver
-//! waits for that file. An `incus exec` of hours breaks when the connection to the server
-//! drops for a moment; the job goes on, and the driver reads its files after the drop.
+//! An `incus exec` of hours breaks when the connection to the server drops for a moment. A
+//! scheduled task goes on.
 
 use std::io::Write;
 use std::time::{Duration, Instant};
@@ -9,17 +7,14 @@ use std::time::{Duration, Instant};
 use crate::incus::{Incus, Result};
 use crate::{ps, scratch};
 
-/// The folder of the jobs in the VM.
 const JOBS: &str = r"C:\work\jobs";
 
-/// The `cmd.exe` file of the task: it runs the script of the job and writes its status.
 pub fn runner_cmd(id: &str) -> String {
     format!(
         "@echo off\r\npowershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File {JOBS}\\{id}.ps1 > {JOBS}\\{id}.log 2>&1\r\necho %errorlevel% > {JOBS}\\{id}.done\r\n"
     )
 }
 
-/// The script that starts the task `id` as `SYSTEM`.
 pub fn start_script(id: &str) -> String {
     format!(
         r#"Remove-Item -Force -ErrorAction SilentlyContinue {JOBS}\{id}.done, {JOBS}\{id}.log
@@ -32,9 +27,6 @@ exit 0"#
     )
 }
 
-/// Starts a job with `start`, at most three times. A start whose answer is lost (the
-/// connection to the server dropped) can still have started the job: `started` tells, after
-/// `wait`, so that no job runs twice.
 pub fn start_with_retries(
     start: impl Fn() -> Result<i32>,
     started: impl Fn() -> bool,
@@ -55,20 +47,14 @@ pub fn start_with_retries(
     Err(last)
 }
 
-/// The status in a `.done` file.
 pub fn parse_status(text: &str) -> Option<i32> {
     text.trim_start_matches('\u{feff}').trim().parse().ok()
 }
 
-/// How long the agent of the VM can stay silent during a job before [`run_resumable`]
-/// restarts the VM: the agent of a Windows VM hung during long test runs and did not come
-/// back by itself.
 pub const SILENCE: Duration = Duration::from_secs(10 * 60);
 
-/// The restarts of the VM that [`run_resumable`] makes for one job.
 pub const RESTARTS: u32 = 5;
 
-/// What the wait for a job does after `silent` of failed reads of its files.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Silence {
     Wait,
@@ -76,8 +62,6 @@ pub enum Silence {
     GiveUp,
 }
 
-/// [`Silence::Restart`] after [`SILENCE`], at most [`RESTARTS`] times. A job that cannot
-/// go on where it stopped gives up after [`SILENCE`]: its VM restarted or hangs.
 pub fn on_silence(silent: Duration, restarts: u32, resumable: bool) -> Silence {
     if silent < SILENCE {
         Silence::Wait
@@ -88,10 +72,8 @@ pub fn on_silence(silent: Duration, restarts: u32, resumable: bool) -> Silence {
     }
 }
 
-/// Runs `script` (PowerShell, without the prelude) in `vm` as a job, waits for it, prints
-/// its output, and returns its status. The script must go on where it stopped, or make the
-/// same result again: if the agent of the VM stays silent for [`SILENCE`], the VM restarts
-/// and the same job starts again.
+/// The script can start again after a restart of the VM: it must go on where it stopped, or make
+/// the same result again.
 pub fn run_resumable(incus: &Incus, vm: &str, script: &str) -> Result<i32> {
     run_job(incus, vm, script, true)
 }
@@ -135,7 +117,6 @@ fn run_job(incus: &Incus, vm: &str, script: &str, resumable: bool) -> Result<i32
     let mut restarts = 0;
     let status = loop {
         std::thread::sleep(Duration::from_secs(15));
-        // A pull that fails (the connection dropped) is a try that found nothing.
         if incus
             .pull(vm, &guest(&format!("{id}.done")), &done)
             .unwrap_or(false)

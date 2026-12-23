@@ -6,8 +6,6 @@ use ryn_core::access::{Bookmarks, SystemBookmarks, sandboxed};
 
 const CHILD: &str = "RYN_ACCESS_SANDBOX_AND_BOOKMARKS_CHILD";
 
-/// The name of a test of this module, as libtest filters it: the module path without
-/// the crate name.
 fn test_name(function: &str) -> String {
     match module_path!().split_once("::") {
         Some((_, module)) => format!("{module}::{function}"),
@@ -28,9 +26,6 @@ fn unique_folder(tag: &str) -> PathBuf {
     dir
 }
 
-/// macOS sets `APP_SANDBOX_CONTAINER_ID` in a sandboxed process: there, `sandboxed` is
-/// true. Linux has no App Sandbox. The test runs itself again in a child process with
-/// the variable, so that no other test of this process sees it.
 #[test]
 fn mut_sandboxed_follows_the_container_variable() {
     if std::env::var_os(CHILD).is_some() {
@@ -67,8 +62,6 @@ fn mut_a_bookmark_that_does_not_resolve_opens_nothing() {
     assert_eq!(SystemBookmarks.open(&[]), None);
 }
 
-/// A bookmark of macOS opens its own folder again, a read-only one and a read-write one.
-/// Outside the App Sandbox, macOS makes and resolves security-scoped bookmarks too.
 #[cfg(target_os = "macos")]
 #[test]
 fn mut_a_system_bookmark_opens_its_folder() {
@@ -90,7 +83,6 @@ fn mut_a_system_bookmark_opens_its_folder() {
     }
 }
 
-/// Linux has no security-scoped bookmarks: `create` refuses.
 #[cfg(not(target_os = "macos"))]
 #[test]
 fn mut_this_system_makes_no_bookmark() {

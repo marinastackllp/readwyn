@@ -1,9 +1,3 @@
-//! Jobs: an import from calibre, a compaction, and "Find better covers" run in the
-//! background, with progress and Stop. The run of an
-//! import is in `ryn_add::import`, and the run of "Find better covers" is in `ryn-details`.
-//!
-//! A compaction holds the library lock while it runs.
-
 use ryn_text::text;
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -21,12 +15,9 @@ use serde::{Deserialize, Serialize};
 use crate::config::{Paths, Registry};
 use crate::{Core, lock_store, store_error};
 
-/// The most warnings that a job keeps: 1,000. The warnings past it are counted, and one more
-/// warning gives the count when the job ends. A real import gives a few warnings for each
-/// book with a problem; a crafted library can give a warning for each of 100,000 rows.
+/// A crafted calibre library can give a warning for each of 100,000 rows.
 pub(crate) const MAX_JOB_WARNINGS: usize = 1000;
 
-/// Lets tests hold every job before its next step.
 #[derive(Default)]
 struct Hold {
     state: Mutex<Held>,
@@ -36,12 +27,10 @@ struct Hold {
 #[derive(Default)]
 struct Held {
     on: bool,
-    /// The steps that held jobs may still take.
     steps: u32,
 }
 
 impl Hold {
-    /// Waits while the jobs are held. A stopped job does not wait.
     fn wait(&self, stop: &AtomicBool) {
         let mut held = self.state.lock();
         while held.on && !stop.load(Ordering::SeqCst) {
@@ -59,70 +48,48 @@ impl Hold {
     }
 }
 
-/// What a job needs to start again in another core where it stopped: the core of the
-/// background server, when the app gives it the libraries.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub(crate) enum Work {
-    /// An import from the calibre library in `source`. Each book takes the time `at`.
-    /// `plan` gives the books that the import stores and their IDs.
     Import {
         source: PathBuf,
         at: Timestamp,
         #[serde(default)]
         plan: ryn_add::import::ImportPlan,
     },
-    /// A compaction. A stopped compaction changed nothing: it starts again.
     Compact,
-    /// "Find better covers" on `books`, with what it found so far. The job goes on after
-    /// the books that it looked at (`Job::done`).
     FindCovers {
         books: Vec<BookId>,
         found: FoundCovers,
-        /// For each found cover: its file in the cache, and the cover file of the book at
-        /// the time of the run.
+        /// The book, the found cover in the cache, and the cover file of the book at the time of
+        /// the run.
         files: Vec<(BookId, PathBuf, Option<PathBuf>)>,
     },
-    /// "Fetch missing details" on `books`, with what it found so far. The job goes on
-    /// after the books that it looked at (`Job::done`).
     FetchDetails {
         books: Vec<(BookId, Vec<DetailField>)>,
         found: FoundDetails,
     },
 }
 
-/// A job that a core stopped and handed over, with its progress: its ID, its kind, its
-/// library, the books done, the warnings so far, and what it needs to start again. In the
-/// process that handed it over, the job stays in the list as running.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) struct Handed {
-    /// The job, read strictly ([`strict_job`]).
     #[serde(deserialize_with = "strict_job")]
     pub job: Job,
     pub work: Work,
-    /// The warnings past [`MAX_JOB_WARNINGS`] that the job counted so far.
     #[serde(default)]
     pub more_warnings: u64,
 }
 
-/// One job, its stop request, and its thread.
 pub(crate) struct Slot {
     job: Mutex<Job>,
     stop: AtomicBool,
-    /// True if the job stopped because the core gave the libraries to another process.
-    /// The job then stays running in the list: it goes on there ([`Jobs::hand_over_all`]).
     handed: AtomicBool,
-    /// What the job needs to start again elsewhere, if it can.
     work: Mutex<Option<WorkOf>>,
-    /// The warnings past [`MAX_JOB_WARNINGS`].
     more_warnings: AtomicU64,
     hold: Arc<Hold>,
-    /// The thread of a job that runs in the background ([`spawn`]).
     thread: Mutex<Option<std::thread::JoinHandle<()>>>,
-    /// True while a call runs the job on its own thread (`import_calibre`).
     on_caller: Mutex<bool>,
     caller_ended: Condvar,
-    /// The last write of the job ([`Slot::at_end`]).
     last_write: Mutex<Option<LastWrite>>,
 }
 
@@ -130,9 +97,6 @@ type WorkOf = Box<dyn Fn() -> Work + Send + Sync>;
 type LastWrite = Box<dyn FnOnce(JobState) -> ApiResult<()> + Send>;
 
 impl Slot {
-    /// Ends the job of a call that runs it on its own thread ([`Jobs::add_on_caller`]) for
-    /// [`Jobs::hand_over_all`]. The call ends it when it drops its `ryn_host::jobs::OnCaller`,
-    /// after its last write.
     pub(crate) fn end_on_caller(&self) {
         *self.on_caller.lock() = false;
         self.caller_ended.notify_all();
@@ -146,20 +110,14 @@ impl Slot {
         self.job.lock().clone()
     }
 
-    /// Sets what the job needs to start again in another core ([`Work`]). A job without
-    /// it stops for good when the core gives up the libraries.
     pub(crate) fn can_move(&self, work: impl Fn() -> Work + Send + Sync + 'static) {
         *self.work.lock() = Some(Box::new(work));
     }
 
-    /// Sets the last write of the job: [`Slot::finish`] runs it once with the final state,
-    /// before the list shows the job as ended. A job that stops for the hand-over does not
-    /// run it: the job goes on in another process.
     pub(crate) fn at_end(&self, write: impl FnOnce(JobState) -> ApiResult<()> + Send + 'static) {
         *self.last_write.lock() = Some(Box::new(write));
     }
 
-    /// Waits until the call that runs the job on its own thread returns.
     fn wait_for_the_caller(&self) {
         let mut on_caller = self.on_caller.lock();
         while *on_caller {
@@ -167,14 +125,11 @@ impl Slot {
         }
     }
 
-    /// Waits while the jobs are held, then tells if the job may go on.
     pub(crate) fn go_on(&self) -> bool {
         self.hold.wait(&self.stop);
         !self.stop.load(Ordering::SeqCst)
     }
 
-    /// Adds `warnings` to the job, as far as it keeps [`MAX_JOB_WARNINGS`], and counts the
-    /// rest.
     pub(crate) fn warn(&self, warnings: impl IntoIterator<Item = String>) {
         let mut job = self.job.lock();
         for warning in warnings {
@@ -186,14 +141,11 @@ impl Slot {
         }
     }
 
-    /// Ends the job. A job that stopped for the hand-over stays running: another core
-    /// goes on with it.
     pub(crate) fn finish(&self, state: JobState, message: Option<String>) {
         if state == JobState::Stopped && self.handed.load(Ordering::SeqCst) {
             return;
         }
-        // A last write that fails fails the job with the message of its fault: the list never
-        // shows an end that the files do not hold.
+        // The last write runs first: the list never shows an end that the files do not hold.
         let last_write = self.last_write.lock().take();
         let (state, message) = match last_write.map(|write| write(state)) {
             Some(Err(error)) => (JobState::Failed, Some(error.message)),
@@ -210,7 +162,6 @@ impl Slot {
     }
 }
 
-/// The jobs since the core started.
 #[derive(Default)]
 pub(crate) struct Jobs {
     pub(crate) ids: JobIds,
@@ -219,7 +170,6 @@ pub(crate) struct Jobs {
 }
 
 impl Jobs {
-    /// A new running job of `kind` on `library`, unless the library runs a job.
     pub(crate) fn add(
         &self,
         kind: JobKind,
@@ -229,8 +179,6 @@ impl Jobs {
         self.add_with(kind, library, total, false)
     }
 
-    /// A new running job that the call runs on its own thread: [`Jobs::hand_over_all`]
-    /// waits until the call ends it ([`Slot::end_on_caller`]).
     pub(crate) fn add_on_caller(
         &self,
         kind: JobKind,
@@ -240,7 +188,6 @@ impl Jobs {
         self.add_with(kind, library, total, true)
     }
 
-    /// True if `library` runs a job.
     pub(crate) fn runs_on(&self, library: &LibraryId) -> bool {
         let list = self.list.lock();
         list.iter().any(|slot| slot.job.lock().runs_on(library))
@@ -279,8 +226,6 @@ impl Jobs {
         })
     }
 
-    /// A job of `kind` on `library` that failed before it could run, with `message`: the
-    /// list shows the fault ([`Core::continue_handed_jobs`]).
     fn add_failed(&self, kind: JobKind, library: &LibraryId, message: String) {
         let id = self.ids.next();
         let slot = self.slot(Job::running(id, kind, library, 0));
@@ -288,8 +233,6 @@ impl Jobs {
         self.list.lock().push(slot);
     }
 
-    /// A running job that another core handed over: it keeps its ID and its progress, so
-    /// the list shows one job that goes on. It takes the place of a job with the same ID.
     fn take(&self, mut job: Job, more_warnings: u64) -> Arc<Slot> {
         job.state = JobState::Running;
         job.current = None;
@@ -306,20 +249,12 @@ impl Jobs {
         slot
     }
 
-    /// Removes the jobs that this core handed over: they went on in another process.
     fn forget_handed(&self) {
         self.list
             .lock()
             .retain(|slot| !slot.handed.load(Ordering::SeqCst));
     }
 
-    /// Stops each running job and waits until its thread ends. A stopped job ends after
-    /// its current step: an import keeps the books that arrived. After this, no job
-    /// writes to a library.
-    ///
-    /// A job that can move ([`Slot::can_move`]) and that the user did not stop stays
-    /// running in the list, and the result holds it: another core starts it again where
-    /// it stopped.
     fn hand_over_all(&self) -> Vec<(Arc<Slot>, Handed)> {
         let slots: Vec<Arc<Slot>> = self.list.lock().clone();
         let mut moving = Vec::new();
@@ -344,7 +279,6 @@ impl Jobs {
         let mut handed = Vec::new();
         for slot in moving {
             let job = slot.snapshot();
-            // A job that ended on its own before it saw the stop does not move.
             let work = slot.work.lock().as_ref().map(|work| work());
             match work {
                 Some(work) if job.state == JobState::Running => {
@@ -368,13 +302,9 @@ impl Jobs {
         self.list.lock().iter().map(|s| s.snapshot()).collect()
     }
 
-    /// Stops the job `id`. The result is the library of an import whose mark goes now,
-    /// not at the end of the import ([`Core::stop`]).
-    ///
-    /// The mark of two imports stays. An import that this core handed over goes on in another
-    /// process with its mark. A call that runs an import on its own thread
-    /// ([`Jobs::add_on_caller`]) removes the new library after a stop, and if that fails, the
-    /// next start removes it by the mark.
+    /// Gives the library of an import whose mark goes now. A handed import goes on in another
+    /// process with its mark. An import on the thread of its call keeps it too: if the call cannot
+    /// remove the new library, the next start removes it by the mark.
     fn stop(&self, id: JobId) -> ApiResult<Option<LibraryId>> {
         let list = self.list.lock();
         let slot = list
@@ -393,8 +323,6 @@ impl Jobs {
     }
 }
 
-/// Runs `work` on its own thread. A panic fails the job. The slot keeps the thread, so
-/// [`Core::close_all`] can wait for it.
 pub(crate) fn spawn(
     name: &str,
     slot: Arc<Slot>,
@@ -407,16 +335,13 @@ pub(crate) fn spawn(
     )
 }
 
-/// [`spawn`] with the thread that `builder` makes. A thread that does not start fails the
-/// job ([`not_started`]).
 fn spawn_with(
     builder: std::thread::Builder,
     slot: Arc<Slot>,
     work: impl FnOnce(&Slot) + Send + 'static,
 ) -> ApiResult<()> {
     let kept = slot.clone();
-    // The lock is held until the handle is in the slot, so a wait for the thread never
-    // misses it.
+    // Hold the lock until the handle is in the slot, so a wait never misses the thread.
     let mut thread = kept.thread.lock();
     let handle = builder
         .spawn(move || {
@@ -433,8 +358,6 @@ fn spawn_with(
     Ok(())
 }
 
-/// Runs `work` of a job on the thread of its call. A panic fails the job, as on a thread of
-/// its own ([`spawn`]): the library is not left busy.
 pub(crate) fn run_on_caller(slot: &Slot, work: impl FnOnce(&Slot)) {
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| work(slot)));
     if result.is_err() {
@@ -445,18 +368,13 @@ pub(crate) fn run_on_caller(slot: &Slot, work: impl FnOnce(&Slot)) {
     }
 }
 
-/// The error of a job whose thread does not start: the job fails in the list with a
-/// message of the UI, and its last write runs ([`Slot::at_end`]), so the library is not
-/// left busy and the mark of an import goes. The error of the system (no memory, too many
-/// threads) names nothing that the user can act on.
 fn not_started(slot: &Slot, _error: &std::io::Error) -> ApiError {
     let message = text!("core-job-stopped-unexpectedly").to_owned();
     slot.finish(JobState::Failed, Some(message.clone()));
     ApiError::other(message)
 }
 
-/// Records the time `now` of a compaction of `library` in `libraries.json`, after the last
-/// step in the store and before `Store::end_compaction` removes the commit file.
+/// Call it before `Store::end_compaction`, which removes the commit file.
 pub(crate) fn note_compaction(
     registry: &Mutex<Registry>,
     paths: &Paths,
@@ -469,9 +387,6 @@ pub(crate) fn note_compaction(
 }
 
 impl Core {
-    /// Holds every job before its next step while `on` is true. Tests use it to see a
-    /// job while it runs, and to stop it at a known point.
-    /// A stopped job does not wait.
     #[doc(hidden)]
     pub fn hold_jobs(&self, on: bool) {
         let hold = &self.jobs.hold;
@@ -479,8 +394,6 @@ impl Core {
         hold.changed.notify_all();
     }
 
-    /// Lets the held jobs take `steps` more steps (an import: one book each), then holds
-    /// them again. Tests use it to stop a job at a known point.
     #[doc(hidden)]
     pub fn let_jobs_take(&self, steps: u32) {
         let hold = &self.jobs.hold;
@@ -488,45 +401,7 @@ impl Core {
         hold.changed.notify_all();
     }
 
-    /// Starts again each job that another core handed over to this one, where it stopped, and
-    /// removes the list. The process calls it when it takes the libraries (`Server::with_lock`):
-    /// the background server, or the app again if the background server did not start. Each job
-    /// keeps its ID, so the window follows the same job through the socket. An import skips the
-    /// books that the library has already, because a book keeps its calibre book ID
-    /// (`continue_import` of `ryn_add::import`); "Find better covers" and "Fetch missing
-    /// details" go on after the books that they looked at, and keep what they found: each book
-    /// is looked up once; a
-    /// compaction starts again: a stopped compaction changed nothing. The jobs that this core
-    /// handed over before leave its list: they went on in the other process. A job that cannot
-    /// start again (for example, its calibre folder or its library is gone) shows as failed, with
-    /// the reason, and an import that fails so loses its mark: the books that arrived stay.
-    ///
-    /// A list that does not read stays for the next process, and no job starts. Each library with
-    /// the mark of an import whose process no longer runs (an import that can wait in the list)
-    /// gets a failed import job with the message of the fault, so the user knows; the import keeps
-    /// its mark, and the library stays (`undo_unfinished_imports` of `ryn_add::import_marks`).
-    ///
-    /// The list goes before a job starts: a job never starts twice. If the list does not go, it is
-    /// replaced by an empty list, and each job of the list fails with the fault. If neither works,
-    /// no job starts: the list stays as it is, and the next process continues its jobs, with their
-    /// marks. Each job of the list shows here as a failed job with the fault, and keeps its mark.
-    ///
-    /// The other rules of `jobs-to-continue.json` (`Core::hand_over_jobs`,
-    /// [`Core::handed_imports`], `undo_unfinished_imports` of `ryn_add::import_marks`):
-    ///
-    /// - If the file does not parse (a job of a newer version, or a damaged file), it stays as it
-    ///   is. A job whose kind, state, or import step this version does not know is a job of a newer
-    ///   version: the file reads each job strictly, not with the fallbacks of an answer of a newer
-    ///   server (`strict_job`). The process that takes the libraries starts no job. The hand-over,
-    ///   the start of a core, and the server treat it as a file that does not read. The list of the
-    ///   jobs shows `core-file-unreadable` as a failed job for each job of the file whose kind and
-    ///   library read, and as a failed import job for each other library whose import mark names a
-    ///   process that no longer runs.
-    /// - If the empty list does not reach the disk either, the imports keep their marks.
-    /// - If the file is lost (the user removed it), the jobs stay stopped. An import into an empty
-    ///   library keeps the books that arrived. An import into a new library keeps the mark of the
-    ///   process that handed it over: when that process no longer runs, the next start undoes the
-    ///   import.
+    /// The list goes before a job starts, so a job never starts twice.
     pub fn continue_handed_jobs(&self) {
         self.jobs.forget_handed();
         let file = self.paths.jobs_to_continue_file();
@@ -538,8 +413,7 @@ impl Core {
                 return;
             }
         };
-        // A list that does not parse (a job of a newer version, or a damaged file) stays as
-        // it is for a process that reads it, and no job starts. Its jobs are not "no job".
+        // A newer version can have written the list: it stays for a process that reads it.
         let Ok(handed) = serde_json::from_slice::<Vec<Handed>>(&bytes) else {
             self.show_unread_hand_over(
                 crate::config::unreadable_file_error(&file),
@@ -551,13 +425,10 @@ impl Core {
             Ok(()) => Ok(()),
             Err(error) => {
                 let error = crate::config::io_error(&file, error);
-                // An empty list starts no job in the next process either: the jobs fail
-                // here, and an import loses its mark. A list that stays as it was would
-                // start them again there without their marks.
+                // An empty list starts no job in the next process. The old list would start them
+                // again there without their marks.
                 if crate::config::replace_file(&file, b"[]").is_err() {
-                    // The list stays as it is, and the next process continues its jobs with
-                    // their marks. The jobs show here as failed with the fault, so the user
-                    // knows; the marks stay.
+                    // The next process continues these jobs, so their import marks stay.
                     for Handed { job, .. } in &handed {
                         self.jobs
                             .add_failed(job.kind, &job.library, error.message.clone());
@@ -605,11 +476,6 @@ impl Core {
         }
     }
 
-    /// Shows the error `error` of a list of handed jobs that does not read or does not parse:
-    /// a failed job with the message of the error for each job of `listed` (the jobs of the
-    /// list whose kind and library read, [`listed_jobs`]), and a failed import job for each
-    /// other library whose import mark names a process that no longer runs
-    /// ([`Core::continue_handed_jobs`]).
     fn show_unread_hand_over(&self, error: ApiError, listed: &[(JobKind, LibraryId)]) {
         let marked: Vec<LibraryId> = self
             .registry
@@ -626,11 +492,6 @@ impl Core {
         }
     }
 
-    /// The jobs that wait in `jobs-to-continue.json` for the process that takes the
-    /// libraries. No file is no job. A file that does not read is the error with its fault,
-    /// and a file that does not parse (a job of a newer version, also a kind, a state, or a
-    /// step that this version does not know: [`strict_job`]; or a damaged file) is the
-    /// error of the file: neither is ever taken as no job, and neither is replaced.
     fn read_handed(&self) -> ApiResult<Vec<Handed>> {
         let file = self.paths.jobs_to_continue_file();
         match std::fs::read(&file) {
@@ -641,10 +502,6 @@ impl Core {
         }
     }
 
-    /// The libraries whose imports wait in `jobs-to-continue.json`: the start of a core
-    /// does not undo them, also when the process that handed them over no longer runs
-    /// (`undo_unfinished_imports` of `ryn_add::import_marks`). A list that does not read is
-    /// the error.
     pub(crate) fn handed_import_libraries(&self) -> ApiResult<HashSet<LibraryId>> {
         Ok(self
             .read_handed()?
@@ -654,11 +511,6 @@ impl Core {
             .collect())
     }
 
-    /// The imports that another core handed over to this one, with the calibre folder
-    /// that each one reads: [`Core::continue_handed_jobs`] starts them. The process that
-    /// takes the libraries keeps these folders until the import ends, also an upload of a
-    /// paired Mac. A list that does not read is the error: the process then keeps every
-    /// upload folder.
     pub fn handed_imports(&self) -> ApiResult<Vec<(JobId, PathBuf)>> {
         Ok(self
             .read_handed()?
@@ -670,12 +522,6 @@ impl Core {
             .collect())
     }
 
-    /// Stops each running job, waits until its thread ends, and keeps the jobs that can
-    /// move for the process that takes the libraries next ([`Core::continue_handed_jobs`]).
-    /// A list that waits already (a hand-over that no process took yet) stays, and the new
-    /// jobs join it. If that list does not read, or the new list does not reach the disk,
-    /// no job moves: each one fails here with the fault, an import loses its mark and keeps
-    /// the books that arrived, and the list stays as it was.
     fn hand_over_jobs(&self) {
         let handed = self.jobs.hand_over_all();
         if handed.is_empty() {
@@ -706,8 +552,6 @@ impl Core {
         self.spawn_compact(slot)
     }
 
-    /// Runs the compaction of `slot` on its own thread. The job can move to another core:
-    /// a stopped compaction changed nothing, so it starts again there.
     fn spawn_compact(&self, slot: Arc<Slot>) -> ApiResult<Job> {
         let job = slot.snapshot();
         let library = job.library.clone();
@@ -728,16 +572,10 @@ impl Core {
             });
             match result {
                 Ok(Some(at)) => {
-                    // The compaction is done, and its change of the library stays. The time
-                    // of its commit goes into the list of libraries. If that write fails
-                    // (another program holds libraries.json), the commit file stays, and the
-                    // next open of the library records the same time ([`note_compaction`]):
-                    // the job is done all the same.
+                    // If this write fails, the commit file stays, and the next open of the library
+                    // records the same time.
                     let at = at.unwrap_or_else(|| clock.now());
                     if note_compaction(&registry, &paths, &library, at).is_ok() {
-                        // The time is recorded: the commit file goes. If it stays, the next
-                        // open records the time again and deletes no blob that a book names.
-                        // The job tells the error as a warning.
                         let ended = lock_store(&store)
                             .and_then(|mut store| store.end_compaction().map_err(store_error));
                         if let Err(error) = ended {
@@ -757,16 +595,12 @@ impl Core {
         self.jobs.all()
     }
 
-    /// Stops each running job and waits until its thread ends ([`Core::close_all`]). A
-    /// job that can move goes on in the process that takes the libraries next.
     pub(crate) fn stop_all_jobs_and_wait(&self) {
         self.hand_over_jobs();
     }
 
-    /// The user stops the job `id`. An import loses its mark at once: it ends only after its
-    /// current book, and the process can end before that ("Stop and Quit" waits a limited
-    /// time, `ryn_view::import::quit::STOP_WAIT`). The books that arrived are whole, so the
-    /// next start keeps the library.
+    /// The mark of an import goes at once: the process can end before the current book does
+    /// (`ryn_view::import::quit::STOP_WAIT`), and the next start must keep the books that arrived.
     pub(crate) fn stop(&self, id: JobId) -> ApiResult<()> {
         if let Some(library) = self.jobs.stop(id)? {
             self.as_add().clear_import_mark(&library);

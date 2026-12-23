@@ -1,11 +1,7 @@
-//! An appearance that did not read at the start of the app stays stored: a change of the user
-//! goes over the stored values, not over the default ones that the app showed.
-
 use ryn_api::{Accent, Accessibility, LargerText, PartialBackend, Scheme};
 
 use super::*;
 
-/// The settings of a user whose next reads fail, as while another program holds the file.
 struct Held {
     faults: Mutex<u32>,
     stored: Mutex<Appearance>,
@@ -50,8 +46,6 @@ fn of_the_user() -> Appearance {
     }
 }
 
-/// Each save of the app after the failed read stores only the values that the user changed,
-/// also a value that goes back, from the library window and from the Settings window.
 #[test]
 fn a_change_after_a_failed_read_keeps_the_stored_appearance() {
     let backend = Held::new(1);
@@ -74,8 +68,6 @@ fn a_change_after_a_failed_read_keeps_the_stored_appearance() {
     assert_eq!(*backend.stored.lock(), expected);
 }
 
-/// While the file does not read, a change fails with the fault, and the next change stores
-/// both.
 #[test]
 fn a_change_over_an_appearance_that_still_does_not_read_fails() {
     let backend = Held::new(2);

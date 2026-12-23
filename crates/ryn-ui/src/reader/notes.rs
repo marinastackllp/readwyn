@@ -1,6 +1,3 @@
-//! The highlights and the notes: the popover, the editor of a note, the save of a
-//! highlight, and the items of the selection menu.
-
 use ryn_view::book::NoteEdit;
 use ryn_view::reader::highlights::{self, ColorPicked, NewHighlightApplied};
 use ryn_view::reader::selection::{MenuAction, menu_action};
@@ -11,8 +8,6 @@ use super::*;
 use crate::shared::{Change, publish};
 
 impl ReaderView {
-    /// Opens the popover of a highlight on the page. The lookup closes: only one popover
-    /// is open at a time.
     pub fn open_highlight(&mut self, highlight: &ryn_api::PlacedHighlight, cx: &mut Context<Self>) {
         self.close_popovers(cx);
         if self.model.open_highlight(highlight) {
@@ -20,8 +15,6 @@ impl ReaderView {
         }
     }
 
-    /// Selects the canonical range of the current chapter and opens the selection
-    /// popover, as a drag and its release do.
     pub fn select(&mut self, range: std::ops::Range<u32>, cx: &mut Context<Self>) {
         self.close_popovers(cx);
         self.popovers.selection_open = self.model.marks.select(range);
@@ -42,13 +35,8 @@ impl ReaderView {
             .update(cx, |input, cx| input.set_text(text, cx));
     }
 
-    /// Picks the colour for the next highlight. If a highlight popover is open, its
-    /// highlight takes the colour too; if the selection popover is open, the selection
-    /// becomes a highlight in the colour.
     pub fn pick_color(&mut self, color: HighlightColor, cx: &mut Context<Self>) {
         match self.model.marks.pick_color(color) {
-            // A screen reader hears that the highlight took the colour once it is stored:
-            // the radio button says only its own state.
             ColorPicked::Store(edit) => self.store_highlight_saying(
                 edit,
                 Some(text!(
@@ -67,12 +55,6 @@ impl ReaderView {
         cx.notify();
     }
 
-    /// Stores the selection as a highlight in the current colour. The highlight shows at
-    /// once and waits for its store. When the chapter with the stored highlight is back, it
-    /// takes the place of the waiting one, its popover opens, with the note editor if
-    /// `edit`, and a menu that waits for the store closes. If the store fails, the highlight
-    /// goes, the selection comes back, and the footer says why. It returns false if no
-    /// highlight is stored: private reading, or no selection.
     fn highlight_selection(&mut self, edit: bool, cx: &mut Context<Self>) -> bool {
         let Some(request) = self.model.begin_highlight(self.text_chapter(), edit) else {
             return false;
@@ -85,8 +67,6 @@ impl ReaderView {
             cx,
             move |backend| highlights::highlight_selection(backend, &request),
             move |view, result, cx| {
-                // The menu whose item made the highlight kept the focus until now: the
-                // dialog of the highlight takes it in this frame.
                 if view.popovers.word_menu.as_ref().is_some_and(|m| m.storing) {
                     view.popovers.word_menu = None;
                 }
@@ -95,8 +75,6 @@ impl ReaderView {
                     Ok(made) => made,
                     Err(error) => {
                         let rolled = view.model.roll_back_highlight(number, &error, pressing);
-                        // The popover of the selection that came back offers the highlight
-                        // again.
                         if rolled.selection_back {
                             view.popovers.selection_open = true;
                         }
@@ -109,10 +87,7 @@ impl ReaderView {
                 if view.panels.panel == Some(ReaderPanel::Contents) {
                     view.load_highlights(cx);
                 }
-                // A screen reader hears that the highlight is made, in which colour, and
-                // over which words: the dialog that opens says only its colour.
                 if applied != NewHighlightApplied::Stale {
-                    // A formula is its words, as the page speaks it.
                     let words = view.model.spoken_acted_text(range.clone(), chapter);
                     view.model.say(highlights::spoken_new_highlight(
                         colour,
@@ -133,9 +108,6 @@ impl ReaderView {
         true
     }
 
-    /// Opens the note editor of the open popover. In the selection popover, "Add note"
-    /// highlights the selection in the current colour and opens the note editor of the
-    /// new highlight.
     pub fn edit_note(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.model.marks.popover.is_none() && std::mem::take(&mut self.popovers.selection_open) {
             self.highlight_selection(true, cx);
@@ -152,9 +124,6 @@ impl ReaderView {
         cx.notify();
     }
 
-    /// Closes the note editor and keeps the note as it was. Cancel of the first note of a
-    /// highlight that "Add note" made removes that highlight, as Escape does
-    /// (`drop_popovers`).
     pub fn cancel_note(&mut self, cx: &mut Context<Self>) {
         if let Some(id) = self.model.edited_highlight() {
             self.model.forget_unsaved_note(&id);
@@ -165,13 +134,8 @@ impl ReaderView {
         cx.notify();
     }
 
-    /// "Save note": the editor closes at once. If the store fails, the editor opens again with
-    /// the text ([`Self::reopen_note`]), and the toast says why.
     pub fn save_note(&mut self, cx: &mut Context<Self>) {
         let text = self.note.note_input.read(cx).text();
-        // The editor closes: once the note is stored, a screen reader hears that it is
-        // kept, not only the place. Without a text it says that the highlight has no note:
-        // "Note saved" would say that a note is there.
         let said = if text.trim().is_empty() {
             text!("reader-highlight-saved-no-note")
         } else {
@@ -190,9 +154,6 @@ impl ReaderView {
         cx.notify();
     }
 
-    /// Stores a typed note, and says `said` to a screen reader once it is stored. If the store
-    /// fails, the toast says why, the text stays for the next note editor of the highlight
-    /// (`ryn_view::reader::unsaved`), and `failed` runs.
     pub(super) fn store_note(
         &mut self,
         note: NoteStore,
@@ -223,7 +184,6 @@ impl ReaderView {
                 cx.notify();
                 true
             });
-            // The book closed before the store ended: the window says why it failed.
             if !shown.unwrap_or(false) {
                 let _ = cx.update(|cx| crate::shared::publish_note_failure(&kept, cx));
             }
@@ -231,8 +191,6 @@ impl ReaderView {
         .detach();
     }
 
-    /// Opens the note editor of `note` again with the text that was not stored, unless the user
-    /// does something else by now: then the text waits for the next "Edit note".
     fn reopen_note(&mut self, note: &NoteStore, cx: &mut Context<Self>) {
         let busy = self.pointer.press.is_some()
             || self.model.place.turn.is_some()
@@ -250,7 +208,6 @@ impl ReaderView {
         }
     }
 
-    /// True if a page that shows has a part of highlight `id`.
     fn shows_highlight(&self, id: &str) -> bool {
         let chapter = self.chapter_of(id);
         let Some(highlight) = self.model.pages.placed_highlight(chapter, id) else {
@@ -262,9 +219,7 @@ impl ReaderView {
             .any(|shown| shown.chapter == chapter && highlights::range_on(&range, &shown.page))
     }
 
-    /// The window closes or the app quits: the text of the open note editor is stored at once,
-    /// on this thread. The editor closes, so a second end stores nothing. No window is left to
-    /// show an error.
+    /// On this thread: the app can quit now, and no window is left to show an error.
     pub(crate) fn store_note_at_end(&mut self, cx: &App) {
         let typed = self.note_text(cx);
         if let Some(note) = self.model.leave_popover(&typed) {
@@ -272,8 +227,6 @@ impl ReaderView {
         }
     }
 
-    /// Stores the colour of a highlight, then loads its chapter again, and says `said` to a
-    /// screen reader once the store answers. [`Self::store_note`] stores a note.
     fn store_highlight_saying(
         &mut self,
         edit: NoteEdit,
@@ -303,15 +256,12 @@ impl ReaderView {
         self.delete_highlight_id(id, cx);
     }
 
-    /// The chapter of the highlight `id`. The page can show another chapter by now.
     fn chapter_of(&self, id: &str) -> u32 {
         self.model
             .chapter_of_highlight(id)
             .unwrap_or_else(|| self.text_chapter())
     }
 
-    /// Each way to delete a highlight of the reader ends here. The toast says the delete, and
-    /// its Undo brings the highlight back (`ReaderHighlightDeleted.dc.html`).
     pub(super) fn delete_highlight_id(&mut self, id: String, cx: &mut Context<Self>) {
         let Some(target) = self.model.highlight_target() else {
             return;
@@ -332,14 +282,10 @@ impl ReaderView {
         cx.notify();
     }
 
-    /// Undo of the toast after a delete: the highlight comes back as it was. If that fails,
-    /// the toast says why and keeps Undo. If the book closed before the reply, the window
-    /// shows the end ([`Change::HighlightUndone`]): a closed reader has no toast.
     pub fn undo_delete(&mut self, cx: &mut Context<Self>) {
         let Some(undo) = self.model.doc.notices.take_undo() else {
             return;
         };
-        // Undo had the focus, and it goes.
         self.note.focus_pages = true;
         self.model.say(text!("book-restoring-highlight"));
         let backend = self.backend.clone();
@@ -371,7 +317,6 @@ impl ReaderView {
         cx.notify();
     }
 
-    /// The end of an Undo, also of one that the user pressed in a reader that closed before.
     pub(crate) fn undo_ended(
         &mut self,
         undo: Box<UndoHighlight>,
@@ -389,8 +334,6 @@ impl ReaderView {
         cx.notify();
     }
 
-    /// The canonical range that Copy and Find act on: the target of the right-click
-    /// menu, the selection, or the highlight of the open popover.
     fn acted_range(&self) -> Option<std::ops::Range<u32>> {
         self.model.acted_range(
             self.popovers
@@ -402,15 +345,11 @@ impl ReaderView {
         )
     }
 
-    /// The text that Copy and Find act on, as the page shows it.
     pub fn acted_text(&self) -> Option<String> {
         let range = self.acted_range()?;
         self.model.acted_text(range, self.text_chapter())
     }
 
-    /// Copy, or ⌘C: puts the text of the menu's target, the selection, or the open
-    /// highlight on the clipboard. The menu and the selection end; a highlight popover
-    /// stays open.
     pub fn copy_selection(&mut self, cx: &mut Context<Self>) {
         let Some(text) = self.acted_text() else {
             return;
@@ -423,8 +362,6 @@ impl ReaderView {
         cx.notify();
     }
 
-    /// Find in the book: opens the find bar on the text of the menu's target or the
-    /// selection, with the result list. The text is the current match.
     pub fn find_selection(&mut self, cx: &mut Context<Self>) {
         let (Some(range), Some(text)) = (self.acted_range(), self.acted_text()) else {
             return;
@@ -441,8 +378,7 @@ impl ReaderView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        // A menu that waits for the store of its highlight does nothing more: a second
-        // Return made a second highlight.
+        // Without the check of `storing`, a second Return makes a second highlight.
         let Some(target) = self
             .popovers
             .word_menu
@@ -457,8 +393,6 @@ impl ReaderView {
             Some(MenuAction::Copy) => self.copy_selection(cx),
             Some(MenuAction::Find) => self.find_selection(cx),
             Some(MenuAction::Highlight { range, edit }) => {
-                // The menu keeps the focus until the dialog of the new highlight takes it:
-                // if the page takes it in between, Orca reads the page before the dialog.
                 self.model.marks.selection = Some(range);
                 if self.highlight_selection(edit, cx) {
                     if let Some(menu) = &mut self.popovers.word_menu {

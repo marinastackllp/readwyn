@@ -1,10 +1,3 @@
-// The safe behavior: `ryn_convert::classify` of a book whose `META-INF/container.xml` nests
-// very deep returns (with any result) on a thread with the 8 MiB stack of a main thread, and
-// the process does not abort.
-//
-// The test runs the call in a child process (this test binary, filtered to this test), so
-// that an abort ends only the child and the test reports it as a failure.
-
 use std::io::Write;
 use std::process::Command;
 use std::time::{Duration, Instant};
@@ -12,8 +5,6 @@ use std::time::{Duration, Instant};
 const CHILD_ENV: &str = "RYN_XML_DEEP_CONTAINER_CHILD";
 const LEVELS: usize = 400_000;
 
-/// An EPUB 3 whose container file nests `<a>` `levels` times. The package document is
-/// valid, so the fallback to the first `.opf` file finds it.
 fn epub_with_deep_container(levels: usize) -> Vec<u8> {
     let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     let stored =

@@ -1,6 +1,3 @@
-//! Reading-service sync. This code works with any [`ryn_sync::SyncService`]; it never
-//! names a specific service.
-
 use ryn_text::text;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -23,22 +20,17 @@ use ryn_host::store::store_error;
 use ryn_host::zone::{Zone, read_day, zone};
 use ryn_secrets::SecretStore;
 
-/// The error of the app for a failure of the sync service named `service` (the name that the
-/// app gives it, for example "Goodreads"): what to do, in [`sync_words`]. A fault of the
-/// network gives the message of the fault (`ryn_host::network::net_fault`), never the words of
-/// the HTTP client. The text of [`SyncError`] is for developers, and the text of a
-/// hostile service would read as words of the app, so no message takes it.
+/// No message takes the text of [`SyncError`]: the text of a hostile service would read as words of
+/// the app.
 pub(crate) fn sync_error(service: &str) -> impl Fn(SyncError) -> ApiError + '_ {
     move |error| {
         if let Some(fault) = error.net_fault() {
             return ryn_host::network::web_fault_error(fault);
         }
         let kind = match error {
-            // A refusal of the access asks the user to connect the account again.
             SyncError::Status(401 | 403, _) | SyncError::NotConnected => ErrorKind::NotConnected,
-            // The service has no developer key: Settings › Reading services takes one.
             SyncError::NotConfigured(_) => ErrorKind::Invalid,
-            // A service that does not answer is no loss of the server (`ErrorKind::Network`).
+            // `ErrorKind::Network` is the loss of the server, not of a service.
             SyncError::Network(_)
             | SyncError::Net { .. }
             | SyncError::Status(..)
@@ -48,13 +40,9 @@ pub(crate) fn sync_error(service: &str) -> impl Fn(SyncError) -> ApiError + '_ {
     }
 }
 
-/// The words of an error of the reading service `service`, also for one book of a sync: the
-/// message of the fault for a fault of the network (`ryn_host::network::net_fault`), else what
-/// to do.
 pub(crate) fn sync_words(service: &str, error: &SyncError) -> String {
     match error {
         SyncError::Net { fault, .. } => ryn_host::network::net_fault(*fault).message(),
-        // The service has no developer key: Settings › Reading services takes one.
         SyncError::NotConfigured(_) => text!("core-service-needs-key", service = service),
         SyncError::NotConnected => text!("core-connect-account-first", service = service),
         SyncError::Network(_) => text!("core-service-unreachable", service = service),
@@ -65,14 +53,8 @@ pub(crate) fn sync_words(service: &str, error: &SyncError) -> String {
     }
 }
 
-/// Finishes the connection to the account of `service` that `begin_connect` started: the
-/// exchange of the tokens, then the credentials in the secret store.
-///
-/// The lock of `pending_auth` stays held for the exchange. So a second finish of the same
-/// connection (a second copy of the app, a second click) waits, then finds the account
-/// connected, and works too. A finish without a start and without an account gives
-/// `core-connect-account-first`. If the exchange or the write of the credentials fails, the
-/// start stays, and the user can finish again.
+/// The lock of `pending_auth` stays held for the exchange: a second finish (a second click) waits,
+/// then finds the account connected.
 pub(crate) fn finish_connect(
     pending_auth: &Mutex<()>,
     secrets: &dyn SecretStore,
@@ -94,7 +76,6 @@ pub(crate) fn finish_connect(
         .finish_auth(&pending)
         .map_err(sync_error(service.name()))?;
     let json = serde_json::to_string(&credentials).map_err(|e| ApiError::other(e.to_string()))?;
-    // Tokens go to the Keychain, never to a library data folder.
     secrets.set(&key, &json).map_err(ApiError::other)?;
     // The account is connected: a start that stays for its day is no fault of the finish.
     let _ = secrets.delete(&started_key(service));
@@ -142,21 +123,17 @@ fn started(
     }
 }
 
-/// The Keychain key that holds a service's credentials.
 pub(crate) fn secret_key(service: &dyn SyncService) -> String {
     format!("{}.credentials", service.id())
 }
 
-/// The Keychain key that holds the developer key that the user saved for a service.
 pub(crate) fn developer_key_secret(service: &dyn SyncService) -> String {
     format!("{}.developer-key", service.id())
 }
 
-/// The longest developer key and secret that the app takes, in bytes each. A key of
-/// Goodreads has 20 to 40 characters; the key goes into each request.
+/// The longest developer key and secret, in bytes each. A key of Goodreads has 20 to 40 characters.
 pub(crate) const MAX_DEVELOPER_KEY: usize = 1024;
 
-/// The service-independent view of a book's reading data.
 pub(crate) fn book_state(state: &ReadingState) -> BookState {
     let last_dated = reading::last_dated_read(state);
     let current = reading::current_read(state);
@@ -173,11 +150,8 @@ pub(crate) fn book_state(state: &ReadingState) -> BookState {
     .normalized()
 }
 
-/// The reading data of a book as a service gets it. A service keeps a start and a finish
-/// as a date: the day of the reader in the time zone of this computer, as Stats counts it,
-/// at midnight UTC: a finish at 09:00 on 1 January in Sydney is the date read 1 January. The
-/// sync compares days. A time at exactly midnight UTC is already a date and keeps its UTC
-/// date.
+/// A service keeps a date: the day of the reader in the time zone of this computer, at midnight
+/// UTC.
 pub(crate) fn service_state(state: &ReadingState, zone: &dyn Zone) -> BookState {
     let mut local = book_state(state);
     local.started_at = local.started_at.map(|at| service_day(zone, at));
@@ -185,30 +159,23 @@ pub(crate) fn service_state(state: &ReadingState, zone: &dyn Zone) -> BookState 
     local
 }
 
-/// The day of `at` for the reader, at midnight UTC ([`service_state`]).
 fn service_day(zone: &dyn Zone, at: Timestamp) -> Timestamp {
     Timestamp(read_day(zone, at).days_from_epoch() * 86_400_000)
 }
 
-/// The file of the copy of the shelves of the account of `service` ([`RemoteCopy`]):
-/// `<cache>/services/<id>.json`. It is a cache: without it, the next read reads the whole
-/// list.
 pub(crate) fn copy_file(cache_root: &Path, service: &dyn SyncService) -> PathBuf {
     cache_root
         .join("services")
         .join(format!("{}.json", service.id()))
 }
 
-/// The copy of the shelves that the last read kept. `None` if there is none, or if it does
-/// not read (a copy of another version, a cut file).
 pub(crate) fn load_copy(file: &Path) -> Option<RemoteCopy> {
     let bytes = std::fs::read(file).ok()?;
     serde_json::from_slice(&bytes).ok()
 }
 
-/// Keeps `copy` for the next read. If the write fails, the old copy goes too: a copy that
-/// misses the changes of this read would hide them from the next one, and without a copy
-/// the next read reads the whole list.
+/// If the write fails, the old copy goes too: it would hide the changes of this read from the next
+/// one.
 pub(crate) fn save_copy(file: &Path, copy: &RemoteCopy) {
     let written = file.parent().is_some_and(|folder| {
         ryn_host::config::make_folders(folder, 1).is_ok()
@@ -220,8 +187,6 @@ pub(crate) fn save_copy(file: &Path, copy: &RemoteCopy) {
     }
 }
 
-/// The copy after the pushes of `outcomes`: each book that the sync sent to has the state
-/// that the push made ([`RemoteCopy::pushed`]).
 pub(crate) fn copy_after_pushes(copy: &mut RemoteCopy, outcomes: &[Outcome]) {
     for outcome in outcomes.iter().filter(|o| o.pushed) {
         let Some(done) = &outcome.done else {
@@ -233,7 +198,6 @@ pub(crate) fn copy_after_pushes(copy: &mut RemoteCopy, outcomes: &[Outcome]) {
     }
 }
 
-/// One book to sync: its local state and the remote book, if any.
 pub(crate) struct Candidate {
     pub book: BookId,
     pub title: String,
@@ -242,19 +206,12 @@ pub(crate) struct Candidate {
     pub local: BookState,
     pub changed_at: Option<Timestamp>,
     pub last_synced: Option<Timestamp>,
-    /// The value of each field that the last sync sent or took.
     pub base: Option<ServiceBase>,
-    /// The last progress that the app sent to the service.
     pub progress_sent: Option<ServiceProgressSent>,
-    /// The account cannot keep the status of the book ([`RemoteCopy::takes_status`]): it never
-    /// goes there, and the status there replaces it only if the user ticks that change.
     pub status_stays: bool,
 }
 
 impl Candidate {
-    /// The candidate for a sync with the account of `copy`. What the last sync kept of another
-    /// account does not count: the first sync with this one merges the book. The records stay,
-    /// so the other account goes on from them if the user connects it again before that sync.
     pub(crate) fn for_account(mut self, copy: &RemoteCopy) -> Candidate {
         if self.base.as_ref().is_some_and(|b| !b.is_of(&copy.account)) {
             self.base = None;
@@ -299,62 +256,37 @@ pub(crate) fn candidates(store: &Store, service: &dyn SyncService) -> ApiResult<
     Ok(out)
 }
 
-/// What a sync knows of the review of a book on the service.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ReviewOnService {
     None,
-    /// The review changed last at this time.
     At(Timestamp),
-    /// The sync sent the review: it changed now.
     Sent,
 }
 
-/// The decided work for one book after the network calls.
 pub(crate) struct Outcome {
     pub book: BookId,
-    /// The time of the last local change of the book when the sync read it. A later
-    /// change makes the outcome stale.
     pub changed_at: Option<Timestamp>,
     pub remote_id: Option<String>,
     pub new_identifier: bool,
     pub pull: Option<(BookState, Option<Timestamp>)>,
     pub pushed: bool,
-    /// The base that the book keeps after the sync. `None` if the push failed: the book
-    /// keeps its old base, so the next review shows its changes again.
     pub base: Option<ServiceBookState>,
-    /// What the sync compared, for the base of a book that it sent and that changed in the
-    /// library at the same time ([`base_of_changed_book`]).
     pub compared: Compared,
-    /// The sync left out nothing of the book: it gets its time of sync.
     pub complete: bool,
     pub review: ReviewOnService,
-    /// What the sync sent and took of the book.
     pub done: Option<ServiceChange>,
 }
 
-/// The two sides of a book as the sync compared them, and what its push made of them.
 pub(crate) struct Compared {
-    /// The library when the sync read it.
     local: ServiceBookState,
-    /// The service with each field that the sync sent, and with the whole review if the
-    /// service gives its start.
     on_service: ServiceBookState,
-    /// The time of the last change on the service before the push. The push moves it.
     remote_updated: Option<Timestamp>,
-    /// The fields that the plan takes from the service and that the sync did not send, and a
-    /// date read there that the library cannot take yet.
     to_library: Vec<ServiceField>,
 }
 
-/// The base of a book that the sync sent and that changed in the library while the sync ran
-/// (`state` is the book now). The sync took nothing of it.
-///
-/// The push moved the last change of the book on the service to a time after the change in
-/// the library. With the old base, the plan would see the sent value as a newer change of the
-/// service, and replace the change of the user with it. So the base has the value on the
-/// service of each field, and what changed here goes there at the next sync. A field on its
-/// way into the library keeps the value of the library, and comes at the next sync. If the
-/// user changed that field too, and later than the service did, the change goes there.
+/// The push moved the last change on the service to a time after the change in the library. With
+/// the old base, the plan would see the sent value as a newer change of the service, and replace
+/// the change of the user with it.
 pub(crate) fn base_of_changed_book(
     compared: &Compared,
     state: &ReadingState,
@@ -378,8 +310,6 @@ fn has_reading_data(state: &BookState) -> bool {
         || state.review.is_some()
 }
 
-/// A book that the sync planned: its remote book, its plan, and the change that the review
-/// shows. A book without a change (`change` is `None`) syncs without a tick.
 pub(crate) struct Planned<'a> {
     pub candidate: Candidate,
     pub remote_id: String,
@@ -389,12 +319,8 @@ pub(crate) struct Planned<'a> {
     pub change: Option<ServiceChange>,
 }
 
-/// The edition on the shelves of each work, for the search of the edition of a book
-/// ([`search_edition`]). The plan asks for the works only if a search finds an edition that
-/// is on no shelf, and only once.
 struct ShelfWorks<'a> {
     remote: &'a [RemoteBook],
-    /// The first edition on the shelves of each work, in the order of the shelves.
     by_work: Option<HashMap<String, &'a RemoteBook>>,
 }
 
@@ -406,8 +332,6 @@ impl<'a> ShelfWorks<'a> {
         }
     }
 
-    /// The edition of `work` on the shelves, if any. The work of an edition that the
-    /// shelves do not name comes from [`SyncService::work_ids`], in one call for all.
     fn edition_of(
         &mut self,
         service: &dyn SyncService,
@@ -442,19 +366,8 @@ impl<'a> ShelfWorks<'a> {
     }
 }
 
-/// The remote id of a book without an identifier of the service. If the edition that the
-/// search of its ISBN finds is on a shelf of the account, the book links to it. Else the work
-/// of that edition ([`SyncService::work_ids`]) is compared with the works of the editions on
-/// the shelves, and the book links to the first edition of the same work in the order of the
-/// shelves. So the sync adds no second edition of a book that the account has, and the
-/// review shows the changes to that edition, not an "Add".
-///
-/// If no shelf has the work, or the service does not know the work, the edition of the
-/// search stays: the service lists the editions of a work only with an extra permission. A
-/// review sends at most one request for the work of each searched book, and the requests
-/// for the works of the shelves ([`ShelfWorks::edition_of`]) at most once. If a question of
-/// the works fails, [`plan_books`] leaves the book out with the fault: without its work, the
-/// sync cannot know that no shelf has the book.
+/// The sync adds no second edition of a book that the account has. If a question of the works
+/// fails, the book is left out: the sync cannot know that no shelf has it.
 fn search_edition(
     service: &dyn SyncService,
     credentials: &Credentials,
@@ -481,11 +394,6 @@ fn search_edition(
     ))
 }
 
-/// The books that sync: one for each remote id of `found` (the book, its remote id, and
-/// whether that id is new to the book). `by_id` gives the books on the shelves of the service.
-/// The book that has the identifier of the service wins, then the book whose values the last
-/// sync kept, then the book with reading data, then the first one. So the same book wins at
-/// each sync. A book that has nothing to send and nothing to take keeps no other book out.
 fn syncing_books(
     found: &[(Candidate, String, bool)],
     by_id: &HashMap<&str, &RemoteBook>,
@@ -513,16 +421,6 @@ fn syncing_books(
     first.values().map(|(c, _, _)| c.book).collect()
 }
 
-/// Plans each book. It holds no library lock, and it sends no change: its only requests
-/// are the searches of an ISBN of a book with reading data and without an identifier of the
-/// service, and the works of the editions (`search_edition`).
-/// `known` gives the remote id of a book without a stored identifier whose change the user
-/// ticked: the review searched for its ISBN already.
-///
-/// Two books of the library can find one remote book: two editions of a work, or two copies.
-/// Only one of them syncs with it ([`syncing_books`]), and `left_out` names each other one
-/// that has reading data. Else the state of one book would replace the state of the other on
-/// the service, and then in the library.
 pub(crate) fn plan_books<'a>(
     service: &dyn SyncService,
     credentials: &Credentials,
@@ -539,14 +437,8 @@ pub(crate) fn plan_books<'a>(
         .collect();
     let mut found = Vec::new();
     let mut shelf_works = ShelfWorks::new(remote);
-    // The words of an error that stops the searches ([`SyncError::stops_the_sync`]): each
-    // later book that needs a search is left out with them, without a request.
     let mut stopped: Option<String> = None;
     for candidate in candidates {
-        // The stored identifier of the service is the remote book. It comes from the
-        // calibre importer, an edit by the user, a metadata fetch, or an earlier sync.
-        // "Add books" keeps no identifier of a reading service from a book file, because
-        // a file can name any remote book.
         let mut remote_id = candidate.remote_id.clone();
         let mut new_identifier = false;
         if remote_id.is_none()
@@ -601,9 +493,6 @@ pub(crate) fn plan_books<'a>(
             continue;
         }
         let remote_book = by_id.get(id.as_str()).copied();
-        // A book that was on the service at its last sync and is on no shelf there now
-        // left the service: the review offers to add it back or to clear it here, each
-        // without a tick. A book with an empty base was not on the service.
         let removed = remote_book.is_none()
             && !new_identifier
             && candidate
@@ -637,9 +526,8 @@ pub(crate) fn plan_books<'a>(
     planned
 }
 
-/// Whether the library or the last sync has the whole of the review of which `there`, the book
-/// on the service, gives the start. A review of the library that begins with the start that the
-/// last sync kept is no whole one: the user wrote on from that start.
+/// A review of the library that begins with the start that the last sync kept is no whole one: the
+/// user wrote on from that start.
 fn has_whole_review(candidate: &Candidate, there: &ServiceBookState) -> bool {
     let same = |state: &ServiceBookState| state.same(there, &ServiceField::Review);
     let longer = |state: &ServiceBookState| {
@@ -652,8 +540,6 @@ fn has_whole_review(candidate: &Candidate, there: &ServiceBookState) -> bool {
     }
 }
 
-/// The state that a push of `fields` makes on the service: the state there, with the
-/// local value of each of `fields`.
 fn pushed_state(
     remote_book: Option<&RemoteBook>,
     local: &BookState,
@@ -665,16 +551,6 @@ fn pushed_state(
         .with(fields, local)
 }
 
-/// The change of a book as the review shows it: what the push sends and what the pull
-/// takes, field by field, and the changes that tick together. Each field that the plan
-/// moves stands in both directions: the direction that the plan picked starts with a tick,
-/// the other one without. Each change of a book that left the service (`removed`) starts
-/// without a tick: it can go back to the service, or the library can clear it. A status of
-/// the service starts without a tick over a status that the account cannot keep
-/// ([`Candidate::status_stays`]), and so does a review over one of which the library does
-/// not have the whole (`review_cut`). The date read
-/// stands only in a direction that can take it ([`ryn_sync::date_read_goes`]): a status "read"
-/// of the service brings its date, also if the plan sends the status of the library.
 fn change_of(
     candidate: &Candidate,
     remote_id: &str,
@@ -694,8 +570,6 @@ fn change_of(
             moved.push(field.clone());
         }
     }
-    // A status goes to the service only if the library has one (`ryn_sync::plan`) and the
-    // account can keep it.
     let status_goes = shown.status.is_some() && !candidate.status_stays;
     let to: Vec<ServiceField> = moved
         .iter()
@@ -751,7 +625,6 @@ fn change_of(
         from_service: from.clone(),
     };
     let links = ryn_sync::links(&all, remote_book.is_some());
-    // A link starts with a tick only if the plan picked each of its fields.
     let mut unpicked = Vec::new();
     for (direction, fields) in [
         (ServiceDirection::ToService, &to),
@@ -790,8 +663,6 @@ fn change_of(
     })
 }
 
-/// The progress of a planned book on currently-reading, in percent, if it differs from the
-/// last progress sent to the service.
 fn progress_note(p: &Planned) -> Option<ServiceProgressNote> {
     let local = &p.candidate.local;
     if local.status != Some(ReadingStatus::CurrentlyReading) {
@@ -807,7 +678,6 @@ fn progress_note(p: &Planned) -> Option<ServiceProgressNote> {
     })
 }
 
-/// The changes of the review of a sync.
 pub(crate) fn preview(planned: &[Planned], left_out: Vec<ServiceLeftOut>) -> ServiceSyncPreview {
     ServiceSyncPreview {
         changes: planned.iter().filter_map(|p| p.change.clone()).collect(),
@@ -816,7 +686,6 @@ pub(crate) fn preview(planned: &[Planned], left_out: Vec<ServiceLeftOut>) -> Ser
     }
 }
 
-/// The remote ids of the ticked changes, for [`plan_books`].
 pub(crate) fn known_ids(chosen: &[ServiceChange]) -> HashMap<BookId, String> {
     chosen
         .iter()
@@ -824,10 +693,6 @@ pub(crate) fn known_ids(chosen: &[ServiceChange]) -> HashMap<BookId, String> {
         .collect()
 }
 
-/// The ticked fields of one direction that the sync sends or takes. A ticked field goes
-/// only if it changes now as it changed in the review, and only with each field of its
-/// link: a link goes whole or stays out. The rest of the ticked fields changed after the
-/// review.
 pub(crate) fn accepted(
     change: Option<&ServiceChange>,
     ticked: Option<&ServiceChange>,
@@ -858,12 +723,6 @@ pub(crate) fn accepted(
     (accepted, changed)
 }
 
-/// Sends the ticked changes. Of a book whose change `chosen` names, each ticked change that
-/// is still the same goes, with its link; a ticked change that differs changed after the
-/// review and goes into `report.left_out`. A change that `chosen` does not tick stays out,
-/// and its book counts in `report.unticked`. Each book keeps a base for its next sync:
-/// a change that stayed out shows again. A book without a change syncs: it gets its
-/// identifier and its time of sync. It holds no library lock.
 pub(crate) fn exchange(
     service: &Arc<dyn SyncService>,
     credentials: &Credentials,
@@ -873,7 +732,6 @@ pub(crate) fn exchange(
 ) -> Vec<Outcome> {
     let mut seen = HashSet::new();
     let mut outcomes = Vec::new();
-    // The words of an error that stopped the sync ([`SyncError::stops_the_sync`]).
     let mut stopped: Option<String> = None;
     for p in planned {
         let book = p.candidate.book;
@@ -881,9 +739,6 @@ pub(crate) fn exchange(
         if ticked.is_some() {
             seen.insert(book);
         }
-        // After a stop, a book sends nothing and takes nothing: it stays as it is, with
-        // its old base and its old time of sync. A book with a ticked change is left out
-        // with the reason of the stop.
         if let Some(words) = &stopped {
             if let Some(change) = ticked {
                 report.errors.push(text!(
@@ -912,15 +767,12 @@ pub(crate) fn exchange(
                 reason: ServiceLeftReason::Changed,
             });
         }
-        // A change that the user did not tick.
         let unticked = [
             (ServiceDirection::ToService, &to),
             (ServiceDirection::FromService, &from),
         ]
         .into_iter()
         .any(|(direction, _)| {
-            // A field that went in the other direction is no change left: both tabs show
-            // it.
             let ticked_fields: Vec<ServiceField> = ticked
                 .map(|t| {
                     let mut all = t.fields(ServiceDirection::ToService);
@@ -936,8 +788,6 @@ pub(crate) fn exchange(
         if unticked {
             report.unticked += 1;
         }
-        // A book of which nothing goes stays as it is: no identifier, no base, no time of
-        // sync. The next review plans it the same way.
         if change.is_some() && to.is_empty() && from.is_empty() {
             continue;
         }
@@ -989,7 +839,6 @@ pub(crate) fn exchange(
                 }
             }
         }
-        // A book that left the service takes the empty state: the library clears it.
         let pull = (!from.is_empty()).then(|| {
             let remote_state = remote_book.map(|r| r.state.clone()).unwrap_or_default();
             (
@@ -999,20 +848,18 @@ pub(crate) fn exchange(
         });
         let sent: &[ServiceField] = if pushed { &to } else { &[] };
         let done = change.and_then(|c| c.only(sent, &from));
-        // The service keeps the fields as they went.
         let shown = local.shown();
         let mut on_service = remote_book.map(|r| r.state.shown()).unwrap_or_default();
         for field in sent {
             on_service.take(field, &shown);
         }
-        // The user did not set the status that the service gives to a new book: with that status
-        // in the base, the next sync does not take it as a change there.
+        // The service gives this status to a new book. With it in the base, the next sync does not
+        // take it as a change there.
         if remote_book.is_none() && on_service.status.is_none() {
             on_service.status = ryn_sync::status_of_new_book(sent);
         }
         // The service gives only the start of a long review. With the start in the base, the next
-        // sync would send an unchanged review again. The library has the whole review, or, if a
-        // change of the review stays out, the last base has it.
+        // sync would send an unchanged review again.
         let whole = if !p.plan.to_service.contains(&ServiceField::Review) {
             Some(&shown)
         } else if sent.contains(&ServiceField::Review) || from.contains(&ServiceField::Review) {
@@ -1027,9 +874,8 @@ pub(crate) fn exchange(
             on_service.take(&ServiceField::Review, whole);
         }
         let mut to_library = p.plan.from_service;
-        // A date read that the library cannot take is on its way too: it comes when the book
-        // is read (`ryn_sync::date_read_goes`). With that date in the base, the date of the
-        // library would look like a change of the user, and go over it.
+        // A date read that the library cannot take yet comes when the book is read. In the base, it
+        // would make the date of the library look like a change of the user.
         if remote_book.is_some()
             && !shown.same(&on_service, &ServiceField::DateRead)
             && !p.plan.to_service.contains(&ServiceField::DateRead)
@@ -1038,9 +884,8 @@ pub(crate) fn exchange(
             to_library.push(ServiceField::DateRead);
         }
         to_library.retain(|f| !sent.contains(f));
-        // The base: the value on the service, with the local value of each field that
-        // went there and of each field that stayed out on its way here. A change that
-        // stayed out thus goes the same way at the next sync.
+        // A field that stayed out keeps the local value in the base, so its change goes the same
+        // way at the next sync.
         let base = (!failed).then(|| {
             let mut base = on_service.clone();
             for field in to_library.iter().filter(|f| !from.contains(f)) {
@@ -1067,7 +912,6 @@ pub(crate) fn exchange(
             done,
         });
     }
-    // A ticked book that is no planned book now: it changed after the review.
     for change in chosen {
         if seen.insert(change.book) {
             report.left_out.push(ServiceChangeLeftOut {
@@ -1079,8 +923,6 @@ pub(crate) fn exchange(
     outcomes
 }
 
-/// Plans the books and sends every change that the review ticks at the start: the
-/// direction that the plan picked. For the unit tests of the plan and the push.
 #[cfg(test)]
 pub(crate) fn exchange_all(
     service: &Arc<dyn SyncService>,
@@ -1115,8 +957,6 @@ pub(crate) fn exchange_all(
     outcomes
 }
 
-/// The record of the base of `book` on `service`.
-/// `remote_id` is the book of the service that the base is of.
 pub(crate) fn base_event(
     book: BookId,
     service: &str,
@@ -1141,8 +981,6 @@ pub(crate) fn base_event(
     }
 }
 
-/// The refusal of a progress: at the last sync with the account, the book was not on
-/// currently-reading there.
 pub(crate) fn not_reading(service: &dyn SyncService) -> ApiError {
     ApiError::invalid(text!(
         "core-service-progress-not-reading",
@@ -1150,10 +988,7 @@ pub(crate) fn not_reading(service: &dyn SyncService) -> ApiError {
     ))
 }
 
-/// The base of `book` on `service`, its id there, and its progress in percent, for "Send
-/// progress to Goodreads". Only a book that was on currently-reading on the service at the last
-/// sync sends its progress. The caller checks that the base is of the connected account
-/// ([`ServiceBase::is_of`]).
+/// The caller checks that the base is of the connected account ([`ServiceBase::is_of`]).
 pub(crate) fn progress_to_send(
     store: &Store,
     service: &dyn SyncService,
@@ -1182,8 +1017,6 @@ pub(crate) fn progress_to_send(
     Ok((base, remote_id, percent))
 }
 
-/// The records that make the local book match a pulled state. `zone` gives the day of a
-/// local start or finish ([`service_state`]).
 pub(crate) fn pull_events(
     book: BookId,
     state: &ReadingState,
@@ -1196,8 +1029,8 @@ pub(crate) fn pull_events(
     let mut events = Vec::new();
     let at = remote_updated.unwrap_or(now);
     if pulled.status != local.status {
-        // A finished read ends on the date read of the service, or without a day. The time of
-        // the last change is no date read: the next sync would send it to the service as one.
+        // The time of the last change is no date read: the next sync would send it to the service
+        // as one.
         // The service has no date for an abandoned read: it ends with the change.
         let finished = match pulled.status {
             Some(ReadingStatus::Read) => pulled.read_at,
@@ -1209,7 +1042,6 @@ pub(crate) fn pull_events(
         }
         .or(remote_updated)
         .unwrap_or(now);
-        // A finish gives the pulled rating to the read that it closes.
         events.extend(reading::status_and_rating_events(
             book,
             state,
@@ -1223,10 +1055,8 @@ pub(crate) fn pull_events(
         && pulled.read_at.is_some()
         && pulled.read_at.map(Timestamp::date_string) != local.read_at.map(Timestamp::date_string)
     {
-        // Same status, another finish date: correct the last finished read. If that read has no
-        // day, it takes only a day that can be its end: a day after the date read here, and not
-        // before its start. Another day corrects the read that gave the date read. A book that
-        // is read without such a read (a status from calibre) gets its read.
+        // A last read without a day takes only a day after the date read here: else the old date
+        // stays the date read here, and the next sync sends it back.
         let read = reading::last_finished_read(state)
             .filter(|read| {
                 let start = read.started.map(|at| service_day(zone, at));
@@ -1247,8 +1077,6 @@ pub(crate) fn pull_events(
             });
         }
     }
-    // A remote shelf name that is not a valid shelf here is skipped. The shelves are looked
-    // up in sets, so the time grows with the count of the shelves, not with its square.
     let on: HashSet<&str> = state.shelves.iter().map(String::as_str).collect();
     let pulled_shelves: HashSet<&str> = pulled.shelves.iter().map(String::as_str).collect();
     let mut change = |shelf: &str, put_on: bool| {
@@ -1285,8 +1113,6 @@ pub(crate) fn pull_events(
     Ok(events)
 }
 
-/// The record of the date of the last change of the review on `service`, if it differs from
-/// the stored one: the date that the service gives, or `now` if the sync sent the review.
 pub(crate) fn review_date_event(
     book: BookId,
     service: &str,

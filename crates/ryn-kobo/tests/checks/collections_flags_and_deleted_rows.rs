@@ -8,7 +8,6 @@ use ryn_kobo::write::DeviceWrite;
 const DUNE: &str = "file:///mnt/onboard/Books/Herbert - Dune.kepub.epub";
 const EMMA: &str = "file:///mnt/onboard/Books/Austen - Emma.kepub.epub";
 
-/// A device with Dune in "Favourites" and "Sci-fi", and Emma in no collection.
 fn device() -> (tempfile::TempDir, KoboDevice) {
     let root = tempfile::tempdir().unwrap();
     let mut dune = KoboBook::new("Books/Herbert - Dune.kepub.epub", "Dune", "Herbert");
@@ -30,7 +29,6 @@ fn member(collection: &str, content_id: &str) -> Membership {
     }
 }
 
-/// `LastModified` and `_IsDeleted` of the `Shelf` row of `name`.
 fn shelf_row(device: &KoboDevice, name: &str) -> (String, String) {
     database(device)
         .query_row(
@@ -41,8 +39,6 @@ fn shelf_row(device: &KoboDevice, name: &str) -> (String, String) {
         .unwrap()
 }
 
-/// The device reads an integer flag as false and the text `true` as true
-/// ([`ryn_kobo::device_flag`]).
 #[test]
 fn mut_only_a_text_flag_marks_a_row_as_deleted() {
     let (_root, device) = device();
@@ -58,7 +54,6 @@ fn mut_only_a_text_flag_marks_a_row_as_deleted() {
     )
     .unwrap();
     conn.execute("UPDATE Shelf SET _IsDeleted = 1", []).unwrap();
-    // The column is a `BOOL` (numeric affinity): the integer stays an integer.
     let kinds: Vec<String> = conn
         .prepare("SELECT typeof(_IsDeleted) FROM ShelfContent ORDER BY ShelfName")
         .unwrap()
@@ -137,7 +132,5 @@ fn mut_adding_a_book_to_an_existing_collection_leaves_its_collection_row() {
             .unwrap()
             .contains(&member("Favourites", EMMA))
     );
-    // Only the book row is new: the `Shelf` row of a collection that exists stays as it
-    // was, also its `LastModified`.
     assert_eq!(shelf_row(&device, "Favourites"), before);
 }

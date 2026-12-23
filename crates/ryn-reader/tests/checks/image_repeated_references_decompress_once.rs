@@ -4,7 +4,6 @@ use std::time::Duration;
 
 use ryn_reader::ReaderDoc;
 
-/// The size of the image entry after decompression: 64 MB, mostly zeros.
 const IMAGE_SIZE: usize = 64 * 1024 * 1024;
 const REFERENCES: usize = 1000;
 
@@ -17,8 +16,6 @@ fn scratch(test: &str) -> PathBuf {
     dir
 }
 
-/// Writes an EPUB with one chapter that refers `REFERENCES` times to `z.png`, a PNG
-/// header followed by zeros (`IMAGE_SIZE` bytes in all, deflated to a few tens of KB).
 fn write_book(path: &std::path::Path) {
     let mut zip = zip::ZipWriter::new(std::fs::File::create(path).unwrap());
     let options = zip::write::SimpleFileOptions::default()
@@ -71,7 +68,6 @@ fn sec_repeated_images_are_not_decompressed_for_every_reference() {
     write_book(&book);
     let images = dir.join("img");
 
-    // A work over the budget decompresses the entry again for every <img>.
     let thread_book = book.clone();
     let thread_images = images.clone();
     ryn_test_rules::cpu::within(

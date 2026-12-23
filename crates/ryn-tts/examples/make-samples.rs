@@ -1,15 +1,3 @@
-//! Makes the sample clips that ship with the app: each voice of the catalog speaks the
-//! sample text of its language, and the clip goes to `crates/ryn-tts/samples/<voice>.opus`,
-//! with the AI mark. Then it writes `crates/ryn-tts/src/clips.rs`, the list that
-//! `ryn_tts::samples::clip` reads.
-//!
-//! ```text
-//! RYN_TTS_PACKS=.tools/tts/packs cargo run --release -p ryn-tts --example make-samples
-//! ```
-//!
-//! `RYN_TTS_PACKS` holds one folder for each pack. A voice whose pack is not there keeps
-//! its old clip, if it has one.
-
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
@@ -42,8 +30,6 @@ fn run() -> Result<(), String> {
         }
         let mut synth = engine::load(&folder, voice).map_err(|e| format!("{}: {e}", voice.id))?;
         let text = samples::text(&catalog::primary(voice.tag));
-        // The units of the narrator: one sentence at a time, and a short sentence joined
-        // to the next for Pocket TTS ([`text::join_short`]).
         let units = text::join_short(sentences(text), pack.engine.min_words());
         let mut pcm = Vec::new();
         for (i, unit) in units.iter().enumerate() {
@@ -76,13 +62,9 @@ fn run() -> Result<(), String> {
     write_list(crate_dir, &out)
 }
 
-/// Writes `src/clips.rs`: one entry for each clip in `samples/` whose voice is in the
-/// catalog, in the order of the catalog.
 fn write_list(crate_dir: &Path, samples: &Path) -> Result<(), String> {
     let mut list = String::from(
-        "//! The clips of the voices that ship with the app. `cargo run -p ryn-tts --example\n\
-         //! make-samples` writes this file: do not edit it.\n\n\
-         /// The clips, by voice.\n\
+        "//! `cargo run -p ryn-tts --example make-samples` writes this file: do not edit it.\n\n\
          pub(crate) const CLIPS: &[(&str, &[u8])] = &[\n",
     );
     for voice in catalog::voices() {
@@ -99,7 +81,6 @@ fn write_list(crate_dir: &Path, samples: &Path) -> Result<(), String> {
     std::fs::write(&path, list).map_err(|e| format!("{}: {e}", path.display()))
 }
 
-/// The sentences of a sample text: each ends with ".", "?", or "!" and a space.
 fn sentences(text: &str) -> Vec<Sentence> {
     let mut parts = Vec::new();
     let mut start = 0;

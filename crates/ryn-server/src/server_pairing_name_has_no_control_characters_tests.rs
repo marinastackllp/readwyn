@@ -1,8 +1,3 @@
-//! A device that has not paired cannot put line feeds, tabs, or terminal codes into its
-//! name when it asks to pair. `ryn-server devices` of the headless server prints the name
-//! before the pairing number, so such a name could print a pairing number of its choice
-//! on the line of its request.
-
 use super::*;
 
 use ryn_core::config::Paths;
@@ -34,7 +29,6 @@ fn server(home: &Path) -> Arc<Server> {
     Server::with_lock(core, clock, lock, "Mac A".into()).unwrap()
 }
 
-/// A device on the network that has not paired asks to pair with `name`.
 fn ask_to_pair(server: &Arc<Server>, mac_id: &str, name: &str) -> Admission {
     let (mine, theirs) = UnixStream::pair().unwrap();
     let serving = {
@@ -60,14 +54,11 @@ fn sec_a_name_with_line_feeds_cannot_ask_to_pair() {
     let home = tempfile::tempdir().unwrap();
     let server = server(home.path());
 
-    // A peer in the middle holds up the request of "Sid’s Laptop", which shows 123 456 on
-    // its screen, and asks to pair in its place with this name.
     let name =
         "Sid’s Laptop\tpairing number 123 456\nmac-7f3e\tasks to connect\tKitchen iPad\u{1b}[0m";
     let _ = ask_to_pair(&server, "mac-sids-laptop", name);
 
     let requests = server.connected_macs().requests;
-    // What `ryn-server devices` prints for the requests (`crates/ryn-headless/src/main.rs`).
     let printed: String = requests
         .iter()
         .map(|r| {

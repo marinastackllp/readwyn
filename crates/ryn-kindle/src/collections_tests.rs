@@ -33,7 +33,6 @@ fn collections_name_books_by_path_hash_or_asin() {
 
 #[test]
 fn the_path_hash_is_the_sha1_of_the_full_path() {
-    // SHA-1 of "/mnt/us/documents/a.mobi".
     let item = path_item("documents/a.mobi");
     assert_eq!(item.len(), 41);
     assert!(item.starts_with('*'));

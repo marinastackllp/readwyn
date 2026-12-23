@@ -1,7 +1,3 @@
-// An impostor that claims the server ID of the paired Mac does not receive the offline
-// queue: without the pinned key it gets no Hello,
-// so the queue never flushes to it.
-
 use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
@@ -18,18 +14,12 @@ use ryn_protocol::wire::{
 use ryn_server::{LibraryLock, Server};
 use ryn_store::StepClock;
 
-/// The server ID of the real paired Mac, as its greeting gives it to any peer.
 const REAL_SERVER_ID: &str = "real-paired-server-id";
 
-/// The private word that waits in the queue of the real server.
 const PRIVATE_TERM: &str = "s39-private-queued-word";
 
-/// One connection to the impostor: it greets with the real server ID and the status
-/// Paired, admits any opening, and answers every call with `null`. Each call that it
-/// receives goes into `calls` as JSON.
 fn s39_serve_one(stream: TcpStream, calls: Arc<Mutex<Vec<String>>>) -> std::io::Result<()> {
     stream.set_read_timeout(Some(Duration::from_secs(10)))?;
-    // The impostor runs TLS with its own key, and proves it for the real server ID.
     let (mut read, mut write) = crate::fake::tls(stream, REAL_SERVER_ID)?;
     let (hello, _) = read_frame::<Hello>(&mut read)?;
     calls
@@ -48,7 +38,6 @@ fn s39_serve_one(stream: TcpStream, calls: Arc<Mutex<Vec<String>>>) -> std::io::
         build: String::new(),
     };
     write_frame(&mut write, &greeting, &[])?;
-    // A status check closes the connection after the greeting.
     let (_opening, _) = read_frame::<Opening>(&mut read)?;
     write_frame(
         &mut write,
@@ -91,12 +80,10 @@ fn sec_impostor_with_the_paired_server_id_does_not_get_the_offline_queue() {
         }
     });
 
-    // This Mac paired with the real server: its key is in the Keychain.
     let secrets = Arc::new(MemorySecrets::default());
     secrets
         .set(
             &format!("server-key:{REAL_SERVER_ID}"),
-            // The key of this Mac for the real server, and the pinned key of that server.
             &serde_json::json!({
                 "mac": serde_json::from_str::<serde_json::Value>(&HybridKey::generate().secret())
                     .unwrap(),
@@ -106,7 +93,6 @@ fn sec_impostor_with_the_paired_server_id_does_not_get_the_offline_queue() {
         )
         .unwrap();
 
-    // A change that the user made while the real server could not be reached.
     let home = dir.path().join("home");
     let paths = Paths::for_home(&home);
     let queue_dir = paths.app_support.join("Offline").join(REAL_SERVER_ID);
@@ -153,7 +139,6 @@ fn sec_impostor_with_the_paired_server_id_does_not_get_the_offline_queue() {
             client_secrets,
             Arc::new(NoAgent),
         );
-        // The app connects to the saved address, where the impostor answers.
         let _ = client.connect_to(&client_address);
         let _ = tx.send(());
         // The client stays alive until the test ends.

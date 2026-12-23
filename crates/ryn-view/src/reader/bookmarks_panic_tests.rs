@@ -29,8 +29,6 @@ fn mark(offset: u32) -> Bookmark {
     }
 }
 
-/// A reader of a book of a library with two pages of spread, and the first two pages of
-/// its chapter laid out, each with a bookmark.
 fn reader() -> ReaderModel {
     let mut model = ReaderModel::new(
         Source::Library(LibraryId("a".into())),

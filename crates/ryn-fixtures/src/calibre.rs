@@ -1,6 +1,3 @@
-//! A builder for a synthetic calibre library: `metadata.db`, book folders, files, and
-//! covers. The schema is the subset of calibre's schema that the importer reads.
-
 use std::fs;
 use std::path::Path;
 
@@ -29,7 +26,6 @@ impl FileFormat {
             FileFormat::Epub => books::epub(spec),
             FileFormat::Mobi => books::mobi(spec, MobiCompression::PalmDoc),
             FileFormat::Pdf => {
-                // The PDF page font is Helvetica, so page text must be ASCII.
                 let mut ascii = spec.clone();
                 ascii.chapters = spec
                     .chapters
@@ -54,11 +50,8 @@ impl FileFormat {
 
 #[derive(Debug, Clone)]
 pub struct CustomColumn {
-    /// The lookup name without `#`, for example `kobo_percent_read`.
     pub label: String,
     pub name: String,
-    /// One of calibre's datatypes: `int`, `float`, `datetime`, `comments`, `bool`,
-    /// `text`, `rating`, `enumeration`.
     pub datatype: String,
     pub is_multiple: bool,
 }
@@ -86,12 +79,9 @@ pub enum CustomValue {
     Int(i64),
     Float(f64),
     Bool(bool),
-    /// A calibre timestamp, for example `2024-03-01 20:15:00+00:00`.
     Datetime(String),
     Text(String),
     Texts(Vec<String>),
-    /// A value of a series column with its number, for example "Foo [3]". calibre keeps
-    /// the number in the `extra` column of the link table.
     Series(String, f64),
 }
 
@@ -99,21 +89,15 @@ pub enum CustomValue {
 pub struct CalibreBook {
     pub id: i64,
     pub spec: BookSpec,
-    /// The book folder relative to the library root, for example `Frank Herbert/Dune (1)`.
     pub path: String,
-    /// The file name without extension, for example `Dune - Frank Herbert`.
     pub file_stem: String,
     pub formats: Vec<FileFormat>,
-    /// Date added, as a calibre timestamp.
     pub timestamp: String,
-    /// Publication date, as a calibre timestamp. `0101-01-01 00:00:00+00:00` is unknown.
     pub pubdate: String,
-    /// 0 to 10.
     pub rating: Option<i64>,
     pub tags: Vec<String>,
     pub identifiers: Vec<(String, String)>,
     pub comments: Option<String>,
-    /// ISO 639-2 codes, for example `eng` or `tam`.
     pub languages: Vec<String>,
     pub publisher: Option<String>,
     pub custom: Vec<(String, CustomValue)>,
@@ -364,7 +348,6 @@ pub fn write_library(root: &Path, columns: &[CustomColumn], books: &[CalibreBook
     }
 }
 
-/// The custom columns of the owner's setup, plus one unrelated column.
 pub fn standard_columns() -> Vec<CustomColumn> {
     vec![
         CustomColumn::new("kobo_percent_read", "Kobo % read", "int", false),
@@ -424,7 +407,6 @@ fn date(label: &str, value: &str) -> (String, CustomValue) {
     (label.to_owned(), CustomValue::Datetime(value.to_owned()))
 }
 
-/// The books of the standard synthetic library. IDs have gaps, as in a real library.
 pub fn standard_books() -> Vec<CalibreBook> {
     use FileFormat::{Epub, Mobi, Pdf};
     let mut dune_spec = BookSpec::new("Dune", "Frank Herbert");
@@ -435,7 +417,6 @@ pub fn standard_books() -> Vec<CalibreBook> {
         books::paragraphs(30, 25, "spice"),
         books::paragraphs(30, 25, "sand"),
     ];
-    // A wide cover and a tall cover: real covers are not all 2:3.
     dune_spec.cover = Some(books::cover_jpeg_sized(
         [214, 160, 72],
         [120, 60, 20],
@@ -474,7 +455,6 @@ pub fn standard_books() -> Vec<CalibreBook> {
 
     let mut children_spec = BookSpec::new("Children of Dune", "Frank Herbert");
     children_spec.series = Some(("Dune".into(), 3.0));
-    // A reader is in the middle of this book: it has pages to go on reading.
     children_spec.chapters = (0..3).map(|c| books::prose(c * 40, 40, 6)).collect();
     children_spec.cover = Some(books::cover_jpeg([90, 140, 200], [20, 40, 90]));
     let mut children = book(

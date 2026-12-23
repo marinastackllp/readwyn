@@ -1,10 +1,3 @@
-// Regression tests of the fixes of the sessions of paired Macs: a
-// connection follows the key that signed in on it, a new pairing of an ID starts with
-// no state of an earlier key, one Mac keeps at most `MAX_CONNECTIONS_PER_MAC`
-// connections, `GetFile` gives a paired Mac only the files that the answers name, and a
-// paired Mac adds only the files that it sent, and a call that only the app of the server
-// can send names the computer of the server.
-
 use super::*;
 use std::time::Duration;
 
@@ -77,7 +70,6 @@ fn a_connection_ends_when_its_mac_pairs_again_with_another_key() {
         "the app of this Mac is an Admin"
     );
 
-    // The old key left an upload; another key pairs the same ID through a request.
     let upload = server.uploads_of("b").join("d").join("KoboReader.sqlite");
     fs::create_dir_all(upload.parent().unwrap()).unwrap();
     fs::write(&upload, b"x").unwrap();
@@ -124,7 +116,6 @@ fn a_mac_keeps_at_most_its_number_of_connections() {
         places.push(server.sign_in("b", accepted));
         clients.push(client);
     }
-    // A connection of another Mac does not count for Mac B.
     let other = TcpStream::connect(address).unwrap();
     let (accepted, _) = listener.accept().unwrap();
     let other_place = server.sign_in("c", accepted);
@@ -180,11 +171,9 @@ fn a_paired_mac_gets_only_the_files_that_the_answers_name() {
         write(server.uploads_of("b").join("d").join("KoboReader.sqlite")),
     ];
     let refused = [
-        // Beside the SQLite cache of the library.
         write(cache.join("other.db")),
         write(library.data_folder.join("log").join("999999.jsonl")),
         write(server.uploads_of("c").join("d").join("KoboReader.sqlite")),
-        // Beside the cache of My Words.
         write(cache_root.join("My Words").join("other.db")),
     ];
     for path in &allowed {
@@ -225,16 +214,12 @@ fn a_paired_mac_adds_only_the_files_that_it_sent() {
             path.display()
         );
     }
-    // A calibre library that the server would choose itself.
     assert_eq!(
         server.check_sent("b", None).unwrap_err().kind,
         ErrorKind::Forbidden
     );
 }
 
-/// A call that only the app of the server can send (`Call::local_only`) gets an error that a
-/// paired Mac shows. The paired Mac reads "this Mac" as itself, so the error names the
-/// computer of the server.
 #[test]
 fn a_local_call_of_a_paired_mac_names_the_computer_of_the_server() {
     let dir = tempfile::tempdir().unwrap();

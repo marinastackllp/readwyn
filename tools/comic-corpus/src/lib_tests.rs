@@ -4,8 +4,6 @@ use super::*;
 fn the_random_bytes_are_those_of_python_random_3() {
     let bytes = random_bytes(3, 4096);
     assert_eq!(bytes.len(), 4096);
-    // The first and the last bytes of p03.jpg of corpus/comics/broken-page.cbz, which
-    // `random.Random(3).randbytes(4096)` of Python wrote.
     assert_eq!(
         bytes[..16],
         [
@@ -24,7 +22,6 @@ fn the_random_bytes_are_those_of_python_random_3() {
 
 #[test]
 fn the_mersenne_twister_gives_the_reference_numbers() {
-    // The reference output of mt19937ar.c: init_by_array({0x123, 0x234, 0x345, 0x456}).
     let mut mt = Mt19937::from_key(&[0x123, 0x234, 0x345, 0x456]);
     let first: Vec<u32> = (0..5).map(|_| mt.next_u32()).collect();
     assert_eq!(
@@ -35,12 +32,10 @@ fn the_mersenne_twister_gives_the_reference_numbers() {
 
 #[test]
 fn a_page_has_three_layouts_by_its_number() {
-    // Variant 1 (number 1, 4, 7, ...): three rows of two panels.
     let panels = layout(1000, 1500, 1, 130);
     assert_eq!(panels.len(), 6);
     assert_eq!(panels[0], (50, 50, 485, 453));
     assert_eq!(panels[5], (515, 916, 950, 1319));
-    // Variant 2: a wide panel and a narrow one at the top, one panel below.
     assert_eq!(
         layout(1000, 1500, 2, 130),
         [
@@ -49,7 +44,6 @@ fn a_page_has_three_layouts_by_its_number() {
             (50, 824, 950, 1320)
         ]
     );
-    // Variant 0: a full row, two halves, and a full row.
     assert_eq!(
         layout(600, 900, 3, 130),
         [

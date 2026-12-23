@@ -8,10 +8,6 @@ use flate2::write::ZlibEncoder;
 
 use super::*;
 
-/// The PNG predictor parameters of a stream (32 colours of 16 bits and 2^24 columns) make
-/// one row of 1 GiB. A zlib body that inflates to one byte (the predictor byte of one row)
-/// must not decode to a whole row, past `MAX_STREAM_SIZE`.
-/// `Document::load` decodes every object stream with such parameters at import.
 #[test]
 fn sec_png_predictor_row_does_not_bypass_stream_cap() {
     let mut encoder = ZlibEncoder::new(Vec::new(), Compression::default());

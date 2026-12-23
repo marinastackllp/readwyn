@@ -1,10 +1,3 @@
-//! A Kobo with its own options connects while the Sync screen holds the defaults of
-//! Settings › E-readers. The load of the Sync screen reads the options of the Kobo only after
-//! it counted the changes of both directions, which reads the whole Kobo database. Until
-//! then, the switches of "Options for this device" do not show the defaults as the options
-//! of the Kobo, and a click on one does not store them as its options: the
-//! Sync screen shows only the options of the device that it shows.
-
 use std::collections::HashMap;
 
 use parking_lot::Mutex;
@@ -15,8 +8,6 @@ use crate::sync::actions;
 
 const KEY: &str = "kobo:1";
 
-/// A backend that keeps the defaults of Settings › E-readers and the own options of each
-/// device, as the core does (`device_options`, `device_options_for`).
 struct Options {
     defaults: Mutex<DeviceOptions>,
     own: Mutex<HashMap<String, DeviceOptions>>,
@@ -49,8 +40,6 @@ impl PartialBackend for Options {
 
 #[test]
 fn a_click_on_an_option_of_a_kobo_that_just_connected_keeps_its_own_options() {
-    // The Kobo has its own options: no KEPUB, and "Keep finished books" on. The defaults of
-    // Settings › E-readers are the defaults of the app: KEPUB on, "Keep finished books" off.
     let own = DeviceOptions {
         skip_finished_when_reopened: true,
         convert_to_kepub: false,
@@ -64,7 +53,6 @@ fn a_click_on_an_option_of_a_kobo_that_just_connected_keeps_its_own_options() {
     let library = LibraryId("main".to_owned());
     let mut sync = SyncState::default();
 
-    // No device is connected: the Sync screen loads and has the defaults.
     let request = sync.load_request(Some(library.clone()));
     let Ok(loaded) = actions::load_sync(&backend, &request) else {
         panic!("load_sync failed");
@@ -76,10 +64,6 @@ fn a_click_on_an_option_of_a_kobo_that_just_connected_keeps_its_own_options() {
         "precondition: without a device, the Sync screen has the defaults"
     );
 
-    // The Kobo is plugged in. The watch of the devices finds it, and the window loads the
-    // Sync screen again (`LibraryWindow::watch_device` → `load_device_contents` →
-    // `load_sync`). That load first counts the changes of both directions on the Kobo: its
-    // reply has not come yet.
     let kobo = DeviceInfo {
         name: "KOBOeReader".to_owned(),
         mount_point: "/Volumes/KOBOeReader".into(),
@@ -99,8 +83,6 @@ fn a_click_on_an_option_of_a_kobo_that_just_connected_keeps_its_own_options() {
          Kobo before they load"
     );
 
-    // The Sync screen shows "Options for this device" of the Kobo. The user turns "Merge
-    // highlights, notes and words" off for this Kobo.
     if let Some(click) = sync.device_options_request(DeviceOption::Merge) {
         let Ok(stored) = actions::toggle_device_option(&backend, &click) else {
             panic!("toggle_device_option failed");
@@ -108,7 +90,6 @@ fn a_click_on_an_option_of_a_kobo_that_just_connected_keeps_its_own_options() {
         let _ = sync.apply_device_options(&click, stored);
     }
 
-    // The load of the connect comes now.
     let Ok(loaded) = actions::load_sync(&backend, &pending) else {
         panic!("load_sync failed");
     };

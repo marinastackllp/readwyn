@@ -1,10 +1,5 @@
-//! `Document::entry` gives what `Dict::get` gives, also for a large dictionary that it
-//! searches through an index of its keys.
-
 use super::*;
 
-/// Object 5 is a dictionary of `keys` keys `/K0` to `/K{keys - 1}`, each `1 0 R`, then
-/// `/K5 2 0 R` again: the first entry of a key wins.
 fn document_with_keys(keys: usize) -> Document {
     let mut source = String::from("%PDF-1.4\n5 0 obj <<");
     for k in 0..keys {

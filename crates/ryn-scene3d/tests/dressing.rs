@@ -1,7 +1,3 @@
-//! The dressing of the rooms: one view never shows the same thing twice with the same turn
-//! and size; the chairs, the lamps, and the things on the tables vary; everything on a
-//! floor touches it with a contact shadow.
-
 #[path = "support/dressing.rs"]
 mod support;
 
@@ -52,7 +48,6 @@ fn the_chairs_of_a_table_stand_as_people_leave_them() {
         .filter(|p| p.name.starts_with("chair"))
         .collect();
     assert!(chairs.len() >= 8);
-    // Not in rows: the turns of the chairs that face the same way spread over at least 20°.
     let mut by_side: HashMap<i32, Vec<f32>> = HashMap::new();
     for c in &chairs {
         let side = (c.yaw.sin() * 2.0).round() as i32;
@@ -105,8 +100,6 @@ fn every_radiator_stands_against_a_wall() {
     }
 }
 
-/// A radiator under a window takes the part of the wall beside the bookcase: at the full
-/// width it stood through the bookcase.
 #[test]
 fn no_radiator_stands_in_a_bookcase() {
     use ryn_library3d::layout::FurnitureKind;

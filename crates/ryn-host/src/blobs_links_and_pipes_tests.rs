@@ -1,6 +1,3 @@
-//! A blob of a library folder that another device wrote can be a link, a named pipe, or a
-//! device.
-
 use super::*;
 
 #[cfg(unix)]

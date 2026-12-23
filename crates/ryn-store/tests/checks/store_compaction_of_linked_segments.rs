@@ -18,7 +18,6 @@ fn sec_compaction_does_not_rewrite_segments_behind_a_link() {
     let mine = root.join("my-library");
     let shared = root.join("shared-library");
 
-    // My library of the owner adds book 5.
     let my_segment = {
         let mut store = Store::open(
             &mine,
@@ -39,8 +38,6 @@ fn sec_compaction_does_not_rewrite_segments_behind_a_link() {
     };
     let before = std::fs::read(&my_segment).unwrap();
 
-    // The attacker links `log/000050.jsonl` of the shared library to the segment of My
-    // library, and `log/evil` to its log folder.
     std::fs::create_dir_all(shared.join("log")).unwrap();
     std::os::unix::fs::symlink(&my_segment, shared.join("log").join("000050.jsonl")).unwrap();
     std::os::unix::fs::symlink(
@@ -49,7 +46,6 @@ fn sec_compaction_does_not_rewrite_segments_behind_a_link() {
     )
     .unwrap();
 
-    // The attacker writes a valid segment that removes book 5.
     {
         let mut attacker = Store::open(
             &shared,
@@ -63,8 +59,6 @@ fn sec_compaction_does_not_rewrite_segments_behind_a_link() {
             .unwrap();
     }
 
-    // The owner opens the shared library and runs Compact. Whether compaction refuses
-    // the link or skips it, it must not touch My library.
     let mut owner = Store::open(
         &shared,
         &root.join("shared-cache/index.db"),

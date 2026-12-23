@@ -1,31 +1,5 @@
 //! Makes `corpus/pdf/baseline.json`: converts each corpus PDF with calibre and measures it.
-//!
-//! The corpus is in the private repository (`ryn_test_rules::private`). The tool reads and
-//! writes the folder `corpus/pdf` of the clone of the private repository, not the folder of
-//! the private files: that folder is a copy of one commit, and nothing writes to it. The new
-//! baseline reaches the tests after a commit in the private repository, a new commit hash
-//! in `tools/private-files.commit`, and `tools/private-files fetch`.
-//!
-//! For each PDF of `corpus/pdf/manifest.json`, this tool runs:
-//!
-//! ```text
-//! ebook-convert IN.pdf OUT.epub --enable-heuristics --pdf-engine calibre
-//! ebook-convert IN.pdf OUT.epub --enable-heuristics --pdf-engine pdftohtml
-//! ```
-//!
-//! It measures both outputs with `pdf-measure` (`crates/ryn-pdf-eval`) against the
-//! reference edition. The baseline of the book is the run with the lower word error rate
-//! (the first engine on a tie). The tool records the calibre version, the wall-clock time
-//! of each run, and every measure. calibre runs as a black box (`docs/clean-room/README.md`).
-//!
-//! The calibre runs go one at a time, so the times do not disturb each other. A run that
-//! takes longer than the time limit (`--timeout`, 300 seconds by default) stops; the file
-//! records it as timed out, and the baseline of the book is the other run. If both runs
-//! time out, calibre gives no book: the baseline is the measures of an empty EPUB (each
-//! reference word is an error), with the engine "none". The tool writes the file after
-//! each book and goes on from the books that the file already has (with the same calibre
-//! version), unless `--fresh` is given. The file has the form of Python's
-//! `json.dump(indent=1, ensure_ascii=False)` (`json`).
+//! The calibre runs go one at a time, so the times do not disturb each other.
 
 pub mod json;
 
@@ -47,13 +21,9 @@ pub const USAGE: &str = "usage: ryn-pdf-baseline [--only N[,N...]] [--keep DIR] 
 
 #[derive(Debug)]
 pub struct Options {
-    /// The ebook numbers to run.
     pub only: Option<Vec<i64>>,
     pub keep: Option<PathBuf>,
-    /// The corpus folder (default `corpus/pdf` of the clone of the private repository).
     pub corpus: Option<PathBuf>,
-    /// The seconds of each calibre run, as the file records them: the default is the
-    /// integer 300, a value of `--timeout` is a float.
     pub timeout: Json,
     pub fresh: bool,
 }
@@ -117,12 +87,10 @@ impl Options {
     }
 }
 
-/// Seconds rounded to three places, as Python's `round(seconds, 3)` gives them.
 pub fn seconds(x: f64) -> Json {
     Json::Float(format!("{x:.3}").parse().unwrap_or(x))
 }
 
-/// The runs of one book, by engine, in the order of the runs.
 #[derive(Clone, Debug)]
 pub struct Runs(pub Json);
 
@@ -133,7 +101,6 @@ impl Default for Runs {
 }
 
 impl Runs {
-    /// Sets a field of the run of `engine`, and adds the run if it is new.
     pub fn set(&mut self, engine: &str, key: &str, value: Json) {
         let mut run = self
             .0
@@ -155,7 +122,6 @@ impl Runs {
         }
     }
 
-    /// The run with measures and the lowest word error rate; the first on a tie.
     pub fn best(&self) -> Option<String> {
         let mut best: Option<(&str, f64)> = None;
         for engine in self.engines() {
@@ -264,8 +230,6 @@ fn drain(mut pipe: impl Read + Send + 'static) -> std::thread::JoinHandle<Vec<u8
     })
 }
 
-/// Runs calibre (`program`). Returns the wall-clock seconds, or `None` if the run timed
-/// out.
 pub fn run_calibre(
     program: &Path,
     pdf: &Path,
@@ -317,7 +281,6 @@ pub fn run_calibre(
     Ok(Some(seconds))
 }
 
-/// Writes a valid EPUB 3 without text: what a conversion that gives nothing scores.
 pub fn empty_epub(path: &Path) -> Result<()> {
     let file = std::fs::File::create(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let mut zip = zip::ZipWriter::new(file);
@@ -498,7 +461,6 @@ pub fn run(options: &Options) -> Result<()> {
             }
         }
         if outputs.is_empty() {
-            // Calibre gives nothing within the time limit: the baseline is an empty book.
             let empty = out_dir.join(format!("{}-pg{number}-none.epub", entry.slug));
             empty_epub(&empty)?;
             outputs.push(("none".into(), empty));

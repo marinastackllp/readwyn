@@ -30,8 +30,6 @@ fn entry(chapter: u32, offset: u32) -> TocEntry {
     }
 }
 
-/// Two chapter files: chapter 0 of 4 pages of 10 characters, laid out, and chapter 1 of 2
-/// pages. Pages 1 to 4 of the book are chapter 0, pages 5 and 6 chapter 1.
 fn counted(toc: Vec<TocEntry>) -> ReaderModel {
     let mut model = model(2);
     model.doc.book.toc = toc;
@@ -43,7 +41,6 @@ fn counted(toc: Vec<TocEntry>) -> ReaderModel {
 
 #[test]
 fn the_chapter_ends_at_the_next_entry_of_the_table_of_contents() {
-    // Entries at the start of chapter 0, at offset 25 of it (page 3), and at chapter 1.
     let mut model = counted(vec![entry(0, 0), entry(0, 25), entry(1, 0)]);
     model.place.spread.page = 1;
     assert_eq!(
@@ -80,14 +77,12 @@ fn a_book_without_a_table_of_contents_ends_the_chapter_with_its_file() {
 
 #[test]
 fn a_chapter_that_runs_to_the_end_of_the_book_names_the_book() {
-    // A book whose table of contents has one entry: the chapter ends with the book.
     let mut model = counted(vec![entry(0, 0)]);
     model.place.spread.page = 1;
     assert_eq!(
         model.footer_end_text(false).as_deref(),
         Some("4 pages left in book")
     );
-    // After the last entry.
     let mut model = counted(vec![entry(0, 0), entry(0, 15)]);
     model.place.spread.page = 2;
     assert_eq!(
@@ -98,7 +93,6 @@ fn a_chapter_that_runs_to_the_end_of_the_book_names_the_book() {
 
 #[test]
 fn the_pages_left_wait_for_the_pages_of_the_end_of_the_chapter() {
-    // The next entry is inside chapter 1, which is not counted yet.
     let mut model = counted(vec![entry(0, 0), entry(1, 15)]);
     model.pages.counts.remove(&1);
     model.place.spread.page = 1;
@@ -116,9 +110,7 @@ fn the_footer_leaves_the_pages_left_to_the_player_bar_while_listening() {
     let mut model = counted(vec![]);
     model.place.spread.page = 1;
     model.listen.open = true;
-    // `ReaderListening.dc.html`: the bar has its own time left, at the speed of the voice.
     assert_eq!(model.footer_end_text(false), None);
-    // The offer of a voice shows no time left: the footer keeps its pages left.
     model.listen.offer = Some(crate::listen::reader::ListenOffer::NoVoices);
     assert_eq!(
         model.footer_end_text(false).as_deref(),
@@ -181,7 +173,6 @@ fn model(chapters: usize) -> ReaderModel {
     )
 }
 
-/// A chapter of `pages` pages of 10 characters each.
 fn layout(pages: usize, complete: bool) -> Arc<ChapterLayout> {
     let page = |p: u32| {
         Arc::new(Page {
@@ -209,10 +200,7 @@ fn the_saved_page_is_exact_in_a_laid_out_chapter_and_estimated_elsewhere() {
     });
     model.pages.counts.insert(0, 4);
     model.pages.counts.insert(1, 3);
-    // Chapter 1 is not laid out: its 3 pages share its 100 characters, and offset 25 is
-    // in the first third.
     assert_eq!(model.saved_page(), Some(5));
-    // Laid out, offset 25 is on page 2 of chapter 1: page 7 of the book.
     model.pages.layouts.insert(1, layout(3, true));
     assert_eq!(model.saved_page(), Some(7));
 }
@@ -224,20 +212,16 @@ fn the_end_of_the_footer_line_follows_the_reading() {
     model.pages.counts.insert(0, 4);
     model.pages.counts.insert(1, 2);
     model.place.spread.page = 1;
-    // A kept place of a search: the page goes to the right.
     assert_eq!(model.footer_end_text(true).as_deref(), Some("p. 2 of 6"));
-    // A plain reading: the pages left in the chapter.
     assert_eq!(
         model.footer_end_text(false).as_deref(),
         Some("2 pages left in chapter")
     );
-    // Private reading names the saved place.
     model.doc.private = true;
     assert_eq!(
         model.footer_end_text(false).as_deref(),
         Some("Nothing is saved")
     );
-    // A file names what is not saved.
     model.doc.file = Some(OutsideFile::new(
         FileId(1),
         PathBuf::from("/c/book.epub"),
@@ -278,8 +262,6 @@ fn back_to_shows_the_kept_place_once_no_place_waits() {
     assert_eq!(model.back_item(), None);
 }
 
-/// After a search jump, the reader drops the pages of the chapter of the kept place. The
-/// way back still names a page, from the page counts, not "Back to 0%".
 #[test]
 fn back_to_names_the_page_of_a_kept_place_whose_pages_are_dropped() {
     let mut model = model(2);
@@ -326,8 +308,6 @@ fn the_end_of_the_footer_shows_the_address_of_a_web_link_under_the_pointer_or_th
     );
 }
 
-/// The item "Back to …" names its place as a page, as the live status of the search does,
-/// also when the layout of its chapter went.
 #[test]
 fn back_to_names_a_page_also_when_its_chapter_is_not_laid_out() {
     let mut model = model(2);
@@ -335,12 +315,10 @@ fn back_to_names_a_page_also_when_its_chapter_is_not_laid_out() {
     model.place.back_to = Some((1, 50));
     model.pages.counts.insert(0, 4);
     model.pages.counts.insert(1, 2);
-    // Chapter 1 is not laid out: offset 50 of its 100 characters is on its second page.
     assert_eq!(
         model.back_item().map(|b| b.label()).as_deref(),
         Some("Back to p. 6")
     );
-    // Laid out, the page is exact.
     model.pages.layouts.insert(1, layout(10, true));
     assert_eq!(
         model.back_item().map(|b| b.label()).as_deref(),
@@ -348,9 +326,6 @@ fn back_to_names_a_page_also_when_its_chapter_is_not_laid_out() {
     );
 }
 
-/// A search can move the page before the counting of the pages ends. The pages of a chapter
-/// are laid out from its start, so a layout that is not complete yet gives the exact page
-/// of an offset before its end, and "Back to …" names a page, not a percent.
 #[test]
 fn back_to_names_the_page_of_a_layout_that_is_not_complete_yet() {
     let mut model = model(2);
@@ -361,7 +336,6 @@ fn back_to_names_the_page_of_a_layout_that_is_not_complete_yet() {
         model.back_item().map(|b| b.label()).as_deref(),
         Some("Back to p. 3")
     );
-    // An offset after the end of the layout has no exact page: without a count, a percent.
     model.place.back_to = Some((0, 60));
     let percent = model.percent_at(0, 60);
     assert_eq!(

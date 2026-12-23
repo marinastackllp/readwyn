@@ -2,7 +2,6 @@ use super::*;
 
 #[test]
 fn the_status_of_a_closed_pool_gives_its_line_and_an_open_pool_none() {
-    // The form of `closedLine` of `dc-lease` (`src/close.ts` of the lease tool).
     let closed = "readwyn-macos:\n  closed since 2026-12-19 08:00:00 UTC (3 min) by \
                   user@machine, with --now: the owner needs the Mac\n  readwyn-vm  free\n";
     assert_eq!(
@@ -29,8 +28,6 @@ fn the_notes_of_the_owner_name_the_pool() {
     assert!(!OWNER_CLOSED.contains(['(', ')']));
 }
 
-/// A stand-in `dc-lease` whose `status` prints `output` and ends with `status`; each call
-/// appends its verb to `calls`.
 #[cfg(unix)]
 fn stand_in(dir: &std::path::Path, output: &str, status: i32) -> String {
     let program = dir.join("dc-lease");
@@ -54,18 +51,15 @@ fn a_69_is_a_close_only_if_the_status_does_not_show_the_pool_open() {
     let dir = tempfile::tempdir().unwrap();
     let closed_pool = stand_in(dir.path(), CLOSED_STATUS, 0);
     assert!(closed_after(Some(69), &closed_pool, "readwyn-linux"));
-    // Only a 69 asks the status.
     assert!(!closed_after(Some(1), &closed_pool, "readwyn-linux"));
     assert!(!closed_after(None, &closed_pool, "readwyn-linux"));
     let calls = std::fs::read_to_string(dir.path().join("calls")).unwrap();
     assert_eq!(calls, "status readwyn-linux\n");
 
-    // A command under `dc-lease run` that ends with 69 itself: the pool is open.
     let open = tempfile::tempdir().unwrap();
     let open_pool = stand_in(open.path(), "readwyn-linux:\n  box-1  free\n", 0);
     assert!(!closed_after(Some(69), &open_pool, "readwyn-linux"));
 
-    // A status call that fails keeps the close: the tool claims no more.
     let broken = tempfile::tempdir().unwrap();
     let failed = stand_in(broken.path(), "", 1);
     assert!(closed_after(Some(69), &failed, "readwyn-linux"));

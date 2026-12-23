@@ -1,14 +1,3 @@
-//! The image of a review: the card of the book and of the review as a PNG, in the shape
-//! Portrait (`BookReviewShare.dc.html`) or Wide (`BookReviewShareWide.dc.html`), for "Copy
-//! image" and "Save as image…" of the sheet "Share your review". The card paints with the
-//! painter of the card images (`crate::card_image`), always in the light colours of the
-//! accent.
-//!
-//! The review sits in the middle of the room between the head and the foot. Its text is
-//! as large as it can be from the largest size down to the smallest size, and at the
-//! smallest size it ends with "…" after the last line that fits. A short review (at most
-//! 3 lines at the largest size) shows at 1.25 times the largest size.
-
 use gpui::Hsla;
 use ryn_view::book::share::{ReviewCardText, ReviewShape};
 use ryn_view::reader::layout::FragmentFont;
@@ -17,20 +6,16 @@ use ryn_view::stats::ImageCover;
 use crate::card_image::{BRAND, BrandColors, Painter, Place};
 use crate::reader::snapshot::{Canvas, Surface};
 
-/// What the card shows, owned, so it paints on another thread.
 #[derive(Debug, Clone)]
 pub struct ReviewCard {
     pub text: ReviewCardText,
     pub cover: ImageCover,
     pub colors: CardColors,
     pub ui_face: String,
-    /// The face of the title: `theme::HEADLINE_FACE`.
     pub title_face: String,
-    /// The face of the review and of the quote mark: `theme::BOOK_FACE`.
     pub book_face: String,
 }
 
-/// The colours of the card.
 #[derive(Debug, Clone, Copy)]
 pub struct CardColors {
     pub panel: Hsla,
@@ -43,11 +28,10 @@ pub struct CardColors {
     pub star: Hsla,
     pub star_empty: Hsla,
     pub cover_blank: Hsla,
-    /// The note "Contains spoilers".
     pub warn: Hsla,
 }
 
-/// The size of a card in points. The PNG has twice as many pixels.
+/// In points. The PNG has twice as many pixels.
 pub fn size(shape: ReviewShape) -> (f32, f32) {
     match shape {
         ReviewShape::Portrait => (420., 640.),
@@ -55,8 +39,6 @@ pub fn size(shape: ReviewShape) -> (f32, f32) {
     }
 }
 
-/// The text sizes of the review: the largest size, the smallest size, and the line
-/// height as a share of the size.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct ReviewType {
     max: f32,
@@ -64,14 +46,10 @@ struct ReviewType {
     leading: f32,
 }
 
-/// A short review shows at this share of the largest size.
 const SHORT_SCALE: f32 = 1.25;
-/// The most lines of a short review.
 const SHORT_LINES: usize = 3;
-/// The step of the sizes from the largest to the smallest.
 const SIZE_STEP: f32 = 0.5;
 
-/// The review laid out: its size, its line height, and its lines.
 #[derive(Debug, Clone, PartialEq)]
 struct ReviewLines {
     size: f32,
@@ -79,9 +57,6 @@ struct ReviewLines {
     lines: Vec<String>,
 }
 
-/// The lines of `review` in a box `width` wide and `height` high. `wrap` gives the
-/// lines of a text at a size, at most a number of lines, the last one with "…" if the
-/// text goes on.
 fn fit_review(
     review: &str,
     width: f32,
@@ -118,7 +93,6 @@ fn fit_review(
     }
 }
 
-/// Lines of `text` in `font`, at most `max_lines`, wrapped at a word in `width`.
 fn lines_in<C: Canvas>(
     p: &mut Painter<C>,
     text: &str,
@@ -135,7 +109,6 @@ fn lines_in<C: Canvas>(
     })
 }
 
-/// The review in its box: the lines, placed from `top`.
 fn review_lines<C: Canvas>(
     p: &mut Painter<C>,
     card: &ReviewCard,
@@ -185,8 +158,6 @@ fn medium() -> FragmentFont {
     }
 }
 
-/// The foot of a card (`.foot`): a hairline, then the date of the finished read at the
-/// left and the brand at the right, on a line 20 points high at `y`.
 fn foot<C: Canvas>(p: &mut Painter<C>, card: &ReviewCard, left: f32, right: f32, y: f32, gap: f32) {
     let c = card.colors;
     p.fill(
@@ -212,21 +183,15 @@ fn foot<C: Canvas>(p: &mut Painter<C>, card: &ReviewCard, left: f32, right: f32,
     p.brand(right - name - 8. - BRAND, y, colors, small.as_ref());
 }
 
-/// The kicker (`.kick`): "REVIEW", tracked, in the ink of the accent.
 fn kicker<C: Canvas>(p: &mut Painter<C>, card: &ReviewCard, x: f32, y: f32) {
     let font = p.font(&card.ui_face, 12., true);
     let text = crate::theme::KICKER.set(&card.text.kicker);
     p.text(&text, font.as_ref(), card.colors.accent_ink, x, y, 16.);
 }
 
-/// The size of the eye of the note "Contains spoilers", and the room after it.
 const SPOILERS_ICON: f32 = 12.5;
 const SPOILERS_GAP: f32 = 6.;
 
-/// The note "Contains spoilers" (`.spoil`): the crossed-out eye and the words in the colour
-/// of a warning, on a line 16 points high, with its right at `right` and its top at `y`:
-/// 24 points from the top in Portrait, 22 points in Wide. Only a review with the flag
-/// "Contains spoilers" has it.
 fn spoilers<C: Canvas>(p: &mut Painter<C>, card: &ReviewCard, right: f32, y: f32) {
     if !card.text.spoilers {
         return;
@@ -252,9 +217,6 @@ fn spoilers<C: Canvas>(p: &mut Painter<C>, card: &ReviewCard, right: f32, y: f32
     );
 }
 
-/// Portrait (`BookReviewShare.dc.html`): the note "Contains spoilers" at the top right; the
-/// cover and, at its right, the kicker, the title, the author, and the stars,
-/// bottom-aligned with the cover; the quote mark and the review in the middle; the foot.
 fn paint_portrait<C: Canvas>(card: &ReviewCard) -> image::RgbaImage {
     const SIDE: f32 = 36.;
     const TOP: f32 = 36.;
@@ -273,7 +235,6 @@ fn paint_portrait<C: Canvas>(card: &ReviewCard) -> image::RgbaImage {
         h: COVER_W * 1.5,
     };
     p.cover(&card.cover, c.cover_blank, c.ink, cover);
-    // The column at the right of the cover.
     let x = SIDE + COVER_W + COVER_GAP;
     let column = w - SIDE - x;
     let title_font = p.styled_font(&card.title_face, 30., medium());
@@ -295,7 +256,6 @@ fn paint_portrait<C: Canvas>(card: &ReviewCard) -> image::RgbaImage {
             2. + 20. * author.len() as f32
         }
         + if stars { 10. + 22. } else { 0. };
-    // The column ends 2 points over the foot of the cover, or the head grows under it.
     let mut y = (cover.y + cover.h - 2. - height).max(TOP);
     let head_bottom = (cover.y + cover.h).max(y + height + 2.);
     spoilers(&mut p, card, w - SIDE, 24.);
@@ -323,11 +283,8 @@ fn paint_portrait<C: Canvas>(card: &ReviewCard) -> image::RgbaImage {
             [c.star, c.star_empty],
         );
     }
-    // The foot: a line of 20 points over the bottom margin, 16 points under the hairline.
     let foot_y = h - BOTTOM - 20.;
     foot(&mut p, card, SIDE, w - SIDE, foot_y, 16.);
-    // The quote mark (64 points, a block 34 points high) and the review, in the middle
-    // of the room between the head and the hairline.
     let room_top = head_bottom + MIDDLE_PAD;
     let room_bottom = foot_y - 16. - 1. - MIDDLE_PAD;
     const MARK: f32 = 34. + 8.;
@@ -346,9 +303,6 @@ fn paint_portrait<C: Canvas>(card: &ReviewCard) -> image::RgbaImage {
     p.finish()
 }
 
-/// Wide (`BookReviewShareWide.dc.html`): the note "Contains spoilers" at the top right; the
-/// cover as tall as the column at the left; the kicker, the title, the author with the
-/// stars, the review, and the foot at the right.
 fn paint_wide<C: Canvas>(card: &ReviewCard) -> image::RgbaImage {
     const PAD: f32 = 32.;
     const GAP: f32 = 28.;
@@ -376,7 +330,6 @@ fn paint_wide<C: Canvas>(card: &ReviewCard) -> image::RgbaImage {
         p.text(&line, title_font.as_ref(), c.ink, x, y, 34.);
     }
     y += 34. + 2.;
-    // The author and the stars on one line, 12 points apart.
     const STAR: f32 = 15.;
     const STAR_STEP: f32 = 17.;
     let stars_w = if card.text.rating.is_some() {
@@ -424,7 +377,6 @@ fn paint_wide<C: Canvas>(card: &ReviewCard) -> image::RgbaImage {
     p.finish()
 }
 
-/// The card in `shape`: 840 × 1280 or 1200 × 630 pixels, with transparent corners.
 pub fn paint(card: &ReviewCard, shape: ReviewShape) -> image::RgbaImage {
     match shape {
         ReviewShape::Portrait => paint_portrait::<Surface>(card),
@@ -432,7 +384,6 @@ pub fn paint(card: &ReviewCard, shape: ReviewShape) -> image::RgbaImage {
     }
 }
 
-/// The PNG of the card, for the picture of the sheet.
 pub fn png(card: &ReviewCard, shape: ReviewShape) -> Option<Vec<u8>> {
     crate::card_image::png(&paint(card, shape))
 }

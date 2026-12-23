@@ -1,7 +1,3 @@
-//! The language of an added book: a Polish EPUB (`dc:language` "pl") gets the
-//! code "pol", as the Language menu and a calibre import give, so the Filter menu shows
-//! Polish once and its chip finds every Polish book.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -29,8 +25,6 @@ fn a_polish_epub_and_a_book_set_to_polish_share_one_language() {
     };
     let lalka_id = add("Lalka.epub", &lalka);
     let tadeusz_id = add("Pan Tadeusz.epub", &tadeusz);
-    // The reader corrects the language of the second book with the Language menu of
-    // Edit details, which offers Polish as "pol" (`ryn_view::edit::LANGUAGES`).
     env.core
         .edit_details(
             &lib,

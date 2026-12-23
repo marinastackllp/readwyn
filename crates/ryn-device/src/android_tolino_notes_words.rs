@@ -1,39 +1,24 @@
-//! The words of `notes.txt` in each language and firmware of an Android Tolino: the words
-//! of the kinds, the page phrase, the phrases before the date, and the form of the date.
-//! This table is the only place of the data of a language.
-//!
-//! The words follow the private note `tolino.md`. A new language or a new firmware form is
-//! a new row, and no other code changes.
-
 use ryn_api::Timestamp;
 
 use super::EntryKind;
 
-/// The order of the day and the month of a date.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum DateOrder {
     DayMonthYear,
     MonthDayYear,
 }
 
-/// The words of one language, in the firmware versions of `firmware`.
 pub(super) struct Language {
-    /// The language and the firmware versions of the row, for the tests and the docs.
     #[allow(dead_code)]
     pub name: &'static str,
-    /// The words that start the line of facts of a highlight, a note, and a bookmark.
     pub highlight: &'static str,
     pub note: &'static str,
     pub bookmark: &'static str,
-    /// The phrase between the kind word and the page.
     pub page: &'static str,
-    /// The phrase before the date of a new entry, and of a saved change of a highlight.
     pub added: &'static str,
     pub changed: &'static str,
     pub date_order: DateOrder,
-    /// The character between the numbers of the date.
     pub date_mark: char,
-    /// The text between the date and the time.
     pub time_mark: &'static str,
 }
 
@@ -149,22 +134,13 @@ pub(super) const LANGUAGES: &[Language] = &[
     },
 ];
 
-/// What the line of facts gives.
 #[derive(Debug, PartialEq)]
 pub(super) struct Facts<'a> {
     pub kind: EntryKind,
-    /// The first and the last page of the device, if the line has a page part.
     pub pages: Option<(u32, u32)>,
-    /// The text after the page part (after its colon and its space), or right after the
-    /// kind word if the line has no page part: the first line of the note text, or the
-    /// bookmark name in its quotation marks.
     pub rest: &'a str,
 }
 
-/// The facts of the line of facts `line`: a kind word of a row, then the page part of the
-/// same row (its page phrase, the page or the page range, a colon, and a space), if the
-/// line has one. A row whose page part the line has comes before a row with only the kind
-/// word. `None` if no kind word of the table starts the line.
 pub(super) fn facts(line: &str) -> Option<Facts<'_>> {
     let mut bare = None;
     for language in LANGUAGES {
@@ -184,7 +160,6 @@ pub(super) fn facts(line: &str) -> Option<Facts<'_>> {
                     rest,
                 });
             }
-            // The longest kind word that starts the line, if no row has a page part.
             if bare.as_ref().is_none_or(|(len, _)| word.len() > *len) {
                 bare = Some((
                     word.len(),
@@ -200,10 +175,8 @@ pub(super) fn facts(line: &str) -> Option<Facts<'_>> {
     bare.map(|(_, facts)| facts)
 }
 
-/// The page or the page range at the start of `text` (`12` or `12-13`, without spaces),
-/// then the colon and the space, and the text after them. The device trims nothing, but a
-/// program on a computer can cut the space at the end of the line: a colon at the end
-/// counts too.
+/// A program on a computer can cut the space at the end of the line, so a colon at the end counts
+/// too.
 fn page_part(text: &str) -> Option<((u32, u32), &str)> {
     let digits = |s: &str| s.find(|c: char| !c.is_ascii_digit()).unwrap_or(s.len());
     let len = digits(text);
@@ -221,10 +194,7 @@ fn page_part(text: &str) -> Option<((u32, u32), &str)> {
     Some(((first, last.max(first)), rest))
 }
 
-/// The date of the date line `line`: the added or the changed phrase of a row, then the
-/// date and the time in the form of the same row. The time is in the time zone of this
-/// computer: the device writes its local time without a zone. `None` if no row gives the
-/// phrase and the form of the line.
+/// The device writes its local time without a zone.
 pub(super) fn date_line(line: &str) -> Option<Timestamp> {
     LANGUAGES.iter().find_map(|language| {
         [language.added, language.changed]
@@ -233,9 +203,6 @@ pub(super) fn date_line(line: &str) -> Option<Timestamp> {
     })
 }
 
-/// The date of `text` in the form of `language`: two digits of the day and two of the month
-/// in the order of the language, four digits of the year, the time mark, the hour from 0 to
-/// 23, a colon, and two digits of the minutes.
 fn date_of(language: &Language, text: &str) -> Option<Timestamp> {
     let (date, time) = text.split_once(language.time_mark)?;
     let number = |s: &str, lens: &[usize]| -> Option<i64> {

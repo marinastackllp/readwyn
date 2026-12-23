@@ -1,5 +1,3 @@
-//! The texts of `ComicInfo.xml` get the clean text rule (`ryn_parse::clean`).
-
 use super::*;
 
 fn scan_with(info: ComicInfo) -> ComicScan {

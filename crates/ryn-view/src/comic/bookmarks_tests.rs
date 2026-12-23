@@ -29,8 +29,6 @@ fn mark(id: &str, page: usize) -> Bookmark {
     }
 }
 
-/// A comic of six pages of a library, two pages at a time: the spreads are 0, 1–2, 3–4,
-/// and 5. The place is page 2.
 fn state() -> ComicState {
     let comic = ComicBook {
         book: BookId(7),
@@ -66,7 +64,6 @@ fn a_new_bookmark_marks_the_first_page_of_the_spread_and_waits_for_its_answer() 
         }))
     );
     assert!(state.marks.busy);
-    // The next change waits for the answer.
     assert_eq!(state.begin_toggle_bookmark(), None);
     assert_eq!(state.begin_remove_bookmark("m1".into()), None);
     state.apply_add_bookmark(Ok(mark("m1", 1)));

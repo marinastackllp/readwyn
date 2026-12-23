@@ -2,11 +2,6 @@ use std::collections::HashMap;
 
 use super::*;
 
-/// Bookmarks whose content is the folder path, and after a `|` the count of the bookmarks
-/// that this value made before it. A folder in `gone` does not resolve. A bookmark in
-/// `stale` opens and is stale. `asked` holds the folder and the access of each bookmark that
-/// this value made. `opened_with` holds the folder and the access of each bookmark of this
-/// value that opened: the access that the process got.
 #[derive(Default)]
 struct FakeBookmarks {
     gone: Mutex<HashSet<PathBuf>>,
@@ -45,7 +40,6 @@ impl Bookmarks for FakeBookmarks {
     }
 }
 
-/// The bookmark of `folder` in the file `access.json`, as text.
 fn saved_bookmark(file: &Path, folder: &Path) -> String {
     let saved: AccessFile = serde_json::from_slice(&fs::read(file).unwrap()).unwrap();
     let entry = saved
@@ -60,9 +54,6 @@ fn saved_bookmark(file: &Path, folder: &Path) -> String {
     String::from_utf8(bytes).unwrap()
 }
 
-/// A bookmark that the system calls stale opens, and the open makes it again while it has
-/// access to the folder: the new bookmark replaces the stale one in `access.json`, in the
-/// folders of the tasks and in the folders of the command line.
 #[test]
 fn a_stale_bookmark_is_made_again() {
     let dir = tempfile::tempdir().unwrap();
@@ -73,8 +64,6 @@ fn a_stale_bookmark_is_made_again() {
     app.allow(books).unwrap();
     let old = saved_bookmark(&file, books);
 
-    // The background server opens the folder, and the system says that the bookmark is
-    // stale.
     let fake = Arc::new(FakeBookmarks {
         made: Mutex::new(10),
         ..FakeBookmarks::default()
@@ -86,13 +75,11 @@ fn a_stale_bookmark_is_made_again() {
     assert_ne!(new, old, "the stale bookmark was not made again");
     assert_eq!(new, "/Users/me/Books|10");
 
-    // The new bookmark opens and is not stale: no other bookmark is made.
     let later = FolderAccess::new(file.clone(), fake.clone());
     assert!(later.open(books));
     assert_eq!(*fake.made.lock(), 11);
 }
 
-/// A bookmark that is not stale stays as it is.
 #[test]
 fn a_bookmark_that_is_not_stale_stays() {
     let dir = tempfile::tempdir().unwrap();
@@ -120,7 +107,6 @@ fn a_remembered_folder_opens_in_another_process() {
     app.remember(kobo, FolderUse::ReadWrite).unwrap();
     assert!(app.open(&kobo.join(".kobo/KoboReader.sqlite")));
 
-    // The background server reads the same file.
     let fake = Arc::new(FakeBookmarks::default());
     let server = FolderAccess::new(file, fake.clone());
     assert!(server.open(&kobo.join(".kobo/version")));
@@ -137,7 +123,6 @@ fn the_bookmark_of_a_file_goes_once_the_app_read_it() {
     let book = Path::new("/Users/me/Downloads/book.epub");
     access.remember(kobo, FolderUse::ReadWrite).unwrap();
     access.remember(book, FolderUse::Read).unwrap();
-    // The app is another process than the background server that got the file.
     let app = FolderAccess::new(file, Arc::new(FakeBookmarks::default()));
     assert!(app.open(book));
     app.forget(book);
@@ -218,7 +203,6 @@ fn a_folder_of_the_command_line_opens_in_another_process() {
     FolderAccess::new(file.clone(), Arc::new(FakeBookmarks::default()))
         .allow(books)
         .unwrap();
-    // The command-line program, and the process that holds the libraries, read the file.
     let fake = Arc::new(FakeBookmarks::default());
     let program = FolderAccess::new(file, fake.clone());
     assert!(program.open(&books.join("Dune.epub")));
@@ -257,9 +241,6 @@ fn a_removed_folder_of_the_command_line_keeps_the_selection_of_the_same_folder()
     );
 }
 
-/// An `access.json` that does not parse (a newer version wrote it, or it is damaged) stays
-/// as it is: a new selection, an allowed folder, and a removal fail with the message of
-/// the file, and do not replace its bookmarks with a new list.
 #[test]
 fn a_file_that_does_not_parse_stays() {
     let dir = tempfile::tempdir().unwrap();
@@ -286,9 +267,6 @@ fn reset_time() -> ryn_api::Timestamp {
     ryn_api::Timestamp::parse_rfc3339("2027-01-15T08:00:00Z").unwrap()
 }
 
-/// "Reset…" of an `access.json` that does not parse moves the file aside byte for byte. The
-/// app then forgets every folder that the user allowed, and a new selection works at once
-/// and after the next start.
 #[test]
 fn a_reset_moves_a_file_that_does_not_parse_aside_and_starts_again() {
     let dir = tempfile::tempdir().unwrap();
@@ -312,7 +290,6 @@ fn a_reset_moves_a_file_that_does_not_parse_aside_and_starts_again() {
     assert!(next_start.open(&books.join("a.epub")));
 }
 
-/// A reset of an `access.json` that parses is refused: the folders of the user stay.
 #[test]
 fn a_reset_of_a_file_that_parses_is_refused() {
     let dir = tempfile::tempdir().unwrap();
@@ -337,8 +314,6 @@ fn the_message_of_a_refused_file_names_its_folder_and_the_place_of_settings() {
     assert!(message.contains("Settings"), "{message}");
 }
 
-/// A key of a newer version stays in `access.json`, in the file and in an entry that did
-/// not change, when the app writes the file again (`ryn_host::kept_json`).
 #[test]
 fn a_rewrite_of_access_json_keeps_the_keys_of_a_newer_version() {
     let dir = tempfile::tempdir().unwrap();
@@ -362,10 +337,6 @@ fn a_rewrite_of_access_json_keeps_the_keys_of_a_newer_version() {
     );
 }
 
-/// `FolderAccess` asks the system for a bookmark with the access that the feature gives: a
-/// read-only one for a folder that the app only reads (a calibre library), a read-write one
-/// for an e-reader and for a folder of the command-line program, where the app writes. A
-/// renewal of a stale bookmark keeps its access.
 #[test]
 fn each_bookmark_keeps_the_access_of_its_feature() {
     let dir = tempfile::tempdir().unwrap();
@@ -387,8 +358,6 @@ fn each_bookmark_keeps_the_access_of_its_feature() {
         ]
     );
 
-    // The background server opens the calibre library, and the system says that the
-    // bookmark is stale: the new bookmark is read-only too.
     let server_bookmarks = Arc::new(FakeBookmarks::default());
     server_bookmarks
         .stale
@@ -402,9 +371,6 @@ fn each_bookmark_keeps_the_access_of_its_feature() {
     );
 }
 
-/// A calibre library of the import (a read-only bookmark) that is also a folder of the
-/// command line (a read-write bookmark): the command-line program opens both bookmarks, so
-/// it can write the file of `--cover-out` there.
 #[test]
 fn a_calibre_library_that_is_a_folder_of_the_command_line_opens_read_write() {
     let dir = tempfile::tempdir().unwrap();
@@ -427,9 +393,6 @@ fn a_calibre_library_that_is_a_folder_of_the_command_line_opens_read_write() {
     );
 }
 
-/// A folder of the command line inside a calibre library: a process that opened the
-/// calibre library (read-only) for a path opens the folder of the command line
-/// (read-write) for a path in it.
 #[test]
 fn a_folder_of_the_command_line_in_a_calibre_library_opens_read_write() {
     let dir = tempfile::tempdir().unwrap();
@@ -451,15 +414,10 @@ fn a_folder_of_the_command_line_in_a_calibre_library_opens_read_write() {
             (covers.clone(), FolderUse::ReadWrite),
         ]
     );
-    // Each bookmark opens once in a process.
     assert!(program.open(&covers.join("y.jpg")));
     assert_eq!(system.opened_with.lock().len(), 2);
 }
 
-/// An `access.json` of an earlier build has entries without the access: it does not parse.
-/// The app guesses no access: it opens no folder of the file, and a new selection fails with
-/// the message of the file, which stays as it is. After "Reset…" the user selects the folder
-/// again, and it opens.
 #[test]
 fn an_access_file_of_an_earlier_build_opens_nothing_until_a_reset() {
     let dir = tempfile::tempdir().unwrap();

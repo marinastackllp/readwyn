@@ -121,8 +121,6 @@ fn a_tiled_edge_does_not_resize() {
     assert_eq!(at(998., 698.), Some(ResizeEdge::BottomRight));
 }
 
-/// The window controls take their width at the end of a top bar: the caption buttons of
-/// Windows, the round controls of Linux, nothing without client decorations.
 #[test]
 fn the_window_controls_take_their_width_at_the_end_of_a_bar() {
     assert_eq!(Chrome::windows(false).end_width(), 3.0 * CAPTION_WIDTH);
@@ -130,8 +128,6 @@ fn the_window_controls_take_their_width_at_the_end_of_a_bar() {
     assert_eq!(Chrome::default().end_width(), 0.0);
 }
 
-/// With the window controls at the end of the bar, the back button starts 20 px in; without
-/// them, the start of the bar keeps the room of the system (macOS: its controls).
 #[test]
 fn the_start_of_a_bar_leaves_room_only_for_controls_of_the_system() {
     assert_eq!(Chrome::windows(false).bar_lead(1.0), 4.0);
@@ -142,9 +138,6 @@ fn the_start_of_a_bar_leaves_room_only_for_controls_of_the_system() {
     );
 }
 
-/// Windows draws its caption buttons at their size whatever the text size of an app:
-/// under the zoom of Larger text they keep 46 × 32 px on the screen, and take less room
-/// in the units of the layout, as the controls of macOS do (`window::bar_lead`).
 #[test]
 fn the_caption_buttons_keep_their_size_under_larger_text() {
     let normal = Chrome::windows(false);
@@ -158,7 +151,6 @@ fn the_caption_buttons_keep_their_size_under_larger_text() {
         (CAPTION_WIDTH / 2.0, CAPTION_HEIGHT / 2.0)
     );
     assert_eq!(larger.end_width(), 3.0 * CAPTION_WIDTH / 2.0);
-    // A zoom below 1 does not make the buttons larger than their size.
     let smaller = Chrome {
         zoom: 0.5,
         ..Chrome::windows(false)

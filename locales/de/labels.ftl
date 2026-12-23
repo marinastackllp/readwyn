@@ -1,6 +1,3 @@
-## The names of the languages of books: crates/ryn-api/src/labels.rs. The book page, the
-## details, the filter, and the smart shelves show them.
-
 labels-english = Englisch
 labels-tamil = Tamil
 labels-french = Französisch

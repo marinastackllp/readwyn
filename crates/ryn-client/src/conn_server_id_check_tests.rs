@@ -1,7 +1,5 @@
 use super::*;
 
-/// A server on 127.0.0.1 that greets each connection with `server_id` and lets the Mac
-/// in. Gives its address.
 fn serve(server_id: &'static str) -> String {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap().to_string();
@@ -10,7 +8,6 @@ fn serve(server_id: &'static str) -> String {
             let Ok(stream) = stream else { return };
             std::thread::spawn(move || {
                 let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
-                // The proof names the server ID too: the client refuses it there first.
                 let Ok((mut read, mut write)) = fake::tls(stream, server_id) else {
                     return;
                 };
@@ -99,9 +96,6 @@ fn the_server_id_check_keeps_ids_of_the_device_id_form_and_refuses_the_rest() {
     assert!(!plain_server_id("é"));
 }
 
-/// A server ID is the device ID of the server's Mac: lower-case hex digits. A server that
-/// gives the ID of a paired server in upper case would share its folders in `Offline/`
-/// and `Remote/` on a volume that ignores letter case, without its pin.
 #[core::prelude::v1::test]
 fn sec_a_server_id_with_an_upper_case_letter_is_refused_before_hello() {
     use std::sync::atomic::{AtomicBool, Ordering};

@@ -1,13 +1,3 @@
-//! The test devices: a bus of virtual devices of `mtp-rs` (feature `virtual-device`), each a
-//! folder of this computer behind a real MTP session, with the rules of a firmware band
-//! ([`Rules`]). The checks of `ryn-core` plug a device, call the core, and look at the
-//! folder.
-//!
-//! The registry of `mtp-rs` gives each registered virtual device the identity
-//! `0xFFFF:0x0001`, so a registered device is never an e-reader. This bus gives the plugged
-//! devices the identity of an e-reader and opens each with `MtpDeviceBuilder::open_virtual`
-//! behind the same seam as the USB bus ([`crate::Bus`]).
-
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -22,14 +12,9 @@ use ryn_device::facts::Space;
 use crate::responder::{Entry, Limits, MtpResponder, Responder};
 use crate::{Bus, MtpError, Plugged, UsbId};
 
-/// The rules of a firmware band: the folders that the responder hides, with everything
-/// under them, and the extensions whose transfer it blocks. A transfer into a hidden folder
-/// fails, as on the device.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Rules {
-    /// Paths relative to the storage root, in their letter case: `system`, `system/kdis`.
     pub hidden: Vec<String>,
-    /// Lowercase extensions without the dot: `aa`, `aax`.
     pub blocked_extensions: Vec<String>,
 }
 
@@ -41,7 +26,6 @@ impl Rules {
         }
     }
 
-    /// True if the responder hides `path`.
     pub fn hides(&self, path: &str) -> bool {
         self.hidden.iter().any(|h| {
             path == h
@@ -60,32 +44,21 @@ impl Rules {
     }
 }
 
-/// A virtual device on the bus.
 #[derive(Debug, Clone)]
 pub struct VirtualDevice {
     pub usb: UsbId,
-    /// The place on the bus: a different number for each device of a check.
     pub location: u64,
-    /// The serial number of the virtual device: unique in the process, because the hooks of
-    /// `mtp-rs` (`force_operation_wedge`) find a device by it.
+    /// Unique in the process: the hooks of `mtp-rs` find a device by it.
     pub serial: String,
-    /// The MTP device name.
     pub model: String,
-    /// The folder that the storage of the device shows.
     pub folder: PathBuf,
     pub rules: Rules,
-    /// False for a device without a rename.
     pub supports_rename: bool,
-    /// The time that the device takes to answer a transfer of a file: a device that takes
-    /// longer than the time limit is busy.
     pub send_delay: Duration,
-    /// False for a device without a partial read (`GetPartialObject` and
-    /// `GetPartialObject64`): the device sends each file whole, from its start.
     pub partial_reads: bool,
 }
 
 impl VirtualDevice {
-    /// A device with the identity `usb` and the folder `folder`, at the place `location`.
     pub fn new(usb: UsbId, location: u64, model: &str, folder: PathBuf) -> VirtualDevice {
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
@@ -126,16 +99,11 @@ impl VirtualDevice {
     }
 }
 
-/// What the bus does to a device at its next call.
 #[derive(Debug, Default)]
 struct Faults {
-    /// Another program holds the device: each open fails.
     held: bool,
-    /// The device leaves the bus at its next write or delete.
     unplug_at_write: bool,
-    /// The fault of the next delete.
     delete_fault: Option<MtpError>,
-    /// The number of next opens that fail as the open of a busy device.
     busy_opens: usize,
 }
 
@@ -143,11 +111,9 @@ struct Faults {
 struct Shared {
     devices: Vec<VirtualDevice>,
     faults: HashMap<u64, Faults>,
-    /// The number of sessions that each device opened.
     opens: HashMap<u64, usize>,
 }
 
-/// A bus of virtual devices.
 #[derive(Default, Clone)]
 pub struct VirtualBus {
     shared: Arc<Mutex<Shared>>,
@@ -158,14 +124,12 @@ impl VirtualBus {
         VirtualBus::default()
     }
 
-    /// Plugs the device `device` in.
     pub fn plug(&self, device: VirtualDevice) {
         let mut shared = self.shared.lock();
         shared.devices.retain(|d| d.location != device.location);
         shared.devices.push(device);
     }
 
-    /// Unplugs the device at `location`.
     pub fn unplug(&self, location: u64) {
         self.shared
             .lock()
@@ -173,13 +137,10 @@ impl VirtualBus {
             .retain(|d| d.location != location);
     }
 
-    /// Another program holds the device at `location` (`held`), or lets it go.
     pub fn hold(&self, location: u64, held: bool) {
         self.shared.lock().faults.entry(location).or_default().held = held;
     }
 
-    /// The next `opens` opens of the device at `location` fail with [`MtpError::Busy`]: the
-    /// device does not answer the open in time.
     pub fn busy_at_open(&self, location: u64, opens: usize) {
         self.shared
             .lock()
@@ -189,8 +150,6 @@ impl VirtualBus {
             .busy_opens = opens;
     }
 
-    /// The device at `location` leaves the bus at its next write or delete, which fails with
-    /// [`MtpError::Gone`].
     pub fn unplug_at_next_write(&self, location: u64) {
         self.shared
             .lock()
@@ -200,7 +159,6 @@ impl VirtualBus {
             .unplug_at_write = true;
     }
 
-    /// The next delete of the device at `location` fails with `fault`, and deletes nothing.
     pub fn fail_next_delete(&self, location: u64, fault: MtpError) {
         self.shared
             .lock()
@@ -210,21 +168,16 @@ impl VirtualBus {
             .delete_fault = Some(fault);
     }
 
-    /// The next call of the device at `location` fails as a call of a device that wants a
-    /// new session (`mtp_rs::Error::DeviceReset`). False if the device has no session.
     pub fn wedge(&self, location: u64) -> bool {
         let serial = self.serial(location);
         serial.is_some_and(|s| mtp_rs::virtual_device::force_operation_wedge(&s))
     }
 
-    /// The device at `location` finds each change that a check made in its folder without
-    /// MTP. False if the device has no session.
     pub fn rescan(&self, location: u64) -> bool {
         let serial = self.serial(location);
         serial.is_some_and(|s| mtp_rs::virtual_device::rescan_virtual_device(&s).is_some())
     }
 
-    /// The number of sessions that the device at `location` opened.
     pub fn opens(&self, location: u64) -> usize {
         self.shared
             .lock()
@@ -298,7 +251,6 @@ impl Bus for VirtualBus {
     }
 }
 
-/// A responder with the rules of a firmware band.
 struct BandResponder {
     inner: MtpResponder,
     rules: Rules,
@@ -307,7 +259,6 @@ struct BandResponder {
 }
 
 impl BandResponder {
-    /// The unplug of [`VirtualBus::unplug_at_next_write`].
     fn unplug_if_asked(&self) -> Result<(), MtpError> {
         let unplug = {
             let mut shared = self.bus.shared.lock();

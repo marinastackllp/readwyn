@@ -43,7 +43,6 @@ fn the_teardown_unmounts_the_folders_before_the_disk() {
         script.ends_with("rm -f /var/tmp/ryn-journeys-disk.img\n"),
         "{script}"
     );
-    // A folder that is no mount stays as it is.
     assert!(script.contains("if mountpoint -q /home/ubuntu/.cache/readwyn; then"));
 }
 
@@ -76,7 +75,6 @@ fn a_disk_without_a_fill_file_frees_nothing() {
     };
     disk.free().unwrap();
     assert!(!fill.exists());
-    // A second heal, and the drop, find no fill file.
     disk.free().unwrap();
 }
 
@@ -88,8 +86,6 @@ fn the_extra_fill_files_are_beside_the_fill_file() {
 
 #[test]
 fn a_fill_outside_the_small_disk_is_refused() {
-    // A folder on the file system of its parent folder: the small disk is not mounted, and
-    // a fill there would take the free space of the system.
     let folder = tempfile::tempdir().unwrap();
     let inner = folder.path().join("app");
     std::fs::create_dir(&inner).unwrap();
@@ -129,9 +125,6 @@ fn the_reserve_holds_the_first_steps_and_not_the_long_book() {
         let book = journey.books.iter().find(|book| book.file == name).unwrap();
         crate::books::bytes_of(book).len() as u64
     };
-    // The comic goes in before the fault, with room for its blob and the log.
     assert!(4 * size("harbour-lights.cbz") < RESERVE);
-    // The MOBI cannot fit, also with the room of a second try: its write meets the full
-    // disk.
     assert!(size("the-long-voyage.mobi") > 2 * RESERVE);
 }

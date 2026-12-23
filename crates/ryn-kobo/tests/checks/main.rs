@@ -1,6 +1,3 @@
-//! The checks of this crate: fuzz regressions, security proofs, and mutation gaps. One
-//! binary for the crate, so that it links once.
-
 mod collections_flags_and_deleted_rows;
 mod facts_free_space_and_keys;
 mod identity_device_id_form;

@@ -55,7 +55,6 @@ fn mut_a_negative_annotation_time_is_no_time() {
     assert_eq!(found[0].modified, None);
 }
 
-/// Dune as a MOBI book, with a sentence that comes twice.
 fn dune() -> KindleBook {
     let mut spec = BookSpec::new("Dune", "Frank Herbert");
     spec.chapters = vec![
@@ -69,8 +68,6 @@ fn dune() -> KindleBook {
     KindleBook::new(PATH, spec, 0x0000_ABCD)
 }
 
-/// Writes `book` into `root` with a `.sdr` folder whose second file holds `groups`, and
-/// gives the path of the book file.
 fn write_book(root: &Path, book: &KindleBook, groups: &[(i32, Vec<Vec<u8>>)]) -> PathBuf {
     let path = root.join("Dune.azw3");
     std::fs::write(&path, kindle_mobi(&book.spec, book.uid)).unwrap();
@@ -86,7 +83,6 @@ fn mut_a_note_that_ends_with_a_highlight_becomes_its_note() {
     let book = dune();
     let start = u64::from(book.position_of(QUOTE, 1));
     let end = start + QUOTE.len() as u64;
-    // The note starts inside the highlight ("the mind-killer.") and ends where it ends.
     let note_start = start + 8;
     let file_path = write_book(
         root.path(),
@@ -135,7 +131,6 @@ fn mut_a_note_with_another_end_stays_apart_from_the_highlight() {
     let book = dune();
     let start = u64::from(book.position_of(QUOTE, 1));
     let end = start + QUOTE.len() as u64;
-    // The note starts after the start of the highlight but ends at another place.
     let note_start = u64::from(book.position_of("Again.", 0));
     let note_end = note_start + 6;
     assert!(note_start > start && note_end != end);

@@ -49,17 +49,13 @@ fn maps_glyph_names() {
 
 #[test]
 fn removes_the_language_escapes_of_text_strings() {
-    // UTF-16BE: the escape of `en`, and the escape of `de` and `DE`.
     let title = b"\xFE\xFF\x00\x1B\x65\x6E\x00\x1B\x00Z\x00o\x00o";
     assert_eq!(decode_text_string(title), "Zoo");
     let author = b"\xFE\xFF\x00\x1B\x64\x65\x44\x45\x00\x1B\x00Z\x00o\x00o";
     assert_eq!(decode_text_string(author), "Zoo");
-    // UTF-16LE, and an escape in the middle of the text.
     let middle = b"\xFF\xFEA\x00\x1B\x00\x65\x6E\x1B\x00B\x00";
     assert_eq!(decode_text_string(middle), "AB");
-    // UTF-8: the escape of `en` and the escape of `en` and `GB`.
     assert_eq!(decode_text_string(b"\xEF\xBB\xBF\x1Ben\x1BZoo"), "Zoo");
     assert_eq!(decode_text_string(b"\xEF\xBB\xBFZ\x1BenGB\x1Boo"), "Zoo");
-    // An escape character that starts no escape stays.
     assert_eq!(decode_text_string(b"\xFE\xFF\x00\x1B\x00A"), "\u{1B}A");
 }

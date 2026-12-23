@@ -1,39 +1,3 @@
-//! An accessibility client for the accessibility checks. It reads the tree of a
-//! running app as a screen reader reads it, and presses its elements.
-//!
-//! `ryn-ax-probe [--pid PID | --name NAME] COMMAND [ARGS]`, where COMMAND is one of:
-//!
-//! - `tree [DEPTH]`: print the tree of the app, one element per line.
-//! - `focused`: print the element that has the keyboard focus.
-//! - `press TEXT [ROLE]`: press the first element whose name or value is TEXT.
-//! - `unnamed`: print each control that has no name, and exit with status 1 if one has none.
-//! - `wait TEXT [SECONDS]`: wait until an element with the name or value TEXT exists.
-//! - `walk [LIMIT]`: press Tab until the focus comes back to the first stop, and print each
-//!   stop; exit with status 1 if a stop comes twice in one cycle.
-//! - `syswalk [LIMIT]`: as `walk`, with Tab as a key of the keyboard for the whole system,
-//!   so that Full Keyboard Access moves its focus.
-//! - `actionless`: print each control of the windows that has no action for Voice Control
-//!   and Switch Control (`AXPress`; `AXIncrement` for a slider), and exit with status 1 if
-//!   one has none.
-//! - `switch LABEL [on|off]`: the switch in the row of the text LABEL (System Settings);
-//!   turn it on or off, and print its state.
-//! - `key KEY...`: press each key (for example `tab`, `shift-tab`, `cmd-k`), then print the
-//!   focused element.
-//! - `syskey KEY...`: press each key as a key of the keyboard for the whole system, not for
-//!   the app: VoiceOver hears it (for example `ctrl-alt-a`, read all).
-//! - `search KEY [previous]`: ask the window and the elements of its first two levels for
-//!   the search of the rotor of VoiceOver (`AXUIElementsForSearchPredicate`) with the search
-//!   key KEY, for example `AXHeadingSearchKey`, and print what each gives.
-//! - `attr NAME`: print the attribute NAME of the focused element, as Core Foundation
-//!   describes it, and the parameterized attributes of the element.
-//! - `move X Y`, `click X Y`: move the pointer to the point X, Y of the screen (in points, from
-//!   the top left), and click there, as the mouse does. It needs no VNC.
-//!
-//! On Linux the probe has `tree`, `press`, `key`, and `type`, through AT-SPI.
-//!
-//! On macOS the probe needs the Accessibility permission (`tools/readwyn-vm ax` grants it
-//! in the guest). The default NAME is `readwyn`.
-
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
@@ -78,9 +42,6 @@ fn run(pid: i32, args: &[String]) -> ExitCode {
     ryn_ax_probe::mac::run(pid, args)
 }
 
-/// On Linux the probe has `tree`, `press TEXT [ROLE]`, `key KEY...`, and `type TEXT`,
-/// through AT-SPI (`ryn_ax_probe::linux`). It turns on the accessibility of the session
-/// first.
 #[cfg(target_os = "linux")]
 fn run(pid: i32, args: &[String]) -> ExitCode {
     match linux(pid, args) {

@@ -1,7 +1,3 @@
-//! Draws the spine titles and the plain covers with Core Text. The atlas worker
-//! thread calls these functions; they never run on the thread that encodes the frames.
-//! `src/spine_layout.rs` gives the layout.
-
 use std::sync::Arc;
 
 use core_foundation::{
@@ -32,12 +28,6 @@ use crate::spine_layout::{
 use crate::text::{SpineFonts, TextRun};
 use crate::{SpineDirection, SpineStyle, SpineText};
 
-/// The faces of macOS that the spines take besides the fonts of the app, by kind: serif
-/// semibold, serif bold, sans, and serif regular (as [`Typeface`]). About half of the
-/// spines take the fonts of the app, and the others a face of the system of the same kind,
-/// chosen by the seed (`spine_title` in `spine_layout.rs`). Real publishers set
-/// their spines in many faces; one face for every spine looked printed by one machine. A
-/// face that the Mac does not have is left out.
 const SYSTEM_FACES: [&[&str]; 4] = [
     &[
         "Baskerville-SemiBold",
@@ -74,7 +64,6 @@ const SYSTEM_FACES: [&[&str]; 4] = [
     ],
 ];
 
-/// The Core Text fonts of one thread. A `CTFont` is immutable; the worker makes its own.
 pub(crate) type FontSet = FaceTable<CTFont>;
 
 impl FontSet {
@@ -153,11 +142,9 @@ impl TextLine for Line {
 struct Canvas {
     cx: CGContext,
     height: f64,
-    /// A spine: its size in millimetres, the pixels of one millimetre, and its text runs up.
     w_mm: f64,
     scale: (f64, f64),
     up: bool,
-    /// A page: its width in pixels.
     width: f64,
     mark_ink: f64,
 }
@@ -172,7 +159,6 @@ impl Canvas {
         self.cx.close_path();
     }
 
-    /// The mark of the imprint around (x, y) in the pixels of Core Graphics.
     fn draw_mark(&self, shape: MarkShape, x: f64, y: f64) {
         let cx = &self.cx;
         let ink = self.mark_ink;
@@ -220,7 +206,6 @@ impl SpineSurface for Canvas {
             cx.scale(sx, sy);
             cx.rotate(-std::f64::consts::FRAC_PI_2);
         }
-        // In text space, x runs down the spine from y = 0 at the top of the image.
         cx.set_text_position(along, -line.cap / 2.0);
         line.line.draw(cx);
         cx.restore();
@@ -286,9 +271,6 @@ impl PageSurface for Canvas {
     }
 }
 
-/// Draws the coverage of the spine text of a book: 255 where the ink is. `out` has `height`
-/// rows of `stride` bytes; the drawing fills `width` × `height` pixels. `size` is the size
-/// of the book in metres (thickness, height, depth).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn draw_spine(
     fonts: &FontSet,
@@ -361,8 +343,7 @@ fn page_canvas(out: &mut [u8], width: usize, height: usize, mark_ink: f64) -> Ca
     }
 }
 
-/// Draws a plain cover for a book without a cover image (`cover_text`). RGBA8 in sRGB,
-/// `width` × `height`, rows from the top.
+/// RGBA8 in sRGB, rows from the top.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn draw_cover(
     fonts: &FontSet,
@@ -387,9 +368,8 @@ pub(crate) fn draw_cover(
     out
 }
 
-/// Draws the first printed page of an open book (`title_page_text`): white paper (the shader
-/// tints it with the tone of the pages). RGBA8 in sRGB, `width` × `height`, rows from the top
-/// (the head). Without a title: blank.
+/// RGBA8 in sRGB, rows from the top. The paper is white: the shader tints it with the tone of the
+/// pages.
 pub(crate) fn draw_title_page(
     fonts: &FontSet,
     text: &SpineText,
@@ -418,8 +398,6 @@ pub(crate) fn draw_title_page(
 #[path = "spine_tests.rs"]
 mod tests;
 
-/// Draws `runs` into a grey image of `width` × `height` pixels (rows from the top) and gives
-/// the coverage of the text, 0 to 255 for each pixel.
 pub fn draw_text(fonts: &SpineFonts, runs: &[TextRun], width: usize, height: usize) -> Vec<u8> {
     let set = FontSet::new(fonts);
     let mut out = vec![0u8; width * height];
@@ -455,8 +433,6 @@ pub fn draw_text(fonts: &SpineFonts, runs: &[TextRun], width: usize, height: usi
             continue;
         }
         let (line, x) = run_line(&mut canvas, set.run_face(run), text, run);
-        // The baseline: the bottom of the rectangle minus a little, in the coordinates of
-        // Core Graphics (y up).
         let baseline =
             height as f64 - run.rect[3] as f64 + (run.rect[3] - run.rect[1]) as f64 * 0.18;
         canvas.cx.set_text_position(x, baseline);

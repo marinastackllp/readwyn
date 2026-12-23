@@ -22,8 +22,6 @@ fn spec() -> ryn_fixtures::books::BookSpec {
         .spec
 }
 
-/// Piranesi on the Kobo, as a KEPUB (`kepub`) or as the library's EPUB, with one Kobo
-/// highlight (`kobo-1`, pink) in the first chapter.
 fn piranesi_on_kobo(env: &Env, kepub: bool) -> KoboBook {
     let spec = spec();
     let path = if kepub {
@@ -97,7 +95,6 @@ fn mac_highlight(
         .id
 }
 
-/// One row of the device's Bookmark table: text, note, colour, start path, start offset.
 fn row(env: &Env, id: &str) -> Option<(String, Option<String>, i64, String, i64)> {
     kobo_db(env)
         .query_row(
@@ -140,8 +137,6 @@ fn a_mac_highlight_on_a_kepub_shows_on_the_kobo_at_the_same_text() {
     assert_eq!(note.as_deref(), Some("From the Mac."));
     assert_eq!(color, 3, "green");
     assert!(start.starts_with("span#kobo\\."));
-    // The Kobo's row leads to the same text in the KEPUB on the device: the reading code
-    // that the sync uses for Kobo highlights finds it, and anchors it at the same place.
     let device = ryn_kobo::detect(&env.paths.mount_roots[0]).remove(0);
     let found = device.read_annotations().unwrap();
     let written = found.iter().find(|a| a.id == id).unwrap();
@@ -205,7 +200,6 @@ fn a_kobo_highlight_on_an_epub_comes_with_its_anchor_and_context() {
     let lib = env.imported();
     piranesi_on_kobo(&env, false);
     env.sync(&lib, SyncDirection::FromDevice);
-    // A highlight made on the Kobo in the EPUB: a point position, as a Kobo writes it.
     let quote = "Water moved in the lower halls with a sound like slow breathing.";
     let mut epub = ryn_formats::Epub::open(
         &env.kobo()
@@ -257,8 +251,6 @@ fn a_kobo_highlight_on_an_epub_comes_with_its_anchor_and_context() {
     assert!(placed.iter().any(|h| h.id == "kobo-epub"));
 }
 
-/// Piranesi as a KEPUB on a Kobo mounted at `mount`, with one Kobo highlight `id` on the
-/// sentence `(paragraph, sentence)` of the first chapter, in Kobo colour `color`.
 fn piranesi_at(mount: &Path, id: &str, sentence: (usize, usize), color: i64) -> String {
     let spec = spec();
     let mut book = KoboBook::new(
@@ -433,7 +425,6 @@ fn each_sync_shows_a_preview_first_and_changes_nothing_before_it_applies() {
     assert_eq!(report.highlights_added, 1);
     assert!(library_ids(&env, &lib).contains(&"kobo-1".to_owned()));
     assert!(row(&env, &mac).is_none());
-    // An apply changes the device: the preview of the other direction is out of date.
     assert!(
         env.core
             .apply_device_sync(&lib, to_device.id, &SyncChoices::default())
@@ -446,9 +437,6 @@ fn each_sync_shows_a_preview_first_and_changes_nothing_before_it_applies() {
     );
 }
 
-/// The review of a sync shows the other direction again without a new read of the device
-/// (`SyncState::show_kept_direction`): the core keeps the last preview of each direction
-/// of the device, and Apply on the review that shows again works.
 #[test]
 fn the_preview_of_the_other_direction_stays_until_an_apply() {
     let env = Env::new();
@@ -485,9 +473,6 @@ fn copy_tree(from: &Path, to: &Path) {
     }
 }
 
-/// A sync through another Mac reads a new copy of the device for each preview, at a new
-/// path: the preview of the other direction stays for a device with the same ID at another
-/// path.
 #[test]
 fn the_preview_of_the_other_direction_stays_for_a_copy_of_the_same_device() {
     let env = Env::new();
@@ -510,7 +495,6 @@ fn the_preview_of_the_other_direction_stays_for_a_copy_of_the_same_device() {
         .unwrap();
     apply(&env, &lib, from_device.id, true, vec![]);
 
-    // A device without an ID, or with another ID, is another device.
     let from_device = env
         .core
         .preview_device_sync(&lib, &first, SyncDirection::FromDevice)
@@ -525,7 +509,6 @@ fn the_preview_of_the_other_direction_stays_for_a_copy_of_the_same_device() {
     assert!(error.message.contains("out of date"), "{error}");
 }
 
-/// A new preview of one direction replaces the earlier preview of that direction.
 #[test]
 fn a_new_preview_of_one_direction_puts_the_earlier_one_out_of_date() {
     let env = Env::new();
@@ -619,8 +602,6 @@ fn the_target_takes_the_source_version_and_a_newer_target_is_a_hint() {
     let lib = env.imported();
     piranesi_at(&env.kobo(), "kobo-1", (0, 1), 1);
     env.sync(&lib, SyncDirection::FromDevice);
-    // The library's note is newer than the device's; device to Readwyn still takes the
-    // device's version, and the row says that the library's is newer.
     env.core
         .update_highlight(
             &lib,
@@ -689,8 +670,6 @@ fn reading_values_follow_the_direction_and_progress_can_move_back() {
     let SyncItem::Field { from, to, .. } = &progress.item else {
         unreachable!()
     };
-    // The percent as the review shows it: "80%", and the estimated page if the book has
-    // a page count.
     assert_eq!(from.as_deref(), Some("80%"));
     assert_eq!(to, "30%");
     apply(&env, &lib, preview.id, true, vec![]);
@@ -703,7 +682,6 @@ fn reading_values_follow_the_direction_and_progress_can_move_back() {
     env.core
         .set_status(&lib, PIRANESI, Some(ryn_api::ReadingStatus::Read))
         .unwrap();
-    // 3¼ stars round up to 4 stars on the Kobo.
     env.core.set_rating(&lib, PIRANESI, Some(13)).unwrap();
     let report = env.sync(&lib, SyncDirection::ToDevice);
     assert!(report.values_set >= 3, "{report:?}");
@@ -740,15 +718,12 @@ fn nothing_goes_to_the_device_while_it_adds_books() {
         .unwrap_err();
     assert!(error.message.contains("still adding"), "{error}");
     assert_eq!(row(&env, &id), None);
-    // Once the Kobo has added it (the file is gone here), the sync writes.
     std::fs::remove_file(env.kobo().join("New Book.kepub.epub")).unwrap();
     let report = env.sync(&lib, SyncDirection::ToDevice);
     assert_eq!(report.highlights_added, 1);
     assert!(Path::new(&report.backup.unwrap()).is_file());
 }
 
-/// The highlight `kobo-1` of Piranesi on the Kobo and in the library, on both sides without
-/// a note.
 fn kobo_1_on_both_sides(env: &Env) -> LibraryId {
     let lib = env.imported();
     piranesi_at(&env.kobo(), "kobo-1", (0, 1), 1);
@@ -762,7 +737,6 @@ fn change_in_library(env: &Env, lib: &LibraryId, change: &HighlightChange) {
         .unwrap();
 }
 
-/// Sets values of the row of `kobo-1` on the Kobo, with a later time of its last change.
 fn change_on_kobo(env: &Env, set: &str) {
     let sql = format!(
         "UPDATE Bookmark SET {set}, DateModified = '2031-01-01T00:00:00Z'
@@ -771,7 +745,6 @@ fn change_on_kobo(env: &Env, set: &str) {
     assert_eq!(kobo_db(env).execute(&sql, []).unwrap(), 1);
 }
 
-/// The actions of the rows that change a highlight that both sides have.
 fn updates(env: &Env, lib: &LibraryId, direction: SyncDirection, merge: bool) -> Vec<SyncAction> {
     let preview = env.preview(lib, direction);
     let rows = preview.rows.iter();
@@ -793,7 +766,6 @@ fn a_note_that_only_the_library_has_stays_when_the_sync_merges() {
     assert_eq!(highlight.note.as_deref(), Some("Mine."));
     assert_eq!(highlight.kind, ryn_api::AnnotationKind::Note);
     assert_eq!(highlight.color, HighlightColor::Blue);
-    // Now only the note differs: merging changes nothing, and replacing deletes the note.
     let left = |merge| updates(&env, &lib, SyncDirection::FromDevice, merge);
     assert_eq!(left(true), [SyncAction::Keep]);
     assert_eq!(left(false), [SyncAction::Update]);
@@ -818,8 +790,6 @@ fn a_note_that_only_the_kobo_has_stays_when_the_sync_merges() {
     assert_eq!(row(&env, "kobo-1").unwrap().1, None);
 }
 
-/// The read of an e-reader removes the joiners of an emoji (`ryn_parse::clean`): that is no
-/// change of the note.
 #[test]
 fn a_note_with_a_joined_emoji_is_the_same_on_both_sides_and_stays_whole() {
     const FAMILY: &str = "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467} read with the kids";
@@ -831,11 +801,9 @@ fn a_note_with_a_joined_emoji_is_the_same_on_both_sides_and_stays_whole() {
     let in_library = || library_note(&env, &lib, "kobo-1").unwrap();
     assert_eq!(on_kobo().as_deref(), Some(FAMILY));
 
-    // Nobody changed the highlight: no direction has a change of it.
     for direction in [SyncDirection::FromDevice, SyncDirection::ToDevice] {
         assert_eq!(updates(&env, &lib, direction, true), [], "{direction:?}");
     }
-    // A change of only the colour, or of only the date, leaves the note of each side.
     change_on_kobo(&env, "Color = 2");
     env.sync(&lib, SyncDirection::FromDevice);
     assert_eq!(in_library().color, HighlightColor::Blue);

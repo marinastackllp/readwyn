@@ -1,10 +1,5 @@
-//! The canonical text of a book.
-//!
-//! The canonical text of a chapter is its body text with all tags ignored. A block
-//! boundary and every run of whitespace become one space. It is the same for an EPUB and
-//! for Kobo's KEPUB of it, because the KEPUB conversion only wraps text in `koboSpan`
-//! elements and adds wrapper `div`s. Positions in a book are character offsets in this
-//! text, so a position taken from one file applies to the other.
+//! The canonical text is the same for an EPUB and for the KEPUB that a Kobo has of it, so a
+//! position of one file applies to the other.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::ops::Range;
@@ -22,71 +17,40 @@ use crate::epub::{Book, MAX_ENTRY_SIZE, ReadBudget, resolve_href};
 use crate::markup::{Token, Tokenizer, local_name};
 use crate::meta::decode_text_file;
 
-/// The version of the canonical-text rules. Anchors record it. Raise it whenever a rule
-/// changes (for example, a tag joins [`BLOCKS`]), because the offsets of stored anchors
-/// then move. The frozen test `canonical_text_rules_are_frozen` fails until the version
-/// and the expected texts are updated together: it fixes the canonical text, the element
-/// positions (`koboSpan` offsets), the page breaks, and the paragraph breaks of sample
-/// chapters, because Kobo positions depend on them.
+/// Raise it if a rule of the canonical text changes (for example, a tag joins [`BLOCKS`]): the
+/// offsets of stored anchors then move.
 pub const CANONICAL_RULES: u32 = 1;
 
-/// The most characters of each side of the context of a highlight: the text before the
-/// highlight, and the text after it (`ChapterText::context`). A longer side is cut at the
-/// start or the end of a word near the limit.
+/// The most characters of each side of the context of a highlight.
 pub const MAX_CONTEXT: usize = 700;
 
-/// The most characters of the text of one footnote (`ChapterText::note`). A longer note
-/// is cut at the last space before the limit, and it ends with "…".
+/// The most characters of the text of one footnote. A longer note is cut and ends with "…".
 const MAX_NOTE: usize = 1000;
 
-/// The most steps of work for the text of one footnote: a character, a link that the
-/// text passes or leaves out, or a character of the label of a footnote reference. A
-/// real footnote takes about one step for each character and a few for each link, so
-/// it reaches [`MAX_NOTE`] characters within a few thousand steps. The reader asks for
-/// the note of each footnote reference of a chapter, so without this bound a crafted
-/// note full of links that it leaves out would cost its whole length on each call.
-/// If the steps run out, the note ends there with "…", or is empty if it has no text yet.
+/// [`MAX_NOTE`] does not count the links that a note leaves out, so a crafted note full of them
+/// needs this bound. A real note takes a few thousand steps.
 const NOTE_STEPS: usize = 64 * MAX_NOTE;
 
-/// The most bytes of documents that [`BookText`] reads from one book, after
-/// decompression. One ZIP entry can have up to 256 MB, so without a total a small
-/// archive of many compressed entries makes the reader allocate without end. The book
-/// of `corpus/` with the most text has about 20 MB of documents, so this is about six
-/// times that. The text of a document takes about 16 bytes for each character with the
-/// text as the file has it ([`BookText::open`]: about 2 GiB at this limit) and about 4
-/// bytes without it ([`BookText::open_for_reading`]: about 512 MiB), so the limit also
-/// bounds the memory of one open. A book with one document of more
-/// than this many bytes does not open.
+/// The most bytes of documents of one book: it bounds the memory of many compressed entries. The
+/// largest book of `corpus/` has 20 MB. The text takes about 4 bytes for each character.
 const MAX_BOOK_TEXT_BYTES: usize = 128 * 1024 * 1024;
 
-/// The most bytes of documents that [`BookText::open`] reads from one book, after
-/// decompression: it keeps the text as the file has it, about 16 bytes for each character,
-/// so this bounds the memory of one open to about 512 MiB. Only the capture of the
-/// highlights of an e-reader opens a book so; the book of `corpus/` with the most text has
-/// about 20 MB of documents. A larger book does not open, and its highlights come in
-/// without a capture.
+/// As [`MAX_BOOK_TEXT_BYTES`], for [`BookText::open`]: it also keeps the text of the file, about 16
+/// bytes for each character.
 const MAX_FILE_TEXT_BYTES: usize = 32 * 1024 * 1024;
 
-/// The most characters of the label of a page break marker that takes its label from
-/// its text. A printed page label is a number or a short word ("xii", "12"). Without a
-/// bound, many page break markers nested around a long text would each copy all of it.
+/// The most characters of a page label. Without it, nested page break markers around a long text
+/// each copy all of it.
 const MAX_PAGE_LABEL: usize = 100;
 
-/// The most entries of the page list of a navigation document or of an NCX that the text
-/// of a book keeps. A printed book has some hundred pages, and a long reference work some
-/// thousand. Without a bound, a page list of many long labels in a small compressed file
-/// takes the memory of the reader. The entries after this many are
-/// left out. A label of the page list keeps at most [`MAX_PAGE_LABEL`] characters too.
+/// The most entries of a page list. A long reference work has some thousand pages.
 const MAX_PAGE_LIST: usize = 100_000;
 
-/// A label of the page list, on one line and at most [`MAX_PAGE_LABEL`] characters.
 fn page_label(label: &str) -> String {
     spaced(label).chars().take(MAX_PAGE_LABEL).collect()
 }
 
-/// Adds the text of a label of the page list, while the label holds fewer than four times
-/// [`MAX_PAGE_LABEL`] characters, so a long text in one entry is not copied. The room
-/// above [`MAX_PAGE_LABEL`] is for the whitespace that [`page_label`] collapses.
+/// Four times the limit: [`page_label`] collapses the white space later.
 fn push_label_text(label: &mut String, text: &str) {
     let room = (4 * MAX_PAGE_LABEL).saturating_sub(label.chars().count());
     label.extend(text.chars().take(room));
@@ -153,69 +117,47 @@ struct Extent {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Link {
-    /// The link text in the canonical text.
     pub range: Range<usize>,
     pub href: String,
     pub id: Option<String>,
-    /// A footnote reference (`epub:type="noteref"` or `role="doc-noteref"`).
     pub noteref: bool,
     pub backlink: bool,
 }
 
-/// The canonical text of one chapter file, with the positions of its elements.
 #[derive(Debug, Clone, Default)]
 pub struct ChapterText {
     chars: Vec<char>,
-    /// The spaces that separate blocks (paragraphs).
     breaks: BTreeSet<usize>,
-    /// The body text as the file has it, entities decoded.
     raw: Vec<char>,
-    /// For each raw character, its position in the canonical text. One more entry for
-    /// the end.
     raw_to_text: Vec<usize>,
-    /// For each raw character, its byte offset in the source. Only
-    /// [`ChapterText::parse_with_bytes`] keeps them.
     raw_bytes: Vec<usize>,
     elements: HashMap<String, Extent>,
     duplicated: HashSet<String>,
     links: Vec<Link>,
     page_breaks: Vec<(usize, String)>,
-    /// The text of the elements that the markup hides ([`hidden_by_markup`]): sorted
-    /// ranges that do not touch or overlap.
+    /// Sorted ranges that do not touch or overlap.
     hidden: Vec<Range<usize>>,
-    /// The formulas of the chapter, in document order ([`ChapterText::formulas`]).
     formulas: Vec<ChapterFormula>,
 }
 
-/// A formula of a chapter: a `math` element that is not inside another one.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ChapterFormula {
-    /// The range of the formula in the canonical text, with its annotations (hidden text:
-    /// [`hidden_by_markup`]).
     pub range: Range<usize>,
-    /// The markup of the `math` element, with its annotations, as XML. Element names lose
-    /// their namespace prefix. It is the source of the formula of the render tree of the
-    /// reader, so `ryn_math::parse` gives the same words for it.
+    /// The same source as in the render tree of the reader, so `ryn_math::parse` gives the same
+    /// words.
     pub mathml: String,
-    /// The description from the publisher: `aria-label`, else `alttext`, else the text of
-    /// an `annotation` with `encoding="text/plain"`, each run of whitespace as one space.
     pub description: Option<String>,
 }
 
-/// The formula that is open in the walk of a chapter.
 struct OpenFormula {
-    /// Its index in [`ChapterText::formulas`].
     index: usize,
-    /// The text of the `annotation` of plain text that is open in it, if any.
     annotation: Option<String>,
 }
 
-/// The text with each run of whitespace as one space, trimmed; `None` if it is empty.
 fn collapsed(text: &str) -> Option<String> {
     Some(text.split_whitespace().collect::<Vec<_>>().join(" ")).filter(|t| !t.is_empty())
 }
 
-/// Writes the start tag of an element of a formula.
 fn write_start(source: &mut String, name: &str, attrs: &[(&str, String)]) {
     source.push('<');
     source.push_str(name);
@@ -237,37 +179,26 @@ struct Open {
     raw_start: usize,
     block: bool,
     link: Option<usize>,
-    /// For a page break marker: the label from its attributes, if any.
+    /// The outer `None`: no page break marker. The inner `None`: its attributes give no label.
     page_break: Option<Option<String>>,
-    /// The element hides its text ([`hidden_by_markup`]).
     hides: bool,
-    /// The element starts a formula ([`ChapterFormula`]).
     formula: bool,
 }
 
-/// What [`walk`] reports about a chapter, in document order.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum WalkEvent<'a> {
-    /// An element starts. `position` is the canonical-text position of its first
-    /// character. Elements inside `head` are reported with `in_head` true; they have no
-    /// text.
     Open {
         name: &'a str,
         attrs: &'a [(&'a str, String)],
         position: usize,
         in_head: bool,
     },
-    /// An element ends. A void element ends right after it starts. An end tag first ends
-    /// the elements that are still open inside it. `position` is the canonical-text
-    /// position after the element's last character.
     Close {
         name: &'a str,
         position: usize,
     },
-    /// One character of body text. A non-whitespace character is at `position` in the
-    /// canonical text. A whitespace character gets the position that a space there would
-    /// have; the canonical text keeps one space for a whitespace run, or none at the
-    /// start of a block.
+    /// A whitespace character gets the position that a space there would have. The canonical text
+    /// can have no space there.
     Char {
         c: char,
         position: usize,
@@ -279,37 +210,25 @@ type Visitor<'v> = &'v mut dyn FnMut(WalkEvent);
 
 struct Builder<'v> {
     out: ChapterText,
-    /// False if the chapter keeps no text as the file has it: see
-    /// [`ChapterText::parse_for_reading`].
     file_text: bool,
-    /// True if the chapter keeps the source byte offset of each raw character.
     bytes: bool,
     gap: Gap,
     skip: usize,
     stack: Vec<Open>,
-    /// The number of elements of each name in `stack`. An end tag whose name no open
-    /// element has then costs no search of the stack, so a deep stack and many stray end
-    /// tags cannot make the walk quadratic.
+    /// The count of each name in `stack`: a stray end tag then needs no search of a deep stack.
     open_names: HashMap<String, usize>,
     visit: Option<Visitor<'v>>,
-    /// The formula that is open, if any.
     math: Option<OpenFormula>,
 }
 
-/// True if the reader hides an element by its markup alone: the readings of ruby (`rt`,
-/// `rp`; the reader shows the text of an `rt` over its base, outside the shown text), an element with the attribute `hidden`, a script, a style, the annotations of a
-/// formula (`in_math`: inside a `math` element), and the `epub:case` of an `epub:switch`,
-/// whose `epub:default` shows instead (`case`: the walk gives local names). The reader
-/// also hides an element that a style sheet hides (`display: none`); the canonical text
-/// does not read the style sheets. A footnote `aside` is shown text ([`footnote_aside`]).
+/// `case` is `epub:case` of an `epub:switch`: the reader shows its `epub:default`. An element that
+/// a style sheet hides stays in the shown text, because the canonical text reads no style sheets.
 pub fn hidden_by_markup(name: &str, attrs: &[(&str, String)], in_math: bool) -> bool {
     attrs.iter().any(|(n, _)| n.eq_ignore_ascii_case("hidden"))
         || matches!(name, "script" | "style" | "rt" | "rp" | "case")
         || (in_math && matches!(name, "annotation" | "annotation-xml"))
 }
 
-/// True for a footnote `aside` (`epub:type` footnote, rearnote, endnote, or note): the
-/// reader prints it as a small note of its chapter (`ReaderFootnoteEnd.dc.html`).
 pub fn footnote_aside(name: &str, attrs: &[(&str, String)]) -> bool {
     name == "aside"
         && attribute(attrs, "epub:type").is_some_and(|types| {
@@ -319,7 +238,6 @@ pub fn footnote_aside(name: &str, attrs: &[(&str, String)]) -> bool {
         })
 }
 
-/// Sorted ranges, with the ranges that touch or overlap joined.
 fn joined(mut ranges: Vec<Range<usize>>) -> Vec<Range<usize>> {
     ranges.sort_by_key(|r| r.start);
     let mut out: Vec<Range<usize>> = Vec::with_capacity(ranges.len());
@@ -469,8 +387,6 @@ impl Builder<'_> {
         if self.open_names.get(name).is_none_or(|&count| count == 0) {
             return;
         }
-        // The search stops at the element that it closes, so it costs no more than the
-        // elements that it takes off the stack.
         if let Some(pos) = self.stack.iter().rposition(|o| o.name == name) {
             let closed: Vec<Open> = self.stack.drain(pos..).collect();
             for open in &closed {
@@ -495,7 +411,6 @@ impl Builder<'_> {
             self.skip = self.skip.saturating_sub(1);
             return;
         }
-        // An empty element starts where the next character will be.
         let start = open.start;
         let end = self.out.chars.len().max(start);
         if let Some(math) = &mut self.math {
@@ -536,7 +451,6 @@ impl Builder<'_> {
             self.out.hidden.push(start..end);
         }
         if let Some(label) = open.page_break {
-            // Only the start of the text: see `MAX_PAGE_LABEL`.
             let label = label.unwrap_or_else(|| {
                 let cut = end.min(start.saturating_add(MAX_PAGE_LABEL));
                 self.out.slice(start..cut).trim().to_owned()
@@ -550,17 +464,14 @@ impl Builder<'_> {
         }
     }
 
-    /// Adds a text token. `offsets` gives the byte offset in `source` of each character
-    /// of `text` (see [`text_offsets`]); without them, each CR stays.
     fn text(&mut self, text: &str, offsets: &[usize], source: &[u8]) {
         if self.skip > 0 {
             return;
         }
         let mut chars = text.chars().enumerate().peekable();
         while let Some((i, c)) = chars.next() {
-            // A CR LF of the file is one LF, as an XML or HTML parser reads it (XML 1.0,
-            // section 2.11): a Kobo offset and an EPUB CFI count it once. A CR from a
-            // character reference (`&#13;`) stays.
+            // An XML or HTML parser reads a CR LF as one LF, so a Kobo offset and an EPUB CFI count
+            // it once. A CR from `&#13;` stays.
             if c == '\r'
                 && chars.peek().is_some_and(|&(_, next)| next == '\n')
                 && offsets
@@ -616,7 +527,6 @@ impl Builder<'_> {
     }
 }
 
-/// Composed form, with every run of whitespace as one space, trimmed.
 fn spaced(text: &str) -> String {
     text.nfc()
         .collect::<String>()
@@ -625,7 +535,6 @@ fn spaced(text: &str) -> String {
         .join(" ")
 }
 
-/// The label of a footnote reference: its digits as superscript, or its text.
 fn note_label(text: &str) -> String {
     let digits: String = text
         .chars()
@@ -642,18 +551,13 @@ fn note_label(text: &str) -> String {
 
 struct Rendered {
     text: String,
-    /// The characters of `text` from its first non-whitespace character on.
     kept: usize,
-    /// The render stops at a non-whitespace character once `kept` is more than this. The
-    /// text without its outer whitespace then has more than `limit` characters, and its
-    /// first `limit` characters are those of the whole text.
+    /// The render stops only at a non-whitespace character past the limit: the trimmed text is then
+    /// surely longer than `limit`.
     limit: usize,
     steps: usize,
     more: bool,
-    /// The render leaves out the text that the markup hides ([`ChapterText::shown`]).
     shown: bool,
-    /// The text so far ends with a space or a line break. A shown render starts with it
-    /// true unless text that is not a space comes before the range.
     last_space: bool,
     /// The text of each footnote reference in the chapter, and the start of its label in
     /// `text`, in bytes.
@@ -674,9 +578,6 @@ impl Rendered {
         }
     }
 
-    /// A render of the shown text, without limits. `after_text` counts the text before
-    /// the range as shown text that ends with a character that is not a space, as in
-    /// [`ChapterText::shown`].
     fn shown(after_text: bool) -> Rendered {
         Rendered {
             shown: true,
@@ -685,7 +586,6 @@ impl Rendered {
         }
     }
 
-    /// Takes one step of work. True if no step is left: the render stops.
     fn step(&mut self) -> bool {
         if self.steps == 0 {
             self.more = true;
@@ -695,7 +595,6 @@ impl Rendered {
         false
     }
 
-    /// Adds a character. True if the text is long enough: the render stops.
     fn push(&mut self, c: char) -> bool {
         self.text.push(c);
         self.last_space = c == ' ' || c == '\n';
@@ -711,9 +610,6 @@ impl Rendered {
     }
 }
 
-/// Reads a chapter and reports its elements and characters with their canonical-text
-/// positions. [`ChapterText::parse`] runs the same walk, so the positions are the same as
-/// the positions of the canonical text.
 pub fn walk(html: &str, visit: &mut dyn FnMut(WalkEvent)) {
     build(html, Some(visit), false);
 }
@@ -722,8 +618,6 @@ fn build(html: &str, visit: Option<Visitor<'_>>, file_text: bool) -> ChapterText
     build_with(html, visit, file_text, false)
 }
 
-/// The source byte offset of each character of a text token at `range`: a CDATA section
-/// is as the file has it, other text has its references decoded.
 fn text_offsets(html: &str, range: Range<usize>) -> Vec<usize> {
     let source = &html[range.clone()];
     match source.strip_prefix("<![CDATA[") {
@@ -796,17 +690,10 @@ impl ChapterText {
         build(html, None, true)
     }
 
-    /// Reads the body of a chapter, and keeps the byte offset in `html` of each character
-    /// of its text: see [`ChapterText::position_at_byte`]. A Kindle counts positions in
-    /// bytes of the book's text.
     pub fn parse_with_bytes(html: &str) -> ChapterText {
         build_with(html, None, true, true)
     }
 
-    /// The canonical-text position of the source byte offset `byte`: the position of the
-    /// first character of text at or after `byte` (whitespace counts where its space
-    /// would be). After the last character, the length of the text. `None` without byte
-    /// offsets ([`ChapterText::parse_with_bytes`]).
     pub fn position_at_byte(&self, byte: usize) -> Option<usize> {
         if self.raw_bytes.is_empty() {
             return None;
@@ -815,8 +702,6 @@ impl ChapterText {
         self.raw_to_text.get(raw).copied()
     }
 
-    /// The source byte offset of the character at the canonical-text `position`: the
-    /// first non-whitespace character there. `None` without byte offsets.
     pub fn byte_at_position(&self, position: usize) -> Option<usize> {
         if self.raw_bytes.is_empty() {
             return None;
@@ -826,9 +711,8 @@ impl ChapterText {
             .map(|r| self.raw_bytes[r])
     }
 
-    /// Reads the body of a chapter for the reader. The chapter keeps no text as the file
-    /// has it, which takes 12 bytes for each character: [`ChapterText::position_in_element`]
-    /// and [`ChapterText::span_position`] (the Kobo positions) give `None`.
+    /// Keeps no text of the file, which takes 12 bytes for each character, so
+    /// [`ChapterText::position_in_element`] and [`ChapterText::span_position`] give `None`.
     pub fn parse_for_reading(html: &str) -> ChapterText {
         build(html, None, false)
     }
@@ -837,7 +721,6 @@ impl ChapterText {
         self.chars.iter().collect()
     }
 
-    /// The canonical text, one `char` for each position.
     pub fn chars(&self) -> &[char] {
         &self.chars
     }
@@ -857,8 +740,6 @@ impl ChapterText {
             .unwrap_or_default()
     }
 
-    /// The formulas of the chapter, in document order. Find in the book speaks a formula
-    /// in the context of a match with the words that the reader speaks for it.
     pub fn formulas(&self) -> &[ChapterFormula] {
         &self.formulas
     }
@@ -867,7 +748,6 @@ impl ChapterText {
         &self.links
     }
 
-    /// The text of the element with this ID, if exactly one element has it.
     pub fn element(&self, id: &str) -> Option<Range<usize>> {
         if self.duplicated.contains(id) {
             return None;
@@ -875,9 +755,8 @@ impl ChapterText {
         self.elements.get(id).map(|e| e.start..e.end)
     }
 
-    /// The position `units` UTF-16 units into the text of the element with this ID, as
-    /// the file has it. Kobo counts highlight offsets this way. `None` if the ID is
-    /// missing or duplicated, or if the offset is past the element's text.
+    /// Kobo counts the offset of a highlight in UTF-16 units of the element's text as the file has
+    /// it.
     pub fn position_in_element(&self, id: &str, units: usize) -> Option<usize> {
         if self.duplicated.contains(id) {
             return None;
@@ -899,11 +778,6 @@ impl ChapterText {
         self.raw_to_text.get(at).copied()
     }
 
-    /// The Kobo position of a canonical-text position: the `kobo.*` span and the offset in
-    /// it, counted in UTF-16 units of the span's text as the file has it. This is the
-    /// inverse of [`ChapterText::position_in_element`]. For a start, `position` is the
-    /// first character; for an end (`end` true), the position after the last character,
-    /// so the offset is after that character in its span.
     pub fn span_position(&self, position: usize, end: bool) -> Option<(String, usize)> {
         let target = if end {
             position.checked_sub(1)?
@@ -926,11 +800,6 @@ impl ChapterText {
         Some((id.clone(), units))
     }
 
-    /// The shown text of `range`: the canonical text without the text of the elements
-    /// that the markup hides ([`hidden_by_markup`]), without outer spaces. A hidden element
-    /// between two spaces leaves one space. Without hidden text in the range, it is the
-    /// canonical text of the range without its outer spaces. A highlight stores this text:
-    /// the reader does not show the hidden text.
     pub fn shown_slice(&self, range: Range<usize>) -> String {
         let mut text: String = self
             .shown(range, false, usize::MAX)
@@ -941,9 +810,6 @@ impl ChapterText {
         text
     }
 
-    /// Up to `count` characters of the shown text from `start` on
-    /// ([`ChapterText::shown_slice`], without the trim of the end). A bookmark keeps this text at its
-    /// place.
     pub fn shown_from(&self, start: usize, count: usize) -> String {
         self.shown(start..self.chars.len(), false, count)
             .into_iter()
@@ -951,25 +817,17 @@ impl ChapterText {
             .collect()
     }
 
-    /// True if the markup hides some text of the chapter.
     pub fn has_hidden(&self) -> bool {
         !self.hidden.is_empty()
     }
 
-    /// The shown text of the whole chapter, each character with its position, if the
-    /// markup hides some text of it ([`ChapterText::shown_slice`], without the trim of
-    /// the end). `None` if the markup hides no text: the shown text is then the canonical
-    /// text. Find in the book searches this text.
     pub fn shown_chars(&self) -> Option<Vec<(usize, char)>> {
         self.has_hidden()
             .then(|| self.shown(0..self.chars.len(), false, usize::MAX))
     }
 
-    /// The characters of the shown text of `range`, each with its position, up to `limit`
-    /// of them. A space is left out where the shown text before it is empty or ends with a
-    /// space; `after_text` counts the text before `range` as shown text that ends with a
-    /// character that is not a space. The work is linear in the range and its hidden
-    /// ranges.
+    /// A hidden element between two spaces leaves one space. `after_text`: shown text without a
+    /// space at its end comes before `range`.
     pub(crate) fn shown(
         &self,
         range: Range<usize>,
@@ -999,18 +857,13 @@ impl ChapterText {
         out
     }
 
-    /// Up to `count` characters of the shown text before `position`, as the shown text of
-    /// the whole chapter has them ([`ChapterText::shown`] from the start).
-    /// A position past the chapter has none.
     pub(crate) fn shown_before(&self, position: usize, count: usize) -> String {
         if position > self.chars.len() {
             return String::new();
         }
         let mut at = position;
-        // The hidden ranges that start before `at`: the one before `next` is the last.
         let mut next = self.hidden.partition_point(|h| h.start < at);
         let mut out: Vec<char> = Vec::new();
-        // The shown text has a character before `at` that is not a space.
         let text_before = |mut at: usize, mut next: usize| {
             while at > 0 {
                 if next > 0 && self.hidden[next - 1].end >= at {
@@ -1037,16 +890,12 @@ impl ChapterText {
             }
             out.push(c);
         }
-        // The shown text leaves out a space that no character comes before.
         if out.last() == Some(&' ') && !text_before(at, next) {
             out.pop();
         }
         out.iter().rev().collect()
     }
 
-    /// The range without its outer spaces, if its text equals `quote` in composed form
-    /// with whitespace runs as one space, or if its shown text does
-    /// ([`ChapterText::shown_slice`]). Nothing else matches.
     pub fn quote(&self, range: Range<usize>, quote: &str) -> Option<Range<usize>> {
         if range.start > range.end || range.end > self.len() {
             return None;
@@ -1079,8 +928,6 @@ impl ChapterText {
             .unwrap_or(self.len())
     }
 
-    /// From the start of the paragraph of `range.start` to the end of the paragraph of
-    /// `range.end`. A paragraph break in the text that the markup hides does not count.
     pub fn shown_paragraphs(&self, range: Range<usize>) -> Range<usize> {
         let mut start = self.paragraph_start(range.start);
         while let Some(hidden) = start.checked_sub(1).and_then(|b| self.hidden_at(b)) {
@@ -1093,7 +940,6 @@ impl ChapterText {
         start..end
     }
 
-    /// The text of a range ([`ChapterText::render_into`] without limits). The tests read it.
     #[cfg(test)]
     fn render(&self, range: Range<usize>, skip: &dyn Fn(&Link) -> bool) -> String {
         let mut out = Rendered::new(usize::MAX, usize::MAX);
@@ -1101,19 +947,11 @@ impl ChapterText {
         out.text
     }
 
-    /// The text of a range into `out`, until `out` stops it: block boundaries as line
-    /// breaks, footnote references as their labels, and links that `skip` names left out.
-    /// For a [`Rendered::shown`], the text that the markup hides is left out too, with
-    /// the spaces of [`ChapterText::shown`]. The work is linear in the characters, the
-    /// links, and the hidden ranges of the range.
     fn render_into(&self, range: Range<usize>, skip: &dyn Fn(&Link) -> bool, out: &mut Rendered) {
         let end = range.end.min(self.chars.len());
         let mut at = range.start;
-        // The links are in document order, so their starts never decrease: the links
-        // that start at `at` follow each other, and `next` only moves forward.
+        // The links are in document order, so their starts never decrease.
         let mut next = self.links.partition_point(|l| l.range.start < at);
-        // The first hidden range that ends after `at`; past the end if nothing is hidden
-        // from `out`.
         let mut hidden = if out.shown {
             self.hidden.partition_point(|h| h.end <= at)
         } else {
@@ -1139,7 +977,6 @@ impl ChapterText {
                     return;
                 }
             }
-            // The first link in document order that starts here and ends in the range.
             let mut link = None;
             for candidate in &self.links[next..] {
                 if candidate.range.start != at {
@@ -1171,8 +1008,6 @@ impl ChapterText {
             let c = self.chars[at];
             let line = c == ' ' && self.breaks.contains(&at);
             if out.shown && c == ' ' && out.last_space {
-                // A hidden range between two spaces leaves one space, and a line break
-                // wins over a space.
                 if line && out.text.ends_with(' ') {
                     out.text.pop();
                     out.text.push('\n');
@@ -1187,8 +1022,7 @@ impl ChapterText {
         }
     }
 
-    /// Adds the label of the footnote reference with the text at `range`, as
-    /// [`note_label`] gives it, one character at a time. True if `out` stops the render.
+    /// The same label as [`note_label`], one character at a time, so that `out` can stop it.
     fn push_label(&self, range: Range<usize>, out: &mut Rendered) -> bool {
         let text = &self.chars[range];
         let mut digits = false;
@@ -1221,11 +1055,6 @@ impl ChapterText {
         false
     }
 
-    /// The paragraph before, the highlight's own paragraph, and the paragraph after, in
-    /// the shown text ([`ChapterText::shown_slice`]): the text that the markup hides is
-    /// not in it, and a hidden block (an element with the attribute `hidden`) is no
-    /// paragraph. Each side is shortened at a word to [`MAX_CONTEXT`] characters. `note`
-    /// gives the text of a footnote reference.
     pub fn context(
         &self,
         range: Range<usize>,
@@ -1294,32 +1123,21 @@ impl ChapterText {
         }
     }
 
-    /// The hidden range with the character at `at`, if the markup hides it.
     fn hidden_at(&self, at: usize) -> Option<&Range<usize>> {
         let next = self.hidden.partition_point(|h| h.end <= at);
         self.hidden.get(next).filter(|h| h.start <= at)
     }
 
-    /// True if the markup hides the character at `at`.
     fn in_hidden(&self, at: usize) -> bool {
         self.hidden_at(at).is_some()
     }
 
-    /// True if `at` is a space that the markup does not hide, after which a word of the
-    /// context can start or before which it can end.
     fn shown_space(&self, at: usize) -> bool {
         self.chars[at] == ' ' && !self.in_hidden(at)
     }
 
-    /// The start of the context before `start`: the start of the paragraph before the
-    /// paragraph of `start`, and false; or, if more than [`MAX_CONTEXT`] characters come
-    /// before `start` from there, the start of a word near that limit, and true. The walk
-    /// goes back over the shown text: it skips the hidden ranges, and a paragraph without
-    /// a shown character that is not a space is no paragraph. The work is linear in the
-    /// characters of the context and the hidden ranges in it.
     fn context_start(&self, start: usize) -> (usize, bool) {
         let mut at = start;
-        // The hidden ranges that start before `at`: the one before `next` is the last.
         let mut next = self.hidden.partition_point(|h| h.start < at);
         let mut own_start = false;
         let mut text = false;
@@ -1355,10 +1173,6 @@ impl ChapterText {
         (0, false)
     }
 
-    /// The end of the context after `end`: the end of the paragraph after the paragraph
-    /// of `end`, and false; or, if more than [`MAX_CONTEXT`] characters come after `end`
-    /// up to there, the end of a word near that limit, and true. The walk goes over the
-    /// shown text as in [`ChapterText::context_start`].
     fn context_end(&self, end: usize) -> (usize, bool) {
         let len = self.chars.len();
         let mut at = end;
@@ -1397,19 +1211,12 @@ impl ChapterText {
         (len, false)
     }
 
-    /// The text of the footnote with this ID, without the link back to `reference` (the
-    /// ID of the footnote reference) or any other backlink. If the ID names an inline
-    /// element, the footnote is the paragraph that holds it.
     pub fn note(&self, id: &str, reference: Option<&str>) -> Option<String> {
         let mut steps = NOTE_STEPS;
         self.note_within(id, reference, &mut steps)
     }
 
-    /// [`ChapterText::note`] with the steps of work that are left to the caller in
-    /// `steps`: the note takes at most [`NOTE_STEPS`] of them, and `steps` loses the steps
-    /// that the note took. The caller that asks for many notes, for example the render of
-    /// a chapter with a footnote reference for each note, then bounds the work of all of
-    /// them together. With no step left, the note is `None`.
+    /// `steps` is the budget that all notes of a chapter share: the note takes its steps from it.
     pub fn note_within(
         &self,
         id: &str,
@@ -1433,8 +1240,6 @@ impl ChapterText {
                         .is_some_and(|(_, fragment)| percent::decode(fragment) == r)
                 })
         };
-        // The render stops once the note is sure to be cut, so the work of one note
-        // does not grow with the size of its target.
         let given = NOTE_STEPS.min(*steps);
         let mut out = Rendered::new(MAX_NOTE, given);
         self.render_into(range, &back, &mut out);
@@ -1452,10 +1257,7 @@ impl ChapterText {
     }
 }
 
-/// Carries a range from one version of a chapter to another. If the texts are equal, the
-/// range stays. Otherwise the range must lie in the text that both versions share at
-/// their start, or in the text that both share at their end. The caller checks the text
-/// at the result. A reversed range (start after end) gives `None`.
+/// The caller must check the text at the result.
 pub fn carry_range(
     from: &ChapterText,
     to: &ChapterText,
@@ -1480,8 +1282,6 @@ pub fn carry_range(
     if range.end <= prefix {
         Some(range)
     } else if range.start >= a.len() - suffix && range.end <= a.len() {
-        // `p` is at least `a.len() - suffix`, and `suffix` is at most `b.len()`, so the
-        // shift stays in `0..=b.len()`.
         let shift = |p: usize| (p + b.len()).checked_sub(a.len());
         Some(shift(range.start)?..shift(range.end)?)
     } else {
@@ -1489,43 +1289,27 @@ pub fn carry_range(
     }
 }
 
-/// The canonical text of every document of a book, the reading order, and the printed
-/// page numbers.
 #[derive(Debug, Default)]
 pub struct BookText {
     spine: Vec<String>,
     spine_lookup: PathIndex,
-    /// The text before each spine document.
     offsets: Vec<usize>,
     total: usize,
-    /// The text of each document, under the first path of the book that names its
-    /// archive entry.
     chapters: HashMap<String, ChapterText>,
-    /// The other paths of the book that name the archive entry of a document in
-    /// `chapters` (in another ASCII case), with the path that `chapters` has.
     aliases: HashMap<String, String>,
-    /// The paths of `chapters` and then of `aliases`, in the order of the book, and their
-    /// index, for [`BookText::chapter_path`].
     chapter_names: Vec<String>,
     chapter_lookup: PathIndex,
-    /// For each spine index, the first spine index of the same document. A spine can
-    /// name one document many times (also through an alias). The pages of a document are
-    /// at its first spine index only, so a repeated document does not repeat its page
-    /// breaks once for each spine entry.
+    /// For each spine index, the first one of the same document: a spine can name one document many
+    /// times.
     page_spine: Vec<usize>,
-    /// Page starts: the first spine index of the document (see `page_spine`), position,
-    /// label. Sorted.
+    /// Sorted: the index of `page_spine`, the position, and the label.
     pages: Vec<(usize, usize, String)>,
 }
 
-/// The most threads that parse the documents of one book (`parse_documents_within`).
-/// The threads are also at most the parallelism of the computer and the number of
-/// documents.
+/// The most threads that parse the documents of one book.
 const MAX_PARSE_THREADS: usize = 4;
 
-/// The first index of each path in a list (the spine, the paths of the chapters), so that
-/// a page list of many entries over a long spine, or a spine of many paths that no chapter
-/// has, does not compare each path with each path of the list.
+/// A page list of many entries over a long spine must not compare each path with each path.
 #[derive(Debug, Default)]
 struct PathIndex {
     exact: HashMap<String, usize>,
@@ -1547,8 +1331,6 @@ impl PathIndex {
         index
     }
 
-    /// The first index of `path` in the list, else the first index of a path that is the
-    /// same in composed form (NFC) or in other ASCII case.
     fn find(&self, path: &str) -> Option<usize> {
         if let Some(&i) = self.exact.get(path) {
             return Some(i);
@@ -1562,13 +1344,11 @@ impl PathIndex {
     }
 }
 
-/// The names of the entries of an archive, to find the entry that [`Book::read_entry`]
-/// reads for a path: the entry of that name, else the first entry whose name differs
-/// only in ASCII case.
+/// Finds the same entry as [`Book::read_entry`]: the exact name, else the first name in another
+/// ASCII case.
 #[derive(Default)]
 struct EntryNames {
     exact: HashSet<String>,
-    /// The first name of each name in ASCII lower case.
     folded: HashMap<String, String>,
 }
 
@@ -1591,7 +1371,6 @@ impl EntryNames {
         names
     }
 
-    /// The name of the entry that `path` reads, or `path` if no entry matches.
     fn entry(&self, path: &str) -> String {
         if self.exact.contains(path) {
             return path.to_owned();
@@ -1603,11 +1382,6 @@ impl EntryNames {
     }
 }
 
-/// Parses the documents of the book at `path`. The documents are independent, so several
-/// threads parse them, and each thread reads its own handle on the archive. A book of 60
-/// chapters of 70 KB took 22 ms on one thread. An error if the documents have more than
-/// [`MAX_BOOK_TEXT_BYTES`] bytes together, or with the text as the file has it, more than
-/// [`MAX_FILE_TEXT_BYTES`] bytes.
 fn parse_documents(
     path: &Path,
     documents: &[String],
@@ -1621,10 +1395,6 @@ fn parse_documents(
     parse_documents_within(path, documents, file_text, limit as u64)
 }
 
-/// [`parse_documents`] with a budget of `limit` bytes of documents. A read that fails
-/// takes the bytes that it decompressed too, so that many documents that each fail after
-/// a large decompression cannot get around the budget. A document
-/// whose header gives a size over `MAX_ENTRY_SIZE` is left out before it decompresses.
 fn parse_documents_within(
     path: &Path,
     documents: &[String],
@@ -1636,7 +1406,6 @@ fn parse_documents_within(
     let too_large = AtomicBool::new(false);
     let chapters = Mutex::new(HashMap::new());
     let work = || {
-        // A thread reads entries only: the package file was parsed once, by the caller.
         let Ok(mut book) = Book::open_entries(path) else {
             return;
         };
@@ -1654,8 +1423,6 @@ fn parse_documents_within(
                 too_large.store(true, Ordering::Relaxed);
                 return;
             }
-            // A document whose bytes are another kind of file has no text
-            // (`is_binary_document`): it reads as a missing document.
             if let Ok(Some(bytes)) = result
                 && !crate::meta::is_binary_document(&bytes)
             {
@@ -1673,7 +1440,6 @@ fn parse_documents_within(
     if threads <= 1 {
         work();
     } else {
-        // If a thread does not start, the threads that run take its documents.
         thread::scope(|scope| {
             for _ in 1..threads {
                 let _ = thread::Builder::new().spawn_scoped(scope, work);
@@ -1690,12 +1456,10 @@ fn parse_documents_within(
     Ok(chapters.into_inner())
 }
 
-/// The directory of a path inside the archive, with a final `/`, or empty.
 fn directory(path: &str) -> &str {
     path.rfind('/').map_or("", |i| &path[..=i])
 }
 
-/// An href relative to `document`: the full path and the decoded fragment.
 fn target(document: &str, href: &str) -> (String, Option<String>) {
     let fragment = href
         .split_once('#')
@@ -1709,14 +1473,11 @@ fn target(document: &str, href: &str) -> (String, Option<String>) {
     (path, fragment)
 }
 
-/// The rule of [`PathIndex::find`]: the same path, or the same path in composed form (NFC) or
-/// in other ASCII case. The tests compare the index with it.
 #[cfg(test)]
 fn same_path(a: &str, b: &str) -> bool {
     a == b || a.nfc().eq(b.nfc()) || a.eq_ignore_ascii_case(b)
 }
 
-/// The `(href, label)` pairs of the `page-list` navigation of an EPUB 3 nav document.
 fn nav_page_list(src: &str) -> Vec<(String, String)> {
     let mut pages = Vec::new();
     let mut depth = 0usize;
@@ -1771,7 +1532,6 @@ fn nav_page_list(src: &str) -> Vec<(String, String)> {
     pages
 }
 
-/// The `(src, label)` pairs of the `pageList` of an NCX.
 fn ncx_page_list(src: &str) -> Vec<(String, String)> {
     let mut pages = Vec::new();
     let mut in_list = false;
@@ -1815,8 +1575,6 @@ fn ncx_page_list(src: &str) -> Vec<(String, String)> {
 }
 
 impl BookText {
-    /// Reads every document of an EPUB (or KEPUB) for the reader: see
-    /// [`ChapterText::parse_for_reading`].
     pub fn open_for_reading(path: &Path) -> Result<BookText, FormatError> {
         BookText::read(path, false)
     }
@@ -1830,10 +1588,8 @@ impl BookText {
         let spine = book.spine_documents();
         let mut hrefs = book.html_documents();
         hrefs.extend(spine.iter().cloned());
-        // One document for each archive entry. `Book::read_entry` also reads an entry
-        // for a path in another ASCII case, so several paths can name one entry: the
-        // first one reads it, and the others are aliases of it. Without this, a book
-        // could make the reader read and keep one large entry once for each path.
+        // `Book::read_entry` ignores the ASCII case, so many paths can name one large entry. Read
+        // and keep each entry once.
         let entries = EntryNames::read(path);
         let mut documents = Vec::new();
         let mut aliases = HashMap::new();
@@ -1920,7 +1676,6 @@ impl BookText {
             })
             .collect();
         if pages.is_empty() {
-            // No page list: the page break markers in the text, once for each document.
             for (index, entry) in text.spine.iter().enumerate() {
                 if text.page_spine[index] != index {
                     continue;
@@ -1940,21 +1695,16 @@ impl BookText {
         Ok(text)
     }
 
-    /// The first spine index of `path`, else of a path that [`PathIndex::find`] matches.
     fn spine_index(&self, path: &str) -> Option<usize> {
         self.spine_lookup.find(path)
     }
 
-    /// The text of the document that the book names with exactly this path.
     fn stored(&self, path: &str) -> Option<&ChapterText> {
         self.chapters
             .get(path)
             .or_else(|| self.chapters.get(self.aliases.get(path)?))
     }
 
-    /// The document's path as the book names it. A path in another Unicode form or ASCII
-    /// case matches. A map finds it, so a path that the book does not have costs one
-    /// lookup.
     pub fn chapter_path(&self, path: &str) -> Option<&str> {
         let index = self.chapter_lookup.find(path)?;
         self.chapter_names.get(index).map(String::as_str)
@@ -1968,15 +1718,9 @@ impl BookText {
         &self.spine
     }
 
-    /// The spine document whose canonical text matches `chapter` best: an equal text,
-    /// else the most text that both share at their start and at their end (at least 32
-    /// characters, or the whole of the shorter text). Two editions of a book can name
-    /// their chapter files differently; this finds a chapter by its text.
     pub fn chapter_by_text(&self, chapter: &ChapterText) -> Option<&str> {
         let wanted = chapter.chars();
         let mut best: Option<(usize, &str)> = None;
-        // A spine can name one document many times. Its text gives the same result each
-        // time, and the first path wins, so each document is compared once.
         let mut compared: HashSet<*const ChapterText> = HashSet::new();
         for path in &self.spine {
             let Some(candidate) = self.stored(path) else {
@@ -2009,11 +1753,7 @@ impl BookText {
 
     pub fn location(&self, path: &str, position: usize) -> Option<AnnotationLocation> {
         let index = self.spine_index(self.chapter_path(path)?)?;
-        // A position past the end of the chapter must not overflow: the share is at
-        // most 1 anyway.
         let at = self.offsets[index].saturating_add(position);
-        // The pages of a document are at its first spine index. They are sorted, so the
-        // last page that starts at or before the position is found by a binary search.
         let page_index = self.page_spine.get(index).copied().unwrap_or(index);
         let after = self
             .pages
@@ -2032,7 +1772,6 @@ impl BookText {
         })
     }
 
-    /// The context of a range in a chapter, with the footnotes that it refers to.
     pub fn context(&self, path: &str, range: Range<usize>) -> Option<AnnotationContext> {
         let path = self.chapter_path(path)?;
         let chapter = self.stored(path)?;

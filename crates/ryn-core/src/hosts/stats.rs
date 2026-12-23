@@ -1,6 +1,3 @@
-//! The glue of `ryn-stats`: `impl StatsHost for Core`, `Core::as_stats`, and the `pub` methods of
-//! `Core` that forward to the reading stats and year in review (`ryn_stats`).
-
 use ryn_api::{ApiResult, Filter, LibraryId, LibraryInfo};
 use ryn_covers::KnownThumbs;
 use ryn_stats::{StatsFields, StatsHost};
@@ -35,25 +32,19 @@ impl StatsHost for Core {
 }
 
 impl Core {
-    /// `Core` as the host of `ryn-stats`.
     pub(crate) fn as_stats(&self) -> &dyn StatsHost {
         self
     }
 
-    /// The year of the card of `library` today, and true if the user closed that card.
-    /// `None` outside the season.
     pub fn review_season(&self, library: &LibraryId) -> ApiResult<Option<(i32, bool)>> {
         self.as_stats().review_season(library)
     }
 }
 
-/// A core over a temporary home, with a clock that a test moves on.
 #[cfg(test)]
 #[path = "stats_support_tests.rs"]
 mod support;
 
-/// The facts of a library are counted again when the reader closes, if Stats counted
-/// that library before (`recount_kept_facts` of `dyn ryn_stats::StatsHost`).
 #[cfg(test)]
 #[path = "stats_kept_tests.rs"]
 mod kept;

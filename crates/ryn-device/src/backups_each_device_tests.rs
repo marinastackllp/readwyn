@@ -1,6 +1,5 @@
 use super::*;
 
-/// A backup of `name` in `backups` that holds a file.
 fn backup(backups: &Path, name: &str) {
     fs::create_dir_all(backups.join(name)).unwrap();
     fs::write(backups.join(name).join("KoboReader.sqlite"), b"db").unwrap();
@@ -28,7 +27,6 @@ fn a_backup_name_gives_its_time_its_kind_and_its_device() {
         parse_backup_name("2026-10-03T20-19-47Z.1a2b3c4d").map(|n| (n.kind, n.device)),
         Some(("", Some("1a2b3c4d")))
     );
-    // Not a device: not 8 lowercase hexadecimal digits.
     assert_eq!(
         parse_backup_name("2026-10-03T20-19-47Z-kindle.1A2B3C4D").map(|n| n.device),
         Some(None)
@@ -49,8 +47,6 @@ fn the_suffix_of_a_device_holds_the_start_of_its_id() {
     assert_eq!(device_suffix("-kindle", Some("1a2b")), "-kindle");
 }
 
-/// The prune keeps the newest `KEEP_BACKUPS` of each device of the kind: the backups of
-/// another device, of no known device, and of another kind stay.
 #[test]
 fn the_prune_keeps_the_newest_backups_of_each_device() {
     let root = tempfile::tempdir().unwrap();
@@ -93,8 +89,6 @@ fn the_prune_keeps_the_newest_backups_of_each_device() {
     assert!(keep.is_dir());
 }
 
-/// A prune without a device in its suffix (a writer that does not know the device) prunes
-/// each device of the kind too: the backups of no known device count as one device.
 #[test]
 fn a_prune_without_a_device_keeps_the_backups_of_each_device() {
     let root = tempfile::tempdir().unwrap();

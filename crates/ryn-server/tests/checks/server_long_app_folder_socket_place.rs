@@ -1,4 +1,3 @@
-// The mode bits and the length limit of a socket path are of macOS and Linux.
 #![cfg(unix)]
 
 use std::os::unix::fs::PermissionsExt;
@@ -6,7 +5,6 @@ use std::path::{Path, PathBuf};
 
 #[test]
 fn sec_a_long_app_folder_puts_the_socket_where_other_users_cannot_write() {
-    // A user name of 60 letters: the socket in the app folder would be too long.
     let app = PathBuf::from(format!(
         "/Users/{}/Library/Application Support/readwyn",
         "u".repeat(60)
@@ -21,7 +19,6 @@ fn sec_a_long_app_folder_puts_the_socket_where_other_users_cannot_write() {
     );
 
     let parent = path.parent().unwrap_or(Path::new("/"));
-    // If the folder does not exist yet, the server makes it with its own user and mode.
     if let Ok(meta) = std::fs::metadata(parent) {
         let mode = meta.permissions().mode();
         assert_eq!(

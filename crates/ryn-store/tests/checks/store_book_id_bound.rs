@@ -35,9 +35,6 @@ fn sec_the_bound_of_book_ids_is_2_to_the_40() {
     assert_eq!(MAX_BOOK_ID, 1 << 40);
 }
 
-/// An attacker writes records with the book IDs `i64::MAX` and 2^40 + 1 into the log of
-/// the library (for example through a synced library folder). The cache skips them, so
-/// the owner's Mac still gives each new book its own ID.
 #[test]
 fn sec_a_huge_book_id_in_the_log_does_not_stop_new_books() {
     let root = temp_root("sec_a_huge_book_id_in_the_log_does_not_stop_new_books");
@@ -73,8 +70,6 @@ fn sec_a_huge_book_id_in_the_log_does_not_stop_new_books() {
     assert_eq!(owner.next_book_id().unwrap(), BookId(2));
 }
 
-/// A book ID above the bound never reaches the log, and the ID after the bound is an
-/// error, not a wrapped ID.
 #[test]
 fn sec_book_ids_stop_at_the_bound() {
     let root = temp_root("sec_book_ids_stop_at_the_bound");

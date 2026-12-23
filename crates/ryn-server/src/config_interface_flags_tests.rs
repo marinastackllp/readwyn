@@ -1,4 +1,3 @@
-// The flags and `is_up_and_not_loopback` exist only on macOS and Linux.
 #![cfg(unix)]
 
 use super::*;
@@ -9,7 +8,6 @@ fn flag(value: libc::c_int) -> u32 {
 
 #[test]
 fn mut_an_interface_that_is_down_is_not_listed() {
-    // A Wi-Fi interface that is off: the system keeps its other flags.
     let down = flag(libc::IFF_BROADCAST) | flag(libc::IFF_MULTICAST);
     assert!(!is_up_and_not_loopback(down));
     assert!(!is_up_and_not_loopback(0));

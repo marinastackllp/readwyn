@@ -1,6 +1,3 @@
-//! The spine colour of each cover of the 3D library: a sample of the grid thumbnail of the
-//! cover, or of the cover.
-
 use std::path::{Path, PathBuf};
 use std::thread;
 
@@ -9,16 +6,11 @@ use ryn_covers::{ThumbBox, decode_cover};
 
 use crate::MAX_THREADS;
 
-/// The size of the image that the spine colour of a cover is sampled from.
 const SAMPLE: ThumbBox = ThumbBox {
     width: 36,
     height: 54,
 };
 
-/// The spine colour of each cover ([`ryn_library3d::cover_color`] of a sample of 36 × 54
-/// pixels), by the file name of its blob: `None` for a cover that does not decode. Each cover
-/// is read from its grid thumbnail in `folder` if there is one, else from the cover file; the
-/// function makes no thumbnail.
 pub(crate) fn spine_colors(
     folder: &Path,
     covers: &[(String, PathBuf)],
@@ -44,7 +36,6 @@ pub(crate) fn spine_colors(
             .into_iter()
             .flat_map(|(part, thread)| match thread {
                 Ok(handle) => handle.join().unwrap_or_default(),
-                // The system started no thread for this part: this thread samples it.
                 Err(_) => spine_colors_of(folder, part),
             })
             .collect()

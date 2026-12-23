@@ -6,13 +6,11 @@ publish.workspace = true
 license.workspace = true
 
 [dependencies]
-# The name of the knob `READWYN_ESPEAK`.
 ryn-knobs.workspace = true
 ryn-parse.workspace = true
 jpeg-encoder.workspace = true
 rusqlite.workspace = true
 zip.workspace = true
-# The temporary files of the encoders of the audio of the sample book of read-along audio.
 tempfile.workspace = true
 
 [[bin]]

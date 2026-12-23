@@ -1,6 +1,3 @@
-//! A cover image for each book: a gradient, a title band, a disc, and a fine grain, in
-//! colours from the book's seed. The grain gives the JPEG the size of a real cover.
-
 use crate::plan::{CoverPlan, Rng};
 
 fn colour(rng: &mut Rng) -> [f32; 3] {
@@ -44,7 +41,6 @@ pub fn jpeg(plan: &CoverPlan) -> Vec<u8> {
                     top[2] * (1. - t) + bottom[2] * t,
                 ]
             };
-            // xorshift64 grain of about ±8 levels.
             grain ^= grain << 13;
             grain ^= grain >> 7;
             grain ^= grain << 17;

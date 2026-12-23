@@ -1,11 +1,7 @@
-//! The repair of a false end of central directory record.
-
 use std::io::{Cursor, Write};
 
 use super::*;
 
-/// A stored ZIP archive of `names`, each with a few bytes. The archive has no comment, so
-/// its end record is its last 22 bytes.
 fn zip_of(names: &[&str]) -> Vec<u8> {
     let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
     let stored =
@@ -64,7 +60,6 @@ fn a_directory_that_does_not_end_at_the_end_record_is_not_repaired() {
     let mut bytes = zip_of(&["001.jpg", "002.jpg"]);
     let end = bytes.len() - 22;
     bytes[end + 16..end + 20].copy_from_slice(&0xFFFF_FF00u32.to_le_bytes());
-    // The size of the directory is one byte short.
     let size = u32::from_le_bytes(bytes[end + 12..end + 16].try_into().unwrap());
     bytes[end + 12..end + 16].copy_from_slice(&(size - 1).to_le_bytes());
     let file = file_of(&bytes);

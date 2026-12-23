@@ -37,8 +37,6 @@ fn the_lens_goes_first_and_does_not_come_back() {
     assert!(c.levels[0].lens && c.levels[0].detail);
     assert!(!c.levels[1].lens && !c.levels[1].detail);
     assert_eq!(c.levels[1].shadows, ShadowQuality::Soft);
-    // The passes of the bloom cost little GPU time below the full render scale, but a
-    // frame of many passes waits for the work of other processes on a busy GPU.
     assert!(c.levels[1..].iter().all(|l| !l.lens));
     let mut c = c;
     for level in [1, c.levels.len() - 1] {
@@ -61,8 +59,6 @@ fn the_frame_takes_four_lamps_at_half_the_render_scale_before_the_scale_goes_low
     assert!(c.levels[few..].iter().all(|l| l.lamps == 4));
     assert_eq!(c.levels[few - 1].scale, 0.5);
     assert_eq!(c.levels[few].scale, 0.5);
-    // Below half the render scale: two more steps, about 0.58 × the pixels of 0.5, for
-    // a GPU that other processes keep busy.
     let lower: Vec<f32> = c.levels[few + 1..].iter().map(|l| l.scale).collect();
     assert_eq!(lower.len(), 2, "{lower:?}");
     assert!((lower[0] - 0.435).abs() < 1e-3, "{lower:?}");
@@ -92,7 +88,6 @@ fn fast_frames_keep_the_full_quality() {
 #[test]
 fn slow_frames_lower_the_detail_before_the_refresh_is_missed() {
     let mut c = controller();
-    // 6.5 ms: over the share (6.25 ms) of a 120 Hz frame, under the refresh.
     c.frame(6.5);
     assert_eq!(c.state().level, 0, "one frame over the share is not enough");
     c.frame(6.5);
@@ -144,7 +139,6 @@ fn a_cut_lowers_the_detail_until_fast_frames_show_the_new_view() {
 #[test]
 fn the_level_does_not_swing_near_the_target() {
     let mut c = controller();
-    // A GPU time that the full quality cannot keep, and one level below can.
     let mut changes = 0;
     let mut last = c.state().level;
     for _ in 0..2000 {

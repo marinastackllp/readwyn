@@ -1,19 +1,12 @@
-//! The tone map: from linear HDR colour to sRGB display values. The shader
-//! `shaders/post.metal` does the same on the GPU; these CPU functions are the reference for
-//! the tests and for the scene logic.
+//! `shaders/post.metal` does the same on the GPU; these functions are the reference for the tests
+//! and for the scene logic.
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ToneMap {
-    /// The Khronos PBR Neutral curve: colours below about 0.76 keep their value and hue
-    /// (minus a small offset of the darkest channel, taken from all channels in proportion,
-    /// so that a dark colour keeps its hue); brighter colours roll off to white.
     #[default]
     Neutral,
-    /// The ACES filmic fit by Krzysztof Narkowicz: more contrast, desaturated highlights.
     AcesFilmic,
-    /// AgX (Troy Sobotka's curve, with the polynomial fit of Benjamin Wrensch): a log
-    /// encoding with a wide range, soft highlights that turn to white without a hue shift,
-    /// as film does.
+    /// Troy Sobotka's curve, with the polynomial fit of Benjamin Wrensch.
     Agx,
 }
 
@@ -51,12 +44,9 @@ const AGX_OUTSET: [[f32; 3]; 3] = [
     [-0.016_493_94, -0.016_493_94, 1.251_936_4],
 ];
 
-/// The AgX tone map of one linear sRGB colour.
 pub fn agx(rgb: [f32; 3]) -> [f32; 3] {
     const MIN_EV: f32 = -12.473_93;
-    /// The top of the log encoding of the AgX curve, in stops (log2 of the linear value).
-    /// A brighter channel clamps to the top of the curve. With `MIN_EV`, the encoding
-    /// covers 16.5 stops. `shaders/post.metal` and
+    /// In stops: a brighter channel clamps to the top of the curve. `shaders/post.metal` and
     /// `shaders/wgsl/post.wgsl` use the same value.
     const MAX_EV: f32 = 4.026_069;
     let c = mat3(AGX_INSET, mat3(SRGB_TO_2020, rgb));
@@ -76,8 +66,7 @@ pub fn neutral(mut c: [f32; 3]) -> [f32; 3] {
     const DESATURATION: f32 = 0.15;
     let x = c[0].min(c[1]).min(c[2]);
     let offset = if x < 0.08 { x - 6.25 * x * x } else { 0.04 };
-    // The toe takes the offset from the brightest channel and the same share from the
-    // others, so that a dark colour keeps its hue.
+    // Each channel loses the same share, so that a dark colour keeps its hue.
     let peak = c[0].max(c[1]).max(c[2]);
     if peak > 0.0 {
         let f = 1.0 - offset / peak;
@@ -98,7 +87,7 @@ pub fn neutral(mut c: [f32; 3]) -> [f32; 3] {
     })
 }
 
-/// The ACES filmic fit of Narkowicz (2015), per channel.
+/// The fit of Narkowicz (2015).
 pub fn aces(x: f32) -> f32 {
     let x = x.max(0.0);
     ((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14)).clamp(0.0, 1.0)
@@ -121,7 +110,6 @@ pub fn srgb_decode(v: f32) -> f32 {
     }
 }
 
-/// The 8-bit sRGB value that the tone-map pass writes for a linear HDR colour.
 pub fn display_value(curve: ToneMap, exposure: f32, rgb: [f32; 3]) -> [u8; 3] {
     tone_map(curve, rgb.map(|v| v * exposure)).map(|v| (srgb_encode(v) * 255.0).round() as u8)
 }

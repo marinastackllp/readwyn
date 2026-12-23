@@ -1,8 +1,5 @@
-//! The player: first-person movement with collision, and the camera that follows it.
-//!
-//! The simulation runs in fixed steps of [`TICK`], whatever the frame rate. The camera
-//! interpolates between the last two steps, so the movement is the same at 60 Hz, at
-//! 120 Hz, and with uneven frames.
+//! The simulation runs in fixed steps of [`TICK`], and the camera interpolates between the last
+//! two, so the movement is the same at 60 Hz, at 120 Hz, and with uneven frames.
 
 use std::f64::consts::PI;
 
@@ -10,58 +7,39 @@ use super::world::World;
 use super::{EYE, HEIGHT, STEP, Vec3, spring};
 
 pub const WALK_SPEED: f64 = 1.5;
-/// The speed with Shift.
 pub const RUN_SPEED: f64 = 3.0;
 pub const TURN_SPEED: f64 = 120.0 * PI / 180.0;
 pub const JUMP_HEIGHT: f64 = 0.46;
 pub const GRAVITY: f64 = 9.81;
 pub const TICK: f64 = 1.0 / 240.0;
-/// The view stops 1° short of straight up and straight down.
+/// 1° short of straight up and straight down.
 pub const MAX_PITCH: f64 = 89.0 * PI / 180.0;
-/// The default look speed: the turn of the view for one point of mouse movement.
+/// The turn for one point of mouse movement.
 pub const LOOK_SPEED: f64 = 0.0022;
 
-/// The rate of the speed toward the speed of the keys while a key is held. The speed
-/// follows a critically damped curve: it starts with no jerk, has no overshoot, and
-/// reaches 95 % after 4.74 / rate seconds (0.2 s).
+/// The speed reaches 95 % after 4.74 / rate seconds (0.2 s).
 pub const START_RATE: f64 = 23.7;
-/// The rate when no key is held: the speed falls to 5 % in 0.15 s.
+/// The speed falls to 5 % in 0.15 s.
 pub const STOP_RATE: f64 = 31.6;
-/// The rate in the air: a jump keeps most of its speed.
+/// Low, so that a jump keeps most of its speed.
 pub const AIR_RATE: f64 = 4.0;
-/// The camera height after a step up or down goes through two filters: a first-order lag
-/// with this rate, then a critically damped spring with [`CAMERA_RATE`]. The camera rises
-/// smoothly over a stair: its speed and its acceleration have no jump at a step, and it
-/// does not overshoot at the top. Together they lag about 0.18 s behind the feet.
+/// A first-order lag, then a critically damped spring: the speed and the acceleration of the camera
+/// have no jump at a step. Together they lag about 0.18 s behind the feet.
 pub const CAMERA_LAG_RATE: f64 = 20.0;
 pub const CAMERA_RATE: f64 = 15.0;
-/// After a long stall, the simulation catches up by at most this time, so that it does
-/// not fall behind for ever.
+/// So that the simulation does not fall behind for ever after a long stall.
 pub const MAX_CATCH_UP: f64 = 0.25;
-/// The height of the eye above the feet in a crouch (C): a person who squats on the heels
-/// with the back upright, to read the bottom shelves.
 pub const CROUCH_EYE: f64 = 1.0;
-/// The height of the eye above the feet on tiptoe (V): the heels 8 cm up, and the back and
-/// the neck stretched about 5 cm, to read the top shelves.
+/// The heels 8 cm up, and the back and the neck stretched about 5 cm.
 pub const TIPTOE_EYE: f64 = 1.78;
-/// A tiptoe keeps the eye this far under a solid above it, as the head keeps the eye
-/// 0.15 m under a ceiling while the player stands ([`HEIGHT`] − [`EYE`]).
 pub const HEAD_ROOM: f64 = HEIGHT - EYE;
-/// A tiptoe that would rise less than this does not happen.
 pub const MIN_TIPTOE: f64 = 0.02;
-/// The eye never comes nearer than this to a solid above it: more than the near plane of
-/// the camera (5 cm), so that the camera never sees through a shelf.
+/// More than the near plane of the camera (5 cm), so that the camera never sees through a shelf.
 pub const EYE_CLEARANCE: f64 = 0.06;
-/// The change of the eye height between the stances goes through two filters, as a step
-/// does: a first-order lag with this rate, then a critically damped spring with
-/// [`STANCE_RATE`]. A crouch reaches 95 % in about 0.63 s, at most 1.8 m/s and 15 m/s²:
-/// a person goes down and up at about this pace.
+/// A crouch reaches 95 % in about 0.63 s, at most 1.8 m/s and 15 m/s²: about the pace of a person.
 pub const STANCE_LAG_RATE: f64 = 10.0;
 pub const STANCE_RATE: f64 = 10.0;
 
-/// The keys that are down, as the UI maps them: W and the up arrow walk forward, S and the
-/// down arrow walk back, A and D walk to the side, the left and right arrows turn. C
-/// (`crouch`) and V (`tiptoe`) change the stance when they go down.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Input {
     pub forward: bool,
@@ -77,7 +55,6 @@ pub struct Input {
 }
 
 impl Input {
-    /// True if a key that moves or turns the player is down. Such a key stops a glide.
     pub fn moves(&self) -> bool {
         self.forward
             || self.back
@@ -88,34 +65,23 @@ impl Input {
             || self.jump
     }
 
-    /// True if a key that moves the player on the floor or jumps is down: such a key ends
-    /// a crouch or a tiptoe.
     pub fn walks(&self) -> bool {
         self.forward || self.back || self.left || self.right || self.jump
     }
 }
 
-/// How the player stands: the height of the eye. C crouches, or stands up from a crouch; V
-/// rises on tiptoe, or stands from a tiptoe. A press changes the stance only on the ground.
-/// A movement key stands: Space in a crouch stands up and jumps at once. A turn keeps the
-/// stance.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Stance {
-    /// The eye at [`EYE`].
     #[default]
     Stand,
-    /// The eye at [`CROUCH_EYE`].
     Crouch,
-    /// The eye at [`TIPTOE_EYE`], or lower under a solid.
     Tiptoe,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct Pose {
     pub eye: Vec3,
-    /// The turn about the vertical axis. 0 looks along -z; a positive yaw turns left.
     pub yaw: f64,
-    /// The tilt up (positive) or down.
     pub pitch: f64,
 }
 
@@ -140,7 +106,6 @@ impl Pose {
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct State {
     feet: Vec3,
-    /// The speed on the floor, and its rate of change.
     vx: f64,
     vz: f64,
     ax: f64,
@@ -150,13 +115,9 @@ struct State {
     yaw: f64,
     turn: f64,
     turn_rate: f64,
-    /// The camera height relative to the eye height over the feet, after a step, and its
-    /// rate of change. `camera_lag` is the output of the first filter.
     camera: f64,
     camera_rate: f64,
     camera_lag: f64,
-    /// The eye height of the stance relative to [`EYE`], its rate of change, and the
-    /// output of its first filter.
     stance: f64,
     stance_rate: f64,
     stance_lag: f64,
@@ -167,15 +128,10 @@ pub struct Player {
     cur: State,
     prev: State,
     pitch: f64,
-    /// The time that the simulation has not run yet: less than one tick.
     clock: f64,
     jump_down: bool,
-    /// The last place where the player stood: the player goes back there if it falls out
-    /// of the world.
     safe: Vec3,
     stance: Stance,
-    /// C and V as the last frame gave them, and a press that the next step takes: a press
-    /// counts once, also in a frame that runs no step.
     crouch_down: bool,
     tiptoe_down: bool,
     crouch_pressed: bool,
@@ -183,8 +139,6 @@ pub struct Player {
 }
 
 impl Player {
-    /// A player with the feet at `feet`, looking along `yaw`. The feet go down to the
-    /// ground under them, or up onto a step.
     pub fn new(world: &World, feet: Vec3, yaw: f64) -> Player {
         let mut feet = feet;
         let ground = world.ground(feet.x, feet.z, feet.y + STEP);
@@ -225,15 +179,8 @@ impl Player {
         }
     }
 
-    /// The player that takes over from the camera at `pose`, at the end of a glide or when
-    /// a key stops it, or after the reader. The camera does not move: the feet go below
-    /// the eye, and a small difference to the ground is smoothed like a step. An eye at the
-    /// height of a crouch or of a tiptoe above the floor (the user clicked "Read" there)
-    /// keeps that stance. If the pose is inside a solid, the player moves to the nearest
-    /// free place.
     pub fn take_over(world: &World, pose: Pose) -> Player {
         let eye = pose.eye;
-        // The floor under an eye that is lower or higher than a stand.
         let other = world
             .ground(eye.x, eye.z, eye.y - CROUCH_EYE + EYE_CLEARANCE)
             .map(|floor| (floor, eye.y - floor))
@@ -270,7 +217,7 @@ impl Player {
         player
     }
 
-    /// The feet of the simulation (not interpolated).
+    /// Of the simulation, not interpolated.
     pub fn feet(&self) -> Vec3 {
         self.cur.feet
     }
@@ -283,14 +230,11 @@ impl Player {
         self.cur.on_ground
     }
 
-    /// The stance that the eye goes to.
     pub fn stance(&self) -> Stance {
         self.stance
     }
 
-    /// Turns the view by a mouse movement of (`dx`, `dy`) points, at once and exactly:
-    /// no acceleration and no smoothing. `look_speed` is the setting "Look speed" (the
-    /// default is [`LOOK_SPEED`]).
+    /// At once and exactly: no acceleration and no smoothing.
     pub fn look(&mut self, dx: f64, dy: f64, look_speed: f64) {
         let d = -dx * look_speed;
         self.cur.yaw += d;
@@ -298,9 +242,6 @@ impl Player {
         self.pitch = (self.pitch - dy * look_speed).clamp(-MAX_PITCH, MAX_PITCH);
     }
 
-    /// One step of the movement. The player is never inside a solid: a step that would put
-    /// it inside one (for example a step under a low ceiling) does not happen. A player that
-    /// falls out of the world goes back to the last place where it stood.
     pub fn update(&mut self, world: &World, input: &Input, dt: f64) {
         self.crouch_pressed |= input.crouch && !self.crouch_down;
         self.tiptoe_pressed |= input.tiptoe && !self.tiptoe_down;
@@ -317,7 +258,6 @@ impl Player {
         self.clock = self.clock.max(0.0);
     }
 
-    /// The camera of the frame: between the last two steps of the simulation.
     pub fn pose(&self) -> Pose {
         let t = (self.clock / TICK).clamp(0.0, 1.0);
         let feet = self.prev.feet.lerp(self.cur.feet, t);
@@ -347,7 +287,6 @@ impl Player {
         }
         s.yaw += s.turn * h;
 
-        // The speed of the keys: a diagonal is not faster.
         let side = axis(input.right, input.left);
         let ahead = axis(input.forward, input.back);
         let (sin, cos) = s.yaw.sin_cos();
@@ -396,7 +335,6 @@ impl Player {
         }
         let mut y = s.feet.y;
 
-        // Up onto a step, or onto a low solid that the player reaches in a jump.
         if let Some(g) = world.ground(x, z, y + STEP)
             && g > y
         {
@@ -450,8 +388,7 @@ impl Player {
 
         let feet = Vec3::new(x, y, z);
         if world.is_inside(feet) {
-            // A place that the rules above do not cover, for example a step under a low
-            // ceiling: the player stays where it was.
+            // For example a step under a low ceiling, which the rules above do not cover.
             s.feet = start;
             (s.vx, s.vz, s.ax, s.az) = (0.0, 0.0, 0.0, 0.0);
         } else {
@@ -468,13 +405,10 @@ impl Player {
         self.stance_tick(world, input);
     }
 
-    /// The stance: C and V when they go down, a key that walks or jumps, and the eye
-    /// height that follows it smoothly. A tiptoe stays [`HEAD_ROOM`] under a solid above.
     fn stance_tick(&mut self, world: &World, input: &Input) {
         let h = TICK;
         let s = &mut self.cur;
         let feet = s.feet;
-        // The rise that the solids above let a tiptoe have.
         let room = world
             .ceiling(feet.x, feet.z, feet.y + EYE)
             .map_or(f64::INFINITY, |c| c - feet.y - EYE - HEAD_ROOM)
@@ -507,9 +441,7 @@ impl Player {
         };
         s.stance_lag = target + (s.stance_lag - target) * (-STANCE_LAG_RATE * h).exp();
         (s.stance, s.stance_rate) = spring(s.stance, s.stance_rate, s.stance_lag, STANCE_RATE, h);
-        // The eye never goes into a solid above it, also on a walk under a low shelf while
-        // the eye still comes down from a tiptoe. The target keeps the head room; this
-        // limit, nearer, only acts if the eye comes down too slowly.
+        // On a walk under a low shelf, the eye can come down from a tiptoe too slowly.
         let limit = room + HEAD_ROOM - EYE_CLEARANCE;
         if s.stance > limit {
             s.stance = limit;
@@ -519,7 +451,6 @@ impl Player {
     }
 }
 
-/// The free place nearest to `feet` on rings around it, up to 2 m away.
 fn nearest_free(world: &World, feet: Vec3) -> Vec3 {
     for ring in 1..=40 {
         let r = f64::from(ring) * 0.05;

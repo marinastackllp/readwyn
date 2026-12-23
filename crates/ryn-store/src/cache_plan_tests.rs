@@ -39,8 +39,6 @@ fn plan(cache: &Cache, sql: &str) -> Vec<String> {
         .unwrap()
 }
 
-/// "Which book has this file?" seeks the file: a double click on a file reads no list
-/// of the books of a library.
 #[test]
 fn the_book_of_a_file_comes_from_the_indexes_of_the_blobs() {
     let dir = tempfile::tempdir().unwrap();
@@ -66,8 +64,6 @@ fn the_book_of_a_file_comes_from_the_indexes_of_the_blobs() {
     assert!(!plan.contains("SCAN"), "{plan}");
 }
 
-/// The count of notes reads only the partial index `annotations_noted`: a list of
-/// books and the counts of the Notebook never seek the rows of the annotations.
 #[test]
 fn the_counts_of_notes_read_the_covering_index_of_noted_annotations() {
     let dir = tempfile::tempdir().unwrap();
@@ -93,7 +89,6 @@ fn the_counts_of_notes_read_the_covering_index_of_noted_annotations() {
         .unwrap();
     let cache = store.cache();
 
-    // The counts of a long list and of a short one (`fill_lists`).
     let (long, short) = (note_counts_sql("1"), note_counts_sql("book IN (1)"));
     for sql in [long.as_str(), short.as_str(), HIGHLIGHT_COUNTS] {
         let details = plan(cache, sql);
@@ -103,7 +98,6 @@ fn the_counts_of_notes_read_the_covering_index_of_noted_annotations() {
                 .any(|d| d.contains("USING COVERING INDEX annotations_noted")),
             "{sql}: {details:?}"
         );
-        // No step seeks the rows of the annotations table.
         assert!(
             !details.iter().any(|d| d.contains(" n USING INDEX")),
             "{sql}: {details:?}"
@@ -118,10 +112,6 @@ fn the_counts_of_notes_read_the_covering_index_of_noted_annotations() {
     assert_eq!(cache.highlight_counts().unwrap(), (3, 1, 1));
 }
 
-/// The list of all books in the orders that the library opens with (Date added and
-/// Recent, the latest first) and in the order of the titles walks an index: SQLite sorts
-/// no rows. In the two first orders, the query of the IDs of the kept rows reads the
-/// index only (`crates/ryn-store/src/cache.rs`, module doc, "The first read of a library").
 #[test]
 fn the_list_in_its_first_orders_walks_an_index() {
     let dir = tempfile::tempdir().unwrap();
@@ -158,8 +148,6 @@ fn the_list_in_its_first_orders_walks_an_index() {
     }
 }
 
-/// A column that is never NULL sorts the same without its order of the NULLs: the list
-/// keeps its order (`list_sql`).
 #[test]
 fn the_list_without_the_order_of_the_nulls_keeps_its_order() {
     let dir = tempfile::tempdir().unwrap();

@@ -13,8 +13,6 @@ const DOCUMENT_TEXT: usize = 8 * 1024 * 1024;
 
 const ITEMREFS: usize = 40;
 
-/// The largest entry that the EPUB reader reads (`MAX_ENTRY_SIZE` of `epub.rs`). A text
-/// of a whole book that is larger than this is not a book that the importer must keep.
 const LIMIT: usize = 256 * 1024 * 1024;
 
 fn write_crafted_epub() -> PathBuf {
@@ -69,11 +67,6 @@ fn write_crafted_epub() -> PathBuf {
     path
 }
 
-/// An EPUB of about 40 KB with one document of 8 MiB of text and 40 spine `itemref`
-/// elements that all refer to it. Without a limit, the text is about 320 MiB (the one
-/// document 40 times), and `parts.join` holds it twice. The safe behavior: the
-/// extraction rejects the file, or the text is at most 256 MiB (for example because each
-/// spine document counts once, or because the total has a limit).
 #[test]
 fn sec_epub_text_of_repeated_spine_itemrefs_stays_bounded() {
     let path = write_crafted_epub();

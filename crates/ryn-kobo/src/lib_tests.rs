@@ -135,7 +135,6 @@ fn sanitizes_characters_that_fat_refuses() {
         "Who_ What_ _Why__How_"
     );
     assert_eq!(sanitize_component("Trailing dots..."), "Trailing dots");
-    // A name that starts with a dot is a hidden file.
     assert_eq!(sanitize_component("...Leading dots"), "Leading dots");
     assert_eq!(sanitize_component(" . .hack"), "hack");
     assert_eq!(sanitize_component(""), "Untitled");
@@ -314,8 +313,6 @@ fn matches_by_calibre_uuid_before_title() {
 
 #[test]
 fn a_calibre_id_from_another_library_does_not_match() {
-    // Book 9 of another calibre library is on the device; this library's book 9 is
-    // a different book.
     let library = vec![LibraryBook {
         id: BookId(9),
         title: "Emma".into(),
@@ -347,7 +344,6 @@ fn lists_database_books_and_files_the_kobo_has_not_imported_yet() {
     known.read_status = 1;
     known.percent_read = 40;
     write_device(&mount, &[known]);
-    // Copied after the last eject: a file without a database row.
     fs::create_dir_all(mount.join("Books")).unwrap();
     fs::write(mount.join("Books/ஜெயமோகன் - அறம்.epub"), b"epub").unwrap();
     fs::write(mount.join("Books/Notes.PDF"), b"pdf").unwrap();
@@ -387,8 +383,6 @@ fn lists_database_books_and_files_the_kobo_has_not_imported_yet() {
 
 #[test]
 fn decomposed_unicode_file_names_match_their_database_rows() {
-    // The database row is in composed form (NFC). The file system reports the same
-    // name in decomposed form (NFD), as macOS can for FAT volumes.
     let composed = "ஜெயமோகன்/அறம் - ஜெயமோகன்.epub";
     let decomposed: String = composed.nfd().collect();
     assert_ne!(composed, decomposed);
@@ -500,7 +494,6 @@ fn reading_leaves_no_wal_files_on_the_device() {
     let root = tempfile::tempdir().unwrap();
     write_device(&root.path().join("KOBOeReader"), &[annotated_book()]);
     let device = detect(root.path()).remove(0);
-    // The real database is in WAL mode.
     let db = device.database();
     Connection::open(&db)
         .unwrap()
@@ -552,7 +545,6 @@ fn reads_the_colour_of_each_highlight() {
     )
     .unwrap();
     drop(conn);
-    // A firmware without the `Color` column gives no colour.
     let old = device.read_annotations().unwrap();
     assert!(old.iter().all(|a| a.color.is_none()));
     assert_eq!(old.len(), found.len());

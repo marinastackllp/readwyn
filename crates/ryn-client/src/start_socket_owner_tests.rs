@@ -13,7 +13,6 @@ fn only_a_socket_of_this_user_can_be_the_server_of_this_mac() {
     assert!(!socket_of_this_user(&plain));
     assert!(!socket_of_this_user(&dir.path().join("missing.sock")));
 
-    // A file of another user (root): the tests do not run as root.
     // SAFETY: geteuid has no preconditions.
     if unsafe { libc::geteuid() } != 0 {
         assert!(!socket_of_this_user(Path::new("/dev/null")));

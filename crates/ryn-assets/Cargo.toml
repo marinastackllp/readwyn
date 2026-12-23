@@ -11,20 +11,13 @@ ryn-api.workspace = true
 ryn-text.workspace = true
 ryn-host.workspace = true
 ryn-http.workspace = true
-# The SHA-256 of the fonts of the scripts and of the fonts of the reader.
 ryn-hash.workspace = true
-# The check of a font file of the reader (`reader_fonts`).
 ryn-formats.workspace = true
-# The table of the materials of the 3D library (`library3d_materials`).
 ryn-library3d.workspace = true
-# The locks of the downloads.
 parking_lot.workspace = true
 
 [dev-dependencies]
-# The host of the tests: a temporary folder of the app and a fake HTTP client (`TestHost`),
-# and `Settings::save` for the tests that write a file of the settings as it is.
 ryn-host = { workspace = true, features = ["test-support"] }
-# The skip of a test whose tool or resource is missing.
 ryn-test-rules.workspace = true
 tempfile.workspace = true
 

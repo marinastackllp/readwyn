@@ -1,4 +1,3 @@
-// A FIFO is a file of Unix.
 #![cfg(unix)]
 //! The test uses a FIFO, because a link to `/dev/zero` would fill the memory of the host.
 

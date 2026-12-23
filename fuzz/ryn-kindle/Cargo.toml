@@ -11,7 +11,6 @@ cargo-fuzz = true
 libfuzzer-sys = "0.4"
 ryn-kindle = { path = "../../crates/ryn-kindle" }
 ryn-formats = { path = "../../crates/ryn-formats" }
-# The private files: the book of the target krds_book_state.
 ryn-test-rules = { path = "../../tools/test-rules" }
 
 [[bin]]

@@ -1,6 +1,3 @@
-//! A load that starts after a change of the user while an earlier load of the same list
-//! runs: the reply of the earlier load is older than the change.
-
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -8,11 +5,9 @@ use ryn_api::{ApiError, LibraryInfo, PartialBackend};
 
 use super::*;
 
-/// The e-reader options and the libraries of this computer.
 struct ThisMac {
     options: Mutex<DeviceOptions>,
     libraries: Mutex<Vec<LibraryInfo>>,
-    /// The loads that read all they show: their reply is on its way to the window.
     read: AtomicUsize,
 }
 
@@ -61,7 +56,6 @@ type Opened<'a> = (
     &'a mut gpui::VisualTestContext,
 );
 
-/// Settings on `tab` after its loads.
 fn opened(cx: &mut gpui::TestAppContext, tab: Tab) -> Opened<'_> {
     let library = |id: &str| LibraryInfo {
         id: LibraryId(id.into()),
@@ -84,7 +78,6 @@ fn opened(cx: &mut gpui::TestAppContext, tab: Tab) -> Opened<'_> {
     (backend, view, vcx)
 }
 
-/// Settings on `tab` while the reply of a load of the tab is on its way.
 fn with_a_reply_on_its_way(cx: &mut gpui::TestAppContext, tab: Tab) -> Opened<'_> {
     let (backend, view, vcx) = opened(cx, tab);
     let before = backend.read.load(Ordering::SeqCst);
@@ -104,7 +97,6 @@ fn an_option_that_changes_while_the_e_readers_load_stays() {
         skip_finished_when_reopened: !old.skip_finished_when_reopened,
         ..old
     };
-    // The end of the save of `SettingsWindow::set_device_options`.
     PartialBackend::set_device_options(backend.as_ref(), changed).unwrap();
     view.update(vcx, |v, cx| {
         v.state.device_options = changed;
@@ -119,7 +111,6 @@ fn an_option_that_changes_while_the_e_readers_load_stays() {
 fn an_order_that_changes_while_the_libraries_load_stays() {
     let mut cx = gpui::TestAppContext::single();
     let (backend, view, vcx) = with_a_reply_on_its_way(&mut cx, Tab::Libraries);
-    // The end of the save of `SettingsWindow::move_library`.
     view.update(vcx, |v, cx| {
         let order = v.state.begin_move_library(2, 0).unwrap();
         PartialBackend::set_library_order(backend.as_ref(), &order).unwrap();
@@ -132,8 +123,6 @@ fn an_order_that_changes_while_the_libraries_load_stays() {
     assert_eq!(shown, ["comics", "home", "kids"]);
 }
 
-/// The window hears its own change, and the activation of a new window asks for its lists:
-/// neither loads a list a second time.
 #[test]
 fn an_opening_and_a_change_load_a_list_once() {
     for (tab, reload) in [

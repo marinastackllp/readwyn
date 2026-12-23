@@ -1,7 +1,5 @@
 use super::*;
 
-/// A JPEG header: SOI, an APP1 segment of `app_len` bytes, a DQT, and a frame header
-/// of kind `sof`. No scan data follows.
 pub(crate) fn jpeg_header(width: u16, height: u16, sof: u8, app_len: usize) -> Vec<u8> {
     let mut b = vec![0xFF, 0xD8];
     if app_len > 0 {
@@ -72,17 +70,14 @@ fn a_png_gif_and_webp_give_their_size() {
         b.resize(b.len().max(30), 0);
         b
     };
-    // Lossy: a frame tag, the start code, then 14-bit width and height.
     let mut vp8 = vec![0x10, 0x02, 0x00, 0x9D, 0x01, 0x2A];
     vp8.extend(1000u16.to_le_bytes());
-    vp8.extend((1500u16 | 0x4000).to_le_bytes()); // a scale in the top bits
+    vp8.extend((1500u16 | 0x4000).to_le_bytes());
     assert_eq!(image_size(&riff(b"VP8 ", &vp8)), Some((1000, 1500)));
-    // Lossless: the signature, then 14 bits of width - 1 and 14 bits of height - 1.
     let bits: u32 = (2000 - 1) | ((1500 - 1) << 14);
     let mut vp8l = vec![0x2F];
     vp8l.extend(bits.to_le_bytes());
     assert_eq!(image_size(&riff(b"VP8L", &vp8l)), Some((2000, 1500)));
-    // Extended: flags, then the canvas width - 1 and height - 1 in 24 bits each.
     let mut vp8x = vec![0x10, 0, 0, 0];
     vp8x.extend(&(4999u32).to_le_bytes()[..3]);
     vp8x.extend(&(2u32).to_le_bytes()[..3]);
@@ -114,7 +109,6 @@ fn a_reader_skips_large_segments_up_to_the_limit() {
     assert_eq!(size_from_reader(&mut &b""[..]), None);
 }
 
-/// A BMP: the file header and an info header of `dib` bytes.
 pub(crate) fn bmp_header(width: i32, height: i32, dib: u32) -> Vec<u8> {
     let mut b = b"BM".to_vec();
     b.extend(0u32.to_le_bytes());
@@ -141,9 +135,7 @@ fn a_bmp_gives_its_size_from_its_info_header() {
             "{dib}"
         );
     }
-    // A bitmap stored from the top down has a negative height.
     assert_eq!(image_size(&bmp_header(600, -900, 40)), Some((600, 900)));
-    // The core header of OS/2 and Windows 2: 16-bit sides.
     assert_eq!(image_size(&bmp_header(320, 240, 12)), Some((320, 240)));
     assert_eq!(image_size(&bmp_header(-5, 10, 40)), None);
     assert_eq!(image_size(&bmp_header(0, 10, 40)), None);
@@ -151,8 +143,6 @@ fn a_bmp_gives_its_size_from_its_info_header() {
     assert_eq!(image_size(&bmp_header(5, 10, 40)[..20]), None);
 }
 
-/// A TIFF in the byte order `big`, with one IFD at `ifd` that holds the entries
-/// (tag, type, value) and a strip offset first.
 pub(crate) fn tiff_header(big: bool, ifd: u32, entries: &[(u16, u16, u32)]) -> Vec<u8> {
     let u16b = |v: u16| {
         if big {
@@ -209,7 +199,6 @@ fn a_tiff_gives_its_size_from_its_first_ifd() {
         image_size(&tiff_header(true, 100, &long)),
         Some((70_000, 3))
     );
-    // The IFD can come after the image data.
     let late = tiff_header(false, 5000, &short);
     assert_eq!(image_size(&late), Some((1200, 1800)));
     assert_eq!(image_size(&late[..5010]), None);
@@ -218,7 +207,6 @@ fn a_tiff_gives_its_size_from_its_first_ifd() {
         image_size(&tiff_header(false, 8, &[(256, 3, 0), (257, 3, 9)])),
         None
     );
-    // A side of another type is broken.
     assert_eq!(
         image_size(&tiff_header(false, 8, &[(256, 2, 9), (257, 3, 9)])),
         None

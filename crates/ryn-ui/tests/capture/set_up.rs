@@ -1,10 +1,5 @@
-//! The set-up of the library window for each capture screen, before it shows: the
-//! appearance, then the screen, the sheet, or the state of the screen.
-
 use super::*;
 
-/// Sets up the library window for `screen`, in the appearance of the capture (`dark`,
-/// `accent`, `larger`).
 pub(crate) fn set_up_screen(
     view: &mut LibraryWindow,
     window: &mut gpui::Window,
@@ -18,8 +13,6 @@ pub(crate) fn set_up_screen(
         Appearance {
             scheme: if dark { Scheme::Dark } else { Scheme::Light },
             accent,
-            // `Library3dKeyboard.dc.html`, right: the shelf navigation with
-            // Stronger contrast.
             accessibility: ryn_api::Accessibility {
                 stronger_contrast: (screen == "library-3d-keyboard-strong").then_some(true),
                 larger_text: larger,
@@ -29,15 +22,10 @@ pub(crate) fn set_up_screen(
         },
         cx,
     );
-    // The toast of the board stays until the capture: as under the pointer.
     view.desk.toast_hovered = holds_toast(screen);
     match screen {
-        // The card of a new version shows from `update_notices`, and the card of a crash
-        // report from `crash_report`.
         "library" | "library-strips" | "update-app" | "update-server" | "crash-report" => {}
         "library-narrow" => {}
-        // `LibraryLarger200.dc.html`, right: the whole sidebar over the window,
-        // from "Show sidebar" of the rail (with `-larger-175` or `-larger-200`).
         "library-sidebar" => view.desk.sidebar_open = true,
         "library-filter" => {
             view.toggle_facet(FacetKind::Shelf, "Victorian", cx);
@@ -45,10 +33,7 @@ pub(crate) fn set_up_screen(
             view.toggle_menu(Menu::Filter, cx);
         }
         "library-filter-long" => view.toggle_menu(Menu::Filter, cx),
-        // `LibraryAddMenu.dc.html`: the menu of the arrow of "Add books".
         "library-add-menu" => view.toggle_menu(Menu::AddBooks, cx),
-        // `LibraryBookMenu.dc.html`: a right click on Middlemarch at
-        // (330, 210); the menu shows once the details of the book are in.
         "library-book-menu" => view.open_book_menu(BookId(1), MenuSpot::Pointer(330, 210), cx),
         "library-filter-smart" | "library-filter-smart-guest" => {
             view.toggle_facet(FacetKind::SmartShelf, "short", cx);
@@ -64,13 +49,10 @@ pub(crate) fn set_up_screen(
                 view.ask_delete_smart_shelf(true, window, cx);
             }
         }
-        // `LibraryList.dc.html`: the list with the Sort menu open.
         "library-list" => {
             view.set_layout(Layout::List, cx);
             view.toggle_menu(Menu::Sort, cx);
         }
-        // The pointer on Persuasion, which is not on the Kobo: its send
-        // button (`LibraryOnDevice.dc.html`, `LibraryListOnDevice.dc.html`).
         "library-on-device" => view.desk.hovered_book = Some(BookId(4)),
         "library-list-on-device" => {
             view.set_layout(Layout::List, cx);
@@ -105,22 +87,16 @@ pub(crate) fn set_up_screen(
         }
         "libraries-many" => view.toggle_menu(Menu::Libraries, cx),
         "toast-long" => {
-            // A real message with a long file name: the toast wraps it.
             view.state.notices.message = Some(ryn_text::text!(
                 "core-open-unreadable",
                 name = "The Complete Works of an Author with a Very Long Name, Volume One of Twelve.epub"
             ));
             view.state.notices.is_error = true;
         }
-        // `LibraryRemoveUndo.dc.html`: "Remove book" of Middlemarch. The book leaves the
-        // grid and the counts at once, and the held toast holds its removal. The toast stays
-        // as under the pointer, so its removal never goes to the backend of the capture.
         "library-remove-undo" => {
             view.hold_book_removal(BookId(1), cx);
             view.hover_held_toasts();
         }
-        // `LibraryToastStack.dc.html`: the held toast of the removal of Middlemarch, as on
-        // `LibraryRemoveUndo.dc.html`, over a newer message.
         "toast-stack" => {
             view.hold_book_removal(BookId(1), cx);
             view.hover_held_toasts();
@@ -164,27 +140,14 @@ pub(crate) fn set_up_screen(
         | "book-accessibility"
         | "book-accessibility-none" => view.select_book(BookId(1), cx),
         "edit-authors" => view.select_book(BookId(3), cx),
-        // The menu of a book with its submenus (`BookMenuShelf`, `BookMenuRating`), and a
-        // finished book set back to Reading (`BookStatusReread`, `BookReread`).
         "book-menu-shelf" | "book-menu-rating" | "book-status-reread" | "book-reread" => {
             view.select_book(BookId(1), cx)
         }
-        // A rating of Middlemarch that the library refuses, and its error toast
-        // (`BookRatingRefused`).
         "book-rating-refused" => view.select_book(BookId(1), cx),
-        // "More actions" of a book over the library from the Menu key
-        // (`LibraryBookMenuKey`, `LibraryListBookMenu`).
         "library-book-menu-key" => {}
         "library-list-book-menu" => view.set_layout(Layout::List, cx),
-        // `LibraryDeviceMenu`: the library with the device card; the menu opens after the
-        // counts come.
-        // `LibraryDeviceHints`: the same card after a send, with a second e-reader.
         "library-device-menu" | "library-device-hints" => {}
-        // `BookSentEject` and `SyncRename`.
         "book-sent-eject" => view.select_book(BookId(1), cx),
-        // `BookLoading`: the page of Middlemarch before its detail, held before the
-        // threshold of the skeleton; `BookLoadingSkeleton`: after it. The backend holds
-        // the detail back (`DesignBackend::book`).
         "book-loading" | "book-loading-skeleton" => {
             if screen == "book-loading" {
                 view.set_skeleton_delay(Duration::from_secs(3600));
@@ -194,7 +157,6 @@ pub(crate) fn set_up_screen(
             view.state.book.detail = None;
             view.select_book(BookId(1), cx);
         }
-        // The busy toast of "Add books" with 2 of 12 files done (`LibraryAddProgress.dc.html`).
         "library-add-progress" => {
             let home = LibraryId("home".into());
             view.state.notices.busy = Some(ryn_text::text!("import-adding-books").to_owned());
@@ -226,7 +188,6 @@ pub(crate) fn set_up_screen(
         | "sync-kindle-mtp"
         | "sync-mtp-busy"
         | "sync-mtp-held" => view.go(Screen::Sync, cx),
-        // The review of a sync with Goodreads, through its button.
         "service-review"
         | "service-review-from"
         | "service-review-none"
@@ -238,9 +199,6 @@ pub(crate) fn set_up_screen(
             view.go(Screen::Sync, cx);
             view.service_action("goodreads".into(), window, cx);
         }
-        // "Import from Goodreads" (`ImportGoodreads*.dc.html`): the sheet at its start, and a
-        // file chosen for the other screens. The file is a stand-in: the sample backend
-        // plans the export of the board for each text.
         "goodreads-import"
         | "goodreads-import-not-export"
         | "goodreads-import-review"
@@ -255,7 +213,6 @@ pub(crate) fn set_up_screen(
                 view.read_goodreads_export(file, cx);
             }
         }
-        // `SyncServiceReviewFetching`: the sheet before its preview comes.
         "service-review-fetching" => {
             view.go(Screen::Sync, cx);
             if let Some(library) = view.state.library.current.clone() {
@@ -268,7 +225,6 @@ pub(crate) fn set_up_screen(
             view.go(Screen::Sync, cx);
             view.state.sync.show_device_extras = true;
         }
-        // `SyncDone`: Device → Readwyn applied, with one row unticked.
         "sync-done" => {
             view.go(Screen::Sync, cx);
             view.preview_sync(
@@ -287,8 +243,6 @@ pub(crate) fn set_up_screen(
                 cx,
             );
         }
-        // `SyncKindleCollections` and `SyncKindleCollectionsDone`: shelves
-        // to a classic Kindle.
         "review-kindle-collections" | "sync-kindle-collections-done" => {
             view.go(Screen::Sync, cx);
             view.preview_sync(
@@ -298,15 +252,12 @@ pub(crate) fn set_up_screen(
                 cx,
             );
         }
-        // The Settings, About, and Keyboard shortcuts windows and the windows of the
-        // letters and the forms open over the library below.
         other
             if settings_tab(other).is_some()
                 || other == "about"
                 || other == "shortcuts"
                 || other == "latin-letters"
                 || other == "han-forms" => {}
-        // The library screen with its entry off: no books.
         "library-3d-off" => {}
         other if other.starts_with("library-3d") => view.enter_library_3d(window, cx),
         "review" | "review-long" => {
@@ -391,7 +342,6 @@ pub(crate) fn set_up_screen(
             view.select_book(BookId(1), cx);
         }
         "offline" => {}
-        // Stats and year in review (`Stats*.dc.html`, `YearReview*.dc.html`).
         other if other.starts_with("stats") => {
             view.state.stats.range = match other.trim_end_matches("-end") {
                 "stats-week" | "stats-empty" | "stats-week-past" => StatsRange::Week,
@@ -403,25 +353,17 @@ pub(crate) fn set_up_screen(
         }
         other if stats_samples::story_screen(other).is_some() => view.open_story(2026, cx),
         "library-card" | "library-year-row" => {}
-        // The offer of a language (`LibraryLanguageOffer*.dc.html`) at the
-        // top of the library.
         other if other.starts_with("library-language-offer") => {}
-        // The offer of a font for a book in Japanese (`ReaderScriptOffer`).
         "reader-script-offer" => view.select_book(BookId(1), cx),
-        // The library boards (`LibrarySearch.dc.html` and the others).
         "search" => {
             view.focus_search(window, cx);
             view.state.library.extras.search_open = true;
             view.type_search("ishi", cx);
         }
-        // The first run (`FirstRunAccessibility.dc.html`) and the slides
-        // (`Introduction.dc.html`) over the empty library.
         "first-run" => {
             view.load_server(cx);
             view.open_intro(ryn_view::intro::Intro::first_run(), cx);
         }
-        // The last slide over a library with books
-        // (`IntroductionStartReading.dc.html`): "Start reading", no Skip.
         "intro-start-reading" => {
             let mut intro = ryn_view::intro::Intro::first_run();
             for _ in 0..ryn_view::intro::SLIDES.len() {
@@ -461,8 +403,6 @@ pub(crate) fn set_up_screen(
             view.refresh(cx);
         }
         "switcher-remote" => view.toggle_menu(Menu::Libraries, cx),
-        // The other device refused the uploads of Add books
-        // (`LibraryRemoteNoSpace.dc.html`).
         "remote-no-space" => {
             let full = ryn_text::text!("server-almost-out-of-space", name = "Sid’s iMac");
             let report = AddReport {
@@ -477,18 +417,13 @@ pub(crate) fn set_up_screen(
             cx.notify();
         }
         "status-stack" => view.state.library.extras.pending_peak = 5,
-        // The library of Sid’s iMac: the poll of the server brings the refused books
-        // (`LibraryOfflineRefused`).
         "library-offline-refused" => {}
         "book-guest" | "book-guest-details" | "book-menu-reading" | "reader-private" => {
             view.select_book(BookId(1), cx)
         }
         "find" | "find-closed" | "find-back" => view.select_book(BookId(1), cx),
-        // The files of each state of `LibraryDrop.dc.html`, over the
-        // library.
         "drop" | "drop-skip" | "drop-refused" | "dropped" => {
             let names: &[&str] = match screen {
-                // The one state of the board: two books and a skipped file.
                 "drop" => &[
                     "Silas Marner.epub",
                     "Adam Bede - George Eliot.azw3",
@@ -504,20 +439,15 @@ pub(crate) fn set_up_screen(
                 .collect();
             view.drag_files(paths, cx);
         }
-        // Many books at once (`LibrarySelect*.dc.html`,
-        // `EditDetailsMany*.dc.html`).
         "select" | "select-list" | "select-remove" | "edit-many" | "edit-many-series" => {
             select_screen(view, screen, window, cx)
         }
-        // High-resolution covers (`Covers*.dc.html`).
         "covers-select" | "covers-running" | "covers-found" | "covers-review" => {
             covers_screen(view, screen, window, cx)
         }
         "covers-fetch" | "covers-fetch-smaller" => view.select_book(BookId(1), cx),
-        // EPUB merge and split (`EpubMerge*.dc.html`, `EpubSplit*.dc.html`).
         "merge-bar" | "merge" => merge_screen(view, screen, cx),
         "split-menu" | "split" | "split-none" => view.select_book(BookId(1), cx),
-        // The comic boards (`Comic*.dc.html`).
         other if comics::opens_reader(other) => view.select_book(comics::screen_book(other), cx),
         "comic-book" | "comic-book-details" => view.select_book(comics::LANTERN, cx),
         "comic-filter" => {
@@ -525,7 +455,6 @@ pub(crate) fn set_up_screen(
             view.toggle_menu(Menu::Filter, cx);
         }
         "comic-import-error" => {
-            // The comic that was added has the ring (`ComicImportError.dc.html`).
             let report = AddReport {
                 added: vec![ADDED_COMIC],
                 duplicates: vec![],
@@ -540,8 +469,6 @@ pub(crate) fn set_up_screen(
             view.state.show_added(vec![ADDED_COMIC], message);
             view.refresh(cx);
         }
-        // Library health (`Health*.dc.html`) and the review of "Add
-        // books" (`ImportDuplicates.dc.html`).
         "health-duplicates" | "health-merge" => view.go(Screen::Health, cx),
         "health-checks"
         | "health-checks-ignored"
@@ -565,8 +492,6 @@ pub(crate) fn set_up_screen(
                 "health-small-cover-settled"
                 | "health-small-cover-fetch"
                 | "health-small-cover-running" => view.select_check(health::Check::SmallCover, cx),
-                // `HealthChecksNotRead`: Broken EPUB, with no finding in the files read so
-                // far.
                 "health-checks-not-read" => view.select_check(health::Check::BrokenEpub, cx),
                 _ => view.select_check(health::Check::MissingDetails, cx),
             }
@@ -575,7 +500,6 @@ pub(crate) fn set_up_screen(
         "import-duplicates" => {
             view.open_add_review(&health_samples::add_report(), cx);
         }
-        // A file arrives after the window shows.
         other
             if other.starts_with("reader-opened")
                 || other.starts_with("comic-opened")

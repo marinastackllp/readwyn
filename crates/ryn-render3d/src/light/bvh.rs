@@ -1,12 +1,5 @@
-//! The bounding-volume hierarchy that the light bake traces its rays through.
-//! The CPU builds it once with the surface-area heuristic over binned centroids; the bake
-//! kernels walk it on the GPU.
-
 use crate::math::{Aabb, Vec3};
 
-/// A node of the GPU layout (`BvhNode` in `shaders/bake.metal`). `count` 0: an inner node
-/// whose children are `first` and `first + 1`; otherwise a leaf of `count` primitives from
-/// `first` on.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 #[repr(C)]
 pub struct Node {
@@ -19,8 +12,6 @@ pub struct Node {
 const BINS: usize = 12;
 const LEAF_SIZE: usize = 4;
 
-/// Builds the hierarchy over the primitive boxes. Returns the nodes (the root first) and
-/// the order of the primitives in the leaves.
 pub fn build(boxes: &[Aabb]) -> (Vec<Node>, Vec<u32>) {
     let mut order: Vec<u32> = (0..boxes.len() as u32).collect();
     let centers: Vec<Vec3> = boxes.iter().map(|b| b.center()).collect();
@@ -35,7 +26,6 @@ pub fn build(boxes: &[Aabb]) -> (Vec<Node>, Vec<u32>) {
         };
         return (nodes, order);
     }
-    // (node, start, end) of the primitives in `order`.
     let mut stack = vec![(0usize, 0usize, boxes.len())];
     while let Some((node, start, end)) = stack.pop() {
         let mut bounds = Aabb::EMPTY;
@@ -112,8 +102,6 @@ pub fn build(boxes: &[Aabb]) -> (Vec<Node>, Vec<u32>) {
                 }
                 i
             }
-            // All centroids at one point, or a leaf costs less: a leaf, or a median split
-            // of a large group.
             _ if n <= 16 => {
                 leaf(&mut nodes);
                 continue;
@@ -135,11 +123,10 @@ pub fn build(boxes: &[Aabb]) -> (Vec<Node>, Vec<u32>) {
     (nodes, order)
 }
 
-/// A node of the stackless layout that the GPU walks (`BvhNode` in `shaders/bake.metal`):
-/// the nodes in depth-first order, so that the first child of an inner node is the next
-/// node, and `skip` is the node after the subtree (`u32::MAX`: the end). A leaf has
-/// `LEAF` set in `leaf`, its first primitive in the low 27 bits, and its count - 1 in bits
-/// 27 to 30.
+/// `BvhNode` in `shaders/bake.metal`: the nodes in depth-first order, so that the first child of an
+/// inner node is the next node. `skip` is the node after the subtree (`u32::MAX`: the end).
+/// `leaf` of a leaf: `LEAF`, the first primitive in the low 27 bits, and the count - 1 in bits 27
+/// to 30.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 #[repr(C)]
 pub struct SkipNode {

@@ -1,6 +1,3 @@
-//! The page painter of macOS: Core Text and Core Graphics, the engines that GPUI draws
-//! with on macOS.
-
 use std::cell::RefCell;
 use std::collections::HashMap;
 
@@ -48,9 +45,9 @@ fn ct_font(family: &str, font: FragmentFont, size: f32) -> Option<CTFont> {
         }
         let name = if font.monospace { "Menlo" } else { family }; // Not UI text: a font family.
         let base = core_text::font::new_from_name(name, size as f64).ok()?;
-        // Core Text has no symbolic trait for the weight 500: a medium run takes the face
-        // `<family>-Medium` where the family has one (`Literata-Medium`), else the regular
-        // face. A name that Core Text does not know gives a face of another family.
+        // Core Text has no symbolic trait for the weight 500, so a medium run takes the face
+        // `<family>-Medium`. For a name that it does not know, Core Text gives a face of another
+        // family.
         let base = if font.medium {
             let medium = format!("{name}-Medium"); // Not UI text: a font name.
             core_text::font::new_from_name(&medium, size as f64)
@@ -78,7 +75,6 @@ fn ct_font(family: &str, font: FragmentFont, size: f32) -> Option<CTFont> {
     })
 }
 
-/// A `CGImage` of the pixels of a picture. The image shares the pixels.
 pub fn image(picture: &Picture) -> CGImage {
     let provider = CGDataProvider::from_buffer(picture.pixels.clone());
     CGImage::new(
@@ -95,8 +91,6 @@ pub fn image(picture: &Picture) -> CGImage {
     )
 }
 
-/// A line of text in one font, ready to draw. Each of `gaps` puts its extra space after
-/// the last UTF-16 unit of a letter, and the line then has no ligatures.
 fn ct_line(text: &str, font: &CTFont, gaps: &[(usize, f32)]) -> CTLine {
     let mut string = CFMutableAttributedString::new();
     string.replace_str(&CFString::new(text), CFRange::init(0, 0));
@@ -120,7 +114,6 @@ fn ct_line(text: &str, font: &CTFont, gaps: &[(usize, f32)]) -> CTLine {
     CTLine::new_with_attributed_string(string.as_concrete_TypeRef())
 }
 
-/// A bitmap context in GPUI's byte order, in logical pixels with y down.
 pub struct Surface(CGContext);
 
 impl Canvas for Surface {
@@ -143,14 +136,12 @@ impl Canvas for Surface {
         ctx.set_allows_font_subpixel_quantization(false);
         ctx.set_should_subpixel_quantize_fonts(false);
         ctx.set_should_smooth_fonts(false);
-        // Logical pixels, with y down from the top of the page.
         ctx.translate(0.0, height as f64);
         ctx.scale(scale as f64, -(scale as f64));
         if let Some(page_width) = mirror {
             ctx.translate(page_width as f64, 0.0);
             ctx.scale(-1.0, 1.0);
         }
-        // Text draws upright in a y-down space.
         ctx.set_text_matrix(&CGAffineTransform {
             a: 1.0,
             b: 0.0,
@@ -246,7 +237,6 @@ impl Canvas for Surface {
         if let Some(alpha) = alpha {
             ctx.set_alpha(alpha as f64);
         }
-        // Images draw upright in a y-up space.
         ctx.translate(x as f64, (y + h) as f64);
         ctx.scale(1.0, -1.0);
         ctx.draw_image(

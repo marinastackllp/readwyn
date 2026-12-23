@@ -1,7 +1,3 @@
-//! The home library (201 to 1,200 books): a room of 6.0 × 5.2 m with a ceiling of 3.4 m.
-//! Its north wall is built-in shelving from the floor to the ceiling: 6 bays and an upper
-//! tier above them, with a brass rail and an oak ladder.
-
 use std::f64::consts::FRAC_PI_2;
 
 use super::bay::{BAY_DEPTH, BAY_HEIGHT, BAY_SHELVES, BAY_WIDTH, Bay, BayRole, SIDE};
@@ -19,38 +15,17 @@ const Z0: f64 = -2.6;
 const Z1: f64 = 2.6;
 const HEIGHT: f64 = 3.4;
 const WALL: f64 = 0.2;
-/// The east wall is thinner, so that the sun reaches far into the room.
+/// Thinner than `WALL`, so that the sun reaches far into the room.
 const EAST_WALL: f64 = 0.12;
-/// The high window of the east wall: z and y.
 const WIN: [f64; 4] = [-1.5, 1.1, 2.0, 2.95];
 pub const HOME_BAYS: usize = 6;
-/// The origin of the columns of the upper tier above the bays, and their shelves: three
-/// in each column, at 2.2, 2.6, and 3.0 m.
 pub const UPPER_BASE: f64 = 2.12;
 pub const UPPER_SHELVES: [f64; 3] = [0.08, 0.48, 0.88];
-/// The height of the brass rail, and how far it stands in front of the bays.
 const RAIL_Y: f64 = 2.38;
 const RAIL_OUT: f64 = 0.07;
 const LADDER_X: f64 = 1.25;
 const LADDER_FOOT: f64 = 0.85;
 
-/// Builds the home library.
-///
-/// - Each genre family is one section, and a section takes whole shelves, filled to 86 %
-///   (88 % if the books do not fit at 86 %). The sections run from the left bay to the
-///   right bay, each bay from shelf 7 down.
-/// - If the sections need at most 28 shelves, they stand in the 4 middle bays. If they need
-///   at most 42 shelves, they stand in the 6 bays. If they need more, they stand in the 6
-///   bays, then in the upper tier.
-/// - A bay without books holds linen boxes on its two lowest shelves and three objects. In
-///   a bay with books, the free lowest shelf holds linen boxes, and two bays out of three
-///   hold one more object (`Draft::dress_bay`).
-/// - A vase stands after the last book of a section if its shelf has room.
-/// - Each column of the upper tier holds a vase on its middle shelf or on its top shelf, by
-///   turns, if that shelf has no books. The lowest shelf of a column stores two linen
-///   boxes; in every third column, a print leans there instead. In two columns of three,
-///   the shelf that the vase leaves free holds a plant or a print, so that the upper tier
-///   does not look bare above the books.
 pub(crate) fn build(d: &mut Draft) -> bool {
     let x0 = -(HOME_BAYS as f64 * BAY_WIDTH) / 2.0;
     let front = Z0 + BAY_DEPTH;
@@ -73,10 +48,6 @@ pub(crate) fn build(d: &mut Draft) -> bool {
         ));
     }
 
-    // Each genre family is one section that takes whole shelves. The sections run from
-    // the left bay to the right bay, each bay from shelf 7 down. With few books (the
-    // sections fit in 4 bays), they stand in the 4 middle bays. The upper tier holds
-    // books only when the 6 lower bays are full.
     let sections = d.family_runs();
     let need: usize = sections
         .iter()
@@ -100,7 +71,6 @@ pub(crate) fn build(d: &mut Draft) -> bool {
     d.placed = placed;
     d.section_marks(&parts, 0.11, 0.14);
 
-    // The shelves without books hold a few objects, so that the wall looks styled.
     for k in 0..HOME_BAYS {
         let with_books = d.shelves_with_books(k);
         d.dress_bay(k, 101 + 7 * k as u64, with_books.is_empty(), &with_books);
@@ -128,7 +98,6 @@ pub(crate) fn build(d: &mut Draft) -> bool {
             0.0,
         );
     }
-    // The upper tier: one vase in each column, out of reach, where it holds no books.
     for k in 0..HOME_BAYS {
         let level = 1 + k % 2;
         if d.shelves_with_books(6 + k).contains(&level) {
@@ -142,8 +111,6 @@ pub(crate) fn build(d: &mut Draft) -> bool {
         };
         let h = 0.22 + (k % 3) as f64 * 0.04;
         d.shelf_object(6 + k, level, x, 0.16 - BAY_DEPTH, kind, vase_size(h), 0.0);
-        // The lowest shelf of the column stores linen boxes, or a print leans there; the
-        // shelf that the vase leaves free holds a plant or a print in two columns of three.
         let books = d.shelves_with_books(6 + k);
         if !books.contains(&0) {
             if k % 3 == 1 {

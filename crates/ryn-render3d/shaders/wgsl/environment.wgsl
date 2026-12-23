@@ -1,10 +1,5 @@
-// The environment light: the prefiltered specular cube map and the diffuse irradiance cube
-// map, filtered from the cube map that the renderer draws from the probe. The translation
-// of shaders/environment.metal.
-
 @group(0) @binding(0) var<uniform> filter_u: FilterUniforms;
 @group(0) @binding(1) var source: texture_cube<f32>;
-// filter::linear, mip_filter::linear.
 @group(0) @binding(2) var s_cube: sampler;
 
 fn hammersley(i: u32, count: u32) -> vec2<f32> {
@@ -18,7 +13,6 @@ fn tangent_to_world(v: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
   return t * v.x + b * v.y + n * v.z;
 }
 
-// The GGX-filtered light for one roughness, with the view along the normal.
 @fragment
 fn prefilter_fragment(in: FullscreenOut) -> @location(0) vec4<f32> {
   let n = cube_direction(i32(filter_u.params.x), in.uv);
@@ -51,7 +45,6 @@ fn prefilter_fragment(in: FullscreenOut) -> @location(0) vec4<f32> {
   return vec4<f32>(sum / max(weight, 1e-4), 1.0);
 }
 
-// The cosine-weighted mean of the light over the hemisphere around the normal.
 @fragment
 fn irradiance_fragment(in: FullscreenOut) -> @location(0) vec4<f32> {
   let n = cube_direction(i32(filter_u.params.x), in.uv);

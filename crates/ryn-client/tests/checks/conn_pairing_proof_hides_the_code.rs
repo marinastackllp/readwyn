@@ -1,10 +1,3 @@
-// Protocol version 3 pairs with CPace. The fake server
-// below answers at the address that the user typed. It never knew the code. It runs
-// CPace as the responder with one guessed code, takes the key confirmation of the Mac,
-// and checks it. The key of its run does not depend on any code other than its guess,
-// so the run tests that one code: a wrong guess learns nothing, and only a right guess
-// (a chance of 1 in 10^6) confirms.
-
 use std::net::TcpListener;
 use std::sync::mpsc;
 use std::thread;
@@ -18,12 +11,8 @@ use ryn_protocol::wire::{
 };
 use ryn_server::pairing;
 
-/// The code that the owner of the real server shows, and that the user types on the
-/// wrong address. The fake server does not know it.
 const CODE: &str = "271828";
 
-/// One pairing of the Mac with the code [`CODE`] at a fake server that guesses `guess`.
-/// Gives the code that the fake server confirmed, if any.
 fn fake_run(guess: &'static str) -> Option<String> {
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind 127.0.0.1");
     let address = listener.local_addr().expect("local address").to_string();
@@ -78,7 +67,6 @@ fn fake_run(guess: &'static str) -> Option<String> {
         let _ = found_tx.send(found);
     });
 
-    // The Mac of the user pairs with the code at the wrong address.
     let (done_tx, done_rx) = mpsc::channel::<bool>();
     thread::spawn(move || {
         let identity = Identity {
@@ -107,6 +95,6 @@ fn sec_pairing_proof_does_not_reveal_the_code_offline() {
         None,
         "a server at the wrong address that guessed another code confirmed the code of the Mac"
     );
-    // The one code that a run tests: only the guess itself.
+    // A run tests only its own guess, so only a right guess confirms.
     assert_eq!(fake_run(CODE).as_deref(), Some(CODE));
 }

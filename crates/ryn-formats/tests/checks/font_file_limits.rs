@@ -1,12 +1,7 @@
-// Proofs of the rules of a font file: a font that the reader adds is hostile input. The
-// reader of font files rejects it with an error. It does not panic, and it does not
-// allocate from a length field without a limit.
-
 use ryn_formats::font::{FontError, read_faces};
 
 const FONT: &[u8] = include_bytes!("../../../ryn-ui/assets/fonts/Lexend-Regular.ttf");
 
-/// The table records of `font`, as the places of their fields.
 fn records(font: &[u8]) -> Vec<usize> {
     let tables = u16::from_be_bytes([font[4], font[5]]) as usize;
     (0..tables).map(|i| 12 + 16 * i).collect()
@@ -33,8 +28,6 @@ fn a_table_length_past_the_end_is_damaged() {
     }
 }
 
-/// A table record with the tag of the record before it: a text system can read another
-/// table than this reader checked.
 #[test]
 fn two_tables_with_one_tag_are_damaged() {
     let all = records(FONT);
@@ -45,9 +38,6 @@ fn two_tables_with_one_tag_are_damaged() {
     assert_eq!(read_faces(&font), Err(FontError::Damaged));
 }
 
-/// A collection whose faces all point at the same large table cannot make the reader
-/// allocate without a limit: directories with the same tables give one face, and faces
-/// that differ take at most `MAX_FACES_DATA` (96 MiB) together.
 #[test]
 fn the_faces_of_a_collection_have_a_limit_of_data() {
     let large = 20 * 1024 * 1024;
@@ -62,8 +52,6 @@ fn the_faces_of_a_collection_have_a_limit_of_data() {
     for k in 0..count {
         file.extend_from_slice(&((12 + 4 * count + k * directory) as u32).to_be_bytes());
     }
-    // Face `k` has a table `post` from its place to the end of the file, less `k` bytes:
-    // each face differs, and each holds 20 MiB.
     for k in 0..count {
         let mut dir = one[..directory].to_vec();
         for &record in &tables {
@@ -82,7 +70,6 @@ fn the_faces_of_a_collection_have_a_limit_of_data() {
     let total: usize = faces.iter().map(|face| face.data.len()).sum();
     assert!(total <= 96 * 1024 * 1024, "{total}");
 
-    // The same directory 40 times is one face.
     let mut same = b"ttcf\0\x01\0\0".to_vec();
     same.extend_from_slice(&(count as u32).to_be_bytes());
     for _ in 0..count {

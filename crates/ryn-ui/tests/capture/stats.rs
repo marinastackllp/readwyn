@@ -1,20 +1,10 @@
-//! The sample data of the boards of Stats and year in review (`Stats*.dc.html`,
-//! `YearReview*.dc.html`, `LibraryYearCard.dc.html`), for the capture screens stats,
-//! stats-week, stats-year, stats-all, stats-empty, stats-week-past, stats-all-kobo (each also
-//! with `-end`, scrolled to its end), story-1 to story-20, story-9-breath, story-9-shelf,
-//! story-1-music-open, story-9-covers, story-25-covers, story-27-covers, story-3-5-covers,
-//! story-3-8-covers, story-7-12-covers, thin-1 to thin-9, library-card, and
-//! library-year-row (`LibraryYearRow.dc.html`).
-
 use super::*;
 
 const TODAY: Day = Day::new(2026, 10, 22);
 
-/// The minutes read on each day of October 2026 up to the 22nd (`Stats.dc.html`).
 const MONTH: [u64; 22] = [
     45, 80, 62, 20, 95, 70, 55, 40, 120, 88, 64, 0, 30, 52, 3, 90, 110, 66, 48, 72, 58, 38,
 ];
-/// The time by hour of the board of the month, in minutes.
 const HOURS: [u64; 24] = [
     6, 2, 0, 0, 0, 0, 4, 18, 22, 6, 4, 8, 26, 14, 6, 4, 8, 22, 30, 36, 58, 86, 112, 48,
 ];
@@ -129,7 +119,6 @@ fn month_bars(first: (i32, u8), values: &[u64]) -> Vec<StatsBar> {
         .collect()
 }
 
-/// The finished books of the boards of the year and all time, the latest first.
 fn year_books(with_year: bool) -> Vec<FinishedBook> {
     let _ = with_year;
     [
@@ -150,17 +139,12 @@ fn year_books(with_year: bool) -> Vec<FinishedBook> {
     .collect()
 }
 
-/// The stats of a capture screen, with the figures that the core gives from the sample:
-/// the total, the average, and the busiest hour and weekday.
 pub fn stats_for(screen: &str) -> Option<ReadingStats> {
     let mut s = sample(screen)?;
     let busiest = |values: &[u64]| {
         let max = *values.iter().max()?;
         (max > 0).then(|| values.iter().position(|v| *v == max).unwrap() as u8)
     };
-    // As `crates/ryn-stats/src/figures.rs`: All time divides the time of the
-    // headline (with the undated time) by the calendar months from the month of the first
-    // day with reading data to the month of today. Only All time adds the undated time.
     s.total_seconds = s.seconds
         + if s.range == StatsRange::AllTime {
             s.undated_seconds
@@ -332,7 +316,6 @@ fn sample(screen: &str) -> Option<ReadingStats> {
             s
         }
         "stats-all" => {
-            // The months from March 2022 to October 2026, as the board draws them.
             let all: Vec<u64> = (0..56u64).map(|i| 500 + (i * 7919 + 13) % 1400).collect();
             let mut s = base(StatsRange::AllTime, Day::new(2022, 3, 4), TODAY);
             s.previous = None;
@@ -392,8 +375,6 @@ fn sample(screen: &str) -> Option<ReadingStats> {
             s.current_streak = 0;
             s
         }
-        // The first week of 2025 after Year 2025: "Today", no time from the reader, the
-        // Kobo time without a date, and a streak of today only (`StatsWeekPast.dc.html`).
         "stats-week-past" => {
             let first = Day::new(2024, 12, 30);
             let mut s = base(StatsRange::Week, first, first.plus(6));
@@ -413,10 +394,8 @@ fn sample(screen: &str) -> Option<ReadingStats> {
             s.rated_books = 1;
             s
         }
-        // All time with only Kobo time without a date (`StatsAllKobo.dc.html`).
         "stats-all-kobo" => {
             let mut s = sample("stats-all")?;
-            // The core gives the month of today, empty, as the one bar of the chart.
             s.bars = month_bars((s.today.year, s.today.month), &[0]);
             s.seconds = 0;
             s.by_hour = vec![0; 24];
@@ -439,8 +418,6 @@ fn book(title: &str, finished: Option<Day>) -> ReviewBook {
     }
 }
 
-/// The months of the shelf of the sample year: a month of 13 books ("and 3 more"), months
-/// without a book, and the books of the boards.
 fn shelf() -> Vec<ShelfMonth> {
     let d = |m, day| Some(Day::new(2026, m, day));
     let month = |m: u8, books: Vec<ReviewBook>, more: u32| ShelfMonth {
@@ -472,7 +449,6 @@ fn shelf() -> Vec<ShelfMonth> {
     ]
 }
 
-/// The twelve cards of the boards of year in review, with the shelf and the authors.
 pub fn review() -> YearReview {
     let month_seconds: Vec<u64> = [69u64, 58, 79, 48, 64, 90, 91, 100, 60, 69, 0, 0]
         .iter()
@@ -588,8 +564,6 @@ pub fn review() -> YearReview {
     }
 }
 
-/// The card of the library on `LibraryYearCard.dc.html`. `closed`: the user closed the
-/// card, and only the row of the sidebar shows (`LibraryYearRow.dc.html`).
 pub fn teaser(closed: bool) -> ReviewTeaser {
     ReviewTeaser {
         year: 2026,
@@ -597,33 +571,20 @@ pub fn teaser(closed: bool) -> ReviewTeaser {
         finished: 38,
         top_author: Some("Kazuo Ishiguro".into()),
         closed,
-        // The 3 books finished last, the latest first: the first covers of the summary.
         covers: ["Middlemarch", "Piranesi", "Klara and the Sun"]
             .map(|t| book(t, None))
             .to_vec(),
     }
 }
 
-/// The capture screen of the summary card with 9 covers: a row of 5 and a row of 4 centred
-/// under it, the grid centred between the figures and the mark.
 pub const STORY_9_COVERS: &str = "story-9-covers";
-/// The capture screen of the summary card with 25 covers: rows of 9, 9, and 7. The board
-/// `LinuxYearReviewSummary.dc.html` shows the same rows at the bottom of the room.
 pub const STORY_25_COVERS: &str = "story-25-covers";
-/// The capture screen of the summary card with the most covers: 3 rows of 9.
 pub const STORY_27_COVERS: &str = "story-27-covers";
 
-/// The capture screen of the card of the top author with 5 covers: a row of 2 over a row of
-/// 3, at the left and at the bottom.
 pub const STORY_AUTHOR_5_COVERS: &str = "story-3-5-covers";
-/// The capture screen of the card of the top author with 8 covers: 2 rows of 4.
 pub const STORY_AUTHOR_8_COVERS: &str = "story-3-8-covers";
-/// The capture screen of the card of the highest rated books with the most covers: 2 rows
-/// of 6.
 pub const STORY_RATED_12_COVERS: &str = "story-7-12-covers";
 
-/// A thin year: one book by one author, so only
-/// Totals and the summary, a shelf of one book, and one author.
 pub fn thin_review() -> YearReview {
     let piranesi = book("Piranesi", Some(Day::new(2026, 3, 4)));
     YearReview {
@@ -657,15 +618,10 @@ pub fn thin_review() -> YearReview {
     }
 }
 
-/// The capture screen of the card of the shelf in its breather.
 pub const STORY_SHELF_BREATH: &str = "story-9-breath";
-/// The capture screen of the card of the shelf early in its glide: October and September,
-/// with their names.
 pub const STORY_SHELF_GLIDE: &str = "story-9-shelf";
-/// The capture screen of the first card with the music pill open.
 pub const STORY_MUSIC_OPEN: &str = "story-1-music-open";
 
-/// The sample books in turn, `count` of them.
 fn sample_books(count: usize) -> Vec<ReviewBook> {
     BOOKS
         .iter()
@@ -675,7 +631,6 @@ fn sample_books(count: usize) -> Vec<ReviewBook> {
         .collect()
 }
 
-/// The number of covers of a capture screen of the summary card with many covers.
 fn many_covers(screen: &str) -> Option<usize> {
     match screen {
         STORY_9_COVERS => Some(9),
@@ -685,9 +640,6 @@ fn many_covers(screen: &str) -> Option<usize> {
     }
 }
 
-/// The story of a capture screen: the twelve cards of the boards, and for
-/// [`STORY_9_COVERS`], [`STORY_25_COVERS`], and [`STORY_27_COVERS`] a summary of 9, 25, or
-/// 27 covers, the sample books in turn.
 pub fn review_for(screen: &str) -> YearReview {
     if screen.starts_with("thin-") {
         return thin_review();
@@ -725,34 +677,21 @@ pub fn review_for(screen: &str) -> YearReview {
     review
 }
 
-/// Which card of the story a capture screen shows.
 #[derive(Clone, Copy)]
 pub enum StoryPick {
-    /// The card at this index.
     Index(usize),
-    /// The last card.
     Last,
-    /// The first card of the core that matches.
     Kind(fn(&ReviewCard) -> bool),
 }
 
-/// The moment of the card that a capture screen shows.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum StoryMoment {
-    /// A card of figures at half its time, a framing card with all its lines, and the card
-    /// of the shelf at its last words.
     Settled,
-    /// The card of the shelf in its breather.
     Breath,
-    /// The card of the shelf at a tenth of its glide.
     Glide,
-    /// The music pill open.
     MusicOpen,
 }
 
-/// The card and the moment of a story screen: `story-3` is the third card, `thin-3` the
-/// third card of the thin year, and the screens of the summary with many covers
-/// ([`many_covers`]) the last.
 pub fn story_screen(screen: &str) -> Option<(StoryPick, StoryMoment)> {
     if many_covers(screen).is_some() {
         return Some((StoryPick::Last, StoryMoment::Settled));

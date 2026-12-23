@@ -1,6 +1,3 @@
-//! ⌘D in the view Scroll marks the first line or picture that starts in the view: its ribbon
-//! shows there, and a second press removes it.
-
 use std::sync::Arc;
 
 use ryn_api::{
@@ -14,16 +11,13 @@ use super::super::model::LayoutKey;
 use super::super::source::Source;
 use super::*;
 
-/// The height of a line of [`column_of`].
 const LINE: f32 = 15.0;
 
-/// A paragraph of `lines` lines at `start`.
 fn text(lines: usize, start: u32) -> RenderBlock {
     let words: TextBlock = paragraph(&"four ".repeat(4 * lines), start);
     RenderBlock::Text(words)
 }
 
-/// A picture 400 px high, with the offset of the text after it.
 fn picture(offset: u32) -> RenderBlock {
     RenderBlock::Image(ImageBlock {
         path: "picture.jpg".into(),
@@ -34,8 +28,6 @@ fn picture(offset: u32) -> RenderBlock {
     })
 }
 
-/// The column of a book of `chapters`, all laid out, in a view `height` high at the start of
-/// the book.
 fn column_of(chapters: Vec<Vec<RenderBlock>>, height: f32) -> ReaderModel {
     let paths: Vec<String> = (0..chapters.len()).map(|c| format!("c{c}.xhtml")).collect();
     let mut model = ReaderModel::new(
@@ -93,7 +85,6 @@ fn column_of(chapters: Vec<Vec<RenderBlock>>, height: f32) -> ReaderModel {
     model
 }
 
-/// Goes to `offset` of `chapter`, and then `down` px down the column.
 fn go(model: &mut ReaderModel, chapter: u32, offset: u32, down: f32) {
     model.place.go_to(chapter, offset);
     let geometry = model.pages.geometry.unwrap();
@@ -108,9 +99,6 @@ fn ribbons(model: &ReaderModel) -> Vec<f32> {
     ribbons.into_iter().map(|(_, top)| top).collect()
 }
 
-/// Presses ⌘D two times: the first press fills the button, and the second one removes the
-/// bookmark. Returns the chapter and the offset of the bookmark, and the tops of the ribbons
-/// between the presses.
 fn press_twice(model: &mut ReaderModel) -> (String, u32, Vec<f32>) {
     let Some(BookmarkToggle::Add(request)) = model.begin_toggle_bookmark() else {
         panic!("the first press adds a bookmark");
@@ -176,7 +164,6 @@ fn a_picture_at_the_top_of_the_view_gets_the_ribbon() {
 fn a_bookmark_inside_the_line_after_a_picture_stands_at_that_line() {
     let blocks = vec![text(1, 0), picture(20), text(60, 20)];
     let mut model = column_of(vec![blocks], 500.0);
-    // A jump to a word inside the line, as to a match of the find.
     go(&mut model, 0, 25, 0.0);
     assert_eq!(press_twice(&mut model), ("c0.xhtml".into(), 25, vec![0.0]));
     assert!(model.scroll_by(-100.0));

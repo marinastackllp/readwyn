@@ -1,6 +1,3 @@
-//! `book cover ID --taller` and a cover that the user chose: the cover stays, as the help of the
-//! option says, and the answer says that nothing was replaced.
-
 mod common;
 
 use std::sync::{Arc, Mutex};
@@ -17,10 +14,8 @@ const COVER: &str = "https://books.google.com/books/content?id=g1";
 
 type Step = Box<dyn FnOnce() + Send>;
 
-/// Google Books with a cover of 800 x 1200 pixels for the book [`moby`]. Open Library knows no book.
 struct Sources {
     answers: FakeHttp,
-    /// Runs once, while the cover downloads.
     during_the_download: Mutex<Option<Step>>,
 }
 
@@ -61,7 +56,6 @@ fn library(core: &Core) -> LibraryId {
     core.libraries().unwrap()[0].id.clone()
 }
 
-/// Sets an image of the user, 400 x 600 pixels, as the cover, as Edit details does.
 fn choose_cover(core: &Core, book: BookId) {
     let library = library(core);
     let image = core
@@ -75,7 +69,6 @@ fn choose_cover(core: &Core, book: BookId) {
     core.edit_details(&library, book, &edit).unwrap();
 }
 
-/// The bytes of the stored cover.
 fn cover(core: &Core, book: BookId) -> Option<Vec<u8>> {
     let path = core.book(&library(core), book).unwrap().row.cover_path?;
     Some(std::fs::read(path).unwrap())

@@ -1,26 +1,17 @@
-//! The device drawings of `crates/ryn-ui/assets/devices/`.
-//!
-//! Each Kobo model, and the two Kindle forms, is a front view drawn from its size in mm, its
-//! screen diagonal in inches (3:4 screen), and its layout: a home button, a symmetric slab, a
-//! grip side with page-turn buttons, a grip side without buttons, or a keyboard. Colour models
-//! show a colour page. The drawings are original; no product photo or logo is used.
+//! The drawings are original: no product photo and no logo.
 
 use std::fmt::Write as _;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Layout {
-    /// A home button under the screen.
     Button,
     Slab,
-    /// A grip side with two page-turn buttons.
     Grip,
-    /// A grip side without buttons.
     GripPlain,
-    /// Four rows of keys under the screen and page-turn bars at both sides.
     Keyboard,
 }
 
-/// One device drawing: a name, the size in mm, the screen diagonal in inches, and the layout.
+/// The size is in mm, the diagonal in inches.
 pub struct Model {
     pub id: u32,
     pub name: &'static str,
@@ -53,7 +44,6 @@ const fn model(
 
 use Layout::{Button, Grip, GripPlain, Keyboard, Slab};
 
-/// The Kobo models: each writes `kobo-<id>.svg`.
 pub const MODELS: &[Model] = &[
     model(310, "Kobo Touch A/B", 114.0, 165.0, 6.0, Button, false),
     model(320, "Kobo Touch C", 114.0, 165.0, 6.0, Button, false),
@@ -108,8 +98,6 @@ pub const MODELS: &[Model] = &[
     model(393, "Kobo Clara Colour", 112.0, 159.0, 6.0, Slab, true),
 ];
 
-/// A Kindle: Readwyn does not know its model. Firmware 5 and later: a 6.8-inch slab;
-/// firmware 1 to 4: a keyboard model with the size of a Kindle 2.
 pub const KINDLES: &[(&str, Model)] = &[
     ("kindle", model(0, "Kindle", 116.0, 174.0, 6.8, Slab, false)),
     (
@@ -128,7 +116,7 @@ pub const KINDLES: &[(&str, Model)] = &[
 
 pub const GENERIC: Model = model(0, "Reading device", 112.0, 159.0, 6.0, Slab, false);
 
-// The app draws these colours in the colours of the theme (`crates/ryn-ui/src/device_art.rs`).
+// `crates/ryn-ui/src/device_art.rs` replaces these colours with the colours of the theme.
 const BODY: &str = "#2a2a2e";
 const EDGE: &str = "#47474d";
 const SCREEN: &str = "#ecebe5";
@@ -136,10 +124,8 @@ const INK: &str = "#b8b6ae";
 const KEY: &str = "#3d3d43";
 const MUTED: &str = "#8a857b";
 const PAD: f64 = 3.0;
-/// The pixel height of the SVG; the sidebar draws it at about a quarter of that.
 const PIXELS: f64 = 256.0;
 
-/// A size of the model table as the table writes it: a whole number without a decimal point.
 fn size(value: f64) -> String {
     if value.fract() == 0.0 {
         format!("{}", value as i64)
@@ -148,7 +134,6 @@ fn size(value: f64) -> String {
     }
 }
 
-/// The SVG of one model, without the final line break.
 pub fn svg(m: &Model) -> String {
     let (w, h, diag, layout) = (m.width, m.height, m.diagonal, m.layout);
     let (sw, sh) = (diag * 0.6 * 25.4, diag * 0.8 * 25.4);
@@ -265,7 +250,6 @@ pub fn svg(m: &Model) -> String {
     parts.join("\n")
 }
 
-/// No device: a dashed outline. Without the final line break.
 pub fn none() -> String {
     let (w, h) = (113.0, 159.0);
     let mut out = String::new();
@@ -287,7 +271,6 @@ pub fn none() -> String {
     out
 }
 
-/// Each drawing as its file name and its content, with the final line break.
 pub fn drawings() -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = MODELS
         .iter()

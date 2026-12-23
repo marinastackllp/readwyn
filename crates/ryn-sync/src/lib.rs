@@ -1,11 +1,4 @@
 //! Reading-service sync.
-//!
-//! [`SyncService`] is the interface that each reading service implements. Code outside an
-//! implementation uses only this interface, [`BookState`], [`RemoteBook`], and [`plan`].
-//! [`GoodreadsService`] is the first implementation.
-//!
-//! This crate does not store anything. The caller stores [`Credentials`] in the Keychain and
-//! stores the last sync time per book.
 
 #![cfg_attr(not(test), warn(clippy::unwrap_used))]
 
@@ -33,12 +26,10 @@ pub use remote_copy::{
 pub use ryn_api::MAX_REVIEW;
 pub use ryn_http::NetFault;
 
-/// The most bytes of text that one fetch of a library keeps: 128 MiB. A library of 100,000
-/// books (the most that a fetch takes) with a title, authors, and shelves of 300 bytes is
-/// 30 MB; real reviews add a few MB. Over the limit, the fetch fails.
+/// A library of 100,000 books with titles, authors, and shelves of 300 bytes is 30 MB. Real reviews
+/// add a few MB.
 pub const MAX_LIBRARY_BYTES: usize = 128 << 20;
 
-/// The user tokens for one service account. The caller stores them in the Keychain.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Credentials {
     pub token: String,
@@ -52,8 +43,6 @@ impl fmt::Debug for Credentials {
     }
 }
 
-/// An authorization that the user has not finished yet. The user opens `url` in a browser
-/// and allows access. Then the caller calls [`SyncService::finish_auth`].
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PendingAuth {
     pub url: String,
@@ -69,8 +58,6 @@ impl fmt::Debug for PendingAuth {
     }
 }
 
-/// The developer key of a service: the key that the user saved in the app, or the key of
-/// local configuration. No real key is in the repository.
 #[derive(Clone, PartialEq, Eq)]
 pub struct DeveloperKey {
     pub key: String,
@@ -81,8 +68,6 @@ const PLACEHOLDER_KEY: &str = "PLACEHOLDER-DEVELOPER-KEY";
 const PLACEHOLDER_SECRET: &str = "PLACEHOLDER-DEVELOPER-SECRET";
 
 impl DeveloperKey {
-    /// The key to use until the owner configures a real key. A service with this key
-    /// sends no request and returns [`SyncError::NotConfigured`].
     pub fn placeholder() -> Self {
         DeveloperKey {
             key: PLACEHOLDER_KEY.to_owned(),
@@ -90,7 +75,6 @@ impl DeveloperKey {
         }
     }
 
-    /// True for the placeholder key and for an empty key.
     pub fn is_placeholder(&self) -> bool {
         self.key.trim().is_empty() || self.key == PLACEHOLDER_KEY
     }
@@ -104,20 +88,16 @@ impl fmt::Debug for DeveloperKey {
     }
 }
 
-/// A sync failure. No message contains a token, a secret, or the developer key.
+/// No message contains a token, a secret, or the developer key.
 #[derive(Debug, thiserror::Error)]
 pub enum SyncError {
     #[error("the sync service is not configured: {0}")]
     NotConfigured(String),
     #[error("no account is connected")]
     NotConnected,
-    /// A failure of the request that is not a fault of the network, for example too many
-    /// redirects or a body over its limit.
+    /// Not a fault of the network: too many redirects, or a body over its limit.
     #[error("network error: {0}")]
     Network(String),
-    /// A fault of the network ([`NetFault`]) stopped the request, or the web page of a
-    /// portal came in place of the answer. The caller gives the user the message of the
-    /// fault. `detail` is for developers.
     #[error("network error: {detail}")]
     Net { fault: NetFault, detail: String },
     #[error("the service answered with status {0}: {1}")]
@@ -127,10 +107,6 @@ pub enum SyncError {
 }
 
 impl SyncError {
-    /// True if the error is of the account or of the connection, not of one book: a
-    /// refusal of the access (401, 403), too many requests (429), no account or no key, and
-    /// a fault of the network (a lost connection, a time limit, no network, a portal). The
-    /// next request of a sync would fail in the same way, so the sync stops.
     pub fn stops_the_sync(&self) -> bool {
         matches!(
             self,
@@ -141,7 +117,6 @@ impl SyncError {
         )
     }
 
-    /// The fault of the network that stopped the request, if it was one.
     pub fn net_fault(&self) -> Option<NetFault> {
         match self {
             SyncError::Net { fault, .. } => Some(*fault),
@@ -150,28 +125,20 @@ impl SyncError {
     }
 }
 
-/// The service-independent view of one book's reading data.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct BookState {
-    /// The exclusive shelf.
     pub status: Option<ReadingStatus>,
-    /// The non-exclusive shelves, sorted and without duplicates.
     pub shelves: Vec<String>,
-    /// The rating in quarter stars, 1 to 20 (`ryn_api::rating`). Goodreads keeps quarter
-    /// stars too.
+    /// In quarter stars, 1 to 20.
     pub rating: Option<u8>,
     pub review: Option<String>,
-    /// The review contains spoilers. It goes with the review.
     pub review_spoilers: bool,
-    /// The reading progress, 0 to 100. Services do not return it, and the sync never sends
-    /// it: [`SyncService::send_progress`] sends it.
     pub percent_read: Option<f32>,
     pub started_at: Option<Timestamp>,
     pub read_at: Option<Timestamp>,
 }
 
 impl BookState {
-    /// A copy with the shelves sorted and without duplicates.
     pub fn normalized(&self) -> BookState {
         let mut state = self.clone();
         state.shelves.sort();
@@ -179,9 +146,6 @@ impl BookState {
         state
     }
 
-    /// The fields that a service keeps, as the review of a sync shows them: the shelves
-    /// sorted, and the date read at midnight UTC of its day. A difference of `started_at`
-    /// or of `percent_read` alone is no change that the review shows.
     pub fn shown(&self) -> ServiceBookState {
         let state = self.normalized();
         ServiceBookState {
@@ -197,30 +161,20 @@ impl BookState {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RemoteBook {
-    /// The service's book id. The library keeps it under [`SyncService::identifier_scheme`].
     pub remote_id: String,
-    /// The service's id of the work of this edition: all editions of one book share it. `None`
-    /// if the shelves do not name it ([`SyncService::work_ids`] asks for it).
     pub work_id: Option<String>,
-    /// The service's id for the user's entry of this book, if the service has one.
     pub review_id: Option<String>,
     pub isbn13: Option<String>,
     pub title: String,
     pub authors: Vec<String>,
     pub state: BookState,
-    /// The review of `state` can be only the start of the review on the service.
     pub review_cut: bool,
     pub updated_at: Option<Timestamp>,
 }
 
 impl RemoteBook {
-    /// The book without each time after `now`: the time of its last change, of the start,
-    /// and of the finish of its read. The service sets these times, and a time after now is
-    /// no time. A change of the year 9999 would count as newer than each later sync (rule 4
-    /// of [`plan`]), so the remote state would win over each change of the user for good; and
-    /// a read of that year would reach a device as a date that it cannot read.
+    /// A change of the year 9999 on the service would win over each later change of the user.
     pub fn without_future_times(mut self, now: Timestamp) -> RemoteBook {
-        // The clock of the service and the clock of this computer can differ a little.
         let latest = Timestamp(now.0.saturating_add(CLOCK_SKEW_MILLIS));
         let past = |time: Option<Timestamp>| time.filter(|t| *t <= latest);
         self.updated_at = past(self.updated_at);
@@ -230,65 +184,42 @@ impl RemoteBook {
     }
 }
 
-/// How far a time of a service may be after the clock of this computer and still count
-/// (one day): the two clocks can differ, and a change made a moment ago on the service must
-/// not be lost.
 pub const CLOCK_SKEW_MILLIS: i64 = 24 * 60 * 60 * 1000;
 
 pub trait SyncService: Send + Sync {
-    /// A stable id, for example `"goodreads"`.
     fn id(&self) -> &'static str;
     fn name(&self) -> &'static str;
-    /// The identifier scheme that holds this service's book id in the library ("goodreads").
-    /// It is the [`SyncService::id`]: the library finds the book of a base by it.
+    /// The same as [`SyncService::id`]: the library finds the book of a base by it.
     fn identifier_scheme(&self) -> &'static str;
-    /// Where the developer key in use comes from: the configuration, the key that the user
-    /// saved, or none.
     fn developer_key(&self) -> DeveloperKeyState;
-    /// Uses `key`, a key that the user saved, instead of the key of the configuration.
-    /// `None` returns to the key of the configuration. Returns true if the key in use
-    /// changed: the tokens of an account belong to the key that connected it.
+    /// Returns true if the key in use changed: the tokens of an account belong to the key that
+    /// connected it.
     fn use_saved_key(&self, key: Option<DeveloperKey>) -> bool;
-    /// True if [`SyncService::use_saved_key`] with `key` would change the key in use. The
-    /// key in use stays. The core asks first, so that it can forget the tokens of the old
-    /// key before it changes anything else.
     fn changes_key(&self, key: Option<&DeveloperKey>) -> bool;
-    /// Checks `key` with the service: one request that `key` signs. The key in use stays.
     fn check_key(&self, key: &DeveloperKey) -> Result<(), SyncError>;
-    /// Starts the authorization. The user opens [`PendingAuth::url`].
     fn begin_auth(&self) -> Result<PendingAuth, SyncError>;
-    /// Exchanges the authorized request token for the user's credentials.
     fn finish_auth(&self, pending: &PendingAuth) -> Result<Credentials, SyncError>;
     fn find_remote_id(
         &self,
         credentials: &Credentials,
         isbn: &str,
     ) -> Result<Option<String>, SyncError>;
-    /// The work of each of `book_ids` that the service knows, by book id. All editions of one
-    /// book share their work. A book id that the service does not know has no entry.
     fn work_ids(
         &self,
         credentials: &Credentials,
         book_ids: &[String],
     ) -> Result<HashMap<String, String>, SyncError>;
-    /// Reads every book on every shelf of the user.
     fn fetch_library(&self, credentials: &Credentials) -> Result<Vec<RemoteBook>, SyncError>;
-    /// The account of `credentials`: the copy of the shelves of one account is no copy of
-    /// another ([`RemoteCopy::account`]), and the base of a sync with one account is no base of
-    /// a sync with another (`ryn_store::ServiceBase`).
     fn account(&self, _credentials: &Credentials) -> Result<String, SyncError> {
         Ok(String::new())
     }
-    /// Each shelf of the user with the number of books on it. `None` if the service gives no
-    /// such list: then each read of the shelves reads the whole list ([`read_library`]).
+    /// `None` if the service gives no such list: then each read reads the whole list.
     fn shelf_counts(
         &self,
         _credentials: &Credentials,
     ) -> Result<Option<Vec<ShelfCount>>, SyncError> {
         Ok(None)
     }
-    /// The books whose last change is at `since` or later: at least each of them, newest
-    /// first. [`read_library`] calls it only if [`SyncService::shelf_counts`] gives counts.
     fn fetch_changed(
         &self,
         credentials: &Credentials,
@@ -300,8 +231,6 @@ pub trait SyncService: Send + Sync {
             .filter(|b| b.updated_at.is_none_or(|t| t >= since))
             .collect())
     }
-    /// Each book on the shelf `shelf`: the shelf of a status, or a shelf that is not
-    /// exclusive.
     fn fetch_shelf(
         &self,
         credentials: &Credentials,
@@ -316,7 +245,6 @@ pub trait SyncService: Send + Sync {
             })
             .collect())
     }
-    /// Sends only what differs between `remote` (the current remote state, None if the book is on no shelf) and `local`.
     fn push(
         &self,
         credentials: &Credentials,
@@ -324,8 +252,6 @@ pub trait SyncService: Send + Sync {
         remote: Option<&RemoteBook>,
         local: &BookState,
     ) -> Result<(), SyncError>;
-    /// Sends the progress of a book, in percent. The service posts it in the feed of the
-    /// user.
     fn send_progress(
         &self,
         credentials: &Credentials,
@@ -334,20 +260,16 @@ pub trait SyncService: Send + Sync {
     ) -> Result<(), SyncError>;
 }
 
-/// Midnight UTC of the day of `at`.
 fn day(at: Timestamp) -> Timestamp {
     const DAY: i64 = 86_400_000;
     Timestamp(at.0.div_euclid(DAY) * DAY)
 }
 
-/// True if two optional timestamps fall on different UTC dates. Services store dates
-/// such as "date read" with a precision of one day.
 pub(crate) fn dates_differ(a: Option<Timestamp>, b: Option<Timestamp>) -> bool {
     a.map(Timestamp::date_string) != b.map(Timestamp::date_string)
 }
 
 // fuzz_api start
-/// The parsers that the fuzz targets of `fuzz/` call. Not an API.
 #[doc(hidden)]
 pub mod fuzz_api {
     pub use crate::goodreads::parse_goodreads_date;

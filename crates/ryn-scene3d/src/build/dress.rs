@@ -1,8 +1,3 @@
-//! The dressing of the rooms: chairs of several designs, left as people leave them; table
-//! lamps of several designs; benches; and the things on the reading tables. Each thing goes
-//! into the record of the builder (`Placed`), so that the tests can check that one view
-//! never shows the same thing twice with the same turn and size.
-
 use super::*;
 
 const CHAIRS: [&str; 5] = [
@@ -13,8 +8,6 @@ const CHAIRS: [&str; 5] = [
     "chair stick",
 ];
 
-/// The height of the model of a chair design, in metres, or `None` for a design that the
-/// builder draws.
 fn model_chair_height(design: &str) -> Option<f32> {
     match design {
         "painted_wooden_chair_01" => Some(0.95),
@@ -33,16 +26,11 @@ const TABLE_LAMPS: [&str; 5] = [
 
 const BENCHES: [&str; 3] = ["bench panel", "bench turned", "bench slatted"];
 
-/// The height of the model of the stove, and the places of its round body and of its flue
-/// from the middle of its box (x, z), in metres.
 const STOVE_HEIGHT: f32 = 2.36;
-/// The height of the stone under the stove.
 const HEARTH: f32 = 0.012;
 const STOVE_BODY: [f32; 2] = [0.129, -0.191];
 const STOVE_FLUE: [f32; 2] = [0.104, -0.483];
 
-/// A frame at `foot` whose +y runs to `top` (a leg that splays), with +x as close to `x` as
-/// the leg allows.
 pub(super) fn leg_frame(foot: Vec3, top: Vec3, x: Vec3) -> Frame {
     let y = (top - foot).normalize();
     let z = x.cross(y).normalize();
@@ -69,13 +57,11 @@ impl Builder<'_> {
         let oak = self.c.oak_turned;
         let f = leg_frame(foot, top, x);
         let len = (top - foot).length();
-        // Thin turned parts take the probes: a light map has too few texels across them.
+        // A light map has too few texels across a thin part.
         let mesh = self.mesh(oak, MeshLighting::Probes, 0.0, (foot + top) * 0.5);
         lathe(mesh, &f, &[(r0, 0.0), (r1, len)], 10, 0.6, [1.0; 3]);
     }
 
-    /// True if a thing of radius `r` at `at` stands where the open book of a place to read
-    /// lies (`ReadingPlace::covers`).
     pub(super) fn on_reading_spot(&self, at: Vec3, r: f32) -> bool {
         let p = V64::new(f64::from(at.x), f64::from(at.y), f64::from(at.z));
         self.l
@@ -84,10 +70,8 @@ impl Builder<'_> {
             .any(|place| place.covers(p, f64::from(r)))
     }
 
-    /// The design that a chair of `design` is drawn as. Without the models (plain
-    /// materials), a chair of a model is a spindle chair: it takes its turn and size from the
-    /// count of the spindle chairs, so that no room shows two spindle chairs with the same
-    /// turn and size.
+    /// The turn and size must come from the count of the drawn design, or two spindle chairs of a
+    /// room can be the same.
     fn drawn_chair(&self, design: &'static str) -> &'static str {
         if !self.photo && model_chair_height(design).is_some() {
             "chair spindle"
@@ -165,7 +149,6 @@ impl Builder<'_> {
         let oak = self.c.oak;
         let up = f.y.normalize();
         let x = f.x.normalize();
-        // The pieces of the curve of a chair back.
         const BOW: usize = 16;
         match design {
             "chair spindle" => {
@@ -187,7 +170,6 @@ impl Builder<'_> {
                         -0.19 + (1.0 - a.cos()) * 0.16 - (y - 0.45) * 0.12,
                     ]
                 };
-                // The bow is one bent board, so that no flat pieces show in its curve.
                 let path: Vec<Vec3> = (0..=BOW)
                     .map(|i| f.point(back(i as f32 / BOW as f32, 0.86)))
                     .collect();
@@ -320,7 +302,6 @@ impl Builder<'_> {
         TABLE_LAMPS[k]
     }
 
-    /// A table lamp whose light is at `p` (0.33 m over its foot).
     pub(super) fn table_lamp(&mut self, p: Vec3) {
         self.thing("table lamp", Some(Rest::Stands), |b| b.table_lamp_parts(p));
     }
@@ -376,7 +357,6 @@ impl Builder<'_> {
                 );
                 let mesh = self.mesh(brass, MeshLighting::Probes, 0.0, p);
                 lathe(mesh, &f, &[(0.007, 0.02), (0.007, 0.25)], 8, 0.3, [1.0; 3]);
-                // The yoke: a bar on the stem, and an arm at each end that holds the shade.
                 for (at, half) in [
                     ([0.0, 0.25, 0.0], [0.146, 0.004, 0.004]),
                     ([-0.146, 0.275, 0.0], [0.003, 0.028, 0.006]),
@@ -439,7 +419,6 @@ impl Builder<'_> {
                     let a = base_i + i * 2;
                     mesh.indices.extend([a, a + 2, a + 1, a + 1, a + 2, a + 3]);
                 }
-                // The closed ends of the shade: a fan from the middle of each end.
                 for x in [-half, half] {
                     let first = mesh.positions.len() as u32;
                     let rim = (0..=n).map(|i| {
@@ -537,7 +516,7 @@ impl Builder<'_> {
             "table lamp dome" => {
                 foot(self, 0.08);
                 let mesh = self.mesh(brass, MeshLighting::Probes, 0.0, p);
-                // The stem ends under the light of the lamp, which it would block in the bake.
+                // A longer stem blocks the light of the lamp in the bake.
                 lathe(mesh, &f, &[(0.007, 0.02), (0.007, 0.27)], 8, 0.3, [1.0; 3]);
                 let mesh = self.mesh(shade_brass, MeshLighting::Probes, 0.0, p);
                 let prof: Vec<(f32, f32)> = (0..=10)
@@ -553,7 +532,6 @@ impl Builder<'_> {
             _ => {
                 foot(self, 0.075);
                 let mesh = self.mesh(brass, MeshLighting::Probes, 0.0, p);
-                // The stem ends under the light of the lamp, which it would block in the bake.
                 lathe(mesh, &f, &[(0.008, 0.02), (0.008, 0.27)], 8, 0.3, [1.0; 3]);
                 let mesh = self.mesh(shade_brass, MeshLighting::Probes, 0.0, p);
                 lathe(
@@ -585,11 +563,8 @@ impl Builder<'_> {
 
     fn bench_of_parts(&mut self, p: Vec3, facing: f32, s: Vec3) {
         let design = BENCHES[self.picker.next("bench design", BENCHES.len())];
-        // A bench is never quite square to the wall or the table, and the benches differ
-        // in length.
         let (step, size) = self.picker.variant(design);
         let yaw = facing + step * 0.035;
-        // Never longer than the place of the layout (its solid).
         let s = Vec3::new(s.x * (1.0 - (size - 1.0).abs() * 4.0), s.y, s.z);
         let p = p + Vec3::new(yaw.sin(), 0.0, yaw.cos()) * ((hash(seed_of(p), 3) - 0.5) * 0.06);
         self.mark(design, p, yaw, s.x);
@@ -684,7 +659,6 @@ impl Builder<'_> {
                 let z = -l + length * (k as f32 + 0.2 + h(2) * 0.6) / per_side as f32;
                 let x = side * (0.24 + h(3) * 0.12);
                 let at = f.point([x, 0.76, z]);
-                // The places to read stay free for the book that the user reads.
                 if self.on_reading_spot(at, 0.08) {
                     continue;
                 }
@@ -714,7 +688,6 @@ impl Builder<'_> {
         }
     }
 
-    /// One thing of `kind` on a table at `at`, turned by `yaw` (local +z toward the reader).
     pub(super) fn table_thing_of(&mut self, kind: &str, at: Vec3, yaw: f32, size: f32) {
         self.thing(kind, Some(Rest::Stands), |b| {
             b.table_thing_of_parts(kind, at, yaw, size)
@@ -754,7 +727,6 @@ impl Builder<'_> {
                     n.ends_with("saucer_circular_03")
                 });
                 if saucer.is_some() {
-                    // The cup stands in the well of the saucer, 7 mm over its foot.
                     let top = at + Vec3::new(0.0, 0.007 * size, 0.0);
                     self.model("tea_set_01", top, yaw + 1.1, 0.0, size, probes, &|n| {
                         n.ends_with("cup_small_01")
@@ -802,8 +774,6 @@ impl Builder<'_> {
         }
     }
 
-    /// An armchair of the next model, as its reader left it: a little turned, sometimes
-    /// with a cushion. Gives false without the models.
     pub(super) fn armchair_of(&mut self, p: Vec3, facing: f32) -> bool {
         self.thing("armchair", Some(Rest::Stands), |b| {
             b.armchair_of_parts(p, facing)
@@ -811,8 +781,6 @@ impl Builder<'_> {
     }
 
     fn armchair_of_parts(&mut self, p: Vec3, facing: f32) -> bool {
-        // (model, height, seat height and back of a cushion as shares of the height and the
-        // depth, or none)
         type Armchair = (&'static str, f32, Option<(f32, f32)>);
         const ARMCHAIRS: [Armchair; 5] = [
             ("modern_arm_chair_01", 0.86, Some((0.44, -0.2))),
@@ -879,8 +847,6 @@ impl Builder<'_> {
             "side tripod",
         ];
         let picked = DESIGNS[self.picker.next("side table", DESIGNS.len())];
-        // Without the models (plain materials), the table of a model is a tripod table: it
-        // takes its turn and size from the count of the tripod tables.
         let design = if picked == "side_table_01" && !self.photo {
             "side tripod"
         } else {
@@ -915,8 +881,7 @@ impl Builder<'_> {
                 design
             };
             self.mark(design, p, yaw, size);
-            // The size scales the table across, not up: its top stays at `height`, where
-            // the layout puts the things on it.
+            // The size does not scale the height: the layout puts things on the top at `height`.
             let f = Frame {
                 y: Vec3::new(0.0, 1.0, 0.0),
                 ..Frame::yaw(p, yaw, size)
@@ -1010,8 +975,6 @@ impl Builder<'_> {
                 strength: 0.45,
             });
         }
-        // What a reader leaves on it; nothing on a place to read: the book that the user
-        // reads takes the top.
         let top = p + Vec3::new(0.0, height + 0.002, 0.0);
         if self.on_reading_spot(top, 0.0) {
             return;
@@ -1055,8 +1018,6 @@ impl Builder<'_> {
         }
     }
 
-    /// A small plant of `model` (the part whose name ends with `part`) in a pot of its own:
-    /// `height` from the foot of the pot to the top of the leaves.
     pub(super) fn potted_part(
         &mut self,
         p: Vec3,
@@ -1145,17 +1106,12 @@ impl Builder<'_> {
         disc(mesh, &f, r * 0.86, pot_h * 0.88, 20, true, [1.0; 3]);
         let k = (height - pot_h * 0.85) / (hi[1] - lo[1]).max(1e-4);
         let at = f.point([0.0, pot_h * 0.85, 0.0]);
-        // The plant and its pot are one thing: its fronds hang over the rim of the pot.
         self.model_framed_parts(model, &Frame::yaw(at, turn, 1.0), k, lighting, &|n| {
             n.ends_with(part)
         });
         Some([r, r])
     }
 
-    /// True if a thing of half width `hw` and half height `hh` at `along` and `y` on the face
-    /// of a room (the plane `plane` of the axis `axis`, 0 for x or 2 for z, facing `inward`)
-    /// is clear of the openings, the doors, the bays, the windows, and the things on the
-    /// walls.
     #[allow(clippy::too_many_arguments)]
     fn wall_clear(
         &self,
@@ -1259,7 +1215,6 @@ impl Builder<'_> {
                 layout::RoomKind::ReadingRoom(_) => (true, true),
                 layout::RoomKind::Hall => (false, false),
             };
-            // The faces of the room: (axis, plane, inward, from, to).
             let faces = [
                 (0usize, lo.x, 1.0f32, lo.z, hi.z),
                 (0, hi.x, -1.0, lo.z, hi.z),
@@ -1429,7 +1384,6 @@ impl Builder<'_> {
                     }
                     let (o, u, w) = if axis == 0 {
                         let x = plane + inward * 0.0015;
-                        // The quad faces along u × w: out of the wall.
                         (
                             Vec3::new(x, y - hh, along + inward * hw),
                             Vec3::new(0.0, 0.0, -inward * 2.0 * hw),
@@ -1527,7 +1481,7 @@ impl Builder<'_> {
             self.model(
                 "desk_lamp_arm_01",
                 at(-0.72, -0.55),
-                // The elbow over the end of the table, not in the wall behind it.
+                // Another turn puts the elbow of the lamp in the wall.
                 facing - 1.9,
                 0.0,
                 0.95,
@@ -1535,8 +1489,6 @@ impl Builder<'_> {
                 &|_| true,
             );
         }
-        // The place to read in front of the chair stays free for the book that the user
-        // reads.
         for (kind, x, z, yaw, scale) in [
             ("papers", 0.1, 0.15, facing + 0.15, size),
             ("open book", -0.25, 0.3, facing + PI + 0.1, size),
@@ -1844,7 +1796,6 @@ impl Builder<'_> {
                 Spot::Table,
             );
         } else {
-            // No desk lamp: the small tables of the same rooms have one.
             self.book_stack(top(0.68), facing + 0.2, seed ^ 0x51);
         }
         self.vessel(
@@ -1856,10 +1807,6 @@ impl Builder<'_> {
         self.book_stack(top(0.0), facing + FRAC_PI_2 - 0.2, seed ^ 0x3c);
     }
 
-    /// A row of upright books (the owner's other books, drawn as things) in the frame `f`
-    /// (+x along the shelf, +z out of it), from `x0` to at most `x1`, on the shelf at `y0`
-    /// with `clear` metres above it; each book `depth` deep or less, its back at `back`.
-    /// Gives the end of the row.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn book_row(
         &mut self,
@@ -2016,8 +1963,7 @@ impl Builder<'_> {
         {
             let k = s.y / STOVE_HEIGHT;
             let f = Frame::yaw(p, facing, 1.0);
-            // The stone under the stove and its hearth plate: on the bare floor, the black
-            // plate read as a stain beside the stove.
+            // On the bare floor, the black hearth plate of the model looks like a stain.
             let stone = self.mats.add(
                 "hearth stone",
                 Material {
@@ -2038,9 +1984,8 @@ impl Builder<'_> {
                 true,
                 [0; 3],
             );
-            // The round body stands beside the middle of the model, which has a hearth plate
-            // and an iron arm: a patch as large as the model stood out from under it as a
-            // black corner.
+            // The round body is beside the middle of the model: a patch as large as the model shows
+            // as a black corner.
             self.contacts.push(Contact {
                 centre: f.point([STOVE_BODY[0] * k, HEARTH, STOVE_BODY[1] * k]),
                 half: [0.3 * k, 0.3 * k],
@@ -2048,7 +1993,6 @@ impl Builder<'_> {
                 margin: 0.24,
                 strength: 0.55,
             });
-            // The flue of the model ends 10 cm over the stove: a pipe takes it to the ceiling.
             let ceiling = (self.l.architecture.rooms.iter())
                 .filter(|r| {
                     let (lo, hi) = (v(r.min), v(r.max));
@@ -2099,10 +2043,7 @@ impl Builder<'_> {
         );
     }
 
-    /// The wear of the floors: fine scratches along the planks, small dents, and specks of
-    /// dust, at the scale of millimetres to centimetres. Decals of tiles of 1.4 m, each tile
-    /// one of four parts of the texture, flipped at random, so that no two tiles side by side
-    /// are the same. The wear has no soft patches: the edges of the tiles do not show.
+    /// Keep soft patches out of the texture: they show the edges of the tiles.
     pub(super) fn floor_wear(&mut self) {
         let texture = self.tex.made(wear_texture());
         let wear = self.mats.add(
@@ -2131,7 +2072,6 @@ impl Builder<'_> {
             .collect();
         for (lo, hi) in slabs {
             let y = hi.y + 0.0012;
-            // The planks run along the longer side: so do the scratches.
             let along_x = hi.x - lo.x >= hi.z - lo.z;
             let (nx, nz) = (
                 ((hi.x - lo.x) / TILE).ceil() as usize,
@@ -2158,10 +2098,7 @@ impl Builder<'_> {
                     let seed = seed_of(Vec3::new(x0, y, z0));
                     let h = |n: u32| hash(seed, 90 + n);
                     let (a, b) = ((h(0) * 2.0).floor() * 0.5, (h(1) * 2.0).floor() * 0.5);
-                    // The share of the tile that the part covers (a tile cut at the edge of
-                    // the floor takes the same share of its part).
                     let (fu, fv) = ((x1 - x0) / TILE * 0.5, (z1 - z0) / TILE * 0.5);
-                    // Corners: (x0, z1), (x1, z1), (x1, z0), (x0, z0); the quad faces up.
                     let mut uvs = if along_x {
                         [[a, b + fv], [a + fu, b + fv], [a + fu, b], [a, b]]
                     } else {
@@ -2192,9 +2129,6 @@ impl Builder<'_> {
     }
 }
 
-/// The texture of the wear of a floor (1,024 pixels for 2.8 m: about 2.7 mm a pixel), in
-/// four parts of 1.4 m: fine scratches mostly along u (the planks), small dents, and specks.
-/// The red channel is the darkness.
 fn wear_texture() -> Texture {
     let n = 1024u32;
     let mut dark = vec![0f32; (n * n) as usize];
@@ -2242,8 +2176,6 @@ fn wear_texture() -> Texture {
     }
 }
 
-/// The texture of the marks on the walls: four soft, irregular smudges (one in each quarter),
-/// each fading out before the edge of its quarter. The red channel is the darkness.
 fn marks_texture() -> Texture {
     let n = 256u32;
     let half = n / 2;

@@ -1,7 +1,3 @@
-//! A hostile answer of a source: a key or an ID of the answer that would climb a path
-//! builds no request, an identifier is stored only in its checked form, a description keeps
-//! only plain formatting, and the cover is the tallest cover that decodes.
-
 use std::sync::Arc;
 
 use ryn_http::{FakeHttp, Method, Response};
@@ -98,7 +94,6 @@ fn sec_an_edition_key_with_parent_parts_is_no_identifier_and_no_request() {
         .unwrap()
         .unwrap();
     assert!(urls(&http).iter().all(|url| !url.contains("people")));
-    // The cover of the search result stands in.
     assert_eq!(metadata.cover_urls.len(), 2);
 
     let http = Arc::new(FakeHttp::new());
@@ -116,7 +111,6 @@ fn sec_an_edition_key_with_parent_parts_is_no_identifier_and_no_request() {
         .unwrap()
         .unwrap();
     assert!(!metadata.identifiers.contains_key("openlibrary"));
-    // A stored ID of another form asks for nothing by it.
     let http = Arc::new(FakeHttp::new());
     let query = LookupQuery {
         identifiers: [("openlibrary".to_owned(), "../../etc/passwd".to_owned())].into(),
@@ -193,7 +187,6 @@ fn sec_identifiers_of_an_answer_are_stored_only_in_their_checked_form() {
             "{goodreads:?}"
         );
     }
-    // Hyphens go, and a right check digit stays.
     let http = Arc::new(FakeHttp::new());
     http.on(
         Method::Get,
@@ -317,7 +310,6 @@ fn sec_genres_of_google_books_are_few_and_each_has_a_letter() {
 
 #[test]
 fn sec_the_cover_is_the_tallest_cover_that_decodes() {
-    // The Open Library cover claims 10000 x 10000 pixels in its header: its data has 600 x 900.
     let mut false_header = jpeg(600, 900);
     let sof = false_header
         .windows(2)
@@ -370,7 +362,6 @@ fn sec_the_cover_is_the_tallest_cover_that_decodes() {
 #[test]
 fn sec_a_description_of_megabytes_is_cut_to_the_bound_of_a_description() {
     use ryn_parse::markup::MAX_DESCRIPTION_BYTES;
-    // 2.5 MB of short paragraphs, as JSON text with escaped line ends.
     let lines: String = (0..60_000)
         .map(|i| format!("Line {i} of a description that goes on.\\n\\n"))
         .collect();
@@ -407,7 +398,6 @@ fn sec_a_description_of_megabytes_is_cut_to_the_bound_of_a_description() {
     );
     assert!(description.starts_with("<p>Line 0 of a description"));
     assert!(!description.contains("Line 59999 "));
-    // The rest of the answer stays.
     assert_eq!(metadata.page_count, Some(120));
     assert_eq!(metadata.genres, ["Fiction"]);
 

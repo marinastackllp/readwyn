@@ -1,10 +1,5 @@
-//! Cuts a combo file at its `BOUNDARY` record into a standalone MOBI 6 file and a
-//! standalone KF8 (AZW3) file. Nothing is converted: each file holds the records of its
-//! book as they are.
-//!
-//! The KF8 book of a combo file uses the resource records (images, fonts) before the
-//! boundary. The KF8 file gets a copy of them before its last record, and its first-image
-//! field (MOBI header offset `0x6C`) names the first copy.
+//! The KF8 book of a combo file uses the resource records before the boundary. Its own file gets a
+//! copy of them, and its first-image field (MOBI header offset `0x6C`) names the first copy.
 
 use crate::ConvertError;
 use crate::pdb::Pdb;
@@ -16,9 +11,6 @@ fn too_large() -> ConvertError {
     ConvertError::Unsupported("the book is too large for a Palm database".into())
 }
 
-/// The Palm database of these records. The record list holds the count in a `u16` and
-/// each offset in a `u32`, so a list that does not fit is refused: the KF8 file repeats
-/// the resource records, and a crafted combo file can name many of them.
 fn write_pdb(original: &Pdb, records: &[&[u8]]) -> Result<Vec<u8>, ConvertError> {
     let count = u16::try_from(records.len()).map_err(|_| too_large())?;
     let list = 78 + records.len() * 8 + 2;
@@ -40,7 +32,6 @@ fn write_pdb(original: &Pdb, records: &[&[u8]]) -> Result<Vec<u8>, ConvertError>
     Ok(out)
 }
 
-/// Splits a combo file into `(MOBI 6 file, KF8 file)`.
 pub fn split_combo(bytes: &[u8]) -> Result<(Vec<u8>, Vec<u8>), ConvertError> {
     let pdb = Pdb::parse(bytes)?;
     let boundary = pdb
@@ -78,7 +69,6 @@ pub fn split_combo(bytes: &[u8]) -> Result<(Vec<u8>, Vec<u8>), ConvertError> {
     let first = if resources.is_empty() {
         u32::MAX
     } else {
-        // `insert_at` counts records of the input, whose list holds at most `u16::MAX`.
         insert_at as u32
     };
     record0[0x6C..0x70].copy_from_slice(&first.to_be_bytes());

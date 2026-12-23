@@ -1,6 +1,3 @@
-//! The KEPUB holds no entry that is a symbolic link, and no file name that hides letters or
-//! breaks a line.
-
 use super::*;
 
 const CONTAINER: &str = "<?xml version=\"1.0\"?><container version=\"1.0\" xmlns=\"urn:oasis:names:tc:opendocument:xmlns:container\"><rootfiles><rootfile full-path=\"OEBPS/content.opf\" media-type=\"application/oebps-package+xml\"/></rootfiles></container>";
@@ -11,7 +8,6 @@ const CHAPTER: &str = r#"<?xml version="1.0" encoding="utf-8"?><html xmlns="http
 
 const CSS: &str = "p { background: url(\"images/Payment%E2%80%AEgpj.exe%E2%80%8B.png\") }";
 
-/// The bytes of a small image; the KEPUB copies them as they are.
 const IMAGE: &[u8] = b"\x89PNG\r\n\x1a\nZOO-IMAGE";
 
 fn epub() -> Vec<u8> {

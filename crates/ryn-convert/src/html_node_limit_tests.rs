@@ -1,9 +1,5 @@
-//! `parse_within` stops a document at its limit of tokens that make a node:
-//! the tree keeps the first part of the document.
-
 use super::*;
 
-/// The visible text of the nodes.
 fn text_of(nodes: &[Node]) -> String {
     let mut out = String::new();
     collect_text(nodes, &mut out);
@@ -34,7 +30,6 @@ fn a_document_under_the_limit_parses_as_a_whole() {
 fn the_open_elements_close_at_the_cut() {
     let html = "<div><p>first</p><p>second</p><p>third</p></div><p>after</p>";
     let nodes = parse_within(html, 5).nodes;
-    // The `div` holds the paragraphs up to the cut, and nothing follows it.
     assert_eq!(nodes.len(), 1);
     let Node::Element(div) = &nodes[0] else {
         panic!("{nodes:?}");

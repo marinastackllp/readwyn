@@ -1,8 +1,3 @@
-//! The sample data of the Library health boards (`HealthDuplicates.dc.html`,
-//! `HealthMerge.dc.html`, `HealthChecks.dc.html`, `HealthFixCase.dc.html`,
-//! `HealthOneName.dc.html`) and of the review of "Add books"
-//! (`ImportDuplicates.dc.html`).
-
 use std::path::PathBuf;
 
 use ryn_api::health::*;
@@ -147,7 +142,6 @@ pub fn groups() -> Vec<DuplicateGroup> {
     ]
 }
 
-/// The counts of the checks: 14 findings, as on the boards.
 pub fn health() -> LibraryHealth {
     let counts = [
         (Check::MissingDetails, 6, 2),
@@ -186,8 +180,6 @@ pub fn health() -> LibraryHealth {
     }
 }
 
-/// The detail of a finding of Missing details, as `crates/ryn-health/src/checks.rs` words it: "No
-/// description, ISBN".
 fn missing(fields: &[DetailField]) -> String {
     let words: Vec<&str> = fields.iter().map(|f| f.missing()).collect();
     ryn_text::text!("core-health-missing", fields = ryn_text::join_list(&words))
@@ -204,7 +196,6 @@ pub fn findings(check: Check) -> Findings {
             ("Station Eleven", missing(&[Cover, Isbn])),
             ("Piranesi", missing(&[Isbn])),
         ],
-        // `HealthSmallCoverSettled`: one more book had no taller cover.
         Check::SmallCover => vec![
             (
                 "Klara and the Sun",
@@ -242,7 +233,6 @@ pub fn findings(check: Check) -> Findings {
             detail,
         })
         .collect();
-    // `HealthOneName.dc.html`: The Hobbit, whose author has two spellings.
     if check == Check::AuthorSpellings {
         let mut hobbit = row("Middlemarch");
         hobbit.id = BookId(31);
@@ -260,7 +250,6 @@ pub fn findings(check: Check) -> Findings {
         });
     }
     let total = findings.len() as u32;
-    // `HealthChecksIgnored.dc.html`: the two ignored findings of Missing details.
     let ignored_findings: Vec<Finding> = match check {
         Check::MissingDetails => vec![
             ("The Remains of the Day", missing(&[DetailField::Genre])),
@@ -391,7 +380,6 @@ pub fn preview(request: &FixRequest) -> FixPreview {
     }
 }
 
-/// The add report of `ImportDuplicates.dc.html`: three books in, two files that wait.
 pub fn add_report() -> ryn_api::AddReport {
     let mut persuasion = row("Persuasion");
     persuasion.formats = vec![Format::Mobi];
@@ -424,9 +412,6 @@ pub fn add_report() -> ryn_api::AddReport {
     }
 }
 
-/// The run of "Fetch missing details" of `HealthMissingFound.dc.html` and
-/// `HealthMissingReview.dc.html`: 6 details for 4 of the 6 books. No source has the
-/// page count of Project Hail Mary or the genre of Tomorrow, and Tomorrow, and Tomorrow.
 pub fn found_details() -> FoundDetails {
     let field = |field, value, source_name: &str| FoundField {
         field,
@@ -446,7 +431,6 @@ pub fn found_details() -> FoundDetails {
             book: row.id,
             title: row.title.clone(),
             authors: row.authors.clone(),
-            // Station Eleven has no cover: it gets one.
             thumb: (title != "Station Eleven")
                 .then_some(row.thumb_path)
                 .flatten(),
@@ -521,8 +505,6 @@ pub fn found_details() -> FoundDetails {
     }
 }
 
-/// The run of "Fetch missing details" of `HealthMissingNone.dc.html`: it found no value for
-/// the 6 books. No source knows 4 of them, and Google Books was busy for the other 2.
 pub fn none_details() -> FoundDetails {
     let busy = ryn_text::text!("core-source-busy", source = "Google Books");
     let kept = |title: &str, reason: DetailsKept| {

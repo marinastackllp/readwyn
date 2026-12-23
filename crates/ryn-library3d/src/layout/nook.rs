@@ -1,6 +1,3 @@
-//! The reading nook (1 to 200 books): a small room with one built-in bookcase under a
-//! high window, an armchair, a reading lamp, a side table, and a large plant.
-
 use std::f64::consts::FRAC_PI_2;
 
 use crate::movement::Vec3;
@@ -12,32 +9,20 @@ use super::scene::{
 };
 use super::shelves::{ShelfRef, pack_nook};
 
-/// The room: x from -2.2 to 2.2, z from -2 to 2, 2.7 m high. The bookcase stands on the
-/// north wall (z = -2); the door is in the south wall.
 const X0: f64 = -2.2;
 const X1: f64 = 2.2;
 const Z0: f64 = -2.0;
 const Z1: f64 = 2.0;
 const HEIGHT: f64 = 2.7;
 const WALL: f64 = 0.2;
-/// The north wall is thinner, so that the sun reaches deep into the room.
+/// Thinner than `WALL`, so that the sun reaches deep into the room.
 const NORTH_WALL: f64 = 0.12;
-/// The high window of the north wall: x and y.
 const WIN: [f64; 4] = [0.25, 1.85, 1.72, 2.42];
-/// The left side of the bay.
 const BAY_X: f64 = -1.3;
 const STILE: f64 = 0.05;
 
-/// The order of the shelves: the shelf at eye height (shelf 5 of 7), then the shelves
-/// below it, then the shelves above it.
 pub const NOOK_SHELVES: [usize; 7] = [4, 3, 2, 1, 0, 5, 6];
 
-/// Builds the reading nook. The books take the shelves in the order of [`NOOK_SHELVES`],
-/// packed by `pack_nook` (the spare space of a section, and the tight layout in which the
-/// books lean at most 0.5°). The shelves without books hold objects, so that the bookcase
-/// looks styled, not unfinished: shelf 7 a plant and a vase, shelf 6 a print and a vase,
-/// shelf 4 a glazed vase, shelf 3 a vase and a bookend, and shelves 1 and 2 linen boxes.
-/// The renderer chooses the model of each slot: a vase slot can show a bowl.
 pub(crate) fn build(d: &mut Draft) -> bool {
     let front = Z0 + BAY_DEPTH + 0.02;
     let bay = Bay::new(
@@ -63,7 +48,6 @@ pub(crate) fn build(d: &mut Draft) -> bool {
         d.bookend(shelf, x, 0.15);
     }
 
-    // The shelves without books hold objects, so that the bookcase looks styled.
     let used: Vec<bool> = (0..7)
         .map(|i| d.placed.iter().any(|p| p.shelf.shelf == i))
         .collect();
@@ -282,7 +266,6 @@ pub(crate) fn build(d: &mut Draft) -> bool {
     true
 }
 
-/// The size of a plant of the prototype at `scale`: its pot and its leaves.
 pub(crate) fn plant_size(scale: f64) -> Vec3 {
     v(0.22 * scale, 0.34 * scale, 0.22 * scale)
 }

@@ -78,7 +78,6 @@ fn a_cycle_is_its_crates_with_the_first_again_at_the_end() {
     assert_eq!(cycle(&own), Some(vec!["a".into(), "a".into()]));
 }
 
-/// The manifest of each crate of `list`, from its text.
 fn manifests(list: &[(&str, &str)]) -> BTreeMap<String, toml::Table> {
     list.iter()
         .map(|(name, text)| ((*name).to_owned(), text.parse().unwrap()))
@@ -98,34 +97,28 @@ fn a_crate_of_the_test_support_takes_its_test_support_as_a_dev_dependency_with_n
 #[test]
 fn each_other_dependency_of_a_crate_on_itself_is_a_cycle() {
     let cases = [
-        // A crate that is not in `TEST_SUPPORT`.
         (
             "ryn-other",
             "[dev-dependencies]\nryn-other = { workspace = true, features = [\"test-support\"] }\n",
         ),
-        // A normal dependency.
         (
             "ryn-store",
             "[dependencies]\nryn-store = { workspace = true, features = [\"test-support\"] }\n",
         ),
-        // A dev-dependency and a normal dependency.
         (
             "ryn-store",
             "[dependencies]\nryn-store.workspace = true\n\n[dev-dependencies]\n\
              ryn-store = { workspace = true, features = [\"test-support\"] }\n",
         ),
-        // Another feature.
         (
             "ryn-store",
             "[dev-dependencies]\nryn-store = { workspace = true, features = [\"other\"] }\n",
         ),
-        // Another feature beside `test-support`.
         (
             "ryn-store",
             "[dev-dependencies]\n\
              ryn-store = { workspace = true, features = [\"test-support\", \"other\"] }\n",
         ),
-        // No feature.
         (
             "ryn-store",
             "[dev-dependencies]\nryn-store.workspace = true\n",
@@ -195,7 +188,6 @@ fn the_join_lines_leave_out_the_glue_and_the_root() {
         ]
     };
     assert_eq!(join_lines(&files(20)), 27);
-    // One line more in a module of the join is one line more of the count.
     assert_eq!(join_lines(&files(21)), 28);
 }
 
@@ -207,19 +199,16 @@ fn each_module_outside_the_glue_is_in_exactly_one_list() {
     let join = [("lib.rs", "The root."), ("jobs.rs", "The job list.")];
     assert!(join_faults(&files, &join, &[]).is_empty());
 
-    // A new production file outside the lists.
     let mut with_new = files.clone();
     with_new.push("new_area.rs".to_owned());
     let faults = join_faults(&with_new, &join, &[]);
     assert_eq!(faults.len(), 1);
     assert!(faults[0].starts_with("crates/ryn-core/src/new_area.rs is in no list"));
 
-    // A file in both lists.
     let faults = join_faults(&files, &join, &[("jobs.rs", "The import.")]);
     assert_eq!(faults.len(), 1);
     assert!(faults[0].contains("jobs.rs is in CORE_JOIN and in CORE_AREAS_STILL_INSIDE"));
 
-    // An entry without its file, and an entry without a reason.
     let faults = join_faults(&files, &join, &[("gone.rs", " ")]);
     assert_eq!(faults.len(), 2);
     assert!(faults[0].contains("names gone.rs"));

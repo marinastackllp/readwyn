@@ -1,9 +1,3 @@
-//! IPA of the two phonemizers in one form, and the distance between two transcriptions.
-
-/// `ipa` without stress marks, length marks, tie bars, spaces, hyphens, punctuation, and
-/// the language switches of espeak-ng ("(en)"). The letter "g" becomes the IPA letter
-/// "ɡ": the two are one sound. A precomposed letter ("ã") becomes its letter and its
-/// diacritic (NFD), as espeak-ng writes it.
 pub fn normalize(ipa: &str) -> String {
     use unicode_normalization::UnicodeNormalization;
     let mut out = String::with_capacity(ipa.len());
@@ -24,7 +18,6 @@ pub fn normalize(ipa: &str) -> String {
     out
 }
 
-/// The phonemes of normalized IPA: each letter with the diacritics that follow it.
 pub fn units(ipa: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for c in ipa.chars() {
@@ -37,7 +30,6 @@ pub fn units(ipa: &str) -> Vec<String> {
     out
 }
 
-/// The edit distance between two normalized transcriptions, in phonemes.
 pub fn distance(a: &str, b: &str) -> usize {
     let (a, b) = (units(a), units(b));
     let mut prev: Vec<usize> = (0..=b.len()).collect();

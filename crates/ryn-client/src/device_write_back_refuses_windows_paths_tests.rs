@@ -1,8 +1,3 @@
-//! The write-back of a device copy refuses a path of the server with a drive letter
-//! (`C:/…`), a backslash, or a UNC prefix, on every system. On Windows, `Path::join` makes
-//! such a path absolute, so the server of another Mac could write or delete a file of the
-//! PC outside the device, or send it to a network share.
-
 use super::*;
 
 #[test]
@@ -27,15 +22,10 @@ fn sec_a_path_with_a_drive_or_a_backslash_is_no_path_of_the_device() {
         left: LeftOut::default(),
         listing: false,
     };
-    // A book that a send writes: the write-back takes it.
     assert!(
         copy.accepts("Books/Frank Herbert - Dune.kepub.epub", true),
         "the write-back refused a book of a send"
     );
-    // A FAT volume (a Kobo, a Kindle) has no `:` and no `\` in a name, so each of these
-    // paths names no file of the device. On Windows, each one leaves the device:
-    // `C:/…` and `C:\…` are absolute, `\\host\share\…` is a share on the network, and
-    // `D:…` is a path on another drive.
     for path in [
         "C:/Users/reader/Documents/Thesis.pdf",
         "C:\\Users\\reader\\Documents\\Thesis.pdf",

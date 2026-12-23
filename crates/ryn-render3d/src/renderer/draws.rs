@@ -1,8 +1,3 @@
-//! The plans of the draws of both backends: which meshes, books, and markers a pass draws, in
-//! which order, and with which values. A backend only turns a plan into the commands of its
-//! GPU. The functions that make a plan also count the draws in
-//! [`FrameStats`](super::FrameStats).
-
 use crate::{
     Camera,
     atlas::ChunkRef,
@@ -28,15 +23,10 @@ pub(crate) struct SceneMesh {
     pub(crate) material: usize,
     pub(crate) cutout: bool,
     pub(crate) double_sided: bool,
-    /// The byte offset and the indices of its level of detail.
     pub(crate) offset: u64,
     pub(crate) count: u64,
-    /// The baked light of the mesh, if the pass uses the bake.
     pub(crate) lighting: Option<u32>,
-    /// The mesh reads the light map of the bake, not the light map of its material.
     pub(crate) baked_map: bool,
-    /// The indirect draw of the occlusion culling: the slot and the offset in its
-    /// `mesh_args`. The culling kernel sets the instance count of the draw: 0 if hidden.
     pub(crate) indirect: Option<(usize, u64)>,
 }
 
@@ -46,18 +36,11 @@ pub(crate) struct DecalMesh {
     pub(crate) count: u64,
 }
 
-/// The books in their places of one level of detail. A far book is a box: the vertex shader
-/// makes its vertices from the vertex index, so the box needs no vertex buffer. A near book
-/// is the book mesh (`crate::book_mesh`). All books are one buffer and, for each level of
-/// detail, two instanced draws with one vertex function: the spines with the spine
-/// pipeline, and the other parts with the body pipeline. Each fragment function has only the
-/// code of its faces.
 pub(crate) enum BookGroup {
-    /// The boxes with the occlusion culling: the list of the visible books, and the indirect
-    /// draws that the culling kernel counts in the slot.
-    Culled { draw: BookDraw, slot: usize },
-    /// The spines, then the other faces: two pipelines with one vertex function. `spine` and
-    /// `faces` give the first vertex and the number of vertices.
+    Culled {
+        draw: BookDraw,
+        slot: usize,
+    },
     Ranges {
         draw: BookDraw,
         spine: (u64, u64),
@@ -66,34 +49,21 @@ pub(crate) enum BookGroup {
     },
 }
 
-/// A moved book: one draw of its spine and one of its other faces, with its cover.
 pub(crate) struct MovedPlan {
     pub(crate) draw: BookDraw,
-    /// The vertices of the spine, then the first vertex after the other faces. The faces
-    /// come with the first leaf, which shows when the front board opens.
     pub(crate) spine: u64,
     pub(crate) end: u64,
-    /// The contact shadow on the surface where it lies: its strength as a half float.
     pub(crate) contact: Option<u16>,
     pub(crate) marker: bool,
 }
 
-/// The books of a scene pass, in the order of their draws.
 pub(crate) struct BookPlan {
-    /// The values of the books in their places: the moved books are hidden.
     pub(crate) draw: BookDraw,
     pub(crate) groups: Vec<BookGroup>,
-    /// The markers (slips and ribbons) of the books in their places, within the reach where
-    /// they cover half a pixel.
     pub(crate) markers: Vec<BookRange>,
-    /// The contact shadows of the same books, after all opaque surfaces, if the pass uses the
-    /// bake: the strip of a shelf in front of a book (0.5 to 2 cm) is narrower than a texel
-    /// of the light map. One instanced quad under the foot of each book in its place
-    /// (`contact_vertex` in `shaders/scene.metal`), in the visible chunks within the reach of
-    /// [`SMALL_DETAIL`]. The quad tests the depth without writing it. A
-    /// moved book hides its quad.
+    /// The strip of a shelf in front of a book (0.5 to 2 cm) is narrower than a texel of the light
+    /// map.
     pub(crate) contacts: Option<Vec<BookRange>>,
-    /// The moved books, in the order of the frame.
     pub(crate) moved: Vec<MovedPlan>,
 }
 
@@ -104,14 +74,12 @@ pub(crate) struct AoBooks {
 }
 
 pub(crate) struct AoPlan {
-    /// The size of the occlusion area in pixels.
     pub(crate) area: [u64; 2],
     pub(crate) meshes: Vec<DepthMesh>,
     pub(crate) books: Option<AoBooks>,
     pub(crate) uniforms: AoUniforms,
 }
 
-/// The textures and the buffers that a scene pass binds, for its uniforms.
 pub(crate) struct PassTextures<'a> {
     pub(crate) shadow: &'a Texture,
     pub(crate) prefiltered: &'a Texture,
@@ -120,7 +88,6 @@ pub(crate) struct PassTextures<'a> {
     pub(crate) refl_grid: &'a Texture,
     pub(crate) refl_buffer: &'a Buffer,
     pub(crate) atlas: &'a Texture,
-    /// The spine image atlas, or a dummy.
     pub(crate) images: &'a Texture,
     pub(crate) ao: &'a Texture,
     pub(crate) book_light: &'a Buffer,
@@ -163,8 +130,6 @@ pub(crate) fn eye_of(uniforms: &FrameUniforms) -> Vec3 {
 }
 
 impl Renderer {
-    /// What a scene pass with `uniforms` binds. `shadow_pass`: the pass draws the shadow map,
-    /// so it cannot read it, and a dummy takes its place.
     pub(crate) fn pass_textures(
         &self,
         uniforms: &FrameUniforms,
@@ -229,8 +194,6 @@ impl Renderer {
         }
     }
 
-    /// The meshes of a scene pass: the opaque meshes, then the cut-out meshes, each only if
-    /// its bounding box is in the view frustum. `baked`: the pass uses the bake.
     pub(crate) fn scene_meshes(
         &mut self,
         frustum: &Frustum,
@@ -251,9 +214,8 @@ impl Renderer {
             if gpu.cutout != cutout || gpu.decal || !frustum.intersects(&mesh.bounds) {
                 continue;
             }
-            // A reflection probe leaves out the lit shades and bulbs: they hang in the
-            // middle of a room, where the parallax correction would put their glow on
-            // a wall as a large bright ellipse; the lamps add their own highlights.
+            // The parallax correction puts the glow of a shade in the middle of a room on a wall,
+            // as a large bright ellipse.
             let u = &gpu.uniforms;
             if self.drawing_probe
                 && u.kinds[1] == 0
@@ -262,7 +224,6 @@ impl Renderer {
                 continue;
             }
             let (offset, count) = mesh.detail_at(eye, focal);
-            // A part of a dense model can have no triangles at one level.
             if count == 0 {
                 continue;
             }
@@ -286,7 +247,6 @@ impl Renderer {
         draws
     }
 
-    /// The decal meshes, after all opaque surfaces: they multiply the colour under them.
     pub(crate) fn decal_meshes(&mut self, frustum: &Frustum) -> Vec<DecalMesh> {
         let mut draws = Vec::new();
         if self.vertex_buffer.is_none() || self.index_buffer.is_none() {
@@ -306,8 +266,7 @@ impl Renderer {
         draws
     }
 
-    /// The meshes of the occluder pass: the opaque meshes of the light map in the view. The
-    /// faces that the scene pass culls must not hide anything, so each mesh keeps its side.
+    /// The faces that the scene pass culls must not hide anything, so each mesh keeps its side.
     pub(crate) fn occluder_meshes(&mut self, frustum: &Frustum) -> Vec<DepthMesh> {
         let mut draws = Vec::new();
         for mesh in &self.meshes {
@@ -325,8 +284,6 @@ impl Renderer {
         draws
     }
 
-    /// The meshes of the shadow map (the byte offset and the indices of each). The shadow
-    /// pass draws everything, with the full detail: it does not cull.
     pub(crate) fn shadow_meshes(&self) -> Vec<(u64, u64)> {
         self.meshes
             .iter()
@@ -335,7 +292,6 @@ impl Renderer {
             .collect()
     }
 
-    /// The books of a scene pass. `baked`: the pass uses the bake.
     pub(crate) fn book_plan(
         &mut self,
         frustum: &Frustum,
@@ -346,8 +302,6 @@ impl Renderer {
     ) -> BookPlan {
         let baked = baked && self.light.baked.is_some();
         let draw = hidden_books(moved);
-        // Consecutive visible chunks make one draw. The near books are the book mesh, the
-        // others the box.
         let ranges = self.book_ranges(frustum);
         let (mesh_ranges, box_ranges) = self.book_lod_ranges(frustum, eye);
         let spine_mesh = crate::book_mesh::SPINE_VERTICES as u64;
@@ -427,14 +381,6 @@ impl Renderer {
         }
     }
 
-    /// The first of the three passes of the screen-space occlusion before the scene pass:
-    /// the depth pass, then the occlusion pass, then the blur. The depth pass draws the
-    /// opaque meshes, the books in their places, and their markers, at
-    /// [`AO_ROWS`](super::AO_ROWS) rows ([`ao_scale`]: from 0.18 to 1/2 of the render
-    /// height), and the values of the occlusion. It leaves out the cut-out leaves (they
-    /// would need a discard), the decals, the moved books, a dense model lit by the
-    /// irradiance probes (by the triangles of its whole mesh, not of its parts), and
-    /// everything farther than [`AO_DISTANCE`]. It does not cull.
     pub(crate) fn ao_plan(
         &mut self,
         frustum: &Frustum,
@@ -453,7 +399,7 @@ impl Renderer {
         if self.vertex_buffer.is_some() && self.index_buffer.is_some() {
             for mesh in &self.meshes {
                 let m = &self.materials[mesh.material];
-                // Cut-out leaves would need a discard: they cast no occlusion.
+                // Cut-out leaves would need a discard.
                 if m.cutout
                     || m.decal
                     || !frustum.intersects(&mesh.bounds)
@@ -461,8 +407,8 @@ impl Renderer {
                 {
                     continue;
                 }
-                // A dense model lit by the probes (the trunk of a plant) costs more vertices
-                // than its occlusion is worth.
+                // A dense model (the trunk of a plant) costs more vertices than its occlusion is
+                // worth.
                 if mesh.dense {
                     continue;
                 }
@@ -530,8 +476,6 @@ impl Renderer {
         }
     }
 
-    /// The ranges of books (first, count) in the chunks that the frustum sees: consecutive
-    /// visible chunks make one range.
     pub(crate) fn book_ranges(&self, frustum: &Frustum) -> Vec<(u32, u32)> {
         self.book_ranges_near(frustum, Vec3::ZERO, f32::INFINITY)
     }
@@ -558,8 +502,6 @@ impl Renderer {
         ranges
     }
 
-    /// The chunks of [`LOD_CHUNK`] books in the view that draw the box: beyond
-    /// [`MESH_DISTANCE`] of `eye`.
     pub(crate) fn box_chunks(&self, frustum: &Frustum, eye: Vec3) -> Vec<&ChunkRef> {
         let per = BOOK_CHUNK / LOD_CHUNK;
         let mut chunks = Vec::new();
@@ -581,8 +523,6 @@ impl Renderer {
         chunks
     }
 
-    /// The markers (first, count) in `marker_books` of the books of `ranges`: the marker list
-    /// is in the order of the books, so the markers of a range of books are a range too.
     pub(crate) fn marker_ranges(&self, ranges: &[(u32, u32)]) -> Vec<(u32, u32)> {
         ranges
             .iter()
@@ -594,8 +534,6 @@ impl Renderer {
             .collect()
     }
 
-    /// The visible books split by their level of detail: the ranges of the book mesh (the
-    /// chunks of [`LOD_CHUNK`] books within [`MESH_DISTANCE`] of `eye`) and of the box.
     pub(crate) fn book_lod_ranges(
         &self,
         frustum: &Frustum,
@@ -629,8 +567,6 @@ impl Renderer {
     }
 }
 
-/// Adds the books `start..start + count` to the ranges, joined to the last range if they
-/// follow it.
 pub(crate) fn push_range(ranges: &mut Vec<(u32, u32)>, start: u32, count: u32) {
     match ranges.last_mut() {
         Some((s, c)) if *s + *c == start => *c += count,

@@ -1,7 +1,3 @@
-// The server refuses a `PutFile` into an upload folder that the last connection of the
-// Mac removed. The client must fail the whole import with that error, and never start the
-// import on the folder.
-
 use std::io::{BufReader, BufWriter};
 use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
@@ -15,8 +11,6 @@ use ryn_client::conn::{Endpoint, Identity, Pool};
 use ryn_protocol::wire::{Admission, Call, Hello, Opening, Reply, read_frame, write_frame};
 use ryn_server::server::interrupted_upload;
 
-/// Serves one connection: the handshake, then the first `PutFile` stored, each later
-/// `PutFile` refused as interrupted. Notes the name of each call in `calls`.
 fn serve(stream: TcpStream, calls: Arc<Mutex<Vec<String>>>) -> std::io::Result<()> {
     stream.set_read_timeout(Some(Duration::from_secs(30)))?;
     let (read, write) = crate::fake::tls(stream, "server")?;
@@ -108,9 +102,8 @@ fn sec_an_interrupted_upload_fails_the_import_and_starts_no_import() {
         !calls.iter().any(|c| c == "StartImport"),
         "the client started the import: {calls:?}"
     );
-    // The small files go on 8 connections at once (`PARALLEL` of `crates/ryn-client/src/files.rs`):
-    // each connection sends its first file before a refusal can reach it, the connection of
-    // the stored file sends one more, and no connection sends a file after a refusal.
+    // `PARALLEL` of `crates/ryn-client/src/files.rs` is 8: each connection can send one file before
+    // a refusal reaches it, and the connection of the stored file one more.
     let sent = calls.iter().filter(|c| *c == "PutFile").count();
     assert!(
         (2..=9).contains(&sent),

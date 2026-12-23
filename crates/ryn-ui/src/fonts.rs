@@ -1,33 +1,22 @@
-//! The fonts of Quire, bundled in the app: Geist for the app, Literata for books, and
-//! Atkinson Hyperlegible and Lexend for readers who need them. All of them use the SIL
-//! Open Font License (`assets/fonts/OFL-*.txt`). `tools/make-fonts` makes them from the
-//! fonts of github.com/google/fonts (`ofl/geist/`, `ofl/literata/`, `ofl/lexend/`,
-//! `ofl/atkinsonhyperlegible/`). "Literata Display"
-//! (Literata at the optical size of 34 px, upright and italic) and "Geist Display" (Geist
-//! SemiBold) have the negative letter spacing of the design in their advances: the
-//! headlines, the emphasis lines, and the big numbers of year in review, and the titles of
-//! books. "Geist Title" (Geist SemiBold) has the letter spacing of `.h1` (-0.02 em): the
-//! titles of the screens and the large figures. "Geist Sentence" (Geist Medium) has the
-//! letter spacing of `.say` (-0.01 em): the sentences of the introduction.
-//!
-//! The fonts that a reader adds come from the backend.
-//! This module keeps them for the life of the process: the text system cannot unload a
-//! font, so a removed font only stops showing.
+//! Geist, Literata, Atkinson Hyperlegible, and Lexend, under the SIL Open Font License
+//! (`assets/fonts/OFL-*.txt`). `tools/make-fonts` makes the files.
+//! GPUI has no letter spacing: the Display, Title, and Sentence faces have it in their advances.
 
 use std::borrow::Cow;
 use std::sync::Arc;
 
-use gpui::App;
+use gpui::{App, Context};
 use parking_lot::Mutex;
-use ryn_api::{AddedFont, ReaderFont};
+use ryn_api::{AddedFont, ReaderFont, StoredFonts};
 use ryn_view::settings::fonts::AddedFonts;
+
+use crate::LibraryWindow;
 
 macro_rules! bundled {
     ($($name:literal),* $(,)?) => {
         const NAMES: &[&str] = &[$($name),*];
-        // A `static`, not a `const`: each use of a `const` can get its own copy of the
-        // bytes. A second use of a `const` array of the fonts put 3.6 MB more in the
-        // binary. Put each embedded file in a `static`.
+        // A `static`, not a `const`: each use of a `const` can get its own copy of the bytes. A
+        // second use put 3.6 MB more in the binary.
         pub(crate) static FONTS: &[&[u8]] =
             &[$(include_bytes!(concat!("../assets/fonts/", $name, ".ttf")).as_slice()),*];
     };
@@ -62,9 +51,6 @@ bundled!(
     "Lexend-BoldItalic",
 );
 
-/// The small fonts of the names of the languages and of the offers, one for each script:
-/// the fallbacks of every family before a font of the script is on the computer
-/// (`languages::fonts::names_family`).
 pub(crate) static SCRIPT_NAMES: [&[u8]; 5] = [
     include_bytes!("../assets/fonts/script-names/tamil.ttf"),
     include_bytes!("../assets/fonts/script-names/japanese.ttf"),
@@ -90,8 +76,6 @@ pub const FAMILIES: [&str; 10] = [
     "Lexend",                // Not UI text: a font family.
 ];
 
-/// The fonts that the reader added: the list of the Font menus, and the faces of each
-/// font by id.
 struct Added {
     list: AddedFonts,
     faces: Vec<(u64, Vec<Arc<Vec<u8>>>)>,
@@ -102,44 +86,62 @@ static ADDED: Mutex<Added> = Mutex::new(Added {
     faces: Vec::new(),
 });
 
-/// Loads the fonts that the reader added, off the main thread. A book that uses one lays
-/// out again when it arrives.
-pub fn load_from(backend: Arc<dyn ryn_api::Backend>, cx: &mut App) {
-    cx.spawn(async move |cx| {
-        let fonts = cx
+pub fn load_from(backend: Arc<dyn ryn_api::Backend>, cx: &mut Context<LibraryWindow>) {
+    cx.spawn(async move |window, cx| {
+        let stored = cx
             .background_executor()
             .spawn(async move { ryn_view::settings::actions::load_reader_fonts(&*backend) })
             .await;
-        if let Ok(fonts) = fonts
-            && !fonts.is_empty()
-        {
+        let StoredFonts { fonts, fault } = stored.unwrap_or_else(|error| StoredFonts {
+            fonts: Vec::new(),
+            fault: Some(error),
+        });
+        if !fonts.is_empty() {
             let _ = cx.update(|cx| {
-                // A font that the text system refuses does not show.
                 let _ = load_added(fonts, cx);
                 cx.refresh_windows();
             });
+        }
+        if let Some(fault) = fault {
+            let _ = window.update(cx, |window, cx| window.error(fault.message, cx));
         }
     })
     .detach();
 }
 
 pub fn load_added(fonts: Vec<AddedFont>, cx: &mut App) -> Result<(), String> {
-    let mut added = ADDED.lock();
+    load_faces(&mut ADDED.lock(), fonts, |face| {
+        let loaded = cx
+            .text_system()
+            .add_fonts(vec![Cow::Owned(face.to_vec())])
+            .is_ok();
+        #[cfg(target_os = "macos")]
+        if loaded {
+            register_face_with_core_text(face.clone());
+        }
+        loaded
+    })
+}
+
+fn load_faces(
+    added: &mut Added,
+    fonts: Vec<AddedFont>,
+    mut load: impl FnMut(&Arc<Vec<u8>>) -> bool,
+) -> Result<(), String> {
+    let mut result = Ok(());
     for font in fonts {
         let at = added.faces.iter().position(|(id, _)| *id == font.id);
         let known: &[Arc<Vec<u8>>] = at.map_or(&[], |i| &added.faces[i].1);
-        let new: Vec<Vec<u8>> = font
+        let (old, new): (Vec<_>, Vec<_>) = font
             .faces
             .into_iter()
-            .filter(|face| !known.iter().any(|k| **k == *face))
-            .collect();
-        cx.text_system()
-            .add_fonts(new.iter().cloned().map(Cow::Owned).collect())
-            .map_err(|_| ryn_text::text!("fonts-not-loaded").to_owned())?;
-        let new: Vec<Arc<Vec<u8>>> = new.into_iter().map(Arc::new).collect();
-        #[cfg(target_os = "macos")]
-        for face in &new {
-            register_face_with_core_text(face.clone());
+            .map(Arc::new)
+            .partition(|face| known.contains(face));
+        let had_new = !new.is_empty();
+        let new: Vec<Arc<Vec<u8>>> = new.into_iter().filter(&mut load).collect();
+        if had_new && new.is_empty() && old.is_empty() {
+            result = Err(ryn_text::text!("fonts-not-loaded").to_owned());
+            continue;
         }
         match at {
             Some(i) => added.faces[i].1.extend(new),
@@ -151,7 +153,7 @@ pub fn load_added(fonts: Vec<AddedFont>, cx: &mut App) -> Result<(), String> {
         });
     }
     added.list.sort();
-    Ok(())
+    result
 }
 
 pub fn hide_added(id: u64) {
@@ -162,7 +164,6 @@ pub fn added() -> Vec<ReaderFont> {
     ADDED.lock().list.shown()
 }
 
-/// The choices of a Font menu: the fonts of the app, then the added fonts that show.
 pub fn choices() -> Vec<ReaderFont> {
     ADDED.lock().list.choices()
 }
@@ -184,7 +185,6 @@ pub(crate) fn added_faces() -> Vec<Arc<Vec<u8>>> {
         .collect()
 }
 
-/// The family of the page in `font`. An added font that is gone gives the default family.
 pub fn family_of(font: ReaderFont) -> &'static str {
     ADDED.lock().list.family_of(font)
 }
@@ -193,13 +193,8 @@ pub fn label_of(font: ReaderFont) -> &'static str {
     ADDED.lock().list.label_of(font)
 }
 
-/// The families that the text system knows, with the families of the app, read once: the
-/// fonts of a system do not change while the app runs.
 static SYSTEM_FAMILIES: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
 
-/// True if the computer has `font` (`ryn_view::settings::fonts::on_this_computer`). On
-/// Linux and Windows, the system fonts of the Text panel (Georgia, Palatino, Charter, Avenir,
-/// Helvetica) are often missing, and the text system shows another font in their place.
 pub fn on_this_computer(font: ReaderFont, cx: &App) -> bool {
     let families = SYSTEM_FAMILIES.get_or_init(|| {
         let mut families = cx.text_system().all_font_names();
@@ -209,8 +204,6 @@ pub fn on_this_computer(font: ReaderFont, cx: &App) -> bool {
     ryn_view::settings::fonts::on_this_computer(font, families)
 }
 
-/// The italic of a reader face at the optical size of 14 px text: the examples of the
-/// lookup popover, as a browser sets them. Other faces are their own.
 pub fn italic_14(family: &'static str) -> &'static str {
     match family {
         // Not UI text: font families.
@@ -219,8 +212,8 @@ pub fn italic_14(family: &'static str) -> &'static str {
     }
 }
 
-/// Adds the fonts to GPUI's text system, and to Core Text for the process: the page
-/// pictures of the curl turns and the stickers draw with Core Text by family name.
+/// Also with Core Text: the page pictures of the curl turns and the stickers draw with it by family
+/// name.
 pub fn register(cx: &mut App) {
     cx.text_system()
         .add_fonts(
@@ -265,8 +258,6 @@ pub(crate) fn register_with_core_text() {
     });
 }
 
-/// Registers a face of an added font, for the page pictures of the curl turns and the
-/// print of a page.
 #[cfg(target_os = "macos")]
 pub(crate) fn register_face_with_core_text(data: Arc<Vec<u8>>) {
     use core_graphics::data_provider::CGDataProvider;
@@ -288,3 +279,7 @@ mod tests;
 #[cfg(test)]
 #[path = "fonts_latin_letters_tests.rs"]
 mod latin_letters_tests;
+
+#[cfg(test)]
+#[path = "fonts_refused_face_tests.rs"]
+mod refused_face_tests;

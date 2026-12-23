@@ -1,11 +1,3 @@
-//! The menu of a book in the library (`LibraryBookMenu.dc.html`): a right click on a book
-//! of the grid or the list opens it at the pointer, over the library, inside the window. A
-//! right click on a book of a selection opens the "…" menu of the selection bar there.
-//! ⇧F10 and the Menu key open "More actions" of the book under the keyboard cursor at its
-//! tile, with the same items.
-//!
-//! The items of the menu say their place and what they do.
-
 use crate::common;
 
 use std::path::PathBuf;
@@ -35,9 +27,6 @@ fn pointer(at: Point<Pixels>) -> MenuSpot {
     MenuSpot::Pointer(f(at.x).round() as i32, f(at.y).round() as i32)
 }
 
-/// The menu is inside a window of `width` x `height`, with a corner at the pointer: the
-/// top-left corner if it fits there, else the corner on the other side of the pointer, as
-/// the menus of the systems open (`AnchoredFitMode::SwitchAnchor`).
 fn assert_at_pointer(menu: Bounds<Pixels>, at: Point<Pixels>, width: f32, height: f32) {
     let (w, h) = (f(menu.size.width), f(menu.size.height));
     assert!(f(menu.left()) >= 0. && f(menu.right()) <= width, "{menu:?}");
@@ -77,7 +66,6 @@ fn a_right_click_on_a_tile_opens_the_menu_of_the_book_at_the_pointer_over_the_li
     let at = tile(vcx, 2).center();
     right_click(vcx, at);
     view.read_with(vcx, |v, _| {
-        // The library stays, with the book as its one selected book.
         assert_eq!(v.state.screen, Screen::Library);
         assert_eq!(v.selection().len(), 1);
         assert!(v.selection().contains(BookId(2)));
@@ -89,10 +77,8 @@ fn a_right_click_on_a_tile_opens_the_menu_of_the_book_at_the_pointer_over_the_li
     });
     assert!(vcx.debug_bounds("book-page").is_none(), "no page of a book");
     let menu = bounds(vcx, "library-book-menu");
-    // 260 px, or the width of its widest item: the text of these tests is wider than Geist.
     assert!(f(menu.size.width) >= 260., "{menu:?}");
     assert_at_pointer(menu, at, 1280., 800.);
-    // "Open", then the main button of the page, then the "…" items.
     let open = bounds(vcx, "book-menu-open");
     let read = bounds(vcx, "book-menu-read");
     assert!(menu.contains(&open.center()) && menu.contains(&read.center()));
@@ -114,14 +100,11 @@ fn the_menu_flips_at_the_right_and_the_bottom_edge_and_stays_in_the_window() {
             width,
             height,
         );
-        // The last tile of the first row, and a tile of the second row.
         for book in [5, 6, 8] {
             let Some(shown) = vcx.debug_bounds(Box::leak(format!("tile {book}").into_boxed_str()))
             else {
                 continue;
             };
-            // A tile outside the window (below it, or beside it in a narrow window) gets no
-            // click.
             if f(shown.center().y) >= height || f(shown.right()) > width {
                 continue;
             }
@@ -160,12 +143,10 @@ fn a_right_click_on_a_selected_book_opens_the_menu_of_the_selection_bar_at_the_p
     view.read_with(vcx, |v, _| assert_eq!(v.selection().len(), 2));
     let menu = bounds(vcx, "selection-more-menu");
     assert_at_pointer(menu, at, 1280., 800.);
-    // A right click outside the menu only closes it.
     let other = tile(vcx, 5).center();
     right_click(vcx, other);
     assert_eq!(menu_of(&view, vcx), None);
     view.read_with(vcx, |v, _| assert_eq!(v.selection().len(), 2));
-    // A book outside the selection: the selection is that book, and its own menu opens.
     right_click(vcx, other);
     view.read_with(vcx, |v, _| {
         assert_eq!(v.selection().len(), 1);
@@ -194,7 +175,6 @@ fn escape_a_click_outside_and_a_choice_close_the_menu() {
     settle(vcx);
     assert_eq!(menu_of(&view, vcx), None);
 
-    // A click outside the menu closes it, and opens nothing.
     right_click(vcx, at);
     let menu = bounds(vcx, "library-book-menu");
     let outside = point(menu.right() + px(200.), menu.top() + px(20.));
@@ -205,7 +185,6 @@ fn escape_a_click_outside_and_a_choice_close_the_menu() {
         assert_eq!(v.state.screen, Screen::Library);
     });
 
-    // "Open" opens the page of the book.
     right_click(vcx, at);
     let open = bounds(vcx, "book-menu-open");
     vcx.simulate_click(open.center(), Modifiers::none());
@@ -229,7 +208,6 @@ fn add_to_shelf_and_remove_act_on_the_book_over_the_library() {
     );
     let at = tile(vcx, 2).center();
     right_click(vcx, at);
-    // "Add to shelf": its submenu of the shelves opens beside the menu, which stays.
     let add = bounds(vcx, "more-shelves");
     vcx.simulate_click(add.center(), Modifiers::none());
     settle(vcx);
@@ -245,7 +223,6 @@ fn add_to_shelf_and_remove_act_on_the_book_over_the_library() {
     );
     update(&view, vcx, |v, _, cx| v.close_menu(cx));
 
-    // "Remove from library…": its alert shows over the library.
     right_click(vcx, at);
     let remove = bounds(vcx, "remove-item");
     vcx.simulate_click(remove.center(), Modifiers::none());
@@ -282,9 +259,6 @@ fn a_right_click_on_a_row_of_the_list_opens_the_menu_at_the_pointer() {
     assert_at_pointer(menu, at, 1280., 800.);
 }
 
-/// ⇧F10 on the book under the keyboard cursor opens its "More actions" over the library, at
-/// its tile, as the Menu key does (`LibraryBookMenuKey.dc.html`): the same items as the
-/// menu of a right click, with the book as its heading.
 #[test]
 fn shift_f10_opens_more_actions_at_the_book_under_the_cursor_and_a_screen_reader_hears_a_menu() {
     let mut cx = TestAppContext::single();
@@ -310,7 +284,6 @@ fn shift_f10_opens_more_actions_at_the_book_under_the_cursor_and_a_screen_reader
     }
     assert!(on_book, "Tab reaches the books");
     vcx.simulate_keystrokes("shift-f10");
-    // The menu shows once the detail of the book loads.
     for _ in 0..4 {
         settle(vcx);
         if focused(vcx).is_some_and(|(role, _)| role == Role::MenuItem) {
@@ -320,8 +293,6 @@ fn shift_f10_opens_more_actions_at_the_book_under_the_cursor_and_a_screen_reader
     assert_eq!(menu_of(&view, vcx), Some(Menu::More));
     let menu = bounds(vcx, "more-menu");
     let first = tile(vcx, 1);
-    // 12 px under the top of the cover, beside it; a menu that is too high for that place
-    // moves up until it stays 8 px inside the window (the items of "More actions").
     let under = f(first.top()) + 12.;
     if under + f(menu.size.height) <= 800. - 8. {
         assert!((f(menu.top()) - under).abs() <= 1., "{menu:?} at {first:?}");
@@ -332,7 +303,6 @@ fn shift_f10_opens_more_actions_at_the_book_under_the_cursor_and_a_screen_reader
         );
     }
     assert!(f(menu.left()) > f(first.left()), "{menu:?} at {first:?}");
-    // The menu is a menu, and its first item takes the focus.
     let nodes = tree(vcx);
     assert!(nodes.values().any(|n| n.role() == Role::Menu));
     assert!(
@@ -357,7 +327,6 @@ fn is_item(role: Role) -> bool {
     )
 }
 
-/// Middlemarch and Persuasion, with the shelves Book club and favorites in the library.
 fn two_books_on_shelves() -> Fake {
     let mut books = Fake::new(vec![
         detail(row(1, "Middlemarch", &["George Eliot"])),
@@ -381,7 +350,6 @@ fn at(text: &str) -> Timestamp {
     Timestamp::parse_rfc3339(&format!("{text}T12:00:00Z")).unwrap()
 }
 
-/// Middlemarch finished on 12\u{a0}Oct\u{a0}2026, read to the end.
 fn finished_middlemarch() -> Fake {
     let mut middlemarch = detail(row(1, "Middlemarch", &["George Eliot"]));
     middlemarch.row.status = Some(ReadingStatus::Read);
@@ -398,8 +366,6 @@ fn finished_middlemarch() -> Fake {
     books
 }
 
-/// Tab to the book `title` of the library, then the Menu key (Shift-F10): the menu opens
-/// once the detail of the book loads.
 fn open_menu_of(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, title: &str) {
     assert!(
         move_to(vcx, "tab", 60, |_, n| n.starts_with(title)),
@@ -420,7 +386,6 @@ fn open_menu_of(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, title
     );
 }
 
-/// The names of the items of the menu named `menu`, in the order of the tree.
 fn items_of(vcx: &mut VisualTestContext, menu: &str) -> Vec<String> {
     let nodes = tree(vcx);
     let Some((_, node)) = nodes
@@ -446,7 +411,6 @@ fn items_of(vcx: &mut VisualTestContext, menu: &str) -> Vec<String> {
     out
 }
 
-/// October 2026: Middlemarch and Persuasion finished.
 fn october_two_finished() -> ReadingStats {
     let first = Day::new(2026, 10, 1);
     ReadingStats {
@@ -490,9 +454,6 @@ fn october_two_finished() -> ReadingStats {
     }
 }
 
-/// The Menu key on a tile of the grid opens "More actions" over the library
-/// (`LibraryBookMenuKey.dc.html`). No page of the book opens, the menu names its book, and
-/// Escape gives the focus back to the tile.
 #[test]
 fn the_menu_key_on_a_tile_opens_more_actions_over_the_library() {
     let mut cx = TestAppContext::single();
@@ -530,7 +491,6 @@ fn the_menu_key_on_a_tile_opens_more_actions_over_the_library() {
     assert_eq!(view.read_with(vcx, |v, _| v.state.screen), Screen::Library);
 }
 
-/// The same menu over a row of the List view (`LibraryListBookMenu.dc.html`).
 #[test]
 fn the_menu_key_on_a_row_of_the_list_opens_more_actions_over_the_list() {
     let mut cx = TestAppContext::single();
@@ -553,9 +513,6 @@ fn the_menu_key_on_a_row_of_the_list_opens_more_actions_over_the_list() {
     );
 }
 
-/// `BookMenu.dc.html`: Listen, the status, the shelves, the rating, the progress, and the
-/// highlights, each with its words; the items of a submenu say that they are collapsed
-/// and the keys of their submenu.
 #[test]
 fn the_menu_of_a_book_has_its_status_shelves_rating_progress_and_highlights() {
     let mut cx = TestAppContext::single();
@@ -591,8 +548,6 @@ fn the_menu_of_a_book_has_its_status_shelves_rating_progress_and_highlights() {
     );
 }
 
-/// `BookMenuShelf.dc.html`: Right on "Add to shelf" opens the shelves on the first shelf;
-/// Return changes a shelf, says it, and the menus stay; Left goes back to "Add to shelf".
 #[test]
 fn the_shelf_submenu_opens_with_right_and_closes_with_left() {
     let mut cx = TestAppContext::single();
@@ -641,8 +596,6 @@ fn the_shelf_submenu_opens_with_right_and_closes_with_left() {
     assert_eq!(view.read_with(vcx, |v, _| v.desk.menu), Some(Menu::More));
 }
 
-/// `BookMenuRating.dc.html`: the rating submenu opens on the rating of the book; Return on
-/// 5 stars sets it, closes the menus, says the rating, and the tile has the focus again.
 #[test]
 fn the_rating_submenu_sets_a_whole_rating_and_says_it() {
     let mut cx = TestAppContext::single();
@@ -689,9 +642,6 @@ fn the_rating_submenu_sets_a_whole_rating_and_says_it() {
     );
 }
 
-/// `BookStatusReread.dc.html` and `BookReread.dc.html`: in the Status submenu of a finished
-/// book, Read says its finish, and Reading says that it starts a new read. Reading shows
-/// the toast of the new read.
 #[test]
 fn reading_of_a_finished_book_starts_a_new_read_and_says_so() {
     let mut cx = TestAppContext::single();
@@ -727,8 +677,6 @@ fn reading_of_a_finished_book_starts_a_new_read_and_says_so() {
     assert_eq!(view.read_with(vcx, |v, _| v.state.screen), Screen::Library);
 }
 
-/// `BookMenu.dc.html`: "Set progress…" of the menu over the library opens the page of the
-/// book on the Details tab, with the focus in the progress field.
 #[test]
 fn set_progress_opens_the_details_tab_on_the_progress_field() {
     let mut cx = TestAppContext::single();
@@ -757,8 +705,6 @@ fn set_progress_opens_the_details_tab_on_the_progress_field() {
     );
 }
 
-/// `BookMenu.dc.html`: a book with a copy on the connected device has "Remove from device"
-/// with its device, after "Send to device again".
 #[test]
 fn a_book_on_the_device_has_remove_from_device_in_its_menu() {
     let mut cx = TestAppContext::single();
@@ -790,8 +736,6 @@ fn a_book_on_the_device_has_remove_from_device_in_its_menu() {
     );
 }
 
-/// The Menu key on a tile of Books finished of Stats opens "More actions" over Stats
-/// (`StatsBookMenu.dc.html`). Stats stays, and Escape gives the focus back to the tile.
 #[test]
 fn the_menu_key_on_a_finished_book_of_stats_opens_more_actions_over_stats() {
     let mut cx = TestAppContext::single();
@@ -821,7 +765,6 @@ fn the_menu_key_on_a_finished_book_of_stats_opens_more_actions_over_stats() {
         item.as_ref().is_some_and(|(r, _)| is_item(*r)),
         "the menu takes the focus: {item:?}"
     );
-    // Left and Right stay in the menu: they do not move to the next tile.
     press(vcx, "right");
     assert!(
         focused(vcx).is_some_and(|(r, _)| is_item(r)),
@@ -839,7 +782,6 @@ fn the_menu_key_on_a_finished_book_of_stats_opens_more_actions_over_stats() {
     assert_eq!(view.read_with(vcx, |v, _| v.state.screen), Screen::Stats);
 }
 
-// "Listen" of the menu of a book (BookMenu.dc.html).
 fn voice_of_quality(id: &str, name: &str, accent: &str, quality: VoiceQuality) -> VoiceOption {
     VoiceOption {
         id: id.into(),
@@ -853,9 +795,6 @@ fn voice_of_quality(id: &str, name: &str, accent: &str, quality: VoiceQuality) -
     }
 }
 
-/// "Listen" of the menu of a book says the voice as "Create audiobook" says it, with
-/// "(Automatic)" for a book without a voice of its own; the screen keeps "Heart · Natural".
-/// Otherwise the reader takes the automatic voice for the voice of the book.
 #[test]
 fn the_listen_item_of_the_book_menu_says_that_the_voice_is_automatic() {
     let mut cx = TestAppContext::single();
@@ -867,8 +806,8 @@ fn the_listen_item_of_the_book_menu_says_that_the_voice_is_automatic() {
     let (view, vcx) = open(&mut cx, books, Appearance::default(), 1280., 800.);
     vcx.update(|window, _| window.set_a11y_forced(true));
     update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
-    // The menu asks for the audiobook state of the book when it opens (a voice downloaded
-    // since the book showed): the state of the test comes after that reply.
+    // The menu asks for the audiobook state when it opens: apply the state of the test after that
+    // reply.
     update(&view, vcx, |v, _, cx| v.toggle_menu(Menu::More, cx));
     settle(vcx);
     update(&view, vcx, |v, _, cx| {
@@ -895,7 +834,6 @@ fn the_listen_item_of_the_book_menu_says_that_the_voice_is_automatic() {
         listen, "Listen, voice: Heart, American, Natural (Automatic)",
         "{items:?}"
     );
-    // A voice that the book chose says no "(Automatic)".
     update(&view, vcx, |v, _, cx| {
         let target = v.state.book_target().expect("the book");
         let heart = voice_of_quality("natural-heart", "Heart", "American", VoiceQuality::Natural);
@@ -919,11 +857,6 @@ fn the_listen_item_of_the_book_menu_says_that_the_voice_is_automatic() {
     );
 }
 
-// "Create audiobook…" of the menu of a book over the library (LibraryBookMenuKey.dc.html,
-// BookAudiobookVoice.dc.html).
-/// The Menu key on a book of the library opens "More actions" over the library. Return on
-/// "Create audiobook…" opens the sheet "Create audiobook" over the library, as from the
-/// page, and Escape gives the focus back to the book.
 #[test]
 fn create_audiobook_of_the_menu_over_the_library_opens_its_sheet_there() {
     let mut cx = TestAppContext::single();
@@ -951,7 +884,6 @@ fn create_audiobook_of_the_menu_over_the_library_opens_its_sheet_there() {
         Some(Menu::More),
         "the menu of the book is open"
     );
-    // Two ready voices: "Create audiobook…" asks which one reads.
     update(&view, vcx, |v, _, cx| {
         let target = v.state.book_target().expect("the book of the menu");
         let heart = voice_of_quality("natural-heart", "Heart", "American", VoiceQuality::Natural);
@@ -1005,10 +937,6 @@ fn create_audiobook_of_the_menu_over_the_library_opens_its_sheet_there() {
     );
 }
 
-/// The Menu key on a book of the library opens the menu over a page that only holds it.
-/// Escape gives the focus from the menu straight to the book. If the first action of that
-/// page has the focus for a frame before the library shows again, Orca says "Read X" in
-/// place of the book.
 #[test]
 fn escape_in_the_menu_of_a_book_of_the_library_never_gives_the_focus_to_the_page() {
     let mut cx = TestAppContext::single();
@@ -1038,16 +966,12 @@ fn escape_in_the_menu_of_a_book_of_the_library_never_gives_the_focus_to_the_page
     assert_eq!(view.read_with(vcx, |v, _| v.state.screen), Screen::Library);
 }
 
-/// After Escape closes the menu of a book (Shift-F10), the library shows again, and the
-/// book has the focus. The focus does not fall to the window or to "Read Middlemarch" of a
-/// page that the reader never asked for.
 #[test]
 fn escape_in_the_menu_of_a_book_gives_the_focus_back_to_the_book() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_victorian_library(&mut cx);
     assert!(tab_to(vcx, "Middlemarch", 60));
     press(vcx, "shift-f10");
-    // The page loads its book, its first action takes the focus, then the menu opens.
     settle(vcx);
     settle(vcx);
     let item = focused(vcx);
@@ -1071,8 +995,6 @@ fn escape_in_the_menu_of_a_book_gives_the_focus_back_to_the_book() {
     assert_eq!(view.read_with(vcx, |v, _| v.state.screen), Screen::Library);
 }
 
-/// The menu "More actions" of a book, which the Menu key on a book of the library opens
-/// too, has no heading, and Orca said only "menu": the menu says its book.
 #[test]
 fn the_menu_more_actions_says_its_book() {
     let mut cx = TestAppContext::single();
@@ -1091,14 +1013,10 @@ fn the_menu_more_actions_says_its_book() {
     );
 }
 
-/// True if the focus is on the button whose name starts with `start`.
 fn focus_on(vcx: &mut VisualTestContext, start: &str) -> bool {
     focused(vcx).is_some_and(|(r, n)| r == Role::Button && n.starts_with(start))
 }
 
-/// Tab to the button that starts with `book` (a tile or a row of the library, or a tile of
-/// Books finished), then the Menu key (Shift-F10): "More actions" opens over the screen once
-/// the detail of the book loads.
 fn open_menu_of_button(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, book: &str) {
     assert!(
         press_to(vcx, "tab", 80, Role::Button, book),
@@ -1119,7 +1037,6 @@ fn open_menu_of_button(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext
     );
 }
 
-/// Down in the open menu to the item that starts with `item`, then Return.
 fn choose(vcx: &mut VisualTestContext, item: &str) {
     assert!(
         press_to(vcx, "down", 30, Role::MenuItem, item),
@@ -1131,8 +1048,6 @@ fn choose(vcx: &mut VisualTestContext, item: &str) {
     settle(vcx);
 }
 
-/// Two ready voices for the book of the open menu: "Create audiobook…" asks which one reads
-/// (`BookAudiobookVoice.dc.html`).
 fn two_voices(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
     update(view, vcx, |v, _, cx| {
         let target = v.state.book_target().expect("the book of the menu");
@@ -1161,7 +1076,6 @@ fn goodreads() -> ServiceInfo {
     }
 }
 
-/// Middlemarch and Persuasion. Middlemarch is on currently-reading on Goodreads.
 fn reading_on_goodreads() -> Fake {
     let mut middlemarch = detail(row(1, "Middlemarch", &["George Eliot"]));
     middlemarch.service_progress = vec![ServiceProgress {
@@ -1177,7 +1091,6 @@ fn reading_on_goodreads() -> Fake {
     books
 }
 
-/// Stats over `books`, with October 2026 and the tree for screen readers.
 fn open_stats(
     cx: &mut TestAppContext,
     mut books: Fake,
@@ -1200,7 +1113,6 @@ fn finished_in(library: &str, id: u64, title: &str, day: u8) -> FinishedBook {
     }
 }
 
-/// October 2026 with the books finished `finished`.
 fn october_with(finished: Vec<FinishedBook>) -> ReadingStats {
     let first = Day::new(2026, 10, 1);
     ReadingStats {
@@ -1244,7 +1156,6 @@ fn october_with(finished: Vec<FinishedBook>) -> ReadingStats {
     }
 }
 
-/// Middlemarch and Persuasion finished in October, in the library that shows.
 fn october_home() -> ReadingStats {
     october_with(vec![
         finished_in("home", 1, "Middlemarch", 9),
@@ -1271,10 +1182,6 @@ fn outline() -> SplitOutline {
     }
 }
 
-// Item 3: the second line of Listen (BookMenu.dc.html).
-/// The book has a recorded narration: Listen plays it with no voice, and the item says so
-/// ("Narration · From the book" on the screen). Before, the item said only "Listen": the
-/// detail of a book did not know the narration.
 #[test]
 fn listen_of_a_narrated_book_says_narration_from_the_book() {
     let mut cx = TestAppContext::single();
@@ -1289,7 +1196,6 @@ fn listen_of_a_narrated_book_says_narration_from_the_book() {
             .any(|i| i == "Listen, Narration, from the book"),
         "{items:?}"
     );
-    // A voice that the user chose for the book reads in place of the narration.
     update(&view, vcx, |v, _, cx| {
         let target = v.state.book_target().expect("the book of the menu");
         let heart = natural_voice("natural-heart", "Heart", "American");
@@ -1313,10 +1219,6 @@ fn listen_of_a_narrated_book_says_narration_from_the_book() {
     );
 }
 
-// Item 5: the focus after a sheet or an alert of the menu over Stats or the library.
-/// "Create audiobook…" of the menu over Stats: Escape on its sheet gives the focus back to
-/// the tile of the book. Before, it went to the window, and Tab started again at the top
-/// of the sidebar.
 #[test]
 fn the_sheet_create_audiobook_over_stats_gives_the_focus_back_to_the_tile() {
     let mut cx = TestAppContext::single();
@@ -1347,8 +1249,6 @@ fn the_sheet_create_audiobook_over_stats_gives_the_focus_back_to_the_tile() {
     assert_eq!(view.read_with(vcx, |v, _| v.state.screen), Screen::Stats);
 }
 
-/// "Remove from library…" of the menu over Stats: Cancel (Escape) of its alert gives the
-/// focus back to the tile of the book.
 #[test]
 fn cancel_of_remove_from_library_over_stats_gives_the_focus_back_to_the_tile() {
     let mut cx = TestAppContext::single();
@@ -1371,8 +1271,6 @@ fn cancel_of_remove_from_library_over_stats_gives_the_focus_back_to_the_tile() {
     assert_eq!(view.read_with(vcx, |v, _| v.state.screen), Screen::Stats);
 }
 
-/// "Send progress to Goodreads" of the menu over Stats: Cancel (Escape) of its alert gives
-/// the focus back to the tile of the book.
 #[test]
 fn cancel_of_send_progress_over_stats_gives_the_focus_back_to_the_tile() {
     let mut cx = TestAppContext::single();
@@ -1400,8 +1298,6 @@ fn cancel_of_send_progress_over_stats_gives_the_focus_back_to_the_tile() {
     );
 }
 
-/// "Remove from library…" of the menu over the library: Cancel (Escape) of its alert gives
-/// the focus back to the book.
 #[test]
 fn cancel_of_remove_from_library_over_the_library_gives_the_focus_back_to_the_book() {
     let mut cx = TestAppContext::single();
@@ -1419,8 +1315,6 @@ fn cancel_of_remove_from_library_over_the_library_gives_the_focus_back_to_the_bo
     assert_eq!(view.read_with(vcx, |v, _| v.state.screen), Screen::Library);
 }
 
-/// "Split into books…" of the menu over the library: Escape on its sheet gives the focus
-/// back to the book.
 #[test]
 fn the_sheet_split_into_books_over_the_library_gives_the_focus_back_to_the_book() {
     let mut cx = TestAppContext::single();
@@ -1446,11 +1340,6 @@ fn the_sheet_split_into_books_over_the_library_gives_the_focus_back_to_the_book(
     assert_eq!(view.read_with(vcx, |v, _| v.state.screen), Screen::Library);
 }
 
-// Item 6: the menu over Stats of a book of another library.
-/// The Menu key on a finished book of another library switches the library, then opens the
-/// menu of the book over Stats. The first list of that library does not list the book: the
-/// menu keeps its book and shows. Before, the list dropped the book of the menu, and the
-/// menu stayed open with nothing in it.
 #[test]
 fn the_menu_over_stats_of_a_book_of_another_library_shows_its_book() {
     let mut cx = TestAppContext::single();
@@ -1487,14 +1376,12 @@ fn the_menu_over_stats_of_a_book_of_another_library_shows_its_book() {
     );
 }
 
-/// The node of the role `role` whose label is `label`, if the last frame drew one.
 fn node(vcx: &mut VisualTestContext, role: Role, label: &str) -> Option<Node> {
     tree(vcx)
         .into_values()
         .find(|n| n.role() == role && n.label() == Some(label))
 }
 
-/// The labels of the menu items of the last frame.
 fn item_labels(vcx: &mut VisualTestContext) -> Vec<String> {
     tree(vcx)
         .into_values()
@@ -1508,8 +1395,6 @@ fn item_labels(vcx: &mut VisualTestContext) -> Vec<String> {
         .collect()
 }
 
-/// Middlemarch on the shelf Book club, and the shelves Book club and favorites in the
-/// library.
 fn shelved() -> Fake {
     let mut middlemarch = detail(row(1, "Middlemarch", &["George Eliot"]));
     middlemarch.row.shelves = vec!["Book club".into()];
@@ -1531,7 +1416,6 @@ fn shelved() -> Fake {
     books
 }
 
-/// Middlemarch finished on 20\u{a0}Oct\u{a0}2026 with 4 stars, and Persuasion.
 fn finished_and_rated() -> Fake {
     let mut middlemarch = detail(row(1, "Middlemarch", &["George Eliot"]));
     middlemarch.row.status = Some(ReadingStatus::Read);
@@ -1563,7 +1447,6 @@ fn rated_finished(id: u64, title: &str, day: u8) -> FinishedBook {
     }
 }
 
-/// October 2026: Middlemarch and Persuasion finished.
 fn october_rated() -> ReadingStats {
     let first = Day::new(2026, 10, 1);
     ReadingStats {
@@ -1610,8 +1493,6 @@ fn october_rated() -> ReadingStats {
     }
 }
 
-/// "More actions" of Middlemarch over the library, as the Menu key opens it, once its
-/// detail is loaded.
 fn menu_over_library(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
     update(view, vcx, |v, _, cx| {
         v.open_book_menu_over_library(BookId(1), cx)
@@ -1624,9 +1505,6 @@ fn menu_over_library(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) 
     );
 }
 
-/// `StatsBookMenu.dc.html`: the menu of a finished book of Stats shows the state of that
-/// book: "Status: Read", its rating, its progress, and in the Status submenu, Reading says
-/// that it starts a new read and keeps the finish.
 #[test]
 fn the_menu_of_a_finished_book_of_stats_shows_its_status_and_its_rating() {
     let mut cx = TestAppContext::single();
@@ -1664,9 +1542,6 @@ fn the_menu_of_a_finished_book_of_stats_shows_its_status_and_its_rating() {
     assert_eq!(read.toggled(), Some(Toggled::True), "Read is checked");
 }
 
-/// `BookMenuShelf.dc.html`: each shelf of the shelf submenu has its check box, filled when
-/// the book is on the shelf and empty when not. Before, only the shelves of the book had a
-/// mark, a check without a box.
 #[test]
 fn each_shelf_of_the_shelf_submenu_has_its_check_box() {
     let mut cx = TestAppContext::single();
@@ -1682,9 +1557,6 @@ fn each_shelf_of_the_shelf_submenu_has_its_check_box() {
     assert_eq!(f(on.right()), f(off.right()), "the boxes end at one edge");
 }
 
-/// `BookMenuRating.dc.html`: each choice of the rating submenu draws its five stars in a
-/// box of one width, so that the words of the choices line up, and "Clear rating" starts
-/// under them.
 #[test]
 fn the_stars_of_the_rating_choices_line_up_their_words() {
     let mut cx = TestAppContext::single();
@@ -1706,9 +1578,6 @@ fn the_stars_of_the_rating_choices_line_up_their_words() {
     }
 }
 
-/// The open submenu of the last frame: "Status", "Your rating", or "Shelves", from the
-/// name of its menu ("Status of Book 2"). The window builds its tree
-/// ([`open_a11y`]).
 fn open_submenu(vcx: &mut VisualTestContext) -> Option<String> {
     tree(vcx).into_values().find_map(|n| {
         let label = n.label()?;
@@ -1719,7 +1588,6 @@ fn open_submenu(vcx: &mut VisualTestContext) -> Option<String> {
     })
 }
 
-/// The library of 8 books in a window of 1280 x 800 that builds its accessibility tree.
 fn open_a11y(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
     let (view, vcx) = open(
         cx,
@@ -1733,7 +1601,6 @@ fn open_a11y(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTest
     (view, vcx)
 }
 
-/// Moves the pointer to `at`, and lets `ms` pass.
 fn move_and_wait(vcx: &mut VisualTestContext, at: Point<Pixels>, ms: u64) {
     vcx.simulate_mouse_move(at, None, Modifiers::none());
     settle(vcx);
@@ -1741,10 +1608,6 @@ fn move_and_wait(vcx: &mut VisualTestContext, at: Point<Pixels>, ms: u64) {
     settle(vcx);
 }
 
-/// `BookMenu.dc.html`: a rest of the pointer on
-/// "Status" opens its submenu, without the focus. A slow move to the last status over "Add
-/// to shelf" and "Your rating" keeps it open. A rest on "Your rating" opens the rating
-/// submenu, and the submenu stays while the pointer is in the library.
 #[test]
 fn a_submenu_opens_on_a_rest_of_the_pointer_and_stays_on_the_way_to_it() {
     let mut cx = TestAppContext::single();
@@ -1757,7 +1620,6 @@ fn a_submenu_opens_on_a_rest_of_the_pointer_and_stays_on_the_way_to_it() {
     move_and_wait(vcx, status.center() + point(px(1.), px(0.)), 200);
     assert_eq!(open_submenu(vcx).as_deref(), Some("Status"));
     let submenu = bounds(vcx, "more-status-menu");
-    // The safe triangle and the place of the pointer take the submenu as it is drawn.
     let kept = view.read_with(vcx, |v, _| v.more_submenu_bounds());
     assert_eq!(kept, Some(submenu));
     assert!(
@@ -1766,8 +1628,7 @@ fn a_submenu_opens_on_a_rest_of_the_pointer_and_stays_on_the_way_to_it() {
         focused(vcx)
     );
 
-    // From the inner side of Status to the last status, in steps of 170 ms: each step is
-    // longer than the rest.
+    // Each step is longer than the rest that opens a submenu.
     let right = f(submenu.left()) >= f(status.right()) - 1.;
     let start = point(
         if right {
@@ -1800,17 +1661,14 @@ fn a_submenu_opens_on_a_rest_of_the_pointer_and_stays_on_the_way_to_it() {
     );
     assert_eq!(open_submenu(vcx).as_deref(), Some("Status"), "Status stays");
 
-    // A rest on Your rating: its submenu opens in place of the statuses.
     let rating = bounds(vcx, "more-rating");
     move_and_wait(vcx, rating.center(), 400);
     assert_eq!(open_submenu(vcx).as_deref(), Some("Your rating"));
 
-    // Into the library: the submenu stays.
     move_and_wait(vcx, point(px(20.), px(780.)), 400);
     assert_eq!(open_submenu(vcx).as_deref(), Some("Your rating"));
 }
 
-/// A press on "Add to shelf" opens its submenu at once, and a second press keeps it open.
 #[test]
 fn a_press_on_the_item_of_the_open_submenu_keeps_it_open() {
     let mut cx = TestAppContext::single();
@@ -1826,8 +1684,6 @@ fn a_press_on_the_item_of_the_open_submenu_keeps_it_open() {
     assert_eq!(open_submenu(vcx).as_deref(), Some("Shelves"));
 }
 
-/// A click outside the menu while its rating submenu is open: the menu of the next book
-/// opens without a submenu, with the focus on "Open", and Return opens that book.
 #[test]
 fn the_menu_of_the_next_book_opens_without_the_submenu_of_the_menu_before() {
     let mut cx = TestAppContext::single();
@@ -1861,8 +1717,6 @@ fn the_menu_of_the_next_book_opens_without_the_submenu_of_the_menu_before() {
     });
 }
 
-/// The menu of a right click on a book that the next list leaves out (a shelf that the user
-/// ticked, a filter of the library): the menu stays, and ⌘E edits its book as its item does.
 #[test]
 fn the_menu_of_a_right_click_stays_when_the_list_leaves_its_book_out() {
     let mut cx = TestAppContext::single();
@@ -1888,7 +1742,6 @@ fn the_menu_of_a_right_click_stays_when_the_list_leaves_its_book_out() {
     });
 }
 
-/// Middlemarch and Persuasion, which the reader can open, with both in Books finished.
 fn two_readable_books() -> Fake {
     let chapter = chapter(PROSE, 4, vec![]);
     let mut books = two_books_on_shelves();
@@ -1897,7 +1750,6 @@ fn two_readable_books() -> Fake {
     books
 }
 
-/// ⌥⌘R opened `book` in private reading, and no menu waits under the reader.
 fn assert_reads_privately(
     view: &Entity<LibraryWindow>,
     vcx: &mut VisualTestContext,
@@ -1912,8 +1764,6 @@ fn assert_reads_privately(
     assert!(read_reader(view, vcx, |r| r.model.doc.private), "{from}");
 }
 
-/// ⌥⌘R reads the one book that a ⌘-click selected, without a menu and in its menu of the
-/// Menu key, which shows the key.
 #[test]
 fn the_key_of_read_privately_reads_the_one_selected_book() {
     for menu in [false, true] {
@@ -1934,8 +1784,6 @@ fn the_key_of_read_privately_reads_the_one_selected_book() {
     }
 }
 
-/// ⌥⌘R in the menu of a book acts on that book: over the library without a selected book,
-/// over Stats, and in the menu of a right click.
 #[test]
 fn the_key_of_read_privately_reads_the_book_of_the_open_menu() {
     type Opens = fn(&Entity<LibraryWindow>, &mut VisualTestContext);
@@ -1969,7 +1817,6 @@ fn the_key_of_read_privately_reads_the_book_of_the_open_menu() {
     }
 }
 
-/// ⌥⌘R on a selected book that is not available offline names the book, as a click does.
 #[test]
 fn the_key_of_read_privately_names_a_book_that_is_not_available_offline() {
     let mut cx = TestAppContext::single();

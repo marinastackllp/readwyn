@@ -5,17 +5,6 @@ use ryn_protocol::wire::{
     Admission, Hello, Opening, PairStep, ServerProof, read_handshake_frame, write_frame,
 };
 
-// Input: 1 selector byte, then the stream. This is what a peer that has not signed in
-// sends to the server (inside TLS, protocol version 3), and what a server sends to a Mac
-// before the Mac signs in.
-// - Bit 0 of the selector chooses the type of the header: a hello or an opening.
-// - Bit 1 reads a hello and then an opening from the same stream, as the handshake does.
-// - Bit 2 reads the frames of a pairing instead: with bit 0, the frames of the server
-//   (`ServerProof`, then `Admission`); without it, the frames of the Mac (`PairStep`).
-// - If bit 3 is set, the rest is one JSON header: the target puts it in a frame with the
-//   right length and an empty body, so the fuzzer reaches the JSON without seeds.
-//   Otherwise the rest is the raw stream.
-
 fn framed(json: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(json.len() + 12);
     out.extend_from_slice(&(json.len() as u32).to_be_bytes());

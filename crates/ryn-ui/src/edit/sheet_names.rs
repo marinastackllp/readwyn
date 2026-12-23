@@ -1,17 +1,9 @@
-//! The fields of names of the edit sheet (`EditDetails.dc.html`): Authors, Genres, and
-//! Tags. Each name is a chip with a remove button, and the field at the end of the list
-//! adds a name. The authors field offers the authors of the library in a menu while the
-//! user types.
-
 use super::*;
 
-/// The width of the author menu under the authors field.
 const AUTHOR_MENU: f32 = 340.0;
-/// The widest that an empty names field gets for its placeholder (`names_field`): less
-/// than the narrowest well, the well of the tags.
+/// Less than the narrowest well, the well of the tags.
 const NAME_INPUT_MOST: f32 = 200.0;
 
-/// A field of names of the sheet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(super) enum Names {
     Authors,
@@ -19,12 +11,8 @@ pub(super) enum Names {
     Tags,
 }
 
-/// How long the node of the button of a removed name stays in the tree for a screen reader
-/// ([`Leaving`]).
 const LEAVING: std::time::Duration = std::time::Duration::from_secs(1);
 
-/// The stable key of the node of the button that removes `name` from the list `kind`
-/// (`gpui::A11y::key`).
 fn chip_key(kind: Names, name: &str) -> u64 {
     use std::hash::{Hash, Hasher};
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
@@ -33,14 +21,9 @@ fn chip_key(kind: Names, name: &str) -> u64 {
     hasher.finish()
 }
 
-/// The button of a name that the user just removed, as a node without a box. The focus goes
-/// to the field of the list, and Orca compares the new focus with the old one to say only
-/// what is new. A focus that leaves a node that is gone makes Orca read the window and the
-/// dialog again ("Readwyn", "Edit details dialog …"). The node stays in the tree for
-/// [`LEAVING`], with the key and the name of the button.
+/// The button of a removed name, as a node without a box for [`LEAVING`]. If the focus leaves a
+/// node that is gone, Orca reads the window and the dialog again.
 pub(super) struct Leaving {
-    /// Counts the removals: the end of the time of one removal does not take the node
-    /// of a later one.
     pub(super) count: usize,
     pub(super) key: u64,
     pub(super) label: String,
@@ -67,11 +50,6 @@ impl Names {
 }
 
 impl LibraryWindow {
-    /// Tab or Shift-Tab leaves the field of a list with a typed name: the name goes into
-    /// the list, as Return does, and a screen reader hears it. Otherwise the name stays in
-    /// the field in silence, and the reader cannot tell whether a save keeps it.
-    /// The name goes in as typed, also in the authors, whose menu offers the authors of the
-    /// library: only a choice in the menu takes one of them.
     pub(super) fn add_typed_name(&mut self, kind: Names, cx: &mut Context<Self>) {
         let Some(edit) = self.edit_to_change() else {
             return;
@@ -89,9 +67,6 @@ impl LibraryWindow {
         self.sync_inputs(cx);
     }
 
-    /// Save, Cancel, and Escape take a name that is typed but not yet in its list, as Tab
-    /// does: a save keeps it, and a close asks first. The text of the field is in no value
-    /// of the form, so without this the name goes with the sheet and nothing says so.
     pub(crate) fn add_typed_names(&mut self, cx: &mut Context<Self>) {
         for kind in Names::ALL {
             self.add_typed_name(kind, cx);
@@ -114,8 +89,6 @@ impl LibraryWindow {
         self.sync_inputs(cx);
     }
 
-    /// Removes a name of a list. The focus goes to the field of the list: the button of the
-    /// name goes away with it, and the focus does not fall to the window.
     pub(super) fn remove_name(
         &mut self,
         kind: Names,
@@ -135,8 +108,6 @@ impl LibraryWindow {
         edit.form.remove_name(&field, index);
         if let Some(name) = name {
             edit.say(ryn_view::edit::name_removed_spoken(&field, &name));
-            // The node of the button stays a moment, so that the screen reader still
-            // finds the old focus when the focus moves ([`Leaving`]).
             let count = edit.leaving.as_ref().map_or(0, |l| l.count + 1);
             edit.leaving = Some(Leaving {
                 count,
@@ -156,8 +127,6 @@ impl LibraryWindow {
             })
             .detach();
         }
-        // The caret goes to the field of the list: the next typing adds a name there, not to
-        // the field that had the focus before the click on ×.
         window.focus(&edit.names(kind).focus_handle(cx));
         self.sync_inputs(cx);
     }
@@ -202,8 +171,6 @@ impl LibraryWindow {
         }
     }
 
-    /// A list of names: a name (`.tok`) for each, and a field at the end that adds one.
-    /// The authors field opens the author menu while the user types.
     pub(super) fn names_field(
         &self,
         t: &Theme,
@@ -215,8 +182,6 @@ impl LibraryWindow {
         let field = kind.field();
         let changed = edit.form.changed(&field);
         let input = edit.names(kind).clone();
-        // The field says what it does, also when it shows no placeholder (the genres of a
-        // book with genres): without a name it was a silent tab stop.
         let spoken = match kind {
             Names::Authors => text!("edit-placeholder-author"),
             Names::Genres => text!("edit-placeholder-genre"),
@@ -237,11 +202,6 @@ impl LibraryWindow {
                 move |_, window, _| window.focus(&focus)
             });
         for (index, name) in list.iter().enumerate() {
-            // The button of a chip says what it does to which name: "Remove Unknown". With
-            // the name of the chip before it ("Unknown") alone, the reader does not know
-            // that it removes. Its description names the list and the place in it, "Author
-            // 1 of 2": the label of the list is not spoken on the way into it. Its node
-            // keeps its id by the name, also while the names before it go.
             let tip = text!("edit-remove-name", name = name.as_str());
             let place = ryn_view::edit::name_place_spoken(&field, index + 1, list.len());
             let remove = sheet::name_remove(
@@ -264,10 +224,6 @@ impl LibraryWindow {
                     .child(remove),
             );
         }
-        // The empty field is as wide as its placeholder, up to `NAME_INPUT_MOST`: a longer
-        // translation ("குறிச்சொல்லைச் சேர்க்கவும்") moves the field to a line of its own
-        // under the names, where the whole placeholder shows. A wider placeholder ends
-        // with "…".
         let least = {
             let input = input.read(cx);
             if input.text().is_empty() {
@@ -318,8 +274,6 @@ impl LibraryWindow {
             }
             menu.into_any_element()
         });
-        // Tab and Shift-Tab add a typed name before the focus moves on: the key goes on
-        // to the window, which moves the focus.
         let mut wrapper = div()
             .relative()
             .w_full()
@@ -331,7 +285,6 @@ impl LibraryWindow {
             }));
         if kind == Names::Authors {
             let open = menu.is_some();
-            // The menu opens 12 px under the well, also when the names take two rows.
             wrapper = self
                 .anchor_below(wrapper, menu, 12.)
                 .w_full()

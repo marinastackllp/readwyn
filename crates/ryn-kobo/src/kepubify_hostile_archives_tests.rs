@@ -1,14 +1,9 @@
-//! The KEPUB of an EPUB with a hostile archive: an entry that does not read is left out,
-//! the first entry of a name counts, the paths stay inside the book, and the package and
-//! the media overlays name no file outside the book.
-
 use super::*;
 
 const CONTAINER: &str = "<?xml version=\"1.0\"?><container version=\"1.0\" xmlns=\"urn:oasis:names:tc:opendocument:xmlns:container\"><rootfiles><rootfile full-path=\"OEBPS/content.opf\" media-type=\"application/oebps-package+xml\"/></rootfiles></container>";
 
 const OPF: &str = r#"<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="uid"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="uid">urn:uuid:1</dc:identifier><dc:title>Honest Title</dc:title><dc:language>en</dc:language></metadata><manifest><item id="c1" href="text/ch1.xhtml" media-type="application/xhtml+xml"/><item id="c2" href="text/ch2.xhtml" media-type="application/xhtml+xml"/><item id="drive" href="C:\zoo\drive.xhtml" media-type="application/xhtml+xml"/><item id="far" href="https://zoo.invalid/book/chapter.xhtml" media-type="application/xhtml+xml"/><item id="told" href="../voice/told.xhtml" media-type="application/xhtml+xml" media-overlay="ov"/><item id="ov" href="../voice/told.smil" media-type="application/smil+xml"/></manifest><spine><itemref idref="c1"/><itemref idref="c2"/><itemref idref="drive"/><itemref idref="far"/><itemref idref="told"/></spine></package>"#;
 
-/// The second package file, which gets the name of the first one.
 const OTHER_OPF: &str = "<?xml version=\"1.0\"?><package version=\"2.0\"><metadata><dc:title>Other Title</dc:title></metadata></package>";
 
 const SMIL: &str = "<?xml version=\"1.0\" encoding=\"utf-8\"?><smil xmlns=\"http://www.w3.org/ns/SMIL\" version=\"3.0\"><body><par id=\"p1\"><text src=\"told.xhtml#s1\"/><audio src=\"https://zoo.invalid/audio/voice.mp3\" clipBegin=\"0s\" clipEnd=\"2s\"/></par></body></smil>";
@@ -19,7 +14,6 @@ fn chapter(text: &str) -> String {
     )
 }
 
-/// The bytes of chapter 2: a byte of it changes after its checksum is written.
 const BROKEN: &str = "ZOO-BROKEN-CHAPTER";
 
 fn epub() -> Vec<u8> {
@@ -87,13 +81,11 @@ fn the_kepub_of_a_hostile_archive_stays_inside_the_book() {
         );
     }
     assert!(names.iter().any(|n| n == "zoo/drive.xhtml"), "{names:?}");
-    // The chapter that does not read is left out; the others stay.
     assert!(
         !names.iter().any(|n| n == "OEBPS/text/ch2.xhtml"),
         "{names:?}"
     );
     assert!(entry(&mut archive, "OEBPS/text/ch1.xhtml").contains("ZOO-GOOD-CHAPTER"));
-    // The first package file of the name counts, and it names no file outside the book.
     let opf = entry(&mut archive, "OEBPS/content.opf");
     assert!(
         opf.contains("Honest Title") && !opf.contains("Other Title"),

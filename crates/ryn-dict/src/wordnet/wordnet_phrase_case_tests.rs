@@ -1,6 +1,3 @@
-//! A phrase whose words have capital letters shows the entry of its exact case, also in the
-//! plural.
-
 use super::*;
 
 use crate::wordnet::test_files::nouns;

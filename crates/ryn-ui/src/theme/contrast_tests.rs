@@ -1,6 +1,3 @@
-//! The contrast of each edge and text colour in each scheme and with each accent:
-//! WCAG 2.2, 4.5:1 for text and 3:1 for the edges of controls, the focus ring, and icons.
-
 use super::*;
 
 fn channel(c: u32, shift: u32) -> f64 {
@@ -16,7 +13,6 @@ fn luminance(c: Rgba) -> f64 {
     0.2126 * channel(c, 24) + 0.7152 * channel(c, 16) + 0.0722 * channel(c, 8)
 }
 
-/// `top` over `ground`, with the alpha of `top`.
 fn over(top: Rgba, ground: Rgba) -> Rgba {
     let a = f64::from(top & 0xff) / 255.0;
     let mix = |shift: u32| {
@@ -187,7 +183,6 @@ fn stronger_contrast_takes_the_colours_of_the_tokens() {
     }
 }
 
-/// `rgba(r,g,b,a)` of `tokens.json` as an `Rgba`.
 fn rgba(value: &str) -> Rgba {
     let parts = value
         .trim_start_matches("rgba(")
@@ -199,8 +194,6 @@ fn rgba(value: &str) -> Rgba {
     (parts[0] as u32) << 24 | (parts[1] as u32) << 16 | (parts[2] as u32) << 8 | alpha
 }
 
-/// With Stronger contrast the secondary text is almost as dark as the main text (almost
-/// as light in Dark), and the dark layer behind a sheet is lighter.
 #[test]
 fn stronger_contrast_darkens_the_secondary_text_and_lightens_the_scrim() {
     for dark in [false, true] {

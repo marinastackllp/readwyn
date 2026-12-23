@@ -1,7 +1,3 @@
-//! A check of the books to convert keeps the version of the library
-//! (`AddFields::conversion_checked`): a library that did not change converts nothing again,
-//! and a library that got a new original converts it.
-
 use ryn_api::{ConversionReport, Format};
 use ryn_fixtures::books::{BookSpec, MobiCompression};
 use ryn_host::Host;
@@ -10,8 +6,6 @@ use ryn_store::Event;
 use crate::AddHost;
 use crate::support::TestAddHost;
 
-/// An original without a conversion record that comes after a check converts at the next
-/// check.
 #[test]
 fn a_new_original_after_a_check_converts_at_the_next_check() {
     let host = TestAddHost::new();

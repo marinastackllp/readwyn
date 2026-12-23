@@ -1,13 +1,9 @@
-//! The landings of `ryn-land` against a temporary bare remote and temporary clones: the
-//! checks run as injected commands, so no test needs a container, a VM, or `origin`.
 #![cfg(unix)]
 
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 use std::time::{Duration, Instant};
 
-/// A bare remote with `main`, a clone that pushes to it as another person would, and a
-/// clone with the branch `feature` to land.
 struct Fixture {
     dir: tempfile::TempDir,
 }
@@ -29,7 +25,6 @@ fn git(dir: &Path, args: &[&str]) -> String {
     String::from_utf8(out.stdout).unwrap().trim().to_owned()
 }
 
-/// Keeps the configuration of the machine (its hooks, its identity) out of the test.
 fn isolated(command: &mut Command) -> &mut Command {
     command
         .env("GIT_CONFIG_GLOBAL", "/dev/null")
@@ -101,12 +96,10 @@ impl Fixture {
         dir
     }
 
-    /// The commit of `main` in the remote.
     fn main(&self) -> String {
         git(&self.root().join("remote.git"), &["rev-parse", "main"])
     }
 
-    /// A new commit on `main` of the remote, pushed from the other clone.
     fn move_main(&self, path: &str, text: &str) {
         git(
             &self.other(),
@@ -116,9 +109,6 @@ impl Fixture {
         git(&self.other(), &["push", "-q", "origin", "HEAD:main"]);
     }
 
-    /// `ryn-land ARGS` in `dir`, with passing checks unless `env` names others. The roots of
-    /// the cleanup of the host disk are folders of the fixture: a landing of a test never
-    /// reaches the worktrees of the host.
     fn land(&self, dir: &Path, args: &[&str], env: &[(&str, String)]) -> Command {
         let roots = [
             self.root().join("worktrees"),
@@ -144,7 +134,6 @@ impl Fixture {
         command
     }
 
-    /// The id of the changes to the documents, as the task text of the reviewer gives it.
     fn docs_id(&self) -> String {
         let r = self.run(&self.work(), &["docs-review"], &[]);
         assert!(r.passed(), "{r:?}");
@@ -216,8 +205,6 @@ fn a_branch_with_passing_checks_lands_as_one_commit_with_its_record() {
     assert!(r.passed(), "{r:?}");
     let landed = f.main();
     let remote = f.root().join("remote.git");
-    // The landing is one commit on the first-parent line of main: its first parent is the
-    // main of before, and its second parent the checked branch.
     assert_eq!(git(&remote, &["rev-parse", "main^1"]), before);
     assert_eq!(
         git(&remote, &["rev-parse", "main^2"]),
@@ -253,7 +240,6 @@ fn a_failed_quick_check_prints_its_output_and_leaves_main() {
     assert_eq!(f.main(), before);
 }
 
-/// A check that skips a test fails the landing: each check runs with `RYN_REQUIRE_ALL=1`.
 #[test]
 fn each_check_runs_with_require_all() {
     let f = Fixture::new();
@@ -286,7 +272,6 @@ fn a_failed_gate_prints_its_output_and_leaves_main() {
     assert!(r.text.contains("gate failed"), "{}", r.text);
     assert!(r.text.contains("a test of the gate failed"), "{}", r.text);
     assert_eq!(f.main(), before);
-    // A failure releases the turn: the next landing goes on.
     assert!(f.run(&f.work(), &[], &[]).passed());
 }
 
@@ -312,7 +297,6 @@ fn a_main_that_moves_during_the_checks_is_merged_and_checked_again() {
     commit(&f.work(), "src/lib.txt", "two\n", "Count to two");
     let moved = f.root().join("moved");
     let runs = f.root().join("runs");
-    // The first run of the gate pushes a change of another person to main.
     let gate = format!(
         "echo run >> '{runs}'; if [ ! -e '{moved}' ]; then touch '{moved}'; cd '{other}' && \
          git pull -q --no-rebase origin main && echo x > other.txt && git add other.txt && \
@@ -428,8 +412,6 @@ fn a_stop_in_the_middle_releases_the_turn_and_leaves_main() {
     assert!(start.elapsed() < Duration::from_secs(20));
 }
 
-/// A stand-in for `dc-lease` that logs its calls and runs the command of `run` without a
-/// lease.
 fn fake_dc_lease(f: &Fixture) -> (PathBuf, PathBuf) {
     let log = f.root().join("dc-lease.log");
     let program = f.root().join("dc-lease");
@@ -476,7 +458,6 @@ fn the_turn_comes_also_when_the_binary_was_deleted_in_the_queue() {
     let f = Fixture::new();
     commit(&f.work(), "src/lib.txt", "two\n", "Count to two");
     let (program, log) = fake_dc_lease(&f);
-    // tools/land prunes old binaries: a landing that waits for its turn may lose its file.
     let copy = f.root().join("ryn-land-copy");
     ryn_test_rules::script::copy(std::path::Path::new(env!("CARGO_BIN_EXE_ryn-land")), &copy);
     let queue = f.root().join("dc-lease-queue");
@@ -663,13 +644,11 @@ fn an_addition_to_the_documents_lands_only_after_its_approval() {
     assert_eq!(f.main(), before);
 
     f.approve_docs();
-    // An edit after the approval needs a new one.
     commit(&f.work(), GUIDE, "# Guide\n\nMuch more.\n", "More");
     assert!(!f.run(&f.work(), &[], &[]).passed());
     let old = f.run(&f.work(), &["docs-review", "approve", "0123"], &[]);
     assert!(!old.passed(), "{old:?}");
     f.approve_docs();
-    // A change of main, also of another line of the same document, keeps the approval.
     f.move_main(GUIDE, "# The guide\n");
     f.move_main("docs/information/server.md", "# Server\n");
     let r = f.run(&f.work(), &["--dry-run"], &[]);
@@ -707,7 +686,6 @@ fn after_three_rejections_the_text_comes_out_or_the_owner_decides() {
         commit(&f.work(), GUIDE, &text, "A longer guide");
         let task = f.run(&f.work(), &["docs-review"], &[]).text;
         assert!(task.contains(&format!("pass {pass} of 3")), "{task}");
-        // Each later pass reads the reasons of the earlier ones.
         assert_eq!(task.contains("Fault 1."), pass > 1, "{task}");
         let why = format!("Fault {pass}.");
         let id = f.docs_id();
@@ -723,7 +701,6 @@ fn after_three_rejections_the_text_comes_out_or_the_owner_decides() {
     assert!(!r.passed() && r.text.contains("3 times"), "{r:?}");
     let r = f.run(&f.work(), &["--dry-run"], &[]);
     assert!(!r.passed() && r.text.contains("3 times"), "{r:?}");
-    // The error of a wrong id names the right one.
     let r = f.run(&f.work(), &["docs-review", "approve", "0123"], &[]);
     let (_, rest) = r.text.split_once("have the id ").unwrap();
     let id: String = rest.chars().take_while(char::is_ascii_hexdigit).collect();
@@ -746,6 +723,66 @@ fn a_deletion_a_plan_and_a_generated_document_need_no_review() {
     assert!(f.run(&f.work(), &["--dry-run"], &[]).passed());
 }
 
+const SOURCE: &str = "crates/a/src/lib.rs";
+
+#[test]
+fn a_branch_with_more_comment_lines_lands_only_after_its_approval() {
+    let f = Fixture::new();
+    let commented = "/// Adds.\nfn add() {}\n\n// Loud.\nfn b() {}\n";
+    commit(&f.work(), SOURCE, commented, "Add");
+    let r = f.run(&f.work(), &["--dry-run"], &[]);
+    assert!(!r.passed(), "{r:?}");
+    assert!(
+        r.text.contains(SOURCE) && r.text.contains("tools/land docs-review"),
+        "{}",
+        r.text
+    );
+    let task = f.run(&f.work(), &["docs-review"], &[]).text;
+    assert!(
+        task.contains("/// Adds.") && task.contains("// Loud."),
+        "{task}"
+    );
+    f.approve_docs();
+    assert!(f.run(&f.work(), &["--dry-run"], &[]).passed());
+    let code = commented.replace("fn b() {}", "fn b() { add() }");
+    commit(&f.work(), SOURCE, &code, "Use it");
+    assert!(f.run(&f.work(), &["--dry-run"], &[]).passed());
+    commit(&f.work(), SOURCE, &format!("{code}// More.\n"), "More");
+    assert!(!f.run(&f.work(), &["--dry-run"], &[]).passed());
+}
+
+#[test]
+fn a_moved_comment_and_a_comment_out_of_scope_need_no_review() {
+    let f = Fixture::new();
+    f.move_main(SOURCE, "// One.\nfn a() {}\nfn b() {}\n");
+    git(&f.work(), &["pull", "-q", "--no-rebase", "origin", "main"]);
+    commit(&f.work(), SOURCE, "fn a() {}\nfn b() {}\n", "Out");
+    commit(
+        &f.work(),
+        "crates/b/src/lib.rs",
+        "// One.\nfn a() {}\n",
+        "In",
+    );
+    commit(&f.work(), "vendor/x/src/lib.rs", "// A.\n// B.\n", "Vendor");
+    commit(&f.work(), "tools/start", "#!/bin/sh\nexit 0\n", "A script");
+    let r = f.run(&f.work(), &["docs-review"], &[]);
+    assert!(r.text.contains("no review is necessary"), "{r:?}");
+    assert!(f.run(&f.work(), &["--dry-run"], &[]).passed());
+}
+
+#[test]
+fn one_approval_covers_the_documents_and_the_comments() {
+    let f = Fixture::new();
+    commit(&f.work(), GUIDE, "# Guide\n\nMore.\n", "A longer guide");
+    let id = f.docs_id();
+    commit(&f.work(), "tools/start", "#!/bin/sh\n# Starts.\n", "Start");
+    assert_ne!(f.docs_id(), id);
+    let task = f.run(&f.work(), &["docs-review"], &[]).text;
+    assert!(task.contains(GUIDE) && task.contains("# Starts."), "{task}");
+    f.approve_docs();
+    assert!(f.run(&f.work(), &["--dry-run"], &[]).passed());
+}
+
 #[test]
 fn a_dry_run_checks_everything_and_pushes_nothing() {
     let f = Fixture::new();
@@ -755,7 +792,6 @@ fn a_dry_run_checks_everything_and_pushes_nothing() {
     assert!(r.passed(), "{r:?}");
     assert!(r.text.contains("dry run"), "{}", r.text);
     assert_eq!(f.main(), before);
-    // A dry run changes nothing of the clone: it names a missing hook, and installs none.
     assert!(!hook_file(&f.work()).exists());
     assert!(r.text.contains("tools/land install"), "{}", r.text);
 }
@@ -812,9 +848,7 @@ fn the_hook_refuses_a_direct_push_to_main_in_every_worktree() {
         assert!(text.contains("tools/land"), "{text}");
     }
     let before = f.main();
-    // Another branch pushes.
     git(&f.work(), &["push", "-q", "origin", "feature"]);
-    // A worktree of an older branch has the hook too.
     git(&f.work(), &["branch", "old", "HEAD~1"]);
     let tree = f.root().join("old-tree");
     git(
@@ -828,14 +862,11 @@ fn the_hook_refuses_a_direct_push_to_main_in_every_worktree() {
             .success()
     );
     assert_eq!(f.main(), before);
-    // The push of tools/land passes the hook.
     let r = f.run(&f.work(), &[], &[]);
     assert!(r.passed(), "{r:?}");
     assert_ne!(f.main(), before);
 }
 
-/// A new repository starts with one commit that holds the files of an older repository. A
-/// branch of the older repository can stay in a clone: no push takes its history along.
 #[test]
 fn the_hook_refuses_a_branch_with_the_history_of_another_repository() {
     let f = Fixture::new();
@@ -872,13 +903,11 @@ fn the_hook_refuses_a_branch_with_the_history_of_another_repository() {
     };
     refused(&["push", "origin", "older"], &[]);
     refused(&["push", "origin", "older:refs/tags/v1"], &[]);
-    // A merge that joins the two histories, also in a push of tools/land.
     refused(&["push", "origin", "feature"], &[]);
     refused(
         &["push", "origin", "feature:main"],
         &[("RYN_LAND_PUSH", "1")],
     );
-    // The deletion of a branch has no commit: it passes.
     git(
         &f.other(),
         &["push", "-q", "origin", "HEAD:refs/heads/done"],
@@ -916,7 +945,7 @@ fn install_keeps_a_compiled_hook() {
 fn install_keeps_a_hook_that_it_cannot_read() {
     let f = Fixture::new();
     let hook = hook_file(&f.work());
-    // A link to itself: root reads a file without read permission, but not this.
+    // Root reads a file without read permission, but not a link to itself.
     std::os::unix::fs::symlink("pre-push", &hook).unwrap();
     let r = f.run(&f.work(), &["install"], &[]);
     assert_eq!(
@@ -928,8 +957,6 @@ fn install_keeps_a_hook_that_it_cannot_read() {
     assert!(r.text.contains("hooks/pre-push"), "{}", r.text);
 }
 
-/// The record of a landing whose checks ran, as tools/land writes it.
-/// A record of a landing of code whose macOS check did not run.
 const RECORD: &str = "Landed-by: tools/land\nLand-check: fmt pass 3 s\n\
                       Land-check: repo-rules pass 9 s\nLand-check: sync pass 4 s\n\
                       Land-check: clippy pass 8 s\nLand-check: build pass 5 s\n\
@@ -937,8 +964,6 @@ const RECORD: &str = "Landed-by: tools/land\nLand-check: fmt pass 3 s\n\
                       Land-check: journey pass 200 s\n\
                       Land-check: macos not-checked 5 s (the macOS VM did not answer)\n";
 
-/// Pushes to main a commit with `message`, the parents `parents`, and the tree of `tree`,
-/// made in the work clone; returns it.
 fn push_commit(f: &Fixture, tree: &str, parents: &[&str], message: &str) -> String {
     let tree = git(&f.work(), &["rev-parse", &format!("{tree}^{{tree}}")]);
     let mut args = vec!["commit-tree", tree.as_str()];
@@ -954,7 +979,6 @@ fn push_commit(f: &Fixture, tree: &str, parents: &[&str], message: &str) -> Stri
     made
 }
 
-/// A landing of the work branch by hand, with `record`.
 fn hand_landing(f: &Fixture, record: &str) -> String {
     let base = f.main();
     let tip = git(&f.work(), &["rev-parse", "HEAD"]);
@@ -974,13 +998,10 @@ fn check_finds_a_commit_of_main_without_a_record() {
     let r = f.run(&f.work(), &["check", "origin/main~1..origin/main"], &[]);
     assert!(r.passed(), "{r:?}");
     assert!(r.text.contains("macOS not checked"), "{}", r.text);
-    // Without a range, the check starts at the first landing: the commits before it are
-    // not counted.
     let r = f.run(&f.work(), &["check"], &[]);
     assert!(r.passed(), "{r:?}");
     assert!(r.text.contains("read 1 commit"), "{}", r.text);
     assert!(!r.text.contains("A guide"), "{}", r.text);
-    // A commit pushed past tools/land has no record.
     f.move_main("src/other.txt", "x\n");
     let r = f.run(&f.work(), &["check"], &[]);
     assert!(!r.passed(), "{r:?}");
@@ -1005,7 +1026,6 @@ fn check_refuses_a_record_in_the_body_and_a_tree_of_another_commit() {
     commit(&f.work(), "src/lib.txt", "two\n", "Count to two");
     let base = f.main();
     let tip = git(&f.work(), &["rev-parse", "HEAD"]);
-    // The record is not the last paragraph: it is no trailer block.
     push_commit(
         &f,
         &tip,
@@ -1015,7 +1035,6 @@ fn check_refuses_a_record_in_the_body_and_a_tree_of_another_commit() {
     let r = f.run(&f.work(), &["check", "origin/main~1..origin/main"], &[]);
     assert!(!r.passed(), "{r:?}");
     assert!(r.text.contains("no record"), "{}", r.text);
-    // A tree that is not the tree of the checked branch: the tree of main before it.
     let base = f.main();
     push_commit(
         &f,
@@ -1060,8 +1079,6 @@ fn check_marks_a_landing_of_documents_only() {
     );
     let r = f.run(&f.work(), &["check", "origin/main~1..origin/main"], &[]);
     assert!(r.passed(), "{r:?}");
-    // The mark tells the detector `land-check` of `tools/repair` that the macOS check was
-    // skipped, not passed.
     assert!(
         r.text.contains(" landed (documents only)  Land feature"),
         "{}",
@@ -1083,7 +1100,6 @@ fn check_lists_the_landings_without_a_macos_check() {
         .find(|l| l.starts_with("macOS not checked:"))
         .unwrap_or_else(|| panic!("{}", r.text));
     assert!(line.contains(&landed[..10]), "{line}");
-    // The line gives the reason and the time of the landing, for `tools/repair`.
     assert!(line.contains("(the macOS VM did not answer)"), "{line}");
     let time = git(&f.work(), &["log", "-1", "--format=%cI", &landed]);
     assert!(line.contains(time.trim()), "{line}");
@@ -1104,7 +1120,6 @@ fn check_lists_the_landings_of_the_tool_of_the_checkout() {
         .collect();
     assert_eq!(lines.len(), 1, "{}", r.text);
     assert!(lines[0].contains(&landed[..10]), "{}", r.text);
-    // The tool of origin/main is not listed.
     commit(&f.work(), "src/lib.txt", "three\n", "Count to three");
     let record = format!("{RECORD}Land-tool: 0123456789ab of origin/main\n");
     hand_landing(&f, &record);
@@ -1131,7 +1146,6 @@ fn check_macos_runs_the_macos_check_on_the_head_of_main() {
     );
     assert!(!r.passed(), "{r:?}");
     assert!(r.text.contains("the mac broke"), "{}", r.text);
-    // A landing runs in the checkout: the check would share its turn, and end it.
     let lock_path = f.work().join(".git/land/lock");
     std::fs::create_dir_all(lock_path.parent().unwrap()).unwrap();
     let lock = std::fs::File::create(&lock_path).unwrap();
@@ -1161,8 +1175,6 @@ fn an_edit_in_the_checkout_during_the_checks_is_not_what_lands() {
     let f = Fixture::new();
     let before = f.main();
     commit(&f.work(), "f.txt", "bad\n", "A bad file");
-    // The gate passes only on a good file; the person writes one into the checkout while
-    // the gate runs.
     let gate = "sleep 2; grep -qx good f.txt".to_owned();
     let work = f.work();
     let writer = std::thread::spawn(move || {
@@ -1184,15 +1196,12 @@ fn the_checks_start_in_a_clean_tree_and_a_change_of_the_tree_is_named() {
         "*.local\n/target/\n",
         "Ignore files",
     );
-    // A dry run leaves an ignored file, and a file in the build folder.
     let leave = "touch stale.local && mkdir -p target && touch target/kept";
     let r = f.run(&f.work(), &["--dry-run"], &[env("RYN_LAND_GATE", leave)]);
     assert!(r.passed(), "{r:?}");
-    // The next landing does not see the ignored file, and keeps the build folder.
     let read = "test ! -e stale.local && test -e target/kept";
     let r = f.run(&f.work(), &["--dry-run"], &[env("RYN_LAND_GATE", read)]);
     assert!(r.passed(), "{r:?}");
-    // A check that changes the tree stops the landing, and the message names the paths.
     let change = "echo x >> .gitignore && touch new.txt";
     let r = f.run(&f.work(), &[], &[env("RYN_LAND_GATE", change)]);
     assert!(!r.passed(), "{r:?}");
@@ -1234,7 +1243,6 @@ fn a_failed_landing_leaves_the_branch_and_a_passed_one_moves_it_to_the_merge() {
     assert_eq!(git(&f.work(), &["status", "--porcelain"]), "");
 }
 
-/// The hook file of the clone of `dir`.
 fn hook_file(dir: &Path) -> PathBuf {
     let common = dir.join(git(dir, &["rev-parse", "--git-common-dir"]));
     common.join("hooks").join("pre-push")
@@ -1247,12 +1255,10 @@ fn a_landing_installs_the_hook_and_check_reports_a_missing_one() {
     let r = f.run(&f.work(), &["check"], &[]);
     assert!(r.text.contains("pre-push hook is missing"), "{}", r.text);
     commit(&f.work(), "src/lib.txt", "two\n", "Count to two");
-    // A landing that fails installs no hook: before its push, it only names a missing one.
     let r = f.run(&f.work(), &[], &[env("RYN_LAND_GATE", "exit 1")]);
     assert!(!r.passed(), "{r:?}");
     assert!(r.text.contains("is missing or old"), "{}", r.text);
     assert!(!hook.exists());
-    // A landing whose push passed installs it.
     let r = f.run(&f.work(), &[], &[]);
     assert!(r.passed(), "{r:?}");
     let installed = r.text.find("installed the pre-push hook").unwrap();
@@ -1262,7 +1268,6 @@ fn a_landing_installs_the_hook_and_check_reports_a_missing_one() {
             .unwrap()
             .contains("tools/land")
     );
-    // An old hook of tools/land is replaced by the current one.
     ryn_test_rules::script::write(
         &hook,
         "#!/bin/sh\n# The pre-push hook of tools/land\nexit 0\n",
@@ -1321,7 +1326,6 @@ fn an_injected_check_never_reaches_a_remote_of_the_network() {
     let f = Fixture::new();
     let before = f.main();
     let url = "https://git.example.invalid/remote.git";
-    // git reaches the local remote through the address of a network.
     let local = f.root().join("remote.git");
     git(&f.work(), &["remote", "set-url", "origin", url]);
     git(
@@ -1341,11 +1345,10 @@ fn an_injected_check_never_pushes_to_a_push_address_of_the_network() {
     for setting in ["pushurl", "pushInsteadOf"] {
         let f = Fixture::new();
         let before = f.main();
-        // The address as the clone stores it. git resolves each link of the path (on macOS,
-        // `/var` is a link to `/private/var`), and a rewrite matches only that text.
+        // The address as the clone stores it. git resolves each link of the path (on macOS, `/var`
+        // is a link to `/private/var`), and a rewrite matches only that text.
         let local = git(&f.work(), &["config", "remote.origin.url"]);
         let folder = local.strip_suffix("remote.git").unwrap();
-        // The remote reads from the local path, and pushes to the network.
         match setting {
             "pushurl" => git(&f.work(), &["config", "remote.origin.pushurl", url]),
             _ => git(
@@ -1421,9 +1424,6 @@ fn touch_old(path: &Path) {
     assert!(status.success());
 }
 
-/// The script `tools/land` in the work clone, whose origin/main holds `tools/land-tool`,
-/// with a fake `cargo`: `cargo build` fails if the file `build-fails` exists, and makes a
-/// tool that prints its name otherwise; `cargo run` prints that the checkout tool ran.
 fn script(f: &Fixture, env: &[(&str, &str)]) -> Result {
     let fake = f.root().join("fake-bin");
     executable(
@@ -1476,7 +1476,6 @@ fn the_script_runs_the_tool_of_main_and_the_owner_can_choose_the_checkout() {
     git(&f.work(), &["push", "-q", "origin", "HEAD:main"]);
     let main = git(&f.work(), &["rev-parse", "HEAD"]);
     let land = f.work().join(".git/land");
-    // A tool of origin/main that does not build names the way out.
     std::fs::write(f.root().join("build-fails"), "").unwrap();
     let r = script(&f, &[]);
     assert!(!r.passed(), "{r:?}");
@@ -1484,13 +1483,10 @@ fn the_script_runs_the_tool_of_main_and_the_owner_can_choose_the_checkout() {
     let way_out = format!("{}=checkout tools/land", "RYN_LAND_TOOL");
     assert!(r.text.contains(&way_out), "{}", r.text);
     assert!(!land.join("tool.lock").exists());
-    // The owner lands with the tool of the checkout.
     let r = script(&f, &[("RYN_LAND_TOOL", "checkout")]);
     assert!(r.passed(), "{r:?}");
     let checkout = format!("checkout tool: {} of the checkout", &main[..12]);
     assert!(r.text.contains(&checkout), "{}", r.text);
-    // A lock without a process id does not block the build for long; the prune keeps the
-    // five newest binaries and each binary used in the last two days.
     std::fs::remove_file(f.root().join("build-fails")).unwrap();
     let bin = land.join("bin");
     std::fs::create_dir_all(&bin).unwrap();
@@ -1523,9 +1519,6 @@ fn the_script_runs_the_tool_of_main_and_the_owner_can_choose_the_checkout() {
     assert!(bin.join(format!("ryn-land-{main}")).exists());
 }
 
-/// A stand-in for `dc-lease` of a closed pool that logs its calls: each `run` and each claim
-/// of `readwyn-macos` ends at once with the exit status 69 and the message of `dc-lease`, as
-/// a claim of a pool that the owner closed (`ryn_land::lease`).
 fn closed_pool(f: &Fixture) -> (PathBuf, PathBuf) {
     let log = f.root().join("dc-lease.log");
     let program = f.root().join("dc-lease");
@@ -1551,7 +1544,6 @@ fn macos_calls(log: &Path) -> Vec<String> {
         .collect()
 }
 
-/// The calls of `calls` without their arguments after the pool: `run readwyn-macos`.
 fn verbs(calls: &[String]) -> Vec<String> {
     calls
         .iter()
@@ -1575,8 +1567,6 @@ fn a_landing_with_the_pool_closed_by_the_owner_says_so_at_once_and_claims_once()
         text.contains("macOS not checked: the owner closed the macOS VM"),
         "{text}"
     );
-    // The status of the line of the first wait, one claim, the status that confirms the
-    // close, no build, no wait, and the release of the lease that the tree can hold.
     assert_eq!(
         verbs(&macos_calls(&log)),
         [
@@ -1586,21 +1576,16 @@ fn a_landing_with_the_pool_closed_by_the_owner_says_so_at_once_and_claims_once()
             "release readwyn-macos"
         ]
     );
-    // The record says 0 s: the check ended in less than 1 s, not after the wait for the VM.
     let message = git(&f.work(), &["log", "-1", "--format=%B", "origin/main"]);
     assert!(message.lines().any(|l| l == CLOSED), "{message}");
 }
 
-/// The line of the record of a landing with the pool closed by the owner (see
-/// `a_landing_with_the_pool_closed_by_the_owner_says_so_at_once_and_claims_once`).
 const CLOSED: &str = "Land-check: macos not-checked 0 s (the owner closed the macOS VM)";
 
 #[test]
 fn a_failed_journey_stops_the_wait_for_the_macos_vm() {
     let f = Fixture::new();
     commit(&f.work(), "src/lib.txt", "two\n", "Count to two");
-    // The claim of the macOS VM waits 30 s, and then finds the pool closed: a landing that
-    // does not stop the macOS check waits for it.
     let log = f.root().join("dc-lease.log");
     let program = f.root().join("dc-lease");
     executable(
@@ -1649,7 +1634,6 @@ fn a_failed_journey_stops_the_wait_for_the_macos_vm() {
 fn the_attempts_of_one_landing_claim_the_closed_pool_once() {
     let f = Fixture::new();
     commit(&f.work(), "src/lib.txt", "two\n", "Count to two");
-    // Each run of the gate pushes a change of another person to main: three attempts.
     let count = f.root().join("count");
     let gate = format!(
         "echo n >> '{count}'; cd '{other}' && git pull -q --no-rebase origin main && \
@@ -1733,10 +1717,6 @@ fn check_macos_with_the_pool_closed_by_the_owner_ends_with_3_at_once() {
     );
 }
 
-/// A stand-in for the macOS VM: `dc-lease` logs its calls and runs the command of `run`,
-/// and `orchard ssh vm VM SCRIPT` answers the probe with `free` GiB after `probe` (shell),
-/// answers the cleanup with the same free space and one large folder, and ends clippy with
-/// `status`. The folder of the stand-ins goes first in the `PATH`.
 fn fake_mac(f: &Fixture, free: u64, probe: &str, status: i32) -> (PathBuf, PathBuf, String) {
     let (program, log) = fake_dc_lease(f);
     let bin = f.root().join("mac-bin");
@@ -1757,7 +1737,6 @@ fn fake_mac(f: &Fixture, free: u64, probe: &str, status: i32) -> (PathBuf, PathB
     (program, log, path)
 }
 
-/// `ryn-land ARGS` with the stand-in VM of `fake_mac`.
 fn with_mac(f: &Fixture, args: &[&str], mac: &(PathBuf, PathBuf, String)) -> (Result, Vec<String>) {
     let (program, log, path) = mac;
     let _ = std::fs::remove_file(log);
@@ -1800,7 +1779,6 @@ fn a_landing_whose_macos_clippy_fails_is_refused() {
             .is_some_and(|c| c.starts_with("release readwyn-macos")),
         "{calls:?}"
     );
-    // The same VM with a passing clippy lands.
     let (r, _) = with_mac(&f, &[], &fake_mac(&f, 40, "", 0));
     assert!(r.passed(), "{r:?}");
     let message = git(&f.work(), &["log", "-1", "--format=%B", "origin/main"]);
@@ -1821,7 +1799,6 @@ fn a_vm_with_too_little_free_space_after_the_cleanup_builds_nothing_and_gives_no
         "{}",
         r.text
     );
-    // The probe and the cleanup: no build.
     assert_eq!(
         calls
             .iter()
@@ -1842,8 +1819,6 @@ fn a_vm_with_too_little_free_space_after_the_cleanup_builds_nothing_and_gives_no
 fn a_pool_that_the_owner_closes_after_the_probe_stops_the_check_with_the_note_of_the_owner() {
     let f = Fixture::new();
     let (program, log, path) = fake_mac(&f, 40, "", 0);
-    // The probe gets the VM; then the owner closes the pool, and the claim of the build
-    // ends with 69.
     executable(
         &program,
         &format!(
@@ -1885,7 +1860,6 @@ fn a_pool_that_the_owner_closes_after_the_probe_stops_the_check_with_the_note_of
 
 #[test]
 fn the_build_of_the_macos_check_has_one_home() {
-    // Rule: each build in `~/readwyn-check` uses `build_script`. It is public for that.
     let script = ryn_land::macos::build_script("0123abcd");
     assert!(
         script.contains("CARGO_TARGET_DIR=$HOME/readwyn-check/target"),
@@ -1928,7 +1902,6 @@ fn a_cleanup_that_the_guard_of_the_vm_refuses_gives_not_checked_with_the_reason(
         "{}",
         r.text
     );
-    // The wait and the probe only: no cleanup and no build.
     assert_eq!(
         verbs(&calls),
         [
@@ -1942,9 +1915,6 @@ fn a_cleanup_that_the_guard_of_the_vm_refuses_gives_not_checked_with_the_reason(
 
 #[test]
 fn macos_space_with_a_stand_in_orchard_that_runs_the_script_here_refuses_before_a_path() {
-    // A stand-in `orchard` that runs the script of the VM on this computer, as a test in the
-    // test part of the repair run would in the VM itself: the guard refuses at once, because
-    // a cargo process runs the script, and the command gives 1.
     let Some(root) = ryn_test_rules::tree::source_tree() else {
         return;
     };
@@ -1963,7 +1933,6 @@ fn macos_space_with_a_stand_in_orchard_that_runs_the_script_here_refuses_before_
     let mut command = f.land(&f.work(), &["macos-space"], &[]);
     command
         .env("RYN_LAND_DC_LEASE", &program)
-        // The folder of the package that cargo gives, in the tree of the run.
         .env("CARGO_MANIFEST_DIR", root.join("tools/land-tool"))
         .env(
             "PATH",
@@ -1982,16 +1951,12 @@ fn macos_space_with_a_stand_in_orchard_that_runs_the_script_here_refuses_before_
         ),
         "{text}"
     );
-    // The probe ran through the stand-in, and nothing after it.
     assert_eq!(std::fs::read_to_string(&ran).unwrap(), "ssh vm\n");
     let calls = std::fs::read_to_string(&log).unwrap();
     assert!(calls.contains("claim readwyn-macos"), "{calls}");
     assert!(calls.contains("release readwyn-macos"), "{calls}");
 }
 
-/// A stand-in of the journey runner at `<root>/journey.sh`: each run appends a line to
-/// `<root>/journey-runs`, and run N prints and exits as `runs[N - 1]` says (`pass`, `fail`,
-/// `build-fail`, `no-slot`, `other-not-run`, `closed`).
 fn journey_stand_in(f: &Fixture, runs: &[&str]) -> String {
     let path = f.root().join("journey.sh");
     let count = f.root().join("journey-runs");
@@ -2034,7 +1999,6 @@ fn journey_runs(f: &Fixture) -> usize {
         .count()
 }
 
-/// A stand-in of `dc-lease` whose pool is open: `status` prints a free slot.
 fn open_pool(f: &Fixture) -> PathBuf {
     let program = f.root().join("dc-lease-open");
     ryn_test_rules::script::write(
@@ -2064,7 +2028,6 @@ fn a_journey_that_passes_is_in_the_record() {
         .lines()
         .find(|l| l.starts_with("Land-check: journey pass"))
         .unwrap_or_else(|| panic!("{message}"));
-    // The journey comes after the gate and before the macOS check.
     let at = |name: &str| message.find(name).unwrap_or_else(|| panic!("{message}"));
     assert!(at("Land-check: gate") < at(line), "{message}");
     assert!(at(line) < at("Land-check: macos"), "{message}");
@@ -2088,7 +2051,6 @@ fn a_journey_that_fails_twice_stops_the_landing_with_the_step_and_the_record() {
         .lines()
         .find(|l| l.contains("journey failed after"))
         .unwrap_or_else(|| panic!("{}", r.text));
-    // The note names the failed step of the journey and the record folder.
     assert!(failed.contains("at step \"see the same page\""), "{failed}");
     assert!(
         failed.contains("record target/journeys/9-1/linux/gate-1 of the tree of the landings"),
@@ -2126,7 +2088,6 @@ fn a_journey_without_a_free_slot_is_not_checked_and_the_branch_lands() {
     let out = command.output().unwrap();
     let text = String::from_utf8_lossy(&out.stdout);
     assert!(out.status.success(), "{out:?}");
-    // A run that could not run is not run again.
     assert_eq!(journey_runs(&f), 1);
     assert!(text.contains("journey not checked: "), "{text}");
     let message = landed_message(&f);
@@ -2156,7 +2117,6 @@ fn a_journey_whose_pool_the_owner_closed_is_not_checked_with_the_reason_of_the_o
         .lines()
         .find(|l| l.starts_with("Land-check: journey not-checked"))
         .unwrap_or_else(|| panic!("{message}"));
-    // The reason of the owner, and no user or machine.
     assert!(
         line.contains("the owner closed the pool readwyn-linux-desktop: a test)"),
         "{line}"
@@ -2169,7 +2129,6 @@ fn a_journey_whose_pool_the_owner_closed_is_not_checked_with_the_reason_of_the_o
         .collect();
     assert_eq!(desktop.len(), 2, "{desktop:?}");
     assert_eq!(desktop[0], "status readwyn-linux-desktop");
-    // After the step, the slot of the tree of the landings goes back to the pool.
     assert!(
         desktop[1].starts_with("release readwyn-linux-desktop --repo "),
         "{desktop:?}"
@@ -2218,9 +2177,6 @@ fn a_journey_that_did_not_run_for_another_reason_stops_the_landing() {
     assert!(!text.contains("journey not checked"), "{text}");
 }
 
-/// With only `RYN_LAND_JOURNEY` set, the other checks run their real commands: stand-ins
-/// of `cargo` and `tools/readwyn-linux` pass, and the macOS pool is closed. The record of
-/// the passing journey says "injected", and no push goes to a remote of the network.
 #[test]
 fn a_passing_injected_journey_alone_is_injected_and_never_reaches_the_network() {
     let f = Fixture::new();
@@ -2257,7 +2213,6 @@ fn a_passing_injected_journey_alone_is_injected_and_never_reaches_the_network() 
     let out = command.output().unwrap();
     let text = String::from_utf8_lossy(&out.stdout);
     assert!(!out.status.success(), "{out:?}");
-    // The other checks passed: the journey is the only injected check.
     assert!(!text.contains("a check failed"), "{text}");
     assert!(text.contains("journey pass"), "{text}");
     let stderr = String::from_utf8_lossy(&out.stderr);
@@ -2268,8 +2223,6 @@ fn a_passing_injected_journey_alone_is_injected_and_never_reaches_the_network() 
     assert_eq!(f.main(), before, "nothing is pushed");
 }
 
-/// The checks of a landing with the journey line `journey` (none: a landing before the
-/// journey step).
 fn record_with(journey: Option<&str>) -> String {
     let mut record = "Landed-by: tools/land\nLand-check: fmt pass 3 s\n\
                       Land-check: repo-rules pass 9 s\nLand-check: sync pass 4 s\n\
@@ -2297,7 +2250,6 @@ fn check_lists_the_landings_without_a_journey_and_refuses_a_record_without_it_af
     );
     let r = f.run(&f.work(), &["check"], &[]);
     assert!(r.passed(), "{r:?}");
-    // A landing before the journey step reads as before.
     assert!(
         r.text
             .contains(&format!("{} landed  Land feature", &before[..10])),
@@ -2322,7 +2274,6 @@ fn check_lists_the_landings_without_a_journey_and_refuses_a_record_without_it_af
         line.contains("(no free slot of readwyn-linux-desktop"),
         "{line}"
     );
-    // After a landing with a journey, a record without one is wrong.
     commit(&f.work(), "src/lib.txt", "four\n", "Count to four");
     let without = hand_landing(&f, &record_with(None));
     let r = f.run(&f.work(), &["check"], &[]);

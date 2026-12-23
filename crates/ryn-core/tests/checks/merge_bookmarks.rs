@@ -1,7 +1,3 @@
-//! A merge of duplicates gives the kept book the bookmarks of a removed book at the places
-//! of their text, also if the two files name their chapters alike and cut them at other
-//! places.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -12,14 +8,12 @@ use ryn_core::reading_time::SessionOwner;
 use ryn_fixtures::books::{self, BookSpec};
 use support::Env;
 
-/// Paragraphs that each have their own text.
 fn paragraphs(name: &str, count: usize) -> Vec<String> {
     (1..=count)
         .map(|n| format!("The {name} number {n} stands on the quay, and its lamp burns until {n} boats are home."))
         .collect()
 }
 
-/// A book of `text` with `size` paragraphs in each chapter: `text/chapter1.xhtml` and so on.
 fn added(env: &Env, lib: &LibraryId, title: &str, text: &[String], size: usize) -> BookId {
     let mut spec = BookSpec::new(title, "Mira Okafor");
     spec.chapters = text.chunks(size).map(<[String]>::to_vec).collect();
@@ -31,13 +25,11 @@ fn added(env: &Env, lib: &LibraryId, title: &str, text: &[String], size: usize) 
     if report.review.is_empty() {
         return report.added[0];
     }
-    // A second copy of one text: the user adds it as a book of its own.
     let action = AddAction::NewBook;
     let choice = AddChoice { path, action };
     env.core.add_reviewed(lib, &[choice]).unwrap().added[0]
 }
 
-/// Marks the place `offset` of chapter `chapter` of `book`.
 fn mark(env: &Env, lib: &LibraryId, book: BookId, chapter: usize, offset: u32) -> Bookmark {
     let reader = env.core.open_reader(lib, book).unwrap();
     let position = ReadingPosition {
@@ -62,8 +54,6 @@ fn merge(env: &Env, lib: &LibraryId, keep: BookId, other: BookId, epub_of: BookI
         .unwrap();
 }
 
-/// The text of the file that the reader opens for `book` at the place of its bookmark
-/// `id`, as a new bookmark there keeps it. `None` if the bookmark has no page.
 fn text_at(env: &Env, lib: &LibraryId, book: BookId, id: &str) -> Option<String> {
     let reader = env.core.open_reader(lib, book).unwrap();
     let kept = reader.bookmarks.iter().find(|b| b.id == id);
@@ -77,8 +67,6 @@ fn text_at(env: &Env, lib: &LibraryId, book: BookId, id: &str) -> Option<String>
     text
 }
 
-/// `there` is the text of the bookmark `made`. The end of a chapter ends such a text, so one
-/// of the two can be the start of the other.
 #[track_caller]
 fn assert_same_text(there: Option<String>, made: &Bookmark) {
     let there = there.expect("the bookmark has a page");
@@ -131,8 +119,6 @@ fn a_bookmark_whose_text_is_not_in_the_kept_file_stays_in_the_list_without_a_pag
     );
 }
 
-/// The kept book gets the file of the other copy: its own bookmarks belong to the file
-/// that goes.
 #[test]
 fn a_bookmark_of_the_kept_book_goes_to_its_text_in_the_new_file() {
     let env = Env::new();
@@ -158,7 +144,6 @@ fn a_bookmark_of_the_kept_book_goes_to_its_text_in_the_new_file() {
     );
 }
 
-/// Another computer marked a place of the other copy offline, before the merge.
 #[test]
 fn a_bookmark_that_comes_after_the_merge_goes_to_its_text_in_the_kept_file() {
     let env = Env::new();

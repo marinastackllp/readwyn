@@ -1,11 +1,7 @@
-//! A pulled finish with a new rating closes the read with the new rating in one record.
-
 use super::*;
 
 const BOOK: BookId = BookId(1);
 
-/// The read that the pull finishes gets the pulled rating in its closing record. No
-/// second record corrects it afterwards, so the log gets one `ReadSet`, not two.
 #[test]
 fn mut_a_pulled_finish_closes_the_read_with_the_pulled_rating() {
     let state = ReadingState {
@@ -57,8 +53,6 @@ fn mut_a_pulled_finish_closes_the_read_with_the_pulled_rating() {
     );
 }
 
-/// A pulled finish without a day keeps its rating on its own read: an earlier read that has
-/// a day is not the read that ended now.
 #[test]
 fn a_pulled_finish_without_a_day_leaves_the_rating_of_an_earlier_read() {
     let read = |number, finished, outcome, rating| ReadRecord {
@@ -96,8 +90,6 @@ fn a_pulled_finish_without_a_day_leaves_the_rating_of_an_earlier_read() {
     );
 }
 
-/// A new rating of a finished book goes to the read that ended last, also if no one knows
-/// the day of its end. An older read without a day does not take it from a later read.
 #[test]
 fn a_rating_after_a_finish_without_a_day_goes_to_that_read() {
     let read = |number, finished, rating| ReadRecord {

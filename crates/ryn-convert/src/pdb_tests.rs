@@ -50,7 +50,6 @@ fn finds_the_boundary_of_a_combo_file() {
         ],
     );
     assert_eq!(Pdb::parse(&data).unwrap().boundary(), Some(1));
-    // A BOUNDARY before the HD image container alone is not a combo boundary.
     let data = pdb(
         "HD",
         b"BOOKMOBI",
@@ -63,7 +62,6 @@ fn finds_the_boundary_of_a_combo_file() {
 fn rejects_a_broken_record_list() {
     assert!(Pdb::parse(b"short").is_err());
     let mut data = pdb("X", b"BOOKMOBI", &[b"zero".to_vec(), b"one".to_vec()]);
-    // The second record starts past the end of the file.
     data[86..90].copy_from_slice(&9999u32.to_be_bytes());
     assert!(Pdb::parse(&data).is_err());
     let mut data = pdb("X", b"BOOKMOBI", &[b"zero".to_vec()]);

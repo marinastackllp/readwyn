@@ -7,7 +7,6 @@ use ryn_host::zone::Fixed;
 
 const SCHEME: &str = "goodreads";
 const NOW: Timestamp = Timestamp(1_765_000_000_000);
-/// 2025-03-07 at midnight UTC.
 const MARCH_7: Timestamp = Timestamp(1_741_305_600_000);
 
 fn row(id: u64, title: &str, author: &str) -> HealthRow {
@@ -166,7 +165,6 @@ fn a_row_that_finds_two_books_or_a_taken_book_is_not_imported() {
     let state = ReadingState::default();
     let candidates = (1..=3).map(|b| candidate(b, &state)).collect();
     let export = vec![
-        // Another edition of Emma comes first in the export: the row with the ID wins.
         export_row("111", "Emma", "Jane Austen", read_with(8, "Other.")),
         export_row(
             "234225",
@@ -203,7 +201,6 @@ fn an_additional_author_does_not_stop_a_match() {
     );
 }
 
-/// What the one row `title` of the export finds in a library with `books`, all by one author.
 fn found_titles(books: &[&str], title: &str) -> Match {
     let author = "Brandon Sanderson";
     let rows: Vec<HealthRow> = (1..)
@@ -237,7 +234,6 @@ fn a_row_does_not_find_a_book_of_its_series_with_another_subtitle() {
         ),
         title(2)
     );
-    // The series in the title of the library is no part of the subtitle.
     assert_eq!(
         found_titles(
             &["Mistborn: Secret history (Mistborn Book 3.5)"],
@@ -245,7 +241,6 @@ fn a_row_does_not_find_a_book_of_its_series_with_another_subtitle() {
         ),
         title(1)
     );
-    // Nor is an edition in brackets.
     let sapiens = "Sapiens: A Brief History of Humankind";
     for library in [
         format!("{sapiens} (English Edition)"),
@@ -254,12 +249,10 @@ fn a_row_does_not_find_a_book_of_its_series_with_another_subtitle() {
         assert_eq!(found_titles(&[&library], sapiens), title(1), "{library}");
         assert_eq!(found_titles(&[sapiens], &library), title(1), "{library}");
     }
-    // The brackets of a series can hold other brackets.
     let year_one = "Batman: Year One";
     let nested = "Batman: Year One (Batman (1940-2011), #404)";
     assert_eq!(found_titles(&[year_one], nested), title(1));
     assert_eq!(found_titles(&[nested], year_one), title(1));
-    // Only one side has a subtitle.
     assert_eq!(found_titles(&["Dune: Deluxe Edition"], "Dune"), title(1));
     assert_eq!(
         found_titles(&["Dune"], "Dune: Deluxe Edition (Dune, #1)"),
@@ -351,7 +344,6 @@ fn a_value_that_the_library_has_otherwise_starts_without_a_tick() {
     let change = change_of(&candidate(1, &state), &row).unwrap();
     let mut unticked: Vec<ServiceField> = change.unpicked.iter().map(|(_, f)| f.clone()).collect();
     unticked.sort();
-    // The date read and the spoiler flag go with the status and the review.
     assert_eq!(
         unticked,
         vec![
@@ -428,7 +420,6 @@ fn the_import_takes_a_value_and_never_removes_one() {
         }],
         ..ReadingState::default()
     };
-    // The export has no shelf, no rating, no review, and another date read.
     let export = BookState {
         status: Some(ReadingStatus::Read),
         read_at: Some(Timestamp(MARCH_7.0 + 86_400_000)),
@@ -577,7 +568,6 @@ fn a_book_with_a_base_keeps_the_imported_values_as_the_values_of_goodreads() {
     };
     assert_eq!(account.as_deref(), Some("4242"));
     assert_eq!(review.as_deref(), Some("Start and the rest."));
-    // The rating was not ticked: the base keeps the value of the last sync.
     assert_eq!(*rating, None);
 }
 
@@ -648,7 +638,6 @@ fn the_preview_counts_the_books_that_have_each_value() {
 
 #[test]
 fn a_reread_that_the_export_finishes_without_a_date_does_not_take_the_day_of_the_last_read() {
-    // The book was read on 7 March, and its second read is open.
     let state = ReadingState {
         status: Some(ReadingStatus::CurrentlyReading),
         reads: vec![

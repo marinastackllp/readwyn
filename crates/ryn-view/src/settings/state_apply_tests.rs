@@ -73,7 +73,6 @@ fn a_connection_to_another_device_gives_its_address_and_loads_the_tab() {
     );
     assert!(state.connection.is_remote());
     assert!(!state.choosing_another);
-    // A new state of the same device does not load the tab again.
     let mut waiting = another("192.168.1.20:7313");
     waiting.state = LinkState::Waiting;
     assert_eq!(
@@ -191,7 +190,6 @@ fn a_tick_loads_what_changes_on_its_own() {
     state.jobs = vec![job(1, JobState::Running)];
     assert_eq!(state.tick(Tab::Libraries), TickLoad::Jobs);
     assert_eq!(state.tick(Tab::Devices), TickLoad::Nothing);
-    // The fourth tick loads Other devices.
     assert_eq!(state.tick(Tab::Devices), TickLoad::Devices);
     assert_eq!(state.ticks, 4);
 }
@@ -206,7 +204,6 @@ fn each_fourth_tick_checks_the_list_of_the_libraries_that_the_tab_shows() {
             four(&mut state, tab),
             [nothing, nothing, nothing, TickLoad::LibrariesVersion]
         );
-        // A server that cannot be reached has no version.
         state.connection.state = LinkState::Unreachable;
         assert_eq!(four(&mut state, tab), [nothing; 4]);
     }
@@ -236,7 +233,6 @@ fn each_tab_loads_its_lists_in_order() {
     assert!(Tab::Appearance.loads().is_empty());
     assert_eq!(Tab::Reading.loads(), &[TabLoad::Reading]);
     assert_eq!(Tab::Libraries.loads(), &[TabLoad::Libraries]);
-    // The group Space of 3D library lists the libraries with their books.
     assert_eq!(
         Tab::Library3d.loads(),
         &[TabLoad::Libraries, TabLoad::Library3d]
@@ -256,7 +252,6 @@ fn a_changed_list_loads_again_only_on_its_tab() {
     assert!(!Tab::Reading.reloads(TabLoad::Devices));
     assert!(!Tab::Reading.reloads(TabLoad::Reading));
     assert!(!Tab::Library3d.reloads(TabLoad::Library3d));
-    // A renamed or a new library shows in the group Space of 3D library at once.
     assert!(Tab::Library3d.reloads(TabLoad::Libraries));
     assert!(Tab::Services.reloads(TabLoad::Services));
     assert!(!Tab::Libraries.reloads(TabLoad::Services));
@@ -322,8 +317,6 @@ fn your_e_readers_names_a_connected_device_that_has_not_synced() {
     );
 }
 
-/// The services of Reading services load on their own, and leave the libraries as they
-/// are.
 #[test]
 fn the_services_load_without_the_libraries() {
     let mut state = SettingsState::default();

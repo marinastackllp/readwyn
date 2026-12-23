@@ -18,9 +18,6 @@ pub(crate) fn windows() -> Platform {
     Platform::new("x86_64-pc-windows-msvc", WINDOWS)
 }
 
-/// A package of `cargo metadata`. `kind` is `member` (a workspace member), `vendor` (a folder
-/// of `vendor/`), `path` (another folder), `proc-macro`, or anything else for a crate of the
-/// registry.
 pub(crate) fn package(name: &str, version: &str, kind: &str) -> serde_json::Value {
     let (id, source, manifest) = match kind {
         "member" | "path" => (
@@ -58,7 +55,6 @@ pub(crate) fn package(name: &str, version: &str, kind: &str) -> serde_json::Valu
     })
 }
 
-/// A normal dependency on `name` 1.0.0 with the default features.
 pub(crate) fn dep(name: &str) -> serde_json::Value {
     serde_json::json!({
         "name": name,
@@ -71,7 +67,6 @@ pub(crate) fn dep(name: &str) -> serde_json::Value {
     })
 }
 
-/// Sets `key` of a JSON object and gives it back.
 pub(crate) fn with(
     mut value: serde_json::Value,
     key: &str,
@@ -81,9 +76,6 @@ pub(crate) fn with(
     value
 }
 
-/// The metadata of the packages, with the resolve that `cargo metadata` gives: each
-/// dependency resolves to the package of its name, and each package whose name starts with
-/// `ryn-` is a workspace member.
 pub(crate) fn metadata(packages: Vec<serde_json::Value>) -> Metadata {
     let id_of = |name: &str| -> String {
         let found: Vec<&serde_json::Value> =
@@ -121,7 +113,6 @@ pub(crate) fn metadata(packages: Vec<serde_json::Value>) -> Metadata {
     .unwrap()
 }
 
-/// The names of the packages of a set of ids, without the root.
 fn names(meta: &Metadata, ids: &BTreeSet<String>) -> Vec<String> {
     let mut out: Vec<String> = meta
         .packages
@@ -168,8 +159,6 @@ fn a_cfg_expression_that_does_not_parse_is_an_error() {
     }
 }
 
-/// The app depends on `mac-only` on macOS, and builds with `cc`, which needs `mac-tool` on a
-/// macOS host and `linux-tool` on a Linux host.
 fn platforms() -> Metadata {
     let only = |name: &str, cfg: &str| with(dep(name), "target", cfg.into());
     let build = |name: &str| with(dep(name), "kind", "build".into());
@@ -245,9 +234,6 @@ fn a_proc_macro_and_all_that_it_needs_are_on_the_host() {
     );
 }
 
-/// `lib` has the optional dependencies `a` (implicit feature), `b` (`dep:b`), and `c`, and
-/// the features `fa = ["a"]`, `fb = ["dep:b"]`, and `fc = ["c?/extra"]`. `c` has the optional
-/// dependency `d`, which its feature `extra` turns on.
 fn optional(features: &[&str]) -> Metadata {
     let opt = |name: &str| with(dep(name), "optional", true.into());
     metadata(vec![

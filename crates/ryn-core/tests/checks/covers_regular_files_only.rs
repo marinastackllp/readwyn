@@ -1,6 +1,3 @@
-//! A cover image file is read only if it is a regular file of a bounded size.
-//! A device such as `/dev/zero`, a pipe, or a folder gives an error at once.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -69,7 +66,6 @@ fn make_fifo(path: &Path) {
     assert_eq!(status, 0, "mkfifo {}", path.display());
 }
 
-/// The open of a pipe without a writer waits for one; the read must not.
 #[cfg(unix)]
 #[test]
 fn fix_a_cover_file_that_is_a_pipe_is_refused_without_a_wait() {
@@ -87,7 +83,7 @@ fn fix_a_cover_file_that_is_a_pipe_is_refused_without_a_wait() {
         });
         let result = wait.recv_timeout(std::time::Duration::from_secs(10));
         if result.is_err() {
-            // Free the waiting open so that the scope can end, then fail.
+            // Free the waiting open so that the scope can end.
             let _ = std::fs::OpenOptions::new().write(true).open(&fifo);
             panic!("the read of a pipe as a cover waited for a writer");
         }

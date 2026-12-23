@@ -21,7 +21,6 @@ fn the_format_of_the_client_round_trips_through_its_bytes() {
 
 #[test]
 fn a_pixel_of_another_format_scales_each_colour_to_8_bits() {
-    // RGB 565, big endian: red 0b11111, green 0b100000, blue 0.
     let format = PixelFormat {
         bits_per_pixel: 16,
         depth: 16,
@@ -46,7 +45,6 @@ fn a_pixel_of_another_format_scales_each_colour_to_8_bits() {
 #[test]
 fn a_raw_rectangle_writes_its_pixels_into_the_screen() {
     let mut fb = Framebuffer::new(4, 3);
-    // Two pixels: red and blue, as blue, green, red, unused.
     fb.put_raw(
         rect(1, 2, 2, 1),
         PixelFormat::BGRX,
@@ -67,7 +65,6 @@ fn copy_rect_copies_an_overlapping_area_intact() {
         data.extend_from_slice(&[v, v, v, 0]);
     }
     fb.put_raw(rect(0, 0, 3, 3), PixelFormat::BGRX, &data);
-    // Down by one row: rows 0 and 1 go to rows 1 and 2.
     fb.copy_rect(rect(0, 1, 3, 2), 0, 0);
     let image = fb.image();
     let column: Vec<u8> = (0..3).map(|y| image.get_pixel(0, y).0[0]).collect();
@@ -89,8 +86,6 @@ fn a_resize_gives_a_black_screen_of_the_new_size() {
     assert!(!fb.contains(rect(1, 0, 5, 4)));
 }
 
-/// A crop that is black but for the mouse pointer shows no window: a GNOME session showed
-/// 37 such crops in a row on 2026-12-02.
 #[test]
 fn a_crop_that_is_black_but_for_the_pointer_shows_no_window() {
     let mut crop = image::RgbImage::new(400, 200);
@@ -100,13 +95,10 @@ fn a_crop_that_is_black_but_for_the_pointer_shows_no_window() {
         }
     }
     assert!(shows_no_window(&crop));
-    // The black of that session was (0, 0, 1).
     let near = image::RgbImage::from_pixel(400, 200, image::Rgb([0, 0, 1]));
     assert!(shows_no_window(&near));
-    // The darkest window of the app (the Dark theme) is not pure black.
     let dark = image::RgbImage::from_pixel(200, 100, image::Rgb([28, 27, 31]));
     assert!(!shows_no_window(&dark));
-    // A black picture inside a window still leaves the window around it.
     let mut window = dark.clone();
     for y in 10..90 {
         for x in 10..190 {

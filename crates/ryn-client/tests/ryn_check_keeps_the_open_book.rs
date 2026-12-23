@@ -1,9 +1,5 @@
-//! `ryn-check` beside the app: the user has a book open in the app while `ryn-check` runs a
-//! command for that book through the socket of the app. The reading time of the app goes on.
-//!
-//! Linux only, as `crates/ryn-app/tests/cli.rs`: the program reads the secrets of the system,
-//! and on macOS that is the Keychain of the user, not of the home. The D-Bus address of the
-//! test names no bus, so the Secret Service fails at once.
+//! Linux only: `ryn-check` reads the secrets of the system, and on macOS that is the Keychain of
+//! the user, not of the home.
 
 #![cfg(target_os = "linux")]
 
@@ -21,8 +17,6 @@ use ryn_server::{LibraryLock, Server, ServerConfig};
 use ryn_store::StepClock;
 use serde_json::Value;
 
-/// The app of a home of its own, with one book open in its reader. The clock moves only when
-/// the test moves it.
 struct App {
     _dir: tempfile::TempDir,
     home: PathBuf,
@@ -100,7 +94,6 @@ impl App {
         }
     }
 
-    /// The user reads a minute, then turns the page to `offset` of the second chapter.
     fn read_a_minute(&self, offset: u32) {
         self.clock.advance(60);
         let position = ReadingPosition {
@@ -112,7 +105,6 @@ impl App {
             .unwrap();
     }
 
-    /// The user reads a minute, and closes the book: the time read of the book.
     fn close(&self) -> Option<u64> {
         self.clock.advance(60);
         self.client.close_reader(&self.library, self.book).unwrap();
@@ -120,7 +112,6 @@ impl App {
         detail.time_spent_seconds
     }
 
-    /// The answer of `ryn-check ARGS`, as a process of the same user.
     fn check(&self, args: &[&str]) -> Value {
         let output = Command::new(env!("CARGO_BIN_EXE_ryn-check"))
             .args(args)
@@ -140,8 +131,6 @@ impl App {
     }
 }
 
-/// `state` reads the place of the open book, with the index of its chapter, and each minute
-/// that the user reads before and after it counts.
 #[test]
 fn the_state_gives_the_place_of_the_open_book_and_its_reading_time_goes_on() {
     let app = App::with_an_open_book();
@@ -156,8 +145,6 @@ fn the_state_gives_the_place_of_the_open_book_and_its_reading_time_goes_on() {
     assert_eq!(app.close(), Some(4 * 60));
 }
 
-/// The commands that find a text in the book and mark it, or move the place to it, end no
-/// reading of the app.
 #[test]
 fn a_command_that_marks_a_text_of_the_open_book_ends_no_reading() {
     let id = |app: &App| app.book.0.to_string();
@@ -178,7 +165,6 @@ fn a_command_that_marks_a_text_of_the_open_book_ends_no_reading() {
     assert_eq!(app.close(), Some(6 * 60));
 }
 
-/// `open` reads the book as the reader opens it, and ends no reading of the app.
 #[test]
 fn the_command_open_ends_no_reading() {
     let app = App::with_an_open_book();

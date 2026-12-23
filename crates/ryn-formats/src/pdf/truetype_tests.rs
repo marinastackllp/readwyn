@@ -1,9 +1,6 @@
 use super::*;
 
-/// A font program with a (3,0) format 4 `cmap` and a format 2.0 `post` table.
 fn font() -> Vec<u8> {
-    // cmap: one encoding record (3,0) to a format 4 subtable with one segment
-    // 0xF041-0xF042 -> glyphs 1-2 (delta), and the end segment.
     let mut sub = Vec::new();
     let segs: u16 = 2;
     for v in [4u16, 0, 0, segs * 2, 0, 0, 0] {
@@ -21,7 +18,6 @@ fn font() -> Vec<u8> {
     }
     cmap.extend_from_slice(&12u32.to_be_bytes());
     cmap.extend_from_slice(&sub);
-    // post 2.0: three glyphs: .notdef, "alpha" (new name), "B" (standard index 37).
     let mut post = vec![0, 2, 0, 0];
     post.extend_from_slice(&[0; 28]);
     post.extend_from_slice(&3u16.to_be_bytes());

@@ -1,10 +1,3 @@
-//! A voice that the book names but that is not on this computer (chosen on another Mac, or
-//! its pack removed) does not stop the narration of a book with read-along audio, and the
-//! reader offers no voice download.
-//!
-//! The narration is the default and needs no voice. The voice chosen for the book counts only
-//! if it is a ready voice of the book's language.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -37,16 +30,12 @@ fn a_chosen_voice_that_is_not_here_does_not_stop_the_narration() {
         Arc::new(|_folder: &Path, _spec| Ok(Box::new(Silent) as Box<dyn Synth>)),
     );
 
-    // The sample book of read-along audio. No voice pack is downloaded on this computer.
     let file = env.file(
         "night-crossing.epub",
         &narration::epub(&Voice::Tone).unwrap(),
     );
     let book = env.core.add_books(&lib, &[file]).unwrap().added[0];
 
-    // On another Mac of the library, the user chose a Natural voice for the book (the
-    // voice chip or Edit details). The record `voice_chosen` belongs to the library, so
-    // this Mac sees it too, but this Mac has no Natural voice.
     env.core
         .edit_details(
             &lib,

@@ -1,17 +1,12 @@
-//! Service-independent conflict resolution for one book, field by field.
-
 use ryn_api::{
     ReadingStatus, ServiceBookState, ServiceDirection, ServiceField, ServiceLink, Timestamp,
 };
 
 use crate::{BookState, RemoteBook};
 
-/// The direction of each field of a book that differs between the library and the service.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct SyncPlan {
-    /// The fields whose local value goes to the service.
     pub to_service: Vec<ServiceField>,
-    /// The fields whose value on the service comes into the library.
     pub from_service: Vec<ServiceField>,
 }
 
@@ -70,11 +65,8 @@ pub fn plan(
     last_synced: Option<Timestamp>,
     base: Option<&ServiceBookState>,
 ) -> SyncPlan {
-    // The service keeps each field as the library sends it, the rating in quarter stars
-    // too.
     let l = local.shown();
     let Some(remote) = remote else {
-        // Rule 1.
         let has_data =
             l.status.is_some() || !l.shelves.is_empty() || l.rating.is_some() || l.review.is_some();
         if !has_data {
@@ -87,11 +79,10 @@ pub fn plan(
     };
     let r = remote.state.shown();
     let local_wins = local_changed_at >= remote.updated_at;
-    // The service may give only the start of a long review (`same_review_on_service`). A
-    // change of the library after that start is a change all the same, and it goes to the
-    // service: the review differs from the base, and the service still has the review of the
-    // base, or the library changed later. Else the service got the review of the library
-    // since the last sync (a push whose answer was lost, a paste on the site): no change.
+    // The service can give only the start of a long review, so a change after that start shows only
+    // against the base.
+    // If the service no longer has the review of the base and the library did not change later, the
+    // service already got the review of the library: no change.
     let mut differ = l.fields_that_differ_on_service(&r, remote.review_cut);
     if let Some(base) = base
         && !differ.contains(&ServiceField::Review)
@@ -107,7 +98,6 @@ pub fn plan(
     }
     let mut out = SyncPlan::default();
     match (base, last_synced) {
-        // Rule 2.
         (Some(base), _) => {
             for field in differ {
                 let to_service = if l.same(base, &field) {
@@ -120,7 +110,6 @@ pub fn plan(
                 out.push(field, to_service);
             }
         }
-        // Rule 3.
         (None, None) => {
             for field in differ {
                 let local_has = match &field {
@@ -128,14 +117,12 @@ pub fn plan(
                     ServiceField::Shelf(name) => l.has_shelf(name),
                     ServiceField::Rating => l.rating.is_some(),
                     ServiceField::Review => l.review.is_some(),
-                    // The spoiler flag goes with the review.
                     ServiceField::Spoilers => l.review.is_some() || r.review.is_none(),
                     ServiceField::DateRead => l.read_at.is_some(),
                 };
                 out.push(field, local_has);
             }
         }
-        // Rule 4.
         (None, Some(last_synced)) => {
             let local_new = local_changed_at.is_some_and(|t| t > last_synced);
             let remote_new = remote.updated_at.is_some_and(|t| t > last_synced);
@@ -150,8 +137,6 @@ pub fn plan(
             }
         }
     }
-    // A status goes to the service only if the library has one: the sync never takes a book
-    // off its exclusive shelf there.
     if l.status.is_none() {
         out.to_service.retain(|f| *f != ServiceField::Status);
     }
@@ -170,13 +155,8 @@ pub fn plan(
     out
 }
 
-/// Whether the date read of a book can go in `direction`. `status` is the status of the
-/// library after the sync.
-///
-/// The library keeps a date read only as the finish of a finished read; the service keeps it
-/// on each shelf. So only a book that is read in the library takes a date. A book that is not
-/// read and has no date sends none: the library could not take the date of the service, and
-/// "no date" would clear it there.
+/// The library keeps a date read only for a finished read; the service keeps it on each shelf.
+/// So an unread book without a date sends none: "no date" would clear the date there.
 pub fn date_read_goes(
     local: &ServiceBookState,
     status: Option<ReadingStatus>,
@@ -196,7 +176,6 @@ impl SyncPlan {
     }
 }
 
-/// The fields that make a new review on a service that does not have the book.
 const NEW_REVIEW: [ServiceField; 4] = [
     ServiceField::Rating,
     ServiceField::Review,
@@ -204,24 +183,14 @@ const NEW_REVIEW: [ServiceField; 4] = [
     ServiceField::DateRead,
 ];
 
-/// The status that a push of `sent` without a status gives to a book that the service does not
-/// have: Goodreads puts a book with a new review on "read".
 pub fn status_of_new_book(sent: &[ServiceField]) -> Option<ReadingStatus> {
     sent.iter()
         .any(|f| NEW_REVIEW.contains(f))
         .then_some(ReadingStatus::Read)
 }
 
-/// The changes of `plan` that tick together, by the facts of Goodreads. `on_service` is
-/// true if the book is on a shelf of the service.
-///
-/// - The status and the date read, in each direction: when a book goes onto "read",
-///   Goodreads sets the date read if the book has none; a status that comes into the library
-///   starts or ends a read at its date.
-/// - The review and its spoiler flag, in each direction.
-/// - To a service that does not have the book: a rating, a review, its spoiler flag, and a
-///   date read make a new review there, and a new review puts the book on "read". They go
-///   with the status.
+/// When a book goes onto "read", Goodreads sets the date read if it has none. A new review puts the
+/// book on "read".
 pub fn links(plan: &SyncPlan, on_service: bool) -> Vec<ServiceLink> {
     let mut out = Vec::new();
     for direction in [ServiceDirection::ToService, ServiceDirection::FromService] {
@@ -253,7 +222,6 @@ pub fn links(plan: &SyncPlan, on_service: bool) -> Vec<ServiceLink> {
             }
         }
         for mut group in groups {
-            // The order of the review.
             group.sort_by_key(|f| fields.iter().position(|g| g == f));
             out.push(ServiceLink {
                 direction,
@@ -265,8 +233,6 @@ pub fn links(plan: &SyncPlan, on_service: bool) -> Vec<ServiceLink> {
 }
 
 impl BookState {
-    /// Takes the value of `field` from `from`. The status brings its start, so that a
-    /// status that comes into the library starts its read at the date of the service.
     pub fn take(&mut self, field: &ServiceField, from: &BookState) {
         match field {
             ServiceField::Status => {
@@ -288,7 +254,6 @@ impl BookState {
         }
     }
 
-    /// A copy with the value of each of `fields` from `from`.
     pub fn with(&self, fields: &[ServiceField], from: &BookState) -> BookState {
         let mut out = self.normalized();
         for field in fields {

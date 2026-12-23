@@ -41,7 +41,6 @@ fn sec_repeated_spine_entries_do_not_multiply_the_mobi_text() {
         ..MobiMeta::default()
     };
     match epub_bytes_to_mobi6(&epub, &meta) {
-        // Refusing the book is safe.
         Err(_) => {}
         Ok(output) => {
             let text_length = output
@@ -50,7 +49,6 @@ fn sec_repeated_spine_entries_do_not_multiply_the_mobi_text() {
                 .map(|section| section.end as usize)
                 .max()
                 .unwrap_or(0);
-            // Each distinct document once, with room for the markup of the MOBI.
             let bound = 16 * document.len() + 64 * 1024;
             assert!(
                 text_length <= bound,

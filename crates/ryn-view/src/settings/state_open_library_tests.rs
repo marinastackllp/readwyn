@@ -1,5 +1,3 @@
-//! "Open" on a row of Settings › Libraries (`SettingsLibraries.dc.html`).
-
 use super::*;
 
 #[test]

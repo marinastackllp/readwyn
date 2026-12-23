@@ -1,6 +1,3 @@
-//! A merge writes no markup of a source book into an attribute, and the merged book
-//! holds no script and no remote resource.
-
 use ryn_fixtures::books::{BookSpec, cover_jpeg, epub};
 
 use super::*;
@@ -83,8 +80,6 @@ fn a_merged_book_holds_no_script_and_no_remote_resource() {
         ] {
             assert!(!text.contains(gone), "{gone} in {name}: {text}");
         }
-        // The package document holds the language as the text of `dc:language`, where a
-        // quote is only a character. Every attribute escapes it.
         if !name.ends_with(".opf") {
             assert!(!text.contains("onload=\""), "onload in {name}: {text}");
         }

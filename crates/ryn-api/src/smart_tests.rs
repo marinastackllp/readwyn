@@ -54,7 +54,6 @@ fn a_value_out_of_range_or_of_a_newer_app_does_not_count_as_complete() {
     assert_eq!(days("36500").state(), RuleState::Complete);
     assert_eq!(days("36501").state(), RuleState::NotComplete);
     let rating = |v| rule(SmartField::Rating, SmartCondition::Is, v);
-    // Quarter stars, 1 to 20, as every rating of the library (`ryn_api::rating`).
     assert_eq!(rating("20").state(), RuleState::Complete);
     assert_eq!(rating("2").state(), RuleState::Complete);
     assert_eq!(rating("15").state(), RuleState::Complete);
@@ -94,7 +93,6 @@ fn only_rules_that_a_finished_book_fails_make_it_leave() {
     assert!(of(SmartMatch::All, &[&not_read]).finishing_leaves());
     assert!(!of(SmartMatch::All, &[&read, &pages]).finishing_leaves());
     assert!(!of(SmartMatch::All, &[&pages]).finishing_leaves());
-    // With "any", another rule can keep the book.
     assert!(!of(SmartMatch::Any, &[&to_read, &pages]).finishing_leaves());
     assert!(of(SmartMatch::Any, &[&to_read, &not_read]).finishing_leaves());
     assert!(!of(SmartMatch::Any, &[]).finishing_leaves());
@@ -143,8 +141,6 @@ fn a_rating_reads_in_stars() {
     assert_eq!(rating_words(15), "3¾ stars");
 }
 
-/// A half star has a message of its own, whose plural counts the whole stars: French
-/// writes "1½ étoile", Polish "4½ gwiazdki" (`smart-rating-stars-half`).
 #[test]
 fn a_half_star_counts_its_whole_stars() {
     assert_eq!(rating_words(6), "1½ stars");

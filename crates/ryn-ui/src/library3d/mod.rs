@@ -1,14 +1,3 @@
-//! The 3D library: the user walks through the books of the current library, takes a book
-//! out, and opens it.
-//!
-//! The view fills the window: the sidebar hides, and the window controls stay in their place
-//! ([`BAR_LEFT`]). It loads the books and builds the scene on a background
-//! thread, then renders one frame for each frame of the display through the Metal frame
-//! encoder of the window ([`gpu`]). Over the scene it draws the top bar, the crosshair,
-//! the cards, the search, and the panel of a book ([`state`] words them). The movement
-//! and the glides come from `ryn_library3d::movement`; the scene, the picking, and the
-//! book in the hand from `ryn_scene3d`.
-
 mod book;
 pub mod covers;
 mod cues;
@@ -57,11 +46,8 @@ use state::{Card, Line, Panel, SearchRow};
 
 actions!(library3d, [Leave]);
 
-/// The root folder of the light cache of the 3D library (`Paths::light_cache` of
-/// `ryn-host`): the app gives it at start. Without it (the tests), each renderer bakes.
 static LIGHT_CACHE: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
 
-/// Sets the root folder of the light cache. The app calls it before `ryn_ui::run`.
 pub fn set_light_cache(root: std::path::PathBuf) {
     let _ = LIGHT_CACHE.set(root);
 }
@@ -70,12 +56,8 @@ pub fn light_cache_root() -> Option<&'static std::path::Path> {
     LIGHT_CACHE.get().map(|p| p.as_path())
 }
 
-/// The 3D library draws no scene: it never asks the GPU for a frame (`draw_no_scene`).
 static NO_SCENE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// Makes the 3D library draw no scene in this process, and so never fail on the GPU. The
-/// headless layout tests call it before they open a window: the parts over the scene then
-/// show the same on a computer with a GPU and without one.
 pub fn draw_no_scene() {
     NO_SCENE.store(true, std::sync::atomic::Ordering::Relaxed);
 }
@@ -93,26 +75,16 @@ pub fn bindings() -> Vec<KeyBinding> {
         .collect::<Vec<_>>()
 }
 
-/// The left edge of the top bar on macOS: right of the window controls (`.l3bar`).
 pub const BAR_LEFT: f32 = 92.;
-/// The left edge of the top bar on Linux, which has no window controls there
-/// (`LinuxLibrary3d.dc.html`).
 pub const BAR_LEFT_LINUX: f32 = 20.;
-/// The space between the panel of the window controls of Linux and the right edge of
-/// the window (`.l3win`).
 pub const WINDOW_PANEL_RIGHT: f32 = 20.;
-/// The padding at each side of the window controls in their panel (`.l3win`).
 pub const WINDOW_PANEL_PADDING: f32 = 5.;
 
-/// The top of the top bar, so that its middle is at the middle of the 52 px strip.
 pub const BAR_TOP: f32 = 9.;
 pub const BAR_HEIGHT: f32 = 34.;
 const FOV_DEGREES: f32 = ryn_library3d::movement::VIEW_FOV_DEGREES as f32;
 const PUT_BACK_TIME: f64 = 0.45;
-/// The time of the wash of the colour of the reader going away: after "Open" (the book
-/// opens in another app) the view comes back to where the user stood.
 const UNWASH_TIME: f64 = 0.24;
-/// If the reader has not opened this long after a read (an error), the view comes back.
 const READER_WAIT: f64 = 8.0;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -122,9 +94,7 @@ pub enum Library3dEvent {
         book: BookId,
         private: bool,
     },
-    /// The main button of a book that opens the reader, at the click: the window opens the
-    /// book in the background and paints the pages that the reader shows first for the
-    /// open book, whose leaves are `leaf` millimetres (`pages`).
+    /// `leaf` is in millimetres.
     Prepare {
         book: BookId,
         private: bool,
@@ -140,44 +110,28 @@ struct TakeOut {
     slot: usize,
     time: f64,
     back: bool,
-    /// The pointer was locked before the take-out: the put-back locks it again.
     relock: bool,
-    /// A book that a stopped read left out of the hand: it goes back to its shelf from
-    /// there (`Library3d::returning_moved`).
     from: Option<ReadFrame>,
 }
 
-/// "Read" on the panel of a book: the walk to a table, the book laid down and opened,
-/// then the reader.
 struct Reading {
     plan: ReadPlan,
     time: f64,
     action: PrimaryAction,
     sent: bool,
-    /// The pointer was locked before the take-out: a stopped read puts the book back and
-    /// locks it again.
     relock: bool,
 }
 
-/// "‹ Back" from the reader after a read: the read in reverse, to the place of the
-/// click with the book on its shelf.
 struct Returning {
     plan: ReturnPlan,
     time: f64,
-    /// The pointer was locked before the take-out: the end of the return locks it again.
     relock: bool,
-    /// The share of the book that the open book shows: of the pages of the read, then of
-    /// the pages where the user stopped (`set_back_pages`).
     share: f32,
-    /// The time that the return waited under the colour of the reader for the pages where
-    /// the user stopped, while it waits (at most [`BACK_PAGES_WAIT`]).
     waited: Option<f64>,
     handed: bool,
 }
 
-/// "‹ Back": the longest wait under the colour of the reader for the pages where the user
-/// stopped. They come about 30 to 40 ms after the reader closes; after the wait, the open
-/// book shows the pages of the read.
+/// The pages come about 30 to 40 ms after the reader closes.
 pub const BACK_PAGES_WAIT: f64 = 0.25;
 
 struct Moving {
@@ -193,21 +147,16 @@ struct Loaded {
     settings: Library3dSettings,
     settings_unread: bool,
     visit: state::Visit,
-    /// The materials of this computer for the tier of the layout (`materials`).
     materials: Option<ryn_api::Library3dMaterials>,
 }
 
 pub struct Library3dView {
     backend: Arc<dyn Backend>,
-    /// The state that every front end shares.
     pub screen: Library3dScreen,
     focus: FocusHandle,
     search_input: Entity<TextInput>,
-    /// The plan of the scene. It stays here, and not in `screen`: it is a type of
-    /// `ryn_scene3d`, which depends on the renderer.
     pub library: Option<Library3d>,
     pointer: Pointer,
-    /// The window is the key window: the pointer can lock.
     window_active: bool,
     keys: Input,
     player: Option<Player>,
@@ -220,8 +169,6 @@ pub struct Library3dView {
     back_pages: Option<pages::PagesInfo>,
     unwash: Option<f64>,
     last_tick: Option<Instant>,
-    /// The camera of the last frame, and whether it moved from the frame before
-    /// (`state::Motion::camera`).
     last_pose: Option<Pose>,
     camera_moved: bool,
     restore: Option<(Tier, Pose)>,
@@ -231,18 +178,11 @@ pub struct Library3dView {
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     encoder_set: bool,
     focus_next: bool,
-    /// The sound cues of the shelf navigation (`cues`).
     cues: cues::Cues,
-    /// The main button of the panel of a book: a take-out with the keys gives it the focus.
     panel_focus: FocusHandle,
     focus_panel: bool,
-    /// What a screen reader says when the glide that goes on ends: the place of the book
-    /// of a search, or the place of a sign.
     arrival: Option<String>,
-    /// The 3D library opened: a screen reader said where the user is and the keys.
     greeted: bool,
-    /// The button "Back to the library" of the state "failed" (`failed`): it takes the
-    /// focus when the state comes.
     failed_focus: FocusHandle,
     focus_failed: bool,
     run: Option<run::Player>,
@@ -297,7 +237,6 @@ impl Library3dView {
                 InputEvent::Submitted(_) => this.go_to_match(None, cx),
             },
         )];
-        // The pointer is free when the window is not the key window.
         subscriptions.push(cx.observe_window_activation(window, |this, window, cx| {
             this.window_active = window.is_window_active();
             if !window.is_window_active() {
@@ -308,7 +247,6 @@ impl Library3dView {
         }));
         let focus = cx.focus_handle().tab_stop(true);
         window.focus(&focus);
-        // A view where nothing moves draws no frame: a movement of the mouse asks for one.
         let mut pointer = Pointer::default();
         let mut moves = pointer.wake_on_move();
         let wake = cx.spawn(async move |this, cx| {
@@ -371,7 +309,6 @@ impl Library3dView {
             move |backend| {
                 let visited = ryn_view::library3d::actions::load(backend, &library)?;
                 let library = Library3d::new(visited.books, visited.visit.tier);
-                // The downloaded materials if the tier has every file, else plain materials.
                 let materials = ryn_view::library3d::actions::materials(backend, library.tier).ok();
                 ryn_scene3d::assets::use_folder(
                     materials
@@ -379,7 +316,6 @@ impl Library3dView {
                         .and_then(ryn_view::library3d::materials::scene_folder)
                         .map(std::path::PathBuf::from),
                 );
-                // The engraved plates use the faces of the spine titles.
                 ryn_scene3d::plates::set_fonts(gpu::fonts());
                 let (scene, texts) = (library.scene(light), library.spine_texts());
                 ryn_api::ApiResult::Ok(Loaded {
@@ -405,7 +341,7 @@ impl Library3dView {
 
     fn loaded(&mut self, loaded: Loaded, cx: &mut Context<Self>) {
         let library = loaded.library;
-        // The layout takes a larger tier if the books do not fit in the tier of the visit.
+        // Not the tier of the visit: the layout takes a larger one if the books do not fit.
         self.screen.apply_loaded(
             library.len(),
             library.tier,
@@ -461,7 +397,6 @@ impl Render for Library3dView {
             window.focus(&self.failed_focus);
             window.set_focus_visible(true);
         }
-        // A take-out with the keys gives the focus to the main button once the panel shows.
         if self.focus_panel && self.screen.panel_slot.is_some() {
             self.focus_panel = false;
             window.focus(&self.panel_focus);
@@ -479,16 +414,13 @@ impl Render for Library3dView {
         {
             self.finish_read(cx);
         }
-        // A scene where nothing moves draws no new frame. The keys, the mouse, and the
-        // work of the renderer ask for the next one.
         if self.library.is_some()
             && self.screen.failed.is_none()
             && self.motion().draws_next_frame()
         {
             window.request_animation_frame();
         } else {
-            // The time of the wait is not a step of the movement: the frame that ends the
-            // wait moves nothing yet.
+            // The time of a wait is not a step of the movement.
             self.last_tick = None;
         }
         let scene = self.render_scene(window, cx);
@@ -510,8 +442,6 @@ impl Render for Library3dView {
             .text_size(px(13.5))
             .line_height(px(20.))
             .child(scene);
-        // The state "failed": the alert alone, with the window controls of Linux
-        // (`Library3dFailed.dc.html`, `LinuxLibrary3dFailed.dc.html`).
         if let Some(failure) = self.screen.failed {
             return root
                 .child(self.render_failed(t, failure, cx))

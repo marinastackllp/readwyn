@@ -9,8 +9,6 @@ use ryn_kindle::{Generation, KindleDevice, capture, is_kindle};
 
 const QUOTE: &str = "Fear is the mind-killer.";
 
-/// A folder `Kindle` in a new temporary folder, with the folders `dirs` and the files
-/// `files` (paths relative to the mount).
 fn mount_with(dirs: &[&str], files: &[(&str, &[u8])]) -> (tempfile::TempDir, PathBuf) {
     let root = tempfile::tempdir().unwrap();
     let mount = root.path().join("Kindle");
@@ -39,8 +37,6 @@ fn dune() -> KindleBook {
     KindleBook::new("documents/Dune - Frank Herbert.mobi", spec, 0x0000_ABCD)
 }
 
-/// A classic Kindle with Dune (opened, a highlight and a note, the `.mbp` written at
-/// `date`) and Emma (never opened).
 fn dune_device(date: u32) -> (tempfile::TempDir, KindleDevice, KindleBook) {
     let root = tempfile::tempdir().unwrap();
     let mut book = dune();

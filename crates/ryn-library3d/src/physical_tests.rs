@@ -130,7 +130,6 @@ fn other_books_are_paperbacks_or_hardcovers_and_long_books_are_more_often_hard()
 
 #[test]
 fn a_series_book_takes_the_format_rules_of_its_section() {
-    // A Young adult book in the Fantasy section of its series follows Fantasy.
     let b = book(9, "T", "A B", Genre::Childrens);
     assert_ne!(format_of(&b, Genre::Fantasy), Format::Junior);
 }

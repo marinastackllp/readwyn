@@ -6,7 +6,6 @@ fn sec_kindle_backup_skips_paths_outside_the_device() {
         "ryn-client-sec-s40-2-{}-kindle-backup",
         std::process::id()
     ));
-    // A run before this one can leave its files.
     let _ = fs::remove_dir_all(&base);
     let mount = base.join("mount").join("Kindle");
     let outside = base.join("mount").join("outside");
@@ -45,8 +44,6 @@ fn sec_kindle_backup_skips_paths_outside_the_device() {
     ];
     let _ = copy.check_and_back_up_kindle(&changes);
 
-    // The files of the backup go into a staging folder in `backups/`; "../outside/secret.json"
-    // under it escapes to `backups/outside/secret.json`.
     let escaped = backups.join("outside").join("secret.json");
     assert!(
         !escaped.exists(),

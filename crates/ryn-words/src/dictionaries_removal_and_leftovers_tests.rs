@@ -1,11 +1,7 @@
-// The removal of a dictionary under a fault of the computer gives the message of the fault,
-// and a download that ended leaves no file of the download.
-
 use super::*;
 
 use std::time::SystemTime;
 
-/// A dictionary whose download goes to `partial`.
 struct Plain {
     partial: PathBuf,
 }
@@ -63,7 +59,6 @@ fn a_removal_that_a_fault_stops_gives_the_message_of_the_fault() {
 #[test]
 fn a_removal_that_a_disk_error_stops_gives_the_message_of_the_fault() {
     let dir = tempfile::tempdir().expect("a temporary folder");
-    // EIO, EACCES, EPERM, and EROFS on Linux and macOS.
     let cases = [
         (5, Fault::DiskError),
         (13, Fault::NoAccess),
@@ -105,6 +100,5 @@ fn the_files_of_a_download_that_ended_go() {
     remove_download_files(&offline);
     assert!(!offline.partial.exists());
     assert!(!url_file(&offline.partial).exists());
-    // No file is no error.
     remove_download_files(&offline);
 }

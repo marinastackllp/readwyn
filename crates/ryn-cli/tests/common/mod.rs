@@ -1,6 +1,3 @@
-//! A home of its own for each test: a real `Core` with fake services, and the CLI run on it as
-//! the program runs it, without a process.
-
 #![allow(dead_code)]
 
 use std::path::{Path, PathBuf};
@@ -16,17 +13,14 @@ pub struct Home {
     pub core: Arc<Core>,
 }
 
-/// What one run of the CLI gave.
 pub struct Run {
     pub code: i32,
-    /// The standard output as text. `bytes` holds it as it is, for an image.
     pub stdout: String,
     pub bytes: Vec<u8>,
     pub stderr: String,
 }
 
 impl Run {
-    /// The JSON of the output. Fails the test if the run failed or printed no JSON.
     pub fn json(&self) -> Value {
         assert_eq!(
             self.code, 0,
@@ -37,7 +31,6 @@ impl Run {
             .unwrap_or_else(|e| panic!("no JSON ({e}): {}", self.stdout))
     }
 
-    /// The JSON of the error on the standard error.
     pub fn error(&self) -> Value {
         assert_ne!(self.code, 0, "the run did not fail: {}", self.stdout);
         serde_json::from_str(&self.stderr)
@@ -45,7 +38,6 @@ impl Run {
     }
 }
 
-/// A standard output that takes nothing, as a file on a full disk or a closed pipe.
 struct NoOutput(std::io::ErrorKind);
 
 impl std::io::Write for NoOutput {
@@ -63,13 +55,11 @@ impl Home {
         Home::with_clock(Arc::new(ryn_store::SystemClock))
     }
 
-    /// A home whose core reads the time from `clock`.
     pub fn with_clock(clock: Arc<dyn ryn_store::Clock>) -> Home {
         let http = Arc::new(ryn_http::FakeHttp::new());
         Home::with_services(clock, http, false, ryn_dict::Dictionaries::default())
     }
 
-    /// A home whose core asks Open Library and Google Books through `http`.
     pub fn with_metadata_sources(http: Arc<dyn ryn_http::HttpClient>) -> Home {
         let clock = Arc::new(ryn_store::SystemClock);
         Home::with_services(clock, http, true, ryn_dict::Dictionaries::default())
@@ -88,7 +78,7 @@ impl Home {
     ) -> Home {
         let dir = tempfile::tempdir().unwrap();
         let mut paths = Paths::for_home(dir.path());
-        // The e-readers of a test are in a folder of its own: never a device of the computer.
+        // Never a device of the computer.
         paths.mount_roots = vec![dir.path().join("Volumes")];
         std::fs::create_dir_all(&paths.mount_roots[0]).unwrap();
         let core = Core::new(
@@ -114,7 +104,6 @@ impl Home {
             },
         )
         .unwrap();
-        // The server gives a new home its first library when it takes the libraries.
         core.ensure_a_library().unwrap();
         Home {
             dir,
@@ -122,7 +111,6 @@ impl Home {
         }
     }
 
-    /// Runs `readwyn-cli ARGS` on this home.
     pub fn run(&self, args: &[&str]) -> Run {
         self.run_with(&ryn_cli::Env::default(), args)
     }
@@ -131,7 +119,6 @@ impl Home {
         run_on(self.core.as_ref(), env, args)
     }
 
-    /// Runs `readwyn-cli ARGS` while each write to the standard output fails with `kind`.
     pub fn run_without_output(&self, kind: std::io::ErrorKind, args: &[&str]) -> Run {
         let args: Vec<String> = args.iter().map(|a| (*a).to_owned()).collect();
         let mut stderr = Vec::new();
@@ -146,7 +133,6 @@ impl Home {
         }
     }
 
-    /// Writes an EPUB of `spec` into the home and returns its path.
     pub fn book_file(&self, spec: &BookSpec) -> PathBuf {
         let name: String = spec
             .title
@@ -158,7 +144,6 @@ impl Home {
         path
     }
 
-    /// Adds a book with `spec` through the CLI and returns its ID.
     pub fn add(&self, spec: &BookSpec) -> u64 {
         let file = self.book_file(spec);
         let added = self.run(&["book", "add", path(&file)]).json();
@@ -181,7 +166,6 @@ pub fn run_on(backend: &dyn ryn_api::Backend, env: &ryn_cli::Env, args: &[&str])
 }
 
 impl Home {
-    /// The folder where a Kobo of this home is mounted.
     pub fn kobo(&self) -> PathBuf {
         self.dir.path().join("Volumes").join("KOBOeReader")
     }
@@ -191,7 +175,6 @@ pub fn path(file: &Path) -> &str {
     file.to_str().unwrap()
 }
 
-/// A book with three chapters of known text.
 pub fn moby() -> BookSpec {
     let mut spec = BookSpec::new("Moby-Dick", "Herman Melville");
     spec.chapters = vec![

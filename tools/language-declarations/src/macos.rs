@@ -1,43 +1,27 @@
-//! The languages of a bundle of macOS: `CFBundleLocalizations` in `Info.plist`, and a folder
-//! `<language>.lproj` with `InfoPlist.strings` for each language.
-//!
-//! The folder names are the names of macOS, for example `ta.lproj`, `zh-Hans.lproj`, and
-//! `pt-BR.lproj`. A key that a language does not translate is not in its file: macOS then
-//! takes the English of `Info.plist`, which the tool writes from `locales/en/`. The values in
-//! `macos/Info.plist` are only placeholders of the same words. `LSHasLocalizedDisplayName` of `macos/Info.plist` tells the Finder to take
-//! the name of the app from `InfoPlist.strings`. The Dock tile plug-in shows no text, and the
-//! accent icon helpers are background programs without a name that the user sees: they
-//! declare no language.
+//! macOS takes the English of `Info.plist` for a key that `InfoPlist.strings` does not have.
+//! The tool replaces the values of the translated keys in `macos/Info.plist`: they are only
+//! placeholders.
 
 use std::path::Path;
 
 use crate::Catalog;
 
-/// The value of `$system` on macOS.
 const SYSTEM: &str = "mac";
 
-/// The keys of `Info.plist` of the app that each language translates, with their messages.
 pub const APP_KEYS: [(&str, &str); 3] = [
     ("CFBundleDisplayName", "package-name"),
     ("CFBundleName", "package-name"),
     ("NSLocalNetworkUsageDescription", "package-local-network"),
 ];
 
-/// The keys of `Info.plist` of the Quick Look extension that each language translates:
-/// System Settings › Login Items & Extensions shows the name of the extension.
 pub const PREVIEW_KEYS: [(&str, &str); 1] = [("CFBundleDisplayName", "package-name")];
 
-/// A bundle with its languages.
 #[derive(Debug)]
 pub struct Bundle {
-    /// `Info.plist` with `CFBundleLocalizations` and the English text of each key.
     pub info_plist: String,
-    /// Each language with the text of its `InfoPlist.strings`, English first.
     pub strings: Vec<(String, String)>,
 }
 
-/// The bundle of `info_plist` (an XML property list) with the languages of `catalog`. Each
-/// key of `keys` must be in the top dictionary of `info_plist`, with a string value.
 pub fn declare(
     info_plist: &str,
     keys: &[(&str, &str)],
@@ -60,7 +44,6 @@ pub fn declare(
         .collect();
     for (key, id) in keys {
         let translations = catalog.translations(id, SYSTEM)?;
-        // The first is English (`Catalog::translations`).
         if let Some((_, english)) = translations.first() {
             plist = with_string(&plist, key, english)?;
         }
@@ -76,9 +59,6 @@ pub fn declare(
     })
 }
 
-/// Declares the languages of `catalog` in the bundle whose `Contents` folder is
-/// `contents`: it rewrites `Contents/Info.plist` and writes
-/// `Contents/Resources/<language>.lproj/InfoPlist.strings`.
 pub fn write(contents: &Path, keys: &[(&str, &str)], catalog: &Catalog) -> Result<(), String> {
     let path = contents.join("Info.plist");
     let plist = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
@@ -93,7 +73,6 @@ pub fn write(contents: &Path, keys: &[(&str, &str)], catalog: &Catalog) -> Resul
     Ok(())
 }
 
-/// `plist` with `CFBundleLocalizations` first in its top dictionary.
 fn with_localizations(plist: &str, languages: &[&str]) -> Result<String, String> {
     let start = plist
         .find("<plist")
@@ -110,7 +89,6 @@ fn with_localizations(plist: &str, languages: &[&str]) -> Result<String, String>
     Ok(format!("{}{list}{}", &plist[..start], &plist[start..]))
 }
 
-/// `plist` with `text` as the string value of `key`.
 fn with_string(plist: &str, key: &str, text: &str) -> Result<String, String> {
     let marker = format!("<key>{key}</key>");
     let missing = || format!("Info.plist has no string value of {key}");
@@ -130,7 +108,6 @@ fn with_string(plist: &str, key: &str, text: &str) -> Result<String, String> {
     ))
 }
 
-/// `text` inside the quotes of a `.strings` file.
 fn quoted(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {

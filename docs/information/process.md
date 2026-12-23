@@ -33,7 +33,7 @@ Before you use a VM or a work container, read `docs/information/vm-rules.md`. Fo
 ## Change a document
 
 - Before you add a sentence, try to change, merge, or delete one that is there (the owner, 2026-12-23).
-- After you commit an addition to `docs/`, run `tools/land docs-review`, and give the task that it prints to a new agent. Never approve your own text: `tools/land` cannot see who approved.
+- After you commit an addition to `docs/`, or more comment lines than you remove, run `tools/land docs-review`, and give the task that it prints to a new agent. Never approve your own text: `tools/land` cannot see who approved.
 
 ## Land on main
 

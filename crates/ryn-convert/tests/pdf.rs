@@ -1,15 +1,7 @@
-//! The conversion of a small handmade PDF that has each feature of the scope: a cover
-//! image, headings in a larger size, paragraphs over two pages, a hyphenated word, a
-//! running header and page numbers, italic text, a superscript, a footnote, an outline,
-//! and a link annotation.
-
 use std::io::Read;
 
 use ryn_convert::{SourceKind, convert, inspect};
 
-/// Builds a PDF from page content streams and extra objects. Object 1 is the catalog,
-/// 2 the page tree, 3 and 4 the fonts (Times-Roman and Times-Italic), 5 the image. The
-/// pages are objects 10, 11, ... and their contents 20, 21, ...
 fn pdf(pages: &[String], annots: &[&str], outline: Option<&str>) -> Vec<u8> {
     let mut objects: Vec<(u32, String)> = Vec::new();
     let kids: Vec<String> = (0..pages.len())
@@ -33,7 +25,6 @@ fn pdf(pages: &[String], annots: &[&str], outline: Option<&str>) -> Vec<u8> {
         ),
     ));
     let widths = |name: &str| {
-        // Every code is 500 thousandths wide: simple and enough for the layout.
         format!(
             "<< /Type /Font /Subtype /Type1 /BaseFont /{name} /FirstChar 32 /LastChar 255 /Widths [{}] /Encoding /WinAnsiEncoding >>",
             vec!["500"; 224].join(" ")
@@ -70,7 +61,6 @@ fn pdf(pages: &[String], annots: &[&str], outline: Option<&str>) -> Vec<u8> {
     for (id, body) in &objects {
         out.extend_from_slice(format!("{id} 0 obj\n{body}\nendobj\n").as_bytes());
     }
-    // The image: a 2x2 RGB image, Flate-compressed with a PNG predictor.
     let rows: Vec<u8> = vec![0, 255, 0, 0, 0, 255, 0, 0, 0, 0, 255, 255, 255, 255];
     let mut z = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
     std::io::Write::write_all(&mut z, &rows).unwrap();
@@ -89,12 +79,10 @@ fn pdf(pages: &[String], annots: &[&str], outline: Option<&str>) -> Vec<u8> {
     out
 }
 
-/// A line of text at a baseline (PDF coordinates, y up) in a font and size.
 fn line(font: &str, size: f64, x: f64, y: f64, text: &str) -> String {
     format!("BT /{font} {size} Tf {x} {y} Td ({text}) Tj ET\n")
 }
 
-/// The lines of a page of body text: each 70 characters wide, 12 points apart.
 fn body(lines: &[&str], top: f64) -> String {
     lines
         .iter()
@@ -121,7 +109,6 @@ fn book() -> Vec<u8> {
         ],
         440.0,
     ));
-    // The footnote at the bottom of the page; its mark is on the next page.
     page2.push_str(&line(
         "F1",
         8.0,
@@ -138,7 +125,6 @@ fn book() -> Vec<u8> {
         ],
         540.0,
     ));
-    // A superscript note mark after "here.".
     page3.push_str("BT /F1 6 Tf 90 532 Td (1) Tj ET\n");
     page3.push_str(&line("F1", 20.0, 40.0, 480.0, "Chapter Two"));
     page3.push_str(&line(
@@ -245,8 +231,6 @@ fn a_pdf_converts_to_a_reflowed_epub3() {
     assert_eq!(convert(&pdf).unwrap().epub, conversion.epub);
 }
 
-/// A PDF without text, for example a scan, does not convert. Each page of this PDF draws
-/// only an image.
 #[test]
 fn a_pdf_of_scanned_pages_without_a_text_layer_does_not_convert() {
     let scan = String::from("q 400 0 0 600 0 0 cm /Im Do Q\n");
@@ -262,8 +246,6 @@ fn a_pdf_of_scanned_pages_without_a_text_layer_does_not_convert() {
     }
 }
 
-/// The headings and the labels of the table of contents of a book whose chapters have
-/// only a number as their title.
 #[test]
 fn a_chapter_number_alone_at_the_top_of_a_page_is_a_heading() {
     let full = "aaaa bbbb cccc dddd eeee ffff gggg hhhh iiii jjjj kkkk llll mmmm nnnn";
@@ -304,7 +286,6 @@ fn a_chapter_number_alone_at_the_top_of_a_page_is_a_heading() {
     }
 }
 
-/// The labels of the table of contents of the navigation document, each with its depth.
 fn contents(epub: &[u8]) -> Vec<(usize, String)> {
     let nav = String::from_utf8(read_zip(epub, "nav.xhtml")[0].1.clone()).unwrap();
     let start = nav.find("epub:type=\"toc\"").expect("a table of contents");
@@ -364,7 +345,6 @@ fn an_outline_entry_without_a_destination_keeps_its_place_above_its_children() {
     );
 }
 
-/// The address and the text of each link in the chapters of a converted PDF.
 fn web_links(epub: &[u8]) -> Vec<(String, String)> {
     read_zip(epub, ".xhtml")
         .iter()
@@ -386,7 +366,6 @@ fn web_links(epub: &[u8]) -> Vec<(String, String)> {
 
 #[test]
 fn a_link_covers_only_the_words_under_its_rectangle() {
-    // Each character is 5 points wide. The lines start at x = 40.
     let mut page = String::new();
     let mut annots = String::new();
     let mut expected = Vec::new();
@@ -433,7 +412,6 @@ fn a_link_covers_only_the_words_under_its_rectangle() {
         "10 Tw",
         &[("stand", 120.0, 145.0)],
     );
-    // A rectangle with a border of 1 point, in a line of another font.
     page.push_str(&line("F1", 10.0, 40.0, 360.0, "The"));
     page.push_str(&line("F2", 10.0, 60.0, 360.0, "last chapter, too"));
     annots.push_str(
@@ -445,7 +423,6 @@ fn a_link_covers_only_the_words_under_its_rectangle() {
     assert_eq!(web_links(&conversion.epub), expected);
 }
 
-/// The text of the book that the conversion of these pages gives.
 fn converted_text(pages: &[String]) -> String {
     let conversion = convert(&pdf(pages, &[], None)).unwrap();
     let structure = inspect::epub_structure(&conversion.epub).unwrap();
@@ -499,7 +476,6 @@ fn a_chinese_heading_of_two_lines_has_no_space_in_the_table_of_contents() {
         "/Times-Italic /FirstChar 32 /LastChar 255",
         "/Times-Italic /FirstChar 32 /LastChar 255 /ToUnicode 40 0 R",
     );
-    // The letters "a" to "g" of the second font show 中华人民共和国.
     let map = "1 begincodespacerange <00> <FF> endcodespacerange 7 beginbfchar \
                <61> <4E2D> <62> <534E> <63> <4EBA> <64> <6C11> <65> <5171> <66> <548C> \
                <67> <56FD> endbfchar";

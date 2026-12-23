@@ -1,11 +1,6 @@
-//! The version of an EPUB package, with a read error of the disk as an error
-//! ([`epub_version_checked`]): a sync never picks another file of the book because the disk
-//! failed one read.
-
 use super::*;
 use std::io::Write as _;
 
-/// An EPUB with only a package file of the version `version`.
 fn epub(path: &Path, version: &str) {
     let file = std::fs::File::create(path).unwrap();
     let mut zip = zip::ZipWriter::new(file);
@@ -44,7 +39,6 @@ fn a_file_that_is_no_epub_has_no_version() {
 #[test]
 fn a_file_that_the_disk_cannot_read_is_an_error_not_a_book_without_a_version() {
     let dir = tempfile::tempdir().unwrap();
-    // A folder opens, but its read fails: it stands for a read error of the disk.
     let path = dir.path().join("book.epub");
     std::fs::create_dir(&path).unwrap();
     assert!(matches!(

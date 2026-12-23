@@ -1,16 +1,7 @@
-//! Reads what text extraction needs from an embedded TrueType font program
-//! (`FontFile2`): the glyph of each character code (the `cmap` table) and the name or
-//! the Unicode value of each glyph (the `post` table, or a Unicode `cmap` subtable).
-//!
-//! A symbolic TrueType font without a `ToUnicode` CMap maps its codes only through its
-//! own `cmap`; the glyph names then give the text.
-
 use std::collections::HashMap;
 
 use ryn_parse::bytes::{be_u16, be_u32};
 
-/// The glyph names of the standard Macintosh order (TrueType `post` table, formats 1.0
-/// and 2.0).
 // Not UI text: the names of glyphs of PDF fonts, data of the file format.
 const MAC_NAMES: [&str; 258] = [
     ".notdef",
@@ -293,19 +284,12 @@ fn tables(data: &[u8]) -> HashMap<[u8; 4], &[u8]> {
     out
 }
 
-/// The largest number of character codes that the `cmap` subtables of one font
-/// program can map, in all its subtables together. A font maps each code once in each
-/// subtable: a format 4 subtable maps at most 65,536 codes, and a format 12 subtable
-/// maps at most the 0x110000 codes of Unicode. A real font maps far fewer. Without a
-/// limit, overlapping segments or groups make a small table map billions of codes.
+/// The codes that all `cmap` subtables of one font program can map together. Overlapping segments
+/// make a small table map billions of codes.
 const MAX_CMAP_CODES: usize = 0x20_0000;
 
-/// The last Unicode code point. A code above it gives no text.
 const LAST_UNICODE: u32 = 0x10_FFFF;
 
-/// A `cmap` subtable as a map from character codes to glyphs. Each code that the
-/// subtable maps takes one from `budget`; when the budget runs out, the subtable maps
-/// no more codes.
 fn subtable(table: &[u8], at: usize, budget: &mut usize) -> HashMap<u32, u16> {
     let mut out = HashMap::new();
     let Some(format) = be_u16(table, at) else {
@@ -387,7 +371,6 @@ fn subtable(table: &[u8], at: usize, budget: &mut usize) -> HashMap<u32, u16> {
                         return out;
                     }
                     *budget -= 1;
-                    // A glyph index has 16 bits. A code whose glyph is past them has no glyph.
                     if let Some(index) = glyph
                         .checked_add(code - start)
                         .and_then(|sum| u16::try_from(sum).ok())
@@ -402,13 +385,9 @@ fn subtable(table: &[u8], at: usize, budget: &mut usize) -> HashMap<u32, u16> {
     out
 }
 
-/// What a TrueType font program says about the text of its one-byte codes.
 pub struct TrueType {
-    /// The glyph of each code (0 to 255), from the symbolic or the Macintosh `cmap`.
     pub glyphs: HashMap<u8, u16>,
-    /// The glyph names of the `post` table, by glyph.
     pub names: Vec<String>,
-    /// The Unicode value of each glyph, from a Unicode `cmap` subtable.
     pub unicode: HashMap<u16, char>,
 }
 
@@ -416,9 +395,6 @@ impl TrueType {
     pub fn parse(data: &[u8]) -> Option<TrueType> {
         let tables = tables(data);
         let cmap = tables.get(b"cmap")?;
-        // The last symbolic and the last Macintosh record decide. The Unicode records
-        // add their glyphs in order, and a record that repeats the subtable of an
-        // earlier one adds nothing, so each subtable is read once.
         let mut symbol_at = None;
         let mut mac_at = None;
         let mut unicode_at: Vec<u32> = Vec::new();
@@ -474,7 +450,6 @@ impl TrueType {
         })
     }
 
-    /// The text of a code: the Unicode value of its glyph, else its glyph name.
     pub fn text(&self, code: u8) -> Option<String> {
         let glyph = *self.glyphs.get(&code)?;
         if let Some(c) = self.unicode.get(&glyph) {
@@ -485,7 +460,6 @@ impl TrueType {
     }
 }
 
-/// The glyph names of a `post` table of format 1.0 or 2.0.
 fn post_names(post: &[u8]) -> Vec<String> {
     match be_u32(post, 0) {
         Some(0x0001_0000) => MAC_NAMES.iter().map(|s| (*s).to_owned()).collect(),

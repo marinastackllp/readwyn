@@ -1,8 +1,6 @@
 use super::*;
 use ryn_api::fault::Fault;
 
-/// The comic `name` of `corpus/comics` of the private files (`ryn_test_rules::private`), or
-/// `None` after a skip if the private files are absent. The caller returns.
 fn corpus(name: &str) -> Option<PathBuf> {
     ryn_test_rules::private::file(&format!("corpus/comics/{name}"))
 }
@@ -16,7 +14,6 @@ fn names(dir: &Path) -> Vec<String> {
     names
 }
 
-/// The name of a temporary file of a process that does not run.
 fn stopped_temporary(name: &str) -> String {
     format!(".{name}.999999999-1.tmp")
 }
@@ -25,14 +22,11 @@ fn stopped_temporary(name: &str) -> String {
 fn a_folder_is_made_only_below_a_folder_that_is_there() {
     let dir = tempfile::tempdir().unwrap();
     let comics = dir.path().join("library").join("comics");
-    // Two folders are missing: the cache folder of the library went away.
     let error = ryn_host::config::make_folders(&comics, 1).unwrap_err();
     assert_eq!(error.message, Fault::FolderGone.message());
     assert!(!dir.path().join("library").exists());
-    // With two levels, both folders are made.
     ryn_host::config::make_folders(&comics, 2).unwrap();
     assert!(comics.is_dir());
-    // A folder that is there is no error.
     ryn_host::config::make_folders(&comics, 1).unwrap();
 }
 

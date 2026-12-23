@@ -1,7 +1,3 @@
-// Tests of the dictionaries of `crates/ryn-kobo/src/words.rs`: a name is a dictionary
-// only with a language code, and the app reads at most `MAX_DICT_ENTRIES` entries of
-// `.kobo/dict`.
-
 use std::fs;
 
 use super::*;
@@ -28,9 +24,6 @@ fn fix_a_dictionary_name_needs_a_language_code() {
     }
 }
 
-/// 5,000 files whose names have the form of a dictionary with no language code, and one
-/// real dictionary: the app reads the first `MAX_DICT_ENTRIES` entries only, and takes no
-/// name without a language code.
 #[test]
 fn fix_the_dictionary_folder_is_read_up_to_its_limit() {
     let root = tempfile::tempdir().unwrap();

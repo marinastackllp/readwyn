@@ -1,38 +1,6 @@
-//! Writes a MOBI 6 book from an EPUB, for Kindle e-readers. Every Kindle reads MOBI 6,
-//! also the models of firmware 1 to 4. The layout follows the MobileRead wiki (PDB,
-//! PalmDOC, MOBI, EXTH).
-//!
-//! The text of the book is one HTML document: a `head` with the `guide`, then the
-//! content of each spine document in spine order, separated by `<mbp:pagebreak/>`. Each
-//! spine document becomes one section, `<div>` to `</div>`, and the canonical text of the
-//! section equals the canonical text of the document (`ryn_formats::ChapterText`). The
-//! writer reads each document with the tokenizer of the canonical text and follows its
-//! rules: `head` and `title` hold no text, an end tag closes the innermost open element
-//! of its name and every element inside it, and only the elements of the canonical text's
-//! block list are blocks. The content of a `script` with any prefix, and of the `handler`
-//! of SVG, is code and goes (`ryn_formats::safe_markup`). Each element
-//! becomes an element of the MOBI 6 subset of the same kind (a block stays a block, an
-//! inline element stays inline) or loses its tags; each character of the text stays as it
-//! is. The writer loses, adds, and changes no character: it does not change the case of
-//! letters, does not compose Unicode (NFC), does not make quotes typographic, and adds no
-//! table-of-contents page. The text writes `&`, `<`, and `>` as entities, and every other
-//! character in UTF-8.
-//!
-//! What the writer keeps ([`kind`], `Writer::block_attributes`, [`Props`]): paragraphs,
-//! headings, lists, tables, block quotes, `pre`, line breaks, and rules; HTML5 blocks such
-//! as `section` and `figure` become `div`; bold, italic, underline, strike-through, `sup`,
-//! `sub`, `small`, `big`, `tt`, and `font` with `size` and `color`. It drops classes, IDs,
-//! `lang`, `dir`, fonts, scripts, forms, `alt` text, the markup of SVG and MathML (their
-//! text stays), and all CSS except the properties of [`Props`].
-//!
-//! A link to a spine document becomes `filepos=` with ten digits: the byte offset of its
-//! target in the text, patched after the text is laid out, so the length of the digits
-//! does not change. The target is the start tag of the element with the ID of the link, or
-//! the start of the section if the document has no such ID or the link no fragment. A link
-//! to another site (`is_external`) keeps its `href`. A link to a file outside the spine
-//! loses its tags, and its text stays. An image becomes an image record and
-//! `<img recindex="NNNNN"/>`. The file has no NCX index: the NCX field of the MOBI header
-//! is `0xFFFFFFFF`.
+//! The canonical text of each section equals the canonical text of its spine document
+//! (`ryn_formats::ChapterText`): the writer adds, loses, and changes no character. Every Kindle
+//! reads MOBI 6, also the models of firmware 1 to 4.
 
 use ryn_text::text;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -55,24 +23,18 @@ use crate::xml::{self, XmlElement};
 pub struct MobiMeta {
     pub title: String,
     pub authors: Vec<String>,
-    /// A language code as the EPUB writes it, for example `en` or `ta`.
     pub language: Option<String>,
     pub uid: u32,
-    /// The date of the Palm header, in seconds since the Unix epoch. The same book gets the
-    /// same bytes at each send, so a second send finds it on the device.
+    /// In seconds since the Unix epoch. The same book needs the same bytes at each send, so that a
+    /// second send finds it on the device.
     pub created: u32,
     pub asin: Option<String>,
     pub publisher: Option<String>,
     pub description: Option<String>,
-    /// The content type of EXTH 501: `EBOK` by default, `PDOC` for a personal document
-    /// (the setting "Send Kindle books as", `content_type_for` in
-    /// `crates/ryn-device-sync/src/kindle_send.rs`). It changes only those four bytes.
     pub content_type: ryn_api::KindleContentType,
 }
 
-/// One spine document of the EPUB: its path in the EPUB (as
-/// `ryn_formats::BookText::spine()` names it) and the byte range of its HTML in the
-/// uncompressed text stream of the MOBI.
+/// `start` and `end` are bytes of the uncompressed text of the MOBI.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MobiSection {
     pub chapter: String,
@@ -86,40 +48,26 @@ pub struct MobiOutput {
     pub sections: Vec<MobiSection>,
 }
 
-/// The size of the uncompressed text of a text record.
 const RECORD_SIZE: usize = 4096;
 
-/// The largest image record, in bytes. A JPEG, GIF, or PNG of at most this size stays
-/// byte for byte. A larger image, or an image in another format, becomes a JPEG of at most
-/// this size (`fitting_jpeg`).
+/// The largest image record. A larger image becomes a JPEG that fits.
 const MAX_IMAGE: usize = 127 * 1024;
 
-/// The largest width and height of the thumbnail of the cover.
 const THUMBNAIL: (u32, u32) = (180, 240);
 
-/// A re-encoded image is at most this many pixels wide and high. The largest Kindle
-/// screen is 1448 pixels high.
+/// The largest Kindle screen is 1448 pixels high.
 const LONGEST_SIDE: u32 = 1600;
 
-/// The longest uncompressed text of a MOBI 6 book: the record list of a Palm database
-/// counts at most `u16::MAX` records, and a book needs 5 records besides its text
-/// records (record 0, the padding, FLIS, FCIS, and the end). The writer stops when the
-/// text grows past it, before the text takes more memory.
+/// A Palm database counts at most `u16::MAX` records, and 5 of them hold no text (record 0, the
+/// padding, FLIS, FCIS, and the end).
 const MAX_TEXT: usize = (u16::MAX as usize - 5) * RECORD_SIZE;
 
-/// The most CSS rules that the writer reads in one book: the rules of each distinct list
-/// of style sheets and `style` elements that its documents use, counted once for each
-/// list, however many documents share it. Documents that link the same sheets share one
-/// list. Even counted once for each document, the largest book of `corpus/` (Leaves of
-/// Grass, 380 documents) uses about 23,000, and no document there uses more than 400;
-/// the limit is more than 40 times that. The writer stops reading rules as soon as the
-/// count passes the limit and refuses the book, so that a crafted book cannot make the
-/// conversion run for hours or take gigabytes of memory.
+/// The CSS rules that the writer reads in one book. The largest book of `corpus/` uses about
+/// 23,000.
 const MAX_STYLE_RULES: usize = 1_000_000;
 
 const MOBI_HEADER_LENGTH: usize = 0xE8;
 
-/// The value of a `filepos` before the layout: ten digits.
 const FILEPOS_PLACEHOLDER: &str = "0000000000";
 
 /// The void elements of the canonical-text rules (`ryn_formats` `booktext.rs`).
@@ -130,17 +78,12 @@ const VOID: [&str; 13] = [
 
 const EOF_RECORD: &[u8] = b"\xe9\x8e\r\n";
 
-/// The FLIS record. Its content is fixed.
 const FLIS: [u8; 36] = [
     b'F', b'L', b'I', b'S', 0, 0, 0, 8, 0, 0x41, 0, 0, 0, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF, 0, 1, 0,
     3, 0, 0, 0, 3, 0, 0, 0, 1, 0xFF, 0xFF, 0xFF, 0xFF,
 ];
 
 impl MobiMeta {
-    /// The metadata of the package of the EPUB at `epub`: the first title, the authors
-    /// (the creators with the role `aut` or no role, else every creator), the first
-    /// language, the publisher, and the description. `uid` is the first 4 bytes of the
-    /// SHA-256 of the file, `created` is 0, `content_type` is `EBOK`, and there is no ASIN.
     pub fn from_epub(epub: &Path) -> Result<MobiMeta, ConvertError> {
         let bytes = std::fs::read(epub)?;
         let package = Package::read(&bytes)?;
@@ -181,7 +124,6 @@ pub fn epub_bytes_to_mobi6(epub: &[u8], meta: &MobiMeta) -> Result<MobiOutput, C
 
 struct Item {
     id: String,
-    /// The full path in the archive.
     href: String,
     media_type: String,
     properties: String,
@@ -192,21 +134,14 @@ struct Package {
     opf_path: String,
     opf: XmlElement,
     items: Vec<Item>,
-    /// The spine documents in reading order, as `ryn_formats` names them. Each file is
-    /// here once: a spine that lists a file again (also by a path in other ASCII case)
-    /// keeps only its first entry, so a short package cannot repeat a large document.
+    /// In reading order. Each file is here once, so that a short package cannot repeat a large
+    /// document.
     spine: Vec<String>,
     by_path: HashMap<String, usize>,
-    /// The index of each spine document by its path in ASCII lowercase; the first one if
-    /// two paths differ only in case.
     by_lowercase: HashMap<String, usize>,
-    /// The name of each ZIP entry by its name in ASCII lowercase; the first one in the
-    /// order of `files` if two names differ only in case.
     lowercase: HashMap<String, String>,
 }
 
-/// The names of the ZIP entries by their names in ASCII lowercase: the first one in the
-/// order of `files` if two names differ only in case, as `opf::lookup` finds it.
 fn lowercase_names(files: &BTreeMap<String, Vec<u8>>) -> HashMap<String, String> {
     let mut out = HashMap::new();
     for name in files.keys() {
@@ -216,8 +151,7 @@ fn lowercase_names(files: &BTreeMap<String, Vec<u8>>) -> HashMap<String, String>
     out
 }
 
-/// Finds a file by its full path, also with other ASCII case, as `opf::lookup` does, but
-/// without a search through every entry for each path.
+/// As `opf::lookup`, but without a search through every entry for each path.
 fn find_entry<'a>(
     files: &'a BTreeMap<String, Vec<u8>>,
     lowercase: &HashMap<String, String>,
@@ -230,12 +164,10 @@ fn find_entry<'a>(
     })
 }
 
-/// The folder of a path, with a final `/`, or empty.
 fn directory(path: &str) -> &str {
     path.rfind('/').map_or("", |i| &path[..=i])
 }
 
-/// A link to another site or a mail address.
 fn is_external(href: &str) -> bool {
     let lower = href.trim().to_ascii_lowercase();
     ["http:", "https:", "mailto:", "ftp:", "tel:"]
@@ -243,7 +175,6 @@ fn is_external(href: &str) -> bool {
         .any(|s| lower.starts_with(s))
 }
 
-/// The value of the attribute whose local name is `name`, ignoring case.
 fn attribute<'a>(attrs: &'a [(&str, String)], name: &str) -> Option<&'a str> {
     attrs
         .iter()
@@ -252,7 +183,6 @@ fn attribute<'a>(attrs: &'a [(&str, String)], name: &str) -> Option<&'a str> {
         .filter(|v| !v.is_empty())
 }
 
-/// The target of a link: the start of a spine document, or an ID in it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Target {
     Document(usize),
@@ -261,8 +191,6 @@ enum Target {
 
 impl Package {
     fn read(bytes: &[u8]) -> Result<Package, ConvertError> {
-        // Only the files that the book names: an entry that the manifest does not list
-        // is not decompressed.
         let files = read_listed(bytes)?;
         check_drm(&files)?;
         let opf_path =
@@ -292,12 +220,11 @@ impl Package {
                     .collect()
             })
             .unwrap_or_default();
-        // The first item of each ID, as a search from the start of the manifest finds it.
         let mut by_id: HashMap<&str, &Item> = HashMap::new();
         for item in &items {
             by_id.entry(item.id.as_str()).or_insert(item);
         }
-        // The spine as `ryn_formats::Epub::spine_documents` reads it.
+        // Read the spine as `ryn_formats::Epub::spine_documents` does.
         let spine: Vec<String> = opf
             .find("spine")
             .map(|spine| {
@@ -323,9 +250,6 @@ impl Package {
             return Err(ConvertError::corrupt("the EPUB has no spine documents"));
         }
         let lowercase = lowercase_names(&files);
-        // Each file once: by the name of its ZIP entry, or for a missing file by its path
-        // in ASCII lowercase (no entry has that name in any case, so the two kinds of key
-        // do not meet).
         let mut seen: HashSet<String> = HashSet::new();
         let spine: Vec<String> = spine
             .into_iter()
@@ -355,13 +279,10 @@ impl Package {
         })
     }
 
-    /// A file by its full path, also with other ASCII case.
     fn file(&self, path: &str) -> Option<&[u8]> {
         self.entry(path).map(|(_, bytes)| bytes.as_slice())
     }
 
-    /// The name of the ZIP entry of a full path, also with other ASCII case, and its
-    /// bytes.
     fn entry(&self, path: &str) -> Option<(&String, &Vec<u8>)> {
         find_entry(&self.files, &self.lowercase, path)
     }
@@ -373,7 +294,6 @@ impl Package {
             .or_else(|| self.by_lowercase.get(&path.to_ascii_lowercase()).copied())
     }
 
-    /// The target of an internal link from the file `from`, if it is a spine document.
     fn target(&self, from: &str, href: &str) -> Option<Target> {
         let href = href.trim();
         if href.is_empty() || is_external(href) {
@@ -397,12 +317,6 @@ impl Package {
         )
     }
 
-    /// The cover image: the item with the EPUB 3 `cover-image` property, else the item
-    /// that the EPUB 2 `<meta name="cover">` names by its ID, else the first image item
-    /// (media type `image/*`) whose path is the content of that `meta` or ends with `/`
-    /// and that content (`images/back-cover.jpg` is not `cover.jpg`). The cover becomes an
-    /// image record that EXTH 201 names; EXTH 202 names its thumbnail ([`THUMBNAIL`]), and
-    /// EXTH 203 is 0.
     fn cover_path(&self) -> Option<String> {
         if let Some(item) = self.items.iter().find(|item| {
             item.properties
@@ -434,12 +348,6 @@ impl Package {
             .map(|item| item.href.clone())
     }
 
-    /// The guide references of the book that name a spine document: the table of
-    /// contents (`toc`) and the start of the text (`text`). The `guide` of the package
-    /// gives `toc`, and `text` or `start` as `text`; the `landmarks` of the navigation
-    /// document give `toc`, and `bodymatter` as `text`. For each kind the first reference
-    /// that names a spine document wins, the guide before the landmarks. A book that names
-    /// neither gets an empty guide.
     fn guide(&self) -> Vec<(&'static str, String, Target)> {
         let mut found: Vec<(&'static str, String, Target)> = Vec::new();
         let mut add = |kind: &'static str, title: String, target: Option<Target>| {
@@ -555,7 +463,6 @@ impl Package {
                 .filter(|t| !t.is_empty())
                 .collect()
         };
-        // EPUB 3 refines the role of a creator with a `meta` element.
         let role_of = |e: &XmlElement| -> Option<String> {
             e.attr("role").map(str::to_owned).or_else(|| {
                 let id = e.attr("id")?;
@@ -611,13 +518,9 @@ impl Package {
     }
 }
 
-/// What the writer keeps of the CSS of an element: `text-align` with `center`, `right`, or
-/// `end` as `align`, and `font-weight`, `font-style`, and `text-decoration` as `b`, `i`,
-/// `u`, and `strike`. Only the rules with a simple selector ([`simple_selector`]) and the
-/// `style` attribute count; all other CSS goes.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 struct Props {
-    /// `center` or `right`; `Some(None)` for left or justified text.
+    /// `Some(None)` for left or justified text.
     align: Option<Option<&'static str>>,
     bold: Option<bool>,
     italic: Option<bool>,
@@ -634,7 +537,6 @@ impl Props {
         self.strike = other.strike.or(self.strike);
     }
 
-    /// Reads the declarations of a rule or a `style` attribute.
     fn parse(declarations: &str) -> Props {
         let mut props = Props::default();
         for declaration in declarations.split(';') {
@@ -686,7 +588,6 @@ impl Props {
     }
 }
 
-/// A rule with a simple selector: a type, a class, or a type with a class.
 #[derive(Debug, Clone)]
 struct Rule {
     tag: Option<String>,
@@ -704,17 +605,12 @@ fn too_many_rules() -> ConvertError {
     ConvertError::Unsupported(text!("convert-styles-too-large-mobi").into())
 }
 
-/// Reads the rules with simple selectors of a style sheet. Rules inside an at-rule (for
-/// example `@media`) and rules with other selectors are skipped. Fails as soon as
-/// `rules` would hold more than `limit` rules, before it takes more memory: one block
-/// with a long list of selectors makes one rule for each selector.
 fn parse_rules(css: &str, rules: &mut Vec<Rule>, limit: usize) -> Result<(), ConvertError> {
     let css = without_comments(css);
     let css = css.replace("<!--", " ").replace("-->", " ");
     let mut rest = css.as_str();
     while let Some(open) = rest.find('{') {
         let prelude = rest[..open].rsplit([';', '}']).next().unwrap_or("").trim();
-        // The end of the block, with nested blocks.
         let mut depth = 0usize;
         let mut end = rest.len();
         for (i, c) in rest[open..].char_indices() {
@@ -749,7 +645,6 @@ fn parse_rules(css: &str, rules: &mut Vec<Rule>, limit: usize) -> Result<(), Con
     Ok(())
 }
 
-/// A selector of the form `p`, `.class`, or `p.class`.
 fn simple_selector(selector: &str) -> Option<(Option<String>, Option<String>)> {
     let is_name = |s: &str| {
         !s.is_empty()
@@ -772,8 +667,6 @@ fn simple_selector(selector: &str) -> Option<(Option<String>, Option<String>)> {
     ))
 }
 
-/// The value of each property that the rules of one selector set, with the place in the
-/// cascade of the last rule that sets it. A later place wins.
 #[derive(Debug, Clone, Copy, Default)]
 struct Winners {
     align: Option<(usize, Option<&'static str>)>,
@@ -783,7 +676,6 @@ struct Winners {
     strike: Option<(usize, bool)>,
 }
 
-/// The one of two values that comes later in the cascade.
 fn later<T: Copy>(a: Option<(usize, T)>, b: Option<(usize, T)>) -> Option<(usize, T)> {
     match (a, b) {
         (Some(a), Some(b)) => Some(if b.0 > a.0 { b } else { a }),
@@ -793,8 +685,6 @@ fn later<T: Copy>(a: Option<(usize, T)>, b: Option<(usize, T)>) -> Option<(usize
 }
 
 impl Winners {
-    /// Takes the values of the rule at `place` of the cascade, which is later than every
-    /// place before.
     fn set(&mut self, place: usize, props: Props) {
         if let Some(align) = props.align {
             self.align = Some((place, align));
@@ -830,22 +720,14 @@ impl Winners {
     }
 }
 
-/// The rules that apply to one document, by selector. Each property of an element takes
-/// the value of the last rule in the order of the cascade that matches the element and
-/// sets the property, so an element looks up only the selectors of its name and its
-/// classes, not every rule.
 #[derive(Default)]
 struct Styles {
-    /// The rules of the form `p`.
     by_tag: HashMap<String, Winners>,
-    /// The rules of the form `.class`.
     by_class: HashMap<String, Winners>,
-    /// The rules of the form `p.class`: by type, then by class.
     by_tag_class: HashMap<String, HashMap<String, Winners>>,
 }
 
 impl Styles {
-    /// The styles of `rules`, in the order of the cascade.
     fn new(rules: Vec<Rule>) -> Styles {
         let mut styles = Styles::default();
         for (place, rule) in rules.into_iter().enumerate() {
@@ -858,7 +740,6 @@ impl Styles {
                     .or_default()
                     .entry(class)
                     .or_default(),
-                // A simple selector has a type or a class.
                 (None, None) => continue,
             };
             winners.set(place, rule.props);
@@ -891,19 +772,14 @@ impl Styles {
     }
 }
 
-/// What an element of the EPUB becomes.
 enum Kind {
-    /// A block element of the MOBI subset.
     Block(&'static str),
-    /// An inline element of the MOBI subset.
     Inline(&'static str),
     Link,
     Image,
-    /// The element loses its tags; its content stays.
-    Drop,
+    Unwrap,
 }
 
-/// The block elements that MOBI 6 shows as they are.
 const MOBI_BLOCKS: [&str; 23] = [
     "p",
     "div",
@@ -930,9 +806,6 @@ const MOBI_BLOCKS: [&str; 23] = [
     "hr",
 ];
 
-/// What an element becomes. A block element of the canonical-text rules becomes a block
-/// element, and any other element becomes an inline element or loses its tags, so the
-/// canonical text stays.
 fn kind(name: &str) -> Kind {
     if let Some(tag) = MOBI_BLOCKS.iter().find(|&&tag| tag == name) {
         return Kind::Block(tag);
@@ -951,7 +824,7 @@ fn kind(name: &str) -> Kind {
         "a" => Kind::Link,
         "img" | "image" => Kind::Image,
         name if is_block(name) => Kind::Block("div"),
-        _ => Kind::Drop,
+        _ => Kind::Unwrap,
     };
     debug_assert!(
         matches!(kind, Kind::Block(_)) == is_block(name),
@@ -960,23 +833,17 @@ fn kind(name: &str) -> Kind {
     kind
 }
 
-/// An open element: the text that closes it.
 struct Open {
     name: String,
     close: String,
-    /// `head` or `title`: no text until it ends.
     skips: bool,
 }
 
 #[derive(Default)]
 struct Images {
     records: Vec<Vec<u8>>,
-    /// The record of each path that a document names (counted from 1), or `None` for a
-    /// path that names no file, or a file that is not an image that a Kindle shows.
+    /// Counted from 1. `None` for a path that gives no image that a Kindle shows.
     by_path: HashMap<String, Option<usize>>,
-    /// The record of each ZIP entry. Paths that differ only in ASCII case name one entry,
-    /// so its image is prepared and stored once, however many ways the documents write
-    /// its path.
     by_entry: HashMap<String, Option<usize>>,
 }
 
@@ -1005,30 +872,18 @@ struct Writer<'p> {
     package: &'p Package,
     out: String,
     sections: Vec<MobiSection>,
-    /// The start of each section.
     starts: Vec<usize>,
-    /// Where a `filepos` value goes, and its target.
     patches: Vec<(usize, Target)>,
-    /// The byte offset of each ID of each document.
     ids: HashMap<(usize, String), usize>,
     images: Images,
-    /// The rules of each style sheet file, by the name of its ZIP entry.
     sheets: HashMap<String, Vec<Rule>>,
-    /// The styles of each list of style sources that a document used, so that documents
-    /// with the same sheets and `style` elements share one [`Styles`].
     styles_by_sources: HashMap<Vec<StyleSource>, Rc<Styles>>,
-    /// The count of rules of the lists of `styles_by_sources`, up to
-    /// [`MAX_STYLE_RULES`].
     style_rules: usize,
 }
 
-/// A source of CSS rules of a document, in the order of the document.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 enum StyleSource {
-    /// A linked style sheet: the name of its ZIP entry, or for a missing file its full
-    /// path in ASCII lowercase.
     Sheet(String),
-    /// The CSS text of a `style` element.
     Element(String),
 }
 
@@ -1052,14 +907,11 @@ impl<'p> Writer<'p> {
         }
     }
 
-    /// Writes a `filepos` placeholder for `target`.
     fn filepos(&mut self, target: Target) {
         self.patches.push((self.out.len(), target));
         self.out.push_str(FILEPOS_PLACEHOLDER);
     }
 
-    /// Writes the text. Fails when the text grows past [`MAX_TEXT`], or when the
-    /// documents use more than [`MAX_STYLE_RULES`] CSS rules.
     fn write_text(&mut self) -> Result<(), ConvertError> {
         let package = self.package;
         self.out.push_str("<html><head><guide>");
@@ -1122,12 +974,8 @@ impl<'p> Writer<'p> {
         Ok(())
     }
 
-    /// The rules of the style sheets and `style` elements of a document, in the order of
-    /// the cascade. A style sheet that the document links more than once counts at its
-    /// last link only: its rules at an earlier link lose to the same rules at the last
-    /// one, so the cascade stays the same. A document with the same list of sources as
-    /// an earlier document gets the styles of that document. Fails as soon as the
-    /// distinct lists of the documents so far use more than [`MAX_STYLE_RULES`] rules.
+    /// A style sheet that the document links more than once counts at its last link only: its rules
+    /// at an earlier link lose to the same rules at the last one.
     fn styles(&mut self, path: &str, html: &str) -> Result<Rc<Styles>, ConvertError> {
         let mut sources: Vec<StyleSource> = Vec::new();
         let mut in_style = false;
@@ -1146,7 +994,6 @@ impl<'p> Writer<'p> {
                         && let Some(href) = attribute(&attrs, "href")
                     {
                         let sheet = resolve_href(directory(path), href);
-                        // Paths that differ only in ASCII case name one sheet.
                         let sheet = self
                             .package
                             .entry(&sheet)
@@ -1159,7 +1006,6 @@ impl<'p> Writer<'p> {
                 _ => {}
             }
         }
-        // The last link of each style sheet.
         let mut linked: HashSet<String> = HashSet::new();
         let mut keep: Vec<bool> = vec![true; sources.len()];
         for (at, source) in sources.iter().enumerate().rev() {
@@ -1175,7 +1021,6 @@ impl<'p> Writer<'p> {
         if let Some(styles) = self.styles_by_sources.get(&sources) {
             return Ok(Rc::clone(styles));
         }
-        // The rules that this list can still use. `style_rules` never passes the limit.
         let room = MAX_STYLE_RULES.saturating_sub(self.style_rules);
         let package = self.package;
         let mut rules: Vec<Rule> = Vec::new();
@@ -1199,20 +1044,18 @@ impl<'p> Writer<'p> {
             }
         }
         self.style_rules += rules.len();
-        // A more specific selector wins; among equal ones, the later rule wins.
+        // Keep the sort stable: among equal selectors, the later rule wins.
         rules.sort_by_key(Rule::specificity);
         let styles = Rc::new(Styles::new(rules));
         self.styles_by_sources.insert(sources, Rc::clone(&styles));
         Ok(styles)
     }
 
-    /// Writes the content of one spine document.
-    /// Fails when the text grows past [`MAX_TEXT`].
     fn document(&mut self, index: usize, path: &str, html: &str) -> Result<(), ConvertError> {
         let styles = self.styles(path, html)?;
         let mut stack: Vec<Open> = Vec::new();
-        // The count of open elements of each name, so that an end tag of a name that is
-        // not open does not search the whole stack.
+        // The count of open elements of each name, so that an end tag of a name that is not open
+        // does not search the whole stack.
         let mut open: HashMap<String, usize> = HashMap::new();
         let mut skip = 0usize;
         for token in Tokenizer::new(html) {
@@ -1227,9 +1070,6 @@ impl<'p> Writer<'p> {
                 } => {
                     let name = local_name(name);
                     let void = self_closing || VOID.contains(&name.as_str());
-                    // `head` and `title` hold no text. A `script` with any prefix and the
-                    // `handler` of SVG hold code: their content goes
-                    // (`ryn_formats::safe_markup`).
                     let skips = matches!(name.as_str(), "head" | "title")
                         || element_action(&name, attrs.iter().map(|(n, v)| (*n, v.as_str())))
                             == Action::Remove;
@@ -1273,8 +1113,6 @@ impl<'p> Writer<'p> {
                     if open.get(&name).is_none_or(|&count| count == 0) {
                         continue;
                     }
-                    // The search ends at the element that it drains, so each open element
-                    // is passed once.
                     if let Some(at) = stack.iter().rposition(|o| o.name == name) {
                         for element in stack.drain(at..).rev() {
                             if let Some(count) = open.get_mut(&element.name) {
@@ -1304,8 +1142,6 @@ impl<'p> Writer<'p> {
         Ok(())
     }
 
-    /// Writes the start of an element and returns the text that closes it. The caller
-    /// writes that text at once for a void element.
     fn start(
         &mut self,
         path: &str,
@@ -1373,9 +1209,6 @@ impl<'p> Writer<'p> {
                 }
             }
             Kind::Image => {
-                // The images of the text are `img src` and the SVG `image` with `href` or
-                // `xlink:href`; the writer drops an image on another site (`is_external`)
-                // and an image in a `data:` URI.
                 let src = if name == "img" {
                     attribute(attrs, "src")
                 } else {
@@ -1389,17 +1222,12 @@ impl<'p> Writer<'p> {
                     self.out
                         .push_str(&format!("<img recindex=\"{index:05}\"/>"));
                 }
-                // The content of an SVG `image` stays.
             }
-            Kind::Drop => close = self.wraps(props),
+            Kind::Unwrap => close = self.wraps(props),
         }
         close
     }
 
-    /// The attributes of a block element that MOBI 6 shows: `align` with `center` or
-    /// `right` (from the CSS, else from the attribute) on `p`, `div`, `h1` to `h6`, `td`,
-    /// `th`, and `caption`; `colspan` and `rowspan` of a cell, `start` of `ol`, and `value`
-    /// of `li`, each only as digits.
     fn block_attributes(&mut self, tag: &str, attrs: &[(&str, String)], props: Props) {
         let digits = |v: &&str| !v.is_empty() && v.chars().all(|c| c.is_ascii_digit());
         if matches!(
@@ -1433,8 +1261,6 @@ impl<'p> Writer<'p> {
         }
     }
 
-    /// Writes the inline elements that show the bold, italic, underlined, and struck-out
-    /// text of the CSS, and returns the text that closes them.
     fn wraps(&mut self, props: Props) -> String {
         let mut close = String::new();
         for (on, tag) in [
@@ -1452,14 +1278,6 @@ impl<'p> Writer<'p> {
     }
 }
 
-/// An image as a Kindle shows it: a JPEG, GIF, or PNG of at most [`MAX_IMAGE`] bytes
-/// stays as it is; a larger one or another format (WebP, BMP, TIFF) becomes a JPEG that
-/// fits, at most [`LONGEST_SIDE`] pixels on its longest side, on a white background.
-/// `None` for a file that does not decode, for example an SVG image, for an image that
-/// takes more than `ryn_formats::MAX_DECODED_IMAGE_BYTES` when it decodes, and for an
-/// image whose bytes are another format than the extension of its entry `name` gives
-/// (`ryn_formats::raster::name_fits`). A PNG decodes without its
-/// colour profile and its text chunks, and a JPEG at a scale (`ryn_formats::raster`).
 fn prepare_image(name: &str, bytes: &[u8]) -> Option<Vec<u8>> {
     if ryn_formats::image_too_large(bytes) || !ryn_formats::raster::name_fits(name, bytes) {
         return None;
@@ -1475,7 +1293,6 @@ fn prepare_image(name: &str, bytes: &[u8]) -> Option<Vec<u8>> {
     Some(fitting_jpeg(&image))
 }
 
-/// The image on a white background.
 fn flatten(image: &DynamicImage) -> RgbImage {
     let rgba = image.to_rgba8();
     RgbImage::from_fn(rgba.width(), rgba.height(), |x, y| {
@@ -1494,7 +1311,6 @@ fn jpeg(image: &RgbImage, quality: u8) -> Vec<u8> {
     out
 }
 
-/// A JPEG of at most [`MAX_IMAGE`] bytes: a lower quality first, then a smaller size.
 fn fitting_jpeg(image: &DynamicImage) -> Vec<u8> {
     let image = if image.width().max(image.height()) > LONGEST_SIDE {
         image.resize(LONGEST_SIDE, LONGEST_SIDE, FilterType::Triangle)
@@ -1517,15 +1333,10 @@ fn fitting_jpeg(image: &DynamicImage) -> Vec<u8> {
     }
 }
 
-/// The thumbnail of the cover: a JPEG of at most [`THUMBNAIL`] pixels.
 fn thumbnail(cover: &DynamicImage) -> Vec<u8> {
     jpeg(&flatten(&cover.thumbnail(THUMBNAIL.0, THUMBNAIL.1)), 80)
 }
 
-/// Compresses one text record with PalmDOC (LZ77) compression, which
-/// `ryn_formats::palmdoc_decompress` reverses. A back-reference copies 3 to 10 bytes
-/// from at most 2047 bytes back; a space and a character from `0x40` to `0x7F` become one
-/// byte; bytes `0x01` to `0x08` and `0x80` to `0xFF` go in literal runs of up to 8 bytes.
 pub(crate) fn palmdoc_compress(input: &[u8]) -> Vec<u8> {
     const WINDOW: usize = 2047;
     const SHORTEST: usize = 3;
@@ -1546,7 +1357,6 @@ pub(crate) fn palmdoc_compress(input: &[u8]) -> Vec<u8> {
         if i + SHORTEST <= n {
             let h = hash(input, i);
             previous[i] = head[h];
-            // `input` is one text record of `RECORD_SIZE` bytes.
             head[h] = i as u32;
         }
     };
@@ -1610,10 +1420,8 @@ pub(crate) fn palmdoc_compress(input: &[u8]) -> Vec<u8> {
     out
 }
 
-/// The text records: [`RECORD_SIZE`] bytes of text each (the last one holds the rest),
-/// compressed with PalmDOC, and the multibyte entry, which bit 0 of the extra record data
-/// flags of record 0 announces. The entry holds the bytes of the next record that complete
-/// the last character, then their count.
+/// Each record ends with the multibyte entry, which bit 0 of the extra record data flags of record
+/// 0 announces: the bytes of the next record that complete the last character, then their count.
 fn text_records(text: &[u8]) -> Vec<Vec<u8>> {
     text.chunks(RECORD_SIZE)
         .enumerate()
@@ -1632,8 +1440,6 @@ fn text_records(text: &[u8]) -> Vec<Vec<u8>> {
         .collect()
 }
 
-/// The Windows locale ID of a language code, for example `0x0409` for `en`. 0 for an
-/// unknown language.
 fn locale(language: &str) -> u32 {
     let primary = language
         .split(['-', '_'])
@@ -1699,13 +1505,9 @@ fn locale(language: &str) -> u32 {
         "mr" => 0x4E,
         _ => return 0,
     };
-    // The default sublanguage.
     (1 << 10) | id
 }
 
-/// The name of the Palm database: the title in ASCII letters and digits, with `_` for
-/// every other character, at most 31 bytes. A title without an ASCII letter or digit
-/// gives `book`.
 fn database_name(title: &str) -> Vec<u8> {
     let mut name: Vec<u8> = title
         .chars()
@@ -1724,7 +1526,6 @@ fn database_name(title: &str) -> Vec<u8> {
     name
 }
 
-/// Where the records after the text are.
 struct Layout {
     text_records: usize,
     first_non_book: u32,
@@ -1738,19 +1539,12 @@ fn put_u32(record: &mut [u8], at: usize, value: u32) {
     record[at..at + 4].copy_from_slice(&value.to_be_bytes());
 }
 
-/// A length or an offset for a `u32` field of the file. A value that does not fit refuses
-/// the book: a wrapped value writes a corrupt file.
 fn u32_field(value: usize) -> Result<u32, ConvertError> {
     u32::try_from(value).map_err(|_| too_long())
 }
 
-/// Record 0: the PalmDOC header (compression 2, record size 4096), the MOBI header (232
-/// bytes, version 6, type 2, UTF-8, minimum version 6, no DRM), EXTH, and the full name.
-/// EXTH holds 100 (one for each author), 101 (the publisher), 103 (the description), 113
-/// and 504 (the ASIN), 201 to 203 (the cover), 501 (the content type), 503 (the title), and
-/// 524 (the language); each one except 501 and 503 only if the book has the value. [`assemble`]
-/// has checked that the records fit in a `u16` count, so the text length, the count of
-/// text records, and the cover indexes fit in their fields.
+/// [`assemble`] has checked the count of records, so the text length, the count of text records,
+/// and the cover indexes fit in their fields.
 fn record0(
     meta: &MobiMeta,
     text_length: usize,
@@ -1843,9 +1637,7 @@ fn record0(
     put_u32(&mut r, 0xE0, NO_INDEX);
     put_u32(&mut r, 0xE8, NO_INDEX);
     put_u32(&mut r, 0xEC, NO_INDEX);
-    // The extra record data flags: the multibyte entry.
     put_u32(&mut r, 0xF0, 1);
-    // No NCX index.
     put_u32(&mut r, 0xF4, NO_INDEX);
     r.extend_from_slice(&exth_block);
     r.extend_from_slice(meta.title.as_bytes());
@@ -1856,8 +1648,6 @@ fn record0(
     Ok(r)
 }
 
-/// The FCIS record. It holds the length of the text, which fits in a `u32`: [`assemble`]
-/// has checked the count of text records.
 fn fcis(text_length: usize) -> Vec<u8> {
     let mut r = b"FCIS".to_vec();
     for value in [0x14u32, 0x10, 1, 0, text_length as u32, 0, 0x20, 8] {
@@ -1867,18 +1657,12 @@ fn fcis(text_length: usize) -> Vec<u8> {
     r
 }
 
-/// The size of a file of `count` records with these lengths: the Palm header, the record
-/// list and its two bytes of padding, and the records. Each offset of the record list is
-/// at most this size, so a size that does not fit in a `u32` refuses the book.
 fn file_size(count: usize, lengths: impl Iterator<Item = usize>) -> Result<usize, ConvertError> {
     let size = 78 + count * 8 + 2 + lengths.sum::<usize>();
     u32_field(size)?;
     Ok(size)
 }
 
-/// The Palm database of type `BOOK` and creator `MOBI` ([`database_name`]): record 0, the
-/// text records, a padding record of two zero bytes, the image records, FLIS, FCIS, and the
-/// end record `E9 8E 0D 0A`.
 fn assemble(
     meta: &MobiMeta,
     text: &[u8],
@@ -1920,21 +1704,17 @@ fn assemble(
     let short = database_name(&meta.title);
     name[..short.len()].copy_from_slice(&short);
     out.extend_from_slice(&name);
-    // Attributes and version.
     out.extend_from_slice(&[0, 0, 0, 0]);
-    // Created, modified, backed up, modification number, app info, sort info.
     for value in [meta.created, meta.created, 0, 0, 0, 0] {
         out.extend_from_slice(&value.to_be_bytes());
     }
     out.extend_from_slice(b"BOOKMOBI");
-    // The seed of the unique IDs, and the next record list.
     out.extend_from_slice(&((2 * count - 1) as u32).to_be_bytes());
     out.extend_from_slice(&0u32.to_be_bytes());
     out.extend_from_slice(&(count as u16).to_be_bytes());
     let mut offset = 78 + count * 8 + 2;
     for (index, record) in records.iter().enumerate() {
         out.extend_from_slice(&(offset as u32).to_be_bytes());
-        // The attributes (0) and the unique ID.
         out.extend_from_slice(&((2 * index) as u32 & 0x00FF_FFFF).to_be_bytes());
         offset += record.len();
     }

@@ -1,8 +1,3 @@
-//! The commands `allow` and `level` of `ryn-server` give a device no level that the owner
-//! did not type or see.
-//!
-//! Linux only, the system of `ryn-server`: `HOME` gives the program a home of its own.
-
 #![cfg(target_os = "linux")]
 
 use std::process::{Command, Output};
@@ -18,7 +13,6 @@ use ryn_store::{Clock, SystemClock};
 
 const DEVICE: &str = "device-b";
 
-/// The server of a home of its own, with one paired device.
 struct Home {
     dir: tempfile::TempDir,
     server: Arc<Server>,
@@ -63,7 +57,6 @@ impl Home {
             .unwrap()
     }
 
-    /// Runs a command that must fail, and gives its message.
     fn refused(&self, args: &[&str]) -> String {
         let output = self.run(args);
         assert_eq!(output.status.code(), Some(1), "{args:?}: {output:?}");
@@ -74,7 +67,6 @@ impl Home {
         self.server.connected_macs().macs[0].level
     }
 
-    /// The level that the device asks for, while its request waits.
     fn asked_for(&self) -> Option<Level> {
         let requests = self.server.connected_macs().access_requests;
         requests.first().map(|request| request.level)

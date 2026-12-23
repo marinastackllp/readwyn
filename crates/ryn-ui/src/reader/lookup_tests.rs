@@ -1,13 +1,11 @@
 use super::*;
 
-/// 13.5 px text: every character 13.5 px wide.
 fn width_of(text: &str) -> f32 {
     text.chars().count() as f32 * 13.5
 }
 
 #[test]
 fn a_sense_without_spaces_wraps_inside_the_text_column() {
-    // 60 Chinese characters in the column of a numbered sense.
     let text = "我们的心情容易带来一连串的画面就像打瞌睡时看到的幻灯片一样在某些沉闷孤寂的状态下多萝西娅一生都会看到圣彼得大教堂的广阔巨大";
     let text: String = text.chars().cycle().take(60).collect();
     let limit = TEXT_WIDTH - NUMBER_WIDTH;
@@ -60,7 +58,6 @@ fn a_clamped_sense_without_spaces_ends_with_a_mark_inside_its_width() {
         1,
         &mut width_of,
     );
-    // "sad and alone,…" is 15 characters: 202.5 px.
     assert_eq!(lines, ["sad and…"]);
 }
 
@@ -79,8 +76,6 @@ fn place(term: (Rect, Rect), height: f32) -> Placement {
 
 #[test]
 fn a_short_body_shrinks_from_its_own_height() {
-    // 250 px of room under the term and above it; the popover needs 300 px, of which
-    // the body is 150 px.
     let term = (rect(200.0, 266.0), rect(200.0, 266.0));
     let (natural, body) = (300.0, 150.0);
     let place = placement(term, natural, body, 1280.0, 8.0, 544.0);
@@ -93,7 +88,6 @@ fn a_short_body_shrinks_from_its_own_height() {
 #[test]
 fn the_popover_opens_under_the_term_or_above_it() {
     let term = (rect(200.0, 100.0), rect(200.0, 100.0));
-    // 18 px left of the term, 8 px under it.
     assert_eq!(
         place(term, 300.0),
         Placement {
@@ -112,15 +106,12 @@ fn the_popover_opens_under_the_term_or_above_it() {
 
 #[test]
 fn without_room_on_either_side_the_body_is_shorter() {
-    // 364 px under the term and 384 px above it; the popover needs 420 px.
     let term = (rect(200.0, 400.0), rect(200.0, 400.0));
     let place = place(term, 420.0);
     assert_eq!((place.top, place.body), (8.0, BODY_HEIGHT - 36.0));
     assert_eq!(place.top + 420.0 - 36.0, 400.0 - GAP);
 }
 
-/// The part of speech is set as `.lk-pos` and `.pos` of the boards draw it: in capitals,
-/// tracked, 11.5 px, 600 (`ReaderLookup.dc.html`, `NotebookWords.dc.html`).
 #[test]
 fn the_part_of_speech_is_in_tracked_capitals() {
     let set = POS_STYLE.set("phrasal verb");

@@ -1,7 +1,3 @@
-//! "Start each book with its cover" off drops only a page that holds one image and nothing
-//! else. A first page of an art book, of a scanned book, or with a film stays, with its
-//! images and its entry in the table of contents.
-
 use std::collections::BTreeMap;
 
 use ryn_fixtures::books::{BookSpec, cover_jpeg, epub};
@@ -10,7 +6,6 @@ use super::*;
 
 const FIRST: &str = "book-1/OEBPS/text/chapter1.xhtml";
 
-/// A book whose first page is `page` and has no text. It holds three images.
 fn pictures(page: &str, later: bool) -> BookSpec {
     let mut spec = BookSpec::new("Plates", "An Author");
     spec.chapters = vec![Vec::new()];
@@ -26,7 +21,6 @@ fn pictures(page: &str, later: bool) -> BookSpec {
     spec
 }
 
-/// The text files of `first` merged with another book.
 fn merged(first: BookSpec, cover_pages: bool) -> Result<BTreeMap<String, String>, ConvertError> {
     let books = [first, BookSpec::new("Other", "Another Author")].map(|spec| MergeBook {
         epub: epub(&spec),
@@ -97,8 +91,6 @@ fn only_a_page_with_one_image_and_nothing_else_is_a_cover_page() {
     }
     let others = [
         SCANS.to_owned(),
-        // The same picture two times, a picture of a type that has no known extension, and
-        // a picture in the page itself.
         format!("{image}{image}"),
         format!("{image}<img src=\"../images/p2.avif\" alt=\"\"/>"),
         format!("{image}<img src=\"data:image/png;base64,AAAA\" alt=\"\"/>"),

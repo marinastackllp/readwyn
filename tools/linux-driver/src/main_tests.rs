@@ -46,8 +46,6 @@ fn the_guest_scripts_have_no_rm_and_fill_each_placeholder() {
     assert!(vm.contains("-rfbport 5900"));
 }
 
-/// "Restart now" of Settings starts a new process of the app and ends the old one. The new
-/// process must outlive the main process of the unit.
 #[test]
 fn a_process_that_the_app_starts_outlives_the_unit() {
     let words = unit_words(None, false, &args(&["/opt/readwyn/readwyn"]));
@@ -59,8 +57,6 @@ fn a_process_that_the_app_starts_outlives_the_unit() {
     assert_eq!(dash, Some(words.len() - 2), "{words:?}");
 }
 
-/// A process that outlived its unit stays in the group of the unit, and `systemctl stop` of
-/// the inactive unit leaves it. The next `run` ends it before it starts its command.
 #[test]
 fn the_next_run_ends_the_processes_of_the_old_unit() {
     let script = unit_script(&args(&["systemd-run", "--", "/opt/readwyn/readwyn"]));
@@ -69,9 +65,6 @@ fn the_next_run_ends_the_processes_of_the_old_unit() {
     assert!(kill.is_some() && kill < start, "{script}");
 }
 
-/// A command that only compiles takes no lease of the desktop VM, and a command that only
-/// uses the VM takes no work container. `build` takes the lease of the VM itself, for its
-/// last step `install`.
 #[test]
 fn each_command_takes_the_lease_of_the_pools_that_it_uses() {
     for words in [
@@ -105,9 +98,6 @@ fn each_command_takes_the_lease_of_the_pools_that_it_uses() {
     }
 }
 
-/// `strangers image` builds the app in a work container. The other commands of the
-/// strangers take the lease of the pool `readwyn-strangers` themselves, through the holder
-/// of each seat, not the lease of the checkout.
 #[test]
 fn only_the_image_of_the_strangers_takes_a_lease_of_the_checkout() {
     assert_eq!(pools(&args(&["strangers", "image"])), [WORK_POOL]);
@@ -124,15 +114,11 @@ fn only_the_image_of_the_strangers_takes_a_lease_of_the_checkout() {
     }
 }
 
-/// The tree of a work container is the tree of `tools/readwyn-windows linux` too:
-/// one tree and one `target`.
 #[test]
 fn box_and_the_linux_check_share_one_tree() {
     assert_eq!(TREE, "/work/readwyn");
 }
 
-/// The sync sends what git would: the files that git ignores (other worktrees, `.tools`, the
-/// built site) stay on this side, each as an exclude anchored at the root.
 #[test]
 fn each_file_that_git_ignores_is_an_exclude_of_the_sync() {
     let listed = b".claude/worktrees/\0.env\0site/public/\0target/\0";
@@ -158,8 +144,6 @@ fn each_copy_has_its_own_port_tag_and_files() {
     assert_ne!(a.port, b.port);
     assert_ne!(a.tag, b.tag);
     assert!((COPY_PORTS.0..COPY_PORTS.1).contains(&a.port));
-    // A copy of an older run (a driver that a timeout killed) can still run in the container
-    // or the VM: it uses another port and another file, so it cannot cut this stream.
     let pack = a.pack_script();
     assert!(
         pack.contains(&a.tag) && pack.contains("sha256sum"),
@@ -167,13 +151,10 @@ fn each_copy_has_its_own_port_tag_and_files() {
     );
     let serve = a.serve_script();
     assert!(serve.contains(&format!("nc -N -l {}", a.port)), "{serve}");
-    // `nc` stays in the process group of the server, so the end of the server ends it.
     assert!(serve.contains("timeout --foreground"), "{serve}");
     assert!(!serve.contains("7070"), "{serve}");
 }
 
-/// A second attempt of one driver does not take the port or the files of the first, whose
-/// server can still end.
 #[test]
 fn each_attempt_of_a_copy_has_its_own_port_and_tag() {
     let first = CopyRun::new(4242, 1_700_000_000, 1, CopyFiles::binaries());
@@ -181,7 +162,6 @@ fn each_attempt_of_a_copy_has_its_own_port_and_tag() {
     assert_ne!(first.port, second.port);
     assert_ne!(first.tag, second.tag);
     assert!((COPY_PORTS.0..COPY_PORTS.1).contains(&second.port));
-    // Each tag is a copy that the next copy ends (`STOP_OLD_COPIES`).
     assert!(second.tag.starts_with("readwyn-copy-"), "{}", second.tag);
     let last = CopyRun::new(u32::MAX, 0, COPY_ATTEMPTS, CopyFiles::binaries());
     assert!((COPY_PORTS.0..COPY_PORTS.1).contains(&last.port));
@@ -191,8 +171,6 @@ fn each_attempt_of_a_copy_has_its_own_port_and_tag() {
 fn the_vm_takes_a_stream_only_if_its_sum_is_the_sum_of_the_container() {
     let run = CopyRun::new(4242, 1_700_000_000, 1, CopyFiles::binaries());
     let receive = run.receive_script("10.0.0.5", &"ab".repeat(32));
-    // A stream that ended early (the sender stopped, or a stale reader took a part of it) is
-    // no copy: the VM reads it again.
     assert!(
         receive.contains(&format!("{}  ", "ab".repeat(32))) && receive.contains("sha256sum -c"),
         "{receive}"
@@ -202,11 +180,9 @@ fn the_vm_takes_a_stream_only_if_its_sum_is_the_sum_of_the_container() {
         "{receive}"
     );
     assert!(receive.contains(&run.tag), "{receive}");
-    // The binaries change only after a whole stream came.
     let check = receive.find("sha256sum -c").unwrap();
     let unpack = receive.find("--zstd -xf").unwrap();
     assert!(check < unpack, "{receive}");
-    // The VM checks the sums of the binaries after the unpack.
     assert!(
         receive.contains(&format!("tar -C {BIN_DIR} --zstd -xf")),
         "{receive}"
@@ -229,8 +205,6 @@ fn the_container_packs_the_entries_of_the_files_from_their_folder() {
     );
 }
 
-/// The retry of a copy: a stream through `nc` ended early in about 4 copies of 10
-/// ("zstd: unexpected end of file"). A failed copy runs again, at most `attempts` times.
 #[test]
 fn a_failed_copy_runs_again_until_it_succeeds() {
     let mut seen = Vec::new();
@@ -273,8 +247,6 @@ fn a_copy_that_succeeds_at_once_runs_once() {
     assert_eq!(seen, 1);
 }
 
-/// The attempts are bounded: after the last one, the copy fails with the error of the last
-/// attempt.
 #[test]
 fn a_copy_that_always_fails_stops_after_the_last_attempt() {
     let mut seen = Vec::new();
@@ -310,8 +282,6 @@ fn a_stream_sum_is_64_hex_digits() {
     assert_eq!(stream_sum(&format!("noise\n{sum}  /tmp/x\n")), Some(sum));
 }
 
-/// `build --capture` builds and stages only the capture binary of `ryn-ui`: the
-/// captures need no link of the app.
 #[test]
 fn a_capture_build_builds_and_copies_only_the_capture_binary() {
     let options = build_options(&args(&["--capture"])).unwrap();
@@ -417,7 +387,6 @@ fn a_nextest_run_takes_the_profile_of_the_container_unless_it_names_one() {
     }
 }
 
-/// A run of tests in a work container sets `RYN_REQUIRE_ALL`, so a test that skips fails.
 #[test]
 fn a_run_of_tests_requires_every_test() {
     assert_eq!(
@@ -454,8 +423,6 @@ fn a_run_of_tests_requires_every_test() {
     assert_eq!(words[5], "cargo");
 }
 
-/// nextest fails a run that ran no test only with `--no-tests=fail`. A run that names
-/// `--no-tests` keeps its own choice.
 #[test]
 fn a_nextest_run_that_runs_no_test_fails() {
     assert!(
@@ -472,7 +439,6 @@ fn a_nextest_run_that_runs_no_test_fails() {
     }
 }
 
-/// A word `test` that is not the subcommand does not make a run of tests.
 #[test]
 fn a_command_that_runs_no_tests_does_not_require_every_test() {
     for words in [
@@ -487,7 +453,6 @@ fn a_command_that_runs_no_tests_does_not_require_every_test() {
     }
 }
 
-/// `speech cargo` runs cargo through the same rule.
 #[test]
 fn the_words_of_another_cargo_run_get_the_same_rule() {
     assert_eq!(
@@ -530,9 +495,6 @@ fn another_cargo_command_keeps_its_words() {
     );
 }
 
-/// A run of tests in a work container takes the espeak-ng of the pinned version that `box
-/// setup build` builds into `.tools/` of the container: the espeak-ng of Ubuntu is older
-/// and gives other pinyin for Mandarin.
 #[test]
 fn a_run_of_tests_takes_the_espeak_ng_of_the_container() {
     let program = "READWYN_ESPEAK=/work/readwyn/.tools/espeak/out/container/espeak-ng";
@@ -548,14 +510,10 @@ fn a_run_of_tests_takes_the_espeak_ng_of_the_container() {
     }
     let words = cargo_words(&args(&["build", "-p", "ryn-tts"]));
     assert!(!words.iter().any(|w| w.starts_with("READWYN_ESPEAK")));
-    // `speech cargo` runs in the VM of the speech checks, which has no such build.
     let words = test_run_words(args(&["cargo", "test"]));
     assert!(!words.iter().any(|w| w.starts_with("READWYN_ESPEAK")));
 }
 
-/// A run of tests in a work container keeps its temporary files on the tmpfs of
-/// `TEST_TMP`, which the script empties before the run and after it; another command keeps
-/// the plain script.
 #[test]
 fn a_run_of_tests_keeps_its_temporary_files_in_memory_and_empties_them() {
     let words = cargo_words(&args(&["nextest", "run"]));

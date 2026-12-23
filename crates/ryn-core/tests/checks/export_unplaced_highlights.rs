@@ -1,7 +1,3 @@
-//! "Export" of the highlights of a book writes a highlight that is not in this copy of the
-//! book (another edition) under "Not found in this copy", as the list of the app shows it,
-//! not under the heading of the last chapter.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -39,14 +35,11 @@ fn an_export_writes_a_highlight_that_is_not_in_this_copy_under_no_chapter_of_the
     let lib = env.imported();
     let mut detail = env.core.book(&lib, DUNE).unwrap();
 
-    // A highlight of the last chapter, in this copy of the book.
     let mut placed = annotation("mac-1", "mac", "The spice must flow.");
     placed.chapter_title = Some("The Desert".to_owned());
     placed.chapter_index = Some(1);
     placed.chapter_progress = 0.5;
     placed.page = Some(PageNumber::Print("212".to_owned()));
-    // A highlight from `My Clippings.txt` of the Kindle whose text this copy does not
-    // have: no anchor, no page, no context, and no chapter. The cache lists it last.
     let unplaced = annotation(
         "kindle-1",
         "kindle",
@@ -60,7 +53,6 @@ fn an_export_writes_a_highlight_that_is_not_in_this_copy_under_no_chapter_of_the
         .text
         .find("A line that only the other edition has.")
         .expect("the export has the highlight");
-    // The heading that the highlight stands under: the last heading line before it.
     let heading = export.text[..at]
         .lines()
         .rfind(|line| line.starts_with("## "));

@@ -1,7 +1,3 @@
-// Brass plates in a few texture pages: the labels of the sections, the signs, and the
-// directories. Each page is one mesh, so that hundreds of plates cost a few draw calls. A plate
-// that the user can click gets an invisible proxy plane for picking.
-
 import * as THREE from 'three';
 import { drawPlate } from './spines.js';
 
@@ -15,9 +11,6 @@ export class PlateBatch {
     this.proxies = [];
   }
 
-  // Adds a plate of w × h metres at `position` ([x, y, z]), turned by `rotationY` (and tilted back
-  // by `tilt`). It shows `lines` (with font `sizes` in pixels), or what `draw(ctx, x, y, pw, ph)`
-  // draws. With `userData`, the plate gets a proxy plane for picking, which carries the userData.
   add({ w, h, ppm = 1400, lines = [], sizes = null, draw = null, position, rotationY = 0, tilt = 0, userData = null }) {
     let pw = Math.round(w * ppm), ph = Math.round(h * ppm);
     const k = Math.min(1, (PAGE - 2 * PAD) / pw, (PAGE - 2 * PAD) / ph);
@@ -38,7 +31,6 @@ export class PlateBatch {
     return null;
   }
 
-  // Draws the plates into pages and returns a group with one mesh for each page, and the proxies.
   build() {
     const group = new THREE.Group();
     const pages = [];
@@ -49,7 +41,6 @@ export class PlateBatch {
       pages.push(page);
       return page;
     };
-    // Shelf packing, tallest plates first.
     const order = [...this.items].sort((a, b) => b.ph - a.ph);
     let page = null;
     for (const it of order) {
@@ -103,13 +94,10 @@ export class PlateBatch {
   }
 }
 
-// Draws a directory: a title, then columns of lines. `columns` is [{heading, lines: [{num, text}]}].
-// Returns the rectangle of each line in plate units (0..1 from the top left), for picking.
 export function directoryDrawer(title, columns) {
   const rects = [];
   const draw = (ctx, x, y, w, h) => {
     drawPlate(ctx, x, y, w, h, [], { sizes: [1] });
-    // Inside the bevel of the plate, which is 3 % of its height wide.
     const pad = Math.max(w * 0.045, h * 0.075);
     const titleSize = Math.min(h * 0.055, w * 0.05);
     ctx.textBaseline = 'middle';
@@ -137,7 +125,6 @@ export function directoryDrawer(title, columns) {
     columns.forEach((col, c) => {
       const cx = x + pad + c * colW;
       engrave(col.heading, cx, top + lineH * 0.6, size * 1.08, 600, 'left', colW - pad);
-      // A thin engraved rule under the heading.
       ctx.fillStyle = 'rgba(58,42,18,0.55)';
       ctx.fillRect(cx, top + lineH * 1.15, colW - pad, Math.max(1, lineH * 0.03));
       col.lines.forEach((line, i) => {
@@ -148,7 +135,6 @@ export function directoryDrawer(title, columns) {
       });
     });
   };
-  // The line at a point of the plate: uv from three.js (v up).
   const lineAt = (uv) => {
     const px = uv.x, py = 1 - uv.y;
     return rects.find((r) => px >= r.x0 && px < r.x1 && py >= r.y0 && py < r.y1)?.line ?? null;

@@ -1,6 +1,3 @@
-//! The host of the tests of the area: a [`TestHost`] and the state of the area that `Core`
-//! holds in the app.
-
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -12,9 +9,6 @@ use ryn_store::{Store, StoredWord};
 
 use crate::{DeviceSyncFields, DeviceSyncHost};
 
-/// A [`DeviceSyncHost`] for a test: the folders of `host`, an empty list of MTP devices, and
-/// an ejector that refuses each eject until the test sets its own. The calls into the other
-/// areas fail: a test of this crate does not reach them.
 pub(crate) struct TestDeviceSyncHost {
     pub(crate) host: TestHost,
     fields: DeviceSyncFields,
@@ -23,7 +17,6 @@ pub(crate) struct TestDeviceSyncHost {
 ryn_host::forward_host!(TestDeviceSyncHost, host);
 
 impl TestDeviceSyncHost {
-    /// The host of a test over `host`.
     pub(crate) fn new(host: TestHost) -> TestDeviceSyncHost {
         let mtp = ryn_mtp::Devices::new(host.paths.app_support.join(crate::mtp::MIRRORS_FOLDER));
         // Not UI text: an error of a test.
@@ -35,7 +28,6 @@ impl TestDeviceSyncHost {
     }
 }
 
-/// The error of a call into another area, which the test host does not have.
 fn not_in_the_test_host() -> ApiError {
     // Not UI text: an error of a test.
     ApiError::other("not in the test host of ryn-device-sync")

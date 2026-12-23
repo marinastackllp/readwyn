@@ -11,15 +11,9 @@ path = "src/main.rs"
 
 [dependencies]
 libc.workspace = true
-# The home folder of the passwd database (`ryn_api::home`) and a child program with a deadline
-# (`ryn_api::child::run`): the roots and the commands of `host_disk`.
 ryn-api.workspace = true
-# The variable that turns a skip of a test into a failure, for each check, and the failed
-# tests of a log of nextest for the log of the landings (`ryn_test_rules::log`).
 ryn-test-rules.workspace = true
-# The addresses, the hosts, and the users in a note of a landing commit.
 regex.workspace = true
-# The time of a line of the log of the landings.
 time.workspace = true
 
 [dev-dependencies]

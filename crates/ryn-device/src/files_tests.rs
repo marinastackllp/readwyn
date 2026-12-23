@@ -11,7 +11,6 @@ fn a_new_temporary_file_takes_the_place_of_an_old_one_and_of_a_link() {
     drop(file);
     drop(new_temp_file(&temp).unwrap());
     assert_eq!(fs::read(&temp).unwrap(), b"");
-    // The link part runs on macOS and Linux only.
     #[cfg(unix)]
     {
         let victim = root.path().join("victim");
@@ -36,8 +35,6 @@ fn a_folder_at_the_path_of_a_temporary_file_is_an_error_with_its_path() {
     assert!(matches!(error, DeviceError::Io { path, .. } if path == temp));
 }
 
-/// The sync after a rename opens the file at its new name: a file that is not there is an
-/// error with its path, and the sync never goes through a link at that name.
 #[test]
 fn the_sync_after_a_rename_opens_the_file_at_its_new_name() {
     let root = tempfile::tempdir().unwrap();
@@ -50,7 +47,6 @@ fn the_sync_after_a_rename_opens_the_file_at_its_new_name() {
     let gone = root.path().join("gone.epub");
     let error = sync_renamed(&gone).unwrap_err();
     assert!(matches!(error, DeviceError::Io { path, .. } if path == gone));
-    // The link part runs on macOS and Linux only.
     #[cfg(unix)]
     {
         let link = root.path().join("link.epub");
@@ -60,9 +56,6 @@ fn the_sync_after_a_rename_opens_the_file_at_its_new_name() {
     }
 }
 
-/// Another entry than a regular file gives `InvalidInput` on each system, and the checked
-/// read gives no file for it: a folder (Windows refuses the open of a folder), and a link
-/// (Unix refuses the open of a link).
 #[test]
 fn another_entry_than_a_file_is_invalid_input_and_no_file() {
     let root = tempfile::tempdir().unwrap();
@@ -107,7 +100,6 @@ fn paths_that_fat_reads_as_one_file_have_one_fat_form() {
         fat_form("Books/Jane Austen - Pride And Prejudice.kepub.epub"),
         fat_form("books/Jane Austen - Pride and Prejudice.kepub.epub")
     );
-    // A name in decomposed form (NFD), as macOS can give it, and in another case.
     assert_eq!(
         fat_form("documents/E\u{301}mile.mobi"),
         fat_form("documents/émile.MOBI")
@@ -121,8 +113,6 @@ fn paths_that_fat_reads_as_one_file_have_one_fat_form() {
 
 #[test]
 fn a_book_file_is_found_in_another_unicode_form_and_letter_case() {
-    // The device stores the folder in lowercase and the name in decomposed form (NFD), as
-    // macOS writes it; the library records the path in composed form (NFC).
     let dir = tempfile::tempdir().unwrap();
     let stored = dir
         .path()
@@ -138,7 +128,6 @@ fn a_book_file_is_found_in_another_unicode_form_and_letter_case() {
     assert_eq!(stored_file(dir.path(), "Books/Piranesi.kepub.epub"), None);
     assert_eq!(stored_file(dir.path(), "../Piranesi.kepub.epub"), None);
 
-    // A write at the recorded path replaces the stored file and adds no second file.
     let target = found_device_file(dir.path(), recorded).unwrap();
     fs::write(&target, b"new book").unwrap();
     assert_eq!(fs::read(&stored).unwrap(), b"new book");
@@ -147,8 +136,6 @@ fn a_book_file_is_found_in_another_unicode_form_and_letter_case() {
     let names: Vec<_> = fs::read_dir(stored.parent().unwrap()).unwrap().collect();
     assert_eq!(names.len(), 1, "one file: {names:?}");
 
-    // A path where no file is goes into the folder that the volume finds: no second
-    // folder `Books` beside `books`.
     assert_eq!(
         found_device_file(dir.path(), "Books/New.kepub.epub").unwrap(),
         dir.path().join("books/New.kepub.epub")
@@ -172,7 +159,6 @@ fn a_stored_name_in_the_same_unicode_form_goes_before_another_letter_case() {
     fs::write(&other, b"b").unwrap();
     let names = fs::read_dir(dir.path()).unwrap().count();
     if names == 2 {
-        // A file system that keeps both names (not FAT): the exact name wins.
         assert_eq!(stored_file(dir.path(), "Emma.epub"), Some(exact));
         assert_eq!(stored_file(dir.path(), "EMMA.epub"), Some(other));
     }
@@ -247,7 +233,6 @@ fn a_name_beside_a_book_in_another_form_is_not_taken_from_another_book_of_that_f
     fs::write(&composed, b"sent").unwrap();
     fs::write(&decomposed, b"copied").unwrap();
     if fs::read_dir(dir.path()).unwrap().count() != 2 {
-        // APFS on a Mac keeps one file for both Unicode forms.
         ryn_test_rules::skip("the file system of the test keeps one file for both Unicode forms");
         return;
     }
@@ -255,22 +240,17 @@ fn a_name_beside_a_book_in_another_form_is_not_taken_from_another_book_of_that_f
     fs::create_dir(&decomposed_sdr).unwrap();
     let folders = FatFolders::default();
 
-    // The `.sdr` folder in NFD belongs to the book in NFD, not to the book in NFC.
     assert_eq!(beside(&folders, &composed), None);
     assert_eq!(beside(&folders, &decomposed), Some(decomposed_sdr.clone()));
-    // The book in NFC has its own folder: each book finds its own.
     let composed_sdr = dir.path().join("Caf\u{e9}.sdr");
     fs::create_dir(&composed_sdr).unwrap();
     let folders = FatFolders::default();
     assert_eq!(beside(&folders, &composed), Some(composed_sdr.clone()));
     assert_eq!(beside(&folders, &decomposed), Some(decomposed_sdr));
-    // A name that only the book in NFC gives more closely (another letter case in its own
-    // form) is its own.
     fs::remove_dir(&composed_sdr).unwrap();
     let upper = dir.path().join("CAF\u{c9}.sdr");
     fs::create_dir(&upper).unwrap();
     assert_eq!(beside(&FatFolders::default(), &composed), Some(upper));
-    // Once the book in NFC is gone (a removal), the folder of the other book stays its own.
     fs::remove_file(&composed).unwrap();
     assert_eq!(
         beside(&FatFolders::default(), &composed)
@@ -308,7 +288,6 @@ fn a_stored_name_byte_for_byte_goes_before_another_unicode_form() {
     }
 }
 
-/// True if `name` is a book file in these tests: a Kindle book extension.
 fn is_book(name: &str) -> bool {
     Path::new(name)
         .extension()
@@ -316,7 +295,6 @@ fn is_book(name: &str) -> bool {
         .is_some_and(|e| ["mobi", "azw", "pdf"].contains(&e.to_ascii_lowercase().as_str()))
 }
 
-/// The `.sdr` folder beside `book` that a read of the book takes ([`FatFolders::beside`]).
 fn beside(folders: &FatFolders, book: &Path) -> Option<PathBuf> {
     folders
         .beside(book, &is_book, &|book: &Path| book.with_extension("sdr"))

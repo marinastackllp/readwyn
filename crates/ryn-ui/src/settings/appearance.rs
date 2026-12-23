@@ -3,12 +3,9 @@ use ryn_api::{Accent, Scheme};
 use super::*;
 use crate::app_icon;
 
-/// The width of a theme choice (`.th-opt`) and the height of its picture (`.pv`).
 const THEME_WIDTH: f32 = 132.0;
 const THEME_HEIGHT: f32 = 86.0;
 
-/// An option of the library: its id, its text, its second line, whether it is on, and
-/// the change that turns it over.
 type LibraryOption = (
     &'static str,
     &'static str,
@@ -48,8 +45,6 @@ impl SettingsWindow {
         rows
     }
 
-    /// The themes, a choice of one for a screen reader: each theme says its name and
-    /// whether it is chosen, and the arrow keys choose the theme after or before.
     fn theme_choice(&self, t: &Theme, appearance: Appearance, cx: &mut Context<Self>) -> Div {
         let schemes = Scheme::ALL;
         let mut themes = div()
@@ -63,9 +58,6 @@ impl SettingsWindow {
                     return;
                 };
                 cx.stop_propagation();
-                // The next theme says no hint of the group: the hint was said as the focus
-                // came into the group. The theme that the focus leaves keeps its
-                // description.
                 this.radio_stepped.step(index, next);
                 this.set_appearance(
                     Appearance {
@@ -75,12 +67,6 @@ impl SettingsWindow {
                     cx,
                 )
             }));
-        // The pictures show what a theme colours; a screen reader hears it in words, so the
-        // reader does not look for another colour of the pages. Each theme says it: Orca
-        // says no description of the group, and a group without a description says its name
-        // once. The place comes first ([`radio_place`]). The hint is said as the focus
-        // comes into the group, not again on each arrow key
-        // ([`SettingsWindow::radio_stepped`]).
         for (index, scheme) in schemes.into_iter().enumerate() {
             let on = appearance.scheme == scheme;
             let colours = self
@@ -116,8 +102,6 @@ impl SettingsWindow {
         themes
     }
 
-    /// The swatches of the accent colour, a choice of one too: each says the name of its
-    /// colour. The name of the chosen colour follows them.
     fn accent_choice(&self, t: &Theme, appearance: Appearance, cx: &mut Context<Self>) -> Div {
         let accents = Accent::ALL;
         let mut swatches = div()
@@ -211,13 +195,10 @@ impl SettingsWindow {
     }
 }
 
-/// The picture of a theme (`.th-opt .pv`): the sidebar and three covers in its colours,
-/// or both halves for Match the Mac. The chosen one has an accent ring and a check.
 fn theme_picture(t: &Theme, scheme: Scheme, accent: Accent, on: bool) -> Div {
     let mut picture = picture_frame(t, scheme, accent, on);
-    // `overflow_hidden` clips to a rectangle, not to the rounded corners: on Linux the
-    // square corners of a dark fill showed outside the border. Each fill takes the radius
-    // of its corners itself: 10 px less the border of 1 px.
+    // `overflow_hidden` clips to a rectangle, not to the rounded corners, so each fill takes the
+    // radius itself: 10 px less the border of 1 px.
     let inner = if on { 10. } else { 9. };
     picture = match scheme {
         Scheme::Light | Scheme::Dark => {
@@ -322,11 +303,8 @@ fn theme_picture(t: &Theme, scheme: Scheme, accent: Accent, on: bool) -> Div {
     wrapper
 }
 
-/// The rounded box of a theme picture (`.th-opt .pv`), without its content. The box of
-/// Light and Dark has the window colour of its scheme under the sidebar and the body:
-/// at Larger text, the edge of the sidebar falls inside a pixel, and the page white
-/// showed between the two fills as a line of 1 px in the Dark picture. Match the system
-/// keeps no fill: its seam lies next to the light half.
+/// The box has a fill under the sidebar and the body: at Larger text, the edge between them falls
+/// inside a pixel, and a white line of 1 px showed in the Dark picture.
 fn picture_frame(t: &Theme, scheme: Scheme, accent: Accent, on: bool) -> Div {
     let under = match scheme {
         Scheme::Light | Scheme::Dark => Some(Theme::of(scheme == Scheme::Dark, accent).colors.win),
@@ -340,8 +318,6 @@ fn picture_frame(t: &Theme, scheme: Scheme, accent: Accent, on: bool) -> Div {
         .overflow_hidden()
         .flex()
         .when_some(under, |d, fill| d.bg(c(fill)))
-        // `.th-opt.on .pv` replaces the ring of `ctrl-line` with the gap and the accent
-        // ring: the chosen picture has no grey border.
         .when(!on, |d| d.border_1().border_color(c(t.colors.ctrl_line)))
 }
 
@@ -349,8 +325,6 @@ fn picture_frame(t: &Theme, scheme: Scheme, accent: Accent, on: bool) -> Div {
 #[path = "appearance_tests.rs"]
 mod tests;
 
-/// The options of the library: the progress under the covers, the counts in the sidebar,
-/// and the larger covers.
 fn library_options(t: &Theme, appearance: Appearance, cx: &mut Context<SettingsWindow>) -> Div {
     let options: [LibraryOption; 3] = [
         (
@@ -394,10 +368,6 @@ fn library_options(t: &Theme, appearance: Appearance, cx: &mut Context<SettingsW
     library
 }
 
-/// The foot of Appearance: the note that the changes apply at once. Only macOS has an app
-/// menu, a Help menu, and a menu bar that lists the keys. On every other system, About
-/// Readwyn, the manual, the introduction, and Keyboard shortcuts open from here, four
-/// buttons at the left (`LinuxSettings.dc.html`).
 fn appearance_foot(t: &Theme) -> AnyElement {
     let note = ui::sm(t).child(ryn_text::text!(
         "settings-appearance-changes-apply-right-away"

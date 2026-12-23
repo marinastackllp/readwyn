@@ -1,6 +1,3 @@
-//! An import counts the books with problems apart from the problems: one book with a missing
-//! file and a missing cover has two warnings, and it is one book with problems.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -44,7 +41,6 @@ fn an_import_counts_each_book_with_problems_once() {
     whole.calibre_library();
     let before = import(&whole);
 
-    // The EPUB file and the cover of "Dune" (book 1) are gone from the calibre library.
     let env = Env::new();
     let dune = env.calibre_library().join("Frank Herbert/Dune (1)");
     std::fs::remove_file(dune.join("Dune - Frank Herbert.epub")).unwrap();

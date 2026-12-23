@@ -1,11 +1,3 @@
-//! The Notebook, the reader, and the comic reader in Tamil, round 2 of the review: a
-//! Tamil text is longer than English, and each screen changes its layout to hold it. The
-//! language of a process is set once, before its first text, so these tests have a binary
-//! of their own.
-//!
-//! The text of these tests is 0.6 em a character (`common::FAKE_TEXT_EXCESS`): a Tamil
-//! word of many characters is wide here as it is wide on the screen.
-
 mod common;
 
 use common::*;
@@ -14,8 +6,6 @@ use ryn_api::*;
 use ryn_ui::LibraryWindow;
 use ryn_view::state::{NotebookView, Screen};
 
-/// Sets the language of the process to Tamil. The first call sets it; the calls after it
-/// change nothing.
 fn tamil() {
     ryn_text::set_language(ryn_text::Decision {
         language: "ta".to_owned(),
@@ -28,12 +18,10 @@ fn tamil() {
     );
 }
 
-/// The width of `text` on one line in the text of these tests: 0.6 em a character.
 fn drawn(text: &str, size: f32) -> f32 {
     text.chars().count() as f32 * 0.6 * size
 }
 
-/// True if `inner` is inside `outer`, with half a pixel of play.
 fn inside(inner: Bounds<Pixels>, outer: Bounds<Pixels>) -> bool {
     f(inner.left()) + 0.5 >= f(outer.left())
         && f(inner.right()) <= f(outer.right()) + 0.5
@@ -41,7 +29,6 @@ fn inside(inner: Bounds<Pixels>, outer: Bounds<Pixels>) -> bool {
         && f(inner.bottom()) <= f(outer.bottom()) + 0.5
 }
 
-/// Middlemarch with 14 highlights and 3 notes, as in the captures of the Notebook.
 fn middlemarch_notes() -> Fake {
     let mut row = row(1, "Middlemarch", &["George Eliot"]);
     row.highlights = 14;
@@ -64,9 +51,6 @@ fn notebook(
     (view, vcx)
 }
 
-/// U8. While a note is edited, Cancel and "Save note" stand together on one line at the
-/// right of the key hint (`NotebookEdit.dc.html`): "Save note" did not go to a line of its
-/// own under Cancel.
 #[test]
 fn the_buttons_of_a_note_stay_together_beside_the_hint() {
     let mut cx = TestAppContext::single();
@@ -91,8 +75,6 @@ fn the_buttons_of_a_note_stay_together_beside_the_hint() {
     );
 }
 
-/// U9. The count line of a book in the book list shows whole: the list grows, and the cut
-/// no longer hides the count of the notes ("14 ஹைலைட்டுகள் · 3 குறிப்…").
 #[test]
 fn the_count_line_of_a_book_shows_whole() {
     let mut cx = TestAppContext::single();
@@ -112,15 +94,12 @@ fn the_count_line_of_a_book_shows_whole() {
     );
 }
 
-/// U9. The search field of the Notebook is as wide as its placeholder: the cut hid "notes"
-/// and the verb ("ஹைலைட்டுகளிலும் குறி…").
 #[test]
 fn the_search_field_of_the_notebook_holds_its_placeholder() {
     let mut cx = TestAppContext::single();
     let (_view, vcx) = notebook(&mut cx, middlemarch_notes());
     let words = ryn_text::text!("notebook-search-highlights");
     let field = bounds(vcx, "notebook-search");
-    // The padding, the icon, the gap after it, and the edges of the field.
     assert!(
         f(field.size.width) >= drawn(words, 13.5) + 42. - 0.5,
         "{field:?} holds “{words}”"
@@ -128,8 +107,6 @@ fn the_search_field_of_the_notebook_holds_its_placeholder() {
     assert!(f(field.right()) <= 1280., "{field:?} in the window");
 }
 
-/// U9. The line of "All books" in My Words shows whole: "32 சொற்கள் · அனைத்து நூ…" hid
-/// "every library".
 #[test]
 fn the_line_of_all_words_shows_whole() {
     let mut cx = TestAppContext::single();
@@ -164,16 +141,12 @@ fn the_line_of_all_words_shows_whole() {
     settle(vcx);
     let words = ryn_view::notebook::all_words_line(32);
     let books = bounds(vcx, "notebook-books");
-    // The padding of the list and of the row, the cover, the gap, and the right edge.
     assert!(
         f(books.size.width) >= drawn(&words, 12.) + 83. - 0.5,
         "{books:?} holds “{words}”"
     );
 }
 
-/// U11. The book title of the back button of the reader shows whole beside a long chapter
-/// title: the buttons drop their labels, or the chapter title gets narrower, before the
-/// book title is cut to "Midd…".
 #[test]
 fn the_book_title_of_the_reader_bar_keeps_its_room() {
     tamil();
@@ -251,10 +224,6 @@ fn comic_reader(
     (view, vcx)
 }
 
-/// U12. The comic title of the back button keeps its least room beside the wide Tamil fit
-/// control, at 900 px and in private reading with the bookmarks open: Bookmarks drops its label,
-/// and the series title gets narrower or goes, before the comic title is cut ("The Lan…",
-/// or only "…").
 #[test]
 fn the_comic_title_of_the_comic_bar_keeps_its_room() {
     for (width, private) in [(900., false), (1280., true), (1280., false)] {
@@ -269,8 +238,6 @@ fn the_comic_title_of_the_comic_bar_keeps_its_room() {
         });
         let title = bounds(vcx, "comic-title");
         let fit = bounds(vcx, "comic-fit-page");
-        // The whole title, or its least room (`bar::BACK_TITLE_LEAST`): the text of these
-        // tests is wider than the real faces.
         let least = drawn("The Lantern Keeper #1", 13.5).min(160.);
         assert!(
             f(title.size.width) >= least - 0.5,

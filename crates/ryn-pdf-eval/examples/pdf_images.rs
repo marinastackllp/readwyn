@@ -1,7 +1,3 @@
-//! Writes each image that the pages draw, once for each placement, as PNG or JPEG files,
-//! in drawing order, for checking the image decoder:
-//! `cargo run -p ryn-pdf-eval --example pdf_images -- BOOK.pdf OUT FIRST LAST`.
-
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let data = std::fs::read(&args[0]).expect("the PDF");

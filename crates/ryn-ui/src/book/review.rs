@@ -1,7 +1,3 @@
-//! The Review tab of the book screen (`BookReview.dc.html`): the rating, the review that
-//! saves as the user types, the spoiler flag, "Share review…", and when the review goes to
-//! a reading service. The state is in `ryn_view::book` (`ReviewField`, `ReviewSave`).
-
 use ryn_text::text;
 use ryn_view::book::{self as view, ReviewSave};
 
@@ -9,8 +5,6 @@ use super::screen::{REVIEW_DELAY, REVIEW_RETRY, big_star};
 use crate::window::prelude::*;
 
 impl LibraryWindow {
-    /// The Review tab (`BookReview.dc.html`): the rating, the review that saves as the
-    /// user types, the spoiler flag, and when the review goes to a reading service.
     pub(crate) fn render_review_tab(
         &self,
         t: &Theme,
@@ -19,12 +13,8 @@ impl LibraryWindow {
         cx: &mut Context<Self>,
     ) -> Div {
         let rating = detail.row.rating;
-        // The rating under the pointer shows its fill and its words until the pointer
-        // leaves the stars (`BookReviewHover.dc.html`).
         let shown = self.book.rating_hover.or(rating);
         let rating_row = self.review_rating_row(t, rating, shown, cx);
-        // Which read the rating rates: the reading history shows the rating of each
-        // finished read (`BookReview.dc.html`).
         let read_line = self
             .state
             .shows_reading_history()
@@ -81,9 +71,6 @@ impl LibraryWindow {
         section
     }
 
-    /// The stars of the rating. They are one slider for the keyboard and a screen reader:
-    /// the arrow keys move the rating a quarter of a star; a click on a part of a star sets
-    /// it.
     fn review_stars(
         &self,
         t: &Theme,
@@ -107,8 +94,7 @@ impl LibraryWindow {
                     .value(ryn_view::format::rating_words(rating)),
             )
             .on_key_down(cx.listener(move |this, event: &gpui::KeyDownEvent, _, cx| {
-                // The step starts from the rating that the page shows now, which a key
-                // before this one can have changed since this frame.
+                // Not `rating`: a key before this one can have changed the rating since this frame.
                 let shown = this.state.book.detail.as_ref().and_then(|d| d.row.rating);
                 let now = i16::from(shown.unwrap_or(0));
                 let next = match event.keystroke.key.as_str() {
@@ -131,7 +117,6 @@ impl LibraryWindow {
             let mut cell = div()
                 .id(("review-star", star as usize))
                 .no_tab()
-                // The slider says the rating: five "★" say nothing more.
                 .a11y_hidden()
                 .debug_selector(move || format!("review-star-{star}"))
                 .relative()
@@ -140,8 +125,6 @@ impl LibraryWindow {
                 .cursor_pointer()
                 .hover(move |s| s.bg(c(hover)))
                 .child(big_star(t, fill));
-            // Four parts of the same width across the star: the pointer over a part shows
-            // the rating of that quarter, and a click sets it (`BookReviewHover.dc.html`).
             let part_width = 32. / f32::from(ryn_api::rating::QUARTERS);
             for part in 1..=ryn_api::rating::QUARTERS {
                 let value = view::rating_for_part(star, part);
@@ -172,8 +155,6 @@ impl LibraryWindow {
         stars
     }
 
-    /// The row of the rating: the heading, the stars, the words of the rating, and "Clear
-    /// rating".
     fn review_rating_row(
         &self,
         t: &Theme,
@@ -199,17 +180,12 @@ impl LibraryWindow {
                     .size(Size::Small)
                     .label(text!("book-clear-rating"))
                     .disabled(rating.is_none())
-                    // In `ink`: `.btn` comes after `.muted` in `quire.css`, so the board
-                    // draws "Clear rating" in the ink of a plain button (`BookReview.dc.html`).
                     .build(t)
-                    // Without a rating it does nothing, and it is no Tab stop: a screen
-                    // reader does not spend a key on "Clear rating grayed".
                     .when(rating.is_none(), |d| d.no_tab())
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.set_rating(None, cx))),
             )
     }
 
-    /// The field of the review.
     fn review_field(&self, t: &Theme, focused: bool, cx: &mut Context<Self>) -> Div {
         let focus = self.inputs.review.focus_handle(cx);
         ui::inp(t, false, focused)
@@ -218,8 +194,6 @@ impl LibraryWindow {
             .min_h(px(180.))
             .px(px(14.))
             .py(px(12.))
-            // `.inp.area`: `.inp` sets `font: inherit` after `.serif` in `quire.css`, so
-            // the review is in the UI face, at the size of `BookReview.dc.html`.
             .text_size(px(16.))
             .line_height(px(27.))
             .cursor_text()
@@ -227,8 +201,6 @@ impl LibraryWindow {
             .child(div().flex_1().min_w_0().child(self.inputs.review.clone()))
     }
 
-    /// The line under the field: whether the review is saved, its word count, the spoiler
-    /// flag, and "Share review…".
     fn review_footer(
         &self,
         t: &Theme,
@@ -238,10 +210,8 @@ impl LibraryWindow {
     ) -> Div {
         let colors = &t.colors;
         let saving = self.state.book.review.dirty;
-        // A screen reader hears that the review is saved once each save ends, from the
-        // status of the page (`LibraryWindow::send_review`). The line is no live status: it
-        // shows with the tab, and a live status would say "Saved as you type" at each visit
-        // of the tab, without a save.
+        // No live status: it would say "Saved as you type" at each visit of the tab. `send_review`
+        // says each save.
         let saved = div()
             .id(("review-saved", usize::from(saving)))
             .flex()
@@ -274,8 +244,6 @@ impl LibraryWindow {
             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                 this.set_review_spoilers(!spoilers, cx)
             }));
-        // "Share review…" (`BookReview.dc.html`): the card shows the text of the field, also
-        // before its save ends.
         let typed = {
             let mut typed = detail.clone();
             typed.review = Some(text.to_owned());
@@ -321,7 +289,6 @@ impl LibraryWindow {
         );
     }
 
-    /// The review field changed: the save waits a second for more typing.
     pub(crate) fn review_changed(&mut self, cx: &mut Context<Self>) {
         let text = self.inputs.review.read(cx).text();
         if !self.state.book.review.edited(&text) {
@@ -345,9 +312,6 @@ impl LibraryWindow {
         self.send_review(save, false, cx);
     }
 
-    /// Sends `save`. If it fails, the text of the review stays
-    /// ([`ryn_view::book::ReviewDraft`]), and it goes again after [`REVIEW_RETRY`]. `again`
-    /// is true for such a try: an error then gives no toast, because the first one said it.
     pub(crate) fn send_review(&mut self, save: ReviewSave, again: bool, cx: &mut Context<Self>) {
         let ReviewSave {
             target,
@@ -369,7 +333,6 @@ impl LibraryWindow {
                 }
                 let current = view.inputs.review.read(cx).text();
                 view.state.book.apply_review_saved(&saved, &save, &current);
-                // The page of the book says the save, once: nothing else said it.
                 if view.state.book.selected == Some(saved.book) {
                     view.say_on_page(text!("book-review-saved").to_owned());
                 }
@@ -378,8 +341,6 @@ impl LibraryWindow {
         );
     }
 
-    /// The window closes or the app quits: each review that is not saved goes to the library
-    /// at once, on this thread. No window is left to show an error.
     pub(crate) fn store_reviews_at_end(&mut self, cx: &App) {
         let field = self.inputs.review.read(cx).text();
         for save in self.state.book.review.take_unsaved(&field) {
@@ -391,9 +352,6 @@ impl LibraryWindow {
         }
     }
 
-    /// Sends each review that is not saved again after [`REVIEW_RETRY`], also the reviews
-    /// of books that the window left. While the app is hidden, the wait goes on, as for each
-    /// timer of the window ([`crate::presence`]).
     fn retry_reviews_later(&mut self, cx: &mut Context<Self>) {
         self.book.review_retry = cx.spawn(async move |this, cx| {
             cx.background_executor().timer(REVIEW_RETRY).await;

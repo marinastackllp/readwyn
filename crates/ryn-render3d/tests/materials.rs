@@ -1,10 +1,3 @@
-//! The material features of the realism: tints, the ORM map,
-//! cut-out leaves, rounded edges, planks, the view out of a window, decals, meshes that the
-//! bake does not see, the sky of the bake, the light level of the rooms, and the grade.
-//! Offscreen renders open no window, so these tests run on the host.
-//!
-//! Set `RYN_RENDER3D_OUT` to a folder to keep the images of the tests as PNG files.
-
 use ryn_render3d::{
     Camera, ColorSpace, Frame, Grade, Image, LightBake, Material, Mesh, Planks, Renderer, Scene,
     Settings, Sky, Sun, Texture, ToneMap, ViewPanorama,
@@ -110,14 +103,10 @@ fn a_tint_multiplies_the_base_colour_at_each_vertex() {
     );
 }
 
-/// A face with a narrow band of another tint, whose tint changes over a tenth of a millimetre
-/// (the rule on the spine of a far book), has no pixel darker than the band or brighter than
-/// the face: the tint of a pixel that a triangle covers only in part is a tint inside the
-/// triangle.
 #[test]
 fn a_narrow_band_of_a_tint_leaves_no_dots() {
     let mut mesh = wall(0);
-    // Slanted a little, so that the band crosses the pixels at every height.
+    // Slanted, so that the band crosses the pixels at every height.
     let rows = [0.0, 0.5, 0.5001, 0.5011, 0.5012, 1.0];
     let tints = [1.0, 1.0, 0.5, 0.5, 1.0, 1.0f32];
     let normal = mesh.normals[0];
@@ -191,8 +180,6 @@ fn the_orm_map_sets_roughness_and_metalness_and_alpha_cutoff_cuts_out() {
     let cut = at(&image, [-0.5, 1.0, -2.0]);
     let kept = at(&image, [0.5, 1.0, -2.0]);
     assert!(cut[2] > cut[0] + 40, "cut {cut:?}");
-    // Fully metallic: no diffuse light, so it is darker than a grey diffuse quad would be,
-    // and neutral.
     assert!(kept[2] < kept[0] + 30, "kept {kept:?}");
 }
 
@@ -201,7 +188,6 @@ fn rounded_edges_catch_the_light_near_the_edge_only() {
     let mut plain = Mesh::cuboid([0.0, 1.0, -2.0], [0.6, 0.6, 0.1], 0);
     let edges: Vec<[f32; 4]> = (0..plain.positions.len())
         .map(|i| {
-            // The +z face is the first four vertices: corner (0,0) at the bottom left.
             let q = i % 4;
             let (a, b) = [(0.0, 0.0), (0.6, 0.0), (0.6, 0.6), (0.0, 0.6)][q];
             [a, b, 0.6, 0.6]
@@ -327,7 +313,6 @@ fn a_window_shows_its_panorama_by_the_view_direction() {
         meshes: vec![wall(0)],
         ..Scene::default()
     };
-    // The camera looks along -z: azimuth atan2(-1, 0) = -π/2, u = 0.25: red.
     let (a, _) = render(&scene(0.0), false, Settings::default(), "panorama-0");
     let c = at(&a, [0.0, 1.0, -3.0]);
     assert!(c[0] > c[2] + 60, "{c:?}");
@@ -372,8 +357,6 @@ fn a_lifted_window_view_shows_the_panorama_above_the_view_direction() {
         meshes: vec![wall(0)],
         ..Scene::default()
     };
-    // A point of the window 0.2 rad below the eye: the land without the lift, the sky with
-    // a lift of 0.5 rad.
     let p = [0.0, 0.4, -3.0];
     let (a, _) = render(&scene(0.0), false, Settings::default(), "lift-0");
     let c = at(&a, p);
@@ -417,8 +400,6 @@ fn a_bright_window_view_keeps_its_detail_at_the_exposure_of_the_room() {
         meshes: vec![wall(0)],
         ..Scene::default()
     };
-    // The exposure of a room is far higher than that of the view: without the pull, both
-    // halves burn out to white.
     let settings = Settings {
         exposure: 8.0,
         ..Settings::default()
@@ -429,9 +410,6 @@ fn a_bright_window_view_keeps_its_detail_at_the_exposure_of_the_room() {
     assert!(lum(sky) > lum(land) + 25.0, "sky {sky:?}, land {land:?}");
 }
 
-/// At dusk a photographer shows the windows darker than the burnt-out pull of the day: a
-/// deep blue, a little brighter than the walls beside them. `Material::view_pull` sets the
-/// largest luminance of the view at the exposure of the frame.
 #[test]
 fn the_pull_of_a_window_view_sets_its_brightness_at_any_exposure() {
     let pano = solid([120, 150, 230, 255], 8, ColorSpace::Srgb);
@@ -502,8 +480,6 @@ fn a_decal_darkens_what_lies_under_it() {
     }
 }
 
-/// A closed box room of 4 × 2.5 × 4 m with a window of 1 × 1 m in its +x wall, and the
-/// sun outside shining through it. `glass`: a quad in the window, hidden from the bake.
 fn room_with_window(glass: bool) -> Scene {
     let t = 0.1;
     let mut m = Mesh::cuboid([0.0, -t / 2.0, 0.0], [4.0 + 2.0 * t, t, 4.0 + 2.0 * t], 0);
@@ -571,7 +547,6 @@ fn glass_hidden_from_the_bake_lets_the_light_in() {
 
 #[test]
 fn the_light_level_counts_only_the_surfaces_inside_the_rooms() {
-    // Outside, the walls face the sun and the sky: with them, the level is far brighter.
     let inside = room_with_window(true);
     let everywhere = Scene {
         interior: Vec::new(),
@@ -636,8 +611,6 @@ fn the_grade_darkens_the_corners_and_agx_keeps_a_grey_wall_neutral() {
 
 #[test]
 fn a_normal_map_tilts_the_normal_toward_its_x_right_and_its_y_up() {
-    // A wall facing the camera, with u to the right and v down (Mesh::quad), lit from the
-    // right and above.
     let scene = |map: [u8; 4]| Scene {
         textures: vec![solid(map, 4, ColorSpace::Linear)],
         materials: vec![Material {
@@ -738,8 +711,6 @@ fn tints_and_edges_survive_the_unwrap_of_the_light_map() {
 
 #[test]
 fn the_light_level_counts_only_the_materials_that_the_scene_names() {
-    // A box of its own material outside the room, in the sun: the level of that box alone
-    // is far brighter than the level of the walls inside.
     let mut scene = room_with_window(true);
     scene
         .meshes
@@ -760,8 +731,7 @@ fn the_light_level_counts_only_the_materials_that_the_scene_names() {
     assert!(b > a * 3.0, "walls {a}, the box outside {b}");
 }
 
-/// One ASTC block of one colour (a void-extent block of the ASTC specification): 16-bit
-/// UNORM RGBA after a header that marks the block as constant.
+/// A void-extent block of the ASTC specification.
 fn astc_constant(rgba: [u16; 4]) -> [u8; 16] {
     let mut b = [0u8; 16];
     b[..8].copy_from_slice(&0xFFFF_FFFF_FFFF_FDFCu64.to_le_bytes());

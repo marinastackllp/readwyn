@@ -1,31 +1,10 @@
 #!/usr/bin/env bash
-# Builds the Linux packages on this Mac, for x86_64 and arm64: make-linux-packages
-# [app] [server] [ARCH...]. The packages go to target/linux-packages/.
-#
-# - app: readwyn_<version>-1_<arch>.deb and readwyn-<version>-1.<arch>.rpm, the desktop
-#   app with its icons, its command-line program readwyn-cli, and its menu entry and metadata in
-#   each language of locales/, and the udev rule of the MTP e-readers
-#   (linux/app/60-readwyn-mtp.rules).
-# - server: readwyn-server_<version>-1_<arch>.deb, readwyn-server-<version>-1.<arch>.rpm,
-#   and readwyn-server-<version>-<arch>.tar.gz, the headless server.
-#
-# The binaries link against the C library of Ubuntu 22.04 LTS (glibc 2.35), so the
-# packages install on Ubuntu 22.04 and later, Debian 12 and later, and the Fedora
-# releases that Fedora supports. It needs cargo-zigbuild, cargo-deb, and
-# cargo-generate-rpm (`cargo install cargo-zigbuild cargo-deb cargo-generate-rpm`), which
-# build the packages without dpkg and rpm. This Mac has no `ldd`, so the requirements are
-# written out in the manifest of crates/ryn-app (`auto-req = "no"` for rpm).
-#
-# PACKAGE_VERSION gives the packages another version than the crates, for the check of
-# an update: a package of a newer version that installs over the older one. The program
-# in it is the same. PACKAGE_OUT names another folder for the packages. PACKAGE_KNOBS=1 builds
-# the app with the developer knobs (the feature knobs), for the check of the update notice
-# with READWYN_UPDATE_URL, and writes the packages into target/linux-packages-knobs/ unless
-# PACKAGE_OUT names a folder. A package with the knobs is never published.
-#
-# The files that go into a package are staged in target/linux-packages/ in every case: the
-# manifests of ryn-app and ryn-headless name these paths. Each build of an architecture stages
-# the files of that architecture again.
+# The binaries link against glibc 2.35 of Ubuntu 22.04 LTS: the packages install on Ubuntu 22.04 and
+# later, Debian 12 and later, and the Fedora releases that Fedora supports.
+# PACKAGE_VERSION and PACKAGE_KNOBS are for checks of an update. Never publish a package with the
+# knobs.
+# The files of a package are staged in target/linux-packages/ in every case: the manifests of
+# ryn-app and ryn-headless name these paths.
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -60,12 +39,8 @@ if [[ -n "${PACKAGE_VERSION:-}" ]]; then
 fi
 [[ ${#arches[@]} -gt 0 ]] || arches=(x86_64 aarch64)
 mkdir -p "$OUT" "$STAGE"
-# The build that About Readwyn and a crash report show, compiled into the app
-# (`bundle_version` in crates/ryn-ui/src/about.rs): the year and the month.
 export READWYN_BUILD="${READWYN_BUILD:-$(date '+%Y.%m')}"
 
-# The scripts of the packages of KIND, with the functions of linux/KIND/units.sh in
-# place of the line #UNITS#.
 units_into() {
     awk -v unitsfile="$2" '
         BEGIN {
@@ -93,9 +68,6 @@ scripts() {
     done
 }
 
-# Cross-compiles the release binary BIN of PACKAGE for ARCH, without its symbols, with
-# the environment of tools/readwyn-linux (the libraries of Linux in the sysroot, and no
-# cache wrapper).
 build() {
     local arch="$1" package="$2" bin="$3" features=()
     [[ -z "${PACKAGE_KNOBS:-}" || "$package" != ryn-app ]] || features=(--features knobs)
@@ -110,7 +82,6 @@ server() {
         ${deb_version[@]+"${deb_version[@]}"} --output "$OUT/" >&2)
     (cd "$REPO" && cargo generate-rpm -p crates/ryn-headless --target "$triple" \
         ${rpm_version[@]+"${rpm_version[@]}"} --output "$OUT/" >&2)
-    # The tar file, for a system without deb or rpm (many NAS systems).
     local name="readwyn-server-$VERSION-$arch" stage="$STAGE/stage/readwyn-server-$VERSION-$arch"
     rm -rf "$stage"
     mkdir -p "$stage"
@@ -119,8 +90,6 @@ server() {
     COPYFILE_DISABLE=1 tar -C "$STAGE/stage" --no-xattrs -czf "$OUT/$name.tar.gz" "readwyn-server-$VERSION-$arch"
 }
 
-# ONNX Runtime for listening: the library of ARCH from .tools/linux-sysroot/ARCH/onnxruntime
-# (tools/fetch-linux-sysroot), at /usr/lib/readwyn/libonnxruntime.so.
 stage_onnxruntime() {
     local from="$REPO/.tools/linux-sysroot/$1/onnxruntime" stage="$STAGE/onnxruntime"
     if [[ ! -f "$from/libonnxruntime.so" ]]; then
@@ -132,9 +101,6 @@ stage_onnxruntime() {
     cp "$from/libonnxruntime.so" "$from/LICENSE" "$from/ThirdPartyNotices.txt" "$stage/"
 }
 
-# espeak-ng for listening: the program of ARCH, built by tools/espeak-build with zig, at
-# /usr/lib/readwyn/espeak-ng, with its licence and the note of its source. The data comes with
-# each download of voices.
 stage_espeak() {
     local out="$REPO/.tools/espeak/out" stage="$STAGE/espeak-ng"
     (cd "$REPO" && cargo run --release -p espeak-build -- linux "$1" "$REPO/.tools" >&2)
@@ -146,9 +112,6 @@ stage_espeak() {
     cp "$out/linux-$1/espeak-ng" "$out/COPYING" "$out/SOURCE.txt" "$stage/"
 }
 
-# The menu entry and the AppStream metadata, with the name, the comment, and the summary
-# of the app in each language of locales/: tools/language-declarations writes them from the
-# templates of linux/app/ into target/linux-packages/app/.
 stage_menu_entry() {
     local stage="$STAGE/app" file
     rm -rf "$stage"
@@ -162,7 +125,6 @@ stage_menu_entry() {
 app() {
     local arch="$1" triple="$1-unknown-linux-gnu"
     build "$arch" ryn-app readwyn
-    # The command-line program: it runs `readwyn --cli`.
     build "$arch" ryn-cli-launcher readwyn-cli
     stage_onnxruntime "$arch"
     stage_espeak "$arch"
@@ -179,5 +141,4 @@ for kind in "${kinds[@]}"; do
         "$kind" "$arch"
     done
 done
-# The tar packages are only there after a build of the server.
 ls -1 "$OUT"/*.deb "$OUT"/*.rpm "$OUT"/*.tar.gz 2>/dev/null || true

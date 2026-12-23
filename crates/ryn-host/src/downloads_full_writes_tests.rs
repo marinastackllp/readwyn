@@ -1,10 +1,5 @@
-//! A download writes its file in whole pieces, whatever pieces the network gives: the
-//! number of writes of a file depends only on its size, so a fault at the third write of a
-//! file acts in each run. The bytes that wait go to the file at the end, at a stop, and before a lost connection ([`Pending`]).
-
 use super::*;
 
-/// A file that counts its writes and keeps their sizes.
 #[derive(Default)]
 struct Writes {
     sizes: Vec<usize>,
@@ -23,7 +18,6 @@ impl Write for Writes {
     }
 }
 
-/// The writes of `data` that comes from the network in pieces of `piece` bytes.
 fn written(data: &[u8], piece: usize) -> Writes {
     let mut out = Writes::default();
     let mut pending = Pending::new(4096);
@@ -50,8 +44,6 @@ fn the_bytes_that_wait_go_to_the_file_at_a_flush() {
     let mut pending = Pending::new(4096);
     pending.add(&[1; 20], &mut out).unwrap();
     assert!(out.sizes.is_empty());
-    // A stop or a lost connection writes the bytes that arrived: a new try goes on from
-    // them.
     pending.flush(&mut out).unwrap();
     assert_eq!(out.bytes, [1; 20]);
     pending.flush(&mut out).unwrap();

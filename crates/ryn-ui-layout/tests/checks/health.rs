@@ -1,7 +1,3 @@
-//! Library health (`HealthDuplicates.dc.html`, `HealthChecks.dc.html`): the place in the
-//! sidebar, the duplicate groups with their books side by side, the list of checks, the
-//! findings, and the review of "Add books" (`ImportDuplicates.dc.html`).
-
 use crate::common;
 
 use common::*;
@@ -65,7 +61,6 @@ fn the_panel_shows_each_duplicate_group_with_its_books_side_by_side() {
     assert_eq!(f(header.size.height), 52.);
     let group = bounds(vcx, "health-group 0");
     let column = bounds(vcx, "health-duplicates-column");
-    // The groups sit 28 px from the edge of the page, in a column at most 1000 px wide.
     assert_eq!(f(column.left()), 236.);
     assert_eq!(f(group.left()), 236. + 28.);
     assert!(f(group.size.width) <= 1000. - 56. + 0.5, "{group:?}");
@@ -123,14 +118,12 @@ fn the_review_of_add_books_shows_each_file_with_its_choices() {
     assert!(vcx.debug_bounds("add-review 1").is_some());
     assert!(vcx.debug_bounds("add-choice 0 2").is_some());
     assert!(vcx.debug_bounds("add-choice 1 2").is_none());
-    // A title in Latin quotation marks keeps the gap of 4 px before "· EPUB" (AE2).
     let title = bounds(vcx, "add-review-title 0");
     let format = bounds(vcx, "add-review-format 0");
     assert!(
         (f(format.left()) - f(title.right()) - 4.).abs() < 0.5,
         "{title:?} {format:?}"
     );
-    // The note stands 4 px under the choices (`ImportDuplicates.dc.html`).
     let (choice, note) = (
         bounds(vcx, "add-choice 1 0"),
         bounds(vcx, "add-review-note 1"),
@@ -141,7 +134,6 @@ fn the_review_of_add_books_shows_each_file_with_its_choices() {
         "{note:?} under {choice:?}"
     );
     update(&view, vcx, |v, _, cx| v.skip_all(cx));
-    // A debug bound can stay from an earlier frame: the view state proves the sheet is gone.
     view.read_with(vcx, |v, _| assert!(v.state.health.review.is_none()));
 }
 
@@ -209,7 +201,6 @@ fn fetch_a_cover_with_a_taller_cover_opens_edit_details_with_it() {
     update(&view, vcx, |v, window, cx| {
         v.edit_from_health(BookId(1), EditFrom::FetchCover, window, cx)
     });
-    // The sheet opens when the book has loaded.
     vcx.executor()
         .advance_clock(std::time::Duration::from_millis(100));
     settle(vcx);
@@ -439,9 +430,6 @@ fn the_found_details_show_in_the_panel_and_their_review_ticks_each_field() {
     });
 }
 
-/// While the app reads the files, the counts of the checks still change. The note
-/// "Reading the files of the library: N left." stands at the head of the list of checks,
-/// also beside a check that is not of the group Files (`HealthChecksReading.dc.html`).
 #[test]
 fn the_note_of_the_files_read_stands_at_the_head_of_the_list_of_checks() {
     let mut cx = TestAppContext::single();
@@ -474,10 +462,6 @@ fn the_note_of_the_files_read_stands_at_the_head_of_the_list_of_checks() {
     );
 }
 
-/// With Larger text at 150 % (a layout of 853 px), the list of checks (268 px) and the
-/// findings (420 px at least) do not fit side by side: the list takes the whole width,
-/// with its groups in columns, and the findings come under it
-/// (`HealthChecksLarger150.dc.html`). Without it, an author showed one letter on each line.
 #[test]
 fn with_larger_text_at_150_the_list_of_checks_stacks_over_the_findings() {
     let mut cx = TestAppContext::single();
@@ -493,7 +477,6 @@ fn with_larger_text_at_150_the_list_of_checks_stacks_over_the_findings() {
     assert!(f(list.size.width) > 268. + 300., "{list:?}");
     assert!(f(finding.top()) >= f(list.bottom()), "{finding:?} {list:?}");
     assert!(f(finding.size.width) >= 420. - 64., "{finding:?}");
-    // The groups stand side by side: Series starts beside Details, not under it.
     let details = bounds(vcx, "health-check missing-details");
     let series = bounds(vcx, "health-check series-gap");
     assert!(
@@ -502,7 +485,6 @@ fn with_larger_text_at_150_the_list_of_checks_stacks_over_the_findings() {
     );
 }
 
-/// At 125 % (a layout of 1024 px) the list and the findings still fit side by side.
 #[test]
 fn with_larger_text_at_125_the_list_of_checks_stays_beside_the_findings() {
     let mut cx = TestAppContext::single();
@@ -519,9 +501,6 @@ fn with_larger_text_at_125_the_list_of_checks_stays_beside_the_findings() {
     assert!(f(finding.left()) >= f(list.right()), "{finding:?}");
 }
 
-/// The facts of a book (`dl.facts`) keep the margin of 1em that the browser gives a `dl`
-/// under it: `.facts` sets only its top margin (`HealthDuplicates.dc.html`). Under the
-/// facts of a group are 12.5 px of that margin, the padding of 18 px, and the border.
 #[test]
 fn the_facts_of_a_duplicate_keep_the_margin_of_the_board_under_them() {
     let mut cx = TestAppContext::single();
@@ -537,9 +516,6 @@ fn the_facts_of_a_duplicate_keep_the_margin_of_the_board_under_them() {
     );
 }
 
-/// The merge sheet (`HealthMerge.dc.html`): the line of a format that both books have
-/// ends 2 px under its text (`padding: 8px 0 2px`), and "The kept book gets" is a list
-/// of rows 20 px high, 2 px apart (`.facts`, `gap: 2px`).
 #[test]
 fn the_merge_sheet_keeps_the_spacing_of_the_board() {
     let mut cx = TestAppContext::single();
@@ -577,10 +553,6 @@ fn the_merge_sheet_keeps_the_spacing_of_the_board() {
     );
 }
 
-/// `HealthMerge.dc.html`: the foot `.sh-f` has the note, an empty `.grow`, and the buttons,
-/// 10 px apart. The note wraps, so that "Combine" keeps the 24 px at the right of the sheet,
-/// and it ends 20 px before "Cancel". In the seventh check the note stayed on one line and
-/// pushed "Combine" past the right edge of the sheet.
 #[test]
 fn the_note_of_the_merge_sheet_wraps_and_combine_keeps_24_px_at_the_right() {
     let mut cx = TestAppContext::single();
@@ -624,10 +596,6 @@ fn the_note_of_the_merge_sheet_wraps_and_combine_keeps_24_px_at_the_right() {
     assert!(f(note.size.height) > 20., "the note wraps: {note:?}");
 }
 
-/// The rows of a fix (`HealthFixCase.dc.html`, `.chg`): a grid of 28 px, 120 px, and
-/// the rest, 10 px apart. A row is 8 px above and under a line of 20 px, and the rule of
-/// the next row: the lines are 37 px apart. The new value is a chip in the line: it adds
-/// no height.
 #[test]
 fn the_rows_of_a_fix_keep_the_columns_of_the_board() {
     let mut cx = TestAppContext::single();
@@ -682,9 +650,6 @@ fn the_rows_of_a_fix_keep_the_columns_of_the_board() {
     assert_eq!(f(value.left()) - f(first.left()), 28. + 10. + 120. + 10.);
 }
 
-/// In the review of found details (`HealthMissingReview.dc.html`), the value of a field
-/// of one line is a chip as wide as its text (`.new` is inline), not a band across the
-/// column.
 #[test]
 fn the_chip_of_a_found_isbn_is_as_wide_as_its_text() {
     let mut cx = TestAppContext::single();
@@ -709,10 +674,6 @@ fn the_chip_of_a_found_isbn_is_as_wide_as_its_text() {
     );
 }
 
-/// In the review of found details (`HealthMissingReview.dc.html`), the chip of the size
-/// of a found cover ("540 × 810") is at the top of the thumbnail: `.fv .vl .new
-/// { align-self: flex-start }` applies inside `.cvr` too. Before, the app centred the
-/// chip on the thumbnail, about 6 px lower.
 #[test]
 fn the_size_of_a_found_cover_is_at_the_top_of_its_thumbnail() {
     let mut cx = TestAppContext::single();
@@ -755,10 +716,6 @@ fn the_size_of_a_found_cover_is_at_the_top_of_its_thumbnail() {
     );
 }
 
-/// `HealthMerge.dc.html`: the merge sheet is 743 px high and ends 5 px over the bottom of
-/// a window 800 px high; the board holds it to no bottom padding. A sheet with more than
-/// the window has room for ends at the bottom of the window, and its body scrolls. Before,
-/// the sheet stopped 24 px over the bottom and cut the last line of the board.
 #[test]
 fn a_tall_merge_sheet_reaches_the_bottom_of_the_window() {
     let mut cx = TestAppContext::single();
@@ -802,9 +759,6 @@ fn a_tall_merge_sheet_reaches_the_bottom_of_the_window() {
     assert_eq!(f(sheet.bottom()), 800., "{sheet:?}");
 }
 
-/// `HealthOneName.dc.html`: the spellings and the changes are in `.sh-b`, 20 px from the
-/// top and the bottom of the body, 12 px apart. Before, the changes were 8 px under the
-/// spellings and 12 px over the foot, and the sheet was 13 px shorter than the board.
 #[test]
 fn use_one_name_keeps_the_padding_of_the_board() {
     let mut cx = TestAppContext::single();
@@ -862,9 +816,6 @@ fn use_one_name_keeps_the_padding_of_the_board() {
     );
 }
 
-/// `HealthMissingReview.dc.html`: the fields of a book (`.fv`) are children of `.bk`,
-/// whose gap of 6 px is also between two fields. Before, two fields touched, and each
-/// field after the first stood 6 px too high.
 #[test]
 fn the_found_fields_of_a_book_are_6_px_apart() {
     let mut cx = TestAppContext::single();
@@ -890,8 +841,6 @@ fn the_found_fields_of_a_book_are_6_px_apart() {
     );
 }
 
-/// `HealthChecksIgnored.dc.html`: "Show 1 ignored" under the findings opens the ignored
-/// finding, and its "Show again" reaches the backend.
 #[test]
 fn show_ignored_lists_the_ignored_findings_and_show_again_reaches_the_backend() {
     let mut cx = TestAppContext::single();
@@ -923,8 +872,6 @@ fn show_ignored_lists_the_ignored_findings_and_show_again_reaches_the_backend() 
     );
 }
 
-/// `HealthNotDuplicatesUndo.dc.html`: "Not duplicates" says so in a toast with Undo, and
-/// Undo sends the books of the group back.
 #[test]
 fn not_duplicates_offers_undo_in_its_toast() {
     let mut cx = TestAppContext::single();
@@ -947,8 +894,6 @@ fn not_duplicates_offers_undo_in_its_toast() {
     view.read_with(vcx, |v, _| assert!(v.state.health.undo.is_none()));
 }
 
-/// "Add as a new book" of the review shows every book of the library, so the search ends:
-/// its text also leaves the search field.
 #[test]
 fn a_new_book_of_the_review_empties_the_search_field() {
     let mut cx = TestAppContext::single();
@@ -982,8 +927,6 @@ fn a_new_book_of_the_review_empties_the_search_field() {
     });
 }
 
-/// The second click of a double click comes before the reply of the first: the merge goes
-/// once, and its toast stays. After an error, the button works again.
 #[test]
 fn a_double_click_on_combine_merges_once() {
     let mut cx = TestAppContext::single();
@@ -1073,9 +1016,6 @@ fn assert_under(vcx: &mut gpui::VisualTestContext, above: &'static str, under: &
     );
 }
 
-/// `HealthDuplicatesMany.dc.html` and `HealthMergeMany.dc.html`: in a group of many copies,
-/// each copy keeps the room for its cover, the labels of its facts, and a date beside them.
-/// The copies of the last row stand under the copies of the row above.
 #[test]
 fn each_copy_of_a_large_group_has_room_for_its_facts() {
     const FACTS: [&str; 6] = [
@@ -1094,7 +1034,6 @@ fn each_copy_of_a_large_group_has_room_for_its_facts() {
         "merge-keep 4",
         "merge-keep 5",
     ];
-    // The labels of 78 px, the gap of 8 px, and "12 Mar 2019".
     let facts_least = 78. + 8. + 70.;
     for copies in [3, 4, 5, 6] {
         let mut cx = TestAppContext::single();
@@ -1132,7 +1071,6 @@ fn each_copy_of_a_large_group_has_room_for_its_facts() {
         }
         for name in &KEEPS[..copies as usize] {
             let card = bounds(vcx, name);
-            // The padding of 14 px at both sides, the cover, and its gap.
             assert!(
                 f(card.size.width) >= 28. + 60. + 14. + facts_least,
                 "{copies} copies, {name}: {card:?}"

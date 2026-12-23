@@ -1,8 +1,3 @@
-//! The page reader of a comic. It shows one page, or two pages side by
-//! side, of the images that the backend extracts, in the reading direction of the comic.
-//! It holds no business logic: the pages, the direction, the position, and the time left
-//! come from the backend.
-
 use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -53,21 +48,13 @@ actions!(
 
 // Not UI text: a key context.
 pub const COMIC_CONTEXT: &str = "Comic";
-/// The key context of the page reader in full screen: Escape leaves full screen.
 // Not UI text: a key context.
 const FULL_SCREEN_CONTEXT: &str = "Comic full_screen";
 
-/// True on the systems whose screen reader says the description of the focused node when
-/// it changes: Orca on AT-SPI does, VoiceOver on macOS does not. The same rule as
-/// `crate::reader::bars::FOCUS_SAYS_ITS_DESCRIPTION` of the text reader.
 const FOCUS_SAYS_ITS_DESCRIPTION: bool = cfg!(all(unix, not(target_os = "macos")));
 
-/// The key bindings of the page reader. The arrow keys follow the reading direction:
-/// in a comic that reads from right to left, the left arrow goes to the next page.
 pub fn bindings() -> Vec<KeyBinding> {
     let c = Some(COMIC_CONTEXT);
-    // The page keys do not apply while a menu has the focus: there the arrow keys move
-    // through the items.
     let pages = Some("Comic && !Menu"); // Not UI text: a key context.
     vec![
         crate::keys::binding("right", TurnRight, pages),
@@ -79,7 +66,6 @@ pub fn bindings() -> Vec<KeyBinding> {
         crate::keys::binding("down", ScrollDown, pages),
         crate::keys::binding("up", ScrollUp, pages),
         crate::keys::binding("escape", CloseComic, c),
-        // In full screen, Escape on the page leaves full screen; the comic stays open.
         crate::keys::binding("escape", LeaveFullScreen, Some("Comic && full_screen")),
         crate::keys::binding("cmd-=", ZoomIn, c),
         crate::keys::binding("cmd-+", ZoomIn, c),
@@ -92,11 +78,8 @@ pub fn bindings() -> Vec<KeyBinding> {
     .collect::<Vec<_>>()
 }
 
-/// The decoded page images that the reader keeps: the spread, and the spreads before and
-/// after it.
 const KEEP_IMAGES: usize = 8;
 const ARROW_SCROLL: f32 = 80.0;
-/// The width of the shade on each side of the fold of two pages.
 const SPINE_FADE: f32 = 16.0;
 
 pub enum ComicEvent {
@@ -106,7 +89,6 @@ pub enum ComicEvent {
 
 pub struct ComicView {
     backend: Arc<dyn Backend>,
-    /// The state that every front end shares.
     pub state: ComicState,
     focus: FocusHandle,
     theme: &'static Theme,
@@ -118,14 +100,9 @@ pub struct ComicView {
     swipe: Swipe,
     pinch_zoom: Option<f32>,
     bookmarks: bookmarks::BookmarkList,
-    /// The focus of the page area: a tab stop after the top bar, which a screen reader
-    /// finds with the title of the comic and its place. The root of the reader holds
-    /// `focus` and is no tab stop.
     page_focus: FocusHandle,
-    /// What the reader says without a move of the focus, and its count: each text is a
-    /// live node of its own. The keys of the page, at the open and on F1.
+    /// The count makes each text a live node of its own.
     said: Option<(usize, String)>,
-    /// Full screen: the bars hide (`crate::reader::full_screen`).
     pub full_screen: FullScreenUi,
 }
 
@@ -138,7 +115,6 @@ impl Focusable for ComicView {
 }
 
 impl ComicView {
-    /// The focus of the whole view: while it holds the focus, the page does not take it.
     pub(crate) fn root_focus(&self) -> FocusHandle {
         self.focus.clone()
     }
@@ -159,7 +135,6 @@ impl ComicView {
         Self::new_as(backend, library, comic, settings, false, cx)
     }
 
-    /// [`Self::new`], that reads privately if `private` is true.
     pub fn new_as(
         backend: Arc<dyn Backend>,
         library: LibraryId,
@@ -205,14 +180,10 @@ impl ComicView {
             said: None,
             full_screen: FullScreenUi::default(),
         };
-        // A screen reader hears the keys of the page once, when the comic opens: the reader
-        // learns which key turns forward, also in a comic that reads from right to left.
         view.say_keys();
         view
     }
 
-    /// Says the keys of the page to a screen reader: at the open, and on F1. In a comic
-    /// that reads from right to left, the left arrow goes on.
     pub fn say_keys(&mut self) {
         let words = if self.state.comic.direction == ReadingDirection::RightToLeft {
             ryn_text::text!(
@@ -230,7 +201,6 @@ impl ComicView {
         self.say(words);
     }
 
-    /// Says `words` to a screen reader once, in a live node of its own.
     fn say(&mut self, words: String) {
         let count = self.said.as_ref().map_or(0, |(count, _)| count + 1);
         self.said = Some((count, words));
@@ -256,8 +226,6 @@ impl ComicView {
         self.state.pages_ready()
     }
 
-    /// True if the image of page `index` failed to extract. The page shows the
-    /// placeholder until the spread changes; then it extracts again.
     pub fn page_failed(&self, index: usize) -> bool {
         self.state.page_failed(index)
     }
@@ -280,8 +248,6 @@ impl ComicView {
         }
     }
 
-    /// A turn of a key: a turn past the last or the first spread says "End of the book" or
-    /// "Start of the book".
     fn turn_by_key(&mut self, delta: isize, cx: &mut Context<Self>) {
         if self.state.turn_target(delta).is_some() {
             self.turn(delta, cx);
@@ -332,9 +298,8 @@ impl ComicView {
         cx.notify();
     }
 
-    /// Escape closes what is open. Else, on a control of a bar, the page takes the focus:
-    /// otherwise Escape there closes the comic, and no key brings the focus back to the
-    /// page. Only Escape on the page closes the comic.
+    /// On a control of a bar, the page first takes the focus: no other key brings the focus back to
+    /// the page.
     fn escape(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         match self.state.escape_target() {
             ComicEscape::FileMenu => {
@@ -353,8 +318,6 @@ impl ComicView {
     }
 
     pub fn close(&mut self, cx: &mut Context<Self>) {
-        // The window leaves the full screen that the reader made: the next book opens with
-        // its bars.
         self.full_screen.close(cx);
         let close = BookClose {
             note: None,
@@ -365,10 +328,8 @@ impl ComicView {
         cx.emit(ComicEvent::Closed(close));
     }
 
-    /// The button of full screen and its key: full screen starts or ends.
     fn toggle_full_screen(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let on = self.full_screen.toggle(window);
-        // The page takes the focus: Escape on it leaves full screen.
         window.focus(&self.page_focus);
         self.say(if on {
             full_screen::spoken_start()
@@ -378,8 +339,6 @@ impl ComicView {
         cx.notify();
     }
 
-    /// Escape in full screen: what Escape closes first closes, and the focus goes back to
-    /// the page; Escape on the page ends full screen. The comic stays open.
     fn leave_full_screen(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.state.escape_target() == ComicEscape::Reader && self.page_focus.is_focused(window) {
             self.full_screen.leave(window);
@@ -390,9 +349,6 @@ impl ComicView {
         }
     }
 
-    /// What holds the bars in full screen: the top bar while the list of bookmarks or the
-    /// menu of the add is open, the footer while the track moves, and both while the
-    /// keyboard focus is in a bar.
     fn full_screen_holds(&self, window: &Window, cx: &App) -> (bool, bool) {
         if !self.full_screen.on() {
             return (false, false);
@@ -431,7 +387,6 @@ impl ComicView {
         );
     }
 
-    /// Extracts the pages of the spread and of the spreads around it.
     fn load_pages(&mut self, spread: Spread, cx: &mut Context<Self>) {
         for index in self.state.pages_around(spread) {
             self.load_page(index, cx);
@@ -485,8 +440,6 @@ impl ComicView {
         }
     }
 
-    /// A pinch on the trackpad zooms: `magnification` is the change since the last event,
-    /// and `phase` its phase.
     pub fn pinch(&mut self, magnification: f32, phase: TouchPhase, cx: &mut Context<Self>) {
         if matches!(phase, TouchPhase::Started) || self.pinch_zoom.is_none() {
             self.pinch_zoom = Some(self.state.zoom);
@@ -555,7 +508,6 @@ impl ComicView {
         let t = self.theme;
         let width = f32::from(window.viewport_size().width);
         let chrome = crate::chrome::Chrome::of(window, cx);
-        // A screen reader hears what the back button does, with the title that it shows.
         let (back_title, back_tip, back_spoken) = if self.state.file.is_some() {
             (
                 ryn_text::text!("comic-library").to_owned(),
@@ -567,8 +519,6 @@ impl ComicView {
             let spoken = ryn_text::text!("comic-back-spoken", title = title.as_str());
             (title, ryn_text::text!("comic-back-to-book"), spoken)
         };
-        // The comic title keeps its least room: Bookmarks drops its label, and the series
-        // title gets narrower or goes, first. Beside a file, the arrow alone stays.
         let back_least = if self.state.file.is_none() {
             bar::back_least(t, window, &back_title)
         } else {
@@ -581,9 +531,6 @@ impl ComicView {
         let left = bar::bar_left(crate::chrome::claim(back), lead, back_least);
         let rtl = self.state.comic.direction == ReadingDirection::RightToLeft;
         let wide = width >= bars::TITLE_WIDTH;
-        // The room of the middle beside the comic title and the buttons, with or without the
-        // label of Bookmarks. The fit control has no form without its labels: a translation
-        // can make it much wider than English.
         let middle_room = |labels: bool| {
             width
                 - 2.0 * bar::TOP_BAR_RIGHT
@@ -603,10 +550,7 @@ impl ComicView {
         };
         let labels = bars::bar_layout(width).labels
             && (self.state.file.is_some() || middle_room(true) >= title_least + pills);
-        // Without the least room of the series title, the middle shows the pills alone.
         let series = series.filter(|_| middle_room(labels) >= bars::TITLE_LEAST + pills);
-        // The middle stays in the middle of the window: the bar does not measure the labels
-        // of its fit control, so it cannot move the middle left of them (`source::file_room`).
         let center_room = match &self.state.file {
             Some(file) => {
                 let controls = chrome.end_width();
@@ -628,12 +572,8 @@ impl ComicView {
         } else {
             0.0
         };
-        // Without the room, the chip does not show: the bar cannot move its middle into the
-        // room of the window controls at its end, and the chip would go under the add button.
-        // The title keeps its room first.
         let chip = source::chip_drawn_width(t, window);
         let file_chip = source::chip_fits(center_room, chip, title_width);
-        // Without its title, a file has only the chip in the middle, at its own width.
         let center_room = if self.state.file.is_some() && !file_title {
             width
         } else {
@@ -667,7 +607,6 @@ impl ComicView {
                 .debug_selector(|| "comic-zoom".into())
                 .on_click(cx.listener(|view, _, _, cx| view.set_zoom(1.0, cx)))
         });
-        // The add button keeps 8 px after it itself.
         let add = self.render_add_button(cx);
         let fit = ui::seg(t)
             .flex_nowrap()
@@ -694,12 +633,8 @@ impl ComicView {
                 .debug_selector(|| "comic-fit-width".into())
                 .on_click(cx.listener(|view, _, _, cx| view.set_fit(Fit::Width, cx))),
             );
-        // The right part keeps the measured width of its controls: a translation of the fit
-        // control can be wider than its share of the bar, and the series title in the middle
-        // then gets narrower or moves left, and never goes under the controls. The least
-        // width of the layout (`min_w(Auto)`) took the size of an earlier measure of the
-        // labels: in Nirmala UI of Windows the fit control drew over the series title and
-        // the pills.
+        // The measured width: `min_w(Auto)` took the size of an earlier measure of the labels, and
+        // in Nirmala UI of Windows the fit control drew over the series title.
         let right = if self.state.file.is_some() {
             bar::bar_right_of_file()
         } else {
@@ -727,23 +662,16 @@ impl ComicView {
         bar::top_bar(t, left, center, right)
     }
 
-    /// The width of the right part of the top bar of a library comic as it draws, with the
-    /// window controls (`controls` wide) and with or without the label of Bookmarks: the
-    /// gaps of the bar, the zoom, the fit control with its margin, Bookmarks, the bookmark,
-    /// and the button of full screen. The labels are measured: a translation of the fit
-    /// control can be wider than English.
     fn top_right_width(&self, window: &Window, controls: f32, labels: bool) -> f32 {
         let t = self.theme;
         let family = t.text.body.family;
         const GAP: f32 = 4.0;
-        // A tab of `ui::seg`: its padding and its label, 600 when it is on and 500 when it is
-        // off, as `ui::tab` draws it. Both labels at 600 took about 15 px that the bar never
-        // drew, and the series title of a Tamil manga lost "· #1" to "…".
+        // As `ui::tab` draws it: 600 for both labels gives about 15 px too much, and the series
+        // title is cut.
         let tab = |label: &str, on: bool| {
             let weight = if on { 600. } else { 500. };
             2.0 * 11.0 + ui::text_width(window, label, family, 13.5, weight)
         };
-        // The margin, the edges and the padding of the control, and the gap between the tabs.
         let fit = 8.0
             + 2.0 * (1.0 + 1.0)
             + tab(
@@ -760,7 +688,6 @@ impl ComicView {
         } else {
             32.0
         };
-        // The zoom button (`Size::Small`): its padding, its edges, and its label.
         let zoom = if self.state.zoom != 1.0 {
             let label = layout::zoom_label(self.state.zoom);
             GAP + 2.0 * 10.0 + 2.0 + ui::tabular_width(window, &label, family, 12.5, 500.)
@@ -771,8 +698,6 @@ impl ComicView {
         GAP + zoom + fit + GAP + bookmarks + GAP + 32.0 + full_screen::BUTTON_ROOM + end
     }
 
-    /// The width of the pills of the middle of the top bar of a library comic, each with
-    /// the gap before it.
     fn pills_width(&self, window: &Window) -> f32 {
         let t = self.theme;
         let pill = |text: &str| 8.0 + bar::pill_width(t, window, text, 13.);
@@ -787,7 +712,6 @@ impl ComicView {
         width
     }
 
-    /// A pill of the middle of the top bar (`.pill`).
     fn pill(
         &self,
         id: &'static str,
@@ -825,8 +749,6 @@ impl ComicView {
         )
     }
 
-    /// The footer (`.rfoot`): the track without ticks, then the pages, the percent, and
-    /// the time left. `live`: the place of the footer is news for a screen reader.
     fn render_footer(&self, spread: Option<Spread>, live: bool, cx: &mut Context<Self>) -> Div {
         let t = self.theme;
         let ComicFooter {
@@ -863,12 +785,8 @@ impl ComicView {
         bar::footer(t, COMIC_FOOTER_HEIGHT, track, line)
     }
 
-    /// The place of `spread` for a screen reader, as the footer says it: "Page 5 of 12,
-    /// 33%". `scrub` is the share of the track under the pointer while the user drags.
     fn spoken_place(&self, spread: Option<Spread>, scrub: Option<f32>) -> String {
         let spoken = self.state.footer(spread, scrub).spoken_place;
-        // A page that is one picture across two pages shows alone: a screen reader hears
-        // that it is a double-page spread, not only its number.
         let wide = spread
             .filter(|s| scrub.is_none() && s.first == s.last)
             .and_then(|s| self.state.comic.pages.get(s.first))
@@ -880,8 +798,6 @@ impl ComicView {
         }
     }
 
-    /// The progress track (`.track`): it fills from the left, or from the right in a
-    /// comic that reads from right to left. A press or a drag goes to that page.
     fn render_track(&self, percent: f32, cx: &mut Context<Self>) -> Div {
         let t = self.theme;
         let (fill, thumb) = layout::track_share(percent, self.state.comic.direction);
@@ -957,8 +873,6 @@ impl ComicView {
                 .into_any_element(),
             None => div().size_full().into_any_element(),
         };
-        // A screen reader finds each page as a picture with its number, and a page that is
-        // one picture across two pages says so.
         let number = placed.page + 1;
         let spoken = if page.spread {
             ryn_text::text!("comic-page-spread-spoken", page = number)
@@ -979,8 +893,7 @@ impl ComicView {
             .into_any_element()
     }
 
-    /// The pages of the spreads around the current one, drawn without size, so their
-    /// images decode before the turn and the cache keeps them.
+    /// Drawn invisible, so that the images decode before the turn and the cache keeps them.
     fn render_ahead(&self, spread: Spread) -> Vec<AnyElement> {
         let from = spread.first.saturating_sub(AHEAD);
         let to = spread.last + AHEAD;
@@ -1000,7 +913,6 @@ impl ComicView {
             .collect()
     }
 
-    /// The turn buttons (`.turn`) that [`ComicState::turn_buttons`] gives.
     fn render_turn_buttons(&self, spread: Spread, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let buttons = self.state.turn_buttons(spread);
         let t = self.theme;
@@ -1042,7 +954,6 @@ impl ComicView {
     fn render_indicators(&self, frame: &layout::Frame) -> Vec<AnyElement> {
         let t = self.theme;
         let (w, h) = self.state.area;
-        // The dark edge stands round the 6 px of the mark (`.sbar`: `box-shadow: 0 0 0 1px`).
         let bar = || {
             div()
                 .absolute()
@@ -1106,9 +1017,7 @@ impl ComicView {
         cx.notify();
     }
 
-    /// The file is now `comic` of `library`: the bar becomes the bar of a book of a
-    /// library, the place stays, and it is saved from now on. False if the book reads
-    /// another archive: the window then opens the book anew.
+    /// False if the book reads another archive.
     pub fn attach(
         &mut self,
         library: LibraryId,
@@ -1185,14 +1094,12 @@ impl Render for ComicView {
         let (spread, frame) = self.start_frame(window, cx);
         let t = self.theme;
         let top = self.render_top_bar(window, cx);
-        // While the page area has the focus, its description says the place, and Orca says
-        // each change of it: the footer is then no news. Otherwise each turn says the place
-        // twice, from the footer and from the page.
-        // VoiceOver says no change of a description: on macOS the footer stays live.
+        // Orca says each change of the description of the focused page area: a live footer would
+        // say the place twice. VoiceOver says no change of a description.
         let page_says_place = FOCUS_SAYS_ITS_DESCRIPTION && self.page_focus.is_focused(window);
         let bottom = self.render_footer(spread, !page_says_place, cx);
-        // The page area says the title and the place: otherwise Where Am I and Say All say
-        // only the title, then the loose texts of the bars, and never the page that shows.
+        // Without the place here, Where Am I and Say All say only the title and the loose texts of
+        // the bars.
         let page_spoken = ryn_text::text!(
             "comic-page-area-spoken",
             place = self.spoken_place(spread, None).as_str()
@@ -1227,8 +1134,6 @@ impl Render for ComicView {
             .flex_col()
             .bg(color(t.colors.reader_ground))
             .text_color(color(t.colors.ink))
-            // The chrome of the comic reader is in the UI face, as in the reader of text: a
-            // text without a face of its own would take the face of the system.
             .font_family(t.text.body.family)
             .child(pointer_listener)
             .children(bars.top_room)
@@ -1249,15 +1154,11 @@ impl Render for ComicView {
 }
 
 impl ComicView {
-    /// The work of a frame before it draws: the focus, the theme, the start and the end of
-    /// full screen, the size of the page area, and the pages of the spread that shows.
     fn start_frame(
         &mut self,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> (Option<Spread>, Option<layout::Frame>) {
-        // The page holds the focus while nothing in the reader has it: the root itself
-        // is no tab stop.
         if !self.focus.contains_focused(window, cx) || self.focus.is_focused(window) {
             window.focus(&self.page_focus);
         }
@@ -1277,7 +1178,6 @@ impl ComicView {
             }
             full_screen::Frame::Same => {}
         }
-        // In full screen the pages take the whole window (`ComicReaderFullScreen.dc.html`).
         let (top_room, bottom_room) = if self.full_screen.on() {
             (0.0, 0.0)
         } else {
@@ -1301,8 +1201,6 @@ impl ComicView {
         (spread, frame)
     }
 
-    /// The pages of the spread that shows: its shadow, the pages, the shade of the spine of
-    /// two pages, and the pages ahead.
     fn render_spread(&self, t: &Theme, spread: Spread, frame: &layout::Frame) -> Vec<AnyElement> {
         let mut pages: Vec<AnyElement> = Vec::new();
         if let (Some(first), Some(last)) = (frame.pages.first(), frame.pages.last()) {
@@ -1324,9 +1222,7 @@ impl ComicView {
             let (top, height) = (frame.pages[0].y, frame.pages[0].height);
             let shade = color(t.colors.spine);
             let clear = Hsla { a: 0.0, ..shade };
-            // `.cpair .spine`: the shade fades over 16 px on each side of the fold. A
-            // gradient of GPUI has two stops, so each side is a box of its own that ends at
-            // the fold: after its last stop a gradient keeps the last colour.
+            // A gradient of GPUI has two stops, so each side of the fold is a box of its own.
             let sides = [
                 ("comic-spine-left", spine - SPINE_FADE, clear, shade),
                 ("comic-spine-right", spine, shade, clear),
@@ -1353,7 +1249,6 @@ impl ComicView {
         pages
     }
 
-    /// A pinch on the trackpad zooms (the GPUI patch `PinchEvent`).
     fn pinch_listener(&self, cx: &mut Context<Self>) -> gpui::Canvas<()> {
         let view = cx.entity().downgrade();
         gpui::canvas(
@@ -1373,8 +1268,6 @@ impl ComicView {
         .size_full()
     }
 
-    /// The listener of the pointer of full screen: a bar shows when the pointer comes near
-    /// its edge.
     fn full_screen_pointer(&self, cx: &mut Context<Self>) -> gpui::Canvas<()> {
         let this = cx.entity().downgrade();
         full_screen::pointer_listener(move |y, window, cx| {
@@ -1393,79 +1286,72 @@ impl ComicView {
         .size_full()
     }
 
-    /// The keys, the actions, and the drags of the comic reader on its root.
     fn with_comic_actions(&self, root: Div, reads: bool, cx: &mut Context<Self>) -> Div {
-        root
-            // F1 says the keys of the page. It is a key of the reader alone, not a command
-            // of a menu.
-            .on_key_down(cx.listener(|view, event: &gpui::KeyDownEvent, _, cx| {
-                let stroke = &event.keystroke;
-                // Not UI text: the name of a key.
-                if !stroke.modifiers.modified() && stroke.key == "f1" {
+        root.on_key_down(cx.listener(|view, event: &gpui::KeyDownEvent, _, cx| {
+            let stroke = &event.keystroke;
+            // Not UI text: the name of a key.
+            if !stroke.modifiers.modified() && stroke.key == "f1" {
+                view.say_keys();
+                cx.notify();
+                cx.stop_propagation();
+            }
+        }))
+        // On Linux and Windows, F1 opens the window "Keyboard shortcuts". While a screen reader
+        // reads the window, F1 says the keys of the page, as on macOS.
+        .on_action(
+            cx.listener(move |view, _: &crate::shortcuts::OpenShortcuts, _, cx| {
+                if reads {
                     view.say_keys();
                     cx.notify();
-                    cx.stop_propagation();
+                } else {
+                    cx.propagate();
                 }
-            }))
-            // On Linux and Windows, F1 opens the window "Keyboard shortcuts"
-            // (`crate::shortcuts`): while a screen reader reads the window, it says the keys
-            // of the page in its place, as on macOS.
-            .on_action(
-                cx.listener(move |view, _: &crate::shortcuts::OpenShortcuts, _, cx| {
-                    if reads {
-                        view.say_keys();
-                        cx.notify();
-                    } else {
-                        cx.propagate();
-                    }
-                }),
-            )
-            .on_action(cx.listener(|view, _: &NextPage, _, cx| view.next_page(cx)))
-            .on_action(cx.listener(|view, _: &PreviousPage, _, cx| view.previous_page(cx)))
-            .on_action(cx.listener(|view, _: &TurnLeft, _, cx| view.turn_left(cx)))
-            .on_action(cx.listener(|view, _: &TurnRight, _, cx| view.turn_right(cx)))
-            .on_action(cx.listener(|view, _: &CloseComic, window, cx| view.escape(window, cx)))
-            .on_action(cx.listener(|view, _: &LeaveFullScreen, window, cx| {
-                view.leave_full_screen(window, cx)
-            }))
-            .on_action(
-                cx.listener(|view, _: &crate::menus::ToggleFullScreen, window, cx| {
-                    view.toggle_full_screen(window, cx)
-                }),
-            )
-            .on_action(cx.listener(|view, _: &ToggleBookmark, _, cx| view.toggle_bookmark(cx)))
-            .on_action(cx.listener(|view, _: &ZoomIn, _, cx| {
-                let zoom = layout::step_zoom(view.state.zoom, true);
-                view.set_zoom(zoom, cx)
-            }))
-            .on_action(cx.listener(|view, _: &ZoomOut, _, cx| {
-                let zoom = layout::step_zoom(view.state.zoom, false);
-                view.set_zoom(zoom, cx)
-            }))
-            .on_action(cx.listener(|view, _: &ZoomToFit, _, cx| view.set_zoom(1.0, cx)))
-            .on_action(cx.listener(|view, _: &ScrollDown, _, cx| view.scroll_by(ARROW_SCROLL, cx)))
-            .on_action(cx.listener(|view, _: &ScrollUp, _, cx| view.scroll_by(-ARROW_SCROLL, cx)))
-            .on_mouse_move(cx.listener(|view, event: &gpui::MouseMoveEvent, _, cx| {
-                if event.pressed_button == Some(MouseButton::Left) {
-                    if view.scrub.is_some() {
-                        view.scrub_to(event.position, cx);
-                    } else if view.drag.is_some() {
-                        view.drag_to(event.position, cx);
-                    }
+            }),
+        )
+        .on_action(cx.listener(|view, _: &NextPage, _, cx| view.next_page(cx)))
+        .on_action(cx.listener(|view, _: &PreviousPage, _, cx| view.previous_page(cx)))
+        .on_action(cx.listener(|view, _: &TurnLeft, _, cx| view.turn_left(cx)))
+        .on_action(cx.listener(|view, _: &TurnRight, _, cx| view.turn_right(cx)))
+        .on_action(cx.listener(|view, _: &CloseComic, window, cx| view.escape(window, cx)))
+        .on_action(
+            cx.listener(|view, _: &LeaveFullScreen, window, cx| view.leave_full_screen(window, cx)),
+        )
+        .on_action(
+            cx.listener(|view, _: &crate::menus::ToggleFullScreen, window, cx| {
+                view.toggle_full_screen(window, cx)
+            }),
+        )
+        .on_action(cx.listener(|view, _: &ToggleBookmark, _, cx| view.toggle_bookmark(cx)))
+        .on_action(cx.listener(|view, _: &ZoomIn, _, cx| {
+            let zoom = layout::step_zoom(view.state.zoom, true);
+            view.set_zoom(zoom, cx)
+        }))
+        .on_action(cx.listener(|view, _: &ZoomOut, _, cx| {
+            let zoom = layout::step_zoom(view.state.zoom, false);
+            view.set_zoom(zoom, cx)
+        }))
+        .on_action(cx.listener(|view, _: &ZoomToFit, _, cx| view.set_zoom(1.0, cx)))
+        .on_action(cx.listener(|view, _: &ScrollDown, _, cx| view.scroll_by(ARROW_SCROLL, cx)))
+        .on_action(cx.listener(|view, _: &ScrollUp, _, cx| view.scroll_by(-ARROW_SCROLL, cx)))
+        .on_mouse_move(cx.listener(|view, event: &gpui::MouseMoveEvent, _, cx| {
+            if event.pressed_button == Some(MouseButton::Left) {
+                if view.scrub.is_some() {
+                    view.scrub_to(event.position, cx);
+                } else if view.drag.is_some() {
+                    view.drag_to(event.position, cx);
                 }
-            }))
-            .on_mouse_up(
-                MouseButton::Left,
-                cx.listener(|view, _: &gpui::MouseUpEvent, _, cx| view.end_scrub(cx)),
-            )
-            .on_mouse_up_out(
-                MouseButton::Left,
-                cx.listener(|view, _: &gpui::MouseUpEvent, _, cx| view.end_scrub(cx)),
-            )
+            }
+        }))
+        .on_mouse_up(
+            MouseButton::Left,
+            cx.listener(|view, _: &gpui::MouseUpEvent, _, cx| view.end_scrub(cx)),
+        )
+        .on_mouse_up_out(
+            MouseButton::Left,
+            cx.listener(|view, _: &gpui::MouseUpEvent, _, cx| view.end_scrub(cx)),
+        )
     }
 
-    /// The page area: the focus of the page reader, its pages, its indicators and turn
-    /// buttons, and the pinch.
     fn render_area(
         &self,
         page_spoken: String,
@@ -1485,9 +1371,7 @@ impl ComicView {
                 div()
                     .id("comic-area")
                     .debug_selector(|| "comic-area".into())
-                    // The focus of the page reader, a tab stop after the top bar: it
-                    // was the root, which Tab never reached again once it left. The
-                    // area draws no ring: the page is the place of the reading.
+                    // The area draws no focus ring: the page is the place of the reading.
                     .track_focus(&self.page_focus)
                     .focus_visible(|style| style)
                     .a11y(

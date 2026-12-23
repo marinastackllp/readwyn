@@ -1,5 +1,3 @@
-//! Joins several EPUB books into one EPUB 3 book.
-
 use ryn_text::text;
 use std::collections::{HashMap, HashSet};
 
@@ -19,24 +17,19 @@ use crate::html::xml_text;
 #[derive(Debug, Clone, Default)]
 pub struct MergeBook {
     pub epub: Vec<u8>,
-    /// The label of the entry of the book in the table of contents.
     pub title: String,
-    /// The image of the cover page of the book. Without it, the cover that the EPUB
-    /// marks.
+    /// `None` takes the cover that the EPUB marks.
     pub cover: Option<Vec<u8>>,
 }
 
-/// The choices of the merge sheet.
 #[derive(Debug, Clone, Default)]
 pub struct MergeOptions {
     pub book: NewBook,
     pub cover: Option<Vec<u8>>,
-    /// "Start each book with its cover": each book starts with a page with its cover.
-    /// Off, a page at the start of a book that holds only one image goes.
+    /// If it is off, a page at the start of a book that holds only one image goes.
     pub cover_pages: bool,
 }
 
-/// A valid XML ID that no other item has.
 fn unique_id(wanted: &str, used: &mut HashSet<String>) -> String {
     let mut base: String = wanted
         .chars()
@@ -60,9 +53,6 @@ fn unique_id(wanted: &str, used: &mut HashSet<String>) -> String {
     id
 }
 
-/// A page with nothing but one image: a cover page. It has no canonical text, it names one
-/// image file, and it shows one picture (`one_picture_at_most`). A page of several images
-/// is a page of the book, for example of an art book or a scanned book.
 pub(crate) fn is_cover_page(html: &str, full: &str) -> bool {
     let images: HashSet<String> = references(html, full, false)
         .into_iter()
@@ -77,12 +67,8 @@ pub(crate) fn is_cover_page(html: &str, full: &str) -> bool {
     images.len() == 1 && one_picture_at_most(html) && ChapterText::parse(html).is_empty()
 }
 
-/// True if a page has one picture or none, and no film, sound, or other embedded page. A
-/// page can show its one image with CSS, so it can have no picture element. An `svg` and
-/// the first `image` in it are one picture.
 fn one_picture_at_most(html: &str) -> bool {
     let mut pictures = 0;
-    // An `svg` is open that has no `image` yet.
     let mut empty_svg = false;
     for token in Tokenizer::new(html) {
         match token {
@@ -114,7 +100,6 @@ fn cover_page(title: &str, image: &str, lang: Option<&str>) -> String {
         "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:epub=\"http://www.idpf.org/2007/ops\"",
     );
     if let Some(lang) = lang {
-        // The language comes from a source book: it is escaped like any value of a book.
         attribute("xml:lang", lang, &mut out);
         attribute("lang", lang, &mut out);
     }
@@ -188,10 +173,8 @@ pub fn merge(books: &[MergeBook], options: &MergeOptions) -> Result<Vec<u8>, Con
         .contains(&("rendition:layout", "pre-paginated"))
         .then(|| "rendition:layout-reflowable".to_owned());
     let mut ids: HashSet<String> = HashSet::new();
-    // The new full path of each image and font, by its bytes.
     let mut stored: HashMap<[u8; 32], (String, String)> = HashMap::new();
     let mut languages = Vec::new();
-    // The class names of the narration, for the metadata of the merged book.
     let mut classes = Metadata::default();
     let lang = sources
         .iter()
@@ -199,9 +182,8 @@ pub fn merge(books: &[MergeBook], options: &MergeOptions) -> Result<Vec<u8>, Con
         .next()
         .cloned();
 
-    // The files that keep their bytes: the source book, the index of the item of the merged
-    // book, and the full path in the source. The merge moves each one, so it holds one
-    // copy of a large image or font, not two.
+    // The merge moves the bytes of these files after the loop, so it holds one copy of a large
+    // image or font, not two.
     let mut moves: Vec<(usize, usize, String)> = Vec::new();
     for (n, (book, source)) in books.iter().zip(&sources).enumerate() {
         let number = n + 1;
@@ -226,7 +208,6 @@ pub fn merge(books: &[MergeBook], options: &MergeOptions) -> Result<Vec<u8>, Con
         if leading_cover && !options.cover_pages {
             dropped.insert(spine[0].1.full.clone());
         }
-        // A SMIL file whose documents all go goes with them.
         let narrations = |gone: bool| {
             let items = source.items.iter();
             items
@@ -240,12 +221,11 @@ pub fn merge(books: &[MergeBook], options: &MergeOptions) -> Result<Vec<u8>, Con
             .map(|full| (*full).clone())
             .collect();
         dropped.extend(silent);
-        // The images and fonts that another book already stores.
         let mut alias: HashMap<String, (String, String)> = HashMap::new();
         let mut emitted: Vec<(&SourceItem, String, String)> = Vec::new();
         let mut id_map: HashMap<String, String> = HashMap::new();
-        // The new ID of each file. A manifest can list one file twice: the first item
-        // is the file, and the ID of a later item names it too.
+        // A manifest can list one file twice: the first item is the file, and the ID of a later
+        // item names it too.
         let mut by_full: HashMap<&str, String> = HashMap::new();
         for item in &source.items {
             if dropped.contains(&item.full) {
@@ -277,8 +257,6 @@ pub fn merge(books: &[MergeBook], options: &MergeOptions) -> Result<Vec<u8>, Con
             id_map.insert(item.id.clone(), id.clone());
             by_full.insert(&item.full, id);
         }
-        // The references are read at the new place of each file, so a path that does
-        // not start with the folder of the book points out of the book.
         let mut resolve = |path: &str, fragment: Option<&str>| -> Target {
             let Some(path) = path.strip_prefix(prefix.as_str()) else {
                 return Target::Keep;
@@ -295,7 +273,6 @@ pub fn merge(books: &[MergeBook], options: &MergeOptions) -> Result<Vec<u8>, Con
             }
         };
         let rewrite = !alias.is_empty() || dropped.len() > usize::from(source.ncx.is_some());
-        // The length of the narration of each SMIL file of the merged book.
         let mut lengths: HashMap<&str, u64> = HashMap::new();
         for (item, new_full, id) in &emitted {
             let rewritten = if rewrite && item.is_smil() {
@@ -325,8 +302,6 @@ pub fn merge(books: &[MergeBook], options: &MergeOptions) -> Result<Vec<u8>, Con
                     .entry(&item.full)
                     .or_insert_with(|| source.overlay_length(item));
             }
-            // A file that keeps its bytes moves into the merged book after the loop, when
-            // no part of the merge reads the sources any more.
             let data = match rewritten {
                 Some(data) => data,
                 None => {
@@ -366,7 +341,6 @@ pub fn merge(books: &[MergeBook], options: &MergeOptions) -> Result<Vec<u8>, Con
             overlay::add_classes(&mut classes, source);
         }
 
-        // The spine of the book, with its cover page first.
         let mut first_doc: Option<String> = None;
         if options.cover_pages && !leading_cover {
             let image = book.cover.clone().or_else(|| source.cover_bytes().cloned());
@@ -443,8 +417,6 @@ pub fn merge(books: &[MergeBook], options: &MergeOptions) -> Result<Vec<u8>, Con
         });
     }
 
-    // Two items of one book can name the same file: the second gets a copy of the bytes
-    // that the first took.
     let mut taken: HashMap<(usize, String), usize> = HashMap::new();
     for (n, at, full) in moves {
         let data = match taken.get(&(n, full.clone())) {
@@ -515,7 +487,6 @@ fn book_toc(
             .map_or_else(|| path.to_owned(), |i| i.full.clone());
         let full = format!("{prefix}{path}");
         if documents.contains(&full) {
-            // A fragment that the document does not have points to the document.
             let fragment = fragment.filter(|f| source.has_id(&path, f));
             out.push(TocEntry {
                 label: e.label.clone(),

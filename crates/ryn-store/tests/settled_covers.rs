@@ -1,6 +1,3 @@
-//! The record `taller_cover_not_found` in the cache: a search for a taller cover that
-//! found none settles the Small cover finding of that cover.
-
 use std::sync::Arc;
 
 use ryn_api::{BookId, CoverOrigin, Timestamp};
@@ -69,14 +66,12 @@ fn the_record_settles_the_current_cover_and_a_new_cover_is_not_settled() {
     settle(&mut store, &first);
     assert!(row(&store).cover_settled);
 
-    // Another cover: the check applies again.
     set(
         &mut store,
         b"second",
         Some(CoverOrigin::Fetched("google".into())),
     );
     assert!(!row(&store).cover_settled);
-    // A record of the old cover settles nothing.
     settle(&mut store, &first);
     assert!(!row(&store).cover_settled);
 }
@@ -111,7 +106,6 @@ fn the_record_belongs_to_its_book_and_keeps_no_blob() {
         cover,
         sources: vec!["openlibrary".into()],
     };
-    // Compaction deletes it with a removed book; it keeps no old cover alive.
     assert_eq!(event.book(), Some(BOOK));
     assert!(event.blobs().is_empty());
 }

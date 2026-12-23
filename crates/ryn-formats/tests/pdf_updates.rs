@@ -1,11 +1,5 @@
-//! A PDF that a PDF editor changed and saved as an incremental update (ISO 32000-1,
-//! 7.5.6): of two definitions of an object, the one later in the file wins, also when
-//! the later one or the earlier one is in an object stream.
-
 use ryn_formats::pdf::read_metadata_bytes;
 
-/// A PDF writer of the test: the bytes, and the offset of each object for the
-/// cross-reference streams.
 struct Pdf {
     bytes: Vec<u8>,
 }
@@ -17,7 +11,6 @@ impl Pdf {
         }
     }
 
-    /// Writes `id 0 obj ... endobj` and returns its offset.
     fn object(&mut self, id: u32, body: &str) -> u32 {
         let at = self.bytes.len() as u32;
         self.bytes
@@ -25,7 +18,6 @@ impl Pdf {
         at
     }
 
-    /// Writes a stream object with the dictionary entries `dict` and the data `data`.
     fn stream(&mut self, id: u32, dict: &str, data: &[u8]) -> u32 {
         let at = self.bytes.len() as u32;
         self.bytes.extend_from_slice(
@@ -36,7 +28,6 @@ impl Pdf {
         at
     }
 
-    /// An object stream that holds object `id` with the text `object`.
     fn object_stream(&mut self, stream_id: u32, id: u32, object: &str) -> u32 {
         let header = format!("{id} 0 ");
         let data = format!("{header}{object}");
@@ -47,8 +38,6 @@ impl Pdf {
         )
     }
 
-    /// A cross-reference stream (`/W [1 4 2]`) with `entries` of `(type, field 2, field
-    /// 3)`, then `startxref` and `%%EOF`.
     fn xref_stream(&mut self, id: u32, dict: &str, entries: &[(u8, u32, u16)]) -> u32 {
         let mut data = Vec::new();
         for (kind, field, index) in entries {
@@ -62,7 +51,6 @@ impl Pdf {
         at
     }
 
-    /// The catalog (1), the page tree (2), and one page (3).
     fn pages(&mut self) -> [u32; 3] {
         [
             self.object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
@@ -75,8 +63,6 @@ impl Pdf {
 const OLD_INFO: &str = "<< /Title (Untitled draft) /Author (Unknown) >>";
 const NEW_INFO: &str = "<< /Title (Pride and Prejudice) /Author (Jane Austen) >>";
 
-/// The update: object stream 7 holds the new Info dictionary (object 4), and the
-/// cross-reference stream 8 points object 4 to it.
 fn update(pdf: &mut Pdf, previous_xref: u32) {
     let at7 = pdf.object_stream(7, 4, NEW_INFO);
     let at8 = pdf.bytes.len() as u32;
@@ -89,7 +75,6 @@ fn update(pdf: &mut Pdf, previous_xref: u32) {
 
 #[test]
 fn an_updated_info_in_a_later_object_stream_wins() {
-    // The original file: the Info dictionary (object 4) is in object stream 5.
     let mut pdf = Pdf::new();
     let [at1, at2, at3] = pdf.pages();
     let at5 = pdf.object_stream(5, 4, OLD_INFO);
@@ -107,7 +92,6 @@ fn an_updated_info_in_a_later_object_stream_wins() {
             (1, at6, 0),
         ],
     );
-    // An incremental update, as a PDF editor saves a change of the document properties.
     update(&mut pdf, at6);
 
     let meta = read_metadata_bytes(&pdf.bytes).unwrap();
@@ -122,7 +106,6 @@ fn an_updated_info_in_a_later_object_stream_wins() {
 
 #[test]
 fn an_updated_info_in_an_object_stream_wins_over_the_old_direct_one() {
-    // The original file: the Info dictionary (object 4) is a direct object.
     let mut pdf = Pdf::new();
     let [at1, at2, at3] = pdf.pages();
     let at4 = pdf.object(4, OLD_INFO);

@@ -1,7 +1,3 @@
-//! After a merge of duplicates, the read that the kept book has open stays its current
-//! read: a new rating does not overwrite the rating of an earlier read, and "Read" closes
-//! the open read with its start date.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -11,7 +7,6 @@ use ryn_api::{BookId, LibraryId, ReadOutcome, ReadRecord, ReadingStatus};
 use ryn_fixtures::books::{self, BookSpec};
 use support::Env;
 
-/// A text of `count` words that does not repeat in runs.
 fn prose(seed: u64, count: usize) -> Vec<String> {
     const WORDS: [&str; 24] = [
         "river", "lamp", "stone", "quiet", "window", "harbour", "letter", "winter", "garden",
@@ -61,7 +56,6 @@ fn after_a_merge_the_open_read_of_the_kept_book_stays_its_current_read() {
         &spec("Northanger Abbey", "Catherine Morland", 22),
     );
 
-    // The other edition was read and rated 4 stars long ago.
     env.core
         .set_status(&lib, other, Some(ReadingStatus::Read))
         .unwrap();
@@ -69,7 +63,6 @@ fn after_a_merge_the_open_read_of_the_kept_book_stays_its_current_read() {
     let old_read = env.core.book(&lib, other).unwrap().reads[0].clone();
     assert_eq!(old_read.rating, Some(8));
 
-    // The reader reads the kept edition now.
     env.core
         .set_status(&lib, kept, Some(ReadingStatus::CurrentlyReading))
         .unwrap();
@@ -88,8 +81,6 @@ fn after_a_merge_the_open_read_of_the_kept_book_stays_its_current_read() {
         )
         .unwrap();
 
-    // During the new read, a new rating waits for the end of that read: the earlier
-    // read keeps its rating.
     env.core.set_rating(&lib, kept, Some(4)).unwrap();
     let reads = env.core.book(&lib, kept).unwrap().reads;
     let earlier = reads
@@ -103,7 +94,6 @@ fn after_a_merge_the_open_read_of_the_kept_book_stays_its_current_read() {
          read that the merge copied, because that read now has the highest number"
     );
 
-    // Finishing the book closes the open read, with its start date.
     env.core
         .set_status(&lib, kept, Some(ReadingStatus::Read))
         .unwrap();
@@ -124,7 +114,6 @@ fn after_a_merge_the_open_read_of_the_kept_book_stays_its_current_read() {
     );
 }
 
-/// A library with two books of different texts, as [`spec`] makes them.
 fn two_books(env: &Env) -> (LibraryId, BookId, BookId) {
     let lib = env.core.create_library("Home").unwrap().id;
     let kept = spec("Persuasion", "Jane Austen", 21);
@@ -139,9 +128,6 @@ fn open_reads(reads: &[ReadRecord]) -> usize {
     reads.iter().filter(open).count()
 }
 
-/// Combines `other` into `kept`, sets the book to "Read" if it is not, rates it, and starts
-/// it again. The finish leaves no read open, the last read takes the rating, and "Reading"
-/// starts a read of its own. Gives the reads after the merge.
 fn combine_rate_and_read_again(
     env: &Env,
     lib: &LibraryId,

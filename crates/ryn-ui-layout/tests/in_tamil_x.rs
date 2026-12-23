@@ -1,12 +1,3 @@
-//! The selection bar and the toolbar of the library in Tamil: the faults X1 to X3 of the
-//! fourth review. A Tamil text is longer than English: each screen changes its layout,
-//! not the text. The language of a process is set once, before its first text, so these
-//! tests have a binary of their own. Each test sets Tamil at its start: the call is a
-//! no-op after the first.
-//!
-//! The text of these tests is 0.6 em a letter, and each letter and vowel sign of Tamil
-//! counts: a Tamil text is wider here than with a real face.
-
 mod common;
 
 use common::*;
@@ -29,13 +20,10 @@ fn in_tamil() {
     );
 }
 
-/// The width of `text` at `size` px in the text system of the tests.
 fn width_of(text: &str, size: f32) -> f32 {
     text.chars().count() as f32 * 0.6 * size
 }
 
-/// A library of `books` books, `width` px wide, with two of them selected: the selection
-/// bar shows.
 fn selected(
     cx: &mut TestAppContext,
     books: u64,
@@ -59,9 +47,6 @@ fn selected(
     (view, vcx)
 }
 
-/// X1: the bar wraps to two rows, and each of its menus opens 8 px over the top of the
-/// whole bar (`.selbar .menu{bottom:calc(100% + 8px)}`, `EpubMergeBar.dc.html`): a menu
-/// never covers the first row of the bar.
 #[test]
 fn the_menus_of_a_bar_on_two_rows_open_over_the_whole_bar() {
     for (menu, selector) in [
@@ -83,15 +68,12 @@ fn the_menus_of_a_bar_on_two_rows_open_over_the_whole_bar() {
     }
 }
 
-/// X2: at the end of the books, the last row ends 8 px over the selection bar, also when
-/// the bar takes two rows.
 #[test]
 fn the_last_books_scroll_clear_of_a_bar_on_two_rows() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = selected(&mut cx, 40, 1280.);
     let bar = bounds(vcx, "selection-bar");
     assert!(f(bar.size.height) > 60., "the bar has two rows: {bar:?}");
-    // Past the last line: the list scrolls back to its end.
     update(&view, vcx, |v, _, cx| {
         v.scroll_books_to(gpui::ListOffset {
             item_ix: 40,
@@ -107,11 +89,8 @@ fn the_last_books_scroll_clear_of_a_bar_on_two_rows() {
     );
 }
 
-/// X3: in a narrow window, the search field of the library holds its whole placeholder
-/// (`library-narrow`, 960 px). "Add books" drops its label to its icon first, and keeps its
-/// name for a screen reader. The test window draws no window controls
-/// (`window_controls_drawn`), and its letters are narrower than Noto Sans Tamil in
-/// "Add books": 860 px here leave the room that 960 px leave in the VM.
+/// 860 px here leave the room of 960 px in the VM: this window draws no window controls, and its
+/// letters in "Add books" are narrower than Noto Sans Tamil.
 #[test]
 fn the_search_field_of_a_narrow_window_holds_its_placeholder() {
     let mut cx = TestAppContext::single();
@@ -126,8 +105,6 @@ fn the_search_field_of_a_narrow_window_holds_its_placeholder() {
     vcx.update(|window, _| window.set_a11y_forced(true));
     settle(vcx);
     let field = bounds(vcx, "library-search");
-    // The padding, the icon and its gap, the gap and the width of ⌘K, and the edges
-    // (`ui::field`, `ui::kbd`).
     let kbd = width_of(&ryn_ui::keys::label("⌘K"), 11.) + 2. * 5. + 2.;
     let least =
         width_of(text!("window-search-placeholder"), 13.5) + 10. + 14. + 8. + 8. + kbd + 8. + 2.;

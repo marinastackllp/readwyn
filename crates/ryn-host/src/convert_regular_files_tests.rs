@@ -1,6 +1,3 @@
-//! The converter reads only a regular file: a blob that a library folder of another
-//! device holds as a link to a device would fill the memory.
-
 use super::*;
 
 #[cfg(unix)]

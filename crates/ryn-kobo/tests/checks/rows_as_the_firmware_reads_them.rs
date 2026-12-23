@@ -1,6 +1,3 @@
-//! The rules of the device for the rows that Readwyn reads and writes (the private notes
-//! `kobo-rows.md`, `kobo-import-and-files.md`, and `tolino.md`).
-
 use std::fs;
 
 use rusqlite::Connection;
@@ -37,10 +34,6 @@ fn row(id: &str, text: Option<&str>, note: Option<&str>) -> KoboHighlight {
     row
 }
 
-/// Firmware before database version 164 has no `Type` column. The device's own rule
-/// gives the kind: the same start and end is a dog-ear, the text `###MARKUP###` is a
-/// stylus markup (4.28.17623 to 4.28.18220), text without a note is a highlight, and a
-/// note is a note.
 #[test]
 fn a_row_without_a_type_gets_its_kind_by_the_rule_of_the_device() {
     let mut dogear = row("dogear", Some("The first words of the page."), None);
@@ -70,8 +63,6 @@ fn a_row_without_a_type_gets_its_kind_by_the_rule_of_the_device() {
     );
 }
 
-/// The device reads a flag of the type text: `0` and a text that starts with `false` in
-/// any case are false, every other text is true. It reads an integer and NULL as false.
 #[test]
 fn hidden_reads_as_the_device_reads_it() {
     let values: [(&str, &str, bool); 8] = [
@@ -97,7 +88,6 @@ fn hidden_reads_as_the_device_reads_it() {
         )
         .unwrap();
     }
-    // `Hidden` is a `BOOL` column (numeric affinity): the text `1` becomes an integer.
     let kind: String = conn
         .query_row(
             "SELECT typeof(Hidden) FROM Bookmark WHERE BookmarkID = 'text-one'",
@@ -118,8 +108,6 @@ fn hidden_reads_as_the_device_reads_it() {
     }
 }
 
-/// A new collection has the values of the device's own migration: `Id` is the
-/// `InternalName`, and `Type` is empty.
 #[test]
 fn a_new_collection_has_the_values_of_the_devices_own_collections() {
     let (root, device) = device_with(&KoboLayout::new(176), Vec::new());
@@ -164,9 +152,6 @@ fn a_new_collection_has_the_values_of_the_devices_own_collections() {
     );
 }
 
-/// `ShelfContent.ShelfName` holds the `InternalName` of the collection, and `Name` is the
-/// name on the screen. The system collections `Wishlist` and `ReadingList` are not the
-/// user's, and Readwyn never writes them.
 #[test]
 fn collections_go_by_their_internal_name_and_the_system_collections_stay_out() {
     let (root, device) = device_with(&KoboLayout::new(176), Vec::new());
@@ -240,7 +225,6 @@ fn collections_go_by_their_internal_name_and_the_system_collections_stay_out() {
     assert_eq!(shelves, 3);
 }
 
-/// A collection with an empty `Type` is a collection of the user, as `UserTag` and NULL.
 #[test]
 fn a_collection_with_an_empty_type_is_the_users() {
     let (_root, device) = device_with(&KoboLayout::new(176), Vec::new());
@@ -250,8 +234,6 @@ fn a_collection_with_an_empty_type_is_the_users() {
     assert_eq!(device.read_collections().unwrap().unwrap().len(), 1);
 }
 
-/// Step 138 of firmware 4.7.10364 and later writes the date of the old rows of
-/// `WordList` in the SQLite form `YYYY-MM-DD HH:MM:SS`, in UTC.
 #[test]
 fn a_word_date_in_the_sqlite_form_reads_as_utc() {
     let (_root, device) = device_with(&KoboLayout::new(143), Vec::new());
@@ -285,9 +267,6 @@ fn new_bookmark(device: &KoboDevice) -> NewBookmark {
     }
 }
 
-/// The safe choice of the `UserID` of a new row is the `UserID` of the `user` row, or an
-/// empty `UserID` on a device without a user. The `UserID` of older rows can be of another
-/// account.
 #[test]
 fn a_highlight_of_a_device_without_a_user_has_no_user() {
     let mut old = KoboHighlight::new("old", "OEBPS/ch1.xhtml", "An old line.", None);
@@ -330,10 +309,6 @@ fn adding_with(files: &[&str]) -> bool {
     device.adding_books().unwrap()
 }
 
-/// A file that the device never imports does not block a write: the device skips a path
-/// with `/cover.`, `/thumb.`, or `/folder.`, the trash folders of other systems, the
-/// subfolders of `Digital Editions`, its own data folders, and a type that it does not
-/// take. A book in a folder whose name starts with a dot is imported, so it counts.
 #[test]
 fn only_the_files_that_the_device_imports_count_as_books_to_add() {
     let skipped = [
@@ -364,8 +339,6 @@ fn only_the_files_that_the_device_imports_count_as_books_to_add() {
     }
 }
 
-/// The row of a text, HTML, RTF, or FB2 file can belong to its converted file: the device
-/// compares the path without the extension.
 #[test]
 fn a_text_file_with_the_row_of_its_converted_file_is_not_a_book_to_add() {
     let root = tempfile::tempdir().unwrap();
@@ -376,8 +349,6 @@ fn a_text_file_with_the_row_of_its_converted_file_is_not_a_book_to_add() {
     assert!(!device.adding_books().unwrap());
 }
 
-/// The Kobo-made Tolinos of firmware 5.x write their device ID in `.kobo/version`: 690,
-/// 691, 692, 693, and 695.
 #[test]
 fn a_tolino_has_its_model_name_and_works_through_the_kobo_code() {
     assert_eq!(ryn_kobo::model_name(690), Some("Tolino Vision Color"));

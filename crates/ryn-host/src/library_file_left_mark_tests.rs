@@ -1,9 +1,5 @@
-//! The retry of a removal of the import mark that failed goes only into the folder of its own
-//! library (`remove_left_mark`).
-
 use super::*;
 
-/// A library whose folder was away when its import ended: the removal of its mark failed.
 fn left(name: &str) -> (tempfile::TempDir, PathBuf, LibraryId) {
     let root = tempfile::tempdir().unwrap();
     let folder = root.path().join("Calibre");

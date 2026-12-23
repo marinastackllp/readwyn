@@ -1,7 +1,3 @@
-//! The table of contents that another server sends gets the levels of the reader of a
-//! book (`MAX_TOC_DEPTH`): an entry deeper than the deepest level goes
-//! on it. A hostile server sends the depths 0, `u32::MAX`, 100,000, and 1.
-
 use std::net::{TcpListener, TcpStream};
 use std::sync::mpsc;
 use std::time::Duration;
@@ -12,7 +8,6 @@ use ryn_protocol::wire::{Admission, Hello, Opening, Reply, read_frame, write_fra
 use super::*;
 use crate::conn::{Endpoint, Identity, fake};
 
-/// The answer of the server to `OpenReader`: one chapter and four entries.
 fn reader_book() -> serde_json::Value {
     serde_json::json!({
         "book": 1,
@@ -29,8 +24,6 @@ fn reader_book() -> serde_json::Value {
     })
 }
 
-/// Serves one connection as a paired server that answers each `OpenReader` with
-/// [`reader_book`].
 fn serve(stream: TcpStream) -> std::io::Result<()> {
     stream.set_read_timeout(Some(Duration::from_secs(30)))?;
     let (mut read, mut write) = fake::tls(stream, "a")?;

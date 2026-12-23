@@ -1,28 +1,3 @@
-//! Settings › Other devices › Reader apps, after "Paired devices": the switch "Share with
-//! reader apps (OPDS)", the address of the catalogue with its port, the notice of the
-//! network, the reader apps with "Currently reading" and Remove…, and the sheet "Add a
-//! reader app…" (`SettingsReaderApps`, `SettingsReaderAppsOff`, `SettingsReaderAppsServerOff`,
-//! `SettingsReaderAppsThisMac`, `OpdsAdd`, `OpdsAdded`, `OpdsRemove`).
-//! `docs/information/server.md`, "Reader apps (OPDS)", says why the catalogue has no HTTPS.
-//!
-//! - The switch is dimmed while Readwyn server is off, and the part then tells the user to
-//!   turn it on.
-//! - The address with Copy and the field "Catalogue port" show while both settings are on.
-//!   "Add a reader app…" shows only while both settings are on. The list of the reader apps
-//!   with Remove…, which asks first, shows also while a setting is off.
-//! - The notice under the address comes from `ReaderApps::notice` and `CatalogueNotice`: a
-//!   warning while the listening address is not this Mac only (anything on that network can
-//!   reach the catalogue, and the reader apps send their password in clear; it names the
-//!   network of "Network" as the warning of the server does), and a note while it is this
-//!   Mac only (only apps on this Mac can reach the catalogue; choose a network in "Network").
-//!   A port that the catalogue cannot hold shows its error in red (`ReaderApps::listen_error`).
-//! - "Other names" (`ReaderApps::names`, `Backend::set_reader_app_names`) holds the other
-//!   names of this Mac that the catalogue answers, separated by commas or spaces. Return
-//!   saves the field. `crates/ryn-server/src/opds/names.rs` gives the rules of a name and
-//!   `MAX_NAMES`: a wrong name, or too many names, give an error, and the setting stays as it
-//!   was. The note under the field says that the address and the `.local` name of this Mac
-//!   always work.
-
 use ryn_api::{NewReaderApp, ReaderApp};
 use ryn_view::settings::reader_apps::{self as actions, ReaderAppSheet, ReaderAppsState};
 
@@ -41,7 +16,6 @@ impl ReaderAppsView {
     pub(super) fn new(
         cx: &mut Context<SettingsWindow>,
     ) -> (ReaderAppsView, Vec<gpui::Subscription>) {
-        // The port field says its name: otherwise Orca says its sample port as its name.
         let port_input = cx.new(|cx| {
             TextInput::new("7314", cx)
                 .bare()
@@ -150,7 +124,6 @@ impl SettingsWindow {
         cx.notify();
     }
 
-    /// Types `name` in the sheet "Add a reader app", for the screen captures.
     pub fn type_reader_app_name(&mut self, name: &str, cx: &mut Context<Self>) {
         self.opds
             .name_input
@@ -158,7 +131,6 @@ impl SettingsWindow {
         cx.notify();
     }
 
-    /// Adds the reader app of the sheet. The sheet then shows its password.
     pub fn add_reader_app(&mut self, cx: &mut Context<Self>) {
         let typed = self.opds.name_input.read(cx).text();
         let Some(request) = self.opds.state.add_request(&typed) else {
@@ -176,7 +148,6 @@ impl SettingsWindow {
         );
     }
 
-    /// Shows the sheet of a reader app that was added, for the screen captures.
     pub fn show_added_reader_app(&mut self, added: NewReaderApp, cx: &mut Context<Self>) {
         self.opds.state.apply_added(added);
         cx.notify();
@@ -256,7 +227,6 @@ impl SettingsWindow {
             }
             line = line
                 .child(div().flex_1())
-                // The field says the name: the drawn copy is hidden, or flat review reads it twice.
                 .child(
                     ui::sm(t)
                         .a11y_hidden()
@@ -294,8 +264,6 @@ impl SettingsWindow {
                 )
                 .child(ui::sm(t).child(ryn_text::text!("settings-reader-apps-other-names-note")));
             if let Some(notice) = apps.notice() {
-                // The warning names the network of the line "Network", as the warning of
-                // the server does.
                 let networks = self
                     .state
                     .server
@@ -444,7 +412,6 @@ impl SettingsWindow {
             )
     }
 
-    /// The sheet "Add a reader app" (`OpdsAdd`), and then its sign-in (`OpdsAdded`).
     pub(super) fn render_reader_app_sheet(
         &mut self,
         t: &Theme,

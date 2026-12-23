@@ -25,6 +25,5 @@ fn sec_anchor_parts_of_a_large_part_with_many_targets_finish() {
         got.is_ok(),
         "the anchors of a part of 2 MB with {count} targets took more than 10 s"
     );
-    // Each target gets its anchor: the output is longer than the part.
     assert!(got.unwrap() > 2 << 20);
 }

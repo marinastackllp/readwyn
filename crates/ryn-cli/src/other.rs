@@ -1,6 +1,3 @@
-//! The commands of the state, the stats, the jobs and the import, the e-readers, the reading
-//! services, Library health, Readwyn server, and the app.
-
 use std::path::PathBuf;
 
 use ryn_api::{
@@ -12,16 +9,12 @@ use serde_json::{Value, json};
 use crate::commands::Ctx;
 use crate::{CliError, CliResult, Output, PROGRAM, books, json};
 
-/// `version`. It runs without the libraries.
 pub(crate) fn version(_: &mut Ctx<'_>) -> CliResult<Output> {
     Ok(Output::Json(
         json!({ "version": env!("CARGO_PKG_VERSION") }),
     ))
 }
 
-/// `status`. `holder` is `app` if the app or the background server holds the libraries,
-/// `command-host` if the command host holds them. `command_host_pid` gives the process ID
-/// of the command host, else `null`.
 pub(crate) fn status(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let api = ctx.api()?;
     let libraries: Vec<Value> = api.libraries()?.iter().map(json::library).collect();
@@ -143,9 +136,6 @@ pub(crate) fn job_stop(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     Ok(Output::Json(json!({ "stopped": id.0 })))
 }
 
-/// The calibre library folder of the command. In the App Sandbox, the process that holds
-/// the libraries reads it through the folders that the user allowed: a folder that the
-/// sandbox refuses fails here with a message that names it.
 fn calibre_source(ctx: &Ctx<'_>) -> CliResult<Option<PathBuf>> {
     let Some(folder) = ctx.opt_arg(0).map(books::absolute) else {
         return Ok(None);
@@ -159,8 +149,6 @@ fn calibre_source(ctx: &Ctx<'_>) -> CliResult<Option<PathBuf>> {
     Ok(Some(folder))
 }
 
-/// `calibre scan`. `in_library` of each calibre book tells whether the library of the
-/// command has it already, by the match of "Import from calibre".
 pub(crate) fn calibre_scan(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let api = ctx.api()?;
     let library = ctx.library()?;
@@ -198,8 +186,6 @@ pub(crate) fn calibre_scan(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     ))
 }
 
-/// `import calibre`. The name of the new library is the name that the import sheet gives
-/// (`ryn_view::import::free_library_name`).
 pub(crate) fn import_calibre(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let api = ctx.api()?;
     let source = calibre_source(ctx)?;
@@ -257,7 +243,6 @@ pub(crate) fn devices(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     ))
 }
 
-/// The e-reader of `--device`, else the first one that is connected.
 pub(crate) fn device(ctx: &Ctx<'_>) -> CliResult<DeviceInfo> {
     let devices = ctx.api()?.detect_devices()?;
     let wanted = ctx.value("--device");
@@ -307,9 +292,6 @@ pub(crate) fn services(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     Ok(Output::List(json::value(&ctx.api()?.services()?), &[""]))
 }
 
-/// `service sync`. With `--apply`, it sends the changes that start with a tick
-/// (`ServiceSyncPreview::picked`), in both directions: it has no tabs. Without `--apply`,
-/// it prints the preview.
 pub(crate) fn service_sync(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let library = ctx.library()?;
     let service = ctx.arg(0);

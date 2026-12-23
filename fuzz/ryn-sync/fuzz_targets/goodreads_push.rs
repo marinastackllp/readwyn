@@ -9,9 +9,6 @@ use ryn_sync::{BookState, Credentials, DeveloperKey, GoodreadsService, SyncServi
 
 const BASE: &str = "https://www.goodreads.com";
 
-// Input: the body of the `/shelf/add_to_shelf.xml` response. `push` reads the review id
-// from it (`review_id_from_shelf_response`) when the remote book has no review id, then
-// updates or creates the review.
 fuzz_target!(|data: &[u8]| {
     let fake = Arc::new(FakeHttp::new());
     fake.on(

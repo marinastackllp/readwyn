@@ -15,8 +15,6 @@ fn words(text: &str) -> Vec<String> {
     text.split_whitespace().map(str::to_owned).collect()
 }
 
-/// A batch with a fake lease: each hold answers from `answer`, and the holds are kept in
-/// their order.
 fn holds(
     repeat: u32,
     mut answer: impl FnMut(&Part, usize) -> Result<Answer>,
@@ -64,7 +62,6 @@ fn a_batch_builds_once_and_takes_one_hold_for_each_run() {
 fn an_app_that_another_holder_replaced_is_built_again_before_the_run() {
     let journeys = two_journeys();
     let a = &journeys[0].0.id;
-    // The first run finds the app of another holder once.
     let (verdict, seen) = holds(1, |part, n| {
         Ok(match part {
             Part::Build => Answer::Built,
@@ -102,7 +99,6 @@ fn a_run_that_stops_the_machine_ends_the_batch_and_keeps_the_finished_runs() {
             Part::Run { .. } => Answer::Ran(Verdict::Pass),
         })
     });
-    // The first run passed; the second stopped the batch.
     assert_eq!(verdict, Ok(Verdict::NotRun));
     assert_eq!(seen.len(), 3);
 }
@@ -186,7 +182,6 @@ fn the_stamp_is_the_same_only_for_the_same_install() {
 
 #[test]
 fn a_run_without_an_answer_prints_the_line_that_the_repair_tool_reads() {
-    // `tools/repair-tool/src/parse.rs`, `journey_lines`: `<label>: NOT RUN <id> …`.
     assert_eq!(
         not_run_line("first-books-2", "first-books", "the VM did not answer"),
         "first-books-2: NOT RUN first-books (the VM did not answer)"
@@ -203,12 +198,9 @@ fn no_call_under_a_deadline_ends_after_it() {
     let passed = Deadline::after(Duration::ZERO);
     std::thread::sleep(Duration::from_millis(5));
     assert_eq!(passed.left(limit), Duration::ZERO);
-    // The build has no deadline of a hold: each call keeps its own limit.
     assert_eq!(Deadline::NONE.left(limit), limit);
 }
 
-/// A batch of two journeys and `repeat` rounds whose holds answer from `answer`: its
-/// verdict and its NOT RUN lines.
 fn lines_of(
     repeat: u32,
     mut answer: impl FnMut(&Part, usize) -> Result<Answer>,
@@ -248,7 +240,6 @@ fn a_first_hold_that_fails_gives_a_not_run_line_for_each_journey_and_round() {
         assert!(line.contains(&format!(": NOT RUN {id} (")), "{line}");
         assert!(line.contains("dc-lease: the claim failed"), "{line}");
     }
-    // A build that answers `stop` gives the lines too.
     let (verdict, lines) = lines_of(1, |_, _| Ok(Answer::Stop));
     assert_eq!(verdict, Ok(Verdict::NotRun));
     assert_eq!(lines.len(), 2, "{lines:?}");
@@ -258,7 +249,6 @@ fn a_first_hold_that_fails_gives_a_not_run_line_for_each_journey_and_round() {
 fn a_hold_that_ends_the_batch_gives_a_not_run_line_for_each_run_left() {
     let journeys = two_journeys();
     let (a, b) = (&journeys[0].0.id, &journeys[1].0.id);
-    // The build and the first run pass; the second run fails its hold.
     let (_, lines) = lines_of(2, |part, n| match part {
         Part::Build => Ok(Answer::Built),
         Part::Run { .. } if n == 2 => Ok(Answer::Ran(Verdict::Pass)),
@@ -295,7 +285,6 @@ fn a_pool_closed_before_the_build_gives_not_run_with_the_note_of_the_owner_and_n
 fn a_pool_closed_during_a_batch_keeps_the_finished_runs_and_claims_no_more() {
     let journeys = two_journeys();
     let (a, b) = (&journeys[0].0.id, &journeys[1].0.id);
-    // The build and the first run pass; a close with `--now` stops the second run.
     let (verdict, seen) = holds(2, |part, n| match part {
         Part::Build => Ok(Answer::Built),
         Part::Run { .. } if n == 2 => Ok(Answer::Ran(Verdict::Pass)),

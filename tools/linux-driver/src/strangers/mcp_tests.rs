@@ -1,8 +1,6 @@
 use super::*;
 use serde_json::json;
 
-/// A screen that records the VM, the kind of the seat, and each action, and answers with a
-/// PNG of 3 bytes.
 #[derive(Default)]
 struct FakeScreen {
     acts: Vec<(String, Kind, Action)>,
@@ -19,7 +17,6 @@ fn seats(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("ryn-stranger-mcp-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    // A seat file of before the Windows seats: no kind, so a Linux seat.
     std::fs::write(
         dir.join("S1.json"),
         json!({"vm": "stranger-vm-1", "out": dir.join("out-1")}).to_string(),
@@ -123,7 +120,6 @@ fn start_takes_the_seat_of_its_code_once() {
     assert_ne!(result["isError"], true, "{result}");
     assert_eq!(result["content"][1]["type"], "image");
     assert_eq!(result["content"][1]["mimeType"], "image/png");
-    // A second server cannot take the same seat.
     let mut other = Server::new(FakeScreen::default(), dir, 500);
     let result = call(&mut other, 5, "start", json!({"code": "S1"}));
     assert_eq!(result["isError"], true);

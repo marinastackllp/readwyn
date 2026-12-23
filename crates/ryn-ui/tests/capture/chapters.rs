@@ -1,29 +1,13 @@
-//! The sample chapters of the capture screens of the reader: the text of Middlemarch, the
-//! table of contents of a book in the middle, links, footnotes, Japanese, the scroll, the
-//! bookmarks, a table, and a poem.
-
 use super::*;
 
-/// The sentence of `ReaderLookup.dc.html` with "gave up". The lookup screens start the
-/// chapter with it, so the popover has room under it.
 pub(crate) const GAVE_UP: &str = "In the end she gave up on him and went home. ";
 
-/// The phrase of the Linux lookups without a dictionary (`LinuxReaderLookup.dc.html`,
-/// `LinuxLookupDownload.dc.html`), near the foot of the left page.
 pub(crate) const FIND_THEIR_FEET: &str = "find their feet";
 
 pub(crate) fn chapter() -> RenderChapter {
     chapter_for("")
 }
 
-/// The reader screens whose board shows a spread in the middle of the book: pages 195
-/// and 196 of 880 at 22 %, with the running head "Middlemarch" on the left page, the
-/// turn buttons, the ticks of the chapters on the track, and the pink highlight
-/// (`Reader.dc.html`, `ReaderFullScreen*.dc.html`, `ReaderSelect.dc.html`, `ReaderFind.dc.html`,
-/// `ReaderListen*.dc.html`, `ReaderVoicePicker.dc.html`, `ReaderHighlightDeleted.dc.html`,
-/// `ReaderBackAfterJump.dc.html`). The spread is the last one of
-/// Chapter XX: one round of the four paragraphs, from "Our moods are apt…" at the top of
-/// the left page to the pink highlight on the right page.
 pub(crate) fn mid_book(screen: &str) -> bool {
     matches!(
         screen,
@@ -44,36 +28,25 @@ pub(crate) fn mid_book(screen: &str) -> bool {
     )
 }
 
-/// The Prelude and the chapters of the mid book, each of the sample chapter.
 pub(crate) const MID_BOOK_CHAPTERS: u32 = 63;
 
-/// The chapter of the spread: Chapter XX. Its file holds the paragraphs of the chapter
-/// before the spread ([`LAST_ROUND`]).
 pub(crate) const MID_CHAPTER: u32 = 13;
 
-/// The file of the spread: the rest of Chapter XX, one round of the four paragraphs. No
-/// entry of the contents starts in it, so it continues Chapter XX, and the running heads
-/// stay on its pages. The pages of a file start on a left page: the spread starts with
-/// "Our moods are apt…" whatever the fonts lay out before it.
+/// The pages of a file start on a left page, so the spread starts with "Our moods are apt…"
+/// whatever the fonts lay out before it.
+/// No entry of the contents starts in this file, so the running heads of Chapter XX stay.
 pub(crate) const MID_SPREAD: u32 = MID_CHAPTER + 1;
 
-/// The chapters where the eight Books of the mid book start: the ticks of the track of
-/// `Reader.dc.html` at 6, 14, 27, 39, 52, 64, 77, and 90 % of [`MID_BOOK_CHAPTERS`]
-/// chapters of one length. [`MID_CHAPTER`] is in Book II.
 pub(crate) const MID_BOOK_PARTS: [u32; 8] = [4, 9, 17, 25, 33, 40, 49, 57];
 
-/// The file of chapter `n` of the mid book: the chapters after [`MID_CHAPTER`] come one
-/// file later, after [`MID_SPREAD`].
 pub(crate) fn mid_book_file(n: u32) -> u32 {
     if n > MID_CHAPTER { n + 1 } else { n }
 }
 
-/// The title of chapter `n` of the mid book: chapter [`MID_CHAPTER`] is "Chapter XX".
 fn mid_book_chapter_title(n: u32) -> String {
     format!("Chapter {}", roman(n + 20 - MID_CHAPTER))
 }
 
-/// `n` in Roman numerals: 20 is "XX".
 fn roman(mut n: u32) -> String {
     const DIGITS: [(u32, &str); 13] = [
         (1000, "M"),
@@ -100,10 +73,6 @@ fn roman(mut n: u32) -> String {
     out
 }
 
-/// The contents of the mid book: the Prelude, then the eight Books at the top level, each
-/// with its chapters one level down. The track has a tick for each Book, not for each
-/// chapter (`chapter_ticks`), as `Reader.dc.html`. The app joins a chapter and its Book:
-/// "Book II · Chapter XX".
 pub(crate) fn mid_book_toc() -> Vec<TocEntry> {
     let mut toc = vec![TocEntry {
         title: "Prelude".into(),
@@ -131,19 +100,14 @@ pub(crate) fn mid_book_toc() -> Vec<TocEntry> {
     toc
 }
 
-/// The paragraphs of Chapter XX before the spread: six rounds of the four paragraphs.
 pub(crate) const LAST_ROUND: usize = 24;
 
-/// The sentence of the third paragraph that the reader boards leave out: without it, a
-/// round of the four paragraphs fills a spread.
+/// The boards leave this sentence out: without it, a round of the four paragraphs fills a spread.
 pub(crate) const ELEMENT: &str = "That element of tragedy which lies in the very fact of frequency, has not yet wrought itself into the coarse emotion of mankind; and perhaps our frames could hardly bear much of it. ";
 
-/// The pink highlight of the reader boards.
 pub(crate) const DOROTHEA: &str =
     "However, Dorothea was crying, and if she had been required to state the cause,";
 
-/// The chapter (the file) and the round of the paragraphs that the spread of `screen`
-/// shows.
 pub(crate) fn reading_place(screen: &str) -> (u32, usize) {
     if mid_book(screen) {
         (MID_SPREAD, 0)
@@ -152,9 +116,6 @@ pub(crate) fn reading_place(screen: &str) -> (u32, usize) {
     }
 }
 
-/// The file `index` of the book of `screen`. In the mid book, [`MID_SPREAD`] is the
-/// spread of the board, [`MID_CHAPTER`] the start of Chapter XX up to it, and every other
-/// file the sample chapter without highlights.
 pub(crate) fn chapter_at(screen: &str, index: u32) -> RenderChapter {
     if !mid_book(screen) {
         return chapter_for(screen);
@@ -176,7 +137,6 @@ pub(crate) fn chapter_at(screen: &str, index: u32) -> RenderChapter {
         }
         whole
     };
-    // The highlight of the spread is deleted: its Undo is in the toast.
     if screen == "reader-highlight-deleted" {
         chapter.highlights.clear();
     }
@@ -185,21 +145,16 @@ pub(crate) fn chapter_at(screen: &str, index: u32) -> RenderChapter {
     chapter
 }
 
-/// The lengths of the files of the mid book of `screen`.
 pub(crate) fn mid_book_lengths(screen: &str) -> Vec<u32> {
     (0..=MID_BOOK_CHAPTERS)
         .map(|index| chapter_at(screen, index).length)
         .collect()
 }
 
-/// The text of the link of `reader-link-focus` in the first paragraph.
 pub(crate) const LINK_TEXT: &str = "the vastness of St. Peter’s";
 
-/// The address of the link of `reader-web-link`.
 pub(crate) const WEB_ADDRESS: &str = "https://example.com/rome/via-sistina";
 
-/// The runs of `text` from `offset`, with `link` in it as a link to the start of the chapter,
-/// or to the address `web` outside the book.
 fn link_inlines(text: &str, offset: u32, link: &str, web: Option<&str>) -> Vec<Inline> {
     let run = |text: &str, start: u32, target: Option<LinkTarget>| {
         Inline::Text(StyledRun {
@@ -231,11 +186,9 @@ fn link_inlines(text: &str, offset: u32, link: &str, web: Option<&str>) -> Vec<I
     ]
 }
 
-/// The note of the footnote on `ReaderLight.dc.html`.
 pub(crate) const READER_FOOTNOTE: &str = "The Via Sistina runs from the top of the Spanish Steps in Rome. The Casaubons spend their wedding journey in the city.";
 
-/// The opening of "I Am a Cat" (Natsume Sōseki, 1905, in the public domain): a book in
-/// Japanese for the offer of a font (`ReaderScriptOffer.dc.html`).
+/// The opening of "I Am a Cat" (Natsume Sōseki, 1905, in the public domain).
 pub(crate) const JAPANESE: [&str; 3] = [
     "吾輩は猫である。名前はまだ無い。どこで生れたかとんと見当がつかぬ。何でも薄暗いじめじめした所でニャーニャー泣いていた事だけは記憶している。",
     "吾輩はここで始めて人間というものを見た。しかもあとで聞くとそれは書生という人間中で一番獰悪な種族であったそうだ。",
@@ -290,8 +243,6 @@ pub(crate) fn chapter_for(screen: &str) -> RenderChapter {
     if screen.starts_with("lookup") {
         paragraphs[0].insert_str(0, GAVE_UP);
     }
-    // Seven rounds of the four paragraphs; the spread of the mid book is one round
-    // (`MID_SPREAD`).
     let more = if mid_book(screen) { 0 } else { 6 };
     for _ in 0..more {
         paragraphs.extend(PARAGRAPHS.iter().map(|p| p.to_string()));
@@ -314,7 +265,6 @@ pub(crate) fn chapter_for(screen: &str) -> RenderChapter {
             });
         }
         if index == round + 2 {
-            // The blue highlight has a note, as on `Reader.dc.html`.
             for (id, quote, color, note) in [
                 ("roar", ROAR, HighlightColor::Yellow, None),
                 (
@@ -344,16 +294,13 @@ pub(crate) fn chapter_for(screen: &str) -> RenderChapter {
             link: None,
             ..Default::default()
         })];
-        // A link in the first paragraph (`ReaderLinkFocus.dc.html`).
         if screen == "reader-link-focus" && index == 0 {
             inlines = link_inlines(text, offset, LINK_TEXT, None);
         }
-        // A link that leaves the book, with its address in the footer (`ReaderWebLink.dc.html`).
         if screen == "reader-web-link" && index == 0 {
             inlines = link_inlines(text, offset, LINK_TEXT, Some(WEB_ADDRESS));
         }
         let mut end = offset + length;
-        // The footnote of `ReaderLight.dc.html`, after the first paragraph.
         if matches!(
             screen,
             "reader-light" | "reader-footnote-focus" | "reader-footnote-end"
@@ -377,10 +324,8 @@ pub(crate) fn chapter_for(screen: &str) -> RenderChapter {
             }));
             end += 1;
         }
-        // "Our moods…" tops the left page and "Some discouragement…" the right page of the
-        // reader boards, each a `p.carry` with no first-line indent (`.prose p.carry` of
-        // `quire.css`). Joined to "Not that…", "Some discouragement," would end the left
-        // page and the right page would start "some faintness…", unlike every board.
+        // "Our moods…" and "Some discouragement…" top the pages of the boards, each a `p.carry`
+        // with no first-line indent.
         blocks.push(RenderBlock::Text(TextBlock {
             align: TextAlignment::Justify,
             text_indent: if index % 4 == 0 || index % 4 == 2 {
@@ -394,8 +339,6 @@ pub(crate) fn chapter_for(screen: &str) -> RenderChapter {
         }));
         offset = end + 1;
     }
-    // The chapter prints its footnote at its end, under a short rule
-    // (`ReaderFootnoteEnd.dc.html`): the reference of the first paragraph points there.
     if screen == "reader-footnote-end" {
         let note_at = offset;
         blocks.push(RenderBlock::Rule {
@@ -408,9 +351,8 @@ pub(crate) fn chapter_for(screen: &str) -> RenderChapter {
             margin_left: 1.4,
             scale: 14.5 / 19.0,
             marker: Some("1".into()),
-            // The block has the small size of the note, as `ryn-reader` gives it: the run
-            // keeps the size of its block. A run of 14.5 / 19.0 too made the note smaller
-            // than the board.
+            // The block already has the small size of the note, and the run keeps the size of its
+            // block.
             inlines: vec![Inline::Text(StyledRun {
                 text: READER_FOOTNOTE.into(),
                 start: note_at,
@@ -445,8 +387,6 @@ pub(crate) fn chapter_for(screen: &str) -> RenderChapter {
     }
 }
 
-/// The text of `ReaderScroll.dc.html`, and the end of its chapter on
-/// `ReaderScrollContents.dc.html`, with the lines of the epigraph over it.
 pub(crate) const SCROLL_EPIGRAPH: [&str; 4] = [
     "A child forsaken, waking suddenly,",
     "Whose gaze afeard on all things round doth rove,",
@@ -470,8 +410,6 @@ pub(crate) const SCROLL_NEXT: [&str; 2] = [
     "Dorothea had been accustomed to think of her husband’s learning as a wide landscape, and now she found herself in a long corridor with a door at the end of it.",
 ];
 
-/// The Books of Middlemarch and their first chapters: the contents of the book of the
-/// view Scroll (`ReaderScrollContents.dc.html`).
 pub(crate) const MIDDLEMARCH_BOOKS: [(&str, u32); 8] = [
     ("Book I · Miss Brooke", 1),
     ("Book II · Old and Young", 13),
@@ -483,13 +421,8 @@ pub(crate) const MIDDLEMARCH_BOOKS: [(&str, u32); 8] = [
     ("Book VIII · Sunset and Sunrise", 72),
 ];
 
-/// The chapters of Middlemarch. In the book of the view Scroll, the Prelude is file 0,
-/// chapter `n` is file `n`, and the Finale is the last file.
 pub(crate) const MIDDLEMARCH_CHAPTERS: u32 = 86;
 
-/// The file of Chapter XX in the book of the view Scroll: in the middle of the whole
-/// book, at 22 % and about p. 196 of 880 (`ReaderScroll.dc.html`). Chapters XIX, XX,
-/// and XXI have the text of the boards.
 pub(crate) const SCROLL_XX: u32 = 20;
 
 pub(crate) fn scroll_book(book: BookId, title: &str) -> ReaderBook {
@@ -523,7 +456,6 @@ pub(crate) fn scroll_book(book: BookId, title: &str) -> ReaderBook {
     }
 }
 
-/// The title of the file `index` of the book of the view Scroll.
 fn scroll_title(index: u32) -> String {
     match index {
         0 => "Prelude".into(),
@@ -570,8 +502,6 @@ pub(crate) fn sample_bookmark(
     }
 }
 
-/// The book of `ReaderBookmarks`: three chapters of the sample text, with the bookmarks of
-/// the board. The page of the last bookmark is the page that shows.
 pub(crate) fn bookmark_book(book: BookId, title: &str, screen: &str) -> ReaderBook {
     const DAY: i64 = 86_400_000;
     let date = |text: &str| Timestamp::parse_rfc3339(&format!("{text}T12:00:00Z")).unwrap();
@@ -651,8 +581,6 @@ pub(crate) fn bookmark_book(book: BookId, title: &str, screen: &str) -> ReaderBo
     reader
 }
 
-/// A chapter of the view Scroll: its title in the flow, as `.brk h2` sets it, then its
-/// epigraph and its text as the board sets them.
 pub(crate) fn scroll_chapter(index: u32) -> RenderChapter {
     let mut offset = 0u32;
     let mut blocks = Vec::new();
@@ -684,7 +612,6 @@ pub(crate) fn scroll_chapter(index: u32) -> RenderChapter {
             space_after: 28.0 / 19.0,
             ..TextBlock::default()
         },
-        // `.prose h2` of `ReaderScroll.dc.html`: weight 500.
         RunStyle {
             medium: true,
             ..body
@@ -708,8 +635,6 @@ pub(crate) fn scroll_chapter(index: u32) -> RenderChapter {
             );
         }
     }
-    // The other files: the four paragraphs of the reader boards again, about ten pages
-    // a chapter, so that the book has about 880 pages.
     let paragraphs = match index {
         0 => 4,
         n if n > MIDDLEMARCH_CHAPTERS => 16,
@@ -769,8 +694,6 @@ fn text_run(text: &str, start: u32) -> Inline {
     })
 }
 
-/// A chapter with a table of five narrow columns, whose second row has a cell longer
-/// than a page.
 fn table_chapter() -> RenderChapter {
     let mut offset = 0u32;
     let mut cell = |text: &str| {
@@ -806,7 +729,6 @@ fn table_chapter() -> RenderChapter {
     }
 }
 
-/// A chapter of a poem: lines with `<br/>`, stanzas with `<br/><br/>`.
 fn poetry_chapter() -> RenderChapter {
     let stanzas = [
         [

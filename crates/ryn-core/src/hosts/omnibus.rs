@@ -1,5 +1,3 @@
-//! The glue of `ryn-omnibus`: `impl OmnibusHost for Core`, and `Core` as its host.
-
 use ryn_api::{ApiResult, BookDetail, BookId, LibraryId};
 use ryn_omnibus::OmnibusHost;
 
@@ -12,7 +10,6 @@ impl OmnibusHost for Core {
 }
 
 impl Core {
-    /// `Core` as the host of `ryn-omnibus`.
     pub(crate) fn as_omnibus(&self) -> &dyn OmnibusHost {
         self
     }

@@ -1,6 +1,3 @@
-//! "Show in book" of a highlight that a merge of duplicates moved to the kept book opens
-//! the reader where the reader shows the highlight, not at the offset of the other file.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -35,7 +32,6 @@ fn spec(title: &str, preface: usize) -> BookSpec {
     spec
 }
 
-/// Adds the EPUB of `spec` as a book of its own, also if it waits for the review.
 fn add_new(env: &Env, lib: &LibraryId, name: &str, spec: &BookSpec) -> BookId {
     let path = env.file(name, &books::epub(spec));
     let report = env.core.add_books(lib, &[path]).unwrap();
@@ -58,7 +54,6 @@ fn add_new(env: &Env, lib: &LibraryId, name: &str, spec: &BookSpec) -> BookId {
 fn show_in_book_opens_the_reader_at_a_highlight_that_a_merge_moved() {
     let env = Env::new();
     let lib = env.core.create_library("Home").unwrap().id;
-    // The kept edition has a long note on the edition before the same text.
     let kept = add_new(&env, &lib, "kept.epub", &spec("The Harbour", 40));
     let other = add_new(
         &env,
@@ -68,7 +63,6 @@ fn show_in_book_opens_the_reader_at_a_highlight_that_a_merge_moved() {
     );
     assert_ne!(kept, other);
 
-    // A highlight in the other edition, in the middle of a paragraph.
     let reader = env.core.open_reader(&lib, other).unwrap();
     let detail = env.core.book(&lib, other).unwrap();
     let epub = detail.reading_epub().unwrap().path.clone();
@@ -105,7 +99,6 @@ fn show_in_book_opens_the_reader_at_a_highlight_that_a_merge_moved() {
         )
         .unwrap();
 
-    // The reader of the kept book shows the highlight on its words.
     let reader = env.core.open_reader(&lib, kept).unwrap();
     let chapter = env.core.reader_chapter(&lib, kept, 0).unwrap();
     let detail = env.core.book(&lib, kept).unwrap();
@@ -125,8 +118,6 @@ fn show_in_book_opens_the_reader_at_a_highlight_that_a_merge_moved() {
         "the Notebook offers \"Show in book\""
     );
 
-    // "Show in book" of the Notebook: the action of the view opens the reader, and its
-    // apply puts the reader at the place of the highlight.
     let (mut book, _, placements) =
         ryn_view::notebook::actions::open_book_at(&env.core, &lib, kept, Some(moved)).unwrap();
     ryn_view::notebook::state::apply_open_at(&mut book, Some(moved), &placements);

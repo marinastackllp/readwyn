@@ -1,8 +1,3 @@
-//! The slot of a job of the job list (`jobs::Slot`) as the job of an area crate
-//! (`ryn_host::jobs::JobSlot`). Each method calls the method of the same name of `jobs::Slot`.
-//! The work of an area becomes its variant of `jobs::Work` (`From`, in the glue file of the
-//! area), so a handed job keeps its format.
-
 use std::sync::Arc;
 
 use ryn_api::{ApiResult, Job, JobState};

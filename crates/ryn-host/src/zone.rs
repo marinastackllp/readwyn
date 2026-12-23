@@ -1,23 +1,15 @@
-//! The time zone of the days of the stats, and the days of a time in it. A day starts at
-//! midnight in the time zone of the computer that shows the stats. The system gives the
-//! offset of each time, with daylight saving time. On macOS the zones come from Foundation;
-//! on Linux they come from the time zone database of the system, `/usr/share/zoneinfo`; on
-//! Windows they come from the database that jiff bundles.
-
 use ryn_api::{Day, Timestamp};
 
-/// A time zone: the offset from UTC at each time.
 pub trait Zone {
-    /// The offset from UTC in seconds east, at `utc` seconds since the epoch.
+    /// In seconds east of UTC, at `utc` seconds since the epoch.
     fn offset(&self, utc: i64) -> i64;
 
-    /// The first time after `utc` at which the offset changes, if the zone knows it.
+    /// `None` also if the zone does not know its changes.
     fn next_change(&self, _utc: i64) -> Option<i64> {
         None
     }
 }
 
-/// A zone with one offset all year.
 #[derive(Debug, Clone, Copy)]
 pub struct Fixed(pub i64);
 
@@ -27,20 +19,16 @@ impl Zone for Fixed {
     }
 }
 
-/// The changes of a zone from [`KEPT_FROM`] to [`KEPT_TO`]: each time from which an
-/// offset holds, in order. The first entry holds from `KEPT_FROM`.
 #[cfg(target_os = "macos")]
 type Changes = Vec<(i64, i64)>;
 
-/// 1 January 1970 and 1 January 2100, in UTC seconds.
 #[cfg(target_os = "macos")]
 const KEPT_FROM: i64 = 0;
 #[cfg(target_os = "macos")]
 const KEPT_TO: i64 = 4_102_444_800;
 
-/// A zone of the time zone database of macOS, by its name, with its daylight saving time.
-/// The offsets of a whole span are kept: an offset is a search in a short list, not a
-/// call to macOS.
+/// It keeps the offsets of a whole span: an offset is then a search in a short list, not a call to
+/// macOS.
 #[cfg(target_os = "macos")]
 pub struct Named {
     zone: objc2::rc::Retained<objc2_foundation::NSTimeZone>,
@@ -53,8 +41,6 @@ fn seconds_from_gmt(zone: &objc2_foundation::NSTimeZone, utc: i64) -> i64 {
     zone.secondsFromGMTForDate(&date) as i64
 }
 
-/// The changes of each zone that a count used, by name. The rules of a zone do not change
-/// while the app runs.
 #[cfg(target_os = "macos")]
 static KNOWN_CHANGES: parking_lot::Mutex<
     Option<std::collections::HashMap<String, std::sync::Arc<Changes>>>,
@@ -135,9 +121,6 @@ impl Zone for Named {
     }
 }
 
-/// A zone of the time zone database (of the Linux system, or the one that jiff bundles on
-/// Windows), by its name, with its daylight saving time. jiff gives each offset, so this
-/// zone keeps no list of changes.
 #[cfg(not(target_os = "macos"))]
 pub struct Named {
     zone: jiff::tz::TimeZone,
@@ -154,9 +137,6 @@ impl Named {
         })
     }
 
-    /// The time zone of this computer: `TZ`, else `/etc/localtime` on Linux, or the zone of
-    /// Windows mapped to its IANA name. A zone without an
-    /// IANA name is UTC by name; its offsets are still those of the system.
     pub fn system() -> Named {
         let zone = jiff::tz::TimeZone::system();
         let name = zone.iana_name().unwrap_or("UTC").to_owned();
@@ -180,8 +160,7 @@ impl Zone for Named {
     fn next_change(&self, utc: i64) -> Option<i64> {
         let at = jiff::Timestamp::from_second(utc).ok()?;
         let now = self.zone.to_offset(at);
-        // A transition can change only the abbreviation; the next change is the first
-        // that changes the offset.
+        // A transition can change only the abbreviation.
         self.zone
             .following(at)
             .find(|transition| transition.offset() != now)
@@ -189,8 +168,6 @@ impl Zone for Named {
     }
 }
 
-/// The zone of `name`, or the zone of this computer for `None` or a name that the system
-/// does not know.
 pub fn zone(name: Option<&str>) -> Box<dyn Zone> {
     #[cfg(any(target_os = "macos", target_os = "linux", windows))]
     {
@@ -206,7 +183,6 @@ pub fn zone(name: Option<&str>) -> Box<dyn Zone> {
     }
 }
 
-/// The name of the time zone of this computer, for a query to another computer.
 pub fn local_zone_name() -> Option<String> {
     #[cfg(any(target_os = "macos", target_os = "linux", windows))]
     {
@@ -218,7 +194,6 @@ pub fn local_zone_name() -> Option<String> {
     }
 }
 
-/// Seconds since the epoch, in local time: UTC seconds plus the offset.
 pub fn local_seconds(zone: &dyn Zone, utc: i64) -> i64 {
     utc + zone.offset(utc)
 }
@@ -228,9 +203,8 @@ pub fn day_of(zone: &dyn Zone, at: Timestamp) -> Day {
     Day::from_epoch_days(local_seconds(zone, utc).div_euclid(86_400))
 }
 
-/// The day of a read's start or finish. A time at exactly midnight UTC is a date without a
-/// time (calibre, Goodreads, and a Kobo give dates): it is its UTC date in every zone, so a
-/// read of 1 January stays in its year west of UTC. Any other time counts on its local day.
+/// Midnight UTC is a date without a time (calibre, Goodreads, and a Kobo give dates): it keeps its
+/// UTC date in every zone.
 pub fn read_day(zone: &dyn Zone, at: Timestamp) -> Day {
     if at.0.rem_euclid(86_400_000) == 0 {
         Day::from_epoch_days(at.0.div_euclid(86_400_000))
@@ -239,7 +213,7 @@ pub fn read_day(zone: &dyn Zone, at: Timestamp) -> Day {
     }
 }
 
-/// The time of the start of `day` in `zone`, in UTC seconds.
+/// In UTC seconds.
 pub fn day_start(zone: &dyn Zone, day: Day) -> i64 {
     let naive = day.days_from_epoch() * 86_400;
     let first = naive - zone.offset(naive);

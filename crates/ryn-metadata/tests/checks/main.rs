@@ -1,6 +1,3 @@
-//! The checks of this crate: fuzz regressions, security proofs, and mutation gaps. One
-//! binary for the crate, so that it links once.
-
 mod answers_of_a_hostile_source;
 mod cap_cover_huge_images;
 mod cap_cover_size_of_a_kept_cover;

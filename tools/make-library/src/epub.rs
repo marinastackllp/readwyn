@@ -1,5 +1,3 @@
-//! A copy of a source EPUB with the book's own metadata and cover. The text stays.
-
 use std::io::{Cursor, Read, Write};
 
 use ryn_parse::escape;
@@ -21,8 +19,6 @@ fn attribute<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
     Some(&tag[at..at + end])
 }
 
-/// The byte range of the first start tag of element `local` (with any namespace prefix)
-/// from `from` on.
 fn start_tag(xml: &str, local: &str, from: usize) -> Option<(usize, usize)> {
     let mut at = from;
     while let Some(open) = xml[at..].find('<').map(|i| at + i) {
@@ -40,9 +36,6 @@ fn start_tag(xml: &str, local: &str, from: usize) -> Option<(usize, usize)> {
     None
 }
 
-/// Removes every element named `name` (with its prefix, for example `dc:title`) whose
-/// start tag passes `remove`, from the region `from..to` of `xml`. Returns the new end of
-/// the region.
 fn strip(
     xml: &mut String,
     name: &str,
@@ -114,7 +107,6 @@ impl Source {
             .to_owned();
         let (_, meta_open_end) = start_tag(&opf, "metadata", 0).ok_or("no metadata element")?;
         let mut end = {
-            // The end tag, with any prefix: `</metadata>` or `</opf:metadata>`.
             let mut at = meta_open_end;
             loop {
                 let name = opf[at..].find("metadata>").ok_or("no metadata end")? + at;
@@ -169,8 +161,6 @@ impl Source {
         Ok(opf)
     }
 
-    /// The EPUB of `book`: the source's files, its package document with the book's
-    /// metadata, and the cover JPEG.
     pub fn copy(
         &self,
         book: &BookPlan,

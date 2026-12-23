@@ -1,12 +1,5 @@
-//! Converts an EPUB 2 book or an OEB 1.x package to EPUB 3.
-//!
-//! Every file keeps its path, so a highlight anchor (a chapter path and canonical-text
-//! offsets) made in one file of the file group is valid in the other. Images, fonts, and
-//! style sheets keep their bytes. The unique identifier stays, because font obfuscation
-//! depends on it. The package document becomes an EPUB 3 package document, each content
-//! document becomes valid EPUB 3 XHTML with the same canonical text, and the book gets a
-//! navigation document and a new NCX made from the old NCX (EPUB 2) or from the table of
-//! contents page that the guide names (OEB).
+//! A file keeps its path, unless the path is not clean or differs from another one only in case
+//! (`out_path`): an anchor in a chapter that keeps its path is valid in each file of the group.
 
 use ryn_api::conversion::ConversionNote;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -33,44 +26,30 @@ use crate::xml::{self, XmlElement, XmlNode};
 /// The largest file of a package that the converter reads.
 const MAX_ENTRY: u64 = 256 * 1024 * 1024;
 
-/// The most bytes that the files of a package may take together after inflation. The
-/// largest EPUB of `corpus/` is 18 MB; a book with many large images stays far below
-/// 1 GiB. The limit refuses a ZIP bomb, also one whose entries share one compressed
-/// stream, before it takes the memory of the Mac.
+/// The bytes of all files of a package after inflation. It refuses a ZIP bomb, also one whose
+/// entries share one compressed stream.
 const MAX_TOTAL: u64 = 1024 * 1024 * 1024;
 
-/// The most entries of a package. The EPUBs of `corpus/` have at most a few hundred
-/// files; the format of a ZIP without ZIP64 allows 65,535.
+/// The entries of a package. The EPUBs of `corpus/` have at most a few hundred.
 const MAX_FILES: usize = 100_000;
 
-/// The most bytes of one content document that the converter parses. The largest
-/// document of the EPUB files of `corpus/` has about 1.1 MB. A longer document is cut at
-/// the limit, and the rest of its text is left out.
+/// A longer document is cut here. The largest one of `corpus/` has about 1.1 MB.
 const MAX_DOCUMENT_BYTES: usize = 32 * 1024 * 1024;
 
-/// The most tokens that make a node (`html::parse_within`) of one content document. The
-/// largest document of `corpus/` has about 76,000. A node of the tree takes some hundred
-/// bytes, so a document of 25 million short paragraphs would take gigabytes. A document
-/// with more is cut at the limit.
+/// The tokens that make a node of one document: a node takes some hundred bytes. The largest
+/// document of `corpus/` has about 76,000.
 const MAX_DOCUMENT_NODES: usize = 200_000;
 
-/// The most tokens that make a node over all content documents of one book. The EPUB 2
-/// book of `corpus/` with the most has about 90,000 (The Book of Household Management).
-/// After the limit, each further document is empty.
+/// The tokens that make a node over all documents of a book: after the limit, each further document
+/// is empty. The largest book of `corpus/` has about 90,000.
 const MAX_BOOK_NODES: usize = 1_000_000;
 
-/// The most bytes of one style sheet that the converter cleans. The CSS cleaner keeps
-/// 4 bytes for each character. The largest style sheet of the real books of `corpus/`
-/// has about 16 KB; the reader reads at most 16 MiB of CSS (`MAX_CSS_BYTES` of
-/// `ryn-reader`). A longer sheet is cut at the limit, and an unclosed rule at the cut is
-/// dropped.
+/// A longer style sheet is cut here: the CSS cleaner keeps 4 bytes for each character.
 const MAX_SHEET_BYTES: usize = 16 * 1024 * 1024;
 
-/// The most style sheets that one content document links. A real document links one to
-/// three. The links after the limit are dropped.
+/// The further links of a document to style sheets are dropped. A real document has one to three.
 const MAX_DOCUMENT_SHEETS: usize = 64;
 
-/// The algorithms of font obfuscation. Any other encryption is DRM.
 const FONT_OBFUSCATION: [&str; 2] = [
     "http://www.idpf.org/2008/embedding",
     "http://ns.adobe.com/pdf/enc#RC",
@@ -94,9 +73,8 @@ const DC: [&str; 15] = [
     "rights",
 ];
 
-/// The Dublin Core elements that name the book, its people, and its kind: they keep the
-/// clean text rule (`ryn_parse::clean`). The description and the rights are text of the
-/// book.
+/// The clean text rule (`ryn_parse::clean`) is for these names only: the description and the rights
+/// are text of the book.
 const NAMES: [&str; 7] = [
     "title",
     "creator",
@@ -113,11 +91,8 @@ pub enum Kind {
     Oeb,
 }
 
-/// A ZIP archive of a package in which each name names the first entry of that name
-/// (`ryn_formats::open_zip`).
 type Archive<'a> = zip::ZipArchive<ryn_formats::FirstEntries<std::io::Cursor<&'a [u8]>>>;
 
-/// The files of a ZIP archive, by full path.
 pub fn read_zip(bytes: &[u8]) -> Result<BTreeMap<String, Vec<u8>>, ConvertError> {
     let mut zip = ryn_formats::open_zip(std::io::Cursor::new(bytes))
         // Not UI text: a detail of the converter, for developers.
@@ -136,7 +111,6 @@ pub fn read_zip(bytes: &[u8]) -> Result<BTreeMap<String, Vec<u8>>, ConvertError>
             .by_index(i)
             // Not UI text: a detail of the converter, for developers.
             .map_err(|e| ConvertError::corrupt(format!("ZIP entry {i}: {e}")))?;
-        // A symbolic link is no file of the book.
         if file.is_dir() || ryn_formats::is_link_entry(&file) {
             continue;
         }
@@ -147,10 +121,7 @@ pub fn read_zip(bytes: &[u8]) -> Result<BTreeMap<String, Vec<u8>>, ConvertError>
     Ok(files)
 }
 
-/// Reads one file of a package: at most `MAX_ENTRY` bytes, and at most what `MAX_TOTAL`
-/// leaves after `total`. `total` grows by the bytes that the read gives.
 fn read_counted(file: impl Read, name: &str, total: &mut u64) -> Result<Vec<u8>, ConvertError> {
-    // Read at most one byte more than the entry and the whole package may still take.
     let room = MAX_ENTRY.min(MAX_TOTAL.saturating_sub(*total));
     let mut data = Vec::new();
     file.take(room + 1)
@@ -171,11 +142,8 @@ fn read_counted(file: impl Read, name: &str, total: &mut u64) -> Result<Vec<u8>,
     Ok(data)
 }
 
-/// The entries of a ZIP archive by the path that the converter gives each one
-/// ([`ryn_formats::archive_path`]), with the index of the entry. So no path of the
-/// converted book starts with `/`, names a drive, holds `\`, or climbs out of the book.
-/// A folder, an entry whose path is empty, and an entry whose path an earlier entry
-/// already has are left out.
+/// By [`ryn_formats::archive_path`], so that no path of the converted book starts with `/`, names a
+/// drive, holds `\`, or climbs out of the book.
 fn entry_paths(zip: &Archive<'_>) -> BTreeMap<String, usize> {
     let mut paths = BTreeMap::new();
     for index in 0..zip.len() {
@@ -193,17 +161,12 @@ fn entry_paths(zip: &Archive<'_>) -> BTreeMap<String, usize> {
     paths
 }
 
-/// The path in the archive that `href`, a reference in a file of the folder `dir`, names,
-/// as [`entry_paths`] gives the paths: `\` counts as `/`, and the path never leaves the
-/// book.
 fn href_path(dir: &str, href: &str) -> String {
     ryn_formats::archive_path(&resolve_href(dir, &href.replace('\\', "/")))
 }
 
-/// The path of the file that the manifest item with the `href` names, in the folder of
-/// the package `dir` ([`href_path`]). `None` if the escapes of the path decode to bytes
-/// that are not UTF-8 (`%FF`): a lossy decode gives U+FFFD, and an entry with that name
-/// could take the place of the file.
+/// `None` if the escapes decode to bytes that are not UTF-8 (`%FF`): an entry with U+FFFD in its
+/// name could take the place of the file.
 fn item_path(dir: &str, href: &str) -> Option<String> {
     let href = href.trim();
     let path = href.split(['#', '?']).next().unwrap_or_default();
@@ -211,9 +174,6 @@ fn item_path(dir: &str, href: &str) -> Option<String> {
     Some(href_path(dir, href))
 }
 
-/// The first part of the text file `bytes`, at most `limit` bytes: all of it if it is
-/// shorter. The cut does not split a character of UTF-8, or a unit of UTF-16 after a
-/// byte order mark, so the text still decodes as before (`decode_text_file`).
 fn text_head(bytes: &[u8], limit: usize) -> &[u8] {
     if bytes.len() <= limit {
         return bytes;
@@ -229,19 +189,8 @@ fn text_head(bytes: &[u8], limit: usize) -> &[u8] {
     &bytes[..end]
 }
 
-/// The files of a package that [`convert`] uses, by their path ([`entry_paths`]): the
-/// files of `META-INF/`, the package document, each file that the manifest names, in any
-/// ASCII case, and each other file with the extension of an image or a font
-/// ([`may_be_unlisted_resource`]), which a chapter can show although the manifest forgot
-/// it. The other entries are not decompressed: no part of the book names them, so a large
-/// entry that the manifest does not list takes no memory. An archive
-/// whose files of the manifest give more than `MAX_TOTAL` bytes together in their headers
-/// is refused before they are read.
-///
-/// The container, the package document, and the other files of `META-INF/` must read.
-/// A file of the manifest that does not read (a size over `MAX_ENTRY`, a wrong checksum,
-/// a broken stream, a false size) is left out, and the book keeps its other files. Each
-/// read takes the bytes that it decompressed from `MAX_TOTAL`, also a read that fails.
+/// An entry that the manifest does not list is not decompressed, so that it takes no memory. An
+/// image or a font is the exception: a chapter can show one that the manifest forgot.
 pub(crate) fn read_listed(bytes: &[u8]) -> Result<BTreeMap<String, Vec<u8>>, ConvertError> {
     let mut zip = ryn_formats::open_zip(std::io::Cursor::new(bytes))
         // Not UI text: a detail of the converter, for developers.
@@ -254,8 +203,6 @@ pub(crate) fn read_listed(bytes: &[u8]) -> Result<BTreeMap<String, Vec<u8>>, Con
         )));
     }
     let entries = entry_paths(&zip);
-    // The paths of the files without their bytes, as `classify` makes them. The
-    // container and the package document get their bytes first, for the manifest.
     let mut files: BTreeMap<String, Vec<u8>> = entries
         .keys()
         .map(|path| (path.clone(), Vec::new()))
@@ -265,7 +212,6 @@ pub(crate) fn read_listed(bytes: &[u8]) -> Result<BTreeMap<String, Vec<u8>>, Con
         let container = container.clone();
         reads.part(&mut zip, &entries, &mut files, &container)?;
     }
-    // The paths that the conversion uses, in ASCII lowercase.
     let mut wanted: HashSet<String> = HashSet::new();
     if let Some(opf_path) = opf_path(&files)
         && let Some((opf_key, _)) = lookup(&files, &opf_path)
@@ -298,8 +244,7 @@ pub(crate) fn read_listed(bytes: &[u8]) -> Result<BTreeMap<String, Vec<u8>>, Con
         })
         .cloned()
         .collect();
-    // The sizes that the headers give. An entry over `MAX_ENTRY` is not read, so it does
-    // not count.
+    // An entry over `MAX_ENTRY` is not read, so it does not count.
     let mut declared: u64 = 0;
     for name in &names {
         let size = entries
@@ -322,9 +267,6 @@ pub(crate) fn read_listed(bytes: &[u8]) -> Result<BTreeMap<String, Vec<u8>>, Con
             reads.item(&mut zip, &entries, &mut files, &name)?;
         }
     }
-    // The images and the fonts that the manifest forgot ([`unlisted_resources`]): an entry
-    // with the extension of one. Such an entry that does not read is left out, and so is
-    // one whose header gives a size over what `MAX_TOTAL` leaves.
     let unlisted: Vec<String> = files
         .keys()
         .filter(|name| {
@@ -345,29 +287,20 @@ pub(crate) fn read_listed(bytes: &[u8]) -> Result<BTreeMap<String, Vec<u8>>, Con
     Ok(files)
 }
 
-/// The files that [`read_listed`] read, and the bytes that its reads decompressed.
 #[derive(Default)]
 struct Reads {
-    /// The files that read.
     read: HashSet<String>,
-    /// The files that a read tried, also those that did not read.
     tried: HashSet<String>,
     total: u64,
 }
 
-/// What [`Reads::read`] gives for one file.
 enum EntryRead {
-    /// A read of the file was tried before.
     Tried,
     Bytes(Vec<u8>),
-    /// The file does not read, for this reason.
     Broken(ConvertError),
 }
 
 impl Reads {
-    /// Reads the part `name` of the package into `files`, once: the container, the
-    /// package document, or another file of `META-INF/`. A part that does not read is an
-    /// error of the book.
     fn part(
         &mut self,
         archive: &mut Archive<'_>,
@@ -386,8 +319,6 @@ impl Reads {
         }
     }
 
-    /// Reads the file `name` of the manifest into `files`, once. A file that does not
-    /// read is left out.
     fn item(
         &mut self,
         archive: &mut Archive<'_>,
@@ -402,10 +333,7 @@ impl Reads {
         Ok(())
     }
 
-    /// Reads the file `name`, if no read of it was tried before. A file whose header
-    /// gives a size over `MAX_ENTRY` is not decompressed. The read stops one byte after
-    /// `MAX_ENTRY` and one byte after what `MAX_TOTAL` leaves, because a header can give
-    /// a false size. The error: the reads together passed `MAX_TOTAL`.
+    /// A header can give a false size, so the read itself also stops at the limits.
     fn read(
         &mut self,
         archive: &mut Archive<'_>,
@@ -427,7 +355,6 @@ impl Reads {
             // Not UI text: a detail of the converter, for developers.
             Err(e) => return corrupt(format!("ZIP entry {name}: {e}")),
         };
-        // A symbolic link is no file of the book: its data is the path that it names.
         if ryn_formats::is_link_entry(&file) {
             // Not UI text: a detail of the converter, for developers.
             return corrupt(format!("ZIP entry {name} is a symbolic link"));
@@ -452,15 +379,13 @@ impl Reads {
         if data.len() as u64 > MAX_ENTRY {
             return Ok(EntryRead::Broken(too_large()));
         }
-        // The read grows its buffer by doubling: a file of 24 MiB holds 32 MiB until the
-        // book is written.
+        // The read grows its buffer by doubling: a file of 24 MiB holds 32 MiB until the book is
+        // written.
         data.shrink_to_fit();
         Ok(EntryRead::Bytes(data))
     }
 }
 
-/// The bytes of the entry `index` of a ZIP archive, if it reads and is at most
-/// `MAX_ENTRY` bytes.
 fn read_entry(zip: &mut Archive<'_>, index: usize) -> Option<Vec<u8>> {
     let mut file = zip.by_index(index).ok()?;
     if ryn_formats::is_link_entry(&file) {
@@ -474,15 +399,10 @@ fn read_entry(zip: &mut Archive<'_>, index: usize) -> Option<Vec<u8>> {
     (data.len() as u64 <= MAX_ENTRY).then_some(data)
 }
 
-/// The extensions of the files that [`read_listed`] reads although the manifest does not
-/// list them: images and fonts ([`unlisted_resources`]).
 const UNLISTED_EXTENSIONS: [&str; 10] = [
     "jpg", "jpeg", "png", "gif", "webp", "svg", "ttf", "otf", "woff", "woff2",
 ];
 
-/// Whether the file at `path` can be an image or a font that the manifest forgot: a file
-/// with the extension of one ([`UNLISTED_EXTENSIONS`]), outside `META-INF/` and
-/// `__MACOSX/`.
 fn may_be_unlisted_resource(path: &str) -> bool {
     let lower = path.to_ascii_lowercase();
     !lower.starts_with("meta-inf/")
@@ -492,11 +412,6 @@ fn may_be_unlisted_resource(path: &str) -> bool {
             .is_some_and(|(_, ext)| UNLISTED_EXTENSIONS.contains(&ext))
 }
 
-/// The files of the archive that are images or fonts by their extension
-/// ([`may_be_unlisted_resource`]) and by their bytes, and that no item of the manifest
-/// lists, in path order. `listed` holds the lowercase full paths of the items. A chapter
-/// can show such a file although the package file forgot to list it, so a conversion, a
-/// merge, and a split keep it.
 pub(crate) fn unlisted_resources<'a>(
     files: &'a BTreeMap<String, Vec<u8>>,
     listed: &HashSet<String>,
@@ -514,7 +429,6 @@ pub(crate) fn unlisted_resources<'a>(
         .collect()
 }
 
-/// Finds a file by its full path, also with other ASCII case.
 pub(crate) fn lookup<'a>(
     files: &'a BTreeMap<String, Vec<u8>>,
     path: &str,
@@ -524,9 +438,8 @@ pub(crate) fn lookup<'a>(
         .or_else(|| files.iter().find(|(k, _)| k.eq_ignore_ascii_case(path)))
 }
 
-/// An index of the paths of an archive by lowercase path, for many lookups in other
-/// ASCII case. [`lookup`] searches all paths for each lookup in other case. The index
-/// stays valid while the set of paths does not change.
+/// For many lookups: [`lookup`] searches all paths for each path in other case. The index stays
+/// valid while the set of paths does not change.
 #[derive(Debug, Default)]
 pub(crate) struct Paths {
     lower: HashMap<String, String>,
@@ -535,7 +448,6 @@ pub(crate) struct Paths {
 impl Paths {
     pub(crate) fn new(files: &BTreeMap<String, Vec<u8>>) -> Self {
         let mut lower = HashMap::new();
-        // The first path in order wins, as in `lookup`.
         for k in files.keys() {
             lower
                 .entry(k.to_ascii_lowercase())
@@ -544,7 +456,6 @@ impl Paths {
         Paths { lower }
     }
 
-    /// The same result as [`lookup`] in `files`, the files that the index was made of.
     pub(crate) fn get<'a>(
         &self,
         files: &'a BTreeMap<String, Vec<u8>>,
@@ -557,8 +468,6 @@ impl Paths {
     }
 }
 
-/// The path of the package document: the container's root file, else the package file
-/// that `ryn_formats::package_file` chooses, as the reader of the metadata chooses it.
 pub fn opf_path(files: &BTreeMap<String, Vec<u8>>) -> Option<String> {
     if let Some((_, container)) = lookup(files, "META-INF/container.xml") {
         let doc = xml::parse(&decode_text_file(container));
@@ -577,8 +486,6 @@ pub fn opf_path(files: &BTreeMap<String, Vec<u8>>) -> Option<String> {
     ryn_formats::package_file(files.keys().map(String::as_str)).map(str::to_owned)
 }
 
-/// The OEB version in the DOCTYPE of a package document, for example `1.0.1` for
-/// `+//ISBN 0-9673008-1-9//DTD OEB 1.0.1 Package//EN`.
 pub fn oeb_version(opf: &str) -> Option<String> {
     let head: String = opf.chars().take(4096).collect();
     let upper = head.to_ascii_uppercase();
@@ -596,16 +503,10 @@ pub fn oeb_version(opf: &str) -> Option<String> {
     (!version.is_empty() && after.trim_start().starts_with("PACKAGE")).then_some(version)
 }
 
-/// What kind of package a ZIP file holds: `(kind, version)`. The EPUB version is the
-/// `version` of the package element; the OEB version comes from the DOCTYPE.
-///
-/// It inflates only `META-INF/container.xml` and the package document, not the whole
-/// package: [`read_listed`] refuses a package that is too large in [`convert`], with its own
-/// reason, and an EPUB 3 book is never inflated here.
+/// Inflates only `META-INF/container.xml` and the package document: [`read_listed`] refuses a
+/// package that is too large with its own reason.
 pub fn classify(bytes: &[u8]) -> Option<(Kind, String)> {
     let mut zip = ryn_formats::open_zip(std::io::Cursor::new(bytes)).ok()?;
-    // The paths of the files, as `read_listed` gives them, without their bytes. Only the
-    // container and the package document get their bytes below.
     let entries = entry_paths(&zip);
     let mut files: BTreeMap<String, Vec<u8>> = entries
         .keys()
@@ -627,18 +528,12 @@ pub fn classify(bytes: &[u8]) -> Option<(Kind, String)> {
     let version = package.attr("version").unwrap_or("").trim().to_owned();
     let is_epub =
         lookup(&files, "META-INF/container.xml").is_some() || lookup(&files, "mimetype").is_some();
-    if !is_epub {
-        // A package without an EPUB container and without an OEB DOCTYPE: OEB if it
-        // uses the OEB metadata block.
-        if doc.find("dc-metadata").is_some() {
-            return Some((Kind::Oeb, "unknown".into()));
-        }
+    if !is_epub && doc.find("dc-metadata").is_some() {
+        return Some((Kind::Oeb, "unknown".into()));
     }
     Some((Kind::Epub2, version))
 }
 
-/// Raises an error if the book has DRM: a `rights.xml`, or encryption other than font
-/// obfuscation.
 pub(crate) fn check_drm(files: &BTreeMap<String, Vec<u8>>) -> Result<(), ConvertError> {
     if lookup(files, "META-INF/rights.xml").is_some() {
         return Err(ConvertError::Drm);
@@ -654,12 +549,10 @@ pub(crate) fn check_drm(files: &BTreeMap<String, Vec<u8>>) -> Result<(), Convert
     Ok(())
 }
 
-/// The most tokens of `META-INF/encryption.xml` that [`encryption_algorithms`] and
-/// [`encrypted_files`] read. A real file has a few elements for each font of the book.
+/// The tokens of `META-INF/encryption.xml` that are read. A real file has a few elements for each
+/// font.
 pub(crate) const MAX_ENCRYPTION_TOKENS: usize = 400_000;
 
-/// The text of `META-INF/encryption.xml`, borrowed if it is UTF-8 without a byte order
-/// mark.
 fn encryption_text(enc: &[u8]) -> std::borrow::Cow<'_, str> {
     match std::str::from_utf8(enc) {
         Ok(text) if ryn_parse::bytes::after_utf8_bom(enc).is_none() => {
@@ -669,7 +562,6 @@ fn encryption_text(enc: &[u8]) -> std::borrow::Cow<'_, str> {
     }
 }
 
-/// The value of the attribute `name` (a local name in ASCII lowercase) of a start tag.
 fn tag_attr(attrs: Vec<(&str, String)>, name: &str) -> Option<String> {
     attrs
         .into_iter()
@@ -677,10 +569,7 @@ fn tag_attr(attrs: Vec<(&str, String)>, name: &str) -> Option<String> {
         .map(|(_, value)| value)
 }
 
-/// The algorithm of each `EncryptionMethod` of `META-INF/encryption.xml`, in the order of
-/// the file. The read streams the tokens and builds no tree, and it stops after
-/// `MAX_ENCRYPTION_TOKENS` tokens: a file of millions of empty elements costs no memory for
-/// its elements and little time.
+/// Stream the tokens and build no tree: the file can hold millions of empty elements.
 pub(crate) fn encryption_algorithms(enc: &[u8]) -> Vec<String> {
     let text = encryption_text(enc);
     Tokenizer::new(&text)
@@ -694,22 +583,14 @@ pub(crate) fn encryption_algorithms(enc: &[u8]) -> Vec<String> {
         .collect()
 }
 
-/// A file that `META-INF/encryption.xml` names: the algorithm of the first
-/// `EncryptionMethod` and the URI of the first `CipherReference` of one `EncryptedData`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct EncryptedFile {
     pub algorithm: String,
     pub uri: String,
 }
 
-/// An open `EncryptedData`: its algorithm and its URI, if it has them yet.
 type OpenEncryptedData = (Option<String>, Option<String>);
 
-/// The files that `META-INF/encryption.xml` names: one for each `EncryptedData` with an
-/// algorithm and a URI, in the order of the ends of the elements. The read streams the
-/// tokens as [`encryption_algorithms`] does: it builds no tree, reads each element once,
-/// and stops after `MAX_ENCRYPTION_TOKENS` tokens. An `EncryptedData` inside another one
-/// has its own method and reference.
 pub(crate) fn encrypted_files(enc: &[u8]) -> Vec<EncryptedFile> {
     fn close(data: OpenEncryptedData, files: &mut Vec<EncryptedFile>) {
         if let (Some(algorithm), Some(uri)) = data {
@@ -717,7 +598,6 @@ pub(crate) fn encrypted_files(enc: &[u8]) -> Vec<EncryptedFile> {
         }
     }
     let text = encryption_text(enc);
-    // The open `EncryptedData` elements, the innermost last.
     let mut open: Vec<OpenEncryptedData> = Vec::new();
     let mut files = Vec::new();
     for token in Tokenizer::new(&text).take(MAX_ENCRYPTION_TOKENS) {
@@ -752,7 +632,6 @@ pub(crate) fn encrypted_files(enc: &[u8]) -> Vec<EncryptedFile> {
             _ => {}
         }
     }
-    // The elements that the file or the limit leaves open.
     while let Some(data) = open.pop() {
         close(data, &mut files);
     }
@@ -767,22 +646,16 @@ fn is_name_char(c: char) -> bool {
     c.is_alphanumeric() || matches!(c, '_' | '-' | '.')
 }
 
-/// The IDs that [`item_id`] gave, and for each base the last number that it tried.
 #[derive(Default)]
 struct UsedIds {
     used: HashSet<String>,
     next: HashMap<String, usize>,
 }
 
-/// The path in the converted book of the file `actual` of the archive. `taken` holds the
-/// paths of the converted book in ASCII lowercase, and `kept` the lowercase paths that an
-/// item already has; both get the new path.
-///
-/// Two entries whose paths differ only in case are two files: the second one gets a path
-/// of its own, so that a copy to a file system that ignores case keeps both.
-/// A path that is not clean gets the clean path, or a twin of it if another file has
-/// that path: no name of a file of the converted book hides letters or breaks a line
-/// (`clean_archive_path`).
+/// Two entries whose paths differ only in case are two files: the second one gets a path of its
+/// own, so that a file system that ignores case keeps both.
+/// `taken` holds all paths of the converted book, `kept` those that an item already has, both in
+/// ASCII lowercase.
 fn out_path(actual: &str, taken: &mut HashSet<String>, kept: &mut HashSet<String>) -> String {
     let clean = clean_archive_path(actual);
     if clean == actual && kept.insert(actual.to_ascii_lowercase()) {
@@ -799,7 +672,6 @@ fn out_path(actual: &str, taken: &mut HashSet<String>, kept: &mut HashSet<String
     }
 }
 
-/// A valid XML ID for a manifest item.
 fn item_id(id: &str, ids: &mut UsedIds) -> String {
     let mut out: String = id
         .trim()
@@ -810,8 +682,8 @@ fn item_id(id: &str, ids: &mut UsedIds) -> String {
         out.insert_str(0, "id-");
     }
     let base = out.clone();
-    // Each ID of the form `{base}-{k}` for k up to the stored number is in use, so the
-    // search goes on from there: many items with one ID take linear time.
+    // Each `{base}-{k}` up to the stored number is in use: go on from there, so that many items
+    // with one ID take linear time.
     let mut n = ids.next.get(&base).copied().unwrap_or(0);
     if n > 0 {
         out = format!("{base}-{n}");
@@ -827,9 +699,7 @@ fn item_id(id: &str, ids: &mut UsedIds) -> String {
 
 struct SourceItem {
     id: String,
-    /// The path of the file in the archive.
     full: String,
-    /// The path of the file in the converted book: `full`, or the new path of a twin.
     out: String,
     media_type: String,
     fallback: Option<String>,
@@ -881,14 +751,10 @@ fn metadata(opf: &XmlElement, file: &[u8]) -> (Metadata, Option<String>) {
     let mut legacy = Vec::new();
     let mut properties = Vec::new();
     let mut dates: Vec<(Option<String>, String)> = Vec::new();
-    // The values of each Dublin Core name that the book keeps.
     let mut counts: HashMap<String, usize> = HashMap::new();
-    // The elements of the metadata block in document order, each with a flag: whether
-    // an ancestor took the text of its subtree as a value. Such an element gives no
-    // value of its own, because its text is already in the value of the ancestor. So
-    // each text node goes into one value at most, also in a deep tree.
-    // A `meta` element with a name and a content takes no text, so the elements after an
-    // unclosed `<meta ...>` still count.
+    // The flag says that an ancestor took the text of its subtree as a value: each text node goes
+    // into one value at most, also in a deep tree. A `meta` with a name and a content takes no
+    // text, so the elements after an unclosed `<meta ...>` still count.
     let mut pending = vec![(meta.children.iter(), false)];
     while let Some((top, taken)) = pending.last_mut() {
         let taken = *taken;
@@ -943,16 +809,10 @@ fn metadata(opf: &XmlElement, file: &[u8]) -> (Metadata, Option<String>) {
             .map(|s| s.trim().to_owned())
             .filter(|s| !s.is_empty());
         if local == "identifier" && uid.is_none() && e.attr("id").map(str::trim) == uid_id {
-            // The unique identifier keeps its value: the obfuscation of the fonts
-            // depends on it.
+            // The unique identifier keeps its value: the obfuscation of the fonts depends on it.
             uid = Some((value, scheme));
             continue;
         }
-        // A name of the book keeps the clean text rule: the library,
-        // the reader, and an e-reader show it. A value of only removed characters is no
-        // value. A language must be a language tag: the writers put it into attributes
-        // and into the records of a MOBI file. Each name keeps at most
-        // `MAX_METADATA_LIST` values, as the reader of the metadata keeps them.
         let value = if NAMES.contains(&local.as_str()) {
             match clean_value(&value) {
                 Some(value) => value,
@@ -1001,7 +861,7 @@ fn metadata(opf: &XmlElement, file: &[u8]) -> (Metadata, Option<String>) {
             }
         }
     }
-    // EPUB 3 allows one date: the one that Readwyn reads as the publication date.
+    // EPUB 3 allows one date.
     let date = dates
         .iter()
         .find(|(event, _)| {
@@ -1015,21 +875,18 @@ fn metadata(opf: &XmlElement, file: &[u8]) -> (Metadata, Option<String>) {
     }
     let (uid, uid_scheme) = match uid {
         Some((v, s)) => (v, s),
-        None => {
-            // No identifier is the unique identifier: the first identifier is.
-            match dc.iter().position(|d| d.name == "identifier") {
-                Some(i) => {
-                    let d = dc.remove(i);
-                    let scheme = d
-                        .refines
-                        .iter()
-                        .find(|(p, _, _)| p == "identifier-type")
-                        .map(|(_, v, _)| v.clone());
-                    (d.value, scheme)
-                }
-                None => (uuid_for(file), None),
+        None => match dc.iter().position(|d| d.name == "identifier") {
+            Some(i) => {
+                let d = dc.remove(i);
+                let scheme = d
+                    .refines
+                    .iter()
+                    .find(|(p, _, _)| p == "identifier-type")
+                    .map(|(_, v, _)| v.clone());
+                (d.value, scheme)
             }
-        }
+            None => (uuid_for(file), None),
+        },
     };
     let lang = dc
         .iter()
@@ -1047,7 +904,6 @@ fn metadata(opf: &XmlElement, file: &[u8]) -> (Metadata, Option<String>) {
     (metadata, uid_scheme)
 }
 
-/// The navigation points of an NCX, nested, with hrefs as full paths.
 fn ncx_entries(ncx: &XmlElement, base: &str) -> Vec<TocEntry> {
     fn points(e: &XmlElement, base: &str) -> Vec<TocEntry> {
         e.elements()
@@ -1076,9 +932,8 @@ fn ncx_entries(ncx: &XmlElement, base: &str) -> Vec<TocEntry> {
         .unwrap_or_default()
 }
 
-/// The page targets of an NCX: `(label, full href)`. A page target inside another page
-/// target is not one: the walk does not enter a page target, so each node is read for
-/// one page target at most, also in a deep tree.
+/// Do not enter a page target: each node is then read for one page target at most, also in a deep
+/// tree.
 fn ncx_pages(ncx: &XmlElement, base: &str) -> Vec<(String, String)> {
     let mut targets = Vec::new();
     let mut pending = vec![ncx.children.iter()];
@@ -1102,7 +957,6 @@ fn ncx_pages(ncx: &XmlElement, base: &str) -> Vec<(String, String)> {
         .collect()
 }
 
-/// An href as a full path in the archive with its fragment: `path#fragment`, decoded.
 fn full_href(base: &str, href: &str) -> String {
     let href = href.trim();
     let (path, fragment) = match href.split_once('#') {
@@ -1120,8 +974,6 @@ fn full_href(base: &str, href: &str) -> String {
     }
 }
 
-/// A label of the table of contents, a page, or a landmark under the clean text rule,
-/// with its white space folded to single spaces.
 fn toc_label(text: &str) -> String {
     clean_text(text)
         .split_whitespace()
@@ -1129,7 +981,6 @@ fn toc_label(text: &str) -> String {
         .join(" ")
 }
 
-/// `base` is a folder (ending in `/`) or a file path.
 fn directory_of_base(base: &str) -> &str {
     if base.ends_with('/') || base.is_empty() {
         base
@@ -1147,7 +998,6 @@ fn is_external(href: &str) -> bool {
     .any(|s| lower.starts_with(s))
 }
 
-/// A converted content document before its links are fixed.
 struct Converted {
     full: String,
     nodes: Vec<Node>,
@@ -1158,14 +1008,10 @@ struct Converted {
     has_mathml: bool,
 }
 
-/// Converts the package `bytes`, without the notes of [`convert_noting`].
 pub fn convert(bytes: &[u8], kind: Kind) -> Result<Package, ConvertError> {
     convert_noting(bytes, kind, &mut Vec::new())
 }
 
-/// Converts the package `bytes`. Each cut of a content document at a limit adds a note to
-/// `notes` that names the document (`Conversion::notes`): the core keeps the notes, and
-/// Library health shows the book as converted in part.
 pub fn convert_noting(
     bytes: &[u8],
     kind: Kind,
@@ -1202,10 +1048,7 @@ pub fn convert_noting(
     let mut seen_paths = HashSet::new();
     // The index in `items` of each file: a manifest can list a file under many IDs.
     let mut item_of_file: HashMap<&str, usize> = HashMap::new();
-    // The paths of the converted book in ASCII lowercase: the paths of the archive, and
-    // the new path of each twin.
     let mut taken: HashSet<String> = files.keys().map(|k| k.to_ascii_lowercase()).collect();
-    // The lowercase paths that an item of the converted book has.
     let mut kept: HashSet<String> = HashSet::new();
     // The files that the writer adds have their names before each item.
     let opf_out = format!("{dir}{opf_name}");
@@ -1215,8 +1058,7 @@ pub fn convert_noting(
     }
     let mut first_ncx = None;
     if let Some(manifest) = opf.find("manifest") {
-        // An unclosed `item` tag of a package written by hand holds the next items: each
-        // item of the manifest counts, at any depth.
+        // An unclosed `item` tag of a package written by hand holds the next items.
         for e in manifest
             .descendants()
             .into_iter()
@@ -1259,9 +1101,6 @@ pub fn convert_noting(
                 first_ncx.get_or_insert(actual);
                 continue;
             } else if document && ryn_formats::is_binary_document(data) {
-                // A document that holds an image, an archive, or other binary bytes is
-                // no document: an image stays as an image, out of the
-                // spine, and other bytes are left out.
                 if ryn_formats::image_extension(data).is_none() {
                     continue;
                 }
@@ -1290,7 +1129,6 @@ pub fn convert_noting(
             });
         }
     }
-    // An image or a font of the archive that the manifest forgot.
     let listed: HashSet<String> = seen_paths.iter().map(|p| p.to_ascii_lowercase()).collect();
     for (path, data) in unlisted_resources(&files, &listed) {
         items.push(SourceItem {
@@ -1301,7 +1139,6 @@ pub fn convert_noting(
             fallback: None,
         });
     }
-    // The new path of each twin, by its path in the archive.
     let out_of: HashMap<&str, &str> = items
         .iter()
         .filter(|i| i.out != i.full)
@@ -1322,14 +1159,11 @@ pub fn convert_noting(
         .map(|(path, _)| path);
 
     let mut converted: Vec<Converted> = Vec::new();
-    // The tokens that the documents of the book may still parse (`MAX_BOOK_NODES`).
     let mut node_budget = MAX_BOOK_NODES;
     for item in items
         .iter()
         .filter(|i| i.media_type == "application/xhtml+xml")
     {
-        // A document over `MAX_DOCUMENT_BYTES`, `MAX_DOCUMENT_NODES`, or what is left of
-        // `MAX_BOOK_NODES` keeps its first part.
         let bytes = files.get(&item.full).map_or(&[][..], Vec::as_slice);
         let source = decode_text_file(text_head(bytes, MAX_DOCUMENT_BYTES));
         let within = html::parse_within(&source, MAX_DOCUMENT_NODES.min(node_budget));
@@ -1365,15 +1199,11 @@ pub fn convert_noting(
         .enumerate()
         .map(|(i, c)| (c.full.clone(), i))
         .collect();
-    // The trees of the documents, apart from the rest of `converted`, which the lookups
-    // of the links read: each tree is changed once, without a copy.
     let bodies: Vec<Vec<Node>> = converted
         .iter_mut()
         .map(|c| std::mem::take(&mut c.nodes))
         .collect();
     let all_paths: HashSet<String> = items.iter().map(|i| i.full.clone()).collect();
-    // The paths of the items by lowercase path. Twins have one lowercase path: the first
-    // item of the manifest gets a link in other case.
     let mut lower_paths: HashMap<String, &String> = HashMap::new();
     for item in &items {
         lower_paths
@@ -1385,8 +1215,6 @@ pub fn convert_noting(
         .filter(|i| i.media_type == "text/css")
         .map(|i| i.full.as_str())
         .collect();
-    // Resolves a full `path#fragment` to a valid full target, or `None` if it is
-    // missing. The fragment goes through the target's ID map.
     let is_item =
         |p: &str| all_paths.contains(p) || lower_paths.contains_key(&p.to_ascii_lowercase());
     let target_of = |full: &str| -> Option<String> {
@@ -1406,8 +1234,8 @@ pub fn convert_noting(
             None => path,
         })
     };
-    // The content documents of the spine. A hyperlink, a table-of-contents entry, or a
-    // landmark may only name one of these.
+    // A hyperlink, a table-of-contents entry, or a landmark may only name a content document of the
+    // spine.
     let items_by_id: HashMap<&str, &SourceItem> =
         items.iter().map(|i| (i.id.as_str(), i)).collect();
     let spine_docs: HashSet<String> = spine_el
@@ -1429,7 +1257,6 @@ pub fn convert_noting(
     };
     let href_from = |from_dir: &str, target: &str| -> String {
         let (path, fragment) = split_reference(target, |p| all_paths.contains(p));
-        // A twin has its new path in the converted book.
         let path = out_of.get(path).copied().unwrap_or(path);
         let rel = percent::encode_file_path(&relative(from_dir, path));
         match fragment {
@@ -1442,8 +1269,7 @@ pub fn convert_noting(
     let mut converted_docs: HashMap<String, (Vec<u8>, Vec<String>)> = HashMap::new();
     for (doc, mut nodes) in converted.iter().zip(bodies) {
         let doc_dir = directory(&doc.full).to_owned();
-        // The folder of the document in the converted book: a path that is not clean can
-        // get another folder (`clean_archive_path`). Its links are written from there.
+        // A path that is not clean can get another folder: the links are written from there.
         let out_dir =
             directory(out_of.get(doc.full.as_str()).copied().unwrap_or(&doc.full)).to_owned();
         html::for_each_element(&mut nodes, &mut |e| {
@@ -1498,8 +1324,6 @@ pub fn convert_noting(
                 }
             }
         });
-        // At most `MAX_DOCUMENT_SHEETS` style sheets: each later step reads each sheet
-        // that a document links.
         let stylesheets: Vec<String> = doc
             .head
             .stylesheets
@@ -1541,9 +1365,6 @@ pub fn convert_noting(
         );
     }
 
-    // The cover: the image item whose ID `<meta name="cover">` names, else the first image
-    // item whose path is the content. A path that only ends with the content (for
-    // example `rear-cover.jpg` for `cover.jpg`) is another image.
     let cover_id = metadata
         .legacy
         .iter()
@@ -1573,11 +1394,8 @@ pub fn convert_noting(
                         || lower.contains("://")
                         || all_paths.contains(&href_path(&css_dir, u))
                 };
-                // A sheet over `MAX_SHEET_BYTES` keeps its first part.
                 let sheet = text_head(&files[&item.full], MAX_SHEET_BYTES);
                 let mut css = crate::css::clean_with(&decode_text_file(sheet), &keep);
-                // A file with a new path (a twin, a path that is not clean) gets its new
-                // path in the sheet, and the sheet at its new path keeps its links.
                 if !out_of.is_empty() {
                     let mut moved = |path: &str, fragment: Option<&str>| match out_of.get(path) {
                         Some(to) => Target::Moved((*to).to_owned(), fragment.map(str::to_owned)),
@@ -1649,9 +1467,6 @@ pub fn convert_noting(
         let t = link_target_of(href)?;
         Some(href_from(&dir, &t))
     };
-    /// The entries whose target is a document of the spine, at most `left` in all, in the
-    /// order of the table of contents (`MAX_TOC_ENTRIES`). An entry
-    /// without such a target gives its place to its children.
     fn fix_entries(
         entries: Vec<TocEntry>,
         fix: &dyn Fn(&str) -> Option<String>,
@@ -1690,7 +1505,6 @@ pub fn convert_noting(
     if let Some((path, doc)) = ncx {
         let mut left = MAX_TOC_ENTRIES;
         toc = fix_entries(ncx_entries(&doc, path), &fix_entry, &mut left);
-        // The page list keeps at most as many entries as the table of contents.
         page_list = ncx_pages(&doc, path)
             .into_iter()
             .filter_map(|(label, href)| Some((label, percent::decode(&fix_entry(&href)?))))
@@ -1730,8 +1544,8 @@ pub fn convert_noting(
             guide.push(GuideRef { kind, title, href });
         }
     }
-    // An OEB package has no NCX: the links of the table-of-contents page that its guide
-    // names (a page that need not be in the spine) are the entries.
+    // An OEB package has no NCX. The table-of-contents page that its guide names need not be in the
+    // spine.
     let guide_toc = opf.find("guide").and_then(|g| {
         g.descendants()
             .into_iter()
@@ -1789,7 +1603,6 @@ fn toc_page(path: &str, data: &[u8]) -> Vec<TocEntry> {
     let mut out = Vec::new();
     let mut link: Option<(String, String)> = None;
     for token in ryn_formats::Tokenizer::new(&src) {
-        // At most `MAX_TOC_ENTRIES` links.
         if out.len() >= MAX_TOC_ENTRIES {
             break;
         }

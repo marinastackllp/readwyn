@@ -45,7 +45,6 @@ fn a_genre_that_spans_rooms_shows_the_author_range() {
             vec!["Science fiction Ki–Z".to_owned(), "Fantasy".to_owned()],
         ]
     );
-    // One letter where it tells the rooms apart; accents do not count.
     let places = vec![
         place(0, vec![run(History, "Åberg", "Lind")]),
         place(0, vec![run(History, "Moberg", "Öberg")]),
@@ -128,8 +127,6 @@ fn a_directory_line_uses_short_names_or_the_first_and_the_last_genre() {
     assert_eq!(genres_text(&rest), "Science & technology → Reference");
 }
 
-/// The first floor of the board of the directories: rooms 31 to 44, reading rooms 45
-/// to 60.
 fn two_floors() -> Vec<Place> {
     let mut places: Vec<Place> = (0..30)
         .map(|_| place(0, vec![run(LiteraryFiction, "A", "Z")]))
@@ -245,7 +242,6 @@ fn the_directory_at_the_entrance_lists_each_floor_in_runs_of_rooms() {
     for ((rooms, text), (er, et)) in got.iter().zip(expected) {
         assert_eq!((rooms.as_str(), text.as_str()), (er, et));
     }
-    // A line glides to its first room.
     assert_eq!(dir.floors[1].entrance_lines[1].target, 33);
     assert_eq!(dir.floors[1].entrance_lines[4].target, 44);
 }
@@ -269,12 +265,10 @@ fn a_large_genre_has_its_own_line_and_a_small_one_joins_it() {
         .iter()
         .map(|l| (l.rooms.as_str(), l.text.as_str()))
         .collect();
-    // Horror spans 2 rooms; the line would span 7 rooms, so Horror has its own line.
     assert_eq!(
         lines,
         [("1–6", "Fantasy"), ("6–7", "Horror"), ("8", "Young adult")]
     );
-    // A genre that stands only in the last room of the line joins it.
     places[5].runs[1].last = "Z".into();
     places[6].runs = vec![run(YoungAdult, "A", "B")];
     let dir = directory(&places, 10_000);

@@ -1,14 +1,4 @@
-//! The log of the landings: one line for each run of the checks of a landing, in
-//! `~/.local/state/readwyn-repair/landings.log`. The detector `landings` of `tools/repair`
-//! reads it (`.claude/skills/repair/SKILL.md`): a test that fails in the gates of two
-//! branches is a finding, and so is a journey that passed only at its second run.
-//!
-//! The fields of a line, separated by a tab: the time in UTC, the branch, the checked
-//! merge, `pass` or `fail`, the failed checks (`,`), the failed tests (`;`), the macOS
-//! check, and the journey (`crate::journey`). The state of a check is `pass`, `fail`,
-//! `skipped`, or `not-checked`, with `: <note>` if the check has a note (`pass: passed at
-//! the second run; …`, `fail: <the failed step>`, `not-checked: <reason>`). An empty list
-//! and a check that did not run are `-`.
+//! The detector `landings` of `tools/repair` reads the fields of a line, separated by a tab.
 
 use std::io::Write;
 use std::path::PathBuf;
@@ -16,13 +6,11 @@ use std::path::PathBuf;
 use crate::record::{Check, Outcome};
 use crate::step::Logs;
 
-/// The file of the log, or `None` without `HOME`.
 fn path() -> Option<PathBuf> {
     let home = std::env::var_os("HOME")?;
     Some(PathBuf::from(home).join(".local/state/readwyn-repair/landings.log"))
 }
 
-/// The line of one run of the checks. `tests` reads the log of a failed check.
 pub fn line(
     time: &str,
     branch: &str,
@@ -72,8 +60,6 @@ pub fn line(
     )
 }
 
-/// Appends the line of the checks of `tip` to the log. A failure to write is a warning: the
-/// log never stops a landing.
 pub fn append(branch: &str, tip: &str, checks: &[Check], logs: &Logs) {
     let Some(path) = path() else { return };
     let time = now();
@@ -97,9 +83,7 @@ pub fn append(branch: &str, tip: &str, checks: &[Check], logs: &Logs) {
     }
 }
 
-/// Appends `lines` (the lines of the cleanup of the host disk at a landing), each after the
-/// time and a tab. Such a line has two fields, so the detector `landings` skips it. A failure
-/// to write is a warning.
+/// A line has two fields, so the detector `landings` skips it.
 pub fn note(lines: &[String]) {
     if lines.is_empty() {
         return;
@@ -125,7 +109,6 @@ pub fn note(lines: &[String]) {
     }
 }
 
-/// The time now in UTC, RFC 3339, in whole seconds.
 fn now() -> String {
     time::OffsetDateTime::now_utc()
         .replace_nanosecond(0)

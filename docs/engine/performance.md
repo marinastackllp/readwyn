@@ -14,7 +14,7 @@
 ## Method
 
 - The VM is the macOS VM `readwyn-vm` with macOS 27.2, 6 CPUs, and 12 GB of memory. The window is 1280 x 800 points. The build is the release build.
-- `crates/ryn-app/tests/perf.rs` states what each row measures: its module doc and the docs of `Driver::timed`, `Driver::record_window`, `Driver::idle`, `Driver::scroll`, `Driver::visit_all`, `FRAMES`, `WAITS`, and `Results::peak_rss_mb`. The comment of Stats in `Driver::visit_all` states the two Stats rows.
+- `crates/ryn-app/tests/perf.rs` states what each row measures.
 - The module doc of `tools/perf-table` states when a row passes. `tools/readwyn-vm perf` states the warm-up run, `MallocLargeCache=0`, and the deletion of the Keychain items.
 - One run is not a measure. In two runs of one build, single time rows can differ by a factor of 2. The first visit of a row is the least stable. Compare a build with the older build in the same hour, on a host without other load. Do not compare a build with the table below. Make two runs of each build. A row counts as clearly changed if both runs of one build are outside both runs of the other build, by more than 10 % and 5 ms, or by more than 3 % for RSS.
 - A build with another schema version of the cache deletes the cache of each library that it opens, and rebuilds the cache. After a change between two such builds, make one run with `LIBRARIES=10` and discard it. That run opens every library, because it switches to each other library.

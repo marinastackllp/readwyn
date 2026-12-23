@@ -1,6 +1,3 @@
-//! The rules of the page reader of a comic, apart from GPUI: which pages show together,
-//! where they go in the pages area, and what the footer says.
-
 use ryn_api::{ComicPage, ReadingDirection};
 
 pub use ryn_api::Spread;
@@ -8,8 +5,6 @@ pub use ryn_api::Spread;
 pub const FIT_INSET_Y: f32 = 16.0;
 pub const FIT_INSET_X: f32 = 72.0;
 pub const NARROW_INSET_X: f32 = 24.0;
-/// A window narrower than the reader's width for the turn buttons: the box has
-/// [`NARROW_INSET_X`] at each side, and no turn buttons show.
 pub fn narrow(width: f32) -> bool {
     width < crate::reader::TURN_BUTTONS_WIDTH
 }
@@ -17,8 +12,7 @@ pub const TURN_INSET: f32 = 16.0;
 pub const DEFAULT_ASPECT: f32 = 2.0 / 3.0;
 pub const ZOOM_STEP: f32 = 1.25;
 pub const MIN_ZOOM: f32 = 1.0;
-/// The largest zoom of the comic reader, as a factor of the fit. A zoom step, a pinch, or
-/// a scroll with ⌘ stops there.
+/// The largest zoom, as a factor of the fit.
 pub const MAX_ZOOM: f32 = 4.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -65,7 +59,6 @@ pub fn aspect(pages: &[ComicPage], index: usize) -> f32 {
         .unwrap_or(DEFAULT_ASPECT)
 }
 
-/// One page in the pages area, in pixels from its top left corner.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Placed {
     pub page: usize,
@@ -77,17 +70,12 @@ pub struct Placed {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Frame {
-    /// The pages from left to right.
+    /// From left to right.
     pub pages: Vec<Placed>,
     pub max_scroll: (f32, f32),
     pub content: (f32, f32),
 }
 
-/// Where the pages of `spread` go in a pages area of `area` (width, height), with `fit`,
-/// `zoom` (1 is the fit), and `scroll` (from the top left; clamped). `narrow` is a
-/// window without the turn buttons ([`narrow`]). The pages of a spread have one height
-/// and touch at the spine. The earlier page is at the left, and at the right for a
-/// comic that reads from right to left.
 #[allow(clippy::too_many_arguments)]
 pub fn frame(
     pages: &[ComicPage],
@@ -149,7 +137,6 @@ pub fn frame(
     }
 }
 
-/// `scroll` inside 0 and `max_scroll` on each axis.
 pub fn clamp_scroll(scroll: (f32, f32), max_scroll: (f32, f32)) -> (f32, f32) {
     (
         scroll.0.clamp(0.0, max_scroll.0),
@@ -163,7 +150,6 @@ pub fn step_zoom(zoom: f32, zoom_in: bool) -> f32 {
     } else {
         zoom / ZOOM_STEP
     };
-    // Steps that land near the fit snap to it.
     if (next - 1.0).abs() < 0.02 {
         1.0
     } else {
@@ -175,9 +161,6 @@ pub fn zoom_label(zoom: f32) -> String {
     ryn_text::percent((zoom * 100.0).round() as u32)
 }
 
-/// The share of the track that is filled, and where the thumb is, from the left: the
-/// fill grows from the left, or from the right for a comic that reads from right to
-/// left.
 pub fn track_share(percent: f32, direction: ReadingDirection) -> (f32, f32) {
     let share = (percent / 100.0).clamp(0.0, 1.0);
     match direction {

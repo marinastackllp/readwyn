@@ -1,8 +1,3 @@
-//! The "More actions" menu of a book (`BookMenu.dc.html`, `BookMenuShelf.dc.html`,
-//! `BookMenuRating.dc.html`), a finished book set back to Reading
-//! (`BookStatusReread.dc.html`, `BookReread.dc.html`), and the menu that the Menu key opens
-//! over the library.
-
 use super::tests::middlemarch;
 use super::*;
 use crate::state::{Screen, ViewState};
@@ -11,7 +6,6 @@ fn at(text: &str) -> Timestamp {
     Timestamp::parse_rfc3339(&format!("{text}T12:00:00Z")).unwrap()
 }
 
-/// Middlemarch, finished on 12\u{a0}Oct\u{a0}2026 after a first read in 2019.
 fn finished() -> BookDetail {
     let mut detail = middlemarch();
     detail.row.status = Some(ReadingStatus::Read);
@@ -35,9 +29,6 @@ fn finished() -> BookDetail {
     detail
 }
 
-/// `BookMenu.dc.html`: Read privately and Listen, then the reading data of the user with
-/// "Share review…" for a book with a review, then the details, then the device with
-/// "Remove from device" for a book on the device.
 #[test]
 fn the_menu_of_a_book_has_its_reading_data_and_the_copy_on_the_device() {
     use MoreAction::*;
@@ -76,20 +67,16 @@ fn the_menu_of_a_book_has_its_reading_data_and_the_copy_on_the_device() {
             Remove,
         ]
     );
-    // Without a copy on the device, "Remove from device" does not show.
     let elsewhere = MoreFacts {
         on_device: false,
         ..facts
     };
     assert!(!more_actions(&middlemarch(), elsewhere).contains(&RemoveFromDevice));
-    // Without review text, "Share review…" does not show.
     let mut unreviewed = middlemarch();
     unreviewed.review = Some("  ".into());
     assert!(!more_actions(&unreviewed, facts).contains(&ShareReview));
 }
 
-/// A comic has no Listen and no Highlights; the status, the shelves, the rating, and the
-/// progress stay.
 #[test]
 fn a_comic_has_no_listen_and_no_highlights_in_its_menu() {
     let mut comic = middlemarch();
@@ -143,10 +130,6 @@ fn the_items_of_the_menu_say_the_rating_the_progress_and_the_highlights() {
     );
 }
 
-/// `BookMenuRating.dc.html`: five whole ratings from 5 stars down, the checked one is the
-/// rating of the book, and a rating with a part of a star
-/// checks none. The submenu opens on the checked
-/// rating, else on 5 stars.
 #[test]
 fn the_rating_submenu_has_five_whole_ratings_and_opens_on_the_rating() {
     let choices = rating_choices(Some(16));
@@ -167,9 +150,6 @@ fn the_rating_submenu_has_five_whole_ratings_and_opens_on_the_rating() {
     assert_eq!(rating_first_choice(None), 0);
 }
 
-/// `BookStatusReread.dc.html`: for a finished book, Read says the day of the last finish,
-/// and Reading says that it starts a new read and keeps that finish, also as its
-/// description for a screen reader.
 #[test]
 fn the_status_menu_of_a_finished_book_says_that_reading_starts_a_new_read() {
     let today = at("2026-10-17");
@@ -191,7 +171,6 @@ fn the_status_menu_of_a_finished_book_says_that_reading_starts_a_new_read() {
         status_choice_description(&choices[3], today).as_deref(),
         Some("For a book that you finished.")
     );
-    // A book that is not finished keeps the choices of the status menu.
     let reading = status_choices_after(Some(ReadingStatus::CurrentlyReading), finish, today);
     assert_eq!(
         reading,
@@ -199,8 +178,6 @@ fn the_status_menu_of_a_finished_book_says_that_reading_starts_a_new_read() {
     );
 }
 
-/// `BookReread.dc.html`: the toast of a new read, and the row "Reading now · New read" of
-/// the history.
 #[test]
 fn a_finished_book_set_back_to_reading_says_its_new_read() {
     let detail = finished();
@@ -244,12 +221,10 @@ fn a_finished_book_set_back_to_reading_says_its_new_read() {
     assert_eq!(lines[0].note, Some("New read"));
     assert_eq!(lines[0].dates, "Since 17\u{a0}Oct\u{a0}2026");
     assert_eq!(lines[1].note, None);
-    // A first read has no note.
     let first = history(&reads[2..]);
     assert_eq!(first[0].note, None);
 }
 
-/// A book read to the end has no "left" figure, also after a new read starts.
 #[test]
 fn a_book_read_to_the_end_has_no_time_left() {
     let mut detail = finished();
@@ -259,8 +234,6 @@ fn a_book_read_to_the_end_has_no_time_left() {
     assert_eq!(stats(&middlemarch()).len(), 4);
 }
 
-/// The Menu key on a book of the library opens its menu in place. The book is the book of
-/// the menu, and the screen stays.
 #[test]
 fn the_menu_of_a_book_in_place_keeps_the_screen() {
     let mut state = ViewState::default();

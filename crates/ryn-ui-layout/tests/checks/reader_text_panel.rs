@@ -1,6 +1,3 @@
-//! The text panel of the reader: its choices and their places, the page turn, the page
-//! colours, the styles and the fonts, and Customize.
-
 use crate::common;
 
 use common::*;
@@ -8,8 +5,6 @@ use gpui::accesskit::{Role, Toggled};
 use gpui::{TestAppContext, VisualTestContext};
 use ryn_api::*;
 
-/// The page colours of the Text panel say their place in their group ("Sepia, 3 of 5"), as
-/// the radio buttons of Settings do.
 #[test]
 fn the_choices_of_the_text_panel_say_their_place() {
     let mut cx = TestAppContext::single();
@@ -23,7 +18,6 @@ fn the_choices_of_the_text_panel_say_their_place() {
         let description = labeled(&nodes, Role::RadioButton, colour).and_then(|n| n.description());
         assert_eq!(description, Some(place), "{colour}");
     }
-    // Each radio button of the panel says its place.
     let panel = ryn_text::text!("reader-text-tip");
     let unplaced: Vec<String> = nodes
         .iter()
@@ -41,8 +35,6 @@ fn the_choices_of_the_text_panel_say_their_place() {
     assert!(unplaced.is_empty(), "{unplaced:?}");
 }
 
-/// Presses Tab until the focused node has the role `role` and a name that starts with
-/// `start`, at most `most` times. It returns true if the focus got there.
 fn tab_to_start(vcx: &mut VisualTestContext, role: Role, start: &str, most: usize) -> bool {
     for _ in 0..most {
         press(vcx, "tab");
@@ -53,8 +45,6 @@ fn tab_to_start(vcx: &mut VisualTestContext, role: Role, start: &str, most: usiz
     false
 }
 
-/// Return on Text opens the panel as a dialog that takes the focus. Escape closes it and
-/// gives the focus back to the page.
 #[test]
 fn the_text_panel_is_a_dialog_that_takes_the_focus() {
     let mut cx = TestAppContext::single();
@@ -71,7 +61,6 @@ fn the_text_panel_is_a_dialog_that_takes_the_focus() {
             .is_some_and(|n| n.role() == Role::Dialog && n.label() == Some("Text and layout"))
     });
     assert!(in_dialog, "the focus is in the panel: {:?}", focused(vcx));
-    // Its size buttons say what they do, not the letter "A".
     assert!(labeled(&nodes, Role::Button, "Smaller text").is_some());
     assert!(labeled(&nodes, Role::Button, "Larger text").is_some());
     press(vcx, "escape");
@@ -80,8 +69,6 @@ fn the_text_panel_is_a_dialog_that_takes_the_focus() {
     assert_eq!(focused(vcx).map(|(role, _)| role), Some(Role::Document));
 }
 
-/// The page turn says its name and its value, and each row of the second level says whether
-/// it is open.
 #[test]
 fn the_page_turn_and_the_rows_of_the_text_panel_say_their_setting() {
     let mut cx = TestAppContext::single();
@@ -101,8 +88,6 @@ fn the_page_turn_and_the_rows_of_the_text_panel_say_their_setting() {
     assert!(layout.is_some_and(|n| n.is_expanded() == Some(true)));
 }
 
-/// In the Text panel the page colours are one Tab stop, and the arrow keys choose a colour
-/// at once. ↓, → and Space do not turn the page behind the panel.
 #[test]
 fn the_page_colours_are_one_tab_stop_and_the_arrow_keys_choose_without_a_turn() {
     let mut cx = TestAppContext::single();
@@ -146,9 +131,6 @@ fn the_page_colours_are_one_tab_stop_and_the_arrow_keys_choose_without_a_turn() 
     assert_eq!(panel, Some(ryn_ui::reader::ReaderPanel::Settings));
 }
 
-/// Home and End choose the first and the last page colour of the Text panel, and the first
-/// and the last view under "Customize" (`ui::choice_move`). Neither goes to the first or the
-/// last page of the book.
 #[test]
 fn home_and_end_choose_in_the_text_panel_without_a_turn() {
     let mut cx = TestAppContext::single();
@@ -189,8 +171,6 @@ fn home_and_end_choose_in_the_text_panel_without_a_turn() {
     }
 }
 
-/// Return on "Customize" keeps the focus in the panel, and the view is a radio group that
-/// says its choice: → on it does not turn the page.
 #[test]
 fn customize_keeps_the_focus_in_the_panel_and_the_view_is_a_radio_group() {
     let mut cx = TestAppContext::single();
@@ -225,8 +205,6 @@ fn customize_keeps_the_focus_in_the_panel_and_the_view_is_a_radio_group() {
     );
 }
 
-/// The styles and the fonts are one Tab stop each, and each choice says its true place (for
-/// example Compact, the fourth style, is "4 of 4").
 #[test]
 fn the_styles_and_the_fonts_are_one_tab_stop_each_with_their_place() {
     let mut cx = TestAppContext::single();
@@ -246,7 +224,6 @@ fn the_styles_and_the_fonts_are_one_tab_stop_each_with_their_place() {
         compact.map(|n| (n.position_in_set(), n.size_of_set())),
         Some((Some(3), Some(4)))
     );
-    // The arrow keys of the styles choose the next style.
     let first = read_reader(&view, vcx, |r| r.model.doc.settings.selected_style());
     let chosen = first
         .map(|s| s.label())
@@ -255,7 +232,6 @@ fn the_styles_and_the_fonts_are_one_tab_stop_each_with_their_place() {
     press(vcx, "right");
     let after = read_reader(&view, vcx, |r| r.model.doc.settings.selected_style());
     assert_ne!(after, first, "→ chose another style");
-    // The fonts of the second level are one Tab stop too.
     update_reader(&view, vcx, |r, _, cx| {
         r.open_customize(Some(ryn_ui::reader::text::TextRow::Font), cx)
     });
@@ -268,8 +244,6 @@ fn the_styles_and_the_fonts_are_one_tab_stop_each_with_their_place() {
     assert_eq!(font_stops, 1, "{stops:?}");
 }
 
-/// The button Customize names each value ("Literata · Pages" alone gives values without
-/// their names) and says what it holds.
 #[test]
 fn customize_names_each_value_and_says_what_it_holds() {
     let mut cx = TestAppContext::single();
@@ -293,8 +267,6 @@ fn customize_names_each_value_and_says_what_it_holds() {
     );
 }
 
-/// The first page colour, "App", says that it follows the theme of the app, before its
-/// place.
 #[test]
 fn the_page_colour_app_says_that_it_follows_the_theme_of_the_app() {
     let mut cx = TestAppContext::single();
@@ -309,14 +281,10 @@ fn the_page_colour_app_says_that_it_follows_the_theme_of_the_app() {
         description.is_some_and(|d| d.contains("theme of the app") && d.ends_with("1 of 5")),
         "{description:?}"
     );
-    // The other colours say only their place.
     let sepia = labeled(&nodes, Role::RadioButton, "Sepia").and_then(|n| n.description());
     assert_eq!(sepia, Some("3 of 5"));
 }
 
-/// The note under the fonts is hidden, so that Orca does not read it as the description of
-/// the dialog when Customize opens. Atkinson and Lexend say the note, and the level has a
-/// description.
 #[test]
 fn customize_says_its_level_and_the_fonts_say_the_note() {
     let mut cx = TestAppContext::single();

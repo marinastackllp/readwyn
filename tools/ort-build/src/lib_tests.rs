@@ -1,6 +1,5 @@
 use super::*;
 
-/// A length-delimited field.
 fn bytes(number: u64, data: &[u8]) -> Vec<u8> {
     let mut out = vec![(number << 3 | 2) as u8, data.len() as u8];
     out.extend_from_slice(data);
@@ -24,7 +23,6 @@ fn opset(domain: &str, version: u8) -> Vec<u8> {
 
 #[test]
 fn the_config_lists_the_operators_of_each_domain_with_its_opset_and_the_subgraphs() {
-    // A Loop whose body has an Add; a contrib operator.
     let body = bytes(1, &node("Add", "", &[]));
     let attribute = bytes(6, &body);
     let mut graph = bytes(1, &node("Loop", "", &bytes(5, &attribute)));
@@ -59,7 +57,6 @@ fn varint_field(number: u64, value: u8) -> Vec<u8> {
     vec![(number << 3) as u8, value]
 }
 
-/// A ValueInfoProto of a tensor of the ONNX element type `elem`.
 fn tensor_value(elem: u8) -> Vec<u8> {
     let tensor = varint_field(1, elem);
     bytes(2, &bytes(1, &tensor))
@@ -67,7 +64,6 @@ fn tensor_value(elem: u8) -> Vec<u8> {
 
 #[test]
 fn the_config_allows_only_the_types_of_the_models() {
-    // A float initializer, an int64 value, a Cast to bool, and a subgraph with uint8.
     let mut graph = bytes(5, &varint_field(2, 1));
     graph.extend(bytes(13, &tensor_value(7)));
     let to = {
@@ -93,7 +89,6 @@ fn the_config_allows_only_the_types_of_the_models() {
 
 #[test]
 fn a_type_that_onnx_runtime_cannot_reduce_is_an_error() {
-    // complex64
     let graph = bytes(13, &tensor_value(14));
     let mut model = bytes(7, &graph);
     model.extend(bytes(8, &opset("", 17)));

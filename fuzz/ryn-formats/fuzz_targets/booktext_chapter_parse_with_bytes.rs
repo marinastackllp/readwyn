@@ -3,8 +3,6 @@
 use libfuzzer_sys::fuzz_target;
 use ryn_formats::{ChapterText, Link};
 
-/// Four parameters from the last eight bytes of the input. The end of an HTML file is
-/// mostly fixed markup, so a mutation there changes the parameters and not the text.
 fn tail_params(data: &[u8]) -> [usize; 4] {
     let mut tail = [0u8; 8];
     for (slot, byte) in tail.iter_mut().zip(data.iter().rev()) {

@@ -1,6 +1,5 @@
 use super::*;
 
-/// A PE32+ image in memory with one CodeView record.
 fn image_with_record(guid: [u8; 16]) -> Vec<u8> {
     let mut image = vec![0u8; 0x400];
     let nt = 0x80usize;
@@ -12,7 +11,6 @@ fn image_with_record(guid: [u8; 16]) -> Vec<u8> {
     let entries = 0x200usize;
     image[debug..debug + 4].copy_from_slice(&(entries as u32).to_le_bytes());
     image[debug + 4..debug + 8].copy_from_slice(&56u32.to_le_bytes());
-    // The first entry is of another type; the second is CodeView.
     image[entries + 12..entries + 16].copy_from_slice(&13u32.to_le_bytes());
     let second = entries + 28;
     image[second + 12..second + 16].copy_from_slice(&2u32.to_le_bytes());

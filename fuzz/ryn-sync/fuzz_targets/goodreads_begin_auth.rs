@@ -8,9 +8,6 @@ use ryn_sync::{DeveloperKey, GoodreadsService, PendingAuth, SyncService};
 
 const BASE: &str = "https://www.goodreads.com";
 
-// Input: the form-encoded body of the token responses (`oauth_token=...&
-// oauth_token_secret=...`). `begin_auth` reads it from `/oauth/request_token` and
-// `finish_auth` reads it from `/oauth/access_token`.
 fuzz_target!(|data: &[u8]| {
     let fake = Arc::new(FakeHttp::new());
     fake.on(

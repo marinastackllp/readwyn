@@ -2,7 +2,6 @@ use std::sync::{Barrier, Mutex};
 
 use super::*;
 
-/// The tests of the late reads count one static, so they run one at a time.
 static SERIAL: Mutex<()> = Mutex::new(());
 
 const SHORT: Duration = Duration::from_millis(50);

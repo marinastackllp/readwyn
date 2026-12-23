@@ -1,26 +1,3 @@
-//! The one reader of the Palm database (PDB) container and of record 0 of a MOBI book.
-//! PalmDOC, MOBI, AZW3, and combo files are Palm databases. The layout follows the
-//! MobileRead wiki (PDB, MOBI, PalmDOC, EXTH).
-//!
-//! Layout: a 78-byte header and a record list of 8 bytes for each record. The header
-//! holds the name (32 bytes, NUL-terminated) at offset 0, the type at offset 60, the
-//! creator at offset 64, and the record count at offset 76. Each record-list entry holds
-//! the offset of the record (4 bytes) and its attributes and unique ID (4 bytes). A
-//! record ends where the next record starts, or at the end of the file.
-//!
-//! Record 0 of a book holds the PalmDOC header (16 bytes), the MOBI header, the EXTH block,
-//! and the full name.
-//!
-//! The readers keep three levels of strictness:
-//!
-//! - [`Pdb::parse`] and [`Header::parse`], for a conversion and for the metadata of a
-//!   book: a broken record list or record 0 is an error, and a field past the end of the
-//!   declared MOBI header is no field.
-//! - [`Header::parse_for_metadata`]: as [`Header::parse`], and EXTH flags with all bits set
-//!   still announce an EXTH block.
-//! - [`Record0::new`], for the list of the books of a device: a field counts wherever
-//!   the record holds it, and nothing is an error.
-
 use std::collections::HashSet;
 use std::ops::Range;
 
@@ -30,71 +7,45 @@ use crate::epub::MAX_METADATA_LIST;
 
 pub const HEADER_LENGTH: usize = 78;
 
-/// The bytes that start the record which separates the two books of a combo file.
 pub const BOUNDARY: &[u8; 8] = b"BOUNDARY";
 
-/// A field of a header without a value, also a field past the end of a short (old) header.
 pub const NO_INDEX: u32 = u32::MAX;
 pub const ENCODING_UTF8: u32 = 65001;
-/// The encoding fields of UTF-16 (little-endian and big-endian). The MobileRead wiki names
-/// only 1252 and 65001, but a crafted or odd file can give these; its bytes are then
-/// UTF-16, not Windows-1252.
+/// The MobileRead wiki names only 1252 and 65001, but an odd file can give these.
 pub const ENCODING_UTF16LE: u32 = 1200;
 pub const ENCODING_UTF16BE: u32 = 1201;
 
-/// The largest text of a MOBI or PalmDOC book, in bytes (256 MiB), for each reader of the
-/// text and for every compression. The count of text records has 16 bits, and a text
-/// record holds 4,096 bytes of text (the record size of every MOBI and PalmDOC book of
-/// `corpus/`), so a real book has at most about 256 MiB of text. The largest book of
-/// `corpus/` has 2.4 MB of text. A longer text is a crafted file.
+/// For every compression. The count of text records has 16 bits, and a record holds 4,096 bytes of
+/// text.
 pub const MAX_TEXT: usize = 256 << 20;
 
-/// The most bytes that one text record decompresses to, for PalmDOC and HUFF/CDIC
-/// (1 MiB). The MOBI header gives the size of a text record in 16 bits, so a record holds
-/// at most 65,535 bytes of text; the books of `corpus/` use 4,096. This limit is 16 times
-/// the largest possible record. A back reference of PalmDOC copies at most 10 bytes for 2,
-/// so a real record of 65,535 bytes gives at most about 330,000.
+/// 16 times the largest record: the MOBI header gives the size of a text record in 16 bits.
 pub const MAX_RECORD_OUTPUT: usize = 1 << 20;
 
-/// The record that ends the records of a book (`e9 8e 0d 0a`). A count of text records
-/// past it names no more text.
 pub const END_OF_FILE: &[u8; 4] = b"\xe9\x8e\r\n";
 
-/// The compression field of the PalmDOC header.
 pub const COMPRESSION_NONE: u16 = 1;
 pub const COMPRESSION_PALMDOC: u16 = 2;
 pub const COMPRESSION_HUFF: u16 = 17480;
 
-/// The bit of the EXTH flags that announces an EXTH block.
 const EXTH_BLOCK: u32 = 0x40;
 
-/// The offset of the MOBI header in record 0.
 const MOBI_HEADER: usize = 16;
 
-/// Why a Palm database or record 0 is broken. Each reader of a book says it in its own
-/// words.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PalmError {
     ShortFile,
     NoRecords,
     TruncatedList,
-    /// This record starts after its end or ends past the end of the file.
     BadRecord(usize),
     ShortRecord0,
-    /// The MOBI header has no length.
     TruncatedMobiHeader,
 }
 
-/// True if `head`, the start of a file, has the type and the creator of a book.
 pub fn is_book(head: &[u8]) -> bool {
     matches!(head.get(60..68), Some(b"BOOKMOBI" | b"TEXtREAd"))
 }
 
-/// True if `head`, the start of a file of `len` bytes, has a record list that fits the
-/// file: at least one record, a list that ends inside the file, and a first record that
-/// starts after the list and inside the file. A file with a book type at offset 60 and
-/// no such list is no Palm database: for example a PDF whose first comment puts
-/// `BOOKMOBI` at offset 60.
 pub fn has_record_list(head: &[u8], len: u64) -> bool {
     let Some(count) = record_count(head).filter(|&count| count > 0) else {
         return false;
@@ -106,21 +57,15 @@ pub fn has_record_list(head: &[u8], len: u64) -> bool {
     list_end <= len && u64::from(first) >= list_end && u64::from(first) < len
 }
 
-/// The database name of `head`, the start of a file: up to 32 bytes, up to the first NUL.
 pub fn database_name(head: &[u8]) -> &[u8] {
     let name = &head[..head.len().min(32)];
     name.split(|&b| b == 0).next().unwrap_or_default()
 }
 
-/// The bytes of the start of a book that its title and its text length need: the Palm
-/// header, the record list, and record 0. A copy of a book for the server of another
-/// computer and the mirror of an MTP device hold these bytes of a book without highlights.
+/// The Palm header, the record list, and record 0: what the title and the text length of a book
+/// need.
 pub const MAX_HEAD: u64 = 4 << 20;
 
-/// The end of record 0 of the book whose file starts with `head` (at least
-/// [`HEADER_LENGTH`] + 16 bytes) and has `len` bytes: the start of record 1, or the end of
-/// the file for a book of one record, at most [`MAX_HEAD`]. `None` if `head` is no book
-/// ([`is_book`]), or if record 1 starts past the end of the file (a damaged book).
 pub fn record_0_end(head: &[u8], len: u64) -> Option<u64> {
     if !is_book(head) {
         return None;
@@ -141,7 +86,6 @@ pub fn record_start(head: &[u8], index: usize) -> Option<u32> {
     be_u32(head, HEADER_LENGTH + index * 8)
 }
 
-/// The attributes and the unique ID of record `index` in the record list of `head`.
 pub fn record_id(head: &[u8], index: usize) -> Option<u32> {
     be_u32(head, HEADER_LENGTH + index * 8 + 4)
 }
@@ -199,9 +143,8 @@ impl<'a> Pdb<'a> {
         self.records.len()
     }
 
-    /// The index of the `BOUNDARY` record of a combo file. kindlegen also puts a
-    /// `BOUNDARY` record before the HD image container (`CONT`, `CRES`); that one does not
-    /// start a book.
+    /// kindlegen also puts a `BOUNDARY` record before the HD image container (`CONT`, `CRES`). That
+    /// one does not start a book.
     pub fn boundary(&self) -> Option<usize> {
         (0..self.record_count()).find(|&i| {
             self.record(i).is_some_and(|r| r.starts_with(BOUNDARY))
@@ -212,17 +155,12 @@ impl<'a> Pdb<'a> {
     }
 }
 
-/// What an EXTH entry that is too short for its own 8 bytes of head does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ShortEntry {
-    /// It ends the list.
     Stops,
-    /// It comes with no data, and it ends the list.
     GivesNoData,
 }
 
-/// The entries of an EXTH block: the type and the data of each, in file order. The first
-/// entry that does not fit in the record ends the list.
 #[derive(Debug, Clone)]
 pub struct ExthEntries<'a> {
     record: &'a [u8],
@@ -251,18 +189,14 @@ impl<'a> Iterator for ExthEntries<'a> {
     }
 }
 
-/// The fields of record 0, one by one. A field past the end of what the reader looks at is
-/// `None`, so a field never fails.
 #[derive(Debug, Clone, Copy)]
 pub struct Record0<'a> {
     record: &'a [u8],
-    /// The bytes in which a field of the MOBI header counts.
     fields: &'a [u8],
 }
 
 impl<'a> Record0<'a> {
-    /// Record 0 with each field that it holds, also past the declared end of its MOBI
-    /// header.
+    /// Also reads a field past the declared end of the MOBI header.
     pub fn new(record: &'a [u8]) -> Record0<'a> {
         Record0 {
             record,
@@ -270,7 +204,6 @@ impl<'a> Record0<'a> {
         }
     }
 
-    /// The length of the uncompressed text, from the PalmDOC header.
     pub fn text_length(&self) -> Option<u32> {
         be_u32(self.record, 4)
     }
@@ -291,8 +224,6 @@ impl<'a> Record0<'a> {
         self.field(0x1C)
     }
 
-    /// Decodes a value of this record (the full name, an EXTH value) by its encoding
-    /// field ([`decode_by_encoding`]).
     pub fn decode(&self, bytes: &[u8]) -> String {
         decode_by_encoding(self.encoding(), bytes)
     }
@@ -301,7 +232,6 @@ impl<'a> Record0<'a> {
         self.field(0x20)
     }
 
-    /// The file-version field: 1 to 6 for Mobipocket books, 8 for KF8.
     pub fn version(&self) -> Option<u32> {
         self.field(0x24)
     }
@@ -317,7 +247,6 @@ impl<'a> Record0<'a> {
             .is_some_and(|flags| flags & EXTH_BLOCK != 0)
     }
 
-    /// The entries of the EXTH block after the MOBI header. No block gives no entries.
     pub fn exth(&self, short: ShortEntry) -> ExthEntries<'a> {
         let length = self.header_length().unwrap_or(0) as usize;
         let start = MOBI_HEADER.saturating_add(length);
@@ -342,20 +271,16 @@ pub struct Header {
     pub text_records: usize,
     pub record_size: usize,
     pub encryption: u16,
-    /// `None` for a plain PalmDOC file.
     pub mobi: Option<MobiHeader>,
     pub exth: Vec<(u32, Vec<u8>)>,
 }
 
-/// The fields of the MOBI header that the readers of a book use. A field that is past the
-/// end of a short (old) header is [`NO_INDEX`] or 0.
 #[derive(Debug, Clone, Default)]
 pub struct MobiHeader {
     pub header_length: usize,
     pub mobi_type: u32,
     pub encoding: u32,
     pub unique_id: u32,
-    /// The file-version field: 1 to 6 for Mobipocket books, 8 for KF8.
     pub version: u32,
     pub first_non_book: u32,
     pub full_name: Option<Range<usize>>,
@@ -366,22 +291,15 @@ pub struct MobiHeader {
     pub exth_flags: u32,
     pub drm_offset: u32,
     pub drm_count: u32,
-    /// KF8: the record of the FDST (flow division) table.
     pub fdst: u32,
     pub fdst_count: u32,
     pub extra_flags: u16,
-    /// The NCX index (the table of contents).
     pub ncx_index: u32,
-    /// KF8: the fragment (chunk) index.
     pub fragment_index: u32,
-    /// KF8: the skeleton index.
     pub skeleton_index: u32,
-    /// KF8: the guide index.
     pub guide_index: u32,
 }
 
-/// Decodes a value or the text of a book by the encoding field `encoding`: UTF-8, UTF-16,
-/// else Windows-1252. Every reader of a MOBI header decodes by this rule.
 pub fn decode_by_encoding(encoding: Option<u32>, bytes: &[u8]) -> String {
     match encoding {
         Some(ENCODING_UTF8) => String::from_utf8_lossy(bytes).into_owned(),
@@ -391,9 +309,6 @@ pub fn decode_by_encoding(encoding: Option<u32>, bytes: &[u8]) -> String {
     }
 }
 
-/// UTF-16 bytes as text: big-endian if `big_endian`, unless a byte order mark at the
-/// start says otherwise. A lone surrogate becomes U+FFFD, and an odd last byte is left
-/// out.
 fn decode_utf16(bytes: &[u8], big_endian: bool) -> String {
     let (bytes, big_endian) = match bytes {
         [0xFE, 0xFF, rest @ ..] => (rest, true),
@@ -412,16 +327,10 @@ fn decode_utf16(bytes: &[u8], big_endian: bool) -> String {
         .collect()
 }
 
-/// True if `record` is the end-of-file record of a book ([`END_OF_FILE`]).
 pub fn is_end_of_file(record: &[u8]) -> bool {
     record == END_OF_FILE
 }
 
-/// The text records of a book: records 1 to `count`, which `record` gives by their number
-/// counted from record 0 of the book. A count past the records of the book, or past its
-/// end-of-file record, names no more text: the list stops at the last text record that
-/// the book holds, and the text that the file holds stays readable. An empty list for a
-/// count above 0 means that the book has no text record at all.
 pub fn text_records<'a>(count: usize, record: impl Fn(usize) -> Option<&'a [u8]>) -> Vec<&'a [u8]> {
     (1..=count)
         .map_while(record)
@@ -429,14 +338,11 @@ pub fn text_records<'a>(count: usize, record: impl Fn(usize) -> Option<&'a [u8]>
         .collect()
 }
 
-/// `value`, or `default` for [`NO_INDEX`].
 fn or_default(value: u32, default: u32) -> u32 {
     if value == NO_INDEX { default } else { value }
 }
 
 impl Header {
-    /// Reads record 0. A field past the end of the declared MOBI header is no field. EXTH
-    /// flags with all bits set are no flags.
     pub fn parse(record0: &[u8]) -> Result<Header, PalmError> {
         let mut header = Header::parse_for_metadata(record0)?;
         if let Some(mobi) = &header.mobi
@@ -447,8 +353,8 @@ impl Header {
         Ok(header)
     }
 
-    /// Reads record 0 as [`Header::parse`], and EXTH flags with all bits set announce an
-    /// EXTH block. The metadata of a book takes what it finds.
+    /// EXTH flags with all bits set announce an EXTH block here, and are no flags in
+    /// [`Header::parse`].
     pub fn parse_for_metadata(record0: &[u8]) -> Result<Header, PalmError> {
         if record0.len() < MOBI_HEADER {
             return Err(PalmError::ShortRecord0);
@@ -507,8 +413,6 @@ impl Header {
         Ok(header)
     }
 
-    /// True if the text of the book has copy protection: record 0 gives an encryption or a
-    /// list of DRM vouchers.
     pub fn is_protected(&self) -> bool {
         self.encryption != 0
             || self
@@ -527,14 +431,10 @@ impl Header {
             .is_some_and(|m| m.encoding == ENCODING_UTF8)
     }
 
-    /// Decodes a value or the text of the book by the encoding field: UTF-8, UTF-16, else
-    /// Windows-1252. A byte order mark at the start of UTF-16 bytes gives their order, and
-    /// it is not a character of the value.
     pub fn decode(&self, bytes: &[u8]) -> String {
         decode_by_encoding(self.mobi.as_ref().map(|m| m.encoding), bytes)
     }
 
-    /// The EXTH values of one type, in file order.
     pub fn exth_values(&self, kind: u32) -> impl Iterator<Item = &[u8]> + '_ {
         self.exth
             .iter()
@@ -547,14 +447,7 @@ impl Header {
     }
 }
 
-/// Splits each value on `separators`, trims the parts, and removes empty parts and
-/// duplicates. The first occurrence of each part keeps its place. The list keeps at most
-/// [`MAX_METADATA_LIST`] parts, as the authors, the languages, and the subjects of an EPUB.
-/// The MOBI metadata reader and the converter split the authors, the subjects, and the
-/// languages of the EXTH block with it.
 pub fn split_unique(values: impl Iterator<Item = String>, separators: &[char]) -> Vec<String> {
-    // A set of the parts so far: an EXTH record can hold hundreds of thousands of parts,
-    // and a compare of each part with every earlier part takes quadratic time.
     let mut seen: HashSet<String> = HashSet::new();
     let mut out: Vec<String> = Vec::new();
     for value in values {
@@ -571,7 +464,6 @@ pub fn split_unique(values: impl Iterator<Item = String>, separators: &[char]) -
     out
 }
 
-/// Maps the primary language of a Windows locale ID to an ISO 639-1 code.
 pub fn locale_language(locale: u32) -> Option<&'static str> {
     Some(match locale & 0xFF {
         0x04 => "zh",

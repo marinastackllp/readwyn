@@ -1,34 +1,22 @@
-// Tests of `DeviceCopy::copy_books` in `crates/ryn-client/src/device.rs`: the copy finds
-// the files of many books under the names that the device stores through one read of each
-// folder.
-
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::Duration;
 
 use super::*;
 
-/// The books of the copy, all in one folder.
 const BOOKS: usize = 20_000;
 
-/// The time limit of the copy in a debug build on the shared build server. One read of
-/// the folder of 20,000 names for each book took minutes there; one read of each folder
-/// takes a few seconds.
+/// For a debug build on the shared build server. One read of each folder takes a few seconds, one
+/// read for each book took minutes.
 const LIMIT: Duration = Duration::from_secs(60);
 
-/// The name of book `i` in NFC, as the device database and the library name it.
 fn composed(i: usize) -> String {
     format!("Caf\u{e9} {i:05}.kepub.epub")
 }
 
-/// The name of book `i` in NFD, as macOS writes it to the FAT volume of the device.
 fn decomposed(i: usize) -> String {
     format!("Cafe\u{301} {i:05}.kepub.epub")
 }
 
-/// A Kobo of many books whose files macOS named in NFD: the copy holds each file under the
-/// name that the device stores, and ends in time. Each book cost a read of the whole folder
-/// before (`ryn_device::files::stored_file`), so the copy of a large Kobo was quadratic in
-/// the number of books.
 #[test]
 fn fix_the_copy_of_many_books_reads_each_folder_once() {
     let base = tempfile::tempdir().unwrap();

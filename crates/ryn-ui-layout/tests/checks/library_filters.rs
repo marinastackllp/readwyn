@@ -1,7 +1,3 @@
-//! The filter panel of the library and the line of its filters: the check boxes and
-//! the chips of each section, their Tab stops, the live line of the filters, and the
-//! focus after a chip goes.
-
 use crate::common;
 
 use std::collections::HashMap;
@@ -13,8 +9,6 @@ use ryn_api::*;
 use ryn_ui::window::Menu;
 use ryn_view::state::FacetKind;
 
-/// Rows of the Filter panel said only "tab": each row is a check box with its value, its
-/// books, and its state.
 #[test]
 fn a_row_of_the_filter_panel_is_a_check_box_with_its_books() {
     let mut cx = TestAppContext::single();
@@ -33,8 +27,6 @@ fn a_row_of_the_filter_panel_is_a_check_box_with_its_books() {
     );
 }
 
-/// The Filter panel said "menu", and a screen reader then expected menu items: it is a
-/// dialog with its name.
 #[test]
 fn the_filter_panel_is_a_dialog_with_its_name() {
     let mut cx = TestAppContext::single();
@@ -49,9 +41,6 @@ fn the_filter_panel_is_a_dialog_with_its_name() {
     );
 }
 
-/// "Showing 0 of 21 books:" ended in its colon, and a chip of a filter read as a toggle
-/// that was pressed: the line names the filters, and a chip is a button that says what it
-/// does.
 #[test]
 fn the_line_of_the_filters_names_them_and_a_chip_says_that_it_removes_its_filter() {
     let mut cx = TestAppContext::single();
@@ -76,8 +65,6 @@ fn the_line_of_the_filters_names_them_and_a_chip_says_that_it_removes_its_filter
     assert_eq!(chip.description(), Some("Removes this filter"));
 }
 
-/// "Clear all" of the chips gave the focus to the search at the top of the window: the
-/// books take it.
 #[test]
 fn clear_all_of_the_chips_gives_the_focus_to_the_books() {
     let mut cx = TestAppContext::single();
@@ -95,8 +82,6 @@ fn clear_all_of_the_chips_gives_the_focus_to_the_books() {
     );
 }
 
-/// Return on a chip takes its filter away, and the books take the focus, not the search at
-/// the top.
 #[test]
 fn a_chip_that_goes_gives_the_focus_to_the_books() {
     let mut cx = TestAppContext::single();
@@ -117,7 +102,6 @@ fn a_chip_that_goes_gives_the_focus_to_the_books() {
     );
 }
 
-/// The node of the Filter panel whose name starts with `start`, with its role.
 fn panel_node(nodes: &HashMap<NodeId, Node>, role: Role, start: &str) -> (NodeId, Node) {
     nodes
         .iter()
@@ -126,7 +110,6 @@ fn panel_node(nodes: &HashMap<NodeId, Node>, role: Role, start: &str) -> (NodeId
         .unwrap_or_else(|| panic!("the {role:?} {start}"))
 }
 
-/// The name of the nearest group around the node `id`.
 fn group_of(nodes: &HashMap<NodeId, Node>, id: NodeId) -> Option<String> {
     let parents: HashMap<NodeId, NodeId> = nodes
         .iter()
@@ -144,8 +127,6 @@ fn group_of(nodes: &HashMap<NodeId, Node>, id: NodeId) -> Option<String> {
     None
 }
 
-/// The shelves and the smart shelves are made only in the Filter panel. The description of
-/// the Filter button names what the panel holds.
 #[test]
 fn the_filter_button_names_the_shelves() {
     let mut cx = TestAppContext::single();
@@ -156,8 +137,6 @@ fn the_filter_button_names_the_shelves() {
     assert!(words.starts_with("Shelves and smart shelves"), "{words:?}");
 }
 
-/// Each section of the Filter panel is a group named by its heading, so that a chip such as
-/// "Science fiction 2" or "English 18" says its section.
 #[test]
 fn each_section_of_the_filter_panel_is_a_group_named_by_its_heading() {
     let mut cx = TestAppContext::single();
@@ -174,9 +153,6 @@ fn each_section_of_the_filter_panel_is_a_group_named_by_its_heading() {
     assert_eq!(group_of(&nodes, english).as_deref(), Some("Language"));
 }
 
-/// "Show all N shelves" goes with its press. The first shelf that it showed takes the
-/// focus; otherwise the focus goes to nothing, and Orca says "Readwyn frame 1 unfocused
-/// dialog".
 #[test]
 fn show_all_shelves_gives_the_focus_to_the_first_shelf_that_it_showed() {
     let mut cx = TestAppContext::single();
@@ -197,9 +173,6 @@ fn show_all_shelves_gives_the_focus_to_the_first_shelf_that_it_showed() {
     );
 }
 
-/// The line of the filters shows again after the page of a book and after a letter of the
-/// search. The line is live only while its words are new, so that Orca does not say the
-/// same words again.
 #[test]
 fn the_line_of_the_filters_is_said_once_for_its_words() {
     let mut cx = TestAppContext::single();
@@ -219,8 +192,6 @@ fn the_line_of_the_filters_is_said_once_for_its_words() {
     assert!(!showing(&said(vcx)), "{:?}", said(vcx));
 }
 
-/// The chips of a section of the Filter panel are one tab stop: Right goes to the next
-/// chip, and Tab leaves the section. The first chip says the keys.
 #[test]
 fn the_chips_of_a_section_of_the_filter_panel_are_one_tab_stop() {
     let mut cx = TestAppContext::single();
@@ -258,8 +229,6 @@ fn the_chips_of_a_section_of_the_filter_panel_are_one_tab_stop() {
     );
 }
 
-/// The Author section shows the three authors with the most books. Its find field says that
-/// the section leaves out other authors and that the field finds them.
 #[test]
 fn the_find_field_of_the_authors_says_that_the_section_leaves_out_authors() {
     let mut cx = TestAppContext::single();
@@ -282,15 +251,12 @@ fn the_find_field_of_the_authors_says_that_the_section_leaves_out_authors() {
     );
 }
 
-/// The words of the live line of the filters, if it is live.
 fn showing(vcx: &mut VisualTestContext) -> Option<String> {
     said(vcx).into_iter().find(|w| w.starts_with("Showing"))
 }
 
 const READING: Option<StatusFilter> = Some(StatusFilter::Is(ReadingStatus::CurrentlyReading));
 
-/// The line of the filters names the chosen status tab too: with the tab Reading chosen,
-/// "Showing 0 of 21 books: Shelf: favorites" makes the shelf sound empty.
 #[test]
 fn the_line_of_the_filters_names_the_chosen_status_tab() {
     let mut cx = TestAppContext::single();
@@ -306,10 +272,6 @@ fn the_line_of_the_filters_names_the_chosen_status_tab() {
     );
 }
 
-/// With a filter on, the live line of the filters stays as it was while the rows wait for a
-/// new status tab, with the words that it was said with. Otherwise the line leaves the tree
-/// and comes back as a new node, and Orca says the unchanged line again after each arrow
-/// key on the status tabs.
 #[test]
 fn the_live_line_of_the_filters_stays_while_the_rows_wait_for_a_new_tab() {
     let mut cx = TestAppContext::single();
@@ -318,20 +280,16 @@ fn the_live_line_of_the_filters_stays_while_the_rows_wait_for_a_new_tab() {
         v.toggle_facet(FacetKind::Shelf, "favorites", cx)
     });
     let first = showing(vcx).expect("the line is said");
-    // A new tab whose rows have not come yet.
+    // Only the state: no new rows yet.
     update(&view, vcx, |v, _, cx| {
         v.state.library.set_status_tab(READING);
         cx.notify();
     });
     assert_eq!(showing(vcx).as_deref(), Some(first.as_str()));
-    // The rows of the tab came with the same count: the line keeps its words.
     update(&view, vcx, |v, _, cx| v.set_status_tab(READING, cx));
     assert_eq!(showing(vcx).as_deref(), Some(first.as_str()));
 }
 
-/// The check boxes of the Shelf, Tag, and Author sections are one tab stop for each
-/// section: Tab leaves the section, Down goes to the next check box, and the first check
-/// box says the keys.
 #[test]
 fn the_check_boxes_of_a_section_of_the_filter_panel_are_one_tab_stop() {
     let mut cx = TestAppContext::single();
@@ -369,7 +327,6 @@ fn the_check_boxes_of_a_section_of_the_filter_panel_are_one_tab_stop() {
         "{next:?}"
     );
     assert_eq!(focused_description(vcx).as_deref(), Some("2 of 2"));
-    // The tags and the authors are one stop each too.
     assert!(
         key_to(vcx, "tab", "Classic", 10),
         "Tab reaches the first tag: {:?}",
@@ -383,8 +340,6 @@ fn the_check_boxes_of_a_section_of_the_filter_panel_are_one_tab_stop() {
     );
 }
 
-/// A checked shelf moves to the top of the Shelf section. The first check box says that the
-/// checked shelves come first, so that the reader does not look for a shelf where it was.
 #[test]
 fn the_first_checked_shelf_says_that_the_checked_shelves_come_first() {
     let mut cx = TestAppContext::single();
@@ -402,9 +357,6 @@ fn the_first_checked_shelf_says_that_the_checked_shelves_come_first() {
     assert!(!words.contains("come first"), "{words:?}");
 }
 
-/// A chip says what its count counts, not a bare count ("English 18"), and a language says
-/// its name in the language of the app too, not only in its own script ("தமிழ் 2"). The
-/// drawn chips stay.
 #[test]
 fn a_chip_of_the_filter_panel_says_its_books_and_the_name_of_its_language() {
     let mut cx = TestAppContext::single();
@@ -430,7 +382,6 @@ fn a_chip_of_the_filter_panel_says_its_books_and_the_name_of_its_language() {
     assert_eq!(chip.label(), Some("Language: Tamil, தமிழ்"));
 }
 
-/// F1 in the Filter dialog says the keys of the dialog, not the keys of the library.
 #[test]
 fn f1_in_the_filter_dialog_says_the_keys_of_the_dialog() {
     let mut cx = TestAppContext::single();
@@ -442,7 +393,6 @@ fn f1_in_the_filter_dialog_says_the_keys_of_the_dialog() {
     assert!(!said.contains("from the sidebar to the search"), "{said:?}");
 }
 
-/// The Filter panel opens on its first control, "New smart shelf", not on "Find a tag".
 #[test]
 fn the_filter_panel_opens_on_new_smart_shelf() {
     let mut cx = TestAppContext::single();
@@ -458,7 +408,6 @@ fn the_filter_panel_opens_on_new_smart_shelf() {
     );
 }
 
-/// The same at a level that does not make shelves: the panel opens on its first shelf.
 #[test]
 fn the_filter_panel_of_a_guest_opens_on_the_first_shelf() {
     let mut cx = TestAppContext::single();

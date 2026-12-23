@@ -3,11 +3,6 @@
 use libfuzzer_sys::fuzz_target;
 use ryn_dict::parse::{parse, phrase_entry};
 
-// Input: the flat text of a dictionary entry, as `DCSCopyTextDefinition` gives it. The
-// target parses it, as the lookup does, and asks for the entry of each phrase (in upper
-// case, so that the comparison normalizes it), of the headword, and of the first line.
-// The last byte chooses how the stand-in dictionary answers the term questions.
-
 fn end_of_words(text: &str, words: usize) -> usize {
     text.match_indices(' ')
         .nth(words.saturating_sub(1))

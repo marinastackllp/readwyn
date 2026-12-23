@@ -1,10 +1,3 @@
-// Reads DevTools performance traces of recorded runs (README.md, "Recorded runs") and counts the
-// frames that the compositor dropped or presented late:
-//   node prototypes/library-3d/frames.mjs TRACE.json.gz...
-// A frame counts from the PipelineReporter events of the trace: each event is one frame of the
-// compositor with its state (presented, partly presented, dropped, or no update). The trace also
-// gives the time between the presented frames.
-
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 
@@ -13,10 +6,7 @@ for (const file of process.argv.slice(2)) {
   if (file.endsWith('.gz')) raw = gunzipSync(raw);
   const json = JSON.parse(raw.toString('utf8'));
   const events = Array.isArray(json) ? json : json.traceEvents;
-  // One compositor frame can have more than one reporter (a main frame and a forked one). A frame
-  // counts as dropped if one of its reporters dropped it.
-  // The run lies between the marks 'run-start' and 'run-end' (src/main.js); without them, the
-  // whole trace counts.
+  // One compositor frame can have more than one reporter (a main frame and a forked one).
   const mark = (name) => events.find((e) => e.name === name && e.cat?.includes('user_timing'))?.ts;
   const t0 = mark('run-start') ?? -Infinity, t1 = mark('run-end') ?? Infinity;
   const bySeq = new Map();

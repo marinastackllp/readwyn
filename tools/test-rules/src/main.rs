@@ -1,7 +1,3 @@
-//! `ryn-test-log`: judges the logs of test binaries with the rule of
-//! [`ryn_test_rules::log`]. `tools/readwyn-vm test` and `tools/readwyn-linux test` run it on
-//! the log of each binary.
-
 use std::process::ExitCode;
 
 use ryn_test_rules::log;

@@ -24,7 +24,6 @@ fn dune_entry() -> CalibreDeviceEntry {
     }
 }
 
-/// A Kobo at `env.kobo()` with `books`, and calibre's device list that maps Dune.
 fn kobo_with(env: &Env, books: &[KoboBook]) {
     write_device(&env.kobo(), books);
     write_calibre_device_files(&env.kobo(), "main", &[dune_entry()]);
@@ -77,8 +76,6 @@ fn preview_at(env: &Env, lib: &LibraryId, mount: &Path, direction: SyncDirection
 fn mut_device_values_of_two_books_each_reach_their_book() {
     let env = Env::new();
     let lib = env.imported();
-    // Both books are unopened on the Kobo. The library has Dune as read (with progress,
-    // rating, and time) and Emma as currently reading.
     let dune = KoboBook::new(
         "Frank Herbert/Dune - Frank Herbert.epub",
         "Dune",
@@ -119,7 +116,6 @@ fn mut_device_values_of_two_books_each_reach_their_book() {
             .unwrap()
     };
     assert_eq!(status_of("Frank Herbert/Dune - Frank Herbert.epub"), 2);
-    // The second book's status is not lost in the first book's change.
     assert_eq!(status_of("Books/emma.epub"), 1);
 }
 
@@ -176,7 +172,6 @@ fn mut_an_earlier_app_word_updates_the_word_on_the_kobo() {
     let mut dune = KoboBook::new(DUNE_PATH, "Dune", "Frank Herbert");
     dune.words = vec![("Perfunctory".into(), "2030-01-01T00:00:00Z".into())];
     kobo_with(&env, &[dune]);
-    // The app saves the word now, before the device's date.
     env.core.save_word("perfunctory", &lib, DUNE).unwrap();
     let preview = env.preview(&lib, SyncDirection::ToDevice);
     let to = preview
@@ -271,7 +266,6 @@ fn mut_device_to_readwyn_counts_each_reading_value_once() {
 fn mut_a_kobo_book_opened_at_zero_percent_is_left_out_and_an_unopened_one_is_not() {
     let env = Env::new();
     let lib = env.imported();
-    // Opened (status 1) at 0 %, and never opened (status 0).
     let mut opened = KoboBook::new("Books/opened.epub", "A Stranger Opened", "Nobody");
     opened.read_status = 1;
     opened.percent_read = 0;
@@ -339,7 +333,6 @@ fn mut_the_words_of_a_kindle_of_firmware_5_come_from_it() {
     )
     .unwrap();
     drop(conn);
-    // The Kindle lacks words to the device, not from it.
     let device = env
         .core
         .detect_devices()

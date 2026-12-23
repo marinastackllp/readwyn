@@ -1,10 +1,3 @@
-//! Reads PDF files: the Info dictionary, the text of the page content streams, and (for
-//! the conversion to EPUB 3) the layout of each page: positioned text, images, rules,
-//! links, and the outline.
-//!
-//! Limits: encrypted PDFs are unsupported. XMP metadata is not read. Text extraction
-//! needs a ToUnicode CMap for composite (Type0) fonts. Covers are not extracted.
-
 pub(crate) mod ccitt;
 pub(crate) mod cmap;
 mod content;
@@ -33,24 +26,17 @@ use ryn_parse::names::{
 use crate::epub::MAX_METADATA_LIST;
 use crate::{EmbeddedMetadata, FormatError};
 
-/// The bytes at the start of a file in which a PDF has its header `%PDF-`: 1,024. A PDF
-/// may have some bytes before its header.
+/// A PDF may have some bytes before its header.
 pub const HEADER_WINDOW: usize = 1024;
 
-/// True if `head`, the start of a file, has the PDF header `%PDF-` in its first
-/// [`HEADER_WINDOW`] bytes. The reader of PDF files reads no file without it.
 pub fn has_header(head: &[u8]) -> bool {
     head[..head.len().min(HEADER_WINDOW)]
         .windows(5)
         .any(|w| w == b"%PDF-")
 }
 
-/// True if `head`, the start of a file of `len` bytes, is a PDF whose bytes 60 to 67
-/// only look like the type of a Palm book: the file has the PDF header and a Palm book
-/// type at offset 60, but no Palm record list that fits the file
-/// ([`crate::palm::has_record_list`]). A comment after the PDF header can put `BOOKMOBI`
-/// there. A Palm book whose name holds `%PDF-` has its record list and stays a Palm
-/// book. A ZIP file is neither.
+/// A comment after the PDF header can put `BOOKMOBI` at offset 60. A Palm book whose name holds
+/// `%PDF-` still has its record list.
 pub fn has_false_palm_type(head: &[u8], len: u64) -> bool {
     crate::palm::is_book(head)
         && !head.starts_with(b"PK\x03\x04")
@@ -58,8 +44,6 @@ pub fn has_false_palm_type(head: &[u8], len: u64) -> bool {
         && !crate::palm::has_record_list(head, len)
 }
 
-/// Reads the start of the file at `path`, and tells if it has the PDF header
-/// ([`has_header`]).
 pub fn file_has_header(path: &Path) -> std::io::Result<bool> {
     use std::io::Read;
     let mut head = Vec::with_capacity(HEADER_WINDOW);
@@ -73,7 +57,6 @@ pub fn read_metadata(path: &Path) -> Result<EmbeddedMetadata, FormatError> {
     read_metadata_bytes(&std::fs::read(path)?)
 }
 
-/// True if the document at `path` has an `Encrypt` entry: the app does not read it.
 pub(crate) fn is_encrypted(path: &Path) -> Result<bool, FormatError> {
     let mut data = Vec::new();
     std::io::Read::read_to_end(&mut crate::open_no_wait(path)?, &mut data)?;
@@ -108,16 +91,11 @@ fn metadata_of(doc: &Document) -> Result<EmbeddedMetadata, FormatError> {
             .map(|a| split_authors(&a))
             .unwrap_or_default(),
         description: text(info, b"Subject"),
-        // No publication date: the CreationDate of the Info dictionary is the date that a
-        // tool made the file, and the Published row would show it as the date of the book.
+        // No publication date: `CreationDate` is the date that a tool made the file.
         ..EmbeddedMetadata::default()
     };
     if let Some(keywords) = text(info, b"Keywords") {
-        // A set finds a repeated keyword in constant time: a field of many keywords
-        // must not take time quadratic in their number.
         let mut seen = HashSet::new();
-        // At most `MAX_METADATA_LIST` keywords, as for an EPUB: the library, the event
-        // log, and the converted book repeat each one.
         for keyword in keywords.split([',', ';']).map(str::trim) {
             if meta.subjects.len() >= MAX_METADATA_LIST {
                 break;
@@ -131,11 +109,8 @@ fn metadata_of(doc: &Document) -> Result<EmbeddedMetadata, FormatError> {
     Ok(meta)
 }
 
-/// The title of an Info dictionary without the TeX code that some tools leave in it:
-/// "Plays: 1856 {protect edef U00{U00 }let enc@update" gives "Plays: 1856". The code
-/// starts at a TeX control word (a backslash and a letter), or at a brace if the title
-/// also has a TeX name with "@" inside it (a PDF string drops an unknown backslash).
-/// `None` if no title is left.
+/// A PDF string drops an unknown backslash, so TeX code can start at a brace. Then the title also
+/// has a TeX name with `@` inside it.
 fn title_without_tex(title: String) -> Option<String> {
     let control = title
         .char_indices()
@@ -174,15 +149,11 @@ pub fn extract_text(path: &Path) -> Result<String, FormatError> {
         ));
     }
     let mut out = String::new();
-    // The fonts and the content budget of the document, over all its pages.
     let mut fonts = text::DocumentFonts::default();
     for page in pages {
-        // After the text limit or the content budget of the document, the later pages
-        // give no text.
         if out.len() >= MAX_DOCUMENT_TEXT || fonts.content_spent() {
             break;
         }
-        // A stream with an unsupported filter is skipped.
         let content = content::joined_contents(&doc, page.dict);
         fonts.run_content(content.len());
         out.push_str(&text::page_text_in(
@@ -196,13 +167,10 @@ pub fn extract_text(path: &Path) -> Result<String, FormatError> {
     Ok(normalize_lines(&out))
 }
 
-/// The bytes of text that [`extract_text`] takes from one document: the pages after it
-/// give no text. The text of a real book is some megabytes; a file whose pages share one
-/// content stream must not multiply it without a limit.
+/// The text taken from one document. Pages that share one content stream must not multiply it
+/// without a limit.
 const MAX_DOCUMENT_TEXT: usize = 256 * 1024 * 1024;
 
-/// A PDF opened for layout: the content of its pages, its images, its outline, and its
-/// links.
 pub struct PdfDocument {
     doc: Document,
     fonts: content::FontCache,
@@ -265,9 +233,6 @@ impl PdfDocument {
         results.into_iter().map(|(_, page)| page).collect()
     }
 
-    /// The metadata of the document under the clean text rule
-    /// ([`EmbeddedMetadata::cleaned`]), as [`crate::read_metadata`] gives it: a `/Lang`
-    /// that is no language code is left out, so no converted file repeats it.
     pub fn metadata(&self) -> Result<EmbeddedMetadata, FormatError> {
         metadata_of(&self.doc).map(EmbeddedMetadata::cleaned)
     }
@@ -281,8 +246,6 @@ impl PdfDocument {
         self.image_counted(page, source, &mut 0)
     }
 
-    /// Decodes as [`PdfDocument::image`] does, and adds the bytes that the filters of the
-    /// image gave to `spent`, also on an error.
     pub fn image_counted(
         &self,
         page: &PdfPage,
@@ -307,10 +270,6 @@ impl PdfDocument {
         }
     }
 
-    /// The pixels that [`PdfDocument::image`] makes at most for this image, from its
-    /// declared size, with a soft mask of the same size: 0 for an image without a size.
-    /// The decode takes some bytes for each of these pixels, so a caller that decodes
-    /// images at one time bounds their memory with this count.
     pub fn image_pixels(&self, page: &PdfPage, source: &ImageSource) -> u64 {
         match source {
             ImageSource::XObject(id) => match self.doc.object(*id) {
@@ -325,7 +284,6 @@ impl PdfDocument {
         }
     }
 
-    /// The image filter of an image XObject, for example `DCTDecode`, if it has one.
     pub fn image_filter(&self, id: u32) -> Option<String> {
         let object::Object::Stream(stream) = self.doc.object(id) else {
             return None;
@@ -336,7 +294,6 @@ impl PdfDocument {
             .map(|(name, _)| String::from_utf8_lossy(&name).into_owned())
     }
 
-    /// The `/Producer` of the Info dictionary.
     pub fn producer(&self) -> Option<String> {
         let info = self.doc.info()?;
         let bytes = self.doc.get(info, b"Producer")?.as_bytes()?;
@@ -344,16 +301,10 @@ impl PdfDocument {
     }
 }
 
-/// The most bytes of a name that takes a further ending: each ending reads the name again,
-/// so without a limit a hostile field of many endings takes quadratic time.
+/// A longer name takes no further ending: each ending reads the name again, so a hostile field of
+/// many endings would take quadratic time.
 const MAX_JOINED_NAME: usize = 256;
 
-/// Splits an author field on `;`, then each part on `,`, `&`, and the word `and`. A last
-/// part that holds only the dates of a life goes ("Austen, Jane, 1775-1817"). A part in the
-/// form "Last, First" is one author, "First Last" ([`last_first`]), and the end of a name
-/// after a comma stays with it ("Jane Doe, MBA"). The time is linear in the length
-/// of the field, and the result keeps at most `MAX_METADATA_LIST` names, as
-/// for an EPUB.
 fn split_authors(field: &str) -> Vec<String> {
     let mut names: Vec<String> = Vec::new();
     let has_semicolon = field.contains(';');
@@ -371,12 +322,10 @@ fn split_authors(field: &str) -> Vec<String> {
         .collect()
 }
 
-/// Adds each name of a list to `names`: "A, B & C and D".
 fn split_names(list: &str, names: &mut Vec<String>) {
     for group in list.split('&') {
         for (index, part) in group.split(',').enumerate() {
-            // ASCII lowercase keeps the byte offsets, so an offset in `lower` is an offset
-            // in `part` at a character boundary. Each part is lowercased once.
+            // ASCII lowercase keeps the byte offsets, so an offset in `lower` is valid in `part`.
             let lower = part.to_ascii_lowercase();
             let mut after_comma = index > 0;
             let mut start = 0;
@@ -403,8 +352,6 @@ fn split_names(list: &str, names: &mut Vec<String>) {
     }
 }
 
-/// The field without its last comma part if that part holds only the dates of a life:
-/// digits with `-`, `–`, `?`, `.`, and spaces ("1775-1817", "1775-").
 fn without_dates(field: &str) -> &str {
     match field.rsplit_once(',') {
         Some((head, last)) if is_dates(last) && !head.trim().is_empty() => head,
@@ -420,12 +367,6 @@ fn is_dates(part: &str) -> bool {
             .all(|c| c.is_ascii_digit() || matches!(c, '-' | '–' | '?' | '.' | ' '))
 }
 
-/// "First Last" of a field in the form "Last, First", as library catalogues and many
-/// PDF tools write one author: no `&` or word `and`, and a text before the first comma that
-/// is only a last name ([`is_last_name_of`]). If a semicolon separates the authors
-/// (`has_semicolon`), the comma belongs to the name, so the rule of an EPUB counts too
-/// ([`first_last`]): "García Márquez, Gabriel". The end of the name stays at the end:
-/// "Vonnegut, Kurt, Jr." and "Vonnegut, Kurt Jr." are "Kurt Vonnegut, Jr.".
 fn last_first(field: &str, has_semicolon: bool) -> Option<String> {
     let (last, rest) = field.split_once(',')?;
     let (first, endings) = match rest.split_once(',') {
@@ -458,8 +399,6 @@ fn last_first(field: &str, has_semicolon: bool) -> Option<String> {
     Some(name)
 }
 
-/// Collapses runs of whitespace inside each line into one space, trims the lines, and
-/// removes empty lines.
 fn normalize_lines(text: &str) -> String {
     text.lines()
         .map(|line| line.split_whitespace().collect::<Vec<_>>().join(" "))

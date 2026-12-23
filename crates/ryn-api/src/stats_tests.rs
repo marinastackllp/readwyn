@@ -12,7 +12,6 @@ fn days_count_from_the_epoch() {
 
 #[test]
 fn weekdays_start_on_monday() {
-    // 22 October 2026 is a Thursday; 19 October a Monday.
     assert_eq!(Day::new(2026, 10, 22).weekday(), 3);
     assert_eq!(Day::new(2026, 10, 19).weekday(), 0);
     assert_eq!(Day::new(2026, 10, 25).weekday(), 6);
@@ -45,8 +44,6 @@ fn the_days_of_a_month_agree_with_the_days_from_the_epoch() {
     }
 }
 
-/// A client sends the day of a query: the count of its month must not overflow at
-/// the last year or at a month that does not exist.
 #[test]
 fn the_days_of_a_month_never_overflow() {
     assert_eq!(Day::new(i32::MAX, 12, 1).days_in_month(), 31);
@@ -130,15 +127,12 @@ fn finished_book(pages: Option<u32>) -> FinishedBook {
     }
 }
 
-/// A screen reader says the length of a book finished. The page count goes over the wire,
-/// and a book without one sends none.
 #[test]
 fn a_finished_book_carries_its_page_count() {
     let paged = finished_book(Some(352));
     let json = serde_json::to_value(&paged).unwrap();
     assert_eq!(json["pages"], 352);
     assert_eq!(serde_json::from_value::<FinishedBook>(json).unwrap(), paged);
-    // JSON without a page count is a book without one.
     let mut old = serde_json::to_value(finished_book(Some(352))).unwrap();
     old.as_object_mut().unwrap().remove("pages");
     assert_eq!(
@@ -179,7 +173,6 @@ fn summary_with(finished: u32, covers: Vec<ReviewBook>) -> YearReview {
 
 #[test]
 fn the_row_of_the_sidebar_takes_the_3_books_finished_last_the_latest_first() {
-    // The summary card holds the covers the latest finished first: book 5 is the last.
     let covers = (1..=5)
         .rev()
         .map(|i| review_book(i, Some("c.jpg")))
@@ -193,8 +186,6 @@ fn the_row_of_the_sidebar_takes_the_3_books_finished_last_the_latest_first() {
     assert!(none.covers.is_empty());
 }
 
-/// A Mac that does not know the shelf sends a review without it: the review reads with an
-/// empty shelf and without authors, and a review with neither writes no field.
 #[test]
 fn a_review_without_a_shelf_reads_with_an_empty_shelf() {
     let review: YearReview = serde_json::from_str(r#"{"year":2026,"cards":[]}"#).unwrap();

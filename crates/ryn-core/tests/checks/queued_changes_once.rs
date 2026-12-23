@@ -1,7 +1,3 @@
-//! A change of the offline queue of another Mac that goes again after its answer was lost
-//! changes nothing: the server keeps the mark of the last queued change that it applied
-//! for each Mac. Each kind of queued change keeps what the iMac changed between the two sends.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -22,8 +18,6 @@ fn macbook() -> SessionOwner {
     SessionOwner::Mac("macbook".to_owned())
 }
 
-/// The MacBook sends `change` with `mark`, the iMac makes a change (`meanwhile`), and the
-/// MacBook sends `change` again with the same mark: the answer of the first send was lost.
 fn sent_twice(core: &Core, mark: &str, change: &Queued, meanwhile: impl FnOnce()) {
     core.send_queued_for(&macbook(), mark, change)
         .expect("the first send");
@@ -85,10 +79,6 @@ fn a_page_turn_that_goes_again_keeps_the_place_of_the_other_mac() {
     assert_eq!(core.open_position(&lib, PIRANESI).unwrap(), Some(far));
 }
 
-/// A page turn that the MacBook queued offline holds its time. The iMac read further
-/// since: the server keeps the newer place of the iMac, and its progress. A page turn that
-/// is newer than the place of the server moves it, and the server keeps the time of the
-/// page turn. A page turn without a time, as the client sends it online, moves the place.
 #[test]
 fn a_queued_page_turn_keeps_a_newer_place_of_the_server() {
     let clock = StepClock::at(START, 1);
@@ -131,8 +121,6 @@ fn a_queued_page_turn_keeps_a_newer_place_of_the_server() {
     assert_eq!(core.open_position(&lib, PIRANESI).unwrap(), Some(early));
 }
 
-/// A progress that the MacBook queued offline holds its time: the server keeps a newer
-/// progress of the iMac.
 #[test]
 fn a_queued_progress_keeps_a_newer_progress_of_the_server() {
     let env = Env::new();
@@ -161,7 +149,6 @@ fn a_queued_progress_keeps_a_newer_progress_of_the_server() {
     );
 }
 
-/// A status that the MacBook queued at `at`.
 fn status_at(lib: &LibraryId, status: ReadingStatus, at: i64) -> Queued {
     Queued::Status {
         library: lib.clone(),
@@ -171,10 +158,6 @@ fn status_at(lib: &LibraryId, status: ReadingStatus, at: i64) -> Queued {
     }
 }
 
-/// The user sets a status on the MacBook offline, and then reads pages there. The iMac gets
-/// both hours later: the page turn came after the status, so its place and its progress
-/// stay. The status holds for a finished book that starts again at 0 %, and for a book that
-/// the user finished by hand.
 #[test]
 fn the_pages_read_offline_after_a_queued_status_keep_their_place() {
     for (before, queued) in [
@@ -218,8 +201,6 @@ fn the_pages_read_offline_after_a_queued_status_keep_their_place() {
     }
 }
 
-/// The iMac read on after the user finished the book on the MacBook offline: the status
-/// goes in, and the newer progress of the iMac stays.
 #[test]
 fn a_queued_status_keeps_a_newer_progress_of_the_server() {
     let clock = StepClock::at(START, 1);
@@ -239,8 +220,6 @@ fn a_queued_status_keeps_a_newer_progress_of_the_server() {
     assert_eq!(row.percent_read, Some(60.0));
 }
 
-/// The dates of a read are those of the changes on the MacBook, not of the send. A read
-/// that the iMac started after the MacBook finished the book does not end before its start.
 #[test]
 fn a_queued_status_dates_the_read_with_the_time_of_the_change() {
     let clock = StepClock::at(START, 1);
@@ -303,7 +282,6 @@ fn a_highlight_change_and_a_delete_that_go_again_keep_the_highlight_of_the_other
     let lib = env.imported();
     let core = &env.core;
 
-    // A new highlight of the MacBook that the iMac deleted since stays deleted.
     let made = highlight(core, &lib, "From the train.");
     core.delete_highlight(&lib, PIRANESI, &made.id).unwrap();
     let new = Queued::Highlight {
@@ -328,7 +306,6 @@ fn a_highlight_change_and_a_delete_that_go_again_keep_the_highlight_of_the_other
         "the highlight came back"
     );
 
-    // A change of the note keeps the note that the iMac wrote since.
     let other = highlight(core, &lib, "First thoughts.");
     let update = Queued::Update {
         library: lib.clone(),
@@ -350,7 +327,6 @@ fn a_highlight_change_and_a_delete_that_go_again_keep_the_highlight_of_the_other
         Some(Some("Finished on the iMac.".to_owned()))
     );
 
-    // A delete keeps the highlight that the iMac put back since (Undo).
     let delete = Queued::Delete {
         library: lib.clone(),
         book: PIRANESI,
@@ -438,13 +414,11 @@ fn the_mark_belongs_to_one_mac_and_stays_after_a_restart() {
     env.restart();
     let percent = |env: &Env| env.core.book(&lib, PIRANESI).unwrap().row.percent_read;
 
-    // The MacBook sends the change again after a restart of the server: nothing changes.
     env.core
         .send_queued_for(&macbook(), "m", &progress(20.0))
         .unwrap();
     assert_eq!(percent(&env), Some(70.0));
 
-    // Another Mac, or the next change of the MacBook, applies.
     env.core
         .send_queued_for(&SessionOwner::Mac("air".to_owned()), "m", &progress(30.0))
         .unwrap();

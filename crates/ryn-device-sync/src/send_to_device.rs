@@ -1,6 +1,3 @@
-//! "Send to device" and the books of a device for `Core`: at a mounted device, or at a
-//! copy of a device that another Mac uploaded to the server.
-
 use ryn_text::text;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -14,9 +11,6 @@ use ryn_store::{Event, Store};
 use crate::{DeviceSync, device_sync, devices, ereader, fault_probe, send_paths, store_error};
 
 impl DeviceSync<'_> {
-    /// Sends books to the device at `mount`, with the device options of the Mac that the
-    /// device is connected to. `mount` is a mounted device, or a copy of a device that
-    /// another Mac uploaded to the server.
     pub fn send_to_device_at(
         &self,
         library: &LibraryId,
@@ -24,8 +18,6 @@ impl DeviceSync<'_> {
         mount: &std::path::Path,
         options: &DeviceOptions,
     ) -> ApiResult<SendReport> {
-        // An error of the e-reader, also the message of a book that the send skipped,
-        // names the fault that a probe of the e-reader finds.
         let report = self.send_to_device_of(library, books, mount, options);
         self.on_device(mount, self.after_device_write(mount, report))
             .map(|mut report| {
@@ -44,7 +36,6 @@ impl DeviceSync<'_> {
         mount: &std::path::Path,
         options: &DeviceOptions,
     ) -> ApiResult<SendReport> {
-        // One send at a time writes to a device ([`SendTurn`]).
         let _turn = SendTurn::take(mount);
         self.mtp_refresh(mount)?;
         let device = self.ereader_at(mount)?;
@@ -60,25 +51,14 @@ impl DeviceSync<'_> {
         let convert = options.convert_to_kepub;
         let backups = self.host.paths().app_support.join("kobo-backups");
         let others = self.paths_of_other_libraries(library, &device)?;
-        // The store is held only to plan the sends and to record the paths, as for a
-        // Kindle (`Core::send_to_kindle`): the copy of a comic, the conversion, and the
-        // writes run without it, so that a slow book or a slow e-reader does not block the
-        // calls of the library. Under the store, the plan identifies the device, reads the
-        // details and the recorded path of each book, and chooses each path. After the
-        // writes, one append records all the paths ([`still_to_record`]). If the plan
-        // fails, the send writes no book.
         let (key, steps) = ryn_host::with_store(self.host, library, |store| {
             let key = device_sync::identify(store, &device)?;
             let steps = plan_kobo(self.host, store, &key, &device, others, books, convert)?;
             Ok((key, steps))
         })?;
-        // The files that this send writes for new books do not stop the update of a book
-        // that the Kobo has added.
         let mut sent = ryn_kobo::send::SentFiles::default();
         let mut report = SendReport::default();
         let mut written = Vec::new();
-        // The outcome of each book that the send wrote or skipped: a book that comes again
-        // in the list gets the outcome of its first write.
         let mut outcomes: HashMap<BookId, Result<(), String>> = HashMap::new();
         for step in steps {
             let planned = match step {
@@ -114,11 +94,6 @@ impl DeviceSync<'_> {
                 What::Comic(file) => {
                     self.send_comic(library, &file, chosen, kobo, &device, &mut sent)
                 }
-                // The file carries the details of the library. A book that the Kobo has
-                // added gets them in its row too, with the size of the new file, so that it
-                // keeps its reading state. A file that no library records, with the bytes that
-                // the send writes, is the file of the book that an earlier send wrote: the send
-                // writes nothing there and records the path (`send_paths::Chosen::for_bytes`).
                 What::Book { epub, details } => {
                     ryn_kobo::kepubify::device_book(&epub, convert, &details)
                         .map_err(|e| ereader::device_error(ryn_kobo::KoboError::Invalid(e)))
@@ -167,9 +142,6 @@ impl DeviceSync<'_> {
         Ok(report)
     }
 
-    /// Copies the comic `file` to the Kobo, at the path `chosen`. A comic goes as a CBZ:
-    /// the original, or the reading copy of a CB7 or a CBT with the same page images. True
-    /// with the path if the send wrote the file, false with the path if the file was there.
     fn send_comic(
         &self,
         library: &LibraryId,
@@ -180,20 +152,15 @@ impl DeviceSync<'_> {
         sent: &mut ryn_kobo::send::SentFiles,
     ) -> ApiResult<(bool, String)> {
         let cbz = self.host.comic_cbz(library, file)?;
-        // A file that no library records, with the bytes of the CBZ, is the file that an
-        // earlier send wrote (`send_paths::Chosen::for_file`).
         let path = chosen.for_file(device, &cbz)?;
         kobo.send_file(&cbz, &path, sent)
             .map(|wrote| (wrote, path))
             .map_err(ereader::device_error)
     }
 
-    /// The books on `device`, with the fault that a probe of the e-reader finds
-    /// ([`DeviceSync::on_device`]). The file manager can eject the e-reader while the app
-    /// lists it: on Linux, the folder of the mount is then for a moment a bare folder that
-    /// only root can open, and a read there fails with EACCES. The probe gives
-    /// `fault-device-gone` for it, which the app does not show, and keeps
-    /// `fault-device-read-only` for an e-reader that is still there.
+    /// During an eject on Linux, the folder of the mount is for a moment a bare folder that only
+    /// root can open, and a read there fails with EACCES. The probe of `on_device` gives
+    /// `fault-device-gone` for it.
     pub(crate) fn books_on(
         &self,
         device: &ereader::Ereader,
@@ -201,7 +168,6 @@ impl DeviceSync<'_> {
         self.on_device(device.mount(), device.list_books())
     }
 
-    /// What the device at `mount` holds, matched to the books of `library`.
     pub fn device_books_at(
         &self,
         library: &LibraryId,
@@ -242,8 +208,6 @@ impl DeviceSync<'_> {
                 .collect();
             waiting.sort();
             waiting.dedup();
-            // One finder for the list: each folder of the device is read once, also for
-            // many book rows whose file is missing.
             let mut finder = ryn_device::files::FileFinder::new();
             let not_in_library = device_books
                 .iter()
@@ -274,10 +238,6 @@ impl DeviceSync<'_> {
     }
 }
 
-/// The details of the library that "Send to device" gives a Kobo: in the package
-/// document of the file, and in the row of a book that the Kobo has added. The
-/// language is the BCP 47 tag of the first language of the book ("eng" gives "en"); a book
-/// without a language keeps the languages of its file.
 pub(crate) fn package_details(detail: &ryn_api::BookDetail) -> ryn_formats::PackageDetails {
     let row = &detail.row;
     ryn_formats::PackageDetails {
@@ -293,27 +253,18 @@ pub(crate) fn package_details(detail: &ryn_api::BookDetail) -> ryn_formats::Pack
     }
 }
 
-/// Runs before the write of each book of a send to a Kobo, with the mount of the device,
-/// for the tests of the locks.
 #[cfg(any(test, feature = "test-support"))]
 pub type WritePause = std::sync::Arc<dyn Fn(&std::path::Path) + Send + Sync>;
 
 #[cfg(any(test, feature = "test-support"))]
 pub static WRITE_PAUSE: parking_lot::Mutex<Option<WritePause>> = parking_lot::const_mutex(None);
 
-/// The mounts of the devices that a send writes to now ([`SendTurn`]).
 static SENDING: parking_lot::Mutex<Vec<PathBuf>> = parking_lot::const_mutex(Vec::new());
 
-/// Wakes the sends that wait for their turn when a send ends.
 static SEND_ENDED: parking_lot::Condvar = parking_lot::Condvar::new();
 
-/// The turn of one send at one device. A send plans its paths from the files of the
-/// device and the records of the libraries before its writes, and records the paths after
-/// them (`crate::send_paths`). A second send to the same device that planned in the
-/// meantime would give the same free path to another book, and write over the file of the
-/// first one. So the sends to one device wait for each other, from one library or from
-/// two. The turn is not the lock of a library: the calls of the libraries and the sends to
-/// other devices go on while a send writes.
+/// A send plans its paths before its writes and records them after. A second send to the same
+/// device that planned in the meantime would give the same free path to another book.
 struct SendTurn {
     mount: PathBuf,
 }
@@ -341,23 +292,15 @@ impl Drop for SendTurn {
     }
 }
 
-/// A book that "Send to device" writes to a Kobo, planned with the store held.
 struct Planned {
     book: BookId,
     what: What,
-    /// The path that the log recorded for the book on the device when the send planned it.
     recorded: Option<String>,
-    /// The path that the book is written to, and the paths before it that only a file that
-    /// no library records takes ([`send_paths::Chosen`]).
     chosen: send_paths::Chosen,
 }
 
-/// The file that the send writes for a book.
 enum What {
-    /// A comic archive: it goes as a CBZ (`Core::send_comic`).
     Comic(ryn_api::FileInfo),
-    /// The reading EPUB of the book, with the details of the library that the file on the
-    /// Kobo carries.
     Book {
         epub: PathBuf,
         details: ryn_formats::PackageDetails,
@@ -366,24 +309,16 @@ enum What {
 
 enum Step {
     Skip(BookId, String),
-    /// A book that comes again in the list: the send writes it once.
     Again(BookId),
     Send(Box<Planned>),
 }
 
-/// A path that the send wrote a book to, before the library records it.
 struct Written {
     book: BookId,
-    /// The path that the log recorded for the book when the send planned it.
     recorded: Option<String>,
     path: String,
 }
 
-/// Plans a send of `books` to the Kobo `device` with key `key`, with the store held: the
-/// details of each book, its recorded path, and the path that the send writes it to
-/// ([`send_paths::SendPaths`]). `others` holds the paths of the other libraries
-/// (`Core::paths_of_other_libraries`). A book that the send cannot write is skipped
-/// with the reason.
 fn plan_kobo(
     host: &dyn ryn_host::Host,
     store: &Store,
@@ -403,18 +338,11 @@ fn plan_kobo(
         }
         let detail = host.detail(store, book)?;
         if let Some(file) = detail.comic_file() {
-            // A blob that is a link, a pipe, or a device is not read (`crate::blobs`).
             if let Err(e) = crate::blobs::check(&file.path) {
                 steps.push(Step::Skip(book, e.message));
                 continue;
             }
             let recorded = store.cache().device_path(book, key).map_err(store_error)?;
-            // A recorded path comes from the device database: one that is not a path
-            // inside the device, or that goes through a symbolic link on the device, gives
-            // way to the default path. A path on the card (`card:<path>`) stays on the card;
-            // it gives way too while the card is not mounted (`Ereader::checked_path`). The
-            // copy refuses a default path through a link itself. A recorded path that is no
-            // CBZ gives way too: the copy would replace that file.
             let usable = recorded.clone().filter(|p| {
                 ereader::has_form(p, ".cbz")
                     && ryn_device::files::is_device_path(p)
@@ -445,22 +373,11 @@ fn plan_kobo(
             steps.push(Step::Skip(book, text!("core-book-no-epub").to_owned()));
             continue;
         };
-        // A blob that is a link, a pipe, or a device is not read (`crate::blobs`).
         if let Err(e) = crate::blobs::check(&file.path) {
             steps.push(Step::Skip(book, e.message));
             continue;
         }
         let recorded = store.cache().device_path(book, key).map_err(store_error)?;
-        // A recorded path of the other form of the option "Convert EPUB to KEPUB when
-        // sending" (`.kepub.epub`, or `.epub` without `.kepub`) gives way to the default
-        // path, and a recorded path that is no EPUB (a PDF or a MOBI of the book that a sync
-        // matched) gives way too: the copy would replace that file, so that file stays on
-        // the Kobo. A recorded path comes from the device database: one that is not a path
-        // inside the device, or that goes through a symbolic link on the device, gives way
-        // too (`ryn_device::files::is_device_path`, `Ereader::checked_path`). A path on the
-        // card (`card:<path>`) goes to that path on the card, not to a folder `card:` of the
-        // main storage, and gives way while the card is not mounted. The write and the copy
-        // refuse a default path through a link themselves.
         let usable = recorded.clone().filter(|p| {
             ereader::has_form(p, ".kepub.epub") == convert
                 && ereader::has_form(p, ".epub")
@@ -493,13 +410,8 @@ fn plan_kobo(
     Ok(steps)
 }
 
-/// The records of the paths that a send wrote, checked again with the store held: the
-/// library answered other calls while the send wrote. A path is recorded only if the book
-/// is still in the library, the device is still registered (no "Forget" of the device
-/// came), and the log still records the path that the send planned from. If another call
-/// recorded another path for the book in the meantime, that call won and its record stays.
-/// A file without its record stays on the device, and a later send finds it by its bytes
-/// ([`send_paths::Chosen`]).
+/// The library answered other calls while the send wrote, so the state is checked again. If another
+/// call recorded another path for the book, that record stays.
 fn still_to_record(store: &Store, key: &str, written: Vec<Written>) -> ApiResult<Vec<Event>> {
     let cache = store.cache();
     if cache.registered_device(key).map_err(store_error)?.is_none() {

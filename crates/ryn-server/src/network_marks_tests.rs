@@ -1,8 +1,5 @@
 use super::*;
 
-/// `scutil` of a Mac with the address 192.168.1.20 on `en0`, whose router is at 192.168.1.1
-/// and has the hardware address `router`. The key of an interface has no router: macOS
-/// keeps it in the key of the network service.
 fn scutil_of_a_mac(router: &str, commands: &str) -> String {
     let state = |interface: &str, address: &str, more: &str| {
         format!(
@@ -53,7 +50,6 @@ fn a_mac_with_the_same_address_at_home_and_in_a_cafe_has_two_marks() {
         Some("IPv4.Router=192.168.1.1;IPv4.RouterHardwareAddress=a4:2b:b0:11:22:33")
     );
     assert_ne!(home, mark("en0", "f0:9f:c2:aa:bb:cc"));
-    // A service without a router, and an interface without a service.
     assert_eq!(mark("utun3", "a4:2b:b0:11:22:33"), None);
     assert_eq!(mark("bridge100", "a4:2b:b0:11:22:33"), None);
 }
@@ -73,14 +69,11 @@ fn the_mark_of_linux_is_the_default_router_of_the_interface() {
         linux_router("wlan0", route, &arp),
         Some(format!("router {gateway} a4:2b:b0:11:22:33"))
     );
-    // No default route on the interface.
     assert_eq!(linux_router("eth0", route, &arp), None);
-    // A router without a hardware address yet.
     let incomplete = arp.replace("a4:2b:b0:11:22:33", "00:00:00:00:00:00");
     assert_eq!(linux_router("wlan0", route, &incomplete), None);
 }
 
-/// Two cafés and a home with routers at the same address are three networks.
 #[test]
 fn routers_at_one_address_with_other_hardware_are_other_networks() {
     let route = "Iface\tDestination\tGateway\nwlan0\t00000000\t0101A8C0\n";

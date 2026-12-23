@@ -1,8 +1,3 @@
-//! While the review of the add of a file that the reader shows is open, an earlier "Add
-//! books" into another library ends with its own review. That review waits after the review
-//! of the file and keeps its library: "Add" never puts a file of one add into the library of
-//! the other, where the same book number names an unrelated book.
-
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -50,7 +45,6 @@ fn row(id: u64, title: &str) -> BookRow {
     }
 }
 
-/// A file that looks like a book of the library, and that can join it ("Add to that book").
 fn a_match(path: &str, title: &str, book: u64) -> AddMatch {
     AddMatch {
         path: PathBuf::from(path),
@@ -63,9 +57,6 @@ fn a_match(path: &str, title: &str, book: u64) -> AddMatch {
     }
 }
 
-/// Two libraries. In "Home", Persuasion.epub looks like book 4 ("Persuasion"); in
-/// "Classics", the copy of Emma.epub looks like book 9 ("Emma"). `add_reviewed` records
-/// each call.
 #[derive(Default)]
 struct TwoLibraries {
     reviewed: Mutex<Vec<(LibraryId, Vec<AddChoice>)>>,
@@ -126,23 +117,16 @@ fn the_review_of_add_books_does_not_go_into_the_library_of_the_readers_file() {
     ];
     state.library.current = Some(home());
 
-    // 1. "Add books" in Home with Persuasion.epub. The add runs on its thread
-    //    (`LibraryWindow::add_files_then`); its reply comes in step 4.
     let home_add =
         ryn_view::import::actions::add_files_then(&backend, &home(), &[PathBuf::from(PERSUASION)])
             .expect("the fake adds");
 
-    // 2. Meanwhile the user double-clicks Emma.epub in the Finder. No review is open yet, so
-    //    the file opens in the reader (`ViewState::open_file_start`).
     let start = state.open_file_start(&[PathBuf::from(EMMA)]);
     assert!(
         matches!(start, Some(OpenFileStart::Open { .. })),
         "the file opens: {start:?}"
     );
 
-    // 3. In the bar of the reader, "Add to Classics" (`LibraryWindow::add_reader_file`). The
-    //    file looks like a book of Classics: the review of the file opens
-    //    (`LibraryWindow::reader_file_added`, `ViewState::apply_file_added`).
     let file_add =
         ryn_view::opened::actions::add_reader_file(&backend, &classics(), PathBuf::from(EMMA))
             .expect("the call works")
@@ -152,11 +136,8 @@ fn the_review_of_add_books_does_not_go_into_the_library_of_the_readers_file() {
         FileAdded::Review
     );
 
-    // 4. The reply of "Add books" of step 1 comes (`LibraryWindow::add_files_then`).
     state.apply_add_report(&home_add, &home(), 0, false);
 
-    // 5. The user presses "Add" in the review sheet over the reader
-    //    (`LibraryWindow::apply_add_review`), and again in the review that shows next.
     press_add(&mut state, &backend);
     press_add(&mut state, &backend);
     assert_eq!(state.health.review, None, "no review is left");
@@ -195,7 +176,6 @@ fn the_review_of_add_books_does_not_go_into_the_library_of_the_readers_file() {
     );
 }
 
-/// "Add" of the review that shows (`LibraryWindow::apply_add_review`).
 fn press_add(state: &mut ViewState, backend: &TwoLibraries) {
     match state.add_review_step() {
         AddReviewStep::File { library, choices } => {

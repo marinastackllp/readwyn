@@ -1,5 +1,3 @@
-//! A spine document whose bytes are another kind of file shows as an empty chapter.
-
 use super::*;
 
 use std::io::Write;

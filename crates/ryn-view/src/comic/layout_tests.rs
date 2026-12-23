@@ -115,8 +115,6 @@ fn fit_width_scrolls_down_and_the_scroll_stops_at_the_end() {
 
 #[test]
 fn a_narrow_window_has_less_room_beside_the_page() {
-    // A window of 900 px has the room of the reader for the turn buttons
-    // (`ComicReaderOne`); a narrower one has 24 px at each side and no buttons.
     assert!(!narrow(900.0));
     assert!(!narrow(crate::reader::TURN_BUTTONS_WIDTH));
     assert!(narrow(crate::reader::TURN_BUTTONS_WIDTH - 1.0));

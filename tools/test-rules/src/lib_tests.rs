@@ -1,7 +1,5 @@
 use super::*;
 
-// The tests change a variable of the process. nextest runs each test in its own process;
-// under `cargo test` they hold one lock.
 static ENV: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 fn with_require_all<T>(value: Option<&str>, f: impl FnOnce() -> T) -> T {

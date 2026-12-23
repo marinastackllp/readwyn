@@ -1,7 +1,3 @@
-//! The detail of a book says whether its reading file has a recorded narration: "Listen"
-//! of the menu of the book says "Narration · From the book" (`BookMenu.dc.html`,
-//! `BookDetail::narrated`).
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -23,7 +19,6 @@ fn the_detail_of_a_book_with_read_along_audio_says_that_it_is_narrated() {
     );
     let book = env.core.add_books(&lib, &[file]).unwrap().added[0];
     assert!(env.core.book(&lib, book).unwrap().narrated);
-    // The second look gives the same answer.
     assert!(env.core.book(&lib, book).unwrap().narrated);
 }
 

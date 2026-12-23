@@ -1,6 +1,3 @@
-//! The glue of `ryn-spines`: `impl SpinesHost for Core`, and the new spine of an edit of
-//! details, which reads the spine as `DetailCalls::spine_image` does.
-
 use ryn_api::{ApiResult, BookId, LibraryId, SpinePreview};
 use ryn_spines::{SpinesFields, SpinesHost};
 
@@ -13,8 +10,6 @@ impl SpinesHost for Core {
 }
 
 impl Core {
-    /// The new spine of `edit`, read before the store is taken: `None` if the edit does not
-    /// change the spine, `Some(None)` if it removes the spine.
     pub(crate) fn spine_edit_preview(
         &self,
         library: &LibraryId,
@@ -32,7 +27,6 @@ impl Core {
     }
 }
 
-/// The start of the core sweeps the folder of the kept spine images.
 #[cfg(test)]
 #[path = "spines_start_sweep_tests.rs"]
 mod start_sweep_tests;

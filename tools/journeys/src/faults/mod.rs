@@ -1,19 +1,3 @@
-//! The kinds of fault. The runner (`crate::guest`) owns the shared
-//! parts of every fault run: the trigger (`after` a step, or `during` a step when a
-//! condition holds), the recovery (start, the main window, the steps of `recover`), and the
-//! checks. A kind gives only its [`Injector`].
-//!
-//! - K: the app is killed (`kill.rs`). Built.
-//! - D: the disk is full (`disk.rs`). Built.
-//! - N: the network ends (`network.rs`). Built.
-//! - E: the e-reader goes away (`reader.rs`). Built.
-//!
-//! D, N, and E act on the system around the app, never inside it: a small disk at the app
-//! folder, a route or a packet filter of the system, the USB disk of the e-reader. Each such fault ends on every exit
-//! path of the guest ([`Sentry`]): `heal` gives the system back during the run, the drop of
-//! the injector gives it back after a failure, and the sentry gives it back when the guest
-//! process ends, also after a signal or a kill.
-
 mod disk;
 mod kill;
 mod network;
@@ -32,37 +16,26 @@ use crate::journey::{ArgValue, Fault, FaultKind, MessageName, Name, Result};
 use crate::text::{Pattern, resolve};
 use crate::wait::{POLL, until};
 
-/// One kind of fault in the guest.
 pub trait Injector {
-    /// Before the first step of the journey: for example, D puts the app folder on a small
-    /// disk.
     fn prepare(&mut self, _desktop: &mut dyn Desktop) -> Result<()> {
         Ok(())
     }
 
-    /// The fault, at its trigger. It returns when the fault holds: for K, when the process
-    /// ended; for D, N, and E, when the app shows the message of the fault
-    /// ([`wait_for_message`]). `written` is the file whose write the trigger saw (a
-    /// condition `write` or `device_write`), else `None`.
+    /// Returns when the fault holds. `written` is the file whose write the trigger saw.
     fn inject(&mut self, desktop: &mut dyn Desktop, written: Option<&Path>) -> Injected;
 
-    /// After the fault, before the recovery: for example, D gives the disk room again and
-    /// N lets the network through again. The app can still run.
     fn heal(&mut self, _desktop: &mut dyn Desktop) -> Result<()> {
         Ok(())
     }
 }
 
-/// The result of [`Injector::inject`]: the text of the fault, or why no fault holds.
 pub type Injected = std::result::Result<String, NoFault>;
 
-/// Why [`Injector::inject`] gave no fault.
 #[derive(Debug, PartialEq)]
 pub enum NoFault {
-    /// The app or the system is wrong: the run fails.
     Fail(String),
-    /// The moment of the trigger passed before the fault could act, for example a write
-    /// that ended before the pause of E: the run is NOT RUN, never FAIL and never PASS.
+    /// The moment of the trigger passed before the fault could act: the run is NOT RUN, never FAIL
+    /// and never PASS.
     Late(String),
 }
 
@@ -78,15 +51,12 @@ impl From<&str> for NoFault {
     }
 }
 
-/// Whether the kind is built. A journey file with a kind that is not built does not
-/// validate. Each kind is built.
 pub fn built(kind: FaultKind) -> Result<()> {
     match kind {
         FaultKind::K | FaultKind::D | FaultKind::N | FaultKind::E => Ok(()),
     }
 }
 
-/// The injector of `fault`.
 pub fn injector(fault: &Fault) -> Result<Box<dyn Injector>> {
     built(fault.kind)?;
     let messages = messages(fault);
@@ -98,19 +68,12 @@ pub fn injector(fault: &Fault) -> Result<Box<dyn Injector>> {
     }
 }
 
-/// The time that the app has to show the message of a fault after the fault holds. N
-/// waits for the check of the connection of the app, which runs each 30 s
+/// N waits for the check of the connection of the app, each 30 s
 /// (`ryn_api::server::RETRY_SECONDS`), and the 7 s of a stalled call.
 pub const MESSAGE_LIMIT: Duration = Duration::from_secs(60);
 
-/// The deadline of one program of the system that a fault runs (`sudo`, `mount`, `ip`,
-/// `pfctl`, `hdiutil`).
 const PROGRAM_LIMIT: Duration = Duration::from_secs(60);
 
-/// The patterns of the messages `ids` of `locales/`, in each language, as the app shows
-/// them in a text of its tree (`text::resolve`): with each form of `$system` (`mac` and
-/// `other`), with any text for `$name` (the name of the other computer), and with any
-/// text before and after.
 pub fn message_patterns(ids: &[&str]) -> Result<Vec<Pattern>> {
     let mut patterns = Vec::new();
     let saved = BTreeMap::new();
@@ -137,8 +100,6 @@ pub fn message_patterns(ids: &[&str]) -> Result<Vec<Pattern>> {
     Ok(patterns)
 }
 
-/// The first text of `node` and its children that matches one of `patterns`: its name,
-/// its value, or its description.
 pub fn shown_message<'n>(tree: &'n ryn_ax_probe::Node, patterns: &[Pattern]) -> Option<&'n str> {
     tree.each().into_iter().find_map(|node| {
         [&node.name, &node.value, &node.description]
@@ -148,7 +109,6 @@ pub fn shown_message<'n>(tree: &'n ryn_ax_probe::Node, patterns: &[Pattern]) -> 
     })
 }
 
-/// The messages of a fault of `kind` without a `message`.
 pub fn kind_messages(kind: FaultKind) -> &'static [&'static str] {
     match kind {
         FaultKind::D => &disk::MESSAGES,
@@ -158,7 +118,6 @@ pub fn kind_messages(kind: FaultKind) -> &'static [&'static str] {
     }
 }
 
-/// The messages that show `fault`: its `message`, or the messages of its kind.
 pub fn messages(fault: &Fault) -> Vec<String> {
     match &fault.message {
         Some(messages) => messages.ids().into_iter().map(str::to_owned).collect(),
@@ -169,8 +128,6 @@ pub fn messages(fault: &Fault) -> Vec<String> {
     }
 }
 
-/// Checks the `message` of a fault of `kind` when the journey file is read: K shows no
-/// message, and each ID is a message of `locales/` with its arguments.
 pub fn validate_messages(kind: FaultKind, ids: &[&str]) -> Result<()> {
     if kind == FaultKind::K {
         return Err("the fault K shows no message: it has no message".to_owned());
@@ -181,9 +138,6 @@ pub fn validate_messages(kind: FaultKind, ids: &[&str]) -> Result<()> {
     message_patterns(ids).map(|_| ())
 }
 
-/// Waits until the app shows one of the messages `ids` of `locales/en/fault.ftl`, in any
-/// language, for at most `limit`: the proof that the user knows of the fault. The error
-/// names the alerts and the status lines that the app showed instead.
 pub fn wait_for_message(
     desktop: &mut dyn Desktop,
     ids: &[String],
@@ -220,8 +174,6 @@ pub fn wait_for_message(
     }
 }
 
-/// Runs `script` with `sh` as root (`sudo -n`), for at most [`PROGRAM_LIMIT`]. Its
-/// standard output, or the error with its standard error.
 pub fn as_root(script: &str) -> Result<String> {
     crate::vm::guard()?;
     let mut command = Command::new("sudo");
@@ -238,24 +190,16 @@ pub fn as_root(script: &str) -> Result<String> {
     }
 }
 
-/// Who runs the script of a [`Sentry`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum As {
-    /// The user of the guest: for a process of the guest, such as the other computer.
     User,
-    /// Root (`sudo -n`): for a mount, a route, or a packet filter.
     Root,
 }
 
-/// A process that gives the system back when the guest process ends, whatever ends it:
-/// the end of the run, a failure, a signal, or `SIGKILL` from the host. It runs `teardown`
-/// with `sh` after the end of the guest, and then ends. It is in a process group of its
-/// own, so the end of the job of the guest does not end it.
+/// It has a process group of its own, so the end of the job of the guest does not end it.
 pub struct Sentry;
 
 impl Sentry {
-    /// Starts the sentry `name` with its `teardown` script. Its output goes to
-    /// `/tmp/ryn-journeys-<name>.log`.
     pub fn start(name: &str, who: As, teardown: &str) -> Result<Sentry> {
         crate::vm::guard()?;
         let log = Path::new("/tmp").join(format!("ryn-journeys-{name}.log"));
@@ -285,30 +229,17 @@ impl Sentry {
     }
 }
 
-/// The script of a sentry: wait while the process `guest` runs, then `teardown`.
 pub fn sentry_script(guest: u32, teardown: &str) -> String {
     format!("while kill -0 {guest} 2>/dev/null; do sleep 0.2; done\n{teardown}\n")
 }
 
-/// The name of the program of the app on Linux (`/usr/bin/readwyn`) and on macOS
-/// (`Readwyn.app/Contents/MacOS/readwyn`).
 const APP_PROGRAM: &str = "readwyn";
 
-/// The app, stopped with `SIGSTOP` until the end of the pause. A fault that takes time to
-/// build (a fill of the disk) builds it while the app waits, so the app does not finish
-/// its work before the fault is in place. The pause acts on the process from the system,
-/// as a busy system does, not inside the app. The app goes on (`SIGCONT`) at the drop of
-/// the pause, and a sentry sends `SIGCONT` too if the guest ends during the pause.
-///
-/// What a pause at a trigger does not cover: one `write` call that ends short, and
-/// `ENOSPC` at `fsync` or `rename` while another thread of the app is between two writes:
-/// the pause stops each thread at once.
 pub struct Pause {
     pid: u32,
 }
 
 impl Pause {
-    /// Stops the app, the process `pid` (`Desktop::pid`).
     pub fn new(pid: u32) -> Result<Pause> {
         Sentry::start(
             "pause",
@@ -326,7 +257,6 @@ impl Drop for Pause {
     }
 }
 
-/// Sends `sig` to the process `pid`.
 fn signal(pid: u32, sig: libc::c_int) -> Result<()> {
     let id = libc::pid_t::try_from(pid).map_err(|e| format!("the process {pid}: {e}"))?;
     // SAFETY: `kill` takes any process ID and signal number, and only returns an error.
@@ -339,8 +269,6 @@ fn signal(pid: u32, sig: libc::c_int) -> Result<()> {
     Ok(())
 }
 
-/// The standard output of `command`, run for at most [`PROGRAM_LIMIT`]: an error if it
-/// fails.
 pub fn output(command: &mut Command) -> Result<String> {
     let what = format!("{command:?}");
     match ryn_api::child::run(command, None, PROGRAM_LIMIT) {
@@ -354,10 +282,6 @@ pub fn output(command: &mut Command) -> Result<String> {
     }
 }
 
-/// What the runs of the faults and of the other computer can leave in the VM: the small
-/// disk of D, the cut of N, the e-reader that E pulled out, the other computer, and an app
-/// that a pause stopped. Each
-/// entry names one thing. It changes nothing.
 pub fn leftovers(folders: &Folders) -> Result<Vec<String>> {
     let mut left = disk::leftovers(folders)?;
     left.extend(network::leftovers()?);
@@ -371,8 +295,6 @@ pub fn leftovers(folders: &Folders) -> Result<Vec<String>> {
     Ok(left)
 }
 
-/// The script of root that removes each thing of [`leftovers`]: the app goes on, the other
-/// computer stops, the e-reader comes back, the cut ends, and the small disk goes.
 pub fn teardown_all(folders: &Folders) -> String {
     format!(
         "pkill -CONT -x {APP_PROGRAM} 2>/dev/null\n{}{}{}",
@@ -382,9 +304,7 @@ pub fn teardown_all(folders: &Folders) -> String {
     )
 }
 
-/// The script of root that removes the small disk of D and the cut of N that an earlier
-/// guest left. `prepare` of each kind runs it: a fault does not start on the state of
-/// another kind.
+/// D and N run it before they start: an earlier guest can leave its small disk or its cut.
 pub fn fault_teardown(folders: &Folders) -> String {
     format!(
         "{}{}",
@@ -393,7 +313,6 @@ pub fn fault_teardown(folders: &Folders) -> String {
     )
 }
 
-/// True if the output of `ps -A -o state=,comm=` has the app in the state `T` (stopped).
 pub fn stopped_app(ps: &str) -> bool {
     ps.lines().any(|line| {
         let mut words = line.split_whitespace();

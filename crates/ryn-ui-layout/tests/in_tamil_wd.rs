@@ -1,13 +1,3 @@
-//! The note of the sheet "Create audiobook" and the notes of the book details in Tamil: the
-//! faults W7 and W8 of the Windows captures. The fonts of Windows have other widths than
-//! the fonts of Linux, so each test takes the widths where the fault shows with the text
-//! of the tests. The language of a process is set once, before its first text, so these
-//! tests have a binary of their own. Each test sets Tamil at its start: the call is a
-//! no-op after the first.
-//!
-//! The text of these tests is 0.6 em a letter, and each letter and vowel sign of Tamil
-//! counts.
-
 mod common;
 
 use common::*;
@@ -28,13 +18,10 @@ fn in_tamil() {
     );
 }
 
-/// The width of `text` at `size` px in the text system of the tests.
 fn width_of(text: &str, size: f32) -> f32 {
     text.chars().count() as f32 * 0.6 * size
 }
 
-/// The book screen of Middlemarch in a window `width` px wide, with the sheet "Create
-/// audiobook" open: two ready voices of English.
 fn audiobook_voice_sheet(cx: &mut TestAppContext, width: f32) -> &mut VisualTestContext {
     in_tamil();
     let (view, vcx) = open(
@@ -81,10 +68,6 @@ fn audiobook_voice_sheet(cx: &mut TestAppContext, width: f32) -> &mut VisualTest
     vcx
 }
 
-/// W7: the note of the foot "பிற குரல்கள்: அமைப்புகள்\u{a0}› வாசிப்பு\u{a0}› கேள்." is at
-/// least as wide as its widest unit "அமைப்புகள்\u{a0}›", so that no line breaks inside a
-/// step of the path. If the note and the buttons do not fit on one row, the buttons go to
-/// a row of their own, together, with the 24 px of `.sh-f` at their right.
 #[test]
 fn the_note_of_the_audiobook_voice_sheet_keeps_each_step_of_the_path_whole() {
     let widest = width_of("அமைப்புகள்\u{a0}›", 12.5);
@@ -115,7 +98,6 @@ fn the_note_of_the_audiobook_voice_sheet_keeps_each_step_of_the_path_whole() {
     }
 }
 
-/// The book screen of `detail` on the Details tab, `width` px wide, scrolled to its end.
 fn details_at_end(
     cx: &mut TestAppContext,
     detail: BookDetail,
@@ -138,9 +120,6 @@ fn details_at_end(
     vcx
 }
 
-/// W8: "In the library" says "since <date> · imported from calibre, book 12". In Tamil the
-/// note does not fit beside the value and wraps under it. The separator dot stays on the
-/// line of the value, after it: no line starts with "·".
 #[test]
 fn the_separator_dot_of_a_note_of_the_details_stays_on_the_line_of_the_value() {
     let mut wrapped = 0;

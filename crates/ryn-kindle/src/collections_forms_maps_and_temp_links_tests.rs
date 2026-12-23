@@ -4,7 +4,6 @@ use ryn_fixtures::books::BookSpec;
 #[cfg(unix)]
 use ryn_fixtures::kindle::{KindleBook, kindle_mbp, write_kindle};
 
-/// A classic Kindle with one opened book and no collections file.
 #[cfg(unix)]
 fn classic() -> (tempfile::TempDir, KindleDevice, String) {
     let root = tempfile::tempdir().unwrap();
@@ -37,8 +36,6 @@ fn a_collection_of_another_form_is_fixed_and_the_others_are_not() {
 
 #[test]
 fn many_languages_and_collections_cost_a_map_not_a_walk_for_each() {
-    // 200,000 collections of 200,000 languages: a walk of a list for each key or each
-    // change takes some 10^10 steps.
     let mut collections = Map::new();
     for i in 0..200_000 {
         collections.insert(format!("c{i}@l{i}"), serde_json::json!({"items": []}));
@@ -53,8 +50,6 @@ fn many_languages_and_collections_cost_a_map_not_a_walk_for_each() {
             .collect(),
         removes: vec![("c5".into(), vec!["*gone".into()])],
     };
-    // The CPU time (`ryn_test_rules::cpu`): the work took 2.1 s under nextest on
-    // 2026-12-18, so the budget is about ten times that.
     let new = ryn_test_rules::cpu::within(
         std::time::Duration::from_secs(20),
         "an edit of 200,000 collections",
@@ -68,7 +63,6 @@ fn many_languages_and_collections_cost_a_map_not_a_walk_for_each() {
 fn the_first_of_two_languages_of_the_same_count_wins() {
     let keys: Map<String, Value> =
         serde_json::from_str(r#"{"A@de-DE":{},"B@fr-FR":{},"C@fr-FR":{},"D@de-DE":{}}"#).unwrap();
-    // "A@de-DE" comes first in the order of the file and in the order of the names.
     assert_eq!(language(&keys), "de-DE");
 }
 

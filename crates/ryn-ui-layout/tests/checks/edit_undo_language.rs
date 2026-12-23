@@ -1,6 +1,3 @@
-//! Undo of the language in the sheet "Edit details": the Voice field shows the voices of
-//! the restored language again.
-
 use crate::common;
 
 use common::*;

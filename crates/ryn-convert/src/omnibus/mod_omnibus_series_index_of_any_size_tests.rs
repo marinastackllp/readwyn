@@ -1,5 +1,3 @@
-//! A series index that the metadata writes keeps its value at any size.
-
 use super::format_index;
 
 #[test]

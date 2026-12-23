@@ -1,9 +1,5 @@
-//! The text of one code of a ToUnicode CMap is at most `MAX_CODE_TEXT_UNITS` UTF-16
-//! units, and the expansion of the ranges stops at `MAX_RANGE_TEXT_BYTES`.
-
 use super::*;
 
-/// A destination string of `units` UTF-16 units: `A`, then the unit `last`.
 fn destination(units: usize, last: &str) -> String {
     let mut hex = "0041".repeat(units - 1);
     hex.push_str(last);
@@ -12,8 +8,6 @@ fn destination(units: usize, last: &str) -> String {
 
 #[test]
 fn sec_bfrange_destination_over_the_limit_maps_no_text() {
-    // A hostile CMap maps <0000> to <FFFF> to a destination of 262,145 units: 16 GiB of
-    // copies. Here 4 codes and 1,000 units show the rule.
     let source = format!(
         "1 begincodespacerange <0000> <FFFF> endcodespacerange\n\
          1 beginbfrange <0000> <0003> <{}> endbfrange\n",
@@ -51,8 +45,6 @@ fn bfrange_destination_at_the_limit_maps_each_code() {
 
 #[test]
 fn sec_range_expansion_stops_at_its_byte_limit() {
-    // 65,536 codes of 256 units each: about 16 MiB of text, over the limit. The CMap is
-    // not expanded, and a lookup computes the text of its code.
     let source = format!(
         "1 begincodespacerange <0000> <FFFF> endcodespacerange\n\
          1 beginbfrange <0000> <FFFF> <{}> endbfrange\n",

@@ -41,11 +41,9 @@ fn the_ioctl_numbers_are_those_of_linux_input_uinput() {
 #[test]
 fn the_device_is_a_uinput_user_dev() {
     let dev = user_dev("readwyn test mouse");
-    // The name (80 bytes), the input id (4 u16), ff_effects_max, and 4 arrays of 64 i32.
     assert_eq!(dev.len(), 80 + 8 + 4 + 4 * 64 * 4);
     assert_eq!(&dev[..18], b"readwyn test mouse");
     assert!(dev[18..80].iter().all(|b| *b == 0));
-    // BUS_VIRTUAL, vendor 0x1234, product 0x5678, version 1.
     assert_eq!(&dev[80..88], &[3, 0, 0x34, 0x12, 0x78, 0x56, 1, 0]);
     assert!(dev[88..].iter().all(|b| *b == 0));
 }

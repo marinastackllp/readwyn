@@ -1,6 +1,3 @@
-//! The text fields for a screen reader: the lines, the runs, the caret, and the selection
-//! of a multi-line field, and a field without a placeholder.
-
 use crate::common;
 
 use std::collections::HashMap;
@@ -11,7 +8,6 @@ use gpui::{Focusable, TestAppContext, VisualTestContext};
 use ryn_api::*;
 use ryn_ui::window::LibraryWindow;
 
-/// The sheet Edit details of Middlemarch, with the tree for screen readers.
 fn open_sheet(cx: &mut TestAppContext) -> (gpui::Entity<LibraryWindow>, &mut VisualTestContext) {
     let fake = Fake::new(vec![detail(row(1, "Middlemarch", &["George Eliot"]))]);
     let (view, vcx) = open(cx, fake, Appearance::default(), 1280., 800.);
@@ -22,7 +18,6 @@ fn open_sheet(cx: &mut TestAppContext) -> (gpui::Entity<LibraryWindow>, &mut Vis
     (view, vcx)
 }
 
-/// The nodes under `id`, without `id` itself, in the order of the tree.
 fn under(nodes: &HashMap<NodeId, Node>, id: NodeId) -> Vec<NodeId> {
     let mut all = Vec::new();
     for child in nodes
@@ -36,7 +31,6 @@ fn under(nodes: &HashMap<NodeId, Node>, id: NodeId) -> Vec<NodeId> {
     all
 }
 
-/// Gives the description of the sheet the text `text` and the focus.
 fn focus_description(
     view: &gpui::Entity<LibraryWindow>,
     vcx: &mut VisualTestContext,
@@ -55,7 +49,6 @@ fn focus_description(
     input
 }
 
-/// The focused field: its node, and its runs of text with their ids, in their order.
 fn field_runs(vcx: &mut VisualTestContext) -> (Node, Vec<(NodeId, String)>) {
     let nodes = tree(vcx);
     let focus = vcx
@@ -71,7 +64,6 @@ fn field_runs(vcx: &mut VisualTestContext) -> (Node, Vec<(NodeId, String)>) {
     (field, runs)
 }
 
-/// The node of the field `name` of the sheet.
 fn field_node(
     view: &gpui::Entity<LibraryWindow>,
     vcx: &mut VisualTestContext,
@@ -85,10 +77,6 @@ fn field_node(
     field_runs(vcx).0
 }
 
-/// After a review or a note is typed, a multi-line field gives each line as a run of text,
-/// the line break with it, and the caret after the typed text. Otherwise Where Am I says
-/// only the name of the field ("Write a note. entry."), and flat review reads the
-/// placeholder.
 #[test]
 fn a_multi_line_field_gives_its_lines_and_its_caret() {
     let mut cx = TestAppContext::single();
@@ -106,7 +94,6 @@ fn a_multi_line_field_gives_its_lines_and_its_caret() {
     assert_eq!(caret.anchor, caret.focus);
 }
 
-/// A long line that wraps gives a run for each row, and the runs hold the whole text.
 #[test]
 fn a_wrapped_line_of_a_multi_line_field_gives_a_run_for_each_row() {
     let mut cx = TestAppContext::single();
@@ -120,8 +107,6 @@ fn a_wrapped_line_of_a_multi_line_field_gives_a_run_for_each_row() {
     assert_eq!(all, text);
 }
 
-/// A selection of the whole text goes from the start of the first run to the end of the
-/// last run.
 #[test]
 fn a_selection_of_a_multi_line_field_covers_its_runs() {
     let mut cx = TestAppContext::single();
@@ -143,9 +128,6 @@ fn a_selection_of_a_multi_line_field_covers_its_runs() {
     );
 }
 
-/// A field can give a screen reader another placeholder than the one that it shows, or
-/// none: Orca reads the placeholder "None" of an empty field as if it were its text
-/// ("Series entry None.").
 #[test]
 fn a_field_can_give_a_screen_reader_no_placeholder() {
     let mut cx = TestAppContext::single();

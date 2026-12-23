@@ -1,14 +1,3 @@
-// The realism checks of the 3D library in headless Chrome with the GPU (README.md, "Realism
-// checks"):
-//   node prototypes/library-3d/realism.mjs shoot [light|dark|both] [ONLY]
-//     Takes a screenshot of each fixed view of realism/views.json into
-//     .design-cache/library-3d/realism/shots/NAME-SCHEME.png, for ryn-realism (tools/realism).
-//   node prototypes/library-3d/realism.mjs check [ONLY]
-//     Runs the automatic checks of src/realism.js on each fixed view and along recorded runs, and
-//     writes .design-cache/library-3d/realism/checks.json. Exits with 1 if a check fails.
-// ONLY keeps the views whose name contains it. The script starts its own server (the script serve,
-// tools/serve) and its own browser session, and stops both at the end. It needs chrome-devtools-axi.
-
 import { execFileSync, spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -19,7 +8,6 @@ const ROOT = join(HERE, '..', '..');
 const OUT = join(ROOT, '.design-cache', 'library-3d', 'realism');
 const PORT = Number(process.env.REALISM_PORT ?? 8779);
 const VIEWS = JSON.parse(readFileSync(join(HERE, 'realism', 'views.json'), 'utf8')).views;
-// The recorded runs of the repeat check: one for each tier.
 const RUNS = [
   { scene: 'nook', books: 150, trace: 'tour' },
   { scene: 'home', books: 600, trace: 'tour' },
@@ -36,7 +24,6 @@ const env = {
 const axi = (...args) => execFileSync('chrome-devtools-axi', args, { env, encoding: 'utf8', maxBuffer: 64 << 20 });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// Evaluates an expression in the page; the expression returns a value that JSON can hold.
 function evaluate(expr) {
   const text = axi('eval', expr);
   const line = text.split('\n').find((l) => l.startsWith('result: '));
@@ -86,7 +73,6 @@ async function check(only) {
     await open(`${v.query}&scheme=light`);
     await sleep(1500);
     const r = evaluate(inPage(`return JSON.stringify({ repeats: m.repeats(), contact: m.contact(), windows: m.windows(), shimmer: m.shimmer() });`));
-    // The scene checks (floating objects, texture placement) once for each scene and book count.
     const sceneKey = v.query.replace(/&view=[^&]*/, '');
     if (!scenesDone.has(sceneKey)) {
       scenesDone.add(sceneKey);
@@ -136,7 +122,7 @@ async function main() {
   const server = spawn(join(HERE, 'serve'), [String(PORT)], { stdio: 'ignore' });
   let code = 0;
   try {
-    // The first start builds the server: wait until it answers.
+    // The first start builds the server.
     for (let i = 0; i < 600; i++) {
       if (await fetch(`http://127.0.0.1:${PORT}/`).then(() => true, () => false)) break;
       await sleep(200);

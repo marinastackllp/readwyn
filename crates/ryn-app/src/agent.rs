@@ -1,65 +1,5 @@
-//! The background server: `readwyn --server`.
-//!
-//! When the user turns on Readwyn server, macOS runs the app's binary with `--server` as
-//! a login item. This process holds the libraries of the user, answers the app of this
-//! Mac through the Unix socket and the paired Macs through TCP, and keeps running after
-//! the app quits. It shows the menu bar icon while the setting "Show the menu bar icon"
-//! is on, and a macOS notification for each request to pair and each access request.
-//!
-//! On Linux, the autostart of the desktop runs it (`login_item`). It holds the
-//! libraries and serves the socket and TCP in the same way. It shows the icon in the
-//! system tray (StatusNotifierItem) and the notifications of the desktop
-//! (org.freedesktop.Notifications) over D-Bus: see `agent_linux.rs`.
-//!
-//! On macOS, `readwyn --server` is an accessory app: it has no Dock icon and no window.
-//! - The menu bar icon is the Readwyn mark. Its menu has "Readwyn server is running" with a
-//!   green dot, the status line (`ServerStatus::summary`, for example "2 devices connected
-//!   · 1 asks to connect"), "Open Readwyn", "Pair a device…", "Connected devices…", "Turn
-//!   off Readwyn server", and "Don’t show this icon" (`MenuBar.dc.html`). A right-click
-//!   gives "Don’t show this icon" only. "Open Readwyn" opens the app, "Pair a device…"
-//!   opens `readwyn://server/pair`, and "Connected devices…" opens `readwyn://server`.
-//! - "Don’t show this icon" hides the icon, posts the notification "The menu bar icon is
-//!   hidden" with "To show it again, open Settings › Other devices.", and opens the app at
-//!   `readwyn://server/menu-bar`: Settings › Other devices, at the Menu bar section ("Show
-//!   the Readwyn icon in the menu bar"). The notification alone is not enough: the user can
-//!   turn notifications off.
-//! - The menu of the icon runs its own event loop. The background server holds no lock
-//!   while the menu shows, and it removes the icon after the loop ends
-//!   (`performSelector:withObject:afterDelay:`).
-//! - A request to pair posts a notification with the actions Allow and Deny and the pairing
-//!   number; Allow gives the Read level. An access request posts a notification with Allow
-//!   and Deny; Allow gives the level that the notification shows. Allow and Deny answer
-//!   only that request, with its `at` and its level (`Server::answer_request_shown`,
-//!   `Server::answer_access_request_shown`): if another request of the device waits now,
-//!   the button answers nothing, and the app opens at Settings › Other devices, which shows
-//!   the request that waits now; if no request of the device waits, the button does
-//!   nothing. A new request of the same Mac replaces the notification of the old request
-//!   ([`notify_requests`], `State::notified`).
-//!
-//! The start of the app from the background server. macOS counts the background server as
-//! Readwyn, because it runs the binary of the app bundle: while only the background server
-//! runs, `open` of Readwyn (the Dock, Finder, a `readwyn://` URL) activates the background
-//! server, which has no window. So the background server opens the app itself:
-//! - If an app with a window runs (a process of the bundle with the regular activation
-//!   policy), the background server activates it. For a URL, it sets `ServerStatus::show`
-//!   (an ID, the URL, and the time `at`). The window reads the status every 2 s, shows the
-//!   page when the ID changes, and brings the app to the front. If the first status that
-//!   the window reads has a request from 10 s or less before the window started, the window
-//!   shows it: the background server made it for this window. Else the first status only
-//!   sets the ID, so an old request does not show a page at launch.
-//! - If no app with a window runs, the background server starts a new instance of the app
-//!   with `NSWorkspaceOpenConfiguration.createsNewApplicationInstance` and the arguments
-//!   `--open URL`.
-//! - It does this when it becomes active (`applicationDidBecomeActive:`), on a reopen
-//!   event, and for each URL that macOS gives it. One `open` of a URL makes macOS activate
-//!   the background server and then give it the URL: so the background server waits 0.5 s
-//!   after it becomes active, and if a URL came in the last 1.5 s, it does nothing more.
-//! - For 10 s after it starts an instance, the background server starts no other one: for
-//!   a URL, it sets `ServerStatus::show` instead. Without the rule, one
-//!   `open readwyn://server` can start two instances of the app.
-//! - A book file reaches this process too, as a `file://` URL. It goes the same way:
-//!   `ServerStatus::show` with its other files in `ShowRequest::more`, or a new instance with
-//!   one `--open URL` for each file.
+//! macOS counts this process as Readwyn: while only it runs, `open` of Readwyn activates it, and it
+//! has no window. So it opens the app itself.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -79,10 +19,8 @@ use crate::login_item::LoginItem;
 
 struct State {
     server: Arc<Server>,
-    /// The requests that wait and that a notification showed already: for each kind and
-    /// device ID, the key (`pair_key`, `access_key`) of the request that the notification
-    /// shows. Only the requests that still wait stay in it: a peer on the network creates
-    /// requests to pair, so a map that kept every request would grow without a bound.
+    /// Only the requests that wait: a peer on the network creates requests, so a map of every
+    /// request would grow without a bound.
     notified: Mutex<Notified>,
 }
 
@@ -94,30 +32,19 @@ fn app_bundle() -> Option<PathBuf> {
     (bundle.extension().is_some_and(|e| e == "app")).then(|| bundle.to_owned())
 }
 
-/// Opens the app, at `url` if given (`readwyn://server`, `readwyn://server/pair`).
-///
-/// macOS counts this process as Readwyn too: `open` would only activate this process,
-/// which has no window. So the app that runs comes to the front and reads the page from
-/// the status of the server; if no app runs, a new instance of the app starts with
-/// `--open URL`. On Linux, the app that runs is a process of the same binary without
-/// `--server`.
 fn open_app(url: Option<&str>) {
     let urls = url.or(platform::FRONT_URL).map(str::to_owned);
     open_app_at(urls.as_slice(), url.is_some());
 }
 
-/// How a new instance of the app gets `urls`: the arguments of the start, or the status of
-/// the server. macOS ignores the arguments of `NSWorkspaceOpenConfiguration` for a caller
-/// in the App Sandbox, so there the window reads the URLs with its first status.
+/// macOS ignores the arguments of `NSWorkspaceOpenConfiguration` for a caller in the App Sandbox:
+/// there the window reads the URLs with its first status.
 fn start_arguments(urls: &[String], sandboxed: bool) -> &[String] {
     if sandboxed { &[] } else { urls }
 }
 
-/// Opens the app at `urls`. `starts_at` is true if a new instance starts at them too:
-/// "Open Readwyn" asks the app that runs for a page only on Linux.
 fn open_app_at(urls: &[String], starts_at: bool) {
     if platform::activate_app() || launched_lately() {
-        // The app runs, or starts now: it reads the page from the status.
         if let Some(state) = STATE.get() {
             state.server.request_show_all(urls);
         }
@@ -136,9 +63,8 @@ fn open_app_at(urls: &[String], starts_at: bool) {
     }
 }
 
-/// In the App Sandbox, the system gave this process the access to the files of `urls`, not
-/// the app. A security-scoped bookmark in the shared container gives it to the app. The app
-/// only reads such a file: the bookmark is read-only. Outside the sandbox, nothing happens.
+/// In the App Sandbox, the system gave this process the access to the files, not the app: a
+/// security-scoped bookmark gives it to the app.
 #[cfg(target_os = "macos")]
 fn share_files(urls: &[String]) {
     let Some(state) = STATE.get() else { return };
@@ -158,8 +84,7 @@ pub fn app_runs() -> bool {
     platform::activate_app()
 }
 
-/// When this process last started the app. One `open` of Readwyn can give this process
-/// an activation and a URL: it starts the app once.
+/// One `open` of Readwyn can give this process an activation and a URL: it starts the app once.
 static LAUNCHED: Mutex<Option<Instant>> = Mutex::new(None);
 #[cfg(target_os = "macos")]
 static URL_AT: Mutex<Option<Instant>> = Mutex::new(None);
@@ -170,7 +95,6 @@ fn launched_lately() -> bool {
         .is_some_and(|at| at.elapsed() < Duration::from_secs(10))
 }
 
-/// Turns Readwyn server off from the menu bar: the libraries go back to the app.
 fn turn_off() {
     let state = STATE
         .get()
@@ -178,15 +102,13 @@ fn turn_off() {
     if let Err(error) = stop_sharing(&state.server) {
         let (title, body) = not_off_notification(&error);
         platform::notify_text("not-off", title, &body);
-        // The notification can be off: the app shows the setting too.
         return open_app(Some("readwyn://server"));
     }
     let _ = LoginItem.unregister();
     std::process::exit(0);
 }
 
-/// Stores that Readwyn server is off, then gives the libraries up. If the setting is not
-/// stored, the server goes on: the next holder of the libraries would share them again.
+/// If the setting is not stored, keep the libraries: the next holder would share them again.
 fn stop_sharing(server: &Arc<Server>) -> ApiResult<()> {
     server.save_enabled(false)?;
     server.release();
@@ -204,7 +126,6 @@ enum MenuAction {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum MenuEntry {
-    /// The first line: the state of the server, with a green dot.
     Status(String),
     Line(String),
     Action(&'static str, MenuAction),
@@ -232,15 +153,11 @@ fn menu_entries(status: &ryn_api::ServerStatus) -> Vec<MenuEntry> {
     ]
 }
 
-/// The menu of a right-click on the icon. A tray on Linux has one menu for both buttons.
 #[cfg(target_os = "macos")]
 fn right_click_entries() -> Vec<MenuEntry> {
     vec![MenuEntry::Action(hide_icon_label(), MenuAction::HideIcon)]
 }
 
-/// The title and the body of the notification of a request to pair, with its pairing
-/// number: the owner allows the request only if the device that asks shows the same
-/// number. Allow gives the default level of a pairing.
 fn pair_notification(name: &str, number: &str) -> (String, String) {
     (
         ryn_text::text!("agent-pair-title", name = name),
@@ -260,8 +177,6 @@ fn access_notification(name: &str, level: Level) -> (String, String) {
     )
 }
 
-/// The notification after "Don’t show this icon". Linux has a system tray, as the section
-/// "System tray" of Settings › Other devices says.
 fn hidden_notification() -> (&'static str, &'static str) {
     (
         ryn_text::text!("agent-hidden-title"),
@@ -269,7 +184,6 @@ fn hidden_notification() -> (&'static str, &'static str) {
     )
 }
 
-/// The notification after a "Turn off Readwyn server" that failed with `error`.
 fn not_off_notification(error: &ApiError) -> (&'static str, String) {
     (
         ryn_text::text!("agent-not-off-title"),
@@ -296,7 +210,6 @@ impl RequestKind {
 enum Answer {
     Allow,
     Deny,
-    /// A click on the notification itself: the app opens at Settings › Other devices.
     Open,
 }
 
@@ -308,17 +221,14 @@ fn answer_of(action: &str) -> Answer {
     }
 }
 
-/// The key of a request to pair as a notification shows it. A request that replaces
-/// another request of the same device has another key: another time or another address.
 /// The ID comes last, so a `:` in it cannot make two keys equal.
 fn pair_key(request: &PairRequest) -> String {
     // Not UI text: a key.
     format!("pair:{}:{}:{}", request.at.0, request.address, request.id)
 }
 
-/// The key of an access request as a notification shows it. The level is part of it: a
-/// request for another level in the same millisecond has another key, so it notifies
-/// again, and Allow of the old notification does not give the new level.
+/// With the level, Allow of an old notification cannot give the level of a newer request of the
+/// same millisecond.
 fn access_key(request: &AccessRequest) -> String {
     // Not UI text: a key.
     format!("access:{}:{:?}:{}", request.at.0, request.level, request.id)
@@ -329,13 +239,9 @@ enum Target {
     Pair(Timestamp),
     Access(Level, Timestamp),
     Gone,
-    /// Another request of the device waits now (the device asked again, or another device
-    /// asked with the same ID), or the notification carries no key.
     Changed,
 }
 
-/// The request of the kind `kind` of the device `id` that a notification answers: the
-/// request that waits now, if its key is `shown`, the key that the notification carries.
 fn shown_request(macs: &ConnectedMacs, kind: RequestKind, id: &str, shown: Option<&str>) -> Target {
     let (key, target) = match kind {
         RequestKind::Pair => match macs.requests.iter().find(|r| r.id == id) {
@@ -357,13 +263,6 @@ fn shown_request(macs: &ConnectedMacs, kind: RequestKind, id: &str, shown: Optio
     }
 }
 
-/// Answers the request `kind` of the device `id` as the user did in its notification.
-/// `shown` is the key (`pair_key`, `access_key`) of the request that the notification
-/// showed. Allow and Deny answer only that request, with its time `at` (and the level of
-/// an access request): the server refuses an answer to a request that another request
-/// replaced. If the request that waits now is another one (the device asked again, or
-/// another device asked with the same ID), the app opens at Settings › Other devices,
-/// which shows the request that waits now.
 fn answer_shown(kind: RequestKind, id: &str, shown: Option<&str>, answer: Answer) {
     let Some(state) = STATE.get() else { return };
     let allow = match answer {
@@ -374,7 +273,6 @@ fn answer_shown(kind: RequestKind, id: &str, shown: Option<&str>, answer: Answer
     let result = match shown_request(&state.server.connected_macs(), kind, id, shown) {
         Target::Gone => return,
         Target::Changed => return open_app(Some("readwyn://server")),
-        // Allow of a request to pair gives the default level of a pairing.
         Target::Pair(at) => state
             .server
             .answer_request_shown(id, at, allow, Level::Reading),
@@ -382,16 +280,11 @@ fn answer_shown(kind: RequestKind, id: &str, shown: Option<&str>, answer: Answer
             .server
             .answer_access_request_shown(id, allow, level, at),
     };
-    // Another request replaced the shown one since the look above.
     if result.is_err_and(|error| error.kind == ErrorKind::Invalid) {
         open_app(Some("readwyn://server"));
     }
 }
 
-/// The points of the mark, from the mark of the UI icons (made by
-/// `tools/make-brand`). Its corner arcs have a radius of 1 unit on a 64-unit
-/// grid: at the size of the menu bar or the tray, a straight line to the end of each
-/// arc draws the same. Windows takes the icon of the program instead.
 #[cfg(not(windows))]
 fn mark_points() -> Vec<(f64, f64)> {
     let svg = include_str!("../../ryn-ui/assets/icons/mark.svg");
@@ -456,8 +349,6 @@ fn mark_points() -> Vec<(f64, f64)> {
     points
 }
 
-/// For each kind and device ID of a request that waits, the key of the request that its
-/// notification shows (`State::notified`).
 type Notified = HashMap<(RequestKind, String), String>;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -469,11 +360,6 @@ struct Posting {
     body: String,
 }
 
-/// The notifications to post for the requests of `macs`, and the requests that the
-/// notifications show after that. A request whose kind and device ID show the same key
-/// already posts nothing. A new request of the same kind and device ID (another key)
-/// posts again: its notification replaces the notification of the old request. The map
-/// holds only the requests of `macs`.
 fn to_post(macs: &ConnectedMacs, notified: &Notified) -> (Vec<Posting>, Notified) {
     let mut postings = Vec::new();
     let mut waiting = Notified::new();
@@ -513,14 +399,10 @@ fn to_post(macs: &ConnectedMacs, notified: &Notified) -> (Vec<Posting>, Notified
     (postings, waiting)
 }
 
-/// Posts a notification for each new request to pair and each new access request.
-///
-/// The map of the notified requests then holds the requests that wait, and no other: it
-/// stays as small as the lists of the server.
 fn notify_requests() {
     let Some(state) = STATE.get() else { return };
-    // The list is read under the lock: of two calls on two threads, the later one sees
-    // the later list, so an answered request does not notify again.
+    // Read the list under the lock: of two calls on two threads, the later one must see the later
+    // list.
     let mut notified = state.notified.lock();
     let (postings, waiting) = to_post(&state.server.connected_macs(), &notified);
     for posting in postings {
@@ -535,23 +417,12 @@ fn notify_requests() {
     *notified = waiting;
 }
 
-/// Ends a start of the background server that failed (the libraries do not open, the lock
-/// fails, the socket does not start), with status 0. launchd starts the agent again only
-/// after an exit with another status (`KeepAlive` `SuccessfulExit` false,
-/// `macos/server-agent.plist`): a server that cannot start would start again every 10 s.
-/// The reason goes to the standard error, which is the log of the background server
-/// (`server.log`, `crate::server_log`). The app holds the libraries at its next start, and
-/// Settings › Other devices says that the server runs in the app.
+/// Status 0: launchd starts the agent again after any other status, every 10 s.
 fn cannot_start(message: &str) -> ! {
     eprintln!("{message}");
     std::process::exit(0);
 }
 
-/// Runs the background server until the app or the menu turns it off.
-///
-/// It waits for the lock of the libraries without a time limit: if the app holds them, this
-/// process takes them within 1 s after the app quits. If it gets the lock and Readwyn server
-/// is off, it exits with status 0.
 pub fn run(home: &Path) -> ! {
     let core = match Core::production(home) {
         Ok(core) => Arc::new(core),
@@ -559,11 +430,8 @@ pub fn run(home: &Path) -> ! {
         Err(error) => cannot_start(&format!("Readwyn server could not start: {error}")),
     };
     let app_support = core.paths().app_support.clone();
-    // The app gives the libraries up just before it starts this process. At login, the
-    // app can hold them if macOS opened it first: this process takes them when the app
-    // quits.
-    // The command host of `readwyn-cli` gives up the libraries when it is asked: this
-    // process asks every 5 s while it waits.
+    // No time limit: at login, macOS can open the app first, and the app holds the libraries until
+    // it quits.
     let identity = ryn_client::Identity {
         mac_id: core.device_id().to_owned(),
         mac_name: ryn_server::config::mac_name(),
@@ -583,7 +451,6 @@ pub fn run(home: &Path) -> ! {
             Err(error) => cannot_start(&format!("Readwyn server could not start: {error}")),
         }
     };
-    // The user can turn Readwyn server off while this process waits.
     if !ServerConfig::load(&app_support).enabled {
         std::process::exit(0);
     }
@@ -601,7 +468,6 @@ pub fn run(home: &Path) -> ! {
         // Not UI text: the log of the background server, `server.log`.
         cannot_start(&format!("Readwyn server could not listen: {error}"));
     }
-    // The app asks this process to stop when the user turns Readwyn server off there.
     // The setting goes off first: the server in the app reads it, and must not listen.
     server.set_on_stop({
         let server = server.clone();
@@ -622,15 +488,13 @@ pub fn run(home: &Path) -> ! {
         server: server.clone(),
         notified: Mutex::new(Notified::new()),
     });
-    // The library caches of the app's last session stay valid: warm them in the
-    // background, so the first call of a paired Mac is fast.
+    // Warms the library caches, so the first call of a paired Mac is fast.
     std::thread::spawn(move || {
         let _ = core.libraries();
     });
     platform::run()
 }
 
-// The `msg_send!` macro of objc 0.2 tests the old `cargo-clippy` feature.
 #[cfg(target_os = "macos")]
 mod platform {
     use std::ffi::{CStr, CString, c_void};
@@ -668,7 +532,6 @@ mod platform {
         size: Size,
     }
 
-    /// The status item, while it shows. Only the main thread touches it.
     struct Item(Id);
     // SAFETY: the pointer is read and written on the main thread only.
     unsafe impl Send for Item {}
@@ -706,8 +569,6 @@ mod platform {
             .0
     }
 
-    /// Brings the app with the window to the front: another process of this bundle with
-    /// the regular activation policy. False if none runs.
     pub fn activate_app() -> bool {
         // SAFETY: NSRunningApplication calls with valid objects.
         unsafe {
@@ -734,8 +595,6 @@ mod platform {
         }
     }
 
-    /// The app comes to the front in `activate_app`: an "Open Readwyn" without a page
-    /// asks for no page.
     pub const FRONT_URL: Option<&str> = None;
 
     pub fn launch_binary(urls: &[String]) {
@@ -770,17 +629,13 @@ mod platform {
         }
     }
 
-    /// A click on Readwyn in the Dock or in Finder while only this process runs.
     extern "C" fn should_reopen(_: &Object, _: Sel, _: Id, _: BOOL) -> BOOL {
         super::open_app(None);
         NO
     }
 
-    /// `open` of Readwyn while only this process runs activates this process: it brings
-    /// the app with the window instead.
     extern "C" fn did_become_active(_: &Object, _: Sel, _: Id) {
-        // An `open` with a URL also activates this process: the URL decides, so wait
-        // for it a little.
+        // An `open` with a URL also activates this process: wait for the URL.
         // SAFETY: the target answers `openAppLater:`.
         unsafe {
             let nil: Id = std::ptr::null_mut();
@@ -797,7 +652,6 @@ mod platform {
         }
     }
 
-    /// A `readwyn://` URL or book files that macOS gave this process instead of the app.
     extern "C" fn open_urls(_: &Object, _: Sel, _: Id, urls: Id) {
         // SAFETY: `urls` is an NSArray of NSURL.
         let texts: Vec<String> = unsafe {
@@ -815,7 +669,6 @@ mod platform {
         super::open_app_at(&texts, true);
     }
 
-    /// The mark as a template image for the menu bar: macOS colours it.
     fn mark_image() -> Id {
         let (box_x, box_y, box_w, box_h) = (16.0, 4.0, 32.0, 53.0);
         let height = 16.0;
@@ -828,7 +681,6 @@ mod platform {
             let _: () = msg_send![image, lockFocus];
             let path: Id = msg_send![class!(NSBezierPath), bezierPath];
             for (index, (x, y)) in mark_points().into_iter().enumerate() {
-                // The SVG grid runs down; AppKit runs up.
                 let point = Point {
                     x: (x - box_x) * scale,
                     y: height - (y - box_y) * scale,
@@ -961,8 +813,7 @@ mod platform {
             } else {
                 main_menu()
             };
-            // The menu runs its own loop, and its actions can remove the item: the lock
-            // must not be held while it shows.
+            // Do not hold the lock while the menu shows: its actions can remove the item.
             let item = ITEM.lock().as_ref().map(|item| item.0);
             if let Some(item) = item {
                 let _: () = msg_send![item, popUpStatusItemMenu: menu];
@@ -1008,7 +859,6 @@ mod platform {
         refresh();
     }
 
-    /// Shows or hides the status item as the setting says. Main thread only.
     fn refresh() {
         let Some(state) = STATE.get() else { return };
         let show = state.server.config().menu_bar_icon;
@@ -1071,8 +921,6 @@ mod platform {
         Some(unsafe { msg_send![class, currentNotificationCenter] })
     }
 
-    /// Posts a notification. `request` makes it a request of a Mac, with Allow and Deny:
-    /// the kind, the ID of the Mac, and the key of the request that it shows.
     fn notify(id: &str, title: &str, body: &str, request: Option<(RequestKind, &str, &str)>) {
         let Some(center) = center() else {
             eprintln!("{title}. {body}");
@@ -1106,8 +954,7 @@ mod platform {
         notify(id, title, body, None);
     }
 
-    /// The notification of the request `key` of Mac `id`, with Allow and Deny. A new
-    /// request of the same Mac replaces it: the identifier has no key.
+    /// The identifier has no key: a new request of the same Mac replaces the notification.
     pub fn notify_request(kind: RequestKind, id: &str, key: &str, title: &str, body: &str) {
         notify(
             &format!("{}-{id}", kind.as_str()),
@@ -1117,7 +964,6 @@ mod platform {
         );
     }
 
-    /// The answer of the user to a notification: Allow, Deny, or a click.
     extern "C" fn did_receive(_: &Object, _: Sel, _: Id, response: Id, handler: Id) {
         // SAFETY: `response` is a UNNotificationResponse; `handler` a block to call once.
         unsafe {
@@ -1150,7 +996,6 @@ mod platform {
         }
     }
 
-    /// Shows a notification also while this process is in front.
     extern "C" fn will_present(_: &Object, _: Sel, _: Id, _: Id, handler: Id) {
         // SAFETY: `handler` is a block that takes the presentation options.
         unsafe {
@@ -1240,7 +1085,6 @@ mod platform {
         unsafe { msg_send![class, new] }
     }
 
-    /// Runs the AppKit loop of the background server: no Dock icon, no window.
     pub fn run() -> ! {
         // SAFETY: AppKit set-up on the main thread.
         unsafe {
@@ -1266,8 +1110,7 @@ mod platform;
 #[path = "agent_windows.rs"]
 mod platform;
 
-// The waiters of the request notifications of `agent_linux.rs`. The bookkeeping has no
-// D-Bus code: its tests run on every system.
+// No D-Bus code: its tests run on every system.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 #[path = "waiters.rs"]
 mod waiters;

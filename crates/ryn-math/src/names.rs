@@ -1,8 +1,3 @@
-//! The names that the parser and the speech read in the markup: the elements and the
-//! attributes of MathML, their values, and the names of functions as a book writes them.
-//! None of them is a word to speak: `words.rs` holds those. The names stay in the code and
-//! are not in `locales/en/math.ftl`.
-
 use crate::Word;
 use crate::tree::Kind;
 
@@ -23,7 +18,6 @@ pub(crate) const MATHVARIANT: &str = "mathvariant";
 pub(crate) const DOUBLE_STRUCK: &str = "double-struck";
 pub(crate) const NOTATION: &str = "notation";
 pub(crate) const RADICAL: &str = "radical";
-/// The notations of `menclose` that strike the content out.
 pub(crate) const STRIKES: [&str; 4] = [
     "updiagonalstrike",
     "downdiagonalstrike",
@@ -31,7 +25,6 @@ pub(crate) const STRIKES: [&str; 4] = [
     "verticalstrike",
 ];
 
-// The attributes and the values that the drawing reads (`layout.rs`).
 pub(crate) const STRETCHY: &str = "stretchy";
 pub(crate) const ACCENT: &str = "accent";
 pub(crate) const ACCENTUNDER: &str = "accentunder";
@@ -57,7 +50,6 @@ pub(crate) const DOWNDIAGONALSTRIKE: &str = "downdiagonalstrike";
 pub(crate) const HORIZONTALSTRIKE: &str = "horizontalstrike";
 pub(crate) const VERTICALSTRIKE: &str = "verticalstrike";
 
-/// The width of a named space of MathML, in em: `thinmathspace` is 3/18 em.
 pub(crate) fn named_space(name: &str) -> Option<f32> {
     let eighteenths = match name {
         "veryverythinmathspace" => 1.0,
@@ -72,8 +64,7 @@ pub(crate) fn named_space(name: &str) -> Option<f32> {
     Some(eighteenths / 18.0)
 }
 
-/// The size of the unit of a length of MathML, in em: `em`, `ex`, `px` and `pt` at a
-/// text of 16 px, and `mu` (1/18 em). An unknown unit is 0.
+/// In em. `px` and `pt` are for a text of 16 px.
 pub(crate) fn length_unit(unit: &str) -> f32 {
     match unit.trim() {
         "em" | "" => 1.0,
@@ -85,7 +76,6 @@ pub(crate) fn length_unit(unit: &str) -> f32 {
     }
 }
 
-/// The kind of an element, by its local name in ASCII lowercase.
 pub(crate) fn kind(name: &str) -> Kind {
     match name {
         MATH => Kind::Math,
@@ -125,7 +115,6 @@ pub(crate) fn kind(name: &str) -> Kind {
     }
 }
 
-/// The word of a function name, for example `sin`.
 pub(crate) fn function(name: &str) -> Option<Word> {
     Some(match name {
         "sin" => Word::Sine,
@@ -150,7 +139,6 @@ pub(crate) fn function(name: &str) -> Option<Word> {
     })
 }
 
-/// The word of a name that takes its range below it, for example `lim`.
 pub(crate) fn limit(name: &str) -> Option<Word> {
     Some(match name {
         "lim" => Word::Limit,
@@ -162,7 +150,6 @@ pub(crate) fn limit(name: &str) -> Option<Word> {
     })
 }
 
-/// The word of an operator that a book writes with letters, for example `mod`.
 pub(crate) fn operator_name(name: &str) -> Option<Word> {
     match name {
         "mod" => Some(Word::Modulo),

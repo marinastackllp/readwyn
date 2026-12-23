@@ -1,8 +1,3 @@
-//! The speech of Windows (`Windows.Media.SpeechSynthesis`). The voice tests are silent and
-//! run in the job of `tools/readwyn-windows test`. The speech tests play through the audio
-//! device of the desktop session, so they are ignored: run them in a Windows VM with
-//! `--ignored` (`docs/information/windows.md`, "The Windows VMs").
-
 #![cfg(windows)]
 
 use std::sync::Arc;
@@ -51,8 +46,6 @@ fn windows_speaks_until_a_stop() {
     assert!(!speaker.is_speaking(), "the speech stays stopped");
 }
 
-/// The speech ends by itself after the text, and `Speech::speak` returns then: the UI puts
-/// the speak button back to rest when `speak` returns. Muted, so it makes no sound.
 #[test]
 #[ignore = "on request, the speech checks: plays through the audio device; run in a test VM"]
 fn windows_speech_ends_after_the_text_and_speak_returns() {

@@ -34,7 +34,6 @@ fn a_library_of_the_test_host_keeps_what_a_step_appends() {
     .unwrap();
     assert_eq!(rating, Some(14));
 
-    // The next step finds the same store, and a book that is not there is gone.
     let again = with_store(&host, &library, |store| {
         Ok(reading_state(store, BookId(1))?.rating)
     })
@@ -68,14 +67,12 @@ fn a_released_test_host_refuses_the_store() {
     assert!(host.store(&LibraryId("other".to_owned())).is_err());
 }
 
-/// A host of an area test: the state of the area beside the test host.
 struct Wrapper {
     host: TestHost,
 }
 
 crate::forward_host!(Wrapper, host);
 
-/// The address of the value of an `Arc`, without the metadata of a trait object.
 fn address<T: ?Sized>(value: &Arc<T>) -> *const u8 {
     Arc::as_ptr(value).cast::<u8>()
 }

@@ -2,7 +2,6 @@ use std::io::Write;
 
 use super::*;
 
-/// A PNG of noise that is larger than `MAX_IMAGE`, so that `prepare_image` decodes it.
 fn large_png() -> Vec<u8> {
     let mut state: u32 = 0x1234_5678;
     let image = RgbImage::from_fn(400, 400, |_, _| {
@@ -21,7 +20,6 @@ fn large_png() -> Vec<u8> {
     bytes
 }
 
-/// An EPUB with one image `OPS/a.png` and one document that names it in several cases.
 fn epub_with_case_variants(png: &[u8], variants: &[&str]) -> Vec<u8> {
     let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     let stored =
@@ -59,7 +57,6 @@ fn sec_case_variants_of_one_image_share_one_record() {
     let epub = epub_with_case_variants(&large_png(), &variants);
     let package = Package::read(&epub).unwrap();
 
-    // Each variant resolves to the same entry of the ZIP.
     for variant in variants {
         assert!(
             package.file(&format!("OPS/{variant}")).is_some(),

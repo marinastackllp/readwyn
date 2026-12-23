@@ -22,14 +22,10 @@ fn repeated(unit: &str, count: usize) -> ChapterText {
 
 #[test]
 fn fuzz_place_with_many_matches_of_a_short_anchor_finishes_in_time() {
-    // A one-character highlight at the start of a chapter of another edition: the text
-    // before is empty, the text after is 32 times "a".
     let edition = repeated("a", 100);
     let anchor = make_anchor("OEBPS/ch1.xhtml", &edition, 0..1, "first");
     assert_eq!(anchor.before, "");
     let placed = within_ten_seconds(move || {
-        // The new edition (another hash) is 200,000 times "a": every position matches,
-        // and each new match is compared with every match before it.
         let chapter = repeated("a", 200_000);
         place(&chapter, "new", &anchor, "a")
     });
@@ -42,8 +38,6 @@ fn fuzz_place_with_many_matches_of_a_short_anchor_finishes_in_time() {
 
 #[test]
 fn fuzz_place_with_a_long_highlight_in_a_repetitive_chapter_finishes_in_time() {
-    // A highlight of 50,000 characters, searched in a chapter of 150,000 characters
-    // where each window matches: the search compares each window in full.
     let old = repeated("a", 60_000);
     let anchor = make_anchor("OEBPS/ch1.xhtml", &old, 100..50_100, "old");
     let text = "a".repeat(50_000);

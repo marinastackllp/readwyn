@@ -1,14 +1,7 @@
-// Regression of the fuzz target `pdb_dump`: the input
-// `pdb_dump-timeout-1bb4d302c5b8` is an AZW3 book of `corpus/` with changed bytes. Its
-// guide index gives a count of 4,294,905,052 CNCX records at offset 52 of the INDX header
-// record. The index reader tried each record of that count, so one dump took more than
-// 10 s. The reader must stop at the end of the book.
-
 use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
 
-/// The fuzz input, a private file (`ryn_test_rules::private`).
 const FIXTURE: &str = "crates/ryn-convert/tests/fixtures/fuzz/pdb_dump-timeout-1bb4d302c5b8";
 
 #[test]

@@ -292,7 +292,6 @@ fn a_reload_tells_where_each_kept_annotation_was() {
         ],
     ));
     let asked = state.annotations_request().expect("the dialog is open");
-    // h2 was deleted, and h0 came in before h1.
     let reloaded = detail_of(
         BookId(1),
         vec![

@@ -1,8 +1,5 @@
-//! Changes to many books at once: the edit details sheet for many books, and the
-//! status, shelf, and Remove of the selection bar. Each
-//! change to a book is the record that a change to one book writes. All records of one
-//! call go in one write, so the cache applies them in one transaction: if one book
-//! fails, no book changes, and the version of the library changes once.
+//! All records of one call go in one write: if one book fails, no book changes, and the version of
+//! the library changes once.
 
 use ryn_api::smart::name_key;
 use ryn_api::{
@@ -15,8 +12,7 @@ use ryn_text::text;
 use crate::{Core, details, reading, smart, speech, store_error};
 use std::collections::HashMap;
 
-/// The languages of a book after an edit gives it `language` as its first language;
-/// `None` takes every language away. This is the rule of `details::edit_events`.
+/// The same rule as in `details::edit_events`.
 fn new_languages(current: &[String], language: Option<&str>) -> Vec<String> {
     match language.map(str::trim) {
         Some(code) if !code.is_empty() => {
@@ -29,7 +25,6 @@ fn new_languages(current: &[String], language: Option<&str>) -> Vec<String> {
     }
 }
 
-/// `books` without repeats, in their order.
 fn unique(books: &[BookId]) -> Vec<BookId> {
     let mut seen = std::collections::HashSet::new();
     books.iter().copied().filter(|b| seen.insert(*b)).collect()
@@ -57,9 +52,6 @@ impl Core {
         edit: &BooksEdit,
     ) -> ApiResult<BooksEditReport> {
         let books = unique(books);
-        // A new language detects the automatic voice of each book again, as an edit of
-        // one book does. The detection reads the text of the book: it runs before the
-        // write and without the library lock, for the language that the edit gives.
         let mut voices = match &edit.language {
             Some(language) => {
                 let details = self.with_store(library, |store| {
@@ -95,8 +87,7 @@ impl Core {
                 report.records += changes.len() as u32;
                 events.extend(changes);
                 if fields.changed_fields.iter().any(|f| f == "language") {
-                    // The voice of the new language, in the same write. A book whose
-                    // language changed after the detection is detected here.
+                    // The language of the book changed after the detection above.
                     let voice = voices.remove(&book).unwrap_or_else(|| {
                         current.row.languages = new_languages(
                             &current.row.languages,
@@ -149,9 +140,6 @@ impl Core {
         })
     }
 
-    /// Renames the shelf by hand `shelf` to `name`, in its books and in the rules of the
-    /// smart shelves, in one write. A name that another shelf or a smart shelf has is
-    /// refused; the shelf keeps its own name, also in another case.
     pub(crate) fn rename_shelf_now(
         &self,
         library: &LibraryId,
@@ -182,8 +170,6 @@ impl Core {
         })
     }
 
-    /// "Delete shelf…" of a shelf by hand: takes every book off `shelf`, in one write.
-    /// The books stay.
     pub(crate) fn remove_shelf_now(&self, library: &LibraryId, shelf: &str) -> ApiResult<()> {
         self.with_store(library, |store| {
             let events = Core::books_on_shelf(store, shelf)?
@@ -194,8 +180,6 @@ impl Core {
         })
     }
 
-    /// The books that are not removed and are on the shelf by hand `shelf`, exactly as
-    /// it is written.
     fn books_on_shelf(store: &ryn_store::Store, shelf: &str) -> ApiResult<Vec<BookId>> {
         let filter = Filter {
             shelf: Some(shelf.to_owned()),

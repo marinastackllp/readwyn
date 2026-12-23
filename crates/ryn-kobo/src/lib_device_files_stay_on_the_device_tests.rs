@@ -51,8 +51,6 @@ fn fix_write_book_never_writes_through_a_link_at_its_temporary_name() {
     let device = fix_device(root.path());
     let host = root.path().join("host-file");
     fs::write(&host, b"the user's file").unwrap();
-    // A link with the name of a temporary file of a stopped write: no file of Readwyn, so
-    // it stays, and the write never follows it.
     let link = ".C - D.kepub.epub.99999999-1a.tmp";
     symlink(&host, device.mount.join("Books").join(link)).unwrap();
     assert!(
@@ -173,7 +171,6 @@ fn fix_calibres_files_are_read_only_as_small_regular_files() {
     assert!(read_calibre_list(&card, true).is_empty());
     assert_eq!(location_code(&card), None);
 
-    // A file larger than the limit, sparse so that the test writes nothing.
     let large = root.path().join("LARGE");
     fs::create_dir_all(&large).unwrap();
     fs::File::create(large.join("metadata.calibre"))
@@ -182,7 +179,6 @@ fn fix_calibres_files_are_read_only_as_small_regular_files() {
         .unwrap();
     assert!(read_calibre_list(&large, false).is_empty());
 
-    // A pipe: the open must not wait for a writer.
     let pipe = root.path().join("PIPE");
     fs::create_dir_all(&pipe).unwrap();
     let status = std::process::Command::new("mkfifo")
@@ -231,7 +227,6 @@ fn fix_a_backup_refuses_a_file_that_is_not_a_small_regular_file() {
 fn fix_pruning_keeps_the_newest_backups_of_one_kind_only() {
     let root = tempfile::tempdir().unwrap();
     let backups = root.path().join("backups");
-    // Each backup holds a file: a folder without a file is no backup.
     for day in 1..=25 {
         let folder = backups.join(format!("2026-10-{day:02}T00-00-00Z"));
         fs::create_dir_all(&folder).unwrap();
@@ -239,7 +234,6 @@ fn fix_pruning_keeps_the_newest_backups_of_one_kind_only() {
     }
     fs::create_dir_all(backups.join("2026-09-01T00-00-00Z-kindle")).unwrap();
     fs::create_dir_all(backups.join("notes")).unwrap();
-    // The folder of the write that runs is the oldest, as after a change of the clock.
     let keep = backups.join("2026-10-01T00-00-00Z");
     ryn_device::backups::prune_backups(&backups, "", &keep).unwrap();
     let names = fix_names(&backups);
@@ -259,8 +253,6 @@ fn fix_pruning_keeps_the_newest_backups_of_one_kind_only() {
     assert!(names.contains(&"notes".to_owned()));
 }
 
-/// The device database of `device` is not read and not written, and nothing of the Mac
-/// changes: neither `host` nor the backup folder.
 #[cfg(unix)]
 fn fix_assert_database_untouched(device: &KoboDevice, root: &Path, host: &Path) {
     let before = fs::read(host).unwrap();
@@ -340,7 +332,6 @@ fn fix_a_read_of_an_endless_view_ends_in_bounded_time() {
     let root = tempfile::tempdir().unwrap();
     let device = fix_device(root.path());
     {
-        // The `content` table becomes a view whose rows never end and never match.
         let conn = Connection::open(device.mount.join(".kobo/KoboReader.sqlite")).unwrap();
         conn.execute_batch(
             "DROP TABLE content;
@@ -365,15 +356,11 @@ fn fix_a_read_of_an_endless_view_ends_in_bounded_time() {
     assert!(failed, "an interrupted read is an error");
 }
 
-/// The variable that makes [`fix_stopped_write_child`] write: the folder of its device.
 #[cfg(unix)]
 const STOPPED_WRITE: &str = "RYN_KOBO_STOPPED_WRITE";
 
-/// A write that stops in the middle (a pulled cable, a kill, a power loss) runs no code of
-/// the app after it: the bytes that arrived stay where the write put them. The child process
-/// writes a book of 1 MiB under a file size limit of 4 KiB, so the system ends it
-/// (`SIGXFSZ`) in the middle of the write. No file is at the real name then: a removed
-/// e-reader never holds a partial book that it shows as a book.
+/// The child writes under a file size limit, so `SIGXFSZ` ends it in the middle of the write, as a
+/// pulled cable or a power loss would.
 #[cfg(unix)]
 #[test]
 fn fix_a_write_that_stops_in_the_middle_leaves_no_file_at_the_real_name() {
@@ -408,9 +395,6 @@ fn fix_a_write_that_stops_in_the_middle_leaves_no_file_at_the_real_name() {
     assert_eq!(fs::metadata(books.join(partial[0])).unwrap().len(), 4096);
 }
 
-/// The body of the child process of
-/// [`fix_a_write_that_stops_in_the_middle_leaves_no_file_at_the_real_name`]. Without its
-/// variable it does nothing.
 #[cfg(unix)]
 #[test]
 fn fix_stopped_write_child() {

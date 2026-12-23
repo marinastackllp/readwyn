@@ -1,5 +1,3 @@
-//! `book edit --description` takes plain text: a `<` of the text is no tag.
-
 mod common;
 
 use common::Home;

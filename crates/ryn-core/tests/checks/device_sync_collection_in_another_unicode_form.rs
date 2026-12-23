@@ -1,7 +1,3 @@
-//! A collection of the device and a shelf of the library whose names differ only in the
-//! Unicode form of an accented letter are one shelf: a sync gives no change for them,
-//! and a book goes into the collection that the device has.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -13,13 +9,9 @@ use support::Env;
 const DUNE: BookId = BookId(1);
 const DUNE_PATH: &str = "Frank Herbert/Dune - Frank Herbert.kepub.epub";
 
-/// The name with one code point for the last letter, as the library keeps it.
 const COMPOSED: &str = "Caf\u{e9}";
-/// The same name with a letter and a combining accent, as another program can write it.
 const DECOMPOSED: &str = "Cafe\u{301}";
 
-/// A Kobo with Dune in the collections `dune` and a book that the library does not have in
-/// the collections `other`.
 fn kobo_with_collections(env: &Env, dune: &[&str], other: &[&str]) {
     let names = |names: &[&str]| names.iter().map(|&n| n.to_owned()).collect();
     let mut dune_book = KoboBook::new(DUNE_PATH, "Dune", "Frank Herbert");
@@ -67,7 +59,6 @@ fn shelf_rows(env: &Env, lib: &LibraryId, direction: SyncDirection) -> Vec<SyncI
         .collect()
 }
 
-/// Applies each row of a sync that replaces the target ("Merge" is off).
 fn replace(env: &Env, lib: &LibraryId, direction: SyncDirection) {
     let preview = env.preview(lib, direction);
     let choices = SyncChoices {
@@ -79,7 +70,6 @@ fn replace(env: &Env, lib: &LibraryId, direction: SyncDirection) {
         .unwrap();
 }
 
-/// The collections of the Kobo that have a book: the name and the number of its books.
 fn collections(env: &Env) -> Vec<(String, usize)> {
     let device = ryn_kobo::detect(&env.paths.mount_roots[0]).remove(0);
     let mut books = std::collections::BTreeMap::new();
@@ -133,7 +123,6 @@ fn a_book_goes_into_the_collection_that_has_the_name_in_another_form() {
     assert_eq!(shelf_rows(&env, &lib, SyncDirection::ToDevice), []);
 }
 
-/// Readwyn → Device keeps the exact name of the collection, so it can take the book out.
 #[test]
 fn a_book_leaves_a_collection_whose_name_is_in_another_form() {
     let env = Env::new();

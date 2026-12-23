@@ -6,9 +6,6 @@ use std::time::Duration;
 
 #[test]
 fn sec_description_cleaner_is_linear_on_many_open_brackets() {
-    // ">" first, so that the text looks like HTML; then 2,000,000 "<" without a ">"
-    // after them. A linear cleaner needs milliseconds; the quadratic one scans about
-    // 2e12 bytes.
     let n = 2_000_000;
     let mut text = String::with_capacity(n + 1);
     text.push('>');
@@ -21,7 +18,6 @@ fn sec_description_cleaner_is_linear_on_many_open_brackets() {
     });
     match rx.recv_timeout(Duration::from_secs(10)) {
         Ok(len) => {
-            // Each "<" is text: it becomes "&lt;" (or the description is cut short).
             assert!(len > 0, "the description lost all its text");
         }
         Err(_) => panic!(
@@ -33,8 +29,6 @@ fn sec_description_cleaner_is_linear_on_many_open_brackets() {
 
 #[test]
 fn sec_description_cleaner_is_linear_on_many_unclosed_tags() {
-    // "<a" opens a tag name, but no ">" follows: the cleaner must not search the rest of
-    // the text for a ">" once for each "<a".
     let n = 1_000_000;
     let mut text = String::with_capacity(2 * n + 1);
     text.push('>');
@@ -61,8 +55,6 @@ fn sec_description_cleaner_is_linear_on_many_unclosed_tags() {
 
 #[test]
 fn sec_description_without_tags_is_linear_on_many_ampersands() {
-    // No "<" and no ">", so the text is plain text; and no ";", so no reference ends: the
-    // decoder must not search the rest of the text for a ";" once for each "&".
     let n = 2_000_000;
     let text = "&".repeat(n);
 

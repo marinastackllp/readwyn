@@ -5,11 +5,6 @@ fn word_count(database: &Path) -> rusqlite::Result<i64> {
         .query_row("SELECT count(*) FROM words", [], |row| row.get(0))
 }
 
-/// The one helper of a hot journal serves a database of a Kobo and of a Kindle. The change
-/// of the stopped transaction is in the database file, and the next open rolls it back.
-/// Another open connection of the process stands for a test that runs at the same time:
-/// the connections of one process share one page cache, and a hot journal must also then
-/// hold the pages that SQLite wrote into the database file.
 #[test]
 fn the_database_file_alone_holds_the_change_and_an_open_gives_the_committed_rows() {
     let other_folder = tempfile::tempdir().unwrap();

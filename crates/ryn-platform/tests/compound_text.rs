@@ -1,11 +1,7 @@
-//! The text that an input method of X11 sends to the app: COMPOUND_TEXT, which
-//! `vendor/xim-ctext` decodes for GPUI. The bytes come from another process, so no bytes may
-//! end the app.
-
 use std::sync::Mutex;
 
 /// The bytes that Xlib 1.8 makes of each text (`Xutf8TextListToTextProperty` with
-/// `XCompoundTextStyle`, in a desktop with IBus).
+/// `XCompoundTextStyle`).
 const OF_XLIB: &[(&[u8], &str)] = &[
     (b"", ""),
     (b"\xdf", "ß"),
@@ -33,29 +29,25 @@ const OF_XLIB: &[(&[u8], &str)] = &[
     (b"\x1b-_\xd0", "Ŵ"),
     (b"\x1b%G\xd7\x90\xd7\x91\xd7\x92\x1b%@", "אבג"),
     (b"\x1b$(BF|K\\8l%F%9%H", "日本語テスト"),
-    // The three characters that the tables of Microsoft give in another form.
+    // The tables of Microsoft give these three characters in another form.
     (b"\x1b$(B%i!A%a%s", "ラ〜メン"),
     (b"\x1b$(B!B!]", "‖−"),
     (b"\x1b)I\xb1", "ｱ"),
     (b"\x1b(J~", "‾"),
     (b"\x1b$(BCfJ8;zId!$\x1b$(A2bJT\x1b$(B!#", "中文字符，测试。"),
     (b"\x1b$(CGQ19>n\x1b(B \x1b$(C=CGh", "한국어 시험"),
-    // GL and GR change apart: the "é" stays Latin-1 beside a set of two bytes.
     (b"a\x1b$(BF|\xe9\x1b$(CGQ\x1b(Bb\x1b$(BCf\xdf", "a日é한b中ß"),
     (b"\x1b%G\xf0\x9f\x91\x8d\xf0\x9f\x8f\xbd\x1b%@ ok", "👍🏽 ok"),
 ];
 
-/// Forms of the specification that are not in the texts above.
 const OF_THE_SPECIFICATION: &[(&[u8], &str)] = &[
     (b"\x1b$)C\xc7\xd1\x1b$)A\xce\xc4", "한文"),
     (b"\x1b$(D0!", "丂"),
     (b"\x1b-M\xfd\xfe", "ış"),
     (b"\x1b-T\xa1", "ก"),
     (b"\x1b(J\\", "¥"),
-    // The marks of the direction of a text.
     (b"\x9b2]\x1b-H\xe0\x9b]a", "אa"),
     (b"a\tb\nc", "a\tb\nc"),
-    // The set from before the UTF-8 comes back after it.
     (b"\x1b$(BF|\x1b%G\xc3\xa9\x1b%@F|", "日é日"),
 ];
 
@@ -76,10 +68,8 @@ fn the_text_of_an_input_method_arrives_as_it_was_typed() {
 #[test]
 fn a_set_that_the_app_does_not_know_loses_only_its_own_text() {
     let cases: &[(&[u8], &str)] = &[
-        // CNS 11643 in GL, and a set without a name in GR.
         (b"a\x1b$(G!!\x1b(Bb\xe9", "abé"),
         (b"a\x1b-z\xe9b\x1b-A\xe9", "abé"),
-        // An extended segment: the length, the name of the encoding, and the text.
         (b"a\x1b%/2\x80\x89big5-0\x02\xa4\xa4b", "ab"),
     ];
     for (bytes, text) in cases {
@@ -95,15 +85,12 @@ fn broken_and_short_bytes_lose_only_themselves() {
         (b"a\x1b%", "a"),
         (b"a\x1b$(", "a"),
         (b"a\x1b\xe9", "aé"),
-        // UTF-8 without its end, with one byte, and with a broken character.
         (b"\x1b%G", ""),
         (b"\x1b%Ga", "a"),
         (b"\x1b%G\xc3\xa9", "é"),
         (b"\x1b%Ga\xffb\xc3\x1b%@c", "abc"),
-        // Half a character of a set of two bytes.
         (b"\x1b$(BF|F", "日"),
         (b"\x1b$(BF|F\x1b(Ba", "日a"),
-        // An extended segment that is longer than the text, and one without a length.
         (b"a\x1b%/1\xff\xffb", "a"),
         (b"a\x1b%/1", "a"),
         (b"a\x9b", "a"),
@@ -131,8 +118,6 @@ fn no_bytes_give_an_error() {
             decode(&[0x1b, b'%', b'/', b'1', a, b, 0x41]);
         }
     }
-    // A deterministic xorshift generator, so that a failure repeats. Half of the bytes are
-    // those of the escape sequences.
     let mut state = 0x9E37_79B9_7F4A_7C15_u64;
     let mut random = move || {
         state ^= state << 13;
@@ -153,7 +138,6 @@ fn no_bytes_give_an_error() {
     }
 }
 
-/// What a person types is private: the log names the kind of the loss only.
 #[test]
 fn a_loss_goes_to_the_log_without_the_text() {
     struct Lines(Mutex<Vec<String>>);

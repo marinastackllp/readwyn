@@ -1,5 +1,3 @@
-//! A reading-service sync and the changes that the reader makes while it runs.
-
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 
 use ryn_api::calls::*;
@@ -11,15 +9,10 @@ use ryn_sync::{BookState, Credentials, PendingAuth, RemoteBook, SyncError, SyncS
 
 pub(super) const START: i64 = 1_800_000_000_000;
 pub(super) const PIRANESI: BookId = BookId(7);
-/// The Goodreads ID that the standard calibre library gives Piranesi.
 const REMOTE_ID: &str = "50202953";
 
 type Hook = Box<dyn FnOnce(&Core) + Send>;
 
-/// A reading service that keeps one book. It runs `during_fetch` while it "fetches" the
-/// library, and `during_push` before it takes a push: the times when the core holds no
-/// library lock. As Goodreads does, it keeps what a push sends, and the push is its last
-/// change of the book.
 pub(super) struct FakeService {
     pub(super) remote: Mutex<Vec<RemoteBook>>,
     core: OnceLock<Weak<Core>>,
@@ -142,8 +135,6 @@ pub(super) fn remote_piranesi(review: Option<&str>, updated_at: i64) -> RemoteBo
     }
 }
 
-/// The standard library with the account of a [`FakeService`] that has Piranesi on
-/// "next-up" since a day before [`START`].
 pub(super) struct Connected {
     _dir: tempfile::TempDir,
     pub(super) clock: Arc<StepClock>,
@@ -207,18 +198,13 @@ fn a_review_written_during_a_service_sync_is_not_overwritten_by_an_older_remote_
         lib,
     } = connected();
 
-    // The first sync: both sides agree, and the book has a last-sync time.
     sync_all(&core, &lib, "goodreads").unwrap();
     assert_eq!(core.book(&lib, PIRANESI).unwrap().review, None);
 
-    // Half an hour later, the reader writes a review on the service.
     *service.remote.lock().unwrap() = vec![remote_piranesi(
         Some("Written on the service"),
         START + 1_800_000,
     )];
-    // An hour after the first sync, the reader starts a sync. While the sync fetches the
-    // library from the service (it can take many seconds), the reader writes a review
-    // of the same book in Readwyn: a newer change than the one on the service.
     clock.advance(3600);
     let library = lib.clone();
     *service.during_fetch.lock().unwrap() = Some(Box::new(move |core: &Core| {
@@ -231,8 +217,6 @@ fn a_review_written_during_a_service_sync_is_not_overwritten_by_an_older_remote_
     }));
     sync_all(&core, &lib, "goodreads").unwrap();
 
-    // `ryn_sync::plan`, rule 3: if both sides changed since the last sync, the newer side
-    // wins. The review of this Mac is the newer one.
     let review = core.book(&lib, PIRANESI).unwrap().review;
     assert_eq!(
         review.as_deref(),
@@ -243,7 +227,6 @@ fn a_review_written_during_a_service_sync_is_not_overwritten_by_an_older_remote_
     );
 }
 
-/// A review of the sync, then the sync with each change that the review ticks at the start.
 pub(super) fn sync_all(
     core: &ryn_core::Core,
     library: &ryn_api::LibraryId,

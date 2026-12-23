@@ -1,27 +1,5 @@
-// Baked global illumination. When a scene opens, the GPU path-traces the light of the room once:
-// daylight from the sun and the sky through the windows (or the lamps at dusk), with bounces off
-// the walls, the floor, the wood, and the books. The result is one texture, the bake atlas:
-//
-// - A light map for the boxes of the architecture and the bays (src/geometry.js gives each box
-//   face a rectangle of the atlas, and the geometry a second set of texture coordinates, `lmUv`).
-// - One texel for each vertex of the other static meshes (furniture, plants, models): a vertex
-//   bake. Each vertex reads its texel in the vertex shader.
-// - Two texels for each book, on its spine at a quarter and at four fifths of its height: the
-//   light and the occlusion that the book gets in its place on the shelf.
-//
-// All texels hold irradiance (light arriving at a surface, before the albedo). A texel is a
-// sample: a position and a normal (the G-buffer, made on the CPU). A shader traces rays from each
-// sample against a bounding volume hierarchy of the static scene (three-mesh-bvh), in passes:
-//
-// 1. Indirect light: rays in a cosine-weighted hemisphere. A ray that leaves the building gets the
-//    radiance of the sky (an HDR panorama). A ray that hits a surface gets the albedo of that
-//    surface times its irradiance of the previous phase (its light map, vertex, or book texel).
-// 2. Direct light: one shadow ray to a random point of the sun disk, and one shadow ray to one lamp,
-//    chosen in proportion to its contribution.
-//
-// Three phases give three bounces: each phase reads the denoised result of the phase before. A
-// denoiser (an edge-aware wavelet filter that stays inside each face) removes the noise of the
-// light map. Nothing of this runs per frame: the materials read the atlas.
+// All texels of the bake atlas hold irradiance: the light that arrives at a surface, before the
+// albedo.
 
 import * as THREE from 'three';
 import { MeshBVH, MeshBVHUniformStruct, FloatVertexAttributeTexture, BVHShaderGLSL, SAH } from 'three-mesh-bvh';
@@ -29,16 +7,13 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { LM, FaceRegistry } from './geometry.js';
 
 const params = new URLSearchParams(location.search);
-// The bake atlas, shared by every material that reads it (src/look.js, src/books.js).
 export const BAKE = { uBakeAtlas: { value: null }, uBakeRef: { value: 1 } };
 
 export const GI = {
   on: params.get('gi') !== '0',
-  // The number of passes of each phase (each pass traces 4 indirect rays per texel).
   passes: (params.get('bakepasses') ?? '6,10,40').split(',').map(Number),
 };
 
-// Starts the build of a scene: boxes register their light-map faces, lamps their light.
 export function beginScene() {
   LM.faces = GI.on ? new FaceRegistry() : null;
   LM.lamps = [];
@@ -53,10 +28,6 @@ export function endScene() {
   return out;
 }
 
-// --- Static geometry ---
-
-// Replaces each static InstancedMesh of a group (decor, lamps, balusters) by a merged mesh for
-// each material, so that each vertex can have its own bake texel.
 function flattenInstances(group, skip) {
   const list = [];
   group.traverse((o) => {
@@ -106,7 +77,6 @@ function flattenInstances(group, skip) {
 
 const isCoarseLevel = (o) => o.parent?.isLOD && o.parent.levels.findIndex((l) => l.object === o) > 0;
 
-// The average colour of a texture, read once from its image.
 const avgCache = new WeakMap();
 export function textureAverage(tex) {
   if (!tex) return [1, 1, 1];
@@ -119,7 +89,6 @@ export function textureAverage(tex) {
     const ctx = c.getContext('2d', { willReadFrequently: true });
     if (img && (img.width || img.data)) {
       if (img.data) {
-        // A DataTexture.
         const d = img.data;
         let r = 0, g = 0, b = 0, n = 0;
         const step = Math.max(4, Math.floor(d.length / 4 / 4096) * 4);
@@ -141,7 +110,7 @@ export function textureAverage(tex) {
   return out;
 }
 
-// The diffuse albedo of a material for the bounce light, in linear RGB.
+// In linear RGB.
 export function albedoOf(mat) {
   if (mat.userData.albedo) return mat.userData.albedo;
   const c = mat.color ?? new THREE.Color(1, 1, 1);
@@ -151,8 +120,7 @@ export function albedoOf(mat) {
   return [c.r * t[0] * k, c.g * t[1] * k, c.b * t[2] * k].map((v) => Math.min(0.92, v));
 }
 
-// --- The cache of baked atlases (IndexedDB). `bakecache=0` turns it off. Bump BAKE_VERSION
-// when the bake changes. ---
+// Bump BAKE_VERSION when the bake changes.
 const BAKE_VERSION = 'v12';
 function cacheDb() {
   if (params.get('bakecache') === '0' || typeof indexedDB === 'undefined') return Promise.resolve(null);
@@ -185,8 +153,6 @@ async function cachePut(key, data) {
     } catch { resolve(); }
   });
 }
-
-// --- The bake ---
 
 const VERT = /* glsl */ `
 in vec3 position;
@@ -421,9 +387,7 @@ void main() {
 }
 `;
 
-// A Gaussian blur inside the light map, one direction at a time: it mixes only texels of the same
-// face, weighted by their validity (a texel inside a solid has none). Dense taps: a sparse
-// (à-trous) filter leaves a comb of stripes near the edges of a face.
+// Dense taps: a sparse (à-trous) filter leaves a comb of stripes near the edges of a face.
 const FILTER_FRAG = /* glsl */ `
 precision highp float;
 uniform sampler2D src;
@@ -501,8 +465,6 @@ function floatTarget(w, h, { count = 1, half = false, linear = false } = {}) {
   });
 }
 
-// Sky: an equirectangular HDR panorama. Returns the sky without the sun (for the bake), the
-// direction of the sun, and its irradiance at normal incidence.
 export function splitSun(texture, { threshold = 40 } = {}) {
   const img = texture.image;
   const W = img.width, H = img.height;
@@ -523,7 +485,6 @@ export function splitSun(texture, { threshold = 40 } = {}) {
   let wsum = 0;
   const flip = texture.flipY;
   for (let y = 0; y < H; y++) {
-    // Row y of the data is at the top of the image when the texture is flipped on upload.
     const v = flip ? 1 - (y + 0.5) / H : (y + 0.5) / H;
     const lat = (v - 0.5) * Math.PI;
     const omega = (2 * Math.PI / W) * (Math.PI / H) * Math.cos(lat);
@@ -545,8 +506,6 @@ export function splitSun(texture, { threshold = 40 } = {}) {
   }
   const tex = new THREE.DataTexture(out, W, H, THREE.RGBAFormat, THREE.FloatType);
   tex.flipY = false;
-  // The data rows run from the bottom (v = 0) when flipY was false; with a flipped source, the
-  // rows of `out` follow the source rows, so the texture must be flipped in the same way.
   if (flip) {
     const rows = new Float32Array(out.length);
     for (let y = 0; y < H; y++) rows.set(out.subarray(y * W * 4, (y + 1) * W * 4), (H - 1 - y) * W * 4);
@@ -559,8 +518,7 @@ export function splitSun(texture, { threshold = 40 } = {}) {
   return { sky: tex, sunDir: dir, sunE: E, median };
 }
 
-// Bakes the light of a scene. `sky` is {sky, sunDir, sunE} (sunDir rotated already), `skyRot`
-// turns the panorama about the vertical axis. Returns the atlas and a dispose function.
+// `sky.sunDir` is rotated already; `skyRot` turns the panorama about the vertical axis.
 export async function bake(ctx, renderer, { filterA = [2.2, 1.2], filterB = [0.8], cacheKey = null, faces, lamps = [], portals = null, sky, skyRot = 0, skyScale = 1, sunScale = 1, onProgress = () => {}, texel = 0.04 }) {
   const t0 = performance.now();
   const group = ctx.group;
@@ -569,7 +527,6 @@ export async function bake(ctx, renderer, { filterA = [2.2, 1.2], filterB = [0.8
   flattenInstances(group, isBook);
   group.updateMatrixWorld(true);
 
-  // The meshes of the bake.
   const lmMeshes = [], vMeshes = [];
   group.traverse((o) => {
     if (!o.isMesh || isBook(o) || o.userData.noBake) return;
@@ -585,7 +542,6 @@ export async function bake(ctx, renderer, { filterA = [2.2, 1.2], filterB = [0.8
   const len = (v) => Math.hypot(v[0], v[1], v[2]);
   const pv = new THREE.Vector3(), nv = new THREE.Vector3();
 
-  // --- Vertex samples, deduplicated by position and normal within each mesh. ---
   const vSamples = [];
   const vMap = [];
   for (const m of vMeshes) {
@@ -599,10 +555,7 @@ export async function bake(ctx, renderer, { filterA = [2.2, 1.2], filterB = [0.8
     const nm = new THREE.Matrix3().getNormalMatrix(m.matrixWorld);
     if (!g.boundingSphere) g.computeBoundingSphere();
     const scale = m.matrixWorld.getMaxScaleOnAxis();
-    // About 2,000 samples at most for one mesh.
-    // A large mesh (a plant, or the merged furniture of a hall) shares one sample among the
-    // vertices of a cell of 1.5 cm with about the same normal; a larger cell would join parts
-    // that touch (the top of a leg and the seat above it).
+    // A larger cell would join parts that touch (the top of a leg and the seat above it).
     const cell = pos.count > 20000 ? 0.015 : 0.002;
     const nq = pos.count > 20000 ? 4 : 8;
     const keyMap = new Map();
@@ -625,8 +578,6 @@ export async function bake(ctx, renderer, { filterA = [2.2, 1.2], filterB = [0.8
   const bs = ctx.bookSet;
   const nBooks = bs ? bs.count : 0;
 
-  // --- The BVH of the static scene. Each vertex has an albedo and a source of its irradiance:
-  // [0, face, s, t] (a light-map face), [1, sample] (a vertex sample), or [2, book] (a book). ---
   const geos = [];
   const pushGeo = (geo, albedo, src, twoSided) => {
     const n = geo.attributes.position.count;
@@ -648,7 +599,6 @@ export async function bake(ctx, renderer, { filterA = [2.2, 1.2], filterB = [0.8
       fn(gr, mat);
     }
   };
-  // World positions and the given attributes for the triangles of one group, non-indexed.
   const triangles = (m, gr, attrs) => {
     const g = m.geometry;
     const index = g.index;
@@ -683,7 +633,6 @@ export async function bake(ctx, renderer, { filterA = [2.2, 1.2], filterB = [0.8
       pushGeo(geo, albedoOf(mat), outs[0], mat.side === THREE.DoubleSide);
     });
   });
-  // The books as blocks: one box for each run of books on a shelf.
   if (bs) {
     const runs = new Map();
     bs.placements.forEach((p, i) => {
@@ -724,8 +673,6 @@ export async function bake(ctx, renderer, { filterA = [2.2, 1.2], filterB = [0.8
   const bvh = new MeshBVH(bvhGeo, { strategy: SAH, maxLeafTris: 4 });
   const tBvh = performance.now() - tBvh0;
 
-  // --- Faces that need no light: inside a solid, or outside the building. Rays from a few points
-  // of each face tell: a face is dead when every point sees only back faces or only the sky. ---
   const tCull0 = performance.now();
   const ray = new THREE.Ray();
   const dirs = [];
@@ -735,8 +682,8 @@ export async function bake(ctx, renderer, { filterA = [2.2, 1.2], filterB = [0.8
     dirs.push([r * Math.cos(phi), r * Math.sin(phi), Math.sqrt(1 - u)]);
   }
   const dead = new Uint8Array(faceList.length);
-  // A grid of 4 × 4 points: a long face that is mostly inside a wall (the soffit of a window
-  // whose box runs along the whole wall) stays alive if one point sees the room.
+  // A long face that is mostly inside a wall (the soffit of a window whose box runs along the whole
+  // wall) stays alive if one point sees the room.
   const pts = [[0.5, 0.5]];
   for (const a of [0.125, 0.375, 0.625, 0.875]) for (const b of [0.125, 0.375, 0.625, 0.875]) pts.push([a, b]);
   const ta = new THREE.Vector3(), tb = new THREE.Vector3(), nn = new THREE.Vector3();
@@ -764,10 +711,8 @@ export async function bake(ctx, renderer, { filterA = [2.2, 1.2], filterB = [0.8
   }
   const tCull = performance.now() - tCull0;
 
-  // --- Atlas layout ---
   const extra = vSamples.length + nBooks * 2;
   const extraRows = Math.ceil(extra / W) + 1;
-  // Chooses the texel size so that the faces fit. The first row starts after a dead texel at (0, 0).
   let size = texel;
   let layout;
   for (let attempt = 0; attempt < 30; attempt++) {
@@ -779,7 +724,6 @@ export async function bake(ctx, renderer, { filterA = [2.2, 1.2], filterB = [0.8
   const N = W * H;
   const gpos = new Float32Array(N * 4);
   const gnor = new Float32Array(N * 4);
-  // Light-map texels.
   for (let f = 0; f < faceList.length; f++) {
     const face = faceList[f];
     const r = layout.rects[f];
@@ -803,7 +747,6 @@ export async function bake(ctx, renderer, { filterA = [2.2, 1.2], filterB = [0.8
       }
     }
   }
-  // Vertex and book texels, after the faces.
   let cursor = (layout.height + 1) * W;
   const texelOf = (k) => [k % W, Math.floor(k / W)];
   const vBase = cursor;
@@ -822,8 +765,8 @@ export async function bake(ctx, renderer, { filterA = [2.2, 1.2], filterB = [0.8
       const nrm = pl.bay.normal;
       m.copy(bs.matrices[i]);
       for (let h = 0; h < 2; h++) {
-        // On the spine, but at least at the front of the shelf, so that a book that stands back
-        // does not sample inside the block of its neighbours.
+        // At least at the front of the shelf: a book that stands back would sample inside the block
+        // of its neighbours.
         p.set(0, h ? 0.3 : -0.25, 0.5).applyMatrix4(m);
         const front = pl.bay.normal.dot(new THREE.Vector3().subVectors(pl.bay.origin, p));
         p.addScaledVector(nrm, Math.max(0, front) + 0.004);
@@ -833,7 +776,6 @@ export async function bake(ctx, renderer, { filterA = [2.2, 1.2], filterB = [0.8
       }
     }
   }
-  // The light-map coordinates of a face point; a dead face reads the dead texel (0, 0).
   const lmUvOf = (f, s, t, out, o) => {
     const r = layout.rects[f];
     if (f < 0 || !r) { out[o] = 0.5 / W; out[o + 1] = 0.5 / H; return; }
@@ -866,7 +808,6 @@ export async function bake(ctx, renderer, { filterA = [2.2, 1.2], filterB = [0.8
     }
     bs.mesh.geometry.setAttribute('aBake', new THREE.InstancedBufferAttribute(a, 4));
   }
-  // The irradiance lookups of the BVH vertices, now that the atlas is laid out.
   {
     const ref = bvhGeo.attributes.ref.array;
     const tmp = [0, 0];
@@ -892,8 +833,6 @@ export async function bake(ctx, renderer, { filterA = [2.2, 1.2], filterB = [0.8
   const refTex = new FloatVertexAttributeTexture();
   refTex.updateFrom(bvhGeo.attributes.ref);
 
-  // --- The cache: an atlas baked before for the same scene, scheme, and layout (IndexedDB) ---
-  // A fingerprint of the geometry, so that a change of a scene never reads a stale bake.
   let fp = 0;
   faceList.forEach((f, i) => { fp = (fp + (f.p00[0] * 3.1 + f.p00[1] * 5.7 + f.p00[2] * 7.3 + f.p11[0] * 1.3 + f.p11[2] * 2.9) * ((i % 97) + 1)) % 1e9; });
   vSamples.forEach((v, i) => { fp = (fp + (v[0] * 3.1 + v[1] * 5.7 + v[2] * 7.3) * ((i % 89) + 1)) % 1e9; });
@@ -916,7 +855,6 @@ export async function bake(ctx, renderer, { filterA = [2.2, 1.2], filterB = [0.8
     return { atlas: target.texture, target, width: W, height: H, stats, layout, faceList, lmMeshes, vMeshes };
   }
 
-  // --- GPU resources ---
   const gPosTex = new THREE.DataTexture(gpos.subarray(0, N * 4), W, H, THREE.RGBAFormat, THREE.FloatType);
   const gNorTex = new THREE.DataTexture(gnor.subarray(0, N * 4), W, H, THREE.RGBAFormat, THREE.FloatType);
   for (const t of [gPosTex, gNorTex]) { t.needsUpdate = true; t.minFilter = t.magFilter = THREE.NearestFilter; }
@@ -968,13 +906,11 @@ export async function bake(ctx, renderer, { filterA = [2.2, 1.2], filterB = [0.8
     renderer.setRenderTarget(target);
     renderer.render(pass.scene, camera);
   };
-  // Clears a target to zero.
   const clear = (target) => {
     renderer.setRenderTarget(target);
     renderer.setClearColor(0x000000, 0);
     renderer.clear(true, false, false);
   };
-  // Blurs `src` into `out`: one horizontal and one vertical pass for each sigma.
   const filterChain = (src, out, sigmas, lumSigma) => {
     if (params.has('nofilter')) sigmas = [0.01];
     let s = src;
@@ -990,7 +926,7 @@ export async function bake(ctx, renderer, { filterA = [2.2, 1.2], filterB = [0.8
     });
   };
   const frame = () => new Promise((r) => setTimeout(r, 0));
-  // The rows of the atlas that hold samples, drawn in bands so that no draw takes long.
+  // In bands, so that no draw takes long.
   const band = Math.max(64, Math.floor(1_200_000 / W));
   clear(finals[0]);
   let prev = finals[0];
@@ -1026,7 +962,6 @@ export async function bake(ctx, renderer, { filterA = [2.2, 1.2], filterB = [0.8
         await frame();
       }
     }
-    // Denoises the indirect light strongly and the direct light lightly, then adds them.
     const res = acc[a];
     const last = phase === GI.passes.length - 1;
     // The indirect light is smooth: a wide blur. The direct light keeps its edges (sun patches).
@@ -1042,7 +977,6 @@ export async function bake(ctx, renderer, { filterA = [2.2, 1.2], filterB = [0.8
   renderer.setRenderTarget(prevState.target);
   renderer.autoClear = prevState.autoClear;
   renderer.readRenderTargetPixels(prev, 0, 0, 1, 1, new Uint16Array(4));
-  // Frees everything but the final atlas.
   if (params.has('keepbake')) window.__bakeDebug = { acc, dA, dB, work };
   else for (const t of [...acc, ...work, dA, dB, finals[0] === prev ? finals[1] : finals[0]]) t.dispose();
   for (const t of [gPosTex, gNorTex, albedoTex, refTex, lampTex, portalTex]) t.dispose();
@@ -1062,15 +996,14 @@ export async function bake(ctx, renderer, { filterA = [2.2, 1.2], filterB = [0.8
   return { atlas: prev.texture, target: prev, width: W, height: H, stats, layout, faceList, lmMeshes, vMeshes };
 }
 
-// Shelf packing of the light-map faces. Each face gets nx × ny texels (one at each end of the
-// face, so that the texels span it exactly) and a border of one texel.
+// Each face gets a texel at each of its ends, so that the texels span it exactly, and a border of
+// one texel.
 function packFaces(faces, texel, W, dead) {
   const rects = new Array(faces.length);
   const order = faces.map((f, i) => {
     if (dead[i]) return null;
     const la = Math.hypot(f.p10[0] - f.p00[0], f.p10[1] - f.p00[1], f.p10[2] - f.p00[2]);
     const lb = Math.hypot(f.p01[0] - f.p00[0], f.p01[1] - f.p00[1], f.p01[2] - f.p00[2]);
-    // High surfaces (ceilings, the tops of tall walls) get half the density.
     const high = Math.min(f.p00[1], f.p10[1], f.p01[1]) > 3.6 && (f.p00[1] % 4.8) > 3.6 ? 2 : 1;
     const t = texel * high;
     const nx = Math.max(2, Math.min(W - 2, Math.ceil(la / t) + 1));

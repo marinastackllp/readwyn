@@ -45,7 +45,6 @@ fn finds_footnotes_at_the_bottom_of_a_page() {
     lines.push(line("It goes on.", 50.0, 120.0, 369.0, 8.0));
     let notes = footnote_lines(&lines, 10.0, 12.0);
     assert_eq!(notes, HashSet::from([20, 21]));
-    // A smaller line without a marker is not a note.
     lines[20] = line("A caption below a figure.", 50.0, 200.0, 360.0, 8.0);
     assert!(footnote_lines(&lines, 10.0, 12.0).is_empty());
 }
@@ -168,8 +167,6 @@ fn makes_furniture_keys() {
 
 #[test]
 fn ranks_many_heading_sizes_in_linear_time() {
-    // A crafted document can give each heading a size of its own. The rank of each
-    // heading must not scan the list of sizes: 100,000 headings took about 5e9 steps.
     const HEADINGS: usize = 100_000;
     let levels = ryn_test_rules::cpu::within(
         std::time::Duration::from_secs(10),
@@ -192,14 +189,12 @@ fn ranks_many_heading_sizes_in_linear_time() {
             blocks.into_iter().map(|b| b.kind).collect::<Vec<Kind>>()
         },
     );
-    // The largest size is level 1, the next level 2, and the rest stop at level 6.
     assert_eq!(levels[HEADINGS - 1], Kind::Heading(1));
     assert_eq!(levels[HEADINGS - 2], Kind::Heading(2));
     assert_eq!(levels[HEADINGS - 5], Kind::Heading(5));
     assert_eq!(levels[0], Kind::Heading(6));
 }
 
-/// The text of a paragraph of these lines in a book that holds only this paragraph.
 fn paragraph(lines: &[&str]) -> String {
     let block = Block {
         kind: Kind::Paragraph,
@@ -223,7 +218,6 @@ fn the_second_half_of_a_split_word_is_not_a_word_of_the_book() {
         paragraph(&["he waited for a very for-", "midable enemy to come"]),
         "he waited for a very formidable enemy to come"
     );
-    // "assured" occurs also inside a line.
     assert_eq!(
         paragraph(&["her self was assured and self-", "assured she went"]),
         "her self was assured and self-assured she went"
@@ -253,7 +247,6 @@ fn a_number_that_breaks_after_its_hyphen_gets_no_space() {
             ["late in the 20th-", "century city"],
             "late in the 20th-century city",
         ),
-        // The hyphen of a word that the text leaves open keeps its space.
         (["a 20-", "or 30-year loan"], "a 20- or 30-year loan"),
         (["in 1914 –", "1918 was far"], "in 1914 – 1918 was far"),
     ] {
@@ -331,7 +324,6 @@ fn the_leader_dots_of_a_table_row_go() {
     }
 }
 
-/// A page of 20 lines of text, 12 points apart, whose last line holds `last`.
 fn text_page(last: &str) -> Vec<Line> {
     (0..20)
         .map(|i| {
@@ -341,8 +333,6 @@ fn text_page(last: &str) -> Vec<Line> {
         .collect()
 }
 
-/// The texts that `remove_furniture` leaves of each page, without the lines of
-/// `text_page` that say nothing.
 fn left_texts(mut pages: Vec<Vec<Line>>) -> Vec<Vec<String>> {
     remove_furniture(&mut pages);
     pages
@@ -362,7 +352,6 @@ fn a_short_last_line_of_the_text_is_no_page_number() {
         page.push(line("12", 195.0, 205.0, 368.0, 10.0));
         assert_eq!(left_texts(vec![page]), [[last]]);
     }
-    // The same at the top of a page.
     let mut page = text_page("the end");
     page[0].pieces[0].text = "1865.".into();
     assert_eq!(left_texts(vec![page]), [["1865.", "the end"]]);
@@ -380,8 +369,6 @@ fn page_numbers_close_to_the_text_go() {
     assert_eq!(left_texts(pages), [["the end"]; 3]);
 }
 
-/// The pages of a book: for each, the number at the top with its size, and the number at
-/// the foot.
 fn numbered_pages(numbers: &[(&str, f64, &str)]) -> Vec<Vec<Line>> {
     numbers
         .iter()
@@ -417,7 +404,6 @@ fn a_chapter_number_at_the_top_of_a_page_stays() {
             ]
         );
     }
-    // Chapter 1 starts on page 1, and the page numbers have the size of the text.
     let mut pages = numbered_pages(&[("1", 10.0, "1"), ("", 10.0, "2"), ("", 10.0, "3")]);
     for page in &mut pages {
         page.last_mut().unwrap().size = 10.0;
@@ -426,7 +412,6 @@ fn a_chapter_number_at_the_top_of_a_page_stays() {
         left_texts(pages),
         [vec!["1", "the end"], vec!["the end"], vec!["the end"]]
     );
-    // The page number stands above the number of the chapter.
     for size in [10.0, 20.0] {
         let mut pages = numbered_pages(&[("1", size, ""), ("", size, ""), ("", size, "")]);
         for (page, number) in pages.iter_mut().zip(["7", "8", "9"]) {
@@ -437,13 +422,11 @@ fn a_chapter_number_at_the_top_of_a_page_stays() {
             [vec!["1", "the end"], vec!["the end"], vec!["the end"]]
         );
     }
-    // A chapter on each page, as in a book of poems.
     let pages = numbered_pages(&[("1", 20.0, "7"), ("2", 20.0, "8"), ("3", 20.0, "9")]);
     assert_eq!(
         left_texts(pages),
         [["1", "the end"], ["2", "the end"], ["3", "the end"]]
     );
-    // A page that holds only the number of a part and the page number.
     let mut pages = numbered_pages(&[("", 20.0, "6"), ("1", 20.0, "7"), ("", 20.0, "8")]);
     pages[1].retain(|l| ["1", "7"].contains(&l.text().as_str()));
     assert_eq!(left_texts(pages), [["the end"], ["1"], ["the end"]]);
@@ -453,11 +436,9 @@ fn a_chapter_number_at_the_top_of_a_page_stays() {
 fn large_page_numbers_go() {
     let pages = numbered_pages(&[("7", 14.0, ""), ("8", 14.0, ""), ("9", 14.0, "")]);
     assert_eq!(left_texts(pages), [["the end"]; 3]);
-    // The first page of a chapter has its page number at the foot.
     let mut pages = numbered_pages(&[("7", 14.0, ""), ("", 14.0, "8"), ("9", 14.0, "")]);
     pages[1].last_mut().unwrap().size = 14.0;
     assert_eq!(left_texts(pages), [["the end"]; 3]);
-    // The number of the chapter at the top of each page.
     let pages = numbered_pages(&[("3", 14.0, "7"), ("3", 14.0, "8"), ("3", 14.0, "9")]);
     assert_eq!(left_texts(pages), [["the end"]; 3]);
 }
@@ -481,8 +462,6 @@ fn chinese_and_japanese_lines_join_without_a_space() {
     }
 }
 
-/// The text of a book of these pages, each with 20 full lines, of which the last (the
-/// first) line is the given one, and the marks of its page numbers.
 fn text_over_pages(pages: &[(&str, &str, &[&str])]) -> String {
     let markers: Vec<Vec<String>> = pages
         .iter()
@@ -574,7 +553,6 @@ fn the_only_text_of_a_page_is_no_running_header() {
         "one", "two", "three", "four", "five", "six", "seven", "eight",
     ]
     .map(|n| format!("Here sat animal number {n}."));
-    // Pages with one sentence and a page number.
     let page = |n: usize, text: &str| {
         vec![
             line(text, 50.0, 350.0, 100.0, 14.0),
@@ -583,7 +561,6 @@ fn the_only_text_of_a_page_is_no_running_header() {
     };
     let pages = sentences.iter().zip(1..).map(|(s, n)| page(n, s)).collect();
     assert_eq!(left_texts(pages), sentences.each_ref().map(|s| [s.clone()]));
-    // Pages with a sentence at the top and at the bottom.
     let pages = sentences
         .iter()
         .map(|s| {
@@ -611,7 +588,6 @@ fn a_running_header_that_differs_on_each_page_goes() {
         })
         .collect();
     let mut left = vec![vec!["the end".to_owned()]; 6];
-    // Pages with a plate: the header and a caption.
     for title in ["jj", "kk", "nn", "oo", "pp", "qq", "rr", "ss", "tt", "uu"] {
         pages.push(vec![
             line(title, 50.0, 150.0, 60.0, 10.0),
@@ -622,8 +598,6 @@ fn a_running_header_that_differs_on_each_page_goes() {
     assert_eq!(left_texts(pages), left);
 }
 
-/// The text of a book whose pages have these numbers in the left margin, or in the right
-/// one after a ">", one at every second line.
 fn text_beside_numbers(pages: &[&[&str]]) -> String {
     let pages = pages
         .iter()
@@ -711,7 +685,6 @@ fn a_compound_that_breaks_at_a_later_hyphen_keeps_it() {
             ["a jack-in-the-box is a jack-", "in-the-box always"],
             "a jack-in-the-box is a jack-in-the-box always",
         ),
-        // The last part is the first half of a split word.
         (
             ["with confidence and self-confi-", "dence he went"],
             "with confidence and self-confidence he went",
@@ -728,7 +701,6 @@ fn a_compound_that_breaks_at_a_later_hyphen_keeps_it() {
             ["he formed an informed man in a well-in-", "formed way"],
             "he formed an informed man in a well-informed way",
         ),
-        // One letter between two hyphens is no half of a split word.
         (
             ["une telle chose, demanda-t-", "elle encore"],
             "une telle chose, demanda-t-elle encore",
@@ -738,7 +710,6 @@ fn a_compound_that_breaks_at_a_later_hyphen_keeps_it() {
             ["il se demanda-", "t-il encore"],
             "il se demanda-t-il encore",
         ),
-        // Two hyphens are a dash.
         (
             ["he left with me and came--with-", "out me"],
             "he left with me and came--without me",

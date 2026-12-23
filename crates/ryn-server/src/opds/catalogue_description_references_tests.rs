@@ -1,6 +1,3 @@
-//! A description without tags can hold character references: a reader app shows the
-//! characters, not the code.
-
 use super::description_html;
 
 #[test]

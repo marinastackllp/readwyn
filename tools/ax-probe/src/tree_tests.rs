@@ -71,18 +71,15 @@ fn the_roles_of_both_systems_meet_in_one_vocabulary() {
     assert_eq!(mac_role("AXCheckBox", "AXSwitch"), "switch");
     assert_eq!(mac_role("AXCheckBox", ""), "checkbox");
     assert_eq!(atspi_role("radio button"), mac_role("AXRadioButton", ""));
-    // AccessKit: `Role::Tab` is a radio button with the subrole AXTabButton on macOS.
     assert_eq!(
         atspi_role("page tab"),
         mac_role("AXRadioButton", "AXTabButton")
     );
-    // A role outside the vocabulary keeps its name.
     assert_eq!(atspi_role("ruler"), "ruler");
 }
 
 #[test]
 fn an_error_toast_a_status_and_a_dialog_have_one_role_on_both_systems() {
-    // AccessKit: `Role::Alert` (an error toast), `Role::Status`, and `Role::Dialog`.
     assert_eq!(mac_role("AXGroup", "AXApplicationAlert"), "alert");
     assert_eq!(atspi_role("notification"), "alert");
     assert_eq!(mac_role("AXGroup", "AXApplicationStatus"), "status");
@@ -95,13 +92,10 @@ fn an_error_toast_a_status_and_a_dialog_have_one_role_on_both_systems() {
 
 #[test]
 fn a_toggle_button_and_a_tab_have_one_role_on_both_systems() {
-    // AccessKit: `Role::Button` with a toggled state (Listen of the reader), and
-    // `Role::Tab` (the tabs of Settings and of the Notebook).
     assert_eq!(mac_role("AXCheckBox", "AXToggle"), "button");
     assert_eq!(atspi_role("toggle button"), "button");
     assert_eq!(mac_role("AXRadioButton", "AXTabButton"), "tab");
     assert_eq!(atspi_role("page tab"), "tab");
-    // A check box and a radio button keep their roles.
     assert_eq!(mac_role("AXCheckBox", ""), "checkbox");
     assert_eq!(mac_role("AXRadioButton", ""), "radio");
 }

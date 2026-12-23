@@ -1,17 +1,11 @@
-# The website readwyn.com. Build it with tools/site: the script passes the version of the
-# workspace Cargo.toml to the templates as READWYN_VERSION.
 base_url = "https://readwyn.com"
 title = "Readwyn"
 compile_sass = false
-# Minifies each page with its inline styles: the page is the first request.
 minify_html = true
 build_search_index = false
 generate_sitemap = true
 generate_robots_txt = true
-# Feeds are per section. /linux/latest.json is the feed of the section content/linux/: the
-# update check of the Linux app reads it. /blog/atom.xml and /blog/latest.json (a JSON Feed)
-# are the feeds of the blog. Zola gives every section with feeds both files, so
-# /linux/atom.xml is an empty feed.
+# The update check of the Linux app reads /linux/latest.json.
 generate_feeds = false
 feed_filenames = ["latest.json", "atom.xml"]
 
@@ -19,12 +13,7 @@ feed_filenames = ["latest.json", "atom.xml"]
 render_emoji = false
 
 [extra]
-# Empty until the listing and the package host exist. While a value is empty, the download page
-# shows "Not yet available" in place of its links. docs/information/website.md,
-# "Hosting and downloads", tells when to set files_url, and to which value.
 mac_app_store = ""
-# The listing of the Microsoft Store: empty until it exists ("Coming to the Microsoft Store").
 microsoft_store = ""
 files_url = ""
-# The public repository: the links to the source code in the templates.
 github = "https://github.com/marinastackllp/readwyn"

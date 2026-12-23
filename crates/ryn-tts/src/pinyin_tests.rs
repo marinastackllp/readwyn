@@ -35,8 +35,6 @@ fn a_syllable_without_an_initial_takes_y_or_w() {
 fn u_with_two_dots_follows_the_spelling_rules() {
     assert_eq!(written("tS;y35 tS;yE35 S;y51"), ["ju2", "jue2", "xu4"]);
     assert_eq!(written("ny21"), ["nv3"]);
-    // 巡, 云, 群, 军 (沉淪, Project Gutenberg #27636): espeak-ng writes the final "ün" as
-    // "y@" or "yi" before "n".
     assert_eq!(
         written("S;'y@35n_| j'y@35n_| tS;h'yi35n_| tS;'y@55n_|"),
         ["xun2", "yun2", "qun2", "jun1"]
@@ -85,6 +83,5 @@ fn a_year_is_read_digit_by_digit_and_a_time_with_dian() {
     assert_eq!(numbers("1984年，灯塔"), "一九八四年，灯塔");
     assert_eq!(numbers("2005年"), "二零零五年");
     assert_eq!(numbers("火车在3:15离开"), "火车在3点15离开");
-    // Other numbers stay for espeak-ng: "42个", "12345年".
     assert_eq!(numbers("42个小时，12345年"), "42个小时，12345年");
 }

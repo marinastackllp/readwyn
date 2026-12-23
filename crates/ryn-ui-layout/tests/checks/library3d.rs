@@ -1,8 +1,3 @@
-//! The 3D library in the window: the entry button, the top bar, the cards, the search,
-//! the panel of a book, and the way back from the book screen (`Library3d*.dc.html`).
-//!
-//! A screen reader on the entry button and the opening of the 3D library.
-
 use crate::common;
 
 use common::*;
@@ -115,14 +110,11 @@ fn the_3d_library_fills_the_window_with_its_top_bar_beside_the_window_controls()
         Screen::Library3d
     );
     let bar = bounds(vcx, "library3d-bar");
-    // On macOS the bar starts right of the window controls of the system; Linux has none
-    // there (`LinuxLibrary3d.dc.html`).
     let left = if cfg!(target_os = "linux") { 20. } else { 92. };
     assert_eq!((f(bar.origin.x), f(bar.origin.y)), (left, 9.));
     assert_eq!(f(bar.size.height), 34.);
     assert!(vcx.debug_bounds("library3d-window").is_none());
     assert!(vcx.debug_bounds("window-close").is_none());
-    // The middle of the bar is the middle of the 52 px strip of the window controls.
     assert_eq!(f(bar.origin.y) + f(bar.size.height) / 2., 26.);
     let scene = bounds(vcx, "library3d-scene");
     assert_eq!((f(scene.size.width), f(scene.size.height)), (1280., 800.));
@@ -281,10 +273,6 @@ fn a_guest_mac_reads_privately_and_sees_no_reading_values() {
     assert!(p.rows.iter().all(|(label, _)| *label != "Status"));
 }
 
-/// Taking a book out frees the pointer for the panel. "Put back", Esc, a movement key, or a
-/// click on the scene puts the book back and locks the pointer again if it was locked
-/// before the take-out, so that the mouse turns the view at once, without a click. A
-/// take-out with the pointer free (after a search) leaves it free.
 #[test]
 fn put_back_locks_the_pointer_again_if_it_was_locked_before_the_take_out() {
     let fake = fake();
@@ -339,7 +327,6 @@ fn put_back_locks_the_pointer_again_if_it_was_locked_before_the_take_out() {
     l3d.update(vcx, |l, cx| l.put_back(cx));
     settle(vcx);
     assert!(!locked(vcx), "free before the take-out");
-    // The lock needs the key window: in the background, the pointer stays free.
     l3d.update(vcx, |l, cx| l.lock_pointer(cx));
     take(vcx);
     vcx.deactivate_window();
@@ -357,7 +344,6 @@ fn c_crouches_v_rises_on_tiptoe_and_a_movement_key_stands() {
     fake.settings_3d.lock().unwrap().controls_shown = true;
     let (_view, l3d, vcx) = enter(fake);
     let feet = l3d.read_with(vcx, |l, _| l.pose().unwrap().eye.y) - EYE;
-    // The movement runs at the frames, with the time of the clock.
     let wait = |vcx: &mut VisualTestContext, seconds: f64| {
         let end = std::time::Instant::now() + std::time::Duration::from_secs_f64(seconds);
         while std::time::Instant::now() < end {
@@ -678,10 +664,6 @@ fn pump(
     done(vcx)
 }
 
-/// "Read" opens the reader at once, in the background, while the user carries the book to
-/// the table: the window lays out the spread that the reader shows first and paints its
-/// pages for the open book. The reader that then shows is that reader, on that
-/// spread: the book opens once.
 #[test]
 fn read_prepares_the_reader_and_the_open_book_shows_its_first_spread() {
     let fake = fake();
@@ -819,11 +801,8 @@ fn the_way_back_waits_a_short_moment_for_the_pages_where_the_user_stopped() {
     settle(vcx);
     let reader = view.read_with(vcx, |v, _| v.reader.clone().unwrap());
     reader.update(vcx, |r, cx| r.close_book(cx));
-    // The wait starts at the close. It is checked before `settle`: `settle` paints the
-    // pages of the way back on the test executor, and a slow painting (near 400 ms on the
-    // Linux build server) is longer than the wait itself. Without a GPU (a Linux container)
-    // the view has no renderer and no pages to wait for: the wait can end at once
-    // (`pages_ready`).
+    // Check before `settle`: it paints the pages of the way back, and a slow painting (near 400 ms
+    // on the Linux build server) is longer than the wait.
     if l3d.read_with(vcx, |l, _| l.has_renderer()) {
         assert!(l3d.read_with(vcx, |l, _| l.return_waits()));
     }
@@ -916,7 +895,6 @@ fn with_linux_chrome_the_bar_starts_20_px_in_and_the_controls_stand_at_the_top_r
     let bar = bounds(vcx, "library3d-bar");
     assert_eq!((f(bar.origin.x), f(bar.origin.y)), (20., 9.));
     assert_eq!(f(bar.size.height), 34.);
-    // `.l3win`: 20 px in from the right, at the height of the bar, 5 px of padding.
     let panel = bounds(vcx, "library3d-window");
     assert_eq!(f(panel.right()), 1280. - 20.);
     assert_eq!((f(panel.origin.y), f(panel.size.height)), (9., 34.));
@@ -1052,8 +1030,6 @@ fn a_cover_that_the_backend_cannot_give_is_asked_once_in_a_visit() {
     assert!(l3d.read_with(vcx, |l, _| l.covers_for_renderer().is_empty()));
 }
 
-/// "Enter the library" read as a step that the reader already took: its description says
-/// that it opens the 3D library. Its name is now "Enter the 3D library" too.
 #[test]
 fn the_entry_button_says_that_it_opens_the_3d_library() {
     let mut cx = TestAppContext::single();
@@ -1071,8 +1047,6 @@ fn the_entry_button_says_that_it_opens_the_3d_library() {
     );
 }
 
-/// The words "Opening your library…" of the 3D library are a live status. Otherwise they
-/// are heard only in flat review.
 #[test]
 fn the_opening_of_the_3d_library_is_said() {
     let mut cx = TestAppContext::single();
@@ -1100,9 +1074,6 @@ fn the_opening_of_the_3d_library_is_said() {
     }
 }
 
-/// The state "failed" (`Library3dFailed.dc.html`): an error of the renderer takes away
-/// "Opening your library…" and the top bar. An alert stands in the middle, a screen reader
-/// speaks it at once, and its button, which has the focus, goes back to the library.
 #[test]
 fn an_error_of_the_renderer_shows_an_alert_whose_button_goes_back_to_the_library() {
     let (view, l3d, vcx) = enter(fake());
@@ -1114,8 +1085,6 @@ fn an_error_of_the_renderer_shows_an_alert_whose_button_goes_back_to_the_library
         l3d.read_with(vcx, |l, _| l.failed()),
         Some(ryn_view::library3d::state::Failure::Renderer)
     );
-    // The map of `debug_bounds` keeps the parts of earlier frames: the tree of the screen
-    // reader, made again at each frame, shows what went.
     let opening = ryn_view::library3d::state::opening();
     let search = ryn_text::text!("library3d-search");
     let controls = ryn_view::library3d::state::controls_title();
@@ -1145,7 +1114,6 @@ fn an_error_of_the_renderer_shows_an_alert_whose_button_goes_back_to_the_library
     );
     let said_now = said(vcx);
     assert!(said_now.iter().any(|s| s == title), "{said_now:?}");
-    // The error string is for the log, not for the user.
     assert!(
         nodes
             .values()
@@ -1159,7 +1127,6 @@ fn an_error_of_the_renderer_shows_an_alert_whose_button_goes_back_to_the_library
     assert!(view.read_with(vcx, |v, _| v.library3d.is_none()));
 }
 
-/// Escape in the state "failed" goes back to the library, as the button does.
 #[test]
 fn escape_in_the_state_failed_goes_back_to_the_library() {
     let (view, l3d, vcx) = enter(fake());
@@ -1170,7 +1137,6 @@ fn escape_in_the_state_failed_goes_back_to_the_library() {
     assert_eq!(view.read_with(vcx, |v, _| v.state.screen), Screen::Library);
 }
 
-/// The books of the visit that do not load give the state "failed" too, with its own text.
 #[test]
 fn a_visit_whose_books_do_not_load_shows_the_alert() {
     let mut fake = fake();
@@ -1180,12 +1146,10 @@ fn a_visit_whose_books_do_not_load_shows_the_alert() {
         l3d.read_with(vcx, |l, _| l.failed()),
         Some(ryn_view::library3d::state::Failure::Load)
     );
-    // The state came with the books: "Opening your library…" never showed.
     assert!(vcx.debug_bounds("library3d-opening").is_none());
     assert!(vcx.debug_bounds("library3d-failed").is_some());
 }
 
-/// The page of a book of the 3D library shows, over `fake`.
 fn details_of_a_3d_book(
     fake: Fake,
 ) -> (
@@ -1201,7 +1165,6 @@ fn details_of_a_3d_book(
     (view, l3d, vcx)
 }
 
-/// The library of the view that "Enter the 3D library" shows now.
 fn library_of_the_next_visit(
     view: &Entity<LibraryWindow>,
     vcx: &mut VisualTestContext,
@@ -1258,8 +1221,6 @@ fn an_import_into_another_library_leaves_the_3d_library_of_the_library_before() 
     );
 }
 
-/// Only a new view reads the books again: "Back" keeps the view, and "Enter the 3D library"
-/// from the page of the book makes one.
 #[test]
 fn enter_from_the_page_of_a_3d_book_reads_the_books_again() {
     let fake = fake();

@@ -13,7 +13,6 @@ const KINDLE_ID: &str = "9f8e7d6c-0000-4000-8000-000000000002";
 const CLARA_MOUNT: &str = "/Volumes/KOBOeReader";
 const KINDLE_MOUNT: &str = "/Volumes/Kindle";
 
-/// 2026-12-08T15:00:00Z.
 fn now() -> Timestamp {
     Timestamp::parse_rfc3339("2026-12-08T15:00:00Z").unwrap()
 }
@@ -37,7 +36,6 @@ fn known(key: &str, name: &str) -> KnownDevice {
     }
 }
 
-/// "Your e-readers": the Kobo Clara 2E and the Kindle 4.
 fn ereaders() -> Vec<KnownDevice> {
     vec![
         known(&format!("kobo:{CLARA_ID}"), "Kobo Clara 2E"),
@@ -94,9 +92,6 @@ fn kobo_backup(time: &str, device: Option<&str>) -> DeviceBackup {
     )
 }
 
-/// Five backups of the Clara, one of the Kindle, one of a Kobo that Readwyn does not know,
-/// and one of an e-reader without an ID, which names no device. The list of the backend is not in
-/// time order.
 fn backups() -> Vec<DeviceBackup> {
     vec![
         kobo_backup("2026-12-03T20-19-47Z", Some("1a2b3c4d")),
@@ -128,8 +123,6 @@ fn times(group: &BackupGroup) -> Vec<&str> {
     group.rows.iter().map(|r| r.time.as_str()).collect()
 }
 
-/// The board `SettingsDevicesBackups.dc.html`: a list for each e-reader, the connected
-/// e-reader first, the newest backup first, three backups before "Show all".
 #[test]
 fn each_e_reader_lists_its_backups_the_newest_first() {
     let state = loaded();
@@ -172,8 +165,6 @@ fn each_e_reader_lists_its_backups_the_newest_first() {
     );
     assert_eq!(kindle.show_all, None);
 
-    // A backup of a Kobo that Readwyn does not know waits for that Kobo. A backup that
-    // names no Kobo goes back to the one connected Kobo.
     let other = &groups[2];
     assert!(!other.connected);
     assert_eq!(other.line, None);
@@ -203,7 +194,6 @@ fn show_all_shows_every_backup_of_the_list() {
     assert_eq!(groups[0].show_all, None);
 }
 
-/// A backup of many files names three of them, and counts the others.
 #[test]
 fn a_backup_of_many_files_names_three() {
     let mut state = BackupsState::default();
@@ -226,8 +216,6 @@ fn a_backup_of_many_files_names_three() {
     );
 }
 
-/// An e-reader that Readwyn cannot read, and two Kobos for a backup that names no Kobo,
-/// dim the button with the reason.
 #[test]
 fn the_button_says_why_it_is_dimmed() {
     let state = loaded();
@@ -257,8 +245,6 @@ fn the_button_says_why_it_is_dimmed() {
     );
 }
 
-/// A connected e-reader that "Your e-readers" does not list (it was forgotten) still
-/// restores its backups, under the name of the device.
 #[test]
 fn a_connected_e_reader_that_readwyn_forgot_restores_its_backups() {
     let state = loaded();
@@ -268,8 +254,6 @@ fn a_connected_e_reader_that_readwyn_forgot_restores_its_backups() {
     assert_eq!(groups[0].rows[0].blocked, None);
 }
 
-/// The board `SettingsDevicesRestore.dc.html`: the alert tells what the Kobo loses and
-/// where the new backup is, and offers the sync first.
 #[test]
 fn the_alert_of_a_kobo_restore_tells_what_the_kobo_loses() {
     let mut state = loaded();
@@ -291,7 +275,6 @@ fn the_alert_of_a_kobo_restore_tells_what_the_kobo_loses() {
     );
     assert!(alert.sync_first);
 
-    // `SettingsDevicesRestoreNoLibrary.dc.html`: without an open library, no sync runs first.
     let alert = state.restore_alert(None, now(), 0).expect("the alert");
     assert!(!alert.sync_first);
     assert!(
@@ -328,7 +311,6 @@ fn the_alert_of_a_kindle_restore_names_the_files() {
     );
 }
 
-/// A backup whose e-reader is not connected opens no alert.
 #[test]
 fn a_backup_of_an_e_reader_that_is_not_connected_does_not_restore() {
     let mut state = loaded();
@@ -342,8 +324,6 @@ fn a_backup_of_an_e_reader_that_is_not_connected_does_not_restore() {
     assert_eq!(state.take_restore(Some(library()), true, now(), 0), None);
 }
 
-/// The default button gives the restore with the sync first, once. While it runs, its row
-/// says "Restoring…", and no other restore starts. Cancel gives none.
 #[test]
 fn the_alert_gives_its_restore_once() {
     let mut state = loaded();
@@ -380,7 +360,6 @@ fn the_alert_gives_its_restore_once() {
     );
     assert!(!state.ask_restore("2026-12-07T21-40-00Z.1a2b3c4d", &ereaders(), &[clara()]));
 
-    // "Restore without syncing", and the alert without a library.
     let mut state = loaded();
     assert!(state.ask_restore(name, &ereaders(), &[clara()]));
     let request = state
@@ -393,8 +372,6 @@ fn the_alert_gives_its_restore_once() {
     assert_eq!(request.sync_first, None);
 }
 
-/// The board `SettingsDevicesRestored.dc.html`: the note names the new backup, which
-/// undoes the restore.
 #[test]
 fn the_note_after_a_restore_names_the_backup_that_undoes_it() {
     let mut state = loaded();
@@ -421,7 +398,6 @@ fn the_note_after_a_restore_names_the_backup_that_undoes_it() {
             .all(|r| !r.running && r.blocked.is_none())
     );
 
-    // A restore that replaced no file.
     assert!(state.ask_restore("2026-12-03T20-19-47Z.1a2b3c4d", &ereaders(), &[clara()]));
     assert_eq!(state.note(), None, "a new restore clears the note");
     let request = state.take_restore(None, false, now(), 0).unwrap();
@@ -434,7 +410,6 @@ fn the_note_after_a_restore_names_the_backup_that_undoes_it() {
         )
     );
 
-    // An error goes to the message line, and the row restores again.
     assert!(state.ask_restore("2026-12-03T20-19-47Z.1a2b3c4d", &ereaders(), &[clara()]));
     let request = state.take_restore(None, false, now(), 0).unwrap();
     let error = ApiError::new(ErrorKind::Io, "the Kobo is read-only");
@@ -448,9 +423,6 @@ fn the_note_after_a_restore_names_the_backup_that_undoes_it() {
     assert!(state.ask_restore("2026-12-03T20-19-47Z.1a2b3c4d", &ereaders(), &[clara()]));
 }
 
-/// A list that does not load shows no backups: its error goes to the message line, and the
-/// rest of the tab shows. A backend that cannot list the backups, for example a server of
-/// another Mac without the client (`Wired`), gives this.
 #[test]
 fn a_list_that_does_not_load_shows_no_backups() {
     let mut state = loaded();
@@ -463,7 +435,6 @@ fn a_list_that_does_not_load_shows_no_backups() {
     assert!(!state.ask_restore("2026-12-08T14-02-00Z.1a2b3c4d", &ereaders(), &[clara()]));
 }
 
-/// A backend with a connected Clara and the open library "home".
 struct Clara {
     calls: Mutex<Vec<String>>,
     applied: Mutex<Option<SyncChoices>>,
@@ -491,7 +462,6 @@ impl PartialBackend for Clara {
 
     fn device_options_for(&self, key: &str) -> ApiResult<DeviceOptions> {
         assert_eq!(key, format!("kobo:{CLARA_ID}"));
-        // The Clara replaces highlights: merge is off.
         Ok(DeviceOptions {
             merge: false,
             ..DeviceOptions::default()
@@ -544,7 +514,6 @@ fn row(id: u32, book: u64, item: SyncItem) -> SyncRow {
     }
 }
 
-/// The progress of two books on the Clara.
 fn two_books() -> ApiResult<SyncPreview> {
     let progress = |to: &str| SyncItem::Field {
         field: SyncField::Progress,
@@ -577,8 +546,6 @@ fn request(sync_first: bool) -> RestoreRequest {
     }
 }
 
-/// "Sync first, then restore": the sync Device → Readwyn of every book of the Clara applies
-/// first, and merges although the Clara replaces. Then the backup goes back.
 #[test]
 fn sync_first_then_restore_syncs_every_book_from_the_e_reader_first() {
     let backend = Clara::new(two_books);
@@ -599,7 +566,6 @@ fn sync_first_then_restore_syncs_every_book_from_the_e_reader_first() {
     assert_eq!(choices.unchecked, Vec::<u32>::new(), "every book syncs");
 }
 
-/// "Restore without syncing" reads nothing from the e-reader.
 #[test]
 fn restore_without_syncing_reads_nothing_from_the_e_reader() {
     let backend = Clara::new(two_books);
@@ -610,7 +576,6 @@ fn restore_without_syncing_reads_nothing_from_the_e_reader() {
     assert_eq!(backend.calls(), ["restore 2026-12-03T20-19-47Z.1a2b3c4d"]);
 }
 
-/// A sync that fails stops the restore: the e-reader stays as it was, and the error says so.
 #[test]
 fn a_failed_sync_first_restores_nothing() {
     let backend = Clara::new(|| {
@@ -629,8 +594,6 @@ fn a_failed_sync_first_restores_nothing() {
     assert_eq!(backend.calls(), ["preview FromDevice merge=true"]);
 }
 
-/// A backend that knows the e-readers but cannot list their backups, as a server of another
-/// Mac answers without the client (`Wired`: "device backups are not supported").
 struct NoBackups;
 
 impl PartialBackend for NoBackups {
@@ -655,8 +618,6 @@ impl PartialBackend for NoBackups {
     }
 }
 
-/// The tab of a backend without the backups shows its e-readers and its settings: only the
-/// list of the backups is missing, and the message line says why.
 #[test]
 fn the_tab_loads_without_the_backups() {
     let reply = crate::settings::actions::load_ereaders(&NoBackups).expect("the tab loads");
@@ -674,7 +635,6 @@ fn the_tab_loads_without_the_backups() {
     assert_eq!(groups, []);
 }
 
-/// Escape closes the alert of a restore, and then the window.
 #[test]
 fn escape_closes_the_alert_of_a_restore() {
     use crate::settings::state::{SettingsEscape, SettingsState};

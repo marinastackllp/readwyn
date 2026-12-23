@@ -19,7 +19,6 @@ fn each_face_of_a_box_is_one_chart_with_the_texels_of_its_size() {
     let charts: std::collections::BTreeSet<u32> =
         u.chart_ids.iter().copied().filter(|&c| c > 0).collect();
     assert_eq!(charts.len(), 6);
-    // 1 × 0.5 m at 20 texels per metre: 21 × 11 centres; two such faces, and so on.
     let expected = 2 * (21 * 11) + 2 * (6 * 11) + 2 * (21 * 6);
     assert_eq!(u.texels.len(), expected);
     assert_eq!(u.meshes[0].remap.len(), mesh.positions.len());
@@ -79,7 +78,6 @@ fn a_texel_point_lies_on_its_face_with_the_normal_of_the_face() {
 
 #[test]
 fn a_shared_vertex_on_a_seam_splits() {
-    // Two triangles that share an edge but face apart (90°): two charts.
     let mesh = Mesh {
         positions: vec![
             [0.0, 0.0, 0.0],
@@ -98,7 +96,6 @@ fn a_shared_vertex_on_a_seam_splits() {
 
 #[test]
 fn every_chart_gets_texels_however_small_it_is() {
-    // A cube of 4 mm at 10 texels a metre: each face is far smaller than a texel.
     let mesh = Mesh::cuboid([0.0; 3], [0.004; 3], 0);
     let u = unwrap_one(&mesh, 10.0);
     let mut faces = std::collections::HashSet::new();
@@ -123,8 +120,6 @@ fn the_budget_scales_the_density_down() {
     assert!(u.width as u64 * u.height as u64 <= 256 * 256);
 }
 
-/// The filter of the bake takes one step only in a chart that is not flat: with the wider
-/// steps, a pot showed as a patchwork of flat facets.
 #[test]
 fn a_chart_of_a_round_side_is_marked_and_a_flat_chart_is_not() {
     let marked = |mesh: &Mesh| -> Vec<bool> {
@@ -134,7 +129,6 @@ fn a_chart_of_a_round_side_is_marked_and_a_flat_chart_is_not() {
         charts.iter().map(|c| c & CURVED != 0).collect()
     };
     assert_eq!(marked(&Mesh::cuboid([0.0; 3], [0.5; 3], 0)), [false; 6]);
-    // The side of a pot of 24 faces, 15° apart.
     let mut pot = Mesh::default();
     let at = |k: u32, y: f32| {
         let (s, c) = (k as f32 * std::f32::consts::TAU / 24.0).sin_cos();
@@ -151,12 +145,10 @@ fn a_chart_of_a_round_side_is_marked_and_a_flat_chart_is_not() {
     }
     pot = weld(pot);
     let marks = marked(&pot);
-    // One face can be left over: alone in its chart, it is flat.
     let flat = marks.iter().filter(|&&m| !m).count();
     assert!(marks.len() > 3 && flat <= 1, "{marks:?}");
 }
 
-/// `mesh` with one vertex for each position.
 fn weld(mesh: Mesh) -> Mesh {
     let mut out = Mesh::default();
     for &i in &mesh.indices {

@@ -1,13 +1,3 @@
-//! The review sheet of a sync with a reading service (`SyncServiceReview.dc.html`,
-//! `SyncServiceReviewFrom.dc.html`, `SyncServiceReviewFetching.dc.html`,
-//! `SyncServiceReviewNone.dc.html`, `SyncServiceReviewNoneLeftOut.dc.html`): the two
-//! directions as tabs, every change by book with its tick and the tick of the book, the
-//! progress that the sync does not send, and "Left out".
-//! Nothing goes to the service until "Sync". Then the sheet shows that the sync runs
-//! (`SyncServiceSyncing.dc.html`), and what it did (`SyncServiceDone.dc.html`).
-//! "Import from Goodreads" shows in the same sheet (`goodreads_import.rs`): one direction
-//! without tabs, and "Import" in place of "Sync".
-
 use ryn_api::{ChangeKind, ServiceChange, Timestamp};
 use ryn_view::sync::service_review::{BookTick, LinkPlace, ServicePhase, ServiceSummary};
 use ryn_view::sync::{ServiceReview, ServiceTab};
@@ -18,21 +8,14 @@ use super::review::{content_element, left_out_group};
 use crate::window::prelude::*;
 
 const SHEET_WIDTH: f32 = 720.0;
-/// The width of the sheet that says "Nothing to import" (`ImportGoodreadsNothing.dc.html`).
 const NOTHING_TO_IMPORT_WIDTH: f32 = 600.0;
-/// The space over the sheet (`.scrim` at the top) and under it.
 const SHEET_TOP: f32 = 52.0;
 const SHEET_BOTTOM: f32 = 24.0;
-/// The column of the tick of a change (`.chg`), and the indent of a change. The column of
-/// its kind is `kind_column::width`.
 const CHECK_COLUMN: f32 = 28.0;
 const CHANGE_INDENT: f32 = 38.0;
-/// The indent of a change of a book that the summary left out (`.chg.lo`).
 const LEFT_OUT_INDENT: f32 = 24.0;
-/// The column of the title of a book under "Left out".
 const LEFT_OUT_COLUMN: f32 = 166.0;
 
-/// The width that the sheet has in the phase of `review`.
 fn sheet_width(review: &ServiceReview) -> f32 {
     match review.phase {
         ServicePhase::Choosing => goodreads_import::START_WIDTH,
@@ -96,7 +79,6 @@ impl LibraryWindow {
             .map_or(String::new(), |i| i.library_name.clone());
         let body = match &review.phase {
             ServicePhase::Choosing => goodreads_import::start_body(t, review).into_any_element(),
-            // While the import runs, the review stays.
             ServicePhase::Syncing if review.is_import() => self
                 .review_changes(t, review, window, cx)
                 .into_any_element(),
@@ -125,9 +107,6 @@ impl LibraryWindow {
             )
             .into_any_element(),
             ServicePhase::Reviewing if review.has_nothing() => {
-                // `SyncServiceReviewNoneLeftOut.dc.html`: a book that the review left out
-                // (its ISBN search met a fault) shows with its reason under the message
-                // (`ServiceReview::nothing_note`).
                 let left_out = left_out_rows(review);
                 let message = message_body(
                     t,
@@ -145,14 +124,10 @@ impl LibraryWindow {
                 } else {
                     message
                 };
-                // `ImportGoodreadsNothing.dc.html`: the books that are not imported.
                 let not_imported = not_imported_group(t, review, false);
                 if left_out.is_empty() && review.progress().is_empty() && not_imported.is_none() {
                     message.into_any_element()
                 } else {
-                    // The list of left-out books scrolls, as the other bodies of the sheet do:
-                    // a connection that drops leaves out each book that needs an ISBN search,
-                    // and the foot with Done stays in view.
                     sheet::review_body("service-review-nothing-body")
                         .track_scroll(&self.lists.review_scroll)
                         .pt(px(0.))
@@ -164,7 +139,6 @@ impl LibraryWindow {
                                 .flex()
                                 .flex_col()
                                 .px(px(24.))
-                                // `SyncServiceReviewNoneProgress.dc.html`.
                                 .when(!review.progress().is_empty(), |d| {
                                     d.child(progress_group(t, review, Timestamp::now(), false))
                                 })
@@ -287,7 +261,6 @@ impl LibraryWindow {
         )
     }
 
-    /// The books of the open tab, "Left out", and the note of the date of a review.
     fn review_changes(
         &self,
         t: &Theme,
@@ -295,8 +268,6 @@ impl LibraryWindow {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        // The sheet of a device sync and this sheet never show at the same time: they share
-        // the scroll handle.
         let mut body =
             sheet::review_body("service-review-body").track_scroll(&self.lists.review_scroll);
         let now = Timestamp::now();
@@ -363,8 +334,6 @@ impl LibraryWindow {
         body
     }
 
-    /// The summary of the sync (`SyncServiceDone.dc.html`): the books that it sent, the books
-    /// that it took, each with its changes, and the books that it left out with the reason.
     fn summary_body(
         &self,
         t: &Theme,
@@ -374,7 +343,6 @@ impl LibraryWindow {
     ) -> Stateful<Div> {
         let mut body =
             sheet::review_body("service-summary-body").track_scroll(&self.lists.review_scroll);
-        // The changes that the sync made, and the changes that it left out.
         let made = [
             (ServiceTab::ToService, &summary.sent),
             (ServiceTab::FromService, &summary.received),
@@ -404,8 +372,6 @@ impl LibraryWindow {
             if changes.is_empty() {
                 continue;
             }
-            // The summary of an import has one direction, and no heading
-            // (`ImportGoodreadsDone.dc.html`).
             if !review.is_import() {
                 body = body.child(section_heading(
                     t,
@@ -427,7 +393,6 @@ impl LibraryWindow {
                     review.summary_group_line(change, tab),
                 );
                 index += 1;
-                // The first book stands 4 px under its heading.
                 let group = sheet::group(t, n > 0)
                     .when(n == 0 && !review.is_import(), |d| d.pt(px(4.)))
                     .child(head);
@@ -478,7 +443,6 @@ impl LibraryWindow {
                         )
                         .child(ui::sm(t).flex_1().min_w_0().child(left.reason.clone())),
                 );
-                // The changes that stayed out (`.chg.lo`).
                 if let Some(change) = &left.change {
                     for tab in [ServiceTab::ToService, ServiceTab::FromService] {
                         group = change_rows(t, review, group, (change, kind_column), tab, true);
@@ -490,7 +454,6 @@ impl LibraryWindow {
         body.children(not_imported_group(t, review, first))
     }
 
-    /// Opens the review of a sync with `service`, and asks for its preview.
     pub(crate) fn open_service_review(
         &mut self,
         library: LibraryId,
@@ -517,8 +480,6 @@ impl LibraryWindow {
         }
     }
 
-    /// "Sync": the ticked changes go to the backend. The sheet says that the sync runs, then
-    /// shows what it did.
     pub fn sync_service_review(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         let Some(request) = self.state.sync.service_sync_request() else {
             return;
@@ -540,7 +501,6 @@ impl LibraryWindow {
     }
 }
 
-/// The rows of the books that the review left out: the title and the reason.
 fn left_out_rows(review: &ServiceReview) -> Vec<(String, String)> {
     review
         .left_out()
@@ -549,8 +509,6 @@ fn left_out_rows(review: &ServiceReview) -> Vec<(String, String)> {
         .collect()
 }
 
-/// The body of the sheet while it reads the shelves, and when nothing changes: a line in
-/// the weight 600 and a note under it.
 fn message_body(t: &Theme, line: String, note: String) -> Div {
     div()
         .flex()
@@ -563,8 +521,6 @@ fn message_body(t: &Theme, line: String, note: String) -> Div {
         .child(ui::sm(t).child(note))
 }
 
-/// The head of a book (`.gh`): its lead (a tick, or the check of the summary), its cover,
-/// its title, and its line.
 fn group_head(
     t: &Theme,
     review: &ServiceReview,
@@ -583,9 +539,8 @@ fn group_head(
         .pb(px(4.))
         .child(lead)
         .child(ui::cover(t, review.covers.get(&book), 24., true))
-        // The title keeps its width and ends with "…" only if the row has no room for it;
-        // the line takes the rest and wraps. `text_ellipsis` kept the width of the first
-        // layout and cut the title without "…" ("Persua") beside a translated line.
+        // `text_ellipsis` kept the width of the first layout and cut the title without "…"
+        // ("Persua") beside a translated line.
         .child(
             div()
                 .min_w_0()
@@ -595,13 +550,8 @@ fn group_head(
         .child(ui::sm(t).flex_1().min_w(px(GROUP_LINE_LEAST)).child(line))
 }
 
-/// The least width of the line after the title of a book in its group: a long title ends
-/// with "…" before the line gets narrower.
 const GROUP_LINE_LEAST: f32 = 160.;
 
-/// The changes of a book in one direction (`.chg`), under `group`, without ticks: the summary.
-/// With `left_out`, the changes of a book that the sync left out (`.chg.lo`). The kind
-/// column is `kind_column` wide.
 fn change_rows(
     t: &Theme,
     review: &ServiceReview,
@@ -640,7 +590,6 @@ fn change_rows(
                 .flex()
                 .items_start()
                 .gap(px(10.))
-                // `.chg.lo` sits close under the line of its book.
                 .pt(px(if left_out { 2. } else { 6. }))
                 .pb(px(6.))
                 .pl(px(if left_out {
@@ -670,8 +619,6 @@ fn change_rows(
     group
 }
 
-/// A heading of the summary: "Sent to Goodreads · 2 books". With `rule`, a line separates it
-/// from the part above.
 fn section_heading(t: &Theme, rule: bool, heading: String, tail: String) -> Div {
     sheet::group(t, rule).child(
         ui::sm(t)
@@ -688,10 +635,6 @@ fn section_heading(t: &Theme, rule: bool, heading: String, tail: String) -> Div 
 }
 
 impl LibraryWindow {
-    /// The changes of a book in the open tab of the review (`.chg`), each with its tick. The
-    /// changes of a link share the tick of the first of them: a line joins the others to
-    /// it, and a note under the last says that the service changes them together. The kind
-    /// column is `kind_column` wide.
     fn ticked_rows(
         &self,
         t: &Theme,
@@ -775,7 +718,6 @@ impl LibraryWindow {
                     ))),
             );
             if row.link == LinkPlace::Last {
-                // `.chg.lnote`: the note of the link, under its last change.
                 group = group.child(
                     div()
                         .flex()
@@ -792,8 +734,6 @@ impl LibraryWindow {
     }
 }
 
-/// The line of a link in the column of the ticks (`.ln`): it joins a change to the tick of
-/// the first change of its link. The line under the last change ends with the note.
 fn link_line(t: &Theme, end: bool) -> Div {
     let mut column = div().w(px(CHECK_COLUMN)).flex_none().flex();
     column.style().align_self = Some(gpui::AlignItems::Stretch);
@@ -808,8 +748,6 @@ fn link_line(t: &Theme, end: bool) -> Div {
     )
 }
 
-/// The group "Progress" of the review: each book whose progress differs from the last
-/// progress sent, and the note that the sync does not send it.
 fn progress_group(t: &Theme, review: &ServiceReview, now: Timestamp, first: bool) -> Div {
     let colors = &t.colors;
     let mut group = sheet::group(t, !first)

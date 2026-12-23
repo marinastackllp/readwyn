@@ -30,8 +30,6 @@ fn kept(book: u64, reason: CoverKept) -> KeptCover {
     }
 }
 
-/// The run of `CoversFindBetter.dc.html`: 4 changes for 6 books, 1 chosen cover, and 1
-/// book without a taller cover.
 fn found() -> FoundCovers {
     FoundCovers {
         job: Some(JobId(1)),
@@ -43,7 +41,6 @@ fn found() -> FoundCovers {
 
 #[test]
 fn a_stopped_run_counts_the_books_that_it_looked_at_and_each_reason() {
-    // Stopped after 4 of 6 books: 2 changes, 1 book unknown, 1 without an answer.
     let found = FoundCovers {
         job: Some(JobId(1)),
         books: 6,
@@ -186,7 +183,6 @@ fn job(id: u64, state: JobState, message: Option<&str>) -> Job {
     }
 }
 
-/// A run of job 1 with a review that shows, and one unticked book.
 fn reviewing_run() -> FindCovers {
     FindCovers {
         job: Some(JobId(1)),
@@ -365,11 +361,6 @@ fn a_running_fetch_names_the_book_that_it_looks_up_now() {
     );
 }
 
-/// "Find better covers…" of the selection bar is off while a run of "Find better covers"
-/// or "Fetch missing details" goes on in any library, as the buttons of Library health:
-/// the window keeps one run of each fetch, and a run started in library "m" replaced the
-/// run of library "l" with its notice and its review. The tooltip names the run and its
-/// library.
 #[test]
 fn find_better_covers_of_the_selection_waits_for_the_run_of_any_library() {
     use crate::state::ViewState;

@@ -1,9 +1,3 @@
-//! The footnotes that a chapter prints (`ReaderFootnoteEnd.dc.html`; a decision of the
-//! owner of 2026-12-02): a footnote `aside` is text of the chapter, so the caret, Say All,
-//! flat review, and Find of a screen reader reach it. It prints as a small, left-aligned
-//! note under a short rule, with the text of its reference as its label. A hidden note
-//! would put the caret of "Go to the note" at a hidden place.
-
 use super::*;
 use ryn_api::StyledRun;
 
@@ -56,7 +50,6 @@ fn text_of(block: &TextBlock) -> String {
         .collect()
 }
 
-/// The text block that holds `words`.
 fn block_with<'a>(built: &'a Built, words: &str) -> &'a TextBlock {
     built
         .blocks
@@ -98,7 +91,6 @@ fn a_footnote_aside_prints_as_a_small_note_under_a_rule() {
         note.scale
     );
     assert!(note.margin_left >= NOTE_LABEL_ROOM, "room for the label");
-    // The rule comes between the text of the chapter and the note.
     let at = |pred: &dyn Fn(&RenderBlock) -> bool| built.blocks.iter().position(pred);
     let rule = at(&|b| matches!(b, RenderBlock::Rule { .. })).expect("a rule");
     let paragraph = at(&|b| matches!(b, RenderBlock::Text(t) if text_of(t).contains("keeper")));
@@ -112,8 +104,6 @@ fn a_footnote_aside_prints_as_a_small_note_under_a_rule() {
 
 #[test]
 fn the_text_of_a_printed_note_has_its_place_in_the_chapter() {
-    // Each character of a run is the character of the canonical text at its offset: the
-    // caret, a highlight, and "Go to the note" find the note at the place of its `aside`.
     let built = chapter(TIDES);
     let paragraph = block_with(&built, "keeper");
     let note = block_with(&built, "harbour office");
@@ -171,8 +161,6 @@ fn a_note_whose_reference_is_a_long_text_is_labelled_with_its_number() {
 
 #[test]
 fn a_file_of_notes_alone_starts_without_a_rule() {
-    // A file of end notes: the references are in other chapters, and the labels are the
-    // numbers of the notes.
     let built = chapter(
         "<aside epub:type=\"footnote\" id=\"fn1\"><p>The first note.</p></aside>\
          <aside epub:type=\"footnote\" id=\"fn2\"><p>The second note.</p></aside>",

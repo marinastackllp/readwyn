@@ -73,12 +73,9 @@ fn a_final_mark_inside_closing_quotes_is_kept_or_replaced() {
 
 #[test]
 fn the_character_map_follows_the_language() {
-    // German maps the em dash to a comma; Italian keeps it.
     assert_eq!(prepared("Ja — gut", &german()).0, "Ja , gut.");
     assert_eq!(prepared("Sì — bene", &italian()).0, "Sì — bene.");
-    // Curly single quotes become straight; brackets go.
     assert_eq!(prepared("l’uomo (forse)", &italian()).0, "L'uomo forse.");
-    // Italian keeps the semicolon, German replaces it.
     assert_eq!(prepared("uno; due", &italian()).0, "Uno; due.");
     assert_eq!(prepared("eins; zwei", &german()).0, "Eins, zwei.");
 }
@@ -149,17 +146,14 @@ fn a_closing_quote_stays_with_its_sentence_and_a_decimal_with_the_next() {
 #[test]
 fn the_end_rule_waits_six_steps_then_counts_the_frames_after_the_end() {
     let mut ending = Ending::new(3, 100);
-    // A high logit in the first six steps does not count.
     for step in 0..6 {
         assert!(!ending.stop(step, 5.0), "{step}");
     }
     assert!(!ending.stop(6, -9.0));
     assert!(!ending.stop(37, -3.9));
-    // The end step stays even if the logit falls again.
     assert!(!ending.stop(38, -12.0));
     assert!(!ending.stop(39, -12.0));
     assert!(ending.stop(40, -12.0));
-    // A logit equal to the threshold does not cross it.
     let mut ending = Ending::new(3, 100);
     assert!(!ending.stop(10, END_THRESHOLD));
     assert!(!ending.stop(13, END_THRESHOLD));
@@ -259,7 +253,6 @@ fn a_manifest_entry_with_an_unknown_fill_or_type_is_an_error() {
 
 fn voice_file(cache_name: &str, offset: Option<i64>) -> Vec<u8> {
     use safetensors::tensor::{Dtype, TensorView};
-    // A cache of 2 voice positions: [2, 1, 2, 2, 3], values 1 to 24.
     let cache: Vec<u8> = (1..=24).flat_map(|v| (v as f32).to_le_bytes()).collect();
     let mut tensors = vec![(
         cache_name.to_owned(),
@@ -289,11 +282,9 @@ fn a_voice_file_fills_the_first_positions_of_the_cache_and_sets_the_step() {
     let Data::F32(cache) = &states[0].data else {
         panic!("not f32")
     };
-    // Keys: positions 0 and 1 hold 1 to 12; positions 2 and 3 stay NaN.
     let as_f32 = |r: std::ops::Range<i32>| r.map(|v| v as f32).collect::<Vec<_>>();
     assert_eq!(cache[0..12], as_f32(1..13)[..]);
     assert!(cache[12..24].iter().all(|x| x.is_nan()));
-    // Values: the second half of the first dimension.
     assert_eq!(cache[24..36], as_f32(13..25)[..]);
     assert!(cache[36..48].iter().all(|x| x.is_nan()));
     assert_eq!(states[1].data, Data::F32(Vec::new()));
@@ -353,12 +344,8 @@ fn the_fade_in_ramps_the_first_120_samples() {
 fn the_seed_depends_only_on_the_text() {
     assert_eq!(seed("Der Zug kommt."), seed("Der Zug kommt."));
     assert_ne!(seed("Der Zug kommt."), seed("Der Zug kam."));
-    // The 64-bit FNV-1a of the text: the audio of a chunk stays the same across versions.
     assert_eq!(seed("foobar"), 0x8594_4171_f739_67e8);
 }
-
-// The real model: only with `RYN_TTS_PACKS` (see `engine_tests.rs`). The tests are ignored:
-// run them with `--include-ignored` and the variable.
 
 fn packs() -> PathBuf {
     std::env::var_os("RYN_TTS_PACKS")
@@ -383,12 +370,10 @@ fn the_german_tokenizer_gives_the_ids_of_the_specification() {
     for (text, ids) in cases {
         assert_eq!(tokenizer.ids(text).expect(text), ids, "{text}");
     }
-    // A decomposed ü is not normalized: byte tokens.
     assert_eq!(tokenizer.ids("u\u{308}ber").expect("ids").len(), 5);
     assert_eq!(tokenizer.ids("über").expect("ids").len(), 1);
 }
 
-/// The level of `samples`: the peak and the RMS.
 fn level(samples: &[f32]) -> (f32, f32) {
     let peak = samples.iter().fold(0.0f32, |m, s| m.max(s.abs()));
     let rms = (samples.iter().map(|s| s * s).sum::<f32>() / samples.len().max(1) as f32).sqrt();
@@ -404,12 +389,10 @@ fn a_german_voice_speaks_a_sentence() {
     let text = "Der alte Mann ging langsam die Straße hinunter und dachte an seine Kindheit.";
     let samples = synth.speak(text).expect("speak");
     let seconds = samples.len() as f32 / RATE as f32;
-    // About 13 characters a second, with room on both sides.
     assert!((3.0..9.0).contains(&seconds), "{seconds}");
     let (peak, rms) = level(&samples);
     assert!(peak < 1.0, "clipped: {peak}");
     assert!(rms > 0.01, "silent: {rms}");
-    // The same sentence gives the same audio.
     assert_eq!(synth.speak(text).expect("speak"), samples);
 
     let rtf = crate::audiobook::real_time_factor(synth.as_mut()).expect("rtf");
@@ -458,7 +441,6 @@ fn a_number_is_read_as_words() {
     );
 }
 
-/// The seconds of sound (above -40 dB, in 40 ms windows) of `pcm` at 24 kHz.
 fn voiced_seconds(pcm: &[f32]) -> f32 {
     let window = 960;
     let loud = pcm
@@ -476,7 +458,6 @@ fn voiced_seconds(pcm: &[f32]) -> f32 {
 fn a_unit_of_joined_short_sentences_is_heard() {
     let root = packs();
     for (voice, words) in [
-        // What `text::join_short` makes of "„Ja.“", "„Komm schnell!“", and the next sentence.
         (
             "natural-juergen-de",
             ["„Ja, „Komm schnell, sie lachte und lief zur Tür."],
@@ -502,7 +483,6 @@ fn a_unit_of_joined_short_sentences_is_heard() {
 
 #[test]
 fn single_quotes_and_a_colon_before_a_quotation_are_not_read() {
-    // Effi Briest, Theodor Fontane, Project Gutenberg #5323.
     assert_eq!(
         spell_numbers(
             "»Freilich ist das die Hauptsache, 'Weiber weiblich, Männer männlich' - das ist es.",
@@ -514,7 +494,6 @@ fn single_quotes_and_a_colon_before_a_quotation_are_not_read() {
         spell_numbers("sagte: »Nun fassen wir alle vier an", &german()),
         "sagte, »Nun fassen wir alle vier an"
     );
-    // Der Schulmeister und sein Sohn, Karl Heinrich Caspari, Project Gutenberg #60703.
     assert_eq!(
         spell_numbers(
             "das Gebot erfunden: ‚Im Schweiße deines Angesichts sollst du dein Brot essen!‘ — Nehmt",
@@ -522,7 +501,6 @@ fn single_quotes_and_a_colon_before_a_quotation_are_not_read() {
         ),
         "das Gebot erfunden, Im Schweiße deines Angesichts sollst du dein Brot essen! — Nehmt"
     );
-    // Effi Briest: the closing "'" after "…" goes too.
     assert_eq!(
         spell_numbers(
             "ah, bah; 'Bächlein, laß dein Rauschen sein …' und dann",
@@ -530,7 +508,6 @@ fn single_quotes_and_a_colon_before_a_quotation_are_not_read() {
         ),
         "ah, bah; Bächlein, lass dein Rauschen sein … und dann"
     );
-    // An apostrophe in a word or at its end stays.
     assert_eq!(
         spell_numbers("Wie geht's? Ich hab' es.", &german()),
         "Wie geht's? Ich hab' es."
@@ -539,7 +516,6 @@ fn single_quotes_and_a_colon_before_a_quotation_are_not_read() {
 
 #[test]
 fn every_colon_is_a_comma() {
-    // Effi Briest, Theodor Fontane, Project Gutenberg #5323.
     assert_eq!(
         spell_numbers("Ich will dir was bestellen: Die Mama", &german()),
         "Ich will dir was bestellen, Die Mama"

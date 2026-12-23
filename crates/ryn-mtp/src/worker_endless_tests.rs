@@ -1,9 +1,3 @@
-//! A device that sends data containers without end for one request, over the PTP session
-//! of `mtp-rs` (feature `unstable-raw`, tests only): `GetObjectHandles` (the start of each
-//! listing) and `GetObjectInfo` (the start of each download, and each object of a listing)
-//! go through the same buffered receive of `mtp-rs` as in the app. The test device sends
-//! one data container of 64 KiB each millisecond: a little more than USB 2 at full speed.
-
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -16,17 +10,10 @@ use parking_lot::Mutex;
 
 use super::*;
 
-/// The size of each data container that the device sends, and of each read of `mtp-rs`.
 const CONTAINER: usize = 64 << 10;
-/// The time between two data containers.
 const PACE: Duration = Duration::from_millis(1);
-/// The limit of one request that reads no file in the tests ([`Bound::call`]): shorter than
-/// [`crate::Limits::call`], so the tests are fast.
 const LIMIT: Duration = Duration::from_millis(250);
-/// The wait of the caller in the tests: the deadline of the job, far after [`LIMIT`].
 const CALL: Duration = Duration::from_secs(20);
-/// The device stops after this many bytes: without a drop, the request ends here with a
-/// fault, and not with the end of the memory of the test.
 const CAP: u64 = 96 << 20;
 
 const OPEN_SESSION: u16 = 0x1002;
@@ -37,20 +24,14 @@ const OK: u16 = 0x2001;
 
 #[derive(Default)]
 struct State {
-    /// The request that the device answers without end: its operation code.
     endless: u16,
-    /// The transaction that the device sends data for, without end.
     streaming: Option<(u16, u32)>,
-    /// The containers that the device sends next.
     queue: std::collections::VecDeque<Vec<u8>>,
-    /// What the host did: `command <code>` and `cancel`, in order.
     log: Vec<String>,
 }
 
-/// The test device.
 struct Endless {
     state: Mutex<State>,
-    /// The bytes of the data containers of the endless request that the device sent.
     sent: AtomicU64,
 }
 
@@ -66,7 +47,6 @@ impl Endless {
     }
 }
 
-/// A container: the length, the type, the code, the transaction, then `payload`.
 fn container(kind: u16, code: u16, transaction: u32, payload: &[u8]) -> Vec<u8> {
     let mut bytes = Vec::with_capacity(12 + payload.len());
     bytes.extend_from_slice(&((12 + payload.len()) as u32).to_le_bytes());
@@ -77,7 +57,6 @@ fn container(kind: u16, code: u16, transaction: u32, payload: &[u8]) -> Vec<u8> 
     bytes
 }
 
-/// Pending once: so the executor gets control between two containers, as with a USB link.
 struct YieldOnce(bool);
 
 impl Future for YieldOnce {
@@ -103,7 +82,6 @@ impl mtp_rs::transport::Transport for Endless {
         if code == OPEN_SESSION {
             state.queue.push_back(container(3, OK, transaction, &[]));
         } else if code == state.endless {
-            // Once: after the cancel, the device answers.
             state.endless = 0;
             state.streaming = Some((code, transaction));
         } else if code == GET_OBJECT_HANDLES {
@@ -151,14 +129,12 @@ impl mtp_rs::transport::Transport for Endless {
     }
 }
 
-/// A session on the test device, on the thread of a worker.
 fn session(device: &Arc<Endless>) -> Worker<PtpSession> {
     let transport: Arc<dyn mtp_rs::transport::Transport> = device.clone();
     let session = futures::executor::block_on(PtpSession::open(transport, 1)).unwrap();
     Worker::start(session).unwrap()
 }
 
-/// The bound of a job of the tests: the deadline of the call, and [`LIMIT`].
 fn bound(deadline: Option<Instant>) -> Bound {
     Bound {
         deadline,
@@ -166,11 +142,6 @@ fn bound(deadline: Option<Instant>) -> Bound {
     }
 }
 
-/// The checks of one request that the device answers without end: (a) the caller gets
-/// [`MtpError::Busy`], the fault of a device that does not answer, after [`LIMIT`] and long
-/// before the deadline of the job; (b) the thread is free, and the next job on the same
-/// session runs, after a cancel of the request that stopped; (c) the device sent at most
-/// [`LIMIT`] of data at its speed, so the buffer of the request held no more.
 fn check_endless(
     endless: u16,
     request: impl FnOnce(&mut PtpSession, Bound) -> Result<(), MtpError> + Send + 'static,
@@ -190,7 +161,6 @@ fn check_endless(
     );
     assert!(!worker.busy(), "the thread is free after the drop");
 
-    // One container each millisecond of the limit, and one more.
     let bound_bytes = (LIMIT.as_millis() as u64 + 1) * CONTAINER as u64;
     let sent = device.sent.load(Ordering::SeqCst);
     assert!(sent > 1 << 20, "the device sent {sent} bytes");
@@ -235,9 +205,6 @@ fn a_list_of_handles_without_end_drops_at_the_limit() {
     });
 }
 
-/// The request that ends the edit of an upload that failed (`Session::settle`): a device
-/// that refuses an upload and then answers its `GetStorageInfo` without end holds the
-/// thread no longer than the call limit of a job that writes.
 #[test]
 fn the_storage_info_of_the_end_of_an_upload_without_end_drops_at_the_limit() {
     check_endless(GET_STORAGE_INFO, |session, _| {

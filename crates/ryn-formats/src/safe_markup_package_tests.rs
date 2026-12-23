@@ -1,6 +1,3 @@
-//! The package file that the app writes names only files of the book: no absolute name, no
-//! drive name, and no remote spine item or narration.
-
 use super::*;
 
 const PATH: &str = "OEBPS/content.opf";
@@ -38,7 +35,6 @@ fn items_that_name_files_outside_the_book_go_with_their_itemrefs() {
     ] {
         assert!(!out.contains(gone), "{gone} in {out}");
     }
-    // A path inside the book stays, with `/` in place of `\`.
     assert!(
         out.contains("<item id=\"back\" href=\"OEBPS/../../zoo-back.xhtml\""),
         "{out}"

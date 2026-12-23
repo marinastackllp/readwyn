@@ -1,8 +1,3 @@
-//! The items of "More actions" of a book (`BookMenu.dc.html`): one method for each item.
-//! The menu of the page, the menu that the Menu key opens over the library or Stats, and
-//! the menu that a right click opens at the pointer (`crate::library::book_menu`) show
-//! them, with the same actions.
-
 use ryn_api::BookRow;
 use ryn_text::text;
 use ryn_view::book::{self as view, MoreAction};
@@ -11,9 +6,6 @@ use super::screen::{AfterFocus, InPlace, MENU_MARGIN, status_dot};
 use super::submenus::MoreSub;
 use crate::window::prelude::*;
 
-/// What an item does before its action: the menu closes. A menu at the pointer keeps its
-/// book and its screen as the menu of the Menu key does: a sheet or an alert of its
-/// actions gives the focus back to the book.
 #[derive(Clone, Copy)]
 struct MoreClose {
     pointer: bool,
@@ -34,15 +26,6 @@ impl MoreClose {
 }
 
 impl LibraryWindow {
-    /// The items of `actions` of the "…" menu, after the items that `m` has, and its open
-    /// submenu. The menu of the page, the menu that the Menu key opens over the library or
-    /// Stats, and the menu that a right click opens at the pointer
-    /// (`crate::library::book_menu`) show them, with the same actions. Over another screen
-    /// than the page of the book, the actions run over that screen, but for the actions
-    /// that need the page or the reader: "Read privately" and "Listen" open the reader,
-    /// "Set progress…" and "Highlights" open the page of the book on their tab, "Edit
-    /// details…" and "Remove from library…" open their sheet or alert over the screen, and
-    /// every other item acts in place.
     pub(crate) fn more_items(
         &self,
         t: &Theme,
@@ -60,8 +43,6 @@ impl LibraryWindow {
             book: row.id,
         };
         let open_sub = self.book.more_sub.open();
-        // Where the menu is: a submenu opens beside it ([`MoreGeometry`]), and a rest of the
-        // pointer opens a submenu ([`ui::SubmenuPointer`]).
         m = m.child(
             self.more_pointer_canvas(cx)
                 .absolute()
@@ -69,9 +50,7 @@ impl LibraryWindow {
                 .left_0()
                 .size_full(),
         );
-        // The items scroll in a menu that is higher than the window: the menu of a book has
-        // more items than a window of 640 px holds. The open submenu stays outside the part
-        // that scrolls, so that its edges do not cut it.
+        // The open submenu stays outside the part that scrolls, so that its edges do not cut it.
         let menu = m.max_h(px((self.book.window_height - 2. * MENU_MARGIN).max(0.)));
         let mut m = div()
             .id("more-items")
@@ -126,8 +105,8 @@ impl LibraryWindow {
             };
         }
         let mut m = menu.child(m);
-        // The open submenu comes last, so that the arrow keys and Tab stay in it: the items
-        // before it leave the tab order while it is open.
+        // The open submenu comes last, so that the arrow keys and Tab stay in it: the items before
+        // it leave the tab order while it is open.
         if let Some(sub) = open_sub
             && let Some(submenu) = self.more_submenu(t, detail, sub, cx)
         {
@@ -136,7 +115,6 @@ impl LibraryWindow {
         m
     }
 
-    /// "Read privately".
     fn read_privately_item(
         &self,
         t: &Theme,
@@ -153,8 +131,6 @@ impl LibraryWindow {
             }))
     }
 
-    /// "Listen", with the narration or the voice that reads as its second line: it opens the
-    /// reader and listens from the reading place.
     fn listen_item(
         &self,
         t: &Theme,
@@ -163,8 +139,6 @@ impl LibraryWindow {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let mut item = self.more_action("listen", Icon::Headphones, text!("book-menu-listen"));
-        // The recorded narration of the book ("Narration · From the book"),
-        // else the voice that reads ("Heart · Natural").
         let voice = ryn_view::listen::model::listen_item_line(
             detail.narrated,
             self.state.book.audiobook_of(detail.row.id),
@@ -173,24 +147,17 @@ impl LibraryWindow {
             item = item.second_line(shown.clone());
         }
         let mut item = item.build(t);
-        // A screen reader hears the line in the name of the item: the narration
-        // ("Listen, Narration, from the book"), or the voice named as a voice,
-        // with "(Automatic)" after a voice that the book did not choose, as
-        // "Create audiobook" says it.
         if let Some((_, spoken)) = voice {
             item = item.a11y(gpui::A11y::labeled(gpui::Role::MenuItem, spoken));
         }
         item.on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
             close.run(this);
             this.book.in_place = None;
-            // The reader opens and listens from the reading place, as its
-            // Listen button does.
             this.session.listen_after_open = true;
             this.open_reader_as(false, cx)
         }))
     }
 
-    /// An item that opens a submenu: the status, "Add to shelf", or the rating.
     fn more_sub_item(
         &self,
         t: &Theme,
@@ -209,7 +176,6 @@ impl LibraryWindow {
             MoreSub::Shelves => self.more_parent(
                 t,
                 sub,
-                // A shelf of books (`BookMenu.dc.html`).
                 ui::MenuLead::Icon(Icon::Library),
                 text!("book-add-to-shelf"),
                 sub_keys,
@@ -228,8 +194,6 @@ impl LibraryWindow {
         }
     }
 
-    /// "Set progress…": the Details tab with the focus in the progress field. A pie
-    /// (`BookMenu.dc.html`).
     fn set_progress_item(
         &self,
         t: &Theme,
@@ -253,8 +217,6 @@ impl LibraryWindow {
         }))
     }
 
-    /// "Highlights": the Highlights tab, with the focus on its first highlight
-    /// (`AfterFocus::Highlights`). A document with lines (`BookMenu.dc.html`).
     fn highlights_item(
         &self,
         t: &Theme,
@@ -277,7 +239,6 @@ impl LibraryWindow {
         }))
     }
 
-    /// "Share review…": the sheet of the image of the review (`BookReviewShare.dc.html`).
     fn share_review_item(
         &self,
         t: &Theme,
@@ -299,7 +260,6 @@ impl LibraryWindow {
         }))
     }
 
-    /// "Available offline": an on/off choice.
     fn available_offline_item(
         &self,
         t: &Theme,
@@ -316,8 +276,6 @@ impl LibraryWindow {
         .second_line(view::offline_line(offline, detail))
         .chosen(offline)
         .build(t)
-        // An on/off choice: a screen reader hears whether it is checked, not
-        // only a change of its second line.
         .a11y(
             gpui::A11y::labeled(
                 gpui::Role::MenuItemCheckBox,
@@ -332,7 +290,6 @@ impl LibraryWindow {
         }))
     }
 
-    /// "Edit details…".
     fn edit_details_item(
         &self,
         t: &Theme,
@@ -348,8 +305,6 @@ impl LibraryWindow {
         .kbd("⌘E")
         .build(t)
         .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
-            // Over the library, the sheet opens over the library
-            // (`LibraryBookMenuKey.dc.html`).
             if in_place && let Some(detail) = this.state.book.detail.clone() {
                 close.run(this);
                 this.open_edit_of(&detail, window, cx);
@@ -359,7 +314,6 @@ impl LibraryWindow {
         }))
     }
 
-    /// "Fetch metadata": the edit sheet, with a fetch.
     fn fetch_metadata_item(
         &self,
         t: &Theme,
@@ -379,7 +333,6 @@ impl LibraryWindow {
             }))
     }
 
-    /// "Count words".
     fn count_words_item(
         &self,
         t: &Theme,
@@ -394,7 +347,6 @@ impl LibraryWindow {
             }))
     }
 
-    /// "Split…": EPUB merge and split (`EpubSplitMenu.dc.html`).
     fn split_item(
         &self,
         t: &Theme,
@@ -406,15 +358,12 @@ impl LibraryWindow {
             .second_line(text!("book-split-line"))
             .build(t)
             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                // Over the library or Stats, the book takes the focus back when
-                // the sheet closes.
                 close.run(this);
                 this.book.split_in_place = in_place;
                 this.open_split(cx)
             }))
     }
 
-    /// "Merge with others…".
     fn merge_item(&self, t: &Theme, cx: &mut Context<Self>) -> Stateful<Div> {
         self.more_action(
             "merge-with-others",
@@ -425,8 +374,6 @@ impl LibraryWindow {
         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.merge_with_others(cx)))
     }
 
-    /// "Send to device". A book on the device asks first: the new copy replaces the copy
-    /// there (`BookSendAgain.dc.html`).
     fn send_to_device_item(
         &self,
         t: &Theme,
@@ -444,7 +391,6 @@ impl LibraryWindow {
         .second_line(view::device_short_name(self.state.sync.device()))
         .build(t)
         .debug_selector(|| "send-to-device-item".into())
-        // It says the format in which the book goes, and where that changes.
         .a11y(
             gpui::A11y::labeled(
                 gpui::Role::MenuItem,
@@ -466,9 +412,6 @@ impl LibraryWindow {
         }))
     }
 
-    /// "Remove from device", if the book is on a device. The item asks first, as the button
-    /// of the Details tab does: the alert of "Remove from device" (`BookMenu.dc.html`,
-    /// `BookRemoveFromDevice.dc.html`).
     fn remove_from_device_item(
         &self,
         t: &Theme,
@@ -494,8 +437,6 @@ impl LibraryWindow {
         )
     }
 
-    /// "Send progress to Goodreads": one item for each service
-    /// (`BookMenuSendProgress.dc.html`, `BookMenuSendProgressOff.dc.html`).
     fn send_progress_items(
         &self,
         t: &Theme,
@@ -534,7 +475,6 @@ impl LibraryWindow {
         items
     }
 
-    /// "Show in Finder".
     fn show_in_finder_item(
         &self,
         t: &Theme,
@@ -549,7 +489,6 @@ impl LibraryWindow {
             }))
     }
 
-    /// "Open in …": the app of the system for the file.
     fn open_file_item(
         &self,
         t: &Theme,
@@ -572,7 +511,6 @@ impl LibraryWindow {
         }))
     }
 
-    /// "Remove…": the alert of the removal.
     fn remove_item(
         &self,
         t: &Theme,

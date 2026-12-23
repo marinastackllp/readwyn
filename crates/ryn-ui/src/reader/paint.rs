@@ -1,15 +1,7 @@
-//! The drawing of the pages: the sheets, the spread, the page turn, the highlights, and
-//! the marks of the notes.
-
 use super::*;
 use ryn_view::reader::highlights::note_mark_on;
 
 impl ReaderView {
-    /// What the pictures of the sheet that a curl turn moves show: on two pages, the
-    /// right page of the earlier spread with the left page of the later spread on its
-    /// back; on one page, the earlier page with its own print showing through on the back.
-    /// `None` while a chapter of the turn is not laid out. The pictures paint later, on a
-    /// background thread (`SheetJob::paint`).
     fn sheet_job(&self, turn: &Turn, geometry: Geometry, window: &Window) -> Option<SheetJob> {
         let (earlier, later) = match turn.direction {
             Direction::Forward => (turn.from, turn.to),
@@ -61,7 +53,6 @@ impl ReaderView {
                     marks,
                     notes,
                     head: head.map(|head| theme::tracked(&head, 0.02)),
-                    // As on the page: no number under the player bar.
                     number: number.filter(|_| !self.model.listen.open),
                     spine,
                     ribbon: self.page_is_marked(chapter, index),
@@ -110,7 +101,6 @@ impl ReaderView {
         })
     }
 
-    /// Whether the pictures of the sheet of `turn` are painted.
     pub(super) fn sheets_ready(&self, turn: &Turn) -> bool {
         self.paint
             .sheets
@@ -118,8 +108,6 @@ impl ReaderView {
             .is_some_and(|s| s.from == turn.from && s.to == turn.to)
     }
 
-    /// Paints the pictures of the turn's sheet on a background thread. The turn waits
-    /// for them: it starts in the frame after they arrive.
     pub(super) fn start_sheets(
         &mut self,
         turn: &Turn,
@@ -171,7 +159,6 @@ impl ReaderView {
         self.tasks.sheet_task = Some((from, to, task));
     }
 
-    /// The part of a spread from `x` to `x + width`, in place.
     fn clip_spread(
         &self,
         content: AnyElement,
@@ -190,8 +177,6 @@ impl ReaderView {
             .into_any_element()
     }
 
-    /// One frame of a curl turn at time `t` (0 to 1): the pages under the sheet, and the
-    /// sheet.
     pub(super) fn render_curl(
         &self,
         turn: &Turn,
@@ -224,10 +209,8 @@ impl ReaderView {
                 geometry,
             ));
         } else {
-            // The page that leaves holds the document of the page for a screen reader until
-            // the turn ends (`Self::page_text`, `focused`): without it, a turn forward of
-            // one page takes the document away, and the focus goes to the window ("Readwyn
-            // frame"). The page that comes covers it whole.
+            // The page that leaves holds the document for a screen reader until the turn ends:
+            // without it, the focus goes to the window.
             if turn.direction == Direction::Forward {
                 layers.push(self.clip_spread(
                     self.render_spread(earlier, geometry, measure),
@@ -269,7 +252,6 @@ impl ReaderView {
         layers
     }
 
-    /// The marks of a page: its highlights in their colours, and the selection.
     pub(super) fn marks(
         &self,
         chapter: u32,
@@ -280,7 +262,6 @@ impl ReaderView {
             return Vec::new();
         };
         let theme = self.theme;
-        // A mark covers the letters with 1 px above and under them (`.prose mark`).
         let letters = |range: std::ops::Range<u32>| {
             layout::text_rects(page, range, measure)
                 .into_iter()
@@ -291,8 +272,6 @@ impl ReaderView {
                 })
         };
         let mut marks: Vec<(Rect, Hsla)> = Vec::new();
-        // The note that "Go to the note" reached: the accent wash under its block, until the
-        // page turns or a click on the page (`ReaderFootnoteEnd.dc.html`, `.fnote.go`).
         if let Some((washed, range)) = &self.model.place.note_wash
             && *washed == chapter
             && let Some(geometry) = self.model.pages.geometry
@@ -316,8 +295,6 @@ impl ReaderView {
             let colour = color(palette(theme).selection);
             marks.extend(letters(selection.clone()).map(|rect| (rect, colour)));
         }
-        // The looked-up term (`.mk-look`): a fill and a 2 px line under the letters. Over
-        // a highlight it keeps the highlight's fill and adds the line only.
         if chapter == self.text_chapter()
             && let Some(term) = self.marked_term()
         {
@@ -350,14 +327,11 @@ impl ReaderView {
             }
         }
         marks.extend(self.find_marks(chapter, page, measure));
-        // The sentence that is spoken lies under every other mark.
         let mut spoken = self.listen_marks(chapter, page, measure);
         spoken.append(&mut marks);
         spoken
     }
 
-    /// The note marks of a page: the box of the mark of each highlight with a note that
-    /// ends on the page (`.nm`).
     pub(super) fn note_marks(
         &self,
         chapter: u32,
@@ -390,14 +364,10 @@ impl ReaderView {
         })
     }
 
-    /// The IDs of the highlights with a note whose note mark is on the spread: the
-    /// highlights with a note that end on one of its pages.
     pub fn visible_note_marks(&self) -> Vec<String> {
         self.shown_highlights(note_mark_on)
     }
 
-    /// The IDs of the highlights of the pages that show, for which `shows` is true on one
-    /// of the pages.
     fn shown_highlights(
         &self,
         shows: impl Fn(&ryn_api::PlacedHighlight, &layout::Page) -> bool,
@@ -425,8 +395,6 @@ impl ReaderView {
         ids
     }
 
-    /// The lookup popover and the right-click menu at their last frame, in window
-    /// coordinates.
     pub fn lookup_bounds(
         &self,
     ) -> (
@@ -446,8 +414,6 @@ impl ReaderView {
         )
     }
 
-    /// The term that the page marks: the reading of the lookup popover that shows, or the
-    /// word of the right-click menu.
     pub fn marked_term(&self) -> Option<std::ops::Range<u32>> {
         self.model
             .marks
@@ -457,9 +423,7 @@ impl ReaderView {
             .or_else(|| self.popovers.word_menu.as_ref().and_then(WordMenu::marked))
     }
 
-    /// The first and the last line of the term of the lookup popover on the spread, in
-    /// window coordinates. The popover stays at the first reading when a tab changes the
-    /// mark.
+    /// The first reading: the popover stays there when a tab changes the mark.
     pub(super) fn lookup_term(&self, measure: &dyn Measure) -> Option<(Rect, Rect)> {
         let range = self.model.marks.lookup.as_ref()?.ranges.first()?.clone();
         let chapter = self.text_chapter();
@@ -485,10 +449,6 @@ impl ReaderView {
         self.shown_highlights(|h, p| h.start < p.end && h.end > p.start)
     }
 
-    /// The text of `page` of `chapter` in the box `text`: the lines, the rules, the marks,
-    /// the note marks, and the images. `index` names the page in the debug selectors.
-    /// The page that is `focused` holds the focus of the reader for a screen reader: one
-    /// page at a time, also while a page turns.
     pub(super) fn page_text(
         &self,
         mut text: Div,
@@ -525,8 +485,6 @@ impl ReaderView {
                 }
             }),
         });
-        // The note marks (`.nm`): the 12 px note icon in `reader-ink-2`, in the room that
-        // the layout keeps after each highlight with a note.
         for (n, mark) in self
             .note_marks(chapter, page, measure)
             .into_iter()
@@ -573,8 +531,6 @@ impl ReaderView {
             .rounded(px(self.theme.spread_radius))
             .bg(color(palette.page));
         if geometry.pages == 2 {
-            // The soft fold at the spine (`.spread`): the `spine` shade at the middle of
-            // the sheet, fading to nothing 64 px to each side.
             let shade = palette.spine;
             let clear = shade & 0xffffff00;
             let fold = |left: f32, from: theme::Rgba, to: theme::Rgba| {
@@ -626,8 +582,6 @@ impl ReaderView {
                 i == 0 && spread == self.model.place.spread,
                 measure,
             );
-            // While the result list of find is open, the page without the current match
-            // is at 55 % (`ReaderFind.dc.html`).
             let dimmed = self
                 .model
                 .find
@@ -636,8 +590,6 @@ impl ReaderView {
             let text = if dimmed { text.opacity(0.55) } else { text };
             let marked = self.page_is_marked(spread.chapter, number);
             let (head, number) = self.folio_of(spread.chapter, number, page, &counts);
-            // The running head (`.run`) and the page number (`.folio`): 11.5 px in the app
-            // face, in `reader-ink-2`, in the middle of the text column.
             let app_face = self.theme.text.body.family;
             let band = |top: f32, height: f32| {
                 div()
@@ -656,7 +608,6 @@ impl ReaderView {
                     .text_size(px(snapshot::FOLIO_SIZE))
                     .text_color(color(palette.muted))
             };
-            // Each page clips its own content: nothing crosses the spine.
             container = container.child(
                 div()
                     .absolute()
@@ -666,8 +617,6 @@ impl ReaderView {
                     .h(px(geometry.page_height))
                     .overflow_hidden()
                     .children(head.map(|head| {
-                        // The head shrinks to the column and ends with "…", as the
-                        // pictures of a curl draw it.
                         band(geometry.head_top, HEAD_HEIGHT).child(
                             div()
                                 .debug_selector(move || format!("running-head {i}"))
@@ -677,8 +626,6 @@ impl ReaderView {
                         )
                     }))
                     .child(text)
-                    // The player bar floats over the page number: the number hides while
-                    // listening is open (`ReaderView::player_bottom`).
                     .children(number.filter(|_| !self.model.listen.open).map(|number| {
                         band(geometry.number_top, NUMBER_HEIGHT)
                             .tnum()

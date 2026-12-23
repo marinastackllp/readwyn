@@ -1,15 +1,5 @@
-//! The commands of the e-readers that change them or their records, and of the accounts of
-//! the reading services.
-//!
-//! - `--device FOLDER` of `device books`, `device send`, `device import`, `device sync`,
-//!   `device remove`, `device restore`, and `device eject` names a connected e-reader by the folder where
-//!   it is mounted. `--device DEVICE` of `device rename`, `device forget`, and `device
-//!   options` names a known e-reader: its key, its name without regard to case, or its
-//!   folder. Without `--device`, a command takes the first connected e-reader.
-//! - A SERVICE is the ID of a reading service, or its name without regard to case.
-//! - A secret never comes from an argument: an argument shows in the list of processes
-//!   and in the history of the shell. The developer key of `service key` comes from the
-//!   standard input.
+//! A secret never comes from an argument: an argument shows in the list of processes and in the
+//! history of the shell.
 
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::time::{Duration, Instant};
@@ -22,9 +12,6 @@ use crate::commands::Ctx;
 use crate::other::device;
 use crate::{CliError, CliResult, Output, PROGRAM, json};
 
-/// The e-reader of `--device` among the known e-readers: its key, its name without regard to
-/// case, or the folder where it is mounted. Without `--device`, the first e-reader that is
-/// connected.
 fn known(ctx: &Ctx<'_>) -> CliResult<KnownDevice> {
     let api = ctx.api()?;
     let devices = api.known_devices()?;
@@ -93,7 +80,6 @@ fn row_id(row: &SyncRow, direction: SyncDirection, merge: bool) -> String {
     format!("{:012x}", hasher.finish() >> 16)
 }
 
-/// The rows of `--only ROW...` or `--skip ROW...`, checked against the rows of the preview.
 fn rows<'a>(ctx: &'a Ctx<'_>, name: &str, ids: &[String]) -> CliResult<Vec<&'a str>> {
     ctx.values(name)
         .into_iter()
@@ -111,9 +97,6 @@ fn rows<'a>(ctx: &'a Ctx<'_>, name: &str, ids: &[String]) -> CliResult<Vec<&'a s
         .collect()
 }
 
-/// `device sync`. A row that the preview does not have is a usage error. The preview uses
-/// the options of the e-reader. Its help starts with "Experimental.": the sync with an
-/// e-reader is experimental in the beta.
 pub(crate) fn sync(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let device = device(ctx)?;
     let library = ctx.library()?;
@@ -228,8 +211,6 @@ pub(crate) fn rename(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     Ok(Output::Json(json!({ "key": found.key, "name": name })))
 }
 
-/// `device forget` needs `--device` and `--yes`. A connected e-reader is a usage error:
-/// eject it first.
 pub(crate) fn forget(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     if !ctx.has("--device") {
         return Err(CliError::usage(
@@ -258,8 +239,6 @@ pub(crate) fn backups(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     ))
 }
 
-/// `device restore` needs `--yes`. The core refuses a backup of another kind of e-reader
-/// and of another e-reader.
 pub(crate) fn restore(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let device = device(ctx)?;
     let backup = ctx.arg(0).to_owned();
@@ -274,7 +253,6 @@ pub(crate) fn restore(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     })))
 }
 
-/// The value of an option `on` or `off`, if it is given.
 fn switch(ctx: &Ctx<'_>, name: &str) -> CliResult<Option<bool>> {
     ctx.value(name)
         .map(|text| match text {
@@ -314,7 +292,6 @@ pub(crate) fn options(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     })))
 }
 
-/// The ID of the reading service SERVICE: its ID, or its name without regard to case.
 fn service(ctx: &Ctx<'_>) -> CliResult<String> {
     let wanted = ctx.arg(0);
     let services = ctx.api()?.services()?;
@@ -331,15 +308,9 @@ fn service(ctx: &Ctx<'_>) -> CliResult<String> {
         })
 }
 
-/// The time that `service connect` waits for the sign-in by default.
 const SIGN_IN_WAIT: Duration = Duration::from_secs(300);
-/// The time between two checks of the sign-in.
 const SIGN_IN_STEP: Duration = Duration::from_secs(2);
 
-/// `service connect` prints the address of the sign-in on the standard error, opens it in
-/// the browser if the standard output is a terminal, and asks every 2 s ([`SIGN_IN_STEP`])
-/// until the sign-in is done, for at most 300 s ([`SIGN_IN_WAIT`]) or `--timeout`. An
-/// `invalid` answer ends the wait at once.
 pub(crate) fn connect(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let id = service(ctx)?;
     let api = ctx.api()?;
@@ -359,8 +330,7 @@ pub(crate) fn connect(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     }
     let deadline = Instant::now() + ctx.timeout()?.unwrap_or(SIGN_IN_WAIT);
     loop {
-        // Until the sign-in, the service refuses the exchange; a refusal of the request
-        // itself (`invalid`) ends the wait at once.
+        // Until the sign-in, the service refuses the exchange.
         let error = match api.finish_connect(&id) {
             Ok(()) => return Ok(Output::Json(json!({ "service": id, "connected": true }))),
             Err(error) if error.kind == ErrorKind::Invalid => return Err(error.into()),
@@ -376,8 +346,6 @@ pub(crate) fn connect(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     }
 }
 
-/// Opens `url` in the browser of the user, if the standard output is a terminal. A failure
-/// changes nothing: the address is on the standard error.
 fn open_in_browser(url: &str) {
     let command = if cfg!(target_os = "macos") {
         Some(("open", vec![url]))
@@ -398,8 +366,6 @@ fn open_in_browser(url: &str) {
     }
 }
 
-/// The developer key of the standard input: a JSON object with `key` and `secret`, or the
-/// key and the secret on two lines.
 fn read_key(text: &str) -> CliResult<ServiceKey> {
     let trimmed = text.trim();
     if trimmed.starts_with('{') {
@@ -447,7 +413,7 @@ pub(crate) fn history(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let limit = ctx.number::<u32>("--limit")?.unwrap_or(20);
     let peer = format!("service:{id}");
     let api = ctx.api()?;
-    // The records of the library hold the devices too: ask for more, and keep the service.
+    // The records of the library hold the devices too: ask for more.
     let mut asked = limit.saturating_mul(4).max(50);
     let records: Vec<Value> = loop {
         let all = api.recent_syncs(&library.id, asked)?;
@@ -465,10 +431,6 @@ pub(crate) fn history(ctx: &mut Ctx<'_>) -> CliResult<Output> {
 #[path = "devices_tests.rs"]
 mod tests;
 
-/// `device import`. Without a KEY and without `--all`, it lists the books of the e-reader
-/// that the library does not have (`Backend::device_import_books`). The e-reader is only
-/// read. `not_imported` gives the books that did not come in, each with its reason, and
-/// `stopped_by` the fault that ended the import: the books that were in by then stay.
 pub(crate) fn import(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let device = device(ctx)?;
     let library = ctx.library()?;

@@ -13,8 +13,6 @@ use ryn_protocol::wire::{Hello, ServerProof, read_frame};
 use ryn_server::{LibraryLock, Server, ServerConfig};
 use ryn_store::StepClock;
 
-/// Copies the bytes of `from` to `to` and records them in `log`, as a device on the path
-/// (a router, or a host that spoofs ARP) sees them.
 fn pump(mut from: TcpStream, mut to: TcpStream, log: Arc<Mutex<Vec<u8>>>) {
     let mut buf = [0u8; 8192];
     loop {
@@ -35,9 +33,6 @@ fn holds(bytes: &[u8], needle: &[u8]) -> bool {
     bytes.windows(needle.len()).any(|w| w == needle)
 }
 
-/// What a passive observer learns from the recorded bytes: the frames, if they are
-/// readable, or the code, if its six digits pass in clear. Protocol version 3 runs the
-/// pairing inside TLS 1.3, and CPace sends no value that an offline search can test.
 fn recover_code(up: &[u8], down: &[u8], code: &str) -> Option<String> {
     if read_frame::<Hello>(&mut Cursor::new(up)).is_ok()
         || read_frame::<ServerProof>(&mut Cursor::new(down)).is_ok()
@@ -50,8 +45,7 @@ fn recover_code(up: &[u8], down: &[u8], code: &str) -> Option<String> {
     None
 }
 
-/// True if the ServerHello in `down` chose the group `X25519MLKEM768` (0x11EC): the
-/// extension `key_share` (0x0033) with that group.
+/// The extension `key_share` (0x0033) with the group 0x11EC.
 fn chose_x25519mlkem768(down: &[u8]) -> bool {
     down.windows(6)
         .any(|w| w[0] == 0x00 && w[1] == 0x33 && w[4] == 0x11 && w[5] == 0xEC)
@@ -96,8 +90,6 @@ fn sec_pairing_code_cannot_be_recovered_from_the_bytes_on_the_wire() {
 
     let code = server.new_pairing_code(Level::Admin).unwrap().code;
 
-    // A device on the path between Mac B and Mac A: it passes every byte on unchanged and
-    // records it.
     let up = Arc::new(Mutex::new(Vec::new()));
     let down = Arc::new(Mutex::new(Vec::new()));
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -142,7 +134,6 @@ fn sec_pairing_code_cannot_be_recovered_from_the_bytes_on_the_wire() {
 
     let up = up.lock().unwrap().clone();
     let down = down.lock().unwrap().clone();
-    // TLS 1.3 from the first byte, with the group X25519MLKEM768.
     assert_eq!(
         up.get(..2),
         Some(&[0x16, 0x03][..]),

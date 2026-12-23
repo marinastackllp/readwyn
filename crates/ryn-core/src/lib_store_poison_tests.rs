@@ -1,6 +1,3 @@
-//! A panic while a call holds a store poisons its lock. Later calls on that store get an
-//! error, not a panic, and [`Core::close_all`] lets the next call open the store again.
-
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 use std::sync::Arc;

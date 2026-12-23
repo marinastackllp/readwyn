@@ -1,20 +1,6 @@
-//! The curated voices: the downloads (packs) and the voices in them.
-//!
-//! The list ships with the app and changes only with a release. Each file is pinned to
-//! one revision of its repository, with its size and its SHA-256. A voice is in the list
-//! only if its licence permits commercial use (`docs/information/listening.md`,
-//! "Downloads, licences, and the clean room").
-//!
-//! - Natural voices come from Kokoro-82M (one download for English, Spanish, French,
-//!   Portuguese, and Italian) and from Pocket TTS (one download for German). The export
-//!   of Pocket TTS has no 6-layer bundle for Dutch.
-//! - Standard voices come from Piper: one download for each voice. Only the voices of
-//!   `OHF-Voice/piper1-gpl/docs/COMMERCIAL_USE.md`, in their retrained versions.
-
 use ryn_text::text;
 use serde::{Deserialize, Serialize};
 
-/// The engine that runs a pack.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Engine {
@@ -24,9 +10,7 @@ pub enum Engine {
 }
 
 impl Engine {
-    /// The fewest words of one call of the engine: a shorter sentence joins the next
-    /// ones ([`crate::text::join_short`]). Pocket TTS says nothing or a wrong word for a
-    /// text of a few words.
+    /// Pocket TTS says nothing or a wrong word for a text of a few words.
     pub fn min_words(self) -> usize {
         match self {
             Engine::Pocket => 5,
@@ -44,7 +28,6 @@ impl Engine {
     }
 }
 
-/// The one quality label of a voice.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Quality {
@@ -61,30 +44,22 @@ impl Quality {
     }
 }
 
-/// One file of a pack.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PackFile {
-    /// The name of the file in the folder of the pack.
     pub name: &'static str,
     pub url: &'static str,
     pub size: u64,
     pub sha256: &'static str,
 }
 
-/// A credit that the licence of a voice asks for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Credit {
-    /// The key of the source and its authors, for example "hifi": [`Credit::source_words`]
-    /// gives "Hi-Fi TTS by Cori Samuel and others".
     pub source: &'static str,
-    /// The name of the licence, for example "CC BY 4.0", or the key of a licence without
-    /// a name: [`Credit::licence_words`].
     pub licence: &'static str,
     pub licence_url: &'static str,
 }
 
 impl Credit {
-    /// The words of the source of the recordings.
     pub fn source_words(&self) -> &'static str {
         match self.source {
             "hifi" => text!("tts-credit-hifi"),
@@ -99,7 +74,6 @@ impl Credit {
         }
     }
 
-    /// The words of the licence: its name, or the words of a licence without a name.
     pub fn licence_words(&self) -> &'static str {
         match self.licence {
             "jenny" => text!("tts-licence-jenny"),
@@ -108,32 +82,22 @@ impl Credit {
     }
 }
 
-/// One download.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Pack {
-    /// The identity of the pack, also the name of its folder: `natural`,
-    /// `standard-joe`.
     pub id: &'static str,
     pub engine: Engine,
-    /// The model and its revision, as the AI mark of an audio file names it.
     pub model: &'static str,
-    /// The revision of the repository that every file comes from.
     pub revision: &'static str,
-    /// The languages that the pack adds, as BCP 47 primary tags, in the order of the UI.
     pub languages: &'static [&'static str],
     pub files: &'static [PackFile],
     pub credits: &'static [Credit],
 }
 
 impl Pack {
-    /// The size of the download: the sum of its files.
     pub fn size(&self) -> u64 {
         self.all_files().iter().map(|f| f.size).sum()
     }
 
-    /// Every file of the download: the files of the voices, then, for an engine that
-    /// reads the IPA of espeak-ng (Kokoro, Piper), the `espeak-ng-data` of its languages
-    /// from readwyn.com. Pocket TTS reads text.
     pub fn all_files(&self) -> Vec<PackFile> {
         let mut out = self.files.to_vec();
         if self.engine != Engine::Pocket {
@@ -143,10 +107,8 @@ impl Pack {
         out
     }
 
-    /// The identity of the files of the pack: the revision, a space, and 16 hex digits of
-    /// the SHA-256 of the names and hashes of its files. The marker of a downloaded pack
-    /// and the key of the audio cache hold it, so another file (another graph of the same
-    /// revision) makes the pack download again and its audio new.
+    /// The marker of a downloaded pack and the keys of the audio cache hold it: a new value
+    /// downloads the pack again and makes its audio new.
     pub fn stamp(&self) -> String {
         use sha2::{Digest, Sha256};
         let mut hash = Sha256::new();
@@ -159,17 +121,11 @@ impl Pack {
         format!("{} {}", self.revision, &digest[..16])
     }
 
-    /// The identity of the audio of the pack, for the keys of the audio cache and of an
-    /// audiobook: the [`Pack::stamp`] and the front end of the engine (how the text
-    /// becomes the input of the model). A change of the front end gives new audio, and
-    /// the pack does not download again.
+    /// If you change how the text becomes the input of a model, raise the number of that engine.
+    /// Then its audio is made again without a download.
     pub fn audio_stamp(&self) -> String {
         let front_end = match self.engine {
-            // espeak-ng as a separate program (2026-11-14), misaki-rs for English Kokoro.
-            // 2: the rules of the text of a book, the Russian rules of the IPA, and the
-            // marks before a closing quote (2026-12-17). 3, 4: more rules of the text (2026-12-23).
             Engine::Piper => "phonemes-espeak-4",
-            // 3: the apostrophe of a word before a mark (2026-12-22). 4, 5: more rules of the text.
             Engine::Kokoro => "phonemes-espeak-5",
             Engine::Pocket => "text-4",
         };
@@ -186,12 +142,7 @@ impl Pack {
     }
 }
 
-/// The scales of a Piper voice that Readwyn sets in place of the `inference` scales of
-/// its `model.onnx.json`: `[noise_scale, length_scale, noise_w]`, by the identity of the
-/// pack. The pronunciation check gave these voices more than 7 % WER with the scales of
-/// the model (`docs/information/listening.md`, "The limit that a voice must pass"):
-/// less noise, and for Dutch a slower speech, make the words clearer. The audio stamp of the pack
-/// holds the scales, so a change gives new audio.
+/// With the scales of the model, these voices had more than 7 % WER in the pronunciation check.
 pub fn piper_scales(pack: &str) -> Option<[f32; 3]> {
     match pack {
         "standard-rdh" | "standard-alex-nl" => Some([0.333, 1.15, 0.333]),
@@ -200,26 +151,15 @@ pub fn piper_scales(pack: &str) -> Option<[f32; 3]> {
     }
 }
 
-/// One voice.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct VoiceSpec {
-    /// The identity of the voice: `natural-heart`. The setting of a book and of a
-    /// language holds it.
     pub id: &'static str,
-    /// The name that the UI shows: "Heart".
     pub name: &'static str,
-    /// The language and the region as a BCP 47 tag: "en-US".
     pub tag: &'static str,
-    /// The accent that the UI shows: "American".
     pub accent: &'static str,
     pub quality: Quality,
     pub pack: &'static str,
-    /// The voice inside the pack: the file stem of a Kokoro voice, the model of a Piper
-    /// voice ("model", or "model:F" for one speaker of a model of several), the
-    /// embedding of a Pocket TTS voice.
     pub engine_voice: &'static str,
-    /// The credits that this voice needs beside the credits of its pack: the recordings of
-    /// one voice of a pack can have a source of their own.
     pub credits: &'static [Credit],
 }
 
@@ -240,13 +180,9 @@ const SERENA: Credit = Credit {
     licence_url: "https://creativecommons.org/licenses/by/4.0/",
 };
 
-/// The revision of the ONNX export `KevinAHM/pocket-tts-onnx`: the 6-layer language
-/// bundles of April 2026.
 const POCKET_REVISION: &str = "58a6d00cf13d239b6748cb0769f35c580a8f606c";
-/// The revision of `kyutai/pocket-tts-without-voice-cloning` whose voice files fit the
-/// weights of these bundles (`docs/clean-room/pocket-tts.md`, "Model versions"). A voice
-/// file of a later revision belongs to retrained weights: the model ends speech at the
-/// wrong place.
+/// The voice files must fit the weights of the bundles. A file of a later revision belongs to
+/// retrained weights: the model ends speech at the wrong place.
 pub const POCKET_VOICES_REVISION: &str = "e041936c75475d350b405bc870bcf7c22da4e9e6";
 
 const POCKET_TTS: Credit = Credit {
@@ -256,7 +192,6 @@ const POCKET_TTS: Credit = Credit {
     licence_url: "https://creativecommons.org/licenses/by/4.0/",
 };
 
-/// The recordings behind four German voices of Pocket TTS (`crates/ryn-tts/samples/NOTICE.md`).
 const VCTK: Credit = Credit {
     source: "vctk",
     // Not UI text: the name of a licence.
@@ -264,7 +199,6 @@ const VCTK: Credit = Credit {
     licence_url: "https://creativecommons.org/licenses/by/4.0/",
 };
 
-/// A file of a bundle of the export, in the folder of `$lang`.
 macro_rules! pocket_file {
     ($lang:literal, $name:expr, $size:literal, $sha:literal) => {
         PackFile {
@@ -282,7 +216,6 @@ macro_rules! pocket_file {
     };
 }
 
-/// The voice file `$stem.safetensors` of `$lang`.
 macro_rules! pocket_voice {
     ($lang:literal, $stem:literal, $size:literal, $sha:literal) => {
         PackFile {
@@ -939,11 +872,6 @@ const VOICES: &[VoiceSpec] = &[
         "natural",
         "em_alex"
     ),
-    // Pocket TTS (German): each language has the same 26 voice files. These are the voice
-    // that was recorded in the language (Jürgen) and the voices whose speech rate was the
-    // steadiest over eight test sentences, with no run past the end and no clipping. A
-    // voice ships only if it passed the pronunciation check
-    // (docs/information/listening.md, "The limit that a voice must pass").
     voice!(
         "natural-anna-de",
         "Anna",
@@ -1229,9 +1157,6 @@ const VOICES: &[VoiceSpec] = &[
     ),
 ];
 
-/// The files of `espeak-ng-data` that `languages` need: the shared files, then the files
-/// of each language, each file once (`crate::espeak_data`, which `espeak-build site`
-/// writes).
 pub fn espeak_files(languages: &[&str]) -> Vec<PackFile> {
     let mut names: Vec<&str> = crate::espeak_data::SHARED.to_vec();
     for language in languages {
@@ -1256,10 +1181,6 @@ pub fn espeak_files(languages: &[&str]) -> Vec<PackFile> {
         .collect()
 }
 
-/// The pronunciation data of a pack that phonemizes English:
-/// for Kokoro, the lexicons and the tagger of misaki-rs, and the English dictionary of
-/// piper-plus-g2p for a word outside them; for Piper, the English dictionary, which it reads
-/// where espeak-ng is not found.
 pub fn pronunciation_files(engine: Engine, languages: &[&str]) -> Vec<PackFile> {
     if engine == Engine::Pocket || !languages.contains(&"en") {
         return Vec::new();
@@ -1277,12 +1198,10 @@ pub fn pronunciation_files(engine: Engine, languages: &[&str]) -> Vec<PackFile> 
         .collect()
 }
 
-/// Every pack, in the order of the UI.
 pub fn packs() -> &'static [Pack] {
     PACKS
 }
 
-/// Every voice, in the order of the UI.
 pub fn voices() -> &'static [VoiceSpec] {
     VOICES
 }
@@ -1295,8 +1214,6 @@ pub fn voice(id: &str) -> Option<&'static VoiceSpec> {
     VOICES.iter().find(|v| v.id == id)
 }
 
-/// The primary language of a tag or a code of a book, in lower case and with two letters if
-/// it has such a code: "en" for "en-GB", "EN_us", or "eng".
 pub fn primary(tag: &str) -> String {
     ryn_api::language_code::two_letter_of(tag).unwrap_or_else(|| {
         tag.trim()
@@ -1307,8 +1224,6 @@ pub fn primary(tag: &str) -> String {
     })
 }
 
-/// The voices of `language` (a BCP 47 tag; only its primary language counts), Natural
-/// first, each group in the order of the list.
 pub fn voices_for(language: &str) -> Vec<&'static VoiceSpec> {
     let lang = primary(language);
     let mut list: Vec<_> = VOICES.iter().filter(|v| primary(v.tag) == lang).collect();
@@ -1316,7 +1231,6 @@ pub fn voices_for(language: &str) -> Vec<&'static VoiceSpec> {
     list
 }
 
-/// The languages that have a voice, as BCP 47 primary tags, in the order of the list.
 pub fn languages() -> Vec<&'static str> {
     let mut out: Vec<&'static str> = Vec::new();
     for pack in PACKS {

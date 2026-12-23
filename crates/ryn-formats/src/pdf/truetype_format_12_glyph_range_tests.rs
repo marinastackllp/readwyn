@@ -1,9 +1,5 @@
-//! A format 12 group holds 32-bit glyphs, and a glyph index has 16 bits. A code whose
-//! glyph does not fit has no glyph: it must not map to the low 16 bits of its glyph.
-
 use super::*;
 
-/// A format 12 subtable with the groups `(first code, last code, first glyph)`.
 fn format12(groups: &[(u32, u32, u32)]) -> Vec<u8> {
     let count = u32::try_from(groups.len()).unwrap();
     let mut sub = Vec::new();

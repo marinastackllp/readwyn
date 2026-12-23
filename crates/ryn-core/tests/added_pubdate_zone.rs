@@ -1,14 +1,5 @@
-//! The published date of a book file that calibre saved keeps its day east of UTC.
-//!
-//! calibre keeps a published date as local midnight of its computer, as a UTC instant,
-//! and writes that instant into the `dc:date` of the files that it saves: at UTC+5:30,
-//! 1 January 2015 is `2014-12-31T18:30:00+00:00` (`ebook-meta book.epub --date
-//! 2015-01-01` with `TZ=Asia/Kolkata` writes exactly this). "Add books" gives the date
-//! that the user entered, as "Import from calibre" does.
-//!
-//! This test sets `TZ` of its process, so it is the only test of its binary. It stays
-//! outside the one binary `crates/ryn-core/tests/checks/main.rs`: the other tests of that
-//! binary run in threads of the same process, and the time zone of the system is read once.
+//! The only test of its binary: it sets `TZ` of the process, and the time zone of the system is
+//! read once.
 
 mod support;
 
@@ -34,12 +25,8 @@ fn a_calibre_date_keeps_its_day_east_of_utc() {
     unsafe { std::env::set_var("TZ", "Asia/Kolkata") };
     let env = Env::new();
     let files = [
-        // 1 January 2015, as calibre at UTC+5:30 writes it.
         write_book(&env, "a.epub", "New Year Book", "2014-12-31T18:30:00+00:00"),
-        // 1 May 2024, as calibre at UTC+5:30 writes it.
         write_book(&env, "b.epub", "May Day Book", "2024-04-30T18:30:00+00:00"),
-        // 1 May 2024 at UTC midnight (a date that `calibredb set_metadata` set): it
-        // stays 1 May, as at the import.
         write_book(
             &env,
             "c.epub",

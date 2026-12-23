@@ -4,7 +4,6 @@ use super::*;
 fn a_job_writes_its_output_and_then_its_status() {
     let runner = runner_cmd("ryn-job-7");
     assert!(runner.contains(r"-File C:\work\jobs\ryn-job-7.ps1 > C:\work\jobs\ryn-job-7.log 2>&1"));
-    // The status file comes last: the driver waits for it.
     assert!(runner.ends_with("echo %errorlevel% > C:\\work\\jobs\\ryn-job-7.done\r\n"));
 }
 
@@ -52,7 +51,6 @@ fn a_resumable_job_restarts_the_vm_after_a_silence_of_the_agent_a_few_times_only
     assert_eq!(on_silence(SILENCE, 0, true), Silence::Restart);
     assert_eq!(on_silence(SILENCE, RESTARTS - 1, true), Silence::Restart);
     assert_eq!(on_silence(SILENCE, RESTARTS, true), Silence::GiveUp);
-    // A job that cannot go on where it stopped never restarts the VM: it gives up.
     assert_eq!(on_silence(short, 0, false), Silence::Wait);
     assert_eq!(on_silence(SILENCE, 0, false), Silence::GiveUp);
 }

@@ -1,7 +1,4 @@
 #!/bin/bash
-# Makes the comic test corpus in corpus/comics/ of the clone of the private repository
-# again (corpus/comics/README.md there): tools/make-comics. The program is
-# tools/comic-corpus; it needs magick, zip, tar, and 7zz.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 exec cargo run -q --release -p ryn-make-comics -- "$@"

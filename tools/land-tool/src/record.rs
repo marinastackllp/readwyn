@@ -1,44 +1,18 @@
-//! The record of a landing: the trailer block at the end of the message of the landing
-//! commit (`git interpret-trailers --parse` reads it). The record is a part of the commit,
-//! so it lasts as long as the commit, and needs no other ref:
-//!
-//! ```text
-//! Landed-by: tools/land
-//! Land-tool: 0123abcde of origin/main
-//! Land-check: fmt pass 2 s
-//! Land-check: nextest pass 190 s
-//! Land-check: journey pass 260 s
-//! Land-check: macos not-checked 4 s (the macOS VM did not answer)
-//! ```
-//!
-//! A landing of documents only records `gate skipped`, `journey skipped`, and `macos
-//! skipped`, each with the note `documents only`.
-
-/// The trailer that marks a landing commit.
 pub const LANDED_BY: &str = "Landed-by: tools/land";
-/// The trailer that names the commit whose `tools/land` ran the landing.
 pub const TOOL: &str = "Land-tool: ";
 const CHECK: &str = "Land-check: ";
 
-/// The quick checks of a landing, in their order.
 pub const QUICK: [&str; 2] = ["fmt", "repo-rules"];
-/// The steps of the gate in a Linux work container, in their order.
 pub const GATE: [&str; 4] = ["sync", "clippy", "build", "nextest"];
-/// The journey of the gate on Linux (`crate::journey`).
 pub const JOURNEY: &str = "journey";
-/// The check of a build for macOS.
 pub const MACOS: &str = "macos";
-/// The name of the gate in the record of a landing of documents only.
 pub const GATE_SKIPPED: &str = "gate";
 
-/// The result of one check.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Outcome {
     Pass,
     Fail,
-    /// The check did not run, because the branch changes only documents.
     Skipped,
-    /// The check could not run: the macOS VM did not answer, or the journey had no VM.
     NotChecked,
 }
 
@@ -64,14 +38,11 @@ impl Outcome {
     }
 }
 
-/// One check of a landing.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Check {
     pub name: String,
     pub outcome: Outcome,
-    /// The time of the check in whole seconds, if it ran.
     pub seconds: Option<u64>,
-    /// Why it was skipped or not checked, or `injected: COMMAND`.
     pub note: Option<String>,
 }
 
@@ -109,7 +80,6 @@ impl Check {
         })
     }
 
-    /// True if a command of a test ran in place of the check.
     pub fn injected(&self) -> bool {
         self.note
             .as_deref()
@@ -117,7 +87,6 @@ impl Check {
     }
 }
 
-/// The trailers of a landing with these checks, run by the tool `tool`.
 pub fn trailers(tool: &str, checks: &[Check]) -> String {
     [LANDED_BY.to_owned(), format!("{TOOL}{tool}")]
         .into_iter()
@@ -126,27 +95,20 @@ pub fn trailers(tool: &str, checks: &[Check]) -> String {
         .join("\n")
 }
 
-/// What a commit message says about its landing.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Verdict {
-    /// Every check passed, or was skipped for documents; `macos_checked` is false if the
-    /// macOS check could not run, and `documents_only` is true if the gate was skipped.
-    /// `journey` is `None` for a record of a landing before the journey step, else false
-    /// if the journey could not run.
+    /// `journey` is `None` for a record of a landing before the journey step, else false if the
+    /// journey could not run.
     Landed {
         macos_checked: bool,
         journey: Option<bool>,
         documents_only: bool,
-        /// True if the tool of the checkout ran the landing, not the tool of `origin/main`.
         tool_of_checkout: bool,
     },
-    /// The message has no record of a landing.
     NoRecord,
-    /// The record has a failed check or a check of a test command: the reason.
     Wrong(String),
 }
 
-/// Reads the record in `trailers`: the trailer block of a commit message.
 pub fn verdict(trailers: &str) -> Verdict {
     let lines: Vec<&str> = trailers.lines().map(str::trim_end).collect();
     if !lines.contains(&LANDED_BY) {
@@ -192,16 +154,10 @@ pub fn verdict(trailers: &str) -> Verdict {
     }
 }
 
-/// `set` without the journey: the set of a record of a landing before the journey step.
 fn without_journey<'a>(set: &[&'a str]) -> Vec<&'a str> {
     set.iter().copied().filter(|n| *n != JOURNEY).collect()
 }
 
-/// Checks that `checks` is the full set of a landing: the quick checks, then the gate, the
-/// journey, and the macOS check, each passed (the journey and macOS may be "not checked");
-/// or the quick checks, then the gate, the journey, and macOS skipped for documents only.
-/// A record of a landing before the journey step has no journey (`check` refuses it after
-/// a landing with a journey). Returns true for documents only.
 fn full_set(checks: &[Check]) -> Result<bool, String> {
     let names: Vec<&str> = checks.iter().map(|c| c.name.as_str()).collect();
     let code: Vec<&str> = QUICK

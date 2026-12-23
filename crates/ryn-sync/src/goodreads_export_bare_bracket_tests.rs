@@ -1,6 +1,3 @@
-//! A review of the export can hold a `<` that opens no tag, because the export does not
-//! escape it. The review keeps each of its words, also if it has tags too.
-
 use super::review_text;
 
 #[test]

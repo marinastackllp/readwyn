@@ -1,10 +1,3 @@
-//! The layout tables of a static instance, patched in their bytes: every value of `GPOS`
-//! and every caret value of `GDEF` that a VariationIndex table varies gets the delta of
-//! the item variation store at the location, and the offset to the VariationIndex table
-//! becomes null. The feature variations of `GSUB` and `GPOS` apply the first condition
-//! set that matches. `crate::compact` then writes each table again without what it no
-//! longer references.
-
 use std::collections::HashSet;
 
 use write_fonts::read::tables::variations::DeltaSetIndex;
@@ -16,7 +9,6 @@ use crate::be::{i16_at, ot_round, set_i16, set_u16, set_u32, to_i16, u16_at, u32
 use crate::sfnt::tag;
 use crate::{Result, err};
 
-/// The delta format of a VariationIndex table (in the place of a Device table).
 const VARIATION_INDEX: u16 = 0x8000;
 
 struct Deltas<'a> {
@@ -25,8 +17,7 @@ struct Deltas<'a> {
 }
 
 impl Deltas<'_> {
-    /// The delta of the VariationIndex table at `offset` of `data`, or None if the table
-    /// there is a Device table.
+    /// None if the table there is a Device table.
     fn at(&self, data: &[u8], offset: usize) -> Result<Option<f64>> {
         if u16_at(data, offset + 4)? != VARIATION_INDEX {
             return Ok(None);
@@ -76,8 +67,6 @@ pub fn instantiate(font: &FontRef, coords: &[F2Dot14]) -> Result<Vec<(Tag, Vec<u
     Ok(out)
 }
 
-/// Whether `GDEF` holds nothing but an item variation store, so that the instance has no
-/// use for it.
 pub fn gdef_is_empty_after_instancing(font: &FontRef) -> Result<bool> {
     let Some(data) = font.table_data(tag(b"GDEF")) else {
         return Ok(false);
@@ -98,7 +87,6 @@ pub fn gdef_is_empty_after_instancing(font: &FontRef) -> Result<bool> {
 
 fn patch_gdef(data: &mut [u8], deltas: &Deltas) -> Result<()> {
     let minor = u16_at(data, 2)?;
-    // The ligature caret list: format 3 caret values have a device offset.
     let lig_caret_list = u16_at(data, 8)? as usize;
     if lig_caret_list != 0 {
         let count = u16_at(data, lig_caret_list + 2)? as usize;
@@ -254,11 +242,8 @@ impl Gpos<'_> {
         Ok(())
     }
 
-    /// Patches the value record of `format` at `at`, whose device offsets count from
-    /// `base`.
     fn value(&mut self, data: &mut [u8], format: u16, at: usize, base: usize) -> Result<()> {
-        // The fields in their order: x placement, y placement, x advance, y advance, then
-        // the four device offsets of the same quantities.
+        // x placement, y placement, x advance, y advance, then the device offsets of the same four.
         let mut position = [None; 8];
         let mut p = at;
         for (bit, slot) in position.iter_mut().enumerate() {
@@ -291,8 +276,6 @@ impl Gpos<'_> {
         Ok(())
     }
 
-    /// Patches the anchor table that the offset at `offset_at` (counted from `base`)
-    /// points to, if any.
     fn anchor_offset(&mut self, data: &mut [u8], base: usize, offset_at: usize) -> Result<()> {
         let offset = u16_at(data, offset_at)? as usize;
         if offset == 0 {
@@ -321,9 +304,6 @@ impl Gpos<'_> {
     }
 }
 
-/// Applies the first feature variation record of `GSUB` or `GPOS` (`data`) whose
-/// condition set matches `coords`: each feature record that it substitutes points to the
-/// alternate feature table. Then the offset to the feature variations becomes null.
 pub fn apply_feature_variations(data: &mut [u8], coords: &[F2Dot14]) -> Result<()> {
     if u16_at(data, 2)? < 1 {
         return Ok(());
@@ -360,8 +340,7 @@ pub fn apply_feature_variations(data: &mut [u8], coords: &[F2Dot14]) -> Result<(
     drop_empty_features(data)
 }
 
-/// Takes the features without lookups (a feature that only feature variations filled,
-/// at a location where none applies) out of every language system of `data`.
+/// Only feature variations fill some features: at a location where none applies, these stay empty.
 fn drop_empty_features(data: &mut [u8]) -> Result<()> {
     let scripts = u16_at(data, 4)? as usize;
     let features = u16_at(data, 6)? as usize;
@@ -425,9 +404,7 @@ fn condition_set_matches(data: &[u8], set: usize, coords: &[F2Dot14]) -> Result<
     Ok(true)
 }
 
-/// `STAT` with its design axes and only the axis values of the location `user`: a value
-/// of an axis of the location stays if it names the value (or a range that holds it); a
-/// value of an axis that the location does not have (such as `ital`) stays.
+/// A value of an axis that `user` does not have (such as `ital`) stays.
 pub fn reduce_stat(font: &FontRef, user: &[(Tag, f32)]) -> Result<Option<Vec<u8>>> {
     let Some(data) = font.table_data(tag(b"STAT")) else {
         return Ok(None);
@@ -481,7 +458,6 @@ pub fn reduce_stat(font: &FontRef, user: &[(Tag, f32)]) -> Result<Option<Vec<u8>
             kept.push(offset);
         }
     }
-    // The kept tables stay where they are; the offsets array gets shorter.
     for (i, offset) in kept.iter().enumerate() {
         set_u16(&mut data, values + 2 * i, *offset)?;
     }

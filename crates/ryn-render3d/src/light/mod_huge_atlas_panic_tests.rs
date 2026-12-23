@@ -1,7 +1,5 @@
 use super::*;
 
-/// A light cache file of the current version with this atlas size, four empty parts, and
-/// no rooms.
 fn cache_file(width: u32, height: u32) -> Vec<u8> {
     let mut bytes = MAGIC.to_vec();
     for v in [BAKE_VERSION, width, height, 0, 1, 1, 1] {

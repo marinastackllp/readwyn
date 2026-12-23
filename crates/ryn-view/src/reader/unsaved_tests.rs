@@ -8,7 +8,6 @@ use ryn_api::{
 use super::*;
 use crate::reader::source::Source;
 
-/// A library whose store of a note fails while the flag is true.
 struct Library(AtomicBool);
 
 impl PartialBackend for Library {
@@ -40,7 +39,6 @@ fn highlight() -> PlacedHighlight {
     }
 }
 
-/// A reader of a book with [`highlight`], over the list `unsaved`.
 fn reader(unsaved: &UnsavedNotes) -> ReaderModel {
     let book = ReaderBook {
         book: BookId(7),
@@ -64,7 +62,6 @@ fn reader(unsaved: &UnsavedNotes) -> ReaderModel {
     model
 }
 
-/// Opens the note editor of the highlight, and saves `text` as "Save note" does.
 fn save(model: &mut ReaderModel, text: &str) -> NoteStore {
     model.open_highlight(&highlight());
     model.begin_note_edit().expect("the popover is open");
@@ -91,7 +88,6 @@ fn a_failed_store_keeps_the_text_also_for_the_next_reader() {
     let mut next = reader(&unsaved);
     assert_eq!(next_editor(&mut next).as_deref(), Some("typed"));
 
-    // The store works: the editor has the note of the library again.
     let note = save(&mut next, "typed");
     note.run(&library(false)).unwrap();
     assert_eq!(note.failure(), None);
@@ -121,7 +117,6 @@ fn only_the_same_highlight_of_the_same_book_has_the_text() {
     assert_eq!(next_editor(&mut other).as_deref(), Some("stored"));
 }
 
-/// The user drops only a text whose store failed: a text on its way to the library stays.
 #[test]
 fn only_a_failed_text_is_forgotten() {
     let mut model = reader(&UnsavedNotes::default());
@@ -149,7 +144,6 @@ fn the_editor_does_not_open_again_over_something_else() {
     assert_eq!(model.reopen_note(&note).as_deref(), Some("typed"));
 }
 
-/// A save without a text removes the note: there is no text to keep.
 #[test]
 fn an_empty_note_keeps_no_text() {
     let mut model = reader(&UnsavedNotes::default());
@@ -161,7 +155,6 @@ fn an_empty_note_keeps_no_text() {
     assert_eq!(model.reopen_note(&empty), None);
 }
 
-/// Opens the note editor of the highlight, whose stored note is now `note`.
 fn editor_over(model: &mut ReaderModel, note: Option<&str>) -> Option<String> {
     let changed = PlacedHighlight {
         note: note.map(str::to_owned),
@@ -171,15 +164,9 @@ fn editor_over(model: &mut ReaderModel, note: Option<&str>) -> Option<String> {
     model.begin_note_edit()
 }
 
-/// The stored note changed after the failure: no text goes unseen, and the text that the
-/// editor puts together is stored only if the user changes it or saves it.
 #[test]
 fn a_kept_text_never_replaces_a_newer_note_unseen() {
-    let cases = [
-        (Some("newer"), "newer\n\ntyped"),
-        // The note was removed: the editor has the typed text, and does not store it alone.
-        (None, "typed"),
-    ];
+    let cases = [(Some("newer"), "newer\n\ntyped"), (None, "typed")];
     for (newer, shown) in cases {
         let mut model = reader(&UnsavedNotes::default());
         let _ = save(&mut model, "typed").run(&library(true));
@@ -190,14 +177,12 @@ fn a_kept_text_never_replaces_a_newer_note_unseen() {
         let changed = model.take_typed_note("changed").expect("a typed text");
         assert_eq!(changed.edit.change.note, Some(Some("changed".into())));
 
-        // A failed store of the changed text starts from the newer note.
         let _ = changed.run(&library(true));
         assert_eq!(editor_over(&mut model, newer).as_deref(), Some("changed"));
         assert!(model.take_typed_note("changed").is_some());
     }
 }
 
-/// The stored note is the kept text: the library stored it, and only its answer was lost.
 #[test]
 fn a_text_that_was_stored_in_spite_of_an_error_shows_once() {
     let mut model = reader(&UnsavedNotes::default());
@@ -207,8 +192,6 @@ fn a_text_that_was_stored_in_spite_of_an_error_shows_once() {
     assert!(model.take_typed_note("typed").is_none());
 }
 
-/// The second text was typed over the first one while the first one was on its way: the first
-/// one is no newer note of someone else.
 #[test]
 fn a_text_typed_over_a_text_on_its_way_starts_from_it() {
     let mut model = reader(&UnsavedNotes::default());

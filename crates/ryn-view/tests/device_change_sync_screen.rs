@@ -1,13 +1,3 @@
-//! The Sync screen and the device card show only what belongs to the device that is
-//! connected: a sync is between a device and a library. Two devices can mount at the same
-//! path: every Kindle formats its storage with the label `Kindle`, so
-//! every Kindle mounts at `/Volumes/Kindle`. After I sync my Kindle and connect the Kindle
-//! of my partner, the Sync screen of the same library does not say that her Kindle is "Up
-//! to date" with "Applied 7 changes", and it shows none of the counts, the review, the
-//! contents, or the record of my Kindle. A late reply of a load, a preview, or an apply of
-//! my Kindle changes nothing for her Kindle. The same Kindle keeps its state when only its
-//! details change, for example when its first sync gives it its device ID.
-
 use std::path::PathBuf;
 
 use ryn_api::{
@@ -24,7 +14,6 @@ fn novels() -> LibraryId {
     LibraryId("novels".into())
 }
 
-/// Every Kindle has the volume label `Kindle`, so each one mounts here.
 fn mount() -> PathBuf {
     PathBuf::from("/Volumes/Kindle")
 }
@@ -40,7 +29,6 @@ fn kindle(id: &str) -> DeviceInfo {
     }
 }
 
-/// "Novels" is the current library.
 fn novels_state() -> ViewState {
     let mut state = ViewState::default();
     state.library.libraries = vec![LibraryInfo {
@@ -52,8 +40,6 @@ fn novels_state() -> ViewState {
     state
 }
 
-/// Device → Readwyn with the Kindle that shows applied 7 changes; Middlemarch came
-/// forward.
 fn from_device_summary(state: &ViewState) -> AppliedSummary {
     AppliedSummary {
         direction: SyncDirection::FromDevice,
@@ -66,7 +52,6 @@ fn from_device_summary(state: &ViewState) -> AppliedSummary {
     }
 }
 
-/// 12 changes to bring from the device in 4 books, 2 to send to it in 1 book.
 fn counts() -> SyncCounts {
     SyncCounts {
         from_device: ChangeCount {
@@ -98,7 +83,6 @@ fn preview() -> SyncPreviewReply {
     }
 }
 
-/// The server's record of my Kindle, connected at `/Volumes/Kindle`.
 fn my_record() -> KnownDevice {
     KnownDevice {
         key: "kindle:mine".into(),
@@ -118,22 +102,18 @@ fn my_record() -> KnownDevice {
 fn the_sync_of_my_kindle_does_not_show_as_the_sync_of_another_kindle() {
     let mut state = novels_state();
 
-    // My Kindle connects, and Device → Readwyn applies 7 changes with "Novels".
     let _ = state
         .sync
         .apply_detected_devices(vec![kindle("mine")], false);
     let summary = from_device_summary(&state);
     let _ = state.apply_sync(&novels(), SyncReport::default(), summary);
 
-    // I eject it. Then the Kindle of my partner connects at the same mount point.
     let _ = state.sync.apply_detected_devices(Vec::new(), false);
     let _ = state
         .sync
         .apply_detected_devices(vec![kindle("partner")], false);
-    // Its counts load: 12 changes to bring from it, 2 to send to it.
     state.sync.counts = Some((mount(), counts()));
 
-    // What the Sync screen draws (`LibraryWindow::direction_section`).
     let device = state
         .sync
         .device()
@@ -196,7 +176,6 @@ fn another_kindle_at_the_same_mount_point_shows_none_of_the_state_of_the_kindle_
         "precondition: the review is open"
     );
 
-    // The partner's Kindle takes the place of mine between two checks for devices.
     let _ = state
         .sync
         .apply_detected_devices(vec![kindle("partner")], false);
@@ -249,7 +228,6 @@ fn a_late_reply_for_the_kindle_before_changes_nothing_for_the_kindle_after() {
         .expect("a preview of my Kindle");
     let summary = from_device_summary(&state);
 
-    // I eject my Kindle and connect the partner's before the replies come.
     let _ = state.sync.apply_detected_devices(Vec::new(), false);
     let _ = state
         .sync
@@ -301,7 +279,6 @@ fn a_late_reply_for_the_kindle_before_changes_nothing_for_the_kindle_after() {
 #[test]
 fn the_same_kindle_keeps_its_sync_when_its_details_change() {
     let mut state = novels_state();
-    // A Kindle that never synced has no device ID yet.
     let before = DeviceInfo {
         id: None,
         key: None,
@@ -316,7 +293,6 @@ fn the_same_kindle_keeps_its_sync_when_its_details_change() {
     let _ = state.apply_sync(&novels(), SyncReport::default(), summary);
     state.sync.counts = Some((mount(), counts()));
 
-    // The sync gave it its device ID, and the free space changed.
     let after = DeviceInfo {
         free_bytes: Some(1_900_000_000),
         capacity_bytes: Some(4_000_000_000),
@@ -334,7 +310,6 @@ fn the_same_kindle_keeps_its_sync_when_its_details_change() {
     );
     assert_eq!(state.sync.counts_of(&mount()), Some(counts()));
 
-    // Readwyn writes to it.
     let _ = state.sync.apply_detected_devices(
         vec![DeviceInfo {
             writing: true,
@@ -346,7 +321,6 @@ fn the_same_kindle_keeps_its_sync_when_its_details_change() {
     assert_eq!(state.sync.counts_of(&mount()), Some(counts()));
 }
 
-/// The title of the device card of the library sidebar.
 fn card_title(state: &ViewState) -> Option<String> {
     card_sections(state).into_iter().find_map(|s| match s {
         CardSection::Device { title, .. } => Some(title),
@@ -357,8 +331,6 @@ fn card_title(state: &ViewState) -> Option<String> {
 #[test]
 fn a_kindle_that_never_synced_does_not_take_the_name_of_the_kindle_before() {
     let mut state = novels_state();
-    // My Kindle is connected, and the Sync screen loaded the server's record of it: "Sid’s
-    // Kindle", syncing since its first sync.
     let _ = state
         .sync
         .apply_detected_devices(vec![kindle("mine")], true);
@@ -369,8 +341,6 @@ fn a_kindle_that_never_synced_does_not_take_the_name_of_the_kindle_before() {
     }];
     assert_eq!(card_title(&state).as_deref(), Some("Sid’s Kindle"));
 
-    // The Kindle of my partner, which never synced with Readwyn, takes the place of mine
-    // between two checks for devices. It has no device ID yet.
     let never_synced = DeviceInfo {
         id: None,
         key: None,
@@ -383,7 +353,6 @@ fn a_kindle_that_never_synced_does_not_take_the_name_of_the_kindle_before() {
         .expect("the partner's Kindle shows")
         .clone();
 
-    // The device box of the Sync screen.
     let known = state.sync.known_of(&partner);
     let well = device_well(
         &partner,
@@ -398,15 +367,12 @@ fn a_kindle_that_never_synced_does_not_take_the_name_of_the_kindle_before() {
         well.title,
         well.facts
     );
-    // The device card of the library sidebar.
     assert_eq!(
         card_title(&state).as_deref(),
         Some("Kindle"),
         "the device card names the partner's Kindle with the record of my Kindle"
     );
 
-    // Her first sync gives her Kindle its device ID, and the known devices load again with
-    // her record and mine: her Kindle has its own record.
     let _ = state
         .sync
         .apply_detected_devices(vec![kindle("partner")], false);
@@ -438,7 +404,6 @@ fn a_kindle_with_another_device_id_does_not_take_the_name_on_the_device_card() {
         .apply_detected_devices(vec![kindle("mine")], true);
     state.sync.known = vec![my_record()];
 
-    // The partner's Kindle, which synced on another Mac, takes the place of mine.
     let _ = state
         .sync
         .apply_detected_devices(vec![kindle("partner")], false);

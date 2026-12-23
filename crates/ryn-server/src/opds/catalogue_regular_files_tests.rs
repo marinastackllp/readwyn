@@ -1,7 +1,3 @@
-//! The catalogue serves a cover, a thumbnail, or a book file only if it is a regular
-//! file: a library folder that another device wrote can hold a symbolic link, a named pipe,
-//! or a folder under the name of a blob.
-
 use super::*;
 
 #[test]
@@ -35,6 +31,5 @@ fn sec_a_link_or_a_pipe_under_the_name_of_a_blob_is_not_served() {
     let name = std::ffi::CString::new(pipe.to_str().unwrap()).unwrap();
     // SAFETY: `name` is a valid C string that lives for the call.
     assert_eq!(unsafe { libc::mkfifo(name.as_ptr(), 0o600) }, 0);
-    // The open does not wait for a writer: the test ends.
     assert!(open_regular(&pipe).unwrap().is_none());
 }

@@ -1,7 +1,3 @@
-//! The rings around the cover of a tile (`ui::cover_rings`): the accent ring of a new book
-//! (`LibraryAdded.dc.html`, `.tile.new .cover`) and the ring and the rise of the cover
-//! under the pointer (`LibraryOnDevice.dc.html`, `.tile:hover .cover`).
-
 use crate::common;
 
 use common::*;
@@ -14,7 +10,6 @@ fn hover(vcx: &mut VisualTestContext, name: &'static str) {
     settle(vcx);
 }
 
-/// The gap of 2 px in the window colour, then the ring of 2 px, around the cover.
 fn assert_rings_round(vcx: &mut VisualTestContext, cover: &'static str) {
     let cover = bounds(vcx, cover);
     let gap = bounds(vcx, "cover-ring-gap");
@@ -56,7 +51,6 @@ fn the_cover_under_the_pointer_rises_3_px_with_a_ring() {
     let risen = bounds(vcx, "tile-cover 2");
     assert_eq!(f(rest.top() - risen.top()), 3., "{risen:?} from {rest:?}");
     assert_eq!(risen.size, rest.size);
-    // The cover beside it stays where it was.
     let other = bounds(vcx, "tile-cover 1");
     assert_eq!(
         f(other.top() - risen.top()),

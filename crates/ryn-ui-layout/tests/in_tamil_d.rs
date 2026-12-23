@@ -1,11 +1,3 @@
-//! The screens of the library, Stats, Sync, Settings, the smart shelves, and the series in
-//! Tamil. A Tamil text is longer than English: each screen changes its layout, not the
-//! text. The language of a process is set once, before its first text, so these tests
-//! have a binary of their own.
-//!
-//! The text of these tests is 0.6 em a letter (`common::FAKE_TEXT_EXCESS`), and each
-//! letter and vowel sign of Tamil counts: a Tamil text is wider here than with a real face.
-
 mod common;
 
 use common::*;
@@ -34,8 +26,6 @@ fn inside(part: Bounds<Pixels>, whole: Bounds<Pixels>) -> bool {
         && f(part.bottom()) <= f(whole.bottom()) + 0.5
 }
 
-/// T7: the tab of the library keeps room for its name. Without room beside the range, the
-/// scope stands in a row under the toolbar, inside the window.
 #[test]
 fn the_scope_of_stats_keeps_its_tabs_whole() {
     in_tamil();
@@ -54,7 +44,6 @@ fn the_scope_of_stats_keeps_its_tabs_whole() {
     );
 }
 
-/// T26: a name of a top list keeps at least 96 px; the time and the count go under it.
 #[test]
 fn a_name_of_a_top_list_keeps_its_room() {
     in_tamil();
@@ -68,8 +57,6 @@ fn a_name_of_a_top_list_keeps_its_room() {
     assert!(inside(name, tops), "{name:?} in {tops:?}");
 }
 
-/// T20: the headers wrap between their words, and a long status wraps in its cell: the
-/// title keeps the room of its whole title.
 #[test]
 fn the_title_column_of_the_list_keeps_its_room() {
     in_tamil();
@@ -84,11 +71,9 @@ fn the_title_column_of_the_list_keeps_its_room() {
     update(&view, vcx, |v, _, cx| v.set_layout(Layout::List, cx));
     settle(vcx);
     let title = bounds(vcx, "th-title");
-    // The cover, the gap, the widest title text of 260 px, and the padding.
     assert!(f(title.size.width) >= 30. + 12. + 260. + 20., "{title:?}");
 }
 
-/// T50: the column of the device is as wide as its send button.
 #[test]
 fn the_send_button_of_a_row_stays_in_the_column_of_the_device() {
     in_tamil();
@@ -121,7 +106,6 @@ fn the_send_button_of_a_row_stays_in_the_column_of_the_device() {
     );
 }
 
-/// T25: while the Filter panel is open, the chips and "Clear all" end before it.
 #[test]
 fn the_filter_chips_end_before_the_filter_panel() {
     in_tamil();
@@ -144,7 +128,6 @@ fn the_filter_chips_end_before_the_filter_panel() {
     assert!(f(clear.right()) < f(panel.left()), "{clear:?} {panel:?}");
 }
 
-/// T38: "Not in this library" wraps inside the dashed box of a series.
 #[test]
 fn not_in_this_library_stays_in_its_box() {
     in_tamil();
@@ -199,7 +182,6 @@ fn rules(rules: Vec<SmartRule>) -> SmartRules {
     }
 }
 
-/// T17: the field and the condition of a rule are as wide as their labels.
 #[test]
 fn the_selects_of_a_rule_show_their_whole_labels() {
     in_tamil();
@@ -214,8 +196,6 @@ fn the_selects_of_a_rule_show_their_whole_labels() {
     let field = bounds(vcx, "smart-field-0");
     let condition = bounds(vcx, "smart-condition-0");
     let rule = bounds(vcx, "smart-rule 0");
-    // The label, at 0.6 em a letter of 13.5 px, and the padding, the edges, the gap, and
-    // the caret of the select.
     let wide = |label: &str| label.chars().count() as f32 * 0.6 * 13.5 + 41.;
     let field_label = ryn_text::text!("smart-field-rating");
     let condition_label = ryn_text::text!("smart-condition-is-under");
@@ -230,7 +210,6 @@ fn the_selects_of_a_rule_show_their_whole_labels() {
     assert!(f(condition.right()) <= f(rule.right()), "{condition:?}");
 }
 
-/// T49: the sentence of a rule of a newer version wraps inside its box.
 #[test]
 fn a_rule_of_a_newer_version_stays_in_its_box() {
     in_tamil();
@@ -251,8 +230,6 @@ fn a_rule_of_a_newer_version_stays_in_its_box() {
     assert!(inside(text, rule), "{text:?} in {rule:?}");
 }
 
-/// T22: the chip "Experimental" of the review shows beside or under the title, not under
-/// the tabs of the direction.
 #[test]
 fn the_chip_experimental_of_the_review_shows() {
     in_tamil();
@@ -272,7 +249,6 @@ fn the_chip_experimental_of_the_review_shows() {
     assert!(inside(chip, title), "{chip:?} in {title:?}");
 }
 
-/// T51: the head of the books that only the device has wraps, and "Hide" stays in its card.
 #[test]
 fn hide_of_the_books_only_on_the_device_stays_in_its_card() {
     in_tamil();
@@ -300,7 +276,6 @@ fn hide_of_the_books_only_on_the_device_stays_in_its_card() {
     assert!(inside(toggle, card), "{toggle:?} in {card:?}");
 }
 
-/// T52: the field of the name of the device takes the room beside Save and Cancel.
 #[test]
 fn the_name_of_the_device_has_room_while_it_is_renamed() {
     in_tamil();
@@ -319,7 +294,6 @@ fn the_name_of_the_device_has_room_while_it_is_renamed() {
     assert!(f(field.size.width) >= 160., "{field:?} in {edit:?}");
 }
 
-/// T14: the list of the page-turn effects wraps beside its menu, inside the window.
 #[test]
 fn the_list_of_page_turns_wraps_inside_the_window() {
     in_tamil();
@@ -352,7 +326,6 @@ fn with_request() -> Fake {
     backend
 }
 
-/// T42: the status of Readwyn server wraps to a second line before it ends with "…".
 #[test]
 fn the_status_of_the_server_takes_two_lines() {
     in_tamil();
@@ -363,19 +336,15 @@ fn the_status_of_the_server_takes_two_lines() {
     assert!(f(line.right()) <= 780., "{line:?}");
 }
 
-/// T62: "Port for devices" stays on the line of its field.
 #[test]
 fn the_port_stays_with_its_label() {
     in_tamil();
     let mut cx = TestAppContext::single();
     let (_view, vcx) = open_settings(&mut cx, with_request(), Tab::Devices);
     let pair = bounds(vcx, "port-pair");
-    // One line: the field of 32 px and nothing under it.
     assert!(f(pair.size.height) <= 34., "{pair:?}");
 }
 
-/// T63: the row of a copy on the device keeps the name of the device whole: "Remove from
-/// device" goes under the value when the row has no room for both.
 #[test]
 fn the_name_of_the_device_of_a_copy_stays_whole() {
     in_tamil();
@@ -401,7 +370,6 @@ fn the_name_of_the_device_of_a_copy_stays_whole() {
     let row = bounds(vcx, "book-device-row 0");
     let value = bounds(vcx, "book-device-value 0");
     assert!(inside(value, row), "{value:?} in {row:?}");
-    // The format, the 13 letters of the name, and the note, at 0.6 em a letter.
     let note = ryn_text::text!("book-file-sent", date = "x");
     let whole = 13. * 0.6 * 13.5 + (note.chars().count() as f32) * 0.6 * 12.5;
     assert!(f(value.size.width) >= whole, "{value:?}");

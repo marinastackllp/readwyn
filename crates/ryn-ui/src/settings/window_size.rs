@@ -1,10 +1,6 @@
-//! The height of the Settings window: at most a share of the screen, with the top edge in
-//! place on macOS and Windows, inside the work area of the screen.
-
 use super::*;
 
-/// The share of the screen under the menu bar and over the Dock that the window takes at
-/// most. A taller tab scrolls.
+/// The share of the screen that the window takes at most. A taller tab scrolls.
 const MAX_SHARE: f32 = 0.8;
 
 pub(super) fn max_height(window: Option<&Window>, cx: &App) -> Option<f32> {
@@ -21,27 +17,15 @@ pub(super) fn max_height(window: Option<&Window>, cx: &App) -> Option<f32> {
     Some(f32::from(display.bounds().size.height) * MAX_SHARE)
 }
 
-/// The top edge and the height of a window frame that keeps its top edge `top` and takes
-/// the height `height`, inside the work area of its screen from `area_top` to
-/// `area_bottom`. The values are in pixels down the screen. The window moves up if its
-/// bottom edge would leave the work area, and it is at most as tall as the work area. A
-/// window above the top of the work area moves down into it.
 #[cfg(any(target_os = "macos", windows, test))]
 pub(super) fn kept_in_area(top: f64, height: f64, area_top: f64, area_bottom: f64) -> (f64, f64) {
     let height = height.min(area_bottom - area_top);
     (top.max(area_top).min(area_bottom - height), height)
 }
 
-/// Sets the height of the window content to `height`. The Settings window opens in the
-/// middle of the screen at the height of its first tab, then grows to the height of the
-/// tab: on Windows a tall tab would else go past the bottom of the screen and under the
-/// taskbar. On macOS and Windows the top edge
-/// stays in place, as the Settings windows of macOS do, and the window stays in the work
-/// area of its screen ([`kept_in_area`]); the change runs after the frame. GPUI cannot
-/// move a window on Linux (Wayland gives the place of a window to the compositor), so on
-/// Linux the window only changes its height.
+/// GPUI cannot move a window on Linux (Wayland leaves its place to the compositor), so there only
+/// the height changes.
 pub(super) fn resize_keep_top(window: &mut Window, height: f32, cx: &mut Context<SettingsWindow>) {
-    // The height of the layout, in the units of the window: Larger text zooms it.
     let zoom = window.zoom();
     let mut height = height * zoom;
     if let Some(most) = max_height(Some(window), cx) {
@@ -84,8 +68,6 @@ mod mac {
         height: f64,
     }
 
-    /// The height of the visible frame (under the menu bar, over the Dock) of the screen
-    /// of `window`, or of the main screen.
     pub fn visible_height(window: Option<&gpui::Window>) -> Option<f64> {
         unsafe {
             let screen: *mut Object = match window {
@@ -111,8 +93,7 @@ mod mac {
         }
     }
 
-    /// The `NSWindow` of a GPUI window, retained, as an address. `set_content_height`
-    /// releases it.
+    /// `set_content_height` releases it.
     pub fn retained_window(window: &gpui::Window) -> Option<usize> {
         let handle = HasWindowHandle::window_handle(window).ok()?;
         let RawWindowHandle::AppKit(appkit) = handle.as_raw() else {
@@ -129,9 +110,6 @@ mod mac {
         }
     }
 
-    /// Gives the window a content `height`, with its top edge in place, and releases it.
-    /// The window stays in the visible frame of its screen (under the menu bar, over the
-    /// Dock): it moves up if its bottom edge would leave it, and it is at most as tall.
     pub fn set_content_height(native: usize, height: f64) {
         let native = native as *mut Object;
         unsafe {
@@ -141,8 +119,7 @@ mod mac {
             let mut y = frame.y + frame.height - full;
             let screen: *mut Object = msg_send![native, screen];
             if !screen.is_null() {
-                // AppKit counts up from the bottom of the screen: the negated values
-                // count down.
+                // AppKit counts up from the bottom of the screen: the negated values count down.
                 let visible: Rect = msg_send![screen, visibleFrame];
                 let (top, kept) = super::kept_in_area(
                     -(frame.y + frame.height),
@@ -176,7 +153,6 @@ mod win {
         GetClientRect, GetWindowRect, SWP_NOACTIVATE, SWP_NOZORDER, SetWindowPos,
     };
 
-    /// The window handle of a GPUI window, as an address.
     pub fn handle(window: &gpui::Window) -> Option<isize> {
         let handle = HasWindowHandle::window_handle(window).ok()?;
         let RawWindowHandle::Win32(win32) = handle.as_raw() else {
@@ -185,11 +161,7 @@ mod win {
         Some(win32.hwnd.get())
     }
 
-    /// Gives the window a client area `height` device pixels high, with its top edge in
-    /// place. The window stays in the work area of its monitor (over the taskbar): it
-    /// moves up if its bottom edge would leave it, and it is at most as tall
-    /// ([`super::kept_in_area`]). The frame of the window counts: its edges are the edges
-    /// that `GetWindowRect` gives.
+    /// `height` is in device pixels.
     pub fn set_content_height(hwnd: isize, height: f64) {
         let hwnd = HWND(hwnd as *mut core::ffi::c_void);
         let mut frame = RECT::default();

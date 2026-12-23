@@ -1,20 +1,11 @@
-//! The layout of the spine titles, the plain covers, and the title pages of both text
-//! engines: which face, size, and place each line
-//! takes. `src/spine.rs` shapes and draws with Core Text on macOS, and `src/spine_cosmic.rs`
-//! with cosmic-text and tiny-skia on the other systems. Each engine implements
-//! [`TextEngine`], [`SpineSurface`], and [`PageSurface`].
-//!
-//! A spine image covers the whole spine, whatever its size: the drawing uses millimetres
-//! of the spine and scales them to the pixels of the slot, so that the glyphs keep their
-//! proportions on the physical spine. Row 0 of the image is the head of the spine; column
-//! 0 is the side of the back cover (-x). The title reads from the head to the tail, with
-//! the tops of the letters toward the front cover (+x).
+//! A spine is drawn in millimetres and scaled to the pixels of the slot, so that the glyphs keep
+//! their proportions. Row 0 of the image is the head of the spine, column 0 the side of the back
+//! cover (-x).
 
 use crate::text::{TextRun, upright_cells};
 use crate::{Bands, Ink, SpineDirection, SpineStyle, SpineText, Typeface, tone_map::srgb_encode};
 
-/// A line of text in one face and size, shaped once. The units are those of the size:
-/// millimetres on a spine, pixels on a cover.
+/// In the units of the size: millimetres on a spine, pixels on a cover.
 pub(crate) trait TextLine {
     fn width(&self) -> f64;
 }
@@ -23,49 +14,42 @@ pub(crate) trait TextEngine {
     type Face;
     type Line: TextLine;
 
-    /// `text` in `face` at `size`, with `tracking` × `size` of space after each glyph.
     fn line(&mut self, face: &Self::Face, size: f64, text: &str, tracking: f64) -> Self::Line;
 
-    /// The height of the capitals of `face` as a part of its size.
     fn cap_ratio(&self, face: &Self::Face) -> f64;
 }
 
 pub(crate) trait SpineSurface: TextEngine {
-    /// Vertical text: the baseline runs from the head (y = 0, in mm down the spine) to the
-    /// tail, the tops of the letters toward +x. `along` is the distance from the head at
-    /// which the line starts; `across` is the offset of the centre line from the middle.
-    /// Bottom to top, the same drawing turns by a half turn: the baseline runs from the tail
-    /// to the head, `along` is the distance from the tail, and the tops of the letters point
-    /// to -x.
+    /// The baseline runs from the head to the tail, with the tops of the letters toward +x. `along`
+    /// is the distance in mm from the head, `across` the offset of the centre line from the middle.
+    /// Bottom to top, the same drawing makes a half turn: `along` counts from the tail.
     fn vertical(&mut self, line: &Self::Line, along: f64, across: f64);
 
-    /// Horizontal text centred across the spine, with its cap middle at `y` mm from the head.
+    /// `y` is in mm from the head to the middle of the capitals.
     fn horizontal(&mut self, line: &Self::Line, y: f64);
 
-    /// The mark of the imprint around `x` pixels from the left and `y` pixels from the head.
+    /// In pixels from the left and from the head.
     fn mark(&mut self, shape: MarkShape, x: f64, y: f64);
 }
 
-/// A cover or a title page in the drawing of an engine, in pixels.
+/// In pixels.
 pub(crate) trait PageSurface: TextEngine {
-    /// Fills the page with a colour in sRGB.
     fn background(&mut self, color: [f64; 3]);
 
-    /// Sets the colour in sRGB of what follows.
+    /// In sRGB.
     fn ink(&mut self, color: [f64; 3]);
 
     fn stroke_rect(&mut self, x: f64, y: f64, w: f64, h: f64, width: f64);
 
-    /// A line with its capitals under `y` pixels from the top, starting at `x`.
+    /// The top of the capitals is `y` pixels from the top.
     fn text_under(&mut self, line: &Self::Line, x: f64, y: f64);
 
-    /// A line with its baseline `y` pixels over the foot, starting at `x`.
+    /// The baseline is `y` pixels over the foot.
     fn text_over_foot(&mut self, line: &Self::Line, x: f64, y: f64);
 
-    /// A level rule of `length` pixels, in the middle of the width, `y` pixels from the top.
     fn rule(&mut self, length: f64, y: f64, thickness: f64);
 
-    /// The mark of the imprint, in the middle of the width and `y` pixels over the foot.
+    /// `y` is in pixels over the foot.
     fn mark(&mut self, shape: MarkShape, y: f64);
 }
 
@@ -74,10 +58,8 @@ pub(crate) struct FaceTable<F> {
     pub(crate) serif_bold: F,
     pub(crate) serif_regular: F,
     pub(crate) sans: F,
-    /// The faces of the system that the spines take besides the fonts of the app, by kind:
-    /// serif semibold, serif bold, sans, and serif regular (as [`Typeface`]). Real publishers
-    /// set their spines in many faces; one face for every spine looked printed by one
-    /// machine. A face that the system does not have is left out.
+    /// By [`Typeface`]. Real publishers set their spines in many faces: one face for every spine
+    /// looks printed by one machine.
     pub(crate) system: [Vec<F>; 4],
 }
 
@@ -98,8 +80,6 @@ impl<F> FaceTable<F> {
         }
     }
 
-    /// The title face of a spine: the face of the app for about half of the books, else a
-    /// face of the system of the same kind, chosen by the seed.
     pub(crate) fn spine_title(&self, face: Typeface, seed: u8) -> &F {
         let list = &self.system[face as usize];
         if list.is_empty() || rand(seed, 21) < 0.45 {
@@ -108,8 +88,6 @@ impl<F> FaceTable<F> {
         &list[(rand(seed, 22) * list.len() as f64) as usize % list.len()]
     }
 
-    /// The author face of a spine: the regular face of the app, or a regular face of the
-    /// system for a title in a face of the system.
     pub(crate) fn spine_author(&self, face: Typeface, seed: u8) -> &F {
         let list = &self.system[3];
         if face == Typeface::Sans || list.is_empty() || rand(seed, 21) < 0.45 {
@@ -127,8 +105,6 @@ impl<F> FaceTable<F> {
     }
 }
 
-/// The width of `text` at `size`, and the largest size in `min..=max` at which it fits in
-/// `length` (`min` if it never fits).
 fn fit<E: TextEngine>(
     engine: &mut E,
     face: &E::Face,
@@ -145,7 +121,6 @@ fn fit<E: TextEngine>(
     (length / w * 100.0).clamp(min, max)
 }
 
-/// `text` shortened with an ellipsis until it fits in `length` at `size`.
 fn ellipsize<E: TextEngine>(
     engine: &mut E,
     face: &E::Face,
@@ -170,9 +145,6 @@ fn ellipsize<E: TextEngine>(
     line
 }
 
-/// The words of `text` in lines no longer than `max`. A line breaks at a space, and
-/// between the characters of Japanese or Chinese where a line may break
-/// (`ryn_text::line_break`).
 fn wrap<E: TextEngine>(
     engine: &mut E,
     face: &E::Face,
@@ -203,7 +175,6 @@ fn wrap<E: TextEngine>(
     lines
 }
 
-/// The parts of `parts` joined again, with a space before each part that had one.
 fn joined(parts: &[(bool, &str)]) -> String {
     let mut text = String::new();
     for (i, (spaced, part)) in parts.iter().enumerate() {
@@ -215,8 +186,6 @@ fn joined(parts: &[(bool, &str)]) -> String {
     text
 }
 
-/// Two lines of about equal length, split at a space, or between the characters of
-/// Japanese or Chinese where a line may break.
 fn two_lines(text: &str) -> Option<(String, String)> {
     let parts = ryn_text::line_break::unbreakable_parts(text);
     if parts.len() < 2 {
@@ -227,8 +196,7 @@ fn two_lines(text: &str) -> Option<(String, String)> {
         .min_by_key(|(a, b)| a.chars().count().max(b.chars().count()))
 }
 
-/// The lengths at the head and the tail of a spine that its bands cover, in mm. The book
-/// shader draws the same bands (`shaders/scene.metal`, `spine_bands`).
+/// In mm. `spine_bands` in `shaders/scene.metal` draws the same bands.
 pub(crate) fn band_margins(bands: Bands, height_mm: f64) -> (f64, f64) {
     match bands {
         Bands::None => (9.0, 9.0),
@@ -243,7 +211,6 @@ pub(crate) fn band_margins(bands: Bands, height_mm: f64) -> (f64, f64) {
     }
 }
 
-/// A small random value from the seed of a book and a salt, in [0, 1).
 pub(crate) fn rand(seed: u8, salt: u32) -> f64 {
     let mut x = (seed as u32 + 1).wrapping_mul(0x9E37_79B9) ^ salt.wrapping_mul(0x85EB_CA6B);
     x ^= x >> 15;
@@ -252,9 +219,7 @@ pub(crate) fn rand(seed: u8, salt: u32) -> f64 {
     (x & 0xFFFF) as f64 / 65536.0
 }
 
-/// A spine narrower than this (13 mm: a paperback of fewer than about 200 pages) shows one
-/// line with the title and the surname, separated by a middle dot (`TopToBottom` and
-/// `BottomToTop`). If the line does not fit, an ellipsis shortens it.
+/// A paperback of fewer than about 200 pages.
 pub(crate) const THIN_SPINE_MM: f64 = 13.0;
 
 pub(crate) fn cased(text: &str, caps: bool) -> String {
@@ -265,8 +230,6 @@ pub(crate) fn cased(text: &str, caps: bool) -> String {
     }
 }
 
-/// The text of a book on `surface`, a spine of `w_mm` × `h_mm`. `scale` gives the pixels of
-/// one millimetre across and along the spine.
 pub(crate) fn spine_text<S: SpineSurface>(
     surface: &mut S,
     faces: &FaceTable<S::Face>,
@@ -294,7 +257,6 @@ pub(crate) fn spine_text<S: SpineSurface>(
     let mut top = margin_top;
     let mut bottom = h_mm - margin_bottom;
 
-    // The number in the series, across the spine at the head.
     if let Some(n) = &text.series_number
         && w_mm >= 14.0
         && rand(seed, 1) < 0.7
@@ -304,8 +266,7 @@ pub(crate) fn spine_text<S: SpineSurface>(
         surface.horizontal(&line, top + size * 0.45);
         top += size * 1.5;
     }
-    // The mark of the imprint at the tail, on about a third of the books: a shelf of one
-    // publisher's marks looks printed by one machine.
+    // On about a third of the books: a shelf of one publisher's marks looks printed by one machine.
     if w_mm >= 9.0 && bottom - top > 80.0 && rand(seed, 9) < 0.35 {
         let s = (w_mm * 0.38).min(6.0);
         let y = bottom - s * 0.8;
@@ -318,8 +279,6 @@ pub(crate) fn spine_text<S: SpineSurface>(
     }
 
     if text.direction == SpineDirection::Upright {
-        // Upright letters, one under the other from the head: the title as large as fits,
-        // and the surname smaller at the tail (Japanese and Chinese).
         let title: Vec<String> = title
             .chars()
             .filter(|c| !c.is_whitespace())
@@ -341,7 +300,6 @@ pub(crate) fn spine_text<S: SpineSurface>(
         }
         return;
     }
-    // The stacked layout runs across the spine from the head in every direction.
     let head = top;
     if up {
         // Bottom to top, the layout reads from the tail: its start is the end of the room.
@@ -371,8 +329,6 @@ pub(crate) fn spine_text<S: SpineSurface>(
     let layout = spine_layout(style, w_mm);
     match layout {
         SpineLayout::Stacked => {
-            // The title across the spine near the head, a word or two to a line, and the
-            // surname across the spine under it: the spine of many hardcovers.
             let max_w = w_mm * 0.84;
             let mut size = (w_mm * 0.24).min(9.0);
             let mut lines = wrap(surface, title_font, size, &title, tracking, max_w);
@@ -399,8 +355,6 @@ pub(crate) fn spine_text<S: SpineSurface>(
             return;
         }
         SpineLayout::BigAuthor => {
-            // The author's name large at the head, the title smaller below it: the spine of
-            // a popular novelist.
             let name = surname.to_uppercase();
             let max_size = (w_mm * 0.5).min(if h_mm > 220.0 { 12.0 } else { 10.0 });
             let a_len = length * 0.48;
@@ -425,8 +379,6 @@ pub(crate) fn spine_text<S: SpineSurface>(
             return;
         }
         SpineLayout::Literary => {
-            // The title and the author in one small line of spaced capitals, centred on the
-            // spine: a literary imprint.
             let line_text = if surname.is_empty() {
                 title.to_uppercase()
             } else {
@@ -463,7 +415,6 @@ pub(crate) fn spine_text<S: SpineSurface>(
     let author_len = author_line.as_ref().map_or(0.0, |l| l.width());
     let gap = (length * 0.06).max(6.0);
     let title_len = length - author_len - if author_line.is_some() { gap } else { 0.0 };
-    // Not every title fills its spine: some publishers set it smaller.
     let max_size =
         (w_mm * 0.52).min(if h_mm > 220.0 { 13.0 } else { 10.5 }) * (0.72 + 0.28 * rand(seed, 25));
     let mut size = fit(
@@ -504,7 +455,6 @@ pub(crate) fn spine_text<S: SpineSurface>(
     let line_height = size * 1.1;
     let n = shaped.len() as f64;
     for (i, line) in shaped.iter().enumerate() {
-        // The first line is toward the front cover (+x): the tops of the letters point there.
         let across = ((n - 1.0) / 2.0 - i as f64) * line_height;
         surface.vertical(line, title_start, across);
     }
@@ -518,19 +468,12 @@ pub(crate) fn spine_text<S: SpineSurface>(
     }
 }
 
-/// The arrangement of the text on a spine of 13 mm or more (`TopToBottom` and
-/// `BottomToTop`), chosen by the seed, as the spines of real publishers differ.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum SpineLayout {
-    /// The title down the spine, the surname smaller at the tail.
     Classic,
-    /// The surname at the head, the title down the spine after it.
     AuthorFirst,
-    /// The surname large in capitals at the head, the title smaller after it.
     BigAuthor,
-    /// The title and the surname in one small line of spaced capitals.
     Literary,
-    /// The title across the spine near the head, a word or two to a line (28 mm or more).
     Stacked,
 }
 
@@ -550,8 +493,6 @@ pub(crate) fn spine_layout(style: SpineStyle, w_mm: f64) -> SpineLayout {
     }
 }
 
-/// The mark of the imprint: a small circle, diamond, square, or triangle, of `w` × `h`
-/// pixels.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct MarkShape {
     pub(crate) kind: MarkKind,
@@ -582,7 +523,6 @@ impl MarkShape {
         (self.w.min(self.h) * 0.12).max(0.8)
     }
 
-    /// The rectangle (x, y, width, height) of a circle or a square around (x, y).
     pub(crate) fn rect(&self, x: f64, y: f64) -> (f64, f64, f64, f64) {
         let (rx, ry) = (self.w / 2.0, self.h / 2.0);
         match self.kind {
@@ -591,8 +531,7 @@ impl MarkShape {
         }
     }
 
-    /// The corners of a diamond or a triangle around (x, y). `up` is 1 if y grows toward the
-    /// head, and -1 if it grows toward the tail: the apex of the triangle points to the head.
+    /// `up` is 1 if y grows toward the head, and -1 if it grows toward the tail.
     pub(crate) fn corners(&self, x: f64, y: f64, up: f64) -> Vec<(f64, f64)> {
         let (rx, ry) = (self.w / 2.0, self.h / 2.0);
         match self.kind {
@@ -619,9 +558,6 @@ pub(crate) fn to_srgb(c: [f32; 3]) -> [f64; 3] {
     c.map(|v| srgb_encode(v.clamp(0.0, 1.0)) as f64)
 }
 
-/// A plain cover for a book without a cover image: the cover colour, a frame of two rules in
-/// the band colour, the title, and the author in capitals, in the type of the spine. The
-/// page is `w` × `h` pixels.
 pub(crate) fn cover_text<P: PageSurface>(
     page: &mut P,
     faces: &FaceTable<P::Face>,
@@ -670,7 +606,6 @@ pub(crate) fn cover_text<P: PageSurface>(
     }
 }
 
-/// The name of the author of a book, or the surname if the book gives only that.
 fn book_author(text: &SpineText) -> &str {
     if text.author.trim().is_empty() {
         text.surname.trim()
@@ -679,14 +614,8 @@ fn book_author(text: &SpineText) -> &str {
     }
 }
 
-/// The ink of a printed page, in sRGB: a near black.
 pub(crate) const PAGE_INK: f64 = 0.13;
 
-/// The first printed page of an open book, of `w` × `h` pixels: the title, centred,
-/// in the face of the spine, with wide margins. About seven books in ten open on a title
-/// page: the title a third of the way down, a short rule, the author in spaced capitals,
-/// and the mark of the imprint near the foot. The others open on a half-title: the title
-/// alone, smaller.
 pub(crate) fn title_page_text<P: PageSurface>(
     page: &mut P,
     faces: &FaceTable<P::Face>,
@@ -700,7 +629,6 @@ pub(crate) fn title_page_text<P: PageSurface>(
     let font = faces.spine_title(style.typeface, seed);
     let tracking = if style.caps { 0.06 } else { 0.0 };
     let max_w = w * 0.66;
-    // The title as large as fits in at most four lines (a half-title: two, smaller).
     let (mut size, lines_max) = if half_title {
         (w * 0.042, 2)
     } else {
@@ -742,8 +670,6 @@ pub(crate) fn title_page_text<P: PageSurface>(
     }
 }
 
-/// The line of an engraved text in `face` and where it starts: the font size whose cap
-/// height is `run.size`, smaller if the text does not fit in its rectangle.
 pub(crate) fn run_line<E: TextEngine>(
     engine: &mut E,
     face: &E::Face,

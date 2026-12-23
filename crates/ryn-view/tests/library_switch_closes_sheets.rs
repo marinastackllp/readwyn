@@ -1,10 +1,3 @@
-//! A switch of the library closes each sheet and alert that belongs to a book or to the
-//! library before: the sheet "Create audiobook", the alerts of "Remove…" of the book and
-//! of its audiobook, the review of a device sync, and the reviews of "Find better covers"
-//! and "Fetch missing details". Else the sheet or the alert shows over the library after
-//! the switch, and its button acts there: for example "Create audiobook" writes the voice
-//! that the user picked for one book as the voice of a book of the other library.
-
 use std::path::PathBuf;
 
 use ryn_api::{
@@ -26,7 +19,6 @@ fn voice(id: &str, name: &str) -> VoiceOption {
     }
 }
 
-/// No audiobook yet; the book reads with Heart, and Heart and Michael are ready.
 fn no_audiobook() -> AudiobookState {
     let voices = vec![
         voice("natural-heart", "Heart"),
@@ -70,7 +62,6 @@ fn preview() -> SyncPreview {
     }
 }
 
-/// The state of "novels" with each sheet and alert of a book or of the library open.
 fn every_sheet_open() -> ViewState {
     let mut state = ViewState::default();
     state.library.current = Some(novels());
@@ -117,19 +108,13 @@ fn the_voice_sheet_of_a_book_of_the_library_before_a_switch_does_not_open_over_t
     let mut state = ViewState::default();
     state.library.current = Some(novels());
 
-    // The book screen of book 5 of "novels". Its audiobook state loads: none, read by Heart.
     state.open_book(BookId(5));
     let asked = state.book_target().expect("a book shows");
     let _ = state.apply_audiobook(&asked, no_audiobook());
 
-    // "Create audiobook…" of the "…" menu: the sheet asks which voice reads
-    // (`LibraryWindow::create_audiobook_item`). The user picks Michael for book 5.
     assert!(state.book.ask_audiobook_voice(BookId(5)), "precondition");
     state.book.pick_audiobook_voice("natural-michael");
 
-    // The user presses ⌘2 with the sheet open (`LibraryWindow::library_at` →
-    // `ViewState::choose_library`), and opens book 9 of "work". Its audiobook state loads:
-    // none, read by Heart.
     let _ = state.choose_library(work());
     state.open_book(BookId(9));
     assert_eq!(state.screen, Screen::Book, "precondition");
@@ -137,14 +122,11 @@ fn the_voice_sheet_of_a_book_of_the_library_before_a_switch_does_not_open_over_t
     assert_eq!(own.library, work(), "precondition");
     let _ = state.apply_audiobook(&own, no_audiobook());
 
-    // `LibraryWindow::render_audiobook_voice` draws the sheet while `audiobook_voice` is
-    // set, the book screen shows, and the shown book has no audiobook.
     assert_eq!(
         state.book.audiobook_voice, None,
         "the sheet \"Create audiobook\" opens by itself over book 9 of \"work\", with Michael \
          (the voice picked for book 5 of \"novels\") checked"
     );
-    // "Create audiobook" of that sheet (`LibraryWindow::create_audiobook_in_picked`).
     assert_eq!(
         state.book.take_audiobook_voice(BookId(9)),
         None,
@@ -159,8 +141,6 @@ fn the_remove_alert_of_an_audiobook_of_the_library_before_a_switch_does_not_open
     let mut state = ViewState::default();
     state.library.current = Some(novels());
 
-    // Book 5 of "novels" has an audiobook. The user presses its "Remove…": the alert asks
-    // (`LibraryWindow::render_audiobook`).
     state.open_book(BookId(5));
     let asked = state.book_target().expect("a book shows");
     let ready = AudiobookState::Ready {
@@ -170,14 +150,11 @@ fn the_remove_alert_of_an_audiobook_of_the_library_before_a_switch_does_not_open
     let _ = state.apply_audiobook(&asked, ready.clone());
     state.book.confirm_audiobook_removal = true;
 
-    // ⌘2 with the alert open, and book 9 of "work", which has its own audiobook, opens.
     let _ = state.choose_library(work());
     state.open_book(BookId(9));
     let own = state.book_target().expect("a book shows");
     let _ = state.apply_audiobook(&own, ready);
 
-    // `LibraryWindow::render_audiobook_alert` draws the alert while the flag is set, the
-    // book screen shows, and the shown book has a ready audiobook.
     assert!(
         !state.book.confirm_audiobook_removal,
         "the alert \"Remove the audiobook of ...?\" opens by itself over book 9 of \"work\", \
@@ -194,8 +171,6 @@ fn a_switch_of_the_library_closes_each_sheet_and_alert_of_the_library_before() {
 
 #[test]
 fn a_removal_of_the_current_library_closes_each_sheet_and_alert_of_it() {
-    // Another window removed "novels": the libraries load again without it, and "work"
-    // shows (`ViewState::set_libraries`).
     let mut state = every_sheet_open();
     state.set_libraries(vec![info(work(), "Work")]);
     assert_eq!(state.library.current, Some(work()), "precondition");
@@ -215,8 +190,6 @@ fn a_choice_of_the_library_that_shows_keeps_its_sheets() {
 fn a_late_preview_of_a_sync_of_the_library_before_a_switch_opens_no_review() {
     let mut state = ViewState::default();
     state.library.current = Some(novels());
-    // The user asks for the review of a sync of "novels", then presses ⌘2 before the
-    // preview comes.
     let device = PathBuf::from("/Volumes/KOBOeReader");
     let asked = state
         .sync
@@ -239,7 +212,6 @@ fn a_late_preview_of_a_sync_of_the_library_before_a_switch_opens_no_review() {
         "the review of a sync of \"novels\" opens over \"work\", and its Apply syncs \"work\""
     );
 
-    // The preview of the library that shows opens the review.
     let asked = state
         .sync
         .preview_request(Some(work()), device, SyncDirection::ToDevice, None)

@@ -13,16 +13,12 @@ fn by_book<'a>(
 
 #[test]
 fn many_titles_and_many_books_take_a_look_up_each() {
-    // 5,000 books and 100,000 titles: a comparison of each title with each book takes
-    // 5 x 10^8 prefix checks.
     let books: Vec<(String, Vec<String>)> = (1..=5_000)
         .map(|i| (format!("documents/Book {i}.txt"), vec![format!("Book {i}")]))
         .collect();
     let clips: Vec<String> = (1..=100_000)
         .map(|i| clip(&format!("Book {i} Extra")))
         .collect();
-    // The CPU time (`ryn_test_rules::cpu`): the work took 1.0 s under nextest on
-    // 2026-12-18, so the budget is about ten times that.
     let (books, seven) = ryn_test_rules::cpu::within(
         std::time::Duration::from_secs(10),
         "a match of 100,000 titles with 5,000 books",
@@ -55,8 +51,6 @@ fn two_books_of_one_name_get_no_clipping() {
     assert_eq!(found["documents/c/Dune Messiah.kfx"].len(), 1);
 }
 
-/// A book whose title no entry names is not one of them, and a book with entries of its own
-/// can be one too.
 #[test]
 fn the_books_of_a_shared_name_are_told() {
     let book = |path: &str, names: &[&str]| {
@@ -84,8 +78,6 @@ fn many_titles_of_one_name_of_many_books_take_a_look_up_each() {
         .map(|i| (format!("documents/{i}/Dune.kfx"), vec!["Dune".to_owned()]))
         .collect();
     let titles: Vec<String> = (1..=100_000).map(|i| clip(&format!("Dune {i}"))).collect();
-    // The budget of `many_titles_and_many_books_take_a_look_up_each`: a walk of the books
-    // for each title takes 5 x 10^8 steps.
     let shared = ryn_test_rules::cpu::within(
         std::time::Duration::from_secs(10),
         "a match of 100,000 titles with one name of 5,000 books",

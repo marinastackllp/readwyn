@@ -1,6 +1,3 @@
-//! The system opens each book format with the app: the document types of `macos/Info.plist`
-//! and the MIME types of the desktop entry cover every extension that the app reads.
-
 use ryn_api::Format;
 
 const PLIST: &str = include_str!("../../../macos/Info.plist");
@@ -8,8 +5,7 @@ const PREVIEW_PLIST: &str = include_str!("../../../macos/preview/Info.plist");
 const DESKTOP: &str = include_str!("../../../linux/app/com.readwyn.Readwyn.desktop");
 const MIME: &str = include_str!("../../../linux/app/com.readwyn.Readwyn.xml");
 
-/// The extensions of the files that a user opens as books. `.zip` is no claim of the app:
-/// every ZIP file would then open in Readwyn.
+/// No `.zip`: every ZIP file would then open in Readwyn.
 const EXTENSIONS: [&str; 11] = [
     "epub", "mobi", "azw", "azw3", "prc", "pdb", "pdf", "oeb", "cbz", "cb7", "cbt",
 ];
@@ -39,7 +35,6 @@ fn the_app_claims_every_extension_that_it_reads_and_no_zip_file() {
     assert!(!MIME.contains("*.zip"));
 }
 
-/// The Quick Look extension previews each imported type, and PDF stays with the system.
 #[test]
 fn the_quick_look_extension_covers_each_imported_type_and_no_pdf() {
     for part in PLIST.split("<key>UTTypeIdentifier</key>").skip(1) {

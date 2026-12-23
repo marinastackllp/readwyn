@@ -1,6 +1,3 @@
-//! The metadata and the image records of a converted MOBI book with hostile records:
-//! 200,000 authors, a GIF header before an HTML page, and a PNG that claims 10 gigapixels.
-
 use super::*;
 use crate::mobi::tests::record0;
 use crate::pdb::{Pdb, tests::pdb};
@@ -52,7 +49,6 @@ fn sec_an_image_record_that_does_not_read_is_no_image() {
     let parsed = Pdb::parse(&data).unwrap();
     let section = Section::new(&parsed, 0, parsed.record_count()).unwrap();
     let images = image_records(&section, 2);
-    // Only the first image record reads; the others keep their numbers but are no images.
     assert_eq!(
         images.iter().map(|(index, _)| *index).collect::<Vec<_>>(),
         [1]

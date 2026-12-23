@@ -1,12 +1,3 @@
-//! A peer in the middle of a pairing: a relay that takes the TCP connection of the Mac,
-//! runs TLS with the Mac under its own key, and opens its own TLS channel to the real
-//! server. The two channels have two exporters.
-//!
-//! - Pair with a code: a relay that passes the frames on unchanged pairs nothing, and a
-//!   relay that runs CPace on each side tests one code per run. Only a right guess works.
-//! - Ask to pair: the Mac and the server show the same pairing number without a relay,
-//!   and different numbers with one.
-
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::sync::Arc;
 use std::time::Duration;
@@ -64,9 +55,6 @@ struct Relay {
     server: ClientChannel<TcpStream>,
 }
 
-/// A relay at a new address. `run` gets its two channels when the Mac connects. The relay
-/// proves its own key for the server ID of the real server: the Mac has no pinned key of
-/// that server yet. Gives the address of the relay.
 fn relay<T: Send + 'static>(
     server: SocketAddr,
     run: impl FnOnce(Relay) -> T + Send + 'static,
@@ -89,7 +77,6 @@ fn relay<T: Send + 'static>(
     (address, handle)
 }
 
-/// Passes frames on unchanged, in turn: one from the Mac to the server, one back.
 fn pass_on(mut relay: Relay) {
     loop {
         let Ok((frame, _)) = read_frame::<serde_json::Value>(&mut relay.mac.0) else {
@@ -115,9 +102,6 @@ fn mac_pairs(address: &str, code: &str) -> std::io::Result<Admission> {
     client_side::pair_with_code(&mut channel, "mac-b", "Mac B", &key, code).map(|(_, a)| a)
 }
 
-/// A relay that runs CPace with `guess` on each side: as the responder toward the Mac,
-/// and as the initiator toward the server. Gives whether the key confirmation of the Mac
-/// matched its guess, and the answer of the server to its own confirmation.
 fn guess_both_sides(mut relay: Relay, guess: &str) -> (bool, Admission) {
     let mac_exporter = relay.mac.0.with(|s| tls::server_exporter(&s.conn).unwrap());
     let (hello, _) = read_frame::<Hello>(&mut relay.mac.0).unwrap();
@@ -160,7 +144,6 @@ fn guess_both_sides(mut relay: Relay, guess: &str) -> (bool, Admission) {
         message: "The code is not right.".into(),
     };
     let _ = write_frame(&mut relay.mac.1, &refused, &[]);
-    // The side of the server, with the key of the relay.
     let key = HybridKey::generate();
     client_side::hello(&mut relay.server, &hello.mac_id, "Mac B").unwrap();
     let answer = client_side::pair_after_hello(&mut relay.server, &hello.mac_id, &key, guess)
@@ -174,9 +157,6 @@ fn a_relay_in_the_middle_of_a_pairing_with_a_code_tests_one_code_per_run() {
     let code = server.new_pairing_code(Level::Admin).unwrap().code;
     let wrong = if code == "000000" { "000001" } else { "000000" };
 
-    // A relay that passes the frames on: the two runs of CPace have two session
-    // identifiers (the two exporters), so the confirmation of the Mac is wrong at the
-    // server, although the Mac typed the right code.
     let (at, relayed) = relay(address, pass_on);
     let admission = mac_pairs(&at, &code).unwrap();
     assert!(
@@ -186,8 +166,6 @@ fn a_relay_in_the_middle_of_a_pairing_with_a_code_tests_one_code_per_run() {
     relayed.join().unwrap();
     assert!(server.connected_macs().macs.is_empty());
 
-    // A relay that runs CPace with a wrong guess on each side learns that the guess is
-    // wrong from the Mac, and gets a refusal from the server: one code for each run.
     let (at, run) = relay(address, move |r| guess_both_sides(r, wrong));
     let _ = mac_pairs(&at, &code);
     let (matched, answer) = run.join().unwrap().unwrap();
@@ -218,8 +196,6 @@ fn mac_asks(address: &str, key: &HybridKey) -> std::io::Result<(Admission, Optio
     client_side::ask_to_pair(&mut channel, "mac-b", "Mac B", key).map(|(_, a, n)| (a, n))
 }
 
-/// A relay that answers the Mac with its own commitment and value, and asks the server
-/// with the public key and the value of the Mac.
 fn own_values(mut relay: Relay) {
     let exporter = relay.mac.0.with(|s| tls::server_exporter(&s.conn).unwrap());
     let (hello, _) = read_frame::<Hello>(&mut relay.mac.0).unwrap();
@@ -274,8 +250,6 @@ fn the_pairing_number_matches_on_both_sides_and_differs_with_a_peer_in_the_middl
         .answer_request_shown("mac-b", at, false, Level::Reading)
         .unwrap();
 
-    // A relay that passes the frames on: the commitment of the server is for the other
-    // channel, and the Mac refuses it.
     let (at, relayed) = relay(address, pass_on);
     assert!(
         mac_asks(&at, &key).is_err(),
@@ -283,7 +257,6 @@ fn the_pairing_number_matches_on_both_sides_and_differs_with_a_peer_in_the_middl
     );
     relayed.join().unwrap();
 
-    // A relay with its own values: both sides wait, with different numbers.
     let (at, relayed) = relay(address, own_values);
     let (admission, number) = mac_asks(&at, &key).unwrap();
     relayed.join().unwrap();

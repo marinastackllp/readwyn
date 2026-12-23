@@ -53,8 +53,6 @@ fn each_language_gets_an_lproj_folder_with_its_translated_keys() {
     assert!(en.contains(
         "\"NSLocalNetworkUsageDescription\" = \"Readwyn reads the libraries of your other Macs.\";"
     ));
-    // German and Tamil translate no key of the bundle: the system takes the English of
-    // Info.plist, and the folder declares the language.
     for (_, text) in &bundle.strings[1..] {
         assert!(!text.contains(" = "), "{text}");
     }
@@ -82,7 +80,6 @@ fn a_plist_without_a_key_or_with_the_list_already_fails() {
     assert!(declare(&twice, &APP_KEYS, &fixture()).is_err());
 }
 
-/// The Info.plist files of the repository have each key that the bundles translate.
 #[test]
 fn the_info_plists_of_the_repository_take_the_declarations() {
     let Some(root) = ryn_test_rules::tree::source_tree() else {

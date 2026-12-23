@@ -1,7 +1,3 @@
-//! The look of a book: the colour of its spine, its binding, its bands, its title ink, the
-//! direction of its title, and its marker. The random choices are fixed by the book ID, so
-//! a book looks the same each time.
-
 use ryn_api::{Family, Genre, Library3dBook, Rgb};
 use ryn_library3d::ground::plain_ink;
 use ryn_library3d::layout;
@@ -12,7 +8,6 @@ use ryn_render3d::{
     Bands, CoverMaterial, Ink, Marker, SpineDirection, SpineStyle, SpineText, Typeface,
 };
 
-/// A colour `0xRRGGBB` in sRGB as linear RGB.
 pub fn linear(hex: u32) -> [f32; 3] {
     let c = |v: u32| {
         let v = v as f32 / 255.0;
@@ -25,10 +20,7 @@ pub fn linear(hex: u32) -> [f32; 3] {
     [c(hex >> 16 & 255), c(hex >> 8 & 255), c(hex & 255)]
 }
 
-/// The spine colours of a genre, for a book without a cover colour, with their weights.
-/// A real shelf has many pale spines (white, cream, and grey paperbacks), as many muted
-/// colours, a few dark spines, and a few bold ones. With twice the weight on the pale
-/// spines, a far shelf read as a block of the same cream.
+/// With twice the weight on the pale spines, a far shelf reads as a block of the same cream.
 fn palette(genre: Genre) -> &'static [(u32, f64)] {
     match genre.family() {
         Family::Fiction => &[
@@ -106,8 +98,6 @@ fn palette(genre: Genre) -> &'static [(u32, f64)] {
     }
 }
 
-/// A colour of a palette, weathered: most books a little, a few much (the square of a
-/// random value sets the share of grey and paper).
 fn weathered(color: [f32; 3], rng: &mut Rng) -> [f32; 3] {
     let value = rng.range(0.86, 1.08) as f32;
     let pale = (rng.next_f64().powi(2) * 0.35) as f32;
@@ -128,14 +118,6 @@ pub struct Look {
     pub style: SpineStyle,
 }
 
-/// The look of a book. The colour is the cover colour of the book, else a colour of the
-/// `palette` of its family, weathered. The binding comes from the format: a hardcover is a
-/// jacket, cloth, or leather; every other book is paper. Then come the bands, the ink, the
-/// typeface, the capitals, the wear, and the fading. Most books are a little worn, and a few
-/// books are faded: with fewer worn books, the notes of the realism checks called the
-/// spines clean and new. Gold foil is only for a cloth or leather cover that is not pale (a
-/// linear luminance below 0.3). A book with a spine image ([`has_spine_image`]) is paper,
-/// without bands and foil. The random values are fixed by the book ID.
 pub fn look(book: &Library3dBook, genre: Genre, size: &BookSize) -> Look {
     let mut rng = Rng::for_book(book.id, "look");
     let color = match book.cover_color {
@@ -165,8 +147,7 @@ pub fn look(book: &Library3dBook, genre: Genre, size: &BookSize) -> Look {
         Bands::Tail,
     ]);
     let bands = if leather { Bands::Raised } else { bands };
-    // Gold foil on cloth and leather, but not on a pale cover: gold on cream cloth read as a
-    // blank spine.
+    // Gold on cream cloth reads as a blank spine.
     let gold = material != CoverMaterial::Paper && rng.chance(0.7) && luminance < 0.3;
     let ink = if gold {
         Ink::Gold
@@ -198,7 +179,6 @@ pub fn look(book: &Library3dBook, genre: Genre, size: &BookSize) -> Look {
         ink,
         typeface,
         caps: rng.chance(0.3),
-        // A random value of its own, so that the other choices stay as they were.
         flat_back: hard && Rng::for_book(book.id, "back").chance(0.3),
         wear: (rng.next_f64().powf(1.3) * 13.0) as u8,
         fade: (rng.next_f64().powi(2) * 9.0) as u8,
@@ -211,8 +191,6 @@ pub fn look(book: &Library3dBook, genre: Genre, size: &BookSize) -> Look {
         style,
     };
     if has_spine_image(book) {
-        // The random values above are drawn for every book, so that a book without an
-        // image keeps its look.
         look.style.material = CoverMaterial::Paper;
         look.style.jacket = hard;
         look.style.bands = Bands::None;
@@ -224,8 +202,6 @@ pub fn look(book: &Library3dBook, genre: Genre, size: &BookSize) -> Look {
     look
 }
 
-/// The roughness of a cover. Printed card is matt and a jacket satin, because a gloss
-/// looks like plastic.
 fn roughness(material: CoverMaterial, jacket: bool) -> f32 {
     match material {
         CoverMaterial::Paper if jacket => 0.45,
@@ -235,11 +211,6 @@ fn roughness(material: CoverMaterial, jacket: bool) -> f32 {
     }
 }
 
-/// True if the book gets a spine image: a spine made from its cover, or a printed spine.
-/// Such a book is a paperback, or a hardcover with a jacket, of paper, without bands and
-/// foil. The title takes the ink of the image (`Ink::Band`: the renderer writes the ink
-/// into `band_color` when the image comes); until then, `band_color` is off-white or near
-/// black, whichever has more contrast to the cover colour.
 pub fn has_spine_image(book: &Library3dBook) -> bool {
     book.has_cover || book.spine_ratio.is_some()
 }
@@ -257,10 +228,6 @@ fn srgb(c: [f32; 3]) -> Rgb {
     Rgb(v(c[0]), v(c[1]), v(c[2]))
 }
 
-/// The marker of the renderer for the marker of the layout. A ribbon of a book that
-/// stands forward (`pull` > 0) hangs at once in front of the shelf edge; the ribbon of a
-/// book in line (a book that the user did not finish) lies on the shelf to the edge first,
-/// over its `inset` plus 2 mm.
 pub fn marker(marker: &layout::Marker, pull: f64, inset: f64) -> Marker {
     match *marker {
         layout::Marker::None => Marker::None,
@@ -292,7 +259,6 @@ pub fn spine_text(book: &Library3dBook) -> SpineText {
     }
 }
 
-/// A series number as the spine shows it: "3", "2.5".
 fn number(index: f64) -> String {
     if index.fract() == 0.0 {
         format!("{}", index as i64)

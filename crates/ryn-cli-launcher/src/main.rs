@@ -49,7 +49,6 @@ fn run(mut command: Command) -> std::io::Error {
     }
 }
 
-/// The program `readwyn` in the folder of `launcher`, with the extension of `launcher`.
 fn app_next_to(launcher: &Path) -> PathBuf {
     let name = match launcher.extension() {
         Some(extension) => format!("readwyn.{}", extension.to_string_lossy()),
@@ -58,14 +57,12 @@ fn app_next_to(launcher: &Path) -> PathBuf {
     launcher.with_file_name(name)
 }
 
-/// `app --cli ARGS`, with the standard streams of this program.
 fn command(app: &Path, args: impl Iterator<Item = std::ffi::OsString>) -> Command {
     let mut command = Command::new(app);
     command.arg("--cli").args(args);
     command
 }
 
-/// Prints the error as `readwyn-cli` prints it, and exits with status 1.
 fn fail(message: &str) -> ! {
     let json = format!("{{\"error\":{{\"kind\":\"other\",\"message\":{message:?}}}}}");
     eprintln!("{json}");

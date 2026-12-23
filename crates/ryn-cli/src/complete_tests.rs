@@ -50,7 +50,6 @@ fn the_value_of_an_option_or_an_argument_completes_from_its_kind() {
     assert_eq!(values("completions p"), ["powershell"]);
     assert_eq!(values("health findings series-g"), ["series-gap"]);
     assert_eq!(values("books --sort=ti --kind "), ["ebook", "comic"]);
-    // A value of the libraries needs the libraries: without them, none.
     assert_eq!(values("book show "), Vec::<String>::new());
 }
 

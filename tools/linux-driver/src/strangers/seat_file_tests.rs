@@ -2,7 +2,6 @@ use super::*;
 
 #[test]
 fn a_seat_file_without_a_kind_is_a_linux_seat() {
-    // The seat files before the Windows seats.
     let seat = parse(br#"{"vm": "readwyn-stranger-r1-a", "out": "/r/a"}"#).unwrap();
     assert_eq!(
         seat,
@@ -83,8 +82,6 @@ fn the_json_of_a_seat_reads_back_as_the_same_seat() {
 
 #[test]
 fn a_linux_seat_of_the_pool_names_the_holder_of_its_lease() {
-    // `strangers seat` takes a slot of the pool `readwyn-strangers` through a holder of
-    // its own; `strangers free` releases that lease.
     let seat = parse(
         br#"{"kind": "linux", "vm": "readwyn-stranger-3", "remote": "remote-a", "out": "/r/a", "holder": "seat-2"}"#,
     )
@@ -92,7 +89,6 @@ fn a_linux_seat_of_the_pool_names_the_holder_of_its_lease() {
     assert_eq!(seat.vm, "readwyn-stranger-3");
     assert_eq!(seat.holder.as_deref(), Some("seat-2"));
     assert_eq!(seat.to_json()["holder"], "seat-2");
-    // A seat file before the pool, and a Windows seat, name no holder.
     let old = parse(br#"{"vm": "readwyn-stranger-r1-a", "out": "/r/a"}"#).unwrap();
     assert_eq!(old.holder, None);
     let empty = parse(br#"{"vm": "v", "out": "/r", "holder": ""}"#).unwrap();

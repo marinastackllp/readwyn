@@ -29,7 +29,6 @@ fn a_break_of_the_line_becomes_one_space() {
     assert_eq!(clean_text("Book\r\nSecond line"), "Book Second line");
     assert_eq!(clean_text("Ti\u{85}tle"), "Ti tle");
     assert_eq!(clean_text("Deep\u{2028}Water\u{2029}"), "Deep Water ");
-    // The spaces of the text stay; a break after a space or at the start gives none.
     assert_eq!(clean_text("\u{b}\u{c}Deep  Water \n"), "Deep  Water ");
     assert_eq!(clean_text("Zoo \r\n\tPress"), "Zoo Press");
 }
@@ -71,7 +70,6 @@ fn soft_hyphens_and_noncharacters_go() {
         "DeepWater"
     );
     assert_eq!(clean_text("Deep\u{1fffe}\u{10ffff}Water"), "DeepWater");
-    // The neighbours of the ranges stay.
     assert_eq!(
         clean_text("Deep\u{fdcf}\u{fdf0}\u{fffd}"),
         "Deep\u{fdcf}\u{fdf0}\u{fffd}"
@@ -87,14 +85,12 @@ fn a_joiner_stays_only_between_two_letters() {
     assert_eq!(clean_text("Deep \u{200C} Water"), "Deep  Water");
     assert_eq!(clean_text("a\u{200D}\u{200C}b"), "ab");
     assert_eq!(clean_text("1\u{200D}2"), "12");
-    // A joiner whose neighbour was a removed character joins the letters that remain.
     assert_eq!(clean_text("a\u{200B}\u{200D}b"), "a\u{200D}b");
 }
 
 #[test]
 fn a_text_of_only_such_characters_becomes_empty() {
     assert_eq!(clean_text("\u{200b}\u{200b}"), "");
-    // The space of the text stays; the break after it gives none.
     assert_eq!(clean_text("\u{202e}\u{2066} \t\n\u{feff}"), " ");
     assert_eq!(clean_text("\u{200D}"), "");
 }

@@ -1,7 +1,3 @@
-//! Each test works in a temporary folder of its own: its roots, its main checkout, its
-//! `/proc`, its session folder, its clock, and a stand-in `git` that logs each call and
-//! removes nothing. No test names the home folder, the worktrees of the host, or `/tmp` itself.
-
 use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -53,7 +49,6 @@ fn only_a_finding_that_ended_after_a_repair_on_its_branch_gives_its_worktrees() 
         finding("open", State::Open, &["repair/open"]),
         finding("in-repair", State::InRepair, &["repair/in-repair"]),
         finding("never-started", State::Escalated, &[]),
-        // A record whose branch is no branch of its repair gives nothing.
         finding("other", State::Landed, &["sid/x"]),
     ];
     let made: Vec<(String, Ended)> = ended(&findings)
@@ -105,7 +100,6 @@ fn a_fix_that_the_owner_named_is_no_landing_of_a_repair() {
         ended_why(&named).as_deref(),
         Some("the fix c0ffee1 that the owner named for named landed")
     );
-    // A repair that landed after the answer of the owner is a landing of a repair.
     named.attempts[0].result = Some("landed c0ffee1".into());
     assert_eq!(
         ended_why(&named).as_deref(),
@@ -123,13 +117,9 @@ struct Fixture {
     git: String,
 }
 
-/// A worktree of a fixture: the index of its root, its name, its head, and its branch.
 type Tree<'a> = (usize, &'a str, &'a str, &'a str);
 
 impl Fixture {
-    /// The worktrees of `worktrees`, each with a git folder and a profile folder
-    /// `target/debug`; the commits of `in_base` (heads, and `refs/heads/<branch>`) are in
-    /// `origin/main`.
     fn new(worktrees: &[Tree], in_base: &[&str]) -> Fixture {
         let temp = tempfile::tempdir().unwrap();
         let dir = std::fs::canonicalize(temp.path()).unwrap();
@@ -207,8 +197,6 @@ impl Fixture {
             .collect()
     }
 
-    /// The host of the fixture, whose clock is 12 hours and one minute ahead: each change of
-    /// the fixture is old.
     fn on_host<T>(
         &self,
         free: &dyn Fn() -> Result<u64, String>,
@@ -228,8 +216,6 @@ impl Fixture {
         run(&host)
     }
 
-    /// [`clean`] with a disk whose measures give the GiB of `free` in turn, and the last one
-    /// after them.
     fn clean(&self, findings: &[Finding], free: &[u64], dry_run: bool) -> Cleanup {
         let calls = Cell::new(0);
         let free = || {
@@ -237,7 +223,6 @@ impl Fixture {
             calls.set(n + 1);
             Ok(free[n.min(free.len() - 1)] * GIB)
         };
-        // A stand-in `du`: the length of the path in GiB, so that the rows have an order.
         let du = |p: &Path| Some(p.as_os_str().len() as u64 * GIB);
         self.on_host(&free, |host| {
             clean(host, findings, LIMIT_KIB, &du, &self.sessions, dry_run)
@@ -281,7 +266,6 @@ fn a_landed_repair_worktree_goes_with_its_merged_branch_and_an_open_one_stays() 
         text.contains("its branch repair/landed-review at head-of-repair/landed-review stays: it is not in origin/main"),
         "{text}"
     );
-    // Above the limit: no build folder goes, and the finding of the owner passes.
     assert!(f.path(0, "open/target/debug/file").exists());
     assert!(cleanup.found.is_empty());
     assert_eq!(cleanup.passed.len(), 1);
@@ -293,7 +277,6 @@ fn a_record_of_another_branch_never_removes_a_worktree_of_the_owner() {
         &[(1, "x", "x-head", "sid/x"), (0, "x", "x-head", "sid/x")],
         &["x-head", "refs/heads/sid/x"],
     );
-    // A record written before `tools/repair start` refused other branches.
     let findings = [finding("x", State::Landed, &["sid/x"])];
     let cleanup = f.clean(&findings, &[100], false);
     assert!(f.removals().is_empty(), "{:?}", cleanup.lines);
@@ -364,12 +347,10 @@ fn under_the_limit_the_cargo_output_goes_and_the_owner_gets_a_finding_with_the_l
     let text = seen.output.join("\n");
     assert!(text.contains("had 30 GiB free"), "{text}");
     assert!(text.contains("removed 1 folders: 40 GiB free"), "{text}");
-    // The table is sorted by size: the longest path first.
     let long = f.path(1, "another-open-worktree/target");
     let short = f.path(0, "open/target");
     let at = |p: &Path| text.find(&format!(" GiB {}", p.display())).expect("row");
     assert!(at(&long) < at(&short), "{text}");
-    // The session folders are named, and stay.
     let session = f.sessions.join("session-a");
     assert!(
         text.contains(&format!(" GiB {}", session.display())),
@@ -385,8 +366,6 @@ fn the_owner_gets_no_finding_if_the_cargo_output_freed_the_disk() {
         &["landed-head"],
     );
     let limit = host_disk::LIMIT_GIB;
-    // The first measure of the cleanup, the one at the start of rung 2, and the one after
-    // the worktree.
     let cleanup = f.clean(&[], &[limit - 1, limit - 1, limit], false);
     assert!(!f.path(0, "landed/target/debug").exists());
     assert!(cleanup.found.is_empty(), "{:?}", cleanup.found);

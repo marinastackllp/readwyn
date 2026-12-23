@@ -1,19 +1,8 @@
-//! The words of a sentence for the word error rate, and the alignment of two sentences.
-//!
-//! Both sides go through [`normalize`]: lower case, no punctuation, and every number as
-//! digits. Whisper writes most numbers as digits, so the number words of the language
-//! become digits on both sides: "forty-two" and "42" are the same word ("триста" and
-//! "300" in Russian). An apostrophe joins its neighbours, and a hyphen splits a word
-//! ([`tokens`]).
-
 use unicode_normalization::UnicodeNormalization;
 use unicode_normalization::char::is_combining_mark;
 
-/// The words of `text` in the language `lang` (a primary tag: "en").
 pub fn normalize(lang: &str, text: &str) -> Vec<String> {
     let text = &fold(lang, text);
-    // Chinese and Japanese have no spaces: each Han character and each kana is one unit,
-    // so the rate is a character error rate.
     if matches!(lang, "zh" | "ja") {
         return tokens(text)
             .into_iter()
@@ -26,9 +15,6 @@ pub fn normalize(lang: &str, text: &str) -> Vec<String> {
             })
             .collect();
     }
-    // German and Italian write a number as one compound word: both sides get their
-    // numbers as the words of `ryn_tts::numbers` instead. The day of a German date is
-    // its ordinal on both sides: Whisper writes "am zwölften Oktober" as "am 12. Oktober".
     if lang == "de" {
         let text = ryn_tts::numbers::german_dates(text);
         return tokens(&ryn_tts::numbers::spell(&text, lang));
@@ -37,9 +23,6 @@ pub fn normalize(lang: &str, text: &str) -> Vec<String> {
         return tokens(&ryn_tts::numbers::spell(text, lang));
     }
     let mut words = tokens(text);
-    // A Dutch ordinal is its number in digits ("25ste", "25e", "vijfentwintigste" as
-    // "25"): Whisper writes it as "25e" or "25". The tokens split "25ste" into "25" and
-    // "ste".
     if lang == "nl" {
         let mut out: Vec<String> = Vec::with_capacity(words.len());
         let mut it = words.into_iter().peekable();
@@ -63,7 +46,6 @@ pub fn normalize(lang: &str, text: &str) -> Vec<String> {
     join_numbers(numbers(lang, &words))
 }
 
-/// The value of a Dutch ordinal word ("vijfentwintigste", "derde", "honderdeerste").
 fn dutch_ordinal(word: &str) -> Option<u64> {
     // Not UI text: Dutch ordinal words, data of the check.
     if let Some(head) = word.strip_suffix("eerste") {
@@ -82,15 +64,10 @@ fn dutch_ordinal(word: &str) -> Option<u64> {
     dutch_number(head).filter(|&n| n > 0)
 }
 
-/// Two spellings of one sound become one: in Hindi the chandrabindu (ँ) is the anusvara
-/// (ं) and the nukta (़ of ज़, ख़, फ़) goes, as Whisper writes them; in Russian ё is е.
-/// A nukta that makes another sound stays: ड़ and ढ़ are not ड and ढ. In Chinese a
-/// Traditional character is its Simplified character: many books are in Traditional
-/// characters, and Whisper writes Simplified characters.
+/// In Hindi ड़ and ढ़ keep their nukta: they are other sounds than ड and ढ.
 fn fold(lang: &str, text: &str) -> String {
     match lang {
         "hi" => {
-            // In NFD every nukta is its own mark (U+093C) after its letter.
             let chars: Vec<char> = text.nfd().collect();
             let mut out = String::with_capacity(text.len());
             for (i, &c) in chars.iter().enumerate() {
@@ -108,8 +85,6 @@ fn fold(lang: &str, text: &str) -> String {
     }
 }
 
-/// Two numbers in a row, the first of one or two digits and the second of two, are one
-/// number: a time ("3:15", "three fifteen", "315") or a year ("nineteen eighty-four").
 fn join_numbers(words: Vec<String>) -> Vec<String> {
     let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
     let mut out: Vec<String> = Vec::with_capacity(words.len());
@@ -132,9 +107,6 @@ fn is_apostrophe(c: char) -> bool {
     matches!(c, '\'' | '’' | 'ʼ' | '‘')
 }
 
-/// The tokens of `text`: runs of letters and runs of digits, in lower case. An
-/// apostrophe joins its neighbours ("qu'il" is "quil"). A single "h" between two numbers
-/// goes ("3h15" is "3 15").
 fn tokens(text: &str) -> Vec<String> {
     let text: String = text.nfc().collect::<String>().to_lowercase();
     let mut out: Vec<String> = Vec::new();
@@ -177,14 +149,10 @@ fn tokens(text: &str) -> Vec<String> {
     kept
 }
 
-/// What a number word does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Morpheme {
-    /// A value below 1000 that adds: "four", "forty", "trescientos".
     Value(u64),
-    /// "hundred": multiplies what comes before it.
     Hundred,
-    /// "thousand", "million": closes a group.
     Scale(u64),
 }
 
@@ -412,8 +380,6 @@ fn lexicon(lang: &str) -> &'static [(&'static str, Morpheme)] {
             ("miljon", Scale(1_000_000)),
             ("miljoner", Scale(1_000_000)),
         ],
-        // Russian in the nominative, with ё as е (`fold`): "триста" is "300", as Whisper
-        // writes it.
         "ru" => &[
             ("ноль", V(0)),
             ("один", V(1)),
@@ -466,8 +432,6 @@ fn lexicon(lang: &str) -> &'static [(&'static str, Morpheme)] {
     }
 }
 
-/// The word that joins two parts of a number: "forty and two" does not occur, but "two
-/// thousand and twelve", "vingt et un", "cuarenta y dos", and "quarenta e dois" do.
 fn connector(lang: &str) -> Option<&'static str> {
     match lang {
         "en" => Some("and"),
@@ -478,8 +442,6 @@ fn connector(lang: &str) -> Option<&'static str> {
     }
 }
 
-/// The morphemes of one word: the word itself, or, in Swedish, the parts of a compound
-/// ("nittonhundraåttiofyra"). `None` if the word is not a number word.
 fn morphemes(lang: &str, word: &str) -> Option<Vec<Morpheme>> {
     if lang == "nl" {
         return dutch_morphemes(word);
@@ -504,9 +466,6 @@ fn morphemes(lang: &str, word: &str) -> Option<Vec<Morpheme>> {
     Some(out)
 }
 
-/// The parts of a Dutch number word. Dutch writes a number below a million as one word
-/// ("achttienhonderdvijftien", "tweeëntwintig"), the unit before the tens. The article
-/// "een" alone stays a word.
 fn dutch_morphemes(word: &str) -> Option<Vec<Morpheme>> {
     match word {
         "honderd" => Some(vec![Morpheme::Hundred]),
@@ -517,7 +476,6 @@ fn dutch_morphemes(word: &str) -> Option<Vec<Morpheme>> {
     }
 }
 
-/// The value of a Dutch number word below a million.
 fn dutch_number(word: &str) -> Option<u64> {
     // Not UI text: Dutch number words, data of the check.
     let split = |word: &str, scale: &str| -> Option<(u64, u64)> {
@@ -589,18 +547,15 @@ fn dutch_number(word: &str) -> Option<u64> {
     None
 }
 
-/// A number that is read word by word.
 #[derive(Debug, Default)]
 struct Reading {
     total: u64,
     group: u64,
     last: Option<Morpheme>,
-    /// The smallest scale so far, 0 before the first.
     scale: u64,
 }
 
 impl Reading {
-    /// Whether `m` continues the number.
     fn takes(&self, lang: &str, m: Morpheme) -> bool {
         let Some(last) = self.last else {
             return true;
@@ -652,7 +607,6 @@ impl Reading {
     }
 }
 
-/// The words with each run of number words as digits.
 fn numbers(lang: &str, words: &[String]) -> Vec<String> {
     let mut out = Vec::new();
     let mut i = 0;
@@ -662,7 +616,6 @@ fn numbers(lang: &str, words: &[String]) -> Vec<String> {
             i += 1;
             continue;
         };
-        // One run of number words: one or more numbers.
         let mut values = Vec::new();
         let mut reading = Reading::default();
         let mut pending = first;
@@ -680,7 +633,6 @@ fn numbers(lang: &str, words: &[String]) -> Vec<String> {
                 pending = next;
                 continue;
             }
-            // A connector between two parts of one number.
             let joined = connector(lang).is_some_and(|c| words.get(i).is_some_and(|w| w == c));
             if joined
                 && let Some(after) = words.get(i + 1).and_then(|w| morphemes(lang, w))
@@ -698,7 +650,6 @@ fn numbers(lang: &str, words: &[String]) -> Vec<String> {
     out
 }
 
-/// One difference between the reference and what was heard.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Edit {
     Substituted(String, String),
@@ -706,12 +657,9 @@ pub enum Edit {
     Inserted(String),
 }
 
-/// The alignment of two word lists.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Alignment {
-    /// The words of the reference.
     pub reference: usize,
-    /// The differences, in the order of the text.
     pub edits: Vec<Edit>,
 }
 
@@ -721,8 +669,6 @@ impl Alignment {
     }
 }
 
-/// One step of an alignment: a word of the reference (index `i`) and a word heard
-/// (index `j`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Step {
     Same(usize, usize),
@@ -731,8 +677,6 @@ pub enum Step {
     Inserted(usize),
 }
 
-/// The alignment of `heard` with `reference` that has the fewest edits, as steps in the
-/// order of the text.
 pub fn steps(reference: &[String], heard: &[String]) -> Vec<Step> {
     let (n, m) = (reference.len(), heard.len());
     let mut d = vec![vec![0usize; m + 1]; n + 1];
@@ -778,7 +722,6 @@ pub fn steps(reference: &[String], heard: &[String]) -> Vec<Step> {
     out
 }
 
-/// The edit of a step, if the step is one.
 pub fn edit(step: Step, reference: &[String], heard: &[String]) -> Option<Edit> {
     match step {
         Step::Same(..) => None,
@@ -788,11 +731,6 @@ pub fn edit(step: Step, reference: &[String], heard: &[String]) -> Option<Edit> 
     }
 }
 
-/// The heard words with each run of two or three words that Whisper wrote apart joined
-/// into one word, if the run together is a word of the reference and the reference does
-/// not have the run apart: "sinaas appels" is "sinaasappels", "val di mora" is
-/// "valdimora". A compound that Whisper splits is an error of the check, not of the
-/// voice.
 pub fn join_split(reference: &[String], heard: Vec<String>) -> Vec<String> {
     let apart = |run: &[String]| reference.windows(run.len()).any(|w| w == run);
     let mut out = Vec::with_capacity(heard.len());
@@ -815,7 +753,6 @@ pub fn join_split(reference: &[String], heard: Vec<String>) -> Vec<String> {
     out
 }
 
-/// The alignment of `heard` with `reference` that has the fewest edits.
 pub fn align(reference: &[String], heard: &[String]) -> Alignment {
     Alignment {
         reference: reference.len(),

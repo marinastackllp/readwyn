@@ -1,6 +1,3 @@
-//! The calls of listening: each one takes the backend and a request, and returns the
-//! reply. They run off the UI thread.
-
 use ryn_api::{
     ApiResult, AudiobookState, Backend, BookId, LibraryId, ListenControl, ListenRequest,
     ListenStart, ListenState, ReadingPosition, SpeakSettings,
@@ -8,10 +5,7 @@ use ryn_api::{
 
 use super::reader::BookVoices;
 
-/// Settings › Reading › Listen: the languages of the books of every library, and the
-/// languages that the user added.
 pub fn load_speak(backend: &dyn Backend) -> ApiResult<SpeakSettings> {
-    // A library that cannot answer leaves out its languages.
     let libraries = backend
         .libraries()?
         .iter()
@@ -51,7 +45,6 @@ pub fn add_language(backend: &dyn Backend, language: &str) -> ApiResult<SpeakSet
     load_speak(backend)
 }
 
-/// Plays a sample, and returns when it ends or a stop comes.
 pub fn play_sample(backend: &dyn Backend, voice: &str) -> ApiResult<()> {
     backend.play_voice_sample(voice)
 }
@@ -68,14 +61,11 @@ pub fn listen_state(backend: &dyn Backend) -> ApiResult<ListenState> {
     backend.listen_state()
 }
 
-/// A button of the player bar, then the state after it.
 pub fn control(backend: &dyn Backend, control: &ListenControl) -> ApiResult<ListenState> {
     backend.listen_control(control)?;
     backend.listen_state()
 }
 
-/// Listen from here, Listen from this page: the voice goes to the word of `place`, and
-/// plays if it paused.
 pub fn listen_from(
     backend: &dyn Backend,
     place: ReadingPosition,
@@ -88,8 +78,6 @@ pub fn listen_from(
     backend.listen_state()
 }
 
-/// The voice chip: goes on in `voice`, and writes it as the voice of the book, as the
-/// Voice field of Edit details does.
 pub fn listen_in_voice(
     backend: &dyn Backend,
     book: Option<(&LibraryId, BookId)>,
@@ -108,9 +96,7 @@ pub fn listen_in_voice(
     control(backend, &ListenControl::Voice(voice.to_owned()))
 }
 
-/// "Narration" of the voice chip: goes on with the book's own narration from the place, and
-/// sets the voice of the book to Automatic, as the Voice field of Edit details does. A voice
-/// that the user chose for the book wins over the narration.
+/// A voice that the user chose for the book wins over the narration, so this removes it.
 pub fn listen_in_narration(
     backend: &dyn Backend,
     book: Option<(&LibraryId, BookId)>,
@@ -128,9 +114,6 @@ pub fn listen_in_narration(
     control(backend, &ListenControl::Narration)
 }
 
-/// The voice of its own of the book of the reader, and the voice of its audiobook. A voice
-/// of looked-up words (a system voice, "en-GB") is no voice of the book for listening. A
-/// book file outside every library (`book` `None`) has neither.
 pub fn book_voices(
     backend: &dyn Backend,
     book: Option<(&LibraryId, BookId)>,
@@ -166,9 +149,6 @@ pub fn create_audiobook(
     backend.audiobook(library, book)
 }
 
-/// "Create audiobook" of the sheet of the voice: writes `voice` as the voice of the book
-/// first, as the Voice field of Edit details does, so that listening in the reader plays
-/// the audiobook. `None` keeps the voice of the book.
 pub fn create_audiobook_in(
     backend: &dyn Backend,
     library: &LibraryId,

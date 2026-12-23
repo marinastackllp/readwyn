@@ -1,10 +1,6 @@
-//! The listeners of [`Server`]: the start and the stop of the Unix socket and of the TCP
-//! port of the protocol.
-
 use super::*;
 
 impl Server {
-    /// Starts the Unix socket and the TCP port.
     pub fn start(self: &Arc<Self>) -> ApiResult<()> {
         self.start_unix()?;
         self.open_ports();
@@ -12,15 +8,13 @@ impl Server {
         Ok(())
     }
 
-    /// Opens the ports with settings that this process has just read. The networks come
-    /// first: the next check of the watch can be 5 s away, and a port would be open until
-    /// then on a network that the user did not share on.
+    /// The networks come first, or a port is open for up to 5 s on a network that the user did not
+    /// share on.
     pub(super) fn open_ports(self: &Arc<Self>) {
         self.check_networks();
         self.restart_tcp();
     }
 
-    /// Stops the listeners. Open connections end when their Mac closes them.
     pub fn stop(&self) {
         if let Some(listening) = self.tcp.lock().take() {
             listening.stop();
@@ -31,7 +25,6 @@ impl Server {
         self.stop_unix();
     }
 
-    /// Stops the Unix socket: no new connection comes. The open connections go on.
     pub(super) fn stop_unix(&self) {
         if let Some(listening) = self.unix.lock().take() {
             listening.stop();
@@ -41,9 +34,6 @@ impl Server {
 
     fn start_unix(self: &Arc<Self>) -> ApiResult<()> {
         let path = socket_path(&self.app_support);
-        // The socket of a long app folder is in the folder of the user. If another user
-        // made that folder, or it is open to others, the socket does not start. On
-        // Windows, the folder of the socket always gets an ACL for its owner only.
         let private = if cfg!(windows) {
             path.parent().map(Path::to_path_buf)
         } else {
@@ -52,8 +42,7 @@ impl Server {
         if let Some(folder) = private
             && let Err(reason) = prepare_socket_folder(&folder)
         {
-            // The command host has the socket only: without it, no command reaches the
-            // libraries, so it fails and gives them up.
+            // The command host has the socket only: without it, no command reaches the libraries.
             if self.command_host {
                 log::warn!("the folder of the socket is not private: {reason}");
                 return Err(ApiError::other(text!("server-socket-folder-not-private")));
@@ -63,9 +52,8 @@ impl Server {
         }
         let removed = fs::remove_file(&path);
         let listener = UnixListener::bind(&path).map_err(|e| match removed {
-            // An old socket that did not go (no access, a read-only folder, a disk error)
-            // makes the bind fail with "address in use": the error of the removal tells
-            // the cause.
+            // If an old socket does not go (no access, a read-only folder), the bind fails with
+            // "address in use": the error of the removal tells the cause.
             Err(r)
                 if e.kind() == std::io::ErrorKind::AddrInUse
                     && r.kind() != std::io::ErrorKind::NotFound =>
@@ -74,8 +62,6 @@ impl Server {
             }
             _ => ryn_api::fault::io_error(&path, &e),
         })?;
-        // Only this user may connect: if the mode does not change, the socket does not
-        // start.
         #[cfg(unix)]
         if let Err(error) =
             fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(0o600))
@@ -96,8 +82,8 @@ impl Server {
                     let Ok(stream) = stream else { continue };
                     let same_user = ryn_protocol::local::peer_is_this_user(&stream);
                     let server = server.clone();
-                    // The connection counts from its accept on: the idle stop of the
-                    // command host waits for it.
+                    // Count from the accept on, not in the thread: the idle stop of the command
+                    // host waits for the connection.
                     let connection = server.local_connection();
                     let _ = thread::Builder::new()
                         .name("ryn-server-local".into())
@@ -120,10 +106,6 @@ impl Server {
         Ok(())
     }
 
-    /// Starts the TCP port and the OPDS catalogue on the configured address again. An
-    /// error goes to the status, and the watch of the networks tries again every 5 s
-    /// (`network_watch`). While Readwyn server is off or sharing pauses, both stay closed:
-    /// no other device can connect.
     pub fn restart_tcp(self: &Arc<Self>) {
         self.restart_protocol();
         self.restart_opds();
@@ -172,7 +154,7 @@ impl Server {
                         break;
                     }
                     let Ok(stream) = stream else {
-                        // For example, no file descriptor is free: wait, do not spin.
+                        // For example, no file descriptor is free: do not spin.
                         thread::sleep(std::time::Duration::from_millis(50));
                         continue;
                     };

@@ -18,44 +18,34 @@ ryn-device.workspace = true
 ryn-kindle.workspace = true
 ryn-kobo.workspace = true
 ryn-formats.workspace = true
-# The clean text rule of the texts of another server.
 ryn-parse.workspace = true
 ryn-store.workspace = true
-# The words of the library search, for the offline search (`ryn_search::loose`).
 ryn-search.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 hex.workspace = true
-# The client side of TLS 1.3.
 rustls.workspace = true
 uuid.workspace = true
-# The words of an answer that did not read go to the log of the app, not to the user.
 log.workspace = true
 
-# The tests of the peer and the owner of the Unix socket.
 [target.'cfg(unix)'.dev-dependencies]
 libc.workspace = true
 
 [dev-dependencies]
-# The clock of the tests (`ryn_store::StepClock`).
 ryn-store = { workspace = true, features = ["test-support"] }
-# The skip of a test whose tool or resource is missing.
 ryn-test-rules.workspace = true
 ryn-device = { workspace = true, features = ["test-support"] }
 ryn-api = { workspace = true, features = ["test-support"] }
 tempfile.workspace = true
-# The spine images of the tests of two Macs.
 png.workspace = true
 ryn-fixtures.workspace = true
-# The virtual MTP devices.
 ryn-mtp = { workspace = true, features = ["test-support"] }
 ryn-convert.workspace = true
 ryn-http.workspace = true
 ryn-dict.workspace = true
 ryn-speech.workspace = true
 ryn-sync.workspace = true
-# The stamp of a voice pack, for the audiobook of a book of another Mac.
 ryn-tts.workspace = true
 
 

@@ -3,8 +3,6 @@ use super::*;
 
 #[test]
 fn sec_a_cb7_with_every_page_a_front_cover_keeps_at_most_one_page() {
-    // Five real JPEG pages, named so that they sort after `ComicInfo.xml` in the byte
-    // order that `7zz` stores.
     let Some(pages) = reversed_pages() else {
         return;
     };
@@ -40,7 +38,6 @@ fn sec_a_cb7_with_every_page_a_front_cover_keeps_at_most_one_page() {
     let Archive::SevenZ(sevenz) = &mut archive else {
         panic!("not a 7z archive");
     };
-    // The precondition: ComicInfo.xml is stored before the pages.
     assert_eq!(
         sevenz.archive.files.first().map(|f| f.name()),
         Some("ComicInfo.xml"),

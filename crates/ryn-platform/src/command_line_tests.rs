@@ -1,7 +1,5 @@
 use super::*;
 
-/// A folder with an app bundle whose program is a link to `Contents/MacOS/readwyn`, as
-/// `tools/make-app` makes it.
 fn bundle(dir: &Path) -> (PathBuf, PathBuf) {
     let contents = dir.join("Readwyn.app/Contents");
     std::fs::create_dir_all(contents.join("MacOS")).unwrap();
@@ -18,7 +16,6 @@ fn the_program_is_in_the_helpers_of_the_bundle() {
     let dir = tempfile::tempdir().unwrap();
     let (exe, program) = bundle(dir.path());
     assert_eq!(program_of(&exe), Some(program));
-    // A build of cargo has no bundle, and a bundle without the program has no program.
     assert_eq!(program_of(Path::new("/work/target/debug/readwyn")), None);
     std::fs::remove_file(dir.path().join("Readwyn.app/Contents/Helpers/readwyn-cli")).unwrap();
     assert_eq!(program_of(&exe), None);
@@ -33,7 +30,6 @@ fn the_link_is_installed_only_if_it_leads_to_this_app() {
     std::fs::create_dir_all(dir.path().join("bin")).unwrap();
     std::os::unix::fs::symlink(&program, &link).unwrap();
     assert_eq!(state_of(&link, &program), CommandLineState::Installed);
-    // A link to a copy of the app that was deleted.
     std::fs::remove_file(&link).unwrap();
     std::os::unix::fs::symlink(
         dir.path().join("Old.app/Contents/Helpers/readwyn-cli"),
@@ -41,7 +37,6 @@ fn the_link_is_installed_only_if_it_leads_to_this_app() {
     )
     .unwrap();
     assert_eq!(state_of(&link, &program), CommandLineState::Other);
-    // Another program of the same name.
     std::fs::remove_file(&link).unwrap();
     std::fs::write(&link, b"other").unwrap();
     assert_eq!(state_of(&link, &program), CommandLineState::Other);
@@ -61,8 +56,6 @@ fn the_script_makes_the_folder_and_the_link_as_an_administrator() {
     );
 }
 
-/// A quote or a backslash in the path of the app stays inside the string of AppleScript and
-/// inside one word of the shell.
 #[test]
 fn a_quote_in_the_path_stays_inside_the_script() {
     let script = install_script(

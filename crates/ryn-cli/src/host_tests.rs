@@ -1,7 +1,5 @@
 use super::*;
 
-/// The command starts its own program file with `--cli-host` and nothing else: it never
-/// looks a name up on the `PATH`.
 #[test]
 fn the_command_host_is_this_program_with_one_fixed_argument() {
     let program = program().unwrap();
@@ -11,17 +9,13 @@ fn the_command_host_is_this_program_with_one_fixed_argument() {
     assert_eq!(command.get_program(), program.as_os_str());
     let args: Vec<&std::ffi::OsStr> = command.get_args().collect();
     assert_eq!(args, [std::ffi::OsStr::new("--cli-host")]);
-    // No variable of the command changes the program that runs.
     assert_eq!(command.get_envs().count(), 0);
-    // The command host keeps no folder of the command busy.
     #[cfg(unix)]
     assert_eq!(command.get_current_dir(), Some(Path::new("/")));
     #[cfg(windows)]
     assert_eq!(command.get_current_dir(), program.parent());
 }
 
-/// The files of the command close at `exec`, not before: a program that does not start is
-/// an error of the start, not a start that never opens its socket.
 #[cfg(unix)]
 #[test]
 fn a_program_that_does_not_start_is_an_error_of_the_start() {
@@ -45,7 +39,6 @@ fn the_idle_time_is_two_minutes_unless_the_variable_says_otherwise() {
     assert_eq!(idle_time(Some("2")), Duration::from_secs(2));
     assert_eq!(idle_time(Some(" 30 ")), Duration::from_secs(30));
     assert_eq!(idle_time(Some("soon")), Duration::from_secs(120));
-    // A command must have the time to connect, and no command host runs on for ever.
     assert_eq!(idle_time(Some("0")), Duration::from_secs(1));
     assert_eq!(idle_time(Some("99999999")), Duration::from_secs(3600));
 }
@@ -67,8 +60,6 @@ fn a_stop_request_keeps_its_first_reason() {
     assert_eq!(request.wait(Duration::from_millis(1)), Some(Stop::Asked));
 }
 
-/// A command host that exits before it holds the libraries adds its lines at the end of the
-/// log: it never cuts the log of the command host that holds them.
 #[test]
 fn a_command_host_that_exits_keeps_the_log_of_the_holder() {
     let dir = tempfile::tempdir().unwrap();
@@ -90,8 +81,6 @@ fn a_command_host_that_exits_keeps_the_log_of_the_holder() {
     assert!(!text.contains('\0'));
 }
 
-/// On Windows, the standard handles of a command are not inheritable once it starts the
-/// command host: the command host keeps no pipe of a script open.
 #[cfg(windows)]
 #[test]
 fn the_standard_handles_of_the_command_are_not_inherited() {

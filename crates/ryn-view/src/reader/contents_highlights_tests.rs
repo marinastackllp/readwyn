@@ -1,6 +1,3 @@
-//! The tab Highlights of the contents panel (`ReaderHighlights.dc.html`): the rows, their
-//! order, their words for a screen reader, and the load of the highlights.
-
 use ryn_api::{
     AnnotationAnchor, AnnotationKind, ApiError, BookId, LibraryId, ReaderBook, ReaderSettings,
 };
@@ -56,7 +53,6 @@ fn highlight(id: &str, chapter: &str, start: u32) -> Annotation {
     }
 }
 
-/// A highlight of a Kobo that this copy of the book does not have.
 fn unplaced(id: &str) -> Annotation {
     Annotation {
         anchor: None,
@@ -96,8 +92,6 @@ fn the_rows_are_the_placed_highlights_in_reading_order() {
             note: Some("The whole book in one sentence.".into()),
         })
     );
-    // Without a title of its own, the row takes the entry of the contents that holds it;
-    // without page counts, it has no page.
     let second = &rows[1];
     assert_eq!(second.chapter, "Book II");
     assert_eq!(second.page, None);
@@ -175,10 +169,6 @@ fn a_reply_of_an_earlier_load_changes_nothing() {
     assert!(tab.annotations().is_empty());
 }
 
-/// A highlight of a chapter whose pages are not counted yet gives the estimate of the
-/// library ("~p. 196"), as the Highlights tab of the book page does. It gave no page, and a
-/// highlight at the start of a laid-out chapter said "p. 1" after "p. 3" and "p. 7"
-/// (`ReaderHighlights.dc.html`).
 #[test]
 fn a_highlight_of_a_chapter_without_counted_pages_gives_the_estimate_of_the_library() {
     let model = model();

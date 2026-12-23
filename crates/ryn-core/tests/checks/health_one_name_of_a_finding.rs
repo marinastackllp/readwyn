@@ -1,10 +1,3 @@
-//! "Use one name…" of a finding of "One author, two spellings" shows and fixes the
-//! spellings of the name of the finding, also when another author of the book has two
-//! spellings in the library.
-//!
-//! Every book with another spelling of that name gets the chosen one
-//! (`ryn_api::health::FixRequest::OneName`).
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -21,8 +14,6 @@ fn added(env: &Env, lib: &LibraryId, name: &str, spec: &BookSpec) -> BookId {
     report.added[0]
 }
 
-/// Gives `book` these authors exactly as typed in Edit details: "Add books" stores a name
-/// "Last, First" of a file first name first, and Edit details keeps a typed name as it is.
 fn spelled(env: &Env, lib: &LibraryId, book: BookId, authors: &[&str]) {
     let edit = BookEdit {
         authors: Some(authors.iter().map(|a| (*a).to_owned()).collect()),
@@ -35,7 +26,6 @@ fn spelled(env: &Env, lib: &LibraryId, book: BookId, authors: &[&str]) {
 fn use_one_name_of_a_finding_offers_the_spellings_of_that_finding() {
     let env = Env::new();
     let lib = env.core.create_library("Home").unwrap().id;
-    // Neil Gaiman: 3 books as "Neil Gaiman" (Good Omens is one), 1 as "Gaiman, Neil".
     added(
         &env,
         &lib,
@@ -54,9 +44,7 @@ fn use_one_name_of_a_finding_offers_the_spellings_of_that_finding() {
         "neverwhere.epub",
         &BookSpec::new("Neverwhere", "Gaiman, Neil"),
     );
-    // The book gets its sort-form spelling back.
     spelled(&env, &lib, neverwhere, &["Gaiman, Neil"]);
-    // Terry Pratchett: 3 books as "Terry Pratchett", 1 (Good Omens) as "Pratchett, Terry".
     added(
         &env,
         &lib,
@@ -80,8 +68,6 @@ fn use_one_name_of_a_finding_offers_the_spellings_of_that_finding() {
     let good_omens = added(&env, &lib, "good-omens.epub", &omens);
     spelled(&env, &lib, good_omens, &["Neil Gaiman", "Pratchett, Terry"]);
 
-    // Set-up: the finding of Good Omens is about the spelling of Pratchett: Good Omens
-    // has the main spelling of Gaiman.
     let findings = env
         .core
         .health_findings(&lib, Check::AuthorSpellings)
@@ -102,7 +88,6 @@ fn use_one_name_of_a_finding_offers_the_spellings_of_that_finding() {
         finding.detail
     );
 
-    // "Use one name…" of that finding.
     let preview = env
         .core
         .preview_fix(

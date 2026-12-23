@@ -92,14 +92,12 @@ fn each_language_takes_the_shared_files_english_and_its_own() {
     assert!(czech.contains(&"cs_dict"));
     assert!(czech.contains(&"lang/zlw/cs"));
     assert!(!czech.contains(&"cmn_dict"));
-    // A file is listed once, also for several languages.
     let natural = files(&["en", "es", "fr", "pt", "it"]);
     let mut sorted = natural.clone();
     sorted.sort();
     sorted.dedup();
     assert_eq!(sorted.len(), natural.len());
     assert!(natural.contains(&"lang/roa/pt-BR"));
-    // A language without espeak-ng data (German, Pocket TTS) adds nothing of its own.
     assert_eq!(files(&["de"]), files(&[]));
 }
 
@@ -128,14 +126,10 @@ fn the_catalog_lists_each_file_with_its_address_size_and_hash() {
 
 #[test]
 fn the_data_path_may_be_long() {
-    // espeak-ng keeps its data path in 160 bytes by default; the folder of a pack in the
-    // container of the sandboxed app can be longer.
     assert!(defines().contains(&"-DN_PATH_HOME=1024"));
     assert!(defines().contains(&"-DLIBESPEAK_NG_EXPORT=1"));
 }
 
-/// The app is for Apple silicon only (`tools/make-app`): an x86_64 part would only take
-/// room in the app.
 #[test]
 fn the_mac_program_is_for_apple_silicon_only() {
     assert_eq!(
@@ -147,9 +141,6 @@ fn the_mac_program_is_for_apple_silicon_only() {
     assert!(!strips(Target::Linux("aarch64")));
 }
 
-/// clang-cl reads an argument that starts with `/` as an option: on Linux, the source
-/// `/work/readwyn/...` was the option `/w`. The sources of a Windows build come after `--`,
-/// and the options before it.
 #[test]
 fn the_sources_of_a_windows_build_come_after_the_end_of_the_options() {
     let root = Path::new("/work/readwyn/.tools/espeak/src/espeak-ng-1.52.0");
@@ -172,14 +163,11 @@ fn the_sources_of_a_windows_build_come_after_the_end_of_the_options() {
         let at = args.iter().position(|a| a == source).unwrap_or(0);
         assert!(at > end, "{source} before --: {args:?}");
     }
-    // The other targets keep `-o` and no `--`.
     let mac = compile_args(root, config, Path::new("/tmp/espeak-ng"), Target::Mac);
     assert!(!mac.iter().any(|a| a == "--"));
     assert!(mac.iter().any(|a| a == "-o"));
 }
 
-/// Windows builds with `clang-cl` of the Build Tools, with the C runtime in the program:
-/// `espeak-ng.exe` runs in a VM without the Visual C++ runtime.
 #[test]
 fn windows_builds_with_clang_cl_and_a_static_runtime() {
     assert_eq!(compiler(Target::Windows), "clang-cl");
@@ -189,9 +177,7 @@ fn windows_builds_with_clang_cl_and_a_static_runtime() {
     let args = compiler_args(Target::Windows);
     assert!(args.contains(&"/MT".to_owned()));
     assert!(args.contains(&"-D_CRT_SECURE_NO_WARNINGS".to_owned()));
-    // `espeak-ng.c` calls `_setmode` of `<io.h>` for a WAV file on stdout without the include.
     assert!(args.contains(&"/FIio.h".to_owned()));
-    // `espeak_ng_InitializePath` reads the registry (`RegOpenKeyExA`).
     assert!(args.contains(&"advapi32.lib".to_owned()));
     assert!(!strips(Target::Windows));
     let config = config_h_for(Target::Windows, "1.52.0");
@@ -199,8 +185,7 @@ fn windows_builds_with_clang_cl_and_a_static_runtime() {
     assert!(config_h_for(Target::Mac, "1.52.0").contains("#define HAVE_MKSTEMP 1\n"));
 }
 
-/// The tests in a Linux work container run a program and data of the pinned version: the
-/// espeak-ng of Ubuntu is older. The container builds both with its own `cc`, for itself.
+/// The espeak-ng of Ubuntu is older than the pinned version, so the container builds its own.
 #[test]
 fn a_work_container_builds_with_its_own_compiler() {
     assert_eq!(compiler(Target::Container), "cc");
@@ -216,8 +201,6 @@ fn a_work_container_builds_with_its_own_compiler() {
     assert!(config_h_for(Target::Container, "1.52.0").contains("#define HAVE_MKSTEMP 1\n"));
 }
 
-/// GPL-3.0: each copy of the program says where its source and the scripts of its build
-/// are. The tag holds the version, so a new version cannot keep the old tag.
 #[test]
 fn the_note_of_the_source_names_the_tag_of_this_version() {
     let note = source_note();

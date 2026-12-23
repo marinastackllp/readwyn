@@ -20,7 +20,6 @@ fn the_vm_gets_the_app_and_the_command_line_program() {
         programs[0].ends_with("/release/readwyn.exe"),
         "{programs:?}"
     );
-    // `CLI` of `tools/make-windows-packages/src/stage.rs`.
     assert!(
         programs[1].ends_with("/release/readwyn-cli.exe"),
         "{programs:?}"
@@ -29,7 +28,6 @@ fn the_vm_gets_the_app_and_the_command_line_program() {
 
 #[test]
 fn the_package_takes_onnx_runtime_where_the_packager_looks() {
-    // `ONNXRUNTIME_DIR` of `tools/make-windows-packages/src/stage.rs`.
     assert_eq!(ort_dir(), "/work/readwyn/.tools/windows/onnxruntime");
 }
 
@@ -41,7 +39,6 @@ fn the_build_leaves_out_espeak_only_without_listening() {
     assert!(with.contains("'ryn-cli-launcher'"), "{with}");
     assert!(with.contains("+crt-static"), "{with}");
     assert!(!build_command(false).contains("'espeak-build'"));
-    // The app is compiled with the build that About Readwyn shows.
     assert!(with.contains("export READWYN_BUILD="), "{with}");
 }
 
@@ -65,9 +62,6 @@ fn the_vm_packs_with_the_release_program_and_the_tools_of_the_container() {
     assert!(script.contains("'--test'"), "{script}");
 }
 
-/// Runs the job of the container in bash, with its folders in a temporary folder and with
-/// the shell functions `stubs` in place of the programs. Returns its status and the programs
-/// that it called.
 #[cfg(unix)]
 fn run_job_with(stubs: &str) -> (Option<i32>, String) {
     let dir = tempfile::tempdir().unwrap();
@@ -91,11 +85,7 @@ fn run_job_with(stubs: &str) -> (Option<i32>, String) {
 #[cfg(unix)]
 #[test]
 fn a_download_that_fails_or_has_another_sum_ends_the_job_before_the_unpack() {
-    for curl in [
-        // `curl -fsSL -o FILE URL`
-        r#"echo "other bytes" > "$3""#,
-        "return 22",
-    ] {
+    for curl in [r#"echo "other bytes" > "$3""#, "return 22"] {
         let (status, calls) = run_job_with(&format!(
             r#"cargo() {{ :; }}
 curl() {{ echo curl >> "$CALLS"; {curl}; }}

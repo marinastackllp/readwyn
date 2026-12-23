@@ -1,6 +1,3 @@
-//! The database without the new sizes, which goes to the Kobo before the new files of a send
-//! through another Mac.
-
 use super::*;
 use ryn_fixtures::kobo::{KoboBook, write_device};
 use ryn_fixtures::sqlite;
@@ -28,18 +25,14 @@ fn new_file(on_card: bool, path: &str, size: u64) -> NewFile {
 #[test]
 fn only_a_row_with_the_size_of_its_new_file_loses_its_size() {
     let dir = tempfile::tempdir().unwrap();
-    // The row has the name in NFC, and the volume gives it in NFD.
     let resent = KoboBook::new("Books/Caf\u{e9}.kepub.epub", "Resent", "A");
     let mut on_card = KoboBook::new("Books/Card.kepub.epub", "Card", "A");
     on_card.on_card = true;
-    // The library file changed: the send left the old size, and the Kobo adds the book again.
     let other_content = KoboBook::new("Books/Other.kepub.epub", "Other", "A");
-    // The same path as the book of the card, on the internal storage.
     let twin = KoboBook::new("Books/Card.kepub.epub", "Twin", "A");
     let books = [resent, on_card, other_content, twin];
     write_device(dir.path(), &books);
     let database = dir.path().join(DATABASE);
-    // A Kobo has its database in WAL mode.
     sqlite::execute(&database, "PRAGMA journal_mode = WAL;");
     sqlite::execute(&database, "UPDATE content SET ___FileSize = 200;");
     let files = [

@@ -44,11 +44,8 @@ fn sec_open_does_not_hang_on_fifo_segment() {
     });
 
     match rx.recv_timeout(Duration::from_secs(10)) {
-        // Either a clean error or an open that skips the pipe is safe.
         Ok(_) => {}
         Err(_) => {
-            // Free the blocked reader: open the write end and close it, so the reader
-            // sees the end of the file and the thread ends.
             let _ = fs::OpenOptions::new().write(true).open(&fifo);
             panic!(
                 "Store::open did not return within 10 s: it blocks on the named pipe \

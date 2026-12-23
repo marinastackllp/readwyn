@@ -1,6 +1,3 @@
-//! `META-INF/encryption.xml` of millions of elements: the check of DRM
-//! streams its tokens, builds no tree, and stops after `MAX_ENCRYPTION_TOKENS` tokens.
-
 use super::*;
 
 const AES: &str = r#"<enc:EncryptedData><enc:EncryptionMethod Algorithm="http://www.w3.org/2001/04/xmlenc#aes128-cbc"/><enc:CipherData><enc:CipherReference URI="OEBPS/ch1.xhtml"/></enc:CipherData></enc:EncryptedData>"#;

@@ -1,6 +1,3 @@
-//! The prints on the walls of a scene: the art in its frame, and the picture lights over
-//! it.
-
 use super::*;
 
 impl Builder<'_> {
@@ -52,7 +49,6 @@ impl Builder<'_> {
                 b.wood_part_tinted(&f, m, c, half, tone);
             } else {
                 let at = f.point(c);
-                // A metal takes the probes: its light is a reflection.
                 let metal = m == b.c.steel || m == b.c.brass_satin;
                 let lit = if metal {
                     MeshLighting::Probes
@@ -140,8 +136,6 @@ impl Builder<'_> {
             [0; 3],
         );
         if matches!(o.spot, Spot::Wall) {
-            // The frame stands off the wall by its depth: a soft shadow around it, a little
-            // lower than the frame (the light comes from above).
             let wall = base.point([0.0, h / 2.0 - 0.012, -o.size.z as f32 / 2.0 - 0.002]);
             self.wall_contacts.push(Contact {
                 centre: wall,
@@ -164,7 +158,6 @@ impl Builder<'_> {
         let front = if t > 0.0 { 0.0045 } else { depth - 0.0095 };
         let r = art::slot(slot, self.arts.len().max(1));
         let print = self.c.print;
-        // A mat is a little wider at the foot, as a framer cuts it.
         let c = f.point([
             -aw / 2.0,
             h / 2.0 - ah / 2.0 + lift + mw * 0.15 * (style.mat > 0.0) as u8 as f32,
@@ -182,12 +175,8 @@ impl Builder<'_> {
         );
     }
 
-    /// A brass picture light over a print on a wall: a bar on two short arms from the wall,
-    /// with a glowing slot under it. At dusk it lights the print and the wall under it.
-    /// `base` is the frame of the print (the foot of the print, local z out of the wall).
     fn picture_light(&mut self, base: &Frame, w: f32, h: f32, depth: f32) {
         let bar = (w * 0.6).clamp(0.25, 0.9) / 2.0;
-        // Down, and back toward the wall: the cone covers the print.
         self.bar_light(
             base,
             BarLight {
@@ -203,9 +192,6 @@ impl Builder<'_> {
         );
     }
 
-    /// A brass bar light on two short arms from a surface (`base`: local z out of the
-    /// surface, y up), with a glowing slot under it, and its lamp: a spot down and back
-    /// toward the surface.
     pub(super) fn bar_light(&mut self, base: &Frame, b: BarLight) {
         let (brass, glow) = (self.c.brass_satin, self.c.glow);
         let (wall, out, up, bar) = (b.wall, b.out, b.up, b.half);
@@ -258,7 +244,6 @@ impl Builder<'_> {
             false,
         );
         let dir = (base.z * -b.back - base.y).normalize();
-        // A bar of light, not a point: its light comes from along the bar.
         let spots: &[f32] = if b.spots >= 3 {
             &[-0.62, 0.0, 0.62]
         } else {
@@ -288,12 +273,10 @@ enum FrameWood {
     White,
     Gilt,
     Steel,
-    /// No frame: the canvas on its stretcher.
     Canvas,
 }
 
-/// The frame of a print: its material, the width of its moulding as a share of the width of
-/// the print, its depth, and the width of the mat as a share of the picture (0: no mat).
+/// `width` is a share of the width of the print, `mat` a share of the picture (0: no mat).
 #[derive(Clone, Copy, Debug)]
 struct PrintFrame {
     wood: FrameWood,

@@ -14,7 +14,6 @@ fn the_text_of_a_sparse_book_of_a_gigabyte_reads_only_its_text_records() {
     let path = root.path().join("Hollow.mobi");
     std::fs::write(&path, kindle_mobi(&spec(), 7)).unwrap();
     let whole = KindleText::open(&path).unwrap();
-    // The same book, with a hole of a gigabyte after its last record.
     let file = std::fs::OpenOptions::new().write(true).open(&path).unwrap();
     file.set_len(1 << 30).unwrap();
     drop(file);
@@ -39,7 +38,6 @@ fn a_file_that_is_not_a_book_has_no_text_part() {
 
 #[test]
 fn the_text_of_an_annotation_without_an_end_stops_after_the_search_window() {
-    // A section of 100,000 letters without a space.
     let letters = "a".repeat(100_000);
     let html = format!("<html><body><p>{letters}</p></body></html>");
     let book = KindleText::new(ryn_convert::MobiText {

@@ -1,6 +1,3 @@
-//! A change of a book whose reply comes after the user chose another library: a refusal
-//! still gives its toast, and the books of the new library stay as they are.
-
 use super::super::tests::middlemarch;
 use super::*;
 use ryn_api::{ApiError, ErrorKind};
@@ -11,7 +8,6 @@ fn refused() -> ApiResult<()> {
     Err(ApiError::new(ErrorKind::Network, REASON))
 }
 
-/// Shows book 1 of `library`: Middlemarch in "a", and Emma, with the same ID, in "b".
 fn show_book(state: &mut ViewState, library: &str) {
     state.select_library(LibraryId(library.into()));
     let mut detail = middlemarch();
@@ -91,8 +87,6 @@ fn a_stored_change_after_a_switch_of_the_library_changes_nothing() {
     assert_eq!(state.notices.message, None);
 }
 
-/// Of two quick ratings, only the refusal of the later one gives a toast, as without a
-/// switch.
 #[test]
 fn an_older_refusal_after_a_switch_of_the_library_gives_no_toast() {
     let mut state = ViewState::default();
@@ -106,8 +100,6 @@ fn an_older_refusal_after_a_switch_of_the_library_gives_no_toast() {
     assert!(state.notices.is_error);
 }
 
-/// The user is back in the library before the reply: the change shows and is pending
-/// still, and a refusal shows the value from before again.
 #[test]
 fn a_change_is_pending_still_after_a_switch_to_another_library_and_back() {
     let mut state = ViewState::default();

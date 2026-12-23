@@ -1,20 +1,5 @@
-//! `notes.txt` at the root of the storage of an Android Tolino: the file to which the device
-//! appends an entry for each highlight, note, bookmark, and saved change of a highlight,
-//! from firmware 1.6.0 to 16.2.2; firmware 1.2.x writes no file (the private note
-//! `tolino.md`).
-//!
-//! An entry has these lines: the title of the book with its author in parentheses, the line
-//! of facts (the kind word, the page part, and the note text), the marked text in double
-//! quotation marks, and the date line (a phrase, the date, and the time). An empty line, a
-//! line of 35 hyphen-minus characters, and an empty line end it. A bookmark has its name on
-//! the line of facts and no line of marked text. The words, the page phrase, the date
-//! phrases, and the form of the date are in the language of the device at the time of the
-//! entry: one table holds them ([`words::LANGUAGES`]). An entry that no row of the table
-//! reads is unknown: it stays out, and the review counts it.
-//!
-//! The file only grows, and the device never reads it back. A saved change of a highlight
-//! appends a second entry, and a deleted highlight keeps its entry. Readwyn never writes
-//! the file.
+//! The device only appends to `notes.txt`: a saved change of a highlight adds a second entry, and a
+//! deleted highlight keeps its entry.
 
 use ryn_api::Timestamp;
 use unicode_normalization::UnicodeNormalization;
@@ -22,65 +7,38 @@ use unicode_normalization::UnicodeNormalization;
 #[path = "android_tolino_notes_words.rs"]
 mod words;
 
-/// The path of the file under the root of the storage.
 pub const NOTES: &str = "notes.txt";
 
-/// The start of the position of a highlight from `notes.txt`: `tolino-page:12-13`. The page
-/// of the device is no place in the book: the sync never reads a place from this position.
+/// The page of the device is no place in the book: never read a place from this position.
 // Not UI text: the position of a highlight in the log.
 pub const POSITION_PREFIX: &str = "tolino-page:";
 
-/// The kind of an entry.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EntryKind {
     Highlight,
-    /// A highlight with a note.
     Note,
     Bookmark,
 }
 
-/// One highlight, note, or bookmark of `notes.txt`: the entries of the same title, page
-/// part, and marked text (or bookmark name), merged in the order of the file.
 #[derive(Debug, Clone, PartialEq)]
 pub struct NoteEntry {
-    /// The ID: `tolino-` and the first 8 bytes of the SHA-1 of the title, the page part, and
-    /// the marked text, in hexadecimal ([`entry_id`]). A saved change of a highlight keeps
-    /// them, so it keeps the ID, and a second read gives the same IDs.
     pub id: String,
-    /// The title. An empty title is a bookmark of a book without a title (from 10.0.1).
     pub title: String,
     pub author: Option<String>,
-    /// The kind of the last entry: a saved change can give a highlight a note.
     pub kind: EntryKind,
-    /// The first and the last page of the device, at the font settings of that time. It is
-    /// no place in the book.
     pub pages: Option<(u32, u32)>,
-    /// The note text of the last entry.
     pub note: Option<String>,
-    /// The marked text, without its quotation marks; for a bookmark, its name.
     pub marked: String,
-    /// The date of the first entry, and the date of the last entry (a saved change), in the
-    /// time zone of this computer: the device writes its local time without a zone.
     pub added: Timestamp,
     pub modified: Timestamp,
 }
 
-/// What a read of `notes.txt` gives.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Notes {
-    /// The highlights, notes, and bookmarks, in the order of their first entry, each ID once.
     pub entries: Vec<NoteEntry>,
-    /// The entries that no row of the table reads: no line of facts with a kind word, no
-    /// date line with a phrase and a date form of a row, or a highlight without its line
-    /// of marked text.
     pub unknown: usize,
 }
 
-/// The highlights of the book at the device path `path` from its entries of `notes.txt`:
-/// a highlight entry gives a highlight, and a note entry gives a highlight with its note. A
-/// bookmark stays out, and so does an entry without marked text. A highlight has no colour:
-/// the file has none, so a colour of the library stays, and a new highlight comes in as
-/// yellow.
 pub fn annotations(path: &str, entries: &[&NoteEntry]) -> Vec<crate::DeviceAnnotation> {
     entries
         .iter()
@@ -113,9 +71,6 @@ pub fn annotations(path: &str, entries: &[&NoteEntry]) -> Vec<crate::DeviceAnnot
         .collect()
 }
 
-/// Reads the text of `notes.txt`.
-/// The device writes UTF-8 without a byte order mark and LF; a byte order mark and CR LF of
-/// a program on a computer count too.
 pub fn parse(file: &str) -> Notes {
     let file = ryn_parse::bytes::text_without_boms(file);
     let lines: Vec<&str> = file
@@ -154,16 +109,10 @@ pub fn parse(file: &str) -> Notes {
     notes
 }
 
-/// The separator of the entries: exactly 35 hyphen-minus characters.
 fn is_separator(line: &str) -> bool {
     line.len() == 35 && line.bytes().all(|b| b == b'-')
 }
 
-/// One entry from its lines, without the empty lines around the separator: the title lines,
-/// the line of facts (the first line after the title line with a kind word of the table),
-/// the lines of the note text and of the marked text, and the date line at the end. For a
-/// highlight or a note, the note text is the rest of the line of facts and each line before
-/// the line of the marked text; an entry without a line of marked text is unknown.
 fn entry(lines: &[&str]) -> Option<NoteEntry> {
     let (date_line, body) = lines.split_last()?;
     let date = words::date_line(date_line)?;
@@ -171,8 +120,6 @@ fn entry(lines: &[&str]) -> Option<NoteEntry> {
     let facts = words::facts(body[at])?;
     let middle = &body[at + 1..];
     let (note, marked) = if facts.kind == EntryKind::Bookmark {
-        // The name between the outer quotation marks, on the line of facts and the lines
-        // after it.
         let text = std::iter::once(facts.rest)
             .chain(middle.iter().copied())
             .collect::<Vec<_>>()
@@ -183,8 +130,6 @@ fn entry(lines: &[&str]) -> Option<NoteEntry> {
         };
         (String::new(), name)
     } else {
-        // The marked text starts at the first line after the line of facts that starts
-        // with a quotation mark, and ends at the last quotation mark before the date line.
         let quoted = middle.iter().position(|l| l.starts_with('"'))?;
         let marked = middle[quoted..].join("\n");
         let marked = marked.strip_prefix('"')?.strip_suffix('"')?.to_owned();
@@ -208,8 +153,8 @@ fn entry(lines: &[&str]) -> Option<NoteEntry> {
     })
 }
 
-/// The title and the author of the title lines. From 10.0.1, a bookmark of a book without a
-/// title has no title: its title line starts with the space before the author, or is empty.
+/// From 10.0.1, the title line of a bookmark of a book without a title starts with the space before
+/// the author, or is empty.
 fn title_and_author(line: &str) -> (String, Option<String>) {
     if let Some(author) = line.strip_prefix(" (").and_then(|l| l.strip_suffix(')')) {
         return (String::new(), Some(author.trim().to_owned()));
@@ -217,11 +162,8 @@ fn title_and_author(line: &str) -> (String, Option<String>) {
     crate::titles::title_and_author(line.trim())
 }
 
-/// The ID of the highlight, note, or bookmark: `tolino-` and the first 8 bytes of the SHA-1
-/// of its kind (a bookmark or not), its title, its page part, and its marked text (or
-/// name), in NFC. The entries of one highlight match by the title, the page, and the marked
-/// text: the author text changes with the firmware, and the kind and the note with a saved
-/// change.
+/// The ID has no author, no note, and only the bookmark part of the kind: the author text changes
+/// with the firmware, and the kind and the note with a saved change.
 fn entry_id(kind: EntryKind, title: &str, pages: Option<(u32, u32)>, marked: &str) -> String {
     use sha1::{Digest, Sha1};
     let bookmark = kind == EntryKind::Bookmark;

@@ -1,5 +1,3 @@
-// The five genre families and their genres, in shelf order. "Other" comes last.
-
 export const FAMILIES = [
   {
     name: 'Fiction',

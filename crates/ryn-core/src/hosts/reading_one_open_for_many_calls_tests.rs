@@ -1,9 +1,3 @@
-//! A series of calls on one book opens its file once, and a call on one highlight reads
-//! one row of the highlights. A paired Mac makes 5,000 highlights of
-//! one book without opening the reader. A core that opened the book file for each call, or
-//! read every highlight of the book for each call, spent seconds for each hundred
-//! highlights.
-
 use super::*;
 
 use std::sync::Arc;
@@ -52,13 +46,11 @@ fn sec_calls_on_one_book_open_its_file_once() {
         "the second call opened the book file again"
     );
     assert_eq!(hash, again);
-    // The book is not open in the reader: only the reader's open call puts it there.
     assert!(!ryn_reading::reader::doors::reader_has_open(
         core.as_reading(),
         &library,
         book
     ));
-    // The reader's open takes the book that a call opened before.
     core.open_reader(&library, book).unwrap();
     assert!(ryn_reading::reader::doors::reader_has_open(
         core.as_reading(),
@@ -72,7 +64,6 @@ fn sec_calls_on_one_book_open_its_file_once() {
 #[test]
 fn sec_each_highlight_of_another_mac_is_the_highlight_of_the_book() {
     let (_dir, core, library, book) = core_with_a_book();
-    // The chapter with the most text, and its first word.
     let (chapter, start) = {
         let (doc, _) = core.as_reading().open_doc(&library, book).unwrap();
         let doc = doc.lock();
@@ -100,7 +91,6 @@ fn sec_each_highlight_of_another_mac_is_the_highlight_of_the_book() {
         let shown = detail.annotations.iter().find(|a| a.id == annotation.id);
         assert_eq!(shown, Some(annotation));
     }
-    // A change and a delete find their highlight among the others.
     core.update_highlight(
         &library,
         book,
@@ -122,13 +112,11 @@ fn sec_each_highlight_of_another_mac_is_the_highlight_of_the_book() {
 
 #[test]
 fn sec_a_book_on_many_shelves_changes_one_shelf_at_a_time() {
-    // One book on many shelves: each `set_shelf` reads the one row of its shelf.
     let (_dir, core, library, book) = core_with_a_book();
     for i in 0..300 {
         core.set_shelf(&library, book, &format!("Shelf {i}"), true)
             .unwrap();
     }
-    // A second add and a removal of a shelf that the book is not on change nothing.
     core.set_shelf(&library, book, "Shelf 7", true).unwrap();
     core.set_shelf(&library, book, "Shelf 300", false).unwrap();
     core.set_shelf(&library, book, "Shelf 8", false).unwrap();
@@ -140,8 +128,6 @@ fn sec_a_book_on_many_shelves_changes_one_shelf_at_a_time() {
     assert_eq!(missing.unwrap_err().kind, ryn_api::ErrorKind::NotFound);
 }
 
-/// The close of the libraries empties the reader (`ReadingFields::empty_reader`): the next
-/// open of the reader reads the book file again.
 #[test]
 fn the_close_of_the_libraries_empties_the_reader() {
     let (_dir, core, library, book) = core_with_a_book();

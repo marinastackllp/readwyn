@@ -1,8 +1,3 @@
-//! A device that lists an object and then does not describe it (`GetObjectInfo` gives
-//! `GeneralError`): the folder did not read, so its list is a fault. A list without the
-//! object says that the file left the device, and a sync then removes its highlights from
-//! the library.
-
 use std::path::Path;
 
 use ryn_fixtures::mtp::{self as band_fixtures, Band};
@@ -11,7 +6,6 @@ use super::*;
 use crate::Maker;
 use crate::mirror::Mirror;
 
-/// A responder on the Kindle in `device` that does not describe the objects at `paths`.
 fn open(device: &Path, paths: &[&str]) -> MtpResponder {
     let mut config =
         crate::testing::VirtualDevice::new(crate::KINDLE, 1, "Kindle", device.into()).config();
@@ -25,16 +19,12 @@ fn open(device: &Path, paths: &[&str]) -> MtpResponder {
     MtpResponder::open(opener, Limits::default()).unwrap()
 }
 
-/// The files that each hold highlights, one at a time, and `documents/` itself. The folder of
-/// each has other objects, which the device describes.
 const UNDESCRIBED: [&str; 3] = [
     band_fixtures::DUNE_ANNOTATIONS,
     "documents/My Clippings.txt",
     "documents",
 ];
 
-/// A folder with one object that the device does not describe gives a fault, not the list of
-/// the other objects, and so does the next list of that folder.
 #[test]
 fn a_folder_with_an_object_that_the_device_does_not_describe_is_a_fault() {
     let dir = tempfile::tempdir().unwrap();
@@ -54,8 +44,6 @@ fn a_folder_with_an_object_that_the_device_does_not_describe_is_a_fault() {
     }
 }
 
-/// A refresh of the mirror stops at such a folder and keeps each file that the mirror holds,
-/// so the sync never reads the book as a book without highlights.
 #[test]
 fn a_refresh_keeps_the_file_that_the_device_does_not_describe() {
     let dir = tempfile::tempdir().unwrap();
@@ -80,14 +68,9 @@ fn a_refresh_keeps_the_file_that_the_device_does_not_describe() {
             "{path}: {refreshed:?}"
         );
     }
-    // The device describes each object again: the refresh goes on.
     mirror.refresh(&mut open(&device, &[])).unwrap();
 }
 
-/// On Windows, `mtp-rs` gives an object that the device does not describe as an object with
-/// an empty name. It is a fault of the folder too, and not [`MtpError::NotFound`], which the
-/// plan of the mirror takes as an empty folder. The virtual device gives each object a name,
-/// so the test makes the item.
 #[test]
 fn an_object_without_a_name_is_a_fault() {
     let mut object = ObjectInfo::default();

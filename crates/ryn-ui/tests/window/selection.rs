@@ -1,5 +1,3 @@
-//! The window checks of the selection and of the highlights in the reader.
-
 use super::*;
 
 pub(crate) async fn selection_checks(
@@ -324,8 +322,6 @@ pub(crate) async fn highlight_checks(
         assert_eq!(popover, None);
     }
 
-    // Escape closes the editor of a new note as Cancel does: the highlight that "Add
-    // note" made for it goes too.
     let (from, _) = fragment_point(cx, window, width, 3, 0, false);
     let (to, _) = fragment_point(cx, window, width, 3, 2, true);
     drag(cx, window, from, to);

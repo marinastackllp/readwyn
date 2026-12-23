@@ -61,7 +61,6 @@ fn the_clock_gives_the_actions_in_order_and_stops_while_held() {
     let mut clock = Clock::default();
     let t = clock.tick(&run, 1.0 / 60.0, false);
     assert_eq!(t.actions, [Action::Down(vec![Key::W, Key::Shift])]);
-    // Held: the time stands, and nothing comes out.
     let before = clock.time();
     let t = clock.tick(&run, 5.0, true);
     assert!(t.actions.is_empty() && !t.done);
@@ -78,7 +77,6 @@ fn the_clock_gives_the_actions_in_order_and_stops_while_held() {
     }
     assert_eq!(all.len(), 5, "{all:?}");
     assert_eq!(all[0], Action::Glide(0.9));
-    // The sweep gives its whole movement, spread over its frames.
     assert!(
         (look.0 - 100.0).abs() < 1e-6 && (look.1 + 10.0).abs() < 1e-6,
         "{look:?}"

@@ -1,16 +1,9 @@
-//! The review of a sync on a copy names each library book whose file the copy leaves out
-//! once (`DeviceCopy::name_left_out`): by the device key of the rows of the review, without
-//! a call for each book.
-
 use super::*;
 use ryn_api::{BookId, LeftOutKind, LeftOutRow};
 use ryn_fixtures::kobo::{KoboBook, write_device};
 
-/// The largest name of the copies of these tests. A test folder cannot hold a name over 255
-/// bytes, so a name over this limit stands for a long name of a FAT volume.
 const LIMIT: usize = 64;
 
-/// A book file under a CJK name of 84 bytes.
 const LONG: &str = "Books/吾輩は猫である吾輩は猫である吾輩は猫である吾輩は猫である.kepub.epub";
 const DUNE_PATH: &str = "Books/Dune.kepub.epub";
 const TITLE: &str = "吾輩は猫である";
@@ -18,8 +11,6 @@ const AUTHOR: &str = "夏目漱石";
 const CAT: BookId = BookId(3);
 const DUNE: BookId = BookId(1);
 
-/// A copy of a Kobo with Dune and the book file at [`LONG`]. The Kobo has added the long
-/// book (its row is in the database) if `added`; else the copy holds a stand-in for it.
 fn copy(base: &Path, added: bool) -> DeviceCopy {
     let mount = base.join("KOBOeReader");
     let mut books = vec![KoboBook::new(DUNE_PATH, "Dune", "Frank Herbert")];
@@ -53,7 +44,6 @@ fn too_long() -> String {
     text!("client-device-name-too-long").to_owned()
 }
 
-/// The rows of `book` in `rows`.
 fn rows_of(rows: &[LeftOutRow], book: Option<BookId>) -> Vec<&LeftOutRow> {
     rows.iter().filter(|row| row.book == book).collect()
 }
@@ -62,8 +52,6 @@ fn rows_of(rows: &[LeftOutRow], book: Option<BookId>) -> Vec<&LeftOutRow> {
 fn the_device_key_of_a_row_names_the_book_of_the_left_out_file() {
     let base = tempfile::tempdir().unwrap();
     let copy = copy(base.path(), true);
-    // The book of the long file has another title in the library; Dune has a highlight
-    // without a place in its own file, which the copy holds.
     let mut rows = vec![
         row(LeftOutKind::Book, CAT, "I Am a Cat", Some(LONG)),
         row(LeftOutKind::Highlight, CAT, "I Am a Cat", Some(LONG)),

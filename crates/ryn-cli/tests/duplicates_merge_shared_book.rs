@@ -1,13 +1,9 @@
-//! `duplicates merge` of a book that two groups have: the command names the groups and changes
-//! nothing, because the ID does not say which group the user means.
-
 mod common;
 
 use common::{Home, path};
 use ryn_fixtures::books::{BookSpec, epub};
 use serde_json::{Value, json};
 
-/// Adds a book with a text of its own, also if it looks like a book of the library.
 fn add(home: &Home, title: &str, isbn: &str, text: &str) -> u64 {
     let mut spec = BookSpec::new(title, "Ursula Vane");
     spec.isbn = Some(isbn.to_owned());
@@ -20,7 +16,6 @@ fn add(home: &Home, title: &str, isbn: &str, text: &str) -> u64 {
     added["added"][0].as_u64().unwrap()
 }
 
-/// The strength, the ID, and the books of each listed group.
 fn groups(home: &Home) -> Vec<(String, u64, Vec<u64>)> {
     let list = home.run(&["duplicates"]).json();
     let groups = list["groups"].as_array().unwrap();
@@ -37,7 +32,6 @@ fn groups(home: &Home) -> Vec<(String, u64, Vec<u64>)> {
 #[test]
 fn a_merge_of_a_book_of_two_groups_is_refused_and_keeps_each_book() {
     let home = Home::new();
-    // The omnibus has the ISBN of the first volume. The other edition has its title.
     let volume = add(&home, "The Salt Road", "9780441013593", "volume");
     let omnibus = add(&home, "The Salt Cycle", "9780441013593", "omnibus");
     let edition = add(&home, "The Salt Road", "9780142437247", "edition");
@@ -71,7 +65,6 @@ fn a_merge_of_a_book_of_two_groups_is_refused_and_keeps_each_book() {
         }
     }
 
-    // A book of one group alone names that group.
     let merged = home
         .run(&["duplicates", "merge", &edition.to_string(), "--apply"])
         .json();

@@ -1,6 +1,3 @@
-//! The list of a log folder of many segments and the read of each segment cost few calls
-//! of the system.
-
 use super::*;
 use ryn_api::BookId;
 
@@ -12,8 +9,6 @@ fn line(seq: u64) -> String {
     encode_line(seq, Timestamp(1), "other-mac", &event)
 }
 
-/// The inode number of the folder entry finds the names of one file: only names that
-/// share a number get a read of the device and the inode.
 #[cfg(unix)]
 #[test]
 fn the_list_reads_the_identity_only_of_names_that_share_an_inode_number() {
@@ -55,8 +50,6 @@ fn a_log_folder_that_is_a_link_does_not_list() {
     assert!(matches!(list(&link), Err(StoreError::Invalid(_))));
 }
 
-/// The open of a segment does not follow a link: a link to a regular file of another
-/// library is no segment.
 #[cfg(unix)]
 #[test]
 fn a_segment_that_is_a_link_to_a_regular_file_does_not_read() {
@@ -72,7 +65,6 @@ fn a_segment_that_is_a_link_to_a_regular_file_does_not_read() {
     assert_eq!(source.kind(), io::ErrorKind::InvalidInput, "{error}");
 }
 
-/// The segments read in their order on several threads, and each gives its index.
 #[test]
 fn read_each_gives_the_segments_in_their_order() {
     let dir = tempfile::tempdir().unwrap();

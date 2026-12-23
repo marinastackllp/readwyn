@@ -1,8 +1,3 @@
-//! The entries of `notes.txt` in each language and firmware form of [`LANGUAGES`]. The
-//! lines follow the private note `tolino.md`: a highlight on pages 12 to 13, a note on page
-//! 12 with the note text `Text`, a bookmark on page 7 with the name `Page`, and the sample
-//! dates 2014-03-05 22:43 and 2014-12-01 9:05.
-
 use super::*;
 
 const SEPARATOR: &str = "-----------------------------------";
@@ -15,9 +10,6 @@ fn local(year: i16, month: i8, day: i8, hour: i8, minute: i8) -> Timestamp {
     Timestamp(zoned.timestamp().as_millisecond())
 }
 
-/// The example lines of one language: the line of facts of a highlight, of a note, and of a
-/// bookmark, the date line of 2014-03-05 22:43 with the added phrase, and the date line of
-/// 2014-12-01 9:05 with the changed phrase.
 struct Example {
     name: &'static str,
     highlight: &'static str,
@@ -102,8 +94,6 @@ const EXAMPLES: &[Example] = &[
     },
 ];
 
-/// The entries of one write each: the lines, an empty line, the separator, and the extra
-/// line end.
 fn file(entries: &[&[&str]]) -> String {
     entries
         .iter()
@@ -191,7 +181,6 @@ fn each_language_reads_the_changed_phrase_of_a_saved_change() {
 fn each_language_reads_a_line_of_facts_without_a_page_part() {
     for example in EXAMPLES {
         let name = example.name;
-        // The kind word is the line of facts up to its page phrase.
         let row = words::LANGUAGES.iter().find(|l| l.name == name).unwrap();
         let highlight = example.highlight.split(row.page).next().unwrap();
         let note = example.note.split(row.page).next().unwrap();
@@ -245,7 +234,6 @@ fn english_has_the_month_first_and_dutch_the_day_first() {
         "Toegevoegd op\u{a0}12/01/2014 | 9:05",
     ]]));
     assert_eq!(dutch.entries[0].added, local(2014, 1, 12, 9, 5));
-    // Dutch (Belgium) has an em dash between the date and the time.
     let belgian = parse(&file(&[&[
         "Title",
         "Markering",
@@ -257,7 +245,6 @@ fn english_has_the_month_first_and_dutch_the_day_first() {
 
 #[test]
 fn one_file_holds_entries_in_several_languages() {
-    // The device writes the words of the language of the time of each entry.
     let [english, german, belgian] = [&EXAMPLES[0], &EXAMPLES[1], &EXAMPLES[7]];
     let notes = parse(&file(&[
         &[
@@ -282,8 +269,6 @@ fn one_file_holds_entries_in_several_languages() {
 
 #[test]
 fn a_phrase_without_the_form_of_its_row_reads_no_date() {
-    // Dutch (Belgium) of 1.6.0 to 1.7.2 has no space after its phrase, and the other
-    // rows have a no-break space: an ordinary space, or a date of another form, is no row.
     for line in [
         "Added on 03/05/2014 | 22:43",
         "Added on\u{a0}03/05/2014 \u{2014} 22:43",

@@ -32,10 +32,8 @@ fn listening_is_off_by_default() {
     assert_eq!(state.status, ListenStatus::Off);
     assert_eq!(state.speed, 1.0);
     assert_eq!(state.word, None);
-    // A state without a word (an older app) reads.
     let mut json = serde_json::to_value(ListenState::default()).expect("json");
     json.as_object_mut().expect("object").remove("word");
-    // A state without the narration (an older app) reads as a voice.
     json.as_object_mut().expect("object").remove("narration");
     json.as_object_mut().expect("object").remove("narrated");
     let back: ListenState = serde_json::from_value(json).expect("back");
@@ -43,8 +41,6 @@ fn listening_is_off_by_default() {
     assert!(!back.narration && !back.narrated);
 }
 
-/// The states say whether the voice is only the automatic one: otherwise the book menu and
-/// the voice chip say "Read by Emma" as if Emma were the voice of the book.
 #[test]
 fn the_states_say_whether_the_voice_is_automatic_and_an_older_peer_reads_them() {
     let none = AudiobookState::None {
@@ -58,7 +54,6 @@ fn the_states_say_whether_the_voice_is_automatic_and_an_older_peer_reads_them() 
         serde_json::from_value::<AudiobookState>(json.clone()).expect("back"),
         none
     );
-    // An older peer sends no flag: the voice is not said to be automatic.
     let mut older = json;
     older["none"]
         .as_object_mut()
@@ -68,7 +63,6 @@ fn the_states_say_whether_the_voice_is_automatic_and_an_older_peer_reads_them() 
         AudiobookState::None { automatic, .. } => assert!(!automatic),
         other => panic!("{other:?}"),
     }
-    // A voice that the user chose sends no flag: an older peer reads the same state.
     let chosen = serde_json::to_value(AudiobookState::None {
         voice: None,
         voices: Vec::new(),
@@ -107,7 +101,6 @@ fn only_a_voice_that_the_user_chose_for_the_book_is_not_automatic() {
         Some(&chosen),
         "natural-emma"
     ));
-    // A chosen voice that is not ready: another voice reads, picked for the book.
     assert!(crate::voice::picked_automatically(
         Some(&chosen),
         "natural-heart"

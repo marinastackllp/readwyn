@@ -1,7 +1,5 @@
-//! `book-styles`: a page of Readwyn and a page of the browser, side by side, for each
-//! chapter of the books of `corpus/book-styles.json`.
-//!
-//! The list and the books of `corpus/` are in the private files (`ryn_test_rules::private`).
+//! `book-styles`: a page of Readwyn and a page of the browser, side by side, for each chapter of
+//! the books of `corpus/book-styles.json`.
 
 #![cfg_attr(not(test), warn(clippy::unwrap_used))]
 
@@ -41,7 +39,6 @@ fn out_root() -> PathBuf {
     list::repo().join("target/book-styles")
 }
 
-/// The books that the arguments name: an ID of the list, or the path of an EPUB.
 fn books(args: &[String]) -> Result<Vec<Book>, String> {
     let list = list::read_list()?;
     if args.is_empty() {
@@ -114,7 +111,6 @@ fn run(args: &[String]) -> Result<(), String> {
                 .collect();
             let (failures, changed) = list::fetch(&mut chosen, accept)?;
             if changed {
-                // Only the books that changed go to the list of the clone.
                 chosen.retain(|book| !list.contains(book));
                 let written = list::write_changed(&chosen)?;
                 eprintln!(

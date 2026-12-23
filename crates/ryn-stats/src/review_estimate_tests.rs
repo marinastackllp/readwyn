@@ -1,6 +1,3 @@
-//! The time of year in review is an estimate: the time that an average reader takes for
-//! the books finished in the year.
-
 use super::super::figures::tests::{book, finish, session};
 use super::super::zone::Fixed;
 use super::*;
@@ -41,7 +38,6 @@ fn summary(r: &YearReview) -> (u64, Option<String>, Option<String>) {
     }
 }
 
-/// 8 books of 75,000 words each, finished in 2026, and 5 minutes read in the reader.
 fn eight_books() -> Facts {
     let mut facts = Facts::default();
     for i in 0..8 {
@@ -60,7 +56,6 @@ fn eight_books() -> Facts {
 fn the_totals_give_the_time_of_an_average_reader_not_the_time_read() {
     let facts = eight_books();
     let r = review_of(&facts);
-    // 75,000 words at 250 words per minute: 300 minutes for each book.
     assert_eq!(totals_seconds(&r), 8 * 300 * 60);
     assert_eq!(summary(&r).0, 8 * 300 * 60);
 }
@@ -81,8 +76,6 @@ fn a_book_without_words_and_pages_adds_no_time_and_a_comic_uses_its_pages() {
         finish(2, "2026-05-01T12:00:00Z", None),
     ];
     let r = review_of(&facts);
-    // The comic: 120 pages at 2 pages per minute. The book with pages only: 100 pages of
-    // 250 words at 250 words per minute.
     assert_eq!(totals_seconds(&r), 60 * 60 + 100 * 60);
 }
 
@@ -102,7 +95,6 @@ fn a_book_finished_twice_counts_twice() {
 #[test]
 fn the_top_author_and_the_top_genre_rank_by_the_estimate() {
     let mut facts = Facts::default();
-    // Read long in the reader, but short: 10,000 words.
     let mut short = book("Short", "Read Long");
     short.words = Some(10_000);
     short.genre = Some(Genre::Fantasy);

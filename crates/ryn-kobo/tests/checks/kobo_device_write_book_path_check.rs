@@ -20,7 +20,6 @@ fn sec_write_book_refuses_a_path_outside_the_device() {
     let _ = fs::remove_file(&parent_target);
     let parent_result = kobo.write_book(b"converted book", "../outside/escaped.kepub.epub");
 
-    // An absolute path: `Path::join` drops the mount.
     let absolute_target = root.join("absolute-target").join("escaped.kepub.epub");
     let _ = fs::remove_file(&absolute_target);
     let absolute = absolute_target.to_str().unwrap().to_owned();

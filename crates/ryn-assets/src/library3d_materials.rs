@@ -1,13 +1,3 @@
-//! The materials of the 3D library as a download: the files of the tier of a library that
-//! this computer does not have yet, from the table of `ryn_library3d::materials`. They belong
-//! to this computer, as the voices do.
-//!
-//! The download is the download of the voices (`ryn_host::downloads`): each file to
-//! `<file>.part`, the check of the size and the SHA-256, and the resume with a range request.
-//! A file is on this computer when it has its size and its SHA-256: the first check writes
-//! its hash to `<file>.sha256`, so the app hashes each file once (`checked`). The folder is
-//! `Paths::library3d_folder` ([`Materials::start_library_3d_materials`]).
-
 use ryn_text::text;
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -24,13 +14,11 @@ use ryn_host::Host;
 use ryn_host::config::{self, Paths};
 use ryn_host::downloads::{self, End, Job};
 
-/// The download of the materials that goes on, or failed.
 #[derive(Default)]
 pub struct Materials {
     job: Arc<Mutex<Option<Job>>>,
 }
 
-/// The words of the errors of a download of the materials.
 const WORDS: downloads::Words = downloads::Words {
     gone: || text!("core-materials-gone"),
     what: "materials",
@@ -38,7 +26,6 @@ const WORDS: downloads::Words = downloads::Words {
     levels: 3,
 };
 
-/// The set of this computer: macOS reads the packed textures, Linux the sources.
 fn here() -> MaterialSet {
     if cfg!(target_os = "macos") {
         MaterialSet::Mac
@@ -51,27 +38,19 @@ fn tier(id: &str) -> ApiResult<Tier> {
     Tier::from_id(id).ok_or_else(|| ApiError::invalid(text!("core-materials-no-tier", id = id)))
 }
 
-/// The note beside the material file at `path`: the SHA-256 that the app checked.
 fn note_of(path: &Path) -> PathBuf {
     let mut name = path.as_os_str().to_owned();
     name.push(".sha256");
     PathBuf::from(name)
 }
 
-/// The longest note that [`checked`] reads: a SHA-256 in hexadecimal has 64 bytes.
+/// The longest note that `checked` reads: a SHA-256 in hexadecimal has 64 bytes.
 const MAX_NOTE: u64 = 128;
 
-/// Whether the file is on this computer: it has its size and its SHA-256. The state checks
-/// the hash of a file once: the check writes the note of the hash beside the file
-/// ([`note_of`]), and a later check reads the note. A note of another hash (an earlier set)
-/// does not count. A download checks each file again under its lock.
-/// An error of the file that is not a missing file is an error: the state of the materials
-/// gives its message.
 fn checked(folder: &Path, file: &MaterialFile) -> std::io::Result<bool> {
     checked_until(folder, file, &AtomicBool::new(false))
 }
 
-/// [`checked`], with a hash that `stop` ends with an error of kind `Interrupted`.
 fn checked_until(folder: &Path, file: &MaterialFile, stop: &AtomicBool) -> std::io::Result<bool> {
     let path = folder.join(file.path);
     match std::fs::metadata(&path) {
@@ -88,13 +67,11 @@ fn checked_until(folder: &Path, file: &MaterialFile, stop: &AtomicBool) -> std::
     }
     let checked = downloads::holds(&path, file.size, file.sha256, stop)?;
     if checked {
-        // A note that is not written only costs a new check later.
         let _ = std::fs::write(&note, file.sha256);
     }
     Ok(checked)
 }
 
-/// The download of the material file `f`.
 fn wanted(f: &MaterialFile) -> downloads::Wanted {
     downloads::Wanted {
         name: f.path.to_owned(),
@@ -104,13 +81,11 @@ fn wanted(f: &MaterialFile) -> downloads::Wanted {
     }
 }
 
-/// The folder of the downloaded materials of this version and set.
 fn materials_folder(paths: &Paths) -> PathBuf {
     paths.library3d_folder().join(VERSION).join(here().id())
 }
 
 impl Materials {
-    /// The state of the materials (`Library3dCalls::library_3d_materials`).
     pub fn library_3d_materials_state(
         &self,
         host: &dyn Host,
@@ -119,8 +94,6 @@ impl Materials {
         let paths = host.paths();
         let folder = materials_folder(paths);
         let set = here();
-        // The first error of a file that does not read: the state gives its message, so the
-        // materials do not look as if they were never downloaded.
         let mut error = None;
         let mut check = |f: &MaterialFile| match checked(&folder, f) {
             Ok(there) => there,
@@ -167,9 +140,6 @@ impl Materials {
         })
     }
 
-    /// Starts the download of the materials of the tier `tier_id`
-    /// (`Library3dCalls::download_library_3d_materials`). At its end, the download deletes the
-    /// folders of the other versions in `3D Library`.
     pub fn start_library_3d_materials(&self, host: &dyn Host, tier_id: &str) -> ApiResult<()> {
         let tier = tier(tier_id)?;
         config::Settings::update(host.paths(), |stored| {
@@ -184,8 +154,6 @@ impl Materials {
         }
         let folder = materials_folder(host.paths());
         let set = here();
-        // The files that are not there. The work at the end checks the whole tier again
-        // under the lock: a removal can take the files that this start found.
         let tier_files: Vec<&'static MaterialFile> = set.tier_files(tier).collect();
         let files: Vec<downloads::Wanted> = tier_files
             .iter()
@@ -214,14 +182,9 @@ impl Materials {
             // Not UI text: the name of a thread.
             .name("download 3D materials".to_owned())
             .spawn(move || {
-                // At the end, under the lock of the download: the yes again, as a removal can
-                // have saved "no" while this download waited for the lock; then the files of the
-                // tier that the removal took download again, as the user asked for them last
-                // (the bar of the download starts again for them); then the folders of the
-                // earlier versions go. A file that does not read fails the download with the
-                // message of the fault. A download that fails or stops after the yes keeps the
-                // yes, as any failed download does; a download that stops before it changes
-                // nothing.
+                // A removal can run while this download waits for the lock. The user asked for the
+                // materials last, so save the yes again and download the files that the removal
+                // took.
                 let result = downloads::download_then(
                     http.as_ref(),
                     &files,
@@ -233,8 +196,8 @@ impl Materials {
                         if job.stop.load(Ordering::SeqCst) {
                             return Ok(());
                         }
-                        // The yes first, as at the start: a check or a download of the files
-                        // that fails keeps the yes of the user, as any failed download does.
+                        // The yes first: a check or a download that fails keeps the yes of the
+                        // user.
                         config::Settings::update(&paths, |stored| {
                             stored.readable()?;
                             stored.library_3d.materials = true;
@@ -286,8 +249,6 @@ impl Materials {
                 }
             })
             .map_err(|e| {
-                // A thread that does not start leaves a failed job, not a download that never
-                // moves: the next start tries again.
                 log::warn!("the thread of a download did not start: {e}");
                 let message = text!("core-download-cannot-start").to_owned();
                 *state.lock() = DictionaryState::Failed {
@@ -298,32 +259,24 @@ impl Materials {
         Ok(())
     }
 
-    /// Stops the download of the materials. The bytes so far stay.
     pub fn stop_library_3d_materials(&self) {
         if let Some(job) = self.job.lock().take() {
             job.stop.store(true, Ordering::SeqCst);
         }
     }
 
-    /// Removes the materials from this computer, and the yes of the user
-    /// (`Library3dCalls::remove_library_3d_materials`, "Remove…" of Settings › 3D library):
-    /// the whole folder `3D Library`.
     pub fn remove_library_3d_materials_files(&self, host: &dyn Host) -> ApiResult<()> {
         self.stop_library_3d_materials();
-        // A download of the materials (of this copy, which the stop ends, or of a second copy
-        // of the app) ends first.
         let folder = host.paths().library3d_folder();
         let _hold =
             downloads::hold_for_removal(&downloads::beside(&folder)).map_err(ApiError::other)?;
-        // Settings that do not read fail the removal: the defaults hold no yes, so the yes
-        // in the file would stay without the materials.
+        // Settings that do not read fail the removal: the defaults hold no yes, so the yes in the
+        // file would stay without the materials.
         config::Settings::update(host.paths(), |stored| {
             stored.readable()?;
             stored.library_3d.materials = false;
             Ok(())
         })?;
-        // One durable step: a stop leaves the materials whole or gone, and an app folder
-        // that is gone gives its fault.
         ryn_api::fs_temp::remove_folder(&folder).map_err(|e| {
             match ryn_api::fault::Fault::of_io(&folder, &e) {
                 Some(fault) => fault.error(),

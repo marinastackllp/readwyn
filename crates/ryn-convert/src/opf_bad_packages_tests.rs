@@ -3,12 +3,8 @@ use super::*;
 use std::io::Write;
 use std::time::Duration;
 
-/// The stack of the conversion thread of `ryn_convert::convert`.
 const CONVERT_STACK: usize = 512 * 1024 * 1024;
 
-/// The budget of CPU time of a call on a small input (`ryn_test_rules::cpu`). The calls
-/// took 0.08 s to 0.49 s under nextest on 2026-12-18, so the budget is about ten times the
-/// most.
 const BUDGET: Duration = Duration::from_secs(5);
 
 const CHILD: &str = "RYN_OPF_BAD_PACKAGES_CHILD";
@@ -27,22 +23,17 @@ fn zip_of(files: &[(&str, &[u8])]) -> Vec<u8> {
     out.finish().expect("a ZIP archive").into_inner()
 }
 
-/// Runs `call` on a thread of the stack of the conversion, within [`BUDGET`].
 fn ends_in_time<F: FnOnce() + Send + 'static>(what: &str, call: F) {
     ryn_test_rules::cpu::within_on_stack(CONVERT_STACK, BUDGET, what, call);
 }
 
-/// The path of a test of this module for the filter of the test harness, without the
-/// crate name, for example `opf::opf_bad_packages_tests::fuzz_x`.
 fn test_path(name: &str) -> String {
     let module = module_path!();
     let module = module.split_once("::").map_or(module, |(_, m)| m);
     format!("{module}::{name}")
 }
 
-/// Runs the test `name` again in a child process with `CHILD` set, and returns whether
-/// the child ended without a crash. A stack overflow aborts the whole process, so the
-/// child holds it.
+/// A stack overflow aborts the whole process, so a child process holds it.
 fn child_succeeds(name: &str) -> bool {
     let status = std::process::Command::new(std::env::current_exe().expect("the test binary"))
         .arg(test_path(name))
@@ -55,9 +46,6 @@ fn child_succeeds(name: &str) -> bool {
     status.success()
 }
 
-/// A ZIP archive whose central directory has `count` entries that all name the same
-/// compressed data: `size` bytes of zeros. The archive is a few hundred kilobytes; its
-/// files are `count * size` bytes.
 fn overlapping_zip(count: usize, size: usize) -> Vec<u8> {
     let chunk = vec![0u8; 1 << 20];
     let mut encoder = flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::best());
@@ -74,48 +62,45 @@ fn overlapping_zip(count: usize, size: usize) -> Vec<u8> {
     let name = |i: usize| format!("f{i:04}.bin");
 
     let mut out = Vec::new();
-    // The one local file header and its data.
     let local_name = name(0);
     out.extend_from_slice(&0x0403_4b50u32.to_le_bytes());
-    out.extend_from_slice(&20u16.to_le_bytes()); // version needed
-    out.extend_from_slice(&0u16.to_le_bytes()); // flags
-    out.extend_from_slice(&8u16.to_le_bytes()); // deflate
-    out.extend_from_slice(&0u16.to_le_bytes()); // time
-    out.extend_from_slice(&0x0021u16.to_le_bytes()); // date: 1980-01-01
+    out.extend_from_slice(&20u16.to_le_bytes());
+    out.extend_from_slice(&0u16.to_le_bytes());
+    out.extend_from_slice(&8u16.to_le_bytes());
+    out.extend_from_slice(&0u16.to_le_bytes());
+    out.extend_from_slice(&0x0021u16.to_le_bytes());
     out.extend_from_slice(&crc.to_le_bytes());
     out.extend_from_slice(&(data.len() as u32).to_le_bytes());
     out.extend_from_slice(&(size as u32).to_le_bytes());
     out.extend_from_slice(&(local_name.len() as u16).to_le_bytes());
-    out.extend_from_slice(&0u16.to_le_bytes()); // extra length
+    out.extend_from_slice(&0u16.to_le_bytes());
     out.extend_from_slice(local_name.as_bytes());
     out.extend_from_slice(&data);
 
-    // The central directory: every entry points at offset 0.
     let central_start = out.len();
     for i in 0..count {
         let entry_name = name(i);
         out.extend_from_slice(&0x0201_4b50u32.to_le_bytes());
-        out.extend_from_slice(&20u16.to_le_bytes()); // version made by
-        out.extend_from_slice(&20u16.to_le_bytes()); // version needed
-        out.extend_from_slice(&0u16.to_le_bytes()); // flags
-        out.extend_from_slice(&8u16.to_le_bytes()); // deflate
-        out.extend_from_slice(&0u16.to_le_bytes()); // time
-        out.extend_from_slice(&0x0021u16.to_le_bytes()); // date
+        out.extend_from_slice(&20u16.to_le_bytes());
+        out.extend_from_slice(&20u16.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&8u16.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&0x0021u16.to_le_bytes());
         out.extend_from_slice(&crc.to_le_bytes());
         out.extend_from_slice(&(data.len() as u32).to_le_bytes());
         out.extend_from_slice(&(size as u32).to_le_bytes());
         out.extend_from_slice(&(entry_name.len() as u16).to_le_bytes());
-        out.extend_from_slice(&0u16.to_le_bytes()); // extra length
-        out.extend_from_slice(&0u16.to_le_bytes()); // comment length
-        out.extend_from_slice(&0u16.to_le_bytes()); // disk
-        out.extend_from_slice(&0u16.to_le_bytes()); // internal attributes
-        out.extend_from_slice(&0u32.to_le_bytes()); // external attributes
-        out.extend_from_slice(&0u32.to_le_bytes()); // offset of the local header
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&0u32.to_le_bytes());
+        out.extend_from_slice(&0u32.to_le_bytes());
         out.extend_from_slice(entry_name.as_bytes());
     }
     let central_size = out.len() - central_start;
 
-    // The end of the central directory.
     out.extend_from_slice(&0x0605_4b50u32.to_le_bytes());
     out.extend_from_slice(&0u16.to_le_bytes());
     out.extend_from_slice(&0u16.to_le_bytes());
@@ -148,15 +133,12 @@ fn fuzz_a_zip_whose_entries_share_one_stream_is_refused() {
     );
 }
 
-/// `classify` runs on the thread of the import, not on the conversion thread with its
-/// large stack (`crates/ryn-host/src/convert.rs`). A stack overflow there aborts the
-/// process, so a child process holds the call.
+/// `classify` runs on the thread of the import, not on the conversion thread with its large stack.
 #[test]
 fn fuzz_deeply_nested_container_does_not_overflow_the_stack() {
     if std::env::var_os(CHILD).is_some() {
         let container = "<a>".repeat(500_000);
         let zip = zip_of(&[("META-INF/container.xml", container.as_bytes())]);
-        // The stack of a main thread: more than a thread of the import has.
         let worker = std::thread::Builder::new()
             .stack_size(8 * 1024 * 1024)
             .spawn(move || {

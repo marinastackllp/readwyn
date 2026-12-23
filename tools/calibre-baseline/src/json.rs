@@ -1,8 +1,5 @@
-//! JSON as Python's `json` module reads and writes it: the keys of an object keep their
-//! order, an integer keeps its text, and a float is written as Python's `repr` writes it.
-//! `dumps` writes as `json.dump(value, indent=1, ensure_ascii=False)`. The tool writes
-//! `corpus/pdf/baseline.json` in this form, so that a new run changes only the values
-//! that changed.
+//! `corpus/pdf/baseline.json` has the form of Python's `json.dump(value, indent=1,
+//! ensure_ascii=False)`, so that a new run changes only the values that changed.
 
 use std::fmt::Write;
 
@@ -25,7 +22,6 @@ impl Json {
         }
     }
 
-    /// Sets a field of an object: a new key goes at the end, a known key keeps its place.
     pub fn set(&mut self, key: &str, value: Json) {
         if let Json::Object(fields) = self {
             match fields.iter_mut().find(|(k, _)| k == key) {
@@ -58,8 +54,6 @@ impl Json {
     }
 }
 
-/// A float as Python's `repr` writes it: the shortest digits, a fixed point from 1e-4 to
-/// below 1e16, otherwise an exponent with a sign and at least two digits.
 pub fn py_float(x: f64) -> String {
     if x.is_nan() {
         return "NaN".into();
@@ -67,7 +61,6 @@ pub fn py_float(x: f64) -> String {
     if x.is_infinite() {
         return if x > 0.0 { "Infinity" } else { "-Infinity" }.into();
     }
-    // `{:e}` gives the shortest digits that read back as `x`: "-1.234e5".
     let sci = format!("{x:e}");
     let (mantissa, exp) = sci.split_once('e').expect("an exponent");
     let exp: i32 = exp.parse().expect("an exponent");
@@ -163,7 +156,6 @@ fn write_value(out: &mut String, value: &Json, depth: usize) {
     }
 }
 
-/// The text of `json.dumps(value, indent=1, ensure_ascii=False)`.
 pub fn dumps(value: &Json) -> String {
     let mut out = String::new();
     write_value(&mut out, value, 0);

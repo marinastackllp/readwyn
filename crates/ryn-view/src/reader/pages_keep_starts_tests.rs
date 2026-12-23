@@ -1,8 +1,3 @@
-//! The reader keeps the page starts of a book for a later session when its count of the
-//! whole book ends (a decision of the owner of 2026-12-02): if only the book page gives
-//! them to the backend, a session that quits from the reader keeps none, and the Highlights
-//! tab of the next session gives an estimate.
-
 use super::*;
 use crate::book::highlights::session_page_starts;
 use crate::reader::layout::Spacing;
@@ -95,8 +90,6 @@ fn the_reader_keeps_the_page_starts_once_the_whole_book_is_counted() {
         "the same starts go once"
     );
 
-    // A narrower window: one word on each line, more pages. The new layout counts again,
-    // and its starts go too.
     reader.use_layout_key(key(25.0));
     assert_eq!(reader.page_starts_to_keep(), None, "the new layout counts");
     count(&mut reader, CHAPTERS);
@@ -127,7 +120,6 @@ fn the_session_gives_no_page_starts_of_a_private_reading() {
     assert!(!private.counts_missing());
     assert_eq!(session_starts(), None);
 
-    // A normal reading that starts in the same layout did not count the book yet.
     let mut normal = open(false);
     normal.use_layout_key(key(100.0));
     assert_eq!(session_starts(), None);
@@ -142,7 +134,6 @@ fn a_private_reading_does_not_change_the_page_starts_of_a_normal_reading() {
     count(&mut normal, CHAPTERS);
     let kept = session_starts().expect("the starts of the normal reading");
 
-    // The private reading has the numbers of the normal reading at once.
     let mut private = open(true);
     private.use_layout_key(key(100.0));
     assert_eq!(private.page_counts(), normal.page_counts());

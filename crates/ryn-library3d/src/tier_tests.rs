@@ -46,7 +46,6 @@ fn a_library_moves_up_as_soon_as_it_outgrows_its_tier() {
     assert_eq!(automatic_tier(200, Some(Tier::Nook)), Tier::Nook);
     assert_eq!(automatic_tier(201, Some(Tier::Nook)), Tier::Home);
     assert_eq!(automatic_tier(1_201, Some(Tier::Home)), Tier::Gallery);
-    // An import of many books skips a tier.
     assert_eq!(automatic_tier(6_000, Some(Tier::Nook)), Tier::Hall);
 }
 
@@ -59,10 +58,8 @@ fn a_library_moves_down_only_with_ten_percent_fewer_books_than_the_lower_limit()
     assert_eq!(automatic_tier(180, Some(Tier::Home)), Tier::Nook);
     assert_eq!(automatic_tier(4_501, Some(Tier::Hall)), Tier::Hall);
     assert_eq!(automatic_tier(4_500, Some(Tier::Hall)), Tier::Gallery);
-    // A large loss moves down more than one tier, and stops where the rule stops.
     assert_eq!(automatic_tier(1_150, Some(Tier::Hall)), Tier::Gallery);
     assert_eq!(automatic_tier(100, Some(Tier::Hall)), Tier::Nook);
-    // A library near a limit does not change tier with each book.
     let mut tier = Tier::for_count(1_201);
     for count in [1_200, 1_201, 1_199, 1_202, 1_150, 1_210] {
         tier = automatic_tier(count, Some(tier));
@@ -107,7 +104,6 @@ fn the_first_visit_after_a_change_tells_what_changed() {
         change.message(),
         "Your library has outgrown the reading nook. Welcome to your home library."
     );
-    // The card shows once: the next visit has the new state.
     assert_eq!(
         decide_tier(262, Some(grown.state), TierChoice::Automatic).change,
         None
@@ -136,7 +132,6 @@ fn a_change_of_the_choice_gives_no_card_and_a_larger_choice_hides_growth() {
     let b = decide_tier(600, Some(a.state), TierChoice::Chosen(Tier::Hall));
     assert_eq!(b.state.shown, Tier::Hall);
     assert_eq!(b.change, None);
-    // The library grows to a gallery library, but the user still sees the hall.
     let c = decide_tier(2_000, Some(b.state), TierChoice::Chosen(Tier::Hall));
     assert_eq!(
         c.state,

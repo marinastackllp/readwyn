@@ -1,5 +1,3 @@
-//! The area trait `HealthCalls` of [`ryn_api::Backend`] for [`Core`].
-
 use crate::*;
 
 impl HealthCalls for Core {

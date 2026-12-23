@@ -1,29 +1,5 @@
-//! The other computer of a journey: a real `ryn-server` process (`crates/ryn-headless`)
-//! with its own home, its own libraries, and books, in the guest beside the app (no second
-//! VM). `{server}` in a `type` step and in the arguments of `readwyn-cli` is its address,
-//! and `{server-code}` a new pairing code of it (`share-pair`, `offline`). The fault N and
-//! the verbs `cut_network` and `restore_network` cut the network to it (`crate::faults`).
-//! A `server` check runs `ryn-check` on it.
-//!
-//! - The programs `ryn-server` and `ryn-check` are beside the guest: the host installs
-//!   them with it.
-//! - The home is `/tmp/ryn-journeys-server-<pid>`. The server listens only on [`IP`] at
-//!   the port [`PORT`] (`ListenAddress::Network`), so no other computer reaches it, and
-//!   `allow` gives a level only to a device of the guest. Its address is always
-//!   [`ADDRESS`]: an address of the loopback network that only the server uses, so the
-//!   fault N can take its route away on Linux. macOS has only `127.0.0.1` on `lo0`: `start` adds `127.0.0.2` as an
-//!   alias, and the sentry takes it away.
-//! - `ryn-check` adds the books through the Unix socket of the server, as a program of the
-//!   owner of that computer.
-//! - With `allow`, the owner of the other computer allows each request to pair, at once,
-//!   with that level (`ryn-server allow`): a journey pairs in Settings › Other devices
-//!   (`fault-network.json`).
-//! - With `code`, `{server-code}` is a new code of `ryn-server code` with that level: a
-//!   journey types it in the code field of Settings › Other devices (`share-pair.json`).
-//! - When the guest process ends, a sentry stops the server and removes its home.
-//! - `readwyn-cli connect {server} --yes`, then `readwyn-cli pair ask`, does not pair: each
-//!   command is its own client, and a pending pairing stays in the process of `connect`
-//!   (`Client::keep_pending`), so `pair ask` answers "Connect to the other Mac first."
+//! Only the server uses `127.0.0.2`, so the fault N can take its route away on Linux. macOS has
+//! only `127.0.0.1` on `lo0`: `start` adds an alias.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -37,51 +13,34 @@ use crate::journey::{Book, BookFormat, Result};
 use crate::wait::until;
 use ryn_api::command_line::shell_word;
 
-/// The IP address of the other computer.
 pub const IP: &str = "127.0.0.2";
 
-/// The port of the other computer.
 pub const PORT: u16 = 52741;
 
-/// The address of the other computer: `{server}`, and the text that a journey types in
-/// the address field of Settings › Other devices.
 pub const ADDRESS: &str = "127.0.0.2:52741";
 
-/// The time that the server has to start and to answer.
 const START_LIMIT: Duration = Duration::from_secs(60);
 
-/// The time of one call of `ryn-server` or `ryn-check`.
 const CALL_LIMIT: Duration = Duration::from_secs(60);
 
-/// The time between two reads of the requests to pair, with `allow`.
 const OWNER_POLL: Duration = Duration::from_millis(250);
 
-/// The log of the server of the last run.
 const LOG: &str = "/tmp/ryn-journeys-server.log";
 
-/// The `server` section of a journey file.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Section {
-    /// The books of the library of the other computer.
     #[serde(default)]
     pub books: Vec<Book>,
-    /// The level that the owner of the other computer gives each request to pair, at once:
-    /// `guest`, `reading`, or `admin`. Without it, no request is answered.
     #[serde(default)]
     pub allow: Option<String>,
-    /// The level of the pairing codes of `{server-code}`: `guest`, `reading`, or `admin`.
     #[serde(default)]
     pub code: Option<String>,
 }
 
-/// The levels of `allow`.
 const LEVELS: [&str; 3] = ["guest", "reading", "admin"];
 
 impl Section {
-    /// True if no level of the section (`allow`, `code`) is `admin`. The other computer
-    /// then refuses `readwyn-cli library check` of its libraries with exit status 5: only
-    /// the level Admin checks the files of the other computer.
     pub fn below_admin(&self) -> bool {
         [&self.allow, &self.code]
             .iter()
@@ -89,7 +48,6 @@ impl Section {
     }
 }
 
-/// Checks the section when the journey file is read.
 pub fn validate(section: &Section) -> Result<()> {
     for (key, level) in [("allow", &section.allow), ("code", &section.code)] {
         if let Some(level) = level
@@ -117,37 +75,29 @@ pub fn validate(section: &Section) -> Result<()> {
     Ok(())
 }
 
-/// The address and the port of the server that runs, for the fault N.
 static RUNNING: Mutex<Option<(String, u16)>> = Mutex::new(None);
 
-/// The address and the port of the other computer, if this run started it.
 pub fn running() -> Option<(String, u16)> {
     RUNNING.lock().ok().and_then(|r| r.clone())
 }
 
-/// The other computer that a run started.
 #[derive(Debug, Clone)]
 pub struct Server {
     programs: Programs,
     home: PathBuf,
-    /// The level of the codes of `{server-code}`.
     code: Option<String>,
-    /// [`Section::below_admin`] of the section.
     below_admin: bool,
 }
 
 impl Server {
-    /// [`Section::below_admin`] of the section of this computer.
     pub fn below_admin(&self) -> bool {
         self.below_admin
     }
 
-    /// The address, for `{server}`.
     pub fn address(&self) -> &'static str {
         ADDRESS
     }
 
-    /// A new pairing code (`ryn-server code LEVEL`): the first line of its output.
     pub fn code(&self) -> Result<String> {
         let level = self
             .code
@@ -159,8 +109,6 @@ impl Server {
         pairing_code(&made)
     }
 
-    /// `ryn-check` with `args` in the home of the server: its JSON answer
-    /// ([`check_json`]).
     pub fn check(&self, args: &[String]) -> Result<(String, serde_json::Value)> {
         let args: Vec<&str> = args.iter().map(String::as_str).collect();
         let answer = self
@@ -171,7 +119,6 @@ impl Server {
     }
 }
 
-/// The pairing code of the output of `ryn-server code`: its first line, six digits.
 pub fn pairing_code(output: &str) -> Result<String> {
     let code = output.lines().next().unwrap_or_default().trim();
     if code.len() == 6 && code.bytes().all(|b| b.is_ascii_digit()) {
@@ -183,8 +130,6 @@ pub fn pairing_code(output: &str) -> Result<String> {
     }
 }
 
-/// The answer of `ryn-check`: the JSON line of one command, or the list of the lines of
-/// several commands. A line with `error` is an error.
 pub fn check_json(answer: &str) -> Result<serde_json::Value> {
     check_answer(answer)?;
     let mut lines = Vec::new();
@@ -198,7 +143,6 @@ pub fn check_json(answer: &str) -> Result<serde_json::Value> {
     }
 }
 
-/// Starts the server in the guest before the first step.
 pub fn start(section: &Section) -> Result<Server> {
     let programs = programs()?;
     let home = Path::new(HOMES.0).join(format!("{}{}", HOMES.1, std::process::id()));
@@ -266,14 +210,12 @@ pub fn start(section: &Section) -> Result<Server> {
     })
 }
 
-/// The programs of the other computer.
 #[derive(Debug, Clone)]
 struct Programs {
     server: PathBuf,
     check: PathBuf,
 }
 
-/// `ryn-server` and `ryn-check`, beside the program of the guest.
 fn programs() -> Result<Programs> {
     let guest = std::env::current_exe().map_err(|e| format!("the guest program: {e}"))?;
     let folder = guest.parent().ok_or("the guest program has no folder")?;
@@ -293,8 +235,6 @@ fn programs() -> Result<Programs> {
 }
 
 impl Programs {
-    /// A program of the owner of the other computer: its home is `home`, and no variable
-    /// of the folders of the user of the guest or of the sandbox reaches it.
     fn command(&self, program: &Path, home: &Path) -> Command {
         let mut command = Command::new(program);
         command.env("HOME", home);
@@ -310,7 +250,6 @@ impl Programs {
         command
     }
 
-    /// Runs `program` with `args` in `home`: its standard output, or the error.
     fn call(&self, program: &Path, home: &Path, args: &[&str]) -> Result<String> {
         let mut command = self.command(program, home);
         command.args(args);
@@ -331,7 +270,7 @@ impl Programs {
     }
 }
 
-/// The app folder of the home `home`, as `ryn_core::config::Paths` makes it.
+/// As `ryn_core::config::Paths` makes it.
 fn app_folder(home: &Path) -> PathBuf {
     if cfg!(target_os = "macos") {
         home.join("Library/Application Support/readwyn")
@@ -340,16 +279,12 @@ fn app_folder(home: &Path) -> PathBuf {
     }
 }
 
-/// [`PORT`] at [`IP`], if no program of the guest uses it now. The sentry of an earlier
-/// guest stopped its server.
 fn free_port() -> Result<u16> {
     std::net::TcpListener::bind((IP, PORT))
         .map(|_| PORT)
         .map_err(|e| format!("the port {PORT} of the other computer is in use: {e}"))
 }
 
-/// Writes the books into the home of the server and adds them to its first library with
-/// `ryn-check`, through the socket of the server.
 fn add_books(programs: &Programs, home: &Path, books: &[Book]) -> Result<()> {
     if books.is_empty() {
         return Ok(());
@@ -369,12 +304,9 @@ fn add_books(programs: &Programs, home: &Path, books: &[Book]) -> Result<()> {
     Ok(())
 }
 
-/// The answer of `ryn-check add`: an error unless it added the book. A book with the text
-/// of a book of the library goes to the review of the server (`review`), not into the
-/// library. The text of `crates/ryn-fixtures` depends only on `chapters` and `paragraphs`,
-/// and the fingerprints of two long books share 3 of their 4 samples ("Same text"): a
-/// second book of the server is short (2 chapters of 5 paragraphs), so it has no full
-/// fingerprint (`share-pair.json`).
+/// The texts of two long books of `crates/ryn-fixtures` share 3 of their 4 fingerprint samples, so
+/// the second goes to the review, not into the library. Keep a second book short (2 chapters of 5
+/// paragraphs): it has no full fingerprint.
 pub fn added(answer: &str) -> Result<()> {
     let json = check_json(answer)?;
     match json.pointer("/ok/added") {
@@ -383,7 +315,6 @@ pub fn added(answer: &str) -> Result<()> {
     }
 }
 
-/// The answer of `ryn-check`: one JSON line for each command, with `ok` or `error`.
 pub fn check_answer(answer: &str) -> Result<()> {
     for line in answer.lines().filter(|l| !l.trim().is_empty()) {
         let json: serde_json::Value =
@@ -395,8 +326,6 @@ pub fn check_answer(answer: &str) -> Result<()> {
     Ok(())
 }
 
-/// The requests to pair in the output of `ryn-server devices`: the ID of each device that
-/// asks to connect.
 pub fn requests(devices: &str) -> Vec<&str> {
     devices
         .lines()
@@ -405,8 +334,6 @@ pub fn requests(devices: &str) -> Vec<&str> {
         .collect()
 }
 
-/// The owner of the other computer: allows each request to pair with `level`, for the
-/// rest of the run.
 fn owner(programs: &Programs, home: &Path, level: &str) {
     loop {
         if let Ok(devices) = programs.call(&programs.server, home, &["devices"]) {
@@ -418,11 +345,8 @@ fn owner(programs: &Programs, home: &Path, level: &str) {
     }
 }
 
-/// The folder of the homes of the other computer, and the start of their names.
 const HOMES: (&str, &str) = ("/tmp", "ryn-journeys-server-");
 
-/// What a run with the other computer can leave in the VM: a `ryn-server` process, its
-/// home, and on macOS the alias of `lo0`.
 pub fn leftovers() -> Result<Vec<String>> {
     let mut left = Vec::new();
     let mut pgrep = Command::new("pgrep");
@@ -437,8 +361,7 @@ pub fn leftovers() -> Result<Vec<String>> {
     let (folder, start) = HOMES;
     if let Ok(entries) = std::fs::read_dir(folder) {
         for entry in entries.flatten() {
-            // The logs of the sentries, such as `ryn-journeys-server-address.log`, have the
-            // same start: a home is a folder.
+            // The logs of the sentries (`ryn-journeys-server-address.log`) have the same start.
             if entry.file_name().to_string_lossy().starts_with(start) && entry.path().is_dir() {
                 left.push(format!(
                     "the home {} of the other computer",
@@ -458,15 +381,11 @@ pub fn leftovers() -> Result<Vec<String>> {
     Ok(left)
 }
 
-/// True if the output of `ifconfig lo0` has the address of the other computer.
 pub fn has_alias(lo0: &str) -> bool {
     lo0.lines()
         .any(|line| line.split_whitespace().take(2).eq(["inet", IP]))
 }
 
-/// The script of root that stops each `ryn-server` process, removes the homes of the other
-/// computer, and on macOS takes the alias of `lo0` away. The VM of a lease runs no other
-/// `ryn-server`.
 pub fn teardown_script() -> String {
     let (folder, start) = HOMES;
     let mut script = format!(

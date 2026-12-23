@@ -1,9 +1,3 @@
-//! The sheet "Share your review" (`BookReviewShare.dc.html`, `BookReviewShareWide.dc.html`):
-//! the picture of the card of the review in the shape Portrait or Wide, "Copy image", and
-//! "Save as image…". "Share review…" of the Review tab and of the "More actions" menu opens
-//! it. The text of the card is in `ryn_view::book::share`, the painter in
-//! `crate::book::review_image`.
-
 use ryn_text::text;
 use ryn_view::book::share::{self as view, ReviewShape};
 use ryn_view::stats::ImageCover;
@@ -12,25 +6,16 @@ use crate::book::review_image::{self, CardColors, ReviewCard};
 use crate::card_image::CardWords;
 use crate::window::prelude::*;
 
-/// The width of the sheet.
 const WIDTH: f32 = 460.;
-/// The height of the room of the picture: a Portrait card shows 400 points high, a Wide
-/// card 400 points wide.
 const PICTURE: f32 = 400.;
 
-/// The open sheet.
 pub(crate) struct ShareSheet {
     card: ReviewCard,
-    /// The PNG of each shape, once it is painted.
     pictures: Vec<(ReviewShape, Arc<gpui::Image>)>,
-    /// The sheet of a menu over the library or Stats: the book of the menu takes the focus
-    /// back.
     in_place: bool,
-    /// The count of the opens of the sheet: a picture of an earlier sheet does not show.
     serial: u64,
 }
 
-/// The shape that the sheet shows: the last choice, which the app remembers.
 fn shape(cx: &App) -> ReviewShape {
     if theme::appearance(cx).review_image_wide {
         ReviewShape::Wide
@@ -39,8 +24,7 @@ fn shape(cx: &App) -> ReviewShape {
     }
 }
 
-/// The card of `text` and of the cover of `detail`, in the light colours of the accent of
-/// the app: the card is white in each scheme (`BookReviewShare.dc.html`).
+/// The card is white in each scheme.
 fn card(detail: &BookDetail, text: view::ReviewCardText, cx: &App) -> ReviewCard {
     let t = Theme::of(false, theme::appearance(cx).accent);
     let colors = &t.colors;
@@ -76,7 +60,6 @@ fn card(detail: &BookDetail, text: view::ReviewCardText, cx: &App) -> ReviewCard
     }
 }
 
-/// The toasts of the image of the card.
 const CARD_WORDS: CardWords = CardWords {
     copied: || text!("book-share-copied"),
     not_copied: || text!("book-share-not-copied"),
@@ -85,9 +68,6 @@ const CARD_WORDS: CardWords = CardWords {
 };
 
 impl LibraryWindow {
-    /// "Share review…": opens the sheet of the image of the review of `detail`, and
-    /// paints the picture of each shape off the main thread. A book without review text
-    /// opens nothing. `in_place`: the menu over the library or Stats opened it.
     pub(crate) fn open_review_share(
         &mut self,
         detail: &BookDetail,
@@ -132,8 +112,6 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    /// Close or Escape: the sheet closes. The focus goes back to the page, or to the book
-    /// of the menu over the library or Stats.
     fn close_review_share(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(sheet) = self.book.share.take() else {
             return;
@@ -145,7 +123,6 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    /// The switch of the shape: the app remembers the choice.
     fn choose_review_shape(&mut self, chosen: ReviewShape, cx: &mut Context<Self>) {
         let appearance = theme::appearance(cx);
         self.set_appearance(
@@ -158,7 +135,6 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    /// "Copy image": the PNG of the card in the shape of the sheet on the clipboard.
     fn copy_review_image(&mut self, cx: &mut Context<Self>) {
         let Some(sheet) = self.book.share.as_ref() else {
             return;
@@ -173,7 +149,6 @@ impl LibraryWindow {
         self.copy_card(move || review_image::paint(&card, chosen), CARD_WORDS, cx);
     }
 
-    /// "Save as image…": the PNG of the card in the shape of the sheet.
     fn save_review_image(&mut self, cx: &mut Context<Self>) {
         let Some(sheet) = self.book.share.as_ref() else {
             return;
@@ -189,8 +164,6 @@ impl LibraryWindow {
         );
     }
 
-    /// The sheet over the window: the head with Close, the switch of the shape, the
-    /// picture of the card, and the foot with "Copy image" and "Save as image…".
     pub(crate) fn render_share_sheet(
         &self,
         t: &Theme,

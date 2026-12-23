@@ -1,23 +1,11 @@
-//! "Add books" of the toolbar of the library with its arrow (`Library.dc.html`, `.split`),
-//! the menu of the arrow (`LibraryAddMenu.dc.html`): "Choose files…", the import from each
-//! connected e-reader, "Import from calibre…", and "Import from Goodreads…", and the controls of the toolbar over an open Filter panel.
-
 use ryn_text::text;
 
 use crate::window::prelude::*;
 
-/// The top of the menu of the arrow: 6 px under the 32 px button (`.menu`, `top: 38px`).
 const ADD_MENU_TOP: f32 = 38.;
-/// The width of the menu of the arrow (`.menu`, `width: 220px`). A longer item (a
-/// translation) makes the menu wider.
 const ADD_MENU_WIDTH: f32 = 220.;
 
 impl LibraryWindow {
-    /// "Add books" (`label`), and its arrow if the user can import a calibre library: the
-    /// arrow opens the menu of the ways to add books. A user who cannot import has no
-    /// arrow. The library and the page of a series end their top bars with it. Without
-    /// `labelled`, the button shows its icon alone, and the label is its tooltip
-    /// (`crate::library::toolbar`).
     pub(crate) fn add_books_control(
         &self,
         t: &Theme,
@@ -37,7 +25,6 @@ impl LibraryWindow {
         }
         let main = main
             .build(t)
-            // The name and the key of "Add books" for a screen reader.
             .a11y(gpui::A11y::labeled(gpui::Role::Button, label).shortcut(crate::keys::label("⌘O")))
             .debug_selector(|| "add-books".into())
             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.add_books(cx)));
@@ -66,9 +53,7 @@ impl LibraryWindow {
         self.over_filter_panel(split, cx)
     }
 
-    /// The menu of the arrow of "Add books" (`LibraryAddMenu.dc.html`).
     fn add_books_menu(&self, t: &Theme, cx: &mut Context<Self>) -> AnyElement {
-        // The menu has no heading to take its name from: it says the arrow that opens it.
         ui::menu(t, "add-books-menu")
             .a11y(gpui::A11y::labeled(
                 gpui::Role::Menu,
@@ -115,16 +100,8 @@ impl LibraryWindow {
             .into_any_element()
     }
 
-    /// A control of the toolbar of the library. While the Filter panel is open, the
-    /// control stands over the backdrop of the panel: a press closes the panel, and the
-    /// click then does what the control does, so one click on "Sort" opens the Sort menu.
-    /// The owner decided this for a panel of the toolbar. The controls over the backdrop are
-    /// the status tabs, Sort, the view buttons, and "Add books" with its arrow (`deferred`
-    /// with priority 2; the backdrop has priority 1). Every other menu keeps the rule of the
-    /// menus (`menu_backdrop`). A control here holds no deferred element while the Filter
-    /// panel is open: GPUI cannot defer an element inside a deferred element. The Filter
-    /// button stays under the backdrop: a click on it only closes the panel. Without the
-    /// panel, the control as it is.
+    /// While the Filter panel is open, `control` must hold no deferred element: GPUI cannot defer
+    /// an element inside a deferred element.
     pub(crate) fn over_filter_panel<E>(&self, control: E, cx: &mut Context<Self>) -> AnyElement
     where
         E: IntoElement + InteractiveElement,
@@ -132,8 +109,8 @@ impl LibraryWindow {
         if self.desk.menu != Some(Menu::Filter) {
             return control.into_any_element();
         }
-        // The backdrop is deferred with priority 1 (`menu_backdrop`), and the panel
-        // with priority 2 after the controls: the panel stays on top of them.
+        // The backdrop has priority 1. The panel has priority 2 too, and stays on top because it
+        // comes after the controls.
         deferred(control.on_mouse_down(
             MouseButton::Left,
             cx.listener(|this, _: &MouseDownEvent, _, cx| this.close_menu(cx)),

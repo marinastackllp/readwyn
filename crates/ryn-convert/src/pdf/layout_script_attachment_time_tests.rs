@@ -9,7 +9,6 @@ fn sec_script_attachment_is_not_quadratic_in_fragments() {
     let (tx, rx) = mpsc::channel();
     thread::spawn(move || {
         let face = Arc::new(FontFace::default());
-        // One letter on each baseline, 20 pt apart: every span is a fragment of its own.
         let spans: Vec<TextSpan> = (0..SPANS)
             .map(|k| TextSpan {
                 text: "a".into(),
@@ -32,7 +31,6 @@ fn sec_script_attachment_is_not_quadratic_in_fragments() {
     match rx.recv_timeout(Duration::from_secs(10)) {
         Ok((count, attached)) => {
             assert_eq!(count, SPANS, "each span must be a fragment of its own");
-            // No fragment sits beside a larger line, so nothing is attached.
             assert_eq!(attached, SPANS);
         }
         Err(_) => panic!(

@@ -2,7 +2,6 @@
 
 use libfuzzer_sys::fuzz_target;
 
-// The input is `scheme NUL value`, or only `value` without a NUL byte (no scheme).
 fuzz_target!(|data: &[u8]| {
     match data.iter().position(|&b| b == 0) {
         Some(split) => {

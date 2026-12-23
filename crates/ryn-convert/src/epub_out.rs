@@ -1,7 +1,3 @@
-//! Writes an EPUB 3 package: the container, the package document (OPF), the navigation
-//! document, an NCX, and the resources. The output is deterministic: the same book gives
-//! the same bytes.
-
 use std::collections::{HashMap, HashSet};
 use std::io::Write;
 
@@ -13,23 +9,15 @@ use zip::write::SimpleFileOptions;
 use crate::ConvertError;
 use crate::html::xml_text;
 
-/// The value of `dcterms:modified`. It is fixed, so a conversion of the same file always
-/// gives the same bytes and the same content hash. It changes with the converter.
+/// Fixed, so that a conversion of the same file always gives the same bytes.
 pub const MODIFIED: &str = "2026-10-08T00:00:00Z";
 
-/// The room for the headers of one entry of a written book beside its name and its data:
-/// the local header, the entry of the central directory, a data descriptor, and their
-/// extra fields, with a margin.
 const ENTRY_HEADERS: usize = 256;
 
-/// A Dublin Core element of the package metadata, with its EPUB 3 refinements.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Dc {
-    /// The element name without the prefix, for example `title` or `creator`.
     pub name: String,
     pub value: String,
-    /// `(property, value, scheme)` refinements, for example `("role", "aut",
-    /// Some("marc:relators"))`.
     pub refines: Vec<(String, String, Option<String>)>,
     pub lang: Option<String>,
 }
@@ -56,15 +44,9 @@ impl Dc {
 #[derive(Debug, Clone, Default)]
 pub struct Metadata {
     pub uid: String,
-    /// The scheme of the unique identifier (EPUB 2 `opf:scheme`), as its
-    /// `identifier-type`.
     pub uid_scheme: Option<String>,
-    /// Dublin Core elements other than the unique identifier, in order.
     pub dc: Vec<Dc>,
-    /// EPUB 2 style `<meta name content>` entries, for example `calibre:series`.
     pub legacy: Vec<(String, String)>,
-    /// EPUB 3 `<meta property>` entries that refine nothing, for example
-    /// `belongs-to-collection`, with their refinements.
     pub properties: Vec<Dc>,
     pub lang: Option<String>,
     pub direction: Option<String>,
@@ -73,7 +55,6 @@ pub struct Metadata {
 #[derive(Debug, Clone)]
 pub struct Item {
     pub id: String,
-    /// The path relative to the package document.
     pub href: String,
     pub media_type: String,
     pub properties: Vec<String>,
@@ -81,14 +62,11 @@ pub struct Item {
     pub data: Vec<u8>,
 }
 
-/// The recorded narration of a content document (an EPUB 3 media overlay).
 #[derive(Debug, Clone)]
 pub struct Overlay {
-    /// The ID of the item of the document.
     pub document: String,
-    /// The ID of the item of the SMIL file. Several documents can have one file.
     pub smil: String,
-    /// The length of the narration of the SMIL file.
+    /// Of the whole SMIL file, which several documents can share.
     pub milliseconds: u64,
 }
 
@@ -102,20 +80,17 @@ pub struct SpineRef {
 #[derive(Debug, Clone, PartialEq)]
 pub struct TocEntry {
     pub label: String,
-    /// Relative to the package document.
     pub href: String,
     pub children: Vec<TocEntry>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Landmark {
-    /// An EPUB 3 structural semantic, for example `bodymatter`, `toc`, or `cover`.
     pub kind: String,
     pub label: String,
     pub href: String,
 }
 
-/// An EPUB 2 `guide` reference, kept for reading systems that use it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct GuideRef {
     pub kind: String,
@@ -125,22 +100,19 @@ pub struct GuideRef {
 
 #[derive(Debug, Clone, Default)]
 pub struct Package {
-    /// The folder of the package document in the archive, empty or ending in `/`.
+    /// Empty, or ends in `/`.
     pub dir: String,
     pub opf_name: String,
     pub metadata: Metadata,
     pub items: Vec<Item>,
-    /// The recorded narration of the documents.
     pub overlays: Vec<Overlay>,
     pub spine: Vec<SpineRef>,
     pub toc: Vec<TocEntry>,
     pub landmarks: Vec<Landmark>,
-    /// `(label, href)` of each printed page.
     pub page_list: Vec<(String, String)>,
     pub guide: Vec<GuideRef>,
-    /// The ID of the cover image item.
+    /// The ID of the item, not its path.
     pub cover: Option<String>,
-    /// Other files of the archive, by full path, for example `META-INF/encryption.xml`.
     pub extra_files: Vec<(String, Vec<u8>)>,
     pub page_progression: Option<String>,
 }
@@ -204,8 +176,6 @@ pub fn font_extension(bytes: &[u8]) -> &'static str {
     }
 }
 
-/// A path relative to the folder `from` (empty or ending in `/`), both inside the
-/// archive. Its home is `ryn_formats::refs`.
 pub use ryn_formats::refs::relative;
 
 /// Writes ` name="value"`, without the characters of `value` that XML cannot hold.
@@ -236,11 +206,6 @@ fn tag(out: &mut String, name: &str, attrs: &[(&str, &str)], text: Option<&str>)
     out.push('\n');
 }
 
-/// Cleans a content document, an SVG file, another XML file, or a style sheet of the
-/// package in the folder `dir` with the rules of `ryn_formats::safe_markup`. An item that
-/// the rules do not change keeps its bytes; a changed item becomes UTF-8. A cleaned item
-/// holds no script and no remote resource, so it loses the properties `scripted` and
-/// `remote-resources`.
 fn clean_item(dir: &str, item: &mut Item) {
     let path = format!("{dir}{}", item.href);
     let media = item.media_type.to_ascii_lowercase();
@@ -257,7 +222,6 @@ fn clean_item(dir: &str, item: &mut Item) {
     }
 }
 
-/// A SMIL clock value in seconds, for example `98.979s`.
 fn clock(milliseconds: u64) -> String {
     format!("{}.{:03}s", milliseconds / 1_000, milliseconds % 1_000)
 }
@@ -272,7 +236,6 @@ impl Package {
         format!("{}{}", self.dir, self.opf_name)
     }
 
-    /// A file name in the package folder that no item uses.
     fn free_name(&self, wanted: &str) -> String {
         let used: HashSet<String> = self
             .items
@@ -335,16 +298,16 @@ impl Package {
             fallback: None,
             data: ncx.into_bytes(),
         });
-        // The converters, the merge, and the split write their books here, so each book
-        // that the app writes goes through the rules of `ryn_formats::safe_markup`.
+        // Each book that the app writes goes through here: the converters, the merge, and the
+        // split.
         let dir = self.dir.clone();
         for item in &mut self.items {
             clean_item(&dir, item);
         }
         let opf = self.opf(&ncx_id);
 
-        // The time and the system are fixed, so one book gives the same bytes on every
-        // computer: the zip crate names DOS on Windows and Unix elsewhere.
+        // One book gives the same bytes on every computer: the zip crate names DOS on Windows and
+        // Unix elsewhere.
         let stored = SimpleFileOptions::default()
             .compression_method(zip::CompressionMethod::Stored)
             .last_modified_time(zip::DateTime::default())
@@ -375,12 +338,9 @@ impl Package {
         for item in &self.items {
             let compress = !item.media_type.starts_with("image/jpeg")
                 && !item.media_type.starts_with("image/png");
-            // The entry name is the resolved path: an href `../Text/ch2.xhtml` of a file
-            // outside the folder of the package file names the entry `Text/ch2.xhtml`.
             entries.push((join(&self.dir, &item.href), &item.data, compress));
         }
-        // `merge_archive` (below) does not check the names, so two entries of one name are
-        // refused here.
+        // `merge_archive` does not check the names.
         let mut names: HashSet<&str> = HashSet::from(OWN_FILES);
         if let Some((name, ..)) = entries.iter().find(|(name, ..)| !names.insert(name)) {
             // Not UI text: a detail of the converter, for developers.
@@ -389,10 +349,8 @@ impl Package {
                 format!("two files named {name}").into(),
             )));
         }
-        // Each entry to compress is compressed on its own, on several threads, into a
-        // one-entry zip; the entries are then copied in order without compressing them
-        // again. An entry that is stored goes into the book directly: a copy in a one-entry
-        // zip would hold a large image twice.
+        // A stored entry goes into the book directly: a copy in a one-entry zip would hold a large
+        // image twice.
         let compressed = crate::parallel::parallel_map(
             &entries,
             |(name, data, compress)| -> Result<Option<Vec<u8>>, ConvertError> {
@@ -404,8 +362,7 @@ impl Package {
                 Ok(Some(one.finish().map_err(zip_error)?.into_inner()))
             },
         );
-        // The archive gets room for all its entries at once: a buffer that grows as the
-        // entries come takes up to twice the size of the book.
+        // A buffer that grows takes up to twice the size of the book.
         let room = entries
             .iter()
             .zip(&compressed)
@@ -430,8 +387,7 @@ impl Package {
                 put(&mut zip, name, data, false)?;
                 continue;
             };
-            // `merge_archive` keeps the entry as it is. `raw_copy_file` writes it again from
-            // its options, and these drop the system.
+            // `raw_copy_file` writes the entry again from its options, and these drop the system.
             let archive = zip::ZipArchive::new(std::io::Cursor::new(one)).map_err(zip_error)?;
             zip.merge_archive(archive).map_err(zip_error)?;
         }
@@ -539,7 +495,6 @@ impl Package {
                 None,
             );
         }
-        // EPUB 3 asks for the length of each SMIL file and of the whole narration.
         let mut lengths: HashSet<&str> = HashSet::new();
         let mut total = 0u64;
         for overlay in &self.overlays {
@@ -693,8 +648,7 @@ impl Package {
         out
     }
 
-    /// One entry for the first document, for a book without a table of contents. Both
-    /// the navigation document and the NCX need at least one entry.
+    /// Both the navigation document and the NCX need at least one entry.
     fn default_toc(&self, title: &str) -> Vec<TocEntry> {
         let first = self
             .spine
@@ -781,7 +735,6 @@ pub(crate) fn is_own_file(path: &str, opf: &str) -> bool {
     path == opf || OWN_FILES.iter().any(|own| own.eq_ignore_ascii_case(path))
 }
 
-/// Joins a folder and a relative path, and resolves `.` and `..` segments.
 pub fn join(dir: &str, href: &str) -> String {
     let mut parts: Vec<&str> = dir.split('/').filter(|p| !p.is_empty()).collect();
     for p in href.split('/') {
@@ -801,9 +754,8 @@ pub fn join(dir: &str, href: &str) -> String {
 /// or two.
 const MAX_PATH_HASHES: usize = 16;
 
-/// Splits a reference `path#fragment` that is not encoded. A file name can hold `#`
-/// (`C#.xhtml`): the path ends at the first `#` before which `is_file` knows a file, else
-/// at the first `#`.
+/// A file name can hold `#` (`C#.xhtml`), so the path ends at the first `#` before which `is_file`
+/// knows a file.
 pub(crate) fn split_reference(href: &str, is_file: impl Fn(&str) -> bool) -> (&str, Option<&str>) {
     if is_file(href) {
         return (href, None);
@@ -816,9 +768,6 @@ pub(crate) fn split_reference(href: &str, is_file: impl Fn(&str) -> bool) -> (&s
         .map_or((href, None), |i| (&href[..i], Some(&href[i + 1..])))
 }
 
-/// Encodes the references of the package documents (the table of contents, the
-/// landmarks, the page list, and the guide). Each is a `path#fragment` relative to the
-/// package document, not encoded.
 struct References<'a> {
     files: HashSet<&'a str>,
 }
@@ -848,7 +797,6 @@ fn encode_attr(text: &str) -> String {
     out
 }
 
-/// A label that is never empty.
 fn label(text: &str) -> String {
     let t = xml_text(text)
         .split_whitespace()
@@ -878,7 +826,6 @@ fn nav_list(entries: &[TocEntry], references: &References<'_>, out: &mut String)
     out.push_str("</ol>\n");
 }
 
-/// Writes the navigation points. Points with the same target share their `playOrder`.
 fn ncx_points(
     entries: &[TocEntry],
     references: &References<'_>,

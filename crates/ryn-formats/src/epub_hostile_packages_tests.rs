@@ -1,15 +1,9 @@
-//! The reader of an EPUB or OEB package with a hostile archive: the paths of the
-//! entries, the choice of the package file, a package file that is no package, a cover that
-//! takes too much memory when it decodes, and a language that is no language code.
-
 use super::*;
 
 use std::io::Write;
 
 const OEB_HEAD: &str = "<?xml version=\"1.0\"?>\n<!DOCTYPE package PUBLIC \"+//ISBN 0-9673008-1-9//DTD OEB 1.2 Package//EN\" \"http://openebook.org/dtds/oeb-1.2/oebpkg12.dtd\">\n";
 
-/// An OEB package file with the Dublin Core elements `metadata` and the markup
-/// `manifest` (its items), with one chapter `chap01.htm` in the spine.
 fn package(metadata: &str, manifest: &str) -> Vec<u8> {
     format!(
         "{OEB_HEAD}<package unique-identifier=\"uid\"><metadata><dc-metadata xmlns:dc=\"http://purl.org/dc/elements/1.0/\"><dc:Identifier id=\"uid\">oeb-test-0001</dc:Identifier>{metadata}</dc-metadata></metadata><manifest><item id=\"c0\" href=\"chap01.htm\" media-type=\"text/x-oeb1-document\"/>{manifest}</manifest><spine><itemref idref=\"c0\"/></spine></package>\n"
@@ -19,8 +13,6 @@ fn package(metadata: &str, manifest: &str) -> Vec<u8> {
 
 const CHAPTER: &[u8] = b"<HTML><BODY><P>Zoo chapter one.</P></BODY></HTML>";
 
-/// A file of a ZIP archive of the entries, stored without compression and without a
-/// container: an OEB package.
 fn oeb_file(entries: &[(&str, &[u8])]) -> tempfile::NamedTempFile {
     let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     let stored =
@@ -36,7 +28,6 @@ fn oeb_file(entries: &[(&str, &[u8])]) -> tempfile::NamedTempFile {
     file
 }
 
-/// The CRC-32 of a PNG chunk.
 fn crc32(bytes: &[u8]) -> u32 {
     let mut crc = 0xFFFF_FFFFu32;
     for &byte in bytes {
@@ -49,8 +40,6 @@ fn crc32(bytes: &[u8]) -> u32 {
     !crc
 }
 
-/// A PNG of `width` x `height` pixels of RGBA with 16 bits for each channel. Its data is
-/// an empty zlib stream: only its header reads.
 fn png_header(width: u32, height: u32) -> Vec<u8> {
     let mut out = b"\x89PNG\r\n\x1a\n".to_vec();
     let mut chunk = |kind: &[u8], data: &[u8]| {
@@ -63,7 +52,6 @@ fn png_header(width: u32, height: u32) -> Vec<u8> {
     let mut header = Vec::new();
     header.extend_from_slice(&width.to_be_bytes());
     header.extend_from_slice(&height.to_be_bytes());
-    // 16 bits, RGBA, deflate, adaptive filters, no interlace.
     header.extend_from_slice(&[16, 6, 0, 0, 0]);
     chunk(b"IHDR", &header);
     chunk(b"IDAT", &[0x78, 0x9C, 0x03, 0x00, 0x00, 0x00, 0x00, 0x01]);
@@ -105,7 +93,6 @@ fn the_package_file_is_the_shallowest_one() {
 fn a_second_package_file_in_a_deeper_folder_is_no_decoy() {
     let decoy = package("<dc:Title>Decoy Book</dc:Title>", "");
     let real = package("<dc:Title>Zoo Book</dc:Title>", "");
-    // The decoy comes first in the archive.
     let file = oeb_file(&[
         ("extras/z/decoy.opf", &decoy),
         ("chap01.htm", CHAPTER),
@@ -149,8 +136,6 @@ fn a_cover_that_takes_too_much_memory_when_it_decodes_is_no_cover() {
     let meta = read_metadata(file.path()).unwrap();
     assert!(meta.cover.is_none());
 
-    // The control: a small cover with 16 bits for each channel stays. A cover must decode,
-    // so its image data is whole.
     let mut small = Vec::new();
     {
         let mut encoder = png::Encoder::new(&mut small, 100, 100);

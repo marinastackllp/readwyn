@@ -1,24 +1,18 @@
-//! The tier of a 3D library: the space that holds its books.
-
 use ryn_api::Library3dState;
 
-/// The space of a 3D library. The tiers grow in this order.
+/// The tiers grow in this order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Tier {
-    /// 1 to 200 books: a small room with one bookcase.
     Nook,
-    /// 201 to 1,200 books: a room with a whole wall of shelving.
     Home,
-    /// 1,201 to 5,000 books: a long room with shelving along both walls.
     Gallery,
-    /// 5,001 books and more: a tall hall with book rooms on both sides.
     Hall,
 }
 
 impl Tier {
     pub const ALL: [Tier; 4] = [Tier::Nook, Tier::Home, Tier::Gallery, Tier::Hall];
 
-    /// The stored form of the tier. Never change it.
+    /// The stored form. Never change it.
     pub fn id(self) -> &'static str {
         match self {
             Tier::Nook => "nook",
@@ -32,7 +26,6 @@ impl Tier {
         Tier::ALL.into_iter().find(|t| t.id() == id)
     }
 
-    /// The name that the top bar and Settings show.
     pub fn label(self) -> &'static str {
         match self {
             Tier::Nook => ryn_text::text!("library3d-tier-nook"),
@@ -51,7 +44,6 @@ impl Tier {
         }
     }
 
-    /// The largest number of books of the range of the tier. The grand hall has no limit.
     pub fn upper_limit(self) -> Option<usize> {
         match self {
             Tier::Nook => Some(200),
@@ -61,7 +53,6 @@ impl Tier {
         }
     }
 
-    /// The tier whose range holds `count` books. A library without books gets the nook.
     pub fn for_count(count: usize) -> Tier {
         Tier::ALL
             .into_iter()
@@ -79,18 +70,7 @@ impl Tier {
     }
 }
 
-/// The automatic tier of a library of `count` books whose automatic tier was `previous`
-/// at the last visit (`None` for the first visit).
-///
-/// - The library moves up as soon as it has more books than its tier holds: to the tier
-///   whose range holds `count`, also over more than one tier (an import of many books).
-/// - The library moves down one tier while it has at least 10 % fewer books than the
-///   lower limit of its tier (`count < 0.9 × lower limit`). It stops at the first tier
-///   where that is not true, or at the tier whose range holds `count`.
-///
-/// The lower limits are 201, 1,201, and 5,001, so a library moves down from the home
-/// library at 180 books, from the gallery library at 1,080, and from the grand hall at
-/// 4,500. A gallery library of 1,150 books stays a gallery library.
+/// `previous` is the automatic tier of the last visit, `None` for the first visit.
 pub fn automatic_tier(count: usize, previous: Option<Tier>) -> Tier {
     let range = Tier::for_count(count);
     let Some(mut tier) = previous else {
@@ -108,32 +88,25 @@ pub fn automatic_tier(count: usize, previous: Option<Tier>) -> Tier {
     tier
 }
 
-/// The choice of Settings › Libraries for one library ("3D library").
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum TierChoice {
     #[default]
     Automatic,
-    /// A tier that the user chose. The 3D library shows it only if it is larger than the
-    /// automatic tier, so that it always holds every book.
+    /// Shown only if it is larger than the automatic tier, so that the 3D library always holds
+    /// every book.
     Chosen(Tier),
 }
 
-/// The choices that Settings offers for a library whose automatic tier is `automatic`:
-/// that tier and each larger one.
 pub fn tier_choices(automatic: Tier) -> impl Iterator<Item = Tier> {
     Tier::ALL.into_iter().filter(move |t| *t >= automatic)
 }
 
-/// What the app keeps for each library between visits.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TierState {
-    /// The automatic tier, which the next visit needs for the move down.
     pub automatic: Tier,
     pub shown: Tier,
 }
 
-/// A change of tier that the number of books caused, for the card of the first visit
-/// after the change.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TierChange {
     pub from: Tier,
@@ -160,15 +133,10 @@ impl TierChange {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TierDecision {
-    /// What the app keeps for the next visit. `state.shown` is the tier to show.
     pub state: TierState,
-    /// The change since the last visit, if the number of books changed the tier that the
-    /// 3D library shows. A change of the user's choice gives no card.
     pub change: Option<TierChange>,
 }
 
-/// The tier to show for a library of `count` books. `previous` is the state of the last
-/// visit (`None` for the first visit); `choice` is the choice of Settings.
 pub fn decide_tier(count: usize, previous: Option<TierState>, choice: TierChoice) -> TierDecision {
     let automatic = automatic_tier(count, previous.map(|p| p.automatic));
     let shown = match choice {
@@ -187,7 +155,6 @@ pub fn decide_tier(count: usize, previous: Option<TierState>, choice: TierChoice
     }
 }
 
-/// What one visit of the 3D library of a library shows.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Visit {
     pub tier: Tier,
@@ -203,7 +170,6 @@ pub fn tier_choice(stored: &Library3dState) -> TierChoice {
         .map_or(TierChoice::Automatic, TierChoice::Chosen)
 }
 
-/// The visit of a library of `books` books, whose stored state is `stored`.
 pub fn visit(books: usize, stored: &Library3dState) -> Visit {
     let previous = match (
         stored.automatic.as_deref().and_then(Tier::from_id),
@@ -233,8 +199,6 @@ pub fn automatic_of(books: usize, stored: &Library3dState) -> Tier {
         .unwrap_or(Tier::Nook)
 }
 
-/// The tier that the user chose, if it is larger than the automatic tier `automatic`: a
-/// smaller tier would not hold every book.
 pub fn chosen_larger(stored: &Library3dState, automatic: Tier) -> Option<Tier> {
     match tier_choice(stored) {
         TierChoice::Chosen(tier) if tier > automatic => Some(tier),

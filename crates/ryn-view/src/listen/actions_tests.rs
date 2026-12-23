@@ -3,8 +3,6 @@ use ryn_api::{ApiResult, AudiobookState, BookEdit, BookId, EditReport, LibraryId
 
 use super::*;
 
-/// A backend that records the voice that Edit details writes and the start of an
-/// audiobook, in their order.
 #[derive(Default)]
 struct Recorded(Mutex<Vec<String>>);
 
@@ -54,7 +52,6 @@ fn without_a_picked_voice_the_audiobook_starts_in_the_voice_of_the_book() {
     assert_eq!(*backend.0.lock(), ["create"]);
 }
 
-/// A backend that records the buttons of the player bar.
 #[derive(Default)]
 struct Controls(Mutex<Vec<ListenControl>>);
 
@@ -86,7 +83,6 @@ fn listen_from_here_jumps_and_plays_a_paused_voice() {
     assert_eq!(*backend.0.lock(), [ListenControl::Seek(place)]);
 }
 
-/// A backend that records what the voice chip writes and sends, in order.
 #[derive(Default)]
 struct Chip(Mutex<Vec<String>>);
 
@@ -117,13 +113,11 @@ fn narration_of_the_voice_chip_sets_the_voice_of_the_book_to_automatic_first() {
     let backend = Chip::default();
     listen_in_narration(&backend, Some((&library, BookId(7)))).unwrap();
     assert_eq!(*backend.0.lock(), ["voice Some(None)", "Narration"]);
-    // In private reading, or for a file outside the libraries, nothing is written.
     let backend = Chip::default();
     listen_in_narration(&backend, None).unwrap();
     assert_eq!(*backend.0.lock(), ["Narration"]);
 }
 
-/// A backend with a voice of the book and an audiobook.
 struct Voiced {
     chosen: Option<String>,
     audiobook: AudiobookState,
@@ -142,10 +136,6 @@ impl PartialBackend for Voiced {
     }
 }
 
-/// The reader knows the voice of its own of the book and the voice of its audiobook: the
-/// picker and the voice menu name them (findings M15 and M16 of the manual). The system
-/// voice of looked-up words ("en-GB") does not read the book, and a book file outside every
-/// library has neither.
 #[test]
 fn the_reader_knows_the_voice_of_the_book_and_of_its_audiobook() {
     let library = LibraryId("home".into());

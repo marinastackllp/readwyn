@@ -6,15 +6,12 @@ publish.workspace = true
 license.workspace = true
 
 [features]
-# The clock of the tests of each crate (`test_clock`). Only a [dev-dependencies] table turns it
-# on (`tools/repo-rules`).
 test-support = []
 
 [dependencies]
 ryn-api.workspace = true
 ryn-hash.workspace = true
 ryn-parse.workspace = true
-# The fold of the library search, which ignores case and accents (`ryn_search::loose`).
 ryn-search.workspace = true
 crc32fast.workspace = true
 rusqlite.workspace = true
@@ -26,10 +23,9 @@ thiserror.workspace = true
 unicode-normalization.workspace = true
 
 [dev-dependencies]
-# The CPU time of the tests with a time budget.
 ryn-test-rules.workspace = true
 tempfile.workspace = true
-# The clock of the tests in `tests/` (`StepClock`): they build the crate without `cfg(test)`.
+# The tests in `tests/` build the crate without `cfg(test)`, and they need `StepClock`.
 ryn-store = { workspace = true, features = ["test-support"] }
 
 [lints]

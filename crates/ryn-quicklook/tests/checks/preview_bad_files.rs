@@ -1,19 +1,13 @@
-//! A damaged or hostile file gives an error or a plain preview, in time, without a panic.
-
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use ryn_quicklook::{MAX_BOOK_FILE, MAX_COMIC_FILE, PreviewError, read};
 
-/// The file or the folder `name` of the corpus, in the private files
-/// (`ryn_test_rules::private`). `None` after a skip if the private files are absent: the
-/// caller returns.
 fn corpus(name: &str) -> Option<PathBuf> {
     ryn_test_rules::private::file(&format!("corpus/{name}"))
 }
 
-/// A deterministic xorshift generator, so that a failure repeats.
 struct Rng(u64);
 
 impl Rng {
@@ -75,8 +69,6 @@ fn sec_a_cut_or_changed_book_never_panics() {
                 }
             }
             fs::write(&path, &damaged).unwrap();
-            // An `Ok` is fine: a change can leave the book readable. A panic of the reader
-            // is an `Err`, and a panic here fails the test.
             let _ = read(&path);
         }
     }
@@ -114,8 +106,6 @@ fn sec_a_missing_file_has_no_preview() {
 fn sec_a_book_over_its_limit_is_not_read() {
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("large.mobi");
-    // The type and the creator of a book at offset 60: a Palm header of zeros is no book
-    // (`ryn_formats::detect_format`), and the read stops before the size counts.
     let mut head = vec![0u8; 78];
     head[60..68].copy_from_slice(b"BOOKMOBI");
     fs::write(&path, &head).unwrap();

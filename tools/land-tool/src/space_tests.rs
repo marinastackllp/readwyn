@@ -4,22 +4,12 @@ use std::cell::Cell;
 use std::process::Command;
 use std::time::{Duration, SystemTime};
 
-/// A stand-in VM: the stand-in folder `root` of the scripts ([`Where::StandIn`]), a folder
-/// `bin` with a stand-in `df`, `ps`, and `date`, and a folder `canary` that is the `HOME`
-/// and the `TMPDIR` of each script. The canary holds an old entry of each pattern of the
-/// cleanup: the drop of the stand-in fails the test if one of them is gone, because no path
-/// of the cleanup comes from the environment.
-///
-/// The stand-in `df` gives a free space that grows by the size of each folder of `SIZES`
-/// that the cleanup removed, so each rung of the ladder has a known effect. The stand-in
-/// `ps` prints the file `busy` of `bin` at each call, and the file `busy-N` at the call N.
 struct Vm {
     root: tempfile::TempDir,
     bin: tempfile::TempDir,
     canary: tempfile::TempDir,
 }
 
-/// The KiB that the stand-in `df` adds for each removed folder, and the folders.
 const SIZES: [(&str, u64); 5] = [
     ("journeys-tree-gone", 600),
     ("journeys-tree-old", 600),
@@ -28,7 +18,6 @@ const SIZES: [(&str, u64); 5] = [
     ("readwyn-check/target", 6000),
 ];
 
-/// The entries of the canary folder: the files and the folders, under `home` and `tmp`.
 const CANARY_FILES: [&str; 2] = ["tmp/.tmpOLD", "tmp/journeys-OLD.plist"];
 const CANARY_FOLDERS: [&str; 5] = [
     "tmp/journeys/old-run",
@@ -40,13 +29,11 @@ const CANARY_FOLDERS: [&str; 5] = [
 
 const NOW: u64 = 2_000_000_000;
 
-/// A time `hours` before now, for the times of the files of the temporary folders: `find
-/// -mmin` reads the clock of the computer, not the stand-in `date`.
+/// `find -mmin` reads the clock of the computer, not the stand-in `date`.
 fn hours_ago(hours: u64) -> SystemTime {
     SystemTime::now() - Duration::from_secs(hours * 3600)
 }
 
-/// Makes the file `path` (or the folder, if `folder`) with the time `time`.
 fn aged(path: &Path, folder: bool, time: SystemTime) {
     std::fs::create_dir_all(if folder { path } else { path.parent().unwrap() }).unwrap();
     if !folder {
@@ -59,9 +46,6 @@ fn aged(path: &Path, folder: bool, time: SystemTime) {
 }
 
 impl Vm {
-    /// A stand-in folder with each folder of `SIZES`, a live tree of the checkout `live`,
-    /// and the free space `free_kib` before the cleanup. `busy` is the output of each call of
-    /// the stand-in `ps`.
     fn new(free_kib: u64, busy: &str, live: &Path) -> Vm {
         let root = tempfile::tempdir().unwrap();
         let bin = tempfile::tempdir().unwrap();
@@ -122,8 +106,6 @@ impl Vm {
         Where::StandIn(self.root.path().to_path_buf())
     }
 
-    /// Runs `script` as the VM does, with the canary as `HOME` and `TMPDIR`, and gives its
-    /// output.
     fn run(&self, script: &str) -> Result<String, String> {
         let path = format!(
             "{}:{}",
@@ -148,7 +130,6 @@ impl Vm {
         self.root.path().join(folder).exists()
     }
 
-    /// The cleanup to `limit_kib`, and the number of scripts after the probe.
     fn space_and_calls(&self, limit_kib: u64) -> (Space, usize) {
         let place = self.place();
         let probe = self.run(&probe_script(&place));
@@ -196,10 +177,8 @@ fn the_probe_gives_the_free_space_each_tree_with_its_marker_and_the_plan() {
     let checkout = live();
     let vm = Vm::new(5000, "", checkout.path());
     std::fs::create_dir_all(vm.root.path().join("journeys-tree-bare")).unwrap();
-    // A name with a space or another character outside [A-Za-z0-9._-] is left out.
     std::fs::create_dir_all(vm.root.path().join("journeys-tree-a b")).unwrap();
     std::fs::create_dir_all(vm.root.path().join("journeys-tree-a$b")).unwrap();
-    // A checkout with a space in its path reads whole.
     let file = vm.root.path().join("journeys-tree-space").join(TREE_USE);
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
     std::fs::write(&file, format!("{NOW} t3 /a b/c\n")).unwrap();
@@ -228,7 +207,6 @@ fn the_probe_gives_the_free_space_each_tree_with_its_marker_and_the_plan() {
     assert_eq!(space.1.as_ref().unwrap().checkout, "/a b/c");
     assert!(probe.trees.contains(&("journeys-tree-bare".into(), None)));
     assert_eq!(probe.trees.len(), 6, "{:?}", probe.trees);
-    // The plan names each path in the stand-in folder, and nothing of the canary.
     let root = vm.root.path().display().to_string();
     assert_eq!(
         probe.plan,
@@ -238,13 +216,11 @@ fn the_probe_gives_the_free_space_each_tree_with_its_marker_and_the_plan() {
             (3, format!("{root}/readwyn-check/target")),
         ]
     );
-    // A probe that did not end gives no free space.
     assert!(parse_probe("ryn-disk: free 5000\n").is_err());
 }
 
 #[test]
 fn a_tree_is_stale_without_a_marker_after_24_hours_or_without_its_checkout_here() {
-    // The 24 hours are a fixed value of the rule.
     assert_eq!(STALE_AFTER, 86_400);
     let checkout = live();
     let mark = |time: u64, host: &str, checkout: &str| {
@@ -286,7 +262,6 @@ fn a_tree_is_stale_without_a_marker_after_24_hours_or_without_its_checkout_here(
             "journeys-tree-gone"
         ]
     );
-    // The trees of `keep` stay.
     assert_eq!(
         stale_trees(
             &probe,
@@ -296,8 +271,6 @@ fn a_tree_is_stale_without_a_marker_after_24_hours_or_without_its_checkout_here(
         ),
         ["journeys-tree-old"]
     );
-    // Without the name of this computer, no checkout counts as gone: also not the checkout
-    // of a marker that names the unknown host.
     let mut unknown = probe.clone();
     unknown.trees[3].1.as_mut().unwrap().host = UNKNOWN_HOST.into();
     assert_eq!(
@@ -342,7 +315,6 @@ fn the_first_rung_removes_the_stale_trees_and_the_test_target_and_stops_at_the_l
     assert!(!note.contains(['(', ')']), "{note}");
     assert!(!vm.has("journeys-tree-gone"));
     assert!(!vm.has("journeys-tree-old"));
-    // The tree of a live checkout, the tree of another computer, and the warm folders stay.
     assert!(vm.has("journeys-tree-live"));
     assert!(vm.has("journeys-tree-mac"));
     assert!(vm.has("readwyn-check/target/debug/incremental"));
@@ -368,7 +340,6 @@ fn the_second_rung_removes_the_incremental_data_and_keeps_the_target_folder() {
 #[test]
 fn the_last_rung_removes_the_target_folder_and_a_short_disk_names_the_largest_folders() {
     let checkout = live();
-    // The third rung gives the limit.
     let vm = Vm::new(1000, "", checkout.path());
     let Space::Enough { note, .. } = vm.space(5000) else {
         panic!("no space");
@@ -378,7 +349,6 @@ fn the_last_rung_removes_the_target_folder_and_a_short_disk_names_the_largest_fo
     assert!(vm.has("readwyn-check/tree/crates"));
     assert!(vm.has("journeys-tree-live"));
 
-    // No rung gives the limit.
     let vm = Vm::new(1000, "", checkout.path());
     let Space::Short { why, full } = vm.space(1_000_000) else {
         panic!("space");
@@ -404,7 +374,6 @@ fn a_build_that_the_probe_sees_stops_the_cleanup_before_the_ladder() {
     };
     assert!(!full);
     assert!(why.contains("4242 /Users/admin/.cargo/bin/cargo"), "{why}");
-    // The probe alone stops it: no script of the ladder ran.
     assert_eq!(calls, 0);
     for (folder, _) in SIZES {
         assert!(vm.has(folder), "{folder}");
@@ -415,7 +384,6 @@ fn a_build_that_the_probe_sees_stops_the_cleanup_before_the_ladder() {
 fn a_build_that_starts_after_the_probe_stops_the_ladder_before_its_first_removal() {
     let checkout = live();
     let vm = Vm::new(1000, "", checkout.path());
-    // The first call of `ps` is the probe, the second the ladder.
     std::fs::write(vm.bin.path().join("busy-2"), "  4343 rustc\n").unwrap();
     let (space, calls) = vm.space_and_calls(5000);
     let Space::Short { why, full } = space else {
@@ -459,14 +427,12 @@ fn the_first_rung_removes_the_temporary_files_older_than_24_hours() {
     let old_record = tmp.join("journeys/read-1");
     aged(&old_record.join("outcome.txt"), false, hours_ago(25));
     aged(&old_record, true, hours_ago(25));
-    // Younger than 24 hours: it stays.
     let young_temp = tmp.join(".tmpYOUNG");
     aged(&young_temp, false, hours_ago(23));
     let new_temp = tmp.join(".tmpNEW");
     std::fs::write(&new_temp, "x").unwrap();
     let other = tmp.join("other-file");
     aged(&other, false, hours_ago(25));
-    // A name with a space or a line end is left out of the plan: each line holds one path.
     let odd = tmp.join(".tmp a");
     aged(&odd, false, hours_ago(25));
     let broken = tmp.join(".tmpB\nC");
@@ -501,13 +467,10 @@ fn the_stand_in_reads_no_folder_of_the_environment_and_removes_nothing_of_the_ca
     for (_, path) in &probe.plan {
         assert!(path.starts_with(&root), "{path}");
     }
-    // Each rung runs; the drop of `vm` checks each canary.
     let Space::Short { full: true, .. } = vm.space(1_000_000) else {
         panic!("the ladder did not run to its end");
     };
     assert!(!vm.has("readwyn-check/target"));
-    // The scripts of a stand-in name no temporary folder of the system and no variable of
-    // the environment.
     for script in [
         probe_script(&vm.place()),
         ladder_script(&vm.place(), &Plan::default(), 1),
@@ -554,7 +517,6 @@ fn a_plan_with_a_path_outside_the_stand_in_folder_refuses_before_a_removal() {
             "{bad}: {space:?}"
         );
     }
-    // A stand-in has one root: its folder.
     assert_eq!(vm.place().roots(), [format!("{root}/")]);
 }
 
@@ -577,10 +539,7 @@ fn a_stand_in_folder_without_its_marker_refuses_and_removes_nothing() {
 
 #[test]
 fn the_guard_of_the_vm_refuses_a_computer_that_is_not_the_vm() {
-    // The guard of the VM runs before any path: it refuses at the first check that fails,
-    // prints no `end`, and exits with 3. The macOS check runs this test in the VM, where
-    // the guard passes. So stand-ins give each answer of the guard: `uname` and `id` on
-    // PATH, `sysctl` and the marker in place of their paths, and `HOME`.
+    // In the VM the guard passes, so stand-ins give each answer of the guard.
     let dir = tempfile::tempdir().unwrap();
     let bin = dir.path().join("bin");
     std::fs::create_dir(&bin).unwrap();
@@ -615,20 +574,17 @@ fn the_guard_of_the_vm_refuses_a_computer_that_is_not_the_vm() {
         run(&guard, &path, VM_HOME),
         refused("the system is not macOS")
     );
-    // A computer that calls itself macOS is not yet the VM.
     answer(&bin.join("uname"), "Darwin");
     answer(&sysctl, "0");
     assert_eq!(
         run(&guard, &path, VM_HOME),
         refused("the machine is not a VM")
     );
-    // A VM is not yet a Readwyn VM.
     answer(&sysctl, "1");
     let (code, out) = run(&guard, &path, VM_HOME);
     assert_eq!(code, Some(3), "{out}");
     let no_marker = format!("ryn-disk: refused {} is not there: ", marker.display());
     assert!(out.starts_with(&no_marker), "{out}");
-    // The user and the home folder are those of the VM.
     std::fs::write(&marker, "").unwrap();
     answer(&bin.join("id"), "someone");
     assert_eq!(
@@ -640,19 +596,14 @@ fn the_guard_of_the_vm_refuses_a_computer_that_is_not_the_vm() {
         run(&guard, &path, "/Users/someone"),
         refused(&format!("HOME is not {VM_HOME}"))
     );
-    // With the answers of the VM, the guard lets the script run: each check has its stand-in.
     assert_eq!(
         run(&guard, &path, VM_HOME),
         (Some(0), "ryn-disk: end\n".to_owned())
     );
-    // The guard as it is refuses this computer with a `HOME` that is not that of the VM,
-    // whatever this computer is.
     let (code, out) = run(&vm_guard(), &host_path, &dir.path().display().to_string());
     assert_eq!(code, Some(3), "{out}");
     assert!(out.starts_with("ryn-disk: refused "), "{out}");
     assert!(!out.contains("end"), "{out}");
-    // A script that a cargo process runs is a test with a stand-in `orchard`, also on a
-    // computer that passes each other check.
     let out = Command::new("sh")
         .args(["-c", &format!("{}echo ryn-disk: end", vm_guard())])
         .env("CARGO_MANIFEST_DIR", "/x")
@@ -663,15 +614,12 @@ fn the_guard_of_the_vm_refuses_a_computer_that_is_not_the_vm() {
         String::from_utf8_lossy(&out.stdout),
         "ryn-disk: refused a cargo process runs the script: a test with a stand-in orchard\n"
     );
-    // `parse_probe` and `parse_ladder` read a refusal as an error with its reason.
     let refused = "ryn-disk: refused the machine is not a VM\n";
     assert_eq!(
         parse_probe(refused),
         Err("the cleanup of the macOS VM refused to run: the machine is not a VM".into())
     );
     assert!(parse_ladder(refused).is_err());
-    // The guard checks cargo, the system, the VM, the marker, the user, and the home, in
-    // this order, and both scripts of the VM start with it.
     let guard = vm_guard();
     assert!(guard.starts_with("set -u\n"), "{guard}");
     for script in scripts_of_the_vm(&Plan::default()) {
@@ -751,7 +699,6 @@ fn the_temporary_folder_of_the_user_comes_from_getconf_and_a_line_end_refuses() 
             .unwrap();
         String::from_utf8_lossy(&out.stdout).into_owned()
     };
-    // `VM_ROOTS[2]` is the root of the temporary folders of the users of the VM.
     assert_eq!(
         run("/var/folders/x3/abc/T/"),
         format!("ok {}x3/abc/T\n", VM_ROOTS[2])
@@ -777,7 +724,6 @@ fn the_temporary_folder_of_the_user_comes_from_getconf_and_a_line_end_refuses() 
 fn a_link_in_the_temporary_folder_never_leads_the_cleanup_outside_it() {
     let checkout = live();
     let vm = Vm::new(1000, "", checkout.path());
-    // `tmp/journeys` is a link to a folder outside the stand-in folder, with an old entry.
     let victim = tempfile::tempdir().unwrap();
     aged(&victim.path().join("precious"), true, hours_ago(48));
     std::fs::create_dir_all(vm.root.path().join("tmp")).unwrap();
@@ -788,7 +734,6 @@ fn a_link_in_the_temporary_folder_never_leads_the_cleanup_outside_it() {
         panic!("the ladder did not run to its end");
     };
     assert!(victim.path().join("precious").exists());
-    // A link that appears after the probe: the ladder does not follow it either.
     let plan = Plan {
         temporary: vec![format!(
             "{}/tmp/journeys/precious",
@@ -803,8 +748,6 @@ fn a_link_in_the_temporary_folder_never_leads_the_cleanup_outside_it() {
 
 #[test]
 fn the_ladder_of_the_most_temporary_files_with_the_longest_paths_fits_one_argument() {
-    // The longest real path: the root of the temporary folders of the users (`VM_ROOTS[2]`),
-    // `xx/<30 characters>/T/.tmp<name>`. The stand-in root has the same length.
     let stand_in = "/stand/in/vm/folders/";
     assert_eq!(stand_in.len(), VM_ROOTS[2].len());
     let folder = format!("{stand_in}xx/{}/T", "a".repeat(30));
@@ -814,7 +757,6 @@ fn the_ladder_of_the_most_temporary_files_with_the_longest_paths_fits_one_argume
     }
     probe.push_str("ryn-disk: end\n");
     let probe = parse_probe(&probe).unwrap();
-    // Only the plan check reads the stand-in folder, and no script runs.
     let place = Where::StandIn(stand_in.into());
     let plan = checked_plan(&place, &probe, &[]).unwrap();
     assert_eq!(plan.temporary.len(), 1000);

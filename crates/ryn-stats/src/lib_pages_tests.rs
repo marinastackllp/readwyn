@@ -5,7 +5,6 @@ use super::support::host;
 use super::*;
 use ryn_store::StepClock;
 
-/// A book finished on `finished` (RFC 3339), with `pages` as its page count.
 fn finished_book(id: u64, title: &str, pages: Option<u32>, finished: &str) -> Vec<Event> {
     let book = BookId(id);
     vec![
@@ -31,8 +30,6 @@ fn finished_book(id: u64, title: &str, pages: Option<u32>, finished: &str) -> Ve
     ]
 }
 
-/// Each book finished carries its page count, so that a reader can find the longest book
-/// finished in a year. A book without a page count (or with 0 pages) has none.
 #[test]
 fn each_book_finished_carries_its_page_count() {
     let now = Timestamp::parse_rfc3339("2026-10-22T12:00:00Z").unwrap().0;

@@ -1,7 +1,3 @@
-//! The way back after a jump from the contents panel (`ReaderBackAfterJump.dc.html`): a
-//! chapter, a bookmark, and a highlight keep the place before the jump, as a search does.
-//! The reading position goes with the page.
-
 use std::sync::{Arc, Mutex};
 
 use crate::common;
@@ -12,13 +8,10 @@ use gpui::{Entity, TestAppContext, VisualTestContext};
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
 
-/// Takes a row of the contents panel that is far from the first page, as a click does.
 type Jump = fn(&Entity<LibraryWindow>, &mut VisualTestContext);
 
-/// The reading positions that the reader stored.
 type Stored = Arc<Mutex<Vec<ReadingPosition>>>;
 
-/// Middlemarch with a chapter, a bookmark, and a highlight that are far from its first page.
 fn open_book(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTestContext, Stored) {
     let fake = annotated_middlemarch(vec![anchored("far", 12000, 12040, HighlightColor::Pink)]);
     let stored = fake.positions.clone();
@@ -47,7 +40,6 @@ const JUMPS: [(&str, Jump); 3] = [
         update_reader(view, vcx, |r, _, cx| r.open_bookmark("far", cx))
     }),
     ("a highlight", |view, vcx| {
-        // The tab loads the highlights as it opens.
         update_reader(view, vcx, |r, _, cx| r.toggle_highlights(cx));
         settle(vcx);
         update_reader(view, vcx, |r, _, cx| r.show_highlight("far", cx))
@@ -58,7 +50,6 @@ fn page(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> usize {
     read_reader(view, vcx, |r| r.model.place.spread.page)
 }
 
-/// The label of "Back to p. 1" in the footer, if it shows.
 fn way_back(vcx: &mut VisualTestContext) -> Option<String> {
     tree(vcx)
         .values()
@@ -95,8 +86,6 @@ fn a_jump_from_the_contents_panel_offers_the_way_back_and_back_uses_it() {
     }
 }
 
-/// A user who chooses a chapter reads on there: the book opens there the next time, also
-/// without "Stay here". After a search, the position stays at the place before it.
 #[test]
 fn the_reading_position_goes_with_the_page_of_a_jump() {
     for (what, jump) in JUMPS {
@@ -112,7 +101,6 @@ fn the_reading_position_goes_with_the_page_of_a_jump() {
     }
 }
 
-/// A jump to the page that shows moves nothing: there is no way back to offer.
 #[test]
 fn a_jump_to_the_page_that_shows_offers_no_way_back() {
     let mut cx = TestAppContext::single();
@@ -122,7 +110,6 @@ fn a_jump_to_the_page_that_shows_offers_no_way_back() {
     assert_eq!(way_back(vcx), None);
 }
 
-/// The role of the page of the footer ("p. 1 of 30"): the button of "Go to page", or text.
 fn page_role(vcx: &mut VisualTestContext) -> Option<Role> {
     let nodes = tree(vcx);
     let shows = |role| {
@@ -133,9 +120,8 @@ fn page_role(vcx: &mut VisualTestContext) -> Option<Role> {
     [Role::Button, Role::Label].into_iter().find(|r| shows(*r))
 }
 
-/// The page of the footer is text while the way back shows, and "Stay here" gives the
-/// button of "Go to page" back. The journey `navigate` reads the footer in both states: a
-/// change here changes `tools/journeys/journeys/navigate.json` too.
+/// The journey `tools/journeys/journeys/navigate.json` reads the footer in both states: change it
+/// too.
 #[test]
 fn the_page_of_the_footer_is_text_while_the_way_back_shows() {
     let mut cx = TestAppContext::single();

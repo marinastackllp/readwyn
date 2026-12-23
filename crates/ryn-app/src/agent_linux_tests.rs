@@ -17,12 +17,9 @@ fn the_app_is_a_process_of_this_binary_without_server() {
     let proc = std::env::temp_dir().join(format!("ryn-proc-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&proc);
     std::fs::create_dir_all(&proc).unwrap();
-    // This process: the server.
     process(&proc, 10, "/usr/bin/readwyn", &["--server"]);
-    // Another server, for example of a test home.
     process(&proc, 11, "/usr/bin/readwyn", &["--server"]);
     process(&proc, 12, "/usr/bin/ryn-check", &["status"]);
-    // The app after a new build replaced its binary, and the app with a page.
     process(&proc, 13, "/usr/bin/readwyn (deleted)", &[]);
     process(
         &proc,
@@ -30,7 +27,6 @@ fn the_app_is_a_process_of_this_binary_without_server() {
         "/usr/bin/readwyn",
         &["--open", "readwyn://server"],
     );
-    // A command of readwyn-cli and its command host have no window.
     process(&proc, 15, "/usr/bin/readwyn", &["--cli", "books"]);
     process(&proc, 16, "/usr/bin/readwyn", &["--cli-host"]);
     std::fs::create_dir_all(proc.join("self")).unwrap();
@@ -85,15 +81,10 @@ fn the_mailbox_of_a_waiter_is_its_channel() {
     let first = mail.try_recv().unwrap();
     assert_eq!(newest(first, &mail), newer);
     assert!(!mailbox.has_mail());
-    // The thread of the waiter ended: the mail comes back.
     drop(mail);
     assert_eq!(mailbox.deliver(content.clone()), Err(content));
 }
 
-/// The test plays the notification service on the other end of a socket. The user acts on
-/// the notification of the request "old" (the button `click`, or a close) before the
-/// service handles its replacement by the request "new", which gets the same ID. Then the
-/// user clicks Allow of "new". Returns the answers, each with the key of its request.
 fn answers_around_a_replacement(click: Option<&str>) -> Vec<(Option<String>, Answer)> {
     use futures_lite::StreamExt;
 
@@ -108,7 +99,6 @@ fn answers_around_a_replacement(click: Option<&str>) -> Vec<(Option<String>, Ans
         .unwrap()
     }
 
-    /// The next `Notify` call, and the action of each button by its label.
     async fn shown(calls: &mut zbus::MessageStream) -> (zbus::Message, HashMap<String, String>) {
         type Notify = (
             String,
@@ -269,7 +259,6 @@ fn the_icon_is_the_mark() {
         "{svg}"
     );
     assert!(svg.contains("d=\"M17 4H47"), "{svg}");
-    // 16 px: the mark fills the middle, and the notch of the W is empty.
     let pixels = mark_argb(16, [1, 2, 3]);
     assert_eq!(pixels.len(), 16 * 16 * 4);
     let alpha = |x: usize, y: usize| pixels[(y * 16 + x) * 4];
@@ -294,7 +283,6 @@ fn the_dot_is_a_valid_png() {
         at += 12 + len;
     }
     assert_eq!(kinds, ["IHDR", "IDAT", "IEND"]);
-    // The CRC of "123456789" is the check value of CRC-32.
     assert_eq!(crc32(b"123456789"), 0xcbf4_3926);
 }
 

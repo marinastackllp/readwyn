@@ -1,21 +1,13 @@
-//! The limits of the text of a book against a hostile file: the documents that fail
-//! count against the budget, a path that the book does not have is found by a lookup, the
-//! page list keeps a bounded number of short labels, and the notes of a chapter share
-//! one budget of work.
-
 use super::*;
 
 use std::time::Duration;
 
 use crate::test_zip::{break_checksums, file_of, stored_zip};
 
-/// A manifest item of an XHTML document.
 fn item(id: &str, href: &str) -> String {
     format!(r#"<item id="{id}" href="{href}" media-type="application/xhtml+xml"/>"#)
 }
 
-/// A package of the documents `hrefs` in spine order, and `missing` itemrefs of items
-/// whose files the archive does not have, after them.
 fn package(hrefs: &[String], missing: usize) -> String {
     let mut manifest = String::new();
     let mut spine = String::new();
@@ -51,21 +43,16 @@ fn the_documents_that_fail_count_against_the_budget() {
     break_checksums(&mut bytes, BROKEN);
     let file = file_of(&bytes);
     let documents: Vec<String> = hrefs.iter().map(|h| format!("OPS/{h}")).collect();
-    // Ten reads of about 940 bytes that each fail: without a charge for a failed read,
-    // they cost nothing.
     assert!(matches!(
         parse_documents_within(file.path(), &documents, false, 5_000),
         Err(FormatError::Unsupported(_))
     ));
-    // The control: with room for all of them, the failed documents are left out.
     let parsed = parse_documents_within(file.path(), &documents, false, 100_000).unwrap();
     assert!(parsed.is_empty());
 }
 
 #[test]
 fn a_path_that_the_book_does_not_have_is_a_lookup() {
-    // 2,000 documents, then 40,000 spine entries whose files are missing. A comparison of
-    // each missing path with each document makes each lookup 2,000 comparisons in NFC.
     const DOCUMENTS: usize = 2_000;
     const MISSING: usize = 40_000;
     let hrefs: Vec<String> = (0..DOCUMENTS).map(|i| format!("text/c{i}.xhtml")).collect();
@@ -155,7 +142,6 @@ fn the_page_list_keeps_at_most_its_limit_of_short_labels() {
 
 #[test]
 fn the_notes_of_one_caller_share_its_steps() {
-    // A note that leaves out many back links uses all of its steps on each render.
     let mut html = String::from("<body><div id=\"n\">");
     for _ in 0..40_000 {
         html.push_str("<a role=\"doc-backlink\" href=\"#r\">x</a>");
@@ -171,7 +157,6 @@ fn the_notes_of_one_caller_share_its_steps() {
     assert_eq!(steps, 0, "each render takes the steps that it used");
     assert_eq!(renders, 3);
     assert_eq!(chapter.note_within("n", Some("r0"), &mut steps), None);
-    // A plain note takes a few steps and gives its text.
     let note = "<aside epub:type=\"footnote\" id=\"m\"><p>A short note.</p></aside>";
     let plain = ChapterText::parse_for_reading(note);
     let mut steps = 1_000;

@@ -1,12 +1,8 @@
-// Tests of `crates/ryn-reading/src/search.rs`: the context of a match of Find in the book
-// starts and ends at the edges of the paragraph of the match.
-
 use ryn_fixtures::books::{self, BookSpec};
 use ryn_reader::ReaderDoc;
 
 use super::*;
 
-/// The context of the one match of `query` in a book whose chapter has `paragraphs`.
 fn context_in(paragraphs: &[&str], query: &str) -> MatchContext {
     let mut spec = BookSpec::new("Paragraphs", "Ann Author");
     spec.markup = true;

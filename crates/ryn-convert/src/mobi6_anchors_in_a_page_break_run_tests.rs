@@ -3,10 +3,6 @@ use super::*;
 use std::sync::mpsc;
 use std::time::Duration;
 
-/// Anchors in a run of page breaks: a run of 100,000 page
-/// breaks, and a filepos target at each of 100,000 bytes inside its first page breaks.
-/// Each target has the same place, after the run. A walk over the run for each target
-/// takes about 10^10 steps.
 #[test]
 fn sec_targets_inside_a_long_run_of_page_breaks_share_one_place_in_time() {
     const BREAKS: usize = 100_000;
@@ -40,9 +36,6 @@ fn sec_targets_inside_a_long_run_of_page_breaks_share_one_place_in_time() {
 
 #[test]
 fn targets_after_a_shared_place_get_their_own_place() {
-    // 1 is inside the first page break, 20 inside the second: both go after the run.
-    // 33 is inside `<p>`, after the run: it goes to the start of `<p>`. 35 and 37 are in
-    // the text.
     let text = b"<mbp:pagebreak/><mbp:pagebreak/><p>abc</p>";
     let out = insert_anchors(text, &[1, 20, 33, 35, 37].into_iter().collect());
     assert_eq!(

@@ -117,7 +117,6 @@ fn keeps_core_metadata_identifiers_and_unicode() {
     assert_eq!(aram.row.title, "அறம்");
     assert_eq!(aram.row.authors, ["ஜெயமோகன்"]);
     assert_eq!(aram.row.languages, ["tam"]);
-    // The transliterated calibre folder name is not kept as a name.
     assert!(!format!("{aram:?}").contains("jeymooknnn/"));
 
     let ponniyin = detail(&imported.store, 10);
@@ -126,8 +125,6 @@ fn keeps_core_metadata_identifiers_and_unicode() {
 
 #[test]
 fn an_author_name_last_first_comes_in_first_name_first() {
-    // calibre keeps "Miller, Madeline" as "Miller| Madeline" in `authors.name`. The
-    // import stores "Last, First" as "First Last".
     let imported = import_with(Vec::new(), |books| {
         books[0].spec.authors = vec!["Miller, Madeline".to_owned(), "Frank Herbert".to_owned()];
     });
@@ -417,7 +414,6 @@ fn default_library_comes_from_calibre_preferences() {
     let prefs = if cfg!(target_os = "linux") {
         home.path().join(".config/calibre")
     } else if cfg!(windows) {
-        // A home that is not the home of the user: its own AppData folder.
         home.path().join("AppData").join("Roaming").join("calibre")
     } else {
         home.path().join("Library/Preferences/calibre")
@@ -508,6 +504,5 @@ fn a_custom_series_column_keeps_its_number() {
     let extra = |id: u64| detail(&imported.store, id).extra.get("#myseries").cloned();
     assert_eq!(extra(1).as_deref(), Some("Foo [3]"));
     assert_eq!(extra(2).as_deref(), Some("Foo [1.5]"));
-    // A link without a number keeps the name only.
     assert_eq!(extra(3).as_deref(), Some("Bar"));
 }

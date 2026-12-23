@@ -1,13 +1,8 @@
-// The 22 books of the owner. The data and the covers stay in the ignored folder
-// .design-cache/spines/data/; the page reads them from there and never copies them.
-
 import { splitName } from './order.js';
 import { rngFor } from './rng.js';
 
 export const DATA_URL = new URL('../../../.design-cache/spines/data/', import.meta.url);
 
-// The prototype does not run the genre rules. It uses these fixed genres, and a format
-// and a spine material for each book.
 export const FIXED = {
   'a-little-life': ['Literary fiction', 'trade', 'paper'],
   heaven: ['Literary fiction', 'trade', 'paper'],
@@ -33,7 +28,7 @@ export const FIXED = {
   'letters-to-milena': ['Biography & memoir', 'trade', 'paper'],
 };
 
-// The spine faces of the owner's books, by index into FONTS of spines.js.
+// By index into FONTS of spines.js.
 const FONT = {
   'a-little-life': 4, heaven: 5, 'south-of-the-border-west-of-the-sun': 2, 'white-nights': 1,
   'no-longer-human': 0, 'the-great-graveyard': 3, 'the-thorn-birds': 5, 'mythos-a-retelling-of-the-myths-of-ancie': 7,
@@ -43,7 +38,6 @@ const FONT = {
   'sunrise-on-the-reaping-a-hunger-games-no': 4, 'tuesdays-with-morrie': 0, 'letters-to-milena': 2,
 };
 
-// A spine shows the short title: the part before a colon or a bracket.
 export function spineTitle(title) {
   return title.replace(/\s*\((?:Large Print|A Hunger Games Novel)\)/i, '').replace(/\s*[:(].*$/, '').trim();
 }
@@ -52,7 +46,6 @@ function toHex(rgb) {
   return '#' + rgb.map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('');
 }
 
-// Samples the colours of a cover with a small k-means. Returns the clusters, largest first.
 function sampleColours(img) {
   const w = 36, h = 54;
   const c = document.createElement('canvas');

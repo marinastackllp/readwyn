@@ -1,7 +1,6 @@
 # Readwyn's table from metadata genres and calibre tags to the genres of the 3D library.
 #
-# The doc comment of `Classifier::automatic` (`genre.rs`) gives the rules that use this
-# table. Readwyn made the table from the tags of real calibre libraries, the genre names
+# `Classifier::automatic` (`genre.rs`) uses this table. Readwyn made it from the tags of real calibre libraries, the genre names
 # of Goodreads and the categories of Google Books (the BISAC subject headings), the
 # subject headings of libraries, and the sections of bookshops in each language.
 #

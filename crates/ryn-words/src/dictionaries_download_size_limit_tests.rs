@@ -1,7 +1,3 @@
-// A server that sends a body without a Content-Length and far larger than
-// `Offline::download_size` must not fill the disk. The download stops at a limit derived
-// from `download_size` and fails; the large body is not installed.
-
 use super::*;
 
 use std::sync::atomic::AtomicU64;
@@ -10,13 +6,9 @@ use std::time::{Duration, SystemTime};
 
 use ryn_http::{Download, HttpError, Response};
 
-/// The size that the fake dictionary gives for its download.
 const ABOUT: u64 = 1 << 20;
-/// The body that the server sends: 64 times the size of the download.
 const BODY: u64 = 64 << 20;
 
-/// A body without an end, cut at `left` bytes so that a failing test does not fill the
-/// disk.
 struct Endless {
     left: u64,
 }
@@ -30,7 +22,6 @@ impl Read for Endless {
     }
 }
 
-/// A server that answers 200 with chunked transfer encoding: no length.
 struct Flood;
 
 impl HttpClient for Flood {
@@ -93,7 +84,6 @@ fn sec_dictionary_download_stops_at_a_limit_of_its_size() {
     ));
     fs::create_dir_all(&folder).unwrap();
     let partial = folder.join("dictionary.partial");
-    // The server answers 200, so a file of an earlier run starts again.
     let installed = Arc::new(AtomicU64::new(0));
     let offline = Small {
         partial: partial.clone(),

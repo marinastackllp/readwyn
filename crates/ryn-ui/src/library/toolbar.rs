@@ -1,8 +1,3 @@
-//! The toolbar of the library (`.tb`, `Library.dc.html`): the title, the search field, and
-//! "Add books". The search field holds its whole placeholder while the toolbar has room for
-//! it: in a narrow window with a longer translation, "Add books" drops its label to its icon
-//! first.
-
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -10,19 +5,15 @@ use ryn_text::text;
 
 use crate::window::prelude::*;
 
-/// The room of the search field in a frame: the width of the field and of the space before
-/// it, and whether "Add books" showed its label then.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct SearchRoom {
     room: f32,
     labelled: bool,
 }
 
-/// The room of the search field in the last frame, if a frame measured it.
 pub(crate) type SearchRooms = Rc<Cell<Option<SearchRoom>>>;
 
 impl LibraryWindow {
-    /// The toolbar of the library (`.tb`): the title, search, and "Add books".
     pub(crate) fn render_library_toolbar(
         &mut self,
         t: &Theme,
@@ -44,15 +35,13 @@ impl LibraryWindow {
             .child(ui::h1(t, text!("library-title")))
             .child(div().flex_1())
             .child(self.library_search(t, least, window, cx))
-            // "Add books" with its arrow (`crate::library::add_menu`).
             .children(can_add.then(|| self.add_books_control(t, add, labelled, cx)))
             .children(crate::chrome::bar_controls(
                 t,
                 self.chrome,
                 crate::chrome::Set::All,
             ))
-            // The room of the search field: the space before it (the second child) and the
-            // field (the third). A new room lays the toolbar out again in the next frame.
+            // The second child is the space before the field, and the third is the field.
             .on_children_prepainted(move |bounds, window, _| {
                 let (Some(space), Some(field)) = (bounds.get(1), bounds.get(2)) else {
                     return;
@@ -67,17 +56,11 @@ impl LibraryWindow {
             })
     }
 
-    /// Whether "Add books" shows its label (`label`) beside a search field whose whole
-    /// placeholder needs `least` px. The button drops its label if the field does not hold
-    /// its placeholder beside the label, and only if the field holds it without the label:
-    /// otherwise the label stays, and the placeholder ends with "…". Until a frame measured
-    /// the room of the field, the label shows.
+    /// If the field cannot hold its placeholder without the label either, the label stays.
     fn add_books_labelled(&self, t: &Theme, window: &Window, label: &str, least: f32) -> bool {
         let Some(last) = self.desk.search_room.get() else {
             return true;
         };
-        // The width that the label adds to the button: without it, the button is the square
-        // of its icon (`.btn-ic`).
         let (height, ..) = ui::Size::Medium.metrics();
         let label_room = ui::button("add-books", Kind::Primary)
             .icon(Icon::Plus)

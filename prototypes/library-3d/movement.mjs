@@ -1,16 +1,3 @@
-// Checks the movement of the prototype without a browser:
-//   node prototypes/library-3d/movement.mjs [speed] [sweep] [traces] [fuzz] [--scene=hall:60000] [--quick]
-// Without a part, it runs all four parts:
-// - speed: the walking and the running speed, the time to full speed, and the time to stop, at
-//   60 Hz and at 120 Hz frames; the turn rate, the jump, and the mouse look.
-// - sweep: in each tier and on each floor of the hall, the player walks and strafes into every
-//   wall, bay, piece of furniture, railing, doorway, and stair from many angles.
-// - traces: the recorded play sessions of traces/*.json, at 60 Hz and at 120 Hz.
-// - fuzz: random walks with random keys and turns from random places.
-// Every frame is checked (src/trace.js, checkFrames): never inside a solid, never stuck while a
-// key is held and the way is open, never through a floor, no sudden jump of the camera position
-// or direction, and a smooth eye height.
-
 import { readFileSync, readdirSync } from 'node:fs';
 import { generateBooks } from './src/generate.js';
 import { sortBooks } from './src/order.js';
@@ -41,8 +28,6 @@ const check = (ok, message, details = []) => {
   }
 };
 const f2 = (x) => x.toFixed(2), f3 = (x) => x.toFixed(3);
-
-// --- Scenes in Node: the plan, the solids, the glide views, and the anchors ---
 
 const CONFIGS = [['nook', 22], ['nook', 200], ['home', 600], ['home', 1200], ['gallery', 1201], ['gallery', 3000], ['gallery', 5000], ['hall', 10000], ['hall', 60000]]
   .filter(([n, c]) => !onlyScene || onlyScene === `${n}:${c}` || onlyScene === n);
@@ -80,7 +65,6 @@ function buildScene(name, count) {
   return sc;
 }
 
-// The app of the page, without rendering: the player, the glides, and a book that is taken out.
 class NodeApp {
   constructor(sc, { lookSpeed = 1 } = {}) {
     this.sc = sc;
@@ -144,7 +128,6 @@ class NodeApp {
   }
 }
 
-// Plays a trace at a frame rate. `jitter` varies the frame times by up to ±jitter (a fraction).
 function play(sc, trace, hz, { start = null, jitter = 0, seed = 1, maxSeconds = 300 } = {}) {
   const app = new NodeApp(sc);
   const a = start ?? sc.anchors[trace.start ?? 'spawn'];
@@ -164,8 +147,6 @@ function play(sc, trace, hz, { start = null, jitter = 0, seed = 1, maxSeconds = 
   }
   return { rec, app, runner };
 }
-
-// --- Speed check ---
 
 function speedCheck() {
   console.log('\n# Speed check');
@@ -211,7 +192,6 @@ function speedCheck() {
     check(walk.tStop !== null && walk.tStop <= 0.17 && run.tStop <= 0.19, `${hz} Hz: stopped after ${f3(walk.tStop)} s walking, ${f3(run.tStop)} s running (below 2 % after ${f3(walk.t98)} s); slide after the key comes up: ${(walk.slide * 100).toFixed(1)} cm walking, ${(run.slide * 100).toFixed(1)} cm running (plan: about 0.15 s)`);
     check(walk.firstAcc < 0.35 * walk.peakAcc, `${hz} Hz: no jerk at the start: the acceleration of the first frame is ${f2(walk.firstAcc)} m/s², the peak ${f2(walk.peakAcc)} m/s²`);
     check(walk.jitterSteady < 1e-6, `${hz} Hz: the speed is steady from frame to frame at full speed (spread ${walk.jitterSteady.toExponential(1)} m/s)`);
-    // Turning with the arrow keys.
     {
       const app = new NodeApp(sc);
       app.start({ x: 0, y: 0, z: 0, yaw: 0 });
@@ -227,7 +207,6 @@ function speedCheck() {
       for (let i = 0; i < 60; i++) { const y0 = app.pose().yaw; app.frame(dt); if (app.pose().yaw === y0) { tStop = i * dt; break; } }
       check(Math.abs((steady * 180) / Math.PI - 120) < 0.5 && t95 < 0.17 && moved < 1e-9, `${hz} Hz: the left arrow turns at ${f2((steady * 180) / Math.PI)}°/s, full rate after ${f3(t95)} s, stops after ${f3(tStop)} s, and does not move the player`);
     }
-    // The jump.
     {
       const app = new NodeApp(sc);
       app.start({ x: 0, y: 0, z: 0, yaw: 0 });
@@ -242,7 +221,6 @@ function speedCheck() {
       check(Math.abs(apex - JUMP_HEIGHT) < 0.01, `${hz} Hz: a jump reaches ${f3(apex)} m (plan: 0.46 m) and lasts ${f2(air)} s`);
     }
   }
-  // The same movement at every frame rate.
   const a = results[60].walk.pos, b = results[120].walk.pos;
   let worst = 0;
   for (let i = 0; i < a.length; i++) {
@@ -250,7 +228,6 @@ function speedCheck() {
     if (j < b.length) worst = Math.max(worst, Math.hypot(a[i].x - b[j].x, a[i].z - b[j].z));
   }
   check(worst < 0.002, `the walk is the same at 60 Hz and 120 Hz: the camera positions differ by at most ${(worst * 1000).toFixed(2)} mm`);
-  // The mouse.
   {
     const app = new NodeApp(sc);
     app.start({ x: 0, y: 0, z: 0, yaw: 0 });
@@ -268,9 +245,6 @@ function speedCheck() {
   return results;
 }
 
-// --- Collision sweep ---
-
-// The heights of the floors where a player can stand in a scene.
 function levels(sc) {
   const out = [0];
   for (let f = 1; f < sc.floors; f++) out.push(f * sc.storey);
@@ -278,9 +252,6 @@ function levels(sc) {
   return out;
 }
 
-// The places that a player can reach from the spawn: a flood fill over a grid of 0.2 m cells
-// and the floor heights under them. Two neighbour cells connect if both are free for the player
-// and their floors differ by less than a step.
 function reachable(sc) {
   if (sc.reach) return sc.reach;
   const world = sc.world, G = 0.2;
@@ -332,7 +303,6 @@ function sweep(sc, { approachesPerSide = quick ? 1 : 3, angles = quick ? [-55, 0
     for (const lv of levels(sc)) {
       if (s.max.y <= lv + 0.01 && !(s.ramp || !s.wall)) continue;
       if (s.min.y >= lv + 1.8) continue;
-      // The four sides of the floor rectangle: [point on the side, inward normal, tangent, length].
       const sides = [
         [(t) => [s.min.x, s.min.z + t * (s.max.z - s.min.z)], [1, 0], s.max.z - s.min.z],
         [(t) => [s.max.x, s.min.z + t * (s.max.z - s.min.z)], [-1, 0], s.max.z - s.min.z],
@@ -345,7 +315,6 @@ function sweep(sc, { approachesPerSide = quick ? 1 : 3, angles = quick ? [-55, 0
           const tt = count === 1 ? 0.5 : (k + 0.15 + rng() * 0.7) / count;
           const [px, pz] = at(tt);
           for (const ang of angles) {
-            // The direction of the walk: into the side, turned by the angle.
             const c = Math.cos(ang * DEG), sn = Math.sin(ang * DEG);
             const dx = n[0] * c - n[1] * sn, dz = n[1] * c + n[0] * sn;
             const L = 1.0 + rng() * 0.6;
@@ -372,8 +341,6 @@ function sweep(sc, { approachesPerSide = quick ? 1 : 3, angles = quick ? [-55, 0
       }
     }
   }
-  // Doorways of the hall: from the hall into each room, at angles, aimed at the middle of the
-  // opening, and back out.
   let doorRuns = 0, doorMissed = [];
   if (sc.name === 'hall') {
     const H = sc.plan.geometry;
@@ -402,12 +369,9 @@ function sweep(sc, { approachesPerSide = quick ? 1 : 3, angles = quick ? [-55, 0
   return { runs, skipped, failures: all, perFloor, doorRuns, doorMissed };
 }
 
-// --- Random walks ---
-
 function fuzz(sc, seconds, seed) {
   const rng = makeRng(seed).next;
   const world = sc.world;
-  // A random free start on a random level.
   const H = sc.plan.geometry;
   const box = sc.name === 'hall' ? [-H.back, H.z0, H.back, H.z1] : sc.name === 'gallery' ? [-H.halfWidth, 0, H.halfWidth, H.length] : sc.name === 'home' ? [-3, -2.6, 3, 2.6] : [-2.2, -2, 2.2, 2];
   const lv = levels(sc);
@@ -440,8 +404,6 @@ function fuzz(sc, seconds, seed) {
   return { rec, ...checkFrames(rec, { label: `fuzz ${sc.key} seed ${seed} ${hz} Hz` }) };
 }
 
-// --- Main ---
-
 const t0 = Date.now();
 if (want('speed')) speedCheck();
 
@@ -457,13 +419,11 @@ if (want('sweep')) {
   }
 }
 
-// --dump=TRACE,SCENE,HZ,T0,T1 prints the frames of one play session between two times.
 const dump = args.find((a) => a.startsWith('--dump='))?.slice(7).split(',');
 if (dump) {
   const [name, key, hz, t0, t1] = dump;
   const [n, c] = key.split(':');
   const sc = buildScene(n, Number(c));
-  // fuzz:SEED dumps a random walk (its frame rate comes from the seed).
   const { rec } = name.startsWith('fuzz:') ? fuzz(sc, quick ? 20 : 60, Number(name.slice(5))) : play(sc, JSON.parse(readFileSync(new URL(`./traces/${name}.json`, import.meta.url), 'utf8')), Number(hz));
   for (const r of rec) if (r.t >= Number(t0) && r.t <= Number(t1)) console.log(JSON.stringify(Object.fromEntries(Object.entries(r).map(([k, v]) => [k, typeof v === 'number' ? +v.toFixed(4) : v]))));
   process.exit(0);

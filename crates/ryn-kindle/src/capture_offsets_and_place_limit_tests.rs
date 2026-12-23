@@ -44,8 +44,6 @@ fn an_empty_text_has_no_section() {
 
 #[test]
 fn a_cp1252_book_counts_offsets_past_the_step_of_its_table() {
-    // `é` is one byte in CP-1252 and two in UTF-8: the offsets of the decoded text differ
-    // from the byte offsets more and more. Both sections run over several steps.
     let mut bytes = b"<html><head></head><body><p>".to_vec();
     bytes.extend(std::iter::repeat_n(0xE9, 3 * DECODED_STEP + 7));
     bytes.extend(b" I must not fear.</p><mbp:pagebreak/><p>");

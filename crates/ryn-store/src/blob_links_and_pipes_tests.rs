@@ -1,6 +1,3 @@
-//! A library folder that another device wrote can hold a link, a named pipe, or a device
-//! under the name of a blob.
-
 use super::*;
 
 #[test]
@@ -48,7 +45,6 @@ fn a_link_to_a_regular_file_reads_but_is_not_a_regular_blob() {
     fs::write(&target, b"a book").unwrap();
     let link = dir.path().join("link.epub");
     std::os::unix::fs::symlink(&target, &link).unwrap();
-    // The user can choose a link to a book; a blob is never a link.
     assert_eq!(read_regular(&link).unwrap(), b"a book");
     assert!(is_not_regular(&link));
 }

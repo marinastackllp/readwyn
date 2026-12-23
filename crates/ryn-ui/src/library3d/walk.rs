@@ -1,25 +1,15 @@
-//! The shelf navigation of the 3D library: the arrow keys, Page Up and Page Down, L, and
-//! Return; the words for a screen reader; the sound cues; the outline of the book in
-//! front; and the caption at the bottom (`Library3dKeyboard.dc.html`).
-//! `ryn_library3d::layout::nav` decides the moves, and `ryn_view::library3d::state` words
-//! them.
-
 use gpui::{A11y, Live, Role};
 use ryn_library3d::layout::{Edge, Move, Moved, Step, pan};
 
 use super::cues::Cue;
 use super::*;
 
-/// The space between the spine and its outline (`.kb-out`).
 const OUTLINE_GAP: f32 = 2.;
 const OUTLINE: f32 = 3.;
-/// With Stronger contrast: the outline, the black line inside it, and the white halo
-/// outside it.
 const STRONG_OUTLINE: f32 = 4.;
 const STRONG_LINE: f32 = 2.;
 
 impl Library3dView {
-    /// A key of the shelf navigation. False if `key` is not one.
     pub(super) fn walk_key(&mut self, key: &str, cx: &mut Context<Self>) -> bool {
         let step = match key {
             "left" => Move::Left,
@@ -38,10 +28,6 @@ impl Library3dView {
         true
     }
 
-    /// Moves to the next book, shelf, bay, or place. The first key goes to the book in
-    /// front (`Library3d::book_in_front`), without a step. A key of the shelf navigation
-    /// stops a glide and puts a book back. The repeats of a held arrow key move on, one
-    /// book at each repeat.
     pub fn walk(&mut self, step: Move, cx: &mut Context<Self>) {
         if !self.ready_to_walk(cx) {
             return;
@@ -69,7 +55,6 @@ impl Library3dView {
         self.arrive(from, moved, cx);
     }
 
-    /// Moves with the shelf navigation to the book at `slot`, as if the keys went there.
     pub fn walk_to_book(&mut self, slot: usize, cx: &mut Context<Self>) {
         if !self.ready_to_walk(cx) {
             return;
@@ -92,13 +77,10 @@ impl Library3dView {
         );
     }
 
-    /// True while the camera moves: a glide, an ease, or a fade.
     pub fn is_moving(&self) -> bool {
         self.moving.is_some()
     }
 
-    /// Ends what the keys of the shelf navigation take over from: a glide and a book out.
-    /// False if the view cannot walk now: no library, or a read at a table.
     fn ready_to_walk(&mut self, cx: &mut Context<Self>) -> bool {
         if self.library.is_none() || self.reading.is_some() || self.returning.is_some() {
             return false;
@@ -114,8 +96,6 @@ impl Library3dView {
         true
     }
 
-    /// The end of a move of the shelf navigation from the book `from`: the camera moves to
-    /// the new book, the cue sounds, and a screen reader says the place.
     fn arrive(&mut self, from: Option<usize>, moved: Moved, cx: &mut Context<Self>) {
         let (Some(library), Some(pose)) = (self.library.as_ref(), self.pose()) else {
             return;
@@ -158,8 +138,6 @@ impl Library3dView {
         cx.notify();
     }
 
-    /// L: says where the user is. Without a book of the shelf navigation, the book in
-    /// front becomes it, and the camera stays.
     pub fn where_am_i(&mut self, cx: &mut Context<Self>) {
         let (Some(library), Some(pose)) = (self.library.as_ref(), self.pose()) else {
             return;
@@ -178,9 +156,6 @@ impl Library3dView {
         cx.notify();
     }
 
-    /// Return: takes out the book in front: the book of the shelf navigation; else, with
-    /// the pointer locked, the book under the crosshair; with the pointer free, the book in
-    /// front of the camera. The main button of the panel then has the focus.
     pub(super) fn take_out_in_front(&mut self, cx: &mut Context<Self>) {
         let (Some(library), Some(pose)) = (self.library.as_ref(), self.pose()) else {
             return;
@@ -196,7 +171,6 @@ impl Library3dView {
         };
         let Some(slot) = slot else { return };
         self.focus_panel = true;
-        // A move of the camera that goes on ends first, and takes the book out there.
         if let Some(m) = &mut self.moving {
             m.then = Some(slot);
             cx.notify();
@@ -205,14 +179,12 @@ impl Library3dView {
         self.take_out(slot, cx);
     }
 
-    /// Says the 3D library and its keys once, when the scene shows.
     pub(super) fn greet(&mut self) {
         if self.greeted || !self.shown() {
             return;
         }
         self.greeted = true;
         if let Some(tier) = self.screen.tier {
-            // With a card over the scene, Escape first closes the card: the words say so.
             let words = if self.card().is_some() {
                 state::entered_with_card(tier, self.screen.count)
             } else {
@@ -222,13 +194,6 @@ impl Library3dView {
         }
     }
 
-    /// The outline round the spine of the book of the shelf navigation (`.kb-out`): 3 px
-    /// of the accent line, 2 px off the spine. With Stronger contrast 4 px, with a 2 px
-    /// black line inside it and a 2 px white halo outside it, so that it shows on a light
-    /// spine and on a dark spine. The view projects the four corners of the spine with the
-    /// camera of the frame (`Camera::project`) and draws the outline round them over the
-    /// scene. It shows while the caption shows, and not while a book is out, during a read
-    /// at a table, during the return from the reader, or while the search is open.
     pub(super) fn render_outline(&self, t: &Theme, strong: bool, window: &Window) -> Option<Div> {
         if !self.screen.keyboard
             || self.take.is_some()
@@ -260,7 +225,6 @@ impl Library3dView {
             lo = [lo[0].min(x), lo[1].min(y)];
             hi = [hi[0].max(x), hi[1].max(y)];
         }
-        // Off the screen: no outline.
         if hi[0] < 0. || hi[1] < 0. || lo[0] > w || lo[1] > h {
             return None;
         }
@@ -292,7 +256,6 @@ impl Library3dView {
         })
     }
 
-    /// A key cap of the caption (`.kc`).
     fn caption_cap(t: &Theme, strong: bool, text: &str) -> Div {
         let colors = &t.colors;
         div()
@@ -315,13 +278,8 @@ impl Library3dView {
             .child(text.to_owned())
     }
 
-    /// The caption of the shelf navigation (`.where`): the place of the book in front and
-    /// the keys, at the bottom in the middle. It is the live region of the view: a screen
-    /// reader speaks each change of its words (role status, polite). The caption shows while
-    /// the user moves with the keys, and goes when the user moves with the mouse or walks.
-    /// It does not show while the search, a card, a read at a table, or the return from the
-    /// reader shows. Without it, the live region is an element of 1 × 1 px with nothing to
-    /// see.
+    /// The live region of the view. Without the caption it stays as an element of 1 × 1 px, so a
+    /// screen reader still speaks the words.
     pub(super) fn render_caption(&self, t: &Theme, strong: bool) -> Div {
         let colors = &t.colors;
         let live = A11y::new(Role::Status)

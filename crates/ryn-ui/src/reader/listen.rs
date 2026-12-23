@@ -1,8 +1,3 @@
-//! Listening in the reader: the Listen button of the top bar, the offer of a voice, the
-//! player bar, its menus, and the sentence that is spoken (`ReaderListening.dc.html`,
-//! `ReaderListenOffer.dc.html`, `ReaderListenOfferDownloading.dc.html`,
-//! `ReaderListeningVoice.dc.html`, `ReaderListeningSpeed.dc.html`).
-
 use ryn_api::{ListenControl, ListenStatus, VoiceQuality};
 use ryn_text::text;
 
@@ -18,41 +13,20 @@ use crate::listen::picker::{PickerEvent, VoicePickerSheet};
 use super::bars::bar_button;
 use super::*;
 
-/// The player bar floats over the foot of the pages: its bottom is 4 px over the bottom
-/// of the sheet, so the bar covers the page number and not the text (the margin under
-/// the text is 56 px). The pages do not move when listening starts or stops. In the view
-/// Pages a taller bar (the offer of a voice) keeps its top at the bottom of the text and
-/// goes down over the foot, to the line of the footer at most. For a still taller one the
-/// pages keep a room under their text as tall as it needs, so that it never covers the
-/// text (`ReaderView::with_offer_room`, `ReaderView::render_player`). The bar is this far
-/// over the room of the footer ([`ReaderView::bars_room`]): the gap under the sheet, and
-/// 4 px.
 const BAR_OVER_ROOM: f32 = ryn_view::reader::geometry::SHEET_GAP + 4.0;
 
-/// The room of the offer of a voice keeps this margin from each side of the window
-/// (`.plr-at` of `ReaderListenOffer.dc.html`).
 const OFFER_SIDE: f32 = 72.;
 
-/// How often the reader asks for the state of listening.
 const POLL: Duration = Duration::from_millis(100);
 
-/// The width of the speed chip, for "1.75×" (`.spd` of `ReaderListening.dc.html`).
 const SPEED_CHIP: f32 = 72.;
-/// The width of the time left, for "1 h 59 min left in chapter" and for "Back to voice"
-/// with "Listen here" (`.left`).
 const LEFT_SLOT: f32 = 200.;
-/// The right padding of the player bar (`.plr`).
 const BAR_END: f32 = 14.;
-/// An action of the slot without its label: its padding, its icon, and the gap after the
-/// icon (`.away .btn`).
+/// The padding, the icon, the gap after the icon, and the padding of an action of the slot.
 const AWAY_ACTION: f32 = 7. + 12. + 5. + 7.;
-/// The gap between the two actions of the slot (`.away`).
 const AWAY_GAP: f32 = 2.;
 
-/// The width of the slot of the time left. "Back to voice" and "Listen here" take the slot
-/// while the page shows another place than the voice. As on `ReaderListeningAway.dc.html`,
-/// they may run into the padding at the end of the bar. A longer pair (a translation)
-/// widens the slot, in both states, so that the bar does not move when the page leaves the
+/// The width is the same in both states, so that the bar does not move when the page leaves the
 /// voice.
 fn left_slot(t: &Theme, window: &Window) -> f32 {
     let label = |text: &str| ui::text_width(window, text, t.text.body.family, 12.5, 500.);
@@ -68,30 +42,14 @@ fn left_slot(t: &Theme, window: &Window) -> f32 {
 }
 
 impl ReaderView {
-    /// The bottom of the player bar over the window: [`BAR_OVER_ROOM`] over the footer, or
-    /// in full screen over the ground under the sheet.
     pub(super) fn player_bottom(&self) -> f32 {
         self.bars_room().1 + BAR_OVER_ROOM
     }
 
-    /// The lowest bottom of the offer of a voice over the bottom of the window: the top of
-    /// the line of the footer, so that the offer never hides the page and the percent
-    /// (`ReaderListenOffer.dc.html`). In full screen the ground has no line, and the offer
-    /// stays in the window.
     fn offer_floor(&self) -> f32 {
         (self.bars_room().1 - super::bar::FOOTER_LINE_TOP).max(0.0)
     }
 
-    /// `geometry` with the room of the offer of a voice under the text of the pages, in a
-    /// window `window_height` high (`ReaderListenOffer.dc.html`). The offer takes the room
-    /// from the bottom of the text to the line of the footer ([`Self::offer_floor`]). The
-    /// offer is as wide as its text needs ([`OFFER_SIDE`]), so only in a narrow window is
-    /// it taller than that room (a note of more lines: a translation, or the wider letters
-    /// of the fonts of Windows). Then it gets more room under the text, as much as its
-    /// height at its last layout needs: the pages lay out their text again over it, and
-    /// the offer never covers a line. The page keeps 100 px of text at least. Without an
-    /// offer, and in the view Scroll, the geometry stays as it is: the player bar fits the
-    /// room of the design.
     pub(super) fn with_offer_room(&self, mut geometry: Geometry, window_height: f32) -> Geometry {
         let listen = &self.model.listen;
         if geometry.scroll || !listen.open || listen.offer.is_none() {
@@ -108,9 +66,6 @@ impl ReaderView {
         geometry
     }
 
-    /// Listen: starts listening at the place that the user reads
-    /// (`ReaderModel::reading_place`), or stops it. A book that opens to listen starts
-    /// before its pages are laid out.
     pub fn toggle_listen(&mut self, cx: &mut Context<Self>) {
         if self.model.listen.open {
             self.stop_listening(cx);
@@ -119,10 +74,6 @@ impl ReaderView {
         }
     }
 
-    /// Asks again for the ready voices of the book's language: a voice downloaded in
-    /// Settings while listening goes on shows in the menu of the voice chip. It asks for
-    /// the voice of its own of the book and the voice of its audiobook too
-    /// ([`Self::refresh_book_voices`]).
     fn refresh_voices(&mut self, cx: &mut Context<Self>) {
         let language = self.model.doc.book.language.clone().unwrap_or_default();
         self.call(
@@ -136,10 +87,7 @@ impl ReaderView {
         self.refresh_book_voices(cx);
     }
 
-    /// Asks for the voice of its own of the book (the voice picker names it) and the voice
-    /// of its audiobook (the note of the voice menu). The record of the book holds them
-    /// also in private reading. A backend that cannot answer leaves both out: the footer
-    /// shows no error for a note.
+    /// An error gives no voices: the reader shows no error for a note.
     fn refresh_book_voices(&mut self, cx: &mut Context<Self>) {
         let book = self
             .model
@@ -180,8 +128,7 @@ impl ReaderView {
         self.start_listening_at(chapter, offset, false, cx);
     }
 
-    /// Starts listening at `offset` of `chapter`: at the word of the offset with `word`,
-    /// else at the start of its sentence.
+    /// With `word`, at the word of `offset`, else at the start of its sentence.
     fn start_listening_at(
         &mut self,
         chapter: u32,
@@ -211,7 +158,6 @@ impl ReaderView {
             |view, (start, voices), cx| {
                 view.model.listen.voices = voices;
                 view.model.listen.apply_start(start);
-                // A screen reader hears that listening started, and with which voice.
                 if view.model.listen.offer.is_none() {
                     let words = reader_listen::spoken_start(&view.model.listen.state);
                     view.model.say(words);
@@ -223,8 +169,6 @@ impl ReaderView {
         cx.notify();
     }
 
-    /// Asks for the state of listening every [`POLL`] while listening goes on, or while
-    /// the voice of the offer downloads.
     fn poll_listening(&mut self, cx: &mut Context<Self>) {
         self.tasks.listen_poll = Some(cx.spawn(async move |this, cx| {
             loop {
@@ -261,8 +205,8 @@ impl ReaderView {
             );
             return true;
         }
-        // A state that the backend gave before a choice of the voice menu is stale: it would
-        // give the voice chip the old voice again.
+        // A state from before a choice of the voice menu would give the voice chip the old voice
+        // again.
         let mark = self.model.listen.poll_mark();
         self.call_quietly(cx, listen::listen_state, move |view, state, cx| {
             if !view.model.listen.poll_is_current(mark) {
@@ -270,14 +214,12 @@ impl ReaderView {
             }
             let ended = matches!(view.model.listen.state.status, ListenStatus::Ended);
             if let Some(new) = view.model.listen.apply_state(state) {
-                // A screen reader hears the title of a new chapter of the voice.
                 if let Some(words) = reader_listen::spoken_chapter(&view.model.doc.book, &new) {
                     view.model.say(words);
                 }
                 view.model.voice_read_on(&new);
                 view.follow_voice(new, cx);
             }
-            // And the end of the book, once.
             if !ended && matches!(view.model.listen.state.status, ListenStatus::Ended) {
                 view.model.say(text!("reader-listen-ended"));
             }
@@ -286,15 +228,12 @@ impl ReaderView {
         true
     }
 
-    /// True if the spread shows a part of the sentence at `range` of `chapter`.
     fn shows_sentence(&self, chapter: u32, range: &std::ops::Range<u32>) -> bool {
         self.shown_pages()
             .iter()
             .any(|p| p.chapter == chapter && p.page.start < range.end && range.start < p.page.end)
     }
 
-    /// True while the spread does not show the word that is spoken: the bar offers "Back
-    /// to voice" and "Listen here" (`ReaderListeningAway.dc.html`).
     fn away_from_voice(&self) -> bool {
         if !self.model.listen.bar_shows() || self.is_turning() {
             return false;
@@ -307,9 +246,6 @@ impl ReaderView {
             })
     }
 
-    /// True if the spread waits for the voice at the word `range` of `chapter`: the word is
-    /// before the spread, in a sentence that goes on into the spread
-    /// ([`reader_listen::waits_for_voice`]).
     fn waits_for_voice(&self, chapter: u32, range: &std::ops::Range<u32>) -> bool {
         let Some((sentence_chapter, sentence)) = self.model.listen.spoken() else {
             return false;
@@ -328,13 +264,8 @@ impl ReaderView {
         reader_listen::waits_for_voice(range, &sentence, &shown)
     }
 
-    /// Shows the spread of a new word that is spoken, if the reader stayed with the voice
-    /// ([`reader_listen::follows`]): the next spread with a turn if the word follows the
-    /// spread, else the spread of the word at once. The page turns at the first word on the
-    /// next page, also in the middle of a sentence. The page does not go back to the first
-    /// words of a sentence that goes on into the spread: listening starts at the start of
-    /// the sentence at the top of the spread, and the page does not turn back one spread
-    /// and forward again as listening starts.
+    /// Without `waits_for_voice`, the page turns back one spread and forward again as listening
+    /// starts.
     fn follow_voice(&mut self, new: reader_listen::NewPlace, cx: &mut Context<Self>) {
         if self.is_turning() {
             return;
@@ -360,8 +291,6 @@ impl ReaderView {
         }
     }
 
-    /// "Back to voice": the spread of the word that is spoken. The page follows the voice
-    /// again, and a kept place that the voice read ends.
     fn back_to_voice(&mut self, cx: &mut Context<Self>) {
         if let Some((chapter, range)) = self.model.listen.spoken_place() {
             self.model.listen.restart_follow();
@@ -371,14 +300,11 @@ impl ReaderView {
         }
     }
 
-    /// "Listen from this page": the voice goes to the top of the spread.
     fn listen_from_page(&mut self, cx: &mut Context<Self>) {
         let (chapter, offset) = self.model.reading_place();
         self.listen_from(chapter, offset, cx);
     }
 
-    /// "Listen from here" of the selection popover: the voice reads from the first word
-    /// of the selection.
     pub fn listen_from_selection(&mut self, cx: &mut Context<Self>) {
         let Some(range) = self.model.marks.selection.clone() else {
             return;
@@ -388,8 +314,6 @@ impl ReaderView {
         self.listen_from(chapter, range.start, cx);
     }
 
-    /// "Listen from here" of the lookup popover (a press and hold on a word): the voice
-    /// reads from the looked-up word.
     pub fn listen_from_lookup(&mut self, cx: &mut Context<Self>) {
         let Some(range) = self
             .model
@@ -405,8 +329,6 @@ impl ReaderView {
         self.listen_from(chapter, range.start, cx);
     }
 
-    /// The voice reads from the word at `offset` of `chapter`: a jump while listening goes
-    /// on (then it plays), else a start.
     fn listen_from(&mut self, chapter: u32, offset: u32, cx: &mut Context<Self>) {
         let goes_on = self.model.listen.bar_shows()
             && !matches!(
@@ -457,8 +379,6 @@ impl ReaderView {
         cx.notify();
     }
 
-    /// Space, the play button, and Book › Listen or Pause: pauses, or goes on. While the
-    /// player bar is closed, it starts listening, as Listen of the top bar does.
     pub fn play_pause(&mut self, cx: &mut Context<Self>) {
         let control = match self.model.listen.play_pause() {
             reader_listen::PlayPause::Start => return self.start_listening(cx),
@@ -469,8 +389,8 @@ impl ReaderView {
         self.listen_control(control, cx);
     }
 
-    /// A voice of the voice menu. The state takes the voice before the menu closes: the
-    /// voice chip that gets the focus back says the new voice, not the old one first.
+    /// The state takes the voice before the menu closes: the chip that gets the focus back says the
+    /// new voice.
     fn listen_in_voice(&mut self, voice: String, cx: &mut Context<Self>) {
         let sets_book = self.voice_sets_book();
         self.model.listen.choose_voice(&voice, sets_book);
@@ -494,14 +414,12 @@ impl ReaderView {
             },
             |view, reply, cx| {
                 view.apply_voice_choice(reply);
-                // The voice chip wrote the voice of its own of the book.
                 view.refresh_book_voices(cx);
             },
         );
         cx.notify();
     }
 
-    /// The reply of a choice of the voice menu, or its error in the footer.
     fn apply_voice_choice(&mut self, reply: ApiResult<ryn_api::ListenState>) {
         match reply {
             Ok(state) => {
@@ -517,7 +435,6 @@ impl ReaderView {
         }
     }
 
-    /// "Narration" of the voice menu: the book's own narration goes on from the place.
     fn listen_in_narration(&mut self, cx: &mut Context<Self>) {
         self.model.listen.choose_narration();
         self.popovers.listen_menu = None;
@@ -539,14 +456,12 @@ impl ReaderView {
             },
             |view, reply, cx| {
                 view.apply_voice_choice(reply);
-                // The narration set the voice of the book to Automatic.
                 view.refresh_book_voices(cx);
             },
         );
         cx.notify();
     }
 
-    /// The Listen button of the top bar: pressed while listening is open.
     pub(super) fn render_listen_button(
         &self,
         labels: bool,
@@ -566,11 +481,6 @@ impl ReaderView {
             }),
             open,
         )
-        // A toggle: Orca says "pressed" when listening starts, and the button keeps its
-        // name. Its description says what plays, in one sentence, so that the reader knows
-        // that it plays the recorded narration of a book: Orca says the description each
-        // time the focus passes the button. The voice chip of the player bar says that its
-        // choice becomes the voice of the book.
         .a11y(
             gpui::A11y::labeled(gpui::Role::Button, text!("reader-listen"))
                 .toggled(open)
@@ -579,7 +489,6 @@ impl ReaderView {
         .on_click(cx.listener(|view, _, _, cx| view.toggle_listen(cx)))
     }
 
-    /// The word that is spoken, on `page` of `chapter`: the accent wash under it.
     pub(super) fn listen_marks(
         &self,
         chapter: u32,
@@ -599,7 +508,6 @@ impl ReaderView {
             .collect()
     }
 
-    /// The player bar or the offer, under the pages.
     pub(super) fn render_player(
         &self,
         window: &Window,
@@ -612,7 +520,6 @@ impl ReaderView {
         let panel = div()
             .id("reader-player")
             .debug_selector(|| "reader-player".into())
-            // A screen reader hears the name of the bar when the focus goes into it.
             .a11y(gpui::A11y::labeled(
                 gpui::Role::Toolbar,
                 text!("reader-listen-player"),
@@ -629,9 +536,7 @@ impl ReaderView {
         let panel = match &self.model.listen.offer {
             Some(offer) => self.render_offer(panel, offer, window, cx),
             None => {
-                // The bar says its chapter and its time left in its name: Orca says the
-                // name each time the focus goes into the bar, and no description of a tool
-                // bar.
+                // Orca says the name of a tool bar, but not its description.
                 let spoken = reader_listen::spoken_player(
                     &self.model.doc.book,
                     &self.model.listen.state,
@@ -645,8 +550,6 @@ impl ReaderView {
             }
         };
         let anchor = div()
-            // Space presses a control of the bar, and Escape gives the focus to the page
-            // (`BAR_CONTEXT`).
             .key_context(BAR_CONTEXT)
             .absolute()
             .left_0()
@@ -654,15 +557,8 @@ impl ReaderView {
             .flex()
             .flex_col()
             .items_center();
-        // In the view Pages the room of the bar starts at the bottom of the text: a bar of
-        // the room (the player bar, 48 px) ends 4 px over the bottom of the sheet, and a
-        // taller one (the offer of a voice) grows down over the foot to the line of the
-        // footer. For an offer taller than that (a note of more lines) the pages keep more
-        // room under their text, from its height at its last layout
-        // (`Self::with_offer_room`): a new height lays the pages out again in the next
-        // frame. Until then the offer keeps its bottom at the floor and grows up: the
-        // anchor ends at the floor and is at least as high as the room under the text,
-        // which holds the bar at its top.
+        // Until the pages are laid out again for a taller offer, it keeps its bottom at the floor
+        // and grows up.
         let anchor = match self.model.pages.geometry.filter(|g| !g.scroll) {
             Some(g) => {
                 let text_bottom = self.bars_room().0 + g.page_height - g.margin_bottom;
@@ -688,8 +584,7 @@ impl ReaderView {
                                     };
                                     let new = f32::from(panel.size.height);
                                     let before = offer_height.replace(Some(new));
-                                    // The window ignores a refresh while it draws, so the
-                                    // next frame asks for it.
+                                    // The window ignores a refresh while it draws.
                                     if before.is_none_or(|b| (b - new).abs() > 0.5) {
                                         window.on_next_frame(|window, _| window.refresh());
                                     }
@@ -706,9 +601,6 @@ impl ReaderView {
         Some(anchor.into_any_element())
     }
 
-    /// The page shows another place than the voice: the slot of the time left holds
-    /// "Back to voice" and "Listen here" in its place. The slot keeps its width, so the
-    /// bar does not move, and nothing covers the page (`ReaderListeningAway.dc.html`).
     fn render_away(&self, cx: &mut Context<Self>) -> Stateful<Div> {
         let t = self.theme;
         let action = |id: &'static str,
@@ -787,10 +679,6 @@ impl ReaderView {
             .rounded_full()
             .bg(color(t.colors.accent_wash))
             .child(icon(Icon::Headphones, 16., color(t.colors.accent_ink)));
-        // The text of the UI (13.5 px), not the larger text of the reader window. The
-        // offer is as wide as its text needs, up to the room between the margins: a long
-        // note (a translation) then keeps few lines, and the offer fits the room under the
-        // text in a window of the usual size (`ReaderListenOffer.dc.html`).
         let room = f32::from(window.viewport_size().width) - 2. * OFFER_SIDE;
         let panel = panel
             .py(px(8.))
@@ -819,9 +707,8 @@ impl ReaderView {
                 let text = match &downloading {
                     Some(line) => {
                         let line = job_notice::download_line(t, line, |percent, text| {
-                            // The bar says what goes on: "Downloading a natural English
-                            // voice". The label takes its measured widths: else it gives
-                            // the offer no width, and stands one character on each line.
+                            // Without measured widths, the label gives the offer no width and
+                            // stands one character on each line.
                             job_notice::progress_line_measured(
                                 t,
                                 window,
@@ -930,8 +817,6 @@ impl ReaderView {
         }
     }
 
-    /// True if a voice of the menu of the voice chip becomes the voice of the book: a book
-    /// of a library, outside private reading.
     fn voice_sets_book(&self) -> bool {
         self.model.doc.source.library().is_some() && !self.model.doc.private
     }
@@ -945,8 +830,6 @@ impl ReaderView {
         let t = self.theme;
         let listen_state = &self.model.listen.state;
         let ink = color(t.colors.ink);
-        // Back and forward are plain icon buttons of the bar (`bar_button`, 32 px, a 15 px
-        // icon, a tooltip), not small buttons with a label (`ui::small_button`).
         let bar_icon_button = |id: &'static str, glyph: Icon, tip: &'static str| {
             bar_button(
                 t,
@@ -969,8 +852,8 @@ impl ReaderView {
             .rounded_full()
             .cursor_pointer()
             .bg(color(t.colors.accent))
-            // A screen reader hears what the button does: without a name, it takes the text
-            // before it, the title of the chapter.
+            // Without a name, a screen reader takes the text before the button, the title of the
+            // chapter.
             .a11y(gpui::A11y::labeled(
                 gpui::Role::Button,
                 super::bars::spoken_tip(if plays {
@@ -999,9 +882,6 @@ impl ReaderView {
             })
             .on_click(cx.listener(|view, _, _, cx| view.play_pause(cx)));
         let menu = self.popovers.listen_menu;
-        // A screen reader hears a chip as a button with the setting and its value ("Speed,
-        // 1.5×"), and whether its menu is open, not a meaningless "not pressed" and only
-        // its value.
         let chip = |id: &'static str,
                     label: String,
                     spoken: String,
@@ -1028,7 +908,6 @@ impl ReaderView {
                     cx.notify();
                 }))
         };
-        // A slot of its own width: "1.75×" does not move the chips after it.
         let speed_label = model::speed_label(listen_state.speed);
         let speed = chip(
             "listen-speed",
@@ -1045,8 +924,7 @@ impl ReaderView {
             "reader-listen-voice-spoken",
             voice = model::spoken_chip_label(listen_state).as_str()
         );
-        // The chip says that its choice becomes the voice of the book: Orca says no
-        // description of a menu, so the description of the menu is never heard.
+        // Orca says no description of a menu, so the chip says it.
         let voice = chip(
             "listen-voice",
             voice_label,
@@ -1057,7 +935,6 @@ impl ReaderView {
         );
         let speed_menu = (menu == Some(ListenMenu::Speed)).then(|| self.speed_menu(cx));
         let voice_menu = (menu == Some(ListenMenu::Voice)).then(|| self.voice_menu(cx));
-        // The error, the end, "Preparing the voice…", or the time left in the chapter.
         let left = model::player_left(listen_state);
         let slot = left_slot(t, window);
         panel
@@ -1082,15 +959,9 @@ impl ReaderView {
                     })),
             )
             .child(ui::vsep(t))
-            // The gap of the bar alone parts the two chips (`.plr`).
             .child(menu_anchor(speed, speed_menu))
             .child(menu_anchor(voice, voice_menu))
             .child(ui::vsep(t))
-            // The time left has a slot of its own width: a new text ("Under 1 min left in
-            // chapter") does not move the buttons. A longer text ends with an ellipsis, and
-            // its tooltip has all of it.
-            // While the page shows another place than the voice, the slot holds "Back to
-            // voice" and "Listen here" instead.
             .child(if self.away_from_voice() {
                 div()
                     .flex_none()
@@ -1122,8 +993,6 @@ impl ReaderView {
     fn speed_menu(&self, cx: &mut Context<Self>) -> AnyElement {
         let t = self.theme;
         let now = self.model.listen.state.speed;
-        // `.menu` of `ReaderListeningSpeed.dc.html`: 132 px wide, without the minimum width
-        // of a menu.
         let mut m = ui::menu(t, "listen-speed-menu")
             .tnum()
             .min_w(px(0.))
@@ -1154,10 +1023,7 @@ impl ReaderView {
             .as_ref()
             .filter(|_| !listen_state.narration)
             .map(|v| v.id.clone());
-        // A screen reader hears what the menu chooses: without a name, the menu takes the
-        // name of its first heading, "Natural menu". The menu says that a voice of the menu
-        // becomes the voice of the book (`listen::listen_in_voice`), as in Edit details.
-        // Orca 46 says no description of a menu: the voice chip says it too.
+        // Without a name, a screen reader takes the first heading: "Natural menu".
         let mut menu_a11y =
             gpui::A11y::labeled(gpui::Role::Menu, text!("reader-listen-voice-menu"));
         if self.voice_sets_book() {
@@ -1165,7 +1031,6 @@ impl ReaderView {
         }
         let mut m = ui::menu(t, "listen-voice-menu").w(px(248.)).a11y(menu_a11y);
         let mut first = true;
-        // The book's own narration, first (`ReaderNarrationVoice.dc.html`).
         if listen_state.narrated {
             m = m.child(
                 ui::menu_row_aside(
@@ -1199,10 +1064,6 @@ impl ReaderView {
                 let id = voice.id.clone();
                 let chosen = current.as_deref() == Some(voice.id.as_str());
                 let automatic = chosen && listen_state.automatic;
-                // Each voice says its spoken name, with its accent and its quality, as the
-                // voice chip and the start of listening say it ("Emma, British, Natural").
-                // The voice that Automatic picked says so, as the voice chip does, and what
-                // Return on it does: it is not the chosen voice of the book.
                 let mut a11y = gpui::A11y::labeled(
                     gpui::Role::MenuItemRadio,
                     model::spoken_voice_choice(voice, automatic),
@@ -1227,8 +1088,6 @@ impl ReaderView {
                 ));
             }
         }
-        // A book with an audiobook: it plays only in its voice (`.mnote` of
-        // `ReaderListeningVoiceAudiobook.dc.html`, 12 px, padding 4 px 10 px 6 px).
         let note = self.model.listen.audiobook_note().map(|note| {
             div()
                 .debug_selector(|| "listen-voice-audiobook-note".into())
@@ -1249,8 +1108,6 @@ impl ReaderView {
             .into_any_element()
     }
 
-    /// "Voices…" of the voice menu and of the offer: the voice picker of
-    /// the language of the book, over the reader (`ReaderVoicePicker.dc.html`).
     pub fn open_voice_picker(&mut self, cx: &mut Context<Self>) {
         self.popovers.listen_menu = None;
         let book_language = self.model.doc.book.language.clone();
@@ -1259,8 +1116,6 @@ impl ReaderView {
         };
         let backend = self.backend.clone();
         let theme = self.theme;
-        // The note names the book: the voice with the check reads it, or it keeps a voice
-        // of its own (`ReaderVoicePicker.dc.html`).
         let book = PickerBook {
             title: self.model.doc.book.title.clone(),
             own_voice: self.model.listen.book_voices.own.clone(),
@@ -1271,7 +1126,6 @@ impl ReaderView {
             let ready = sheet.read(cx).has_ready_voice();
             if *event == PickerEvent::Closed {
                 view.popovers.voice_picker = None;
-                // The offer asked for a voice, and one is ready now: listening starts.
                 if view.model.listen.offer.is_some() && ready {
                     view.model.listen.offer = None;
                     view.start_listening(cx);
@@ -1294,7 +1148,6 @@ impl ReaderView {
     }
 }
 
-/// A chip of the player bar with its menu above it.
 fn menu_anchor(chip: Stateful<Div>, menu: Option<AnyElement>) -> Div {
     let mut wrapper = div().relative().flex_none().child(chip);
     if let Some(menu) = menu {

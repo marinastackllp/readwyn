@@ -12,7 +12,6 @@ fn library() -> LibraryId {
     LibraryId("main".into())
 }
 
-/// The request of the page of `name` that `series` asked for last.
 fn asked(series: &mut SeriesState, name: &str) -> SeriesRequest {
     let shown = series.name.replace(name.to_owned());
     let request = series.load_request(Some(library()));
@@ -235,7 +234,6 @@ fn a_series_without_books_leaves_its_page_for_the_library() {
         view.apply_series_page(&dune, page(0)),
         SeriesPageApplied::Shown { go: None }
     );
-    // The page of the series of the same name in another library.
     let mut other = asked(&mut view.series, "Dune");
     other.library = LibraryId("other".into());
     assert_eq!(

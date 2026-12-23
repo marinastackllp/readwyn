@@ -1,6 +1,3 @@
-// The materials of the rooms and the furniture: original, simple, functional designs in pale
-// wood, white, wool, linen, ceramic, and brass.
-
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { woodTextures, floorTextures, noiseTexture, artAtlas, artSlot } from './textures.js';
@@ -12,10 +9,6 @@ import { logProp } from './props.js';
 
 let chairCount = 0;
 
-// The materials with the photo textures of .tools/library3d/ (src/assets.js). The flags in
-// `userData` choose the extras of the baked materials (src/look.js): `bevel` rounds the edges of
-// boxes, `floor` lays planks, `tintMap` keeps only the pattern of a texture and takes the colour of
-// the material.
 function photoMaterials(base) {
   const T = assets.textures;
   const set = (name, { rotate = false, normalScale = 0.5 } = {}) => {
@@ -40,8 +33,7 @@ function photoMaterials(base) {
   const wool = set('poly_wool_herringbone', { normalScale: 1.0 });
   const caban = set('caban', { normalScale: 0.8 });
   const m = { ...base };
-  // The bays: light white oak, whose grain and figure show from across a room (the maple veneer
-  // read as a flat colour). A lighter tint than the tables keeps the pale wood of the design.
+  // Not the maple veneer: from across a room, it reads as a flat colour.
   void maple;
   m.wood = new THREE.MeshStandardMaterial({ ...oak, color: new THREE.Color(1.42, 1.34, 1.22), roughness: 0.82, vertexColors: true });
   m.wood.userData.bevel = true;
@@ -66,7 +58,6 @@ function photoMaterials(base) {
   m.fabric = new THREE.MeshStandardMaterial({ ...caban, color: new THREE.Color(0x9da68f), roughness: 1 });
   m.fabric.userData.tintMap = 1;
   m.fabric.userData.tintRef = 0.2;
-  // Brass with a soft patina: the roughness and the colour vary a little over the surface.
   const patina = noiseTexture({ base: '#a0a0a0', amount: 70, scale: 24, seed: 41, size: 256 });
   patina.colorSpace = THREE.NoColorSpace;
   m.brass = new THREE.MeshStandardMaterial({ color: 0xc8a15e, metalness: 1, roughness: 0.42, roughnessMap: patina });
@@ -106,7 +97,6 @@ export function makeMaterials() {
     shade: new THREE.MeshStandardMaterial({ color: 0xf3ead8, roughness: 0.9, side: THREE.DoubleSide, emissive: 0xffd9a0, emissiveIntensity: 0.0 }),
     white: new THREE.MeshStandardMaterial({ color: 0xf4f2ee, roughness: 0.85 }),
   };
-  // Painted wood (skirting boards, radiators, wall plates): a warm white with a satin sheen.
   base.paint = new THREE.MeshStandardMaterial({ color: 0xf1efe9, roughness: 0.42, vertexColors: true });
   base.paint.userData.bevel = true;
   base.paintPlain = new THREE.MeshStandardMaterial({ color: 0xf1efe9, roughness: 0.38, side: THREE.DoubleSide });
@@ -114,7 +104,6 @@ export function makeMaterials() {
   return assets.ok ? photoMaterials(base) : base;
 }
 
-// A small seeded random generator (for the chairs and the things on a table).
 function makeRngLocal(seed) {
   let a = (seed * 2654435761) >>> 0;
   return () => {
@@ -126,13 +115,10 @@ function makeRngLocal(seed) {
   };
 }
 
-// Registers a lamp for the bake at dusk (src/gi.js): at `p` (world space), or at `local` in the
-// frame of `obj`. `c` is the intensity, `down` a lamp whose shade sends its light downward.
 export function addLamp(lamp) {
   LM.lamps?.push(lamp);
 }
 
-// Registers the glow of a lamp: lit at dusk, a dull shade in daylight (src/look.js).
 export function addGlow(material, on, off = new THREE.Color(0.75, 0.72, 0.66)) {
   LM.glows?.push({ material, on: on.clone(), off });
 }
@@ -150,7 +136,6 @@ function box(w, h, d, mat, x, y, z) {
   return m;
 }
 
-// A tapered round leg from the floor up to `height`.
 function leg(mat, x, z, height, top = 0.022, bottom = 0.014, tilt = [0, 0]) {
   const m = mesh(new THREE.CylinderGeometry(top, bottom, height, 16), mat);
   m.position.set(x, height / 2, z);
@@ -158,23 +143,18 @@ function leg(mat, x, z, height, top = 0.022, bottom = 0.014, tilt = [0, 0]) {
   return m;
 }
 
-// A lounge chair: a wide oak frame with flat arms, a low seat cushion, and a tilted back cushion.
-// Faces +z. Returns the group and its footprint (half sizes) for collision.
 export function armchair(mats) {
   const g = new THREE.Group();
   const W = 0.78, D = 0.78, seatH = 0.38;
-  // Legs, splayed a little.
   for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
     g.add(leg(mats.oak, sx * (W / 2 - 0.05), sz * (D / 2 - 0.06), 0.3, 0.02, 0.014, [sz * 0.06, -sx * 0.06]));
   }
-  // The seat frame and the arms.
   g.add(box(W, 0.04, D - 0.04, mats.oak, 0, 0.3, 0));
   for (const sx of [-1, 1]) {
     g.add(box(0.07, 0.025, D, mats.oak, sx * (W / 2 - 0.035), 0.6, 0.02));
     g.add(box(0.035, 0.3, 0.035, mats.oak, sx * (W / 2 - 0.035), 0.45, D / 2 - 0.05));
     g.add(box(0.035, 0.3, 0.035, mats.oak, sx * (W / 2 - 0.035), 0.45, -D / 2 + 0.08));
   }
-  // Cushions.
   const seat = mesh(new RoundedBoxGeometry(W - 0.16, 0.13, D - 0.12, 4, 0.05), mats.fabric);
   seat.position.set(0, seatH, 0.03);
   g.add(seat);
@@ -182,7 +162,6 @@ export function armchair(mats) {
   back.position.set(0, 0.66, -D / 2 + 0.1);
   back.rotation.x = -0.24;
   g.add(back);
-  // The back frame.
   const frame = box(W - 0.12, 0.035, 0.03, mats.oak, 0, 0.88, -D / 2 + 0.03);
   frame.rotation.x = -0.24;
   g.add(frame);
@@ -193,7 +172,6 @@ export function armchair(mats) {
   return { group: g, half: [W / 2, D / 2] };
 }
 
-// A floor lamp: a weighted brass base, a slim stem, an arm, and a linen shade with a warm bulb.
 export function floorLamp(mats, { light: withLight = true, glow = 0 } = {}) {
   const g = new THREE.Group();
   const base = mesh(new THREE.CylinderGeometry(0.15, 0.16, 0.025, 40), mats.brassSatin);
@@ -226,7 +204,6 @@ export function floorLamp(mats, { light: withLight = true, glow = 0 } = {}) {
   return { group: g, light, half: [0.16, 0.16] };
 }
 
-// A small round side table with a lower shelf.
 export function sideTable(mats) {
   const g = new THREE.Group();
   const top = mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.024, 48), mats.oak);
@@ -242,7 +219,6 @@ export function sideTable(mats) {
   return { group: g, radius: 0.25 };
 }
 
-// A ceramic vase turned on a profile.
 export function vase(mats, height = 0.22, mat = null) {
   const pts = [];
   const prof = [[0, 0], [0.04, 0], [0.055, 0.02], [0.06, 0.06], [0.05, 0.13], [0.028, 0.18], [0.024, 0.21], [0.03, 0.22]];
@@ -250,8 +226,6 @@ export function vase(mats, height = 0.22, mat = null) {
   return mesh(new THREE.LatheGeometry(pts, 40), mat ?? mats.glaze);
 }
 
-// A potted plant: a ceramic pot and a cluster of long leaves.
-// `lean` makes a plant of fewer triangles, for a large hall with many plants.
 export function plant(mats, scale = 1, seed = 1, { lean = false } = {}) {
   const g = new THREE.Group();
   const pot = mesh(new THREE.CylinderGeometry(0.075 * scale, 0.06 * scale, 0.12 * scale, lean ? 20 : 32), mats.ceramic);
@@ -279,7 +253,6 @@ export function plant(mats, scale = 1, seed = 1, { lean = false } = {}) {
   return g;
 }
 
-// A plane that shows the next artwork of the atlas (src/textures.js).
 export function slotPlane(w, h, slot = null) {
   const g = new THREE.PlaneGeometry(w, h);
   const [u0, v0, u1, v1] = artSlot(slot);
@@ -288,7 +261,6 @@ export function slotPlane(w, h, slot = null) {
   return g;
 }
 
-// A framed print that leans on the back of a shelf.
 export function framedPrint(mats, w = 0.2, h = 0.26) {
   const g = new THREE.Group();
   const t = 0.018;
@@ -304,7 +276,6 @@ export function framedPrint(mats, w = 0.2, h = 0.26) {
   return g;
 }
 
-// A brass bookend: an upright plate on a base that slides under the books.
 export function bookend(mats, height = 0.14) {
   const g = new THREE.Group();
   g.add(box(0.004, height, 0.11, mats.black, 0, height / 2, 0));
@@ -312,7 +283,6 @@ export function bookend(mats, height = 0.14) {
   return g;
 }
 
-// A linen storage box for the lowest shelf.
 export function storageBox(mats, w = 0.38, h = 0.22, d = 0.27) {
   const g = new THREE.Group();
   const b = mesh(new RoundedBoxGeometry(w, h, d, 2, 0.008), mats.linen);
@@ -323,7 +293,6 @@ export function storageBox(mats, w = 0.38, h = 0.22, d = 0.27) {
   return g;
 }
 
-// A brass plate with engraved text, as a mesh of the given size in metres.
 export function brassPlate(lines, w, h, { pxPerMetre = 2400, sizes = null } = {}) {
   const c = document.createElement('canvas');
   c.width = Math.round(w * pxPerMetre);
@@ -337,9 +306,7 @@ export function brassPlate(lines, w, h, { pxPerMetre = 2400, sizes = null } = {}
   return m;
 }
 
-// A low wool rug. It is a box of src/geometry.js, so that the bake gives it a light map: the
-// shadows of the furniture on it. Add it to the scene group, not to a group that merges.
-// The rug lies at (x, y, z) in world space, turned by `rotY` (0 or a quarter turn).
+// Add it to the scene group, not to a group that merges: the bake gives it a light map of its own.
 export function rug(mats, w, d, { x = 0, y = 0, z = 0, rotY = 0 } = {}) {
   if (Math.abs(Math.sin(rotY)) > 0.5) [w, d] = [d, w];
   const b = new BoxBuilder({ texMetres: 0.5 });
@@ -349,12 +316,6 @@ export function rug(mats, w, d, { x = 0, y = 0, z = 0, rotY = 0 } = {}) {
   return m;
 }
 
-// A long reading table of oak with benches or chairs on both sides, built into a BoxBuilder.
-// `alongX` turns it to run along x; `y` is the height of the floor. Returns the positions of its
-// table lamps and its floor rectangle [x0, z0, x1, z1] (with the seats) for collision.
-// With `props` (a group) and `mats`, the chairs are detailed oak chairs (src/things.js), pulled
-// out a little and turned at random, and the table holds open books, stacks, and small things
-// (with `picker`, src/props.js).
 export function addReadingTable(builder, { cx, cz, length, alongX = false, seats = 'benches', y = 0, props = null, mats = null, picker = null, seed = 1 }) {
   const L = length / 2;
   const bx = (u0, y0, v0, u1, y1, v1, grain) => (alongX
@@ -375,8 +336,7 @@ export function addReadingTable(builder, { cx, cz, length, alongX = false, seats
         const v = -L + (length * (k + 0.5)) / n + rng() * 0.08 - 0.04;
         const u = side * (0.62 + rng() * 0.14);
         const c = chair(mats.oak);
-        // Each chair gets one of 12 turns (0.04 rad apart, in a jumping order) and one of 4 sizes
-        // (2 % apart): 48 chairs in a row before a turn and a size come again, so that no two
+        // 12 turns and 4 sizes: 48 chairs before a turn and a size come again, so that no two
         // chairs of a view stand the same way.
         const q = chairCount++;
         const yaw = (alongX ? (side < 0 ? 0 : Math.PI) : -side * Math.PI / 2) + (((q * 5) % 12) / 11 - 0.5) * 0.44;
@@ -388,7 +348,6 @@ export function addReadingTable(builder, { cx, cz, length, alongX = false, seats
       }
     }
   } else {
-    // Oak chairs, pulled out a little: a seat, four legs, two back posts, and a curved back rail.
     const n = Math.max(2, Math.floor(length / 0.75));
     for (const side of [-1, 1]) {
       for (let k = 0; k < n; k++) {
@@ -402,7 +361,6 @@ export function addReadingTable(builder, { cx, cz, length, alongX = false, seats
       }
     }
   }
-  // Things on the table, between the lamps: open books, stacks, and small things.
   if (props) {
     const rng = makeRngLocal(seed + 101);
     const slots = Math.max(2, Math.round(length / 1.1));
@@ -450,7 +408,6 @@ function instanced(group, geo, mat, list, cast = true) {
 
 const brassShade = new THREE.MeshStandardMaterial({ color: 0xc9a25a, metalness: 1, roughness: 0.35, side: THREE.DoubleSide });
 
-// Brass table lamps at [x, y, z]: a base, a stem, a shade, and the glow under it. Instanced.
 export function addTableLamps(group, mats, lamps) {
   instanced(group, new THREE.CylinderGeometry(0.07, 0.08, 0.02, 24), mats.brassSatin, lamps.map(([x, y, z]) => at(x, y, z)));
   instanced(group, new THREE.CylinderGeometry(0.008, 0.008, 0.36, 10), mats.brass, lamps.map(([x, y, z]) => at(x, y + 0.17, z)));
@@ -463,9 +420,7 @@ export function addTableLamps(group, mats, lamps) {
   for (const [x, y, z] of lamps) addLamp({ p: [x, y + 0.31, z], r: 0.03, c: [0.9, 0.7, 0.45], down: true });
 }
 
-// Brass pendants at [x, z, ceilingY]: a cord from the ceiling, a shade, and the glow. Instanced.
-// `y` is the height of the shade; `scale` sizes the shade.
-// A pendant may give its own shade height as a fourth value.
+// `pendants` holds [x, z, ceilingY], and a fourth value for a shade height of its own.
 export function addPendants(group, mats, pendants, { y = 2.45, scale = 1 } = {}) {
   const yy = (p) => p[3] ?? y;
   instanced(group, new THREE.CylinderGeometry(0.003, 0.003, 1, 6), mats.black, pendants.map((p) => at(p[0], (yy(p) + p[2]) / 2, p[1], 1, p[2] - yy(p), 1)), false);
@@ -478,7 +433,6 @@ export function addPendants(group, mats, pendants, { y = 2.45, scale = 1 } = {})
   for (const p of pendants) addLamp({ p: [p[0], yy(p) - 0.03 * scale, p[1]], r: 0.05 * scale, c: [4.5, 3.4, 2.2], down: true });
 }
 
-// Brass balusters at [x, y, z] (the foot of each), `height` tall. Instanced.
 export function addBalusters(group, mats, feet, height) {
   instanced(group, new THREE.CylinderGeometry(0.01, 0.01, height, 5, 1, true), mats.brass, feet.map(([x, y, z]) => at(x, y + height / 2, z)), false);
 }

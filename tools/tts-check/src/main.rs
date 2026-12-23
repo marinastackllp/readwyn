@@ -11,34 +11,6 @@
 //! tts-check compare [--tools DIR] [--corpus DIR] [--words N] [--out FILE]
 //! tts-check phonemes --tag TAG --text TEXT
 //! ```
-//!
-//! - `fetch` downloads the packs of the catalog into `<tools>/tts/` and a Whisper model
-//!   into `<tools>/whisper/`, and checks each file against its SHA-256.
-//! - `books` downloads the books of the check of a book (default list
-//!   `corpus/listening-books.json` of the private files, `ryn_test_rules::private`) into
-//!   `<tools>/books/speech/`, one book at a time, and checks each SHA-256.
-//! - `book` lets one voice read chapters of books through the path of the app, and
-//!   compares what Whisper hears with the words of the books (`src/book.rs`). Without
-//!   `--books`, it reads the books of the list in the language of the voice. The default
-//!   is 3400 words of each book, at most 600 after each heading (more if a book has too
-//!   few parts), windows of Whisper of 28 s, and the output folder `book-check/<voice>`.
-//!   `--reuse` names the `units.json` of an earlier run of the same voice and the same
-//!   Whisper model: a unit with the same voice input keeps the words that Whisper heard there.
-//! - `rescore` scores the heard words of a `units.json` of `book` again, with the
-//!   expected words of today, and writes `report.md` and `units.json` into DIR: two runs
-//!   of `book` compare with the same expected words.
-//! - `pronounce` lets each voice speak the test sentences of its language
-//!   (`data/sentences/<language>.txt`), transcribes the audio with Whisper in that
-//!   language, and writes the word error rate per voice and per sentence.
-//! - `compare` phonemizes the frequent words of each language with `piper-plus-g2p` and
-//!   with the program `espeak-ng`, and writes how often they differ. It also lists the
-//!   symbols of the phonemizers that a voice drops. The words come from the books of the
-//!   folder `--corpus` (default `corpus` of the private files).
-//! - `phonemes` prints what each phonemizer of `ryn-tts` and espeak-ng make of one text
-//!   in the language TAG ("fr-FR").
-//!
-//! `<tools>` is `$READWYN_TOOLS`, else `.tools`. The Whisper model is `large-v3-turbo`
-//! unless `--whisper` names `small`.
 
 mod book;
 mod compare;
@@ -117,14 +89,10 @@ fn whisper_model(args: &Args) -> Result<&'static fetch::WhisperModel, String> {
     fetch::whisper_model(name).ok_or_else(|| format!("no Whisper model “{name}”"))
 }
 
-/// The file or the folder `relative` of the private files (`ryn_test_rules::private`), or
-/// the cause of their absence with the remedy.
 fn private_file(relative: &str) -> Result<PathBuf, String> {
     Ok(ryn_test_rules::private::folder()?.join(relative))
 }
 
-/// The list of the books of the check of a book: `--list`, else the list of the private
-/// files.
 fn book_list(args: &Args) -> Result<PathBuf, String> {
     match args.get("list") {
         Some(list) => Ok(PathBuf::from(list)),
@@ -132,7 +100,6 @@ fn book_list(args: &Args) -> Result<PathBuf, String> {
     }
 }
 
-/// The folder of the downloaded books: `--out` of `books`, else `<tools>/books/speech`.
 fn book_folder(args: &Args, tools: &std::path::Path) -> PathBuf {
     match (args.command.as_str(), args.get("out")) {
         ("books", Some(out)) => PathBuf::from(out),

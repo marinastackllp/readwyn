@@ -1,12 +1,3 @@
-//! The samples of the voices: what the play button of Settings plays.
-//!
-//! A ready voice speaks the sample text of its language ([`text`]). A voice that is not
-//! on this computer plays the clip that ships with the app ([`clip`]): an Ogg Opus file of
-//! a few seconds, with the AI mark, that `cargo run -p ryn-tts --example make-samples`
-//! makes from the voices. A clip is not a voice and not a model: a fresh install still has
-//! no voice on disk.
-
-/// The sample text of a language (a BCP 47 primary tag). Readwyn's own text.
 pub fn text(language: &str) -> &'static str {
     match language {
         // Not UI text: a sample sentence in the language of the voice, which the voice speaks: data of that language.
@@ -37,7 +28,6 @@ pub fn text(language: &str) -> &'static str {
     }
 }
 
-/// The clip of the voice `id` that ships with the app, if there is one.
 pub fn clip(id: &str) -> Option<&'static [u8]> {
     crate::clips::CLIPS
         .iter()

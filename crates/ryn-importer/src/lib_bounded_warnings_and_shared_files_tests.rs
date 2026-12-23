@@ -1,12 +1,7 @@
-//! A calibre library from outside: a book with 1,000 rows of `data` that each give a
-//! warning, a title of many KB in each warning, many identifiers of one scheme, and one
-//! file of zeros under several formats through symbolic links.
-
 use super::*;
 
 use ryn_fixtures::calibre;
 
-/// The standard library with `sql` run on its `metadata.db`.
 fn library_with(sql: &str) -> (tempfile::TempDir, PathBuf) {
     let dir = tempfile::tempdir().unwrap();
     let source = dir.path().join("Calibre Library");
@@ -16,7 +11,6 @@ fn library_with(sql: &str) -> (tempfile::TempDir, PathBuf) {
     (dir, source)
 }
 
-/// The records of the book with the calibre ID `id`, and the warnings of the book.
 fn events_of(dir: &Path, library: &CalibreLibrary, id: i64) -> (Vec<Event>, Vec<String>) {
     let index = library.rows.iter().position(|row| row.id == id).unwrap();
     let blobs = BlobStore::new(dir.join("blobs"));
@@ -137,7 +131,6 @@ fn one_file_is_copied_under_one_format_and_zeros_are_no_book() {
         .unwrap();
     let epub_only = before.books()[dune].bytes;
     let folder = source.join("Frank Herbert/Dune (1)");
-    // A file of zeros with a hole: it takes no room on the disk.
     let zeros = std::fs::File::create(folder.join("Dune - Frank Herbert.pdf")).unwrap();
     zeros.set_len(1024 * 1024).unwrap();
     drop(zeros);
@@ -148,7 +141,6 @@ fn one_file_is_copied_under_one_format_and_zeros_are_no_book() {
         )
         .unwrap();
     }
-    // A link to the EPUB is the EPUB, not a second book under another format.
     std::os::unix::fs::symlink(
         "Dune - Frank Herbert.epub",
         folder.join("Dune - Frank Herbert.oeb"),

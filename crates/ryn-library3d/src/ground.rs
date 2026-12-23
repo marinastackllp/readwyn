@@ -1,89 +1,46 @@
-//! The spine made from the cover: the ground of the spine image, the ink of the title,
-//! and the panel behind the title. The rules read pixels only; the backend reads and
-//! writes the files. The result is an image of 64 × 512 pixels with the head at the top
-//! (`SPINE_IMAGE_WIDTH` × `SPINE_IMAGE_HEIGHT`): the ground, the ink of the title, and
-//! the panel behind the title, if any.
-
 use ryn_api::{Rgb, SPINE_IMAGE_HEIGHT, SPINE_IMAGE_WIDTH};
 
 use crate::spine::{GROUPS, color_groups, cover_color};
 
-/// The version of the rules of this module. The cache of the spine images keys each image
-/// by it: a change of the rules makes every ground again, so a change of the rules must
-/// raise it (`a_change_of_the_rules_raises_their_version` pins the result of eight sample
-/// covers to the version).
 pub const RULES_VERSION: u32 = 2;
 
-/// The left strip of the cover, the part next to the spine on a real book: from the left
-/// edge to this fraction of the width.
 pub const STRIP: f64 = 0.06;
-/// The part of the cover that gives the column of colours: from the left edge to this
-/// fraction of the width.
 pub const QUARTER: f64 = 0.25;
 pub const COLUMN_ROWS: usize = 32;
-/// A row of the column takes the colour of a group of the left quarter only if the group
-/// fills at least this share of the row (after the smoothing of the shares); else it
-/// takes the main colour of the whole left quarter.
 pub const ROW_DOMINANCE: f32 = 0.5;
-/// The rules scale the strip to this height before they measure its detail, so that
-/// the thresholds hold for a cover of any size: the height of a grid thumbnail.
+/// The height of a grid thumbnail. The thresholds hold only at this height.
 pub const MEASURE_HEIGHT: usize = 480;
-/// A plain strip has a mean step between neighbouring pixels of at most this many levels
-/// of 255 (the step of a pair is the largest step of its three channels).
 pub const PLAIN_MEAN_STEP: f32 = 6.0;
-/// A step between two neighbouring columns of the strip of more than this many levels is
-/// sharp.
 pub const SHARP_STEP: f32 = 40.0;
-/// A plain strip has a sharp step across it in at most this fraction of its rows.
 pub const PLAIN_SHARP_ROWS: f32 = 0.05;
-/// The ground under the title: from this fraction of the height of the spine to the
-/// next. The renderer places the title and the author between the bands, nearly from the
-/// head to the tail; the ground does not know their exact place.
+/// The renderer places the title and the author nearly from the head to the tail.
 pub const TITLE_ZONE: (f64, f64) = (0.10, 0.90);
-/// The ground under the title is busy, and gets a panel, if the relative luminance of
-/// its blocks of 8 × 8 pixels varies by more than this (without the [`OUTLIERS`] at each
-/// end).
 pub const PANEL_VARIATION: f32 = 0.4;
-/// The least contrast ratio of the ink to the ground under the title (WCAG).
 pub const MIN_CONTRAST: f32 = 4.5;
-/// The ground under the title gets a panel if no ink reaches this contrast ratio on every
-/// part of it: the least contrast of large text (WCAG). A title on a spine is large text.
+/// The least contrast of large text (WCAG): a title on a spine is large text.
 pub const LEGIBLE_CONTRAST: f32 = 3.0;
-/// The measures of the ground under the title leave out this share of its blocks at each
-/// end, so that a thin line (a crack, a rule) does not count.
+/// Left out at each end, so that a thin line (a crack, a rule) does not count.
 pub const OUTLIERS: f32 = 0.05;
-/// A colour group of the cover can be the ink if it has this share of the pixels: the
-/// size of a title on a cover.
+/// The size of a title on a cover.
 pub const INK_SHARE: (f64, f64) = (0.02, 0.20);
-/// The ink if no colour of the cover has enough contrast: the off-white and the near
-/// black of the inks of the renderer (`Ink::Light`, `Ink::Dark`).
+/// The colours of `Ink::Light` and `Ink::Dark` of the renderer.
 pub const OFF_WHITE: Rgb = Rgb(239, 234, 221);
 pub const NEAR_BLACK: Rgb = Rgb(36, 34, 31);
-/// The grain of a column of colours: each pixel is lighter or darker by up to this many
-/// levels of 255.
 const GRAIN: f32 = 2.5;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Ground {
-    /// RGBA8, [`SPINE_IMAGE_WIDTH`] × [`SPINE_IMAGE_HEIGHT`] pixels, the head at the top.
     pub rgba: Vec<u8>,
     pub ink: Rgb,
-    /// The colour of the panel behind the title, if the ground under the title is busy.
     pub panel: Option<Rgb>,
-    /// True if the left strip of the cover is plain and the ground is that strip; false if
-    /// the ground is a column of the main colours of the left quarter.
     pub plain: bool,
 }
 
-/// The detail of the left strip of a cover, at [`MEASURE_HEIGHT`].
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Detail {
-    /// The mean step between neighbouring pixels (across and along the strip), in levels
-    /// of 255.
     pub mean_step: f32,
-    /// The fraction of the rows with a step of more than [`SHARP_STEP`] across the strip.
-    /// The step between the first two columns does not count: the edge of a scan or of
-    /// a scaled image often has a line of one pixel.
+    /// The step between the first two columns does not count: the edge of a scan or of a scaled
+    /// image often has a line of one pixel.
     pub sharp_rows: f32,
 }
 
@@ -93,11 +50,9 @@ impl Detail {
     }
 }
 
-/// A pixel in sRGB, 0 to 255 for each channel.
+/// sRGB, 0 to 255 for each channel.
 type Px = [f32; 3];
 
-/// The rows of the spine image under the title: from the first to the row before the
-/// second ([`TITLE_ZONE`]).
 pub fn title_rows() -> (u32, u32) {
     let h = f64::from(SPINE_IMAGE_HEIGHT);
     (
@@ -106,18 +61,15 @@ pub fn title_rows() -> (u32, u32) {
     )
 }
 
-/// The relative luminance of a colour (WCAG): 0 for black, 1 for white.
 pub fn luminance(c: Rgb) -> f32 {
     0.2126 * linear(c.0) + 0.7152 * linear(c.1) + 0.0722 * linear(c.2)
 }
 
-/// The contrast ratio of two colours (WCAG): 1 to 21.
 pub fn contrast(a: Rgb, b: Rgb) -> f32 {
     let (la, lb) = (luminance(a), luminance(b));
     (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
 }
 
-/// Off-white or near black, whichever has more contrast to `c`.
 pub fn plain_ink(c: Rgb) -> Rgb {
     if contrast(OFF_WHITE, c) >= contrast(NEAR_BLACK, c) {
         OFF_WHITE
@@ -140,14 +92,10 @@ fn to_rgb(p: Px) -> Rgb {
     Rgb(c(p[0]), c(p[1]), c(p[2]))
 }
 
-/// The largest step of the three channels between two pixels.
 fn step(a: Px, b: Px) -> f32 {
     (0..3).map(|c| (a[c] - b[c]).abs()).fold(0.0, f32::max)
 }
 
-/// The source pixels that each of `n` target pixels covers, of `len` source pixels, with
-/// their weights: the share of the target pixel that each covers. The weights of a target
-/// pixel sum to 1.
 fn box_weights(len: usize, n: usize) -> Vec<Vec<(usize, f32)>> {
     let span = len as f64 / n as f64;
     (0..n)
@@ -163,9 +111,6 @@ fn box_weights(len: usize, n: usize) -> Vec<Vec<(usize, f32)>> {
         .collect()
 }
 
-/// The columns `x0..x1` of an RGB8 image of `width` × `height` pixels, scaled to `w` × `h`
-/// pixels with a box filter: each pixel is the mean of the area of the source that it
-/// covers.
 fn scale(
     rgb: &[u8],
     width: usize,
@@ -202,8 +147,6 @@ fn scale(
     out
 }
 
-/// The pixels of the columns `x0..x1` and the rows `y0..y1`, about `across` × `down` of
-/// them at even steps: the colours as they are, not mixed.
 fn sample(
     rgb: &[u8],
     width: usize,
@@ -228,8 +171,6 @@ fn strip_columns(width: usize) -> usize {
     ((width as f64 * STRIP).round() as usize).clamp(1, width)
 }
 
-/// The detail of the left strip of a cover of `width` × `height` pixels, RGB8, rows from
-/// the top. `None` for an empty image.
 pub fn strip_detail(width: u32, height: u32, rgb: &[u8]) -> Option<Detail> {
     let (width, height) = (width as usize, height as usize);
     if width == 0 || height == 0 || rgb.len() < width * height * 3 {
@@ -267,7 +208,6 @@ pub fn strip_detail(width: u32, height: u32, rgb: &[u8]) -> Option<Detail> {
     })
 }
 
-/// A random value from -1 to 1 for the pixel (`x`, `y`), the same on every run.
 fn grain(x: u32, y: u32) -> f32 {
     let mut h = x.wrapping_mul(0x9e37_79b1) ^ y.wrapping_mul(0x7feb_352d) ^ 0x5bd1_e995;
     h ^= h >> 16;
@@ -278,7 +218,6 @@ fn grain(x: u32, y: u32) -> f32 {
     (h & 0xffff) as f32 / 32767.5 - 1.0
 }
 
-/// Smooths `values` over their order: a binomial filter of 5 taps, with the ends held.
 fn smooth<const N: usize>(values: &mut [[f32; N]]) {
     let before = values.to_vec();
     let last = before.len() as isize - 1;
@@ -290,12 +229,7 @@ fn smooth<const N: usize>(values: &mut [[f32; N]]) {
     }
 }
 
-/// The column of colours: for each of [`COLUMN_ROWS`] rows of the cover, the main colour
-/// of the left quarter in that row, smoothed over the rows, as one colour for each row of
-/// the spine image. The rows share the colour groups of the whole left quarter, and a
-/// row takes its main group only if the group fills [`ROW_DOMINANCE`] of the row; else
-/// the row takes the main colour of the whole left quarter. A busy quarter thus gives one
-/// calm colour, and a band that fills the rows (a dark head) stays.
+/// A busy quarter gives one calm colour, but a band that fills the rows (a dark head) stays.
 fn column(rgb: &[u8], width: usize, height: usize) -> Vec<Px> {
     let quarter = ((width as f64 * QUARTER).round() as usize).clamp(1, width);
     let rows: Vec<Vec<[u8; 3]>> = (0..COLUMN_ROWS)
@@ -346,7 +280,6 @@ fn column(rgb: &[u8], width: usize, height: usize) -> Vec<Px> {
             .collect();
     smooth(&mut colours);
     smooth(&mut colours);
-    // Between the centres of the rows, a linear blend.
     let rows_per = SPINE_IMAGE_HEIGHT as f32 / COLUMN_ROWS as f32;
     (0..SPINE_IMAGE_HEIGHT)
         .map(|y| {
@@ -358,7 +291,6 @@ fn column(rgb: &[u8], width: usize, height: usize) -> Vec<Px> {
         .collect()
 }
 
-/// The mean colour of each block of 8 × 8 pixels of the ground under the title.
 fn title_blocks(ground: &[Px]) -> Vec<Rgb> {
     let (top, bottom) = title_rows();
     let w = SPINE_IMAGE_WIDTH;
@@ -382,7 +314,6 @@ fn title_blocks(ground: &[Px]) -> Vec<Rgb> {
     blocks
 }
 
-/// The value at the share `p` of the sorted `values` (0: the least). 0 without values.
 fn percentile(mut values: Vec<f32>, p: f32) -> f32 {
     if values.is_empty() {
         return 0.0;
@@ -391,10 +322,6 @@ fn percentile(mut values: Vec<f32>, p: f32) -> f32 {
     values[((values.len() - 1) as f32 * p).round() as usize]
 }
 
-/// The ink with the most contrast to the colours of `behind`: a colour group of the
-/// cover with a share of [`INK_SHARE`], else off-white or near black, else white or black.
-/// The contrast of an ink is its least contrast to `behind`, without the lowest
-/// [`OUTLIERS`]. Gives the ink and its contrast.
 fn ink(groups: &[(Rgb, f64)], behind: &[Rgb]) -> (Rgb, f32) {
     let least = |ink: Rgb| {
         let contrasts = behind.iter().map(|&b| contrast(ink, b)).collect();
@@ -425,20 +352,6 @@ fn ink(groups: &[(Rgb, f64)], behind: &[Rgb]) -> (Rgb, f32) {
         .expect("a list of two inks has a best ink")
 }
 
-/// The spine of a cover of `width` × `height` pixels, RGB8, rows from the top. `None` for
-/// an empty image.
-///
-/// - The ground: the left strip ([`STRIP`]) scaled to the spine image, if it is plain
-///   ([`Detail::plain`]); else the column of the main colours of the left quarter, with a
-///   faint grain.
-/// - The ink: the colour group of the cover with a share of [`INK_SHARE`] and the most
-///   contrast to the ground under the title; if its contrast is below [`MIN_CONTRAST`],
-///   off-white or near black, whichever has more contrast; if that is below it too, white
-///   or black.
-/// - The panel: if the luminance of the ground under the title varies by more than
-///   [`PANEL_VARIATION`], or if the ink does not reach [`LEGIBLE_CONTRAST`] on it, the
-///   panel has the main colour of the ground under the title, and the ink is chosen again
-///   for the panel.
 pub fn ground(width: u32, height: u32, rgb: &[u8]) -> Option<Ground> {
     let detail = strip_detail(width, height, rgb)?;
     let (width, height) = (width as usize, height as usize);

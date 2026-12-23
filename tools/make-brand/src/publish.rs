@@ -1,23 +1,11 @@
-//! `ryn-make-brand publish-icons OUT`: the accent icons that the app downloads.
-//! `docs/information/interface.md`, "Make and publish the design assets", gives their upload.
-//!
-//! For each accent but Cobalt, the tool compiles `design/brand/app-icon/<accent>/Readwyn.icon`
-//! with `actool` and the arguments of `tools/make-app`, into `Assets.car`. It writes each file
-//! once into `OUT/icons/<sha256>` (the files to upload to the key `icons/<sha256>` of the R2
-//! bucket `readwyn-downloads`), and writes their table, `crates/ryn-assets/src/accent_icons_table.rs`.
-//!
-//! `actool` does not give the same bytes twice: each run gives a new SHA-256 at the same size.
-//! The table that the app pins is the table of the files on the server. Run the tool again only
-//! for a changed icon, and upload its files with the table.
+//! `actool` does not give the same bytes twice: each run gives a new SHA-256. Run the tool only for
+//! a changed icon, and upload its files with the table.
 
 use std::path::Path;
 use std::process::Command;
 
 use crate::theme::THEMES;
 
-/// The options of `actool`, besides `--compile` and `--output-partial-info-plist`.
-/// `tools/make-app` compiles the bundle icon with the same options
-/// (`make_app_compiles_the_bundle_icon_with_the_same_options`).
 pub const ACTOOL_OPTIONS: [(&str, &str); 6] = [
     ("--app-icon", "Readwyn"),
     ("--platform", "macosx"),
@@ -27,10 +15,8 @@ pub const ACTOOL_OPTIONS: [(&str, &str); 6] = [
     ("--development-region", "en"),
 ];
 
-/// The table file: the folder `crates/ryn-assets/src` of the repository.
 pub const TABLE: &str = "crates/ryn-assets/src/accent_icons_table.rs";
 
-/// One compiled icon: the accent id, the size, and the SHA-256 of `Assets.car`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Published {
     pub accent: String,
@@ -38,12 +24,9 @@ pub struct Published {
     pub sha256: String,
 }
 
-/// The Rust source of the table of `icons`.
 pub fn table(icons: &[Published]) -> String {
     let mut out = String::from(
-        "//! The accent icons on readwyn.com: the `Assets.car`\n\
-         //! of each accent but Cobalt. Each icon is about 1.6 MB.\n\
-         //! `cargo run --release -p ryn-make-brand -- publish-icons OUT` writes this file: do not edit it.\n\n\
+        "//! `cargo run --release -p ryn-make-brand -- publish-icons OUT` writes this file: do not edit it.\n\n\
          use crate::accent_icons::IconFile;\n\n\
          pub(crate) const ICONS: &[IconFile] = &[\n",
     );
@@ -83,8 +66,6 @@ fn compile(repo: &Path, accent: &str, work: &Path) -> Result<Vec<u8>, String> {
     std::fs::read(&car).map_err(|e| format!("{}: {e}", car.display()))
 }
 
-/// Compiles the icon of each accent but Cobalt, writes `OUT/icons/<sha256>`, and writes the
-/// table.
 pub fn publish_icons(repo: &Path, out: &Path) -> Result<Vec<Published>, String> {
     let hosted = out.join("icons");
     std::fs::create_dir_all(&hosted)

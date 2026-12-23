@@ -87,15 +87,23 @@ fn doc() -> ReaderDoc {
     .doc
 }
 
-fn font(id: u64) -> AddedFont {
-    AddedFont {
-        id,
-        family: format!("Family {id}"),
-        faces: vec![],
+fn font(id: u64) -> FontAdd {
+    FontAdd {
+        font: AddedFont {
+            id,
+            family: format!("Family {id}"),
+            faces: vec![],
+        },
+        other_faces: vec![],
+        new_files: vec![stored(id)],
     }
 }
 
-fn file(name: &str, added: ApiResult<AddedFont>) -> AddedFontFile {
+fn stored(id: u64) -> PathBuf {
+    PathBuf::from(format!("/fonts/{id}.font"))
+}
+
+fn file(name: &str, added: ApiResult<FontAdd>) -> AddedFontFile {
     (PathBuf::from(name), added)
 }
 
@@ -133,7 +141,7 @@ fn a_font_that_does_not_load_is_forgotten_and_leaves_its_message() {
     assert_eq!(
         applied,
         FontsAdded {
-            forget: vec![1],
+            forget: vec![(1, vec![stored(1)])],
             chosen: None,
         }
     );

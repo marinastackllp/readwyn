@@ -101,8 +101,7 @@ fn a_tally_with_a_failure_fails_and_one_without_a_run_does_not_run() {
     assert_eq!(tally.finish(folder), Verdict::Fail);
 }
 
-/// A repository with the ignore rules of the folders of a build, as the root of this
-/// repository has them: the tree of a work container has no `.git`.
+/// The tree of a work container has no `.git`, so the test makes its own repository.
 fn ignoring_repo() -> tempfile::TempDir {
     let repo = tempfile::tempdir().unwrap();
     let mut git = Command::new("git");
@@ -116,10 +115,8 @@ fn ignoring_repo() -> tempfile::TempDir {
     repo
 }
 
-/// The tree of the tests of the removal in the temporary home of the VM.
 const TREE: &str = "journeys-tree-a";
 
-/// The files of `files` in a temporary home, in the tree [`TREE`].
 fn vm_home(files: &[&str]) -> tempfile::TempDir {
     let home = tempfile::tempdir().unwrap();
     for file in files {
@@ -130,14 +127,12 @@ fn vm_home(files: &[&str]) -> tempfile::TempDir {
     home
 }
 
-/// Runs a script of the VM in `home`.
 fn in_vm(home: &Path, script: &str, input: Option<&[u8]>) -> Vec<u8> {
     let mut shell = Command::new("sh");
     shell.args(["-c", script]).env("HOME", home);
     call(&mut shell, input, CALL_LIMIT, "a script of the VM").unwrap()
 }
 
-/// The stale files of `home` for a tree of `tree`, after their removal.
 fn prune(home: &Path, repo: &Path, tree: &[&str]) -> Vec<String> {
     let listed = in_vm(home, &mac_files_script(TREE), None);
     let sums: Vec<(String, String)> = tree.iter().map(|p| ("0".into(), (*p).into())).collect();
@@ -151,7 +146,6 @@ fn prune(home: &Path, repo: &Path, tree: &[&str]) -> Vec<String> {
 
 #[test]
 fn the_macos_sync_removes_each_file_that_the_tree_does_not_have() {
-    // An earlier send left `crates/old.rs` in the tree of the VM.
     let repo = ignoring_repo();
     let home = vm_home(&[
         "crates/a/lib.rs",
@@ -164,8 +158,6 @@ fn the_macos_sync_removes_each_file_that_the_tree_does_not_have() {
     ]);
     let mut stale = prune(home.path(), repo.path(), &["crates/a/lib.rs"]);
     stale.sort();
-    // A `target` folder below the root is no folder that git ignores: the tree has no file
-    // there, so it goes.
     assert_eq!(stale, ["crates/a/target/debug/x", "crates/old.rs"]);
     let tree = home.path().join(TREE);
     assert!(!tree.join("crates/old.rs").exists());
@@ -201,7 +193,6 @@ fn the_macos_sync_removes_nothing_from_a_tree_that_equals_the_commit() {
     let repo = ignoring_repo();
     let home = vm_home(&["crates/a.rs", "target/x"]);
     assert!(prune(home.path(), repo.path(), &["crates/a.rs"]).is_empty());
-    // A tree that does not exist yet (the first send) lists nothing.
     let empty = tempfile::tempdir().unwrap();
     assert!(prune(empty.path(), repo.path(), &["crates/a.rs"]).is_empty());
 }
@@ -291,7 +282,6 @@ fn the_vm_hashes_its_own_files_like_the_tree() {
         .arg(tree.join("crates/a b/lib.rs"));
     let hash = call(&mut hash, None, CALL_LIMIT, "git hash-object").unwrap();
     let hash = String::from_utf8_lossy(&hash).trim().to_owned();
-    // A missing file has no line: the host sends it.
     assert_eq!(
         String::from_utf8_lossy(&out),
         format!("{hash} crates/a b/lib.rs\n")
@@ -314,7 +304,6 @@ fn each_checkout_has_its_own_tree_with_the_shared_build() {
     let home = tempfile::tempdir().unwrap();
     std::fs::create_dir_all(home.path().join("journeys/target/dist")).unwrap();
     std::fs::write(home.path().join("journeys/target/dist/a"), "built").unwrap();
-    // `cp -c` is the clone of macOS; GNU cp makes a copy.
     let script =
         mac_tree_script("journeys-tree-b", Path::new("/c/b"), "t3").replace("cp -c -R", "cp -R");
     for _ in 0..2 {
@@ -355,7 +344,6 @@ fn each_send_marks_the_tree_with_its_checkout_for_the_cleanup() {
         mark.ends_with(&format!(" t3 {}\n", path.display())),
         "{mark:?}"
     );
-    // The probe of the cleanup reads the marker: the tree of a checkout that exists stays.
     let place = Where::StandIn(home.path().to_path_buf());
     let mut shell = Command::new("sh");
     shell.args(["-c", &probe_script(&place)]);
@@ -367,15 +355,12 @@ fn each_send_marks_the_tree_with_its_checkout_for_the_cleanup() {
     let used = probe.trees[0].1.clone().unwrap();
     assert_eq!(used.checkout, path.display().to_string());
     assert!(stale_trees(&probe, "t3", &|p| p.exists(), &[]).is_empty());
-    // The same tree after its checkout is gone is stale, but not for its own checkout: the
-    // build of `ryn-journeys` keeps its tree (`mac_tree`) from the cleanup before its send.
     std::fs::remove_dir(&path).unwrap();
     assert_eq!(
         stale_trees(&probe, "t3", &|p| p.exists(), &[]),
         ["journeys-tree-b"]
     );
     assert!(stale_trees(&probe, "t3", &|p| p.exists(), &["journeys-tree-b".into()]).is_empty());
-    // A tree of another computer stays until its last use is 24 hours old.
     probe.trees[0].1.as_mut().unwrap().host = "mac".into();
     assert!(stale_trees(&probe, "t3", &|p| p.exists(), &[]).is_empty());
 }
@@ -401,10 +386,8 @@ fn a_new_tree_starts_as_a_clone_of_the_tree_of_another_checkout() {
         "pub fn x() {}"
     );
     assert!(tree.join(".gitignore").exists());
-    // The build of the other checkout stays its own.
     assert!(!tree.join("target/release/app").exists());
     assert!(tree.join("target/.journeys-seeded").exists());
-    // A second run clones nothing again: a file that the sync removed stays removed.
     std::fs::remove_file(tree.join("crates/x/src/lib.rs")).unwrap();
     let mut shell = Command::new("sh");
     shell.args(["-c", &script]).env("HOME", home.path());
@@ -414,26 +397,18 @@ fn a_new_tree_starts_as_a_clone_of_the_tree_of_another_checkout() {
 
 #[test]
 fn one_hold_of_the_macos_vm_for_a_run_lasts_20_minutes_at_most() {
-    // Each call of a run hold before the end of the guest gets the time that is left before
-    // `RUN_WORK_LIMIT` (`crate::batch::Deadline`); then four cleanup calls (the bootout, the
-    // archive of the record, its unpack, the removal of the e-reader) get `CLEANUP_LIMIT`
-    // each.
     assert!(RUN_WORK_LIMIT + 4 * CLEANUP_LIMIT < Duration::from_secs(20 * 60));
-    // The guest gets its full time if the VM answers at once.
     assert!(JOURNEY_LIMIT + GUEST_MARGIN + Duration::from_secs(60) <= RUN_WORK_LIMIT);
 }
 
 #[test]
 fn the_files_sent_to_the_mac_get_the_time_of_the_unpack() {
-    // A file with its old time can be older than the last build of the tree, and cargo
-    // keeps that build.
     let script = mac_untar_script("journeys-tree-a");
     assert!(script.contains("tar xzmf - "), "{script}");
 }
 
 #[test]
 fn the_macos_sync_removes_the_files_that_this_tree_has_not() {
-    // The last send came from another tree, with a crate that this tree has not.
     let old = [
         "h1 Cargo.toml",
         "h2 crates/new/Cargo.toml",
@@ -449,7 +424,6 @@ fn the_macos_sync_removes_the_files_that_this_tree_has_not() {
     );
 }
 
-/// The gone paths of a last send with the one line `line`, for a tree without its path.
 fn gone_of(line: &str) -> Vec<String> {
     let old = [line.to_owned()].into_iter().collect();
     gone_paths(&old, &[("h9".to_owned(), "Cargo.toml".to_owned())])
@@ -469,13 +443,11 @@ fn the_macos_sync_never_removes_a_path_from_the_root() {
 fn the_macos_sync_never_removes_a_path_with_a_parent_part() {
     assert!(gone_of("h1 crates/../../journeys-images/kindle-classic.img").is_empty());
     assert!(gone_of("h1 ..").is_empty());
-    // A name that only starts with two dots is a file of the tree.
     assert_eq!(gone_of("h1 tools/..notes.txt"), ["tools/..notes.txt"]);
 }
 
 #[test]
 fn a_run_that_did_not_run_shows_the_line_that_the_repair_tool_reads() {
-    // `tools/repair-tool/src/parse_tests.rs` reads this line: the id is `first-books`.
     let why = "incus: exit 1\nno such instance";
     let line = crate::batch::not_run_summary("first-books", why);
     assert_eq!(
@@ -488,8 +460,6 @@ fn a_run_that_did_not_run_shows_the_line_that_the_repair_tool_reads() {
     );
 }
 
-/// A stand-in `dc-lease` in `dir`: each call appends its verb and pool to `dir/calls`,
-/// `run` ends with 69, and `status` shows the pool closed if `closed`, else open.
 #[cfg(unix)]
 fn sixty_nine(dir: &Path, closed: bool) -> String {
     let line = if closed {
@@ -522,7 +492,6 @@ fn calls_of(dir: &Path) -> Vec<String> {
 #[cfg(unix)]
 #[test]
 fn a_command_under_a_closed_pool_gives_the_note_of_the_owner_and_other_statuses_do_not() {
-    // `tools/readwyn-linux box cargo` passes the status of `dc-lease` through.
     let ends = |code: i32| {
         let mut command = Command::new("sh");
         command.args([
@@ -549,8 +518,6 @@ fn a_command_under_a_closed_pool_gives_the_note_of_the_owner_and_other_statuses_
          (dc-lease status readwyn-linux)"
     );
     assert_eq!(calls_of(closed.path()), ["status readwyn-linux"]);
-    // Another status, a 69 of a command under no lease, and a 69 of a command whose pool is
-    // open keep the tail of the error.
     let open = tempfile::tempdir().unwrap();
     let open_program = sixty_nine(open.path(), false);
     for (lease, code) in [
@@ -584,17 +551,12 @@ fn a_run_under_a_closed_pool_of_the_desktop_vm_gives_the_note_of_the_owner_after
             format!("status {LINUX_DESKTOP_POOL}")
         ]
     );
-    // With the pool open, the 69 is the end of the step: no verdict, and no note.
     let open = tempfile::tempdir().unwrap();
     let program = sixty_nine(open.path(), false);
     let error = under_lease(&program, LINUX_DESKTOP_POOL, &[], &run, None).unwrap_err();
     assert!(error.contains("wrote no verdict"), "{error}");
 }
 
-/// A failed step of the build of a Linux run (a release build, or the stage of the deb
-/// content) writes its whole standard error into the run folder: the error of the FAIL
-/// line keeps only its last 20 lines. The owner found the fault
-/// owner-journey-build-failure-keeps-only-the-first-line-of-the-error-any.
 #[test]
 fn a_failed_step_of_the_build_keeps_its_whole_error_in_the_run_folder() {
     let run = tempfile::tempdir().unwrap();
@@ -630,7 +592,6 @@ fn a_failed_step_of_the_build_keeps_its_whole_error_in_the_run_folder() {
         "{kept}"
     );
     assert!(kept.ends_with("line 30\n"), "{kept}");
-    // A step that passes writes no file.
     let mut pass = Command::new("sh");
     pass.args(["-c", "echo no error >&2"]);
     let other = run.path().join("other.log");
@@ -646,8 +607,6 @@ fn a_failed_step_of_the_build_keeps_its_whole_error_in_the_run_folder() {
     assert!(!other.exists());
 }
 
-/// Without a tree of another checkout, a new tree starts as a clone of the tree of the
-/// macOS check of `tools/land`.
 #[test]
 fn without_another_tree_a_new_tree_starts_as_a_clone_of_the_tree_of_the_check() {
     let home = tempfile::tempdir().unwrap();
@@ -666,7 +625,6 @@ fn without_another_tree_a_new_tree_starts_as_a_clone_of_the_tree_of_the_check() 
     assert!(tree.join("target/.journeys-seeded").exists());
 }
 
-/// A stand-in of `dc-lease` whose `claim` waits for ever, and whose `run` logs the call.
 #[cfg(unix)]
 fn busy_pool(dir: &Path) -> String {
     let program = dir.join("dc-lease");
@@ -709,12 +667,10 @@ fn a_run_with_a_slot_wait_ends_as_not_run_when_no_slot_comes_in_time() {
              {LINUX_DESKTOP_POOL})"
         )
     );
-    // No run under the lease after the wait.
     assert_eq!(
         calls_of(dir.path()),
         [format!("claim {LINUX_DESKTOP_POOL}")]
     );
-    // A closed pool ends the claim at once with the note of the owner, and no run.
     let closed = tempfile::tempdir().unwrap();
     let program = sixty_nine(closed.path(), true);
     let error = under_lease(
@@ -748,8 +704,6 @@ fn the_slot_wait_is_a_number_of_seconds_for_linux() {
     assert!(run_options(&words("macos --slot-wait 600")).is_err());
 }
 
-/// A failed release build is a FAIL line that names the build: the journey step of
-/// `tools/land` reads it as a failure of the landing, never as "not checked".
 #[test]
 fn a_failed_release_build_is_a_fail_line_that_names_the_build() {
     let run = Path::new("/tree/target/journeys/1-2/linux");
@@ -769,8 +723,6 @@ fn a_failed_release_build_is_a_fail_line_that_names_the_build() {
         "{line}"
     );
     assert!(line.contains("\n  error[E0425]: x"), "{line}");
-    // `tools/land` reads the lines of the error and the run folder (`BUILD_ERROR`) with the
-    // FAIL line.
     assert_eq!(lines[0].error, ["error[E0425]: x"], "{line}");
     assert_eq!(
         lines[0].record.as_deref(),
@@ -778,8 +730,6 @@ fn a_failed_release_build_is_a_fail_line_that_names_the_build() {
     );
 }
 
-/// The words of the runner for a slot that did not come and a VM that did not start are
-/// reasons of the machine for `tools/land`.
 #[test]
 fn the_reasons_of_the_machine_of_the_runner_are_in_the_closed_list_of_tools_land() {
     assert!(ryn_land::journey::MACHINE_REASONS.contains(&ryn_land::journey::NO_SLOT));

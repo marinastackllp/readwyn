@@ -1,18 +1,3 @@
-//! The round trips. Each of the 10 source EPUBs goes through each writer of a row;
-//! Readwyn converts the writer's file back to EPUB 3.
-//!
-//! Each run gets the checks of [`check_run`] against the writer's file. Then the converted
-//! EPUB 3 is compared with the source EPUB:
-//!
-//! - The canonical text is equal, except for the known exceptions in [`EXCEPTIONS`].
-//! - Each table-of-contents entry and each link points to the same target. Positions can
-//!   move when a known exception changes the text, so an entry or a link is found by the
-//!   text at it and at its target (40 characters each).
-//! - Each image is the same image: byte-identical, or, if the writer re-encoded it, the
-//!   same picture (compared on a 32 × 32 grey grid).
-//! - What the converted EPUB 3 lacks, the writer's file lacks too: it is the writer's
-//!   loss, not Readwyn's.
-
 mod support;
 
 use std::collections::HashMap;
@@ -22,19 +7,13 @@ use support::writers::{Output, Writer};
 use support::{Entry, assert_runs, check_run, parallel, source_epubs};
 use unicode_normalization::UnicodeNormalization;
 
-/// A change that a writer makes to the text. Each one is the writer's, not Readwyn's: the
-/// writer's own file has it (the checks of [`check_run`] show that the converted EPUB 3 has
-/// the writer file's text exactly).
+/// Only a change that the writer's own file has, so no fault of Readwyn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Exception {
-    /// calibre adds a page "Table of Contents" with the entries of the table of contents
-    /// at the end of the book (MOBI 6, AZW3, and combo files).
     CalibreTocPage,
-    /// calibre's MOBI 6 output has no CSS: it writes text in small capitals or with
-    /// `text-transform` in upper case, so the case of letters changes.
+    /// calibre's MOBI 6 output has no CSS, so it writes small capitals and `text-transform` in
+    /// upper case.
     CalibreMobi6Case,
-    /// calibre's MOBI 6 output writes text in composed Unicode form (NFC), for example
-    /// Tamil `ெ` + `ௗ` as `ௌ`.
     CalibreMobi6Nfc,
 }
 
@@ -99,7 +78,6 @@ fn at(chars: &[char], position: usize) -> String {
         .collect()
 }
 
-/// Links as `(text at the link, text at the target)`, as a multiset.
 fn link_keys(book: &Inspection, exceptions: &[Exception]) -> HashMap<(String, String), usize> {
     let chars: Vec<char> = book.text.chars().collect();
     let mut out = HashMap::new();
@@ -113,7 +91,6 @@ fn link_keys(book: &Inspection, exceptions: &[Exception]) -> HashMap<(String, St
     out
 }
 
-/// Table-of-contents entries as `(label, text at the target)`.
 fn toc_keys(book: &Inspection, exceptions: &[Exception]) -> HashMap<(String, String), usize> {
     let chars: Vec<char> = book.text.chars().collect();
     let mut out = HashMap::new();
@@ -138,7 +115,6 @@ fn missing(
         .collect()
 }
 
-/// A picture as a 32 × 32 grid of grey values, on a white background.
 fn grid(bytes: &[u8]) -> Option<Vec<f32>> {
     let image = image::load_from_memory(bytes).ok()?.to_rgba8();
     let (w, h) = image.dimensions();
@@ -178,7 +154,6 @@ fn same_picture(a: &[u8], b: &[u8]) -> bool {
     }
 }
 
-/// The source images that `book` does not have, byte-identical or as the same picture.
 fn missing_images(source: &Inspection, book: &Inspection) -> (Vec<usize>, usize) {
     let mut pool: Vec<&Vec<u8>> = book.images.iter().collect();
     let mut lost = Vec::new();
@@ -196,7 +171,6 @@ fn missing_images(source: &Inspection, book: &Inspection) -> (Vec<usize>, usize)
     (lost, visual)
 }
 
-/// One round-trip run: the checks of [`check_run`] and the comparison with the source EPUB.
 fn round_trip(source: &Entry, writer: Writer, output: Output) -> support::Run {
     let name = format!("{} via {} {output:?}", source.file, writer.name());
     let written = match writer.write(output, &source.path()) {
@@ -222,7 +196,6 @@ fn round_trip(source: &Entry, writer: Writer, output: Output) -> support::Run {
         run.failures
             .push(format!("the canonical text differs from the source {d}"));
     }
-    // Links and entries: what the converted EPUB lacks, the writer's file lacks too.
     let (sl, cl, wl) = (
         link_keys(&source_book, exceptions),
         link_keys(&converted, exceptions),
@@ -350,7 +323,6 @@ fn the_known_exceptions_are_found_by_their_rules() {
         None
     );
     assert!(compare_text("Enter Bertram", "Enter Bertrand", e).is_some());
-    // Kindling has no exception: a case change is a failure.
     assert!(
         compare_text(
             "Enter Bertram",

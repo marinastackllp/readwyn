@@ -1,13 +1,3 @@
-//! A jump to the last spread of the book (End, ⌘↓, the contents, the slider) does not read
-//! the book to its end: the reader stores the place of the spread and its percent, not
-//! 100 % (a choice of 2026-12-08: a jump to the last page does not mark the book
-//! finished). A turn or a scroll to the last spread is the end of the book, as before.
-//! Before the fix, a jump to the last spread stored the end of the text, and the core
-//! recorded 100 %: the book was read, and it opened at its start the next time.
-//!
-//! The end that a turn or a scroll reached stays the place of a new layout, until the next
-//! turn, scroll, or jump.
-
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -20,7 +10,6 @@ use crate::reader::model::{LayoutKey, ReaderModel};
 use crate::reader::source::Source;
 use crate::reader::turn::Direction;
 
-/// A book of two chapters: 100 characters, then 40.
 fn book() -> ReaderBook {
     ReaderBook {
         opened_from_device: None,
@@ -35,7 +24,6 @@ fn book() -> ReaderBook {
     }
 }
 
-/// A line of five characters from `start`, at `top` of its page.
 fn line(start: u32, top: f32, height: f32) -> Line {
     Line {
         top,
@@ -63,8 +51,6 @@ fn line(start: u32, top: f32, height: f32) -> Line {
     }
 }
 
-/// A complete layout of pages of 10 characters in two lines, `height` px high, up to
-/// `end`.
 fn layout(end: u32, height: f32) -> Arc<ChapterLayout> {
     Arc::new(ChapterLayout {
         pages: (0..end / 10)
@@ -86,7 +72,6 @@ fn layout(end: u32, height: f32) -> Arc<ChapterLayout> {
     })
 }
 
-/// A measure for a test whose layouts are given: nothing is measured.
 struct NoMeasure;
 
 impl Measure for NoMeasure {
@@ -111,8 +96,6 @@ fn model(settings: ReaderSettings, page_height: f32) -> ReaderModel {
     model
 }
 
-/// The whole percent of the stored place of `model`, as the core records it
-/// (`Core::reading_percent`).
 fn stored_percent(model: &mut ReaderModel) -> u64 {
     let stored = model
         .save_position_request()
@@ -155,7 +138,6 @@ fn a_jump_to_the_last_spread_of_the_view_pages_is_not_the_end_of_the_book() {
         percent < 100,
         "a jump to the last spread stores a place of {percent} %: the book is read"
     );
-    // A turn back and a turn forward reach the last spread by reading: the end of the book.
     turn(&mut model, Direction::Backward);
     turn(&mut model, Direction::Forward);
     assert!(model.at_last_spread());
@@ -163,7 +145,6 @@ fn a_jump_to_the_last_spread_of_the_view_pages_is_not_the_end_of_the_book() {
     assert_eq!(stored_percent(&mut model), 100);
 }
 
-/// The view Scroll, 700 px high.
 fn scroll_geometry() -> Geometry {
     Geometry {
         pages: 1,
@@ -208,7 +189,6 @@ fn a_jump_to_the_end_of_the_column_is_not_the_end_of_the_book() {
         percent < 100,
         "a jump to the end of the column stores a place of {percent} %: the book is read"
     );
-    // A scroll back and a scroll to the end reach the end by reading.
     assert!(model.scroll_by(-200.0));
     model.scroll_by(400.0);
     assert!(model.at_last_spread());
@@ -216,8 +196,6 @@ fn a_jump_to_the_end_of_the_column_is_not_the_end_of_the_book() {
     assert_eq!(stored_percent(&mut model), 100);
 }
 
-/// A frame of the front end at rest with `geometry`: the layouts, and then the position that
-/// it stores (`crates/ryn-ui/src/reader/mod.rs`: `prepare_geometry`, then `settle_place`).
 fn frame(model: &mut ReaderModel, geometry: Geometry) -> Option<ReadingPosition> {
     model.pages.geometry = Some(geometry);
     if geometry.scroll {
@@ -237,7 +215,6 @@ fn frame(model: &mut ReaderModel, geometry: Geometry) -> Option<ReadingPosition>
         .map(|request| request.position)
 }
 
-/// A book in the view Pages that a turn read to its end: two pages show.
 fn read_to_the_end(geometry: Geometry) -> ReaderModel {
     assert_eq!(geometry.pages, 2);
     let mut model = model(ReaderSettings::default(), 100.0);
@@ -251,15 +228,12 @@ fn read_to_the_end(geometry: Geometry) -> ReaderModel {
     model
 }
 
-/// The close of the book stores no other place than the end of the text.
 fn assert_closes_at_the_end(model: &mut ReaderModel) {
     if let Some(place) = model.close_request().position {
         assert_eq!((place.chapter.as_str(), place.offset), ("c1.xhtml", 40));
     }
 }
 
-/// Before the fix, the contents panel, which shows one page, stored the start of the left
-/// page over the end of the book: the book was no longer read.
 #[test]
 fn the_contents_panel_at_the_end_of_the_book_keeps_the_book_read() {
     let settings = ReaderSettings::default();
@@ -270,10 +244,8 @@ fn the_contents_panel_at_the_end_of_the_book_keeps_the_book_read() {
     assert_eq!(frame(&mut model, one), None, "a place over the end");
     assert_eq!(model.percent(), 100);
     assert_eq!(model.percent_share(), 1.0);
-    // The page that shows stays.
     assert_eq!(model.current_offset(), Some(20));
     assert_closes_at_the_end(&mut model);
-    // A turn back leaves the end.
     turn(&mut model, Direction::Backward);
     assert!(model.percent() < 100);
     assert!(stored_percent(&mut model) < 100);
@@ -288,7 +260,6 @@ fn a_larger_font_at_the_end_of_the_book_keeps_the_book_read() {
         font_size: Some(24.0),
         ..settings
     });
-    // The larger text: the last chapter has eight pages of five characters.
     let small = layout(80, 100.0);
     let pages = small.pages.iter().map(|page| {
         let mut page = Page::clone(page);
@@ -306,14 +277,11 @@ fn a_larger_font_at_the_end_of_the_book_keeps_the_book_read() {
     assert!(!model.at_last_spread());
     assert_eq!(model.percent(), 100);
     assert_closes_at_the_end(&mut model);
-    // A jump leaves the end.
     model.go_to(1, 0);
     assert!(frame(&mut model, two).is_some());
     assert!(model.percent() < 100);
 }
 
-/// In the view Scroll, the page at the top of the view can be in an earlier chapter than the
-/// end of the book. Before the fix, a larger text there stored the end of that chapter.
 #[test]
 fn a_larger_font_at_the_end_of_the_column_keeps_the_book_read() {
     let settings = ReaderSettings {
@@ -341,12 +309,10 @@ fn a_larger_font_at_the_end_of_the_column_keeps_the_book_read() {
     assert_eq!(frame(&mut model, geometry), None, "a place over the end");
     assert!(!model.at_last_spread());
     assert_eq!(model.percent(), 100);
-    // A scroll back leaves the end.
     assert!(model.scroll_by(-400.0));
     assert!(model.percent() < 100);
 }
 
-/// The layout key of a text of `font_size` points.
 fn key(font_size: f32) -> LayoutKey {
     LayoutKey {
         width: 464.0,
@@ -362,8 +328,6 @@ fn key(font_size: f32) -> LayoutKey {
     }
 }
 
-/// A smaller text can show the last spread without a turn. The larger text shows the earlier
-/// spread again: the book is not read to its end, and the turn that reaches the end stores it.
 #[test]
 fn a_smaller_text_and_back_does_not_read_the_book_to_its_end() {
     let settings = ReaderSettings::default();
@@ -379,7 +343,6 @@ fn a_smaller_text_and_back_does_not_read_the_book_to_its_end() {
     );
     let first = frame(&mut model, two).expect("the start of the last chapter");
     assert_eq!((first.chapter.as_str(), first.offset), ("c1.xhtml", 0));
-    // The smaller text: the last chapter is one page.
     model.use_layout_key(key(12.0));
     let mut whole = Page::clone(&layout(10, 100.0).pages[0]);
     whole.end = 40;
@@ -398,7 +361,6 @@ fn a_smaller_text_and_back_does_not_read_the_book_to_its_end() {
     assert_eq!(stored_percent(&mut model), 100, "the turn reached the end");
 }
 
-/// The contents panel closes and opens on the page before the last page.
 #[test]
 fn the_contents_panel_before_the_last_page_does_not_read_the_book_to_its_end() {
     let settings = ReaderSettings::default();
@@ -418,7 +380,6 @@ fn the_contents_panel_before_the_last_page_does_not_read_the_book_to_its_end() {
     assert_eq!(model.percent(), percent);
 }
 
-/// The last chapter arrives after the turn that went to it, and it is one spread.
 #[test]
 fn a_last_chapter_that_arrives_after_the_turn_is_the_end_of_the_book() {
     let settings = ReaderSettings::default();

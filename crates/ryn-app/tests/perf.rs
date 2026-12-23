@@ -1,26 +1,17 @@
-//! Measures Readwyn with one test library, for the targets of
-//! `docs/information/performance.md`, "Targets".
+//! Measures the app with one test library, for `docs/engine/performance.md`. `tools/perf-table`
+//! makes the table from the results.
 //!
-//! Usage: `perf HOME LIBRARY OUT`. HOME holds the test libraries that
-//! `tools/make-library` made. The binary starts as the app starts, with LIBRARY as the
-//! library that shows first, and measures:
+//! - The cold start: from the process start to the end of the first frame that draws the library's
+//!   books.
+//! - Each switch, filter, sort, and find: [`Driver::timed`].
+//! - The frame times while the grid, the list, and the reader scroll and while the reader turns
+//!   pages: [`FRAMES`].
+//! - The CPU use while idle, while scrolling, and while turning pages.
+//! - The resident memory (RSS) on each screen, after the first and the third visit of every screen,
+//!   and at its peak.
 //!
-//! - the cold start: from the process start to the end of the first frame that draws the
-//!   library's books;
-//! - each screen switch, filter, sort, status tab, find, and library switch: from the call
-//!   to the end of the first frame that draws its result (the frame's draw and present,
-//!   [`Driver::timed`]);
-//! - the frame times while the grid and the list scroll and while the reader turns pages:
-//!   GPUI's own measure of each frame (`ZED_MEASUREMENTS`), its draw and its present;
-//! - the CPU use while idle on each screen, while scrolling, and while turning pages;
-//! - the resident memory (RSS) on each screen, after the first and the third visit of
-//!   every screen, and at its peak.
-//!
-//! It writes the results to OUT as JSON. With OUT `-`, it stops after the cold start: a
-//! warm-up run. `tools/perf-table` (`ryn-perf-table`) makes the table of
-//! `docs/engine/performance.md` from the results of each library.
-//!
-//! The binary opens a window. It runs only in the VM, through `tools/readwyn-vm perf`.
+//! Usage: `perf HOME LIBRARY OUT`, only in the VM (`tools/readwyn-vm perf`). With OUT `-`, it stops
+//! after the cold start: a warm-up run.
 
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
@@ -55,12 +46,10 @@ mod sys {
         info
     }
 
-    /// The resident memory of the process (RSS).
     pub fn rss() -> u64 {
         usage().ri_resident_size
     }
 
-    /// The memory footprint in bytes, as Activity Monitor shows it.
     pub fn footprint() -> u64 {
         usage().ri_phys_footprint
     }
@@ -72,7 +61,6 @@ mod sys {
         usage.ru_maxrss as u64
     }
 
-    /// The CPU time of the process: user and system, all threads (`ryn_test_rules::cpu`).
     pub fn cpu() -> Duration {
         ryn_test_rules::cpu::process_cpu_time()
     }
@@ -94,9 +82,8 @@ mod sys {
     }
 }
 
-// GPUI's frame measure: with ZED_MEASUREMENTS=1, GPUI writes "frame duration: <time>"
-// to stderr after the draw and the present of each frame. A thread reads stderr through
-// a pipe, keeps those lines with the time they arrived, and passes every other line on.
+// With `ZED_MEASUREMENTS=1`, GPUI writes "frame duration: <time>" to stderr after the draw and the
+// present of each frame.
 
 #[derive(Clone, Copy, Debug)]
 struct FrameSample {
@@ -104,15 +91,11 @@ struct FrameSample {
     duration: Duration,
 }
 
-/// GPUI's measure of each frame: its draw and its present. A frame time of the table is
-/// this time less the drawable wait ([`WAITS`]) that ended inside the frame
-/// (`frame_stats`). The table also shows the frame time with the wait.
+/// GPUI's measure of each frame: its draw and its present. A frame time of the table is this time
+/// less the drawable wait ([`WAITS`]) that ended inside the frame. The table also shows the time
+/// with the wait.
 static FRAMES: Mutex<Vec<FrameSample>> = Mutex::new(Vec::new());
-/// The draw of each frame, without its present: from the start of the root view's render
-/// to the end of the paint.
 static DRAWS: Mutex<Vec<FrameSample>> = Mutex::new(Vec::new());
-/// The CPU time of the main thread in each draw: a draw much longer than its CPU time
-/// waited, for example because the VM did not run the thread.
 static DRAW_CPU: Mutex<Vec<FrameSample>> = Mutex::new(Vec::new());
 
 fn thread_cpu() -> Duration {
@@ -163,13 +146,11 @@ fn capture_frame_measures() {
 
 use std::os::fd::FromRawFd;
 
-/// The waits for a free drawable: the present of a frame waits while the GPU and the
-/// window server hold every drawable of the layer. In the VM, the virtual GPU holds them
-/// for up to a frame even when the frame has almost nothing to draw. The wait is
+/// The present of a frame waits while the GPU and the window server hold every drawable of the
+/// layer. In the VM, that takes up to a frame even with almost nothing to draw. It is
 /// back-pressure, not work of the app, and it changes from run to run.
 static WAITS: Mutex<Vec<FrameSample>> = Mutex::new(Vec::new());
 
-/// Times `-[CAMetalLayer nextDrawable]`, which GPUI calls in the present of each frame.
 mod drawable_wait {
     use std::ffi::{c_char, c_void};
     use std::sync::atomic::{AtomicPtr, Ordering};
@@ -227,8 +208,6 @@ fn samples_between(list: &Mutex<Vec<FrameSample>>, from: Instant, to: Instant) -
         .collect()
 }
 
-/// The app's backend with the library of the test first. `core` is the client of the
-/// app with its default setup: the server of this Mac in the process.
 struct FirstLibrary {
     core: Arc<ryn_client::Client>,
     first: String,
@@ -491,8 +470,6 @@ impl ryn_api::PartialBackend for FirstLibrary {
     }
 }
 
-/// Logs the draws of the frames that ended between `start` and `end` that took 10 ms or
-/// more: for example the layout of the first spread of the reader in "Open reader".
 fn log_draws(start: Instant, end: Instant) {
     for draw in DRAWS.lock().unwrap().iter() {
         let ms = draw.duration.as_secs_f64() * 1000.;
@@ -505,7 +482,6 @@ fn log_draws(start: Instant, end: Instant) {
     }
 }
 
-/// True while [`Driver::idle`] measures: [`logged`] then logs each call.
 static IN_IDLE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 fn logged<T>(what: &str, call: impl FnOnce() -> T) -> T {
@@ -518,9 +494,6 @@ fn logged<T>(what: &str, call: impl FnOnce() -> T) -> T {
     result
 }
 
-/// The queries of the search measurements: the most frequent words and phrases, frequent
-/// words in a rare order, a long phrase, rare words, a word in no book, a Tamil word, and a
-/// CJK character.
 const SEARCHES: [&str; 14] = [
     "the",
     "of",
@@ -538,14 +511,10 @@ const SEARCHES: [&str; 14] = [
     "中",
 ];
 
-// The window root: the library window, and a mark that paints last in each frame.
-
 type Check = Box<dyn Fn(&LibraryWindow, &App) -> bool>;
 
 type WindowCheck = dyn Fn(&LibraryWindow, &App) -> bool;
 
-/// A condition that a frame must show, and the end of the paint of the first frame that
-/// shows it.
 struct Probe {
     check: Check,
     shown: Option<Instant>,
@@ -555,8 +524,6 @@ struct Probe {
 struct Marks {
     probe: RefCell<Option<Probe>>,
     frames: Cell<u64>,
-    /// The start of the render of the frame that draws now, and the CPU time of the main
-    /// thread then.
     render_start: Cell<Option<(Instant, Duration)>>,
 }
 
@@ -601,8 +568,7 @@ impl Render for PerfRoot {
     }
 }
 
-// Native scroll-wheel events. The VM gives no scroll wheel, and GPUI's own dispatch is not
-// public: the harness makes the event that a trackpad makes and gives it to GPUI's view.
+// The VM gives no scroll wheel, and GPUI's own dispatch is not public.
 
 mod native {
     use std::ffi::c_void;
@@ -680,8 +646,7 @@ mod native {
         None
     }
 
-    /// Scrolls by `dy` points (positive: the content moves up) with the pointer at
-    /// (`x`, `y`) in the window, from its top left.
+    /// `dy` in points (positive: the content moves up). (`x`, `y`) from the top left of the window.
     pub fn scroll(view: *mut Object, dy: f32, x: f32, y: f32) {
         unsafe {
             let frame: CGRect = msg_send![view, frame];
@@ -697,8 +662,8 @@ mod native {
                 0,
             );
             CGEventSetIntegerValueField(event, IS_CONTINUOUS, 1);
-            // An event without a window has its location in screen coordinates, which
-            // GPUI reads as the location in its window: from the bottom left.
+            // An event without a window has its location in screen coordinates, which GPUI reads as
+            // the location in its window: from the bottom left.
             CGEventSetLocation(
                 event,
                 CGPoint {
@@ -714,14 +679,10 @@ mod native {
 }
 
 const SETTLE: Duration = Duration::from_millis(1500);
-/// The progress in percent at which the reader opens the book that the library shows
-/// first: the progress that `tools/make-library` gives that book (`LATEST_PROGRESS`, and
-/// 3 % more for a book that the user reads now).
+/// `LATEST_PROGRESS` of `tools/make-library`, and 3 % more for a book that the user reads now.
 const OPEN_PERCENT: f32 = 43.;
 const IDLE: Duration = Duration::from_secs(5);
-/// The longest wait for a result. A result that takes longer is recorded as this time.
 const TIMEOUT: Duration = Duration::from_secs(60);
-/// The longest time of one scroll phase or one set of page turns.
 const PHASE_LIMIT: Duration = Duration::from_secs(40);
 
 #[derive(Default, serde::Serialize)]
@@ -730,20 +691,14 @@ struct FrameStats {
     p50_ms: f64,
     p95_ms: f64,
     max_ms: f64,
-    /// Frames over 16.7 ms.
     over_budget: usize,
-    /// The frames that the probe mark counted: draws of the window.
     draws: u64,
-    /// The draw alone (render, layout, prepaint, paint), without the present.
     draw_p95_ms: f64,
     draw_max_ms: f64,
-    /// The CPU time of the main thread in the longest draw.
     draw_max_cpu_ms: f64,
-    /// The frame without its wait for a free drawable: the app's own work of the frame.
     work_p50_ms: f64,
     work_p95_ms: f64,
     work_max_ms: f64,
-    /// Frames whose work is over 16.7 ms.
     work_over_budget: usize,
     wait_p95_ms: f64,
     wait_max_ms: f64,
@@ -783,7 +738,6 @@ fn frame_stats(from: Instant, draws: u64, cpu: Duration, wall: Duration) -> Fram
         .and_then(|i| draw_cpu.get(i))
         .map_or(0., |c| c.duration.as_secs_f64() * 1e3);
     let draw_ms = sorted_ms(&draw_samples);
-    // The wait of a frame is the drawable wait that ended inside the frame.
     let waits = samples_between(&WAITS, from, to);
     let mut wait_ms = Vec::new();
     let mut work_ms: Vec<f64> = frames
@@ -826,7 +780,6 @@ fn frame_stats(from: Instant, draws: u64, cpu: Duration, wall: Duration) -> Fram
 #[derive(Default, serde::Serialize)]
 struct Idle {
     cpu_percent: f64,
-    /// Frames drawn while idle. Zero means that nothing redraws.
     frames: u64,
     rss_mb: f64,
     footprint_mb: f64,
@@ -844,13 +797,10 @@ struct Results {
     scroll: BTreeMap<String, FrameStats>,
     page_turns: BTreeMap<String, FrameStats>,
     idle: BTreeMap<String, Idle>,
-    /// The time from the reader at the middle of the book to the end of the count of its
-    /// pages (`ReaderView::paginate_slice`), on the first visit.
     reader_count_ms: f64,
     rss_first_visit_mb: f64,
     rss_third_visit_mb: f64,
-    /// The peak RSS of the run before the library switches, because the library switches
-    /// load the other libraries.
+    /// Before the library switches, because they load the other libraries.
     peak_rss_mb: f64,
     footprint_first_visit_mb: f64,
     footprint_third_visit_mb: f64,
@@ -890,7 +840,6 @@ impl Driver {
             .expect("the window is open")
     }
 
-    /// True if no backend call runs, and the reader (if open) has its page and no turn.
     fn quiet(&self, cx: &mut AsyncApp) -> bool {
         self.read(cx, |view, cx| {
             !view.is_busy()
@@ -903,7 +852,6 @@ impl Driver {
         })
     }
 
-    /// Writes the results so far, so a run that stops early leaves them.
     fn save(&self) {
         let json = serde_json::to_string_pretty(&*self.results.borrow()).unwrap();
         std::fs::write(&self.out, json).expect("the results are written");
@@ -921,14 +869,12 @@ impl Driver {
         Self::sleep(cx, extra).await;
     }
 
-    /// Runs `action`, and returns the time in milliseconds from its start to the end of
-    /// the first frame that passes `check`: the end of its draw and present. The check of a
-    /// row waits for the data of the result. The covers that decode after that frame do not
-    /// count.
+    /// The time in milliseconds from the start of `action` to the end of the draw and present of
+    /// the first frame that passes `check`. The covers that decode after that frame do not count.
     ///
-    /// Before the call, the run waits until the screen settles for 300 ms. After such a
-    /// pause, the VM runs the first work about four times slower. So the time of a row with
-    /// much work after the call, for example "To 10,000 books", is mostly that slow start.
+    /// The screen settles for 300 ms before the call. After such a pause, the VM runs the first
+    /// work about four times slower, so a row with much work, for example "To 10,000 books", is
+    /// mostly that slow start.
     async fn timed(
         &self,
         cx: &mut AsyncApp,
@@ -954,7 +900,7 @@ impl Driver {
             Self::sleep(cx, Duration::from_millis(1)).await;
         };
         *self.marks.probe.borrow_mut() = None;
-        // The frame ends after its present: GPUI's measure of the frame arrives then.
+        // GPUI's measure of the frame arrives after its present.
         Self::sleep(cx, Duration::from_millis(50)).await;
         let end = FRAMES
             .lock()
@@ -972,8 +918,6 @@ impl Driver {
         ms
     }
 
-    /// Waits for the frame that passes the check of the probe that is set, and returns
-    /// the time of its draw.
     async fn wait_probe(&self, cx: &mut AsyncApp, start: Instant, what: &str) -> Instant {
         loop {
             if let Some(shown) = self.marks.probe.borrow().as_ref().and_then(|p| p.shown) {
@@ -987,10 +931,6 @@ impl Driver {
         }
     }
 
-    /// [`Self::timed`] with a second check from the same start: the times in
-    /// milliseconds to the end of the first frame that passes `check`, and to the end of
-    /// the first frame that passes `then` (for example the screen with kept figures, and
-    /// then the screen with the new count).
     async fn timed_twice(
         &self,
         cx: &mut AsyncApp,
@@ -1009,8 +949,8 @@ impl Driver {
         let start = Instant::now();
         self.update(cx, action);
         let first = self.wait_probe(cx, start, what).await;
-        // The probe is set before the read, so a count that comes in between still
-        // draws a frame that the probe sees.
+        // Set the probe before the read: a count that comes in between then still draws a frame
+        // that the probe sees.
         let probe_then = then.clone();
         *self.marks.probe.borrow_mut() = Some(Probe {
             check: Box::new(move |v, cx| probe_then(v, cx)),
@@ -1022,7 +962,7 @@ impl Driver {
             self.wait_probe(cx, start, then_what).await
         };
         *self.marks.probe.borrow_mut() = None;
-        // The frame ends after its present: GPUI's measure of the frame arrives then.
+        // GPUI's measure of the frame arrives after its present.
         Self::sleep(cx, Duration::from_millis(50)).await;
         let end_of = |shown: Instant| {
             FRAMES
@@ -1043,8 +983,8 @@ impl Driver {
         (a, b)
     }
 
-    /// Records the time of a window of its own (Settings, About Readwyn): from `start` to
-    /// now. This time does not wait for the end of a frame.
+    /// For a window of its own (Settings, About Readwyn): from `start` to now, without the wait for
+    /// the end of a frame.
     fn record_window(&self, start: Instant, what: &str) {
         let ms = start.elapsed().as_secs_f64() * 1e3;
         eprintln!("{what}: {ms:.1} ms");
@@ -1087,7 +1027,6 @@ impl Driver {
             .push(ms);
     }
 
-    /// A search: from the call to the end of the first frame that shows its result.
     async fn search(
         &self,
         cx: &mut AsyncApp,
@@ -1104,17 +1043,15 @@ impl Driver {
             .push(ms);
     }
 
-    /// The CPU use and the frames drawn while nothing happens, and the memory. The CPU use
-    /// is the CPU time of the process (user and system, all threads) over [`IDLE`], as a
-    /// share of one core. The measure starts after the screen settles for [`SETTLE`]. In
-    /// the reader, it starts after the count of the pages ends ([`Self::visit_all`]).
+    /// The CPU use is the CPU time of the process (user and system, all threads) over [`IDLE`], as
+    /// a share of one core. The measure starts after the screen settles for [`SETTLE`], and in the
+    /// reader after the count of the pages ends.
     async fn idle(&self, cx: &mut AsyncApp, screen: &str) {
         self.settle(cx, SETTLE).await;
         let frames = self.marks.frames.get();
         let (cpu, wall) = (sys::cpu(), Instant::now());
-        // The log names each call of the backend in the idle: a call that draws a frame
-        // says what drew it. The wait is one sleep: a wake-up to watch the frames is CPU
-        // time of the process, and the row measures it.
+        // One sleep: a wake-up to watch the frames is CPU time of the process, and the row measures
+        // it.
         IN_IDLE.store(true, std::sync::atomic::Ordering::Relaxed);
         Self::sleep(cx, IDLE).await;
         IN_IDLE.store(false, std::sync::atomic::Ordering::Relaxed);
@@ -1136,11 +1073,10 @@ impl Driver {
             .insert(screen.to_owned(), idle);
     }
 
-    /// Scrolls the books of the library: one wheel event of `step` points in each frame,
-    /// for `frames` frames, for each pair of `steps`. Each event is a native scroll-wheel
-    /// event that the GPUI view receives, as from a trackpad. Each run scrolls 180 frames of
-    /// 40 points, then 120 frames of 160 points: the grid and the list from the top of the
-    /// library, and the reader in the view Scroll from the middle chapter of the book.
+    /// One native scroll-wheel event of `step` points in each frame, for `frames` frames, for each
+    /// pair of `steps`. Each run scrolls 180 frames of 40 points, then 120 frames of 160 points:
+    /// the grid and the list from the top, and the reader in the view Scroll from the middle
+    /// chapter.
     async fn scroll(&self, cx: &mut AsyncApp, name: &str, steps: &[(f32, usize)]) {
         self.settle(cx, SETTLE).await;
         let view = native::gpui_view().expect("the GPUI view");
@@ -1240,11 +1176,9 @@ impl Driver {
             .insert(format!("{kind:?}"), stats);
     }
 
-    /// Visits every screen once and times each switch: the list and the grid, the book and
-    /// its three tabs, the reader with 5 page turns in the middle chapter, the notebook,
-    /// Stats with its four ranges, sync, Settings, and About Readwyn. "After visiting every
-    /// screen" in the table means after this visit. The first visit also measures each
-    /// screen at rest.
+    /// Visits every screen once and times each switch, with 5 page turns in the middle chapter.
+    /// "After visiting every screen" in the table means after this visit. The first visit also
+    /// measures each screen at rest.
     async fn visit_all(&self, cx: &mut AsyncApp, book: BookId, measure_idle: bool) {
         self.switch(
             cx,
@@ -1320,7 +1254,6 @@ impl Driver {
             |v, cx| v.reader.as_ref().is_some_and(|r| r.read(cx).shows_spread()),
         )
         .await;
-        // The middle of the book: pages of running text.
         let reader = self.read(cx, |v, _| v.reader.clone()).unwrap();
         let middle = cx
             .update(|cx| reader.read(cx).model.doc.book.chapters.len() as u32 / 2)
@@ -1329,9 +1262,6 @@ impl Driver {
             .unwrap();
         self.settle(cx, Duration::from_millis(300)).await;
         if measure_idle {
-            // After it opens, the reader counts the pages of the book in slices. That is
-            // work with an end, not idle: the idle starts when the count ends, and the run
-            // records how long the count took.
             let counting = Instant::now();
             while cx
                 .update(|cx| reader.read(cx).model.counts_missing())
@@ -1345,8 +1275,8 @@ impl Driver {
             self.results.borrow_mut().reader_count_ms = ms;
             self.idle(cx, "Reader").await;
         }
-        // Each visit turns the same pages. The visits then show the same screens, and the
-        // growth of memory from the first visit to the third shows only what leaks.
+        // Each visit turns the same pages, so the growth of memory from the first visit to the
+        // third shows only what leaks.
         self.page_turns_quick(cx, &reader).await;
         self.switch(
             cx,
@@ -1380,10 +1310,8 @@ impl Driver {
         if measure_idle {
             self.idle(cx, "Notebook").await;
         }
-        // Stats: the screen, then each range.
-        // The screen shows at once with figures: the figures that Stats kept or, if it has
-        // none, the first count; the new count comes after.
-        // Both times are recorded.
+        // The screen shows at once with figures: the figures that Stats kept or, if it has none,
+        // the first count. The new count comes after. Both times are recorded.
         let (shown, fresh) = self
             .timed_twice(
                 cx,
@@ -1441,7 +1369,6 @@ impl Driver {
         if measure_idle {
             self.idle(cx, "Sync").await;
         }
-        // Settings is its own window: the time runs until it drew its first tab.
         self.settle(cx, Duration::from_millis(300)).await;
         let start = Instant::now();
         self.update(cx, |v, _, cx| v.open_settings(cx));
@@ -1470,7 +1397,6 @@ impl Driver {
                 let _ = settings.update(cx, |_, window, _| window.remove_window());
             }
         });
-        // About Readwyn is its own small window: the time runs until it shows.
         self.settle(cx, Duration::from_millis(300)).await;
         let start = Instant::now();
         self.update(cx, |v, _, cx| v.about(cx));
@@ -1541,8 +1467,6 @@ fn main() {
         .filter(|l| l.id != current.id)
         .cloned()
         .collect();
-    // The client of the app, as `readwyn` builds it: with the default setup, the server
-    // of this Mac runs in the process and library calls go to the core directly.
     let identity = ryn_client::Identity {
         mac_id: core.device_id().to_owned(),
         mac_name: "Perf".to_owned(),
@@ -1612,8 +1536,8 @@ fn main() {
             let end_wall = now.1 - (now.0 - end);
             let cold = end_wall.duration_since(started).unwrap().as_secs_f64() * 1e3;
             eprintln!("cold start: {cold:.0} ms");
-            // A warm-up run (OUT is `-`) ends here: the first start of a new binary also
-            // checks its signature and loads its pages from disk.
+            // A warm-up run ends here: the first start of a new binary also checks its signature
+            // and loads its pages from disk.
             if d.out == Path::new("-") {
                 cx.update(|cx| cx.quit()).ok();
                 return;
@@ -1625,10 +1549,8 @@ fn main() {
             }
             d.settle(cx, SETTLE).await;
             d.idle(cx, "Library (grid)").await;
-            // The book is the latest book that the library added: `tools/make-library` makes
-            // it the same text in each library. The page turns and the finds start in the
-            // middle chapter of that book. The first row is not that book: the list
-            // sorts by the last read, and the last run read a book.
+            // `tools/make-library` gives the latest book the same text in each library. The first
+            // row is not that book: the last run read a book.
             let book = d.read(cx, |v, _| {
                 v.state
                     .library
@@ -1638,10 +1560,9 @@ fn main() {
                     .expect("a book in the library")
                     .id
             });
-            // The reader opens the book at the same place in each run and in each library.
-            // The last run moved the place. A progress later than the stored place moves
-            // the place (`Core::reader_book`), and a progress equal to the stored progress
-            // records nothing: so a progress 1 % lower comes first.
+            // The last run moved the place. Only a progress later than the stored place moves it,
+            // and a progress equal to the stored progress records nothing: so a progress 1 % lower
+            // comes first.
             let shown = d.read(cx, |v, _| v.state.library.current.clone());
             if let Some(shown) = shown {
                 for percent in [OPEN_PERCENT - 1., OPEN_PERCENT] {
@@ -1673,8 +1594,8 @@ fn main() {
             );
             d.save();
 
-            // The find bar comes before the library queries, so its memory reading holds
-            // what it uses, not the covers of the queries.
+            // The find bar comes before the library queries: its memory reading must not hold their
+            // covers.
             d.update(cx, move |v, _, cx| v.select_book(book, cx));
             d.settle(cx, SETTLE).await;
             d.update(cx, |v, window, cx| v.open_reader(window, cx));
@@ -1766,13 +1687,11 @@ fn main() {
                 })
                 .await;
             }
-            // Leave the sort as it started: date added, descending.
             let descending = d.read(cx, |v, _| v.state.library.query.descending);
             if !descending {
                 d.update(cx, |v, _, cx| v.choose_sort(SortKey::DateAdded, cx));
             }
 
-            // Scrolling: a steady scroll, then a fast fling, from the top.
             d.scroll(cx, "grid", &[(40., 180), (160., 120)]).await;
             d.update(cx, |v, _, cx| v.set_layout(Layout::List, cx));
             d.scroll(cx, "list", &[(40., 180), (160., 120)]).await;
@@ -1800,8 +1719,6 @@ fn main() {
             ] {
                 d.page_turns(cx, kind, 12).await;
             }
-            // The column of the view Scroll, from the middle of the book: a steady scroll,
-            // then a fast fling, across the chapters.
             cx.update(|cx| {
                 reader.update(cx, |r, cx| {
                     r.set_settings(

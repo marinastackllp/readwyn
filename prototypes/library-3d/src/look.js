@@ -1,10 +1,5 @@
-// The look of the scenes: the baked light (src/gi.js) on the materials, the view out of the
-// windows, the Light and Dark schemes, and the image (tone mapping, bloom, vignette, grain).
-//
-// The main pass renders into a multisampled HDR target. The materials write a reversibly
-// compressed colour (c / (1 + max(c)), after the exposure), so that the multisample resolve
-// averages in a range close to the display: the edges of bright windows stay smooth. The final
-// pass expands the colour again, adds the bloom, and tone-maps with AgX.
+// The materials write a reversibly compressed colour, so that the multisample resolve averages in a
+// range close to the display: the edges of bright windows stay smooth.
 
 import * as THREE from 'three';
 import { GI, BAKE, beginScene as giBegin, endScene as giEnd, bake, splitSun } from './gi.js';
@@ -16,13 +11,11 @@ import { resetArt } from './textures.js';
 
 const params = new URLSearchParams(location.search);
 
-// --- Shader chunks: baked irradiance instead of the diffuse light of the environment map ---
 THREE.ShaderChunk.lights_fragment_maps = THREE.ShaderChunk.lights_fragment_maps
   .replace(/\t#if defined\( USE_ENVMAP \) && defined\( STANDARD \) && defined\( ENVMAP_TYPE_CUBE_UV \)\n\t\tiblIrradiance \+= getIBLIrradiance\( geometryNormal \);\n\t#endif/,
     '\t#ifdef BAKED_IRR\n\t\tirradiance += BAKED_IRR * giGain;\n\t#elif defined( USE_ENVMAP ) && defined( STANDARD ) && defined( ENVMAP_TYPE_CUBE_UV )\n\t\tiblIrradiance += getIBLIrradiance( geometryNormal );\n\t#endif')
   + '\n#ifdef BAKED_IRR\n\tradiance *= clamp( dot( BAKED_IRR, vec3( 0.2126, 0.7152, 0.0722 ) ) / uBakeRef, 0.04, 1.0 );\n#endif\n';
 if (!THREE.ShaderChunk.lights_fragment_maps.includes('BAKED_IRR * giGain')) console.error('look.js: the chunk lights_fragment_maps did not patch');
-// The reversible compression of the main pass (renderer.toneMapping = CustomToneMapping).
 THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace(
   'vec3 CustomToneMapping( vec3 color ) { return color; }',
   'vec3 CustomToneMapping( vec3 color ) { color = clamp( color * toneMappingExposure, 0.0, 256.0 ); return color / ( 1.0 + max( max( color.r, color.g ), color.b ) ); }');
@@ -92,8 +85,6 @@ varying vec2 vPlank;
 float giHash(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 `;
 
-// Floor planks of 0.15 m: each row has its own joints, each plank its own part of the veneer, its
-// own tone and its own sheen, and a fine groove between planks.
 const PLANK_MAP = /* glsl */ `
 float plankRough = 1.0;
 #ifdef FLOOR_PLANKS
@@ -151,7 +142,6 @@ const BEVEL_NORMAL = /* glsl */ `
 #endif
 `;
 
-// A material that reads the bake atlas: 'lm' (light map, `lmUv`) or 'vtx' (vertex texels).
 const giClones = new WeakMap();
 const giBase = new WeakMap();
 export function giMaterial(src, mode) {
@@ -185,15 +175,10 @@ export function giMaterial(src, mode) {
   return m;
 }
 
-// --- The view out of the windows ---
-// Glass with faint reflections of the room (the environment map), and behind it the photograph of
-// the sky panorama, looked up by the direction from the camera: the view is far away, so it needs
-// no geometry. The panorama turns with the scene, so that its sun stands where the bake put it.
 const VIEW = { rot: { value: 0 }, scale: { value: 1 }, map: { value: null }, tint: { value: new THREE.Color(1, 1, 1) }, fill: { value: new THREE.Color(0, 0, 0) } };
 
 export function viewMaterial() {
-  // The glass passes about 75 % of the view and reflects the room (its environment map) with a
-  // little more than plain glass, as double glazing does.
+  // A little more reflection than plain glass, as double glazing has.
   const m = new THREE.MeshStandardMaterial({ color: 0x000000, roughness: 0.05, metalness: 0, emissive: 0xffffff, side: THREE.DoubleSide, envMapIntensity: 2.2 });
   m.userData.windowView = true;
   m.onBeforeCompile = (shader) => {
@@ -219,7 +204,6 @@ export function viewMaterial() {
   return m;
 }
 
-// --- The image ---
 const QUAD = new THREE.BufferGeometry();
 QUAD.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
 const ORTHO = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -354,10 +338,6 @@ const ATLAS_VIEW = pass(/* glsl */ `
     if (p.x >= float(size.x) || p.y >= float(size.y)) { gl_FragColor = vec4(0.2, 0.0, 0.2, 1.0); return; }
     vec3 c = texelFetch(src, ivec2(p.x, float(size.y) - 1.0 - p.y), 0).rgb; c = c / (c + 0.3); gl_FragColor = vec4(pow(c, vec3(1.0 / 2.2)), 1.0); }`, { src: { value: null }, view: { value: new THREE.Vector3(0, 0, 1) } });
 
-// Contact shadows: a screen-space occlusion at half size, from the depth of the main pass. The
-// baked light holds the large-scale occlusion (corners, shelf backs); this pass adds the small
-// scale that the light map is too coarse for: under chair legs, objects on shelves, books on a
-// table. Radius about 0.3 m; 12 taps on a spiral turned per pixel; then a depth-aware blur.
 const AO = pass(/* glsl */ `
   uniform sampler2D depthTex; uniform vec2 res; uniform mat4 projInv; uniform float radius; uniform float proj;
   varying vec2 vUv;
@@ -436,8 +416,6 @@ const AO_BLUR = pass(/* glsl */ `
 
 const SCHEMES = {
   light: { sky: 'day', skyScale: 1, sunScale: 5, lampsOn: false, bloom: 0.022, viewScale: 1.0, key: 0.38, tint: [1, 1, 1] },
-  // Dusk: the sky is far darker than by day (the panorama is graded toward a deep blue), and the
-  // lamps light the room.
   dark: { sky: 'dusk', skyScale: 0.05, sunScale: 0, lampsOn: true, bloom: 0.05, viewScale: 14.0, key: 0.18, tint: [0.32, 0.45, 0.85], fill: [0.012, 0.03, 0.09] },
 };
 
@@ -474,14 +452,12 @@ export class Look {
     return out;
   }
 
-  // Bakes the light of a scene (once for each scheme) and puts the materials that read it on the
-  // meshes. Call it after the scene is built and before the environment map is captured.
+  // Call it after the scene is built and before the environment map is captured.
   async prepare(ctx) {
     this.ready = false;
     window.__lookReady = false;
     const scheme = SCHEMES[this.scheme];
     ctx.scheme = this.scheme;
-    // The glows of the lamps: lit at dusk only.
     for (const g of ctx.bakeInput?.glows ?? []) {
       g.material.color.copy(scheme.lampsOn ? g.on : g.off);
     }
@@ -492,17 +468,15 @@ export class Look {
     }
     const sky = await loadSky(scheme.sky);
     sky.split ??= splitSun(sky.hdr);
-    // Turns the panorama so that its sun comes from the direction that the scene wants.
     const want = ctx.sun ? new THREE.Vector3().subVectors(ctx.sun.position, ctx.sun.target.position).normalize() : new THREE.Vector3(1, 1, 0).normalize();
     const azWant = Math.atan2(want.z, want.x);
     const s = sky.split.sunDir;
     const azPano = Math.atan2(s.z, s.x);
     const rot = this.scheme === 'light' ? azPano - azWant : (ctx.duskRot ?? 0);
-    // The elevation of the sun comes from the scene (the panorama's own sun is low): the window
-    // views do not show the sun, so nobody sees the difference.
+    // The elevation of the sun comes from the scene, because the panorama's own sun is low. The
+    // window views do not show the sun.
     const el = Math.asin(Math.max(-1, Math.min(1, want.y)));
     const sunDir = new THREE.Vector3(Math.cos(el) * Math.cos(azWant), Math.sin(el), Math.cos(el) * Math.sin(azWant));
-    // Replaces the old sky planes by the window view.
     if (!ctx.viewDone) {
       const view = viewMaterial();
       ctx.group.traverse((o) => {
@@ -540,10 +514,8 @@ export class Look {
     BAKE.uBakeRef.value = baked.reference;
     for (const m of baked.lmMeshes) m.material = Array.isArray(m.material) ? m.material.map((x) => giMaterial(x, 'lm')) : giMaterial(m.material, 'lm');
     for (const m of baked.vMeshes) m.material = Array.isArray(m.material) ? m.material.map((x) => giMaterial(x, 'vtx')) : giMaterial(m.material, 'vtx');
-    // The baked light replaces the real-time lights and shadows.
     ctx.group.traverse((o) => { if (o.isLight) o.visible = false; });
     this.renderer.shadowMap.enabled = false;
-    // The exposure follows the light of the room: a room at dusk is darker, but readable.
     const key = scheme.key;
     ctx.exposure = (ctx.exposureScale ?? 1) * key / Math.max(1e-3, baked.reference * 0.5 / Math.PI);
     ctx.envTarget = undefined;
@@ -551,7 +523,6 @@ export class Look {
     VIEW.map.value = sky.view;
     VIEW.tint.value.setRGB(...scheme.tint);
     VIEW.fill.value.setRGB(...(scheme.fill ?? [0, 0, 0]));
-    // The view in the same units as the bake: the panorama's median radiance.
     VIEW.scale.value = 0.75 * (sky.split.median / 0.18) * scheme.skyScale * scheme.viewScale * (ctx.viewScale ?? 1);
     FINAL.mat.uniforms.bloomStrength.value = scheme.bloom;
     FINAL.mat.uniforms.whiteBalance.value.set(...(this.scheme === 'light' ? [1.0, 0.99, 0.97] : [1.0, 0.94, 0.86]));
@@ -559,8 +530,6 @@ export class Look {
     window.__lookReady = true;
   }
 
-  // The typical irradiance of the lit surfaces of the light map: the reference of the exposure and
-  // of the specular occlusion.
   reference(baked) {
     const W = baked.width, rows = Math.min(baked.layout.height, baked.height);
     const step = Math.max(1, Math.floor(rows / 48));
@@ -575,8 +544,8 @@ export class Look {
       }
     }
     lums.sort((a, b) => a - b);
-    // By day the exposure follows the middle of the room. At dusk it follows the lit parts (the
-    // pools of the lamps): the rest of the room falls dark, as in a photograph at dusk.
+    // At dusk the exposure follows the lit parts (the pools of the lamps), and the rest of the room
+    // falls dark.
     const pct = this.scheme === 'dark' ? 0.9 : 0.6;
     return lums.length ? lums[Math.floor(lums.length * pct)] : 1;
   }
@@ -591,7 +560,6 @@ export class Look {
     AO.mat.uniforms.depthTex.value = main.depthTexture;
     AO.mat.uniforms.res.value.set(aoA.width, aoA.height);
     AO.mat.uniforms.projInv.value.copy(camera.projectionMatrixInverse);
-    // The uv size of one metre at a distance of one metre, vertically.
     AO.mat.uniforms.proj.value = 0.5 / Math.tan((camera.fov * Math.PI) / 360);
     r.setRenderTarget(aoA);
     r.render(AO.scene, ORTHO);
@@ -621,7 +589,6 @@ export class Look {
     main.texture.colorSpace = THREE.LinearSRGBColorSpace;
     // Tone mapping (here: the compression) applies to the screen and to XR targets only.
     main.isXRRenderTarget = true;
-    // The bloom starts at a quarter of the size: the first pass reads 4 × 4 pixels with 4 taps.
     const levels = [];
     let lw = W >> 1, lh = H >> 1;
     for (let i = 0; i < 4; i++) {
@@ -659,7 +626,6 @@ export class Look {
       r.render(FINAL.scene, ORTHO);
       return;
     }
-    // Bloom: a chain of half-size images, then back up.
     let src = main.texture, sw = main.width, sh = main.height;
     const autoClear = r.autoClear;
     r.autoClear = false;
@@ -695,7 +661,6 @@ function $status() {
   return document.getElementById('status');
 }
 
-// A lamp of the registry (src/furniture.js) in world space.
 function resolveLamp(l) {
   let p = l.p;
   if (l.obj) {

@@ -145,8 +145,6 @@ fn the_type_styles_are_the_token_styles() {
         let family = families[token["family"].as_str().unwrap()]
             .as_str()
             .unwrap();
-        // `.h1` and `.btitle` have a letter spacing that GPUI cannot draw: their faces are
-        // the faces of the family with that spacing in their advances.
         let family = match name {
             "h1" => format!("{family} Title"),
             "book-title" => format!("{family} Display"),
@@ -208,13 +206,9 @@ fn tracking_puts_hair_spaces_between_letters() {
         tracked("AB", 0.1).replace('\u{2060}', ""),
         "A\u{200A}\u{200A}\u{200A}\u{200A}\u{200A}B"
     );
-    // A grapheme stays whole.
     assert_eq!(tracked("அறம்", 0.02).matches('\u{200A}').count(), 2);
 }
 
-/// A line of a tracked text breaks only after a space (`tracked`): a word joiner stands
-/// before each hair space, and the spacing after a space goes before the space, so the next
-/// line starts with a letter. The letters keep their order and their spacing.
 #[test]
 fn tracking_keeps_the_breaks_at_the_spaces() {
     let set = tracked("AB CD", 0.04);
@@ -227,7 +221,6 @@ fn tracking_keeps_the_breaks_at_the_spaces() {
             assert_eq!(set[..i].chars().last(), Some('\u{2060}'), "{set:?} at {i}");
         }
     }
-    // Two spaces keep a gap each.
     assert_eq!(
         tracked("A  B", 0.02),
         "A\u{2060}\u{200A}\u{2060}\u{200A} \u{2060}\u{200A} B"
@@ -238,9 +231,6 @@ fn tracking_keeps_the_breaks_at_the_spaces() {
     );
 }
 
-/// `--sh-pop` of the toast and the menus: `0 18px 40px -12px`. CSS blurs with a standard
-/// deviation of half the radius, and GPUI with the whole radius: the shadow of GPUI has
-/// half the radius, and keeps the offset and the spread.
 #[test]
 fn a_shadow_blurs_as_the_css_of_the_board() {
     let pop = Shadow::new(0.0, 18.0, 40.0, -12.0, 0x0d101747);
@@ -252,8 +242,6 @@ fn a_shadow_blurs_as_the_css_of_the_board() {
     assert_eq!(shadows(&[ring])[0].blur_radius, px(0.0));
 }
 
-/// `.prose` of `quire.css` is the page of the reader at its default size: 19 px on lines
-/// of 31 px, the line of the spacing Normal.
 #[test]
 fn the_prose_style_is_the_page_of_the_reader_at_its_default_size() {
     use ryn_api::{LineSpacing, ReaderSettings};

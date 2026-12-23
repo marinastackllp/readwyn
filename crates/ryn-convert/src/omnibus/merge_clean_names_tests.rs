@@ -1,7 +1,3 @@
-//! A merged book holds no file name that hides letters or breaks a line: the source reader
-//! gives such a file a clean name, and the references follow (`clean_names` of
-//! `source.rs`).
-
 use std::io::{Cursor, Read, Write};
 
 use super::*;
@@ -16,8 +12,6 @@ fn png(shade: u8) -> Vec<u8> {
     out.into_inner()
 }
 
-/// An EPUB 3 book of one chapter that shows the image `image` (an entry name) through
-/// the reference `src`.
 fn book(title: &str, image: &str, href: &str, shade: u8) -> Vec<u8> {
     let opf = format!(
         r#"<?xml version="1.0" encoding="utf-8"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">urn:uuid:{title}</dc:identifier><dc:title>{title}</dc:title><dc:language>en</dc:language></metadata><manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="c1" href="text/ch1.xhtml" media-type="application/xhtml+xml"/><item id="i1" href="{href}" media-type="image/png"/></manifest><spine><itemref idref="c1"/></spine></package>"#

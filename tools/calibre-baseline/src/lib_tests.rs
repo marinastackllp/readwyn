@@ -101,7 +101,6 @@ fn the_best_run_has_the_lowest_word_error_rate_and_the_first_on_a_tie() {
     runs.set("calibre", "measures", measures(0.1));
     runs.set("pdftohtml", "measures", measures(0.1));
     assert_eq!(runs.best(), Some("calibre".into()));
-    // A run without measures (it timed out) is not a candidate.
     let mut runs = Runs::default();
     runs.set("calibre", "seconds", Json::Int("300".into()));
     runs.set("pdftohtml", "measures", measures(0.9));

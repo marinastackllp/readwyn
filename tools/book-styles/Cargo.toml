@@ -10,7 +10,6 @@ name = "book-styles"
 path = "src/main.rs"
 
 [dependencies]
-# The root of the repository of the run, not of the build, and the private files.
 ryn-test-rules.workspace = true
 ryn-hash.workspace = true
 base64.workspace = true

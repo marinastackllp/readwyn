@@ -1,10 +1,3 @@
-//! The bulk fetches of Library health: the button of the head of Missing details and of
-//! Small cover, the notices of the runs in the panel, and the review of "Fetch missing
-//! details" (`HealthMissingFetch.dc.html`, `HealthMissingRunning.dc.html`,
-//! `HealthMissingFound.dc.html`, `HealthMissingReview.dc.html`,
-//! `HealthSmallCoverFetch.dc.html`). "Find better covers" keeps its notice and its
-//! review (`covers/sheet.rs`). Nothing changes until the user saves the review.
-
 use ryn_api::Job;
 use ryn_api::health::{Check, DetailField, FoundDetails, FoundValue};
 use ryn_view::health::ReviewSaved;
@@ -18,20 +11,14 @@ pub const DETAILS_CONTEXT: &str = "DetailsReview";
 const SHEET_WIDTH: f32 = 680.0;
 const SHEET_TOP: f32 = 52.0;
 const SHEET_BOTTOM: f32 = 24.0;
-/// The cover of a book of the review (`.bk .th`), and of a found cover (`.fv .th`).
 const THUMB: f32 = 30.0;
 const FOUND_THUMB: f32 = 24.0;
-/// The columns of a field of the review (`.fv`): the checkbox and the label.
 const CHECK_COLUMN: f32 = 28.0;
 const LABEL_COLUMN: f32 = 110.0;
-/// The room at the right of a label in [`LABEL_COLUMN`].
 const LABEL_GAP: f32 = 10.0;
-/// The label column of "Left as they are" (`.lo`).
 const KEPT_COLUMN: f32 = 166.0;
 
 impl LibraryWindow {
-    /// The button of the head of a check: "Fetch missing details…" or "Find better
-    /// covers…" starts the run on every finding that is not ignored.
     pub fn start_health_fetch(&mut self, check: Check, cx: &mut Context<Self>) {
         let Some(library) = self.library() else {
             return;
@@ -47,9 +34,6 @@ impl LibraryWindow {
         );
     }
 
-    /// "Fetch missing details…" of the "…" menu of the selection bar
-    /// (`LibrarySelectFetch.dc.html`): starts the run on the selected books. The notice of
-    /// the run shows in the library and in Library health.
     pub fn start_selection_fetch(&mut self, cx: &mut Context<Self>) {
         let Some(target) = self.state.fetch_details_target() else {
             return;
@@ -66,9 +50,6 @@ impl LibraryWindow {
         );
     }
 
-    /// The item "Fetch missing details…" of the "…" menu of the selection bar. It is off
-    /// while a run of either bulk fetch goes on, in any library; the second line then
-    /// names a run of another library, as the tooltip of the buttons of Library health.
     pub(crate) fn selection_fetch_item(&self, t: &Theme, cx: &mut Context<Self>) -> Stateful<Div> {
         let blocked = self.state.fetch_details_target().is_none();
         let line = self
@@ -123,8 +104,6 @@ impl LibraryWindow {
         }
     }
 
-    /// Shows `run`: its notice, and its review if `run.reviewing`. The capture screens and
-    /// the layout tests use it.
     pub fn set_fetch_details(
         &mut self,
         run: FetchDetails,
@@ -194,8 +173,6 @@ impl LibraryWindow {
             Check::SmallCover => "health-fetch-covers",
             _ => "health-fetch-details",
         };
-        // A run of another library turns the button off too: the tooltip names it, as the
-        // panel of this library shows no notice of it.
         let mut button = ui::button(id, Kind::Normal)
             .icon(Icon::Fetch)
             .label(label)
@@ -222,8 +199,6 @@ impl LibraryWindow {
         notices
     }
 
-    /// The notice of the run of "Fetch missing details" in its own library: in the panel,
-    /// and in the library, where "Fetch missing details…" of the selection bar starts it.
     pub(crate) fn render_details_notice(&self, t: &Theme, cx: &mut Context<Self>) -> Option<Div> {
         let current = self.state.library.current.as_ref();
         if let Some(job) = self
@@ -315,8 +290,6 @@ impl LibraryWindow {
             view::review_subtitle(&found),
         );
         let mut body = sheet::review_body("details-body");
-        // One column of labels for all the books, as wide as its widest word, and the
-        // 10 px after it.
         let labels: Vec<&str> = found
             .changes
             .iter()
@@ -379,8 +352,6 @@ impl LibraryWindow {
         )
     }
 
-    /// One book of the review (`.bk`): its cover, title, and authors, then each found
-    /// field (`.fv`) with its checkbox, its label, the value, and the source.
     fn details_change(
         &self,
         t: &Theme,
@@ -395,8 +366,6 @@ impl LibraryWindow {
             Some(path) => ui::cover(t, Some(path), THUMB, true),
             None => sheet::blank_thumb(t, THUMB),
         };
-        // The fields are children of `.bk` on the board: its gap of 6 px is also between
-        // two fields.
         let mut fields = div().flex().flex_col().gap(px(6.)).pl(px(THUMB + 12.));
         for (n, field) in change.fields.iter().enumerate() {
             let pick = view::pick(change, field);
@@ -407,8 +376,6 @@ impl LibraryWindow {
             };
             let kind = field.field;
             let value = match &field.value {
-                // `.fv .vl .new { align-self: flex-start }` applies inside `.cvr` too: the
-                // chip is at the top of the thumbnail, not centred on it.
                 FoundValue::Cover { file, .. } => div()
                     .flex()
                     .items_start()
@@ -430,8 +397,6 @@ impl LibraryWindow {
                     .py(px(1.))
                     .rounded(px(4.))
                     .bg(c(colors.accent_wash))
-                    // A description that wraps fills the width of its chip, as the block of
-                    // the board does (`HealthMissingReview.dc.html`).
                     .child(
                         crate::fit::fit_text(
                             view::value_text(value),
@@ -474,8 +439,6 @@ impl LibraryWindow {
                             .text_color(c(colors.accent_ink))
                             .child(view::field_label(kind)),
                     )
-                    // The value is a chip as wide as its text (`.new` is inline on the
-                    // board): the column does not stretch it.
                     .child(
                         div()
                             .flex_1()

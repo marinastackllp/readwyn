@@ -1,41 +1,8 @@
-//! A recorded run of the app: input that the 3D library of the app plays while it
-//! measures every frame.
-//!
-//! A run is a text file in the form of a trace ([`super::trace`]), with the actions of
-//! the app besides the keys and the mouse:
-//!
-//! ```text
-//! # The grand hall, ground floor.
-//! start entrance              # or `start view NAME`: a fixed view of the layout
-//! 0.00 down W
-//! 1.00 sweep 900 0 0.5        # a mouse movement of 900 points, spread over 0.5 s
-//! 2.00 glide 0.95             # a glide to the book at 95 % of the shelf order
-//! 2.00 back                   # puts the book back
-//! 3.00 take                   # takes out the book under the crosshair
-//! 3.50 back
-//! 4.00 place 0.5              # a glide to the room or the run at 50 % of the places
-//! 4.50 search le guin         # the search: the text, then Return on the first match
-//! 4.80 aim sign 0.5           # stands in front of the sign at 50 % of the signs
-//! 4.80 click                  # a click with the crosshair: a book, a sign, or a line
-//! 5.20 aim line 0.3           # stands in front of the line of a directory at 30 %
-//! 5.20 click
-//! 5.50 snapshot top           # the 3D frame as a PNG, beside the result file
-//! 6.00 end
-//! ```
-//!
-//! The clock of a run stops while a glide, a take-out, or a put-back goes on: the times
-//! of the file count only the time in which the user has the control. A glide to a book
-//! ends with the book out of its shelf. The clock does not stop while a read or the return
-//! from the reader goes on: the pictures of `crates/ryn-library3d/tests/runs/read.run` thus
-//! show the moments of a read and of the return. `snapshot` writes its PNG file beside the
-//! result file, because the guest of the VM cannot capture its screen.
-
 use super::trace::Key;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Start {
     Entrance,
-    /// A fixed view of the layout (`Library3d::view`).
     View(String),
 }
 
@@ -43,49 +10,28 @@ pub enum Start {
 pub enum Action {
     Down(Vec<Key>),
     Up(Vec<Key>),
-    /// A mouse movement in points, at once.
     Look(f64, f64),
-    /// A mouse movement in points, spread evenly over the seconds.
-    Sweep {
-        dx: f64,
-        dy: f64,
-        seconds: f64,
-    },
-    /// A glide to the book at this share of the shelf order (0 to 1). The book comes out
-    /// at its end.
+    Sweep { dx: f64, dy: f64, seconds: f64 },
     Glide(f64),
-    /// A glide to the place (a room or a run) at this share of the places.
     Place(f64),
-    /// Takes out the book under the crosshair.
     Take,
     Back,
-    /// "Read" on the panel of the book in the hand: the walk to a table, the book laid down
-    /// and opened. In a run the reader does not open: the user comes back at once.
     Read,
-    /// A click on the scene with the pointer locked: it takes out the book under the
-    /// crosshair, or glides to the place of a sign or of a line of a directory.
     Click,
-    /// Types the text into the search and takes the first match (Return).
     Search(String),
-    /// Puts the camera in front of a sign or a line of a directory, looking at it, so
-    /// that a click falls on it.
     Aim(Aim),
-    /// Saves the 3D frame (without the overlays) as `NAME.png` beside the result file.
     Snapshot(String),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Aim {
-    /// The sign at this share of the signs.
     Sign(f64),
-    /// The line at this share of the lines of the directories that lead to a place.
     Line(f64),
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Run {
     pub start: Start,
-    /// The actions in time order, with their times in seconds.
     pub actions: Vec<(f64, Action)>,
     pub end: f64,
 }
@@ -177,8 +123,6 @@ impl Run {
     }
 }
 
-/// What a frame of a run does: the actions that are due, and the mouse movement of the
-/// sweeps in this frame.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Tick {
     pub actions: Vec<Action>,
@@ -190,18 +134,16 @@ pub struct Tick {
 pub struct Clock {
     time: f64,
     next: usize,
-    /// The sweeps that go on: their end, and their rate in points per second.
     sweeps: Vec<(f64, f64, f64)>,
 }
 
 impl Clock {
-    /// The time of the run, without the time of the glides and the take-outs.
     pub fn time(&self) -> f64 {
         self.time
     }
 
-    /// Moves the clock on by `dt`, unless `held` (a glide, a take-out, or a put-back goes
-    /// on). The actions whose time is reached come out in their order.
+    /// `held`: a glide, a take-out, or a put-back goes on, but not a read or the return from the
+    /// reader.
     pub fn tick(&mut self, run: &Run, dt: f64, held: bool) -> Tick {
         let mut tick = Tick::default();
         if held {
@@ -209,7 +151,6 @@ impl Clock {
         }
         let from = self.time;
         let to = from + dt;
-        // A sweep moves the mouse for the part of the frame that it covers.
         for &(end, rx, ry) in &self.sweeps {
             let part = (to.min(end) - from).max(0.0);
             tick.look.0 += rx * part;
@@ -240,24 +181,18 @@ impl Clock {
     }
 }
 
-/// The frame times of a run, and whether each frame met the display refresh.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct Summary {
     pub frames: usize,
-    /// The frames whose interval was longer than 1.5 refresh periods: the display showed
-    /// the frame before them twice.
     pub missed: usize,
-    /// The frames whose GPU time was longer than one refresh period.
     pub gpu_over: usize,
     pub fps: f64,
-    /// The intervals between frames in milliseconds: p50, p95, p99, and the longest.
+    /// In milliseconds: p50, p95, p99, and the longest.
     pub interval: [f64; 4],
-    /// The GPU time of a frame in milliseconds: p50, p95, p99, and the longest.
     pub gpu: [f64; 4],
 }
 
 impl Summary {
-    /// A run passes if no frame missed the refresh.
     pub fn passes(&self) -> bool {
         self.frames > 0 && self.missed == 0 && self.gpu_over == 0
     }
@@ -273,8 +208,6 @@ fn percentiles(values: &[f64]) -> [f64; 4] {
     [at(0.5), at(0.95), at(0.99), v[v.len() - 1]]
 }
 
-/// The summary of the frames of a run on a display of `hz`: the intervals between the
-/// frames and the GPU times, in milliseconds.
 pub fn summary(intervals: &[f64], gpu: &[f64], hz: f64) -> Summary {
     let period = 1000.0 / hz;
     let total: f64 = intervals.iter().sum();

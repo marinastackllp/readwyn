@@ -1,18 +1,8 @@
-//! The names of a record in the form that the cache keeps and the app shows. A
-//! record of the log can come from another device through a synced folder, so it never
-//! passed the clean text rule of "Add books". The projection applies the rule to each name
-//! of a record before it stores the name: a title, an author, a series, a publisher, a tag,
-//! a genre, a language, an identifier, a shelf, the original name of a file, the title of a
-//! chapter or a bookmark, the name of a smart shelf, a device, a reading service, and a
-//! term of My Words. The record in the log keeps its bytes.
-//!
-//! The text of a book (a description, the text of a highlight) and a text of the user (a
-//! note, a review) keep their characters: a book in Arabic or Hebrew needs its controls of
-//! the direction. The keys and the IDs of the app (a device key, a device path, an extra
-//! key, a voice) keep their bytes, because other records and the files name them.
-//!
-//! A name of more than [`MAX_NAME_CHARS`] characters is cut, and it ends in "…", so the
-//! sort key, the search text, and every screen stay small.
+//! A name of a synced record never passed the clean text rule of "Add books", so the projection
+//! cleans it.
+//! The text of a book and of the user keeps its characters: Arabic and Hebrew need the controls of
+//! the direction. The keys and the IDs keep their bytes, because other records and the files name
+//! them.
 
 use std::borrow::Cow;
 
@@ -21,28 +11,22 @@ use ryn_parse::clean::{clean_value, is_clean};
 
 use crate::event::Event;
 
-/// The most characters of a name that the cache keeps. The longest real titles have
-/// some hundred characters. It is not below `MAX_SHELF_NAME` (4,096 bytes), so a name that
-/// the app takes is never cut.
+/// The most characters of a name in the cache. Not below `MAX_SHELF_NAME` (4,096 bytes), so a name
+/// that the app takes is never cut.
 pub const MAX_NAME_CHARS: usize = 4_096;
 
-/// The character at the end of a name that the cache cut.
 const CUT: char = '…';
 
-/// True if `text` is a name in its shown form: clean, without white space at its ends,
-/// not empty, and short. Most names are, and the projection then keeps the record as it is.
 fn plain(text: &str) -> bool {
-    // A name of at most `MAX_NAME_CHARS` bytes has at most as many characters.
     !text.is_empty() && text.len() <= MAX_NAME_CHARS && text.trim() == text && is_clean(text)
 }
 
-/// `text` in its shown form, or `None` if nothing is left of it.
 pub fn name(text: &str) -> Option<String> {
     if plain(text) {
         return Some(text.to_owned());
     }
-    // The rule removes characters, so it reads a few more than it keeps. The limit on the
-    // input keeps the work of a huge name small.
+    // The rule removes characters, so it reads more than it keeps. The limit keeps the work of a
+    // huge name small.
     let head: String = text.chars().take(MAX_NAME_CHARS * 4).collect();
     let clean = clean_value(&head)?;
     if clean.chars().count() <= MAX_NAME_CHARS {
@@ -54,7 +38,6 @@ pub fn name(text: &str) -> Option<String> {
     Some(cut)
 }
 
-/// The shown form of a list of names: a name of which nothing is left goes.
 fn names(list: &[String]) -> Vec<String> {
     list.iter().filter_map(|n| name(n)).collect()
 }
@@ -71,14 +54,10 @@ fn name_option(value: &Option<String>) -> Option<String> {
     value.as_deref().and_then(name)
 }
 
-/// A record that the projection changed.
 fn changed<'a>(event: Event) -> Option<Cow<'a, Event>> {
     Some(Cow::Owned(event))
 }
 
-/// The record `event` as the cache applies it: each name in its shown form. `None` if
-/// the record names nothing that is left (a shelf, an identifier scheme, or a term of only
-/// removed characters): the record then changes nothing.
 pub(super) fn shown(event: &Event) -> Option<Cow<'_, Event>> {
     let same = Some(Cow::Borrowed(event));
     match event {

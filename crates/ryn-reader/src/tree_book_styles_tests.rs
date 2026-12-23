@@ -1,8 +1,3 @@
-//! The styles of a book that carry a meaning reach the render tree:
-//! the lines of a poem, the parentheses of a stage direction, the
-//! no-break spaces of a verse, the line breaks of `white-space: pre`, the markers of a list,
-//! and the text that a book hides.
-
 use ryn_api::{BlockPlace, Length, TextAlignment, TextTransform};
 
 use super::*;
@@ -23,7 +18,6 @@ fn image(src: &str) -> Option<ImageInfo> {
     })
 }
 
-/// The blocks of `body` with the style sheet `css`.
 fn blocks(css: &str, body: &str) -> Vec<RenderBlock> {
     let css = css.to_owned();
     let sheet = move |_: &str| Some(css.clone());
@@ -50,7 +44,6 @@ fn texts(blocks: &[RenderBlock]) -> Vec<&TextBlock> {
         .collect()
 }
 
-/// The text of a block, with `|` for a line break.
 fn text(block: &TextBlock) -> String {
     block
         .inlines
@@ -79,8 +72,6 @@ const POEM_CSS: &str = "[epub|type~=\"z3998:poem\"] p { text-align: left; text-i
     p span.i3 { padding-left: 4em }\n\
     [epub|type~=\"z3998:poem\"] p > span + br { display: none }";
 
-/// Each line of a poem of Standard Ebooks is a `span` of `display: block` in a `p`: one block
-/// for each line, with its hanging indent.
 #[test]
 fn each_line_of_a_poem_is_a_block_with_its_hanging_indent() {
     let blocks = blocks(
@@ -92,7 +83,6 @@ fn each_line_of_a_poem_is_a_block_with_its_hanging_indent() {
         .iter()
         .map(|b| (text(b), b.margin_left, b.text_indent))
         .collect();
-    // The `blockquote` gives 2 em.
     assert_eq!(
         lines,
         vec![
@@ -102,8 +92,6 @@ fn each_line_of_a_poem_is_a_block_with_its_hanging_indent() {
     );
 }
 
-/// A value of `display` that the reader does not know is invalid: the earlier value stays.
-/// `display: inline` makes a block a part of the line of its parent.
 #[test]
 fn an_unknown_display_keeps_the_earlier_value_and_inline_joins_the_line() {
     let blocks = blocks(
@@ -114,8 +102,6 @@ fn an_unknown_display_keeps_the_earlier_value_and_inline_joins_the_line() {
     assert_eq!(shown, vec!["One two three".to_owned()]);
 }
 
-/// The parentheses of a stage direction come from `::before` and `::after`. They show around
-/// the text, and they are no characters of the canonical text.
 #[test]
 fn the_text_of_before_and_after_shows_around_the_element() {
     let blocks = blocks(
@@ -145,8 +131,6 @@ fn the_text_of_before_and_after_shows_around_the_element() {
     );
 }
 
-/// The rule between two paragraphs of a colophon is a `::before` of no text with a border:
-/// a rule of its width before the second paragraph.
 #[test]
 fn a_before_of_no_text_with_a_border_is_a_rule() {
     let blocks = blocks(
@@ -165,7 +149,6 @@ fn a_before_of_no_text_with_a_border_is_a_rule() {
     assert_eq!(kinds, vec!["One", "rule Some(Percent(25.0))", "Two"]);
 }
 
-/// A run of no-break spaces does not collapse: it indents a line of verse.
 #[test]
 fn no_break_spaces_do_not_collapse() {
     let blocks = blocks(
@@ -178,9 +161,6 @@ fn no_break_spaces_do_not_collapse() {
     );
 }
 
-/// `white-space: pre` keeps each space and each line break, also a blank line; `pre-line`
-/// keeps the line breaks and collapses the spaces. The layout keeps the room of a space at
-/// the start of a line or after another space.
 #[test]
 fn white_space_pre_keeps_the_spaces_and_the_line_breaks() {
     let blocks = blocks(
@@ -220,8 +200,6 @@ fn the_white_space_between_the_cells_of_a_table_never_shows() {
     assert_eq!(text(&rows[0][0][0]), "a| b");
 }
 
-/// Copy takes the characters of the book: code that is pasted must run. A no-break space
-/// of the book stays one.
 #[test]
 fn the_text_of_a_code_block_has_the_spaces_of_the_book() {
     let code = "def f(a,  b):\n    if a:\n\t\treturn\u{a0}b\t# b\n\n    return\t\t1";
@@ -235,8 +213,6 @@ fn the_text_of_a_code_block_has_the_spaces_of_the_book() {
     );
 }
 
-/// The marker of a list item follows `list-style-type` and the `type` attribute of an `ol`;
-/// `none` gives no marker. A `ul` in a list has circles, as in a browser.
 #[test]
 fn list_markers_follow_the_list_style() {
     let blocks = blocks(
@@ -270,8 +246,6 @@ fn list_markers_follow_the_list_style() {
     assert_eq!(marker("h").as_deref(), Some("◦"));
 }
 
-/// A heading that a book moves far outside the page for screen readers alone does not show,
-/// as in a browser. An `epub:case` of an `epub:switch` does not show; its `epub:default` does.
 #[test]
 fn text_outside_the_page_and_a_switch_case_do_not_show() {
     let blocks = blocks(
@@ -284,9 +258,6 @@ fn text_outside_the_page_and_a_switch_case_do_not_show() {
     assert_eq!(shown, vec!["Shown".to_owned(), "Default".to_owned()]);
 }
 
-/// A percentage of a margin is a part of the column of the default settings, 29.5 em, for
-/// a block of the body; a percentage of an indent is a part of the width of the block
-/// itself. A padding adds to the margin of its side, also above a block.
 #[test]
 fn percentages_and_paddings_give_margins() {
     let blocks = blocks(
@@ -321,8 +292,6 @@ fn percentages_and_paddings_give_margins() {
     );
 }
 
-/// A size in points or pixels takes the 16 px of a browser, and the `font` shorthand sets
-/// the size, and the weight and the style that it does not name.
 #[test]
 fn absolute_sizes_and_the_font_shorthand_give_scales() {
     let blocks = blocks(
@@ -339,7 +308,6 @@ fn absolute_sizes_and_the_font_shorthand_give_scales() {
     assert_eq!(runs(blocks[2])[0].style.scale, 13.0 / 16.0);
 }
 
-/// `text-transform` reaches the style of a run; the canonical text keeps its letters.
 #[test]
 fn text_transform_reaches_the_runs() {
     let blocks = blocks(
@@ -357,8 +325,6 @@ fn text_transform_reaches_the_runs() {
     assert_eq!(paragraph[1].style.transform, TextTransform::None);
 }
 
-/// A block keeps its right margin, its width, and its place: `margin: auto` centres it, and
-/// an `inline-block` goes where the text of its parent goes.
 #[test]
 fn a_block_keeps_its_width_and_its_place() {
     let blocks = blocks(
@@ -384,8 +350,6 @@ fn a_block_keeps_its_width_and_its_place() {
     );
 }
 
-/// A picture keeps the sizes of the style of the book, its `float`, and the HTML attributes
-/// of its size; a rule keeps its width.
 #[test]
 fn a_picture_and_a_rule_keep_their_sizes() {
     let blocks = blocks(
@@ -420,8 +384,6 @@ fn a_picture_and_a_rule_keep_their_sizes() {
     )));
 }
 
-/// The left margin of an element in a line indents a line of verse after a `br`: em spaces
-/// before its text, which are no characters of the canonical text.
 #[test]
 fn the_left_margin_of_an_element_in_a_line_is_room_before_its_text() {
     let blocks = blocks(
@@ -437,7 +399,6 @@ fn the_left_margin_of_an_element_in_a_line_is_room_before_its_text() {
     assert_eq!(two.before.as_deref(), Some("\u{2003}\u{2002}"));
 }
 
-/// The text of a book in a language that runs from right to left starts at the right.
 #[test]
 fn a_right_to_left_text_starts_at_the_right() {
     let blocks = blocks(
@@ -448,9 +409,6 @@ fn a_right_to_left_text_starts_at_the_right() {
     assert_eq!(aligns, vec![TextAlignment::End, TextAlignment::Start]);
 }
 
-/// `left` and `right` are sides of the page, not of the text: a Hebrew paragraph of
-/// `text-align: right` is at the right, and one of `text-align: left` at the left. `start`
-/// and `end` follow the direction of the text.
 #[test]
 fn a_right_to_left_text_of_text_align_right_is_at_the_right() {
     let blocks = blocks(
@@ -469,8 +427,6 @@ fn a_right_to_left_text_of_text_align_right_is_at_the_right() {
     );
 }
 
-/// The cover of a book of Project Gutenberg is an `image` in an `svg` of `width="100%"`: it
-/// takes the whole column, not the units of the view box of the `svg`.
 #[test]
 fn an_image_of_an_svg_of_full_width_takes_the_column() {
     let blocks = blocks(
@@ -502,8 +458,6 @@ fn table_style(blocks: &[RenderBlock]) -> &ryn_api::TableStyle {
         .expect("a table")
 }
 
-/// The table of a play of Standard Ebooks: a narrow column of the names, a table of the
-/// whole width in the centre, and no lines between the rows.
 #[test]
 fn a_table_keeps_the_widths_and_the_lines_of_the_book() {
     let blocks = blocks(
@@ -522,8 +476,6 @@ fn a_table_keeps_the_widths_and_the_lines_of_the_book() {
     assert!(style.spans.is_empty());
 }
 
-/// A border of the table, its rows, or its cells, or the attribute `border` draws the lines;
-/// `colspan` and the widths of the `col` elements reach the table.
 #[test]
 fn borders_spans_and_cols_reach_the_table() {
     let blocks = blocks(
@@ -555,8 +507,6 @@ fn borders_spans_and_cols_reach_the_table() {
     assert_eq!(second.rules, Some(true));
 }
 
-/// A border of a block of the book reaches its blocks: the top on the first, the bottom on
-/// the last, and the sides on each. A label that floats left keeps its side.
 #[test]
 fn borders_and_floats_reach_the_blocks() {
     let blocks = blocks(
@@ -591,16 +541,31 @@ fn the_text_after_a_picture_in_its_paragraph_goes_on_without_an_indent() {
     assert_eq!(texts.len(), 3);
     assert_eq!(text(texts[0]).trim(), "where");
     assert_eq!(texts[0].text_indent, 1.5);
-    // The paragraph goes on after its picture.
     assert_eq!(text(texts[1]).trim(), "is a constant.");
     assert_eq!(texts[1].text_indent, 0.0);
-    // The next paragraph has its indent.
     assert_eq!(texts[2].text_indent, 1.5);
     assert!(matches!(blocks[1], RenderBlock::Image(_)));
 }
 
-/// The reader keeps its own margins: the width and the side margins of the body of a book
-/// of Project Gutenberg (`body { width: 85%; margin-left: 10% }`) do not narrow the text.
+#[test]
+fn the_text_after_a_block_in_its_paragraph_has_no_indent_in_a_table_cell_too() {
+    let paragraphs = "<p>If <span class=\"b\">x = y</span> then it ends.</p><p>Next.</p>";
+    let css = "p { text-indent: 1.5em } .b { display: block; text-indent: 0 }";
+    let indents =
+        |blocks: &[TextBlock]| -> Vec<f32> { blocks.iter().map(|b| b.text_indent).collect() };
+    let outside = blocks(css, paragraphs);
+    let outside: Vec<TextBlock> = texts(&outside).into_iter().cloned().collect();
+    assert_eq!(indents(&outside), [1.5, 0.0, 0.0, 1.5]);
+    let table = blocks(
+        css,
+        &format!("<table><tr><td>{paragraphs}</td></tr></table>"),
+    );
+    let RenderBlock::Table { rows, .. } = &table[0] else {
+        panic!("a table: {table:?}");
+    };
+    assert_eq!(indents(&rows[0][0]), [1.5, 0.0, 0.0, 1.5]);
+}
+
 #[test]
 fn the_width_and_the_margins_of_the_body_do_not_narrow_the_text() {
     let blocks = blocks(
@@ -612,8 +577,6 @@ fn the_width_and_the_margins_of_the_body_do_not_narrow_the_text() {
     assert_eq!((block.margin_left, block.margin_right), (0.0, 0.0));
 }
 
-/// A margin in `em` is in the text size of its element, as in a browser: `3em` of a
-/// heading of 1.5 times the body text is 4.5 ems of the body text. A margin in `px` stays.
 #[test]
 fn a_margin_in_em_is_in_the_text_size_of_its_element() {
     let blocks = blocks(
@@ -645,8 +608,6 @@ fn a_margin_in_em_is_in_the_text_size_of_its_element() {
     );
 }
 
-/// The margin of an `hr` is the space above and below its rule; without a margin, the
-/// rule keeps the space of the reader.
 #[test]
 fn the_margin_of_an_hr_is_the_space_around_its_rule() {
     let blocks = blocks(
@@ -660,7 +621,6 @@ fn the_margin_of_an_hr_is_the_space_around_its_rule() {
             _ => None,
         })
         .collect();
-    // The third rule has the margin of `hr` too.
     assert_eq!(
         spaces,
         [Some([1.5, 1.5]), Some([0.0, 0.0]), Some([1.5, 1.5])]
@@ -672,10 +632,6 @@ fn the_margin_of_an_hr_is_the_space_around_its_rule() {
     );
 }
 
-/// An element as wide as its text (`display: inline-block`, `display: table`) gives its
-/// blocks one group: the layout makes them one column, as wide as their widest line. An
-/// `inline-block` goes where the text of its parent goes; a `table` goes by its auto
-/// margins. A `width` of the book is no shrink.
 #[test]
 fn an_element_as_wide_as_its_text_groups_its_blocks() {
     let blocks = blocks(
@@ -702,8 +658,6 @@ fn an_element_as_wide_as_its_text_groups_its_blocks() {
     );
 }
 
-/// A list takes the padding of a browser, 40 px (2.5 em): the numbers of a long list stay
-/// in the column. A `padding-left` of the book replaces it, and a `margin-left` adds to it.
 #[test]
 fn a_list_takes_the_padding_of_a_browser() {
     let blocks = blocks(
@@ -715,8 +669,6 @@ fn a_list_takes_the_padding_of_a_browser() {
     assert_eq!(margins, vec![2.5, 1.0, 3.5]);
 }
 
-/// The marker of a list item whose first block is a quotation keeps the margin of the
-/// item: the number goes before the item, not into the indent of the quotation.
 #[test]
 fn the_marker_of_an_item_that_starts_with_a_quotation_keeps_the_margin_of_the_item() {
     let blocks = blocks(
@@ -732,7 +684,6 @@ fn the_marker_of_an_item_that_starts_with_a_quotation_keeps_the_margin_of_the_it
     assert_eq!(blocks[1].marker_indent, None);
 }
 
-/// The blocks of a table cell keep their margins: the stanzas of a song in a play.
 #[test]
 fn the_blocks_of_a_cell_keep_their_margins() {
     let blocks = blocks(
@@ -746,8 +697,6 @@ fn the_blocks_of_a_cell_keep_their_margins() {
     assert_eq!(spaces, vec![0.0, 1.0]);
 }
 
-/// A table in a quotation takes the margins of the quotation; its cells start at their
-/// columns, without them.
 #[test]
 fn a_table_takes_the_margins_around_it() {
     let blocks = blocks(
@@ -767,7 +716,6 @@ fn a_table_takes_the_margins_around_it() {
     assert_eq!(style.margins, None);
 }
 
-/// A cell keeps its `rowspan`.
 #[test]
 fn a_cell_keeps_its_rowspan() {
     let blocks = blocks(
@@ -782,7 +730,6 @@ fn a_cell_keeps_its_rowspan() {
     assert_eq!(style.spans, vec![vec![1, 2], vec![1, 1]]);
 }
 
-/// A cell keeps its `vertical-align: middle`, or the one of its row if it has none.
 #[test]
 fn a_cell_keeps_its_vertical_align() {
     let blocks = blocks(
@@ -801,8 +748,6 @@ fn a_cell_keeps_its_vertical_align() {
     );
 }
 
-/// The first part of a dropped line of a poem (`vertical-align: 100%`) is a raised run;
-/// the text after it is not.
 #[test]
 fn the_first_part_of_a_dropped_line_is_raised() {
     let blocks = blocks(
@@ -818,18 +763,14 @@ fn the_first_part_of_a_dropped_line_is_raised() {
     assert_eq!(runs_of(0)[0].text, "That should have lived.\u{201d}");
     assert!(runs_of(0)[0].style.drop);
     assert!(!runs_of(0)[1].style.drop);
-    // A child of the raised part with its own `vertical-align` stays raised.
     let drops: Vec<(&str, bool)> = runs_of(1)
         .iter()
         .map(|r| (r.text.as_str(), r.style.drop))
         .collect();
     assert_eq!(drops, vec![("And Sprawnik", true), (" then", false)]);
-    // Words raised by a length stay in their line.
     assert!(runs_of(2).iter().all(|r| !r.style.drop));
 }
 
-/// The margin of the element that starts with a picture (the `header` of a logo) is the
-/// space above the picture, not under it.
 #[test]
 fn the_margin_above_a_picture_is_its_space_before() {
     let blocks = blocks(
@@ -848,8 +789,6 @@ fn the_margin_above_a_picture_is_its_space_before() {
     assert_eq!(plain.space_before, Some(1.0));
 }
 
-/// The marker of an item of `list-style-position: inside` is the first text of its line,
-/// not a marker before it; the canonical text does not hold it.
 #[test]
 fn a_marker_inside_is_the_first_text_of_its_line() {
     let blocks = blocks(
@@ -865,7 +804,6 @@ fn a_marker_inside_is_the_first_text_of_its_line() {
     assert_eq!(runs(blocks[1])[0].before.as_deref(), Some("II. "));
 }
 
-/// A picture in a `figure` with side margins keeps them.
 #[test]
 fn a_picture_keeps_the_side_margins_around_it() {
     let blocks = blocks(
@@ -883,8 +821,6 @@ fn a_picture_keeps_the_side_margins_around_it() {
     assert_eq!(pictures[1].margins, None);
 }
 
-/// The top and the bottom padding of a cell are the space before its first block and
-/// after its last.
 #[test]
 fn the_padding_of_a_cell_is_the_space_of_its_blocks() {
     let blocks = blocks(
@@ -898,8 +834,6 @@ fn the_padding_of_a_cell_is_the_space_of_its_blocks() {
     assert_eq!((cell[0].space_before, cell[1].space_after), (0.5, 0.5));
 }
 
-/// A rule with a `width` in a box of a `max-width` takes the smaller: the rule of 25 % of a
-/// dedication of at most 80 %.
 #[test]
 fn a_rule_takes_the_smaller_of_its_width_and_its_max_width() {
     let blocks = blocks(
@@ -918,9 +852,6 @@ fn a_rule_takes_the_smaller_of_its_width_and_its_max_width() {
     );
 }
 
-/// Only the spaces of CSS collapse (space, tab, line break): a hair space before an
-/// ellipsis, held by two zero-width no-break spaces, stays, so the ellipsis does not
-/// start a line.
 #[test]
 fn a_hair_space_does_not_collapse() {
     let blocks = blocks(
@@ -933,7 +864,6 @@ fn a_hair_space_does_not_collapse() {
     );
 }
 
-/// A quotation after a paragraph in a cell keeps its top margin (a song in a play).
 #[test]
 fn a_quotation_in_a_cell_keeps_its_margin() {
     let blocks = blocks(
@@ -950,14 +880,9 @@ fn a_quotation_in_a_cell_keeps_its_margin() {
         .iter()
         .map(|b| (b.space_before, b.space_after))
         .collect();
-    // A padding does not join a margin: the bottom margin of the quotation and the
-    // padding of the cell add up.
     assert_eq!(spaces, vec![(0.5, 0.0), (1.0, 0.0), (0.0, 1.5)]);
 }
 
-/// The margins of a quotation that fills a cell are inside the padding of the cell, as in
-/// a browser: a padding does not join a margin. A cell of a padding of the book marks its
-/// table (`TableStyle::padded`).
 #[test]
 fn a_padding_does_not_join_a_margin() {
     let blocks = blocks(
@@ -975,9 +900,6 @@ fn a_padding_does_not_join_a_margin() {
     assert_eq!(texts(&blocks)[0].space_before, 4.0);
 }
 
-/// A cell of a row group (`tbody`, `thead`, `tfoot`) is centred in its row, as the style
-/// of a browser gives it (`tbody { vertical-align: middle }`); a cell of a row outside a
-/// row group and a cell of `vertical-align: top` are not.
 #[test]
 fn a_cell_of_a_row_group_is_in_the_middle_of_its_row() {
     let blocks = blocks(
@@ -991,7 +913,6 @@ fn a_cell_of_a_row_group_is_in_the_middle_of_its_row() {
     assert_eq!(style.middles, vec![vec![true, false], vec![false]]);
 }
 
-/// `max-width: none` takes back the `max-width` of a rule before it.
 #[test]
 fn max_width_none_takes_back_a_max_width() {
     let blocks = blocks(
@@ -1002,9 +923,6 @@ fn max_width_none_takes_back_a_max_width() {
     assert_eq!(texts(&blocks)[0].width, None);
 }
 
-/// The lines of a table are the sides of its cells that have a border, and the sides of
-/// the table that have one: a border of a row goes to the top or the bottom of its cells,
-/// a border of a row group to the cells of its first or its last row.
 #[test]
 fn the_borders_of_a_cell_are_its_edges() {
     let blocks = blocks(
@@ -1036,8 +954,6 @@ fn the_borders_of_a_cell_are_its_edges() {
     assert_eq!(styles[1].edges, vec![vec![top | right | bottom | left]]);
 }
 
-/// The margins of a rule of a `::before` are the space above and below it; a side
-/// without a margin has none, as a `::before` has no margin in a browser.
 #[test]
 fn the_margins_of_a_rule_of_a_before_are_its_space() {
     let blocks = blocks(
@@ -1059,8 +975,6 @@ fn the_margins_of_a_rule_of_a_before_are_its_space() {
     assert_eq!(spaces, vec![Some([1.5, 1.5]), Some([0.0, 1.0])]);
 }
 
-/// The rule of a `::before` is inside its element: the top margin of the element is above
-/// the rule, and the text of the element starts after the space below the rule.
 #[test]
 fn the_margin_of_an_element_is_above_the_rule_of_its_before() {
     let blocks = blocks(
@@ -1075,8 +989,6 @@ fn the_margin_of_an_element_is_above_the_rule_of_its_before() {
     assert_eq!(texts(&blocks)[1].space_before, 0.0);
 }
 
-/// A list of `display: inline-block` (the names of a dedication) is as wide as its text:
-/// its items share one column.
 #[test]
 fn a_list_as_wide_as_its_text_groups_its_items() {
     let blocks = blocks(
@@ -1091,10 +1003,6 @@ fn a_list_as_wide_as_its_text_groups_its_items() {
     assert_ne!(groups[0], groups[1]);
 }
 
-/// `all: initial` and `all: inherit` take back each declaration of the rules before them
-/// and the defaults of the reader: the author line of the header of Project Gutenberg
-/// loses the margin of `#pg-header div`, the heading loses the padding and the capitals
-/// of `h2`, and an item of `display: block` has no marker.
 #[test]
 fn all_takes_back_the_rules_before_it() {
     let blocks = blocks(
@@ -1113,10 +1021,6 @@ fn all_takes_back_the_rules_before_it() {
     assert_eq!(blocks[3].align, TextAlignment::Start);
 }
 
-/// A `br` that ends no line of text is an empty line, as in a browser: a `br` between two
-/// blocks and a `br` at the start of a block give an empty line at the start of the next
-/// block, and a second `br` at the end of a block is an empty line. The `br` of a cell
-/// stays in its cell.
 #[test]
 fn a_br_that_ends_no_text_is_an_empty_line() {
     let blocks = blocks(
@@ -1127,8 +1031,6 @@ fn a_br_that_ends_no_text_is_an_empty_line() {
     let blocks = texts(&blocks);
     let shown: Vec<(String, u32)> = blocks.iter().map(|b| (text(b), b.lines_before)).collect();
     let shown: Vec<(&str, u32)> = shown.iter().map(|(t, n)| (t.as_str(), *n)).collect();
-    // The `br` between two blocks is an empty line before the next block, outside it: the
-    // first line of the block keeps its indent.
     assert_eq!(
         shown,
         vec![
@@ -1142,9 +1044,6 @@ fn a_br_that_ends_no_text_is_an_empty_line() {
     );
 }
 
-/// `all: inherit` gives an element the side margins of its parent: the quotation of the
-/// licence of Project Gutenberg is narrower on the right by the margin of its
-/// `blockquote` twice.
 #[test]
 fn all_inherit_gives_the_side_margins_of_the_parent() {
     let blocks = blocks(
@@ -1156,7 +1055,24 @@ fn all_inherit_gives_the_side_margins_of_the_parent() {
     assert_eq!((block.margin_left, block.margin_right), (4.5, 5.0));
 }
 
-/// A `blockquote` has a right margin as well as a left one, as in a browser.
+#[test]
+fn all_unset_and_revert_take_no_side_margins_of_the_parent() {
+    for value in ["unset", "revert"] {
+        let blocks = blocks(
+            &format!(
+                "blockquote {{ margin: 1em 2.5em }} #f div {{ all: {value}; display: block }}"
+            ),
+            "<div id=\"f\"><blockquote><div><p>Quoted</p></div></blockquote></div>",
+        );
+        let block = texts(&blocks)[0];
+        assert_eq!(
+            (block.margin_left, block.margin_right),
+            (2.5, 2.5),
+            "{value}"
+        );
+    }
+}
+
 #[test]
 fn a_quotation_has_a_right_margin() {
     let blocks = blocks("", "<blockquote><p>Quoted</p></blockquote>");
@@ -1164,9 +1080,6 @@ fn a_quotation_has_a_right_margin() {
     assert_eq!(block.margin_right, block.margin_left);
 }
 
-/// A percentage of a side margin is a part of the width of the containing block, and a
-/// percentage of `text-indent` a part of the width of the block itself, as in a browser:
-/// a quotation in a quotation, and the line of a title page with a hanging indent.
 #[test]
 fn a_percentage_is_a_part_of_the_containing_block() {
     let blocks = blocks(
@@ -1176,7 +1089,6 @@ fn a_percentage_is_a_part_of_the_containing_block() {
     );
     let blocks = texts(&blocks);
     let near = |a: f32, b: f32| (a - b).abs() < 0.01;
-    // The column is 29.5 em; the outer quotation leaves 23.6 em.
     assert!(
         near(blocks[0].margin_left, 2.95 + 2.36),
         "{}",
@@ -1194,8 +1106,6 @@ fn a_percentage_is_a_part_of_the_containing_block() {
     );
 }
 
-/// `text-decoration` draws a line under the text of its element (`a[href] { text-decoration:
-/// underline }`) or takes back the line of a `u`; a `del` keeps its line through the text.
 #[test]
 fn text_decoration_gives_the_line_under_the_text() {
     let blocks = blocks(
@@ -1230,8 +1140,6 @@ fn text_decoration_gives_the_line_under_the_text() {
     );
 }
 
-/// The top and the bottom margin of a table are the space around it, as the margins of a
-/// block; a table of the margins of the reader keeps the space of the reader.
 #[test]
 fn the_margins_of_a_table_are_its_space() {
     let blocks = blocks(
@@ -1249,9 +1157,6 @@ fn the_margins_of_a_table_are_its_space() {
     assert_eq!(spaces, vec![Some([1.5, 2.0]), None]);
 }
 
-/// The markers of empty items of nested lists show, on one line, as in a browser: the
-/// signature "G. J. H." of a book of lists whose items have no text. The marker of an item
-/// whose first text is in a nested item shows before the marker of the nested item.
 #[test]
 fn the_markers_of_empty_items_show() {
     let blocks = blocks(
@@ -1276,14 +1181,9 @@ fn the_markers_of_empty_items_show() {
             ("Next".to_owned(), Some("b.".to_owned())),
         ]
     );
-    // The markers stand before the innermost empty item, three lists in: "G." stays in
-    // the column.
     assert_eq!(texts(&blocks)[1].margin_left, 7.5);
 }
 
-/// The `br` of a paragraph of no text (`<p><br/></p>`) is an empty line between the two
-/// blocks around it, not the first line of the next paragraph: the next paragraph keeps its
-/// indent. Before a rule, the empty lines are a block of their own above the rule.
 #[test]
 fn the_br_of_an_empty_paragraph_is_an_empty_line_before_the_next_block() {
     let blocks = blocks(
@@ -1311,8 +1211,6 @@ fn the_br_of_an_empty_paragraph_is_an_empty_line_before_the_next_block() {
     );
 }
 
-/// A `br` after an `inline-block` ends the line of the `inline-block`, as in a browser: it
-/// is no empty line. A second `br` is.
 #[test]
 fn a_br_after_an_inline_block_ends_its_line() {
     let blocks = blocks(
@@ -1331,8 +1229,6 @@ fn a_br_after_an_inline_block_ends_its_line() {
     );
 }
 
-/// A list in a list has no top and no bottom margin, as in a browser (`ul ol { margin: 0
-/// }`); a margin of the book stays.
 #[test]
 fn a_list_in_a_list_has_no_margin_of_the_reader() {
     let blocks = blocks(
@@ -1355,7 +1251,6 @@ fn a_list_in_a_list_has_no_margin_of_the_reader() {
     assert_eq!(space("E").0, 1.0);
 }
 
-/// `text-decoration: overline` draws a line over the text (the vinculum of a formula).
 #[test]
 fn an_overline_reaches_the_run() {
     let blocks = blocks(
@@ -1372,8 +1267,6 @@ fn an_overline_reaches_the_run() {
     );
 }
 
-/// The text of a paragraph after a block in it (a centred equation of `display: block`) is
-/// not the first line of the paragraph: it has no indent, as in a browser.
 #[test]
 fn the_text_after_a_block_in_a_paragraph_has_no_indent() {
     let blocks = blocks(
@@ -1395,8 +1288,6 @@ fn the_text_after_a_block_in_a_paragraph_has_no_indent() {
     );
 }
 
-/// The top margin of the element that holds an `hr` joins the margin of the rule: a rule in
-/// a `div` of `margin: 2em 0` has 2 em above it.
 #[test]
 fn the_margin_around_an_hr_is_above_its_rule() {
     let blocks = blocks(
@@ -1410,14 +1301,9 @@ fn the_margin_around_an_hr_is_above_its_rule() {
             _ => None,
         })
         .collect();
-    // The bottom margin of the `div` is below the rule
-    // (`the_margin_below_an_hr_in_an_element_is_below_its_rule`).
     assert_eq!(spaces, vec![Some([2.0, 2.0])]);
 }
 
-/// `vertical-align: top` or `text-top` of a `sup` keeps it raised: a browser puts the top of
-/// the small number at the top of the line (`sup { vertical-align: top }` of Project
-/// Gutenberg). Of other text, `top` changes nothing.
 #[test]
 fn a_sup_of_vertical_align_top_stays_raised() {
     let blocks = blocks(
@@ -1438,9 +1324,6 @@ fn a_sup_of_vertical_align_top_stays_raised() {
     );
 }
 
-/// Two `br` elements at the end of a block after a link, with a white space between them
-/// (the contents of Project Gutenberg), give one empty line, as in a browser. The same
-/// holds in a table cell.
 #[test]
 fn two_br_after_a_link_at_the_end_of_a_block_give_an_empty_line() {
     let blocks = blocks(
@@ -1458,8 +1341,6 @@ fn two_br_after_a_link_at_the_end_of_a_block_give_an_empty_line() {
     assert_eq!(shown, vec!["One.|Critique.|", "N", "M", "Scene|"]);
 }
 
-/// The empty lines of a paragraph of only `br` elements before a picture are above the
-/// picture (the four empty lines around each picture of a book of Project Gutenberg).
 #[test]
 fn the_br_of_an_empty_paragraph_before_a_picture_are_above_it() {
     let blocks = blocks(
@@ -1479,9 +1360,6 @@ fn the_br_of_an_empty_paragraph_before_a_picture_are_above_it() {
     assert_eq!(shown, vec!["table", "text  4", "image"]);
 }
 
-/// The blocks of an element of a border share the left edge of its box: the margin of the
-/// element, before its padding (`BlockBorder::left_at`). A paragraph of a margin of its own
-/// inside the box keeps that edge (`.tnote p { margin-left: 2em }`).
 #[test]
 fn the_blocks_of_a_border_share_its_left_edge() {
     let blocks = blocks(
@@ -1502,9 +1380,6 @@ fn the_blocks_of_a_border_share_its_left_edge() {
     );
 }
 
-/// The empty lines of a paragraph of only `br` elements before a heading are above the
-/// heading: one for `<p><br/></p>`, two for `<p><br/><br/></p>` (the title page of a book
-/// of Project Gutenberg).
 #[test]
 fn the_br_of_an_empty_paragraph_before_a_heading_are_above_it() {
     let blocks = blocks(
@@ -1519,9 +1394,6 @@ fn the_br_of_an_empty_paragraph_before_a_heading_are_above_it() {
     assert_eq!(shown, vec![("WALDEN", 0), ("By Henry", 1), ("Contents", 2)]);
 }
 
-/// The margins of a paragraph of only `br` elements do not join across its empty lines, as
-/// in a browser: its top margin is above the lines, and its bottom margin joins the margin
-/// of the next block below them.
 #[test]
 fn the_margins_of_an_empty_paragraph_stay_around_its_lines() {
     let blocks = blocks(
@@ -1541,7 +1413,6 @@ fn the_margins_of_an_empty_paragraph_stay_around_its_lines() {
     let shown: Vec<(&str, u32, f32)> = shown.iter().map(|(t, n, s)| (t.as_str(), *n, *s)).collect();
     assert_eq!(
         shown,
-        // The margin of an `h2` is in its text size: 1.1 em of 1.4 is 1.54.
         vec![
             ("T", 0, 1.1),
             ("By", 1, 2.29),
@@ -1551,9 +1422,6 @@ fn the_margins_of_an_empty_paragraph_stay_around_its_lines() {
     );
 }
 
-/// A keyword of a size (`x-large`, `large`, `medium`) is a size of the root, not of the
-/// parent, as in a browser: the lines of a title in an `h1` of the sizes `x-large` and
-/// `medium` are smaller than the `h1`, and an `x-large` block is 1.5 times the body text.
 #[test]
 fn a_keyword_of_a_size_is_of_the_root() {
     let blocks = blocks(
@@ -1584,8 +1452,6 @@ fn a_keyword_of_a_size_is_of_the_root() {
     assert_eq!(blocks[1].scale, 1.5);
 }
 
-/// The bottom margin of the element that holds an `hr` joins the space below the rule: a
-/// rule in a `div` of `margin: 2em 0` has 2 em below it too, and sits in the middle.
 #[test]
 fn the_margin_below_an_hr_in_an_element_is_below_its_rule() {
     let blocks = blocks(
@@ -1602,8 +1468,6 @@ fn the_margin_below_an_hr_in_an_element_is_below_its_rule() {
     assert_eq!(spaces, vec![Some([2.0, 2.0]), None]);
 }
 
-/// An empty cell of a table gives its padding and its margin to no block outside the table:
-/// the heading above a contents table of empty cells keeps its own space below it.
 #[test]
 fn an_empty_cell_does_not_push_the_block_before_the_table() {
     let blocks = blocks(
@@ -1613,13 +1477,9 @@ fn an_empty_cell_does_not_push_the_block_before_the_table() {
     );
     let heading = texts(&blocks)[0];
     assert_eq!(text(heading), "CONTENTS");
-    // 1 em of the `h2`, in its text size of 1.4.
     assert_eq!((heading.space_after * 100.0).round() / 100.0, 1.4);
 }
 
-/// The names of the persons of a play and the links of the imprint of Standard Ebooks:
-/// `hyphens: none` of an element is of each run in it, and the runs outside keep the
-/// hyphenation of the reader.
 #[test]
 fn hyphens_none_is_of_the_blocks_of_its_element() {
     let blocks = blocks(
@@ -1648,8 +1508,6 @@ fn hyphens_none_is_of_the_blocks_of_its_element() {
     );
 }
 
-/// The text of an element of `visibility: hidden` does not show: the word of a button that
-/// a script of the book shows.
 #[test]
 fn an_element_of_visibility_hidden_does_not_show() {
     let blocks = blocks(
@@ -1664,8 +1522,6 @@ fn an_element_of_visibility_hidden_does_not_show() {
     assert_eq!(text, "play pause");
 }
 
-/// `text-align-last` is inherited: the paragraphs of a footer of `text-align-last: center`
-/// centre their last lines; `auto` takes it back.
 #[test]
 fn the_paragraphs_of_an_element_take_its_text_align_last() {
     let blocks = blocks(
@@ -1676,9 +1532,6 @@ fn the_paragraphs_of_an_element_take_its_text_align_last() {
     assert_eq!(lasts, vec![Some(TextAlignment::Center), None, None]);
 }
 
-/// A box as wide as its text that holds a table of `width: 100%` (the epigraph of a play
-/// in a chapter header of Standard Ebooks) is as wide as its `max-width`: the table fills
-/// the box, and the citation under it is at the right edge of the box.
 #[test]
 fn a_box_as_wide_as_its_text_that_holds_a_table_takes_its_most_width() {
     let blocks = blocks(
@@ -1701,9 +1554,6 @@ fn a_box_as_wide_as_its_text_that_holds_a_table_takes_its_most_width() {
     assert_eq!(cite.align, TextAlignment::End);
 }
 
-/// The margins of a box as wide as its text (`inline-block`, `table`) do not join the
-/// margins around it or the margins in it, as in a browser: the 1 em of a subtitle adds to
-/// the 3 em of the heading before it and of the poem after it.
 #[test]
 fn the_margins_of_a_box_as_wide_as_its_text_do_not_join() {
     let blocks = blocks(
@@ -1719,8 +1569,6 @@ fn the_margins_of_a_box_as_wide_as_its_text_do_not_join() {
     assert_eq!(spaces, vec![(0.0, 0.0), (4.5, 0.0), (4.5, 0.6)]);
 }
 
-/// A line under an inline element (`ins { border-bottom: thin dotted gray }`, the
-/// corrections of a transcriber) shows as a line under its text.
 #[test]
 fn a_bottom_border_of_an_inline_element_is_a_line_under_its_text() {
     let blocks = blocks(
@@ -1738,9 +1586,6 @@ fn a_bottom_border_of_an_inline_element_is_a_line_under_its_text() {
     );
 }
 
-/// The padding of a box of a border is inside its lines, with the margins of the blocks
-/// in it: a margin does not join through a border. `BlockBorder::pad_top` and `pad_bottom`
-/// are the space between a line and the text.
 #[test]
 fn the_padding_of_a_box_is_inside_its_lines() {
     let blocks = blocks(
@@ -1755,9 +1600,6 @@ fn the_padding_of_a_box_is_inside_its_lines() {
     assert_eq!((first.border.pad_bottom, last.border.pad_top), (0.0, 0.0));
 }
 
-/// A line at the top of a box stops the join of the margins, as a padding does: the top
-/// margin of a heading in a box of no padding is inside the line, below it, and the
-/// margin of the box is outside it.
 #[test]
 fn the_top_margin_of_a_block_in_a_box_is_inside_its_line() {
     let blocks = blocks(
@@ -1772,9 +1614,6 @@ fn the_top_margin_of_a_block_in_a_box_is_inside_its_line() {
     assert_eq!((heading.space_after, heading.border.pad_bottom), (4.5, 1.5));
 }
 
-/// A `figure` has the side margins of a browser (`figure { margin: 1em 40px }`): its
-/// caption and its table are 40 px (2.5 em) from the sides of the column. A margin of the
-/// book replaces them.
 #[test]
 fn a_figure_has_the_side_margins_of_a_browser() {
     let figure = blocks(
@@ -1789,10 +1628,6 @@ fn a_figure_has_the_side_margins_of_a_browser() {
     assert_eq!((caption.margin_left, caption.margin_right), (0.0, 0.0));
 }
 
-/// A picture in a line takes the `text-align` that the book gives its paragraph (a logo at
-/// the end of a paragraph of `text-align: right`; the start of a line of `dir="rtl"` is at
-/// the right). A picture under no alignment of the book stays in the centre, and a picture
-/// of `display: block` or of a `float` keeps its own place.
 #[test]
 fn a_picture_takes_the_alignment_that_the_book_gives_its_line() {
     let blocks = blocks(
@@ -1825,9 +1660,6 @@ fn a_picture_takes_the_alignment_that_the_book_gives_its_line() {
     );
 }
 
-/// A height in percent of a picture is a part of the height of its parent: the logo of a
-/// book of a `span` of `height: 4em` with `img { height: 100% }` is 4 em high. Under a
-/// parent of no height, the percentage stays, and the layout takes no height from it.
 #[test]
 fn a_height_in_percent_of_a_picture_is_a_part_of_its_parent() {
     let blocks = blocks(
@@ -1848,8 +1680,6 @@ fn a_height_in_percent_of_a_picture_is_a_part_of_its_parent() {
     );
 }
 
-/// A style sheet of `rel="alternate stylesheet"` is a choice that a browser leaves off: the
-/// reader reads only the style sheets of `rel="stylesheet"`.
 #[test]
 fn an_alternate_style_sheet_does_not_apply() {
     let sheet = |href: &str| {
@@ -1873,9 +1703,6 @@ fn an_alternate_style_sheet_does_not_apply() {
     assert!(!runs(block)[0].style.italic);
 }
 
-/// An indent in `pt` or `px` is a length of the page, as a margin is: a hanging indent of
-/// a small paragraph starts its first line at the edge. An indent in `em` stays in the ems
-/// of the paragraph.
 #[test]
 fn an_indent_in_points_is_as_long_as_a_margin_in_points() {
     let blocks = blocks(
@@ -1899,8 +1726,6 @@ fn an_indent_in_points_is_as_long_as_a_margin_in_points() {
     );
 }
 
-/// An `hr` of width 0, or of borders of no style and no background, shows no line, as in a
-/// browser: only its space stays. A background keeps the line.
 #[test]
 fn an_hr_of_no_width_or_no_border_style_shows_no_line() {
     let blocks = blocks(
@@ -1919,15 +1744,10 @@ fn an_hr_of_no_width_or_no_border_style_shows_no_line() {
         .collect();
     assert_eq!(
         kinds,
-        // The margins of an `hr` do not join each other, as in a browser (its `overflow:
-        // hidden`): each joins the margin of the block on its side.
         vec!["One 0.6", "Two 1.1", "Three 4.0", "rule", "Four 0.6"]
     );
 }
 
-/// A table in a box of a border is inside the box: the sides of the box are beside the
-/// table, the bottom line of the box is under a table at its end, and the top line is over
-/// a table at its start.
 #[test]
 fn a_table_in_a_box_of_a_border_is_inside_its_lines() {
     let css = ".boxed { padding: 1em; border: 1px solid black }";
@@ -1963,8 +1783,6 @@ fn a_table_in_a_box_of_a_border_is_inside_its_lines() {
     );
 }
 
-/// The right line of a box of a border is at the right edge of the box, outside its
-/// padding (`BlockBorder::right_at`), as the left line is at its left edge.
 #[test]
 fn the_right_line_of_a_box_is_at_its_right_edge() {
     let blocks = blocks(
@@ -1978,8 +1796,6 @@ fn the_right_line_of_a_box_is_at_its_right_edge() {
     assert_eq!(edges, vec![(Some(0.0), Some(0.0)), (Some(0.0), Some(2.0))]);
 }
 
-/// A picture of `max-width: 100%` in a figure of a width is at most as wide as the figure:
-/// `figure.left { width: 45% }` and `hgroup + figure { max-width: 70% }`.
 #[test]
 fn a_picture_is_at_most_as_wide_as_its_figure() {
     let blocks = blocks(
@@ -2000,8 +1816,6 @@ fn a_picture_is_at_most_as_wide_as_its_figure() {
     );
 }
 
-/// The right line of a box of a width (`width: 40%; margin: auto`) is beside its text, not
-/// at the right of the column: the box has no right edge in the margins of the column.
 #[test]
 fn the_right_line_of_a_box_of_a_width_is_beside_its_text() {
     let blocks = blocks(
@@ -2011,9 +1825,6 @@ fn the_right_line_of_a_box_of_a_width_is_beside_its_text() {
     assert_eq!(texts(&blocks)[0].border.right_at, None);
 }
 
-/// White space between the elements of a formula is no text: the space after an inline
-/// formula is between the formula and the next word, outside the formula, so the layout
-/// shows it. A space inside the formula has no room in its drawing ("in aand b").
 #[test]
 fn the_space_after_an_inline_formula_is_outside_the_formula() {
     let css = String::new();
@@ -2058,10 +1869,6 @@ fn the_space_after_an_inline_formula_is_outside_the_formula() {
     assert_eq!(ranges, vec![(3, 4), (9, 10)]);
 }
 
-/// The top and the bottom line of a box without side lines start at the edge of the box,
-/// not at the margin of a paragraph in it: the rules around the verses of an extract of
-/// Moby-Dick (`.extract-verse-rw p { margin-left: 20pt; text-indent: -20pt }`) are as long
-/// as the rules of the other extracts.
 #[test]
 fn the_top_and_bottom_lines_of_a_box_start_at_its_edge() {
     let blocks = blocks(
@@ -2079,9 +1886,6 @@ fn the_top_and_bottom_lines_of_a_box_start_at_its_edge() {
     );
 }
 
-/// The padding inside the bottom line of a box does not join the margin after the box:
-/// two boxes of `padding: 6pt 0; margin: 1em 0` and a top and a bottom line are 1 em apart
-/// between their lines, the joined margin, as in a browser (the extracts of Moby-Dick).
 #[test]
 fn the_padding_inside_the_line_of_a_box_does_not_join_the_margin_after_it() {
     let blocks = blocks(
@@ -2100,13 +1904,9 @@ fn the_padding_inside_the_line_of_a_box_does_not_join_the_margin_after_it() {
             )
         })
         .collect();
-    // The second box: 0.5 em of the padding of the first, the joined margin of 1 em, and
-    // its own padding of 0.5 em; its line is 0.5 em above its text.
     assert_eq!(spaces, vec![(1.5, 0.0, 0.5, 0.5), (2.0, 1.5, 0.5, 0.5)]);
 }
 
-/// The bottom padding of a box without a line does not join the margin of the next block:
-/// the 2 em under a heading of a play and the 1 em above its stage direction add up.
 #[test]
 fn the_bottom_padding_of_a_box_adds_to_the_margin_after_it() {
     let blocks = blocks(
@@ -2118,9 +1918,6 @@ fn the_bottom_padding_of_a_box_adds_to_the_margin_after_it() {
     assert_eq!(texts(&blocks)[0].space_after, 0.0);
 }
 
-/// The top padding of a box adds to the margin of the block or the rule before it: the box
-/// of a note of a transcriber of `padding-top: 0.5em` is 2 em under a rule of
-/// `margin-bottom: 2em`, and its text 0.5 em under its top line.
 #[test]
 fn the_top_padding_of_a_box_adds_to_the_margin_before_it() {
     let blocks = blocks(
@@ -2164,15 +1961,12 @@ fn the_letter_space_of_a_book_reaches_its_runs_at_most_half_an_em() {
                 .collect()
         })
         .collect();
-    // The space of an element is in the elements in it; `normal` takes it back; a
-    // space below 0 is 0; 3 em is cut to 0.5 em; 4 px is a quarter of an em.
     assert_eq!(
         spaces,
         vec![vec![20, 20], vec![50], vec![0], vec![0], vec![25], vec![0]]
     );
 }
 
-/// The runs of the first block: their text, start, reading, and `after`.
 fn ruby_runs(css: &str, body: &str) -> Vec<(String, u32, Option<String>, Option<String>)> {
     let blocks = blocks(css, body);
     runs(texts(&blocks)[0])
@@ -2208,7 +2002,6 @@ fn the_reading_of_ruby_goes_on_its_base_and_is_no_text_of_the_chapter() {
         vec![
             ruby_run("朝、私は ", 0, None),
             ruby_run("東京", 5, Some("とうきょう")),
-            // The hidden text of `rt` and `rp` has its places in the canonical text.
             ruby_run("へ", 14, None),
             ruby_run("行", 15, Some("い")),
             ruby_run("きました。", 19, None),
@@ -2226,7 +2019,6 @@ fn each_base_of_a_ruby_has_its_own_reading() {
             ruby_run("京", 4, Some("きょう"))
         ]
     );
-    // The bases of `rb` elements before their readings share one base.
     let runs = ruby_runs(
         "",
         "<p><ruby><rb>漢</rb><rb>字</rb><rt>かん</rt><rt>じ</rt></ruby></p>",
@@ -2245,7 +2037,6 @@ fn a_base_of_two_styles_has_one_reading_over_its_runs() {
         vec![
             ruby_run("水は", 0, None),
             ruby_run("2H", 2, Some("hydrogen")),
-            // An empty reading: the run goes on with the base before it.
             ruby_run("2", 4, Some("")),
             ruby_run("へ", 13, None),
         ]
@@ -2295,20 +2086,14 @@ fn a_letter_space_in_pixels_is_a_length_of_the_page_and_an_em_is_of_its_element(
                 .collect()
         })
         .collect();
-    // 4 px is a quarter of an em of the page: an eighth of an em of a heading twice as
-    // large. The 0.1 em of a paragraph is 0.2 em of a span half as large, as a browser
-    // inherits the length.
     assert_eq!(spaces, vec![vec![13], vec![10, 20]]);
 }
 
 #[test]
 fn only_the_first_annotation_of_a_base_shows() {
     for body in [
-        // The `rt` of an `rtc` is a second annotation.
         "<p><ruby>漢<rt>かん</rt><rtc><rt>Chinese</rt></rtc></ruby></p>",
-        // A second `rt` without `rb` elements has no base of its own.
         "<p><ruby>漢<rt>かん</rt><rt>extra</rt></ruby></p>",
-        // A `ruby` of no base does not reach the base of the `ruby` before it.
         "<p><ruby>漢<rt>かん</rt></ruby><ruby><span></span><rt>x</rt></ruby></p>",
     ] {
         assert_eq!(

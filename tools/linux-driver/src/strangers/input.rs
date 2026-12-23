@@ -1,13 +1,10 @@
-//! The actions of a stranger on the screen of its VM, and the `xdotool` commands that send
-//! them in the X11 session of the VM.
-
 use serde_json::Value;
 
 use crate::incus::Result;
 use crate::shell;
 
-/// The screen of a stranger VM. Below 1.15 megapixels and 1568 px, so a model sees the
-/// screenshot at its own size, and a point of the image is a point of the screen.
+/// Below 1.15 megapixels and 1568 px, so a model sees the screenshot at its own size, and a point
+/// of the image is a point of the screen.
 pub const WIDTH: i64 = 1280;
 pub const HEIGHT: i64 = 800;
 
@@ -72,8 +69,7 @@ pub enum Action {
 }
 
 impl Action {
-    /// The time that the screen gets before the screenshot, in milliseconds. A hover
-    /// waits for a tooltip.
+    /// A hover waits for a tooltip.
     pub fn settle_ms(&self) -> u64 {
         match self {
             Action::Look | Action::Wait { .. } => 0,
@@ -83,10 +79,8 @@ impl Action {
     }
 }
 
-/// The names of the modifiers that a click and a key take.
 const MODIFIERS: [&str; 4] = ["ctrl", "shift", "alt", "super"];
 
-/// The key names of the symbols that a stranger can write as they are.
 const SYMBOLS: [(&str, &str); 14] = [
     (",", "comma"),
     (".", "period"),
@@ -135,13 +129,11 @@ fn modifiers(args: &Value) -> Result<Vec<String>> {
         .collect()
 }
 
-/// One key or combination ("ctrl+shift+Tab", "Return", "ctrl+,") as `xdotool` names it.
 fn key_name(combo: &str) -> Result<String> {
     if combo == "+" {
         return Ok("plus".into());
     }
     let mut parts = Vec::new();
-    // A trailing "+" is the plus key itself ("ctrl++").
     let (body, plus) = match combo.strip_suffix("++") {
         Some(body) => (body, true),
         None => (combo, false),
@@ -164,7 +156,6 @@ fn key_name(combo: &str) -> Result<String> {
     Ok(parts.join("+"))
 }
 
-/// The action of a call of the tool `tool` with its arguments.
 pub fn parse(tool: &str, args: &Value) -> Result<Action> {
     match tool {
         "look" => Ok(Action::Look),
@@ -250,16 +241,11 @@ pub fn parse(tool: &str, args: &Value) -> Result<Action> {
     }
 }
 
-/// How long the modifiers of a click stay down before and after the click, in seconds, as a
-/// person holds them.
 const HOLD: &str = "0.1";
 
-/// The pause before the modifiers of a click go down and after they go up, in seconds.
 const PAUSE: &str = "0.3";
 
-/// The commands that type `text`: `xdotool type` for each line, and the Return key between
-/// two lines. `xdotool type` takes every later word as text, so each line is a command of
-/// its own.
+/// `xdotool type` takes every later word as text, so each line is a command of its own.
 fn typing(text: &str) -> String {
     let mut commands = Vec::new();
     for (n, line) in text.split('\n').enumerate() {
@@ -273,7 +259,6 @@ fn typing(text: &str) -> String {
     commands.join("; ")
 }
 
-/// The shell command that sends the action in the X11 session.
 pub fn script(action: &Action) -> String {
     match action {
         Action::Look => "true".into(),
@@ -335,7 +320,6 @@ pub fn script(action: &Action) -> String {
     }
 }
 
-/// The name of a modifier in the words of `ryn-win-session do`, or `None`.
 fn windows_modifier(name: &str) -> Option<&'static str> {
     match name.to_ascii_lowercase().as_str() {
         "ctrl" | "control" | "control_l" | "control_r" => Some("ctrl"),
@@ -346,8 +330,6 @@ fn windows_modifier(name: &str) -> Option<&'static str> {
     }
 }
 
-/// The key of `ryn-win-session do` for a key name of [`key_name`], and whether the key
-/// needs Shift on a US keyboard, as `xdotool` adds it for a capital or a shifted symbol.
 fn windows_base(name: &str) -> Option<(bool, String)> {
     let mut chars = name.chars();
     if let (Some(c), None) = (chars.next(), chars.next()) {
@@ -402,8 +384,6 @@ fn windows_base(name: &str) -> Option<(bool, String)> {
     Some((shift, key.to_owned()))
 }
 
-/// One key or combination of [`key_name`] ("ctrl+comma") as `ryn-win-session do` names it
-/// ("ctrl-,"): the modifiers and the key, joined with dashes.
 fn windows_key(combo: &str) -> Result<String> {
     let refused = || format!("`{combo}` is not a key");
     let parts: Vec<&str> = combo.split('+').collect();
@@ -423,24 +403,14 @@ fn windows_key(combo: &str) -> Result<String> {
     Ok(names.join("-"))
 }
 
-/// True if `text` goes as it is through a line of `cmd.exe` and the ASCII file of a run in
-/// the session of a Windows VM: printable ASCII without `%` (a variable of a batch file),
-/// `"`, and `\` (before a closing quote, it escapes the quote).
+/// `cmd.exe` changes `%` (a variable of a batch file) and `"`, and a `\` before a closing quote
+/// escapes the quote.
 fn plain_for_windows(text: &str) -> bool {
     text.chars()
         .all(|c| (c.is_ascii_graphic() || c == ' ') && !matches!(c, '%' | '"' | '\\'))
 }
 
-/// The words of `ryn-win-session do` that send the action in the desktop session of a
-/// Windows seat, and the pause before the screenshot:
-/// the settle time of the action and 0.5 s, the shortest wait of a Linux seat. A `look`
-/// has no words. The modifiers of a click are held as on Linux (`HOLD` and `PAUSE`). A key
-/// name of X11 that `do` does not have (for example `Menu`) is an error before any input,
-/// which costs no action (`mcp`). A scroll left or right is `scroll N` with Shift held: `do`
-/// has no tilt wheel, and GPUI scrolls sideways for Shift with the wheel. A text of
-/// `plain_for_windows` goes as `type TEXT`, another text as `typehex HEX`, its UTF-8 bytes in
-/// hex. The words do not wait for a still screen: each more capture is one more run in the
-/// session.
+/// The pause at the end adds 0.5 s, the shortest wait of a Linux seat.
 pub fn windows_words(action: &Action) -> Result<Vec<String>> {
     let mut words: Vec<String> = Vec::new();
     let mut push = |list: &[&str]| words.extend(list.iter().map(|w| (*w).to_owned()));
@@ -510,8 +480,8 @@ pub fn windows_words(action: &Action) -> Result<Vec<String>> {
             amount,
         } => {
             push(&["move", &x.to_string(), &y.to_string()]);
-            // The wheel of `do` turns up for a positive number. Shift with the wheel
-            // scrolls sideways, as on a mouse without a tilt wheel.
+            // `do` has no tilt wheel, and Shift with the wheel scrolls sideways. Its wheel turns up
+            // for a positive number.
             let amount = i64::from(*amount);
             match direction {
                 Direction::Up => push(&["scroll", &amount.to_string()]),
@@ -561,9 +531,6 @@ pub fn windows_words(action: &Action) -> Result<Vec<String>> {
     Ok(words)
 }
 
-/// The script that the VM runs for an action: the input in the session of the user, the
-/// wait until the screen stays the same (at most 3 s more), and the PNG of the screen on
-/// the standard output.
 pub fn session_script(input: &str, settle_ms: u64) -> String {
     format!(
         r#"set -u

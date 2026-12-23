@@ -1,19 +1,9 @@
-//! The reader, the comic reader, the Notebook, listening, and the book page in Tamil. A
-//! Tamil text is longer than the English text: each screen changes its layout to hold it.
-//! The language of a process is set once, before its first text, so these tests have a
-//! binary of their own.
-//!
-//! The text of these tests is 0.6 em a character (`common::FAKE_TEXT_EXCESS`): a Tamil
-//! word of many characters is wide here as it is wide on the screen.
-
 mod common;
 
 use common::*;
 use gpui::{Bounds, Pixels, TestAppContext, VisualTestContext};
 use ryn_api::*;
 
-/// Sets the language of the process to Tamil. The first call sets it; the calls after it
-/// change nothing.
 fn tamil() {
     ryn_text::set_language(ryn_text::Decision {
         language: "ta".to_owned(),
@@ -37,7 +27,6 @@ fn middlemarch_reader(
     open_reader(cx, fake, book, chapter, width, 800.)
 }
 
-/// True if `inner` is inside `outer`, with half a pixel of play.
 fn inside(inner: Bounds<Pixels>, outer: Bounds<Pixels>) -> bool {
     f(inner.left()) + 0.5 >= f(outer.left())
         && f(inner.right()) <= f(outer.right()) + 0.5
@@ -45,9 +34,6 @@ fn inside(inner: Bounds<Pixels>, outer: Bounds<Pixels>) -> bool {
         && f(inner.bottom()) <= f(outer.bottom()) + 0.5
 }
 
-/// T89. The progress line of the offer of a voice says how much came on one line after its
-/// bar, as `ReaderListenOfferDownloading.dc.html` shows it: it does not stand one
-/// character on each line.
 #[test]
 fn the_download_of_the_offer_says_its_progress_on_one_line() {
     use ryn_view::listen::reader::ListenOffer;
@@ -83,8 +69,6 @@ fn the_download_of_the_offer_says_its_progress_on_one_line() {
     assert!(inside(label, offer), "{label:?} in {offer:?}");
 }
 
-/// T57. While the page shows another place than the voice, "Back to voice" and "Listen
-/// here" stand in the player bar, after the voice chip (`ReaderListeningAway.dc.html`).
 #[test]
 fn back_to_voice_and_listen_here_stand_in_the_player_bar() {
     let mut cx = TestAppContext::single();
@@ -93,7 +77,6 @@ fn back_to_voice_and_listen_here_stand_in_the_player_bar() {
         let listen = &mut r.model.listen;
         listen.open = true;
         listen.language = "en".into();
-        // The voice reads a later chapter than the page shows.
         listen.state = ListenState {
             status: ListenStatus::Playing,
             chapter: 5,
@@ -120,12 +103,10 @@ fn back_to_voice_and_listen_here_stand_in_the_player_bar() {
     assert!(inside(here, player), "{here:?} in the bar {player:?}");
 }
 
-/// The width of `text` on one line in the text of these tests: 0.6 em a character.
 fn drawn(text: &str, size: f32) -> f32 {
     text.chars().count() as f32 * 0.6 * size
 }
 
-/// True if two boxes share some area.
 fn overlap(a: Bounds<Pixels>, b: Bounds<Pixels>) -> bool {
     f(a.left()) < f(b.right()) - 0.5
         && f(b.left()) < f(a.right()) - 0.5
@@ -133,8 +114,6 @@ fn overlap(a: Bounds<Pixels>, b: Bounds<Pixels>) -> bool {
         && f(b.top()) < f(a.bottom()) - 0.5
 }
 
-/// T13. The tabs of the side panel of the reader each hold their whole label: a tab that
-/// does not fit beside the others goes to a second row. No two tabs overlap.
 #[test]
 fn the_tabs_of_the_side_panel_hold_their_labels() {
     let mut cx = TestAppContext::single();
@@ -176,8 +155,6 @@ fn customize(
     (view, vcx)
 }
 
-/// T21. The title "Customize" of the Text panel and the reset link do not overlap: a reset
-/// link that has no room beside the title goes under it.
 #[test]
 fn the_title_of_customize_and_the_reset_link_do_not_overlap() {
     let mut cx = TestAppContext::single();
@@ -191,8 +168,6 @@ fn the_title_of_customize_and_the_reset_link_do_not_overlap() {
     assert!(inside(reset, panel), "{reset:?} in {panel:?}");
 }
 
-/// T27. Each item of the segmented controls of Spacing holds its whole label, in the
-/// panel.
 #[test]
 fn the_items_of_spacing_hold_their_labels() {
     let mut cx = TestAppContext::single();
@@ -212,8 +187,6 @@ fn the_items_of_spacing_hold_their_labels() {
     }
 }
 
-/// T39. The line of a font that the computer lacks stays in its tile, and the tile "Add
-/// font…" holds its text.
 #[test]
 fn the_font_tiles_hold_their_text() {
     let mut cx = TestAppContext::single();
@@ -232,7 +205,6 @@ fn the_font_tiles_hold_their_text() {
     assert!(missing > 0, "a font is missing on the computer of the test");
     let add = bounds(vcx, "reader-font-add");
     let words = ryn_text::text!("reader-text-add-font");
-    // The text wraps in the tile, inside its padding of 6 px.
     let lines = (drawn(words, 11.5) / (f(add.size.width) - 12.)).ceil();
     assert!(
         f(add.size.height) >= 22. + lines * 16.,
@@ -240,8 +212,6 @@ fn the_font_tiles_hold_their_text() {
     );
 }
 
-/// T58. With Larger text, the last tab of the book page stays in the window: the tabs that
-/// do not fit the row wrap to a second row.
 #[test]
 fn the_tabs_of_the_book_page_stay_in_the_window_with_larger_text() {
     tamil();
@@ -263,8 +233,6 @@ fn the_tabs_of_the_book_page_stay_in_the_window_with_larger_text() {
     assert!(n >= 4, "the book page shows its tabs");
 }
 
-/// T4. The buttons of the top bar of the reader stay clear of the chapter title and of the
-/// chip of private reading: the first button starts after the middle.
 #[test]
 fn the_buttons_of_the_reader_bar_stay_clear_of_its_middle() {
     for (width, private) in [(1280., false), (1280., true), (1000., true), (1100., false)] {
@@ -336,8 +304,6 @@ fn comic_reader(
     (view, vcx)
 }
 
-/// T9. The fit control and Bookmarks of the comic reader stay clear of the series title.
-/// Without its least room, the series title goes (U12, `in_tamil_n.rs`).
 #[test]
 fn the_controls_of_the_comic_bar_stay_clear_of_the_series_title() {
     for width in [1280., 900.] {
@@ -359,9 +325,6 @@ fn the_controls_of_the_comic_bar_stay_clear_of_the_series_title() {
     }
 }
 
-/// T19. The title of a file that is not in the library shows whole beside the chip "Not in
-/// your library", as "Frankenstein" shows in English, and the chip stays clear of the add
-/// button. With the caption buttons of Windows, the chip stays clear of the add button too.
 #[test]
 fn the_title_of_a_file_shows_whole_beside_its_chip() {
     tamil();
@@ -416,8 +379,6 @@ fn the_title_of_a_file_shows_whole_beside_its_chip() {
     }
 }
 
-/// T23. The count line under a title in the book list of the Notebook ("1,234 highlights ·
-/// 567 notes") stays in its row: a longer line ends with "…".
 #[test]
 fn the_count_line_of_a_book_stays_in_its_row_in_the_notebook() {
     tamil();
@@ -440,8 +401,6 @@ fn the_count_line_of_a_book_stays_in_its_row_in_the_notebook() {
     );
 }
 
-/// T47. The paragraphs of the context of a highlight take the width of the context card:
-/// they do not wrap at each letter.
 #[test]
 fn the_context_of_a_highlight_takes_the_width_of_its_card() {
     tamil();

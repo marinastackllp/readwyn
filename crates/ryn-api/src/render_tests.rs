@@ -1,7 +1,5 @@
 use super::*;
 
-/// A chapter as a server before the structure of the page sent it: no language, no
-/// formulas, no list places, and no header cells.
 const OLD_CHAPTER: &str = r#"{"index":0,"path":"c.xhtml","blocks":[
     {"text":{"role":"list-item","align":"start","text_indent":0.0,"margin_left":1.6,
      "space_before":0.0,"space_after":0.0,"scale":1.0,"marker":"•",
@@ -55,8 +53,6 @@ fn a_chapter_without_structure_writes_no_new_field() {
     }
 }
 
-/// A run of weight 500 (`font-weight: 500`, the chapter title of `.prose h2`) keeps its
-/// weight on the way from a server to the app. A run without the field is not medium.
 #[test]
 fn a_medium_run_keeps_its_weight_and_a_run_without_it_is_not_medium() {
     let chapter: RenderChapter = serde_json::from_str(OLD_CHAPTER).unwrap();
@@ -129,8 +125,6 @@ fn a_link_of_an_older_server_has_no_address_and_a_web_link_reads_in_an_older_app
     );
 }
 
-/// The styles of a book keep their values on the way from a server to the app, and an older
-/// chapter reads without them.
 #[test]
 fn the_styles_of_a_book_keep_their_values_and_an_old_chapter_has_none() {
     let chapter: RenderChapter = serde_json::from_str(OLD_CHAPTER).unwrap();

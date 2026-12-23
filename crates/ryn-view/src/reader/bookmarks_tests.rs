@@ -49,7 +49,6 @@ fn model(source: Source) -> ReaderModel {
     )
 }
 
-/// A reader of a book of a library, with one chapter laid out in pages at 5 and 100.
 fn laid_out() -> ReaderModel {
     let mut model = model(Source::Library(library()));
     model.pages.layouts.insert(
@@ -116,7 +115,6 @@ fn a_new_bookmark_marks_the_start_of_the_page_and_waits_for_its_answer() {
         }))
     );
     assert!(model.marks.bookmark_busy);
-    // The next change waits for the answer.
     assert_eq!(model.begin_toggle_bookmark(), None);
     assert_eq!(model.begin_remove_bookmark("5".into()), None);
 }
@@ -381,8 +379,6 @@ fn the_button_is_filled_on_a_marked_page_and_off_in_private_reading() {
     );
 }
 
-/// "Add bookmark" says that a bookmark is set, and on which page, not only the new name of
-/// the button.
 #[test]
 fn a_new_bookmark_is_said_with_its_page() {
     let mut model = laid_out();
@@ -400,14 +396,11 @@ fn a_new_bookmark_is_said_with_its_page() {
         "Bookmark added on page 12"
     );
     assert_eq!(spoken_bookmark_added(None, None), "Bookmark added");
-    // A failed bookmark says nothing new.
     let serial = model.said.serial;
     model.apply_add_bookmark(Err(ApiError::other("full")));
     assert_eq!(model.said.serial, serial);
 }
 
-/// On the spread of pages 12 and 13, the confirmation names both pages, so that the reader
-/// can tell that the bookmark marks page 13 too.
 #[test]
 fn a_new_bookmark_on_a_spread_names_its_two_pages() {
     assert_eq!(
@@ -416,9 +409,6 @@ fn a_new_bookmark_on_a_spread_names_its_two_pages() {
     );
 }
 
-/// The keys that reach Remove come after the passage, and a screen reader reads them as a
-/// sentence of their own. The passage ends as a sentence before the keys, without a second
-/// full stop.
 #[test]
 fn the_passage_of_a_row_ends_its_sentence_before_the_keys_of_remove() {
     let hint = "Tab or Shift+F10 goes to Remove.";

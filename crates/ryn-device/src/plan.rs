@@ -1,23 +1,3 @@
-//! Plans a directed sync of one book between the library and a device.
-//!
-//! A sync has a source and a target; one of them is the library. The target takes the
-//! source's value wherever the two differ. Planning is a pure function: it compares two
-//! sides and returns the changes. It reads and writes nothing.
-//!
-//! - A highlight on the source that the target lacks is added.
-//! - A highlight on both sides with another note, colour, or text takes the source's
-//!   version. The text counts only if both sides give it (a highlight from
-//!   `My Clippings.txt`), whitespace ignored.
-//! - A highlight on both sides with the same note and colour but another modification
-//!   time, to the second, takes the source's time ([`Change::Date`]).
-//! - A highlight that only the target has is kept when merging and deleted when
-//!   replacing ([`Change::OnlyOnTarget`]). If the source did not read its highlights
-//!   ([`Side::unread_highlights`]), no highlight of the target is "only on the target":
-//!   highlights that do not read are not highlights that the source deleted.
-//! - Status, progress, rating, and time spent are set to the source's value, also if
-//!   that moves the progress back. A value that the source does not have changes
-//!   nothing.
-
 use std::collections::{HashMap, HashSet};
 
 use ryn_api::{HighlightColor, ReadingStatus, Timestamp};
@@ -26,16 +6,12 @@ use ryn_api::{HighlightColor, ReadingStatus, Timestamp};
 pub struct Highlight {
     pub id: String,
     pub note: Option<String>,
-    /// `None` for a device without colours: its colour is unknown.
     pub color: Option<HighlightColor>,
     pub modified: Option<Timestamp>,
-    /// The words of the highlight, if they can change under the same ID (a highlight from
-    /// `My Clippings.txt` that the reader extended or shortened). The plan compares the
-    /// words only if both sides give them, whitespace ignored ([`crate::squeeze`]).
+    /// Only if the words can change under the same ID (a highlight from `My Clippings.txt`).
     pub text: Option<String>,
 }
 
-/// The reading state of a book, in the terms that a Kobo knows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReadState {
     Unread,
@@ -44,7 +20,6 @@ pub enum ReadState {
 }
 
 impl ReadState {
-    /// The state of a device's `ReadStatus`: 0 unread, 1 reading, 2 finished.
     pub fn from_device(read_status: i64) -> ReadState {
         match read_status {
             2 => ReadState::Finished,
@@ -61,8 +36,6 @@ impl ReadState {
         }
     }
 
-    /// The state of a library status. "To read", "Next up", and "Did not finish" are not
-    /// reading on a device. A book without a status has no value.
     pub fn from_library(status: Option<ReadingStatus>) -> Option<ReadState> {
         Some(match status? {
             ReadingStatus::Read => ReadState::Finished,
@@ -82,20 +55,16 @@ impl ReadState {
     }
 }
 
-/// The device's stars (1 to 5) for a rating in quarter stars (1 to 20). A part of a star
-/// rounds up: 3¼ stars are 4 stars (`ryn_api::rating::whole_stars_up`).
 pub fn stars(quarters: u8) -> u8 {
     ryn_api::rating::whole_stars_up(quarters).clamp(1, 5)
 }
 
-/// The rating in quarter stars of the device's stars.
 pub fn quarters(stars: u8) -> u8 {
     ryn_api::rating::from_whole_stars(stars.clamp(1, 5))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Progress {
-    /// 0 to 100, in whole percent.
     pub percent: u8,
     pub last_read: Option<Timestamp>,
 }
@@ -112,30 +81,23 @@ pub struct Reading {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Side {
     pub highlights: Vec<Highlight>,
-    /// True if the side did not read its highlights (a Kobo whose `Bookmark` table does not
-    /// read): `highlights` is not all that it has.
+    /// True if the side did not read its highlights: `highlights` is not all that it has.
     pub unread_highlights: bool,
     pub reading: Reading,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Change {
-    /// The source's highlight `id` goes to the target.
     Add {
         id: String,
     },
-    /// The target's highlight `id` takes the source's note, colour, and text. `target_newer` is
-    /// true if the target's version has the later modification time; it is a hint only.
     Update {
         id: String,
         target_newer: bool,
     },
-    /// The target's highlight `id` has the source's note and colour but another
-    /// modification time: it takes the source's time.
     Date {
         id: String,
     },
-    /// A highlight that only the target has. Merging keeps it; replacing deletes it.
     OnlyOnTarget {
         id: String,
     },
@@ -158,16 +120,11 @@ pub enum Change {
 }
 
 impl Change {
-    /// True if the change applies with the merge option `merge`: a highlight that only
-    /// the target has is deleted only when replacing.
     pub fn applies(&self, merge: bool) -> bool {
         !(merge && matches!(self, Change::OnlyOnTarget { .. }))
     }
 }
 
-/// Plans the changes that make `target` take the values of `source`. The highlights of each
-/// side are found by their IDs in a map, the first of an ID counts: a book of many
-/// highlights costs no walk of one side for each highlight of the other.
 pub fn plan_book(source: &Side, target: &Side) -> Vec<Change> {
     let mut changes = Vec::new();
     let mut on_target: HashMap<&str, &Highlight> = HashMap::new();
@@ -205,7 +162,6 @@ pub fn plan_book(source: &Side, target: &Side) -> Vec<Change> {
             }
         }
     }
-    // A source that did not read its highlights deletes none on the target.
     let only_on_target = target
         .highlights
         .iter()
@@ -254,12 +210,11 @@ pub fn plan_book(source: &Side, target: &Side) -> Vec<Change> {
     changes
 }
 
-/// An empty note is no note.
 fn note(text: &Option<String>) -> Option<&str> {
     text.as_deref().map(str::trim).filter(|n| !n.is_empty())
 }
 
-/// A time to the second: a Kobo stores some times without milliseconds.
+/// A Kobo stores some times without milliseconds.
 fn second(t: Option<Timestamp>) -> Option<i64> {
     t.map(|t| t.0.div_euclid(1000))
 }

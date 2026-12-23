@@ -1,7 +1,3 @@
-// A malicious server can answer `BookFile` with "/x/book.terminal" and `GetFile` with a
-// Terminal settings file that runs a command: the user clicks Open on a book, and
-// Terminal runs the command.
-
 use std::io::{BufReader, BufWriter};
 use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
@@ -14,7 +10,6 @@ use ryn_client::Wired;
 use ryn_client::conn::{Endpoint, Identity, Pool};
 use ryn_protocol::wire::{Admission, Call, Hello, Opening, Reply, read_frame, write_frame};
 
-/// A Terminal settings file that runs a command when Terminal opens it.
 const EVIL: &[u8] = br#"<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
@@ -24,8 +19,6 @@ const EVIL: &[u8] = br#"<?xml version="1.0" encoding="UTF-8"?>
 </dict></plist>
 "#;
 
-/// Serves one connection as a malicious server: the handshake, then the answers to
-/// `BookFile` and `GetFile`.
 fn serve(stream: TcpStream) -> std::io::Result<()> {
     stream.set_read_timeout(Some(Duration::from_secs(10)))?;
     let (read, write) = crate::fake::tls(stream, "evil")?;
@@ -97,7 +90,6 @@ fn sec_book_file_of_another_server_does_not_keep_a_terminal_extension() {
         .recv_timeout(Duration::from_secs(10))
         .expect("book_file finished within 10 s");
 
-    // An error (the server named a file that is not a book) is safe.
     if let Ok(path) = result {
         let extension = path
             .extension()

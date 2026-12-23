@@ -1,6 +1,3 @@
-//! An imported comic whose blob is a named pipe (a library folder that another device
-//! wrote) keeps no page count, and the import does not wait for a writer of the pipe.
-
 use super::*;
 
 #[test]
@@ -36,8 +33,6 @@ fn a_comic_blob_that_is_a_named_pipe_is_not_scanned_and_does_not_wait() {
     assert!(!comics.join(format!("{}.json", blob.hash)).exists());
 }
 
-/// The calls of the job thread into the other areas: the check of the blob ends the count
-/// before each of them.
 fn unreached() -> Hooks {
     Hooks {
         spine: |_, _| unreachable!(),

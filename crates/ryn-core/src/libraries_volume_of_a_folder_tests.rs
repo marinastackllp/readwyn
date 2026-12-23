@@ -14,8 +14,6 @@ fn mut_a_folder_on_a_missing_volume_names_the_volume() {
     assert_eq!(volume_of(&folder), expected);
 }
 
-/// Each system has its own mount points: the mount points of Linux name no volume on
-/// macOS, and `/Volumes` names no volume on Linux.
 #[test]
 fn mut_the_mount_points_of_another_system_name_no_volume() {
     let on_linux = cfg!(target_os = "linux").then(|| "Shelf".to_owned());

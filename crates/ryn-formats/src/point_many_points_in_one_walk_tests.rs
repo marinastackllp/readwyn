@@ -1,5 +1,3 @@
-//! Many points of one chapter convert in one walk, with the result of each point alone.
-
 use std::time::Duration;
 
 use super::*;
@@ -11,8 +9,6 @@ const CHAPTER: &str = "<?xml version=\"1.0\"?><html xmlns=\"http://www.w3.org/19
 fn the_points_of_every_position_convert_in_one_walk_and_lead_back() {
     let text: Vec<char> = ChapterText::parse(CHAPTER).text().chars().collect();
     let positions: Vec<usize> = (0..text.len()).filter(|&p| text[p] != ' ').collect();
-    // Every start and every end, in an order that is not the order of the chapter, and
-    // each twice.
     let mut requests: Vec<(usize, bool)> = positions
         .iter()
         .rev()
@@ -70,8 +66,6 @@ fn fix_many_points_give_the_positions_of_one_point_each() {
         points.extend(point_for(CHAPTER, p, false));
         points.extend(point_for(CHAPTER, p + 1, true));
     }
-    // Points that name no text, a point twice, a point after the last character of a
-    // chunk, and points that do not read.
     for extra in [
         "/1/4/99/1:0",
         "/1/4/2/1:0",
@@ -115,9 +109,6 @@ fn fix_points_of_similar_paths_and_of_the_root_match_as_one_point_each() {
     assert_eq!(positions_for_points(html, &refs), one_by_one);
 }
 
-/// A chapter of 200,000 paragraphs (about 9 MB) and a point at the start and at the end of
-/// the first word of 10,000 of them. A walk of the chapter for each point walks it 20,000
-/// times.
 #[test]
 fn fix_the_points_of_many_highlights_of_a_large_chapter_take_one_walk() {
     let paragraphs = 200_000;
@@ -134,8 +125,7 @@ fn fix_the_points_of_many_highlights_of_a_large_chapter_take_one_walk() {
     }
     let html = std::sync::Arc::new(html);
     let points = std::sync::Arc::new(points);
-    // A run under nextest took 3.2 s of CPU time (2026-12-18), so the budget of CPU time is
-    // about ten times that.
+    // A run took 3.2 s of CPU time; the budget is about ten times that.
     let found = {
         let (html, points) = (html.clone(), points.clone());
         ryn_test_rules::cpu::within(

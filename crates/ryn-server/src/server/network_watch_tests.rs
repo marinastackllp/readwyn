@@ -19,11 +19,8 @@ fn sharing_pauses_on_a_network_of_the_address_that_the_user_did_not_share_on() {
     let one = ListenAddress::Network("192.168.1.20".into());
     assert!(!pauses(&all, &shared, &[home()]));
     assert!(pauses(&all, &shared, &[cafe()]));
-    // "All networks" listens on every network: a new one pauses it.
     assert!(pauses(&all, &shared, &[home(), vpn()]));
-    // One network listens only on its address: another network does not pause it.
     assert!(!pauses(&one, &shared, &[home(), vpn()]));
-    // The same address on another network pauses it.
     assert!(pauses(&one, &shared, &[cafe()]));
     assert!(!pauses(&ListenAddress::ThisMac, &[], &[cafe()]));
 }

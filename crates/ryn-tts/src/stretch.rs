@@ -1,13 +1,5 @@
-//! The speed of listening: speech made faster or slower without a change of pitch.
-//!
-//! WSOLA (waveform-similarity overlap-add): the output is frames of 30 ms that overlap by
-//! half. Each frame comes from the input near `speed` times its place in the output, at
-//! the offset (within 10 ms) where it best continues the frame before it.
-
-/// The speeds of the speed menu.
 pub const SPEEDS: [f32; 6] = [0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
 
-/// `pcm` at `rate`, played `speed` times as fast.
 pub fn stretch(pcm: &[f32], rate: u32, speed: f32) -> Vec<f32> {
     if (speed - 1.0).abs() < 0.01 || pcm.is_empty() {
         return pcm.to_vec();
@@ -27,7 +19,6 @@ pub fn stretch(pcm: &[f32], rate: u32, speed: f32) -> Vec<f32> {
             pcm.get(i as usize).copied().unwrap_or(0.0)
         }
     };
-    // The input place of the previous frame.
     let mut previous: isize = 0;
     let mut k = 0;
     while k * hop < out_len {
@@ -35,7 +26,6 @@ pub fn stretch(pcm: &[f32], rate: u32, speed: f32) -> Vec<f32> {
         let chosen = if k == 0 {
             0
         } else {
-            // The natural continuation of the previous frame.
             let natural = previous + hop as isize;
             let mut best = ideal;
             let mut best_score = f32::MIN;

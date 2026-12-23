@@ -1,39 +1,5 @@
-//! Makes the Readwyn brand assets: the mark, the wordmark, the lockup, the app icon in
-//! each accent, and the web, Linux, and Windows icons. It also draws the reading devices
-//! that the device box of the app shows (`devices`), and the covers of the sample books of
-//! the design boards and the captures (`covers`).
-//!
-//! The mark is the "Bookmark W": a ribbon bookmark whose notched end is a W. The
-//! wordmark is "readwyn" in Manrope Bold. The lockup hangs the mark from the cap height,
-//! so that its tails drop below the baseline. The app icon is the mark on a lit gradient
-//! of the accent. Each accent icon is also an Icon Composer .icon, with the Dark, Clear,
-//! and Tinted appearances of macOS 26.
-//!
-//! Usage:
-//!     ryn-make-brand
-//!     ryn-make-brand check
-//!     ryn-make-brand publish-icons OUT
-//!     ryn-make-brand devices
-//!     ryn-make-brand covers
-//!
-//! `check`, and the test `the_committed_assets_are_what_the_program_makes`, compare each
-//! committed asset but the `.icns` files with what the program makes.
-//!
-//! The tool writes the asset folders of design/brand/ (not its README.md) and
-//! crates/ryn-ui/assets/icons/mark.svg. It reads the wordmark font from
-//! crates/ryn-ui/assets/fonts/Manrope-Bold.ttf, and it needs macOS `iconutil` for the
-//! .icns files.
-//!
-//! `publish-icons OUT` compiles the `.icon` of each accent but Cobalt with `actool`, writes
-//! the files to upload into OUT/icons/, and writes their table in
-//! crates/ryn-assets/src/accent_icons_table.rs (`publish`).
-//!
-//! `devices` writes the device drawings, `crates/ryn-ui/assets/devices/*.svg`. Run it after
-//! a change to a model of `devices.rs`. It needs no macOS tool. Do not edit the drawings
-//! by hand: change the model of a drawing in `devices.rs` and run the command again.
-//!
-//! `covers` writes the covers of the sample books of the design boards and the captures,
-//! `design/quire/covers/*.jpg` (`covers.rs`). It needs no macOS tool.
+//! Makes the Readwyn brand assets: the mark, the wordmark, the lockup, the app icon in each accent,
+//! and the web, Linux, and Windows icons.
 
 mod covers;
 mod devices;
@@ -62,19 +28,13 @@ const ICONSET: [(&str, u32); 10] = [
     ("icon_512x512@2x.png", 1024),
 ];
 
-/// The sizes of the Linux icons, in px: the hicolor folders of the packages.
 const LINUX_SIZES: [u32; 8] = [16, 24, 32, 48, 64, 128, 256, 512];
 
 const FOLDERS: [&str; 7] = [
     "mark", "wordmark", "lockup", "app-icon", "web", "linux", "windows",
 ];
-/// The sizes of `windows/readwyn.ico`: the icon of the program in Explorer, the taskbar, and
-/// the title of a window, at each scale of the display.
 const WINDOWS_ICO: [u32; 8] = [16, 20, 24, 32, 40, 48, 64, 256];
-/// The images of the package (MSIX): the name, the size of the image, and the size of the
-/// icon in its middle. `Square44x44Logo` is the icon of Start and the taskbar; its
-/// `targetsize` images are the sizes that the shell takes, and the `altform-unplated` ones
-/// are the same images without a plate.
+/// The name, the width and the height of the image, and the size of the icon in its middle.
 const WINDOWS_TILES: [(&str, u32, u32, u32); 17] = [
     ("StoreLogo.png", 50, 50, 50),
     ("Square44x44Logo.png", 44, 44, 44),
@@ -130,9 +90,7 @@ pub fn font_path() -> PathBuf {
 
 struct Writer {
     written: Vec<PathBuf>,
-    /// True if the run compares each file with the file on disk and writes nothing.
     check: bool,
-    /// The files whose data differs from the file on disk (a run with `check`).
     differ: Vec<PathBuf>,
 }
 
@@ -170,8 +128,6 @@ fn files(dir: &Path) -> Vec<PathBuf> {
     out
 }
 
-/// Makes every asset. With `check`, writes nothing and returns the files whose data differs
-/// from the committed file, and leaves out the `.icns` files, which need macOS `iconutil`.
 fn run(check: bool) -> Result<Vec<PathBuf>, String> {
     let out = repo().join("design/brand");
     let rail_icon = repo().join("crates/ryn-ui/assets/icons/mark.svg");
@@ -238,13 +194,10 @@ fn run(check: bool) -> Result<Vec<PathBuf>, String> {
                 svg::CANVAS,
             )?))?,
         )?;
-        // The app shows this one in the Dock while the accent has no helper icon: 512 px is the
-        // largest Dock tile on a Retina display.
         w.write(
             &folder.join(format!("readwyn-{name}-512.png")),
             raster::png(&raster::with_shadow(&raster::render(&artwork, 512)?))?,
         )?;
-        // About Readwyn draws the icon at 128 pt: 256 px is 128 pt at 2x.
         w.write(
             &folder.join(format!("readwyn-{name}-256.png")),
             raster::png(&raster::with_shadow(&raster::render(&artwork, 256)?))?,
@@ -305,8 +258,6 @@ fn run(check: bool) -> Result<Vec<PathBuf>, String> {
         raster::png(&raster::render(&full, 512)?)?,
     )?;
 
-    // The Linux icons: Cobalt, flat, for the menus of the desktop (the hicolor theme of
-    // the packages).
     let linux = out.join("linux");
     let artwork = svg::icon_svg(cobalt);
     w.write(&linux.join("readwyn.svg"), &artwork)?;
@@ -317,8 +268,6 @@ fn run(check: bool) -> Result<Vec<PathBuf>, String> {
         )?;
     }
 
-    // The Windows icons: Cobalt, flat. `readwyn.ico` goes into the program as its icon
-    // (`crates/ryn-app/build.rs`), and the tiles into the package.
     let windows = out.join("windows");
     w.write(
         &windows.join("readwyn.ico"),
@@ -367,7 +316,6 @@ fn publish_icons(out: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Writes the device drawings that the device box shows (`devices.rs`).
 fn write_devices() -> Result<(), String> {
     let out = repo().join("crates/ryn-ui/assets/devices");
     std::fs::create_dir_all(&out).map_err(|e| format!("{}: {e}", out.display()))?;
@@ -381,8 +329,6 @@ fn write_devices() -> Result<(), String> {
     Ok(())
 }
 
-/// Writes the covers of the sample books (`covers.rs`), and removes each other file of
-/// their folder: a board shows only a cover that this program drew.
 fn write_covers() -> Result<(), String> {
     let out = repo().join(covers::FOLDER);
     std::fs::create_dir_all(&out).map_err(|e| format!("{}: {e}", out.display()))?;

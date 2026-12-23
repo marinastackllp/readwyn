@@ -1,7 +1,3 @@
-//! The service controls how many `<review>` elements a page holds and the `end` and
-//! `total` attributes. `GoodreadsService::fetch_library` must not collect more books than
-//! the requested page size and the page limit allow.
-
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, mpsc};
 use std::time::Duration;
@@ -9,12 +5,9 @@ use std::time::Duration;
 use ryn_http::{HttpClient, HttpError, Request, Response};
 use ryn_sync::{Credentials, DeveloperKey, GoodreadsService, OAuthClock, SyncService};
 
-/// The page size that `fetch_library` requests (`per_page`).
 const REQUESTED_PAGE_SIZE: usize = 200;
 const PAGE_LIMIT: usize = 500;
-/// The most books that a well-behaved service can give: every page full.
 const HONEST_MAXIMUM: usize = REQUESTED_PAGE_SIZE * PAGE_LIMIT;
-/// The reviews that the hostile service puts on each page: twice the requested size.
 const REVIEWS_PER_PAGE: usize = 400;
 
 struct FixedClock;
@@ -29,8 +22,6 @@ impl OAuthClock for FixedClock {
     }
 }
 
-/// A service that answers every review page with `REVIEWS_PER_PAGE` reviews and claims
-/// that more pages follow (`end="1" total="2"`).
 struct HostileService {
     page: Vec<u8>,
     pages_sent: AtomicUsize,
@@ -95,10 +86,7 @@ fn sec_fetch_library_caps_the_total_number_of_reviews() {
 
     let pages = http.pages_sent.load(Ordering::SeqCst);
     match result {
-        // `fetch_library` can refuse the library with an error.
         Err(_) => {}
-        // `fetch_library` can stop collecting at a bound. The bound must not exceed what an
-        // honest service can give with the requested page size and the page limit.
         Ok(count) => assert!(
             count <= HONEST_MAXIMUM,
             "fetch_library collected {count} books over {pages} pages, more than \

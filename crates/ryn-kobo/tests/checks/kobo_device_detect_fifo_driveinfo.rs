@@ -1,4 +1,3 @@
-// A FIFO is a file of Unix.
 #![cfg(unix)]
 use std::fs;
 use std::path::PathBuf;
@@ -33,9 +32,6 @@ fn sec_detect_in_does_not_hang_on_a_fifo_driveinfo() {
     match rx.recv_timeout(Duration::from_secs(10)) {
         Ok(count) => assert_eq!(count, 0, "no Kobo is mounted"),
         Err(_) => {
-            // Free the blocked reader: an open for write pairs with the waiting open for
-            // read, and the drop gives it end of file. Do it on its own thread, so that
-            // the test cannot hang here.
             let fifo = fifo.clone();
             std::thread::spawn(move || {
                 let _ = fs::OpenOptions::new().write(true).open(&fifo);

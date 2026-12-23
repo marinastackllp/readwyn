@@ -126,7 +126,6 @@ fn the_kept_place_of_a_search_stays_the_stored_position() {
     model.place.back_to = Some((0, 5));
     assert!(model.save_position_request().is_none());
     assert_eq!(model.place.saved, None);
-    // After a jump from the contents, the position goes with the page.
     model.place.kept_for = KeptFor::Jump;
     assert!(model.save_position_request().is_some());
 }
@@ -258,7 +257,6 @@ fn a_web_link_opens_its_address_and_a_bad_address_does_nothing() {
         LinkAction::of(&link),
         LinkAction::Open("https://example.com/tides".into())
     );
-    // A server can send any address: the app opens only what a book can open.
     link.web = Some("javascript:alert(1)".into());
     assert_eq!(LinkAction::of(&link), LinkAction::Nothing);
 }
@@ -311,8 +309,6 @@ fn home_and_end_go_to_the_ends_of_the_text_in_both_views() {
     assert_eq!(model.doc.chapter_length(7), 0);
 }
 
-/// A screen reader user presses ⌘↑ and ⌘↓ (Ctrl+Home and Ctrl+End on Linux) for the start
-/// and the end of a document, also in the view Pages.
 #[test]
 fn the_keys_of_the_ends_of_a_document_go_to_the_ends_of_the_text_in_both_views() {
     let mut model = model(3);
@@ -328,13 +324,11 @@ fn a_turn_forward_goes_to_the_next_spread_and_ends_the_selection() {
     let mut model = model(2);
     model.pages.layouts.insert(0, layout(3, true));
     model.marks.selection = Some(1..4);
-    // A place that waits in a laid-out chapter is no longer wanted.
     model.place.target = Some(12);
     let to = model.turn_destination(Direction::Forward, None);
     assert_eq!(to, Some(spread(0, 1)));
     assert_eq!(model.place.target, None);
     assert_eq!(model.marks.selection, None);
-    // Without a spread before the first one, the selection stays.
     model.marks.selection = Some(1..4);
     assert_eq!(model.turn_destination(Direction::Backward, None), None);
     assert_eq!(model.marks.selection, Some(1..4));
@@ -354,9 +348,6 @@ fn a_turn_starts_from_the_spread_in_the_kind_of_the_settings() {
     assert!(model.begin_turn(spread(0, 1), Direction::Forward, now));
 }
 
-/// The user clicks a chapter of the contents and turns back before that chapter arrives, or
-/// after its load failed. Before the fix, the place of the jump stayed, and the next frame
-/// put it on the chapter before: the reader showed and stored its first page.
 #[test]
 fn a_turn_back_from_a_chapter_that_did_not_arrive_shows_the_end_of_the_chapter_before() {
     let settings = ReaderSettings {
@@ -469,7 +460,6 @@ fn the_close_ends_the_turn_and_stores_its_position_first() {
     assert_eq!(model.marks.popover, None);
     assert_eq!(model.place.spread, spread(0, 1));
     assert!(close.save.is_some());
-    // The end of the turn stored the position: the close has none left to store.
     assert!(close.close.position.is_none());
 
     let mut model = self::model(1);
@@ -479,7 +469,6 @@ fn the_close_ends_the_turn_and_stores_its_position_first() {
     assert!(close.close.position.is_some());
 }
 
-/// A close is no Cancel: it stores the text of the open note editor.
 #[test]
 fn the_close_takes_the_typed_note() {
     let popover = |editing| crate::reader::model::HighlightPopover {
@@ -522,14 +511,11 @@ fn go_to_page_finds_the_start_of_a_kept_page_or_estimates_it() {
     model.pages.counts.insert(1, 5);
     assert_eq!(model.page_total(), Some(9));
     assert_eq!(model.current_page(), Some(1));
-    // A page of a kept layout starts where its text starts.
     assert_eq!(model.page_place(3), Some((0, 20)));
-    // A page of a chapter without its layout: its share of the chapter's text.
     assert_eq!(model.page_place(7), Some((1, 40)));
     assert_eq!(model.page_place(10), None);
 }
 
-/// The last page of the book says 100%, and the book is stored as read to 100%.
 #[test]
 fn the_last_spread_of_the_book_is_at_100_percent() {
     let mut model = model(2);
@@ -538,13 +524,10 @@ fn the_last_spread_of_the_book_is_at_100_percent() {
     assert!(model.at_last_spread());
     assert_eq!(model.percent(), 100);
     assert_eq!(model.percent_share(), 1.0);
-    // The spread before says the share of the text before it.
     model.place.spread = spread(1, 0);
     assert!(model.percent() < 100);
 }
 
-/// Until the first turn, the footer gives the percent of the place where the book opened,
-/// as the book page does, not the percent of the start of its spread.
 #[test]
 fn the_place_where_the_book_opens_keeps_its_percent_until_a_turn() {
     let mut opened = book(1);
@@ -567,7 +550,6 @@ fn the_place_where_the_book_opens_keeps_its_percent_until_a_turn() {
     assert_eq!(model.percent(), 30, "after a turn, the start of the spread");
 }
 
-/// A turn past an end of the book, for example Page Down on the last spread, says that end.
 #[test]
 fn a_turn_past_an_end_of_the_book_says_that_end() {
     let mut ends = model(1);
@@ -579,7 +561,6 @@ fn a_turn_past_an_end_of_the_book_says_that_end() {
     assert_eq!(ends.turn_destination(Direction::Forward, None), None);
     ends.say_edge_of_book(Direction::Forward);
     assert_eq!(ends.said.words.as_deref(), Some("End of the book"));
-    // A spread that is not laid out to its end says nothing yet.
     let mut waiting = model(1);
     waiting.pages.layouts.insert(0, layout(2, false));
     waiting.place.spread.page = 1;
@@ -588,7 +569,6 @@ fn a_turn_past_an_end_of_the_book_says_that_end() {
     assert_eq!(waiting.said.words, before);
 }
 
-/// A measure for a test whose layouts are given: nothing is measured.
 struct NoMeasure;
 
 impl Measure for NoMeasure {
@@ -606,7 +586,6 @@ impl Measure for NoMeasure {
     }
 }
 
-/// A complete layout of chapter 0 whose pages start at `starts`.
 fn layout_at(starts: &[u32]) -> Arc<ChapterLayout> {
     let page = |(n, &start): (usize, &u32)| {
         Arc::new(Page {
@@ -624,9 +603,6 @@ fn layout_at(starts: &[u32]) -> Arc<ChapterLayout> {
     })
 }
 
-/// A new size, a new style, or the contents panel lays the book out again. The place
-/// stays at the offset that the last jump or turn showed: each new layout does not move it
-/// back to the start of the left page.
 #[test]
 fn a_new_layout_of_the_view_pages_keeps_the_offset_of_the_last_jump() {
     let mut model = model(1);
@@ -665,7 +641,6 @@ fn a_new_layout_of_the_view_pages_keeps_the_offset_of_the_last_jump() {
         model.update_spread_layouts(geometry, &NoMeasure);
         assert!(shows(&model), "change {n}: the spread holds offset 26");
     }
-    // A turn starts a new place: the next layout keeps the start of the new spread.
     model.place.turn = Some(Turn {
         from: model.place.spread,
         to: spread(0, 4),

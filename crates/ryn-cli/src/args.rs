@@ -1,40 +1,24 @@
-//! The command line: the command, its arguments, its options, and the options of every
-//! command (`--library`, `--pretty`, `--help`).
-//!
-//! - An option takes its value as the next argument or after `=`: `--search moby` or
-//!   `--search=moby`. An option can repeat only where the help says so (`--author`,
-//!   `--tag`, `--shelf`, `--chapter`, `--identifier`). `--` ends the options.
-//! - Every command takes `--library LIBRARY` (also `-l`), `--pretty`, and `--help` (also
-//!   `-h`). The variable `READWYN_LIBRARY` gives the library if `--library` does not.
-//!   Without both, a command works on the first library of the list.
-
 use crate::commands::{self, COMMANDS, Command, Opt};
 use crate::{CliError, CliResult, PROGRAM};
 
-/// A parsed command line.
 pub(crate) struct Parsed {
     pub action: Action,
-    /// `--library NAME` or `-l NAME`.
     pub library: Option<String>,
     pub pretty: bool,
 }
 
 pub(crate) enum Action {
-    /// Print this help text.
     Help(String),
     Run(Call),
 }
 
-/// A command with its arguments and its options.
 pub(crate) struct Call {
     pub command: &'static Command,
     pub positional: Vec<String>,
-    /// Each option with a value, in the order of the command line.
     pub values: Vec<(&'static str, String)>,
     pub flags: Vec<&'static str>,
 }
 
-/// The options of every command.
 pub(crate) const GLOBAL: &[Opt] = &[
     Opt::value(
         "--library",
@@ -76,7 +60,6 @@ pub(crate) fn parse(args: &[String]) -> CliResult<Parsed> {
         }
     };
     let Some(command) = command else {
-        // No command: the overview, also for `--help` alone.
         options(&rest, &[], &mut parsed)?;
         return Ok(parsed);
     };
@@ -95,14 +78,11 @@ pub(crate) fn parse(args: &[String]) -> CliResult<Parsed> {
     Ok(parsed)
 }
 
-/// The words of the command: the leading arguments that are no options, after the options of
-/// every command. The rest follows them.
 fn split_words(args: &[String]) -> (Vec<String>, Vec<String>) {
     let mut words = Vec::new();
     let mut rest = Vec::new();
     let mut iter = args.iter();
     let mut in_words = true;
-    // `help` comes before the words of a command.
     let most = if args.first().is_some_and(|a| a == "help") {
         3
     } else {
@@ -113,7 +93,6 @@ fn split_words(args: &[String]) -> (Vec<String>, Vec<String>) {
             words.push(arg.clone());
             continue;
         }
-        // An option of every command before the words keeps the words going.
         if in_words && (arg == "--library" || arg == "-l") {
             rest.push(arg.clone());
             if let Some(value) = iter.next() {
@@ -131,7 +110,6 @@ fn split_words(args: &[String]) -> (Vec<String>, Vec<String>) {
     (words, rest)
 }
 
-/// The command whose words begin `words`: the longest match.
 fn find(words: &[String]) -> Option<&'static Command> {
     let matches = |command: &&Command| {
         command.path.len() <= words.len() && command.path.iter().zip(words).all(|(p, w)| p == w)
@@ -146,8 +124,6 @@ fn wants_help(tokens: &[String]) -> bool {
         .any(|t| t == "--help" || t == "-h")
 }
 
-/// Reads the options of `spec` and of every command from `tokens`; the other tokens are the
-/// arguments.
 fn options(tokens: &[String], spec: &'static [Opt], parsed: &mut Parsed) -> CliResult<Call> {
     let mut call = Call {
         command: &COMMANDS[0],
@@ -212,8 +188,6 @@ fn options(tokens: &[String], spec: &'static [Opt], parsed: &mut Parsed) -> CliR
     Ok(call)
 }
 
-/// Checks the number of arguments against the usage of the command: `ID` is one argument,
-/// `[ID]` an optional one, and `ID...` one or more.
 fn check_count(command: &Command, count: usize) -> CliResult<()> {
     let parts: Vec<&str> = command.args.split_whitespace().collect();
     let required = parts.iter().filter(|p| !p.starts_with('[')).count();

@@ -113,7 +113,6 @@ fn the_guarded_write_adds_and_removes_books_of_collections() {
             },
         )
         .unwrap();
-    // The values of the collections that the device makes itself.
     assert_eq!(id, "Classics");
     assert_eq!(internal, "Classics");
     assert_eq!(kind, "");
@@ -156,10 +155,6 @@ fn the_guarded_write_adds_and_removes_books_of_collections() {
     assert!(!device.mount.join(".kobo/KoboReader.sqlite-wal").exists());
 }
 
-/// A collection that the user renamed on the Kobo keeps its `InternalName` (the key of
-/// `ShelfContent`) and its `Id`, and gets a new `Name`. A library shelf with the old name is
-/// another collection: the write makes it with an `Id` and an `InternalName` of its own, and
-/// the books of the renamed collection stay where they are.
 #[test]
 fn a_new_collection_gets_an_internal_name_that_no_other_collection_has() {
     let (root, device) = device();
@@ -185,7 +180,6 @@ fn a_new_collection_gets_an_internal_name_that_no_other_collection_has() {
             member("Sci-fi", DUNE),
         ])
     );
-    // A second write finds the new collection by its name.
     let write = DeviceWrite {
         collection_adds: vec![member("Favourites", DUNE)],
         collection_removes: vec![member("Favourites", EMMA)],

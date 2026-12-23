@@ -1,12 +1,3 @@
-//! The rule of the two sets of tests: each test of the workspace runs in the gate or each
-//! day. The step `nextest` of the gate runs the tests of the profile `container` of
-//! `.config/nextest.toml` without the daily set, and the detector `gate` of `tools/repair`
-//! runs the daily set (`tools/land-tool/src/daily.rs`).
-//! Each test that the profile `container` leaves out runs in another place each day, or on
-//! request ([`ELSEWHERE`]).
-
-/// The places of the tests that the profile `container` leaves out: the start of the text of
-/// each part of its filter, and where those tests run.
 pub const ELSEWHERE: [(&str, &str); 11] = [
     (
         "(package(ryn-render3d) & binary(",
@@ -54,8 +45,6 @@ pub const ELSEWHERE: [(&str, &str); 11] = [
     ),
 ];
 
-/// The parts of a filter of nextest at its top level: the texts between the `|` outside
-/// parentheses and outside a `(/regular expression/)`, trimmed.
 pub fn alternatives(filter: &str) -> Vec<String> {
     let mut parts = Vec::new();
     let mut part = String::new();
@@ -82,8 +71,6 @@ pub fn alternatives(filter: &str) -> Vec<String> {
     parts
 }
 
-/// The parts of the filter `not ( ... )` of the profile `container`: the tests that it
-/// leaves out. `None` if the filter has another form.
 pub fn left_out(filter: &str) -> Option<Vec<String>> {
     let inner = filter
         .trim()
@@ -94,8 +81,6 @@ pub fn left_out(filter: &str) -> Option<Vec<String>> {
     Some(alternatives(inner))
 }
 
-/// The faults of the parts of the filter of the profile `container`: a part that no entry of
-/// `elsewhere` names, and an entry of `elsewhere` that names no part.
 pub fn left_out_faults(parts: &[String], elsewhere: &[(&str, &str)]) -> Vec<String> {
     let mut faults = Vec::new();
     for part in parts {
@@ -116,8 +101,6 @@ pub fn left_out_faults(parts: &[String], elsewhere: &[(&str, &str)]) -> Vec<Stri
     faults
 }
 
-/// The filter of the daily set in the text of `tools/land-tool/src/daily.rs`: the string
-/// literals of the macro `daily!`, one after the other.
 pub fn daily_filter(source: &str) -> Option<String> {
     let start = source.find("macro_rules! daily")?;
     let body = &source[start..];
@@ -132,8 +115,6 @@ pub fn daily_filter(source: &str) -> Option<String> {
     Some(filter)
 }
 
-/// One entry of the daily set: `binary_id(BINARY) & test(=PATH)` names one test, and
-/// `binary_id(BINARY) & test(/^PATH::/)` the tests of one module.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {
     pub binary: String,
@@ -141,18 +122,15 @@ pub struct Entry {
 }
 
 impl Entry {
-    /// The package of the binary: the part of its id before `::`.
     pub fn package(&self) -> &str {
         self.binary.split("::").next().unwrap_or_default()
     }
 
-    /// The last name of the path: the function of the test, or the module.
     pub fn name(&self) -> &str {
         self.path.rsplit("::").next().unwrap_or_default()
     }
 }
 
-/// The entry of the part `part` of the daily set, or `None` if it has another form.
 pub fn entry(part: &str) -> Option<Entry> {
     let inner = part.strip_prefix('(')?.strip_suffix(')')?;
     let (binary, test) = inner.split_once(" & ")?;
@@ -173,9 +151,6 @@ pub fn entry(part: &str) -> Option<Entry> {
     })
 }
 
-/// The faults of the daily set `filter`: a part that is not an entry, and an entry whose
-/// last name is not a word of the sources of its package (`sources` gives the texts of the
-/// `.rs` files of a package). `none()` is the empty set.
 pub fn entry_faults(filter: &str, sources: &dyn Fn(&str) -> Vec<String>) -> Vec<String> {
     let mut faults = Vec::new();
     for part in alternatives(filter) {
@@ -205,10 +180,7 @@ pub fn entry_faults(filter: &str, sources: &dyn Fn(&str) -> Vec<String>) -> Vec<
     faults
 }
 
-/// The packages whose tests guard the data of a user: the stores, the sync, the writes to an
-/// e-reader, the formats of the books and their notes, and the protocol. A test of these
-/// packages stays in the gate, whatever its time. `ryn-convert` is not one: it writes a new
-/// file from a book and leaves the book as it is.
+/// `ryn-convert` is not in the list: it writes a new file from a book and leaves the book as it is.
 pub const USER_DATA: [&str; 10] = [
     "ryn-client",
     "ryn-core",
@@ -222,16 +194,12 @@ pub const USER_DATA: [&str; 10] = [
     "ryn-sync",
 ];
 
-/// The tests of [`USER_DATA`] in the daily set, each with its reason: the name of the test,
-/// and why it guards no data of a user.
 pub const USER_DATA_EXCEPTIONS: [(&str, &str); 1] = [(
     "the_panel_of_a_library_of_60000_books_opens_in_less_than_1_s",
     "the time to open a panel of the window over 60,000 books: it reads the library and \
      writes nothing",
 )];
 
-/// The faults of the daily set `filter` for the rule of the data of a user: an entry of a
-/// package of [`USER_DATA`] whose name is not in [`USER_DATA_EXCEPTIONS`].
 pub fn user_data_faults(filter: &str) -> Vec<String> {
     alternatives(filter)
         .iter()
@@ -252,13 +220,8 @@ pub fn user_data_faults(filter: &str) -> Vec<String> {
         .collect()
 }
 
-/// The words in the body of a test that checks whether it runs as the superuser: the call
-/// `libc::geteuid`, and the skip "the test runs as the superuser" of `ryn_test_rules::skip`
-/// or a helper `superuser()`.
 pub const SUPERUSER_WORDS: [&str; 2] = ["geteuid", "superuser"];
 
-/// The names of the tests of a source file (the functions with the attribute `test`) whose
-/// body holds a word of [`SUPERUSER_WORDS`]. Panics with the path if the file does not parse.
 pub fn superuser_tests(path: &str, source: &str) -> Vec<String> {
     struct Tests<'s> {
         lines: Vec<&'s str>,
@@ -286,11 +249,6 @@ pub fn superuser_tests(path: &str, source: &str) -> Vec<String> {
     tests.found
 }
 
-/// The faults of the parts of the filter of the profile `container` (`parts`) for the tests
-/// that check whether they run as the superuser (`names`): a part that names such a test.
-/// Such a test checks less as root, so the profile `container` starts it as a normal user
-/// (the wrapper `normal-user`), and no part leaves it out. A test that skips in each run of its set is in neither
-/// set.
 pub fn superuser_faults(parts: &[String], names: &[String]) -> Vec<String> {
     let mut faults = Vec::new();
     for name in names {
@@ -304,9 +262,6 @@ pub fn superuser_faults(parts: &[String], names: &[String]) -> Vec<String> {
     faults
 }
 
-/// The faults of the filter of the wrapper `normal-user` of the profile `container`
-/// (`filter`) for the tests that check whether they run as the superuser (`names`): a test
-/// that the filter does not name runs as root, and checks less.
 pub fn wrapper_faults(filter: &str, names: &[String]) -> Vec<String> {
     names
         .iter()
@@ -321,10 +276,6 @@ pub fn wrapper_faults(filter: &str, names: &[String]) -> Vec<String> {
         .collect()
 }
 
-/// The places of a test with `#[ignore]`: its reason starts with one of them and a colon
-/// (`#[ignore = "on request, a live service: sends requests to Goodreads"]`). An ignored
-/// test runs in no set of the gate, so its reason says where it runs. A place "on request"
-/// has no scheduled run (`docs/information/build-and-test.md`, "Decisions of the owner").
 pub const IGNORE_PLACES: [&str; 10] = [
     "a macOS test group",
     "a child of a test",
@@ -338,12 +289,6 @@ pub const IGNORE_PLACES: [&str; 10] = [
     "on request, the fonts of a change",
 ];
 
-/// The ignored tests of a source file and their faults: each `#[test]` function with
-/// `#[ignore]`, or with `ignore` in a `cfg_attr` whose condition is not `windows`,
-/// `target_os = "windows"`, or `target_os = "macos"` (with these, Linux runs the test in the
-/// gate or in the daily set). Its reason must start with a place of [`IGNORE_PLACES`] and a
-/// colon. Gives the names of the ignored tests and the faults. Panics with the path if the
-/// file does not parse.
 pub fn ignore_faults(path: &str, source: &str) -> (Vec<String>, Vec<String>) {
     struct Tests<'p> {
         path: &'p str,
@@ -425,7 +370,6 @@ pub fn ignore_faults(path: &str, source: &str) -> (Vec<String>, Vec<String>) {
     (tests.ignored, tests.faults)
 }
 
-/// True if `text` has `word` with no letter, digit, or `_` on either side.
 fn has_word(text: &str, word: &str) -> bool {
     let inside = |c: char| c.is_alphanumeric() || c == '_';
     text.match_indices(word).any(|(at, _)| {

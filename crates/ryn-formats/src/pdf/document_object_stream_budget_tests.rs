@@ -1,6 +1,3 @@
-//! The object streams of one document decode within one budget of decoded bytes, and an
-//! object stream that gives no object does not decode.
-
 use std::io::Write as _;
 
 use super::*;
@@ -11,8 +8,6 @@ fn zlib(data: &[u8]) -> Vec<u8> {
     encoder.finish().unwrap()
 }
 
-/// An object stream, number `id`, with `/N` of `count`, whose decoded data is `decoded`
-/// bytes: object `object` (`<< /A 1 >>`) at offset 0, then spaces.
 fn object_stream(id: u32, count: i64, object: u32, decoded: usize) -> Vec<u8> {
     let header = format!("{object} 0 ");
     let mut data = header.clone().into_bytes();
@@ -41,9 +36,6 @@ fn pdf(streams: &[Vec<u8>]) -> Vec<u8> {
 
 #[test]
 fn sec_object_stream_without_objects_does_not_decode() {
-    // Object stream 10 gives no object (/N 0) and decodes to 2,000 bytes. Object stream
-    // 11 holds object 20 and decodes to 1,000 bytes. With a budget of 2,500 bytes, a load
-    // that decodes stream 10 has 500 bytes left for stream 11, and object 20 is lost.
     let file = pdf(&[
         object_stream(10, 0, 30, 2_000),
         object_stream(11, 1, 20, 1_000),
@@ -59,9 +51,6 @@ fn sec_object_stream_without_objects_does_not_decode() {
 
 #[test]
 fn sec_object_streams_decode_within_one_budget_of_the_document() {
-    // Three object streams of 1,000 decoded bytes each, with a budget of 2,500 bytes: the
-    // third stream does not decode. (A hostile file has 400 streams of Flate over Flate,
-    // each about 1 KB in the file and 250 MiB decoded.)
     let file = pdf(&[
         object_stream(10, 1, 20, 1_000),
         object_stream(11, 1, 21, 1_000),

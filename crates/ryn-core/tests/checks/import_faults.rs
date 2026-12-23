@@ -1,6 +1,3 @@
-//! The faults of the computer during an import from calibre: the import stops with
-//! the message of the fault, and each book that arrived is whole.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -38,8 +35,6 @@ fn data_folder(env: &Env, library: &LibraryId) -> std::path::PathBuf {
         .data_folder
 }
 
-/// The calibre library goes away after the scan (a disk that left, a folder that moved). The
-/// import stops with the message of the fault, and no book arrives without its files.
 #[test]
 fn an_import_whose_calibre_folder_goes_away_stops_with_its_message() {
     let env = Env::new();
@@ -75,8 +70,6 @@ fn an_import_whose_calibre_folder_goes_away_stops_with_its_message() {
     std::fs::rename(&away, &source).unwrap();
 }
 
-/// The import into a new library waits for its end: a book file that does not read leaves no
-/// library, and the call gives the message of the fault. A retry works.
 #[cfg(unix)]
 #[test]
 fn an_import_of_a_book_file_without_permission_gives_its_message() {
@@ -86,7 +79,6 @@ fn an_import_of_a_book_file_without_permission_gives_its_message() {
     let file = source.join("Jane Austen/Emma (3)/Emma - Jane Austen.epub");
     std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o000)).unwrap();
     if std::fs::File::open(&file).is_ok() {
-        // The superuser reads a file without permission: the test shows nothing.
         ryn_test_rules::skip("the test runs as the superuser, who reads a file without permission");
         return;
     }
@@ -101,8 +93,6 @@ fn an_import_of_a_book_file_without_permission_gives_its_message() {
     assert_eq!(again.library.name, "Calibre Library");
 }
 
-/// The data folder of the new library goes away during the import. The import stops with
-/// the message of the fault, and the app does not make the folder again.
 #[test]
 fn an_import_whose_library_folder_goes_away_stops_and_does_not_make_it_again() {
     let env = Env::new();
@@ -137,9 +127,6 @@ fn an_import_whose_library_folder_goes_away_stops_and_does_not_make_it_again() {
     );
 }
 
-/// An import of a call whose mark does not go at its end (the data folder became read-only)
-/// fails with the message of the fault, and the list never shows its job as done: the next
-/// start undoes the import, and the user knows.
 #[cfg(unix)]
 #[test]
 fn an_import_of_a_call_whose_mark_does_not_go_never_shows_as_done() {
@@ -150,8 +137,6 @@ fn an_import_of_a_call_whose_mark_does_not_go_never_shows_as_done() {
     env.core.let_jobs_take(7);
     std::thread::scope(|scope| {
         let import = scope.spawn(|| env.core.import_calibre(Some(source.clone())));
-        // The import took 7 books and waits at the hold before the last one. Its log and its
-        // blobs are in folders of their own, which stay writable.
         let deadline = Instant::now() + Duration::from_secs(60);
         let job = loop {
             let job = env.core.jobs().unwrap().into_iter().next();
@@ -168,7 +153,6 @@ fn an_import_of_a_call_whose_mark_does_not_go_never_shows_as_done() {
         let result = import.join().unwrap();
         std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o700)).unwrap();
         if writable {
-            // The superuser writes every folder: the check needs a normal user.
             ryn_test_rules::skip("the test runs as the superuser, who writes every folder");
             return;
         }
@@ -183,9 +167,6 @@ fn an_import_of_a_call_whose_mark_does_not_go_never_shows_as_done() {
     });
 }
 
-/// An import of a call that the user stops, whose removal then fails (the list of libraries
-/// does not write), keeps its mark: the next start removes the half import, and it never
-/// becomes a library of the user.
 #[cfg(unix)]
 #[test]
 fn a_stopped_import_of_a_call_whose_removal_fails_keeps_its_mark() {
@@ -215,20 +196,17 @@ fn a_stopped_import_of_a_call_whose_removal_fails_keeps_its_mark() {
         (job, folder)
     });
     if std::fs::metadata(folder.join("library.json")).is_err() {
-        // The superuser writes every folder: the removal worked, and nothing is left.
         ryn_test_rules::skip("the test runs as the superuser, who writes every folder");
         return;
     }
     let identity = std::fs::read_to_string(folder.join("library.json")).unwrap();
     assert!(identity.contains("\"importing\": true"), "{identity}");
-    // The next start is a new process: the process of the import no longer runs.
     let mut file: serde_json::Value = serde_json::from_str(&identity).unwrap();
     let mut ended = std::process::Command::new("true").spawn().unwrap();
     file["importer"] = ended.id().into();
     ended.wait().unwrap();
     std::fs::write(folder.join("library.json"), file.to_string()).unwrap();
     let next = Env::core_with(&env.paths, &env.http, &env.secrets);
-    // The process takes the libraries (`Server::with_lock`).
     next.hold_libraries();
     assert!(
         next.libraries()
@@ -239,8 +217,6 @@ fn a_stopped_import_of_a_call_whose_removal_fails_keeps_its_mark() {
     );
 }
 
-/// An import of a call whose library does not open (the folder of the caches does not
-/// write) fails with the message of the fault and leaves no new library in the list.
 #[cfg(unix)]
 #[test]
 fn an_import_of_a_call_whose_library_does_not_open_leaves_no_library() {
@@ -254,7 +230,6 @@ fn an_import_of_a_call_whose_library_does_not_open_leaves_no_library() {
     let result = env.core.import_calibre(Some(source));
     std::fs::set_permissions(&caches, std::fs::Permissions::from_mode(0o700)).unwrap();
     if writable {
-        // The superuser writes every folder: the check needs a normal user.
         ryn_test_rules::skip("the test runs as the superuser, who writes every folder");
         return;
     }

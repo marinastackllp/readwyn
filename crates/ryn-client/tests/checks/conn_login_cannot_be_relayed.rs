@@ -1,7 +1,3 @@
-// A relay host A cannot use the login of V at the server X: A cannot prove the
-// pinned key of X for its own TLS channel, so V sends it no Hello, and a login signs the
-// exporter of its channel only.
-
 use std::net::{TcpListener, TcpStream};
 use std::sync::Arc;
 use std::sync::mpsc;
@@ -19,23 +15,17 @@ use ryn_protocol::wire::{
 use ryn_server::{LibraryLock, Server, ServerConfig, client_side};
 use ryn_store::StepClock;
 
-/// The relay host A: it takes the connection of V, opens its own TLS connection to X,
-/// runs TLS with V under its own key, gives V the proof of X, and passes the handshake
-/// through. Then it sends a call of its own to X. True if X admitted A and answered that
-/// call.
 fn relay(listener: TcpListener, server: std::net::SocketAddr) -> std::io::Result<bool> {
     let (victim, _) = listener.accept()?;
     victim.set_read_timeout(Some(Duration::from_secs(8)))?;
     let real = TcpStream::connect(server)?;
     real.set_read_timeout(Some(Duration::from_secs(8)))?;
     let mut real = client_side::open(real)?;
-    // A has no key of X: TLS with V runs under the key of A.
     let attacker = HybridKey::generate();
     let mut victim = tls::accept(tls::server_config(&attacker.ed25519_seed()), victim)?;
     write_frame(&mut victim, &real.proof, &[])?;
     let (hello, _) = read_frame::<Hello>(&mut victim)?;
 
-    // A says that it is V: the Mac ID is not secret.
     let forged = Hello {
         protocol: PROTOCOL,
         mac_id: hello.mac_id.clone(),
@@ -52,7 +42,6 @@ fn relay(listener: TcpListener, server: std::net::SocketAddr) -> std::io::Result
     if !matches!(admission, Admission::Welcome { .. }) {
         return Ok(false);
     }
-    // A's own call on the session that X opened for V.
     write_frame(&mut real, &Call::Libraries, &[])?;
     let (reply, _) = read_frame::<Reply>(&mut real)?;
     Ok(matches!(reply, Reply::Ok(_)))
@@ -118,8 +107,6 @@ fn sec_relay_host_cannot_log_in_as_the_paired_mac_with_its_signature() {
     };
     let server_id = server.id().to_owned();
 
-    // A listens at the address that V connects to (a typed address, or the saved
-    // address after DHCP gave it to A).
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let relay_address = listener.local_addr().unwrap();
     let (tx, rx) = mpsc::channel();
@@ -127,7 +114,6 @@ fn sec_relay_host_cannot_log_in_as_the_paired_mac_with_its_signature() {
         let _ = tx.send(relay(listener, server_address).unwrap_or(false));
     });
 
-    // V opens a connection to A with its key for X, as the app does.
     let identity = Identity {
         mac_id: mac_id.clone(),
         mac_name: "Mac V".into(),

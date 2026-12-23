@@ -41,7 +41,6 @@ fn a_copy_sends_the_changed_files_and_removes_only_below_a_complete_folder() {
     .collect();
     let plan = plan(&old, &new, &["/work/readwyn/"]);
     assert_eq!(plan.send, ["/work/readwyn/a.rs", "/work/readwyn/new.rs"]);
-    // The program of an earlier build stays: the copy names no whole target folder.
     assert_eq!(plan.remove, ["/work/readwyn/gone.rs"]);
 }
 
@@ -69,7 +68,48 @@ fn each_copy_has_its_own_port_and_files() {
     assert_ne!(a.tag, b.tag);
     assert!((COPY_PORTS.0..COPY_PORTS.1).contains(&a.port));
     assert!(a.tag.starts_with(TAG_PREFIX));
-    assert!(STOP_OLD_COPIES.contains(TAG_PREFIX));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_new_copy_ends_only_a_copy_that_is_too_old_to_be_alive() {
+    use std::os::unix::process::CommandExt;
+    let dir = tempfile::tempdir().unwrap();
+    let file = |name: &str| dir.path().join(format!("{TAG_PREFIX}4242-100.{name}"));
+    let mut server = std::process::Command::new("sleep")
+        .arg("300")
+        .process_group(0)
+        .spawn()
+        .unwrap();
+    std::fs::write(file("pid"), format!("{}\n", server.id())).unwrap();
+    std::fs::write(file("tar"), "books").unwrap();
+    let stop = || {
+        let script = stop_old_copies(dir.path().to_str().unwrap());
+        let status = std::process::Command::new("bash")
+            .args(["-c", &format!("set -euo pipefail\n{script}")])
+            .status()
+            .unwrap();
+        assert!(status.success());
+    };
+    let kept = || (file("pid").exists(), file("tar").exists());
+
+    stop();
+    let files_of_the_new_copy = kept();
+    let two_hours_ago = std::time::SystemTime::now() - Duration::from_secs(2 * 60 * 60);
+    std::fs::write(file("pid"), format!("{}\n", server.id())).unwrap();
+    std::fs::File::options()
+        .write(true)
+        .open(file("pid"))
+        .unwrap()
+        .set_modified(two_hours_ago)
+        .unwrap();
+    let new_copy_ended = server.try_wait().unwrap();
+    stop();
+    let end = server.wait().unwrap();
+    assert_eq!(files_of_the_new_copy, (true, true));
+    assert_eq!(new_copy_ended, None);
+    assert!(!end.success());
+    assert_eq!(kept(), (false, false));
 }
 
 #[test]

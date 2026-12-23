@@ -17,8 +17,6 @@ fn dune() -> KindleBook {
     KindleBook::new("documents/Dune - Frank Herbert.mobi", spec, 0x0000_ABCD)
 }
 
-/// A classic Kindle with Dune (opened, with a highlight and a note) and Emma (never
-/// opened), in a temporary folder.
 fn device() -> (tempfile::TempDir, KindleDevice, KindleBook) {
     let root = tempfile::tempdir().unwrap();
     let mut book = dune();
@@ -67,7 +65,6 @@ fn a_kindle_is_found_by_its_folders_and_a_kobo_is_not() {
     let drive = root.path().join("USB");
     std::fs::create_dir_all(drive.join("documents")).unwrap();
     assert_eq!(detect(root.path()).len(), 1);
-    // A Kindle in a folder of another name (an uploaded copy) is named "Kindle".
     let copy = root.path().join("ca7d69c6");
     std::fs::create_dir_all(copy.join("documents")).unwrap();
     std::fs::create_dir_all(copy.join("system")).unwrap();
@@ -93,7 +90,6 @@ fn a_kindle_of_firmware_5_is_modern_and_tells_its_firmware() {
     assert!(!missing.contains(&DeviceFeature::Firmware));
     assert!(!missing.contains(&DeviceFeature::MyWords));
     assert!(missing.contains(&DeviceFeature::Collections));
-    // Firmware 5.18.1 and later keeps highlight colours that come in.
     let colours = device
         .unavailable()
         .into_iter()
@@ -119,7 +115,6 @@ fn a_classic_kindle_lacks_what_firmware_1_to_4_cannot_do() {
         assert!(missing.contains(&feature), "{feature:?}");
     }
     assert!(!missing.contains(&DeviceFeature::ProgressToDevice));
-    // Shelves go to a classic Kindle as collections (experimental).
     assert!(!missing.contains(&DeviceFeature::Collections));
     assert!(!missing.contains(&DeviceFeature::CollectionsToDevice));
     assert!(device.unavailable().iter().all(|u| !u.reason.is_empty()));
@@ -177,7 +172,6 @@ fn a_capture_anchors_the_highlight_in_the_library_epub() {
     let chapter = library.chapter(&anchor.chapter).unwrap();
     let range = anchor.start as usize..anchor.end as usize;
     assert_eq!(chapter.slice(range.clone()), QUOTE);
-    // The second occurrence: the Kindle's range decides.
     assert_eq!(range.start, chapter.text().rfind(QUOTE).unwrap());
 }
 
@@ -281,7 +275,6 @@ fn the_device_id_lives_in_the_readwyn_folder() {
     assert_eq!(device.book_count(), 2);
 }
 
-/// The owner's Kindle image, mounted read-only on the host: `RYN_KINDLE_MOUNT`.
 #[test]
 #[ignore = "on request, the images of the owner: needs the Kindle image mounted at RYN_KINDLE_MOUNT"]
 fn reads_the_kindle_image() {
@@ -328,7 +321,6 @@ fn shelves_go_to_the_collections_file_after_a_backup() {
     assert_eq!((report.added, report.removed), (3, 0));
     let file = device.mount.join("system/collections.json");
     let json: serde_json::Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
-    // The ID of a book: `*` and the SHA-1 of the full path on the Kindle.
     let sha1 = |text: &str| {
         use sha1::Digest;
         let digest = sha1::Sha1::digest(text.as_bytes());
@@ -404,9 +396,6 @@ fn a_kindle_that_opened_no_book_takes_no_collections() {
     assert!(missing.contains(&DeviceFeature::CollectionsToDevice));
 }
 
-/// The book files are the files of the extensions that the catalogue of firmware 5
-/// indexes as books, in any letter case ([`BOOK_EXTENSIONS`]). A periodical feed, an
-/// application, and the formats that the Kindle does not index are not books.
 #[test]
 fn the_books_are_the_files_that_the_kindle_indexes_as_books() {
     let root = tempfile::tempdir().unwrap();

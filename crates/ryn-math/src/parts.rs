@@ -1,19 +1,12 @@
-//! The parts of a formula for navigation: a tree of parts, each with its role and its
-//! words. `docs/information/reader.md`, "The page for a screen reader", gives what AccessKit
-//! carries of them.
-
 use std::slice;
 
 use crate::Word;
 use crate::speech::{self, Item, MAX_SPEECH_DEPTH};
 use crate::tree::{Kind, Node};
 
-/// The role of a part of a formula.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Role {
-    /// The whole formula.
     Math,
-    /// A group of items.
     Row,
     Identifier,
     Number,
@@ -23,13 +16,9 @@ pub enum Role {
     Numerator,
     Denominator,
     SquareRoot,
-    /// A root with an index.
     Root,
-    /// What is under the radical sign.
     Radicand,
-    /// The index of a root.
     Index,
-    /// A base with scripts: sub, sup, under, over, or multiscripts.
     Scripted,
     Base,
     Subscript,
@@ -38,18 +27,14 @@ pub enum Role {
     Overscript,
     PreSubscript,
     PreSuperscript,
-    /// A group between two fences.
     Fenced,
-    /// A table or a matrix.
     Table,
     TableRow,
     TableCell,
-    /// The content of `menclose`.
     Enclosed,
 }
 
 impl Role {
-    /// Every role.
     pub const ALL: [Role; 26] = [
         Role::Math,
         Role::Row,
@@ -79,7 +64,6 @@ impl Role {
         Role::Enclosed,
     ];
 
-    /// The name of the role, for a screen reader: "numerator".
     pub fn word(self) -> Word {
         match self {
             Role::Math => Word::RoleMath,
@@ -112,17 +96,13 @@ impl Role {
     }
 }
 
-/// A part of a formula: its role, its words, and its parts.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Part {
     pub role: Role,
-    /// The words of the part alone, as `Formula::words` gives them for a formula.
     pub words: String,
     pub children: Vec<Part>,
 }
 
-/// The parts of the content of a node list: one part for each item of the row. A row with
-/// one item gives the parts of that item.
 pub(crate) fn content(nodes: &[Node], depth: usize) -> Vec<Part> {
     if depth > MAX_SPEECH_DEPTH {
         return Vec::new();
@@ -153,8 +133,6 @@ fn is_row(node: &Node) -> bool {
     ) && node.attr(crate::names::INTENT).is_none()
 }
 
-/// The part of `item`. An item without words gives no part: an invisible operator, or a
-/// pause (`mspace`).
 fn item_part(item: &Item<'_>, depth: usize) -> Option<Part> {
     let words = speech::item_text(item);
     if words.is_empty() {
@@ -189,8 +167,6 @@ fn leaf(role: Role, words: String) -> Part {
     }
 }
 
-/// A part that holds the content of `nodes` with the role `role`. A content of one item
-/// without parts gives no children.
 fn slot(role: Role, nodes: &[Node], depth: usize) -> Option<Part> {
     let words = speech::nodes_text(nodes);
     let inner = content(nodes, depth + 1);

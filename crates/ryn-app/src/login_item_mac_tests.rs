@@ -52,8 +52,6 @@ fn a_binary_outside_contents_macos_of_an_app_has_no_bundle() {
 
 #[test]
 fn a_bundle_registers_with_the_app_service_whatever_its_status() {
-    // The status of `SMAppService` does not take part: NotFound after
-    // `sfltool resetbtm` is no reason to leave the bundle.
     assert_eq!(registration(true, true, false), Registration::AppService);
     assert_eq!(registration(true, true, true), Registration::AppService);
 }

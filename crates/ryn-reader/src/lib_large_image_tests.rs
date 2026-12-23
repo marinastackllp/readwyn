@@ -1,13 +1,7 @@
-//! An image of a chapter that takes more than `ryn_formats::MAX_DECODED_IMAGE_BYTES` when
-//! it decodes does not go into the image folder of the book: the
-//! window would decode it.
-
 use super::*;
 
 use std::io::Write;
 
-/// Writes an EPUB of one chapter, `c0.xhtml`, that shows the image `pic.png` with the
-/// bytes `png`, into `dir`.
 fn book_with_picture(dir: &Path, png: &[u8]) -> PathBuf {
     let path = dir.join("book.epub");
     let mut zip = zip::ZipWriter::new(fs::File::create(&path).unwrap());
@@ -35,7 +29,6 @@ fn book_with_picture(dir: &Path, png: &[u8]) -> PathBuf {
     path
 }
 
-/// The CRC-32 of a PNG chunk.
 fn crc32(bytes: &[u8]) -> u32 {
     let mut crc = 0xFFFF_FFFFu32;
     for &byte in bytes {
@@ -48,8 +41,6 @@ fn crc32(bytes: &[u8]) -> u32 {
     !crc
 }
 
-/// A PNG of `width` x `height` pixels of RGBA with 16 bits for each channel. Its data is
-/// an empty zlib stream: only its header reads.
 fn png_header(width: u32, height: u32) -> Vec<u8> {
     let mut out = b"\x89PNG\r\n\x1a\n".to_vec();
     let mut chunk = |kind: &[u8], data: &[u8]| {

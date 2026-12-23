@@ -1,9 +1,3 @@
-//! An Android Tolino as an e-reader of the sync: the books on its storage, the highlights
-//! and notes of its file `notes.txt`, and the parts that it lacks. The device
-//! keeps its library and its reading data in a database inside the device, so a sync reads
-//! only `notes.txt`, and Readwyn → Device carries nothing: a send puts the books on the
-//! device.
-
 use ryn_text::text;
 use std::collections::HashSet;
 
@@ -14,25 +8,14 @@ use ryn_device::{DeviceAnnotation, DeviceBook};
 
 use crate::ereader::device_error;
 
-/// What a sync reads from an Android Tolino.
 pub(crate) struct TolinoState {
     pub books: Vec<DeviceBook>,
     pub calibre: Vec<CalibreEntry>,
     pub annotations: Vec<DeviceAnnotation>,
-    /// The entries of `notes.txt` whose form the parser does not know
-    /// (`ryn_device::android_tolino::notes::Notes::unknown`).
     pub unknown: usize,
-    /// The paths of the books with an entry that names two books
-    /// ([`ryn_device::titles::ByTitle::shared`]).
     pub shared: HashSet<String>,
 }
 
-/// The parts of the sync that an Android Tolino lacks, each with its reason, in the order of
-/// the list "Not available on this Tolino": Model, Firmware (only if the device does not
-/// tell it), Progress, Reading status, Rating, Time read, Highlight colours, Highlight
-/// deletions, Highlights and notes to the device, My Words, and Shelves as collections. A
-/// firmware before 1.8.2, or a firmware that the device does not tell, makes no collection
-/// of a folder: then a send puts every book in `Books/`.
 pub(crate) fn unavailable(tolino: &AndroidTolino) -> Vec<UnavailableFeature> {
     let item = |feature, reason: &str| UnavailableFeature {
         feature,
@@ -75,11 +58,7 @@ pub(crate) fn unavailable(tolino: &AndroidTolino) -> Vec<UnavailableFeature> {
     out
 }
 
-/// The books on the storage ([`AndroidTolino::book_paths`]). The title and the author come,
-/// each on its own, from the list of calibre, else from the package of an EPUB, else the
-/// title is the name of the file. A book without its author would match a library book of
-/// the same title by another author ([`ryn_device::calibre::match_books`]). The device adds
-/// every file of a searched folder, so each book counts as one that the device has.
+/// A book without its author would match a library book of the same title by another author.
 pub(crate) fn list_books(tolino: &AndroidTolino, calibre: &[CalibreEntry]) -> Vec<DeviceBook> {
     let calibre = CalibreIndex::new(calibre);
     tolino
@@ -112,8 +91,6 @@ pub(crate) fn list_books(tolino: &AndroidTolino, calibre: &[CalibreEntry]) -> Ve
         .collect()
 }
 
-/// The title and the first author of the package of the EPUB at `path`. A file that is no
-/// EPUB, that does not read, or whose parse panics gives none.
 fn package_names(tolino: &AndroidTolino, path: &str) -> (Option<String>, Option<String>) {
     if !path.to_ascii_lowercase().ends_with(".epub") {
         return (None, None);
@@ -136,12 +113,6 @@ fn file_stem(path: &str) -> String {
         .unwrap_or_default()
 }
 
-/// What a sync reads: the books, the list of calibre, and the highlights of `notes.txt`.
-/// An entry goes to its book by its title, as an entry of `My Clippings.txt` of a Kindle
-/// ([`ryn_device::titles::by_title`]): the title of the entry names the title of the
-/// package, the title of calibre, or the name of the file. A fault of the disk at a read of
-/// `notes.txt` or of the list of calibre stops the plan with the fault: a sync never takes
-/// the entries as gone.
 pub(crate) fn read_state(tolino: &AndroidTolino) -> ApiResult<TolinoState> {
     let calibre = ryn_device::calibre::read_calibre_list_checked(&tolino.mount, false)
         .map_err(device_error)?;

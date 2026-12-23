@@ -1,14 +1,8 @@
-//! The architecture of a scene: the walls, the cornices, the skirtings, the slabs, the
-//! windows with their glass and casings, the radiators, the doors, the flights of the
-//! stairs, and the railings.
-
 use super::*;
 
-/// The width of the casing of a window, and the height of its sill (the layout).
 const CASING: f32 = 0.08;
 const SILL: f32 = 0.035;
 
-/// The parts of the run from `a0` to `a1` that no interval of `covered` takes.
 pub(super) fn open_runs(a0: f32, a1: f32, covered: &[(f32, f32)]) -> Vec<(f32, f32)> {
     let mut covered = covered.to_vec();
     covered.sort_by(|a, b| a.0.total_cmp(&b.0));
@@ -56,7 +50,6 @@ impl Builder<'_> {
         for slab in &arch.slabs {
             let (mut min, mut max) = (v(slab.min), v(slab.max));
             if slab.part == Arch::Sill {
-                // The sill reaches past the casing on both sides.
                 let past = CASING + 0.03;
                 if max.x - min.x > max.z - min.z {
                     min.x -= past;
@@ -136,8 +129,6 @@ impl Builder<'_> {
                 } else {
                     inward.x.signum()
                 };
-                // Not behind a bay that reaches the ceiling: the cornice would come through its
-                // back, over the things on its top shelf.
                 let covered = self.bays_on(along_x, face, |b| {
                     b.origin.y + b.height() > (rhi.y - 0.07) as f64
                 });
@@ -165,8 +156,6 @@ impl Builder<'_> {
         }
     }
 
-    /// The parts of the wall with the face `face` that the bays which `of` takes stand
-    /// against, along the wall.
     fn bays_on(
         &self,
         along_x: bool,
@@ -191,8 +180,6 @@ impl Builder<'_> {
             .collect()
     }
 
-    /// A painted skirting of 10 cm along the foot of each wall of a room, broken at the
-    /// openings and behind the bays, where the layout gives the wall no skirting.
     fn skirtings(&mut self) {
         let arch = &self.l.architecture;
         let mut runs: Vec<(Vec3, Vec3)> = Vec::new();
@@ -260,12 +247,8 @@ impl Builder<'_> {
         }
     }
 
-    /// The two large faces of a wall, each one mesh of shared vertices around the openings,
-    /// so that the light map has one chart for the whole face and no seams at the openings.
-    /// A face is cut only where another wall stands in front of it: the part of a wall that
-    /// reaches past a corner, outside, has its own chart, and the part behind the other wall
-    /// is left out. A wall that meets it from behind does not cut it: the charts of a wall
-    /// differ a little in tone, and the cut showed as a strip on the wall.
+    /// Each face is one mesh of shared vertices around the openings, so that the light map has one
+    /// chart for it and no seams.
     fn wall_faces(&mut self, wall: &layout::Wall, pieces: &[(Vec3, Vec3)]) {
         let along_x = wall.along_x();
         let (lo, hi) = (v(wall.min), v(wall.max));
@@ -296,7 +279,6 @@ impl Builder<'_> {
         let offset = [hash(s, 1) * 7.0, hash(s, 2) * 7.0];
         for front in [perp(hi), perp(lo)] {
             let normal_sign = if front == perp(hi) { 1.0f32 } else { -1.0 };
-            // The walls in front of this face, as ranges along it and up.
             let before: Vec<[f32; 4]> = (pieces.iter())
                 .filter(|(pa, pb)| {
                     let at = front + normal_sign * 1e-3;
@@ -335,8 +317,6 @@ impl Builder<'_> {
                 }
             };
             for i in 0..a_stops.len() - 1 {
-                // The region of the cell: it changes at each cut, so that the vertices on a
-                // cut are not shared.
                 let region = a_stops[..=i].iter().filter(|&&x| is_cut(x)).count();
                 for j in 0..b_stops.len() - 1 {
                     let (a0, a1, b0, b1) = (a_stops[i], a_stops[i + 1], b_stops[j], b_stops[j + 1]);
@@ -367,7 +347,6 @@ impl Builder<'_> {
                         corner(i + 1, j + 1),
                         corner(i, j + 1),
                     ];
-                    // Counter-clockwise seen from the side of the normal.
                     let a_dir = if along_x {
                         Vec3::new(1.0, 0.0, 0.0)
                     } else {
@@ -424,10 +403,7 @@ impl Builder<'_> {
             return m;
         }
         let dusk = self.light == Light::Dusk;
-        // The part of the panorama (u from 0 to 1) that each direction shows: the trees
-        // and the fields of the day, not its sun.
-        // By day: the edge of a wood, with trees from a few metres to far away, heather, and
-        // the sky: a view with depth. At dusk: a park in the last light.
+        // Each direction shows the trees and the fields of the day, not its sun.
         let targets = if dusk {
             [0.2, 0.36, 0.82, 0.95, 0.28, 0.12, 0.9, 0.42]
         } else {
@@ -445,8 +421,7 @@ impl Builder<'_> {
             .then(|| self.tex.file(format!("hdri/{name}.jpg"), Kind::Color, 8192));
         let material = Material {
             base_color: [0.0; 3],
-            // Old glass is not quite flat: the reflections of the lamps spread a little. At 0.1
-            // the reflection of the room was a milky haze over the view.
+            // At 0.1 the reflection of the room is a milky haze over the view.
             roughness: 0.06,
             emissive: if texture.is_none() {
                 if dusk {
@@ -455,22 +430,15 @@ impl Builder<'_> {
                     [0.9, 1.1, 1.4]
                 }
             } else if dusk {
-                // The deep blue of the sky after sunset, as a photograph balanced for the lamps
-                // shows it: the panorama of the last light, bluer.
                 [0.045, 0.05, 0.05]
             } else {
-                // Bright, but not so bright that the sky burns out to white.
                 [1.55, 1.55, 1.55]
             },
             emissive_texture: texture,
-            // At dusk the view looks over the trees to the last light of the sky: the trees stand
-            // dark against it.
             view_panorama: texture.map(|_| ViewPanorama {
                 turn,
                 lift: if dusk { DUSK_VIEW_LIFT } else { 0.0 },
             }),
-            // At dusk the view is a deep blue, a little brighter than the walls beside the
-            // window, whatever the exposure; the pull of the day burnt it out to a pale blue.
             view_pull: if dusk { DUSK_VIEW_PULL } else { DAY_VIEW_PULL },
             ..Material::default()
         };
@@ -527,7 +495,6 @@ impl Builder<'_> {
                 let y = -hh + t as f32;
                 bar(self, c + up * y, [hw - frame, 0.022, depth / 2.0 - 0.005]);
             }
-            // The glass, a little behind the middle of the frame: the bake does not see it.
             let glass = self.glass(-inward);
             let g = c - inward * 0.01;
             let corner = g - across * hw - up * hh;
@@ -549,7 +516,6 @@ impl Builder<'_> {
                 let height = (bottom - floor - 0.25).min(0.55);
                 let p = Vec3::new(c.x, floor + 0.12 + height / 2.0, c.z)
                     + inward * (w.depth as f32 / 2.0 + 0.06);
-                // On the longest part of the wall under the window that no bookcase covers.
                 let covered: Vec<(f32, f32)> = (self.l.architecture.furniture.iter())
                     .filter(|f| {
                         matches!(
@@ -575,7 +541,6 @@ impl Builder<'_> {
                 let free = open_runs(-width / 2.0, width / 2.0, &covered)
                     .into_iter()
                     .max_by(|a, b| (a.1 - a.0).total_cmp(&(b.1 - b.0)));
-                // Not in a door opening under a high window: the plaster must stand behind it.
                 if let Some((a, b)) = free.filter(|(a, b)| b - a > 0.45) {
                     let p = p + across * ((a + b) / 2.0);
                     if self.plaster_at(p - inward * 0.12) {
@@ -726,9 +691,6 @@ impl Builder<'_> {
         });
     }
 
-    /// A painted casing around the opening of a window on the face of its wall, as the
-    /// architrave of a door: the opening reads as deep, with an edge that catches the light.
-    /// Its sides stand on the sill, and a board under the sill ends it.
     fn window_casing(&mut self, w: &layout::Window, across: Vec3, inward: Vec3) {
         let c = v(w.centre);
         let wall = self.l.architecture.walls.iter().find(|wall| {

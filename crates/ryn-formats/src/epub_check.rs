@@ -1,6 +1,3 @@
-//! The file checks of an EPUB for Library health: a broken package and DRM. The rules
-//! come from the EPUB specification (OCF and the package document).
-
 use ryn_text::text;
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
@@ -13,22 +10,17 @@ use crate::first_entries::{is_link_entry, open_zip};
 use crate::markup::{Element, parse_document};
 use crate::meta::decode_text_file;
 
-/// The version of the rules of [`check`]. A file checked with older rules is checked
-/// again.
+/// Raise it if a rule of [`check`] changes: only then is a file checked again.
 pub const CHECK_RULES: u32 = 1;
 
-/// The largest entry that the check reads: the package, the container, the contents.
+/// The most bytes that the check reads of one entry.
 pub(crate) const MAX_READ: u64 = 16 * 1024 * 1024;
 
-/// The most problems of one EPUB that the check keeps, each with its own line. A broken
-/// real EPUB has a few. Without a bound, a manifest of many missing files gives a line
-/// for each, which Library health keeps and shows. The problems
-/// after this many give one line with their count.
+/// The most problems of one EPUB with a line of their own. The rest give one line with their count.
 const MAX_PROBLEMS: usize = 100;
 
-/// The encryption algorithms of font obfuscation: the IDPF algorithm of the OCF
-/// specification and the Adobe algorithm. A file encrypted with one of them is a font,
-/// not DRM.
+/// A file encrypted with one of these is an obfuscated font, not DRM: the algorithms of IDPF and of
+/// Adobe.
 const FONT_OBFUSCATION: [&str; 2] = [
     "http://www.idpf.org/2008/embedding",
     "http://ns.adobe.com/pdf/enc#RC",
@@ -36,16 +28,10 @@ const FONT_OBFUSCATION: [&str; 2] = [
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct EpubHealth {
-    /// Why the EPUB is broken: each problem in one short sentence, for example "The
-    /// manifest lists OEBPS/text/ch9.xhtml, which is not in the EPUB." Empty if it is
-    /// not broken.
     pub broken: Vec<String>,
-    /// The EPUB has an encrypted file that is not an obfuscated font.
     pub drm: bool,
 }
 
-/// True if `encryption`, the document `META-INF/encryption.xml`, names an algorithm that is
-/// not font obfuscation (`FONT_OBFUSCATION`).
 pub(crate) fn names_drm(encryption: &Element) -> bool {
     encryption
         .descendants()
@@ -55,25 +41,8 @@ pub(crate) fn names_drm(encryption: &Element) -> bool {
         .any(|algorithm| !FONT_OBFUSCATION.contains(&algorithm.trim()))
 }
 
-/// Checks the EPUB at `path`: the manifest against the files of the archive, the links of
-/// the table of contents, and `META-INF/encryption.xml`.
-///
-/// - Broken EPUB: the manifest lists a file that is not in the EPUB, the EPUB holds a file
-///   that the manifest does not list, or a link of the table of contents (the NCX or the
-///   navigation document) points to a file that is not in it. `mimetype`, `META-INF/`, the
-///   package file, hidden files, `__MACOSX/`, and iTunes files are not listed files.
-/// - An EPUB without `META-INF/container.xml`, with a container that names no package
-///   file, or with a package file that is not in it is broken, and the check stops there.
-/// - The check compares file names without regard to case. A manifest item with `://` in
-///   its `href` is a remote resource and counts as present. A link of the table of
-///   contents that is empty, starts with `#`, or holds `://` does not count.
-/// - DRM: `META-INF/encryption.xml` names an algorithm that is not font obfuscation
-///   (`FONT_OBFUSCATION`).
-/// - The check reads at most `MAX_READ` bytes of each entry that it opens:
-///   `META-INF/encryption.xml`, the container, the package file, and the table of contents.
 pub fn check(path: &Path) -> Result<EpubHealth, FormatError> {
     let file = File::open(path)?;
-    // The first entry of each name counts, as in the reader (`open_zip`).
     let mut archive = open_zip(BufReader::new(file))
         // Not UI text: an error of the reader of the file format, for developers.
         .map_err(|e| FormatError::Malformed(format!("ZIP: {e}")))?;
@@ -83,8 +52,6 @@ pub fn check(path: &Path) -> Result<EpubHealth, FormatError> {
         .filter(|n| !n.ends_with('/'))
         .cloned()
         .collect();
-    // Each name of the archive by its lowercase name: the first name in archive order
-    // wins. A search of every name for each lookup takes quadratic time.
     let mut lower: HashMap<String, String> = HashMap::new();
     for name in names.iter().filter(|n| !n.ends_with('/')) {
         lower
@@ -92,8 +59,6 @@ pub fn check(path: &Path) -> Result<EpubHealth, FormatError> {
             .or_insert_with(|| name.clone());
     }
     let has = |name: &str| files.contains(name) || lower.contains_key(&name.to_ascii_lowercase());
-    // The name of the archive entry that a name reads: the name, else the first name in
-    // other ASCII case.
     let entry_name = |name: &str| -> Option<String> {
         if files.contains(name) {
             Some(name.to_owned())
@@ -104,7 +69,6 @@ pub fn check(path: &Path) -> Result<EpubHealth, FormatError> {
     let mut read = |name: &str| -> Option<Element> {
         let actual = entry_name(name)?;
         let entry = archive.by_name(&actual).ok()?;
-        // A symbolic link is no file of the book.
         if is_link_entry(&entry) {
             return None;
         }
@@ -158,7 +122,6 @@ pub fn check(path: &Path) -> Result<EpubHealth, FormatError> {
         let Some(href) = item.attr("href") else {
             continue;
         };
-        // A remote resource is not in the archive.
         if href.contains("://") {
             continue;
         }
@@ -169,7 +132,6 @@ pub fn check(path: &Path) -> Result<EpubHealth, FormatError> {
         }
     }
     missing.sort();
-    // The problems after the first `MAX_PROBLEMS` give one line with their count.
     let mut problems = Problems::default();
     for name in &missing {
         problems.push(|| text!("formats-epub-manifest-missing", name = name.as_str()));
@@ -192,12 +154,9 @@ pub fn check(path: &Path) -> Result<EpubHealth, FormatError> {
     for name in unlisted {
         problems.push(|| text!("formats-epub-not-in-manifest", name = name.as_str()));
     }
-    // The missing targets in the order of the links, each once. The set finds a repeat
-    // in one lookup, so many links take linear time.
     let mut targets: Vec<String> = Vec::new();
     let mut seen_targets: HashSet<String> = HashSet::new();
-    // Each table of contents once, however many items name it, also in other ASCII case:
-    // the key is the archive entry that the name reads.
+    // The key is the archive entry, so that items that name it in other ASCII cases read it once.
     let mut toc_files: Vec<(String, bool)> = Vec::new();
     let mut seen_tocs: HashSet<(String, bool)> = HashSet::new();
     for item in &items {
@@ -270,8 +229,6 @@ pub fn check(path: &Path) -> Result<EpubHealth, FormatError> {
     Ok(health)
 }
 
-/// The problems of one EPUB that the check keeps: the first [`MAX_PROBLEMS`], then one
-/// line with the count of the rest.
 #[derive(Default)]
 struct Problems {
     lines: Vec<String>,
@@ -279,7 +236,6 @@ struct Problems {
 }
 
 impl Problems {
-    /// Adds a problem. Its line is made only if it is kept.
     fn push(&mut self, line: impl FnOnce() -> String) {
         if self.lines.len() < MAX_PROBLEMS {
             self.lines.push(line());

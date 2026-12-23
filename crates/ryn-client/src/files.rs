@@ -1,12 +1,3 @@
-//! The files of the server of another Mac on this Mac: covers, chapter images, and book
-//! files that the app draws or opens, and the files that this Mac uploads.
-//!
-//! A file path from another server is the wire name of a file of that Mac. The client
-//! fetches the file with `GetFile` and keeps it in
-//! `~/Library/Caches/readwyn/Remote/<server_id>/files/`. The client sends a calibre
-//! library or a device copy into one upload folder ([`upload_folder`]), and each book file
-//! or cover into an upload folder of its own.
-
 use ryn_text::text;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -21,24 +12,16 @@ use crate::conn::Pool;
 
 const PARALLEL: usize = 8;
 
-/// The folders of a local copy that the cache can make again: the folder of the copy
-/// (`<xx>`), `files`, the folder of the server, `Remote`, the cache root, and the folder of
-/// the caches of the user (`~/.cache` on Linux, which a new home may not have yet;
-/// `~/Library/Caches` on macOS is always there). A cache makes its missing folders, but
-/// the home is never made.
+/// `<xx>`, `files`, the server, `Remote`, the cache root, and the cache folder of the user
+/// (`~/.cache` can be missing in a new home). The home is never made.
 const CACHE_LEVELS: usize = 6;
 
-/// The largest image that this Mac takes from the server of another Mac for a list, a
-/// book screen, or a chapter: a thumbnail, a cover, or an image of a chapter. The largest
-/// whole book of `corpus/` is 18 MB, so no image in it comes near. A larger answer is
-/// refused from its announced length, before this Mac reads it, so a server cannot make
-/// the 8 downloads of a list hold gigabytes.
+/// A larger image is refused before its body is read: 8 downloads run at once. The largest whole
+/// book of `corpus/` has 18 MB.
 pub const MAX_IMAGE_BYTES: u64 = 32 << 20;
 
-/// The extensions that a local copy keeps: the formats of the books of a library and the
-/// formats of images. A server file of another type gets no extension, so the system
-/// handler of macOS never opens it as a type that the server chose, such as a Terminal
-/// file.
+/// A file of another type gets no extension: macOS must not open it as a type that the server
+/// chose, such as a Terminal file.
 const IMAGE_EXTENSIONS: [&str; 9] = [
     "jpg", "jpeg", "png", "gif", "webp", "bmp", "tif", "tiff", "avif",
 ];
@@ -48,12 +31,10 @@ fn kept_extension(extension: &str) -> bool {
     ryn_api::Format::from_extension(&lower).is_some() || IMAGE_EXTENSIONS.contains(&lower.as_str())
 }
 
-/// The local copies of the server's files. A server file never changes at its path: book
-/// files and covers are stored by content hash, and so are their thumbnails and the
-/// images of a book. A local copy is kept by the hash of the server path.
+/// A server file never changes at its path (its name is a content hash), so a local copy never goes
+/// stale.
 pub struct FileCache {
     dir: PathBuf,
-    /// Serializes the downloads of one path.
     busy: Mutex<()>,
 }
 
@@ -65,7 +46,6 @@ impl FileCache {
         }
     }
 
-    /// The local copy of `server` (it may not exist yet).
     pub fn local(&self, server: &Path) -> PathBuf {
         let hash = ryn_hash::sha256_hex(server.as_os_str().as_encoded_bytes());
         let name = match server.extension().and_then(|e| e.to_str()) {
@@ -79,8 +59,6 @@ impl FileCache {
         self.fetch_within(pool, server, None)
     }
 
-    /// The local copy of `server`, as [`FileCache::fetch`]. With `max_bytes`, an answer
-    /// whose body is longer fails before this Mac reads the body.
     fn fetch_within(
         &self,
         pool: &Pool,
@@ -102,17 +80,9 @@ impl FileCache {
         Ok(local)
     }
 
-    /// Keeps `bytes` as the local copy `local`. The bytes go to a temporary file of this
-    /// process in the cache folder (`ryn_api::fs_temp::temporary_name`), and one rename puts
-    /// the file in its place. If a step fails, the temporary file goes, and the error gives
-    /// the message of a fault of the computer (`ryn_api::fault::io_error`). If the process
-    /// stops, the next start removes the temporary file ([`sweep_caches`]). The cache makes
-    /// its missing folders.
     fn store(&self, local: &Path, bytes: &[u8]) -> ApiResult<()> {
         let _guard = self.busy.lock();
         let parent = local.parent().unwrap_or(self.dir.as_path());
-        // The folders of the cache up to the cache root, but never a folder above it (the
-        // home of the user, `ryn_api::fs_temp::make_folders`).
         ryn_api::fs_temp::make_folders(parent, CACHE_LEVELS).map_err(|e| io_error(parent, &e))?;
         let name = local
             .file_name()
@@ -127,10 +97,7 @@ impl FileCache {
         Ok(())
     }
 
-    /// Replaces each server path with its local copy, downloading the missing ones in
-    /// parallel. A file that does not download leaves its path empty, so no path of the
-    /// server reaches the UI. Each path is an image that the app draws: a body over
-    /// [`MAX_IMAGE_BYTES`] does not download.
+    /// A failed download leaves `None`: the UI must never read a path of the server on this Mac.
     pub fn localize(&self, pool: &Pool, paths: Vec<&mut Option<PathBuf>>) {
         let mut missing = Vec::new();
         let mut slots = Vec::new();
@@ -185,11 +152,6 @@ impl FileCache {
         self.keep_local(covers.into_iter().map(|(_, s)| s).collect());
     }
 
-    /// Replaces each server path with its local copy if this Mac has one, else with
-    /// `None`: a path of the server is a path on the other Mac, and the UI must never
-    /// read it on this Mac. Nothing downloads. If the thumbnail of a book also did not
-    /// download, the book then has no image on this Mac, and the UI draws it as a book
-    /// without a cover image (its title on a drawn cover), not as an empty image.
     pub fn keep_local(&self, paths: Vec<&mut Option<PathBuf>>) {
         for slot in paths {
             if let Some(server) = slot.take() {
@@ -200,18 +162,12 @@ impl FileCache {
     }
 }
 
-/// Removes the temporary files that a stopped process left in the file cache of each
-/// server under `remote` (`<cache_root>/Remote`): the folder `files` of each server
-/// (`ryn_api::fs_temp::sweep`). The start of the client calls it.
 pub fn sweep_caches(remote: &Path) {
     for entry in fs::read_dir(remote).into_iter().flatten().flatten() {
         ryn_api::fs_temp::sweep(&entry.path().join("files"));
     }
 }
 
-/// The results of one part of [`FileCache::localize`], of `len` paths. A worker that did
-/// not start or that panicked gives `None` for each path, so each result stays with its
-/// slot and no path of the server stays in a slot.
 fn part_results(
     len: usize,
     worker: std::io::Result<thread::ScopedJoinHandle<'_, Vec<Option<PathBuf>>>>,
@@ -222,7 +178,6 @@ fn part_results(
         .unwrap_or_else(|| vec![None; len])
 }
 
-/// Uploads a file to the server and returns its path there.
 pub fn upload(pool: &Pool, path: &Path, dir: Option<&str>) -> ApiResult<PathBuf> {
     let bytes = fs::read(path).map_err(|e| io_error(path, &e))?;
     let name = path
@@ -232,7 +187,6 @@ pub fn upload(pool: &Pool, path: &Path, dir: Option<&str>) -> ApiResult<PathBuf>
     upload_bytes(pool, &name, dir, &bytes)
 }
 
-/// Uploads bytes as file `name`, in the upload folder `dir` (a new folder if `None`).
 pub fn upload_bytes(
     pool: &Pool,
     name: &str,
@@ -242,8 +196,6 @@ pub fn upload_bytes(
     put(pool, name, dir, bytes, None, false)
 }
 
-/// One `PutFile`: the bytes of a file with its modification time, or a folder without
-/// files (`folder`).
 fn put(
     pool: &Pool,
     name: &str,
@@ -252,7 +204,6 @@ fn put(
     modified: Option<i64>,
     folder: bool,
 ) -> ApiResult<PathBuf> {
-    // The answer is the path on the server, without a body.
     let (value, _) = pool.call_raw_within(
         &Call::PutFile {
             name: name.to_owned(),
@@ -266,53 +217,27 @@ fn put(
     pool.read_answer(value.get())
 }
 
-/// The largest file that [`upload_folder`] sends on several connections at once. The
-/// small files of a folder (the placeholders of the copy of a Kindle, the covers and the
-/// `metadata.opf` files of a calibre library) go [`PARALLEL`] at a time: one call after
-/// another for each of 100,000 placeholders took more than 30 s. A larger file goes
-/// alone, so the upload holds at most one large file in memory.
+/// A larger file goes alone, so at most one is in memory. The 100,000 placeholders of a Kindle took
+/// more than 30 s one after another.
 const PARALLEL_UPLOAD_BYTES: u64 = 1 << 20;
 
-/// One `PutFile` of [`upload_folder_with_empty`].
 struct Upload {
-    /// The relative path under the upload folder.
     relative: String,
-    /// The file whose bytes go.
     source: PathBuf,
-    /// The entry of the walk, for a message.
     path: PathBuf,
-    /// True if the file goes without an open: it was empty in the walk, or it is an empty
-    /// file of the list.
     empty: bool,
-    /// The modification time of the file, in milliseconds since 1970.
+    /// In milliseconds since 1970.
     modified: Option<i64>,
-    /// True for a folder without files.
     folder: bool,
 }
 
-/// Uploads every file of the folder `root`, with its relative path, into one upload
-/// folder, and returns that folder's path on the server.
-///
-/// Each file keeps its modification time on the server, and a folder without files is made
-/// there too: a device sync reads the time of a file and looks for folders such as
-/// `documents/` of a Kindle.
-///
-/// Only the regular files of the folder go, and the walk goes only into its real
-/// folders. A symbolic link goes as the file that it leads to only if that is a regular
-/// file inside `root`; a link that leads out of the folder, a link to a folder, a pipe,
-/// and a device do not go. A calibre library from an archive can hold a link to any file
-/// of this user (for example a key in `~/.ssh`), and the server of the other Mac could
-/// not tell it from a book file of the library; a pipe would make the upload wait for
-/// ever, and a link to a folder above would make the walk go round.
-/// The files up to [`PARALLEL_UPLOAD_BYTES`] go on [`PARALLEL`] connections at once; the
-/// larger files go after them, one at a time. The first error stops the upload.
+/// A library from an archive can hold a link to a private file (`~/.ssh`), so a link that leads out
+/// of `root` does not go.
+/// A device sync needs the file times and the empty folders, such as `documents/` of a Kindle.
 pub fn upload_folder(pool: &Pool, root: &Path) -> ApiResult<PathBuf> {
     upload_folder_with_empty(pool, root, &[])
 }
 
-/// [`upload_folder`] with the empty files `empty` too, by their relative paths: files that
-/// the folder names but does not hold on this Mac (`DeviceCopy::empty_files`). A path that
-/// is not plain (absolute, or with an empty, `.`, or `..` part) does not go.
 pub fn upload_folder_with_empty(pool: &Pool, root: &Path, empty: &[String]) -> ApiResult<PathBuf> {
     let dir = uuid::Uuid::new_v4().simple().to_string();
     let real_root = fs::canonicalize(root).map_err(|e| io_error(root, &e))?;
@@ -321,11 +246,9 @@ pub fn upload_folder_with_empty(pool: &Pool, root: &Path, empty: &[String]) -> A
     let mut large: Vec<Upload> = Vec::new();
     while let Some(folder) = stack.pop() {
         let entries = fs::read_dir(&folder).map_err(|e| io_error(&folder, &e))?;
-        // The folders and the files of this folder that go.
         let mut sent = 0;
         for entry in entries.flatten() {
             let path = entry.path();
-            // The type of the entry itself: a symbolic link is not followed here.
             let Ok(kind) = entry.file_type() else {
                 continue;
             };
@@ -393,8 +316,6 @@ pub fn upload_folder_with_empty(pool: &Pool, root: &Path, empty: &[String]) -> A
             });
         }
     }
-    // An empty file goes without an open: the copy of a Kindle holds an empty placeholder
-    // for each of its books.
     let send = |file: &Upload| -> ApiResult<PathBuf> {
         if file.folder {
             return put(pool, &file.relative, Some(&dir), &[], None, true);
@@ -423,7 +344,6 @@ pub fn upload_folder_with_empty(pool: &Pool, root: &Path, empty: &[String]) -> A
             folder = root.display().to_string()
         ))
     })?;
-    // The stored path ends with the relative path of its file under the upload folder.
     let mut folder = first;
     while folder
         .file_name()
@@ -436,10 +356,6 @@ pub fn upload_folder_with_empty(pool: &Pool, root: &Path, empty: &[String]) -> A
     Ok(folder)
 }
 
-/// Runs `send` for each of `files` on [`PARALLEL`] threads, and returns one stored path,
-/// or `None` for no files. After an error, the threads send no more files, and the first
-/// error (in the order of `files`) is the result. A part whose thread does not start
-/// goes on this thread.
 fn upload_in_parallel<F, S>(files: &[F], send: &S) -> ApiResult<Option<PathBuf>>
 where
     F: Sync,
@@ -493,10 +409,6 @@ where
     Ok(first)
 }
 
-/// The file whose bytes [`upload_folder`] sends for the entry `path` of the type `kind`
-/// (the type of the entry itself, not of the file that a link leads to): the entry if it
-/// is a regular file; the real path of the file that a symbolic link leads to if that is
-/// a regular file inside `real_root` (the real path of the folder); else `None`.
 fn uploaded_file(real_root: &Path, path: &Path, kind: fs::FileType) -> Option<PathBuf> {
     if kind.is_file() {
         return Some(path.to_owned());

@@ -1,6 +1,3 @@
-//! A `Stylesheet` reads at most `MAX_CSS_BYTES` of CSS, counted before its copies, and a
-//! declaration reads a bounded number of values.
-
 use super::*;
 
 #[test]

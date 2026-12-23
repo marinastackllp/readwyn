@@ -77,15 +77,11 @@ fn sec_guest_ping_with_a_huge_body_is_refused_before_the_body_arrives() {
         }
     );
 
-    // A Ping (it takes no body) whose frame announces a body of 4 GiB - 1, and the first
-    // 64 KiB of that body. A hostile Mac would go on to stream all of it.
     let header = serde_json::to_vec(&Call::Ping).unwrap();
     let mut head = Vec::new();
     head.extend_from_slice(&(header.len() as u32).to_be_bytes());
     head.extend_from_slice(&header);
     head.extend_from_slice(&0xFFFF_FFFFu64.to_be_bytes());
-    // A server that refuses at once can close the connection while this writes: a write
-    // error is a refusal too.
     let _ = stream.write_all(&head);
     let _ = stream.write_all(&vec![0u8; 64 << 10]);
     let _ = stream.flush();

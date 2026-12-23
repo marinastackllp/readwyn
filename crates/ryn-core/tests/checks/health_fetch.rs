@@ -1,7 +1,3 @@
-//! The bulk fetches of Library health through the Backend API, with fake sources:
-//! "Fetch missing details" of Missing details, and "Find better covers" on the books of
-//! Small cover.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -49,15 +45,6 @@ fn finished(env: &Env, id: JobId) -> Job {
     }
 }
 
-/// Three books that miss details:
-/// - Emma has no cover and no description. Open Library has both, a page count, and a
-///   genre.
-/// - Persuasion has a cover and a description. Open Library has a cover and a
-///   description too, nothing else.
-/// - "Not on any source" is unknown to the sources.
-///
-/// None of them has a publisher, and no source gives one. The fields that count are the
-/// cover, the description, and the publisher.
 struct Library {
     lib: LibraryId,
     emma: BookId,
@@ -158,8 +145,6 @@ fn fetch_missing_details_proposes_only_the_missing_fields_that_count() {
 
     let found = env.core.found_details(job.id).unwrap();
     assert_eq!(found.books, 3);
-    // Emma gets its cover and its description; not the page count and the genre, which
-    // do not count, and no publisher, which no source has.
     assert_eq!(found.changes.len(), 1, "{found:?}");
     let change = &found.changes[0];
     assert_eq!((change.book, change.title.as_str()), (l.emma, "Emma"));
@@ -224,7 +209,6 @@ fn applying_the_review_stores_only_the_ticked_fields_in_one_write() {
 
     assert_eq!(stored, 1);
     let emma = env.core.book(&l.lib, l.emma).unwrap();
-    // The plain text of the review is stored as its HTML, as a fetch stores it.
     assert_eq!(
         emma.description.as_deref(),
         Some("<p>Matchmaking in Highbury.</p>")
@@ -276,13 +260,10 @@ fn a_field_that_got_a_value_since_the_run_keeps_it() {
     );
 }
 
-/// A found cover whose file is gone (a clean-up of the cache) is left out: "Save" stores the
-/// other ticked fields of its book, and each ticked field of the other books.
 #[test]
 fn applying_the_review_saves_the_other_fields_and_books_when_one_cover_file_is_gone() {
     let env = Env::new();
     let l = library(&env);
-    // The unknown book gets a cover of its own: the found covers are files named by their content.
     let edition = serde_json::json!({
         "key": "/books/OL3M",
         "isbn_13": [UNKNOWN_ISBN],
@@ -399,10 +380,6 @@ fn a_check_without_a_bulk_fetch_or_without_findings_starts_nothing() {
     assert!(env.core.jobs().unwrap().is_empty());
 }
 
-/// "Fetch missing details…" of the selection bar runs "Fetch missing details" on the
-/// selected books only: each book gets the fields that count and that it has no value in.
-/// A selected book without such a field is left out, and an ignored finding does not
-/// matter: the user chose the books.
 #[test]
 fn fetch_missing_details_of_a_selection_runs_on_the_selected_books_that_miss_a_field() {
     let env = Env::new();
@@ -414,7 +391,6 @@ fn fetch_missing_details_of_a_selection_runs_on_the_selected_books_that_miss_a_f
         .ignore_finding(&l.lib, l.emma, Check::MissingDetails, true)
         .unwrap();
 
-    // Persuasion has a cover and a description: it misses no field that counts.
     let job = env
         .core
         .start_fetch_details(&l.lib, &[l.persuasion, l.emma])
@@ -432,8 +408,6 @@ fn fetch_missing_details_of_a_selection_runs_on_the_selected_books_that_miss_a_f
     assert!(found.kept.is_empty(), "{found:?}");
 }
 
-/// A selection whose books miss no field that counts starts nothing: the error is the
-/// toast of the window.
 #[test]
 fn a_selection_without_a_missing_field_starts_no_fetch() {
     let env = Env::new();

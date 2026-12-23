@@ -97,7 +97,6 @@ fn a_request_that_waits_checks_at_each_tick_and_the_rest_every_30_s() {
     };
     assert!(!away.checks_at(1, 2));
     assert!(away.checks_at(15, 2));
-    // The libraries of this Mac need no check.
     assert!(!Connection::this_mac("A").checks_at(15, 2));
 }
 
@@ -153,7 +152,6 @@ fn the_levels_have_the_labels_and_descriptions_of_the_design() {
     );
     assert_eq!(Level::Guest.caution(), None);
     assert_eq!(Level::Reading.caution(), None);
-    // The stored name stays: `macs.json` and `connection.json` keep "reading".
     assert_eq!(
         serde_json::to_string(&Level::Reading).unwrap(),
         "\"reading\""
@@ -197,7 +195,6 @@ fn your_access_says_what_this_mac_can_do_on_the_other_mac() {
 #[test]
 fn the_books_kept_offline_show_their_count_and_size() {
     let kept = |books, bytes| OfflineBooks { books, bytes };
-    // On Linux: "this computer" (`crate::system`).
     let w = |text: &str| crate::system::words(text).into_owned();
     assert_eq!(
         kept(12, 1_100_000_000).line(),
@@ -216,8 +213,6 @@ fn the_books_kept_offline_show_their_count_and_size() {
     assert_eq!(size_label(400), "1 KB");
 }
 
-/// A size label splits into its value and its unit at a space or at a no-break space:
-/// Polish keeps a number with its unit ("40\u{a0}MB").
 #[test]
 fn a_size_label_splits_into_its_value_and_its_unit() {
     assert_eq!(size_value_and_unit("40 MB"), Some(("40", "MB")));
@@ -253,9 +248,6 @@ fn status() -> ServerStatus {
     }
 }
 
-/// The file that a reset can move aside goes over the wire with the status. A status of an
-/// earlier server has none, and a file of a newer version that this version does not know
-/// reads as none: the rest of the status still reads.
 #[test]
 fn the_damaged_file_of_the_status_reads_from_earlier_and_newer_servers() {
     let mut damaged = status();
@@ -300,7 +292,6 @@ fn the_status_line_counts_devices_and_requests() {
 #[test]
 fn the_listening_address_shows_the_name_of_its_network() {
     let mut status = status();
-    // On Linux: "this computer" (`crate::system`).
     let w = |text: &str| Some(crate::system::words(text).into_owned());
     assert_eq!(Some(status.listen_label()), w("This Mac only"));
     assert_eq!(status.listen_warning(), None);
@@ -318,7 +309,6 @@ fn the_listening_address_shows_the_name_of_its_network() {
             "Anything on your networks can reach this Mac. Only paired devices can open the libraries."
         )
     );
-    // An address that is not up now: the address alone.
     status.listen = ListenAddress::Network("172.16.0.9".into());
     assert_eq!(status.listen_label(), "172.16.0.9");
     assert_eq!(
@@ -424,7 +414,6 @@ fn both_macs_say_to_allow_only_the_same_number() {
         request.same_number(),
         "Allow only if Sid’s MacBook Air shows the same number."
     );
-    // The Mac that asks: the number while the request waits (`PairWaiting.dc.html`).
     let mut connection = Connection {
         target: Target::AnotherMac {
             address: "192.168.1.20:7313".into(),
@@ -441,7 +430,6 @@ fn both_macs_say_to_allow_only_the_same_number() {
             "Allow only if Sid’s iMac shows the same number.".to_owned()
         ))
     );
-    // Without a number, or in another state, nothing shows.
     connection.pairing_number = None;
     assert_eq!(connection.waiting_number(), None);
     connection.pairing_number = Some("731054".into());
@@ -466,7 +454,6 @@ fn a_connection_closed_before_it_sent_anything_says_so() {
         connection.message_note(),
         Some("Readwyn closed the connection and sent nothing to it.")
     );
-    // A refusal of the other Mac ("… did not allow this Mac.") has no note.
     connection.sent_nothing = false;
     assert_eq!(connection.message_note(), None);
 }
@@ -498,8 +485,6 @@ fn the_app_shows_another_mac_only_after_the_pairing() {
         sent_nothing: false,
         refused_pin: None,
     };
-    // While this Mac pairs, waits, or is refused, the app shows the libraries of
-    // this Mac.
     for state in [
         LinkState::NeedsPairing,
         LinkState::Waiting,
@@ -521,9 +506,6 @@ fn the_app_shows_another_mac_only_after_the_pairing() {
     assert_eq!(Connection::this_mac("B").effective_level(), Level::Admin);
 }
 
-/// A level of a newer version reads as the lowest level, Guest: `macs.json`,
-/// `connection.json`, and the protocol never stop on it, and it gives no access that the
-/// owner did not give.
 #[test]
 fn an_unknown_level_reads_as_guest() {
     let read = |json: &str| serde_json::from_str::<Level>(json).unwrap();

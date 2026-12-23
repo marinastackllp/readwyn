@@ -6,8 +6,6 @@ use ryn_kindle::krds;
 
 const SIGNATURE: [u8; 8] = [0, 0, 0, 0, 0, 0x1A, 0xB1, 0x26];
 
-/// A KRDS file whose one top-level entry is `depth` objects, each inside the one before,
-/// each with an empty name: `FE 00 00 00` `depth` times, then `FF` `depth` times.
 fn nested_objects(depth: usize) -> Vec<u8> {
     let mut out = SIGNATURE.to_vec();
     out.push(0x02);
@@ -21,9 +19,8 @@ fn nested_objects(depth: usize) -> Vec<u8> {
     out
 }
 
-/// The call runs on a thread with a large stack, so that a deep recursion returns instead
-/// of crashing the test binary; the parsed value is dropped on that thread too, because
-/// its drop recurses as deep.
+/// The parsed value is dropped on the thread with the large stack too, because its drop recurses as
+/// deep as the parse.
 #[test]
 fn fuzz_deeply_nested_krds_objects_are_rejected() {
     let data = nested_objects(20_000);

@@ -55,7 +55,7 @@ fn the_speed_rises_and_falls_smoothly_and_has_a_cap() {
         let t = (i as f64 * dt).min(g.duration());
         let speed = (g.distance_at(t) - g.distance_at(t - dt)) / dt;
         top = top.max(speed);
-        // No sudden change of speed: at most 8π/2 m/s² with a ramp of 1 s.
+        // At most 8π/2 m/s² with a ramp of 1 s.
         assert!(
             (speed - last_speed).abs() < 13.0 * dt,
             "{t}: {last_speed} → {speed}"
@@ -126,15 +126,12 @@ fn an_ease_moves_and_turns_straight_to_its_end_in_a_short_time() {
     let end = g.pose_at(g.duration());
     assert!(end.eye.distance(to.eye) < 1e-9);
     assert!((end.yaw - to.yaw).abs() < 1e-9 && (end.pitch - to.pitch).abs() < 1e-9);
-    // No turn to the direction of the path: the yaw goes from the start to the end
-    // without a swing past either.
     let (lo, hi) = (from.yaw.min(to.yaw), from.yaw.max(to.yaw));
     for i in 0..=50 {
         let p = g.pose_at(g.duration() * f64::from(i) / 50.0);
         assert!(p.yaw >= lo - 1e-9 && p.yaw <= hi + 1e-9, "{i}: {}", p.yaw);
         assert!(p.eye.distance(from.eye.lerp(to.eye, 0.5)) <= from.eye.distance(to.eye));
     }
-    // A turn in place.
     let turn = Glide::ease(from, Pose { yaw: 0.5, ..from });
     assert!(turn.duration() > 0.0);
     assert!((turn.pose_at(turn.duration()).yaw - 0.5).abs() < 1e-9);

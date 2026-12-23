@@ -1,11 +1,3 @@
-//! "Import from calibre": the scan of a calibre library, the match of its books against a
-//! library, the plan of the IDs, and the import of each book, as a job of the job list of the
-//! host (`ryn_host::jobs`). The marks of an import that has not ended are in `import_marks`.
-//!
-//! An import stores one book at a time. It takes the library lock only to append the
-//! records of a book, so the books show in the library as they arrive, and the library
-//! stays usable.
-
 use ryn_text::text;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -30,14 +22,11 @@ use crate::books::SpineReader;
 use crate::import_marks::import_marked;
 use crate::{AddHost, conversion};
 
-/// The estimate of an import: a fixed time for each book, the copy of its bytes, and the
-/// conversion of each file in another format than EPUB.
 const SECONDS_PER_BOOK: f64 = 0.05;
 const COPY_BYTES_PER_SECOND: f64 = 100_000_000.0;
 const SECONDS_PER_CONVERSION: f64 = 1.5;
 
 fn estimate(book: &ScannedBook) -> f64 {
-    // A comic does not convert (`Cache::files_to_convert`).
     let conversions = book
         .formats
         .iter()
@@ -48,11 +37,7 @@ fn estimate(book: &ScannedBook) -> f64 {
         + conversions as f64 * SECONDS_PER_CONVERSION
 }
 
-/// What an import needs to start again in another core where it stopped. `ryn-core` keeps it
-/// as the variant of the same name of its `jobs::Work`.
 pub enum Work {
-    /// An import from the calibre library in `source`. Each book takes the time `at`.
-    /// `plan` gives the books that the import stores and their IDs.
     Import {
         source: PathBuf,
         at: Timestamp,
@@ -60,34 +45,21 @@ pub enum Work {
     },
 }
 
-/// A job of the list of the host, as the import names it.
 pub type Slot = ryn_host::jobs::Slot<Work>;
 
-/// The calls of the job thread of an import into the other areas: function pointers, because
-/// the thread runs without the core.
 #[derive(Clone, Copy)]
 pub struct Hooks {
-    /// The spine image of a book file (`blob_file_spine` of `ryn-spines`).
     pub spine: SpineReader,
-    /// The record of the spine image of a book (`spine_event` of `ryn-spines`).
     pub spine_event: fn(&BlobStore, BookId, &SpinePreview) -> ApiResult<Event>,
-    /// Keeps the page list and the reading copy of a comic in the comic cache folder of its
-    /// library (`keep_comic_in` of `ryn-reading`).
     pub keep_comic_in: fn(&Path, &str, &Path, &ComicScan) -> ApiResult<()>,
-    /// The detail of a book of a store (`Core::detail`).
     pub detail: fn(&Store, BookId) -> ApiResult<BookDetail>,
 }
 
-/// Which books of a calibre library an import stores, and the ID of each. The import stores
-/// each book that the user did not leave out: a book that the library has already comes in
-/// as another copy. The plan is a part of the format of `jobs-to-continue.json` (`Work::Import`
-/// of `crates/ryn-core/src/jobs.rs`): a change of a field changes that format.
+/// A part of the format of `jobs-to-continue.json`: a change of a field changes that format.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ImportPlan {
-    /// The number that the import adds to each calibre book ID: 0 in a new library and in
-    /// a library that never had a book, else the highest book ID of the library.
     pub offset: u64,
-    /// The calibre IDs of the books that the user left out, sorted.
+    /// Sorted.
     pub skip: Vec<BookId>,
 }
 
@@ -99,17 +71,14 @@ impl ImportPlan {
         ImportPlan { offset, skip }
     }
 
-    /// True if the import stores `book`.
     fn takes(&self, book: &ScannedBook) -> bool {
         self.skip.binary_search(&book.id).is_err()
     }
 
-    /// The ID of `book` in the library.
     fn id(&self, book: &ScannedBook) -> BookId {
         BookId(book.id.0.saturating_add(self.offset))
     }
 
-    /// The books that the import stores, with their index in [`CalibreLibrary::books`].
     fn books<'a>(
         &'a self,
         calibre: &'a CalibreLibrary,
@@ -126,7 +95,6 @@ impl ImportPlan {
     }
 }
 
-/// The match keys of a calibre book (`match_calibre`).
 fn calibre_keys(book: &CalibreBook) -> Keys {
     duplicates::keys(&Facts {
         title: &book.title,
@@ -145,9 +113,7 @@ fn calibre_keys(book: &CalibreBook) -> Keys {
     })
 }
 
-/// Keeps the book IDs of the books of the import ([`ImportPlan::id`]): "Add books" in the
-/// same library while the import runs takes a higher ID, so an imported book never takes
-/// the place of an added one.
+/// "Add books" in the same library while the import runs then takes a higher ID.
 fn reserve_calibre_ids(
     store: &StoreLock,
     calibre: &CalibreLibrary,
@@ -159,9 +125,6 @@ fn reserve_calibre_ids(
     Ok(())
 }
 
-/// True if the library has the book `book` of the import: an import that goes on after a
-/// hand-over skips it. A book of the import has the ID that its plan gives
-/// ([`reserve_calibre_ids`]).
 fn imported_already(store: &StoreLock, book: BookId) -> ApiResult<bool> {
     let store = lock_store(store)?;
     Ok(store
@@ -171,10 +134,6 @@ fn imported_already(store: &StoreLock, book: BookId) -> ApiResult<bool> {
         .is_some())
 }
 
-/// Imports the books of `calibre` that `plan` takes into `store`, one at a time, with the
-/// IDs of `plan`, and converts each book in an older format to EPUB 3. It stops after the
-/// current book if the job is stopped. It skips a book that the library has already: the
-/// import goes on after a hand-over. `comics` is the comic cache folder of the library.
 fn run_import(
     slot: &Slot,
     store: &StoreLock,
@@ -188,14 +147,12 @@ fn run_import(
     let total: f64 = books.iter().map(|(_, book)| estimate(book)).sum();
     let started = Instant::now();
     let mut estimated_done = 0.0;
-    // The estimate of the books that this run imports: the time left follows their pace.
+    // Only the books that this run imports: the time left follows their pace.
     let mut estimated_here = 0.0;
     let blobs = match lock_store(store) {
         Ok(store) => store.blobs().clone(),
         Err(e) => return slot.finish(JobState::Failed, Some(e.message)),
     };
-    // The warnings of the scan, about the whole library, come first. An import that goes on
-    // after a hand-over has them already.
     let so_far = slot.snapshot();
     if so_far.done == 0 && so_far.warnings.is_empty() {
         slot.warn(calibre.warnings().iter().cloned());
@@ -227,7 +184,6 @@ fn run_import(
             job.step = Some(ImportStep::Copying);
         });
         let mut warnings = Vec::new();
-        // The files go to the blobs without the library lock.
         let events = match calibre.book_events_as(index, id, &blobs, at, &mut warnings) {
             Ok(events) => events,
             Err(e) => return slot.finish(JobState::Failed, Some(ApiError::from(e).message)),
@@ -258,7 +214,6 @@ fn run_import(
         slot.update(|job| {
             job.done = step as u32 + 1;
             job.percent = ((step + 1) * 100 / books.len()) as u8;
-            // A book with several problems counts once.
             if had_problems {
                 job.problem_books += 1;
             }
@@ -271,8 +226,6 @@ fn run_import(
     slot.finish(JobState::Done, None);
 }
 
-/// Keeps the spine image of the first EPUB of a book that arrived, as "Add books" does.
-/// The file is read without the library lock.
 fn keep_file_spine(
     store: &StoreLock,
     book: ryn_api::BookId,
@@ -294,9 +247,6 @@ fn keep_file_spine(
     Ok(())
 }
 
-/// Converts the originals of a book that arrived. The conversion runs without the
-/// library lock. A file that does not convert adds a warning to `warnings`, the warnings
-/// of the book.
 fn convert_book(
     slot: &Slot,
     store: &StoreLock,
@@ -335,11 +285,9 @@ fn convert_book(
             );
             warnings.push(warning);
         }
-        // The converted EPUB 3 becomes a blob without the library lock.
         let blobs = lock_store(store)?.blobs().clone();
         let outcome = conversion::Stored::of(&blobs, outcome)?;
         let mut store = lock_store(store)?;
-        // The conversion of a library selection may have converted the file meanwhile.
         if !store
             .cache()
             .needs_conversion(book, blob, ryn_convert::CONVERTER_VERSION)
@@ -353,11 +301,6 @@ fn convert_book(
     Ok(())
 }
 
-/// Gives an imported comic the page count of its archive, if calibre gave none, and the reading
-/// direction of its `ComicInfo.xml` (`direction_event`): the rest of its metadata comes from
-/// calibre. It keeps its page list and the reading copy of a CB7 or a CBT in `comics`, so the first
-/// open does not wait for the copy. The scan and the copy run without the library lock. A comic
-/// that does not scan keeps no page count.
 fn count_comic_pages(
     store: &StoreLock,
     book: ryn_api::BookId,
@@ -367,8 +310,6 @@ fn count_comic_pages(
     hooks: &Hooks,
 ) -> ApiResult<()> {
     let path = lock_store(store)?.blobs().path(blob);
-    // A blob that is a link, a pipe, or a device is not read: the comic keeps no page
-    // count (`ryn_host::blobs`).
     if ryn_host::blobs::check(&path).is_err() {
         return Ok(());
     }
@@ -405,11 +346,6 @@ fn open_calibre(source: &std::path::Path) -> ApiResult<CalibreLibrary> {
     })
 }
 
-/// The name of the library that `import_now` makes from the calibre folder
-/// `source`: the name of the folder under the clean text rule (`ryn_parse::clean`),
-/// else the default name. If another library has that name (`free` says which names are
-/// free), the name gets the first free number: "Calibre Library 2". The folder comes from
-/// outside: its name can hide characters or be the name of a library of the app.
 fn imported_library_name(free: &dyn Fn(&str) -> bool, source: &Path) -> String {
     let name = source
         .file_name()
@@ -425,8 +361,6 @@ fn imported_library_name(free: &dyn Fn(&str) -> bool, source: &Path) -> String {
 }
 
 impl dyn AddHost + '_ {
-    /// The calibre library folder of a call: `source`, or the default location. In the
-    /// App Sandbox, the user must select the folder.
     fn calibre_source(&self, source: Option<PathBuf>) -> ApiResult<PathBuf> {
         if self.sandboxed() && source.is_none() {
             return Err(ApiError::invalid(text!("core-calibre-choose-folder")));
@@ -453,11 +387,6 @@ impl dyn AddHost + '_ {
         })
     }
 
-    /// For each book of `books`, true if the library `library` has it
-    /// ([`ryn_api::calls::LibraryCalls::calibre_matches`]): a book with its calibre UUID
-    /// (an earlier import of the same calibre library), or a book that it matches by its
-    /// details at the strength "Same edition" or "Same book, other edition".
-    /// A removed book does not count.
     pub fn match_calibre(
         &self,
         library: &LibraryId,
@@ -487,16 +416,11 @@ impl dyn AddHost + '_ {
             .collect())
     }
 
-    /// The library of an import, and the number that the import adds to each calibre book ID: 0 in
-    /// a new library and in a library that never had a book, where each book keeps its calibre ID;
-    /// else the highest book ID of the library, so each book gets a new ID after it.
     fn import_target(&self, into: &ImportInto) -> ApiResult<(ryn_api::LibraryInfo, u64)> {
         match into {
             ImportInto::NewLibrary(name) => Ok((self.create_library_marked(name, true)?, 0)),
             ImportInto::Library(id) => {
                 let info = self.library(id)?;
-                // The highest book ID survives compaction: a library whose books were
-                // all removed and compacted had books, and its IDs stay used.
                 let highest =
                     self.with_store(id, |store| store.highest_book_id().map_err(store_error))?;
                 Ok((info, highest))
@@ -521,7 +445,6 @@ impl dyn AddHost + '_ {
             })
     }
 
-    /// The steps of [`Self::begin_import`] after its library is there.
     fn start_import_job(
         &self,
         library: &LibraryId,
@@ -536,17 +459,15 @@ impl dyn AddHost + '_ {
         self.spawn_import(slot, store, calibre, source, at, plan)
     }
 
-    /// Removes the new library `library` of an import that failed with `error`, and gives the
-    /// error for the user. A library that stayed with its mark would go at the next start,
-    /// with the books that the user added to it meanwhile (`undo_unfinished_imports`).
+    /// A library that stayed with its mark would go at the next start, with the books that the user
+    /// added to it meanwhile.
     fn undo_new_library(&self, library: &LibraryId, error: ApiError) -> ApiError {
-        // The probe of the folders runs before the removal: a removed folder looks gone.
+        // Before the removal: a removed folder looks gone to the probe.
         let error = self.refine_store_error(library, error);
         self.remove_unfinished_library(library);
         error
     }
 
-    /// Runs the import of `slot` on its own thread. The job can move to another core.
     fn spawn_import(
         &self,
         slot: Arc<Slot>,
@@ -558,11 +479,8 @@ impl dyn AddHost + '_ {
     ) -> ApiResult<Job> {
         let job = slot.snapshot();
         let id = job.library.clone();
-        // The new library of an import keeps the mark of an import that has not ended
-        // (`LibraryFile::importing`). An import that another process handed over
-        // takes the mark with the ID of this process: if this process stops, the next
-        // start undoes the import. An identity file that does not read fails the job with
-        // its fault: the mark is not known.
+        // An import that another process handed over takes the mark with the ID of this process: if
+        // this process stops, the next start undoes the import.
         let marked = self.library(&id).and_then(|info| {
             if import_marked(&info.data_folder)? {
                 write_library_file(&info.data_folder, &id, true)?;
@@ -583,13 +501,9 @@ impl dyn AddHost + '_ {
             at,
             plan: moved.clone(),
         });
-        // The import ends in this process (done, stopped by the user, or failed): the books
-        // that arrived stay, and the mark goes before the list shows the end, so a stop after
-        // "done" never undoes the import at the next start. An import that this process
-        // handed over stays running in the list and keeps the mark: it goes on in the process
-        // that takes the libraries (`Slot::at_end`). The mark goes whatever the read at the
-        // start gave: a library without the mark stays as it is. If the write fails, the mark
-        // goes before the next change of the library (`remove_import_mark`).
+        // The mark goes before the list shows the end, so a stop after "done" never undoes the
+        // import at the next start. An import that this process handed over keeps the mark
+        // (`Slot::at_end`).
         slot.at_end(move |_| remove_import_mark(&folder, &id));
         let hooks = self.import_hooks();
         spawn("ryn-import", slot, move |slot| {
@@ -598,8 +512,6 @@ impl dyn AddHost + '_ {
         Ok(job)
     }
 
-    /// Goes on with an import that another core handed over. The books that arrived are
-    /// in the library: the import skips them.
     pub fn continue_import(
         &self,
         slot: Arc<Slot>,
@@ -617,17 +529,11 @@ impl dyn AddHost + '_ {
         Ok(())
     }
 
-    /// The import of [`ryn_api::calls::LibraryCalls::import_calibre`]: a job that the call
-    /// waits for.
     pub fn import_now(&self, source: Option<PathBuf>) -> ApiResult<ImportReport> {
         let source = self.calibre_source(source)?;
         let calibre = open_calibre(&source)?;
-        // The free name is chosen under the lock of the creation: two imports of one folder
-        // at once take two names (`Core::create_library_with`).
         let library =
             self.create_library_with(true, &mut |free| Ok(imported_library_name(free, &source)))?;
-        // A step that fails before the import runs removes the new library, as a failed
-        // import does.
         let ready = self.store(&library.id).and_then(|store| {
             reserve_calibre_ids(&store, &calibre, &ImportPlan::default())?;
             let slot =
@@ -638,13 +544,9 @@ impl dyn AddHost + '_ {
             Ok(ready) => ready,
             Err(error) => return Err(self.undo_new_library(&library.id, error)),
         };
-        // The call ends its job when it returns, also after the removal of the library.
         let _running = OnCaller(slot.clone());
-        // An import that is done removes its mark before the list shows the end
-        // (`Slot::at_end`). If the mark does not go, the job fails with the fault, and the
-        // call undoes the import below, as the next start would undo it. An import that
-        // failed or that the user stopped keeps its mark until the call removes the library:
-        // if the removal fails, the next start removes it.
+        // An import that failed or that the user stopped keeps its mark until the call removes the
+        // library: if the removal fails, the next start removes it.
         let (folder, id) = (library.data_folder.clone(), library.id.clone());
         slot.at_end(move |state| match state {
             JobState::Done => write_library_file(&folder, &id, false),

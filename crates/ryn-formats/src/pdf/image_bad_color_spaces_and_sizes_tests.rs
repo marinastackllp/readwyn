@@ -1,7 +1,5 @@
 use super::*;
 
-/// A PDF with one stream object, number 1, that has `entries` in its dictionary and
-/// `body` as its data.
 fn pdf_with_stream(entries: &str, body: &[u8]) -> Vec<u8> {
     let mut pdf = format!(
         "%PDF-1.4\n1 0 obj\n<< {entries} /Length {} >>\nstream\n",
@@ -21,7 +19,6 @@ fn decode_image(pdf: &[u8]) -> Result<PdfImage, FormatError> {
     doc.image(&stream, &mut 0)
 }
 
-/// An error, or pixels whose data has exactly `width * height * channels` bytes.
 fn assert_bounded(result: &Result<PdfImage, FormatError>) {
     if let Ok(PdfImage::Pixels {
         width,
@@ -37,8 +34,6 @@ fn assert_bounded(result: &Result<PdfImage, FormatError>) {
 
 #[test]
 fn fuzz_an_image_in_a_devicen_space_without_colorants_does_not_panic() {
-    // `[/DeviceN [] /DeviceGray]` has no components: the conversion to gray takes
-    // chunks of 0 samples.
     let pdf = pdf_with_stream(
         "/Subtype /Image /Width 2 /Height 2 /BitsPerComponent 8 \
          /ColorSpace [/DeviceN [] /DeviceGray]",
@@ -50,8 +45,6 @@ fn fuzz_an_image_in_a_devicen_space_without_colorants_does_not_panic() {
 
 #[test]
 fn fuzz_an_indexed_image_over_a_devicen_space_without_colorants_does_not_panic() {
-    // The base space of the palette has no components: the color of a palette entry
-    // has no first component.
     let pdf = pdf_with_stream(
         "/Subtype /Image /Width 2 /Height 1 /BitsPerComponent 8 \
          /ColorSpace [/Indexed [/DeviceN [] /DeviceGray] 1 <00FF>]",
@@ -63,7 +56,6 @@ fn fuzz_an_indexed_image_over_a_devicen_space_without_colorants_does_not_panic()
 
 #[test]
 fn fuzz_an_image_whose_pixel_count_overflows_is_an_error() {
-    // 2^62 × 4 pixels does not fit in 64 bits.
     let pdf = pdf_with_stream(
         "/Subtype /Image /Width 4611686018427387904 /Height 4 /BitsPerComponent 8 \
          /ColorSpace /DeviceGray",
@@ -74,8 +66,6 @@ fn fuzz_an_image_whose_pixel_count_overflows_is_an_error() {
 
 #[test]
 fn fuzz_ccitt_columns_beyond_the_address_space_are_an_error() {
-    // A small image whose DecodeParms give 2^62 columns and 31 rows: the output buffer
-    // would need more than isize::MAX bytes.
     let pdf = pdf_with_stream(
         "/Subtype /Image /Width 8 /Height 8 /ImageMask true /Filter /CCITTFaxDecode \
          /DecodeParms << /K -1 /Columns 4611686018427387904 /Rows 31 >>",
@@ -99,8 +89,6 @@ fn fuzz_ccitt_columns_and_rows_whose_product_overflows_are_an_error() {
 
 #[test]
 fn fuzz_an_image_in_a_devicen_space_of_two_colorants_still_decodes() {
-    // The limits of the colorant count keep a valid DeviceN space: two colorants
-    // shown as a tint of the first one in the gray alternate space.
     let pdf = pdf_with_stream(
         "/Subtype /Image /Width 2 /Height 1 /BitsPerComponent 8 \
          /ColorSpace [/DeviceN [/a /b] /DeviceGray 0]",

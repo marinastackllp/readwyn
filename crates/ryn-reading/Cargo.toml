@@ -6,45 +6,29 @@ publish.workspace = true
 license.workspace = true
 
 [features]
-# The doors of the tests of `ryn-core`: the private items of the sessions of the reading time
-# and of the reader that a test of `Core` reads. Only a [dev-dependencies] table turns it on
-# (`tools/repo-rules`).
 test-support = []
 
 [dependencies]
 log.workspace = true
 ryn-api.workspace = true
-# The folders of the app, the store of a library, and `Host` (`ReadingHost`).
 ryn-host.workspace = true
 ryn-text.workspace = true
-# The clean text rule of the name of a file from the desktop (`open_file`).
 ryn-parse.workspace = true
 ryn-store.workspace = true
-# The book files, the comic archives, and the checks of a page (`comics`, `open_file`).
 ryn-formats.workspace = true
-# The render tree of an open book (`reader`).
 ryn-reader.workspace = true
-# Find in the open book (`search`).
 ryn-search.workspace = true
-# The locks of the open books, the open comics, and the sessions.
 parking_lot.workspace = true
-# The page list of a comic, and the pages of the reader (`comics`, `page_starts`).
 serde.workspace = true
 serde_json.workspace = true
-# The IDs of the bookmarks and of the highlights.
 uuid.workspace = true
 
 [dev-dependencies]
-# The clock of the tests (`ryn_store::StepClock`).
 ryn-store = { workspace = true, features = ["test-support"] }
-# The host of the tests: a temporary folder of the app and libraries with real stores (`TestHost`).
 ryn-host = { workspace = true, features = ["test-support"] }
-# The books of the tests of the find.
 ryn-fixtures.workspace = true
-# The pictures and the archives of the tests of the pages of a comic.
 image = { workspace = true, features = ["gif", "png"] }
 zip.workspace = true
-# The private files: the comic of the tests of the reading copy.
 ryn-test-rules.workspace = true
 tempfile.workspace = true
 

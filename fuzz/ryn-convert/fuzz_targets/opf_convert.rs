@@ -2,9 +2,8 @@
 
 use libfuzzer_sys::fuzz_target;
 
-/// The stack of the conversion thread of `ryn_convert::convert` (`STACK` in
-/// `crates/ryn-convert/src/lib.rs`). The target runs the conversion on a thread of the
-/// same size, so that a stack overflow that the app cannot have is not a finding.
+/// The size of `STACK` in `crates/ryn-convert/src/lib.rs`: a smaller stack overflows where the app
+/// does not.
 const STACK: usize = 512 * 1024 * 1024;
 
 fuzz_target!(|data: &[u8]| {

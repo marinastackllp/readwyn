@@ -1,18 +1,6 @@
-//! Makes the comic test corpus in `corpus/comics/` (`corpus/comics/README.md`). The corpus
-//! is in the private repository (`ryn_test_rules::private`): the tool writes into the clone
-//! of the private repository, not into the folder of the private files, which is a copy of
-//! one commit. The new archives reach the tests after a commit in the private repository,
-//! a new commit hash in `tools/private-files.commit`, and `tools/private-files fetch`.
-//!
-//! The tool draws each page with ImageMagick (`magick`) and packs the archives with
-//! `zip`, `tar` (bsdtar), and `7zz`. The pages are self-made and in the public domain
-//! (CC0). The text on the pages uses `crates/ryn-ui/assets/fonts/Manrope-Bold.ttf` (OFL).
-//!
-//! The output is deterministic as far as the tools allow: the files get a fixed
-//! modification time, the archives store no owner names, and 7zz runs with one thread.
-//! The corrupt page of `broken-page.cbz` holds the 4096 bytes that Python's
-//! `random.Random(3).randbytes(4096)` gives (MT19937), so the archive stays the same as
-//! the one of the earlier Python script.
+//! Makes the comic test corpus in `corpus/comics/` (`corpus/comics/README.md`).
+//! The output is deterministic as far as the tools allow: a fixed modification time, no owner
+//! names, and one thread of 7zz.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -20,7 +8,6 @@ use std::time::{Duration, UNIX_EPOCH};
 
 pub type Result<T> = std::result::Result<T, String>;
 
-/// 2024-01-01 00:00:00 UTC.
 pub const MTIME: u64 = 1_704_067_200;
 
 pub const COLOURS: [&str; 10] = [
@@ -29,11 +16,11 @@ pub const COLOURS: [&str; 10] = [
 ];
 pub const GREYS: [&str; 5] = ["#3a3a3a", "#6b6b6b", "#9a9a9a", "#c4c4c4", "#545454"];
 
-/// A panel rectangle: x0, y0, x1, y1.
+/// x0, y0, x1, y1.
 pub type Panel = (i64, i64, i64, i64);
 
-/// The Mersenne Twister MT19937 of Matsumoto and Nishimura (mt19937ar), as Python's
-/// `random` module uses it.
+/// As Python's `random` module uses it, so that the corrupt page of `broken-page.cbz` stays the
+/// same.
 pub struct Mt19937 {
     state: [u32; 624],
     index: usize,
@@ -52,7 +39,6 @@ impl Mt19937 {
         Mt19937 { state, index: 624 }
     }
 
-    /// The generator of `init_by_array`.
     pub fn from_key(key: &[u32]) -> Self {
         let mut mt = Self::from_seed(19_650_218);
         let s = &mut mt.state;
@@ -107,8 +93,7 @@ impl Mt19937 {
     }
 }
 
-/// What Python's `random.Random(seed).randbytes(n)` gives for a small seed and a length
-/// that is a multiple of 4: the words of the generator, little-endian.
+/// What Python's `random.Random(seed).randbytes(n)` gives, only for an `n` that is a multiple of 4.
 pub fn random_bytes(seed: u32, n: usize) -> Vec<u8> {
     let mut mt = Mt19937::from_key(&[seed]);
     let mut out = Vec::with_capacity(n);
@@ -124,7 +109,6 @@ pub fn layout(width: i64, height: i64, index: i64, footer: i64) -> Vec<Panel> {
     let (x0, y0, x1, y1) = (margin, margin, width - margin, height - margin - footer);
     let (w, h) = (x1 - x0, y1 - y0);
     if width > height {
-        // A spread: one tall panel at each side and three panels in the middle.
         let third = (w - 2 * gutter) / 4;
         let mid_x0 = x0 + third + gutter;
         let mid_x1 = x1 - third - gutter;
@@ -171,8 +155,6 @@ pub fn layout(width: i64, height: i64, index: i64, footer: i64) -> Vec<Panel> {
     }
 }
 
-/// A draw command for a flat-coloured shape in the middle of a panel: a circle (kind
-/// 0), a square (1), or a triangle (2).
 pub fn shape(panel: Panel, colour: &str, kind: i64) -> String {
     let (x0, y0, x1, y1) = panel;
     let (cx, cy) = ((x0 + x1) / 2, (y0 + y1) / 2 + (y1 - y0) / 10);
@@ -215,8 +197,6 @@ pub struct Page<'a> {
 }
 
 impl Page<'_> {
-    /// The arguments of `magick` that draw the page, without the output path. `ext` is the
-    /// extension of the output in lower case.
     pub fn args(&self, font: &Path, ext: &str) -> Vec<String> {
         let (width, height, number) = (self.width, self.height, self.number);
         let palette = self.palette;
@@ -351,7 +331,6 @@ impl Page<'_> {
     }
 }
 
-/// An AppleDouble file as a Mac archiver writes it: not a page.
 pub fn apple_double() -> Vec<u8> {
     let mut bytes = b"\x00\x05\x16\x07\x00\x02\x00\x00Mac OS X        ".to_vec();
     bytes.extend_from_slice(&[0; 64]);
@@ -447,8 +426,6 @@ fn strings(items: &[&str]) -> Vec<String> {
 }
 
 impl Maker {
-    /// The maker for the tree `root`, which writes into `clone`, the clone of the private
-    /// repository.
     pub fn new(root: &Path, clone: &Path) -> Self {
         Maker {
             out: clone.join("corpus/comics"),
@@ -471,7 +448,6 @@ impl Maker {
         run(&self.magick, &args, None)
     }
 
-    /// Packs `names` (paths relative to `folder`) in this order, without extra fields.
     fn zip(&self, out: &Path, folder: &Path, names: &[String], store: bool) -> Result<()> {
         remove_old(out)?;
         touch_tree(folder)?;
@@ -510,7 +486,7 @@ impl Maker {
             names.push(name);
         }
         write(&folder.join("ComicInfo.xml"), LANTERN_INFO.as_bytes())?;
-        // ComicInfo.xml first, then the pages in reverse order: the reader sorts them.
+        // The pages in reverse order: the reader sorts them.
         let mut order = vec!["ComicInfo.xml".to_string()];
         order.extend(names.into_iter().rev());
         self.zip(
@@ -621,7 +597,6 @@ impl Maker {
             let name = format!("p{number:02}.{ext}");
             let path = folder.join(&name);
             if number == 3 {
-                // Garbage bytes with the name of a JPEG: a corrupt page.
                 write(&path, &random_bytes(3, 4096))?;
             } else {
                 let bubble = format!("Page {number}");

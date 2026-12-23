@@ -1,5 +1,3 @@
-//! The highlight of a book in a read-only text (`TextInput::with_mark`).
-
 use super::*;
 
 #[derive(Debug, Clone)]
@@ -10,9 +8,6 @@ pub(super) struct Mark {
     pub(super) height: f32,
 }
 
-/// How far the wash of a highlight reaches past the text at its end `end`: 1 px, or none
-/// where the label of a footnote follows (the `<sup>` after `</mark>` of
-/// `NotebookContext.dc.html`).
 pub(super) fn mark_overhang_after(end: usize, labels: &[Range<usize>]) -> Pixels {
     if labels.iter().any(|label| label.start == end) {
         px(0.)
@@ -21,8 +16,7 @@ pub(super) fn mark_overhang_after(end: usize, labels: &[Range<usize>]) -> Pixels
     }
 }
 
-/// The top and the bottom of the box of a mark `height` high, in the middle of the row of
-/// `line_height` that starts at `y`.
+/// On a pixel of the screen: two boxes that meet inside a pixel leave a light line between them.
 pub(super) fn mark_row(
     y: Pixels,
     line_height: Pixels,
@@ -35,10 +29,6 @@ pub(super) fn mark_row(
     (on_pixel(top), on_pixel(top + height))
 }
 
-/// The fills of `mark`: one rounded box for each row of wrapped text that it covers,
-/// without the space at the end of a row. The top and the bottom of each box lie on a
-/// pixel of the screen (`scale` pixels for each px): two boxes that meet inside a pixel
-/// leave a light line between them.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn mark_quads(
     lines: &[LaidLine],
@@ -65,7 +55,7 @@ pub(super) fn mark_quads(
                 continue;
             }
             // The first index of a wrapped row is also the end of the row above, and
-            // `position_for_index` gives that end. A row starts at the left edge.
+            // `position_for_index` gives that end.
             let x_of = |offset: usize| {
                 if offset == from {
                     return px(0.);

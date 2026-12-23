@@ -1,18 +1,11 @@
-//! A walkable way on one floor between two points, around the furniture: a search on a
-//! grid of 10 cm cells, then the fewest straight legs that keep clear of every solid.
-
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
 use crate::movement::{EYE, Vec3, World};
 
 const CELL: f64 = 0.1;
-/// The room that the way keeps beyond the radius of the player: as much as the furniture
-/// leaves, else a little.
 const MARGINS: [f64; 2] = [0.1, 0.02];
 
-/// True if a player with the feet at `floor_y` stands at (x, z) with `margin` of room
-/// around.
 pub(crate) fn clear(world: &World, x: f64, z: f64, floor_y: f64, margin: f64) -> bool {
     world.is_free(x, z, floor_y)
         && [(margin, 0.0), (-margin, 0.0), (0.0, margin), (0.0, -margin)]
@@ -28,9 +21,6 @@ pub(crate) fn leg_clear(world: &World, a: Vec3, b: Vec3, floor_y: f64, margin: f
     })
 }
 
-/// The way-points at eye height from `from` to `to` on the floor at `floor_y`, inside
-/// the floor rectangle of `lo` and `hi`: `to` alone if the straight way is clear, else
-/// the corners of the shortest way around the solids, then `to`.
 pub(crate) fn walk(
     world: &World,
     from: Vec3,
@@ -52,7 +42,6 @@ pub(crate) fn walk(
     vec![b]
 }
 
-/// The way around the solids with `margin` of room, if there is one.
 fn search(
     world: &World,
     a: Vec3,
@@ -111,7 +100,6 @@ fn search(
         None
     };
     let (start, goal) = (nearest_free(a)?, nearest_free(b)?);
-    // A* with 8 neighbours; costs in tenths of millimetres.
     let h = |c: usize| {
         let (dx, dz) = (
             (c % nx) as f64 - (goal % nx) as f64,
@@ -166,8 +154,6 @@ fn search(
     }
     cells.reverse();
     let points: Vec<Vec3> = cells.iter().map(|&c| centre(c % nx, c / nx)).collect();
-    // The fewest straight legs: from each corner, the farthest point that a clear leg
-    // reaches.
     let mut out = Vec::new();
     let mut here = a;
     let mut k = 0;
@@ -188,8 +174,7 @@ fn search(
         k = far;
     }
     out.push(b);
-    // Points every half metre along the legs, so that the curve of the glide keeps to
-    // them at the corners.
+    // So that the curve of the glide keeps to the legs at the corners.
     let mut dense = Vec::new();
     let mut prev = a;
     for p in out {
@@ -203,9 +188,7 @@ fn search(
     Some(dense)
 }
 
-/// The places of one floor that the player reaches from a start: for each cell of 10 cm,
-/// 0 if it is out of reach, 1 if it is reached with little room, 2 if it is reached with
-/// the room of the glides.
+/// `levels`: 0 out of reach, 1 reached with little room, 2 reached with the room of the glides.
 #[derive(Debug, Clone)]
 pub(crate) struct Reach {
     lo: Vec3,

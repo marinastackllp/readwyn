@@ -1,9 +1,3 @@
-// Regression tests of the bodies of the calls of a paired Mac: the server writes the body
-// of a `PutFile` straight into its file and never keeps a whole body in memory; a body
-// that the level does not allow goes to nothing and gets `Forbidden`, and the connection
-// goes on; the limits of a call follow the level of the Mac when the call starts to come,
-// not before the wait for it.
-
 use super::*;
 use std::time::Duration;
 
@@ -110,7 +104,6 @@ fn a_put_file_writes_its_body_into_its_file() {
         Reply::Ok(value) => PathBuf::from(value.as_str().expect("a path")),
         other => panic!("the upload failed: {other:?}"),
     };
-    // The reply names the file by its wire name (`server/wire_names.rs`).
     let rest = wire
         .strip_prefix("uploads")
         .expect("the wire name of an upload");
@@ -137,8 +130,6 @@ fn a_put_file_after_the_level_went_down_gets_forbidden_on_the_open_connection() 
     let dir = tempfile::tempdir().unwrap();
     let server = server(&dir.path().join("home"));
     let mut stream = connect(&server, Level::Reading);
-    // The connection waits for its next call while the owner lowers the level; the
-    // client still knows the level Reading.
     std::thread::sleep(Duration::from_millis(200));
     server.set_mac_level(MAC, Level::Guest).unwrap();
     match call(&mut stream, &put("a.epub"), &file_bytes(1 << 20)) {
@@ -168,7 +159,6 @@ fn the_header_limit_follows_a_level_that_went_up_on_the_open_connection() {
     let mut stream = connect(&server, Level::Reading);
     std::thread::sleep(Duration::from_millis(200));
     server.set_mac_level(MAC, Level::Admin).unwrap();
-    // The library does not exist: the core answers, the limit of the level does not.
     let answer = call(&mut stream, &review(MAX_CALL_HEADER as usize + 1), &[]);
     assert!(
         !matches!(&answer, Reply::Err(error) if error.kind == ErrorKind::Forbidden),
@@ -220,7 +210,6 @@ fn a_call_outside_the_plain_list_gets_an_error_from_the_plain_route() {
 
 #[test]
 fn sec_a_header_over_the_limit_is_answered_before_its_bytes_come() {
-    // A Guest announces MAX_HEADER and sends 14 bytes.
     let dir = tempfile::tempdir().unwrap();
     let server = server(&dir.path().join("home"));
     let mut stream = connect(&server, Level::Guest);
@@ -246,7 +235,6 @@ fn sec_a_header_over_the_limit_is_answered_before_its_bytes_come() {
 
 #[test]
 fn sec_a_call_of_more_values_than_the_limit_is_not_decoded() {
-    // An Admin sends more empty terms than MAX_VALUES.
     let dir = tempfile::tempdir().unwrap();
     let server = server(&dir.path().join("home"));
     let mut stream = connect(&server, Level::Admin);

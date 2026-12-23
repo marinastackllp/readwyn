@@ -1,7 +1,3 @@
-//! The lookup stream of an `Indexed` colour space decodes only the bytes of a table, a
-//! soft mask of another size does not decode, and the declared pixels of an image count
-//! its soft mask.
-
 use std::io::Write as _;
 use std::sync::mpsc;
 use std::time::Duration;
@@ -14,8 +10,6 @@ fn zlib(data: &[u8]) -> Vec<u8> {
     encoder.finish().unwrap()
 }
 
-/// A PDF of the objects `(id, dictionary, stream data)`; an object without data is no
-/// stream.
 fn pdf(objects: &[(u32, String, Option<Vec<u8>>)]) -> Vec<u8> {
     let mut out = b"%PDF-1.4\n".to_vec();
     for (id, dict, data) in objects {
@@ -37,8 +31,6 @@ fn stream_of(doc: &Document, id: u32) -> Stream {
     }
 }
 
-/// The first colour of the palette of a 1 x 1 indexed image whose lookup stream decodes
-/// to `table`.
 fn first_colour(table: &[u8]) -> Vec<u8> {
     let lookup = zlib(table);
     let file = pdf(&[
@@ -69,8 +61,6 @@ fn indexed_lookup_stream_gives_its_colours() {
 
 #[test]
 fn sec_indexed_lookup_stream_larger_than_a_table_gives_no_table() {
-    // A lookup stream that decodes to 1 MiB is no table of 256 colours. (A hostile file
-    // shares a stream of 250 MiB between 1,000 images, and each image decodes it.)
     assert_eq!(
         first_colour(&vec![0xFF; 1024 * 1024]),
         [0, 0, 0],
@@ -80,9 +70,6 @@ fn sec_indexed_lookup_stream_larger_than_a_table_gives_no_table() {
 
 #[test]
 fn sec_soft_mask_of_another_size_does_not_decode_for_each_image() {
-    // An image of 1 x 1 pixels names a soft mask of 8192 x 8192 pixels that holds all of
-    // its data. The mask cannot be the alpha of the image, so its decode is waste: 100
-    // decodes inflate 6.4 GB.
     let (sender, receiver) = mpsc::channel();
     std::thread::spawn(move || {
         let mask = zlib(&vec![0; 8192 * 8192]);

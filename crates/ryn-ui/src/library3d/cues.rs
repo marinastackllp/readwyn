@@ -1,12 +1,3 @@
-//! The sound cues of the 3D library: a short sound at the edge of a shelf, at the end of
-//! a run or a room, and at a door to the next place. The sound comes from the side of the
-//! thing (`ryn_library3d::layout::pan`).
-//!
-//! The cues are made here from sine waves: no sound files. The output device opens on a
-//! thread of its own at the first cue, and closes 2 s after the last one, so that no
-//! stream runs while no cue plays. If no device opens (a VM without a sound card), the
-//! cues are silent.
-
 use std::collections::VecDeque;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
@@ -14,36 +5,29 @@ use std::time::Duration;
 
 use parking_lot::Mutex;
 
-/// The loudest sample of a cue.
 pub const VOLUME: f32 = 0.22;
-/// The device closes this long after the last cue.
 const IDLE: Duration = Duration::from_secs(2);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Cue {
-    /// A soft high tick: the edge of a shelf, and the top and the bottom shelf.
     Edge,
-    /// A low knock in two steps down: the end of a run or a room; nothing further.
     End,
-    /// Two rising notes: a door to the next place.
     Door,
 }
 
-/// A note of `hz` for `seconds`, with a fast start and an exponential decay.
 fn note(rate: u32, hz: f32, seconds: f32, decay: f32, out: &mut Vec<f32>) {
     let n = (seconds * rate as f32) as usize;
     let attack = (0.004 * rate as f32).max(1.0);
     for i in 0..n {
         let t = i as f32 / rate as f32;
         let rise = (i as f32 / attack).min(1.0);
-        // The end fades to 0 over the last 10 %, so that no click ends the note.
+        // Without the fade over the last 10 %, a click ends the note.
         let fall = ((n - i) as f32 / (n as f32 * 0.1)).min(1.0);
         let envelope = rise * fall * (-t * decay).exp();
         out.push(VOLUME * envelope * (std::f32::consts::TAU * hz * t).sin());
     }
 }
 
-/// The mono samples of a cue at `rate`.
 pub fn samples(cue: Cue, rate: u32) -> Vec<f32> {
     let mut out = Vec::new();
     match cue {
@@ -60,7 +44,6 @@ pub fn samples(cue: Cue, rate: u32) -> Vec<f32> {
     out
 }
 
-/// The gains of the left and the right side for `pan` (-1 left, 1 right): equal power.
 pub fn gains(pan: f64) -> (f32, f32) {
     let angle = (pan.clamp(-1.0, 1.0) + 1.0) * std::f64::consts::FRAC_PI_4;
     let (l, r) = (angle.cos() as f32, angle.sin() as f32);
@@ -70,7 +53,6 @@ pub fn gains(pan: f64) -> (f32, f32) {
     )
 }
 
-/// The stereo frames that wait for the device. Cues that overlap add up.
 #[derive(Default)]
 struct Mix {
     frames: VecDeque<[f32; 2]>,
@@ -90,8 +72,6 @@ impl Mix {
         }
     }
 
-    /// Fills `out` (frames of `channels` samples): the left and the right in the first two
-    /// channels, their mean on a mono device, then silence.
     fn fill(&mut self, out: &mut [f32], channels: usize) {
         let channels = channels.max(1);
         for frame in out.chunks_mut(channels) {
@@ -107,15 +87,12 @@ impl Mix {
     }
 }
 
-/// The player of the cues of one view. The thread of the device ends when the player
-/// drops.
 #[derive(Default)]
 pub struct Cues {
     send: Option<Sender<(Cue, f64)>>,
 }
 
 impl Cues {
-    /// Plays `cue` from the side `pan`.
     pub fn play(&mut self, cue: Cue, pan: f64) {
         if self.send.is_none() {
             let (send, receive) = channel();
@@ -136,7 +113,6 @@ impl Cues {
     }
 }
 
-/// The thread of the device: opens it at a cue, and closes it after [`IDLE`] without one.
 fn serve(receive: Receiver<(Cue, f64)>) {
     while let Ok(first) = receive.recv() {
         let mix = Arc::new(Mutex::new(Mix::default()));
@@ -144,7 +120,6 @@ fn serve(receive: Receiver<(Cue, f64)>) {
         let Some((stream, rate)) =
             crate::sound::output(move |data, channels| filled.lock().fill(data, channels))
         else {
-            // No device: the cues are silent.
             continue;
         };
         let mut next = Some(first);

@@ -1,11 +1,6 @@
-//! The mipmaps of a texture on the GPU (shaders/wgsl/mips.wgsl): the counterpart of the
-//! `generateMipmaps` blit of Metal, which wgpu does not have.
-
 use super::gpu::Gpu;
 use crate::Error;
 
-/// Encodes the mipmaps of every layer of `texture` from its level 0. The texture needs the
-/// usages `TEXTURE_BINDING` and `RENDER_ATTACHMENT`.
 pub(crate) fn generate(
     gpu: &Gpu,
     encoder: &mut wgpu::CommandEncoder,

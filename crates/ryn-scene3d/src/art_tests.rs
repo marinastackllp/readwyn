@@ -80,8 +80,6 @@ fn the_atlas_has_a_slot_for_each_artwork() {
     assert!(r[0] > 0.33 && r[2] < 0.67 && r[1] > 0.5, "{r:?}");
 }
 
-/// The marks of a brush are far smaller than the table of the noise reaches: where the
-/// table repeats, up or across, the marks of a canvas do not. They lined up as bands.
 #[test]
 fn the_marks_of_an_artwork_do_not_repeat_in_bands() {
     let c = Ctx {

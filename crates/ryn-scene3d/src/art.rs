@@ -1,12 +1,3 @@
-//! The prints on the walls and the shelves: original artworks of the kinds that hang in a
-//! real library, drawn from a seed: oil landscapes on canvas, etchings with a plate mark,
-//! botanical plates in watercolour, photographs, old maps, colour-field paintings, and
-//! linocuts. They copy no real artwork.
-//!
-//! [`catalogue`] lists the artworks. [`assign`] gives each print of a scene an artwork, so
-//! that two prints that show the same artwork stand as far apart as the catalogue allows.
-//! [`atlas`] draws the artworks that a scene uses into one texture, each in its own slot.
-
 use std::collections::HashMap;
 use std::f32::consts::{PI, TAU};
 use std::sync::OnceLock;
@@ -17,8 +8,6 @@ use ryn_render3d::{ColorSpace, Texture};
 
 use crate::geometry::hash;
 
-/// The size of one slot of the atlas in pixels: a portrait of 3 × 4. A landscape artwork is
-/// drawn turned a quarter in its slot.
 pub const SLOT_W: u32 = 288;
 pub const SLOT_H: u32 = 384;
 
@@ -29,7 +18,6 @@ pub enum ArtKind {
     Botanical,
     Photo,
     Map,
-    /// A colour-field painting: soft fields of colour on canvas.
     Field,
     Linocut,
 }
@@ -54,8 +42,6 @@ pub struct Artwork {
 pub const PORTRAITS: usize = 42;
 pub const LANDSCAPES: usize = 21;
 
-/// All artworks: the portraits, then the landscapes. Neighbours in the list are of different
-/// kinds.
 pub fn catalogue() -> Vec<Artwork> {
     let mut list = Vec::with_capacity(PORTRAITS + LANDSCAPES);
     for (n, landscape) in [(PORTRAITS, false), (LANDSCAPES, true)] {
@@ -72,12 +58,6 @@ pub fn catalogue() -> Vec<Artwork> {
     list
 }
 
-/// The artwork of each print: `prints` gives the middle of each print and whether it is
-/// wider than tall. Each print takes an artwork of its orientation that no print near it
-/// shows: the artwork whose nearest use is farthest away, and of a kind other than the
-/// prints within 4 m where it can. Gives the artworks that the prints use and, for each
-/// print, its index in that list. In the grand hall of 60,000 books, two prints with the
-/// same artwork hang more than 12 m apart (`crates/ryn-scene3d/tests/dressing.rs`).
 pub fn assign(prints: &[([f32; 3], bool)]) -> (Vec<Artwork>, Vec<usize>) {
     let all = catalogue();
     let mut uses: Vec<Vec<[f32; 3]>> = vec![Vec::new(); all.len()];
@@ -131,8 +111,6 @@ fn columns(count: usize) -> u32 {
     (count as f32).sqrt().ceil().max(1.0) as u32
 }
 
-/// The texture rectangle (u0, v0, u1, v1) of slot `k` of an atlas of `count` slots, inside a
-/// margin of 3 pixels.
 pub fn slot(k: usize, count: usize) -> [f32; 4] {
     let cols = columns(count);
     let rows = (count as u32).div_ceil(cols).max(1);
@@ -175,7 +153,6 @@ pub fn atlas(arts: &[Artwork]) -> Texture {
     }
 }
 
-/// The drawing of an artwork, made once for the process (the day and the dusk scene share it).
 fn drawing(a: Artwork) -> std::sync::Arc<Vec<u8>> {
     static CACHE: OnceLock<Mutex<HashMap<Artwork, std::sync::Arc<Vec<u8>>>>> = OnceLock::new();
     let cache = CACHE.get_or_init(Default::default);
@@ -187,13 +164,9 @@ fn drawing(a: Artwork) -> std::sync::Arc<Vec<u8>> {
     d
 }
 
-/// The texture coordinates of the corners of an artwork in slot `r` (see [`slot`]), in the
-/// order of `geometry::quad` for a quad from the bottom left along +x and +y of the print:
-/// bottom left, bottom right, top right, top left. A landscape artwork lies turned in its slot.
+/// In the order of `geometry::quad`: bottom left, bottom right, top right, top left.
 pub fn corners(r: [f32; 4], landscape: bool) -> [[f32; 2]; 4] {
     if landscape {
-        // The top of the artwork runs along the left of the slot, its left side along the
-        // bottom of the slot.
         [[r[2], r[3]], [r[2], r[1]], [r[0], r[1]], [r[0], r[3]]]
     } else {
         [[r[0], r[3]], [r[2], r[3]], [r[2], r[1]], [r[0], r[1]]]
@@ -246,7 +219,7 @@ impl Noise {
         let g = |a: usize, b: usize| self.v[b * NOISE + a];
         let a = g(i, j) + (g(i1, j) - g(i, j)) * tx;
         let b = g(i, j1) + (g(i1, j1) - g(i, j1)) * tx;
-        // Stretch the middle of the distribution: four octaves gather near 0.5.
+        // The sum of the octaves gathers near 0.5: stretch it.
         (0.5 + (a + (b - a) * ty - 0.5) * 1.8).clamp(0.0, 1.0)
     }
 }
@@ -275,7 +248,6 @@ struct Ctx {
     seed: u32,
     n: &'static Noise,
     aspect: f32,
-    /// The pixel size in the units of u (across) and v (down).
     px: f32,
 }
 
@@ -283,9 +255,6 @@ impl Ctx {
     fn r(&self, i: u32) -> f32 {
         hash(self.seed.wrapping_mul(7919).wrapping_add(101), i)
     }
-    /// The noise at (u, v) of the artwork, `fu` and `fv` texels of the table per unit, at
-    /// an offset and a turn of its own (`salt`). The table repeats: along the axes of the
-    /// artwork, its repeats lined up as bands across a canvas.
     fn n(&self, u: f32, v: f32, fu: f32, fv: f32, salt: u32) -> f32 {
         let (s, c) = (0.45 + 0.6 * self.r(3000 + salt)).sin_cos();
         let (x, y) = (u * fu, v * fv);
@@ -294,8 +263,6 @@ impl Ctx {
             s * x + c * y + self.r(2000 + salt) * 256.0,
         )
     }
-    /// The noise at (u, v) with features about `su` across and `sv` down (in units of the
-    /// width and the height of the artwork).
     fn f(&self, u: f32, v: f32, su: f32, sv: f32, salt: u32) -> f32 {
         self.n(u, v, 64.0 / su, 64.0 / sv, salt)
     }
@@ -319,8 +286,6 @@ fn draw(a: Artwork) -> Vec<u8> {
     let mut out = vec![0u8; (SLOT_W * SLOT_H * 3) as usize];
     for sy in 0..SLOT_H {
         for sx in 0..SLOT_W {
-            // The pixel of the artwork in the slot: a landscape artwork is turned so that
-            // its top runs along the left of the slot.
             let (x, y) = if a.landscape {
                 (SLOT_H - 1 - sy, sx)
             } else {
@@ -357,13 +322,10 @@ fn spruces(c: &Ctx, u: f32, base: f32, count: f32, height: f32, salt: u32) -> f3
     let hh = height * (0.45 + 0.55 * hash(cell as u32, c.seed ^ salt));
     let centre = 0.5 + 0.3 * (hash(cell as u32 + 17, c.seed ^ salt) - 0.5);
     let reach = (1.0 - ((t - centre).abs() * 2.2).min(1.0)).max(0.0);
-    // The tiers of branches make the outline ragged.
     let tiers = 0.85 + 0.15 * ((1.0 - reach) * 9.0 + cell).sin().abs();
     base - hh * reach.powf(1.6) * tiers
 }
 
-/// The colours of a landscape in oil: sky top, sky at the horizon, cloud, cloud shadow,
-/// far hills, near hills, forest, meadow, dark meadow.
 const OIL: [[[u8; 3]; 9]; 4] = [
     [
         [92, 128, 168],
@@ -411,8 +373,6 @@ const OIL: [[[u8; 3]; 9]; 4] = [
     ],
 ];
 
-/// The colour of a landscape in oil at (u, v), without the marks of the brush, and whether
-/// the strokes run across (sky, water) or up (forest).
 fn oil_scene(c: &Ctx, u: f32, v: f32) -> (Rgb, bool) {
     let pal = OIL[(c.r(1) * 4.0) as usize % 4].map(rgb);
     let [top, hor, cloud, cshadow, far, near, forest, meadow, dark] = pal;
@@ -510,8 +470,7 @@ fn oil_scene_sky(c: &Ctx, ua: f32, v: f32, pal: &[Rgb; 9], horizon: f32) -> (Rgb
 
 fn oil(c: &Ctx, u: f32, v: f32, x: u32, y: u32) -> Rgb {
     let (col, across) = oil_scene(c, u, v);
-    // The dabs of the brush, longer along the stroke, each of one colour: the nearest of the
-    // scattered middles. Dabs on a plain grid drew bands across the canvas.
+    // Dabs on a plain grid draw bands across the canvas.
     let (cu, cv) = if across {
         (0.034, 0.011)
     } else {
@@ -551,7 +510,6 @@ fn tone(c: &Ctx, u: f32, v: f32) -> f32 {
     t += 0.12 * smooth(0.55, 0.75, cl) * smooth(horizon, 0.1, v);
     match subject {
         3 => {
-            // Mountains: ridges with sharp peaks, snow on the light side, a lake below.
             let ridge = horizon
                 - 0.25 * (1.0 - (c.f(ua, 0.0, 0.35, 1.0, 22) - 0.5).abs() * 2.0).powf(1.5)
                 - 0.05;
@@ -574,7 +532,6 @@ fn tone(c: &Ctx, u: f32, v: f32) -> f32 {
             return t.clamp(0.0, 1.0);
         }
         2 => {
-            // A bridge of stone with one arch over a river between banks of trees.
             let water = horizon + 0.02;
             if v > horizon - 0.06 && v < water {
                 t = 0.55 + 0.3 * c.f(ua, v, 0.05, 0.05, 26);
@@ -609,7 +566,6 @@ fn tone(c: &Ctx, u: f32, v: f32) -> f32 {
         t = 0.38 + 0.35 * (v - horizon) + 0.25 * (c.f(ua, v, 0.15, 0.05, 31) - 0.5);
     }
     if subject == 1 {
-        // A cottage with a pitched roof, a door and windows, and a fence.
         let (hx, foot) = (0.3 + 0.4 * c.r(32), horizon + 0.06);
         let (hw, hh) = (0.16, 0.12);
         let dx = (ua - hx * c.aspect).abs();
@@ -635,7 +591,6 @@ fn tone(c: &Ctx, u: f32, v: f32) -> f32 {
             t = 0.85;
         }
     }
-    // A tree: a trunk and a crown of several clumps, lit from the upper left.
     let tx = if subject == 1 {
         0.82
     } else {
@@ -728,8 +683,6 @@ fn etching(c: &Ctx, u: f32, v: f32, x: u32, y: u32) -> Rgb {
     scale(col, 1.0 + 0.04 * c.grain(x, y, 2))
 }
 
-/// A line of small marks like hand-written or printed text: centred at (cu, cv), `len` long
-/// and `h` high. Gives the ink from 0 to 1.
 #[allow(clippy::too_many_arguments)]
 fn marks(c: &Ctx, u: f32, v: f32, cu: f32, cv: f32, len: f32, h: f32, salt: u32) -> f32 {
     if (u - cu).abs() > len / 2.0 || (v - cv).abs() > h / 2.0 {
@@ -893,7 +846,6 @@ fn photo(c: &Ctx, u: f32, v: f32, x: u32, y: u32) -> Rgb {
     let mut l: f32;
     match scene {
         0 => {
-            // A misty shore: a forest across the lake, soft in the mist, mirrored.
             let horizon = 0.48 + 0.1 * c.r(131);
             let mv = if v > horizon { 2.0 * horizon - v } else { v };
             l = 0.74 + 0.16 * (mv / horizon);
@@ -922,7 +874,6 @@ fn photo(c: &Ctx, u: f32, v: f32, x: u32, y: u32) -> Rgb {
             }
         }
         1 => {
-            // A coast: clouds, the sea, and rocks in front.
             let horizon = 0.42 + 0.12 * c.r(140);
             if v < horizon {
                 l = 0.6 + 0.28 * (v / horizon);
@@ -943,7 +894,6 @@ fn photo(c: &Ctx, u: f32, v: f32, x: u32, y: u32) -> Rgb {
             }
         }
         2 => {
-            // A lake with a wooded island, mirrored in the still water.
             let horizon = 0.5 + 0.08 * c.r(150);
             let mv = if v > horizon { 2.0 * horizon - v } else { v };
             l = 0.66 + 0.22 * (mv / horizon);
@@ -970,7 +920,6 @@ fn photo(c: &Ctx, u: f32, v: f32, x: u32, y: u32) -> Rgb {
             }
         }
         _ => {
-            // A field in winter: snow, a line of trees far away, and fence posts.
             let horizon = 0.55 + 0.1 * c.r(160);
             l = 0.72 + 0.2 * (v / horizon);
             let top = spruces(c, ua, horizon - 0.02, 18.0, 0.05, 161);
@@ -1181,7 +1130,6 @@ fn field(c: &Ctx, u: f32, v: f32, x: u32, y: u32) -> Rgb {
             }
         }
         1 => {
-            // Two large panels of thin paint that overlap.
             for k in 0..2u32 {
                 let (x0, y0) = (0.08 + 0.3 * c.r(201 + k), 0.08 + 0.35 * c.r(203 + k));
                 let (x1, y1) = (
@@ -1195,7 +1143,6 @@ fn field(c: &Ctx, u: f32, v: f32, x: u32, y: u32) -> Rgb {
             }
         }
         _ => {
-            // A disc over a horizon.
             let horizon = 0.55 + 0.15 * c.r(204);
             if fv > horizon {
                 col = scale(pal[1], 0.9 + 0.2 * c.f(u, v, 0.12, 0.04, 205));
@@ -1246,7 +1193,6 @@ fn linocut(c: &Ctx, u: f32, v: f32, x: u32, y: u32) -> Rgb {
     let mut col: Rgb;
     match scene {
         0 => {
-            // Birches: white trunks with dark marks against a dark wood, a coloured sky.
             let sky = lv < 0.25 + 0.05 * c.f(la, 0.0, 0.2, 1.0, 223);
             col = if sky { mix(paper, colour, 0.85) } else { dark };
             if !sky && cut(224, false) > 0.5 {
@@ -1263,7 +1209,6 @@ fn linocut(c: &Ctx, u: f32, v: f32, x: u32, y: u32) -> Rgb {
             }
         }
         1 => {
-            // Waves under a sun.
             let (sx, sy) = ((0.3 + 0.4 * c.r(250)) * c.aspect, 0.2);
             let r = ((la - sx).powi(2) + (lv - sy).powi(2)).sqrt();
             col = if r < 0.11 { colour } else { paper };
@@ -1281,7 +1226,6 @@ fn linocut(c: &Ctx, u: f32, v: f32, x: u32, y: u32) -> Rgb {
             }
         }
         _ => {
-            // Hills in layers.
             col = mix(paper, colour, 0.25);
             for k in 0..4u32 {
                 let base = 0.35 + k as f32 * 0.16;

@@ -1,10 +1,4 @@
-//! The business logic of the reader. It has no UI dependency.
-//!
-//! [`ReaderDoc`] opens an EPUB and gives, for each chapter, a render tree: blocks with
-//! styled runs of text. Each run carries the canonical-text offsets of its characters
-//! (see `ryn_formats::ChapterText`), so a highlight anchor and a reading position are
-//! offsets in the same text. It also gives the table of contents, the footnote text of
-//! footnote references, and the highlights that can be placed in a chapter.
+//! The business logic of the reader.
 
 #![cfg_attr(not(test), warn(clippy::unwrap_used))]
 
@@ -28,125 +22,74 @@ mod tree;
 
 pub use tree::ImageInfo;
 
-/// The largest image entry that the reader shows, after decompression.
-/// The largest image of the real books of `corpus/` is about
-/// 0.9 MB. A larger entry gives no image block.
+/// A larger entry, after decompression, gives no image block. The largest real image of `corpus/`
+/// is about 0.9 MB.
 const MAX_IMAGE_SIZE: usize = 64 * 1024 * 1024;
 
-/// The characters of the text that a bookmark keeps. Two lines of the list show about 90
-/// of them; a narrow font shows more.
+/// Two lines of the list show about 90 characters; a narrow font shows more.
 const BOOKMARK_TEXT: usize = 200;
 
-/// The most bytes of image entries that the render of one chapter decompresses.
-/// The images of the whole of the largest real book of `corpus/`
-/// are about 17 MB together. Once a chapter decompressed this many bytes, its further
-/// images that were not read before give no image block.
+/// After this many decompressed bytes, new images of the chapter do not show. All images of the
+/// largest real book of `corpus/` are about 17 MB.
 const MAX_CHAPTER_IMAGE_BYTES: u64 = 1024 * 1024 * 1024;
 
-/// The most bytes of style sheet entries that the render of one chapter decompresses.
-/// The largest style sheet of `corpus/` is about 16 KB, and a
-/// [`css::Stylesheet`] reads at most [`css::MAX_CSS_BYTES`] of CSS. Once a chapter
-/// decompressed this many bytes, its further sheets are not read.
+/// After this many decompressed bytes, the further sheets of the chapter are not read. The largest
+/// real sheet of `corpus/` is about 16 KB.
 const MAX_CHAPTER_CSS_BYTES: u64 = 512 * 1024 * 1024;
 
-/// The most bytes that the reader writes into the image folder of one book,
-/// counted with the files that the folder already holds. The
-/// images of the whole of the largest real book of `corpus/` are about 17 MB together.
-/// Once the folder holds this many bytes, an image that is not in it yet gives no image
-/// block.
+/// Counts the files that the folder already holds. A new image over this does not show. All images
+/// of the largest real book are about 17 MB.
 const MAX_BOOK_IMAGE_BYTES: u64 = 4 * 1024 * 1024 * 1024;
 
-/// The most files that the reader writes into the image folder of one book,
-/// counted with the files that the folder already holds. A file
-/// takes at least one block of the disk (4 KiB on ext4 and APFS) whatever its length, so
-/// 100,000 images of one pixel took about 410 MB. A comic of 2,000 pages has 2,000 images.
-/// Once the folder holds this many files, an image that is not in it yet gives no image
-/// block.
+/// Each file takes at least one block of the disk (4 KiB on ext4 and APFS), whatever its length. A
+/// comic of 2,000 pages has 2,000 images.
 const MAX_BOOK_IMAGE_FILES: usize = 10_000;
 
-/// What a read that fails takes from a budget of decompressed bytes. `Epub::read_entry`
-/// can decompress up to its own limit of 256 MiB (`MAX_ENTRY_SIZE` of `ryn-formats`)
-/// before it gives an error, for an entry that is too large or whose checksum is wrong.
-/// A failed read is charged as if it decompressed all of that, so that many references
-/// to too-large entries cannot get around the budget.
+/// `Epub::read_entry` can decompress 256 MiB (`MAX_ENTRY_SIZE` of `ryn-formats`) before it gives an
+/// error, so a failed read costs all of that.
 const FAILED_READ_COST: u64 = 256 * 1024 * 1024;
 
-/// The most steps of work that the render of one chapter spends on the text of its
-/// footnotes (`ChapterText::note_within`; one note takes at most 64,000 steps). A real
-/// footnote takes about one step for each character, so this is some ten thousand real
-/// notes. Without a total, a chapter of many footnote references to one note that uses
-/// all of its steps costs the steps of that note once for each reference.
-/// Once the steps are spent, a footnote reference shows without the
-/// text of its note.
+/// A real footnote takes about one step for each character; one note takes at most 64,000. After
+/// this, a reference shows without the text of its note.
 const MAX_CHAPTER_NOTE_STEPS: usize = 16_000_000;
 
-/// The most entries of the table of contents that the reader keeps. A Bible with an
-/// entry for each verse has about 31,000. The entries after this many are left out:
-/// each entry is resolved and becomes a row of the view.
+/// The entries after this many are left out. A Bible with an entry for each verse has about 31,000.
 const MAX_TOC_ENTRIES: usize = 100_000;
 
 pub struct ReaderDoc {
     epub: RefCell<Epub>,
     text: BookText,
     spine: Vec<String>,
-    /// The first spine index of each chapter path ([`BookText::chapter_path`]), so that a
-    /// lookup does not read the whole spine.
     chapter_indices: HashMap<String, usize>,
     toc: Vec<TocEntry>,
     image_dir: PathBuf,
-    /// The image of each resolved path that a chapter asked for: `None` for an entry
-    /// that the book does not have or that the reader does not show. An image is then
-    /// decompressed once, not once for each reference.
     images: RefCell<HashMap<String, Option<ImageInfo>>>,
-    /// The bytes that this doc may still write into `image_dir`, below
-    /// [`MAX_BOOK_IMAGE_BYTES`]. `None` until the first write, which counts the files
-    /// that the folder already holds.
     write_room: Cell<Option<u64>>,
-    /// The files that this doc may still write into `image_dir`, below
-    /// [`MAX_BOOK_IMAGE_FILES`]. `None` until the first write, which counts the files that
-    /// the folder already holds.
     files_left: Cell<Option<usize>>,
-    /// The text of each style sheet that a chapter read, by its resolved path: `None` for a
-    /// sheet that does not read. A sheet then decompresses once for the book, not once for
-    /// each chapter. The texts hold at most `css::MAX_CSS_BYTES` together; a sheet that does
-    /// not fit is read again by each chapter that links it.
     sheets: RefCell<SheetCache>,
-    /// The sheet of the style sheets of the last chapter: the next chapter with the same
-    /// sheets does not read their CSS again.
     parsed_sheets: css::ParsedSheets,
 }
 
-/// The highlights of a chapter that the reader placed
-/// ([`ReaderDoc::place_and_find_moved`]).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Placed {
-    /// The highlights in the chapter, in the order of their places.
     pub highlights: Vec<PlacedHighlight>,
-    /// The highlights that the reader found at another place than their anchor.
     pub moved: Vec<MovedHighlight>,
 }
 
-/// A highlight that the reader found at another place than its anchor. The core stores it
-/// at that place.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MovedHighlight {
     pub id: String,
-    /// The anchor that the highlight has.
     pub from: AnnotationAnchor,
-    /// The anchor of the place where the reader found it.
     pub to: AnnotationAnchor,
-    /// The location of that place, if the book gives one.
     pub location: Option<AnnotationLocation>,
 }
 
-/// The style sheets that [`ReaderDoc`] keeps.
 #[derive(Default)]
 struct SheetCache {
     texts: HashMap<String, Option<String>>,
     bytes: usize,
 }
 
-/// The bytes of the files directly in `dir`, or 0 if it cannot be read.
 fn folder_size(dir: &Path) -> u64 {
     fs::read_dir(dir).map_or(0, |entries| {
         entries
@@ -158,7 +101,6 @@ fn folder_size(dir: &Path) -> u64 {
     })
 }
 
-/// The count of the files directly in `dir`, or 0 if it cannot be read.
 fn folder_files(dir: &Path) -> usize {
     fs::read_dir(dir).map_or(0, |entries| {
         entries
@@ -169,12 +111,10 @@ fn folder_files(dir: &Path) -> usize {
     })
 }
 
-/// The directory of a path inside the archive, with a final `/`, or empty.
 fn directory(path: &str) -> &str {
     path.rfind('/').map_or("", |i| &path[..=i])
 }
 
-/// True for an href with a URL scheme, for example `https:` or `mailto:`.
 fn leaves_the_book(href: &str) -> bool {
     href.split(['/', '#', '?'])
         .next()
@@ -185,25 +125,20 @@ fn spaced(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// The title of an entry of the table of contents, on one line and under the clean text
-/// rule of `ryn_parse::clean`. A title of only removed characters is empty, and
-/// the entry does not show.
 fn label(text: &str) -> String {
     spaced(&ryn_parse::clean::clean_text(text))
 }
 
 impl ReaderDoc {
-    /// Opens the EPUB at `path`. Images go to `image_dir` when a chapter needs them.
     pub fn open(path: &Path, image_dir: &Path) -> Result<ReaderDoc, FormatError> {
-        // The text first: its read of the package file is gone before the book opens, so
-        // one parsed package file is in memory at a time.
+        // The text first: its read of the package file is gone before the book opens, so one parsed
+        // package file is in memory at a time.
         let text = BookText::open_for_reading(path)?;
         let epub = Epub::open(path)?;
         let spine = epub.spine_documents();
         let mut chapter_indices = HashMap::new();
         let mut seen = HashSet::new();
         for (i, path) in spine.iter().enumerate() {
-            // A path that the spine repeats is looked up once.
             if !seen.insert(path.as_str()) {
                 continue;
             }
@@ -224,18 +159,15 @@ impl ReaderDoc {
             sheets: RefCell::new(SheetCache::default()),
             parsed_sheets: css::ParsedSheets::default(),
         };
-        // One open of the book: its package file can take some hundred MB as a tree.
         let toc = doc.read_toc(&mut doc.epub.borrow_mut());
         doc.toc = toc;
         Ok(doc)
     }
 
-    /// The chapter paths in spine order.
     pub fn chapters(&self) -> &[String] {
         &self.spine
     }
 
-    /// The canonical-text length of each chapter, in spine order.
     pub fn chapter_lengths(&self) -> Vec<u32> {
         self.spine
             .iter()
@@ -251,8 +183,6 @@ impl ReaderDoc {
         self.text.chapter(self.spine.get(index)?)
     }
 
-    /// The spine index of a chapter path. A path in another Unicode form or ASCII case
-    /// matches.
     pub fn chapter_index(&self, path: &str) -> Option<usize> {
         let path = self.text.chapter_path(path)?;
         self.chapter_indices.get(path).copied()
@@ -275,8 +205,6 @@ impl ReaderDoc {
         Some((index, self.spine[index].clone(), fragment))
     }
 
-    /// The target of a link of the chapter `from`. A link that leaves the book has its
-    /// address and the chapter `from`.
     fn link(&self, from: &str, href: &str) -> Option<LinkTarget> {
         if leaves_the_book(href) {
             let address = ryn_api::web_link_address(href)?;
@@ -298,8 +226,6 @@ impl ReaderDoc {
         })
     }
 
-    /// The text of the footnote of a link of the chapter `from`. `steps` holds the steps
-    /// of work that the chapter may still spend on its notes ([`MAX_CHAPTER_NOTE_STEPS`]).
     fn footnote(
         &self,
         from: &str,
@@ -324,9 +250,6 @@ impl ReaderDoc {
         self.epub.borrow_mut().read_entry(path).ok().flatten()
     }
 
-    /// Like [`ReaderDoc::read`], for an entry of at most `limit` bytes, and takes the
-    /// decompressed bytes from `budget`. A read that fails takes at least
-    /// [`FAILED_READ_COST`]; an entry that the book does not have takes nothing.
     fn read_charged(&self, path: &str, limit: u64, budget: &Cell<u64>) -> Option<Vec<u8>> {
         let mut read = ReadBudget::new(budget.get());
         let result = self
@@ -342,9 +265,6 @@ impl ReaderDoc {
         bytes
     }
 
-    /// The text of the style sheet at `css_path`, from the sheets that the book read
-    /// before, else read now with the bytes taken from `budget`. A sheet over
-    /// `css::MAX_CSS_BYTES` does not read: a [`css::Stylesheet`] would read no more of it.
     fn style_sheet(&self, css_path: &str, budget: &Cell<u64>) -> Option<String> {
         if let Some(known) = self.sheets.borrow().texts.get(css_path) {
             return known.clone();
@@ -364,16 +284,13 @@ impl ReaderDoc {
         text
     }
 
-    /// The image file of `src` in the chapter at `from`. `budget` holds the bytes that
-    /// the chapter may still decompress for its images.
     fn image(&self, from: &str, src: &str, budget: &Cell<u64>) -> Option<ImageInfo> {
         if leaves_the_book(src) {
             return None;
         }
         let resolved = ryn_formats::resolve_href(directory(from), src);
-        // The cache and the copy in the image folder key on the entry that a read of the
-        // path finds, not on the spelling of the reference: the spellings of one entry in
-        // other ASCII cases are one image, read and written once.
+        // The key is the entry that a read finds, not the spelling of the reference: other ASCII
+        // cases of one entry are one image.
         let path = if self.images.borrow().contains_key(&resolved) {
             resolved
         } else {
@@ -386,7 +303,6 @@ impl ReaderDoc {
         match known {
             Some(None) => return None,
             Some(Some(info)) if info.path.is_file() => return Some(info),
-            // Not asked for yet, or its file in the image folder is gone.
             _ => {}
         }
         if budget.get() == 0 {
@@ -396,14 +312,8 @@ impl ReaderDoc {
             self.images.borrow_mut().insert(path, None);
             return None;
         };
-        // Only an image goes into the image folder: bytes that are no image would take
-        // the disk for nothing. An image that takes more than
-        // `ryn_formats::MAX_DECODED_IMAGE_BYTES` when it decodes does not go there either:
-        // the window would decode it. An SVG image goes there only
-        // under a name of an SVG file, and if it passes the check of an SVG image: the
-        // window draws it with resvg (`image::drawable`). A raster image goes there only
-        // as the format that its name gives, and if all the frames that the window decodes
-        // take at most `MAX_DECODED_IMAGE_BYTES` (`ryn_formats::raster::book_image_shows`).
+        // The window decodes each file of the image folder, so an image that it must not decode
+        // does not go there.
         let drawable = (bytes.len() <= MAX_IMAGE_SIZE
             && image::is_image(&bytes)
             && !ryn_formats::image_too_large(&bytes)
@@ -415,9 +325,7 @@ impl ReaderDoc {
                 self.images.borrow_mut().insert(path, None);
                 return None;
             }
-            // The window inflates the colour profile of a PNG and keeps each of its text
-            // chunks: a PNG with a profile or many text chunks goes there without them
-            // (`ryn_formats::raster::png_for_window`).
+            // The window inflates the colour profile of a PNG and keeps each of its text chunks.
             Some(image::Drawable::Picture) => {
                 let bytes = ryn_formats::raster::png_for_window(&bytes).unwrap_or(bytes);
                 let size = image::dimensions(&bytes).unzip();
@@ -449,8 +357,6 @@ impl ReaderDoc {
             });
             let size = bytes.len() as u64;
             if size > room || files_left == 0 {
-                // The image folder of the book is full: the room only gets smaller while
-                // the doc is open, so the image is not read again.
                 self.write_room.set(Some(room));
                 self.files_left.set(Some(files_left));
                 self.images.borrow_mut().insert(path, None);
@@ -470,7 +376,6 @@ impl ReaderDoc {
         Some(info)
     }
 
-    /// The render tree of chapter `index`, without highlights.
     pub fn chapter(&self, index: usize) -> Result<RenderChapter, FormatError> {
         let path = self
             .spine
@@ -478,20 +383,14 @@ impl ReaderDoc {
             // Not UI text: an error for developers: the reader asks only for a chapter of the book.
             .ok_or_else(|| FormatError::Malformed(format!("no chapter {index}")))?
             .clone();
-        // A spine document that is missing or does not read (too large, a wrong checksum)
-        // shows as an empty chapter: the other chapters of the book still read.
-        // A document whose bytes are another kind of file (a MOBI book named `.xhtml`)
-        // shows as an empty chapter too (`is_binary_document`).
+        // A document that does not read, or that is another kind of file, is an empty chapter: the
+        // other chapters of the book still read.
         let bytes = self
             .read(&path)
             .filter(|bytes| !ryn_formats::is_binary_document(bytes))
             .unwrap_or_default();
         let html = ryn_formats::decode_text_file(&bytes);
         drop(bytes);
-        // Each style sheet is read once for the chapter, whatever the number of links and
-        // their spellings.
-        // The sheets of a chapter decompress at most MAX_CHAPTER_CSS_BYTES, and a sheet
-        // that fails to read counts too.
         let sheets_read: RefCell<HashSet<String>> = RefCell::new(HashSet::new());
         let css_budget = Cell::new(MAX_CHAPTER_CSS_BYTES);
         let style_sheet = |href: &str| {
@@ -524,9 +423,6 @@ impl ReaderDoc {
         })
     }
 
-    /// The highlights of chapter `index`, placed by their anchors. `group` holds the
-    /// content hashes of the book's file group (the EPUB that the reader opened, and the
-    /// original that it was converted from, if any).
     pub fn place_highlights(
         &self,
         index: usize,
@@ -536,10 +432,7 @@ impl ReaderDoc {
         self.place(index, group, None, annotations).highlights
     }
 
-    /// [`ReaderDoc::place_highlights`], with the highlights that the reader found at
-    /// another place than their anchor (`ryn_formats::Placement::Found`): a new edition
-    /// of the book, or new rules of the canonical text. `hash` is the content hash of the
-    /// EPUB that the reader opened: the new anchor names it.
+    /// `hash` is of the EPUB that the reader opened: the new anchor names it.
     pub fn place_and_find_moved(
         &self,
         index: usize,
@@ -550,7 +443,6 @@ impl ReaderDoc {
         self.place(index, group, Some(hash), annotations)
     }
 
-    /// The highlights of chapter `index`, and with `hash`, the highlights at a new place.
     fn place(
         &self,
         index: usize,
@@ -599,8 +491,6 @@ impl ReaderDoc {
         placed
     }
 
-    /// The context (with its footnotes) and the location of a range of chapter `index`:
-    /// the same capture as for a Kobo highlight that is anchored in the library EPUB.
     pub fn capture(
         &self,
         index: usize,
@@ -613,20 +503,12 @@ impl ReaderDoc {
         ))
     }
 
-    /// The title of the table-of-contents entry that holds `offset` of chapter `index`:
-    /// the entry with the greatest place at or before it, in any order of the list
-    /// ([`ryn_api::toc::current_entry`], as the running head).
     pub fn chapter_title(&self, index: usize, offset: u32) -> Option<String> {
         let chapter = u32::try_from(index).ok()?;
         let entry = ryn_api::toc::current_entry(&self.toc, chapter, offset)?;
         self.toc.get(entry).map(|e| e.title.clone())
     }
 
-    /// A bookmark of `position`, with the path of its chapter and the start of the text that
-    /// the page shows at the place (without the readings of ruby and other hidden text).
-    /// The bookmark keeps these texts for its row while the book is not laid out, and they
-    /// do not change later. The core and the copy of a book that reads offline make them
-    /// with this code. `None` for a chapter that the book does not have.
     pub fn bookmark(
         &self,
         position: &ReadingPosition,
@@ -645,14 +527,10 @@ impl ReaderDoc {
         })
     }
 
-    /// Moves `bookmark`, which another file of the book has, to the place of its text
-    /// (`ryn_formats::carry_bookmarks`).
     pub fn carry_bookmark(&self, bookmark: &mut Bookmark) {
         ryn_formats::carry_bookmarks(&self.text, std::slice::from_mut(bookmark));
     }
 
-    /// The table of contents from the EPUB 3 navigation document, or from the NCX. Without
-    /// either, each chapter is an entry.
     fn read_toc(&self, epub: &mut Epub) -> Vec<TocEntry> {
         let mut entries = Vec::new();
         if let Some(nav) = epub.nav_document()
@@ -695,8 +573,6 @@ impl ReaderDoc {
     }
 }
 
-/// The start of `text` for a bookmark: at most [`BOOKMARK_TEXT`] characters, on one line,
-/// without a word that the end cuts.
 fn bookmark_text(text: &str) -> String {
     let line = spaced(text);
     if line.chars().count() <= BOOKMARK_TEXT {
@@ -717,24 +593,18 @@ fn attribute<'a>(attrs: &'a [(&str, String)], name: &str) -> Option<&'a str> {
         .filter(|v| !v.is_empty())
 }
 
-/// `(href, title, depth)` of each link of the `toc` navigation of an EPUB 3 nav document.
-/// A heading without a link (`<li><span>Part One</span><ol>…`, which EPUB 3 allows) is
-/// an entry with the target of the first link in its list item, so its chapters stay
-/// under it. A heading without a link after it makes no entry.
+/// EPUB 3 allows a heading without a link (`<li><span>Part One</span><ol>`): it takes the target of
+/// the next link in its item.
 fn nav_toc(src: &str) -> Vec<(String, String, u32)> {
     let mut out: Vec<(String, String, u32)> = Vec::new();
     let mut nav_depth = 0usize;
     let mut toc_at: Option<usize> = None;
     let mut lists = 0u32;
     let mut link: Option<(String, String)> = None;
-    // For each open `li` of the toc: the count of lists at its start, and the index in
-    // `out` of its entry: its first link, or its heading without a link, whose target
-    // is empty until a link gives it.
+    // For each open `li`: the count of open lists at its start, and the index of its entry in
+    // `out`.
     let mut items: Vec<(u32, Option<usize>)> = Vec::new();
-    // The text of a `span` heading of the innermost `li`, while it is open.
     let mut heading: Option<String> = None;
-    // The entries of the headings that wait for the target of the next link, in order.
-    // Each waits once, so the time stays linear.
     let mut waiting: Vec<usize> = Vec::new();
     for token in Tokenizer::new(src) {
         if out.len() >= MAX_TOC_ENTRIES {
@@ -783,8 +653,6 @@ fn nav_toc(src: &str) -> Vec<(String, String, u32)> {
                 }
                 "ol" | "ul" if toc_at.is_some() => lists = lists.saturating_sub(1),
                 "li" if toc_at.is_some() => {
-                    // A heading without a link after it makes no entry. No entry
-                    // follows it, because a link would have given it its target.
                     if let Some((_, Some(entry))) = items.pop()
                         && waiting.last() == Some(&entry)
                     {
@@ -807,7 +675,6 @@ fn nav_toc(src: &str) -> Vec<(String, String, u32)> {
                 }
                 "a" => {
                     if let Some((href, title)) = link.take() {
-                        // The first link after a heading without a link is its target.
                         for entry in waiting.drain(..) {
                             if let Some((target, ..)) = out.get_mut(entry) {
                                 target.clone_from(&href);
@@ -838,13 +705,9 @@ fn nav_toc(src: &str) -> Vec<(String, String, u32)> {
     out
 }
 
-/// `(src, title, depth)` of each `navPoint` of an NCX `navMap`.
 fn ncx_toc(src: &str) -> Vec<(String, String, u32)> {
     let mut out = Vec::new();
-    // For each open navPoint: its title and source, filled as they come.
     let mut open: Vec<(usize, String, Option<String>)> = Vec::new();
-    // The navPoints that are open past `MAX_TOC_ENTRIES`: they get no entry and no frame,
-    // so the frames stay as few as the entries.
     let mut skipped = 0usize;
     let mut in_map = false;
     let mut in_text = false;
@@ -860,7 +723,6 @@ fn ncx_toc(src: &str) -> Vec<(String, String, u32)> {
                     if skipped > 0 || out.len() >= MAX_TOC_ENTRIES {
                         skipped += 1;
                     } else {
-                        // Reserve the entry now, so a parent comes before its children.
                         let depth = bounded_depth(u32::try_from(open.len()).unwrap_or(u32::MAX));
                         out.push((String::new(), String::new(), depth));
                         open.push((out.len() - 1, String::new(), None));
@@ -903,7 +765,6 @@ fn ncx_toc(src: &str) -> Vec<(String, String, u32)> {
 }
 
 // fuzz_api start
-/// The parsers that the fuzz targets of `fuzz/` call. Not an API.
 #[doc(hidden)]
 pub mod fuzz_api {
     pub use crate::tree::build_chapter as tree_build_chapter;

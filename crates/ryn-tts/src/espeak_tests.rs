@@ -24,8 +24,6 @@ fn a_sentence_splits_into_clauses_with_their_marks() {
 
 #[test]
 fn a_mark_before_a_closing_quote_ends_its_clause() {
-    // tools/tts-check/data/sentences/ru.txt: without the "?", the voice ran "вечером"
-    // into "спросил", and Whisper heard "спасибо".
     assert_eq!(
         clauses(
             "\"Ты правда думаешь, что он вернётся сегодня вечером?\" спросил Фома, складывая письмо пополам."
@@ -47,7 +45,6 @@ fn a_mark_before_a_closing_quote_ends_its_clause() {
             ("\"now", Some('!')),
         ]
     );
-    // A quote inside a word stays: "rock'n'roll".
     assert_eq!(
         clauses("It was rock.'n'roll, then."),
         [("It was rock.'n'roll", Some(',')), ("then", Some('.'))]
@@ -78,7 +75,6 @@ fn the_voice_of_kokoro_follows_the_language() {
     assert_eq!(kokoro_voice("de-DE"), None);
 }
 
-/// The real program: only where `find` finds it.
 #[test]
 fn espeak_ng_writes_ipa_with_the_marks_of_the_text() {
     let Some(espeak) = Espeak::new("fr-fr", None) else {
@@ -103,10 +99,9 @@ fn a_full_width_mark_ends_a_clause_without_a_space() {
     );
 }
 
-/// The version of espeak-ng that Readwyn ships (`tools/espeak-build`, `VERSION`).
+/// The `VERSION` of `tools/espeak-build`.
 const SHIPPED: &str = "1.52.0";
 
-/// True if `line`, the answer to `espeak-ng --version`, names the version [`SHIPPED`].
 fn is_shipped(line: &str) -> bool {
     line.split_whitespace().any(|word| word == SHIPPED)
 }
@@ -120,8 +115,7 @@ fn the_version_line_of_espeak_ng_names_the_shipped_version() {
     assert!(!is_shipped(&line("1.51")));
 }
 
-/// espeak-ng 1.51, the package of Ubuntu 24.04, writes other pinyin ("Øe1_" for "你好"), so
-/// a computer with only that program does not run the test.
+/// espeak-ng 1.51, the package of Ubuntu 24.04, writes other pinyin ("Øe1_" for "你好").
 #[test]
 fn espeak_ng_writes_pinyin_for_a_voice_that_learned_it() {
     let Some(espeak) = Espeak::pinyin("cmn", None) else {
@@ -153,16 +147,11 @@ fn the_data_of_a_pack_wins_over_the_data_of_the_program() {
         return;
     };
     assert_eq!(espeak.data(), Some(dir.path()));
-    // A folder without data keeps the data that the program knows.
     let empty = tempfile::tempdir().expect("dir");
     let espeak = Espeak::new("cs", Some(empty.path())).expect("espeak-ng is found above");
     assert_ne!(espeak.data(), Some(empty.path()));
 }
 
-/// A clause larger than a pipe buffer goes in while the IPA comes out: espeak-ng never
-/// blocks on a full pipe. A fake program with the same pipe behavior stands in for it:
-/// it ignores its arguments and writes its input back.
-// The fake is a shell script, which only a Unix system runs.
 #[cfg(unix)]
 #[test]
 fn a_clause_larger_than_the_pipe_buffer_completes() {
@@ -177,9 +166,6 @@ fn a_clause_larger_than_the_pipe_buffer_completes() {
     };
     let clause = "word ".repeat(60_000);
     assert_eq!(clause.len(), 300_000);
-    // `ryn_test_rules::script::write` holds no write handle of the script, so the system
-    // runs it at once.
     let ipa = espeak.run(&clause).expect("phonemes");
-    // The output is one line: `clean` trims its last space.
     assert_eq!(ipa, clause.trim_end());
 }

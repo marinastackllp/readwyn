@@ -1,7 +1,3 @@
-//! The forms of Japanese that the code makes, the fault W15 of the second Windows review:
-//! the name of a direction in a sentence never breaks. The language of a process is set
-//! once, before its first text, so these tests have a binary of their own.
-
 mod directions_in_sentences;
 
 use directions_in_sentences::{stays_whole, texts};
@@ -16,9 +12,6 @@ fn japanese() {
     assert_eq!(ryn_text::language(), "ja");
 }
 
-/// W15: the hint of a value that moves back names the direction "デバイス → Readwyn", the
-/// label of its tab. On Windows the line broke inside "デバイス": the no-break spaces beside
-/// "→" hold only the characters beside them. The whole name stays on one line.
 #[test]
 fn the_direction_in_the_hint_of_a_value_that_moves_back_stays_whole() {
     japanese();
@@ -48,9 +41,6 @@ fn the_direction_in_the_hint_of_a_value_that_moves_back_stays_whole() {
     assert!(hint.contains(shown), "{hint:?} has the name {shown:?}");
 }
 
-/// W15 on Linux and Windows: each message that names a direction in a sentence keeps the
-/// whole name on one line. The alert of a restore broke "先にデバイ" / "ス → Readwynの同期…"
-/// (settings-ereaders-restore, Linux p6).
 #[test]
 fn each_direction_in_a_sentence_stays_whole() {
     japanese();

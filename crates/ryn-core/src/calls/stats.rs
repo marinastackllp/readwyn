@@ -1,5 +1,3 @@
-//! The area trait `StatsCalls` of [`ryn_api::Backend`] for [`Core`].
-
 use crate::*;
 
 impl StatsCalls for Core {

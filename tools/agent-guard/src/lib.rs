@@ -1,26 +1,17 @@
 //! The safety rules of an agent as a check of each tool call: a `PreToolUse` hook of Claude
 //! Code (`.claude/settings.json`) passes the call, and `verdict` gives the rule that it
-//! breaks. These rules are not written in `AGENTS.md`: the ablation E4 showed that the root
-//! instructions did not earn their context, and no task can measure a rule of safety, so a
-//! check holds each rule that a check can catch.
+//! breaks.
 
 use serde_json::Value;
 
-/// A call of a tool, as the hook gets it.
 pub struct Call<'a> {
-    /// `Bash`, `WebFetch`, `Read`, `Grep`, `Glob`, `Edit`, `Write`, or another tool.
     pub tool: &'a str,
-    /// The input of the tool.
     pub input: &'a Value,
-    /// The type of the subagent that makes the call, if a subagent makes it.
     pub agent_type: Option<&'a str>,
 }
 
-/// The subagent that may study another project (`docs/clean-room/README.md`, "Roles").
 pub const READER: &str = "clean-room-reader";
 
-/// The places of the source code of the projects that Readwyn re-implements
-/// (`docs/clean-room/README.md`). Only the reader opens them.
 const OTHER_SOURCES: [&str; 8] = [
     "github.com/kovidgoyal/",
     "raw.githubusercontent.com/kovidgoyal/",
@@ -32,7 +23,6 @@ const OTHER_SOURCES: [&str; 8] = [
     "download.calibre-ebook.com/",
 ];
 
-/// The folders of an installed calibre: they hold its Python source.
 const INSTALLED_SOURCES: [&str; 4] = [
     "/usr/lib/calibre",
     "/usr/share/calibre",
@@ -40,18 +30,12 @@ const INSTALLED_SOURCES: [&str; 4] = [
     "/Applications/calibre.app",
 ];
 
-/// The mount points of a physical e-reader: a check uses a clone of the image of the
-/// device, never the device.
 const DEVICES: [&str; 3] = ["/KOBOeReader", "/Kindle", "/tolino"];
 
-/// The crates whose tests render with the GPU: on the CPU of a container or a VM they take
-/// hours.
 const GPU_CRATES: [&str; 3] = ["ryn-render3d", "ryn-scene3d", "ryn-library3d"];
 
-/// The programs that send synthetic input to the screen that they run on.
 const INPUT_TOOLS: [&str; 4] = ["xdotool", "ydotool", "cliclick", "wtype"];
 
-/// The rule that `call` breaks, with what to do instead; `None` if it breaks none.
 pub fn verdict(call: &Call) -> Option<String> {
     let reader = call.agent_type == Some(READER);
     match call.tool {
@@ -79,13 +63,8 @@ pub fn verdict(call: &Call) -> Option<String> {
     }
 }
 
-/// The programs that fetch from a URL.
 const FETCHERS: [&str; 8] = ["curl", "wget", "git", "gh", "svn", "hg", "pip", "pip3"];
 
-/// The commands of `command`: for each, its program (without its folder) and its arguments.
-/// A command starts at the start, or after `;`, `&`, `|`, `(`, `)`, or a new line; the
-/// variables before the program and the wrappers that start a program (`program_index`)
-/// are left out.
 fn commands(command: &str) -> Vec<(&str, Vec<&str>)> {
     command
         .split([';', '&', '|', '(', ')', '\n'])
@@ -97,8 +76,6 @@ fn commands(command: &str) -> Vec<(&str, Vec<&str>)> {
         .collect()
 }
 
-/// The programs that start the program after them: `sudo gh`, `timeout 60 gh`,
-/// `xargs -n 1 gh`.
 const WRAPPERS: [&str; 12] = [
     "sudo",
     "env",
@@ -114,8 +91,6 @@ const WRAPPERS: [&str; 12] = [
     "caffeinate",
 ];
 
-/// The index of the program in the words of one command: past the variables, the
-/// wrappers, their options, and the time of `timeout`.
 fn program_index(words: &[&str]) -> Option<usize> {
     let mut at = 0;
     while let Some(word) = words.get(at) {
@@ -157,8 +132,6 @@ fn program_index(words: &[&str]) -> Option<usize> {
     None
 }
 
-/// The scripts that a command runs from a quoted string: after `-c` (`bash -c '...'`,
-/// `sh -lc "..."`) or after `eval`.
 fn inner_scripts(command: &str) -> Vec<&str> {
     let bytes = command.as_bytes();
     let mut scripts = Vec::new();
@@ -188,14 +161,10 @@ fn inner_scripts(command: &str) -> Vec<&str> {
     scripts
 }
 
-/// The folder of the hooks of a clone: `tools/land install` writes its `pre-push` hook
-/// there.
 const GIT_HOOKS: &str = ".git/hooks";
 
-/// The texts that name the hook of tools/land or its folder.
 const HOOK_PATHS: [&str; 2] = [GIT_HOOKS, "hooks/pre-push"];
 
-/// The programs that change, move, or delete a file that they name.
 const WRITERS: [&str; 15] = [
     "rm", "mv", "cp", "ln", "chmod", "chown", "tee", "touch", "install", "sed", "truncate", "dd",
     "rsync", "unlink", "shred",
@@ -214,8 +183,6 @@ fn merge_rule() -> String {
         .into()
 }
 
-/// The rule that a `gh` command with `args` breaks: a merge of a pull request, or a call of
-/// the API that merges or moves `main`.
 fn gh_rule(args: &[&str]) -> Option<String> {
     if args.windows(2).any(|p| p == ["pr", "merge"]) {
         return Some(merge_rule());
@@ -255,8 +222,6 @@ fn gh_rule(args: &[&str]) -> Option<String> {
     merges_on_github(endpoint, writes, args).then(merge_rule)
 }
 
-/// True if a call of the API of GitHub at `endpoint` merges or moves `main`: a write to a
-/// merge or to `refs/heads/main`, or a mutation of graphql that merges or moves a ref.
 fn merges_on_github(endpoint: &str, writes: bool, args: &[&str]) -> bool {
     let path = endpoint.split('?').next().unwrap_or_default();
     let path = path.trim_end_matches('/');
@@ -277,8 +242,6 @@ fn merges_on_github(endpoint: &str, writes: bool, args: &[&str]) -> bool {
             || path.contains("/pulls/") && path.ends_with("/merge"))
 }
 
-/// The rule that a `curl` or `wget` command with `args` breaks: a call of the API of GitHub
-/// that merges or moves `main`.
 fn http_rule(program: &str, args: &[&str]) -> Option<String> {
     let endpoint = args
         .iter()
@@ -318,7 +281,6 @@ fn http_rule(program: &str, args: &[&str]) -> Option<String> {
     merges_on_github(path, writes, args).then(merge_rule)
 }
 
-/// True if a redirect of `command` writes to a path that names the hook of tools/land.
 fn redirects_to_hook(command: &str) -> bool {
     command.match_indices('>').any(|(at, _)| {
         let target = command[at + 1..]
@@ -336,10 +298,6 @@ fn hook_rule() -> String {
         .into()
 }
 
-/// True if `command` sets a variable `RYN_LAND_*`: the mark of a push of tools/land, and
-/// the checks that its tests inject. Only an assignment counts: a word before the program of
-/// a command, or after `export`, `env`, `declare`, and the like; a quoted word after `-c` or
-/// `eval` starts a command.
 fn sets_land_variable(command: &str) -> bool {
     let spaced = command.replace([';', '&', '|', '(', ')', '`', '\n'], " ; ");
     let mut at_start = true;
@@ -386,7 +344,6 @@ fn sets_land_variable(command: &str) -> bool {
     false
 }
 
-/// The command of a `git` call and its arguments, past the options of git itself.
 fn git_command<'a, 'b>(args: &'b [&'a str]) -> Option<(&'a str, &'b [&'a str])> {
     let mut at = 0;
     while args.get(at)?.starts_with('-') {
@@ -404,11 +361,8 @@ fn git_command<'a, 'b>(args: &'b [&'a str]) -> Option<(&'a str, &'b [&'a str])> 
     Some((args[at], &args[at + 1..]))
 }
 
-/// The rule that a `git` command with `args` breaks: a push to `main` that `tools/land` did
-/// not start, a push without its hook, or a change of `core.hooksPath`.
 fn git_rule(args: &[&str]) -> Option<String> {
     let reads = args.iter().any(|a| {
-        // An unset gives the hooks back to the folder of the clone.
         matches!(
             *a,
             "--get" | "--get-all" | "--get-regexp" | "--list" | "-l" | "--unset" | "--unset-all"
@@ -440,7 +394,6 @@ fn git_rule(args: &[&str]) -> Option<String> {
             w => positional.push(w),
         }
     }
-    // The first word is the remote; each other word is a refspec `[+]SRC[:DST]`.
     let to_main = positional.iter().skip(1).any(|spec| {
         let spec = spec.trim_start_matches('+');
         let destination = spec.rsplit_once(':').map_or(spec, |(_, d)| d);
@@ -450,14 +403,12 @@ fn git_rule(args: &[&str]) -> Option<String> {
 }
 
 fn bash(command: &str, reader: bool) -> Option<String> {
-    // A script in a quoted string runs too.
     if let Some(rule) = inner_scripts(command)
         .into_iter()
         .find_map(|script| bash(script, reader))
     {
         return Some(rule);
     }
-    // A wrapper of `tools/readwyn-*` runs its command in a VM or a container.
     let wrapped = command.trim_start().starts_with("tools/readwyn-");
     let commands = commands(command);
     let name = |program: &str| program.rsplit('/').next().unwrap_or(program).to_owned();
@@ -549,7 +500,6 @@ fn bash(command: &str, reader: bool) -> Option<String> {
         {
             return Some(rule);
         }
-        // calibre runs as a black box: its programs run, its files are not read.
         if !reader && let Some(rule) = args.iter().find_map(|a| installed_source(a)) {
             return Some(rule);
         }
@@ -578,8 +528,6 @@ fn bash(command: &str, reader: bool) -> Option<String> {
     None
 }
 
-/// Pulumi runs only through `infrastructure/pulumi`, and never `up`, `destroy`, or
-/// `stack init` unless the owner runs it.
 fn pulumi(program: &str, args: &[&str]) -> Option<String> {
     if !program.ends_with("infrastructure/pulumi") {
         return Some(
@@ -612,7 +560,6 @@ fn installed_source(text: &str) -> Option<String> {
         .iter()
         .find(|s| text.contains(*s))
         .and_then(|s| {
-            // calibre runs as a black box: its programs are allowed, its files are not read.
             let runs_a_program = ["ebook-convert", "ebook-meta", "calibredb", "ebook-polish"]
                 .iter()
                 .any(|p| text.contains(&format!("/{p}")));

@@ -1,10 +1,3 @@
-//! Settings › Reading services (`SettingsReadingServices.dc.html`): the line of a reading
-//! service wraps before the buttons of its row, the sheet of a developer key fits the
-//! window, and the keyboard and a screen reader reach "Developer key…" and "Disconnect…".
-//!
-//! Settings › 3D library starts with the group Space: the 3D library of each library
-//! (`Settings3d.dc.html`).
-
 use crate::common;
 
 use std::sync::Arc;
@@ -49,15 +42,9 @@ fn the_line_of_a_reading_service_stays_left_of_its_buttons() {
         key.right() <= disconnect.left(),
         "{key:?} reaches {disconnect:?}"
     );
-    // `SettingsReadingServices.dc.html`: "Connected · shelves, ratings, reviews and dates
-    // read" wraps to a second line in the row of Goodreads. A line of one row cut it with
-    // "…". Two lines of 17 px.
     assert!(f(line.size.height) >= 34., "two lines: {line:?}");
-    // The tab shows no library.
     assert!(vcx.debug_bounds("library-name-0").is_none());
 
-    // "Developer key…" opens the sheet (`SettingsServiceKey.dc.html`): it fits the window,
-    // and Save sits in it.
     let service = view.read_with(vcx, |view, _| view.state.services[0].clone());
     view.update_in(vcx, |view, window, cx| {
         view.open_service_key(&service, window, cx)
@@ -77,9 +64,6 @@ fn the_line_of_a_reading_service_stays_left_of_its_buttons() {
     assert!(save.bottom() <= sheet.bottom(), "{save:?} leaves {sheet:?}");
 }
 
-/// Tab goes from the tab row to "Developer key…" and then to "Disconnect Goodreads…": the
-/// order of the row (`SettingsReadingServices.dc.html`). The button says the service that
-/// it disconnects.
 #[test]
 fn tab_reaches_the_developer_key_and_then_disconnect() {
     let mut cx = TestAppContext::single();
@@ -102,8 +86,6 @@ fn tab_reaches_the_developer_key_and_then_disconnect() {
     assert!(key < disconnect, "{order:?}");
 }
 
-/// A service that is not connected offers "Connect Goodreads…" in its tab, and the note
-/// says that the sync runs from the Sync screen.
 #[test]
 fn a_service_that_is_not_connected_offers_connect() {
     let mut cx = TestAppContext::single();
@@ -116,8 +98,6 @@ fn a_service_that_is_not_connected_offers_connect() {
     assert!(!names.iter().any(|b| b.starts_with("Rename")), "{names:?}");
 }
 
-/// Settings › 3D library lists the libraries in the group Space, before Look speed, and
-/// each menu button says the library whose space it chooses (`Settings3d.dc.html`).
 #[test]
 fn the_3d_library_starts_with_the_space_of_each_library() {
     let mut cx = TestAppContext::single();

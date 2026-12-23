@@ -6,7 +6,6 @@ use ryn_parse::escape;
 pub struct BookSpec {
     pub title: String,
     pub authors: Vec<String>,
-    /// An ISO 639 code, for example `en` or `ta`.
     pub language: String,
     pub isbn: Option<String>,
     pub description: Option<String>,
@@ -15,26 +14,14 @@ pub struct BookSpec {
     pub date: Option<String>,
     pub series: Option<(String, f64)>,
     pub subjects: Vec<String>,
-    /// Each chapter is a list of paragraphs.
     pub chapters: Vec<Vec<String>>,
     pub cover: Option<Vec<u8>>,
-    /// Printed page starts: chapter index, paragraph index, page label. Each is a page
-    /// break marker (`epub:type="pagebreak"`) at the start of the paragraph.
     pub page_breaks: Vec<(usize, usize, String)>,
-    /// Footnotes: chapter index, paragraph index, note text. Each is a reference
-    /// (`epub:type="noteref"`, text `fn<n>`) at the end of the paragraph and an `aside`
-    /// in `text/notes.xhtml`.
     pub footnotes: Vec<(usize, usize, String)>,
-    /// If true, paragraphs are XHTML fragments (for example with `<em>`), not plain text.
     pub markup: bool,
-    /// Extra XHTML blocks: chapter index, paragraph index, markup. Each goes before that
-    /// paragraph, or at the end of the chapter if the index is the paragraph count.
     pub blocks: Vec<(usize, usize, String)>,
-    /// A style sheet. Each chapter links it as `../styles/book.css`.
     pub css: Option<String>,
-    /// Image files: the name in `images/`, and the bytes.
     pub images: Vec<(String, Vec<u8>)>,
-    /// Table-of-contents entries: chapter index and title. The NCX `navMap` lists them.
     pub toc: Vec<(usize, String)>,
 }
 
@@ -62,7 +49,6 @@ impl BookSpec {
         }
     }
 
-    /// The text of a paragraph as the chapter file holds it.
     fn inner(&self, text: &str) -> String {
         if self.markup {
             text.to_owned()
@@ -110,8 +96,6 @@ impl BookSpec {
         )
     }
 
-    /// A book by "Ann Author" whose chapter `i` is one paragraph of `chapters[i]` words
-    /// ("alpha"), for the tests of the word counts of the reading time.
     pub fn with_chapter_words(title: &str, chapters: &[usize]) -> BookSpec {
         let mut spec = BookSpec::new(title, "Ann Author");
         spec.chapters = chapters
@@ -121,7 +105,6 @@ impl BookSpec {
         spec
     }
 
-    /// The number of words in the chapters, split on whitespace.
     pub fn word_count(&self) -> u64 {
         self.chapters
             .iter()
@@ -131,7 +114,6 @@ impl BookSpec {
     }
 }
 
-/// Writes the style sheet and the images of a book under `folder/` in the archive.
 fn write_resources(
     zip: &mut zip::ZipWriter<Cursor<Vec<u8>>>,
     spec: &BookSpec,
@@ -204,7 +186,6 @@ fn notes_document(spec: &BookSpec) -> Option<String> {
     ))
 }
 
-/// Builds an EPUB 2 file. The OPF has Dublin Core metadata and calibre series meta.
 pub fn epub(spec: &BookSpec) -> Vec<u8> {
     let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
     let stored = crate::zip_options().compression_method(zip::CompressionMethod::Stored);
@@ -324,9 +305,6 @@ pub fn epub(spec: &BookSpec) -> Vec<u8> {
     zip.finish().unwrap().into_inner()
 }
 
-/// Builds an OEB 1.2 package in a ZIP file: `book.opf` with the OEB DOCTYPE and a
-/// `dc-metadata` block, and one OEB document (HTML with upper-case tags) per chapter. It
-/// has no `mimetype` and no `META-INF/container.xml`.
 pub fn oeb(spec: &BookSpec) -> Vec<u8> {
     let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
     let deflated = crate::zip_options();
@@ -380,8 +358,6 @@ pub fn oeb(spec: &BookSpec) -> Vec<u8> {
     zip.finish().unwrap().into_inner()
 }
 
-/// The `koboSpan` ID of every sentence in a KEPUB chapter: `kobo.<paragraph>.<sentence>`,
-/// both counted from 1, with the sentence text that the span holds.
 pub fn kepub_spans(paragraphs: &[String]) -> Vec<Vec<(String, String)>> {
     paragraphs
         .iter()
@@ -389,7 +365,6 @@ pub fn kepub_spans(paragraphs: &[String]) -> Vec<Vec<(String, String)>> {
         .map(|(p, paragraph)| {
             let mut sentences = Vec::new();
             let mut rest = paragraph.as_str();
-            // A sentence ends after ". "; the space stays with the sentence.
             while let Some(i) = rest.find(". ") {
                 sentences.push(rest[..i + 2].to_owned());
                 rest = &rest[i + 2..];
@@ -406,9 +381,6 @@ pub fn kepub_spans(paragraphs: &[String]) -> Vec<Vec<(String, String)>> {
         .collect()
 }
 
-/// Builds a KEPUB: an EPUB whose chapters wrap each sentence in a `koboSpan`, as Kobo's
-/// conversion does. The OPF and the chapters are in `folder` (empty for the zip root).
-/// Chapter `n` (from 1) is `<folder>/text/chapter<n>.xhtml`.
 pub fn kepub(spec: &BookSpec, folder: &str) -> Vec<u8> {
     let join = |path: &str| {
         if folder.is_empty() {
@@ -489,15 +461,11 @@ pub fn kepub(spec: &BookSpec, folder: &str) -> Vec<u8> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MobiCompression {
     None,
-    /// PalmDOC compression, written with literal runs only. It is valid input for any
-    /// PalmDOC decompressor.
     PalmDoc,
 }
 
 const MOBI_RECORD_SIZE: usize = 4096;
 
-/// Builds a MOBI 6 file with an EXTH header. Text records are not split inside a
-/// UTF-8 character, and they have no trailing entries.
 pub fn mobi(spec: &BookSpec, compression: MobiCompression) -> Vec<u8> {
     let html = format!(
         "<html><head><guide></guide></head><body>{}</body></html>",
@@ -549,7 +517,6 @@ pub fn mobi(spec: &BookSpec, compression: MobiCompression) -> Vec<u8> {
     exth_records.push((524, spec.language.as_bytes().to_vec()));
     let has_cover = spec.cover.is_some();
     if has_cover {
-        // The cover is the first image record.
         exth_records.push((201, 0u32.to_be_bytes().to_vec()));
     }
     let mut exth = Vec::new();
@@ -576,7 +543,6 @@ pub fn mobi(spec: &BookSpec, compression: MobiCompression) -> Vec<u8> {
         |buf: &mut Vec<u8>, at: usize, v: u16| buf[at..at + 2].copy_from_slice(&v.to_be_bytes());
     let put32 =
         |buf: &mut Vec<u8>, at: usize, v: u32| buf[at..at + 4].copy_from_slice(&v.to_be_bytes());
-    // PalmDOC header.
     put16(
         &mut record0,
         0,
@@ -590,11 +556,11 @@ pub fn mobi(spec: &BookSpec, compression: MobiCompression) -> Vec<u8> {
     put16(&mut record0, 10, MOBI_RECORD_SIZE as u16);
     record0[16..20].copy_from_slice(b"MOBI");
     put32(&mut record0, 0x14, MOBI_HEADER_LEN as u32);
-    put32(&mut record0, 0x18, 2); // Mobipocket book.
-    put32(&mut record0, 0x1C, 65001); // UTF-8.
+    put32(&mut record0, 0x18, 2);
+    put32(&mut record0, 0x1C, 65001);
     put32(&mut record0, 0x20, 0x1234_5678);
     put32(&mut record0, 0x24, 6);
-    put32(&mut record0, 0x50, text_records.len() as u32 + 1); // First non-book record.
+    put32(&mut record0, 0x50, text_records.len() as u32 + 1);
     put32(&mut record0, 0x54, full_name_offset as u32);
     put32(&mut record0, 0x58, full_name.len() as u32);
     put32(
@@ -602,8 +568,8 @@ pub fn mobi(spec: &BookSpec, compression: MobiCompression) -> Vec<u8> {
         0x6C,
         if has_cover { first_image } else { u32::MAX },
     );
-    put32(&mut record0, 0x80, 0x40); // EXTH present.
-    put16(&mut record0, 0xF2, 0); // No trailing entries.
+    put32(&mut record0, 0x80, 0x40);
+    put16(&mut record0, 0xF2, 0);
     record0.extend_from_slice(&exth_block);
     record0.extend_from_slice(full_name);
     record0.extend_from_slice(&[0, 0]);
@@ -616,7 +582,7 @@ pub fn mobi(spec: &BookSpec, compression: MobiCompression) -> Vec<u8> {
     if let Some(cover) = &spec.cover {
         records.push(cover.clone());
     }
-    records.push(vec![0xE9, 0x8E, 0x0D, 0x0A]); // End-of-file record.
+    records.push(vec![0xE9, 0x8E, 0x0D, 0x0A]);
 
     let mut out = Vec::new();
     let mut name = spec
@@ -632,10 +598,10 @@ pub fn mobi(spec: &BookSpec, compression: MobiCompression) -> Vec<u8> {
     }
     name.resize(32, 0);
     out.extend_from_slice(&name);
-    out.extend_from_slice(&[0u8; 4]); // Attributes and version.
-    out.extend_from_slice(&[0u8; 24]); // Dates, modification number, info offsets.
+    out.extend_from_slice(&[0u8; 4]);
+    out.extend_from_slice(&[0u8; 24]);
     out.extend_from_slice(b"BOOKMOBI");
-    out.extend_from_slice(&[0u8; 8]); // Unique ID seed and next record list.
+    out.extend_from_slice(&[0u8; 8]);
     out.extend_from_slice(&(records.len() as u16).to_be_bytes());
     let mut offset = 78 + records.len() * 8 + 2;
     for (index, record) in records.iter().enumerate() {
@@ -650,8 +616,6 @@ pub fn mobi(spec: &BookSpec, compression: MobiCompression) -> Vec<u8> {
     out
 }
 
-/// PalmDOC compression with literal runs only. Bytes 0x09 to 0x7F and 0x00 stand for
-/// themselves. Other bytes go in runs of up to 8 after a count byte 0x01 to 0x08.
 fn palmdoc_literals(input: &[u8]) -> Vec<u8> {
     let mut out = Vec::new();
     let mut i = 0;
@@ -688,13 +652,10 @@ fn pdf_string(text: &str) -> String {
     }
 }
 
-/// Builds a PDF with an Info dictionary and one page per chapter. Page text must be
-/// ASCII, because the page font is Helvetica.
+/// Page text must be ASCII, because the page font is Helvetica.
 pub fn pdf(spec: &BookSpec) -> Vec<u8> {
     let mut objects: Vec<String> = Vec::new();
     let page_count = spec.chapters.len().max(1);
-    // Objects: 1 catalog, 2 pages, 3 font, 4 info, then a page and a content stream for
-    // each chapter.
     let kids: Vec<String> = (0..page_count)
         .map(|i| format!("{} 0 R", 5 + i * 2))
         .collect();
@@ -760,9 +721,6 @@ pub fn pdf(spec: &BookSpec) -> Vec<u8> {
     out.into_bytes()
 }
 
-/// Writes the three files of a run of "Add books" in `folder`, and gives their paths: an EPUB,
-/// a MOBI book that converts to EPUB 3, and a file that names itself an EPUB but is no book,
-/// so that it fails. Panics if a file cannot be written: a test without its files cannot run.
 pub fn add_run_files(folder: &std::path::Path) -> Vec<std::path::PathBuf> {
     std::fs::create_dir_all(folder).unwrap();
     let epub_file = folder.join("piranesi.epub");
@@ -777,8 +735,6 @@ pub fn add_run_files(folder: &std::path::Path) -> Vec<std::path::PathBuf> {
     vec![epub_file, mobi_file, broken]
 }
 
-/// Builds a CBZ comic of `pages` JPEG pages of 400 x 600 pixels, each a gradient of
-/// another color, with a `ComicInfo.xml` that names `title` and `writer`.
 pub fn cbz(title: &str, writer: &str, pages: usize) -> Vec<u8> {
     let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
     let stored = crate::zip_options().compression_method(zip::CompressionMethod::Stored);
@@ -806,9 +762,8 @@ pub fn cbz(title: &str, writer: &str, pages: usize) -> Vec<u8> {
     zip.finish().unwrap().into_inner()
 }
 
-/// A stand-in for a font under the font obfuscation of the EPUB specification: its first
-/// 1,040 bytes are XOR a key. As one real font of some hundred, it starts with `<` and has
-/// no NUL byte in the obfuscated part.
+/// As one real font of some hundred, it starts with `<` and has no NUL byte in its obfuscated part:
+/// the first 1,040 bytes, XOR the key.
 pub fn obfuscated_font() -> Vec<u8> {
     let key = *b"\x3c\x9b\x47\xe2\x1d\x6a\xf5\x38\xc1\x7e\x13\xaa\x59\xd4\x26\x8f\x70\xbd\x1b\x64";
     let plain = (0..4_096u32).map(|i| {
@@ -826,12 +781,10 @@ pub fn obfuscated_font() -> Vec<u8> {
     font
 }
 
-/// Builds a JPEG cover of 120 x 180 pixels: a vertical gradient between two colors.
 pub fn cover_jpeg(top: [u8; 3], bottom: [u8; 3]) -> Vec<u8> {
     cover_jpeg_sized(top, bottom, 120, 180)
 }
 
-/// A cover of another shape. Real covers are not all 2:3.
 pub fn cover_jpeg_sized(top: [u8; 3], bottom: [u8; 3], width: u16, height: u16) -> Vec<u8> {
     let mut pixels = Vec::with_capacity(width as usize * height as usize * 3);
     for y in 0..height {
@@ -849,7 +802,6 @@ pub fn cover_jpeg_sized(top: [u8; 3], bottom: [u8; 3], width: u16, height: u16) 
     out
 }
 
-/// Original sentences for the showcase book. The text is synthetic.
 const SHOWCASE_SENTENCES: [&str; 24] = [
     "The house had more halls than anyone had counted",
     "Each morning the light came through the high windows at a slightly different angle",
@@ -877,8 +829,6 @@ const SHOWCASE_SENTENCES: [&str; 24] = [
     "When the water went down I found a shell the colour of a sunset",
 ];
 
-/// A chapter of `count` paragraphs of plain sentences, each of `sentences` sentences:
-/// text that reads as prose, for a book that needs pages.
 pub fn prose(seed: usize, count: usize, sentences: usize) -> Vec<String> {
     (0..count)
         .map(|i| showcase_paragraph(seed + i, sentences))
@@ -897,10 +847,6 @@ fn showcase_paragraph(seed: usize, sentences: usize) -> String {
         .join(" ")
 }
 
-/// A synthetic book that uses what the reader renders: headings, emphasis, small caps,
-/// a block quote, lists, an image with a caption, a table, footnotes, printed page
-/// numbers, Tamil text, a style sheet, and a table of contents. Its first chapter is
-/// several pages long.
 pub fn showcase(title: &str, author: &str) -> BookSpec {
     let mut spec = BookSpec::new(title, author);
     spec.markup = true;

@@ -1,5 +1,3 @@
-//! The notices (`.notice`), the alert (`.alert`), and the layer under a sheet (`.scrim`).
-
 use gpui::{
     AnyElement, Div, ElementId, FontWeight, InteractiveElement, ParentElement, Stateful, Styled,
     div, px,
@@ -11,20 +9,14 @@ use crate::theme::{Theme, shadows};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NoticeKind {
-    /// `well` with a `line` edge and an `icon` icon.
     Plain,
-    /// `accent-wash` with an `accent-ink` icon.
     Info,
-    /// `warn-wash` with a `warn` icon.
     Warn,
 }
 
-/// The weight of the first line of a notice.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Title {
-    /// `.notice .tx > span`: `quire.css` sets no weight (`Sync.dc.html`).
     Plain,
-    /// `<b style="font-weight: 600">` (`LibraryOffline.dc.html`).
     Strong,
 }
 
@@ -35,19 +27,14 @@ fn title_weight(title: Title) -> FontWeight {
     }
 }
 
-/// A notice (`.notice`): a well with an icon, a first line in the regular weight, and a
-/// muted second line.
 pub fn notice(t: &Theme, icon_name: Icon, title: &str, text: &str) -> Div {
     notice_of(t, NoticeKind::Plain, icon_name, title, text)
 }
 
-/// A notice of a kind (`.notice.info`, `.notice.warn`).
 pub fn notice_of(t: &Theme, kind: NoticeKind, icon_name: Icon, title: &str, text: &str) -> Div {
     notice_with(t, kind, icon_name, (title, Title::Plain), text)
 }
 
-/// A notice of a kind whose first line is semibold: the notice of a library that does
-/// not answer (`LibraryOffline.dc.html`).
 pub fn notice_strong_of(
     t: &Theme,
     kind: NoticeKind,
@@ -88,8 +75,7 @@ fn notice_with(
                 .mt(px(1.))
                 .child(icon(icon_name, 16., c(glyph))),
         );
-    // `.notice` has a 1 px border; `.notice.info` and `.notice.warn` only make it
-    // transparent (`quire.css`), so the box keeps its height.
+    // The coloured kinds have an invisible border, so that the box keeps its height.
     let edge = if kind == NoticeKind::Plain {
         colors.line
     } else {
@@ -116,19 +102,12 @@ fn notice_with(
     d.child(tx)
 }
 
-/// The width of an alert (`.alert`).
 pub const ALERT_WIDTH: f32 = 300.;
-/// The widest alert: a button with a long label widens its alert up to this width.
 const ALERT_MAX: f32 = 440.;
 
-/// The width of an alert whose buttons (`full_width`, `Size::Medium`) have the labels
-/// `labels`: `ALERT_WIDTH`, or wider if a label needs more room to stay on one line, up to
-/// `ALERT_MAX` and the window less 24 px at each side. A translation is often longer than
-/// English (Tamil "முதலில் ஒத்திசை, பிறகு அனுப்பு"): the alert grows, so that the button keeps
-/// one line. A label that is still wider wraps inside its button.
 pub fn alert_width(window: &gpui::Window, t: &Theme, labels: &[&str]) -> f32 {
-    // The alert pads its buttons by 20 px at each side. The weight of a primary label is
-    // the widest.
+    // The alert pads its buttons by 20 px at each side. The weight of a primary label is the
+    // widest.
     let widest = labels
         .iter()
         .map(|label| {
@@ -142,8 +121,6 @@ pub fn alert_width(window: &gpui::Window, t: &Theme, labels: &[&str]) -> f32 {
     wanted.min(ALERT_MAX).min(room).max(ALERT_WIDTH)
 }
 
-/// An alert (`.alert`). It is a modal dialog and a trap (`tab_trap()`): it takes the focus
-/// when it opens and gives it back when it closes.
 pub fn alert(
     t: &Theme,
     id: impl Into<ElementId>,
@@ -154,7 +131,6 @@ pub fn alert(
     alert_of_width(t, id, (title, text), actions, ALERT_WIDTH)
 }
 
-/// An alert (`.alert`) `width` px wide ([`alert_width`]).
 pub fn alert_of_width(
     t: &Theme,
     id: impl Into<ElementId>,
@@ -171,11 +147,8 @@ pub fn alert_of_width(
         )
 }
 
-/// An alert (`.alert`) that a screen reader speaks at once as it shows, as an error toast:
-/// nothing that the user did asked for it. It has the role Alert and an assertive live
-/// setting. Its title is its name and its text its
-/// description; the drawn words are hidden, so that they are not said a second time. The
-/// 3D library that could not open shows it (`Library3dFailed.dc.html`).
+/// The title and the text are the name and the description: the drawn words are hidden, so that
+/// they are not said a second time.
 pub fn spoken_alert(
     t: &Theme,
     id: impl Into<ElementId>,
@@ -248,9 +221,6 @@ fn alert_frame(
         )
 }
 
-/// The tag "Experimental" (`.pill` at 20 px high and 11 px text): a sync with an e-reader is
-/// experimental in the beta (`Sync.dc.html`, `SyncReview.dc.html`, `BookSendAgain.dc.html`),
-/// and so is a change of a sync (`SyncKindleCollections.dc.html`).
 pub fn experimental_tag(t: &Theme) -> Div {
     let colors = &t.colors;
     div()
@@ -271,11 +241,9 @@ pub fn experimental_tag(t: &Theme) -> Div {
         .debug_selector(|| "experimental-tag".into())
 }
 
-/// The layer under a sheet or an alert (`.scrim`).
 pub fn scrim(t: &Theme, id: impl Into<ElementId>) -> Stateful<Div> {
     div()
         .id(id)
-        // A click on the scrim closes what is over it; it is no control of its own.
         .a11y(gpui::A11y::new(gpui::Role::GenericContainer))
         .no_tab()
         .absolute()

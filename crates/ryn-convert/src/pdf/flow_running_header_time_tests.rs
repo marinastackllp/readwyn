@@ -1,8 +1,3 @@
-// The test compares two documents of the same size and shape: one where every page
-// has a different header text (each set holds one page), and one where every page has
-// the same header text (each set holds every page). With a linear check, the two runs
-// take about the same time.
-
 use std::sync::Arc;
 use std::sync::mpsc;
 use std::thread;
@@ -40,8 +35,7 @@ fn line(text: &str, page: usize, baseline: f64, face: &Arc<FontFace>) -> Line {
     }
 }
 
-/// Letters only, without Roman numeral letters, so that the furniture key of each page
-/// differs and keeps every word.
+/// Without the letters of Roman numerals, so that the furniture key of each page keeps every word.
 fn letters(mut n: usize) -> String {
     const ALPHABET: &[u8] = b"abefghjknopqrstu";
     let mut out = String::new();
@@ -52,7 +46,6 @@ fn letters(mut n: usize) -> String {
     out
 }
 
-/// Four short lines on each page, at the baselines 50, 70, 650, and 670.
 fn pages(same_header: bool) -> Vec<Vec<Line>> {
     let face = Arc::new(FontFace::default());
     (0..PAGES)

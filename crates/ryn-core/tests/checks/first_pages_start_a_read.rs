@@ -1,9 +1,3 @@
-//! Reading the first pages of a book (less than 1 % of its text) records progress, and
-//! the book becomes "Currently reading" with a read that starts that day.
-//!
-//! The start of the book is not progress. A book with no status, "To read", or "Next up"
-//! becomes "Currently reading" when the reader records progress.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -23,8 +17,6 @@ fn the_first_pages_of_a_book_start_a_read() {
     assert_eq!(before.row.status, Some(ReadingStatus::NextUp));
     assert_eq!(before.row.percent_read, None);
 
-    // A page after the start of the book, before 1 % of its text: in a long novel these
-    // are the title page, the dedication, and the first pages of chapter 1.
     let offset = (total / 200).clamp(1, book.chapter_lengths[0]);
     assert!(u64::from(offset) * 100 < u64::from(total));
     let position = ReadingPosition {
@@ -37,7 +29,6 @@ fn the_first_pages_of_a_book_start_a_read() {
     env.core.close_reader(&lib, PIRANESI).unwrap();
 
     let after = env.core.book(&lib, PIRANESI).unwrap();
-    // The reader recorded progress: 0 %, with the last-read date.
     assert_eq!(after.row.percent_read, Some(0.0));
     assert!(after.row.last_read.is_some());
     assert_eq!(

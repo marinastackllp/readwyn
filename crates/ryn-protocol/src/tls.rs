@@ -1,19 +1,3 @@
-//! TLS 1.3 of the protocol port.
-//!
-//! Every TCP connection of the protocol runs inside TLS 1.3. The only key exchange group
-//! is `X25519MLKEM768`: X25519 and ML-KEM-768 together, so an attacker must break both.
-//! `docs/information/server.md`, "Security of a connection and of pairing", gives the
-//! reason for this one group.
-//! The server authenticates TLS with the Ed25519 part of its key as a raw public key
-//! (RFC 7250); TLS has no certificates. The client accepts any Ed25519 key in TLS: the
-//! frames of the handshake then prove that the key is the key of the server
-//! (`ServerProof` and the pinned key).
-//!
-//! Each config names its provider ([`provider`]). Readwyn never installs a provider for
-//! the process: the other users of `rustls` in the workspace (the HTTP clients) choose
-//! their own provider, and a process provider with the one group of this module would
-//! change their connections.
-
 use std::io::{self, Read, Write};
 use std::sync::Arc;
 
@@ -33,33 +17,22 @@ use rustls::{
 
 use crate::wire::ServerProof;
 
-/// The label of the TLS exporter (RFC 8446, section 7.5) that binds the frames of the
-/// handshake to the TLS channel.
 pub const EXPORTER_LABEL: &[u8] = b"EXPORTER-readwyn-protocol-3";
 
 pub const EXPORTER_LEN: usize = 32;
 
-/// The value of the TLS exporter of one connection. Both ends of one TLS channel get the
-/// same value; two TLS channels (for example the two channels of a peer in the middle)
-/// get different values.
 pub type Exporter = [u8; EXPORTER_LEN];
 
 pub const GROUP: NamedGroup = NamedGroup::X25519MLKEM768;
 
-/// The DER prefix of the `SubjectPublicKeyInfo` of an Ed25519 key (RFC 8410): the public
-/// key follows, 32 bytes.
 const ED25519_SPKI_PREFIX: [u8; 12] = [
     0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00,
 ];
 
-/// The DER prefix of the PKCS #8 v1 private key of an Ed25519 key (RFC 8410): the seed
-/// follows, 32 bytes.
 const ED25519_PKCS8_PREFIX: [u8; 16] = [
     0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x04, 0x22, 0x04, 0x20,
 ];
 
-/// The provider of every TLS config of the protocol: `aws-lc-rs` with TLS 1.3 cipher
-/// suites only and the group `X25519MLKEM768` only.
 pub fn provider() -> Arc<CryptoProvider> {
     let base = aws_lc_rs::default_provider();
     Arc::new(CryptoProvider {
@@ -84,9 +57,8 @@ pub fn ed25519_of_spki(der: &[u8]) -> Option<[u8; 32]> {
     key.try_into().ok()
 }
 
-/// The TLS config of the server: TLS 1.3, the Ed25519 key with the seed `seed` as its raw
-/// public key, and no session tickets (a ticket after the handshake would look like an
-/// answer to no call; `Link::closed` of `ryn-client`).
+/// No session tickets: a ticket after the handshake looks like an answer to no call (`Link::closed`
+/// of `ryn-client`).
 pub fn server_config(seed: &[u8; 32]) -> Arc<ServerConfig> {
     let provider = provider();
     let mut pkcs8 = ED25519_PKCS8_PREFIX.to_vec();
@@ -113,8 +85,6 @@ pub fn server_config(seed: &[u8; 32]) -> Arc<ServerConfig> {
     Arc::new(config)
 }
 
-/// The TLS config of the client: TLS 1.3, a raw public key of Ed25519 from the server, no
-/// resumption, and no server name in the hello.
 pub fn client_config() -> Arc<ClientConfig> {
     let provider = provider();
     let verifier = RawEd25519 {
@@ -131,9 +101,7 @@ pub fn client_config() -> Arc<ClientConfig> {
     Arc::new(config)
 }
 
-/// Accepts the raw public key of a server if it is an Ed25519 key, and checks the
-/// signature of the TLS handshake with it. Which key is right is for the frames of the
-/// handshake to tell.
+/// Accepts any Ed25519 key: the frames of the handshake tell which key is right.
 #[derive(Debug)]
 struct RawEd25519 {
     algorithms: WebPkiSupportedAlgorithms,
@@ -211,7 +179,6 @@ pub fn server_exporter(conn: &ServerConnection) -> io::Result<Exporter> {
     Ok(out)
 }
 
-/// The Ed25519 key with which the server of a client connection signed the TLS handshake.
 pub fn server_tls_key(conn: &ClientConnection) -> Option<[u8; 32]> {
     let certs = conn.peer_certificates()?;
     match certs {
@@ -261,9 +228,8 @@ pub fn accept<S: Read + Write>(
     Ok(stream)
 }
 
-/// One side of a TLS connection whose read side and write side are used apart (a
-/// `BufReader` and a `BufWriter`). Both halves lock the one TLS state; the protocol reads
-/// and writes in turn, so they never wait for each other.
+/// Both halves lock the one TLS state. The protocol reads and writes in turn, so they never wait
+/// for each other.
 pub struct Half<C, S: Read + Write>(Arc<Mutex<rustls::StreamOwned<C, S>>>);
 
 impl<C, S: Read + Write> Half<C, S> {
@@ -299,8 +265,6 @@ where
     }
 }
 
-/// A TLS connection to a server after its [`ServerProof`]: the TLS stream, the exporter
-/// value, and the proof, whose signatures match the key of the TLS handshake.
 pub struct ClientChannel<S: Read + Write> {
     pub stream: rustls::StreamOwned<ClientConnection, S>,
     pub exporter: Exporter,
@@ -323,9 +287,7 @@ impl<S: Read + Write> Write for ClientChannel<S> {
     }
 }
 
-/// Opens the client side of a protocol connection on `io`: TLS, then the [`ServerProof`]
-/// of the server. The proof must be correct for the key of the TLS handshake; which key
-/// is the right one (the pinned key) is for the caller to check before it sends a frame.
+/// The caller must check that the key is the pinned key before it sends a frame.
 pub fn open_client<S: Read + Write>(io: S) -> io::Result<ClientChannel<S>> {
     let mut stream = connect(io)?;
     let exporter = client_exporter(&stream.conn)?;
@@ -353,9 +315,6 @@ pub fn open_client<S: Read + Write>(io: S) -> io::Result<ClientChannel<S>> {
 
 pub type ServerHalves<S> = (Half<ServerConnection, S>, Half<ServerConnection, S>);
 
-/// Runs the server side of a protocol connection on `io`: TLS with `config`, then the
-/// [`ServerProof`] of `key` for `server_id`. Gives the halves of the stream and the
-/// exporter value. The server and the fake servers of the tests use it.
 pub fn accept_with_proof<S: Read + Write>(
     config: Arc<ServerConfig>,
     key: &crate::keys::HybridKey,

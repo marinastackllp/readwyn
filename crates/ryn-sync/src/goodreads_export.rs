@@ -53,13 +53,12 @@ use crate::{BookState, MAX_REVIEW, RemoteBook};
 
 pub use ryn_api::MAX_GOODREADS_EXPORT_BYTES as MAX_EXPORT_BYTES;
 
-/// The most books of an export: as many as one read of the shelves takes.
+/// As many as one read of the shelves takes.
 pub const MAX_EXPORT_BOOKS: usize = 100_000;
 
-/// The most fields of a row. The export of 2026-12-10 has 23 columns.
+/// The export has 23 columns.
 const MAX_FIELDS: usize = 64;
 
-/// The columns without which a file is no library export of Goodreads.
 // not ui text: the column names of the export of Goodreads.
 pub const NEEDED_COLUMNS: [&str; 4] = ["Book Id", "Title", "Exclusive Shelf", "My Review"];
 
@@ -76,29 +75,16 @@ pub struct ExportBook {
     pub review_start: Option<usize>,
 }
 
-/// Why a text is no library export that the import reads.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ExportError {
-    /// The text is not CSV.
     #[error("the file is not CSV: {0}")]
     NotCsv(CsvError),
-    /// The first row has no column of this name ([`NEEDED_COLUMNS`]).
     #[error("the file has no column {0}")]
     NoColumn(&'static str),
-    /// The text is larger than [`MAX_EXPORT_BYTES`].
     #[error("the file is too large")]
     TooLarge,
 }
 
-/// The books of the library export `text`, in the order of the file. A row without a
-/// valid `Book Id` is no book. A field that does not read is no value: a rating that is no
-/// number, a date that is no date.
-///
-/// The text reads with `ryn_parse::csv`. A text without the columns of [`NEEDED_COLUMNS`]
-/// is no export ([`ExportError::NoColumn`], which the core shows as
-/// `core-goodreads-export-no-column`). The review loses its `<br/>` marks as line breaks
-/// (`review_text`). The read takes up to [`MAX_EXPORT_BYTES`] (64 MiB) and
-/// [`MAX_EXPORT_BOOKS`] books.
 pub fn read_export(text: &str) -> Result<Vec<ExportBook>, ExportError> {
     if text.len() > MAX_EXPORT_BYTES {
         return Err(ExportError::TooLarge);
@@ -135,7 +121,6 @@ pub fn read_export(text: &str) -> Result<Vec<ExportBook>, ExportError> {
     Ok(rows.filter_map(|row| columns.book(&row)).collect())
 }
 
-/// The place of each column that the import reads.
 struct Columns {
     id: Option<usize>,
     title: Option<usize>,
@@ -163,8 +148,7 @@ impl Columns {
             return None;
         }
         let exclusive = field(self.exclusive);
-        // The exclusive shelf sets the status. `Bookshelves` names it too for some books
-        // ("to-read", "currently-reading"): it counts once.
+        // `Bookshelves` also names the exclusive shelf for some books.
         let others = field(self.shelves)
             .split(',')
             .map(str::trim)
@@ -174,8 +158,6 @@ impl Columns {
                 .filter(|(name, _)| !name.is_empty())
                 .chain(others.map(|name| (name, Some("false")))),
         );
-        // The title and the authors show in the review ("Not imported"), so they get
-        // the clean text rule.
         let mut authors: Vec<String> = Some(field(self.author))
             .into_iter()
             .chain(field(self.additional).split(','))
@@ -213,9 +195,7 @@ impl Columns {
     }
 }
 
-/// The ISBN of a cell of the export. Goodreads writes it as a formula, `="9780156012195"`,
-/// so that a spreadsheet keeps its zeros; an empty one is `=""`. Only digits and a final
-/// `X` count.
+/// Goodreads writes an ISBN as a formula: `="9780156012195"`, or `=""` for none.
 fn isbn_of(cell: &str) -> Option<String> {
     let isbn = cell
         .strip_prefix('=')
@@ -229,13 +209,8 @@ fn isbn_of(cell: &str) -> Option<String> {
     valid.then(|| isbn.to_ascii_uppercase())
 }
 
-/// The review of a cell of `My Review`. The export of 2026-12-10 gives a review as its
-/// text, with `<br/>` for each line break and every other character as it was written:
-/// "&", "<3", and ">20" stay. So each `<br>`, `<br/>`, and `<br />` is one line break, and
-/// a blank line stays. A review with other markup after that (a tag of a review written
-/// with formatting) is HTML: it reads as a review of the API does
-/// (`ryn_api::details::description_text`). A review over [`MAX_REVIEW`] or without a word
-/// is no review.
+/// The export writes a line break as `<br/>` and escapes nothing: "&", "<3", and ">20" stay. Only a
+/// review with other markup is HTML.
 fn review_text(cell: &str) -> Option<String> {
     let mut text = String::with_capacity(cell.len());
     let mut rest = cell;
@@ -300,8 +275,6 @@ fn review_start(cell: &str) -> Option<usize> {
     Some(text.chars().filter(|c| !c.is_whitespace()).count())
 }
 
-/// The date of a cell of `Date Read`, `2025/03/04`, at midnight UTC: a date read of a
-/// reading service is a date (`ryn_api::ServiceBookState`).
 fn export_date(cell: &str) -> Option<Timestamp> {
     // Not UI text: the format of a date of the Goodreads export.
     let format = format_description!("[year]/[month]/[day]");

@@ -1,7 +1,3 @@
-//! The parts of the reader that need no window: the layout of the pages, the turns, the
-//! selection, the page numbers, the geometry, the column of the view Scroll, what the
-//! reader reads, and the state of the reader.
-
 pub mod bookmarks;
 pub mod click;
 pub mod contents;

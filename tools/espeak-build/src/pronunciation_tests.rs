@@ -69,7 +69,6 @@ fn the_sources_are_the_data_of_misaki_and_the_english_dictionary() {
     }
 }
 
-/// The notices lie beside the data on readwyn.com, and no pack downloads them.
 #[test]
 fn the_notices_are_beside_the_data_and_in_no_pack() {
     let misaki = Path::new("/m");

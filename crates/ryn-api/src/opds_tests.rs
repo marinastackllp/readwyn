@@ -27,8 +27,6 @@ fn an_open_catalogue_warns_that_the_password_goes_in_clear() {
     assert!(!notice.is_warning());
 }
 
-/// The warning of the catalogue names the network of "Network", as the warning of the
-/// server does: "your Ethernet", not always "your Wi-Fi".
 #[test]
 fn the_warning_names_the_network_of_listen_on() {
     let networks = [

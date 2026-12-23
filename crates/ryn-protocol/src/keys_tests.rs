@@ -48,8 +48,6 @@ fn a_proof_needs_both_signatures() {
         &login_message(&[4; 32], "server", "mac"),
         &signature
     ));
-    // A right Ed25519 signature with a wrong ML-DSA-65 signature fails, and the
-    // other way round.
     let other = HybridKey::generate();
     let theirs = other.sign(&message);
     let half = Signature {

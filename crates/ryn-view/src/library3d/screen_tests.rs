@@ -69,15 +69,12 @@ fn an_error_of_the_renderer_gives_the_state_failed_without_the_opening() {
     s.walk_to(2);
     assert!(s.apply_renderer_error());
     assert_eq!(s.failed, Some(Failure::Renderer));
-    // "Opening your library…" goes away: the scene never shows.
     assert!(!s.shows_opening(false));
-    // The cards, the search, the panel, and the shelf navigation go with the scene.
     assert_eq!(s.card(), None);
     assert!(!s.search_open);
     assert_eq!(s.panel_slot, None);
     assert_eq!(s.cursor, None);
     assert!(!s.keyboard);
-    // A second error changes nothing.
     assert!(!s.apply_renderer_error());
     assert_eq!(s.failed, Some(Failure::Renderer));
 }
@@ -88,7 +85,6 @@ fn a_visit_whose_books_do_not_load_gives_the_state_failed() {
     s.apply_load_failed();
     assert_eq!(s.failed, Some(Failure::Load));
     assert!(!s.shows_opening(false));
-    // A renderer error after the failed load keeps the first reason.
     assert!(!s.apply_renderer_error());
     assert_eq!(s.failed, Some(Failure::Load));
 }
@@ -99,8 +95,6 @@ fn the_button_of_the_state_failed_opens_the_grid_of_the_library() {
     state.go(crate::state::Screen::Library3d);
     let mut s = screen();
     s.apply_renderer_error();
-    // "Back to the library" leaves the 3D library: the library shows in its layout, the
-    // grid unless the user chose the list.
     assert!(state.leave_library_3d());
     assert_eq!(state.screen, crate::state::Screen::Library);
     assert_eq!(state.library.layout, crate::state::Layout::Grid);
@@ -137,8 +131,6 @@ fn closing_the_controls_for_the_first_time_saves_the_settings() {
 
 #[test]
 fn closing_the_controls_before_the_load_ends_saves_and_shares_nothing() {
-    // The help button works while "Opening your library…" shows. The settings of the
-    // screen are still the defaults, not the stored ones.
     let mut s = screen();
     s.show_controls();
     assert_eq!(
@@ -248,7 +240,6 @@ fn a_cover_is_asked_once_in_a_visit() {
     s.begin_cover(0);
     assert!(!s.wants_cover(0, true));
     s.apply_cover(0, true);
-    // A cover that shows can be asked for again when the book moves: the renderer decides.
     assert!(s.wants_cover(0, true));
     s.begin_cover(0);
     s.apply_cover(0, false);
@@ -369,7 +360,6 @@ fn the_same_words_twice_are_said_again() {
     s.say("Room 3".into());
     assert_eq!(s.spoken_label(), "Room 3");
     s.say("Room 3".into());
-    // The label changes, so that a screen reader speaks it again.
     assert_ne!(s.spoken_label(), "Room 3");
     assert_eq!(s.spoken_label().trim(), "Room 3");
     s.say("Room 3".into());

@@ -23,7 +23,6 @@ REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 GADGET="$REPO/tools/mtp-gadget/gadget.sh"
 DEVICE_DIR=/srv/mtp-device
 
-# Run this script again under both leases, once.
 if [[ -z "${READWYN_LINUX_BUILD:-}" || -z "${READWYN_LINUX_BOX:-}" ]] && command -v dc-lease >/dev/null; then
     exec dc-lease run readwyn-linux -- dc-lease run readwyn-linux-desktop -- "$0" "$@"
 fi
@@ -32,7 +31,7 @@ BUILD="$REMOTE:${READWYN_LINUX_BUILD:-readwyn-linux-build}"
 VM="$REMOTE:${READWYN_LINUX_BOX:-readwyn-linux-desktop}"
 
 vm_up() {
-    # A capture, not `| grep -q`: with pipefail, the early end of grep fails the pipe.
+    # Not `| grep -q`: with pipefail, the early end of grep fails the pipe.
     if [[ "$(incus info "$VM")" != *"Status: RUNNING"* ]]; then
         incus start "$VM"
     fi

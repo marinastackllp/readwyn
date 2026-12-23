@@ -1,6 +1,3 @@
-// The generator of the 10,000 books of the grand hall. It is deterministic: the same seed
-// gives the same books. The word lists and the mix of genres are made for this prototype.
-
 import { makeRng } from './rng.js';
 import { GENRES } from './genres.js';
 
@@ -123,7 +120,6 @@ const TOPICS = {
   },
 };
 
-// The mix of genres, in books out of about 10,000.
 const GENRE_PROFILE = {
   'Literary fiction': { n: 1450, era: [1975, 30], pages: [330, 0.35], series: 0.04, prolific: 1.0, formats: { trade: 5, hardcover: 3, mass: 1, pocket: 1 } },
   'Historical fiction': { n: 470, era: [1995, 20], pages: [410, 0.3], series: 0.25, prolific: 1.2, formats: { trade: 5, hardcover: 3, mass: 2 } },
@@ -153,7 +149,6 @@ const GENRE_PROFILE = {
   Other: { n: 60, era: [2000, 25], pages: [250, 0.4], series: 0.0, prolific: 1.0, formats: { trade: 4, hardcover: 2 } },
 };
 
-// Spine colours for each genre. The colours are muted, except for children's books.
 const PALETTES = {
   'Literary fiction': ['#efe8d8', '#1f2a44', '#7a2e2e', '#d9cbb0', '#2f4f4f', '#c4a46a', '#151515', '#e8e2d0', '#6b7f6a', '#a33b2b', '#f3efe6', '#5a4a6a', '#3e5c76', '#b9a07a'],
   'Historical fiction': ['#5a2e1f', '#2d3b2f', '#7c5a2b', '#1e2b3a', '#8b2f2f', '#d8c7a3', '#3f3a32', '#6d5a3c'],
@@ -184,7 +179,7 @@ const PALETTES = {
 };
 const MANGA_ACCENT = ['#e63946', '#1f6feb', '#ffb000', '#2a9d8f', '#8338ec', '#ff006e', '#0b7a75', '#f3722c'];
 
-// Spine faces, by index into FONTS of spines.js, for each kind of genre.
+// By index into FONTS of spines.js.
 const FONT_BY_GENRE = {
   serif: [0, 1, 2, 5, 0, 2],
   thriller: [3, 3, 4, 7, 5],
@@ -213,7 +208,6 @@ function luminance(hex) {
   return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 }
 
-// Chooses the text colour, the accent, the material, and the style of a spine.
 export function styleSpine(b, rng, palette) {
   const color = b.color ?? rng.pick(palette);
   const dark = luminance(color) < 0.2;
@@ -320,7 +314,6 @@ function titleFor(genre, rng, given) {
         const head = rng.pick(t.head);
         return rng.chance(0.6) ? `${head}: ${rng.pick(t.sub)}` : head;
       }
-      // Literary and historical fiction, and Other.
       return rng.pick([
         () => `The ${n()}`,
         () => `The ${a()} ${n()}`,
@@ -355,7 +348,6 @@ function seriesNameFor(genre, rng, surname) {
   }
 }
 
-// How many books one author has: most authors have one or two, a few have dozens.
 function authorBookCount(rng, prolific) {
   const r = rng.next();
   if (r < 0.46) return 1;
@@ -392,7 +384,6 @@ export function generateBooks(seed = 20261019, total = 10000) {
 
       const start = Math.round(Math.min(2024, Math.max(1880, rng.normal(p.era[0], p.era[1]))));
       const careerEnd = Math.min(2026, start + rng.int(Math.min(4, n), Math.max(6, n * 2)));
-      // Groups the books of this author into series blocks and single books.
       const groups = [];
       let rest = n;
       while (rest > 0) {
@@ -440,7 +431,6 @@ export function generateBooks(seed = 20261019, total = 10000) {
     }
   });
 
-  // A few books are being read.
   for (let i = 0; i < 6; i++) {
     const b = books[rng.int(0, books.length - 1)];
     b.status = 'reading';

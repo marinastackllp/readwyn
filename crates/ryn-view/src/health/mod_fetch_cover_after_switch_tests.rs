@@ -1,7 +1,3 @@
-//! The late reply of "Fetch a cover" of Library health after a switch of the library opens
-//! no Edit details: the book with the same number in the other library is another book, and
-//! Save would store the cover of the first book on it.
-
 use super::*;
 
 fn fetched_cover() -> CoverImage {
@@ -23,20 +19,13 @@ fn a_cover_fetched_for_one_library_does_not_open_edit_in_another() {
     state.library.current = Some(fiction.clone());
     state.screen = Screen::Health;
 
-    // "Fetch a cover" on the Small cover finding of book 5 of "Fiction": the adapter
-    // (`LibraryWindow::fetch_taller_cover`) asks with the library "Fiction". "Fetching a
-    // cover" shows while Open Library and Google Books answer.
     let asked = fiction;
 
-    // ⌘2 while the cover is fetched: the window shows Library health of "Classics".
     let _ = state.choose_library(classics.clone());
     assert_eq!(state.library.current, Some(classics));
     assert_eq!(state.screen, Screen::Health);
 
-    // The taller cover of book 5 of "Fiction" comes back.
     let taller = state.apply_taller_cover(&asked, Some(fetched_cover()));
-    // The adapter then reads book 5 and opens Edit details for it if `apply_edit_for`
-    // says so (no edit sheet is open).
     let opens_edit =
         matches!(taller, TallerCover::Edit { .. }) && state.apply_edit_for(&asked, false);
 

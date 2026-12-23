@@ -1,6 +1,3 @@
-//! A valid PDF whose first comment puts `BOOKMOBI` at offset 60. `classify` took it for a
-//! Palm database, and the MOBI reader failed on the PDF bytes.
-
 use super::*;
 use ryn_fixtures::books::{BookSpec, pdf};
 

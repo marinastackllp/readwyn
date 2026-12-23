@@ -1,23 +1,3 @@
-//! The Readwyn fonts of the scripts that the faces of the UI do not have: one download
-//! for each script, from the table of [`crate::script_fonts_table`]. They belong to this
-//! computer, as the voices do.
-//!
-//! A font is ready when each of its files has its pinned size and SHA-256. The state checks
-//! the hash of a file once, and writes the note of the hash beside it. A download checks each
-//! file again under its lock, and downloads only the files that fail the check.
-//!
-//! - A note of another hash does not count, and a file that fails the check is never used:
-//!   `AppCalls::script_font_faces` checks the bytes again before it gives them to the text
-//!   system.
-//! - "Remove" deletes the folder of the script and its choice. The other scripts stay. The
-//!   text system cannot unload a font, so a removed font only stops being a fallback until
-//!   the next start.
-//! - The process of each start reads only whether the font of a script is ready ([`ready`]):
-//!   the language of the app needs it before the core exists.
-//! - The download uses the download code of the voices (`crates/ryn-host/src/downloads.rs`):
-//!   the `.part` file, the resume by a range request, the check of the size and the SHA-256,
-//!   and the wait after a 429.
-
 use std::collections::BTreeMap;
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -31,40 +11,31 @@ use ryn_text::text;
 use ryn_host::config::{self, Paths};
 use ryn_host::downloads::{self, End, Job};
 
-/// One file of the Readwyn font of a script.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FontFile {
     pub script: Script,
-    /// The name of the file in the folder of the script.
     pub name: &'static str,
-    /// The family of the face: the name that the UI gives the text system.
     pub family: &'static str,
-    /// True for a face of the serif text of the design (Literata), false for a face of the
-    /// UI (Geist).
     pub serif: bool,
     pub size: u64,
     pub sha256: &'static str,
 }
 
 impl FontFile {
-    /// The address of the file: its SHA-256 under `fonts/` of `downloads.readwyn.com`.
     pub fn url(&self) -> String {
         // Not UI text: an address.
         format!("https://downloads.readwyn.com/fonts/{}", self.sha256)
     }
 }
 
-/// The pinned files of the fonts of the scripts: the table of the app.
 pub fn table() -> &'static [FontFile] {
     crate::script_fonts_table::FILES
 }
 
-/// The files of `script` in `table`.
 fn files_of(table: &[FontFile], script: Script) -> impl Iterator<Item = &FontFile> {
     table.iter().filter(move |f| f.script == script)
 }
 
-/// The families of the faces of `script`: of the serif text if `serif`, else of the UI.
 fn families_of(table: &[FontFile], script: Script, serif: bool) -> Vec<String> {
     let mut families: Vec<String> = Vec::new();
     for file in files_of(table, script).filter(|f| f.serif == serif) {
@@ -75,34 +46,27 @@ fn families_of(table: &[FontFile], script: Script, serif: bool) -> Vec<String> {
     families
 }
 
-/// The bytes of the download of `script`.
 pub(crate) fn size_of(table: &[FontFile], script: Script) -> u64 {
     files_of(table, script).map(|f| f.size).sum()
 }
 
-/// The folder of the Readwyn font of `script`.
 pub(crate) fn folder_of(paths: &Paths, script: Script) -> PathBuf {
     paths.script_fonts_folder().join(script.id())
 }
 
-/// The note beside the font file at `path`: the SHA-256 that the app checked.
 fn note_of(path: &Path) -> PathBuf {
     let mut name = path.as_os_str().to_owned();
     name.push(".sha256");
     PathBuf::from(name)
 }
 
-/// The longest note that [`present`] reads: a SHA-256 in hexadecimal has 64 bytes.
+/// The longest note that `present` reads: a SHA-256 in hexadecimal has 64 bytes.
 const MAX_NOTE: u64 = 128;
 
-/// True if the file is in `folder` with its size and its SHA-256. A note of another hash
-/// does not count. A file that does not read is not there.
 fn present(folder: &Path, file: &FontFile) -> bool {
     checked(folder, file).unwrap_or(false)
 }
 
-/// Whether the file is in `folder`, as [`present`] tells. An error of the file that is not a
-/// missing file is an error: the state of the font gives its message.
 fn checked(folder: &Path, file: &FontFile) -> std::io::Result<bool> {
     let path = folder.join(file.name);
     match std::fs::metadata(&path) {
@@ -119,15 +83,11 @@ fn checked(folder: &Path, file: &FontFile) -> std::io::Result<bool> {
     }
     let checked = downloads::holds(&path, file.size, file.sha256, &AtomicBool::new(false))?;
     if checked {
-        // A note that is not written only costs a new check later.
         let _ = std::fs::write(note_of(&path), file.sha256);
     }
     Ok(checked)
 }
 
-/// Whether the font of `script` is ready, as [`ready_in`] tells. A file that does not read,
-/// or an app folder that is gone, gives the message of the fault: the font does not look
-/// as if it were never downloaded. A script without files has no font and no error.
 fn check_in(paths: &Paths, table: &[FontFile], script: Script) -> Result<bool, String> {
     let folder = folder_of(paths, script);
     let mut files = files_of(table, script).peekable();
@@ -152,22 +112,16 @@ fn check_in(paths: &Paths, table: &[FontFile], script: Script) -> Result<bool, S
     Ok(ready)
 }
 
-/// True if each file of the Readwyn font of `script` is on this computer with its hash.
-/// A script without files in the table has no font.
 pub(crate) fn ready_in(paths: &Paths, table: &[FontFile], script: Script) -> bool {
     let folder = folder_of(paths, script);
     let mut files = files_of(table, script).peekable();
     files.peek().is_some() && files.all(|f| present(&folder, f))
 }
 
-/// [`ready_in`] with the table of the app. The start of each process asks it before the
-/// core exists: the language of the app needs a font for its script.
 pub fn ready(paths: &Paths, script: Script) -> bool {
     ready_in(paths, table(), script)
 }
 
-/// The bytes of each file of the Readwyn font of `script`, if it is ready. A file whose
-/// bytes changed since its check is not used.
 pub fn faces_in(paths: &Paths, table: &[FontFile], script: Script) -> Vec<Vec<u8>> {
     if !ready_in(paths, table, script) {
         return Vec::new();
@@ -190,7 +144,6 @@ fn sha_matches(bytes: &[u8], sha256: &str) -> bool {
     ryn_hash::sha256_hex(bytes) == sha256
 }
 
-/// The words of the errors of a download of a font.
 const WORDS: downloads::Words = downloads::Words {
     gone: || text!("core-script-font-gone"),
     what: "font",
@@ -198,18 +151,15 @@ const WORDS: downloads::Words = downloads::Words {
     levels: 2,
 };
 
-/// The downloads of the fonts that go on, or failed, by script.
 #[derive(Default, Clone)]
 pub struct Downloads {
     jobs: Arc<Mutex<BTreeMap<Script, Job>>>,
 }
 
 impl Downloads {
-    /// The state of the Readwyn font of each script, in the order of [`Script::ALL`].
     pub fn state(&self, paths: &Paths, table: &[FontFile]) -> Vec<ScriptFont> {
-        // The settings are read under the lock of the jobs: a download that ends saves its
-        // choice first and then leaves the jobs under that lock, so a state without the job
-        // has the choice.
+        // Read the settings under the lock of the jobs: a download that ends saves its choice first
+        // and then leaves the jobs under that lock.
         let jobs = self.jobs.lock();
         let uses = config::Settings::load(paths).script_fonts;
         Script::ALL
@@ -237,10 +187,6 @@ impl Downloads {
             .collect()
     }
 
-    /// Starts the download of the font of `script` on a thread of its own. A download of the
-    /// script that goes on stays. At the end, the Readwyn font is the font of the script. If
-    /// the settings cannot keep that choice, the download fails with the message of the
-    /// fault. A new download finds the files and saves the choice.
     pub fn start(
         &self,
         paths: &Paths,
@@ -255,9 +201,8 @@ impl Downloads {
             return Ok(());
         }
         let folder = folder_of(paths, script);
-        // Every file of the font: the transfer checks each one under the lock of the
-        // downloads, and downloads only the files that are not there. So a removal that holds
-        // the lock cannot take the files of a choice that this start saves.
+        // Every file, also one that is there: the transfer checks each one under the lock of the
+        // downloads, and a removal that holds the lock can take it before.
         let files: Vec<downloads::Wanted> = files_of(table, script)
             .map(|f| downloads::Wanted {
                 name: f.name.to_owned(),
@@ -267,7 +212,6 @@ impl Downloads {
             })
             .collect();
         if files.is_empty() {
-            // A script without files has no folder and nothing to download.
             jobs.remove(&script);
             return choose(paths, script, ScriptFontUse::Readwyn);
         }
@@ -288,12 +232,8 @@ impl Downloads {
             // Not UI text: the name of a thread.
             .name("download script font".to_owned())
             .spawn(move || {
-                // The user downloaded the font to use it. The choice is saved while the
-                // download holds its lock, so a removal that waits for the lock reads it
-                // ([`downloads::download_then`]), and before the job ends, so a state without
-                // the job has the choice. A download that was stopped saves no choice. A
-                // choice that the settings cannot keep fails the download with its message: a
-                // new start finds the files and saves the choice again.
+                // Save the choice while the download holds its lock: a removal that waits for the
+                // lock then reads it.
                 let lock = downloads::beside(&folder);
                 let result = downloads::download_then(
                     http.as_ref(),
@@ -327,8 +267,6 @@ impl Downloads {
                 }
             })
             .map_err(|e| {
-                // A thread that does not start leaves a failed job, not a download that never
-                // moves: the next start tries again.
                 log::warn!("the thread of a download did not start: {e}");
                 let message = text!("core-download-cannot-start").to_owned();
                 *state.lock() = DictionaryState::Failed {
@@ -339,31 +277,23 @@ impl Downloads {
         Ok(())
     }
 
-    /// Stops the download of the font of `script`. The bytes so far stay.
     pub fn stop(&self, script: Script) {
         if let Some(job) = self.jobs.lock().remove(&script) {
             job.stop.store(true, Ordering::SeqCst);
         }
     }
 
-    /// Removes the font of `script` from this computer, and its choice.
     pub fn remove(&self, paths: &Paths, script: Script) -> ApiResult<()> {
         self.stop(script);
-        // A download of the font (of this copy, which the stop ends, or of a second copy of
-        // the app) ends first: it saves its choice at its end, so the removal reads the
-        // settings after it.
         let _hold = downloads::hold_for_removal(&downloads::beside(&folder_of(paths, script)))
             .map_err(ApiError::other)?;
-        // Settings that do not read fail the removal: the defaults hold no choice, so the
-        // choice in the file would stay without the font.
+        // Settings that do not read fail the removal: the defaults hold no choice, so the choice in
+        // the file would stay without the font.
         config::Settings::update(paths, |stored| {
             stored.readable()?;
             stored.script_fonts.remove(script.id());
             Ok(())
         })?;
-        // One durable step: a stop leaves the font whole or gone. A computer that never had a
-        // font of a script has no folder of the fonts: the font is removed already, unless the
-        // app folder is gone.
         let fonts = paths.script_fonts_folder();
         let removed = if fonts.is_dir() {
             ryn_api::fs_temp::remove_folder(&folder_of(paths, script))
@@ -382,7 +312,6 @@ impl Downloads {
     }
 }
 
-/// Stores the font that the app uses for `script`.
 pub fn choose(paths: &Paths, script: Script, used: ScriptFontUse) -> ApiResult<()> {
     config::Settings::update(paths, |stored| {
         stored.script_fonts.insert(script.id().to_owned(), used);

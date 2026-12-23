@@ -1,6 +1,3 @@
-//! On Windows a device path with a drive, a stream, or a backslash leaves the device:
-//! `Path::join` takes `C:/x` as a whole path, and `\` is a separator.
-
 use super::*;
 
 #[test]

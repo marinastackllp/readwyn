@@ -1,6 +1,5 @@
 use super::*;
 
-/// A copy whose folder holds `held` (empty files) and whose hashes hold `hashed`.
 fn copy_with(base: &Path, kindle: bool, held: &[&str], hashed: &[&str]) -> DeviceCopy {
     let mount = base
         .join("mount")
@@ -73,7 +72,6 @@ fn a_kobo_write_back_takes_only_the_files_of_the_sync() {
             "a change of {relative} (write {write}) of a sync was refused"
         );
     }
-    // Paths that the sync never changes, or that leave the device.
     for (relative, write) in [
         (".kobo/KoboRoot.tgz", true),
         (".kobo/Kobo/Kobo eReader.conf", true),
@@ -81,7 +79,6 @@ fn a_kobo_write_back_takes_only_the_files_of_the_sync() {
         (".kobo/dict/dicthtml-fr.zip", false),
         (".kobo/dict/dicthtml-fr.zip", true),
         (DATABASE, false),
-        // A `-journal` file can name a file that SQLite deletes after the rollback.
         (".kobo/KoboReader.sqlite-journal", true),
         (".kobo/version", false),
         (".readwyn/device-id", false),
@@ -149,8 +146,6 @@ fn a_kindle_write_back_takes_only_the_files_of_the_sync() {
         ("system/userannotlog", true),
         ("system/version.txt", false),
         ("system/vocabulary/vocab.db", false),
-        // Readwyn never writes `vocab.db`: a change of the server's copy of its files is
-        // a change of a read of SQLite, never of the sync.
         ("system/vocabulary/vocab.db", true),
         ("system/vocabulary/vocab.db-wal", true),
         ("system/vocabulary/vocab.db-wal", false),
@@ -190,8 +185,6 @@ fn the_kindle_check_reads_only_plain_paths_of_regular_files() {
     assert!(!base.path().join("backups").exists());
 }
 
-/// Serves one connection as the server of another Mac: the handshake, then `changed` for
-/// `DeviceChanges`, and a book body for each `GetFile`, whose path goes to `asked`.
 fn serve_changes(
     stream: std::net::TcpStream,
     changed: Vec<String>,
@@ -228,8 +221,6 @@ fn serve_changes(
     }
 }
 
-/// The write-back downloads only the changes that it can take: a path that it refuses
-/// in any case is never asked for, so the server cannot make this Mac read its bodies.
 #[test]
 fn the_write_back_downloads_only_the_changes_that_it_takes() {
     let base = tempfile::tempdir().unwrap();

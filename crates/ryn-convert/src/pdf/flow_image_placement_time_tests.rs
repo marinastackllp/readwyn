@@ -7,16 +7,11 @@ use crate::pdf::layout::Line;
 fn sec_image_placement_is_linear_in_pages_and_images() {
     const PAGES: usize = 50_000;
     const IMAGES: usize = 500_000;
-    // The CPU time (`ryn_test_rules::cpu`): the work took 0.68 s under nextest on
-    // 2026-12-18, so the budget is about ten times that.
-    // A placement that scans every image for every page takes many times
-    // the budget.
     let image_blocks = ryn_test_rules::cpu::within(
         Duration::from_secs(7),
         &format!("flow::blocks of {PAGES} empty pages and {IMAGES} placed images"),
         move || {
             let pages: Vec<Vec<Line>> = (0..PAGES).map(|_| Vec::new()).collect();
-            // The same image, drawn again and again on the first page.
             let images: Vec<FlowImage> = (0..IMAGES)
                 .map(|k| FlowImage {
                     index: 0,

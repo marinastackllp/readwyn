@@ -1,8 +1,4 @@
-//! The MCP server of a stranger: JSON-RPC 2.0 over standard input and output, one message on
-//! each line. Its tools are the only tools of the agent type `stranger`
-//! (`tools/linux-driver/strangers/stranger.md`): the screen, the mouse, the keyboard, and the
-//! writing of the chapter and the log of confusion. The texts of the tools name nothing of
-//! the app.
+//! The texts of the tools name nothing of the app.
 
 use std::fs::OpenOptions;
 use std::path::PathBuf;
@@ -15,18 +11,12 @@ use super::record::{Confusion, Record};
 use super::seat_file::{self, Kind, SeatFile};
 use crate::incus::Result;
 
-/// The versions of the protocol that this server speaks. It answers with the version of
-/// the client if it is one of them, else with the first.
 const VERSIONS: [&str; 4] = ["2025-06-18", "2025-03-26", "2024-11-05", "2025-11-25"];
 
-/// Sends an action on the screen of a seat and returns a PNG of the screen after it. An
-/// error costs the stranger no action.
 pub trait Screen {
     fn act(&mut self, seat: &SeatFile, action: &Action) -> Result<Vec<u8>>;
 }
 
-/// The screen of a seat by the kind of its seat file: the X11 session of a Linux VM, or the
-/// desktop session of a Windows VM.
 pub struct ByKind<L, W> {
     pub linux: L,
     pub windows: W,
@@ -41,7 +31,6 @@ impl<L: Screen, W: Screen> Screen for ByKind<L, W> {
     }
 }
 
-/// What a stranger sees first: the system of the computer and the size of its screen.
 fn welcome(kind: Kind, actions: u32) -> String {
     let system = match kind {
         Kind::Linux => "a Linux computer with the GNOME desktop",
@@ -87,7 +76,6 @@ fn merge(a: Value, b: Value) -> Value {
     a
 }
 
-/// The tools, in the order of `tools/list`.
 fn tools() -> Value {
     let text = |description: &str| json!({"type": "string", "description": description});
     json!([
@@ -194,8 +182,6 @@ fn field(args: &Value, name: &str) -> String {
 }
 
 impl<S: Screen> Server<S> {
-    /// A server whose seats are the files `<code>.json` of `seats`, with at most `limit`
-    /// actions for its stranger.
     pub fn new(screen: S, seats: PathBuf, limit: u32) -> Self {
         Self {
             screen,
@@ -205,7 +191,6 @@ impl<S: Screen> Server<S> {
         }
     }
 
-    /// Answers one line of the client. A notification gets no answer.
     pub fn handle(&mut self, line: &str) -> Option<String> {
         let message: Value = match serde_json::from_str(line) {
             Ok(m) => m,
@@ -299,9 +284,6 @@ impl<S: Screen> Server<S> {
         }
     }
 
-    /// Takes the seat of the code: its seat file (the kind, the VM, and the folder of its
-    /// record). A seat goes to one server only (the file `<code>.claimed`), and a freed seat
-    /// to none.
     fn start(&mut self, code: &str) -> Result<Value> {
         if self.seat.is_some() {
             return Err("You already started.".into());

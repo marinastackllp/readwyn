@@ -1,16 +1,9 @@
-//! The space of a volume: the one home of `statvfs` for the server (`ryn-server`) and the
-//! fault D of the journeys (`tools/journeys`).
-
-/// The space of a volume, in bytes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct VolumeSpace {
-    /// The space that this user can write.
     pub free: u64,
     pub total: u64,
 }
 
-/// The space of the volume of `path` (`statvfs`), or of the nearest folder above it that
-/// exists.
 #[cfg(unix)]
 // The fields of `statvfs` are `u32` or `u64`, by system: `u64::from` takes both.
 #[allow(clippy::useless_conversion)]

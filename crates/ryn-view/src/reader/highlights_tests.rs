@@ -256,8 +256,6 @@ fn cancel_closes_the_note_editor_and_keeps_the_note() {
     assert_eq!(marks.popover, Some(popover(Some("old"))));
 }
 
-/// "Add note" of a selection makes a highlight for the note. Cancel of that first note
-/// removes the highlight again: the user asked for a note, not for a highlight.
 #[test]
 fn cancel_of_a_new_note_removes_the_highlight_that_add_note_made() {
     let mut marks = marks();
@@ -266,12 +264,9 @@ fn cancel_of_a_new_note_removes_the_highlight_that_add_note_made() {
     let id = marks.popover.as_ref().map(|p| p.id.clone());
     assert_eq!(marks.cancel_note(), id);
     assert_eq!(marks.popover, None);
-    // Nothing is left to remove.
     assert_eq!(marks.cancel_note(), None);
 }
 
-/// Escape, and a press outside an editor without a text, close the note editor of a new note
-/// as Cancel does: the highlight that "Add note" made for it goes too.
 #[test]
 fn closing_the_editor_of_a_new_note_removes_the_highlight_that_add_note_made() {
     let mut marks = marks();
@@ -281,13 +276,9 @@ fn closing_the_editor_of_a_new_note_removes_the_highlight_that_add_note_made() {
     assert_eq!(marks.close_popover(), id);
     assert_eq!(marks.popover, None);
     assert_eq!(marks.made_for_note, None);
-    // Nothing is left to close or to remove.
     assert_eq!(marks.close_popover(), None);
 }
 
-/// A popover that closes keeps a highlight that was not made for its note: a new
-/// highlight without the note editor, the editor of a saved note, and a highlight that
-/// the user opened again.
 #[test]
 fn closing_a_popover_keeps_a_highlight_that_was_not_made_for_the_note() {
     let mut plain = marks();
@@ -312,8 +303,6 @@ fn closing_a_popover_keeps_a_highlight_that_was_not_made_for_the_note() {
     assert_eq!(model.marks.popover, None);
 }
 
-/// A highlight that stays: a new highlight without the note editor, a note that was
-/// saved once, and a highlight that the user opened again.
 #[test]
 fn cancel_keeps_a_highlight_that_was_not_made_for_the_note() {
     let mut plain = marks();
@@ -426,7 +415,6 @@ fn the_highlight_at_an_offset_holds_its_character() {
         model.pages.highlight_at(1, 4).map(|h| h.id.as_str()),
         Some("h")
     );
-    // The end of a highlight is outside it.
     assert!(model.pages.highlight_at(1, 5).is_none());
     assert!(model.pages.highlight_at(0, 3).is_none());
 }
@@ -493,8 +481,6 @@ fn a_note_mark_is_on_the_page_where_its_highlight_ends() {
     assert!(!note_mark_on(&plain, &page));
 }
 
-/// A new highlight is said with its colour and the text that it covers, not only its
-/// colour.
 #[test]
 fn a_new_highlight_is_said_with_its_colour_and_its_words() {
     assert_eq!(

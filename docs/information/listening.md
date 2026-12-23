@@ -48,7 +48,7 @@ A neural voice reads a book aloud on the computer of the user, with no network. 
 
 ## Repair a word that a voice misreads
 
-- If a voice misreads a form of book text, add the rewrite to the shared text steps of `ryn-tts` (`phonemes::book_text`, `numbers.rs`, or `text.rs`), not to one engine. In the doc comment of the function, state the rule and what the phonemizer says without it. Add a test with the example.
+- If a voice misreads a form of book text, add the rewrite to the shared text steps of `ryn-tts` (`phonemes::book_text`, `numbers.rs`, or `text.rs`), not to one engine. In the doc comment of the function, write what the phonemizer says without it. Add a test with the example.
 
 No text rule repairs the errors below.
 

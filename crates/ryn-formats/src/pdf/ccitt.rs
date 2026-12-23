@@ -1,15 +1,7 @@
-//! Decodes `CCITTFaxDecode` data: ITU-T T.4 (Group 3, one- and two-dimensional) and
-//! T.6 (Group 4) fax coding of bilevel images.
-//!
-//! The output is one bit per pixel, rows padded to whole bytes. A 0 bit is black and a
-//! 1 bit is white, unless `BlackIs1` is true.
-
 use super::document::Document;
 use super::object::{Dict, Object};
 use crate::FormatError;
 
-/// The run-length codes of white runs: `(run, code)`. Terminating codes (0 to 63) and
-/// make-up codes (64 to 1728).
 const WHITE: [(u16, &str); 91] = [
     (0, "00110101"),
     (1, "000111"),
@@ -198,7 +190,6 @@ const BLACK: [(u16, &str); 91] = [
     (1728, "0000001100101"),
 ];
 
-/// The extended make-up codes, the same for both colors.
 const EXTENDED: [(u16, &str); 13] = [
     (1792, "00000001000"),
     (1856, "00000001100"),
@@ -309,7 +300,6 @@ impl Bits<'_> {
         self.position = self.position.div_ceil(8) * 8;
     }
 
-    /// Skips end-of-line codes (eleven zeros and a one) and fill bits before them.
     fn skip_eol(&mut self) -> bool {
         let mut skipped = false;
         loop {
@@ -345,7 +335,6 @@ fn tables() -> &'static Tables {
     })
 }
 
-/// Reads a run: make-up codes and a terminating code.
 fn run(bits: &mut Bits<'_>, black: bool) -> Option<usize> {
     let tree = if black {
         &tables().black
@@ -362,7 +351,6 @@ fn run(bits: &mut Bits<'_>, black: bool) -> Option<usize> {
     }
 }
 
-/// Decodes one line of one-dimensional coding into its changing elements.
 fn line_1d(bits: &mut Bits<'_>, columns: usize, changes: &mut Vec<usize>) -> Option<()> {
     let mut a0 = 0;
     let mut black = false;
@@ -374,26 +362,20 @@ fn line_1d(bits: &mut Bits<'_>, columns: usize, changes: &mut Vec<usize>) -> Opt
     Some(())
 }
 
-/// Decodes one line of two-dimensional coding against the reference line. Element `i`
-/// of a line of changing elements changes the color to black if `i` is even.
+/// An element with an even index changes the color to black, one with an odd index to white.
 fn line_2d(
     bits: &mut Bits<'_>,
     columns: usize,
     reference: &[usize],
     changes: &mut Vec<usize>,
 ) -> Option<()> {
-    // `decode` limits `columns` to `MAX_PIXELS`, and no element is past `columns`, so each
-    // cast to `isize` keeps its value.
     let mut a0: isize = -1;
     let mut black = false;
-    // The first reference element right of a0.
     let mut k = 0usize;
     while a0 < columns as isize {
         while k < reference.len() && a0 >= 0 && reference[k] as isize <= a0 {
             k += 1;
         }
-        // b1 has the color opposite to the current color: black (an even index) on
-        // white.
         let k1 = if k.is_multiple_of(2) != black {
             k
         } else {
@@ -428,7 +410,6 @@ fn line_2d(
     Some(())
 }
 
-/// Writes a line of changing elements as bits: white is 1 unless `black_is_1`.
 fn write_line(changes: &[usize], columns: usize, black_is_1: bool, out: &mut Vec<u8>) {
     let row = columns.div_ceil(8);
     let start = out.len();
@@ -479,8 +460,7 @@ pub fn decode(
     let rows = usize::try_from(int(b"Rows", height as i64))
         .unwrap_or(height)
         .max(1);
-    // `Columns` and `Rows` replace the checked Width and Height of the image, so they
-    // obey the same pixel limit. An overflow is over the limit too.
+    // `Columns` and `Rows` replace the checked Width and Height of the image.
     if (columns as u64)
         .checked_mul(rows as u64)
         .is_none_or(|pixels| pixels > super::image::MAX_PIXELS)
@@ -526,7 +506,6 @@ pub fn decode(
         // Not UI text: an error of the reader of the file format, for developers.
         return Err(FormatError::Malformed("CCITT data does not decode".into()));
     }
-    // Missing rows are white.
     let row = columns.div_ceil(8);
     out.resize(row * rows, if black_is_1 { 0 } else { 0xFF });
     Ok(out)

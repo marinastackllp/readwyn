@@ -1,12 +1,3 @@
-//! In the Words view of the Notebook, a late reply of an earlier load never shows the words
-//! of another book (or of another search) under the book and the search that the view shows
-//! now.
-//!
-//! The test drives the calls of the desktop adapter `LibraryWindow::select_words_book` and
-//! `LibraryWindow::load_words` (`crates/ryn-ui/src/notebook/actions.rs`) in a fixed order,
-//! with a fake backend. The adapter runs each load on a thread of the background executor,
-//! so the reply of an earlier load can come after the reply of a later one.
-
 use ryn_api::{
     ApiResult, BookId, LibraryId, MyWords, PartialBackend, SavedWord, Timestamp, WordBook,
     WordBookInfo, WordGroup,
@@ -25,7 +16,6 @@ fn book(id: u64) -> WordBook {
 const EMMA: u64 = 1;
 const DUNE: u64 = 2;
 
-/// My Words: two terms saved in "Emma", two in "Dune".
 struct Saved;
 
 impl PartialBackend for Saved {
@@ -85,12 +75,10 @@ fn a_late_reply_of_an_earlier_load_does_not_replace_the_words_of_the_chosen_book
     let backend = Saved;
     let mut state = NotebookState::default();
 
-    // The user picks "Emma" in the book list of the Words view: its load is slow.
     let _ = state.select_words_book(Some(book(EMMA)));
     let emma_request = state.words_request();
     let emma = load_words(&backend, &emma_request).expect("the words of Emma");
 
-    // Then the user picks "Dune": its load answers first.
     let _ = state.select_words_book(Some(book(DUNE)));
     let dune_request = state.words_request();
     let dune = load_words(&backend, &dune_request).expect("the words of Dune");
@@ -100,7 +88,6 @@ fn a_late_reply_of_an_earlier_load_does_not_replace_the_words_of_the_chosen_book
     );
     assert_eq!(headwords(&state), ["kanly", "spice"]);
 
-    // The slow reply of "Emma" comes last.
     assert_eq!(
         state.apply_words_reply(&emma_request, emma),
         WordsApplied::Stale

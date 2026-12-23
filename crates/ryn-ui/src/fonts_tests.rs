@@ -69,9 +69,6 @@ fn advances(font: &[u8]) -> (Vec<u16>, u16) {
     ((0..metrics).map(|i| be16(hmtx + 4 * i)).collect(), upm)
 }
 
-/// The headlines and the big numbers of year in review are set in faces with the
-/// letter spacing of the design in their advances: GPUI has no letter spacing
-/// (`tools/make-fonts`, `TRACKING`).
 #[test]
 fn the_display_faces_carry_the_letter_spacing_of_the_design() {
     use crate::theme::{HEADLINE_FACE, NUMBER_FACE};
@@ -91,9 +88,7 @@ fn the_display_faces_carry_the_letter_spacing_of_the_design() {
     }
 }
 
-/// The emphasis lines of year in review are in an italic face of Literata Display, not a
-/// slant of its upright face by the system: Windows slanted the upright face, and Linux
-/// drew it upright (`ryn_text::writes_italics`).
+/// Without an italic face, Windows slants the upright face, and Linux draws it upright.
 #[test]
 fn the_headline_face_has_an_italic_of_its_own() {
     let font = data("LiterataDisplay-MediumItalic").expect("the italic is bundled");
@@ -104,15 +99,12 @@ fn the_headline_face_has_an_italic_of_its_own() {
         .find(|&at| &font[at..at + 4] == b"head")
         .map(|at| be32(at + 8))
         .unwrap();
-    // macStyle: bit 1 is italic.
     assert_ne!(be16(head + 44) & 0b10, 0, "the face is italic");
     let (upright, _) = advances(data("LiterataDisplay-Medium").unwrap());
     let (italic, _) = advances(font);
     assert_ne!(upright, italic, "the italic has its own letters");
 }
 
-/// The titles of the screens (`.h1`) have the letter spacing of -0.02 em of `quire.css`
-/// in the advances of "Geist Title" (`tools/make-fonts`, `TRACKING`).
 #[test]
 fn the_title_face_carries_the_letter_spacing_of_h1() {
     use crate::theme::{TITLE_FACE, ty};
@@ -121,16 +113,12 @@ fn the_title_face_carries_the_letter_spacing_of_h1() {
     is_tighter("GeistTitle-SemiBold", "Geist-SemiBold", 0.02);
 }
 
-/// The sentences of the introduction (`.say`) have their letter spacing of -0.01 em in the
-/// advances of "Geist Sentence".
 #[test]
 fn the_sentence_face_carries_the_letter_spacing_of_the_introduction() {
     assert!(FAMILIES.contains(&crate::theme::SENTENCE_FACE));
     is_tighter("GeistSentence-Medium", "Geist-Medium", 0.01);
 }
 
-/// Each advance of the face `tight` is `em` less than in the face `plain`, not the hair
-/// space.
 fn is_tighter(tight: &str, plain: &str, em: f32) {
     let (plain, upm) = advances(data(plain).unwrap());
     let (tight, _) = advances(data(tight).unwrap());

@@ -1,6 +1,3 @@
-//! The calls of UI Automation for `ryn-win-session uia` (`uia.rs`): it finds the window,
-//! walks its control view, and prints one line for each element.
-
 use windows::Win32::Foundation::HWND;
 use windows::Win32::System::Com::{
     CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx,
@@ -14,12 +11,10 @@ use windows::core::Interface;
 
 use crate::uia::{Element, line, title_matches};
 
-/// The deepest level that the dump walks, so that a cycle in a broken tree ends.
+/// A cycle in a broken tree ends here.
 const MAX_DEPTH: usize = 64;
-/// The most elements that the dump prints.
 const MAX_ELEMENTS: usize = 20_000;
 
-/// Prints the tree of the first visible top-level window whose title contains `title`.
 pub fn dump(title: &str) -> Result<(), String> {
     let hwnd = find_window(title)?;
     // SAFETY: COM is initialized for this thread before the first COM call; a second
@@ -43,7 +38,6 @@ pub fn dump(title: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Prints `element` at `depth`, then its children in the control view.
 fn walk(
     walker: &IUIAutomationTreeWalker,
     element: &IUIAutomationElement,
@@ -71,8 +65,6 @@ fn walk(
     }
 }
 
-/// The properties of `element` that the dump shows. A property that UI Automation does not
-/// give takes its default.
 fn read(element: &IUIAutomationElement) -> Element {
     // SAFETY: each call reads a property of a valid COM object.
     unsafe {
@@ -108,7 +100,6 @@ fn read(element: &IUIAutomationElement) -> Element {
     }
 }
 
-/// The first visible top-level window whose title contains `title`.
 fn find_window(title: &str) -> Result<HWND, String> {
     crate::win::visible_windows()?
         .into_iter()

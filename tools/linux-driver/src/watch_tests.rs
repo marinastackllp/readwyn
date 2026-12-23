@@ -12,8 +12,6 @@ fn the_colors_of_the_terminal_go() {
     );
 }
 
-/// The last line of each run of bacon names the project and the job, and the errors or the
-/// warnings, if any.
 #[test]
 fn the_status_line_of_bacon_ends_a_run() {
     assert_eq!(run_end(&plain(GREEN)), Some(RunEnd { failed: false }));
@@ -31,8 +29,6 @@ fn the_status_line_of_bacon_ends_a_run() {
     assert_eq!(run_end("  |     check the value"), None);
 }
 
-/// `check` shows the last whole run of the text: the lines after the status line before it,
-/// up to its own status line.
 #[test]
 fn the_last_whole_run_is_the_result() {
     let log = format!(
@@ -56,7 +52,6 @@ fn the_watcher_runs_bacon_headless_in_the_tree_with_the_arguments_of_check() {
         "{script}"
     );
     assert!(script.contains(LOG) && script.contains(PID), "{script}");
-    // A second start ends the watcher before it.
     assert!(script.find(&stop_script()).is_some(), "{script}");
 }
 

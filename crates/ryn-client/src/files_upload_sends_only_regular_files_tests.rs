@@ -1,4 +1,3 @@
-// The test makes symbolic links and a FIFO.
 #![cfg(unix)]
 
 use super::*;

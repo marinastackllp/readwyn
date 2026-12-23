@@ -1,5 +1,3 @@
-//! The area trait `AppCalls` of [`ryn_api::Backend`] for [`Core`].
-
 use crate::*;
 
 impl AppCalls for Core {
@@ -25,16 +23,16 @@ impl AppCalls for Core {
         })
     }
 
-    fn reader_fonts(&self) -> ApiResult<Vec<ryn_api::AddedFont>> {
+    fn reader_fonts(&self) -> ApiResult<ryn_api::StoredFonts> {
         reader_fonts::list(&self.paths)
     }
 
-    fn add_reader_font(&self, file: &std::path::Path) -> ApiResult<ryn_api::AddedFont> {
+    fn add_reader_font(&self, file: &std::path::Path) -> ApiResult<ryn_api::FontAdd> {
         reader_fonts::add(&self.paths, file)
     }
 
-    fn remove_reader_font(&self, id: u64) -> ApiResult<()> {
-        reader_fonts::remove(&self.paths, id)
+    fn remove_reader_font(&self, id: u64, only: Option<&[std::path::PathBuf]>) -> ApiResult<()> {
+        reader_fonts::remove(&self.paths, id, only)
     }
 
     fn appearance(&self) -> ApiResult<ryn_api::Appearance> {

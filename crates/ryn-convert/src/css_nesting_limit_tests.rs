@@ -15,7 +15,6 @@ fn nesting_of_real_sheets_stays() {
 
 #[test]
 fn rules_nested_to_the_limit_stay_and_deeper_ones_go() {
-    // `MAX_DEPTH - 1` levels of `a{`, then a declaration block: the cleaner keeps all.
     let levels = MAX_DEPTH - 1;
     let mut css = "a{".repeat(levels);
     css.push_str("p{c:d}");
@@ -24,7 +23,6 @@ fn rules_nested_to_the_limit_stay_and_deeper_ones_go() {
     assert!(out.contains("p { c:d; }"), "{out}");
     assert_eq!(out.matches('{').count(), levels + 1);
 
-    // One level more: the innermost rule with nested blocks is dropped.
     let mut css = "a{".repeat(MAX_DEPTH);
     css.push_str("p{c:d}");
     css.push_str(&"}".repeat(MAX_DEPTH));

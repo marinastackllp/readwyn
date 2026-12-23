@@ -1,22 +1,3 @@
-//! Recorded input: a play session that a test replays at any frame rate.
-//!
-//! A trace is a small text file, one line for each entry. `#` starts a comment.
-//!
-//! ```text
-//! # A walk through the doorway, with a turn.
-//! world test-room
-//! start 0 0 4 0          # the feet x y z, and the yaw in degrees
-//! 0.00 down W
-//! 1.20 down Right        # several keys can go down in one line
-//! 1.50 up Right
-//! 1.60 look 120 -8       # a mouse movement in points
-//! 3.00 up W
-//! 4.00 end
-//! ```
-//!
-//! The keys are `W`, `A`, `S`, `D`, `Up`, `Down`, `Left`, `Right`, `Shift`, `Space`, `C`
-//! (crouch), and `V` (tiptoe).
-
 use std::fmt;
 
 use super::player::{Input, Player, Pose};
@@ -98,17 +79,14 @@ impl Key {
 pub enum Event {
     Down(Vec<Key>),
     Up(Vec<Key>),
-    /// A mouse movement in points.
     Look(f64, f64),
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Trace {
     pub world: String,
-    /// The feet at the start.
     pub start: Vec3,
     pub yaw_deg: f64,
-    /// The entries in time order, with their times in seconds.
     pub events: Vec<(f64, Event)>,
     pub end: f64,
 }
@@ -182,9 +160,6 @@ impl Trace {
         })
     }
 
-    /// Replays the trace at `hz` frames per second. `frame_time` can change the time of
-    /// each frame (for uneven frames); it gets the number of the frame and the regular
-    /// time. Returns one frame for each frame of the replay, and the frame at the start.
     pub fn replay(
         &self,
         world: &World,
@@ -201,8 +176,7 @@ impl Trace {
         while t < self.end - 1e-9 {
             let dt = frame_time(n, 1.0 / hz).min(self.end - t);
             n += 1;
-            // The entries of this frame reach the player before it moves, as the keys of
-            // the frame do in the app.
+            // The entries reach the player before it moves, as the keys of a frame do in the app.
             let mut look = 0.0;
             while next < self.events.len() && self.events[next].0 <= t + 1e-9 {
                 match &self.events[next].1 {
@@ -251,13 +225,11 @@ impl fmt::Display for Trace {
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Frame {
-    /// The time at the end of the frame.
     pub time: f64,
     pub pose: Pose,
     pub feet: Vec3,
     pub on_ground: bool,
     pub input: Input,
-    /// The turn that the mouse gave in this frame, in radians.
     pub look: f64,
 }
 
@@ -273,7 +245,6 @@ impl Frame {
         }
     }
 
-    /// The turn of the view from `before` to this frame, in radians.
     pub fn turn_since(&self, before: &Frame) -> f64 {
         angle_delta(before.pose.yaw, self.pose.yaw).abs()
             + (self.pose.pitch - before.pose.pitch).abs()

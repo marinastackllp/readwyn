@@ -10,7 +10,6 @@ fn png() -> Vec<u8> {
     out.into_inner()
 }
 
-/// The first chapter of a MOBI 6 book of the text `text`, whose record 2 is a PNG image.
 fn chapter_of(text: &[u8]) -> String {
     let records = vec![
         record0(1, text.len(), 1, &[(0x6C, 2)], &[]),

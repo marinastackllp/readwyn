@@ -45,7 +45,6 @@ fn the_menu_has_the_status_and_the_actions_of_the_design() {
 fn the_buttons_of_a_notification_answer_the_request() {
     assert_eq!(answer_of("allow"), Answer::Allow);
     assert_eq!(answer_of("deny"), Answer::Deny);
-    // A click on the notification itself.
     assert_eq!(answer_of("default"), Answer::Open);
     assert_eq!(
         answer_of("com.apple.UNNotificationDefaultActionIdentifier"),
@@ -230,7 +229,6 @@ fn a_request_posts_the_notification_of_the_design() {
     );
 }
 
-/// The disk of the app folder leaves before the user selects "Turn off Readwyn server".
 #[test]
 #[cfg(unix)]
 fn a_turn_off_that_is_not_stored_keeps_the_server_and_says_so() {

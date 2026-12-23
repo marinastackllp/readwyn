@@ -1,6 +1,3 @@
-//! The pages of the OPDS catalogue: one page of a book list with the details that a
-//! catalogue entry shows.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -41,7 +38,6 @@ fn a_page_gives_its_books_with_the_total_and_their_details() {
     assert_eq!(titles, ["Frankenstein", "Jane Eyre"]);
     let first = &page.books[0];
     assert_eq!(first.description.as_deref(), Some("About Frankenstein."));
-    // The fixture is an EPUB 2: the book has the original and the converted EPUB 3.
     assert!(first.files.iter().all(|f| f.format == Format::Epub));
     assert!(
         first

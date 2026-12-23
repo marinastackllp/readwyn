@@ -1,19 +1,3 @@
-//! The commands of Library health, the duplicates, and the upkeep of a library: the findings,
-//! the fixes, the merges, the file check, the compaction, and the order of the libraries.
-//!
-//! - A finding has the ID `CHECK:BOOK`: the name of the check (`Check`, in kebab case) and
-//!   the book. `health findings CHECK` gives the IDs. `health fix` and `health ignore` take
-//!   them.
-//! - A command that changes books after a review (`health fix`, `book merge`, `duplicates
-//!   merge`) prints what it would do, and does it only with `--apply`. So an agent reads
-//!   the changes first.
-//! - A group of duplicates has no stored ID. Its ID is the ID of its first book, and
-//!   `duplicates merge` takes the ID of any book of the group, so the ID stays valid after
-//!   another group changes.
-//! - A book can be in more than one group: with one book by the ISBN, and with another by the
-//!   title. Then two groups can have the same ID, so `duplicates merge` refuses the ID of
-//!   such a book and names the `book merge` of each group.
-
 use ryn_api::health::{BookMerge, Check, DuplicateGroup, Finding, FixChange, FixRequest};
 use ryn_api::{BookId, Format, LibraryId};
 use serde_json::{Value, json};
@@ -21,7 +5,6 @@ use serde_json::{Value, json};
 use crate::commands::{Ctx, choice};
 use crate::{CliError, CliResult, Output, PROGRAM, json, lists};
 
-/// The ID of a finding: the check and the book, `case:42`.
 fn finding_id(check: Check, book: BookId) -> String {
     format!("{}:{}", check_name(check), book.0)
 }
@@ -34,8 +17,6 @@ fn check_of(text: &str) -> CliResult<Check> {
     choice(text, &Check::ALL, "check")
 }
 
-/// A finding of the command line: `CHECK:BOOK`, or `CHECK` alone for every finding of the
-/// check if `whole_check` allows it.
 fn parse_finding(text: &str, whole_check: bool) -> CliResult<(Check, Option<BookId>)> {
     match text.split_once(':') {
         Some((check, book)) => Ok((check_of(check)?, Some(crate::commands::book_id(book)?))),
@@ -54,9 +35,6 @@ fn finding(check: Check, finding: &Finding) -> Value {
     })
 }
 
-/// A group of duplicates. Its ID is the ID of its first book: the book that a merge keeps
-/// by default, as in the merge sheet of the window. Two groups with the same first book have
-/// the same ID ([`group_of`]).
 fn group(group: &DuplicateGroup) -> Value {
     json!({
         "id": group.books.first().map(|b| b.row.id.0),
@@ -114,8 +92,7 @@ pub(crate) fn findings(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     ))
 }
 
-/// A change of a fix with every key of its type: `--fields authors` is no unknown key if each
-/// change is about a title.
+/// With every key, `--fields authors` is no unknown key if each change is about a title.
 fn change(change: &FixChange) -> Value {
     let mut value = json::value(change);
     value["authors"] = json!(change.authors);
@@ -123,14 +100,9 @@ fn change(change: &FixChange) -> Value {
     value
 }
 
-/// `health fix`. A check without a fix (`missing-details`, for example) is a usage error
-/// that names `book edit` and `details fetch`. Two findings that give one field of a book two
-/// values are a usage error too: the changes of one fix belong together (a title without the
-/// series, and the series), so the command never leaves out one of them.
 pub(crate) fn fix(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let library = ctx.library()?;
     let api = ctx.api()?;
-    // Each change with the finding of the command line that gave it.
     let mut found: Vec<(&str, FixChange)> = Vec::new();
     let mut spellings = Vec::new();
     let mut keep = None;
@@ -184,7 +156,6 @@ pub(crate) fn fix(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     });
     let lists = &["/changes"];
     if apply && !changes.is_empty() {
-        // A wrong key of `--fields` ends the command before the change, not after it.
         lists::check(&answer, lists, ctx.call)?;
         api.apply_fix(&library.id, &changes)?;
     }
@@ -249,8 +220,6 @@ pub(crate) fn duplicates(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     ))
 }
 
-/// The files of `--file FORMAT=ID`: for a format that more than one book has, the book whose
-/// file the kept book keeps.
 fn chosen_files(ctx: &Ctx<'_>) -> CliResult<Vec<(Format, BookId)>> {
     ctx.values("--file")
         .into_iter()
@@ -272,7 +241,6 @@ fn chosen_files(ctx: &Ctx<'_>) -> CliResult<Vec<(Format, BookId)>> {
         .collect()
 }
 
-/// The plan of a merge of `others` into `keep`, and the merge itself with `--apply`.
 fn merge(ctx: &Ctx<'_>, keep: BookId, others: Vec<BookId>) -> CliResult<Output> {
     if others.is_empty() || others.contains(&keep) && others.len() == 1 {
         return Err(CliError::usage(
@@ -312,17 +280,12 @@ fn merge(ctx: &Ctx<'_>, keep: BookId, others: Vec<BookId>) -> CliResult<Output> 
     })))
 }
 
-/// `book merge` is the duplicate merge of the window (`BookMerge`), not the omnibus merge
-/// (`merge_books`). `--file FORMAT=ID` chooses the file of a format.
 pub(crate) fn book_merge(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let keep = ctx.book(0)?;
     let others = ctx.books_from(1)?;
     merge(ctx, keep, others)
 }
 
-/// The books of the one group of `found`, the groups that have the book `wanted`
-/// (`duplicate_groups`). A book of more than one group does not say which group the user means,
-/// and a merge removes books: a usage error that names the command of each group.
 fn group_of(mut found: Vec<Vec<BookId>>, wanted: BookId) -> CliResult<Vec<BookId>> {
     // The answer can come from another computer: a group without the book is no answer.
     found.retain(|books| books.contains(&wanted));
@@ -385,12 +348,10 @@ fn not_duplicates(ctx: &Ctx<'_>, set: bool) -> CliResult<Output> {
     })))
 }
 
-/// `duplicates ignore` needs two books or more. Fewer books are a usage error.
 pub(crate) fn duplicates_ignore(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     not_duplicates(ctx, true)
 }
 
-/// `duplicates unignore` needs two books or more. Fewer books are a usage error.
 pub(crate) fn duplicates_unignore(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     not_duplicates(ctx, false)
 }

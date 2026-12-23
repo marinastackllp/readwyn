@@ -6,8 +6,6 @@ use super::convert;
 use super::flow;
 use super::layout::{self, Line, Piece, Script};
 
-/// A PDF of one page with this media box and this content stream. The font F1 is
-/// Times-Roman with every code 500 thousandths wide.
 fn one_page_pdf(media_box: &str, content: &str) -> Vec<u8> {
     let widths = vec!["500"; 224].join(" ");
     let objects = [
@@ -43,12 +41,10 @@ fn one_page_pdf(media_box: &str, content: &str) -> Vec<u8> {
     out
 }
 
-/// A 1 followed by `zeros` zeros, as a PDF writes a large number (PDF has no exponent).
 fn big(zeros: usize) -> String {
     format!("1{}", "0".repeat(zeros))
 }
 
-/// A line of one piece in column 0 of a page.
 fn line(text: &str, x0: f64, x1: f64, baseline: f64, size: f64) -> Line {
     Line {
         page: 0,
@@ -93,7 +89,6 @@ fn fuzz_convert_of_a_page_taller_than_the_range_of_i64_does_not_overflow() {
     let content = "BT /F1 10 Tf 40 500 Td (Some words of the page) Tj ET\n\
                    BT /F1 10 Tf 40 488 Td (More words of the page) Tj ET\n";
     let pdf = one_page_pdf(&format!("0 0 612 {}", big(20)), content);
-    // The test passes if the conversion returns, with a book or with an error.
     let _ = convert(&pdf);
 }
 
@@ -101,7 +96,6 @@ fn fuzz_convert_of_a_page_taller_than_the_range_of_i64_does_not_overflow() {
 fn fuzz_convert_of_a_line_with_a_huge_character_spacing_does_not_overflow() {
     let content = format!("BT /F1 10 Tf {} Tc 40 500 Td (Hello) Tj ET\n", big(30));
     let pdf = one_page_pdf("0 0 400 600", &content);
-    // The test passes if the conversion returns, with a book or with an error.
     let _ = convert(&pdf);
 }
 

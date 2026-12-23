@@ -1,12 +1,3 @@
-//! The Settings window (`.mwin` with `.ptabs`): Appearance, Language, Reading,
-//! Accessibility, Libraries, 3D library, E-readers, Reading services, and Other devices. ⌘,, "Settings…" in the app menu ([`crate::menus`]), and Settings in the sidebar open it. The app has one
-//! Settings window: ⌘, brings it to the front. The window title is "Settings"
-//! ([`window_title`]); the title row shows the name of the tab. The window takes the
-//! height of its tab.
-//!
-//! The window loads what it shows from the backend, and publishes each change on the hub
-//! of [`crate::shared`], so the library window shows it at once.
-
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -66,32 +57,14 @@ actions!(readwyn_settings, [CloseSettings, Dismiss]);
 
 pub const SETTINGS_CONTEXT: &str = "SettingsWindow";
 
-/// The width of the window (`.mwin`), in px of layout. The window grows by the zoom of
-/// Larger text inside the display (`crate::a11y::apply_zoom_to`).
 pub const WIDTH: f32 = 880.0;
-/// The window controls of macOS, from the top left corner: in the middle of the 40 px
-/// title row (`.tbar .top`), 20 px in.
 pub const CONTROLS_INSET: (f32, f32) = (20.0, 13.0);
-/// The width of the label column of a form row (`.fr`).
 const LABEL_COLUMN: f32 = 160.0;
-/// A layout narrower than this has the form in one column (`.form.one`). The window of
-/// [`WIDTH`] grows by the zoom up to 95 % of the width of the display
-/// (`crate::a11y::apply_zoom_to`), so its layout is narrower than 700 px if the display is
-/// narrower than 737 px × the zoom: at 200 %, a display of 1440 × 900 or smaller; at 175 %,
-/// a display of 1280 × 800 or smaller (`SettingsLarger175.dc.html`). The name of each group
-/// then stands over its rows.
 pub const ONE_COLUMN_BELOW: f32 = 700.0;
-/// A layout narrower than this has the tabs closer (`.ptabs.tight`), because the nine
-/// tabs of the normal look (about 863 px with the padding of the bar) would not keep one
-/// row. The tight tabs (about 723 px) keep one row down to Larger text at 150 %
-/// (`SettingsLarger150.dc.html`). At 175 % and 200 % (694 px and 608 px of layout) they
-/// wrap to two rows (`SettingsLarger175.dc.html`, `SettingsLarger200.dc.html`).
+/// The nine normal tabs need about 863 px for one row.
 pub const TIGHT_TABS_BELOW: f32 = 870.0;
-/// The sample address that the empty address field of Other devices shows.
 const SAMPLE_ADDRESS: &str = "192.168.1.20:7313";
-/// The ticks of [`SettingsWindow::poll`] after the first change until the note of
-/// [`SettingsWindow::note_applied`] shows: 0.5 s to 1 s. Shown in the frame of the change,
-/// the note comes before the name of the new choice.
+/// 0.5 s to 1 s. In the frame of the change, the note would come before the name of the new choice.
 const APPLIED_NOTE_TICKS: u8 = 2;
 
 pub fn bindings() -> Vec<KeyBinding> {
@@ -104,7 +77,6 @@ pub fn bindings() -> Vec<KeyBinding> {
     .collect::<Vec<_>>()
 }
 
-/// The icon of `tab` in the tab row (`.ptabs`).
 pub fn tab_icon(tab: Tab) -> Icon {
     match tab {
         Tab::Appearance => Icon::Appearance,
@@ -119,7 +91,6 @@ pub fn tab_icon(tab: Tab) -> Icon {
     }
 }
 
-/// The icon of a Mac with the name `name`: the icon of its kind.
 pub fn device_icon(name: &str) -> Icon {
     match mac_kind(name) {
         MacKind::MacBook => Icon::Laptop,
@@ -133,9 +104,6 @@ struct SettingsHandle(WindowHandle<SettingsWindow>);
 
 impl Global for SettingsHandle {}
 
-/// Opens the Settings window at `tab`, or brings the open one to the front and shows
-/// `tab` there. Without `tab`, the window shows the tab that it shows, or Appearance.
-/// Before a window gave the app its backend, it does nothing.
 pub fn open(tab: Option<Tab>, cx: &mut App) -> Option<WindowHandle<SettingsWindow>> {
     if let Some(handle) = window(cx) {
         let shown = handle.update(cx, |view, window, cx| {
@@ -161,8 +129,6 @@ pub fn open(tab: Option<Tab>, cx: &mut App) -> Option<WindowHandle<SettingsWindo
     Some(handle)
 }
 
-/// Opens Settings › Reading at Speak, its last section: "Voices…" of the reader and "First
-/// download a voice in Settings" of the book screen.
 pub fn open_speak(cx: &mut App) {
     if let Some(handle) = open(Some(Tab::Reading), cx) {
         let _ = handle.update(cx, |view, _, cx| {
@@ -172,8 +138,6 @@ pub fn open_speak(cx: &mut App) {
     }
 }
 
-/// Opens Settings › Libraries with the row of a new library open and the focus in its
-/// name field: "Create library…" of the library switcher (`SettingsLibrariesCreate.dc.html`).
 pub fn open_create_library(cx: &mut App) {
     if let Some(handle) = open(Some(Tab::Libraries), cx) {
         let _ = handle.update(cx, |view, window, cx| {
@@ -190,10 +154,8 @@ pub fn window(cx: &App) -> Option<WindowHandle<SettingsWindow>> {
         .then_some(handle)
 }
 
-/// The title of the window: "Settings". A screen reader says the title when the window
-/// opens, so the reader hears that Settings opened, not only the name of a tab. The title
-/// does not change with the tab: Orca says each new title, so a title with the tab would
-/// say the name of the tab twice at each arrow key in the tabs.
+/// Without the name of the tab: Orca says each new title, so it would say the tab twice at each
+/// arrow key in the tabs.
 pub fn window_title() -> &'static str {
     ryn_text::text!("settings-mod-settings")
 }
@@ -222,8 +184,6 @@ pub fn window_options(tab: Tab, cx: &App) -> WindowOptions {
     }
 }
 
-/// The height that the window opens with, before it measures its tab, on a screen that
-/// is tall enough.
 fn first_height(tab: Tab) -> f32 {
     match tab {
         Tab::Appearance => 580.,
@@ -244,13 +204,9 @@ pub enum SettingsMenu {
     PageTurn,
     ListenAddress,
     PairLevel,
-    RequestLevel {
-        id: String,
-        at: ryn_api::Timestamp,
-    },
+    RequestLevel { id: String, at: ryn_api::Timestamp },
     MacLevel(String),
     Library3dTier(LibraryId),
-    /// "Another language…" of Speak.
     SpeakLanguage,
 }
 
@@ -262,14 +218,11 @@ pub enum Slider {
     LookSpeed,
 }
 
-/// The button that gets the focus when the edit of a name ends: the Rename button of the row,
-/// which says the saved name, or "Create library…" for a new library that was not saved.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum RenameTarget {
     Library(LibraryId),
     Ereader(String),
-    /// "Create library…" while no library has the name, else the Rename button of the
-    /// library with that name: the row of a saved library shows when the list loads again.
+    /// `Some` holds the name of a saved library: its row shows only when the list loads again.
     NewLibrary(Option<String>),
 }
 
@@ -287,79 +240,40 @@ pub struct SettingsWindow {
     backend: Arc<dyn Backend>,
     pub tab: Tab,
     focus: FocusHandle,
-    /// The chosen size of Larger text (`accessibility::larger_text_row`).
     larger_text_focus: FocusHandle,
-    /// The shown tab: the one tab stop of the tabs. The arrow keys move it.
     tab_focus: FocusHandle,
-    /// The chosen item of the open menu: the menu opens with the focus on it.
     menu_focus: FocusHandle,
-    /// The chosen item of each choice of one on a tab ([`radio_item`]): a tab has at most
-    /// two such choices, and each holds one of these handles.
     radio_focus: [FocusHandle; 2],
-    /// The items of the choice of one of `radio_focus[0]` that an arrow key chose since the
-    /// focus came into the choice ([`Stepped`]): they say no hint of their group. Otherwise
-    /// Orca says the long hint of Theme and of Pages again on each arrow key. The hint is
-    /// said again when the focus comes back into the group.
     radio_stepped: Stepped,
-    /// The sizes of Larger text that an arrow key chose since the focus came into the
-    /// choice: they say no explanation of Larger text.
     larger_stepped: Stepped,
-    /// The control that gets the focus once the row of an answered request goes with its
-    /// Allow or Deny button (`SettingsState::answer_focus`). Otherwise Orca says only
-    /// "Settings frame".
     answer_focus: FocusHandle,
-    /// True once the focus went to the control of `answer_focus` for the last answer.
     answer_moved: bool,
-    /// The chosen page colour of Settings › Reading (`reading::page_colour_choice`).
     page_colour_focus: FocusHandle,
-    /// The form has one column at this frame ([`one_column`]).
     one_column: bool,
-    /// The state that every front end shares.
     pub state: SettingsState,
     pub menu: Option<SettingsMenu>,
     edit_input: Entity<TextInput>,
-    /// The field of the name of a new library: its own name and hint for a screen reader.
     new_library_input: Entity<TextInput>,
     address_input: Entity<TextInput>,
     port_input: Entity<TextInput>,
     code_input: Entity<TextInput>,
-    /// True while the tab shows the code entry of a pairing: the code field took the
-    /// focus when it showed.
     code_entry_shown: bool,
-    /// "Disconnect…" of the card of the other device: it takes the focus when the pairing
-    /// ends and the code field goes away.
     card_focus: FocusHandle,
-    /// The button of [`Self::rename_target`]: the home of the focus while it shows
-    /// (`Window::set_focus_home`). The name field goes away when its edit ends. Otherwise
-    /// the focus goes to the window alone, and Orca says only "Settings frame".
     rename_focus: FocusHandle,
-    /// The alert of the restore of a backup (`ereaders::render_restore_alert`): it takes the
-    /// focus as it opens.
     restore_focus: FocusHandle,
-    /// The button that gets the focus when the edit of a name ends.
     rename_target: Option<RenameTarget>,
-    /// True after the first change in the window: a screen reader then hears once that a
-    /// change applies at once and needs no Save ([`SettingsWindow::note_applied`]).
     applied: bool,
-    /// The ticks since the first change, while the note of the change waits
-    /// ([`APPLIED_NOTE_TICKS`]).
     applied_wait: Option<u8>,
     pub opds: ReaderAppsView,
-    /// The fields of the sheet of a developer key (`SettingsServiceKey.dc.html`).
     keys: ServiceKeyFields,
     scroll: gpui::ScrollHandle,
-    /// Where Look up draws its dictionaries ([`Self::reveal_dictionaries`]).
     dictionaries_drawn: ui::Drawn,
     dragging: Option<Slider>,
     slider_bounds: Rc<RefCell<HashMap<Slider, Bounds<Pixels>>>>,
     measured: Rc<Cell<(f32, f32)>>,
     asked_height: Option<f32>,
-    /// True until the window scrolled to the end of its tab: "Voices…" opens the Speak
-    /// section, the last one of Reading ([`open_speak`]).
     scroll_to_end: bool,
-    /// The voice picker of "Change…", with its subscription.
     speak_picker: Option<(Entity<VoicePickerSheet>, gpui::Subscription)>,
-    /// True while [`Self::poll_load`] starts a load.
     polling: bool,
     _subscriptions: Vec<gpui::Subscription>,
     _poll: Task<()>,
@@ -380,9 +294,6 @@ impl SettingsWindow {
     ) -> SettingsWindow {
         let edit_input =
             cx.new(|cx| TextInput::new(ryn_text::text!("settings-mod-name"), cx).bare());
-        // The field of a new library says that it names a new library, and how to make it:
-        // named "Name" after the row of My library, it sounds like a rename of My library,
-        // and the disabled Create is no tab stop.
         let new_library_input = cx.new(|cx| {
             let mut input = TextInput::new(ryn_text::text!("settings-mod-name"), cx)
                 .bare()
@@ -391,11 +302,7 @@ impl SettingsWindow {
             input.set_a11y_placeholder(None);
             input
         });
-        // The fields say their name: without it, a screen reader says the sample address as
-        // the name of the address field, and the command beside the code ("ryn-server
-        // code") as the name of the code field. The empty fields say what they hold:
-        // otherwise Orca reads the sample address as if it were the text of the field, and
-        // nothing says that the pairing starts by itself after the sixth digit.
+        // Without a label, a screen reader says the sample address as the name of the field.
         let address_input = cx.new(|cx| {
             let mut input = TextInput::new(SAMPLE_ADDRESS, cx)
                 .bare()
@@ -409,7 +316,6 @@ impl SettingsWindow {
             ));
             input
         });
-        // The port field says its name: otherwise Orca says its sample port as its name.
         let port_input = cx.new(|cx| {
             TextInput::new("7313", cx)
                 .bare()
@@ -462,8 +368,6 @@ impl SettingsWindow {
                 }
             }),
         ];
-        // Another window can change what the window shows, for example the reader
-        // settings in the reader: the window loads again when it comes to the front.
         subscriptions.push(cx.observe_window_activation(window, |this, window, cx| {
             if window.is_window_active() {
                 this.poll_load(Self::reload, cx);
@@ -474,7 +378,6 @@ impl SettingsWindow {
         let (keys, keys_subscriptions) = ServiceKeyFields::new(cx);
         subscriptions.extend(keys_subscriptions);
         let focus = cx.focus_handle();
-        // The window opens with the focus on its tab: a screen reader says where the reader is.
         let tab_focus = cx.focus_handle();
         window.focus(&tab_focus);
         window.set_window_title(window_title());
@@ -525,8 +428,6 @@ impl SettingsWindow {
         view
     }
 
-    /// Scrolls the form to its end, for the screen captures of the parts at the end of a
-    /// tall tab.
     pub fn scroll_to_end(&self) {
         self.scroll.scroll_to_bottom();
     }
@@ -549,8 +450,6 @@ impl SettingsWindow {
         );
     }
 
-    /// Shows a new connection state. A tab that the level hides gives way to Other
-    /// devices.
     fn set_connection(&mut self, connection: Connection, cx: &mut Context<Self>) {
         let Some(applied) = self.state.apply_connection(connection) else {
             return;
@@ -669,7 +568,6 @@ impl SettingsWindow {
             cx,
             settings_actions::load_jobs,
             |view, jobs, cx| {
-                // A compaction that ended changed the figures of its library.
                 if view.state.apply_jobs(jobs) {
                     view.load_libraries(cx);
                     shared::publish(Change::Libraries, cx);
@@ -712,8 +610,6 @@ impl SettingsWindow {
         );
     }
 
-    /// Checks every 0.5 s what changes on its own: a download, a compaction, the
-    /// requests and the devices of Readwyn server, and the list of the libraries.
     fn poll(&self, cx: &mut Context<Self>) -> Task<()> {
         cx.spawn(async move |this, cx| {
             loop {
@@ -767,8 +663,6 @@ impl SettingsWindow {
             }
             Change::HighlightUndone { .. } => {}
             Change::Server => self.reload_list(TabLoad::Devices, cx),
-            // Settings shows the change when the library window publishes
-            // `Change::CurrentLibrary`.
             Change::ImportCalibre | Change::OpenLibrary(_) | Change::NoteNotStored(_) => {}
             Change::Library3d(settings) => {
                 self.state.apply_library3d(settings.clone());
@@ -781,27 +675,18 @@ impl SettingsWindow {
         if let Some(tab) = self.state.show_tab(self.tab, tab) {
             self.tab = tab;
             self.menu = None;
-            // All tabs share one scroll: a tab opens at the top of its page.
-            // `scroll_to_end` scrolls to the end after this, at the next draw.
             self.scroll.set_offset(gpui::point(px(0.), px(0.)));
             self.load_tab(cx);
         }
         cx.notify();
     }
 
-    /// A change of a setting by the user: the first one in the window makes a screen reader
-    /// say that a change applies at once. Nothing else says so, and a reader would look for
-    /// a Save button after each change. The note shows a moment after the change
-    /// ([`APPLIED_NOTE_TICKS`]), so the screen reader says the new choice first and the
-    /// note after it.
     pub(super) fn note_applied(&mut self) {
         if !self.applied && self.applied_wait.is_none() {
             self.applied_wait = Some(0);
         }
     }
 
-    /// The note of [`Self::note_applied`]: a live status that appears once, after the first
-    /// change. Its id keeps its node while the window lives, so it is said only once.
     fn applied_note(&self) -> Option<Stateful<Div>> {
         self.applied.then(|| {
             div().id("settings-applied-note").a11y(
@@ -812,9 +697,6 @@ impl SettingsWindow {
         })
     }
 
-    /// The live status of the last answer to a request of Other devices: the row of the
-    /// request goes, and nothing else says what the answer did. Its id keeps its node, so a
-    /// new answer is said once.
     fn answer_note(&self) -> Option<Stateful<Div>> {
         self.state.answer_spoken().map(|words| {
             div().id("settings-answer-note").a11y(
@@ -825,8 +707,6 @@ impl SettingsWindow {
         })
     }
 
-    /// The live status "Trying again…" of the dictionaries: the button that had the focus
-    /// goes, and the row alone is not said.
     fn retry_note(&self) -> Option<Stateful<Div>> {
         self.state.retry_spoken().map(|words| {
             div().id("settings-retry-note").a11y(
@@ -837,17 +717,12 @@ impl SettingsWindow {
         })
     }
 
-    /// Page Up, Page Down, Home, and End scroll the form while the focus is in it and no
-    /// control takes the key. A text
-    /// field and a slider take Home and End first (their binding or their key listener),
-    /// and a radio group takes only the arrow keys (`ui::choice_arrow_move`).
     fn scroll_key(&mut self, event: &gpui::KeyDownEvent, cx: &mut Context<Self>) {
         if event.keystroke.modifiers.modified() {
             return;
         }
         let offset = self.scroll.offset();
         let most = f32::from(self.scroll.max_offset().height);
-        // A page keeps 40 px of the page before it in sight.
         let page = (f32::from(self.scroll.bounds().size.height) - 40.).max(40.);
         let y = f32::from(offset.y);
         let y = match event.keystroke.key.as_str() {
@@ -897,8 +772,6 @@ impl SettingsWindow {
         }
     }
 
-    /// Escape: the innermost open part closes. With `close_window`, Escape closes the window
-    /// when nothing in it is open, as a dialog of the desktop does.
     fn dismiss(&mut self, close_window: bool, window: &mut Window, cx: &mut Context<Self>) {
         if self.menu.is_none()
             && self.state.confirm.is_none()
@@ -986,7 +859,6 @@ impl SettingsWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        // Save, Cancel, and Escape give the focus back to the button that opened the edit.
         self.rename_target = Some(RenameTarget::of(&editing));
         let input = self.name_input(&editing).clone();
         self.state.editing = Some(editing);
@@ -995,7 +867,6 @@ impl SettingsWindow {
         cx.notify();
     }
 
-    /// The field of the name of `editing`: a new library has its own.
     fn name_input(&self, editing: &Editing) -> &Entity<TextInput> {
         match editing {
             Editing::NewLibrary => &self.new_library_input,
@@ -1003,7 +874,6 @@ impl SettingsWindow {
         }
     }
 
-    /// The field of the name in edit, if any.
     fn edited_input(&self) -> &Entity<TextInput> {
         match &self.state.editing {
             Some(editing) => self.name_input(editing),
@@ -1011,18 +881,10 @@ impl SettingsWindow {
         }
     }
 
-    /// True if the name in the field can be saved. A library name needs a character
-    /// other than a space and must differ from the name of each other library, without
-    /// regard to case (`state::library_name_free`). While it is false, "Create" and the Save
-    /// of "Rename…" are dimmed.
     pub fn can_save_name(&self, cx: &App) -> bool {
         self.state.name_free(&self.edited_name(cx))
     }
 
-    /// Saves the name in edit: a library name, a new library, or an e-reader name. A
-    /// library name that cannot be saved keeps the edit open. The row shows the saved name
-    /// at once, and its Rename button gets the focus ([`RenameTarget`]); a save that fails
-    /// loads the list again, with its old name.
     pub fn save_name(&mut self, name: String, cx: &mut Context<Self>) {
         let request = match self.state.begin_save_name(&name) {
             NameSave::Nothing => return,
@@ -1082,7 +944,6 @@ impl SettingsWindow {
         cx.notify();
     }
 
-    /// The title row and the tabs (`.tbar`, `.ptabs`).
     fn render_toolbar(
         &self,
         t: &Theme,
@@ -1125,8 +986,6 @@ impl SettingsWindow {
             };
             let hover = colors.hover;
             let ink_hover = colors.ink;
-            // A tab whose name does not say what it holds says it as its description: the
-            // voices of Speak are at the end of Reading.
             let mut a11y = gpui::A11y::labeled(gpui::Role::Tab, tab.label())
                 .selected(on)
                 .position(index + 1, tabs.len());
@@ -1134,8 +993,8 @@ impl SettingsWindow {
                 a11y = a11y.description(holds);
             }
             let mut button = div()
-                // The id is the tab, not its place: a tab that goes away at a level keeps the nodes
-                // of the others, so the focus does not move to the tab row.
+                // The tab, not its place: when a tab goes away, the others keep their nodes and the
+                // focus.
                 .id(("settings-tab", tab as usize))
                 .a11y(a11y)
                 .debug_selector(move || format!("settings-tab-{}", tab.label()))
@@ -1155,7 +1014,6 @@ impl SettingsWindow {
                 .text_color(c(ink))
                 .cursor_pointer()
                 .child(icon(tab_icon(tab), 20., c(glyph)))
-                // The tab says its name: the drawn copy is hidden, or flat review reads it twice.
                 .child(div().a11y_hidden().child(tab.label()));
             if on {
                 button = button.bg(c(colors.accent_wash));
@@ -1174,8 +1032,6 @@ impl SettingsWindow {
                         .bg(c(colors.accent)),
                 );
             }
-            // Only the shown tab is a tab stop: Tab goes into the page, and the arrow keys
-            // of the row show the tab after or before.
             button = if on {
                 button.track_focus(&self.tab_focus)
             } else {
@@ -1186,10 +1042,6 @@ impl SettingsWindow {
             ))));
         }
         let measured = self.measured.clone();
-        // On Linux the window controls sit at the right of the title row, 8 px down
-        // (`.mwin .tbar .wctl`), and the empty parts of the bar move the window. On Windows
-        // the window does not resize: Close alone, in the top-right corner of the window
-        // (`.mwin .tbar .wcap`).
         let chrome = crate::chrome::Chrome::of(window, cx);
         let set = if chrome.windows {
             crate::chrome::Set::CloseOnly
@@ -1219,7 +1071,6 @@ impl SettingsWindow {
                     .items_center()
                     .justify_center()
                     .font_weight(FontWeight(600.))
-                    // The selected tab says its name: the drawn copy is hidden.
                     .child(div().a11y_hidden().child(self.tab.label()))
                     .children(controls),
             )
@@ -1244,7 +1095,6 @@ impl SettingsWindow {
             )
     }
 
-    /// The form of the tab (`.form`), measured so the window can take its height.
     fn render_form(&mut self, t: &Theme, window: &mut Window, cx: &mut Context<Self>) -> Div {
         self.one_column = one_column(window);
         let rows = match self.tab {
@@ -1294,24 +1144,18 @@ impl SettingsWindow {
             )
     }
 
-    /// Gives the window the height of its toolbar and its form, at most [`max_height`]. The top edge stays in place if the window fits under it; the form scrolls
-    /// if the tab is taller.
     fn fit_height(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let (toolbar, form) = self.measured.get();
         if toolbar <= 0. || form <= 0. {
             return;
         }
         let mut wanted = (toolbar + form).ceil();
-        // The pairing sheet, the sheet of a reader app, and the sheet of a developer key
-        // need room under the toolbar: Reading services alone is shorter than the sheet of
-        // its key (`SettingsServiceKey.dc.html`).
         if self.state.pairing.is_some()
             || self.opds.state.sheet.is_some()
             || self.state.service_key.sheet.is_some()
         {
             wanted = wanted.max(600.);
         }
-        // The voice picker needs room for its two groups.
         if self.speak_picker.is_some() {
             wanted = wanted.max(860.);
         }
@@ -1386,8 +1230,6 @@ impl Render for SettingsWindow {
         let t = theme::active(cx);
         let tabs = state::tabs(&self.state.connection);
         self.tab = self.state.shown_tab(self.tab);
-        // The focus left the choice of one: the hint of the group is said again when the
-        // focus comes back ([`Self::radio_stepped`]).
         if !self.radio_focus[0].is_focused(window) {
             self.radio_stepped.clear();
         }
@@ -1407,8 +1249,7 @@ impl Render for SettingsWindow {
             sheet.update(cx, |sheet, _| sheet.theme = t);
             sheet.clone()
         });
-        // The rows of Speak load after the first frame and make the tab longer: the end
-        // holds until they are drawn.
+        // The rows of Speak load after the first frame: hold the end until they are drawn.
         if self.scroll_to_end && self.drawn() {
             self.scroll.scroll_to_bottom();
             if !self.state.speak.languages.is_empty() {
@@ -1419,9 +1260,6 @@ impl Render for SettingsWindow {
             cx.notify();
         }
         self.fit_height(window, cx);
-        // The end of the edit of a name, by Save, Cancel, or Escape: the name field goes
-        // away, and the focus goes to the button of `rename_target` in the same frame. While
-        // the edit is open, the field keeps the focus.
         if self.rename_target.is_some() && self.state.editing.is_none() {
             let field = self.edit_input.focus_handle(cx);
             let new_field = self.new_library_input.focus_handle(cx);
@@ -1493,7 +1331,6 @@ impl Render for SettingsWindow {
 pub(super) struct Rows {
     rows: Vec<AnyElement>,
     foot: Option<AnyElement>,
-    /// The name of each group stands over its rows (`.form.one`).
     one_column: bool,
 }
 
@@ -1506,15 +1343,10 @@ impl Rows {
         }
     }
 
-    /// A row of the form (`.fr`), with an optional second line (`.fl small`). For a screen
-    /// reader the row is a group with the label as its name and the second line as its
-    /// description: the reader hears them when the focus goes into the row.
     fn add(&mut self, t: &Theme, label: &str, small: Option<String>, body: impl IntoElement) {
         self.add_as(t, Some(gpui::Role::Group), label, small, None, false, body);
     }
 
-    /// A row ([`Self::add`]) that the screen reader describes with `spoken`, a text that
-    /// the row does not draw: what the row holds or sets, which its drawn text does not say.
     fn add_described(&mut self, t: &Theme, label: &str, spoken: String, body: impl IntoElement) {
         self.add_as(
             t,
@@ -1527,8 +1359,7 @@ impl Rows {
         );
     }
 
-    /// A row whose body is one control with the name of the row, for example the slider
-    /// Look speed: the row is no group, so that the screen reader says the name once.
+    /// For a body that is one control with the name of the row: no group, so the name is said once.
     fn add_control(
         &mut self,
         t: &Theme,
@@ -1539,8 +1370,6 @@ impl Rows {
         self.add_as(t, None, label, small, None, false, body);
     }
 
-    /// A row whose body is a choice of one ([`radio_item`]): the row is the radio group, so
-    /// that the screen reader says its name once.
     fn add_choice(
         &mut self,
         t: &Theme,
@@ -1559,10 +1388,7 @@ impl Rows {
         );
     }
 
-    /// A row ([`Self::add`]) whose drawn second line `small` is not read: it is a fragment
-    /// that means nothing without the screen ("First one that has the word"), and the first
-    /// control of the body says a whole sentence in its place. Orca reads the line as a
-    /// loose text of the group, and says no description of a group.
+    /// `small` is not read: the first control of the body must say it as a sentence.
     fn add_noted(&mut self, t: &Theme, label: &str, small: String, body: impl IntoElement) {
         self.add_as(
             t,
@@ -1575,10 +1401,8 @@ impl Rows {
         );
     }
 
-    /// `spoken` is the description of the row for a screen reader, if the row does not
-    /// draw it; else the second line `small` is the description. Orca says no description
-    /// of a group: a text that the reader must hear is also on the first control of the
-    /// row. With `hide_small`, the drawn second line is not read as a loose text.
+    /// Orca says no description of a group: a text that the reader must hear is also on the first
+    /// control of the row.
     #[allow(clippy::too_many_arguments)]
     fn add_as(
         &mut self,
@@ -1629,8 +1453,6 @@ impl Rows {
     }
 }
 
-/// The mark of an [`option_row`]: a check box, or the item `index` of `count` of a choice
-/// of one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Mark {
     Check(bool),
@@ -1641,10 +1463,6 @@ pub(super) enum Mark {
     },
 }
 
-/// A checkbox or a choice with its text and an optional second line (`.opt`). For a
-/// screen reader the row is the check box or the radio button: the text is its name, the
-/// second line its description, and the mark its state. The name and the description are
-/// apart, so the screen reader pauses between them.
 pub(super) fn option_row(
     t: &Theme,
     id: impl Into<ElementId>,
@@ -1656,9 +1474,6 @@ pub(super) fn option_row(
     option_row_described(t, id, mark, title, sub, spoken)
 }
 
-/// An [`option_row`] whose description for a screen reader is `spoken`, not the drawn
-/// second line `sub`: the second line and a sentence of its row, which Orca does not say as
-/// the description of the row.
 pub(super) fn option_row_described(
     t: &Theme,
     id: impl Into<ElementId>,
@@ -1679,7 +1494,6 @@ pub(super) fn option_row_described(
                 },
             )
         }
-        // A radio button says its place first ([`radio_place`]).
         Mark::Radio { on, index, count } => (
             ui::radio(t, on),
             gpui::A11y::labeled(gpui::Role::RadioButton, title.clone())
@@ -1702,17 +1516,11 @@ pub(super) fn option_row_described(
         )
 }
 
-/// An item of a choice of one (`Rows::add_choice`): the chosen item is the one tab stop
-/// of its group and holds `focus`, as the size of Larger text does. The group moves the
-/// choice with the arrow keys ([`ui::choice_arrow_move`]); Home and End scroll the tab
-/// (`SettingsWindow::scroll_key`).
 pub(super) fn radio_item(item: Stateful<Div>, on: bool, focus: &FocusHandle) -> Stateful<Div> {
     ui::roving(item, on, focus)
 }
 
-/// The description of the item `index` (from 0) of `count` of a choice of one for a screen
-/// reader: its place first, "1 of 3", then `more`, if any. Orca says the place of a radio
-/// button only for Where Am I, as for the sizes of Larger text.
+/// Orca says the place of a radio button only for Where Am I, so the description says it.
 pub(super) fn radio_place(index: usize, count: usize, more: Option<&str>) -> String {
     match more {
         Some(more) => ryn_text::text!(
@@ -1729,43 +1537,31 @@ pub(super) fn radio_place(index: usize, count: usize, more: Option<&str>) -> Str
     }
 }
 
-/// The items of a choice of one that an arrow key chose since the focus came into the
-/// choice. Such an item says no hint of its group: the hint was said as the focus came in.
-/// An item keeps its description while the focus leaves it: if every item lost the hint at
-/// the first arrow key, Orca would say the changed description of the item that the focus
-/// left before the next item.
+/// The items that an arrow key chose: they say no hint. If all items lost the hint at once, Orca
+/// would say the changed description of the item that the focus left.
 #[derive(Debug, Default)]
 pub(super) struct Stepped(Vec<usize>);
 
 impl Stepped {
-    /// An arrow key chose the item `to` from the item `from`.
     pub(super) fn step(&mut self, from: usize, to: usize) {
         if from != to && !self.0.contains(&to) {
             self.0.push(to);
         }
     }
 
-    /// True if the item `index` says the hint of its group.
     pub(super) fn hints(&self, index: usize) -> bool {
         !self.0.contains(&index)
     }
 
-    /// The focus left the choice.
     fn clear(&mut self) {
         self.0.clear();
     }
 }
 
-/// A button in a row of a list that says the item that it acts on: "Rename…" is
-/// "Rename Kobo Libra Colour…" for a screen reader. `disabled` is the state of the button.
 pub(super) fn spoken_button(button: Stateful<Div>, name: String, disabled: bool) -> Stateful<Div> {
     button.a11y(gpui::A11y::labeled(gpui::Role::Button, name).disabled(disabled))
 }
 
-/// A [`spoken_button`] that is the first control of the row of a list: its description
-/// says the row `row` in words, without the name ("Open now. 21 books, 13 MB."). Orca says
-/// the description of the focused control and none of the row, so the row text is not
-/// heard on Tab without it (settings-libraries-row-text, ereader-row-name-loose-text).
 pub(super) fn spoken_button_described(
     button: Stateful<Div>,
     name: String,
@@ -1779,8 +1575,6 @@ pub(super) fn spoken_button_described(
     )
 }
 
-/// A button that opens a menu of choices: its name says the setting and the chosen value
-/// ("Font: Literata"), and its description says that it opens a menu.
 pub(super) fn menu_button(button: Stateful<Div>, name: String, open: bool) -> Stateful<Div> {
     button.a11y(
         gpui::A11y::labeled(gpui::Role::Button, name)
@@ -1789,15 +1583,10 @@ pub(super) fn menu_button(button: Stateful<Div>, name: String, open: bool) -> St
     )
 }
 
-/// Two sentences as one description for a screen reader: `first`, then `second`.
 pub(super) fn sentences(first: &str, second: &str) -> String {
     ryn_text::text!("settings-sentences-spoken", first = first, second = second)
 }
 
-/// An item of a menu of choices with the name `spoken` and the description `more` for a
-/// screen reader. Each item is a radio menu item, on if `chosen`, so each choice says its
-/// role and its state (settings-menu-choice-only-chosen-is-radio). The chosen item holds
-/// `focus`, so the menu opens with the focus on it.
 pub(super) fn menu_choice(
     item: Stateful<Div>,
     spoken: impl Into<SharedString>,
@@ -1817,7 +1606,6 @@ pub(super) fn menu_choice(
     }
 }
 
-/// Only the chosen item of a menu holds `focus`, so the menu opens with the focus on it.
 pub(super) fn chosen_item(item: Stateful<Div>, chosen: bool, focus: &FocusHandle) -> Stateful<Div> {
     if chosen {
         item.track_focus(focus)
@@ -1833,10 +1621,8 @@ pub(super) fn check_mark(t: &Theme, on: bool) -> Div {
     ))
 }
 
-/// The list helpers live in [`crate::ui`]: the audiobook sheet uses them too.
 pub(super) use crate::ui::{list, list_row, row_text, small_button};
 
-/// A tile with an icon or initials (`.lgm`, `.mac`).
 pub(super) fn tile(fill: crate::theme::Rgba, ink: crate::theme::Rgba) -> Div {
     div()
         .flex()
@@ -1851,9 +1637,7 @@ pub(super) fn tile(fill: crate::theme::Rgba, ink: crate::theme::Rgba) -> Div {
         .font_weight(FontWeight(700.))
 }
 
-/// A select (`.inp.sel`): the value and a chevron. The button says the value in its name
-/// ([`menu_button`]): the drawn value is hidden, or Orca says it as a text of the panel and
-/// then again in the name of the button.
+/// The drawn value is hidden: the caller says it in the name ([`menu_button`]).
 pub(super) fn select(
     t: &Theme,
     id: impl Into<ElementId>,
@@ -1874,13 +1658,11 @@ pub(super) fn select(
         .child(icon(Icon::Caret, 12., c(t.colors.icon)))
 }
 
-/// A field (`.inp`) around a text input.
 pub(super) fn field(t: &Theme, input: &Entity<TextInput>, window: &Window, cx: &App) -> Div {
     let focused = input.focus_handle(cx).is_focused(window);
     ui::inp(t, false, focused).child(div().flex_1().min_w_0().child(input.clone()))
 }
 
-/// A wrapper that anchors a menu `top` px under the top of `button`, on its left edge.
 pub(super) fn anchor(button: impl IntoElement, menu: Option<AnyElement>, top: f32) -> Div {
     let mut wrapper = div().relative().flex_none().child(button);
     if let Some(menu) = menu {
@@ -1903,8 +1685,6 @@ pub(super) fn live_line(t: &Theme, text: impl Into<SharedString>) -> Div {
     live_line_as(t, text, None, 1, LIVE_DOT)
 }
 
-/// A [`live_lines`] that a screen reader hears as `spoken`, one text in sentences, and not
-/// as its drawn words.
 pub(super) fn live_lines_spoken(
     t: &Theme,
     text: impl Into<SharedString>,
@@ -1914,13 +1694,10 @@ pub(super) fn live_lines_spoken(
     live_line_as(t, text, Some(spoken), max_lines, LIVE_DOT)
 }
 
-/// The green dot of a live state and its text on at most `max_lines` lines. The dot stays
-/// in the middle of the first line (`.live` is inline in the text of the boards).
 pub(super) fn live_lines(t: &Theme, text: impl Into<SharedString>, max_lines: usize) -> Div {
     live_line_as(t, text, None, max_lines, LIVE_DOT)
 }
 
-/// The size of the dot of a live state (`.live`).
 const LIVE_DOT: f32 = 7.;
 
 fn live_line_as(
@@ -1961,7 +1738,6 @@ fn live_line_as(
 #[path = "mod_tests.rs"]
 mod tests;
 
-/// The layout of `window` is narrower than [`ONE_COLUMN_BELOW`].
 pub(super) fn one_column(window: &Window) -> bool {
     f32::from(window.viewport_size().width) < ONE_COLUMN_BELOW
 }

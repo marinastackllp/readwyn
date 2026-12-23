@@ -130,7 +130,6 @@ mod whole_words {
         })
     }
 
-    /// Chapter 0: "one two" on page 0, "three" on page 1, "four" on page 2.
     fn model() -> ReaderModel {
         let book = ReaderBook {
             opened_from_device: None,
@@ -172,7 +171,6 @@ mod whole_words {
     #[test]
     fn the_pages_of_the_spread_widen_a_range_to_whole_words() {
         let mut model = model();
-        // Without a geometry or a layout, no page shows: the range stays.
         assert_eq!(model.whole_words(0, 5..6), 5..6);
         show_pages(&mut model, 1);
         assert_eq!(model.whole_words(0, 5..6), 4..7);
@@ -191,7 +189,6 @@ mod whole_words {
     #[test]
     fn the_word_of_a_right_click_leaves_out_the_punctuation_at_its_ends() {
         let mut model = model();
-        // "any partickler, “so” —": the comma and the quotes touch their words.
         model.pages.layouts.insert(
             0,
             Arc::new(ChapterLayout {
@@ -207,9 +204,7 @@ mod whole_words {
         assert_eq!(model.whole_words(0, 6..7), 4..15);
         assert_eq!(model.bare_word(0, 6..7), 4..14);
         assert_eq!(model.bare_word(0, 17..18), 17..19);
-        // A word of punctuation only stays whole.
         assert_eq!(model.bare_word(0, 21..22), 21..22);
-        // Without a page that shows, the range stays.
         assert_eq!(model.bare_word(1, 6..7), 6..7);
     }
 
@@ -217,7 +212,6 @@ mod whole_words {
     fn the_view_scroll_widens_with_the_pages_at_the_ends_of_the_range() {
         let mut model = model();
         model.doc.settings.view = ReadingView::Scroll;
-        // No page shows, and the pages next to the ends still decide.
         assert_eq!(model.whole_words(0, 9..10), 8..13);
         assert_eq!(model.whole_words(0, 1..16), 0..18);
     }
@@ -228,10 +222,8 @@ mod whole_words {
         show_pages(&mut model, 1);
         model.select_drag(0, Some(1), 1, 5);
         assert_eq!(model.marks.selection, Some(0..7));
-        // A drag back over the pressed word keeps it.
         model.select_drag(0, Some(5), 5, 1);
         assert_eq!(model.marks.selection, Some(0..7));
-        // A drag that ends where it started, between two words, selects nothing.
         model.select_drag(0, None, 3, 3);
         assert_eq!(model.marks.selection, None);
     }
@@ -344,8 +336,6 @@ fn the_menu_labels_quote_the_text() {
     assert_eq!(find_label("ardent"), "Find “ardent” in the book");
 }
 
-/// With a whole sentence selected, the first item of the menu names more than its first
-/// word ("Look up “It”"): the menu says the text that it acts on.
 #[test]
 fn the_menu_says_the_words_that_it_acts_on() {
     let selection = MenuTarget::Selection(0..40);
@@ -369,8 +359,6 @@ fn the_menu_says_the_words_that_it_acts_on() {
     );
 }
 
-/// The menu of a highlight says its colour, and the menu says both ends of a long
-/// selection, so that the reader hears where it ends.
 #[test]
 fn the_menu_says_the_colour_of_a_highlight_and_both_ends_of_a_long_text() {
     let highlight = MenuTarget::Highlight {
@@ -392,8 +380,6 @@ fn the_menu_says_the_colour_of_a_highlight_and_both_ends_of_a_long_text() {
     );
 }
 
-/// The menu of a highlight says its colour, its words, and whether it has a note and what
-/// the note says. A selection says no note.
 #[test]
 fn the_menu_of_a_highlight_says_its_note_or_that_it_has_none() {
     let highlight = MenuTarget::Highlight {
@@ -434,8 +420,6 @@ fn the_menu_of_a_highlight_says_its_note_or_that_it_has_none() {
     );
 }
 
-/// "No note" goes after the target, before the words. At the end of the name of the menu of
-/// a highlight, Orca says "no note menu", which sounds like a missing menu.
 #[test]
 fn the_name_of_a_highlight_without_a_note_does_not_end_with_it() {
     let highlight = MenuTarget::Highlight {

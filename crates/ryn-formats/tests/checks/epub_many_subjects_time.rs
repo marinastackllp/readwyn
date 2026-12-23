@@ -4,8 +4,6 @@ use std::time::Duration;
 
 use ryn_api::Format;
 
-/// The number of distinct subjects of the OPF (about 5 MB of XML). A de-duplication with
-/// `Vec::contains` takes about 1.1e10 string compares.
 const SUBJECTS: usize = 150_000;
 
 fn scratch_dir() -> PathBuf {
@@ -71,8 +69,6 @@ fn sec_epub_metadata_with_many_subjects_reads_in_time() {
     write_crafted_epub(&path);
 
     let reader_path = path.clone();
-    // The CPU time (`ryn_test_rules::cpu`): the work took 0.77 s under nextest on
-    // 2026-12-18, so the budget is about ten times that.
     let meta = ryn_test_rules::cpu::within(
         Duration::from_secs(8),
         "the metadata of an EPUB with 150,000 subjects",

@@ -1,14 +1,9 @@
-//! The program of an eject runs without the lock of the ejector: a device ejects while the
-//! eject of another device waits for its program.
-
 use std::sync::mpsc;
 use std::time::Duration;
 
 use crate::DeviceSync;
 use crate::test_host::TestDeviceSyncHost;
 
-/// How long the test waits for a step that must come. A regression fails the test, and
-/// does not hang it.
 const WAIT: Duration = Duration::from_secs(10);
 
 #[test]
@@ -23,8 +18,6 @@ fn a_device_ejects_while_the_eject_of_another_device_runs() {
     let host = TestDeviceSyncHost::new(host);
     let core = DeviceSync::new(&host);
 
-    // The program of the eject of X sends on the first channel, then waits until the
-    // second channel sends or drops.
     let (entered_tx, entered_rx) = mpsc::channel();
     let (gate_tx, gate_rx) = mpsc::channel::<()>();
     let gate = std::sync::Mutex::new(gate_rx);

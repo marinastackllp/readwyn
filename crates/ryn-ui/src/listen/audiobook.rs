@@ -1,8 +1,3 @@
-//! The audiobook of the book screen: "Create audiobook" of the "…" menu, the block under
-//! the cover, and the alert of its "Remove…" (`BookAudiobook.dc.html`,
-//! `BookAudiobookCreating.dc.html`, `BookAudiobookReady.dc.html`,
-//! `BookAudiobookStopped.dc.html`).
-
 use gpui::KeyDownEvent;
 use ryn_api::{AudiobookState, BookId};
 use ryn_text::text;
@@ -15,12 +10,9 @@ use crate::assets::{Icon, icon};
 use crate::ui::OptionalChild;
 use crate::window::prelude::*;
 
-/// How often the book screen asks for the state of an audiobook that is being created.
 const POLL: Duration = Duration::from_secs(1);
 
 impl LibraryWindow {
-    /// Asks for the audiobook of `book`. A backend without audiobooks (another Mac)
-    /// leaves the state empty, and the menu has no "Create audiobook".
     pub(crate) fn load_audiobook(&mut self, book: BookId, cx: &mut Context<Self>) {
         let Some(library) = self.library() else {
             return;
@@ -28,8 +20,6 @@ impl LibraryWindow {
         self.load_audiobook_of(BookTarget { library, book }, cx);
     }
 
-    /// Asks for the audiobook of `target`. The reply shows only while `target` is the
-    /// selected book of the current library.
     fn load_audiobook_of(&mut self, target: BookTarget, cx: &mut Context<Self>) {
         let asked = target.clone();
         self.call(
@@ -44,15 +34,12 @@ impl LibraryWindow {
         );
     }
 
-    /// Asks again for the audiobook of the book on screen: the "…" menu opens.
     pub(crate) fn refresh_audiobook(&mut self, cx: &mut Context<Self>) {
         if let Some(target) = self.state.book_target() {
             self.load_audiobook_of(target, cx);
         }
     }
 
-    /// A reply of another book or of the library before a switch changes nothing: the
-    /// screen keeps asking for the shown book if it asked.
     fn audiobook_applied(
         &mut self,
         target: BookTarget,
@@ -71,8 +58,6 @@ impl LibraryWindow {
         }
     }
 
-    /// "Create audiobook" with the voice of the book. The window follows the audiobook
-    /// until it ends ([`Self::follow_audiobook`]).
     fn create_audiobook(&mut self, cx: &mut Context<Self>) {
         let Some(target) = self.state.book_target() else {
             return;
@@ -86,8 +71,6 @@ impl LibraryWindow {
         );
     }
 
-    /// The reply of a start of an audiobook: the page takes it, and the window follows the
-    /// audiobook while the app makes it.
     fn audiobook_started(
         &mut self,
         target: BookTarget,
@@ -95,8 +78,6 @@ impl LibraryWindow {
         cx: &mut Context<Self>,
     ) {
         let creating = matches!(state, AudiobookState::Creating { .. });
-        // Over the library or Stats, no block of the page says the start: their status
-        // does (`Self::book_said`).
         let said = (creating && self.state.screen != Screen::Book)
             .then(|| model::spoken_audiobook(&state))
             .flatten();
@@ -117,10 +98,8 @@ impl LibraryWindow {
         }
     }
 
-    /// Asks for the state of an audiobook that this window started, each [`POLL`], until
-    /// the app no longer makes it. The page asks only for the book that it shows, so that
-    /// the end of an audiobook is said also after the page of another book replaced its
-    /// page. The task ends with the window.
+    /// The page asks only for the book that it shows. This one also says the end after the page
+    /// shows another book.
     fn follow_audiobook(&mut self, target: BookTarget, title: String, cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| {
             cx.background_executor().timer(POLL).await;
@@ -137,11 +116,6 @@ impl LibraryWindow {
         .detach();
     }
 
-    /// A reply of [`Self::follow_audiobook`]. While the app makes the audiobook, the window
-    /// asks again. At the end, the selected book takes the state as a reply of its page:
-    /// its page or the toast says the end once ([`ViewState::apply_audiobook`]). The end
-    /// of another book goes to the toast with the title of the book. A failed call stops
-    /// the following in silence.
     fn audiobook_followed(
         &mut self,
         target: BookTarget,
@@ -161,7 +135,6 @@ impl LibraryWindow {
         }
     }
 
-    /// One of the actions of the audiobook: Create, Stop, or Remove.
     fn audiobook_action(
         &mut self,
         action: fn(
@@ -183,10 +156,6 @@ impl LibraryWindow {
         );
     }
 
-    /// The item "Create audiobook" of the "…" menu, with the voice that reads it. A book
-    /// whose state is not known (another Mac) has no item. `in_place` is true for the menu
-    /// over the library or Stats: its sheet shows over that screen
-    /// (`LibraryBookMenuKey.dc.html`).
     pub(crate) fn create_audiobook_item(
         &self,
         t: &Theme,
@@ -207,9 +176,6 @@ impl LibraryWindow {
             }
             other => model::audiobook_line(other).map(|(line, _)| line)?,
         };
-        // A screen reader hears the line in the name of the item, the voice named as a
-        // voice, and "(Automatic)" after a voice that the book did not choose, as Edit
-        // details says. The screen shows the line.
         let spoken_line = match state {
             AudiobookState::None { .. } => model::spoken_create_audiobook_line(voice, automatic),
             _ => line.clone(),
@@ -233,9 +199,6 @@ impl LibraryWindow {
                     if !idle {
                         cx.notify();
                     } else if this.state.book.ask_audiobook_voice(book) {
-                        // More than one ready voice: the sheet asks which one reads. Over
-                        // the library or Stats, it shows over that screen, so that the menu
-                        // of a book of the library does not close without a sheet.
                         this.book.voice_in_place = in_place;
                         window.focus(&this.book.alert_focus);
                         cx.notify();
@@ -249,8 +212,6 @@ impl LibraryWindow {
         )
     }
 
-    /// The block under the cover: the audiobook that is being created, that is ready, or
-    /// that stopped. `None` without an audiobook.
     pub(crate) fn render_audiobook(
         &self,
         t: &Theme,
@@ -259,20 +220,13 @@ impl LibraryWindow {
     ) -> Option<Div> {
         let state = self.state.book.audiobook_of(book)?;
         let (line, share) = model::audiobook_line(state)?;
-        // The muted line: "Starting…", the time left, where the audiobook plays, or that
-        // the audio of a stopped run is kept.
         let detail = model::audiobook_detail(state).map(|detail| ui::sm(t).tnum().child(detail));
         let failed = matches!(state, AudiobookState::Failed { .. });
-        // A live status: a screen reader hears the start once, and the end
-        // (`model::spoken_audiobook`). The text of the line is not a node of its own.
         let status = model::spoken_audiobook(state).map(|words| {
             gpui::A11y::new(gpui::Role::Status)
                 .label(words)
                 .live(gpui::Live::Polite)
         });
-        // If a word of the line does not fit beside the button of the head (Tamil
-        // "நிறுத்தப்பட்டது" beside "தொடர்ந்து உருவாக்கு"), the button moves under the
-        // line, and the line breaks no word (`FitText::keeps_words`).
         let head = div()
             .flex()
             .flex_wrap()
@@ -294,8 +248,6 @@ impl LibraryWindow {
                         div()
                             .debug_selector(|| "audiobook-line".into())
                             .a11y_hidden()
-                            // The separator dot stays on the line of the word before it:
-                            // "Luisterboek wordt gemaakt ·" / "34%".
                             .child(
                                 crate::fit::fit_text(
                                     ryn_api::text_units::dots_after_words(&line),
@@ -326,11 +278,8 @@ impl LibraryWindow {
                             })),
                     ),
                 )
-                // The bar says what goes on: "Creating audiobook · 34%".
                 .child(ui::meter(t, share.unwrap_or(0.) * 100., 4., line.clone()))
                 .when_some_child(detail),
-            // A stopped run (`BookAudiobookStopped.dc.html`): Continue goes on from the
-            // audio that is kept.
             AudiobookState::None { .. } => block
                 .gap(px(4.))
                 .child(
@@ -351,14 +300,8 @@ impl LibraryWindow {
                         .debug_selector(|| "audiobook-actions".into())
                         .mt(px(4.))
                         .flex()
-                        // A longer translation of the two actions wraps "Remove…" under
-                        // "Listen in the reader" (`BookAudiobookReady.dc.html`): the row
-                        // never runs out of the cover column.
                         .flex_wrap()
                         .items_center()
-                        // `margin-left: -6px` of the board: the text of the link lines up
-                        // with the text above it. The margin is on the outer item, not on the
-                        // button (`docs/information/interface.md`, "GPUI traps: size and position").
                         .child(
                             div()
                                 .debug_selector(|| "audiobook-listen".into())
@@ -375,10 +318,6 @@ impl LibraryWindow {
                                 ),
                         )
                         .child(div().flex_1())
-                        // The same margin: on a line of its own, the text of "Remove…"
-                        // lines up with the text above it. On the line of "Listen in the
-                        // reader", the room before it takes the margin, and it keeps its
-                        // place at the end.
                         .child(
                             div()
                                 .debug_selector(|| "audiobook-remove".into())
@@ -404,7 +343,6 @@ impl LibraryWindow {
         })
     }
 
-    /// The alert of "Remove…" of the audiobook, over the window.
     pub(crate) fn render_audiobook_alert(
         &mut self,
         t: &Theme,
@@ -466,23 +404,16 @@ impl LibraryWindow {
     }
 }
 
-/// The width of the sheet "Create audiobook" (`.sheet` of `BookAudiobookVoice.dc.html`).
 const VOICE_SHEET: f32 = 520.;
-/// The space above the sheet.
 const VOICE_SHEET_TOP: f32 = 32.;
 
 impl LibraryWindow {
-    /// The sheet "Create audiobook" (`BookAudiobookVoice.dc.html`): the ready voices of the
-    /// book's language, Natural first, with the voice that the book uses now checked.
     pub(crate) fn render_audiobook_voice(
         &mut self,
         t: &Theme,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        // "Create audiobook…" of the "…" menu of the page, or of the menu of a book in the
-        // library (`ViewState::acts_on_book`), or of "More actions" that the Menu key opened
-        // over the library or Stats (`voice_in_place`).
         if !self.state.acts_on_book() && !self.book.voice_in_place {
             return None;
         }
@@ -503,18 +434,11 @@ impl LibraryWindow {
         else {
             return None;
         };
-        // A stopped run kept part of the audiobook in the voice of the book: the note says
-        // that another voice removes it.
         let note = model::voice_sheet_note(
             kept.zip(voice.as_ref())
                 .map(|(percent, voice)| (percent, voice.name.as_str())),
         );
         let voices = voices.clone();
-        // The voices are one tab stop, on the voice with the check, and the arrow keys
-        // choose the voice after or before it, as in a radio group: Tab does not go through
-        // a radio button and a sample button for each voice to reach "Create audiobook".
-        // The sheet opens with the focus on it: it is the first focus handle of the app in
-        // the trap of the sheet.
         let focus = window
             .use_keyed_state("audiobook-voice-focus", cx, |_, cx| {
                 cx.focus_handle().tab_stop(true)
@@ -555,13 +479,11 @@ impl LibraryWindow {
                     cx,
                 ));
             }
-            // A screen reader hears the group as a radio group with its title as its name.
             body = body.child(
                 div()
                     .flex()
                     .flex_col()
                     .a11y(gpui::A11y::labeled(gpui::Role::RadioGroup, title))
-                    // `.gh` with `.h3` (13.5 px semibold), 8 px over the list.
                     .child(
                         div()
                             .a11y_hidden()
@@ -580,13 +502,7 @@ impl LibraryWindow {
                     .child(rows),
             );
         }
-        // The dialog says its title, then the book, the note, what the audiobook holds, the
-        // keys, and the way to other voices: it says that the audiobook holds the whole
-        // book. The texts of the head and of the foot are hidden: the description has their
-        // words.
         let mut spoken = text!("listen-voice-sheet-spoken", book = lead.as_str());
-        // The note of a stopped run says that another voice removes the audio that is kept:
-        // the drawn note is hidden, so the description says it too.
         if kept.is_some() && voice.is_some() {
             spoken = ryn_text::join_sentences([spoken.as_str(), note.as_str()]);
         }
@@ -595,13 +511,7 @@ impl LibraryWindow {
             .child(ui::sm(t).min_w_0().child(crate::fit::fit_text(lead, 1)))
             .child(sheet::title(text!("listen-voice-sheet-title")).text_color(c(t.colors.ink)))
             .child(ui::sm(t).child(note));
-        // The note shrinks and wraps, so that the buttons keep their room and the 24 px
-        // at the right (`.sh-f`). The empty `.grow` of the board after the note adds one
-        // more gap of 10 px: the empty box of 0 px gives it, so that the note wraps where
-        // the board wraps it. The note is at least as wide as its widest unit: a step of
-        // the path ("அமைப்புகள்\u{a0}›") never breaks inside. If the note and the buttons
-        // do not fit on one row, the buttons go to a row of their own, together, at the
-        // right.
+        // The empty box of 0 px adds one more gap, as the empty `.grow` of the board does.
         let other = text!("listen-voice-sheet-other");
         let foot = sheet::foot(t)
             .flex_wrap()
@@ -671,15 +581,6 @@ impl LibraryWindow {
         )
     }
 
-    /// A voice of the sheet (`.row.vr`): the check, the name and the accent, and the play
-    /// button of its sample. A click picks it. `place` is the group, the index of the row
-    /// in its group, and the count of its rows. `stop` is whether the row has the check,
-    /// the focus handle of the voices, and the ids of all the voices in their order.
-    ///
-    /// For a screen reader the name and the accent are the radio button, beside the button
-    /// of the sample: if the radio button held the sample button, Orca would say "selected"
-    /// or "not selected" with each sample. The row itself is no control: a click on it
-    /// picks, for the pointer only.
     fn audiobook_voice_row(
         &self,
         t: &Theme,
@@ -691,9 +592,6 @@ impl LibraryWindow {
         let check = div().w(px(16.)).flex_none().when(checked, |d| {
             d.child(icon(Icon::Check, 14., c(t.colors.accent)))
         });
-        // The name and the accent share one line box of 20 px, so that their baselines
-        // meet (`.vn` aligns them on the baseline). GPUI gives a text no baseline: its
-        // `items_baseline` aligns the bottoms of the boxes.
         let name = div()
             .debug_selector(move || format!("audiobook-voice-name-{g}-{index}"))
             .when(checked, |d| d.font_weight(FontWeight(500.)))
@@ -718,8 +616,6 @@ impl LibraryWindow {
             .id(SharedString::from(format!(
                 "audiobook-voice-name-{g}-{index}"
             )))
-            // A screen reader hears the voice with its accent, whether it has the check, and
-            // its place in its group, as in the voice picker.
             .a11y(
                 gpui::A11y::labeled(
                     gpui::Role::RadioButton,
@@ -788,8 +684,6 @@ impl LibraryWindow {
             }))
     }
 
-    /// The play button of a sample. While the sample plays, a click stops it. It is a tab
-    /// stop only with `tab`: the row of the voice with the check.
     fn audiobook_sample_button(
         &self,
         t: &Theme,
@@ -800,7 +694,6 @@ impl LibraryWindow {
     ) -> Stateful<Div> {
         let voice = option.id.clone();
         let playing = self.book.audiobook_sample.plays(&voice);
-        // The button says what it does and for which voice, not only the accent of its row.
         let spoken = if playing {
             text!(
                 "listen-picker-stop-sample-spoken",
@@ -824,8 +717,6 @@ impl LibraryWindow {
     fn play_audiobook_sample(&mut self, voice: String, cx: &mut Context<Self>) {
         match self.book.audiobook_sample.toggle(&voice) {
             Sample::Stop => self.call(None, cx, listen::stop_sample, |_, (), _| {}),
-            // The sample ended, or it did not play (an error): its button shows Play again
-            // in both cases, as in the voice picker.
             Sample::Play(played) => self.call_result(
                 None,
                 cx,
@@ -854,8 +745,6 @@ impl LibraryWindow {
         self.audiobook_voice_closed(window, cx);
     }
 
-    /// The sheet "Create audiobook" closed: the window takes the focus back. Over the
-    /// library or Stats, the book of the menu takes it, as after Escape on the menu.
     fn audiobook_voice_closed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         window.focus(&self.focus.main);
         if std::mem::take(&mut self.book.voice_in_place) {
@@ -864,8 +753,6 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    /// "Create audiobook" of the sheet: the picked voice becomes the voice of the book if
-    /// it is another one, then the audiobook starts.
     fn create_audiobook_in_picked(
         &mut self,
         book: BookId,
@@ -896,9 +783,6 @@ impl LibraryWindow {
     }
 }
 
-/// The toast at the end of the audiobook of a book that the window does
-/// not show: the title of the book, and the end. `None` while the app makes it, or after
-/// a stop.
 fn audiobook_end_of(title: &str, state: &AudiobookState) -> Option<String> {
     match state {
         AudiobookState::Ready { bytes, .. } => Some(text!(

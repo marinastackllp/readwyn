@@ -1,6 +1,3 @@
-//! A file time past the range of a [`Timestamp`] has no timestamp: it does not wrap to
-//! another time.
-
 use std::time::{Duration, UNIX_EPOCH};
 
 use super::*;

@@ -1,6 +1,3 @@
-//! The window checks of the library: drag and drop, the edit sheet, the shelves menu, and
-//! the screens.
-
 use super::*;
 
 async fn drag_over(
@@ -21,8 +18,6 @@ async fn drag_over(
         .unwrap()
 }
 
-/// Drops the dragged files, then ends the drag, as GPUI reports a drop from Finder.
-/// (The real drag from Finder runs in the VM through `tools/readwyn-vm`.)
 fn drop_dragged(cx: &mut AsyncApp, window: WindowHandle<LibraryWindow>) {
     window
         .update(cx, |view, window, cx| {
@@ -47,7 +42,6 @@ pub(crate) async fn drop_checks(
             .cloned()
             .collect::<Vec<_>>()
     };
-    // The large library: the new books come last, far below the first line.
     let before = calls.books.lock().unwrap().len();
     assert!(before > 100);
     let last_id = calls
@@ -71,7 +65,6 @@ pub(crate) async fn drop_checks(
         })
         .unwrap();
 
-    // Escape closes the overlay, also when the end of the drag never comes.
     drag_over(cx, window, &["Reading notes.docx"]).await;
     keys(cx, window, &["escape"]);
     wait_for(cx, window, "Escape to close the drop overlay", |v| {
@@ -110,7 +103,6 @@ pub(crate) async fn drop_checks(
     cx.background_executor()
         .timer(Duration::from_millis(100))
         .await;
-    // The field still holds an earlier search: Cmd+A selects it, so typing replaces it.
     keys(
         cx,
         window,
@@ -175,7 +167,6 @@ pub(crate) async fn drop_checks(
         v.book_in_view(new)
     })
     .await;
-    // Three pulses of 1.2 s, then the rings are gone.
     cx.background_executor()
         .timer(Duration::from_millis(3800))
         .await;
@@ -207,7 +198,6 @@ pub(crate) async fn drop_checks(
         v.book_in_view(new_book(4))
     })
     .await;
-    // The pulse draws frames for 3.6 s; the window is idle after it.
     wait_for(cx, window, "the end of the pulse", |v| {
         v.pulsing().is_empty()
     })
@@ -279,7 +269,6 @@ pub(crate) async fn edit_checks(
     window
         .update(cx, |view, window, cx| {
             let form = view.edit_form().unwrap();
-            // An Australian book: Automatic picks the British voice.
             assert_eq!(form.voice_text(), "Fable");
             assert_eq!(
                 form.voice_note().as_deref(),
@@ -363,7 +352,6 @@ pub(crate) async fn edit_checks(
         edits(),
         ["edit Some(\"arrakis\") Some([\"Frank Herbert\", \"Frances Hardinge\"])"]
     );
-    // Put the book back for the checks after this one.
     calls.books.lock().unwrap()[0].title = "Dune".into();
     calls.books.lock().unwrap()[0].authors = vec!["Frank Herbert".into()];
     window.update(cx, |view, _, cx| view.refresh(cx)).unwrap();
@@ -376,9 +364,6 @@ pub(crate) async fn edit_checks(
     })
     .await;
 
-    // In the description, Return starts a new line and Cmd+Return saves. Option and
-    // Command with Backspace delete a word and a line. After a save with Return, the
-    // window has the keyboard focus again, so Cmd+E opens the sheet.
     keys(cx, window, &["cmd-e"]);
     wait_for(cx, window, "the sheet for the description", |v| {
         v.edit_open()
@@ -429,8 +414,6 @@ pub(crate) async fn edit_checks(
     assert_eq!(edits().last().map(String::as_str), Some("edit None None"));
 }
 
-/// Return in the field "New shelf" of the shelves menu presses "Add": the book goes on
-/// the new shelf.
 pub(crate) async fn new_shelf_checks(
     cx: &mut AsyncApp,
     window: WindowHandle<LibraryWindow>,

@@ -1,6 +1,3 @@
-//! The shelf of year in review: the books of each month, at most 10, the books that
-//! mattered most.
-
 use super::super::figures::tests::{at, book, finish, session};
 use super::super::figures::{FactHighlight, Facts};
 use super::super::zone::Fixed;
@@ -26,9 +23,6 @@ fn highlight(book: usize, when: &str) -> FactHighlight {
     }
 }
 
-/// 16 books: 2 in January, book 2 finished in February and again in March, and 13 in May.
-/// In May, books 8 to 15 have a rating, book 4 has 2 highlights, books 5 and 6 one each,
-/// book 6 has an hour of reading, and books 3 and 7 have nothing.
 fn year() -> (Facts, Vec<FactHighlight>) {
     let mut facts = Facts {
         books: (0..16)
@@ -97,8 +91,6 @@ fn each_month_with_a_finished_book_holds_its_books_in_the_order_of_their_finish(
 fn a_month_of_13_books_keeps_the_10_that_mattered_most() {
     let (facts, highlights) = year();
     let may = shelf_of(&facts, &highlights).pop().unwrap();
-    // The 8 rated books, then book 4 with 2 highlights, then book 6, whose one highlight
-    // has an hour of reading. Books 3, 5, and 7 do not show.
     assert_eq!(ids(&may), [4, 6, 8, 9, 10, 11, 12, 13, 14, 15]);
     assert_eq!(may.more, 3);
 }

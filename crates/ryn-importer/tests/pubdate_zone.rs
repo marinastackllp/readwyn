@@ -1,11 +1,4 @@
-//! The publication date of an imported book is the date that the calibre user entered.
-//! calibre stores the date from a book file (`dc:date` of the OPF) as local midnight, as
-//! a UTC instant: at UTC+5:30, 1 May 2024 is `2024-04-30 18:30:00+00:00`. A date that
-//! `calibredb set_metadata` sets is UTC midnight.
-//!
-//! This test sets `TZ` of its process, so it is the only test of its binary. The system
-//! zone of `jiff` is cached for minutes, so each zone has its own binary:
-//! `pubdate_zone_west.rs` is the zone west of UTC.
+//! `jiff` caches the system zone for minutes, so each zone has its own test binary.
 
 use std::sync::Arc;
 
@@ -53,11 +46,8 @@ fn the_publication_date_is_the_date_that_the_calibre_user_entered_east_of_utc() 
     set_zone("Asia/Kolkata");
     assert_eq!(
         imported_pubdates(&[
-            // 1 May 2024 from a book file, at UTC+5:30.
             (1, "2024-04-30 18:30:00+00:00"),
-            // The year 1965 from a book file: 1 January.
             (2, "1964-12-31 18:30:00+00:00"),
-            // 1 May 2024 from `calibredb set_metadata`.
             (3, "2024-05-01 00:00:00+00:00"),
         ]),
         [

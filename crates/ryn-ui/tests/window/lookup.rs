@@ -1,5 +1,3 @@
-//! The window checks of My Words and of the lookup.
-
 use super::*;
 
 async fn past_hold(cx: &mut AsyncApp) {
@@ -51,8 +49,6 @@ pub(crate) async fn words_checks(
         })
         .unwrap();
 
-    // Speak: a click speaks the headword with the book of its newest term; a second
-    // click stops it. The counts start from the calls of the checks before.
     let stops = calls.count("stop speaking");
     let speaks = calls.count("speak Perfunctory");
     window
@@ -389,8 +385,6 @@ pub(crate) async fn lookup_checks(
     let popover = with_reader(cx, window, |r, _| r.model.marks.popover.clone());
     assert_eq!(popover, None);
     mouse(cx, window, |r, w, cx| r.mouse_up(on_word, w, cx));
-    // A click inside the highlight opens the highlight popover and closes the lookup:
-    // the first click closes the lookup, the next one opens the highlight.
     click_at(cx, window, on_word);
     click_at(cx, window, point(on_word.x + px(1.0), on_word.y));
     let (popover, lookup) = with_reader(cx, window, |r, _| {
@@ -461,9 +455,7 @@ pub(crate) async fn lookup_checks(
     assert!(!lookup);
     assert_eq!(after.page, 0);
 
-    // The popover takes its place while the button is still down: it measures itself and
-    // places itself again with no other input, so the release does not move it. The
-    // word is on a low line, so the first estimate of the height has no room under it.
+    // The word is on a low line, so the first estimate of the height has no room under it.
     let lines = with_reader(cx, window, |r, _| {
         let layout = r.layout(r.model.place.spread.chapter).unwrap();
         layout.pages[r.model.place.spread.page]

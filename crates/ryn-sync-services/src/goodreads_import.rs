@@ -1,32 +1,3 @@
-//! "Import from Goodreads": the library export of Goodreads into the books of a library
-//! (`ImportGoodreadsReview.dc.html`).
-//!
-//! Each row of the export finds at most one book of the library (`find`):
-//!
-//! 1. By the Goodreads ID: the identifier `goodreads` of the book.
-//! 2. By the ISBN: the same edition (`MatchIndex::find_every`, "Same edition").
-//! 3. By the title without the series and an author: another edition of the same book
-//!    ("Same book, other edition"). Two titles with different subtitles are two books.
-//!
-//! A row that finds two books or more, and a row that finds no book, are not imported. A
-//! stronger match takes a book first (`plan`).
-//!
-//! The import never adds a book, and never removes a value: each change takes a value of the
-//! export (`change_of`):
-//!
-//! - A value that the library lacks starts with a tick: a status, a shelf, a rating, a
-//!   review, the spoiler flag of a review. A review of which the library has only the start
-//!   is no other value: the whole review starts with a tick.
-//! - A value that the library has with another value starts without a tick.
-//! - The date read comes only if the library has no finished read, and only on a book that
-//!   is read after the import. A read book without a date read gets a finished read without
-//!   a day ([`import_events`]).
-//! - The status and the date read come in together, and so do a review and its spoiler flag
-//!   (`links`). A link starts without a tick if one of its changes does.
-//! - The book gets the Goodreads ID of its row if it has none, with its first change.
-//!
-//! The import reads the export again and plans each book again in one hold of the library
-//! (`Backend::import_goodreads`): a ticked change that differs now is left out ([`import`]).
 use std::collections::HashMap;
 
 use ryn_api::health::MatchStrength;
@@ -46,8 +17,6 @@ use ryn_host::zone::Zone;
 use ryn_match::duplicates::{self, Facts, Keys, MatchIndex};
 use ryn_match::names;
 
-/// The books of the export, read from `export`. A text that is no export is
-/// [`ryn_api::ErrorKind::Invalid`] with the reason.
 pub(crate) fn read(export: &str) -> ApiResult<Vec<ExportBook>> {
     goodreads_export::read_export(export).map_err(|error| {
         ApiError::invalid(match error {
@@ -63,16 +32,13 @@ pub(crate) fn read(export: &str) -> ApiResult<Vec<ExportBook>> {
     })
 }
 
-/// A row of the export that found a book of the library, and its change.
 pub(crate) struct Found {
     pub candidate: Candidate,
     pub row: ExportBook,
     pub found_by: ImportFoundBy,
-    /// `None` if the book has each value of the row.
     pub change: Option<ServiceChange>,
 }
 
-/// The rows of the export by the books that they found, and the rows that found none.
 pub(crate) struct ImportPlan {
     pub found: Vec<Found>,
     pub not_imported: Vec<ImportNotImported>,
@@ -94,7 +60,6 @@ impl ImportPlan {
     }
 }
 
-/// The start of the brackets at the end of `title`. They can hold other brackets.
 fn last_brackets(title: &str) -> Option<usize> {
     if !title.ends_with([')', ']']) {
         return None;
@@ -110,8 +75,6 @@ fn last_brackets(title: &str) -> Option<usize> {
     })
 }
 
-/// The title of a row without its series: Goodreads names the series of a book after its
-/// title, "Dune (Dune, #1)". A title that is only a series keeps it.
 pub(crate) fn title_without_series(title: &str) -> &str {
     let title = title.trim();
     if let Some(open) = last_brackets(title)
@@ -124,8 +87,6 @@ pub(crate) fn title_without_series(title: &str) -> &str {
     title
 }
 
-/// The folded subtitle of a title: the text after the first ":", without the brackets at the
-/// end of the title (a series, an edition).
 fn subtitle(title: &str) -> Option<String> {
     let mut title = title.trim_end();
     while let Some(open) = last_brackets(title) {
@@ -135,11 +96,8 @@ fn subtitle(title: &str) -> Option<String> {
     Some(names::fold(subtitle)).filter(|s| !s.is_empty())
 }
 
-/// The book that a row of the export finds and how, or why it finds none.
 type Match = Result<(BookId, ImportFoundBy), ImportLeftReason>;
 
-/// The plan of `export` for the books of `store`. `service` is the Goodreads service: it
-/// names the scheme of the Goodreads ID.
 pub(crate) fn plan_in(
     store: &Store,
     service: &dyn SyncService,
@@ -153,11 +111,6 @@ pub(crate) fn plan_in(
     Ok(plan(&rows, candidates, export, service.identifier_scheme()))
 }
 
-/// Finds the book of each row, and plans its change. `rows` are the books of the library
-/// for the match; `candidates` give the reading data of each of them. A stronger match
-/// wins a book: the Goodreads ID, then the ISBN, then the title and an author, each in the
-/// order of the export. A later row that finds a book that an earlier row has is
-/// [`ImportLeftReason::AnotherEdition`].
 pub(crate) fn plan(
     rows: &[HealthRow],
     candidates: Vec<Candidate>,
@@ -170,7 +123,6 @@ pub(crate) fn plan(
         .enumerate()
         .map(|(i, row)| (i, find(&books, &row.book)))
         .collect();
-    // The strongest match first; the order of the export within a strength.
     let rank = |m: &Match| match m {
         Ok((_, ImportFoundBy::GoodreadsId)) => 0,
         Ok((_, ImportFoundBy::Isbn)) => 1,
@@ -212,7 +164,6 @@ pub(crate) fn plan(
             },
         ));
     }
-    // The review shows the books in the order of the export.
     left.sort_by_key(|(i, _)| *i);
     ImportPlan {
         found,
@@ -220,8 +171,6 @@ pub(crate) fn plan(
     }
 }
 
-/// The keys of a book of the library or of a row of the export. A comic has them too: the
-/// export does not say which of its rows are comics.
 fn keys(title: &str, authors: &[String], language: Option<&str>, isbn: Option<&str>) -> Keys {
     duplicates::keys(&Facts {
         title,
@@ -237,7 +186,6 @@ fn keys(title: &str, authors: &[String], language: Option<&str>, isbn: Option<&s
     })
 }
 
-/// The books of the library by the values that a row of the export finds them by.
 struct Books<'a> {
     by_id: HashMap<&'a str, Vec<BookId>>,
     index: MatchIndex,
@@ -253,7 +201,6 @@ impl<'a> Books<'a> {
                 by_id.entry(id.as_str()).or_default().push(row.id);
             }
             let isbn = row.identifiers.get("isbn").map(String::as_str);
-            // The export gives no language: the key of its title keeps a foreign article.
             for language in [row.languages.first().map(String::as_str), None] {
                 index.insert(row.id, &keys(&row.title, &row.authors, language, isbn));
             }
@@ -269,7 +216,6 @@ impl<'a> Books<'a> {
     }
 }
 
-/// The book of the library that `book`, a row of the export, finds, or why it finds none.
 fn find(library: &Books<'_>, book: &RemoteBook) -> Match {
     let one = |books: &[BookId], by: ImportFoundBy| match books {
         [book] => Ok((*book, by)),
@@ -279,9 +225,8 @@ fn find(library: &Books<'_>, book: &RemoteBook) -> Match {
         return one(books, ImportFoundBy::GoodreadsId);
     }
     let title = title_without_series(&book.title);
-    // The first author alone, and with the additional authors: Goodreads names a
-    // translator or an illustrator as an additional author, and a book file names only the
-    // author.
+    // Goodreads names a translator or an illustrator as an additional author, and a book file names
+    // only the author.
     let first: Vec<String> = book.authors.iter().take(1).cloned().collect();
     let mut found: Option<(Vec<BookId>, ImportFoundBy)> = None;
     for authors in [&first, &book.authors] {
@@ -294,7 +239,6 @@ fn find(library: &Books<'_>, book: &RemoteBook) -> Match {
             _ => ImportFoundBy::TitleAndAuthor,
         };
         match &mut found {
-            // The ISBN finds the same books with each list of authors.
             Some((_, ImportFoundBy::Isbn)) => {}
             Some((earlier, ImportFoundBy::TitleAndAuthor))
                 if by == ImportFoundBy::TitleAndAuthor =>
@@ -308,7 +252,6 @@ fn find(library: &Books<'_>, book: &RemoteBook) -> Match {
             _ => found = Some((books, by)),
         }
     }
-    // The keys of the titles leave the subtitles out.
     if let Some((books, ImportFoundBy::TitleAndAuthor)) = &mut found
         && let Some(subtitle) = subtitle(title)
     {
@@ -320,7 +263,6 @@ fn find(library: &Books<'_>, book: &RemoteBook) -> Match {
     }
 }
 
-/// The reading data of a book as the review shows it.
 fn shown(state: &BookState) -> ServiceBookState {
     ServiceBookState {
         status: state.status,
@@ -332,8 +274,6 @@ fn shown(state: &BookState) -> ServiceBookState {
     }
 }
 
-/// The change of the book of `candidate` that `row` makes, or `None` if the book has each
-/// value of the row. The import takes a value; it never removes one.
 pub(crate) fn change_of(candidate: &Candidate, row: &ExportBook) -> Option<ServiceChange> {
     let before = shown(&candidate.local);
     let export = shown(&row.book.state);
@@ -363,8 +303,7 @@ pub(crate) fn change_of(candidate: &Candidate, row: &ExportBook) -> Option<Servi
     let same_text = same_review(before.review.as_deref(), export.review.as_deref());
     if export.review.is_some() && !same_text {
         after.review = export.review.clone();
-        // A review of which the library has only the start: a sync gives only the first
-        // 300 characters of a review.
+        // A sync gives only the first 300 characters of a review.
         let long = |review: &String| {
             let count = review.chars().filter(|c| !c.is_whitespace()).count();
             row.review_start.is_some_and(|start| count >= start)
@@ -389,7 +328,6 @@ pub(crate) fn change_of(candidate: &Candidate, row: &ExportBook) -> Option<Servi
         return None;
     }
     let links = links(&fields);
-    // A link starts with a tick only if each of its fields does.
     for link in &links {
         if link.fields.iter().any(|f| unticked.contains(f)) {
             for field in &link.fields {
@@ -418,8 +356,6 @@ pub(crate) fn change_of(candidate: &Candidate, row: &ExportBook) -> Option<Servi
     })
 }
 
-/// The changes that come in together: the status with the date read that finishes its
-/// read, and the review with its spoiler flag.
 fn links(fields: &[ServiceField]) -> Vec<ServiceLink> {
     [
         [ServiceField::Status, ServiceField::DateRead],
@@ -434,11 +370,8 @@ fn links(fields: &[ServiceField]) -> Vec<ServiceLink> {
     .collect()
 }
 
-/// The records of the import of `fields` of `found` into its book, whose reading data is
-/// `state`. A book without the Goodreads ID gets the ID of the row. A book with a base of
-/// the sync keeps the values of the export as the values of Goodreads in its base: the
-/// export is what Goodreads has, so the next sync sends none of them back: Goodreads would
-/// date a review that the sync sends with the day of the sync.
+/// The base takes the values of the export: else the next sync sends them back, and Goodreads dates
+/// a review with the day of the sync.
 pub(crate) fn import_events(
     found: &Found,
     fields: &[ServiceField],
@@ -460,9 +393,8 @@ pub(crate) fn import_events(
     pulled.rating = taken.rating;
     pulled.review = taken.review;
     pulled.review_spoilers = taken.review_spoilers;
-    // Without the date read of the export, the import gives no date: a read that the status
-    // finishes then has no day, neither the day of the last finished read nor the day of the
-    // import. A read that the status starts begins now, as in a sync.
+    // Without the date read of the export, a read that the status finishes has no day: not the day
+    // of the last finished read.
     pulled.read_at = if fields.contains(&ServiceField::DateRead) {
         taken.read_at
     } else {
@@ -496,10 +428,6 @@ pub(crate) fn import_events(
     Ok(events)
 }
 
-/// The report of an import of `chosen`, the ticked changes of the review, after the plan
-/// `plan`: for each found book of `chosen`, the fields that are still the same. `apply`
-/// writes the records of one book and its fields. A ticked change that differs now (the
-/// book changed after the review) goes into `left_out` with the reason `Changed`.
 pub(crate) fn import(
     plan: &ImportPlan,
     chosen: &[ServiceChange],

@@ -1,7 +1,3 @@
-//! Each test works in a temporary folder of its own: its roots, its main checkout, its
-//! `/proc`, its clock, and a stand-in `git` that logs each call and removes nothing. No test
-//! names the home folder, the worktrees of the host, or `/tmp` itself.
-
 use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
@@ -18,15 +14,13 @@ struct Fixture {
     main: PathBuf,
     proc_dir: PathBuf,
     git: String,
-    /// The stand-in of `dc-lease status`: the lines of the file `holders`, or an error if the
-    /// file `holders-fail` exists.
     holders: Box<dyn Fn() -> Result<Vec<String>, String>>,
 }
 
 impl Fixture {
     fn new() -> Fixture {
         let temp = tempfile::tempdir().unwrap();
-        // The real path: on macOS the temporary folder is behind a link.
+        // On macOS the temporary folder is behind a link.
         let dir = std::fs::canonicalize(temp.path()).unwrap();
         let roots = vec![dir.join("worktrees"), dir.join("t3-worktrees")];
         for root in &roots {
@@ -37,8 +31,6 @@ impl Fixture {
         let proc_dir = dir.join("proc");
         std::fs::create_dir_all(&proc_dir).unwrap();
         let git = dir.join("git");
-        // `-C MAIN` comes first in each call of the cleanup. `cow remove` starts the process
-        // of the file `start-process` (a pid and a folder), if it exists.
         ryn_test_rules::script::write(
             &git,
             &format!(
@@ -79,13 +71,10 @@ impl Fixture {
             main,
             proc_dir,
         };
-        // A process outside each worktree, so that the folder names a working folder.
         fixture.process(1, &fixture.main.clone());
         fixture
     }
 
-    /// A worktree folder at `path`, with its git folder in the main checkout, and a profile
-    /// folder `target/<name>` (with `.fingerprint/`) for each name of `profiles`.
     fn folder(&self, path: &Path, profiles: &[&str]) {
         std::fs::create_dir_all(path).unwrap();
         let git = self.git_folder(path);
@@ -98,25 +87,20 @@ impl Fixture {
         }
     }
 
-    /// A profile folder of cargo at `path`.
     fn profile(&self, path: &Path) {
         std::fs::create_dir_all(path.join(".fingerprint")).unwrap();
         std::fs::write(path.join("file"), "x").unwrap();
     }
 
-    /// The git folder of the worktree `path`, in the main checkout.
     fn git_folder(&self, path: &Path) -> PathBuf {
         let name = path.file_name().unwrap();
         self.main.join(".git/worktrees").join(name)
     }
 
-    /// The list of `git worktree list --porcelain -z`: each path with its head and branch
-    /// (`None`: detached). The main checkout comes first.
     fn list(&self, worktrees: &[(&Path, &str, Option<&str>)]) {
         self.list_locked(worktrees, &[]);
     }
 
-    /// As [`Fixture::list`], with the paths of `locked` locked.
     fn list_locked(&self, worktrees: &[(&Path, &str, Option<&str>)], locked: &[&Path]) {
         let mut out = Vec::new();
         let main_entry = format!(
@@ -148,15 +132,12 @@ impl Fixture {
         std::fs::write(self.dir.join("branches"), branches.join("\n") + "\n").unwrap();
     }
 
-    /// A process `pid` whose working folder is `folder`.
     fn process(&self, pid: u32, folder: &Path) {
         let entry = self.proc_dir.join(pid.to_string());
         std::fs::create_dir_all(&entry).unwrap();
         std::os::unix::fs::symlink(folder, entry.join("cwd")).unwrap();
     }
 
-    /// A process `pid` outside each worktree, with the program `exe` and the arguments
-    /// `args`.
     fn program(&self, pid: u32, exe: &Path, args: &[&str]) {
         self.process(pid, &self.main.clone());
         let entry = self.proc_dir.join(pid.to_string());
@@ -177,7 +158,6 @@ impl Fixture {
             .collect()
     }
 
-    /// A host whose clock is [`QUIET`] and one minute ahead: each change so far is old.
     fn host<'a>(&'a self, free: &'a dyn Fn() -> Result<u64, String>) -> Host<'a> {
         self.host_at(free, SystemTime::now() + QUIET + Duration::from_secs(60))
     }
@@ -209,7 +189,6 @@ fn always() -> bool {
     true
 }
 
-/// A measure that gives `first` GiB, and `then` GiB after the first call.
 fn measure(first: u64, then: u64) -> impl Fn() -> Result<u64, String> {
     let calls = Cell::new(0);
     move || {
@@ -362,7 +341,6 @@ fn a_landed_repair_worktree_goes_and_its_merged_branch_goes_with_git_branch_d() 
         "refs/heads/repair/owner-x-any",
         "refs/heads/repair/owner-x-any-review",
     ]);
-    // One measure, at the end of the rung.
     let free = measure(20, 99);
     let host = f.host(&free);
     let mut rung = Rung::default();
@@ -435,7 +413,6 @@ fn the_branch_of_an_escalated_repair_stays_for_the_owner() {
 
 #[test]
 fn a_branch_of_a_repair_in_another_folder_stays_with_its_branch() {
-    // `repair/x` in the root of T3, and `repair/y` in a folder of another name.
     let f = Fixture::new();
     let t3 = f.roots[1].join("x");
     let other = f.roots[0].join("y-copy");
@@ -526,8 +503,6 @@ fn a_worktree_that_git_cow_refuses_stays_with_its_branch() {
     assert!(!f.calls().iter().any(|c| c.starts_with("branch ")));
 }
 
-/// The four conditions of "work goes on in it", each made by `apply` on a worktree that may
-/// otherwise go. Each keeps the worktree in both rungs.
 fn kept_in_both_rungs(why: &str, apply: impl Fn(&Fixture, &Path), now: impl Fn() -> SystemTime) {
     let f = Fixture::new();
     let repair = f.roots[0].join("x");
@@ -564,8 +539,6 @@ fn kept_in_both_rungs(why: &str, apply: impl Fn(&Fixture, &Path), now: impl Fn()
             path.display()
         );
     }
-    // Rung (a) keeps the repair worktree, and rung (b) the other (the head of the repair is
-    // not in the base).
     for path in [&repair, &other] {
         let kept = format!("kept {}: ", path.display());
         assert!(
@@ -584,7 +557,6 @@ fn old() -> SystemTime {
 
 #[test]
 fn a_worktree_with_a_process_stays_in_both_rungs() {
-    // Its working folder.
     kept_in_both_rungs(
         "a process works in it",
         |f, path| {
@@ -593,7 +565,6 @@ fn a_worktree_with_a_process_stays_in_both_rungs() {
         },
         old,
     );
-    // Its program.
     kept_in_both_rungs(
         "a process works in it",
         |f, path| {
@@ -602,7 +573,6 @@ fn a_worktree_with_a_process_stays_in_both_rungs() {
         },
         old,
     );
-    // An argument, and the value of an argument NAME=VALUE.
     kept_in_both_rungs(
         "a process works in it",
         |f, path| {
@@ -727,8 +697,6 @@ fn a_locked_worktree_stays_in_both_rungs() {
 
 #[test]
 fn a_worktree_that_changed_in_the_last_12_hours_stays_in_both_rungs() {
-    // Each watched path, alone: it changes after the rest, and the clock puts the rest past
-    // the quiet time and that path inside it.
     type Change = fn(&Fixture, &Path);
     let changes: [(&str, Change); 4] = [
         ("HEAD", |f, path| {
@@ -802,7 +770,6 @@ fn a_process_that_starts_between_two_worktrees_keeps_the_second_in_rung_b() {
         (&second, "b-head", Some("sid/b")),
     ]);
     f.in_base(&["a-head", "b-head"]);
-    // The measure after the first worktree starts a process in the second.
     let calls = Cell::new(0);
     let free = || {
         calls.set(calls.get() + 1);
@@ -829,17 +796,14 @@ fn only_cargo_output_goes_from_a_build_folder() {
     let worktree = f.roots[1].join("sid-landed");
     f.folder(&worktree, &["debug", "release"]);
     let target = worktree.join("target");
-    // A nested target folder, a folder of a target triple, and the kept builds.
     for nested in ["repair", "land", "journeys", "agent-guard"] {
         std::fs::create_dir_all(target.join(nested).join("debug")).unwrap();
         std::fs::write(target.join(nested).join("CACHEDIR.TAG"), "x").unwrap();
     }
     f.profile(&target.join("x86_64-unknown-linux-gnu/debug"));
-    // The layout of cargo 1.100: `.cargo-lock` and `build/<pkg>/<hash>/fingerprint`.
     let new_layout = target.join("new-layout");
     std::fs::create_dir_all(new_layout.join("build/bitflags/0123/fingerprint")).unwrap();
     std::fs::write(new_layout.join(".cargo-lock"), "").unwrap();
-    // A `.cargo-lock` that is a link makes no profile folder.
     let linked_lock = target.join("linked-lock");
     std::fs::create_dir_all(&linked_lock).unwrap();
     std::os::unix::fs::symlink(
@@ -847,7 +811,6 @@ fn only_cargo_output_goes_from_a_build_folder() {
         linked_lock.join(".cargo-lock"),
     )
     .unwrap();
-    // Each other kind stays.
     let kept = [
         "approved-captures",
         "language-captures",
@@ -950,7 +913,6 @@ fn the_measure_stops_the_ladder_at_the_limit() {
         (&second, "b-head", Some("sid/b")),
     ]);
     f.in_base(&["a-head", "b-head"]);
-    // 40 GiB at the start, 50 GiB after the first worktree.
     let free = measure(40, 50);
     let host = f.host(&free);
     let lines = lines_of(|say| {
@@ -963,7 +925,6 @@ fn the_measure_stops_the_ladder_at_the_limit() {
         lines.iter().any(|l| l.contains("the cleanup ends")),
         "{lines:?}"
     );
-    // At the limit, nothing goes.
     let free = measure(47, 47);
     let host = f.host(&free);
     assert!(
@@ -1080,7 +1041,6 @@ fn a_dry_run_names_each_path_and_removes_nothing() {
     ]);
     f.in_base(&["landed-head"]);
     f.branches(&["repair/x"]);
-    // Above the limit, a dry run still names what each rung would remove.
     let free = measure(100, 100);
     let host = f.host(&free);
     let lines = lines_of(|say| {

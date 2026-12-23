@@ -1,14 +1,5 @@
-//! The steps that open a capture screen after the library shows, as the screen match of
-//! `main` goes on: the book and the windows over the library ([`open_book_screen`]), the
-//! menus, the sheets, and find ([`open_menu_screen`]), and the reader
-//! ([`open_reader_screen`]). A screen that no arm names opens nothing more.
-
 use super::*;
 
-/// The screens of the book, of the windows over the library (About, the shortcuts, the
-/// scripts, Settings), of the 3D library, of the states of the library (offline, search,
-/// import, pairing), of the bookmarks, of private reading, and of listening. A window over
-/// the library goes into `overlay`. Any other screen goes on to [`open_menu_screen`].
 pub(crate) async fn open_book_screen(
     cx: &mut AsyncApp,
     window: WindowHandle<LibraryWindow>,
@@ -20,9 +11,7 @@ pub(crate) async fn open_book_screen(
         "book" | "book-guest" => {
             wait_for(cx, window, "the book", |v, _| v.state.book.detail.is_some()).await;
         }
-        // The Details tab on a Guest Mac, scrolled to its end: "In the 3D library"
-        // without "Change…". The scroll waits for the book of the other Mac to
-        // load again.
+        // The scroll waits for the book of the other Mac to load again.
         "book-guest-details" => {
             wait_for(cx, window, "the book", |v, _| v.state.book.detail.is_some()).await;
             window
@@ -40,8 +29,6 @@ pub(crate) async fn open_book_screen(
                 })
                 .unwrap();
         }
-        // The tabs and the states of the book screen: `BookReview`, `BookDetails`,
-        // `BookStatus`, and the remove alert of `Alerts`.
         "book-review"
         | "book-details"
         | "book-status"
@@ -51,7 +38,6 @@ pub(crate) async fn open_book_screen(
             wait_for(cx, window, "the book", |v, _| v.state.book.detail.is_some()).await;
             window
                 .update(cx, |view, window, cx| match screen {
-                    // The review box has the keyboard focus, as the user types.
                     "book-review" => view.focus_review(window, cx),
                     "book-details" => view.set_book_tab(BookTab::Details, window, cx),
                     "book-accessibility" | "book-accessibility-none" => {
@@ -65,8 +51,6 @@ pub(crate) async fn open_book_screen(
                 })
                 .unwrap();
             if (screen == "book-details" || screen == "book-accessibility") && book_end {
-                // `book-details-end`: the end of the tab, with "In the 3D library".
-                // `book-accessibility-end`: the last groups of `BookAccessibility`.
                 cx.background_executor()
                     .timer(Duration::from_millis(500))
                     .await;
@@ -78,8 +62,6 @@ pub(crate) async fn open_book_screen(
                     .unwrap();
             }
         }
-        // `BookRemoveFromDevice`: the alert of "Remove from device" over the Details tab of
-        // Middlemarch, whose copy is on the Kobo Clara 2E.
         "book-remove-device" => {
             wait_for(cx, window, "the book and its copy on the Kobo", |v, _| {
                 v.state.book.detail.is_some() && v.state.book_device_file(BookId(1)).is_some()
@@ -94,8 +76,6 @@ pub(crate) async fn open_book_screen(
                 })
                 .unwrap();
         }
-        // `BookSendAgain`: the alert of "Send to device again" over the Details tab of
-        // Middlemarch, whose copy is on the Kobo Clara 2E.
         "book-send-again" => {
             wait_for(cx, window, "the book and its copy on the Kobo", |v, _| {
                 v.state.book.detail.is_some() && v.state.book_device_file(BookId(1)).is_some()
@@ -108,16 +88,12 @@ pub(crate) async fn open_book_screen(
                 })
                 .unwrap();
         }
-        // `EditDetailsFetched`: a fetch from Open Library filled the page count, two
-        // genres, and the description. `edit-discard`: the discard alert of
-        // `Alerts` over the sheet with two changes.
         "edit-fetched" | "edit-fetched-end" | "edit-discard" => {
             wait_for(cx, window, "the book", |v, _| v.state.book.detail.is_some()).await;
             window
                 .update(cx, |view, window, cx| {
                     view.open_edit(window, cx);
                     if screen.starts_with("edit-fetched") {
-                        // The new cover from Open Library comes with the fetch.
                         let cover = cover_of("Middlemarch").map(|path| CoverImage {
                             bytes: std::fs::read(path).unwrap(),
                             extension: "jpg".into(),
@@ -143,13 +119,10 @@ pub(crate) async fn open_book_screen(
                         view.edit_form_mut()
                             .unwrap()
                             .apply_lookup(&lookup, Some(description.into()));
-                        // As the fetch of the sheet does: the sheet shows the cover.
                         view.set_cover(cover, Some("Open Library".into()), cx);
                         if screen == "edit-fetched" {
                             view.toggle_menu(Menu::Cover, cx);
                         } else {
-                            // `edit-fetched-end`: the rest of the form, with the
-                            // fetched genres and description.
                             let input = view.edit_input("description").unwrap();
                             window.focus(&input.focus_handle(cx));
                         }
@@ -175,9 +148,6 @@ pub(crate) async fn open_book_screen(
                     .unwrap();
             }
         }
-        // "Fetch a cover" with both sizes (`CoversFetch.dc.html`), and a
-        // smaller cover (`CoversFetchSmaller.dc.html`), over the two changes of
-        // `EditDetails.dc.html`.
         "covers-fetch" | "covers-fetch-smaller" => {
             wait_for(cx, window, "the book", |v, _| v.state.book.detail.is_some()).await;
             window
@@ -226,7 +196,6 @@ pub(crate) async fn open_book_screen(
                 .expect("About Readwyn opens");
             *overlay = Some(about.into());
         }
-        // The window "Keyboard shortcuts" (`LinuxKeyboardShortcuts.dc.html`).
         "shortcuts" => {
             let shortcuts = cx
                 .update(ryn_ui::shortcuts::open)
@@ -234,7 +203,6 @@ pub(crate) async fn open_book_screen(
                 .expect("Keyboard shortcuts opens");
             *overlay = Some(shortcuts.into());
         }
-        // Every letter of the Latin languages in each face of the UI (no board).
         "latin-letters" => {
             let letters = cx
                 .update(|cx| {
@@ -251,7 +219,6 @@ pub(crate) async fn open_book_screen(
                 .expect("the window of the letters opens");
             *overlay = Some(letters.into());
         }
-        // The forms of the Han characters in each language (no board).
         "han-forms" => {
             let forms = cx
                 .update(|cx| {
@@ -272,8 +239,6 @@ pub(crate) async fn open_book_screen(
             let settings = open_settings(cx, other).await;
             *overlay = Some(settings.into());
         }
-        // `Library3dFailed.dc.html`: the VM can draw the scene, so the capture gives the
-        // renderer an error.
         "library-3d-failed" => {
             wait_for(cx, window, "the 3D library", |v, _| v.library3d.is_some()).await;
             let l3d = window
@@ -329,8 +294,6 @@ pub(crate) async fn open_book_screen(
                         })
                         .unwrap();
                 }
-                // The shelf navigation (`Library3dKeyboard.dc.html`): the caption and
-                // the outline of the book in front.
                 "library-3d-keyboard" | "library-3d-keyboard-strong" => {
                     let slot = slot(cx, 1);
                     cx.update(|cx| l3d.update(cx, |l, cx| l.walk_to_book(slot, cx)))
@@ -345,7 +308,6 @@ pub(crate) async fn open_book_screen(
                 "library-3d-book" | "library-3d-book-guest" => {
                     let id = if other == "library-3d-book" { 1 } else { 2 };
                     let slot = slot(cx, id);
-                    // The camera in front of the book, then the book in the hand.
                     cx.update(|cx| l3d.update(cx, |l, cx| l.glide_to(slot, true, cx)))
                         .unwrap();
                     cx.background_executor()
@@ -358,8 +320,6 @@ pub(crate) async fn open_book_screen(
                 .timer(Duration::from_millis(1500))
                 .await;
         }
-        // `LibraryOffline.dc.html`: a click on Persuasion, which is not available
-        // offline, gave the toast.
         "offline" => {
             wait_for(cx, window, "the offline books", |v, _| {
                 !v.state.library.offline.is_empty() && !v.state.library.extras.pending.is_empty()
@@ -381,7 +341,6 @@ pub(crate) async fn open_book_screen(
         "import" | "import-sandbox" => {
             wait_for(cx, window, "the scan", |v, _| !v.is_busy()).await;
         }
-        // The last book of `ImportDevice.dc.html` that can come in has no tick.
         "import-device" => {
             wait_for(cx, window, "the books of the e-reader", |v, _| !v.is_busy()).await;
             window
@@ -418,8 +377,6 @@ pub(crate) async fn open_book_screen(
             })
             .await;
         }
-        // The bookmarks of the reader (`ReaderBookmarks*`, `ReaderBookmarkSpread`,
-        // `ReaderPrivateBookmarks`, `ReaderScrollBookmark`).
         other if bookmark_screen(other) => {
             wait_for(cx, window, "the book", |v, _| v.state.book.detail.is_some()).await;
             let private = screen == "reader-bookmarks-private";
@@ -460,8 +417,6 @@ pub(crate) async fn open_book_screen(
             })
             .unwrap();
         }
-        // The reader in private reading, with a released selection: its popover
-        // offers Copy and Find only.
         "reader-private" => {
             wait_for(cx, window, "the book", |v, _| v.state.book.detail.is_some()).await;
             window
@@ -496,8 +451,6 @@ pub(crate) async fn open_book_screen(
             })
             .unwrap();
         }
-        // `BookAudiobook*.dc.html`: the … menu with Create audiobook, then the
-        // audiobook under the cover.
         other if listen_samples::is_book_screen(other) => {
             wait_for(cx, window, "the audiobook", |v, _| {
                 v.state.book.audiobook_of(BookId(1)).is_some()
@@ -508,7 +461,6 @@ pub(crate) async fn open_book_screen(
                     .update(cx, |view, _, cx| view.toggle_menu(Menu::More, cx))
                     .unwrap();
             }
-            // `BookAudiobookVoice.dc.html`: the sheet of the voice over the book.
             if other == "book-audiobook-voice" {
                 window
                     .update(cx, |view, _, cx| {
@@ -518,7 +470,6 @@ pub(crate) async fn open_book_screen(
                     .unwrap();
             }
         }
-        // `ReaderListen*.dc.html`: the offer of a voice, then the player bar.
         other if listen_samples::is_reader_screen(other) => {
             wait_for(cx, window, "the book", |v, _| v.state.book.detail.is_some()).await;
             window
@@ -548,16 +499,10 @@ pub(crate) async fn open_book_screen(
                 })
                 .unwrap();
         }
-        // The menu of a book over the library waits for the details of the book, its
-        // audiobook ("Create audiobook…"), and its file on the Kobo ("Remove from
-        // device").
         _ => open_menu_screen(cx, window, screen).await,
     }
 }
 
-/// The screens of the menus of a book, of the split, of the edit sheet, of find, of a file
-/// that opens, and of the offers of a language. Any other screen goes on to
-/// [`open_reader_screen`].
 async fn open_menu_screen(cx: &mut AsyncApp, window: WindowHandle<LibraryWindow>, screen: &str) {
     match screen {
         "library-book-menu" => {
@@ -574,7 +519,6 @@ async fn open_menu_screen(cx: &mut AsyncApp, window: WindowHandle<LibraryWindow>
                 .update(cx, |view, _, cx| view.toggle_menu(Menu::More, cx))
                 .unwrap();
         }
-        // The submenus of "More actions" (`BookMenuShelf`, `BookMenuRating`).
         "book-menu-shelf" | "book-menu-rating" => {
             wait_for(cx, window, "the book", |v, _| v.state.book.detail.is_some()).await;
             window
@@ -595,8 +539,6 @@ async fn open_menu_screen(cx: &mut AsyncApp, window: WindowHandle<LibraryWindow>
                 })
                 .unwrap();
         }
-        // The submenus that open on a rest of the pointer (`BookMenu`, `BookMenuRating`,
-        // `BookMenuShelf`).
         screen if screen.starts_with("book-menu-rest-") => {
             wait_for(cx, window, "the book", |v, _| v.state.book.detail.is_some()).await;
             window
@@ -605,8 +547,6 @@ async fn open_menu_screen(cx: &mut AsyncApp, window: WindowHandle<LibraryWindow>
             pause(cx, 300).await;
             rest_steps(cx, window, screen.trim_start_matches("book-menu-rest-")).await;
         }
-        // `BookMenuSendProgress`, `BookMenuSendProgressOff`: the menu with "Send progress
-        // to Goodreads"; `BookSendProgress`: its alert.
         "book-menu-send-progress" | "book-menu-send-progress-off" | "book-send-progress" => {
             wait_for(cx, window, "the book and the services", |v, _| {
                 v.state.book.detail.is_some() && !v.state.sync.services.is_empty()
@@ -623,8 +563,6 @@ async fn open_menu_screen(cx: &mut AsyncApp, window: WindowHandle<LibraryWindow>
                 })
                 .unwrap();
         }
-        // Five stars for Middlemarch, which the library refuses: the four stars come back,
-        // and the error toast says why (`BookRatingRefused`).
         "book-rating-refused" => {
             wait_for(cx, window, "the book", |v, _| v.state.book.detail.is_some()).await;
             window
@@ -635,8 +573,6 @@ async fn open_menu_screen(cx: &mut AsyncApp, window: WindowHandle<LibraryWindow>
             })
             .await;
         }
-        // The poll of the server takes two books whose offline changes Sid’s iMac
-        // refused: one error toast names them (`LibraryOfflineRefused`).
         "library-offline-refused" => {
             wait_for(cx, window, "the books", |v, _| v.state.library.loaded).await;
             wait_for(cx, window, "the error toast", |v, _| {
@@ -644,8 +580,6 @@ async fn open_menu_screen(cx: &mut AsyncApp, window: WindowHandle<LibraryWindow>
             })
             .await;
         }
-        // A finished Middlemarch: its status menu (`BookStatusReread`), and the page
-        // after Reading, with the toast and the new read (`BookReread`).
         "book-status-reread" | "book-reread" => {
             wait_for(cx, window, "the book", |v, _| v.state.book.detail.is_some()).await;
             let reread = screen == "book-reread";
@@ -693,8 +627,6 @@ async fn open_menu_screen(cx: &mut AsyncApp, window: WindowHandle<LibraryWindow>
                 })
                 .unwrap();
         }
-        // "More actions" of Middlemarch over the grid and over the list
-        // (`LibraryBookMenuKey`, `LibraryListBookMenu`).
         "library-book-menu-key" | "library-list-book-menu" => {
             wait_for(cx, window, "the books", |v, _| v.state.library.loaded).await;
             window
@@ -704,7 +636,6 @@ async fn open_menu_screen(cx: &mut AsyncApp, window: WindowHandle<LibraryWindow>
                 .unwrap();
             wait_for(cx, window, "the book", |v, _| v.state.book.detail.is_some()).await;
         }
-        // The split sheet of Middlemarch (`EpubSplit.dc.html`).
         "split" => {
             wait_for(cx, window, "the book", |v, _| v.state.book.detail.is_some()).await;
             window
@@ -713,7 +644,6 @@ async fn open_menu_screen(cx: &mut AsyncApp, window: WindowHandle<LibraryWindow>
                 })
                 .unwrap();
         }
-        // No entry has entries under it (`EpubSplitNone.dc.html`).
         "split-none" => {
             wait_for(cx, window, "the book", |v, _| v.state.book.detail.is_some()).await;
             window
@@ -722,12 +652,6 @@ async fn open_menu_screen(cx: &mut AsyncApp, window: WindowHandle<LibraryWindow>
                 })
                 .unwrap();
         }
-        // The preview: the title and the published date changed, with "More details"
-        // closed. `edit-more` (`EditDetailsMore.dc.html`): "More details" open, at the end of
-        // the scroll. `edit-voice` (`EditDetailsVoice.dc.html`): "More details" open and the
-        // Voice menu open over its field. `edit-section` (`EditDetailsSection.dc.html`): the
-        // sheet at its end with the section menu open; `edit-section-closed`: the same with
-        // the menu closed.
         "edit"
         | "edit-more"
         | "edit-cover"
@@ -751,8 +675,6 @@ async fn open_menu_screen(cx: &mut AsyncApp, window: WindowHandle<LibraryWindow>
                     }
                     if screen == "edit-voice" {
                         view.toggle_edit_more(window, cx);
-                        // The Voice field low in the body, as on the board: its menu
-                        // opens over it.
                         view.scroll_edit_to(263.);
                         view.toggle_menu(Menu::Voice, cx);
                     }
@@ -766,8 +688,6 @@ async fn open_menu_screen(cx: &mut AsyncApp, window: WindowHandle<LibraryWindow>
                 })
                 .unwrap();
         }
-        // `EditDetailsSpine.dc.html`: the changes of the preview, a chosen spine image,
-        // and the "Change spine" menu open.
         "edit-spine" => {
             wait_for(cx, window, "the book", |v, _| v.state.book.detail.is_some()).await;
             window
@@ -777,7 +697,6 @@ async fn open_menu_screen(cx: &mut AsyncApp, window: WindowHandle<LibraryWindow>
                     form.values.title = "Middlemarch".into();
                     form.values.published = "1871".into();
                     view.edit_changed(cx);
-                    // The spine is in "More details", at the end of the scroll.
                     view.toggle_edit_more(window, cx);
                     view.scroll_edit_to_end();
                     view.load_spine(SpineSource::File("/Users/me/Pictures/spine.png".into()), cx);
@@ -791,8 +710,6 @@ async fn open_menu_screen(cx: &mut AsyncApp, window: WindowHandle<LibraryWindow>
                 .update(cx, |view, _, cx| view.toggle_menu(Menu::Spine, cx))
                 .unwrap();
         }
-        // The preview: the title in Tamil, Tamil as the language, and "Kal"
-        // typed in Authors.
         "edit-authors" => {
             wait_for(cx, window, "the book", |v, _| v.state.book.detail.is_some()).await;
             window
@@ -809,10 +726,6 @@ async fn open_menu_screen(cx: &mut AsyncApp, window: WindowHandle<LibraryWindow>
                 })
                 .unwrap();
         }
-        // The reader with the find bar on "heart": the current match is the one in
-        // "faintness of heart", as in the `ReaderFind` preview. "find" opens the list.
-        // "find-back" reads at the last match before the search, so the bottom
-        // line offers the way back to it (`BackToReading`).
         "find" | "find-closed" | "find-back" => {
             wait_for(cx, window, "the book", |v, _| v.state.book.detail.is_some()).await;
             window
@@ -827,7 +740,6 @@ async fn open_menu_screen(cx: &mut AsyncApp, window: WindowHandle<LibraryWindow>
             let reader = window
                 .update(cx, |v, _, _| v.reader.clone().unwrap())
                 .unwrap();
-            // `ReaderFind.dc.html`: the match on the spread of the place.
             let (chapter_index, round) = reading_place(screen);
             let place = chapter_for(screen);
             let round_start = match &place.blocks[round] {
@@ -837,8 +749,6 @@ async fn open_menu_screen(cx: &mut AsyncApp, window: WindowHandle<LibraryWindow>
                 },
                 _ => 0,
             };
-            // `ReaderFind.dc.html`: the current match is the second, in "the
-            // squirrel’s heart".
             let current = if screen == "find" {
                 "squirrel’s "
             } else {
@@ -851,10 +761,6 @@ async fn open_menu_screen(cx: &mut AsyncApp, window: WindowHandle<LibraryWindow>
                 })
                 .map(|m| (m.chapter, m.start));
             let list = screen == "find";
-            // `ReaderFind.dc.html` read elsewhere before the search: the bar of the
-            // reader offers "Back to" the page of the reading.
-            // "find": the reading was some chapters before the match ("Back to
-            // p. 143": the third page of the eleventh chapter).
             let (reading_chapter, reading) = match screen {
                 "find" => (
                     MID_CHAPTER - 3,
@@ -873,10 +779,6 @@ async fn open_menu_screen(cx: &mut AsyncApp, window: WindowHandle<LibraryWindow>
                 })
             })
             .unwrap();
-            // `ReaderFind.dc.html`: each row names a page ("p. 262"), also the row
-            // of a match in a chapter that is not laid out. Its page is the estimate
-            // of the page counts of the chapters (`ReaderModel::page_of`), so the
-            // list waits for the count of every chapter.
             if list {
                 wait_for(cx, window, "the page counts", |v, cx| {
                     v.reader
@@ -889,7 +791,6 @@ async fn open_menu_screen(cx: &mut AsyncApp, window: WindowHandle<LibraryWindow>
                 .timer(Duration::from_millis(500))
                 .await;
         }
-        // A book file from the desktop: the file arrives as the system gives it.
         "reader-opened-file"
         | "reader-opened-libraries"
         | "reader-opened-noadd"
@@ -974,9 +875,6 @@ async fn open_menu_screen(cx: &mut AsyncApp, window: WindowHandle<LibraryWindow>
     }
 }
 
-/// `ReaderFullScreen*.dc.html`: the bars hide, and on `-top` and `-bottom` the pointer at
-/// that edge shows one bar. The window keeps its size, as the boards (1280 × 800): the
-/// mode starts as if the window became full screen.
 fn full_screen(
     cx: &mut AsyncApp,
     window: WindowHandle<LibraryWindow>,
@@ -1008,7 +906,6 @@ fn full_screen(
         .unwrap();
 }
 
-/// The screens of the reader and of the lookup.
 async fn open_reader_screen(cx: &mut AsyncApp, window: WindowHandle<LibraryWindow>, screen: &str) {
     match screen {
         "reader"
@@ -1026,7 +923,6 @@ async fn open_reader_screen(cx: &mut AsyncApp, window: WindowHandle<LibraryWindo
                     .is_some_and(|r| r.read(cx).layout(0).is_some())
             })
             .await;
-            // The spread with the highlights, and the popover of the second one.
             let reader = window
                 .update(cx, |v, _, _| v.reader.clone().unwrap())
                 .unwrap();
@@ -1047,8 +943,6 @@ async fn open_reader_screen(cx: &mut AsyncApp, window: WindowHandle<LibraryWindo
             }
             cx.update(|cx| {
                 reader.update(cx, |r, cx| {
-                    // `Reader.dc.html`: the popover of the pink highlight; `ReaderNote`:
-                    // the note of the blue one.
                     let h = place.highlights.get(2).unwrap_or(&place.highlights[1]);
                     r.model.marks.popover = Some(HighlightPopover {
                         id: h.id.clone(),
@@ -1180,10 +1074,6 @@ async fn open_reader_screen(cx: &mut AsyncApp, window: WindowHandle<LibraryWindo
                                 }
                             }
                             "reader-contents" => r.toggle_contents(cx),
-                            // The contents panel with Narrow margins, with one page always,
-                            // and with a turn of Curl or Slide: no text lies under the
-                            // panel. These screens have no board: each is a manual look, at
-                            // the width of its case (`contents_case_width`).
                             "reader-contents-narrow-margins"
                             | "reader-contents-one-page"
                             | "reader-contents-one-page-narrow-margins"
@@ -1204,14 +1094,10 @@ async fn open_reader_screen(cx: &mut AsyncApp, window: WindowHandle<LibraryWindo
                                 r.set_settings(settings, cx);
                                 r.toggle_contents(cx);
                             }
-                            // `ReaderHighlights`: the tab Highlights, with the focus on
-                            // the first highlight of Chapter XX.
                             "reader-highlights" => {
                                 r.go_to(2, chapter().highlights[0].start, cx);
                                 r.toggle_highlights(cx);
                             }
-                            // `ReaderScroll`: Chapter XX at the top of the view, with
-                            // Layout open in Customize.
                             "reader-scroll" => {
                                 use ryn_ui::reader::text::TextRow;
                                 r.set_settings(
@@ -1225,8 +1111,6 @@ async fn open_reader_screen(cx: &mut AsyncApp, window: WindowHandle<LibraryWindo
                                 r.toggle_panel(ryn_ui::reader::ReaderPanel::Settings, cx);
                                 r.open_customize(Some(TextRow::Layout), cx);
                             }
-                            // `ReaderScrollContents`: the end of Chapter XX and the
-                            // start of Chapter XXI, with the contents open.
                             "reader-scroll-contents" => {
                                 r.set_settings(
                                     ReaderSettings {
@@ -1251,8 +1135,6 @@ async fn open_reader_screen(cx: &mut AsyncApp, window: WindowHandle<LibraryWindo
                                 },
                                 cx,
                             ),
-                            // `ReaderSelect.dc.html`: "amazement" on the spread of
-                            // the place, with pink as the colour of a new highlight.
                             "reader-select" => {
                                 let (at, round) = reading_place(screen);
                                 let place = chapter_for(screen);
@@ -1261,8 +1143,8 @@ async fn open_reader_screen(cx: &mut AsyncApp, window: WindowHandle<LibraryWindo
                                 r.model.marks.new_color = HighlightColor::Pink;
                                 r.select(start..start + "amazement".chars().count() as u32, cx);
                             }
-                            // `ReaderHighlightDeleted.dc.html`: the toast without its
-                            // timer, which would take it away before the shot.
+                            // The toast shows without its timer, which would take it away before
+                            // the shot.
                             "reader-highlight-deleted" => {
                                 let (at, _) = reading_place(screen);
                                 r.set_settings(
@@ -1287,8 +1169,6 @@ async fn open_reader_screen(cx: &mut AsyncApp, window: WindowHandle<LibraryWindo
                                     ryn_view::reader::source::Notice::highlight_deleted(undo, at),
                                 );
                             }
-                            // `ReaderBackAfterJump.dc.html`: a bookmark on the spread of
-                            // the place, opened from an earlier chapter.
                             "reader-back-after-jump" => {
                                 let (at, _) = reading_place(screen);
                                 r.go_to(at - 4, 0, cx);
@@ -1305,7 +1185,6 @@ async fn open_reader_screen(cx: &mut AsyncApp, window: WindowHandle<LibraryWindo
                                 r.open_bookmark("far", cx);
                             }
                             "reader-error-long" => {
-                                // A real message of a fault after a long title.
                                 r.model.doc.notices.show(ryn_view::reader::source::Notice::failure(
                                         ryn_text::text!(
                                             "book-progress-not-saved",
@@ -1320,12 +1199,8 @@ async fn open_reader_screen(cx: &mut AsyncApp, window: WindowHandle<LibraryWindo
                     })
                 })
                 .unwrap();
-            // The percent of the footer and the page of each row of the contents are
-            // estimates from the page counts of the chapters until the counting of the
-            // whole book ends (`ReaderModel::page_of`). A shot during the counting took
-            // other numbers ("21%", the page of "Finale") in 1 of 6 captures of
-            // `reader-scroll-contents` (December 2026), so these screens wait for the
-            // count of every chapter.
+            // The percent of the footer and the pages of the contents are estimates until every
+            // chapter is counted (`ReaderModel::page_of`).
             if screen == "reader-scroll"
                 || screen == "reader-scroll-contents"
                 || screen.starts_with("reader-contents")
@@ -1338,11 +1213,9 @@ async fn open_reader_screen(cx: &mut AsyncApp, window: WindowHandle<LibraryWindo
                 })
                 .await;
             }
-            // `reader-contents-curl` and `reader-contents-slide`: a turn to the next page,
-            // held near its end (90 %, for minutes), where the curl comes nearest to the
-            // panel, so that the shot shows the pictures of the turn beside the panel. A curl
-            // starts its clock again when its pictures arrive, so the hold comes after them.
-            // A slide has no pictures: it does not wait.
+            // Hold the turn at 90 %, where the curl comes nearest to the panel.
+            // A curl starts its clock again when its pictures arrive, so the last hold comes after
+            // them.
             if matches!(screen, "reader-contents-curl" | "reader-contents-slide") {
                 let hold = |cx: &mut gpui::AsyncApp, done: Duration| {
                     cx.update(|cx| {
@@ -1382,8 +1255,6 @@ async fn open_reader_screen(cx: &mut AsyncApp, window: WindowHandle<LibraryWindo
                 })
                 .unwrap();
             }
-            // The footnote opens at its reference once the page is laid out in
-            // the new settings.
             if screen == "reader-light" {
                 let mut opened = false;
                 for _ in 0..100 {
@@ -1399,9 +1270,6 @@ async fn open_reader_screen(cx: &mut AsyncApp, window: WindowHandle<LibraryWindo
                 }
                 assert!(opened, "the footnote reference is on the page");
             }
-            // "Go to the note" of the footnote of the first paragraph: the reader shows
-            // the note that the chapter prints at its end, with the caret of the screen
-            // reader on its first character (`ReaderFootnoteEnd.dc.html`).
             if screen == "reader-footnote-end" {
                 let mut opened = false;
                 for _ in 0..100 {
@@ -1430,15 +1298,12 @@ async fn open_reader_screen(cx: &mut AsyncApp, window: WindowHandle<LibraryWindo
                                 })
                             })
                             .expect("the printed note");
-                        // What "Go to the note" does: also the wash of the note.
                         r.go_to_note(0, note, cx);
                         cx.notify();
                     })
                 })
                 .unwrap();
             }
-            // The keyboard focus on a link (`ReaderLinkFocus.dc.html`), and the footnote
-            // that Return on its reference opens (`ReaderLightFocus.dc.html`).
             if matches!(
                 screen,
                 "reader-link-focus" | "reader-web-link" | "reader-footnote-focus"
@@ -1492,8 +1357,6 @@ async fn open_reader_screen(cx: &mut AsyncApp, window: WindowHandle<LibraryWindo
                     .is_some_and(|r| r.read(cx).layout(0).is_some())
             })
             .await;
-            // The spread of the reader preview, then a hold on the word, or a
-            // right-click on "gave".
             let reader = window
                 .update(cx, |v, _, _| v.reader.clone().unwrap())
                 .unwrap();
@@ -1509,8 +1372,6 @@ async fn open_reader_screen(cx: &mut AsyncApp, window: WindowHandle<LibraryWindo
                 .await;
             let word = match screen {
                 "lookup" | "lookup-cjk" | "lookup-end" | "lookup-source-long" => "forlornness",
-                // Linux without a dictionary (`LinuxReaderLookup.dc.html`,
-                // `LinuxLookupDownload.dc.html`): the phrase "find their feet".
                 s if no_dictionary_screen(s) => FIND_THEIR_FEET,
                 "lookup-none" => "Casaubon",
                 _ => "gave up",
@@ -1538,7 +1399,6 @@ async fn open_reader_screen(cx: &mut AsyncApp, window: WindowHandle<LibraryWindo
             })
             .await;
             if screen == "lookup-trying-again" {
-                // The press on "Try again" of `lookup-download-error`.
                 cx.update(|cx| {
                     reader.update(cx, |r, cx| {
                         let offer = ryn_view::reader::lookup::Offer::TryAgain;
@@ -1561,12 +1421,10 @@ async fn open_reader_screen(cx: &mut AsyncApp, window: WindowHandle<LibraryWindo
                 .unwrap();
             }
             if screen == "lookup-phrase" {
-                // The preview shows the phrase while it is spoken.
                 cx.update(|cx| reader.update(cx, |r, cx| r.toggle_speech(cx)))
                     .unwrap();
             }
             if screen == "lookup-menu" {
-                // The preview shows the first item under the pointer.
                 cx.update(|cx| {
                     reader.update(cx, |r, cx| {
                         if let Some(menu) = &mut r.popovers.word_menu {
@@ -1588,7 +1446,6 @@ async fn pause(cx: &mut AsyncApp, ms: u64) {
         .await;
 }
 
-/// Moves the pointer of GPUI to `at` in the library window, as the user moves the mouse.
 fn point_at(cx: &mut AsyncApp, window: WindowHandle<LibraryWindow>, at: gpui::Point<gpui::Pixels>) {
     let _ = cx.update_window(window.into(), |_, window, cx| {
         window.dispatch_event(
@@ -1602,11 +1459,6 @@ fn point_at(cx: &mut AsyncApp, window: WindowHandle<LibraryWindow>, at: gpui::Po
     });
 }
 
-/// The steps of "What the user gets" of the submenus that open on a rest of the pointer,
-/// up to `last`: `status` (a rest on Status), `aim` (a slow move from Status to the last
-/// status, over Add to shelf and Your rating), `rating` (a rest on Your rating), `page` (the
-/// pointer goes into the page), or `typing` (text in "New shelf", and the pointer drifts
-/// over Your rating). A rest is longer than its 150 ms, a step of the move longer too.
 pub(crate) async fn rest_steps(cx: &mut AsyncApp, window: WindowHandle<LibraryWindow>, last: &str) {
     let item = |cx: &mut AsyncApp, name: &str| {
         window
@@ -1648,8 +1500,7 @@ pub(crate) async fn rest_steps(cx: &mut AsyncApp, window: WindowHandle<LibraryWi
         .update(cx, |view, _, _| view.more_submenu_bounds())
         .unwrap()
         .expect("the status submenu");
-    // From the inner side of Status to the last status ("No status"), in 12 steps of
-    // 170 ms: each step is longer than the rest of 150 ms.
+    // Each step is longer than the rest of 150 ms that opens a submenu.
     let right = submenu.left() >= status.right();
     let start_x = if right {
         status.left() + status.size.width * 0.6
@@ -1679,7 +1530,6 @@ pub(crate) async fn rest_steps(cx: &mut AsyncApp, window: WindowHandle<LibraryWi
     if last == "rating" {
         return;
     }
-    // Into the page, away from the menus.
     point_at(cx, window, gpui::point(px(120.), px(700.)));
     pause(cx, 500).await;
 }

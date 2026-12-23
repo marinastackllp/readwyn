@@ -1,7 +1,5 @@
 use super::*;
 
-/// `LibraryListOnDevice.dc.html`: five stars at 13 px span 70 px, a pitch of 14 px (the
-/// glyph and the 1 px `letter-spacing`). The icon keeps that pitch on every system.
 #[test]
 fn the_stars_of_a_rating_keep_the_pitch_of_the_board() {
     let size = 13.;
@@ -11,9 +9,6 @@ fn the_stars_of_a_rating_keep_the_pitch_of_the_board() {
     assert!(star_glyph(18.) <= 18.);
 }
 
-/// `.sw.inactive { opacity: .42 }` fades the switch as one picture: the white knob covers the
-/// track. In the app the track showed through the knob (2026-12-22). In the Light theme the
-/// knob is white on the white window.
 #[test]
 fn the_knob_of_an_inactive_switch_covers_its_track() {
     let light = Theme::default_theme();

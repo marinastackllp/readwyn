@@ -1,9 +1,3 @@
-// Regression test of the crash of the fuzz target `pdf_page_lines`
-// (`fuzz/ryn-convert/fuzz_targets/pdf_page_lines.rs`). The input describes two pages;
-// the first holds one span that ends at about 3 * 10^302. The column edges of
-// `pdf/flow.rs` rounded the end to `i64::MAX` and looked up the end plus 1, which
-// overflowed. The test decodes the input as the fuzz target does and runs the same steps.
-
 use std::sync::Arc;
 
 use ryn_convert::fuzz_api::{
@@ -11,7 +5,7 @@ use ryn_convert::fuzz_api::{
 };
 use ryn_formats::pdf::{FontFace, PageContent, TextSpan};
 
-/// The pieces of text of the fuzz target, in its order: the input picks them by index.
+/// The words and the order of the fuzz target: the input picks them by index.
 const WORDS: [&str; 16] = [
     "the",
     "running text of a page",
@@ -110,8 +104,6 @@ impl Input<'_> {
     }
 }
 
-/// Runs the steps of the fuzz target on `data`. Returns the count of spans and the count
-/// of blocks.
 fn run(data: &[u8]) -> (usize, usize) {
     let mut input = Input { data, at: 0 };
     let page_count = 1 + usize::from(input.byte() % 4);
@@ -158,8 +150,6 @@ fn fuzz_crash_pdf_page_lines_3877332534ee_gives_bounded_blocks() {
     );
     let data = std::fs::read(path).expect("the fixture of the crash exists");
     let (spans, blocks) = run(&data);
-    // Without images, each block holds at least one line, and each line at least one
-    // span.
     assert!(
         blocks <= spans,
         "{blocks} blocks from {spans} spans: the flow made blocks from nothing"

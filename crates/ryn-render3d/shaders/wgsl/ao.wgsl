@@ -1,20 +1,14 @@
-// The screen-space ambient occlusion: the horizon-based occlusion of each pixel and the
-// blur over the 4 × 4 pattern of its directions. The translation of shaders/ao.metal; the
-// depth pass is `ao_depth_fragment` in scene.wgsl.
-
-// The values of the occlusion passes (AoUniforms of src/gpu.rs).
 struct AoUniforms {
-  proj: vec4<f32>,   // x: 1 / proj[0][0], y: 1 / proj[1][1], z, w: a and b of the depth
-  area: vec4<f32>,   // xy: the size of the occlusion area in pixels, zw: 1 / that size
-  params: vec4<f32>, // x: radius (m), y: the largest radius in pixels, z: pixels per metre at 1 m, w: falloff
-  fade: vec4<f32>,   // x, y: the distances over which the occlusion fades out; z: the vertical shift of the lens
-  sun: vec4<f32>,    // xyz: toward the sun in view space, w: 1 if the frame has a sun
+  proj: vec4<f32>,
+  area: vec4<f32>,
+  params: vec4<f32>,
+  fade: vec4<f32>,
+  sun: vec4<f32>,
 }
 
 @group(0) @binding(0) var<uniform> u: AoUniforms;
 @group(0) @binding(1) var source: texture_2d<f32>;
 
-// The distance along the view axis where nothing is drawn.
 const AO_FAR: f32 = 1.0e4;
 
 fn ao_view(p: vec2<f32>, t: f32) -> vec3<f32> {
@@ -27,7 +21,6 @@ fn ao_point(p: vec2<i32>) -> vec3<f32> {
   return ao_view(vec2<f32>(q) + 0.5, textureLoad(source, q, 0).r);
 }
 
-// A 4 × 4 ordered dither: the direction and the step offset of each pixel.
 const BAYER4 = array<f32, 16>(0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0,
                               3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
 
@@ -40,7 +33,6 @@ fn fast_acos(x: f32) -> f32 {
 const AO_SLICES: i32 = 2;
 const AO_STEPS: i32 = 4;
 
-// The pixel of the occlusion area where the view-space point q shows.
 fn ao_pixel(q: vec3<f32>) -> vec2<f32> {
   let t = -q.z;
   let ndc = vec2<f32>(q.x / (u.proj.x * t), q.y / (u.proj.y * t) - u.fade.z);
@@ -51,7 +43,6 @@ const SUN_STEPS: i32 = 12;
 const SUN_REACH: f32 = 1.2;
 const SUN_THICKNESS: f32 = 0.12;
 
-// The screen-space shadow of the sun.
 fn sun_contact(p: vec3<f32>, n: vec3<f32>, t: f32, k: u32) -> f32 {
   let l = u.sun.xyz;
   if (u.sun.w < 0.5 || dot(n, l) <= 0.0) {
@@ -92,9 +83,8 @@ fn ao_fragment(in: FullscreenOut) -> @location(0) vec4<f32> {
   let r = ao_point(pix + vec2<i32>(1, 0));
   let tp = ao_point(pix - vec2<i32>(0, 1));
   let bt = ao_point(pix + vec2<i32>(0, 1));
-  // At the edge of the area one neighbour is the pixel itself: its step is zero, and the
-  // normal of a zero step is NaN (Vulkan gave the first row and column no light). There the
-  // normal takes the other neighbour.
+  // At the edge of the area one neighbour is the pixel itself: a zero step gives a NaN normal, and
+  // Vulkan gives that row no light.
   let last = vec2<i32>(u.area.xy) - 1;
   let dx = select(select(p - l, r - p, abs(r.z - p.z) < abs(p.z - l.z) || pix.x <= 0), p - l, pix.x >= last.x);
   let dy = select(select(p - tp, bt - p, abs(bt.z - p.z) < abs(p.z - tp.z) || pix.y <= 0), p - tp, pix.y >= last.y);
@@ -122,7 +112,6 @@ fn ao_fragment(in: FullscreenOut) -> @location(0) vec4<f32> {
   for (var s = 0; s < AO_SLICES; s++) {
     let phi = (f32(s) + noise_dir) * PI / f32(AO_SLICES);
     let dir = vec2<f32>(cos(phi), sin(phi));
-    // The direction of the slice in view space: the screen's y points down.
     let dir3 = vec3<f32>(dir.x, -dir.y, 0.0);
     let ortho = dir3 - dot(dir3, v) * v;
     let axis = normalize(cross(dir3, v));
@@ -164,7 +153,6 @@ fn ao_fragment(in: FullscreenOut) -> @location(0) vec4<f32> {
   return vec4<f32>(mix(saturate(visibility / f32(AO_SLICES)), 1.0, far), t, sun, 0.0);
 }
 
-// The blur over the 4 × 4 pattern: the mean of the neighbours at a similar distance.
 @fragment
 fn ao_blur_fragment(in: FullscreenOut) -> @location(0) vec4<f32> {
   let pix = vec2<i32>(in.position.xy);

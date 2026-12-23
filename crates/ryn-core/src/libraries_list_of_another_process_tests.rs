@@ -1,9 +1,3 @@
-//! A core that takes the libraries after another process held them can be older than the
-//! changes of that process: the core of the app stays while the background server holds the
-//! libraries, and the background server makes its core before it waits for the lock. The
-//! undo of the imports that did not end (`Core::hold_libraries`) goes by the list of
-//! libraries on disk, not by the list that this core read at its start.
-
 use std::fs;
 use std::path::Path;
 use std::sync::Arc;
@@ -37,9 +31,8 @@ fn start(home: &Path) -> Core {
     .unwrap()
 }
 
-/// Gives the library the mark of an import of a process that no longer runs.
 fn mark_of_an_ended_process(library: &LibraryInfo) {
-    // A process ID that no process has: above the limit of Linux and macOS.
+    // Above the limit of the process IDs of Linux and macOS.
     let identity = format!(
         r#"{{"id":"{}","format":1,"importing":true,"importer":99999999}}"#,
         library.id.0
@@ -68,9 +61,6 @@ fn wait_for(core: &Core, id: JobId, ready: impl Fn(&Job) -> bool) -> Job {
     }
 }
 
-/// The user turns Readwyn server off while the background server imports into a new library.
-/// The core of the app is older than that library, and the process of the background server
-/// ended. The import goes on in the app.
 #[test]
 fn an_import_into_a_library_that_the_older_core_does_not_know_goes_on() {
     let dir = tempfile::tempdir().unwrap();
@@ -109,8 +99,6 @@ fn an_import_into_a_library_that_the_older_core_does_not_know_goes_on() {
     assert_eq!(app.library_stats(&library.id).unwrap().books, 8);
 }
 
-/// The older core knows the library of an import that stopped, but not the library that the
-/// other process made after it. The undo removes the first, and the list keeps the second.
 #[test]
 fn the_undo_of_an_import_keeps_a_library_that_the_older_core_does_not_know() {
     let dir = tempfile::tempdir().unwrap();
@@ -136,8 +124,6 @@ fn the_undo_of_an_import_keeps_a_library_that_the_older_core_does_not_know() {
     assert!(!imported.data_folder.exists());
 }
 
-/// A list of libraries that does not read is not a list without libraries: the undo removes
-/// no folder, and the process that takes the libraries gets the error.
 #[test]
 fn a_list_of_libraries_that_does_not_read_undoes_no_import() {
     let dir = tempfile::tempdir().unwrap();

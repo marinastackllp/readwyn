@@ -1,18 +1,4 @@
-//! The tools of the website readwyn.com. `tools/site` runs them.
-//!
-//! - `ryn-site assets MAC LINUX`: makes the assets of `site/static/` (`tools/site assets`).
-//! - `ryn-site help CAPTURES`: makes the screenshots of the manual (`tools/site help`), and
-//!   `ryn-site help-screens` prints the screens that they show.
-//! - `ryn-site crates [--check]`: writes the lists of the crates of the app, for the
-//!   page of the acknowledgements (`tools/site crates`), or checks that they are up to date
-//!   (`tools/site seo`).
-//! - `ryn-site share`: makes the share images (`tools/site share`).
-//! - `ryn-site seo DIR [--live URL]`: checks the search basics of a build (`tools/site seo`).
-//! - `ryn-site style [FILE...]`: checks the voice of the posts (`tools/site seo`).
-//! - `ryn-site check BASE OUT PAGE...`: takes the screenshots of the pages in headless Chrome
-//!   and checks their layout (`tools/site check`).
-//! - `ryn-site vitals BASE OUT PAGE...`: measures the Core Web Vitals with Lighthouse
-//!   (`tools/site vitals`).
+//! The tools of the website readwyn.com.
 
 mod assets;
 mod check;

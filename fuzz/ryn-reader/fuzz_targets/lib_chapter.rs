@@ -1,10 +1,5 @@
 #![no_main]
 
-//! The bytes are the chapter of a small EPUB: the reader opens the book, builds the
-//! chapter with its links, footnotes, and style sheet, places highlights in it, and
-//! makes a bookmark. The book lists the chapter twice in its spine, and its navigation
-//! document links into the chapter.
-
 use std::io::Write;
 
 use libfuzzer_sys::fuzz_target;
@@ -53,7 +48,7 @@ fn epub(chapter: &[u8]) -> Option<Vec<u8>> {
         ("OEBPS/nav.xhtml", NAV.as_bytes()),
         ("OEBPS/text/c.xhtml", chapter),
         ("OEBPS/text/notes.xhtml", NOTES.as_bytes()),
-        // The chapter is also the style sheet, so the CSS parser gets the bytes too.
+        // The chapter is also the style sheet, so that the CSS parser gets the bytes too.
         ("OEBPS/styles/book.css", chapter),
     ];
     for (name, bytes) in entries {
@@ -106,7 +101,6 @@ fuzz_target!(|data: &[u8]| {
         let path = doc.chapters()[0].clone();
         let mut anchor = ryn_reader::fuzz_api::make_anchor(&path, text, range.clone(), "a");
         let stored = highlight("stored", quote.clone(), anchor.clone());
-        // An anchor of another edition, at another place: the reader searches for it.
         anchor.book_hash = "b".to_owned();
         anchor.start = anchor.start.wrapping_add(len as u32 / 3);
         anchor.end = anchor.end.wrapping_add(1);
@@ -120,6 +114,5 @@ fuzz_target!(|data: &[u8]| {
         };
         let _ = doc.bookmark(&position, "m".to_owned(), Timestamp(0));
     }
-    // The images of a run do not fill the disk over a long run.
     let _ = std::fs::remove_dir_all(dir.join("images"));
 });

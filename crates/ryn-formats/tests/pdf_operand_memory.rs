@@ -1,5 +1,4 @@
-//! The memory of the operands of a content stream and of a CMap. The test binary counts
-//! the bytes that it holds with its own allocator, so it has only this test.
+//! The allocator counts the bytes of the whole test binary, so it has only this test.
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -8,7 +7,6 @@ use ryn_api::Format;
 use ryn_formats::extract_text;
 use ryn_formats::pdf::PdfDocument;
 
-/// The bytes that the test holds now, and the most that it held since the last reset.
 static HELD: AtomicUsize = AtomicUsize::new(0);
 static PEAK: AtomicUsize = AtomicUsize::new(0);
 
@@ -54,7 +52,6 @@ unsafe impl GlobalAlloc for Counting {
 #[global_allocator]
 static ALLOCATOR: Counting = Counting;
 
-/// A PDF of one page with the font `F1`, whose ToUnicode CMap is `cmap`.
 fn pdf(content: &[u8], cmap: &[u8]) -> Vec<u8> {
     let mut data = b"%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n\
         2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 600 800] >> endobj\n\
@@ -73,7 +70,6 @@ fn pdf(content: &[u8], cmap: &[u8]) -> Vec<u8> {
     data
 }
 
-/// The most bytes that `work` held above what the test held before it.
 fn peak_of<T>(work: impl FnOnce() -> T) -> (T, usize) {
     let before = HELD.load(Ordering::SeqCst);
     PEAK.store(before, Ordering::SeqCst);
@@ -84,7 +80,6 @@ fn peak_of<T>(work: impl FnOnce() -> T) -> (T, usize) {
 #[test]
 fn sec_operands_without_an_operator_take_a_bounded_memory() {
     const BYTES: usize = 4 << 20;
-    // The content and its copies, and the operands of one operator.
     const BOUND: usize = 40 << 20;
     let mut over = Vec::new();
     let mut check = |what: String, peak: usize| {

@@ -1,7 +1,3 @@
-//! The service controls the text of each review. `GoodreadsService::fetch_library` refuses a
-//! review longer than `MAX_REVIEW`, and stops when the text that it keeps passes
-//! `MAX_LIBRARY_BYTES`. Both give an error and no partial list.
-
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
@@ -24,8 +20,6 @@ impl OAuthClock for FixedClock {
     }
 }
 
-/// A service that answers the review list with `pages` pages of `count` reviews, each with
-/// a body of `review` bytes.
 struct Service {
     count: usize,
     review: String,
@@ -43,7 +37,6 @@ impl Service {
         })
     }
 
-    /// Page `n` (from 1) of the list.
     fn page(&self, n: usize) -> Vec<u8> {
         let (end, total) = (n * self.count, self.pages * self.count);
         let mut page = format!(
@@ -90,9 +83,7 @@ fn fetch(service: Arc<Service>) -> Result<Vec<RemoteBook>, SyncError> {
         token: "test-token".to_owned(),
         secret: "test-token-secret".to_owned(),
     };
-    // The largest fetch reads 128 MiB of reviews: 1.5 s of CPU time in a quiet run, with
-    // ryn-sync and ryn-parse at opt-level 2 (`Cargo.toml`). The budget is about ten times
-    // that.
+    // About ten times the 1.5 s of CPU time of the largest fetch in a quiet run.
     ryn_test_rules::cpu::within(
         Duration::from_secs(15),
         "fetch_library of the review list",
@@ -118,8 +109,7 @@ fn sec_fetch_library_refuses_a_review_over_the_review_limit() {
 
 #[test]
 fn sec_fetch_library_caps_the_bytes_that_it_keeps() {
-    // Pages of 200 reviews of 512 KiB: 100 MiB of text each. The list ends after twice the
-    // limit, so a fetch without the limit ends too.
+    // The list ends after twice the limit, so a fetch without the limit ends too.
     let review = 512 * 1024;
     let per_page = 200 * review;
     let limit = MAX_LIBRARY_BYTES.min(128 << 20);
@@ -131,6 +121,5 @@ fn sec_fetch_library_caps_the_bytes_that_it_keeps() {
         "fetch_library kept {:?} books over {sent} pages",
         result.map(|books| books.len())
     );
-    // The fetch stops at the page that passes the limit.
     assert!(sent <= limit / per_page + 1, "{sent} pages");
 }

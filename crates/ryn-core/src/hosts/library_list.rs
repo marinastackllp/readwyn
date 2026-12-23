@@ -1,6 +1,3 @@
-//! The glue of `ryn-library-list`: `impl LibraryListHost for Core`, `Core` as its host, and
-//! the calls of the catalogue that `ryn-server` makes on `Core`.
-
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -34,12 +31,10 @@ impl LibraryListHost for Core {
 }
 
 impl Core {
-    /// `Core` as the host of `ryn-library-list`.
     pub(crate) fn as_library_list(&self) -> &dyn LibraryListHost {
         self
     }
 
-    /// The authors, the series, or the shelves of `library`, each with its number of books.
     pub fn catalogue_names(
         &self,
         library: &LibraryId,
@@ -48,12 +43,10 @@ impl Core {
         self.as_library_list().catalogue_names(library, names)
     }
 
-    /// The number of books of `library` that `filter` matches, for the catalogue.
     pub fn catalogue_count(&self, library: &LibraryId, filter: &Filter) -> ApiResult<u32> {
         self.as_library_list().catalogue_count(library, filter)
     }
 
-    /// One page of the books of `library` that `query` matches, for the catalogue.
     pub fn catalogue_page(
         &self,
         library: &LibraryId,

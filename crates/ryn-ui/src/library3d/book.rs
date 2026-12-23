@@ -1,5 +1,3 @@
-//! The book of the 3D library: take-out, read, return, covers, cards, and settings.
-
 use super::*;
 
 impl Library3dView {
@@ -18,8 +16,6 @@ impl Library3dView {
         self._tasks.push(task);
     }
 
-    /// Takes the new markers: the renderer changes the books in place
-    /// (`Renderer::update_books`), with no new renderer and no new bake.
     fn reading_changed(&mut self, books: &[Library3dBook], cx: &mut Context<Self>) {
         let Some(library) = self.library.as_mut() else {
             return;
@@ -32,10 +28,6 @@ impl Library3dView {
         cx.notify();
     }
 
-    /// "‹ Library" of the book screen (`ViewState::from_3d`), and a reader that did not
-    /// open: the view shows again at once, at the same position. The book that the user
-    /// took out is on its shelf, and the panel is closed. The view then loads the books
-    /// again and takes their status and progress ([`Self::refresh_reading`]).
     pub fn come_back(&mut self, cx: &mut Context<Self>) {
         self.show_shelf(cx);
         self.refresh_reading(cx);
@@ -71,8 +63,7 @@ impl Library3dView {
                 plan.duration()
             );
         }
-        // The window paints the pages where the user stopped (`set_back_pages`); the
-        // colour of the reader stays until they show. A run opens no reader.
+        // A run opens no reader.
         let waited = run::config().is_none().then_some(0.0);
         self.returning = Some(Returning {
             plan,
@@ -87,7 +78,7 @@ impl Library3dView {
         self.screen.panel_slot = None;
         self.moving = None;
         self.unwash = None;
-        // The clock starts again at the first frame: the time in the reader does not count.
+        // The time in the reader does not count.
         self.last_tick = None;
         self.pointer.unlock();
         self.keys = Input::default();
@@ -170,9 +161,6 @@ impl Library3dView {
         cx.notify();
     }
 
-    /// Takes the book at `slot` out of its shelf and frees the pointer for its panel. The
-    /// take-out notes whether the pointer was locked before it: a take-out with the pointer
-    /// free (at the end of the glide of a search) leaves it free after the put-back.
     pub fn take_out(&mut self, slot: usize, cx: &mut Context<Self>) {
         self.log_panel(slot);
         let relock = self.pointer.is_locked();
@@ -221,9 +209,6 @@ impl Library3dView {
         self.take.map(|t| t.slot)
     }
 
-    /// Asks the backend for the cover of the moved book on a background thread, once,
-    /// unless the renderer has its image. Until the image comes, the book shows the plain
-    /// cover.
     pub(super) fn ask_covers(&mut self, cx: &mut Context<Self>) {
         let (Some(slot), Some(library)) = (self.moved_slot(), &self.library) else {
             return;
@@ -249,11 +234,6 @@ impl Library3dView {
         .detach();
     }
 
-    /// The cover of the book at `slot` came: the renderer gets it if the book is still a
-    /// moved book. A book without a cover, with a cover that does not decode, or whose
-    /// cover the backend could not give keeps the plain cover, the log names that cover once,
-    /// and the view does not ask again in this visit. If the image comes after the book went
-    /// back to its shelf, the view drops it.
     fn cover_came(
         &mut self,
         slot: usize,
@@ -294,11 +274,6 @@ impl Library3dView {
         self.put_back_and_lock(true, cx);
     }
 
-    /// Puts the book in the hand back ("Put back", Esc, a movement key, or a click on the
-    /// scene). If `lock` is true and the pointer was locked before the take-out, the put-back
-    /// locks the pointer again: the mouse then turns the view at once, without a click. The
-    /// lock needs the key window: if the window is in the background, the pointer stays free.
-    /// "/" and a key of the shelf navigation give `lock` false: the pointer stays free.
     pub(super) fn put_back_and_lock(&mut self, lock: bool, cx: &mut Context<Self>) {
         if let Some(take) = &mut self.take
             && !take.back
@@ -306,7 +281,7 @@ impl Library3dView {
             let done = (take.time / TAKE_OUT_TIME).min(1.0);
             take.back = true;
             take.time = (1.0 - done) * PUT_BACK_TIME;
-            // The lock needs the key window: the pointer stays free in the background.
+            // The lock needs the key window.
             if lock && take.relock && self.window_active {
                 self.pointer.lock();
             }
@@ -322,9 +297,6 @@ impl Library3dView {
         cx.notify();
     }
 
-    /// The main button of the panel ("Read", "Continue reading", "Read privately", or
-    /// "Open"): the panel hides, the user carries the book to the nearest place to read,
-    /// lays it down, and opens it; then the reader (or the other app) opens.
     pub fn read(&mut self, cx: &mut Context<Self>) {
         let Some(panel) = self.panel() else { return };
         let (Some(library), Some(slot), Some(from)) =
@@ -332,7 +304,6 @@ impl Library3dView {
         else {
             return;
         };
-        // A take-out that is not over goes on in the hand first.
         let held = self
             .take
             .filter(|t| !t.back && t.slot == slot)
@@ -433,7 +404,6 @@ impl Library3dView {
         let (slot, action) = (r.plan.slot, r.action);
         let book = library.book(slot).id;
         if run::config().is_some() {
-            // The reader does not open: "‹ Back" comes at once.
             eprintln!(
                 "3D run: read: the {} of book {slot} would open",
                 action.label()
@@ -462,12 +432,10 @@ impl Library3dView {
         }
     }
 
-    /// Closes the card that shows. The card of the controls never shows again by itself.
     pub fn close_card(&mut self, cx: &mut Context<Self>) {
         let Some(closed) = self.screen.close_card() else {
             return;
         };
-        // A screen reader hears that the card closed and that the next Escape leaves.
         self.screen.say(state::card_closed().to_owned());
         if closed.save_settings {
             self.save_settings(cx);
@@ -489,7 +457,6 @@ impl Library3dView {
         self.share_settings(cx);
     }
 
-    /// Gives the settings of the visit to the Settings window, if they are the stored ones.
     pub(super) fn share_settings(&mut self, cx: &mut Context<Self>) {
         if let Some(settings) = self.screen.settings_to_share() {
             cx.emit(Library3dEvent::Settings(settings));

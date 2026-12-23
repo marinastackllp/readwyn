@@ -1,14 +1,3 @@
-//! A change of the settings of the server during the switch "Readwyn server": the process
-//! that takes the libraries reads `reader-apps.json`, `macs.json`, and the settings once,
-//! when it takes them, and keeps them in memory. A change that the window makes while the
-//! switch runs must reach that process: a reader app that the owner removes must lose its
-//! access to the catalogue.
-//!
-//! The background server runs in this process, as in `tests/switch_calls_of_the_window.rs`.
-//! The agent waits in `register` (switch on) or in `unregister` (switch off) until the
-//! test made the call of the window, as the real switch does while the other process
-//! starts or stops.
-
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -50,13 +39,8 @@ fn core(paths: &Paths) -> Arc<Core> {
     )
 }
 
-/// A point of the switch where the agent waits: it tells the test that it got there, and
-/// goes on when the test lets it.
 type Gate<T> = Mutex<Option<(mpsc::Sender<T>, mpsc::Receiver<()>)>>;
 
-/// The background server, in this process. `register` returns once the server holds the
-/// libraries and listens; `unregister` returns after the server gave them up. Each can
-/// wait at its gate.
 struct SlowAgent {
     paths: Paths,
     server: Mutex<Option<Arc<Server>>>,
@@ -113,7 +97,6 @@ impl Agent for SlowAgent {
     }
 }
 
-/// A client whose app holds the libraries, with the setting "Readwyn server" off.
 fn client_in_the_app(paths: &Paths, agent: Arc<SlowAgent>) -> Arc<Client> {
     ServerConfig {
         port: 0,
@@ -137,8 +120,7 @@ fn client_in_the_app(paths: &Paths, agent: Arc<SlowAgent>) -> Arc<Client> {
     ))
 }
 
-/// Removes reader app `id` from the window while the switch waits at its gate, then lets
-/// the switch go on and end. The call can return during the switch, or wait for its end.
+/// The call can return during the switch, or wait for its end.
 fn remove_during_the_switch(
     client: &Arc<Client>,
     id: &str,
@@ -168,11 +150,9 @@ fn a_reader_app_removed_during_the_switch_loses_its_access_to_the_background_ser
     let agent = Arc::new(SlowAgent::new(&paths));
     let client = client_in_the_app(&paths, agent.clone());
 
-    // The owner added a reader app earlier, in Settings › Reader apps.
     let added = client.add_reader_app("KOReader", false).unwrap();
     let (app, password) = (added.app, added.password);
 
-    // The owner turns on Readwyn server. The switch runs off the window.
     let (started_tx, started_rx) = mpsc::channel();
     let (go_tx, go_rx) = mpsc::channel();
     *agent.started.lock().unwrap() = Some((started_tx, go_rx));
@@ -181,7 +161,6 @@ fn a_reader_app_removed_during_the_switch_loses_its_access_to_the_background_ser
         move || client.set_server_enabled(true)
     });
 
-    // The background server holds the libraries; the app still waits for its socket.
     let background = started_rx
         .recv_timeout(Duration::from_secs(30))
         .expect("the background server starts");
@@ -190,11 +169,9 @@ fn a_reader_app_removed_during_the_switch_loses_its_access_to_the_background_ser
         "the background server read the reader app when it took the libraries"
     );
 
-    // Meanwhile the owner presses Remove… on the reader app.
     remove_during_the_switch(&client, &app.id, go_tx, switching)
         .expect("the window says that the reader app is removed");
 
-    // Settings › Reader apps, now through the background server.
     let listed = client.reader_apps().unwrap();
     assert!(
         !listed.apps.iter().any(|a| a.id == app.id),
@@ -218,12 +195,9 @@ fn a_reader_app_removed_during_the_switch_back_loses_its_access_to_the_app() {
     let client = client_in_the_app(&paths, agent.clone());
     client.set_server_enabled(true).unwrap();
 
-    // The owner added a reader app while the background server held the libraries.
     let added = client.add_reader_app("KOReader", false).unwrap();
     let (app, password) = (added.app, added.password);
 
-    // The owner turns off Readwyn server. The background server gave up the libraries;
-    // the app does not hold them yet.
     let (stopping_tx, stopping_rx) = mpsc::channel();
     let (go_tx, go_rx) = mpsc::channel();
     *agent.stopping.lock().unwrap() = Some((stopping_tx, go_rx));
@@ -235,11 +209,9 @@ fn a_reader_app_removed_during_the_switch_back_loses_its_access_to_the_app() {
         .recv_timeout(Duration::from_secs(30))
         .expect("the background server stops");
 
-    // Meanwhile the owner presses Remove… on the reader app.
     remove_during_the_switch(&client, &app.id, go_tx, switching)
         .expect("the reader app is removed in the process that holds the libraries");
 
-    // Settings › Reader apps, now in the app.
     let in_app = client
         .in_process()
         .expect("the app holds the libraries again");

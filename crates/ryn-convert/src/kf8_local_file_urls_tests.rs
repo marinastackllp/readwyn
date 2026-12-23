@@ -1,7 +1,3 @@
-//! `file:` URLs in the style sheets of a KF8 book. A check for `://` took
-//! `file:///etc/passwd` for a remote resource, so the converted book kept it in its CSS
-//! flow and in the `style` element of a chapter.
-
 use std::collections::HashSet;
 
 use super::*;
@@ -37,7 +33,6 @@ fn sec_a_file_url_is_neither_external_nor_a_file_of_the_book() {
     }
 }
 
-/// A KF8 book whose flow 0 is `part` and whose flow 1 is the style sheet `css`.
 fn book_with_css(part: &[u8], css: &[u8]) -> Vec<u8> {
     let mut text = part.to_vec();
     text.extend_from_slice(css);

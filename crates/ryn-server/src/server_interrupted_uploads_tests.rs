@@ -79,7 +79,6 @@ fn sec_a_call_that_names_a_folder_that_a_drop_removed_is_refused() {
     let library = server.core.libraries().unwrap().remove(0).id;
     let calibre = dir.path().join("Calibre Library");
     ryn_fixtures::calibre::write_standard_library(&calibre);
-    // The whole folder went up, and the drop came before the call that uses it.
     let folder = upload_folder(&server, &session, &calibre, "lib");
     let book = put(&server, &session, "a.epub", "book", b"PK");
     let mount = dir.path().join("KOBOeReader");
@@ -145,8 +144,6 @@ fn sec_a_new_upload_after_a_drop_goes_on() {
 
 #[test]
 fn sec_a_folder_that_a_call_used_and_removed_is_no_interrupted_upload() {
-    // The client never sends into such a folder again. The rule names only the folders
-    // that the last connection of the Mac removed.
     let dir = tempfile::tempdir().unwrap();
     let server = server(&dir.path().join("home"));
     let session = pair(&server, Level::Admin);

@@ -49,7 +49,6 @@ fn keeps_the_alpha_of_a_palette_image() {
 
 #[test]
 fn writes_packed_indices_with_their_palette() {
-    // Two rows of three 2-bit indices: 0 1 2 and 0 2 1.
     let palette = [255, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0];
     let png = encode_indexed(3, 2, 2, 3, &palette, &[0x18, 0x24]);
     assert_eq!(header(&png), (2, 3));
@@ -60,7 +59,6 @@ fn writes_packed_indices_with_their_palette() {
             255, 0, 0, 0, 255, 0, 0, 0, 255, 255, 0, 0, 0, 0, 255, 0, 255, 0
         ]
     );
-    // A gray palette.
     let png = encode_indexed(8, 1, 1, 1, &[0, 255], &[0b1010_0000]);
     let decoded = image::load_from_memory(&png).unwrap().to_luma8();
     assert_eq!(decoded.into_raw(), [255, 0, 255, 0, 0, 0, 0, 0]);
@@ -68,7 +66,6 @@ fn writes_packed_indices_with_their_palette() {
 
 #[test]
 fn writes_an_image_of_many_colors_as_true_color() {
-    // 400 pixels, each of its own color.
     let pixels: Vec<u8> = (0..400u32)
         .flat_map(|i| [(i % 20 * 12) as u8, (i / 20 * 12) as u8, 7])
         .collect();

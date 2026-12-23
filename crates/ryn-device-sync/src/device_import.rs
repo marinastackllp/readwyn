@@ -1,11 +1,5 @@
-//! "Import from <e-reader>": the books of an e-reader that the library does not have, and
-//! the import of the chosen ones.
-//!
-//! The import only reads the e-reader. It has no probe of [`crate::fault_probe`]: that probe
-//! makes a file on the e-reader. For each book it copies the file to a folder of the cache on
-//! this computer, checks the copy, and gives it to "Add books". So a cable that the user
-//! pulls leaves a whole library: a part of a file never reaches it. "Add books" keeps its own
-//! rule of the books that the library has already.
+//! The import only reads the e-reader, so it does not use [`crate::fault_probe`], which makes a
+//! file on it.
 
 use std::collections::{HashMap, HashSet};
 use std::io::{Read, Write};
@@ -29,47 +23,32 @@ use ryn_parse::clean::clean_value;
 use crate::ereader::{Ereader, device_error};
 use crate::{DeviceSync, device_sync, devices};
 
-/// The folder in the cache folder of the app that holds the copies of the books of a
-/// running import, in one folder with a temporary name for each import.
 // Not UI text: the name of a folder.
 pub const STAGING_FOLDER: &str = "Device import";
 
-/// A book of the e-reader, as the import sees it.
 struct Listed {
     book: DeviceImportBook,
     facts: DeviceBookFacts,
-    /// The path below the root of the main storage of a book of the Kobo store, whose folder
-    /// is hidden. `None` for a book whose key is a path of a file that the user sees.
     store_path: Option<String>,
 }
 
-/// What the import tells the caller, and asks it, before each step.
 pub trait ImportWatch {
-    /// False if the user stopped the import.
     fn go_on(&self) -> bool;
-    /// The import starts the book `title` after `done` books.
     fn book(&self, done: u32, title: &str, step: ImportStep);
 }
 
-/// What an import from an e-reader needs to start again in another core: nothing can give it
-/// the e-reader, so a job of an import has no such work and ends when its core gives up the
-/// libraries.
+/// An import cannot start again in another core: nothing can give that core the e-reader.
 pub enum Work {}
 
-/// The job of an import, as the list of the host has it.
 pub type Slot = ryn_host::jobs::Slot<Work>;
 
-/// Finds the books of a library: for the key of an e-reader and the facts of its books, true
-/// for each book that the library has.
 pub type Matches<'a> = dyn Fn(&str, &[DeviceBookFacts]) -> ApiResult<Vec<bool>> + 'a;
 
-/// The box of the small picture of a cover in the list, at Retina scale.
 pub const COVER_BOX: ryn_host::config::ThumbBox = ryn_host::config::ThumbBox {
     width: 90,
     height: 132,
 };
 
-/// The job of an import, as the watch of it.
 struct JobWatch<'a>(&'a Slot);
 
 impl ImportWatch for JobWatch<'_> {
@@ -92,17 +71,11 @@ fn percent(done: u32, total: u32) -> u8 {
     share.min(100) as u8
 }
 
-/// Why a file did not reach the folder of the import.
 enum Failed {
-    /// This book cannot come in.
     Book(CannotImport),
-    /// The whole import stops: the e-reader left, or this computer cannot keep the copy.
     Import(ApiError),
 }
 
-/// The reason of a book file by its size on the e-reader: `None` if it is not there. The app
-/// reads no book larger than [`MAX_BOOK_SIZE`], and the import holds a book of an MTP device
-/// in memory.
 fn unread_size(size: Option<u64>) -> Option<CannotImport> {
     match size {
         None => Some(CannotImport::Gone),
@@ -111,7 +84,6 @@ fn unread_size(size: Option<u64>) -> Option<CannotImport> {
     }
 }
 
-/// The reason of a book file by its name: a format that the app does not read.
 fn unread_format(key: &str) -> Option<CannotImport> {
     let name = key.rsplit('/').next().unwrap_or(key);
     let extension = name.rsplit_once('.').map(|(_, e)| e).unwrap_or_default();
@@ -121,7 +93,6 @@ fn unread_format(key: &str) -> Option<CannotImport> {
     Some(CannotImport::Format(shown_extension(extension)))
 }
 
-/// An extension as the list shows it: "TXT". The name comes from the e-reader.
 fn shown_extension(extension: &str) -> String {
     clean_value(extension)
         .unwrap_or_default()
@@ -131,8 +102,6 @@ fn shown_extension(extension: &str) -> String {
         .to_uppercase()
 }
 
-/// Checks the whole file at `file` before "Add books" gets it. `name` is the file name on the
-/// e-reader. A parser that panics on a bad file gives a damaged file.
 fn check(file: &Path, name: &str) -> Result<Format, CannotImport> {
     ryn_host::contained(|| {
         if !ryn_formats::has_book_signature(file).unwrap_or(false) {
@@ -148,7 +117,6 @@ fn check(file: &Path, name: &str) -> Result<Format, CannotImport> {
     .unwrap_or(Err(CannotImport::Damaged))
 }
 
-/// The device book of the facts `facts`, for the match with a library.
 fn device_book(facts: &DeviceBookFacts) -> DeviceBook {
     let (path, on_card) = match facts.key.strip_prefix("card:") {
         Some(path) => (path, true),
@@ -171,12 +139,10 @@ fn device_book(facts: &DeviceBookFacts) -> DeviceBook {
 }
 
 impl DeviceSync<'_> {
-    /// True if the e-reader at `mount` is no longer there. It only reads.
     fn left(&self, mount: &Path) -> bool {
         std::fs::read_dir(mount).is_err() || self.ereader_at(mount).is_err()
     }
 
-    /// `error`, or the fault "the e-reader left" if it is no longer at `mount`.
     fn refine_read(&self, mount: &Path, error: ApiError) -> ApiError {
         if self.left(mount) {
             Fault::DeviceGone.error()
@@ -185,7 +151,6 @@ impl DeviceSync<'_> {
         }
     }
 
-    /// Every book of the e-reader at `mount`.
     fn listed(&self, mount: &Path) -> ApiResult<(Ereader, Vec<Listed>)> {
         self.mtp_refresh(mount)?;
         let device = self.ereader_at(mount)?;
@@ -198,7 +163,6 @@ impl DeviceSync<'_> {
     fn listed_on(&self, device: &Ereader) -> ApiResult<Vec<Listed>> {
         let entries = device.calibre_books();
         let calibre = CalibreIndex::new(&entries);
-        // One finder for the list: each folder of the e-reader is read once.
         let mut finder = FileFinder::new();
         let mut found = Vec::new();
         for book in device.list_books()? {
@@ -259,12 +223,11 @@ impl DeviceSync<'_> {
                 });
             }
         }
-        // First the books that can come in, and by title: the order of the list.
         found.sort_by_cached_key(|l| (l.book.cannot.is_some(), l.book.title.to_lowercase()));
         Ok(found)
     }
 
-    /// The size of a book file. The mirror of an MTP device holds only a part of it.
+    /// The mirror of an MTP device holds only a part of a book file.
     fn size_of(&self, mount: &Path, key: &str, file: &Path) -> Option<u64> {
         let mtp = &self.host.device_sync_fields().mtp;
         match mtp.file_size(mount, key) {
@@ -273,9 +236,6 @@ impl DeviceSync<'_> {
         }
     }
 
-    /// The books of the e-reader at `mount` that a library does not have. `matches` gives,
-    /// for the key of the e-reader (empty if it has none) and the facts of each book, true
-    /// for a book of the library: the library can be on another computer.
     pub fn import_books(
         &self,
         mount: &Path,
@@ -295,8 +255,6 @@ impl DeviceSync<'_> {
         Ok(out)
     }
 
-    /// For each book of `books`, true if `library` has it, by the match of the sync
-    /// (`match_books`). `key` is the key of the e-reader.
     pub fn book_matches(
         &self,
         library: &LibraryId,
@@ -329,8 +287,6 @@ impl DeviceSync<'_> {
         Ok(books.iter().map(|b| matched.contains(&b.key)).collect())
     }
 
-    /// [`DeviceSync::import`] as a job on the thread of the call: the list of the jobs shows
-    /// its progress, and a stop of the job stops the import.
     pub fn import_as_job(
         &self,
         library: &LibraryId,
@@ -346,7 +302,6 @@ impl DeviceSync<'_> {
         let slot = self.host.import_job(library, total)?;
         let _running = OnCaller(slot.clone());
         slot.update(|job| job.device = Some(JobDevice { name, here: true }));
-        // A panic fails the job (`run_on_caller`), and leaves this error.
         let mut result = Err(ApiError::other(text!("core-reader-failed")));
         run_on_caller(&slot, |slot| {
             result = self.import(mount, keys, &JobWatch(slot), add);
@@ -371,8 +326,6 @@ impl DeviceSync<'_> {
         result
     }
 
-    /// The looks of the books `keys` ([`DeviceSync::import_looks`]), each cover as a small
-    /// picture in the cache of the app.
     pub fn import_looks_with_covers(
         &self,
         mount: &Path,
@@ -389,7 +342,6 @@ impl DeviceSync<'_> {
             .collect())
     }
 
-    /// The folder of the small pictures of this process. The next start of the app removes it.
     fn covers_folder(&self) -> PathBuf {
         let folder = &self.host.device_sync_fields().import_covers;
         folder
@@ -401,7 +353,6 @@ impl DeviceSync<'_> {
             .clone()
     }
 
-    /// The small picture of `cover` in `folder`. A cover that does not decode gives none.
     fn small_cover(&self, folder: &Path, cover: &ryn_formats::Cover) -> Option<PathBuf> {
         use std::hash::{Hash, Hasher};
         std::fs::create_dir_all(folder).ok()?;
@@ -418,10 +369,6 @@ impl DeviceSync<'_> {
         small
     }
 
-    /// Whether each book of `keys` can come in, with the bytes and the extension of its
-    /// cover, in the order of `keys`. A key that names no book of the e-reader is a book that
-    /// is gone. The mirror of an MTP device holds only a part of a book: such a book gives
-    /// nothing here, and the import checks the whole file.
     pub fn import_looks(
         &self,
         mount: &Path,
@@ -460,7 +407,6 @@ impl DeviceSync<'_> {
                     }
                 }
             };
-            // A read that failed because the e-reader left says nothing about the book.
             if look.0.is_some() && self.left(mount) {
                 return Err(Fault::DeviceGone.error());
             }
@@ -469,10 +415,6 @@ impl DeviceSync<'_> {
         Ok(looks)
     }
 
-    /// Brings the books `keys` of the e-reader at `mount` into a library, one at a time:
-    /// `add` is "Add books" of that library. `watch` gets each step and can stop the import.
-    /// An error comes only before the first book; a fault after it is in the report, with the
-    /// books that are in.
     pub fn import(
         &self,
         mount: &Path,
@@ -480,8 +422,7 @@ impl DeviceSync<'_> {
         watch: &dyn ImportWatch,
         add: &dyn Fn(&[PathBuf]) -> ApiResult<AddReport>,
     ) -> ApiResult<DeviceImportReport> {
-        // Only a book of the list of the e-reader comes in: no key of a caller names another
-        // file.
+        // Only a book of the list of the e-reader comes in: no key of a caller names another file.
         let (device, found) = self.listed(mount)?;
         let mut by_key: HashMap<String, Listed> =
             found.into_iter().map(|l| (l.book.key.clone(), l)).collect();
@@ -520,15 +461,12 @@ impl DeviceSync<'_> {
             }
             done += 1;
         }
-        // A file that waits for the review stays; the next start of the app removes it.
         if out.report.review.is_empty() {
             let _ = ryn_api::fs_retry::remove_dir_all(&staging);
         }
         Ok(out)
     }
 
-    /// A new folder for the copies of one import. The folders of processes that ended go
-    /// first: a stop in the middle of an import leaves one.
     fn staging_folder(&self) -> ApiResult<PathBuf> {
         let root = self.host.paths().cache_root.join(STAGING_FOLDER);
         ryn_api::fs_temp::sweep_folders(&root);
@@ -538,9 +476,8 @@ impl DeviceSync<'_> {
         Ok(folder)
     }
 
-    /// Copies the file of `listed` to a folder of its own in `staging`: two books can have one
-    /// file name. The copy keeps the name of the file, which the library shows and which gives
-    /// a book without a title its title.
+    /// Each copy has its own folder: two books can have one file name, and the library shows that
+    /// name.
     fn stage(
         &self,
         device: &Ereader,
@@ -584,14 +521,12 @@ impl DeviceSync<'_> {
             copied += n as u64;
         }
         if copied != size {
-            // Fewer bytes than the file has: never the whole book.
             return Err(self.failed_read(mount, Fault::DiskError.error(), CannotImport::Damaged));
         }
         out.flush().map_err(local)?;
         Ok(copy)
     }
 
-    /// The whole file `key` of the MTP device at `mount`.
     fn mtp_file(&self, mount: &Path, key: &str) -> Result<Vec<u8>, Failed> {
         use ryn_mtp::MtpError;
         let mtp = &self.host.device_sync_fields().mtp;
@@ -602,8 +537,6 @@ impl DeviceSync<'_> {
         })
     }
 
-    /// What a read of a file of the e-reader that failed with `error` does: the import stops
-    /// if the e-reader left, else only this book stays out, for the reason `cannot`.
     fn failed_read(&self, mount: &Path, error: ApiError, cannot: CannotImport) -> Failed {
         if self.left(mount) {
             return Failed::Import(Fault::DeviceGone.error());
@@ -613,12 +546,8 @@ impl DeviceSync<'_> {
     }
 }
 
-/// The bytes of one read of the copy of a book: between two reads, the copy of a large book
-/// holds no more than this in memory.
 const COPY_BLOCK: usize = 1 << 20;
 
-/// The file of a book of the e-reader: of the Kobo store at `store`, else at `key`. `None` if
-/// it is not there, or if a path leaves the e-reader.
 fn device_file(
     device: &Ereader,
     key: &str,
@@ -637,8 +566,6 @@ fn device_file(
         .filter(|file| file.is_file()))
 }
 
-/// The name of the copy of a book: the name of its file, or for a book of the Kobo store,
-/// whose file has an ID as its name, its title and its author.
 fn staged_name(listed: &Listed) -> String {
     let name = match (&listed.store_path, &listed.book.author) {
         (None, _) => listed
@@ -661,8 +588,6 @@ fn staged_name(listed: &Listed) -> String {
     )
 }
 
-/// Checks the copy `file` and gives it to "Add books". `name` is the key of the book. The copy
-/// goes away, unless it waits for the review.
 fn bring(
     file: &Path,
     name: &str,
@@ -676,7 +601,6 @@ fn bring(
         }
         let report = add(&[file.to_owned()]).map_err(Failed::Import)?;
         match report.failed.first() {
-            // A fault of this computer meets each next book too.
             Some((_, reason)) if is_fault(reason) => Err(Failed::Import(ApiError::new(
                 ryn_api::ErrorKind::Io,
                 reason.clone(),
@@ -691,7 +615,6 @@ fn bring(
     brought
 }
 
-/// Adds `report` of the book `title` to `out`.
 fn merge(out: &mut DeviceImportReport, report: AddReport, title: &str) {
     let all = &mut out.report;
     all.added.extend(report.added);
@@ -699,14 +622,11 @@ fn merge(out: &mut DeviceImportReport, report: AddReport, title: &str) {
     all.review.extend(report.review);
     all.added_to.extend(report.added_to);
     if !report.skipped.is_empty() {
-        // A comic without a page.
         out.not_imported
             .push((title.to_owned(), CannotImport::Damaged));
     }
 }
 
-/// True if `reason` is the message of a fault of the computer or of its connection, not of a
-/// book: a full disk, a folder that is gone, a network that is lost.
 fn is_fault(reason: &str) -> bool {
     Fault::ALL.iter().any(|fault| fault.message() == reason)
 }

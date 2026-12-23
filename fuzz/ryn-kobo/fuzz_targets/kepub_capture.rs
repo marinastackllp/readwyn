@@ -1,17 +1,5 @@
 #![no_main]
 
-// The target puts the chapter HTML of the input into a small EPUB, opens it as
-// `BookText`, and builds the highlight from the other fields. The input is fields
-// separated by NUL bytes:
-//
-// 0. the chapter HTML of the KEPUB (also the chapter file for the points),
-// 1. the chapter HTML of the library's EPUB (empty: no library EPUB),
-// 2. the start span ID, 3. the start offset,
-// 4. the end span ID, 5. the end offset,
-// 6. the highlight text,
-// 7. the chapter entry (empty: the chapter of the EPUB),
-// 8. the start point, 9. the end point (an empty start point: no points).
-
 use std::io::Write;
 
 use libfuzzer_sys::fuzz_target;

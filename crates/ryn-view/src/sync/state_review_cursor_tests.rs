@@ -1,6 +1,3 @@
-//! A key of the lines of the review that does not move the cursor keeps where the cursor
-//! came from: otherwise ↓ on the last line makes the line say its book again.
-
 use super::*;
 use ryn_api::{SyncField, SyncItem};
 
@@ -21,8 +18,6 @@ fn progress(id: u32, book: u64, title: &str) -> SyncRow {
     }
 }
 
-/// Two books: Aram with one change, then Middlemarch with two. The lines are: 0 Aram, 1
-/// its change, 2 Middlemarch, 3 and 4 its changes.
 fn review() -> SyncDialog {
     SyncDialog::new(SyncPreview {
         id: 1,
@@ -49,7 +44,6 @@ fn a_key_against_the_last_line_keeps_the_line_within_its_book() {
     assert!(dialog.cursor_key("down"));
     assert_eq!(dialog.cursor_line(), Some(4));
     assert!(dialog.cursor_within_its_book());
-    // ↓ and End on the last line are keys of the lines, and the cursor stays.
     assert!(dialog.cursor_key("down"));
     assert_eq!(dialog.cursor_line(), Some(4));
     assert!(

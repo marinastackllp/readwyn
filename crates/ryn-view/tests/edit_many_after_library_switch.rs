@@ -1,6 +1,3 @@
-//! "Edit details…" of many books and a switch of the library while the details load:
-//! the sheet never saves into the library switched to.
-
 use ryn_api::{BookId, BookRow, BooksDetails, Format, LibraryId, Shared, Timestamp};
 use ryn_view::many::ManyText;
 use ryn_view::state::ViewState;
@@ -29,7 +26,6 @@ fn row(id: u64, title: &str) -> BookRow {
     }
 }
 
-/// The reply of `Backend::books_details` for the two books of "home".
 fn shared() -> BooksDetails {
     BooksDetails {
         books: 2,
@@ -55,20 +51,15 @@ fn edit_of_many_books_never_saves_into_the_library_switched_to() {
     state.selection.toggle(BookId(1));
     state.selection.toggle(BookId(2));
 
-    // "Edit details…": the window asks the backend for the values that the books share,
-    // and the toast says "Reading…".
     let (target, draft) = state
         .open_edit_many_request()
         .expect("an Admin with two selected books opens the sheet");
     assert_eq!(target.library, home);
     assert_eq!(target.books, vec![BookId(1), BookId(2)]);
 
-    // While the reply is on its way, the user presses ⌘2: the window shows "work", whose
-    // books 1 and 2 are other books.
     let _loads = state.choose_library(work);
     state.library.rows = vec![row(1, "Dune"), row(2, "Dune Messiah")];
 
-    // The reply of the books of "home" comes: the sheet does not open over "work".
     assert!(
         state
             .apply_open_edit_many(draft.clone(), shared())
@@ -77,7 +68,6 @@ fn edit_of_many_books_never_saves_into_the_library_switched_to() {
          \"work\""
     );
 
-    // A sheet of the books of "home" saves into "home", whatever library the window shows.
     let mut form = draft.apply_open_edit_many(shared());
     form.set_text(ManyText::Series, "Austen novels".into());
     let request = form

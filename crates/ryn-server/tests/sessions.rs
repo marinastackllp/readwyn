@@ -1,5 +1,3 @@
-//! The handshake of the server: who may connect, and at which level.
-
 use std::sync::Arc;
 
 use ryn_api::Level;
@@ -78,8 +76,6 @@ impl std::io::Write for Stream {
     }
 }
 
-/// Runs the handshake with `opening` over a socket pair served as `peer`. A network
-/// peer runs TLS and reads the `ServerProof` first.
 fn handshake(
     server: &Arc<Server>,
     peer: Peer,
@@ -149,7 +145,6 @@ fn another_macos_user_cannot_use_the_socket() {
     let (greeting, admission, _) =
         handshake(&server, Peer::Local { same_user: false }, Opening::Local);
     assert!(!greeting.local);
-    // The greeting tells another user nothing about the server.
     assert_eq!(greeting.server_id, "");
     assert_eq!(greeting.server_name, "");
     assert_eq!(greeting.version, "");
@@ -242,8 +237,6 @@ fn the_server_listens_on_this_mac_only_by_default() {
     server.stop();
 }
 
-/// The status tells whether the server keeps running after the app quits: only the
-/// background server and the headless server set what `StopServer` does.
 #[test]
 fn the_status_tells_a_server_of_the_app_from_a_background_server() {
     let (_dir, server) = server();
@@ -252,7 +245,6 @@ fn the_status_tells_a_server_of_the_app_from_a_background_server() {
     assert!(server.status().background);
 }
 
-/// One call frame with the header `json` and the body `body`.
 fn raw_call(stream: &mut Stream, json: &str, body: &[u8]) {
     use std::io::Write;
     stream
@@ -266,8 +258,6 @@ fn raw_call(stream: &mut Stream, json: &str, body: &[u8]) {
     stream.flush().unwrap();
 }
 
-/// A call of a newer app that this server does not know gets a typed error, and the
-/// connection goes on: the next call on the same connection works.
 #[test]
 fn an_unknown_call_gets_an_error_and_the_connection_goes_on() {
     let (_dir, server) = server();
@@ -277,8 +267,6 @@ fn an_unknown_call_gets_an_error_and_the_connection_goes_on() {
         matches!(admission, Some(Admission::Welcome { .. })),
         "{admission:?}"
     );
-    // A call that does not exist, a known call with a value of a newer version, a header
-    // that is no call, and a call of a newer version with a body.
     let unknown = [
         (r#"{"call":"fly_to_the_moon","speed":3}"#, &b""[..]),
         (
@@ -309,8 +297,6 @@ fn an_unknown_call_gets_an_error_and_the_connection_goes_on() {
     }
 }
 
-/// `Hello` gives the version and the build of the app, and the greeting gives the build of
-/// the server: the app of this Mac starts a background server of another build again.
 #[test]
 fn the_greeting_gives_the_build_of_the_server() {
     let (_dir, server) = server();
@@ -320,13 +306,10 @@ fn the_greeting_gives_the_build_of_the_server() {
     server.set_build("another build");
     let (greeting, _, _) = handshake(&server, Peer::Local { same_user: true }, Opening::Local);
     assert_eq!(greeting.build, "another build");
-    // Another user of the computer learns nothing.
     let (greeting, _, _) = handshake(&server, Peer::Local { same_user: false }, Opening::Local);
     assert_eq!(greeting.build, "");
 }
 
-/// A `Hello` and a greeting of an older version, without the new fields, still read. An
-/// older server ignores the fields of a new `Hello` that it does not know.
 #[test]
 fn a_hello_and_a_greeting_without_a_build_still_read() {
     let hello: Hello =

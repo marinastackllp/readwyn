@@ -1,7 +1,5 @@
 use super::*;
 
-/// A RIFF WAVE file with the format tag `tag`, and the chunks `extra` between the format and
-/// the data.
 fn file(tag: u16, channels: u16, rate: u32, bits: u16, data: &[u8], extra: &[u8]) -> Vec<u8> {
     let mut fmt = Vec::new();
     fmt.extend(tag.to_le_bytes());
@@ -43,14 +41,12 @@ fn a_16_bit_mono_file_gives_its_samples_and_its_rate() {
 
 #[test]
 fn a_clip_gives_the_frames_of_its_times() {
-    // 1,000 frames a second: one frame for each millisecond.
     let samples: Vec<i16> = (0..3_000).map(|i| i as i16).collect();
     let bytes = file(1, 1, 1_000, 16, &pcm16(&samples), &[]);
     let wav = Wav::parse(&bytes).unwrap();
     let clip = wav.clip(1_000, Some(1_250));
     assert_eq!(clip.len(), 250);
     assert!((clip[0] - 1_000.0 / 32_768.0).abs() < 1e-6);
-    // A clip past the end is cut; a clip after the end is empty.
     assert_eq!(wav.clip(2_900, Some(4_000)).len(), 100);
     assert_eq!(wav.clip(5_000, None).len(), 0);
     assert_eq!(wav.clip(2_000, None).len(), 1_000);
@@ -89,8 +85,6 @@ fn eight_24_and_32_bit_and_float_and_extensible_files_read() {
         .clip(0, None);
     assert!((clip[0] - 0.25).abs() < 1e-6);
 
-    // WAVE_FORMAT_EXTENSIBLE with the PCM sub-format: the tag is in the first two bytes
-    // of the GUID after the extension.
     let mut bytes = file(0xFFFE, 1, 8_000, 16, &pcm16(&[16_384]), &[]);
     let fmt_at = 12;
     let mut fmt = bytes[fmt_at + 8..fmt_at + 8 + 16].to_vec();
@@ -123,7 +117,6 @@ fn a_data_size_past_the_end_of_the_file_is_cut_to_the_file() {
     let at = bytes.len() - 6 - 4;
     bytes[at..at + 4].copy_from_slice(&u32::MAX.to_le_bytes());
     assert_eq!(Wav::parse(&bytes).unwrap().frames(), 3);
-    // A half frame at the end is left out.
     bytes.push(7);
     assert_eq!(Wav::parse(&bytes).unwrap().frames(), 3);
 }
@@ -134,20 +127,17 @@ fn a_file_that_is_not_pcm_wave_gives_an_error() {
     assert!(Wav::parse(b"").is_err());
     assert!(Wav::parse(b"RIFF\0\0\0\0AVI ").is_err());
     assert!(Wav::parse(&good[..20]).is_err());
-    // MP3 in a WAVE file (format tag 0x55) needs a decoder.
     assert!(Wav::parse(&file(0x55, 1, 8_000, 16, &[0; 4], &[])).is_err());
     assert!(Wav::parse(&file(1, 0, 8_000, 16, &[0; 4], &[])).is_err());
     assert!(Wav::parse(&file(1, 1, 0, 16, &[0; 4], &[])).is_err());
     assert!(Wav::parse(&file(1, 1, 8_000, 12, &[0; 4], &[])).is_err());
     assert!(Wav::parse(&file(1, 1, 8_000, 16, &[0; 4], &[])).is_ok());
-    // No data chunk.
     let no_data = &good[..good.len() - 10];
     assert!(Wav::parse(no_data).is_err());
 }
 
 #[test]
 fn sec_a_clip_gives_at_most_max_clip_seconds() {
-    // A file of 8 frames a second: the limit is cheap to reach.
     let frames = (MAX_CLIP_SECONDS as usize + 10) * 8;
     let bytes = file(1, 1, 8, 16, &pcm16(&vec![1; frames]), &[]);
     let wav = Wav::parse(&bytes).unwrap();

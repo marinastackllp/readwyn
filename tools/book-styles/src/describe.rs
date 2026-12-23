@@ -1,12 +1,8 @@
-//! The styles of a book, for its line of `corpus/book-styles.json`: the kinds of styled
-//! text that its chapters hold, from their elements, their `epub:type`, and their classes.
-
 use std::collections::BTreeSet;
 use std::path::Path;
 
 use ryn_formats::{Epub, WalkEvent, walk};
 
-/// The style of one element, if it has one that the measure counts.
 pub fn style_of(name: &str, attrs: &[(&str, String)]) -> Vec<&'static str> {
     let value = |key: &str| {
         attrs
@@ -71,7 +67,6 @@ pub fn style_of(name: &str, attrs: &[(&str, String)]) -> Vec<&'static str> {
     out
 }
 
-/// The styles of the book at `path`, sorted.
 pub fn describe(path: &Path) -> Result<Vec<String>, String> {
     let mut book = Epub::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let mut styles = BTreeSet::new();

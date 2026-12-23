@@ -1,6 +1,3 @@
-//! The upload of the scene: the shared part of [`Renderer::new`], the merge of the meshes, and
-//! the chunks of the books.
-
 use std::sync::{
     Arc,
     atomic::{AtomicU32, Ordering},
@@ -29,8 +26,6 @@ pub(crate) enum SolidKind {
 }
 
 impl Renderer {
-    /// Uploads the scene and creates every pipeline state, so that no frame stalls later.
-    /// The shadow map and the environment are drawn with the first frame.
     pub fn new(device: &DeviceRef, scene: &Scene, settings: Settings) -> Result<Self, Error> {
         let device: Device = device.to_owned();
         let culling = Culling {
@@ -88,8 +83,7 @@ impl Renderer {
                         m.planks
                             .map_or(m.view_panorama.map_or(0.0, |v| v.lift), |p| p.tone),
                     ],
-                    // What glows has no planks: x holds the pull of the window view or of the
-                    // glow.
+                    // What glows has no planks: x holds the pull of the window view or of the glow.
                     planks: m.planks.map_or_else(
                         || {
                             let pull = match m.view_panorama {
@@ -122,8 +116,6 @@ impl Renderer {
         )?;
 
         let book_count = scene.books.len() as u32;
-        // The renderer owns the atlas rectangles: no book has a title until the atlas gives
-        // it one.
         let books: Vec<BookInstance> = scene
             .books
             .iter()
@@ -237,7 +229,6 @@ impl Renderer {
             book_chunks,
             lod_chunks,
             book_mesh,
-            // The books in their places draw the template without the first leaf.
             book_mesh_vertices: (template.len() - crate::book_mesh::OPEN_VERTICES) as u64,
             marker_count: markers.len() as u32,
             marker_buffer,
@@ -292,8 +283,6 @@ impl Renderer {
 
 pub(crate) type MeshUpload = (Option<Buffer>, Option<Buffer>, Vec<MeshDraw>);
 
-/// Merges all meshes into one vertex buffer and one index buffer. `lighting` gives the
-/// baked light of each mesh.
 pub(crate) fn upload_meshes(
     device: &Device,
     meshes: &[crate::Mesh],
@@ -304,8 +293,6 @@ pub(crate) fn upload_meshes(
     let mut vertices = Vec::new();
     let mut indices: Vec<u32> = Vec::new();
     let mut draws = Vec::new();
-    // The dense models (a mesh lit by the probes with at least FAR_MIN_TRIANGLES), and
-    // their first vertex.
     let mut dense: Vec<(usize, u32)> = Vec::new();
     for (i, mesh) in meshes.iter().enumerate() {
         let n = mesh.positions.len();
@@ -384,7 +371,6 @@ pub(crate) fn upload_meshes(
         indices.extend(mesh.indices.iter().map(|ix| ix + base));
     }
     if !dense.is_empty() {
-        // The far detail of the dense models, on all cores: the bake thread waits for it.
         let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
         let next = AtomicU32::new(0);
         let work = || {
@@ -401,8 +387,8 @@ pub(crate) fn upload_meshes(
             let jobs: Vec<_> = (0..threads.min(dense.len()))
                 .map(|_| std::thread::Builder::new().spawn_scoped(scope, work))
                 .collect();
-            // Each started thread is joined, also after a failure: the scope would panic
-            // for a panic of a thread that nobody joined.
+            // Join each thread, also after a failure: the scope panics for a panic of a thread that
+            // nobody joined.
             let mut levels = Vec::new();
             let mut failure = None;
             for job in jobs {
@@ -464,13 +450,10 @@ pub(crate) fn upload_meshes(
     ))
 }
 
-/// The cells of the far levels of a dense mesh, and its parts: for each part, its triangles
-/// at the full detail and at each far level.
+/// The cells of the far levels. Then for each part its triangles at the full detail and at each far
+/// level.
 type DenseParts = (Vec<f32>, Vec<Vec<Vec<u32>>>);
 
-/// The far levels of a dense mesh, split into its parts: its triangles by the cell of
-/// [`FAR_PART`] metres that holds their centre, at each level. A part has its own bounds and
-/// its own distance.
 fn dense_parts(mesh: &crate::Mesh) -> DenseParts {
     let far = far_levels(mesh);
     let all: Vec<&Vec<u32>> = std::iter::once(&mesh.indices)
@@ -497,11 +480,6 @@ fn dense_parts(mesh: &crate::Mesh) -> DenseParts {
     )
 }
 
-/// The far levels of detail of a dense mesh: for each cell of [`FAR_CELLS`], the clustered
-/// triangles, if they are at most [`FAR_KEEP`] of the level before. Each level clusters the
-/// level before it. The meshes that the bake uploads get them (also on a cache hit). If
-/// `LightBake::enabled` is false, the meshes have no far detail. The shadow pass, the
-/// environment probe, and the reflection probes draw the full detail.
 fn far_levels(mesh: &crate::Mesh) -> Vec<(f32, Vec<u32>)> {
     let mut levels: Vec<(f32, Vec<u32>)> = Vec::new();
     for cell in FAR_CELLS {
@@ -538,9 +516,8 @@ pub(super) fn chunk_bounds(books: &[BookInstance]) -> Aabb {
     bounds
 }
 
-/// The noise texture: random values in R, G, and B (the grain of the books), and in A a
-/// tileable value noise of three octaves (periods of 64, 16, and 4 texels): the large-scale
-/// variation of the materials in one sample.
+/// R, G, B: random values, the grain of the books. A: a tileable noise, the large-scale variation
+/// of the materials.
 fn noise_image(size: u32) -> crate::Texture {
     let mut x: u32 = 0x1234_5678;
     let mut next = move || {
@@ -620,8 +597,6 @@ fn astc_level_size(width: u32, height: u32) -> usize {
     (width.div_ceil(4) * height.div_ceil(4)) as usize * 16
 }
 
-/// The mip levels of a compressed texture that a texture of its size can hold, each checked
-/// against its size.
 pub(crate) fn astc_levels<'a>(
     t: &crate::Texture,
     c: &'a crate::Compressed,

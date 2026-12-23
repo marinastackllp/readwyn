@@ -1,9 +1,3 @@
-// The photo assets of the prototype: PBR textures, HDR skies, and glTF models. All are CC0 (Poly
-// Haven). `tools/fetch-library3d-assets` downloads them into .tools/library3d/, which git ignores;
-// the server serves the repository root, so the page loads them from /.tools/library3d/. Without
-// them, the page falls back to the procedural textures and shapes (src/textures.js,
-// src/furniture.js).
-
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
@@ -18,8 +12,6 @@ export const MODELS = ['modern_arm_chair_01', 'mid_century_lounge_chair', 'Ottom
   'throw_pillows_01', 'round_spectacles', 'magnifying_glass_01', 'office_notepads', 'standing_picture_frame_01',
   'desk_lamp_arm_01', 'book_encyclopedia_set_01', 'modern_ceiling_lamp_01', 'jug_01', 'antique_ceramic_vase_01'];
 
-// The skies: an HDR panorama for the light, and the tone-mapped 8k photograph of the same place
-// for the view out of the windows.
 export const SKIES = {
   day: { name: 'lilienstein' },
   forest: { name: 'epping_forest_02' },
@@ -39,7 +31,6 @@ function loadTexture(url, srgb) {
   });
 }
 
-// Loads everything that the scenes need. Returns false if the assets are missing.
 export async function loadAssets(renderer) {
   maxAniso = renderer.capabilities.getMaxAnisotropy();
   try {
@@ -74,7 +65,6 @@ export async function loadAssets(renderer) {
   return true;
 }
 
-// The HDR panorama of a sky (for the bake), loaded once.
 export async function loadSky(key) {
   const s = SKIES[key];
   if (assets.skies[key]) return assets.skies[key];
@@ -87,8 +77,6 @@ export async function loadSky(key) {
   return assets.skies[key];
 }
 
-// A copy of a model, scaled so that its height is `height` metres (or by `scale`), standing on y = 0
-// at its centre.
 export function model(name, { height = null, scale = 1 } = {}) {
   const src = assets.models[name];
   if (!src) return null;

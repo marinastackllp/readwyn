@@ -1,21 +1,6 @@
-//! Places a library highlight in a book file on the Kobo, as a new `Bookmark` row.
-//!
-//! The highlight's anchor is a range of the library EPUB's canonical text. The range
-//! carries to the book file on the device, which has the same canonical text if it
-//! is the KEPUB or the EPUB of the library EPUB. For a KEPUB, the start and end become a
-//! `koboSpan` and an offset in it, the reverse of the conversion that reads Kobo
-//! highlights. For an EPUB, they become `point(...)` positions (see
-//! `ryn_formats::point_for`). Each position is converted back and must give the same
-//! range, or the highlight is not written.
-//!
-//! The device studied holds KEPUB books only. The EPUB form comes from a public report of
-//! `Bookmark` rows ([MobileRead forum thread 358401][thread]):
-//! `StartContainerPath` reads `epub/text/endnotes-2.xhtml#point(/1/4/2/4/38/1:6)`. For
-//! `StartOffset` and `EndOffset` of an EPUB row, Readwyn writes the offset of the point.
-//! The report does not show these columns, and no device with an EPUB highlight has
-//! confirmed the row.
-//!
-//! [thread]: https://www.mobileread.com/forums/showthread.php?t=358401
+//! The form of an EPUB row comes from a public report
+//! (<https://www.mobileread.com/forums/showthread.php?t=358401>). It does not show `StartOffset`
+//! and `EndOffset`: Readwyn writes the offset of the point, and no device has confirmed it.
 
 use ryn_text::text;
 use std::collections::HashMap;
@@ -32,22 +17,17 @@ use ryn_formats::{
 use crate::write::NewBookmark;
 use crate::{KoboDevice, kepub};
 
-/// The book files of one book: on the device and in the library.
 pub struct Placer<'a> {
     device: &'a KoboDevice,
     book: &'a DeviceBook,
     device_text: BookText,
     device_epub: Option<Epub>,
     library: BookText,
-    /// The content hashes of the library book's file group.
     library_hashes: Vec<String>,
     kepub: bool,
-    /// The ends of highlights in an EPUB that [`Placer::prepare`] worked out, by ID.
     prepared: HashMap<String, Prepared>,
 }
 
-/// True if the device path `relative` names a place below the storage: it has no empty
-/// part (an absolute path starts with one) and no `..` part.
 fn stays_on_storage(relative: &str) -> bool {
     !ryn_device::files::has_windows_syntax(relative)
         && !relative
@@ -55,32 +35,23 @@ fn stays_on_storage(relative: &str) -> bool {
             .any(|part| part.is_empty() || part == "..")
 }
 
-/// The Kobo container path of a span: `span#kobo\.12\.3`.
 fn span_container(id: &str) -> String {
     format!("span#{}", id.replace('.', "\\."))
 }
 
-/// The start and the end of a highlight on the device: a container path and its offset.
 type Ends = ((String, u32), (String, u32));
 
-/// The place of a library highlight in the book on the device: the path of the chapter,
-/// and the exact range of the highlight text in it.
 struct Spot {
     path: String,
     exact: Range<usize>,
 }
 
-/// The ends of a highlight in an EPUB that [`Placer::prepare`] worked out, with the place
-/// that they belong to.
 struct Prepared {
     path: String,
     exact: Range<usize>,
     ends: Result<Ends, String>,
 }
 
-/// The `point(...)` ends of each of `ranges` in the chapter `path` of the EPUB `epub` on
-/// the device. The chapter file is read once, and all the points come from one walk of
-/// it. Each point is converted back and must give its range.
 fn epub_ends(
     epub: Option<&mut Epub>,
     path: &str,
@@ -139,8 +110,6 @@ fn epub_ends(
 }
 
 impl<'a> Placer<'a> {
-    /// Opens the device's file of `book` and the library EPUB, with the content hashes of
-    /// the library book's file group.
     pub fn open(
         device: &'a KoboDevice,
         book: &'a DeviceBook,
@@ -149,8 +118,6 @@ impl<'a> Placer<'a> {
         Placer::open_with(device, book, library_epub, &mut FileFinder::new())
     }
 
-    /// [`Placer::open`], with the file of the book found through `finder`: a sync that
-    /// places the highlights of many books reads each folder of the device once.
     pub fn open_with(
         device: &'a KoboDevice,
         book: &'a DeviceBook,
@@ -165,8 +132,7 @@ impl<'a> Placer<'a> {
         } else {
             device.mount.as_path()
         };
-        // The path comes from the device database, which the device controls. A path
-        // with an empty part (also an absolute path) or a `..` part leaves the device.
+        // The path comes from the device database, which the device controls.
         if !stays_on_storage(&book.path) {
             // Not UI text: an error for developers: the app writes only safe paths on the device.
             return Err(format!("the device path `{}` leaves the device", book.path));
@@ -202,7 +168,6 @@ impl<'a> Placer<'a> {
         })
     }
 
-    /// The book's `ContentID` on the device, as the device database has it.
     pub fn volume_id(&self) -> String {
         if !self.book.content_id.is_empty() {
             return self.book.content_id.clone();
@@ -211,11 +176,8 @@ impl<'a> Placer<'a> {
         format!("file:///mnt/{root}/{}", self.book.path)
     }
 
-    /// Works out the points of many highlights in an EPUB on the device at once: each
-    /// chapter file is read once, and the points of all its highlights come from one walk
-    /// of it ([`ryn_formats::points_for`]). [`Placer::bookmark`] then takes the points of
-    /// each of these highlights. A book names one chapter in many highlights, so the work
-    /// stays linear in the size of the chapter. A KEPUB needs no points.
+    /// Call it before [`Placer::bookmark`] of many highlights: the points of a chapter then come
+    /// from one walk of its file.
     pub fn prepare(&mut self, annotations: &[&Annotation]) {
         if self.kepub {
             return;
@@ -245,8 +207,6 @@ impl<'a> Placer<'a> {
         }
     }
 
-    /// The chapter of the highlight in the book on the device, and the exact range of its
-    /// text there.
     fn spot(&self, annotation: &Annotation) -> Result<Spot, String> {
         let anchor = annotation
             .anchor
@@ -263,8 +223,6 @@ impl<'a> Placer<'a> {
             .range()
             // Not UI text: a technical reason of a highlight that stays in Readwyn, for developers.
             .ok_or("the highlight text is not in the library EPUB")?;
-        // The chapter of the same path, else (another edition) the chapter with the same
-        // text.
         let path = self
             .device_text
             .chapter_path(&anchor.chapter)
@@ -294,7 +252,6 @@ impl<'a> Placer<'a> {
                 .span_position(exact.end, true)
                 // Not UI text: a technical reason of a highlight that stays in Readwyn, for developers.
                 .ok_or("the end is in no koboSpan")?;
-            // The position must lead back to the same text.
             if kepub::locate(
                 chapter,
                 (&start_id, start_offset),

@@ -1,6 +1,3 @@
-//! The labels of the table of contents of a book to split or merge get the clean text
-//! rule of `ryn_parse::clean`.
-
 use super::*;
 
 #[test]

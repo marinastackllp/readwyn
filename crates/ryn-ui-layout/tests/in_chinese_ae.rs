@@ -1,8 +1,3 @@
-//! The review of added books in Simplified Chinese, the fault AE2 of the fourth review of
-//! the other languages. The language of a process is set once, before its first text, so
-//! these tests have a binary of their own. Each test sets Simplified Chinese at its
-//! start: the call is a no-op after the first.
-
 mod common;
 
 use common::*;
@@ -22,9 +17,6 @@ fn in_chinese() {
     );
 }
 
-/// AE2: the title of a file of the review ends with "》", whose blank right half is the
-/// space before "· EPUB". The line adds no gap after it: "《Persuasion》· EPUB", not
-/// "《Persuasion》    · EPUB".
 #[test]
 fn the_review_of_add_books_puts_no_gap_after_the_closing_mark_of_the_title() {
     in_chinese();

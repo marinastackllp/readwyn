@@ -4,13 +4,11 @@ fn attrs(pairs: &[(&'static str, &str)]) -> Vec<(&'static str, String)> {
     pairs.iter().map(|(k, v)| (*k, v.to_string())).collect()
 }
 
-/// True if `selector` matches the innermost open element of `ancestry`.
 fn hits(selector: &str, ancestry: &Ancestry) -> bool {
     let selector = parse(selector).unwrap_or_else(|| panic!("{selector} reads"));
     selector.matches(ancestry, &mut 0, usize::MAX)
 }
 
-/// `<html><body><section epub:type="z3998:poem"><h2/><p class="a b">` with `<p>` open.
 fn poem() -> Ancestry {
     let mut a = Ancestry::default();
     a.open("html", &[]);
@@ -106,16 +104,12 @@ fn the_work_of_a_match_stops_at_its_limit() {
         a.open("div", &[]);
     }
     a.open("p", &[]);
-    // Each `div` of the selector can match any of the 200 divs: without a limit, the
-    // search of the ways is far too long.
     let selector = parse(&format!("{}x p", "div ".repeat(20))).expect("reads");
     let mut work = 0;
     assert!(!selector.matches(&a, &mut work, 10_000));
     assert!(work <= 10_001, "{work}");
 }
 
-/// A selector that ends with `::before` or `::after` (or the older `:before`) reads, with its
-/// pseudo-element; a pseudo-element alone or after a combinator is one of any element.
 #[test]
 fn a_selector_of_before_or_after_reads_with_its_pseudo_element() {
     let read = parse_with_pseudo;
@@ -136,4 +130,63 @@ fn a_selector_of_before_or_after_reads_with_its_pseudo_element() {
 #[test]
 fn the_key_of_the_ancestor_filter_is_the_fnv1a_of_the_kind_and_the_text() {
     assert_eq!(filter_key(b't', "div"), 0x1854_2db6);
+}
+
+#[test]
+fn an_element_keeps_the_first_of_the_attributes_of_one_name() {
+    let mut a = Ancestry::default();
+    a.open(
+        "i",
+        &attrs(&[("b", "1"), ("a", "1"), ("A", "2"), ("a", "3")]),
+    );
+    let element = a.current().expect("open");
+    assert_eq!(element.attribute_names().collect::<Vec<_>>(), ["a", "b"]);
+    assert!(hits("[a='1']", &a));
+    assert!(!hits("[a='3']", &a));
+}
+
+#[test]
+fn the_work_of_a_match_counts_the_size_of_a_compound_and_of_its_texts() {
+    let long = "x".repeat(100_000);
+    for (name, selector, pairs) in [
+        (
+            "classes",
+            format!("p{}", ".a".repeat(100_000)),
+            &[("class", "a")][..],
+        ),
+        (
+            "classes in :not()",
+            format!("p:not({})", ".a".repeat(100_000)),
+            &[],
+        ),
+        (
+            "the text of a test",
+            format!("p[title=\"{long}\" i]"),
+            &[("title", "x")],
+        ),
+        (
+            "the value of an attribute",
+            "p[title*=\"y\"]".to_owned(),
+            &[("title", &long)],
+        ),
+        (
+            "attribute tests",
+            format!("p{}", "[z]".repeat(100_000)),
+            &[("z", "")],
+        ),
+        (
+            "the class of an ancestor",
+            format!(".{} p", "X".repeat(100_000)),
+            &[],
+        ),
+    ] {
+        let mut a = Ancestry::default();
+        a.open("div", &attrs(&[("class", "X")]));
+        a.open("p", &attrs(pairs));
+        let mut work = 0;
+        let hit = parse(&selector)
+            .expect("reads")
+            .matches(&a, &mut work, 1_000);
+        assert!(!hit && work >= 1_000, "{name}: {hit}, {work}");
+    }
 }

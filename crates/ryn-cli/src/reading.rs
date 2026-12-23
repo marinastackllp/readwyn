@@ -1,6 +1,3 @@
-//! The commands of the text of a book, the search in it, the highlights, the bookmarks, My
-//! Words, and the dictionary.
-
 use std::collections::HashSet;
 
 use ryn_api::calls::Backend;
@@ -17,9 +14,6 @@ use crate::commands::Ctx;
 use crate::markdown::{self, Style};
 use crate::{CliError, CliResult, Output, PROGRAM, json};
 
-/// A book open for the text, the search, or a place in it (`ReaderCalls::reader_book`). It is
-/// no reading session: a command records no reading time, and the reading of the same book in
-/// the app goes on.
 struct Open<'a> {
     api: &'a dyn Backend,
     library: LibraryId,
@@ -38,9 +32,6 @@ impl<'a> Open<'a> {
         })
     }
 
-    /// Match `occurrence` (from 1) of `text`, in reading order: the place of `highlight add`
-    /// and `bookmark add`, the first match of `--text`, or match `--occurrence N`. It uses
-    /// the search of the reader (`search_book`), which ignores case, not accents.
     fn find(&self, text: &str, occurrence: usize) -> CliResult<BookMatch> {
         let found = self.api.search_book(&self.library, self.book, text)?;
         let count = found.matches.len();
@@ -57,7 +48,6 @@ impl<'a> Open<'a> {
     }
 }
 
-/// The path in the EPUB of chapter `index`, as `book toc` numbers the chapters.
 pub(crate) fn chapter_path(
     api: &dyn Backend,
     library: &LibraryId,
@@ -75,8 +65,6 @@ pub(crate) fn chapter_path(
     })
 }
 
-/// `book toc`. It gives each chapter with its length in characters. A chapter number is the
-/// index in the spine, as `book toc` gives it in `chapters` and in each entry of `toc`.
 pub(crate) fn toc(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let library = ctx.library()?;
     let book = ctx.book(0)?;
@@ -108,7 +96,6 @@ pub(crate) fn toc(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     })))
 }
 
-/// A usage error for a comic: it has no text, and `comic page` gives its pages.
 fn no_comic(ctx: &Ctx<'_>, library: &LibraryId, book: BookId) -> CliResult<()> {
     if ctx.api()?.book(library, book)?.is_comic() {
         return Err(CliError::usage(format!(
@@ -119,10 +106,8 @@ fn no_comic(ctx: &Ctx<'_>, library: &LibraryId, book: BookId) -> CliResult<()> {
     Ok(())
 }
 
-/// `book text`. It needs `--chapter N` or `--all`, so that a whole book does not go into
-/// the context of an agent by mistake. A chapter number is the index in the spine, as `book
-/// toc` gives it. The text comes from the render tree of the reader (the module doc of
-/// `markdown`).
+/// `--chapter` or `--all` is needed so that a whole book does not go into the context of an agent
+/// by mistake.
 pub(crate) fn text(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let library = ctx.library()?;
     let book = ctx.book(0)?;
@@ -377,7 +362,6 @@ pub(crate) fn highlight_delete(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let book = ctx.book(0)?;
     let api = ctx.api()?;
     let id = ctx.arg(1);
-    // The highlight in full, with its place: `highlight restore` takes it back.
     let annotation = api
         .book(&library.id, book)?
         .annotations
@@ -396,7 +380,6 @@ pub(crate) fn highlight_restore(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let text = ctx.file_or_input(ctx.arg(1))?;
     let mut value: Value = serde_json::from_str(&text)
         .map_err(|e| CliError::usage(format!("the highlight is no JSON: {e}")))?;
-    // The output of `highlight delete` holds the highlight in "deleted".
     if let Some(deleted) = value.get("deleted").filter(|d| d.is_object()) {
         value = deleted.clone();
     }
@@ -547,14 +530,12 @@ pub(crate) fn word_remove(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     Ok(Output::Json(json!({ "removed": terms })))
 }
 
-/// `define`. Without a dictionary that has the word, the error names `dictionary download`.
 pub(crate) fn define(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let word = ctx.arg(0);
     let paragraph = ctx.value("--context").unwrap_or(word);
     let position = ryn_dict::lookup::position_of(paragraph, word)
         .ok_or_else(|| CliError::usage(format!("the context does not have “{word}”")))?;
     match ctx.api()?.look_up(paragraph, position)? {
-        // No dictionary is ready: the lookup has the word only (`Lookup::no_dictionary`).
         Some(found) if found.no_dictionary() => Err(CliError::not_found(format!(
             "no dictionary is ready. `{PROGRAM} dictionaries` lists the dictionaries, and `{PROGRAM} dictionary download NAME` downloads one."
         ))),

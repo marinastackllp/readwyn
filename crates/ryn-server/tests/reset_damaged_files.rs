@@ -1,8 +1,3 @@
-//! "Reset…" of a file of the server that does not parse: `server.json` and the stored key of
-//! the server. The reset moves the file aside byte for byte under a new name and starts that
-//! part again: the default settings, or a new key. A file that parses is not reset. A
-//! failure in the middle leaves the old file in place.
-
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
@@ -22,8 +17,6 @@ fn clock() -> Arc<StepClock> {
     StepClock::at(1_800_000_000_000, 1000)
 }
 
-/// Secrets in memory. A write of a secret aside (`fail_aside`) or of the key of the server
-/// (`fail_key`) fails, as a locked Keychain does.
 #[derive(Default)]
 struct Secrets {
     values: Mutex<HashMap<String, String>>,
@@ -45,7 +38,6 @@ impl Secrets {
         self.values.lock().get(SERVER_KEY_SECRET).cloned()
     }
 
-    /// The names and the values of the secrets that a reset put aside.
     fn aside(&self) -> Vec<(String, String)> {
         let mut aside: Vec<_> = self
             .values
@@ -108,7 +100,6 @@ fn server(paths: &Paths, secrets: Arc<Secrets>) -> Arc<Server> {
     server
 }
 
-/// A home whose `server.json` opens the port 0 on this computer.
 fn home() -> (tempfile::TempDir, Paths) {
     let dir = tempfile::tempdir().unwrap();
     let paths = Paths::for_home(&dir.path().join("home"));
@@ -121,7 +112,6 @@ fn home() -> (tempfile::TempDir, Paths) {
     (dir, paths)
 }
 
-/// The files of the app folder whose name starts with `prefix`.
 fn files_of(folder: &Path, prefix: &str) -> Vec<String> {
     let mut names: Vec<String> = std::fs::read_dir(folder)
         .unwrap()
@@ -189,8 +179,6 @@ fn a_reset_of_settings_that_parse_is_refused() {
     server.release();
 }
 
-/// A settings file that does not read for another reason (a fault of the disk, no access)
-/// is no damaged file: the status offers no reset.
 #[test]
 fn settings_that_do_not_read_offer_no_reset() {
     let (_dir, paths) = home();
@@ -232,7 +220,6 @@ fn a_reset_puts_a_stored_key_that_does_not_parse_aside_and_makes_a_new_key() {
     server
         .new_pairing_code(Level::Reading)
         .expect("a device can pair again");
-    // A device that connects now gets the proof of the new key.
     let address = server.tcp_address().expect("the server listens");
     let stream = std::net::TcpStream::connect(address).unwrap();
     stream
@@ -243,7 +230,6 @@ fn a_reset_puts_a_stored_key_that_does_not_parse_aside_and_makes_a_new_key() {
     server.release();
     drop(server);
 
-    // The next start reads the new key, and keeps it.
     let next = self::server(&paths, secrets.clone());
     assert_eq!(next.status().damaged, None);
     assert_eq!(next.status().listen_error, None);
@@ -269,8 +255,6 @@ fn a_reset_of_a_key_that_parses_is_refused() {
     server.release();
 }
 
-/// A store that refuses the new key leaves the damaged key at its place, and the server
-/// stays closed to the other devices. A store that refuses the copy aside changes nothing.
 #[test]
 fn a_failure_in_the_middle_of_a_reset_of_the_key_leaves_the_old_key_in_place() {
     let (_dir, paths) = home();

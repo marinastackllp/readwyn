@@ -1,13 +1,7 @@
-//! The notes of the copies of e-readers. A copy that does not read when the server notes
-//! it stops the call with the message of the fault: a copy without a note would lose its
-//! write-back.
-
 use super::server_upload_space_and_cleanup_tests::{MAC, server};
 use super::*;
 
-/// A copy of a Kobo with its card in an upload folder of Mac `MAC`. A file of the card is
-/// a link to the memory file of this process: it opens, and its read fails with a disk
-/// error.
+/// `/proc/<pid>/mem` opens, and its read fails with a disk error.
 #[cfg(target_os = "linux")]
 #[test]
 fn a_card_that_does_not_read_stops_the_call() {
@@ -42,9 +36,6 @@ fn a_copy_that_reads_is_noted_with_its_card() {
     assert!(copies.contains_key(&device) && copies.contains_key(&card));
 }
 
-/// A client sends each copy of a device into a copy folder (`macs/<Mac>/<upload>/<volume>`).
-/// A volume at another place of the uploads is not a copy: the server notes nothing, and a
-/// write-back from it fails as for a copy that the server does not know.
 #[test]
 fn a_volume_outside_a_copy_folder_is_not_noted() {
     let home = tempfile::tempdir().unwrap();
@@ -58,7 +49,6 @@ fn a_volume_outside_a_copy_folder_is_not_noted() {
     assert_eq!(error.message, text!("server-device-copy-unknown"));
 }
 
-/// The changes of a noted copy are its changed, new, and removed files.
 #[test]
 fn the_changes_of_a_device_copy_are_the_changed_new_and_removed_files() {
     let home = tempfile::tempdir().unwrap();

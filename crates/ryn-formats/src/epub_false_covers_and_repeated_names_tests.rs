@@ -1,15 +1,9 @@
-//! The EPUB reader with hostile files: a cover that only starts like an image, a tall spine
-//! image of 16 bits for each channel, two package files of one name, and a chapter that is
-//! a MOBI file.
-
 use std::io::Write;
 
 use super::*;
 
 use crate::test_zip::{file_of, stored_zip};
 
-/// An EPUB 3 package of `OPS/content.opf` with the metadata `metadata`, the manifest
-/// items `manifest`, and the spine `spine`.
 fn package(metadata: &str, manifest: &str, spine: &str) -> Vec<u8> {
     format!(
         "<?xml version=\"1.0\"?><package xmlns=\"http://www.idpf.org/2007/opf\" version=\"3.0\"><metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\">{metadata}</metadata><manifest>{manifest}</manifest><spine>{spine}</spine></package>"
@@ -24,7 +18,6 @@ fn chapter(text: &str) -> Vec<u8> {
     format!("<html><body><p>{text}</p></body></html>").into_bytes()
 }
 
-/// The CRC-32 of a PNG chunk.
 fn crc32(bytes: &[u8]) -> u32 {
     let mut crc = 0xFFFF_FFFFu32;
     for &byte in bytes {
@@ -37,8 +30,6 @@ fn crc32(bytes: &[u8]) -> u32 {
     !crc
 }
 
-/// A PNG of `width` x `height` black pixels of RGBA with 16 bits for each channel, whose
-/// image data decodes.
 fn png_of_zeros(width: u32, height: u32) -> Vec<u8> {
     let mut out = b"\x89PNG\r\n\x1a\n".to_vec();
     let mut chunk = |kind: &[u8], data: &[u8]| {
@@ -53,7 +44,6 @@ fn png_of_zeros(width: u32, height: u32) -> Vec<u8> {
     header.extend_from_slice(&height.to_be_bytes());
     header.extend_from_slice(&[16, 6, 0, 0, 0]);
     chunk(b"IHDR", &header);
-    // Each row: a filter byte and 8 bytes for each pixel, all zeros.
     let row = vec![0u8; 1 + width as usize * 8];
     let mut zlib = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::fast());
     for _ in 0..height {
@@ -82,7 +72,6 @@ fn a_cover_that_only_starts_like_a_gif_is_no_cover() {
 
 #[test]
 fn a_tall_spine_of_16_bits_for_each_channel_is_no_spine_image() {
-    // Exactly `MAX_COVER_PIXELS`, but 512 MiB when it decodes.
     let png = png_of_zeros(4096, 16384);
     assert!(image_too_large(&png));
     let opf = package(
@@ -100,7 +89,6 @@ fn a_tall_spine_of_16_bits_for_each_channel_is_no_spine_image() {
     assert!(read_spine(file.path()).unwrap().is_none());
 }
 
-/// Changes each place of the name `from` to `to`, of the same length.
 fn rename(bytes: &mut [u8], from: &str, to: &str) {
     let (from, to) = (from.as_bytes(), to.as_bytes());
     let mut at = 0;

@@ -1,10 +1,6 @@
-//! The facts of several libraries together keep each reading session on its own book.
-
 use super::tests::{book, finish, session};
 use super::*;
 
-/// The books of the second library come after the books of the first, so a session of
-/// the second library moves its book index by the number of books before it.
 #[test]
 fn mut_joined_sessions_keep_their_own_books() {
     let home = Facts {
@@ -35,8 +31,6 @@ fn mut_joined_sessions_keep_their_own_books() {
     );
 }
 
-/// A finished read of the second library also moves its book index by the number of
-/// books before it, so its book is the book that was finished.
 #[test]
 fn mut_joined_reads_keep_their_own_books() {
     let home = Facts {

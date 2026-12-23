@@ -1,10 +1,6 @@
-//! Converts HTML and XHTML to plain text.
-
 use crate::markup::{Token, Tokenizer, local_name};
 
-/// Returns the visible text of an HTML or XHTML document. Skips `<head>`, `<script>`,
-/// and `<style>`. Block elements start a new line. Runs of ASCII whitespace become one
-/// space. Other characters, for example a no-break space, stay unchanged.
+/// Only ASCII white space becomes one space: a no-break space stays.
 pub fn html_to_text(src: &str) -> String {
     let mut raw = String::with_capacity(src.len() / 2);
     let mut in_head = false;

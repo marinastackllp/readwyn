@@ -1,14 +1,3 @@
-//! A change that the user made in a kept book while the other Mac was away stays in the
-//! kept copy after the queue went: the kept details of the book take each change that the
-//! flush sent. So the next edit of a note in the copy starts from the note that reached
-//! the other Mac, not from the old one.
-//!
-//! As in `tests/offline_flush.rs`: the business logic of the other Mac (`Core`) is the
-//! server, and `Offline` is the part of the client that keeps the books and the queue.
-//! `Client::open_reader` opens the copy with `Offline::open_reader` when the other Mac
-//! cannot be reached, a change in the copy goes to the queue of `Offline`, and
-//! `Client::check_connection` sends the queue with `Offline::flush`.
-
 use std::path::Path;
 use std::sync::Arc;
 
@@ -50,8 +39,6 @@ fn offline_at(dir: &Path) -> Offline {
     offline
 }
 
-/// The highlights that the reader shows in the kept copy, in every chapter, and the
-/// bookmarks of the copy.
 fn copy_shows(
     offline: &Offline,
     library: &LibraryId,
@@ -71,8 +58,6 @@ fn copy_shows(
     (all, reader.bookmarks)
 }
 
-/// A library with one readable book on the other Mac, and a highlight with a note on a
-/// chapter with text, with the index of that chapter.
 fn library_with_a_note(core: &Core) -> (LibraryId, BookId, Annotation, u32) {
     ryn_fixtures::calibre::write_standard_library(&core.paths().home.join("Calibre Library"));
     let library = core.import_calibre(None).unwrap().library.id;
@@ -103,7 +88,6 @@ fn library_with_a_note(core: &Core) -> (LibraryId, BookId, Annotation, u32) {
     (library, book, made, chapter)
 }
 
-/// The MacBook keeps the book: "Available offline".
 fn keep(core: &Core, offline: &Offline, library: &LibraryId, book: BookId) {
     let detail = core.book(library, book).unwrap();
     let file = core.book_file(library, book).unwrap();
@@ -119,8 +103,6 @@ fn a_note_sent_from_the_kept_copy_stays_in_the_copy() {
     let offline = offline_at(&dir.path().join("Offline"));
     keep(&core, &offline, &library, book);
 
-    // First trip: the iMac cannot be reached. The book opens from its copy, and the user
-    // rewrites the note in the reader.
     offline.open_reader(&library, book).unwrap();
     offline
         .queue_update(
@@ -131,7 +113,6 @@ fn a_note_sent_from_the_kept_copy_stays_in_the_copy() {
         )
         .unwrap();
     offline.close_reader(&library, book);
-    // While the change waits, the copy shows the new note.
     let (during, _) = copy_shows(&offline, &library, book);
     assert_eq!(
         during
@@ -142,7 +123,6 @@ fn a_note_sent_from_the_kept_copy_stays_in_the_copy() {
         "precondition: the copy shows the highlight with the queued note"
     );
 
-    // Home: the iMac is back, and the queue goes.
     offline.flush(&*core).unwrap();
     assert!(offline.queued().is_empty());
     let on_server = core
@@ -157,7 +137,6 @@ fn a_note_sent_from_the_kept_copy_stays_in_the_copy() {
         Some("Second thoughts, written on the train.")
     );
 
-    // Second trip, before the book opened online again: the kept copy opens.
     let (shown, _) = copy_shows(&offline, &library, book);
     let placed = shown
         .iter()
@@ -170,7 +149,6 @@ fn a_note_sent_from_the_kept_copy_stays_in_the_copy() {
          never take the changes that left the queue, so the next edit of the note in the \
          copy starts from the old note and writes it over the note of the first trip"
     );
-    // The book screen while the iMac is away shows the sent note too.
     let screen = offline.detail_with_queue(&library, book).unwrap();
     assert_eq!(
         screen
@@ -191,7 +169,6 @@ fn highlights_and_bookmarks_sent_from_the_kept_copy_stay_in_the_copy() {
     let offline = offline_at(&dir.path().join("Offline"));
     keep(&core, &offline, &library, book);
 
-    // First trip: a new highlight, a bookmark, and the delete of the old highlight.
     let reader = offline.open_reader(&library, book).unwrap();
     let new = offline
         .queue_highlight(
@@ -214,11 +191,9 @@ fn highlights_and_bookmarks_sent_from_the_kept_copy_stay_in_the_copy() {
     offline.queue_delete(&library, book, &made.id).unwrap();
     offline.close_reader(&library, book);
 
-    // Home: the queue goes.
     offline.flush(&*core).unwrap();
     assert!(offline.queued().is_empty());
 
-    // Second trip: the copy shows what the first trip made, and not what it deleted.
     let (shown, bookmarks) = copy_shows(&offline, &library, book);
     assert!(
         shown.iter().any(|h| h.id == new.id),
@@ -233,7 +208,6 @@ fn highlights_and_bookmarks_sent_from_the_kept_copy_stay_in_the_copy() {
         "the bookmark of the first trip is gone from the copy: {bookmarks:?}"
     );
 
-    // A removal of the bookmark on the next trip stays too.
     offline.open_reader(&library, book).unwrap();
     offline
         .queue_bookmark_removal(&library, book, &bookmark.id)

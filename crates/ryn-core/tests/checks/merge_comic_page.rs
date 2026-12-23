@@ -1,6 +1,3 @@
-//! A merge of two copies of a comic keeps the page where the user stopped, not only its
-//! whole percent.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -11,7 +8,7 @@ use ryn_fixtures::books;
 use support::Env;
 
 const PAGES: usize = 30;
-/// Page 11. Its progress is 33 %, and 33 % of 30 pages is page 10.
+/// Page 11 is at 33 %, and 33 % of 30 pages is page 10.
 const INDEX: usize = 10;
 
 fn added(env: &Env, lib: &LibraryId, title: &str) -> BookId {
@@ -24,8 +21,6 @@ fn added(env: &Env, lib: &LibraryId, title: &str) -> BookId {
     report.added[0]
 }
 
-/// The page index where the kept comic opens after the merge, and the page number of its
-/// book screen. The user read only the other comic, to [`INDEX`].
 fn opened_after_the_merge(files_of_the_other: bool) -> (usize, u32) {
     let env = Env::new();
     let lib = env.core.create_library("Comics").unwrap().id;

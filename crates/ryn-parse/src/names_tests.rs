@@ -29,19 +29,15 @@ fn a_name_in_another_form_stays() {
         "Twain",
         "Twain,",
         ", Mark",
-        // A suffix after the comma belongs to the name.
         "Martin Luther King, Jr.",
         "Sammy Davis, Jr",
         "John Smith, III",
-        // Two commas, the dates of a life, or more than one author.
         "Austen, Jane, 1775-1817",
         "Austen, 1775",
         "Twain, Mark & Warner, Charles Dudley",
         "Twain, Mark and Charles Dudley Warner",
         "Twain; Mark",
-        // A note in brackets.
         "Beeton, Mrs. (Isabella Mary)",
-        // More words before the comma than a last name has.
         "Ursula K. Le Guin, Second Author",
     ] {
         assert_eq!(first_last(name), None, "{name}");
@@ -66,7 +62,6 @@ fn the_authors_of_a_book_show_as_first_last_once_each() {
         shown_authors(names(&["Grimm, Jacob", "Grimm, Wilhelm"])),
         ["Jacob Grimm", "Wilhelm Grimm"]
     );
-    // The book gives the author in two forms: one author.
     assert_eq!(
         shown_authors(names(&["Twain, Mark", "Mark Twain"])),
         ["Mark Twain"]
@@ -118,7 +113,6 @@ fn a_company_or_a_degree_after_the_comma_stays() {
     ] {
         assert_eq!(first_last(name), None, "{name}");
     }
-    // Such letters after a last name are initials or a first name, not a degree.
     for (name, shown) in [
         ("Salinger, J.D.", "J.D. Salinger"),
         ("Elliott, R.N.", "R.N. Elliott"),
@@ -133,7 +127,6 @@ fn a_company_or_a_degree_after_the_comma_stays() {
 
 #[test]
 fn sec_a_long_field_of_suffixes_and_degrees_takes_linear_time() {
-    // Quadratic time would take minutes for these words, and linear time takes milliseconds.
     let name = format!("{}Ann Lee,{}", "II ".repeat(200_000), " MA".repeat(200_000));
     let start = std::time::Instant::now();
     assert_eq!(first_last(&name), None);

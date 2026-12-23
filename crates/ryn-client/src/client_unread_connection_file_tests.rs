@@ -1,7 +1,3 @@
-//! A `connection.json` that does not read at the start of the app (another program holds
-//! it, no permission) is no choice of this Mac: each call that needs the libraries that
-//! the app shows fails with the fault and changes nothing, until the file reads again.
-
 use super::*;
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -11,9 +7,7 @@ use ryn_core::config::Paths;
 use ryn_core::{MemorySecrets, Services};
 use ryn_store::StepClock;
 
-/// The server ID that `connection.json` names: the device ID of the other Mac.
 const SERVER: &str = "0123456789abcdef0123456789abcdef";
-/// A port where nothing listens. No test sends a call to it.
 const ADDRESS: &str = "127.0.0.1:1";
 
 fn clock() -> Arc<StepClock> {
@@ -45,8 +39,6 @@ fn test_core(paths: &Paths) -> Arc<Core> {
     )
 }
 
-/// A store of secrets whose reads fail with the message of `fault-file-in-use` while
-/// `held` is true, as `secrets.json` that another program holds.
 #[derive(Default)]
 struct HeldSecrets {
     held: AtomicBool,
@@ -70,7 +62,6 @@ impl SecretStore for HeldSecrets {
     }
 }
 
-/// This Mac with one library, "Here", and the place of `connection.json`.
 struct Mac {
     _dir: tempfile::TempDir,
     paths: Paths,
@@ -95,7 +86,6 @@ impl Mac {
         self.paths.app_support.join("connection.json")
     }
 
-    /// `connection.json` names the other Mac, and `secrets` holds the key for it.
     fn choose_the_other_mac(&self, secrets: &dyn SecretStore) {
         let chosen = ConnectionFile {
             target: Target::AnotherMac {
@@ -120,7 +110,6 @@ impl Mac {
             .unwrap();
     }
 
-    /// The start of the app.
     fn start(&self, secrets: Arc<dyn SecretStore>) -> Client {
         let lock = LibraryLock::try_take(&self.paths.app_support)
             .unwrap()
@@ -138,7 +127,6 @@ impl Mac {
         )
     }
 
-    /// The copies `connection.json.unread-<time>` of a file that did not parse.
     fn unread_copies(&self) -> Vec<PathBuf> {
         let mut found: Vec<PathBuf> = fs::read_dir(&self.paths.app_support)
             .unwrap()
@@ -152,7 +140,6 @@ impl Mac {
         found
     }
 
-    /// The names of the libraries of this Mac.
     fn libraries(&self) -> Vec<String> {
         self.core
             .libraries()
@@ -169,7 +156,6 @@ fn the_other_mac() -> Target {
     }
 }
 
-/// True if the tests run as the superuser, who reads a file without permission.
 #[cfg(unix)]
 fn superuser() -> bool {
     // SAFETY: geteuid has no preconditions.
@@ -181,7 +167,6 @@ fn superuser() -> bool {
 fn a_connection_file_that_does_not_read_stops_each_call_until_it_reads() {
     let mac = Mac::new();
     let secrets = Arc::new(MemorySecrets::default());
-    // A folder in the place of the file: each system refuses to read it as a file.
     fs::create_dir_all(mac.file()).unwrap();
     let before = mac.libraries();
     let client = mac.start(secrets.clone());
@@ -199,7 +184,6 @@ fn a_connection_file_that_does_not_read_stops_each_call_until_it_reads() {
     assert_eq!(mac.libraries(), before, "a library changed");
     assert!(client.remote_wired().is_none());
 
-    // The other program lets the file go: the file names the other Mac.
     fs::remove_dir(mac.file()).unwrap();
     mac.choose_the_other_mac(secrets.as_ref());
 
@@ -254,7 +238,6 @@ fn the_choice_of_this_mac_replaces_a_connection_file_that_does_not_read() {
     let client = mac.start(secrets.clone());
     assert!(client.libraries().is_err());
 
-    // The rename of the new file replaces the file without permission.
     let connection = client.use_this_mac().unwrap();
     assert_eq!(connection.target, Target::ThisMac);
     let names: Vec<String> = client
@@ -306,10 +289,6 @@ fn a_connection_file_that_is_not_there_shows_this_mac() {
     assert_eq!(names, mac.libraries());
 }
 
-/// A `connection.json` that does not parse (a newer version wrote it, or it is damaged) is
-/// no choice of this Mac: each call that needs the libraries that the app shows fails with
-/// the message of the file, and the file stays as it is. "Use this Mac" is the choice of
-/// the user: it writes the new choice and keeps the old file beside it.
 #[test]
 fn a_connection_file_that_does_not_parse_stays() {
     let mac = Mac::new();
@@ -339,8 +318,6 @@ fn a_connection_file_that_does_not_parse_stays() {
     assert_eq!(file.target, Target::ThisMac);
 }
 
-/// A key of a newer version stays in `connection.json` when the app writes the file again
-/// (`ryn_core::kept_json`).
 #[test]
 fn a_rewrite_of_the_connection_file_keeps_the_keys_of_a_newer_version() {
     let mac = Mac::new();
@@ -357,8 +334,6 @@ fn a_rewrite_of_the_connection_file_keeps_the_keys_of_a_newer_version() {
     assert_eq!(after["target"]["kind"], "this-mac", "{after}");
 }
 
-/// A level of a newer version in `connection.json` reads as Guest: the app shows the other
-/// Mac, and the file is not "damaged".
 #[test]
 fn an_unknown_level_in_the_connection_file_reads_as_guest() {
     let mac = Mac::new();
@@ -374,8 +349,6 @@ fn an_unknown_level_in_the_connection_file_reads_as_guest() {
     assert_eq!(connection.level, Some(Level::Guest));
 }
 
-/// A second file that does not parse goes beside the first copy: no copy writes over an
-/// earlier one (`ryn_core::config::set_aside`).
 #[test]
 fn a_copy_of_a_connection_file_that_does_not_parse_never_replaces_an_earlier_copy() {
     let mac = Mac::new();
@@ -398,8 +371,6 @@ fn a_copy_of_a_connection_file_that_does_not_parse_never_replaces_an_earlier_cop
     assert!(copies.contains(&first) && copies.contains(&second));
 }
 
-/// A byte order mark of UTF-8 in front of `connection.json` is not part of it: the file
-/// reads, as the other files of the app.
 #[test]
 fn a_connection_file_with_a_byte_order_mark_reads() {
     let mac = Mac::new();
@@ -412,10 +383,6 @@ fn a_connection_file_with_a_byte_order_mark_reads() {
     assert_eq!(client.connection().unwrap().target, the_other_mac());
 }
 
-/// A target of a newer version in `connection.json` reads as this Mac, the safe side: the
-/// app connects to no other Mac that it does not know how to reach. The file keeps the
-/// target until the user chooses a server, and then the choice of the user goes into the
-/// file, also when it is this Mac (`ryn_core::kept_json`).
 #[test]
 fn a_target_of_a_newer_version_shows_this_mac_and_stays_in_the_file() {
     let mac = Mac::new();

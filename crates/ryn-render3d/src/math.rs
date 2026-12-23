@@ -1,9 +1,5 @@
-//! The small amount of linear algebra that the renderer needs: vectors, column-major 4×4
-//! matrices in the layout of Metal's `float4x4`, the camera, and frustum culling.
-//!
-//! The world is right-handed with +y up, in metres. Clip space is Metal's: x and y in
-//! [-1, 1] with +y up, z in [0, 1]. The camera uses reverse Z: the near plane maps to
-//! z = 1 and the far plane to z = 0.
+//! The world is right-handed with +y up, in metres. Clip space is Metal's, with z in [0, 1]. The
+//! camera uses reverse Z: the near plane maps to z = 1, the far plane to z = 0.
 
 use std::ops::{Add, Mul, Neg, Sub};
 
@@ -38,7 +34,6 @@ impl Vec3 {
         self.dot(self).sqrt()
     }
 
-    /// The unit vector in the same direction. A zero vector stays zero.
     pub fn normalize(self) -> Vec3 {
         let len = self.length();
         if len > 0.0 { self * (1.0 / len) } else { self }
@@ -95,7 +90,6 @@ impl Neg for Vec3 {
     }
 }
 
-/// Rotates `v` by the unit quaternion `q` (x, y, z, w).
 pub fn rotate(q: [f32; 4], v: Vec3) -> Vec3 {
     let u = Vec3::new(q[0], q[1], q[2]);
     let w = q[3];
@@ -108,7 +102,6 @@ pub fn quat_from_yaw(angle: f32) -> [f32; 4] {
     [0.0, s, 0.0, c]
 }
 
-/// A 4×4 matrix, column-major: `cols[c][r]`, as Metal's `float4x4`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[repr(C)]
 pub struct Mat4 {
@@ -138,8 +131,6 @@ impl Mat4 {
         ]
     }
 
-    /// A view matrix whose rows are the camera axes `right`, `up`, and `back`, for a camera
-    /// at `eye`. The camera looks along -`back`.
     pub fn from_axes(eye: Vec3, right: Vec3, up: Vec3, back: Vec3) -> Mat4 {
         Mat4 {
             cols: [
@@ -151,7 +142,6 @@ impl Mat4 {
         }
     }
 
-    /// A right-handed view matrix for a camera at `eye` that looks along `forward`.
     pub fn look_to(eye: Vec3, forward: Vec3, up: Vec3) -> Mat4 {
         let back = (-forward).normalize();
         let mut right = up.cross(back);
@@ -163,9 +153,6 @@ impl Mat4 {
         Mat4::from_axes(eye, right, up, back)
     }
 
-    /// A perspective projection with reverse Z: `near` maps to z = 1, `far` to z = 0. The
-    /// depth test is "greater". Reverse Z with Depth32Float keeps the depth precise far from
-    /// the camera, for the long views of the grand hall.
     pub fn perspective_reverse_z(fov_y: f32, aspect: f32, near: f32, far: f32) -> Mat4 {
         let f = 1.0 / (fov_y * 0.5).tan();
         let a = near / (far - near);
@@ -180,8 +167,6 @@ impl Mat4 {
         }
     }
 
-    /// An orthographic projection of the view-space box, with z in [0, 1] from `near` to
-    /// `far` (no reverse Z: the shadow map uses it).
     pub fn orthographic(l: f32, r: f32, b: f32, t: f32, near: f32, far: f32) -> Mat4 {
         Mat4 {
             cols: [
@@ -267,15 +252,12 @@ impl Aabb {
     }
 }
 
-/// The six planes of a view frustum, each as (a, b, c, d) with a·x + b·y + c·z + d ≥ 0
-/// inside.
 #[derive(Clone, Copy, Debug)]
 pub struct Frustum {
     planes: [[f32; 4]; 6],
 }
 
 impl Frustum {
-    /// The frustum of a view-projection matrix with Metal clip space (z in [0, w]).
     pub fn from_view_projection(m: &Mat4) -> Frustum {
         let r0 = m.row(0);
         let r1 = m.row(1);
@@ -295,8 +277,6 @@ impl Frustum {
         }
     }
 
-    /// False only if the box is fully outside one plane. The test is conservative: a box
-    /// near a corner of the frustum can pass while it is outside.
     pub fn intersects(&self, b: &Aabb) -> bool {
         self.planes.iter().all(|p| {
             let x = if p[0] >= 0.0 { b.max.x } else { b.min.x };
@@ -307,21 +287,18 @@ impl Frustum {
     }
 }
 
-/// A first-person camera. Yaw 0 looks along -z; a positive yaw turns to the left (counter-
-/// clockwise seen from above). A positive pitch looks up. Angles are in radians.
+/// Yaw 0 looks along -z. A positive yaw turns to the left, and a positive pitch looks up. Angles
+/// are in radians.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Camera {
     pub position: [f32; 3],
     pub yaw: f32,
     pub pitch: f32,
-    /// The vertical field of view, in radians.
     pub fov_y: f32,
     pub near: f32,
     pub far: f32,
-    /// A vertical shift of the lens, as a fraction of the half height of the picture:
-    /// positive shows more above, as a shift lens of an architectural camera does. With
-    /// the pitch 0, the verticals of the room stay vertical in the picture. The screen-space
-    /// occlusion takes the shift into account when it finds the point of a pixel.
+    /// A vertical shift of the lens, as a fraction of the half height of the picture. Positive
+    /// shows more above.
     pub shift: f32,
 }
 
@@ -352,15 +329,10 @@ impl Camera {
 
     pub fn projection(&self, aspect: f32) -> Mat4 {
         let mut p = Mat4::perspective_reverse_z(self.fov_y, aspect, self.near, self.far);
-        // The picture moves down by `shift` of its half height: clip y gains shift × w,
-        // and w is minus the view z.
         p.cols[2][1] += self.shift;
         p
     }
 
-    /// The camera of a photograph of the view of `pitch`: level, with the lens shifted so
-    /// that the picture shows what the pitch shows in its middle, and the verticals stay
-    /// vertical. A pitch beyond `max_shift_pitch` keeps the rest as a pitch.
     pub fn levelled(self, max_shift_pitch: f32) -> Camera {
         let shifted = self.pitch.clamp(-max_shift_pitch, max_shift_pitch);
         Camera {
@@ -374,8 +346,6 @@ impl Camera {
         self.projection(aspect).mul(&self.view())
     }
 
-    /// The pixel of an image of `width` × `height` where the world point `p` appears, with
-    /// (0, 0) at the top left. `None` if the point is behind the camera.
     pub fn project(&self, p: [f32; 3], width: u32, height: u32) -> Option<[f32; 2]> {
         let clip = self
             .view_projection(width as f32 / height as f32)

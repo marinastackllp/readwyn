@@ -1,6 +1,3 @@
-//! A FIFO in place of `cover.jpg` (a tar archive can hold one) must not block the import
-//! in `open` for ever. The import finishes and skips the cover with a warning.
-
 #![cfg(unix)]
 
 use std::path::PathBuf;
@@ -30,8 +27,6 @@ fn sec_import_does_not_hang_on_a_fifo_cover() {
     let source = dir.join("Calibre Library");
     calibre::write_standard_library(&source);
 
-    // Put a FIFO where the cover of Dune is. The real cover moves aside; nothing is
-    // deleted.
     let cover = source.join("Frank Herbert/Dune (1)/cover.jpg");
     assert!(
         cover.is_file(),
@@ -72,8 +67,6 @@ fn sec_import_does_not_hang_on_a_fifo_cover() {
             );
         }
         Err(_) => {
-            // Release the blocked reader: an open for writing pairs with the open of
-            // the importer. Do it on its own thread, so the test cannot hang here.
             let fifo = cover.clone();
             std::thread::spawn(move || {
                 let _ = std::fs::OpenOptions::new().write(true).open(&fifo);

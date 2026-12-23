@@ -1,13 +1,9 @@
-//! The fields of a form (`.field`, `.inp`), their labels (`.lbl`), the sunken well, the
-//! names in a field (`.chip`, `.tok`), and the small tags of a field (`.fmt`, `.src`).
-
 use gpui::prelude::FluentBuilder;
 use gpui::{Div, FontWeight, InteractiveElement, ParentElement, SharedString, Styled, div, px};
 
 use super::{OptionalChild, TextStyled, c, label};
 use crate::theme::{Theme, shadows};
 
-/// A field (`.field`).
 pub fn field(t: &Theme, focused: bool) -> Div {
     let colors = &t.colors;
     let d = div()
@@ -40,23 +36,17 @@ pub fn field(t: &Theme, focused: bool) -> Div {
     }
 }
 
-/// The width of a search field (`field`) that holds `text` (13.5 px) whole on one line: the
-/// padding, the icon and the gap after it, the edges, 1 px for the rounding of the text, and
-/// the key `kbd` (`ui::kbd`, 11 px) with the gap before it, if the field shows one. A
-/// translation can be longer than English, and a cut hides what the field searches. The
-/// search field of the library is at least this wide (`add_books_labelled`): a toolbar
-/// button drops its label before the field cuts its placeholder.
+/// The parts of `field`: the padding, the icon and the gap after it, the edges, 1 px for the
+/// rounding of the text, and the key with the gap before it.
 pub fn field_width_for(window: &gpui::Window, t: &Theme, text: &str, kbd: Option<&str>) -> f32 {
     let family = t.text.body.family;
     let key = kbd.map_or(0., |kbd| {
         let label = crate::keys::label(kbd);
-        // The gap, the padding of 5 px, and the edges.
         8. + super::text_width(window, &label, family, 11., 500.).ceil() + 2. * 5. + 2.
     });
     super::text_width(window, text, family, 13.5, 400.).ceil() + 10. + 14. + 8. + 8. + 2. + 1. + key
 }
 
-/// The label of a field (`.lbl`): the dot of a changed field, then the label.
 pub fn field_label(t: &Theme, text: &str, changed: bool) -> Div {
     let style = &t.field;
     div()
@@ -75,18 +65,12 @@ pub fn field_label(t: &Theme, text: &str, changed: bool) -> Div {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Well {
-    /// Text (`.inp`): 36 px.
     Text,
-    /// An identifier (`.inp.sm`): 30 px.
     Small,
-    /// Long text (`.inp.area`).
     Area,
-    /// A list of names.
     Chips,
 }
 
-/// The sunken well of a field. A changed well fills with `accent-wash`. If the theme has
-/// `changed_edge`, the changed well also takes that edge.
 pub fn well(t: &Theme, kind: Well, changed: bool) -> Div {
     let style = &t.field;
     let ctl = t.shape.control;
@@ -131,11 +115,8 @@ pub fn well(t: &Theme, kind: Well, changed: bool) -> Div {
     d
 }
 
-/// A name in a list of names (`.chip`), before its remove button.
 pub fn chip(t: &Theme, name: &str) -> Div {
     let style = &t.field;
-    // At most as wide as the well: a long name ends with "…", and the remove button
-    // after it stays.
     let mut d = div()
         .flex()
         .flex_none()
@@ -169,7 +150,6 @@ pub fn chip(t: &Theme, name: &str) -> Div {
     }
 }
 
-/// A field (`.inp`). A changed field is `.inp.chg`, a focused one `.inp.focus`.
 pub fn inp(t: &Theme, changed: bool, focused: bool) -> Div {
     let colors = &t.colors;
     let (fill, edge) = if changed {
@@ -204,7 +184,6 @@ pub fn inp(t: &Theme, changed: bool, focused: bool) -> Div {
     }
 }
 
-/// The label of a field (`.lbl`). A changed field has a dot before it (`.cd`).
 pub fn lbl(t: &Theme, text: &str, changed: bool) -> Div {
     div()
         .flex()
@@ -227,20 +206,16 @@ pub fn lbl(t: &Theme, text: &str, changed: bool) -> Div {
         .child(text.to_owned())
 }
 
-/// A name in a field (`.tok`). The caller adds the remove button (`.tok i`).
 pub fn tok(t: &Theme, name: &str) -> Div {
     tok_shell(t).child(tok_text(name))
 }
 
-/// A name in a field with a remove button (`.tok`, `.tok i`). The caller adds the button,
-/// which says the name ("Remove Thoreau, Henry David"), so the text of the name is hidden
-/// from a screen reader: as a loose text of the dialog, Orca reads it in place of the
-/// description of the dialog.
+/// The remove button says the name. As a loose text of the dialog, Orca reads the name in place of
+/// the description of the dialog.
 pub fn removable_tok(t: &Theme, name: &str) -> Div {
     tok_shell(t).child(tok_text(name).a11y_hidden())
 }
 
-/// The text of a name in a field.
 fn tok_text(name: &str) -> Div {
     div()
         .min_w_0()
@@ -248,7 +223,6 @@ fn tok_text(name: &str) -> Div {
         .child(crate::fit::fit_text(SharedString::from(name.to_owned()), 1))
 }
 
-/// The box of a name in a field (`.tok`).
 fn tok_shell(t: &Theme) -> Div {
     div()
         .flex()
@@ -269,7 +243,6 @@ fn tok_shell(t: &Theme) -> Div {
         .text_color(c(t.colors.ink))
 }
 
-/// The format of a file (`.fmt`).
 pub fn format_badge(t: &Theme, text: &str) -> Div {
     div()
         .flex_none()
@@ -286,7 +259,6 @@ pub fn format_badge(t: &Theme, text: &str) -> Div {
         .child(crate::keys::label(text))
 }
 
-/// The source of a fetched value (`.src`).
 pub fn source_tag(t: &Theme, text: &str) -> Div {
     div()
         .flex_none()

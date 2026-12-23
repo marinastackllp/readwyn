@@ -1,8 +1,3 @@
-//! A new highlight shows on the page at once and waits for its store
-//! (`ReaderModel::begin_highlight`). The reply of the store confirms it, or takes it from
-//! the page again and gives the selection back. The reply of an older highlight opens no
-//! popover.
-
 use std::sync::Arc;
 
 use parking_lot::Mutex;
@@ -15,11 +10,8 @@ use super::*;
 use crate::reader::selection::MenuTarget;
 use crate::reader::source::Source;
 
-/// The reason of the refusal of the fake server.
 const REFUSED: &str = "This Mac can only read the library.";
 
-/// The server of the library. It stores each new highlight with the id `made-<count>`,
-/// unless it refuses the store with an error of `refuse`.
 struct Server {
     refuse: Option<ErrorKind>,
     stored: Mutex<Vec<PlacedHighlight>>,
@@ -104,8 +96,6 @@ fn chapter(index: u32, highlights: Vec<PlacedHighlight>) -> RenderChapter {
     }
 }
 
-/// A reader of a book of a library, open on chapter 0, with the words 2..6 selected and
-/// pink as the colour of the next highlight.
 fn reader() -> ReaderModel {
     let mut model = ReaderModel::new(
         Source::Library(LibraryId("a".into())),
@@ -128,7 +118,6 @@ fn reader() -> ReaderModel {
     model
 }
 
-/// The highlights of chapter 0 on the page: their ids, ranges, and colours.
 fn shown(model: &ReaderModel) -> Vec<(String, std::ops::Range<u32>, HighlightColor)> {
     model.pages.chapters[&0]
         .highlights
@@ -137,7 +126,6 @@ fn shown(model: &ReaderModel) -> Vec<(String, std::ops::Range<u32>, HighlightCol
         .collect()
 }
 
-/// The store of `request` on `server`, which refuses it.
 fn refusal(server: &Server, request: &HighlightRequest) -> ApiError {
     match highlight_selection(server, request) {
         Ok(_) => panic!("the server refuses the highlight"),
@@ -206,7 +194,6 @@ fn add_note_opens_the_editor_of_the_stored_highlight() {
         NewHighlightApplied::Shown { edit: true }
     );
     assert_eq!(model.marks.popover.as_ref().map(|p| p.editing), Some(true));
-    // Cancel of the first note removes the highlight that "Add note" made.
     assert_eq!(model.marks.made_for_note.as_deref(), Some("made-1"));
 }
 
@@ -239,7 +226,6 @@ fn a_refused_highlight_keeps_a_new_selection() {
     let mut model = reader();
     let server = Server::refusing(ErrorKind::Forbidden);
     let request = model.begin_highlight(0, false).expect("a request");
-    // Meanwhile, the user selects other words.
     model.marks.selection = Some(7..9);
     let error = refusal(&server, &request);
     let rolled = model.roll_back_highlight(request.number, &error, false);
@@ -265,7 +251,6 @@ fn a_stale_reply_does_not_open_the_popover_of_the_first_highlight() {
     let mut model = reader();
     let server = Server::storing();
     let first = model.begin_highlight(0, false).expect("a first request");
-    // Before the reply, the user highlights other words in blue.
     model.marks.selection = Some(7..9);
     model.marks.new_color = HighlightColor::Blue;
     let second = model.begin_highlight(0, false).expect("a second request");
@@ -277,7 +262,6 @@ fn a_stale_reply_does_not_open_the_popover_of_the_first_highlight() {
         NewHighlightApplied::Stale
     );
     assert_eq!(model.marks.popover, None);
-    // The second highlight still waits, and stays on the page.
     assert_eq!(
         shown(&model),
         [
@@ -325,7 +309,6 @@ fn a_new_popover_keeps_the_popover_of_the_stored_highlight_closed() {
     let mut model = reader();
     let server = Server::storing();
     let request = model.begin_highlight(0, false).expect("a request");
-    // Meanwhile, the user opens another highlight.
     assert!(model.open_highlight(&PlacedHighlight {
         id: "other".into(),
         start: 0,
@@ -352,7 +335,6 @@ fn a_new_popover_keeps_the_popover_of_the_stored_highlight_closed() {
 fn a_read_of_the_chapter_before_the_store_keeps_the_waiting_highlight() {
     let mut model = reader();
     model.begin_highlight(0, false).expect("a request");
-    // A load of the chapter that read it before the store, for example after a note.
     model.keep_chapter(0, 1, chapter(0, vec![]));
     assert_eq!(shown(&model), [(pending_id(1), 2..6, HighlightColor::Pink)]);
 }
@@ -400,7 +382,6 @@ fn a_new_selection_keeps_the_popover_of_the_stored_highlight_closed() {
     assert_eq!(model.marks.selection, Some(7..9));
     assert_eq!(model.marks.popover, None);
     assert_eq!(model.marks.made_for_note, None);
-    // The highlight is stored: it stays on the page.
     assert_eq!(
         shown(&model),
         [("made-1".to_owned(), 2..6, HighlightColor::Pink)]

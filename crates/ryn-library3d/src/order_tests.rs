@@ -159,8 +159,6 @@ fn blocks_without_a_year_stand_after_the_blocks_with_a_year() {
         year(book(2, "Late", a, g), 1960),
         book(3, "Undated A", a, g),
         year(book(4, "Early", a, g), 1920),
-        // The first book of this series has no year: the block takes the earliest
-        // year of its books.
         series(book(5, "Poirot 1", a, g), "Poirot", 1.0),
         year(series(book(6, "Poirot 2", a, g), "Poirot", 2.0), 1940),
     ];

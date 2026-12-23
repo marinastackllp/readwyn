@@ -198,8 +198,6 @@ fn last_read_lists_the_books_in_progress_first() {
     assert!(dune >= reading.len());
 }
 
-/// The core can count the facets from a list of all books. The counts must equal the
-/// counts of a new core, which reads them from the store, after each change.
 #[test]
 fn the_facets_follow_each_change_of_the_library() {
     let env = Env::new();
@@ -242,8 +240,6 @@ fn the_facets_follow_each_change_of_the_library() {
     all();
     assert_eq!(env.core.facets(&lib).unwrap(), from_store());
 
-    // A comic and a book without a status: the library list asks for the books first,
-    // so the sidebar shows these counts of the rows (every field of `Facets`).
     let Some(comic) = ryn_test_rules::private::file("corpus/comics/the-lantern-keeper-1.cbz")
     else {
         return;

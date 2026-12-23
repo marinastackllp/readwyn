@@ -1,7 +1,5 @@
 use super::*;
 
-/// The Adobe device description that the reading app of an Android Tolino writes at each
-/// start, with a namespace prefix.
 fn device_xml(class: &str, version: &str) -> String {
     format!(
         "<?xml version=\"1.0\"?>\n<adept:deviceInfo xmlns:adept=\"http://ns.adobe.com/adept\">\n  \
@@ -47,7 +45,6 @@ fn a_device_description_of_class_tolino_makes_an_android_tolino_with_its_firmwar
     assert_eq!(found[0].name, "TOLINO");
     assert_eq!(found[0].firmware.as_deref(), Some("16.2.2"));
 
-    // Another class is another device, for example a reader app on a phone.
     let other = dir.path().join("PHONE");
     write_device_xml(&other, &device_xml("mobile", "1.0"));
     assert!(!is_android_tolino(&other));
@@ -78,7 +75,6 @@ fn a_damaged_or_huge_device_description_is_no_tolino() {
         &format!("{padding}{}", device_xml("tolino", "16.2.2")),
     );
     assert!(!is_android_tolino(&huge));
-    // A symbolic link as device.xml tells nothing, even to a good description.
     #[cfg(unix)]
     {
         let good = dir.path().join("good.xml");
@@ -89,7 +85,6 @@ fn a_damaged_or_huge_device_description_is_no_tolino() {
         std::os::unix::fs::symlink(&good, folder.join("device.xml")).unwrap();
         assert!(!is_android_tolino(&linked));
     }
-    // A plain drive is no device at all.
     let drive = dir.path().join("USB");
     std::fs::create_dir_all(drive.join("Books")).unwrap();
     assert!(!is_android_tolino(&drive));
@@ -115,7 +110,6 @@ fn the_firmware_tells_if_a_folder_of_books_makes_a_collection() {
     assert_eq!(at(Some("1.9")), Some(true));
     assert_eq!(at(Some("16.2.2")), Some(true));
     assert_eq!(at(Some("1.6.0")), Some(false));
-    // A firmware that is no list of numbers is not known.
     assert_eq!(at(Some("16.2.2-beta")), None);
 }
 
@@ -174,7 +168,6 @@ fn a_book_goes_into_books_through_a_temporary_name_and_the_same_bytes_write_noth
         .map(|e| e.unwrap().file_name())
         .collect();
     assert_eq!(names.len(), 1, "no temporary file stays: {names:?}");
-    // A send writes only into `Books/`.
     for outside in [
         "Loose.epub",
         "Downloads/A.epub",

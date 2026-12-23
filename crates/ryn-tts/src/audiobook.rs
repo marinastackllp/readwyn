@@ -1,17 +1,3 @@
-//! Create audiobook: every sentence of a book in one voice, kept on this computer.
-//!
-//! - The folder holds one Ogg Opus file for each sentence, by its key, and
-//!   `audiobook.json` ([`Manifest`]). The manifest is written last: a folder without it
-//!   is an audiobook that is not complete.
-//! - A new run goes on from the files that are there: a stop or a quit loses nothing, and
-//!   leaves only whole files (`cache::Folder::put`).
-//!   `progress.json` ([`Kept`]) holds the voice and the percent of a run that did not
-//!   end, so the book screen can say what a new run goes on from.
-//! - A sentence that the audio cache has is copied, not spoken again.
-//! - A sentence that the voice cannot speak is skipped with a note in the log, and gets no
-//!   file. [`UNSPOKEN_IN_A_ROW`] sentences in a row that do not speak fail the run.
-//! - The audio plays only in Readwyn: the listening of the reader reads the folder first.
-
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Instant;
@@ -24,36 +10,28 @@ use crate::engine::Synth;
 use crate::narrator::{Book, Loader, OtherVoice, UNSPOKEN_IN_A_ROW, Voices, background_priority};
 use crate::text::audio_key;
 
-/// The name of the manifest in the folder of an audiobook.
 pub const MANIFEST: &str = "audiobook.json";
 
-/// The manifest of a complete audiobook: the voice and the revision of the voice that spoke
-/// it. The run writes it last, so a folder with a manifest holds a complete audiobook.
+/// Written last: a folder with a manifest is a complete audiobook.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Manifest {
     pub voice: String,
     pub revision: String,
 }
 
-/// The manifest of the audiobook in `folder`, if it is complete.
 pub fn manifest(folder: &Folder) -> Option<Manifest> {
     let bytes = std::fs::read(folder.dir().join(MANIFEST)).ok()?;
     serde_json::from_slice(&bytes).ok()
 }
 
-/// The name of the file of a run that did not end, in the folder of an audiobook.
 pub const PROGRESS: &str = "progress.json";
 
-/// What a run that did not end (a stop or a quit) left in the folder: its voice and the
-/// percent of the book that the folder holds. A new run goes on from it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Kept {
     pub voice: String,
     pub percent: u32,
 }
 
-/// The run of the audiobook in `folder` that did not end, if any. `None` for a complete
-/// audiobook.
 pub fn kept(folder: &Folder) -> Option<Kept> {
     if manifest(folder).is_some() {
         return None;
@@ -62,8 +40,6 @@ pub fn kept(folder: &Folder) -> Option<Kept> {
     serde_json::from_slice(&bytes).ok()
 }
 
-/// Writes what the run kept so far. The file is only a note for the book screen: a
-/// failed write loses no audio.
 fn write_kept(folder: &Folder, voice: &str, percent: u32) {
     let kept = Kept {
         voice: voice.to_owned(),
@@ -74,21 +50,15 @@ fn write_kept(folder: &Folder, voice: &str, percent: u32) {
     }
 }
 
-/// How far a run is: characters of text done, of the total, and how fast the voice
-/// speaks them on this computer.
 #[derive(Debug, Default)]
 pub struct Progress {
     pub done: AtomicU64,
     pub total: AtomicU64,
-    /// The characters that the voice spoke in this run. The files that the folder or the
-    /// audio cache had do not count.
     pub spoken: AtomicU64,
-    /// The milliseconds of work of the voice for `spoken`.
     pub spoken_ms: AtomicU64,
 }
 
 impl Progress {
-    /// The percent done, from 0 to 100. 0 before the total is known.
     pub fn percent(&self) -> u32 {
         let total = self.total.load(Ordering::Relaxed);
         if total == 0 {
@@ -98,8 +68,6 @@ impl Progress {
         (done * 100 / total) as u32
     }
 
-    /// An estimate of the seconds left: the characters left, at the speed of the voice
-    /// in this run. `None` before the voice spoke a sentence.
     pub fn seconds_left(&self) -> Option<u64> {
         let spoken = self.spoken.load(Ordering::Relaxed);
         if spoken == 0 {
@@ -118,7 +86,6 @@ pub enum Outcome {
     Stopped,
 }
 
-/// What a run of [`create`] needs.
 pub struct Job<'a> {
     pub book: &'a dyn Book,
     pub folder: &'a Folder,
@@ -126,14 +93,12 @@ pub struct Job<'a> {
     pub revision: &'a str,
     pub mark: &'a Mark,
     pub loader: Loader,
-    /// The voice of each other language, as in listening (`narrator::Setup::others`).
     pub others: HashMap<String, OtherVoice>,
     pub cache: Option<&'a AudioCache>,
     pub stop: &'a AtomicBool,
     pub progress: &'a Progress,
 }
 
-/// Speaks every sentence of the book into the folder.
 pub fn create(job: Job<'_>) -> Result<Outcome, String> {
     background_priority();
     let mut chapters = Vec::new();
@@ -150,19 +115,16 @@ pub fn create(job: Job<'_>) -> Result<Outcome, String> {
     job.progress.total.store(total as u64, Ordering::Relaxed);
     job.progress.done.store(0, Ordering::Relaxed);
     let mut voices = Voices::new(job.loader, job.others);
-    // The folder holds the sentences of an earlier run from the start of the book: a new
-    // run that goes through them again never says less than that run kept.
+    // A new run passes the kept sentences again: it must not say less than the earlier run kept.
     let before = kept(job.folder)
         .filter(|run| run.voice == job.voice)
         .map_or(0, |run| run.percent);
     let mut written = None;
-    // The sentences in a row that did not speak ([`UNSPOKEN_IN_A_ROW`]).
     let mut unspoken = 0;
     for sentence in chapters.iter().flatten() {
         if job.stop.load(Ordering::Relaxed) {
             return Ok(Outcome::Stopped);
         }
-        // A passage of another language: the voice of that language, if it loads.
         let lang = sentence
             .lang
             .as_deref()
@@ -181,7 +143,6 @@ pub fn create(job: Job<'_>) -> Result<Outcome, String> {
         };
         let key = audio_key(&sentence.text, &voice_id, &revision);
         if job.folder.has(&key) {
-            // The folder has the sentence from an earlier run.
         } else if let Some(bytes) = job.cache.and_then(|c| c.get(&key)) {
             job.folder
                 .put(&key, &bytes)
@@ -201,7 +162,6 @@ pub fn create(job: Job<'_>) -> Result<Outcome, String> {
                     }
                     // Not UI text: a note of the log for developers.
                     log::warn!("Create audiobook skips a sentence: {e}");
-                    // The sentence has no file: listening asks the voice for it.
                     job.progress
                         .done
                         .fetch_add(sentence.text.len() as u64, Ordering::Relaxed);
@@ -221,7 +181,6 @@ pub fn create(job: Job<'_>) -> Result<Outcome, String> {
         job.progress
             .done
             .fetch_add(sentence.text.len() as u64, Ordering::Relaxed);
-        // After the first sentence and at each new percent: a stop or a quit keeps it.
         let percent = job.progress.percent().max(before);
         if written != Some(percent) {
             write_kept(job.folder, job.voice, percent);
@@ -235,13 +194,10 @@ pub fn create(job: Job<'_>) -> Result<Outcome, String> {
     let json = serde_json::to_vec_pretty(&manifest).map_err(|e| e.to_string())?;
     ryn_api::fs_temp::replace(&job.folder.dir().join(MANIFEST), &json)
         .map_err(|e| file_error(job.folder.dir(), e))?;
-    // The audiobook is complete: nothing waits for a new run.
     let _ = std::fs::remove_file(job.folder.dir().join(PROGRESS));
     Ok(Outcome::Done(manifest))
 }
 
-/// How fast `synth` speaks on this computer: seconds of speech for each second of work.
-/// [`crate::catalog::Quality::Natural`] voices below [`KEEPS_UP`] prepare ahead.
 pub fn real_time_factor(synth: &mut dyn Synth) -> Result<f32, String> {
     // Not UI text: the text of the measurement of the speed of a voice: nobody hears it.
     synth.speak("Hello.").map_err(|e| e.to_string())?;
@@ -254,12 +210,9 @@ pub fn real_time_factor(synth: &mut dyn Synth) -> Result<f32, String> {
     Ok(pcm.len() as f32 / RATE as f32 / work)
 }
 
-/// The real-time factor that a voice needs to keep up with listening, with room for a
-/// faster speed and for the rest of the computer.
+/// With room for a faster speed and for the rest of the computer.
 pub const KEEPS_UP: f32 = 2.0;
 
-/// The words of an error of a file of the audiobook in `dir`: the message of a fault of the
-/// computer, else the error.
 fn file_error(dir: &std::path::Path, error: std::io::Error) -> String {
     ryn_api::fault::io_error(dir, &error).message
 }

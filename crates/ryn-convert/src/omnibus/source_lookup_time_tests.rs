@@ -1,12 +1,8 @@
-//! The lookups of a book to merge or split take a map, not a walk of the manifest:
-//! a book of 50,000 chapters reads and finds each item in linear time.
-
 use super::*;
 
 use std::io::Write;
 use std::time::Duration;
 
-/// An EPUB 3 of `chapters` chapters `c{i}.xhtml`, each in the spine.
 fn many_chapters(chapters: usize) -> Vec<u8> {
     let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     let stored =
@@ -41,8 +37,6 @@ fn many_chapters(chapters: usize) -> Vec<u8> {
 fn a_book_of_many_chapters_finds_each_item_in_linear_time() {
     let chapters = 50_000;
     let epub = many_chapters(chapters);
-    // The CPU time (`ryn_test_rules::cpu`): a run under nextest took 3.7 s (2026-12-18), so
-    // the budget is about ten times that.
     let counts = ryn_test_rules::cpu::within(
         Duration::from_secs(40),
         "the lookups of 50,000 chapters",

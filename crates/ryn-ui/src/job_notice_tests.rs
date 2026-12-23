@@ -1,15 +1,11 @@
 use super::*;
 
-/// `HealthMissingFound.dc.html`: the × of the notice is 14 px, and the rule
-/// `.notice.info svg` colours it in `accent-ink` over the `icon` of the button.
 #[test]
 fn the_close_button_of_a_notice_is_a_small_cross_in_the_accent_ink() {
     let t = Theme::default_theme();
     assert_eq!(dismiss_icon(t), (14., t.colors.accent_ink));
 }
 
-/// The second line of the notice of a run started with "·" in Tamil: "· தற்போது: Piranesi"
-/// (U13). Each "·" stays on the line of the word before it.
 #[test]
 fn the_line_of_a_run_keeps_the_dot_after_the_headline() {
     let (text, headline) = running_line(

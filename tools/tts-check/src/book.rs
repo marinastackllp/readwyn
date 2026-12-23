@@ -1,40 +1,5 @@
-//! The check of a book: a voice reads chapters of real books through the path of the
-//! app, Whisper writes the audio back as text, and the words are compared with the
-//! words that a person reads aloud.
-//!
-//! - The path of the app: the render tree of each chapter (`ryn_reader::ReaderDoc`),
-//!   [`text::chapter_sentences`], [`text::join_short`] with the fewest words of the
-//!   engine, and the voice ([`ryn_tts::engine::load`]), as `crates/ryn-tts/examples/narrate.rs`
-//!   does. One unit is one call of the voice.
-//! - The text of a book of Project Gutenberg starts after the line "*** START OF THE
-//!   PROJECT GUTENBERG EBOOK" and ends before "*** END OF". A chapter with fewer than
-//!   [`MIN_CHAPTER_WORDS`] words of paragraphs, in the text or in the cells of a table
-//!   (a title page, a table of contents), is left out. Each part of a chapter that starts at a heading gives at most
-//!   `chapter_words` words, and each book at most `words` words: the check sees the start
-//!   of many chapters of the book, with their headings. If a book has too few parts for
-//!   `words` words, the most words of a part doubles until it has.
-//! - Whisper takes up to 30 s of audio at once. The units that the voice reads go to
-//!   Whisper together, in the order of the book, with the pause of the narrator between them, up to `pack` seconds: Whisper reads a
-//!   window of 30 s in the same time as a window of 5 s. The words that Whisper writes
-//!   for a window are aligned with the expected words of its units, and each word goes
-//!   to the unit of its expected word. `pack` 0 sends each unit alone.
-//! - The expected words ([`expected`]) and the words of Whisper go through the
-//!   normalisation of the pronunciation check ([`words::normalize`]).
-//!
-//! - `reuse` names the `units.json` of an earlier run of the same voice and the same
-//!   Whisper model; the check refuses the file of another run. A unit with the
-//!   same book, chapter, book text, and voice input as a unit of that run keeps the words
-//!   that Whisper wrote for it there: the voice does not read it again. A check after a
-//!   change of the text steps reads only the units that the change touched, with
-//!   [`REUSE_CONTEXT`] units before and after each, and these units share the windows of
-//!   Whisper. The key holds the voice input (the text after the text steps), not the
-//!   phonemes: after a change of a phonemizer (an English word that misaki lacks), run the
-//!   voice without `reuse`.
-//!
-//! The output folder gets `report.md` (the word error rate, then one line for each unit:
-//! the text of the book, the text that the voice got, the text of Whisper, and the word
-//! edits), `units.json` (the same, for a later comparison), and `audio/` (the audio of
-//! each unit as Ogg Opus).
+//! After a change of a phonemizer, run without `reuse`: the key of a unit holds the voice input,
+//! not the phonemes.
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -50,41 +15,31 @@ use ryn_tts::text::{self, Sentence};
 use crate::whisper::{self, Recognizer};
 use crate::words::{self, Edit, Step};
 
-/// The fewest words of paragraphs of a chapter that the check reads.
 pub const MIN_CHAPTER_WORDS: usize = 150;
 
-/// The longest audio that Whisper takes, in seconds.
 const WHISPER_SECONDS: f64 = 30.0;
 
 pub struct Options {
     pub tools: PathBuf,
     pub voice: String,
     pub books: Vec<PathBuf>,
-    /// The most words of each book.
     pub words: usize,
-    /// The most words of each chapter.
     pub chapter_words: usize,
-    /// The most seconds of audio of one call of Whisper; 0 for one unit per call.
     pub pack: f64,
     pub model: PathBuf,
     pub model_name: String,
     pub out: PathBuf,
-    /// The `units.json` of an earlier run whose heard words an unchanged unit keeps.
     pub reuse: Option<PathBuf>,
 }
 
-/// One call of the voice.
 #[derive(Debug, Clone)]
 pub struct Unit {
-    /// The file stem of the book.
     pub book: String,
     pub chapter: u32,
     pub heading: bool,
-    /// The text of the book, as [`text::chapter_sentences`] gives it.
     pub text: String,
 }
 
-/// A unit with what the voice and Whisper made of it.
 struct Done {
     unit: Unit,
     input: String,
@@ -95,23 +50,18 @@ struct Done {
     error: Option<String>,
 }
 
-/// True if a sentence of a book of Project Gutenberg marks the start of the text.
 fn gutenberg_start(text: &str) -> bool {
     let upper = text.to_uppercase();
     upper.contains("START OF THE PROJECT GUTENBERG")
         || upper.contains("START OF THIS PROJECT GUTENBERG")
 }
 
-/// True if a sentence of a book of Project Gutenberg marks the end of the text.
 fn gutenberg_end(text: &str) -> bool {
     let upper = text.to_uppercase();
     upper.contains("END OF THE PROJECT GUTENBERG")
         || upper.contains("END OF THIS PROJECT GUTENBERG")
 }
 
-/// The words of the paragraphs of a chapter, with the paragraphs in the cells of its
-/// tables: a play of Project Gutenberg (R.U.R., #13083) has its lines in a table, with
-/// the name of the speaker in one cell and the line in the next.
 fn paragraph_words(chapter: &RenderChapter) -> usize {
     let words = |t: &ryn_api::TextBlock| -> usize {
         if t.role != BlockRole::Paragraph {
@@ -136,8 +86,6 @@ fn paragraph_words(chapter: &RenderChapter) -> usize {
         .sum()
 }
 
-/// The units of the chapters of a book, as the narrator speaks them: at most `words`
-/// words, at most `chapter_words` of each chapter.
 pub fn book_units(
     path: &Path,
     min_words: usize,
@@ -154,13 +102,11 @@ pub fn book_units(
     let chapters: Vec<RenderChapter> = (0..doc.chapters().len())
         .filter_map(|i| doc.chapter(i).ok())
         .collect();
-    // A book without the marks of Project Gutenberg starts at its first chapter.
     let marked = chapters.iter().any(|c| {
         text::chapter_sentences(c)
             .iter()
             .any(|s| gutenberg_start(&s.text))
     });
-    // A book with few parts gives its words from longer parts.
     let mut part_words = chapter_words.max(1);
     loop {
         let out = select(&book, &chapters, marked, min_words, words, part_words);
@@ -172,7 +118,6 @@ pub fn book_units(
     }
 }
 
-/// The units of `chapters`: at most `part_words` words of each part, `words` words in all.
 fn select(
     book: &str,
     chapters: &[RenderChapter],
@@ -197,8 +142,7 @@ fn select(
             if marked && gutenberg_end(&sentence.text) {
                 break 'chapters;
             }
-            // A heading starts a part of its own: a file of Project Gutenberg holds many
-            // chapters of the book.
+            // A file of Project Gutenberg holds many chapters of the book.
             if sentence.heading {
                 taken = 0;
             }
@@ -222,11 +166,6 @@ fn select(
     out
 }
 
-/// The words that a person reads aloud for the text `text` of a book in the language of
-/// `tag`, through the normalisation of the pronunciation check. A person reads "Chapter
-/// IV" as "Chapter 4", "&" as a word, and does not read a note mark: the reading follows
-/// the rules of the text of a book ([`ryn_tts::phonemes::book_text`]). The check of
-/// these rules is the reviewer, who sees the text of the book beside them.
 pub fn expected(tag: &str, text: &str) -> Vec<String> {
     let lang = catalog::primary(tag);
     words::normalize(
@@ -235,7 +174,6 @@ pub fn expected(tag: &str, text: &str) -> Vec<String> {
     )
 }
 
-/// `text` without the marks of notes in brackets: "[12]", "[A]", "[*]".
 fn without_note_marks(text: &str) -> String {
     let chars: Vec<char> = text.chars().collect();
     let mut out = String::with_capacity(text.len());
@@ -257,11 +195,7 @@ fn without_note_marks(text: &str) -> String {
     out
 }
 
-/// The units of one window of Whisper: the index of each unit, and the expected words and
-/// the samples at 16 kHz of each unit.
 struct Window {
-    /// The index of each unit of the window, in the order of the book. A unit that keeps
-    /// its heard words (`reuse`) leaves a gap.
     indexes: Vec<usize>,
     units: Vec<(Vec<String>, Vec<f32>)>,
 }
@@ -274,15 +208,10 @@ impl Window {
     }
 }
 
-/// The units before and after a unit that the voice reads again that it reads again too,
-/// so that Whisper hears the unit in its context (`reuse`).
 const REUSE_CONTEXT: usize = 2;
 
-/// The pause between two units of a window: the pause of the narrator between two
-/// sentences.
 const PAUSE: f32 = ryn_tts::narrator::PAUSE_SENTENCE;
 
-/// What the synthesis thread sends.
 enum Spoken {
     Unit {
         index: usize,
@@ -294,7 +223,6 @@ enum Spoken {
         input: String,
         error: String,
     },
-    /// A unit of the earlier run: its heard words and its seconds of audio.
     Reused {
         index: usize,
         input: String,
@@ -303,10 +231,8 @@ enum Spoken {
     },
 }
 
-/// The key of a unit in an earlier run: book, chapter, book text, voice input.
 type Key = (String, u32, String, String);
 
-/// A unit of an earlier run.
 #[derive(Debug, Clone, PartialEq)]
 struct Old {
     heard: Vec<String>,
@@ -314,9 +240,6 @@ struct Old {
     audio: PathBuf,
 }
 
-/// The units of the `units.json` at `path`; `None` for a unit whose voice failed.
-/// A key of several units ("JUHANI." before each speech of a play) holds the units in
-/// their order, so each of them keeps its own heard words.
 type Earlier = std::collections::HashMap<Key, std::collections::VecDeque<Option<Old>>>;
 
 fn earlier(path: &Path, voice: &str, model: &str) -> Result<Earlier, String> {
@@ -356,12 +279,6 @@ fn earlier(path: &Path, voice: &str, model: &str) -> Result<Earlier, String> {
     Ok(out)
 }
 
-/// What each unit of `keys` keeps from the earlier run;
-/// `None` for a unit that the voice reads again.
-///
-/// A unit keeps its heard words only if the units around it keep theirs too: a unit
-/// that the voice reads again goes to Whisper with its neighbours, as in the
-/// earlier run. Whisper hears a short unit alone ("JUHANI.") worse.
 fn keep(keys: &[Key], mut reused: Earlier) -> Vec<Option<Old>> {
     let mut old: Vec<Option<Old>> = keys
         .iter()
@@ -430,8 +347,8 @@ pub fn run(opts: &Options) -> Result<(), String> {
     let (tx, rx) = mpsc::sync_channel::<Spoken>(16);
     let folder = pack_folder(&opts.tools, voice);
     let to_read = units.clone();
-    // The audio stands beside `audio/` until the report is written: `reuse` can name the
-    // earlier run of the same folder, whose audio the kept units still need.
+    // The audio stands beside `audio/` until the report is written: `reuse` can name the earlier
+    // run of the same folder.
     let new_audio = tempfile::Builder::new()
         .prefix("audio-")
         .tempdir_in(&opts.out)
@@ -588,8 +505,6 @@ pub fn run(opts: &Options) -> Result<(), String> {
     Ok(())
 }
 
-/// The voice reads `units`, and `audio` gets the audio of each unit; a unit that keeps its
-/// heard words of the earlier run keeps its audio too. Gives the seconds of the synthesis.
 fn speak_units(
     engine: &mut dyn Synth,
     units: &[Unit],
@@ -646,13 +561,10 @@ fn speak_units(
     seconds
 }
 
-/// The file of the audio of unit `index` in `audio/`.
 fn audio_name(index: usize) -> String {
     format!("{index:05}.opus")
 }
 
-/// Moves the audio of a run from `new` into `audio`, in place of the audio of the units of
-/// an earlier run. Each other file of `audio` stays.
 fn place_audio(new: &Path, audio: &Path) -> Result<(), String> {
     let error = |e: std::io::Error| format!("{}: {e}", audio.display());
     for file in std::fs::read_dir(audio).map_err(error)? {
@@ -670,7 +582,6 @@ fn place_audio(new: &Path, audio: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Writes `report.md` and `units.json` into `out`.
 fn write(
     out: &Path,
     voice: &VoiceSpec,
@@ -691,9 +602,6 @@ fn write(
         .map_err(|e| format!("{}: {e}", out.display()))
 }
 
-/// Scores the heard words of the `units.json` at `units` again, against the expected
-/// words of today ([`expected`]), and writes the report into `out`. Two runs compare
-/// with the same expected words: a change of the rules of the reading changes both.
 pub fn rescore(units: &Path, out: &Path) -> Result<(), String> {
     let json = std::fs::read_to_string(units).map_err(|e| format!("{}: {e}", units.display()))?;
     let value: serde_json::Value =
@@ -739,11 +647,8 @@ pub fn rescore(units: &Path, out: &Path) -> Result<(), String> {
     write(out, voice, &model, &done, &report)
 }
 
-/// The expected words, the heard words, and the edits of each unit of a window.
 pub type Heard = (Vec<String>, Vec<String>, Vec<Edit>);
 
-/// `pcm` in parts of at most [`WHISPER_SECONDS`], each cut at the quietest place of the last
-/// seconds before the limit.
 fn whisper_parts(mut pcm: &[f32]) -> Vec<&[f32]> {
     let samples = |seconds: f64| (seconds * f64::from(whisper::RATE)) as usize;
     let limit = samples(WHISPER_SECONDS);
@@ -765,7 +670,6 @@ fn whisper_parts(mut pcm: &[f32]) -> Vec<&[f32]> {
     parts
 }
 
-/// Whisper writes the window as text ([`split`]).
 fn transcribe(
     window: &Window,
     recognizer: &mut Recognizer,
@@ -795,9 +699,6 @@ fn transcribe(
     Ok(split(&expected, &words::normalize(lang, &text)))
 }
 
-/// The heard words of a window, aligned with the expected words of its units: each
-/// heard word goes to the unit of the expected word that it aligns with, and a word that
-/// Whisper adds goes to the unit of the expected word before it.
 pub fn split(expected: &[Vec<String>], heard: &[String]) -> Vec<Heard> {
     let mut owner = Vec::new();
     let mut reference = Vec::new();
@@ -893,7 +794,6 @@ fn report(
         if synth_seconds > 0.0 {
             format!("{:.1}× real time", audio_seconds / synth_seconds)
         } else {
-            // A score of an earlier run (`rescore`) has no synthesis.
             "—".to_owned()
         },
     );

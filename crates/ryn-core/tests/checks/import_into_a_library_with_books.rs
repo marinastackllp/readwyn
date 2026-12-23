@@ -1,7 +1,3 @@
-//! An import of a calibre library into a library that has books: the scan lists the
-//! books, the match tells which books the library has, and the import gives each book a new
-//! ID and leaves out the books that the user left out.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -59,7 +55,6 @@ fn a_scan_lists_each_book_with_its_details_and_its_estimate() {
         dune.identifiers.get("isbn").map(String::as_str),
         Some("9780441013593")
     );
-    // The match reads no other identifier.
     assert!(!dune.identifiers.contains_key("goodreads"));
     assert!(dune.uuid.is_some());
     assert!(!dune.comic);
@@ -73,11 +68,9 @@ fn a_library_has_the_books_of_an_earlier_import_and_the_books_that_match() {
     let env = Env::new();
     let imported = env.imported();
     let scan = env.core.scan_calibre(None).unwrap();
-    // An earlier import of the same calibre library has every book.
     let matches = env.core.calibre_matches(&imported, &scan.list).unwrap();
     assert_eq!(matches, vec![true; scan.list.len()]);
 
-    // A library with one added book has only the book that matches it by title and author.
     let home = env.core.create_library("Home").unwrap().id;
     let emma = env.file(
         "emma.epub",
@@ -95,7 +88,6 @@ fn a_library_has_the_books_of_an_earlier_import_and_the_books_that_match() {
         .collect();
     assert_eq!(have, ["Emma"]);
 
-    // A removed book does not count.
     env.core.remove_book(&home, added[0]).unwrap();
     let matches = env.core.calibre_matches(&home, &scan.list).unwrap();
     assert!(matches.iter().all(|have| !have));
@@ -108,7 +100,6 @@ fn an_import_into_a_library_with_books_gives_new_ids_and_leaves_out_the_skipped_
     let before = ids(&env, &library);
     let highest = before.iter().max().copied().unwrap();
     let scan = env.core.scan_calibre(None).unwrap();
-    // The user imports a second copy of Dune only.
     let skip: Vec<BookId> = scan
         .list
         .iter()
@@ -135,9 +126,7 @@ fn an_import_into_a_library_with_books_gives_new_ids_and_leaves_out_the_skipped_
     assert_eq!(new, [BookId(highest.0 + 1)]);
     let copy = env.core.book(&library, new[0]).unwrap();
     assert_eq!(copy.row.title, "Dune");
-    // The Details tab names the calibre book ID, not the new ID.
     assert_eq!(copy.origin, BookOrigin::Calibre { book: 1 });
-    // The first copy stays as it was.
     assert_eq!(
         env.core.book(&library, BookId(1)).unwrap().row.title,
         "Dune"

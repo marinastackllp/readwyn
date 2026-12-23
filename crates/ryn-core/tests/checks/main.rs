@@ -1,10 +1,5 @@
-//! The integration tests of this crate, and its checks: fuzz regressions, security
-//! proofs, and mutation gaps. One binary for the crate, so that it links once. Each file
-//! of this folder is one module: run the tests of one file with
-//! `cargo test -p ryn-core --test checks <file>::`. A test that changes the state of its
-//! process (the time zone, the environment, the current folder) stays a binary of its own,
-//! for example `crates/ryn-core/tests/added_pubdate_zone.rs` and
-//! `crates/ryn-core/tests/sync_date_read_zone.rs`.
+//! A test that changes the state of its process (the time zone, the environment, the current
+//! folder) stays a binary of its own.
 #![allow(
     clippy::duplicate_mod,
     reason = "each check module includes the test support as a module of its own"

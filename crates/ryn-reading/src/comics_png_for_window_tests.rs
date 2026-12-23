@@ -1,7 +1,3 @@
-//! A PNG page goes into the pages folder without the chunks that the window keeps beside
-//! the pixels (`ryn_formats::raster::png_for_window`): the window
-//! inflates the colour profile of a PNG and keeps each of its text chunks.
-
 use std::io::Write;
 
 use super::*;
@@ -13,7 +9,6 @@ fn chunk(out: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
     out.extend_from_slice(&[0; 4]);
 }
 
-/// A PNG of 16 x 24 pixels of RGBA: its header, the chunks `extra`, and its end.
 fn png(extra: &[(&[u8; 4], &[u8])]) -> Vec<u8> {
     let mut out = b"\x89PNG\r\n\x1a\n".to_vec();
     let mut header = Vec::new();
@@ -50,7 +45,6 @@ fn sec_a_png_page_with_a_colour_profile_is_kept_without_it() {
     let folder = dir.path().join("pages");
     let first = extract_page(&table, &archive, &folder, 0).unwrap();
     assert_eq!(std::fs::read(first).unwrap(), png(&[]));
-    // A page that the window decodes as it is keeps its bytes.
     let second = extract_page(&table, &archive, &folder, 1).unwrap();
     assert_eq!(
         std::fs::read(second).unwrap(),

@@ -1,5 +1,3 @@
-//! A merge of duplicates gives the kept book the time read of the other book once.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -10,7 +8,6 @@ use ryn_fixtures::books::{self, BookSpec};
 use ryn_store::StepClock;
 use support::{Env, START};
 
-/// A text of `count` words that does not repeat in runs.
 fn prose(seed: u64, count: usize) -> Vec<String> {
     const WORDS: [&str; 24] = [
         "river", "lamp", "stone", "quiet", "window", "harbour", "letter", "winter", "garden",
@@ -70,7 +67,6 @@ fn a_merge_keeps_the_time_read_of_the_other_book_once() {
         "the kept book was never read"
     );
 
-    // The reader reads the other book for 120 seconds in the reader.
     let reader = env.core.open_reader(&lib, other).unwrap();
     clock.advance(60);
     env.core
@@ -107,10 +103,7 @@ fn a_merge_keeps_the_time_read_of_the_other_book_once() {
     );
 }
 
-/// "Dune" of the standard calibre library: 36,000 s of Kobo time read
-/// (`kobo_time_spent_reading`), never opened in the Readwyn reader.
 const DUNE: BookId = BookId(1);
-/// "Emma" of the standard calibre library: no time read.
 const EMMA: BookId = BookId(3);
 const DUNE_KOBO_SECONDS: u64 = 36_000;
 
@@ -126,7 +119,6 @@ fn a_merge_keeps_the_kobo_time_of_the_other_book_when_the_kept_book_was_read_her
     );
     assert_eq!(time_read(&env, &lib, EMMA), None, "Emma was never read");
 
-    // The user reads Emma for two minutes in the Readwyn reader.
     let reader = env.core.open_reader(&lib, EMMA).unwrap();
     clock.advance(60);
     env.core
@@ -144,7 +136,6 @@ fn a_merge_keeps_the_kobo_time_of_the_other_book_when_the_kept_book_was_read_her
     let reader_seconds = time_read(&env, &lib, EMMA).expect("the reader recorded time read");
     assert!(reader_seconds > 0);
 
-    // Library health: "Merge" keeps Emma and removes Dune.
     env.core
         .merge_duplicates(
             &lib,
@@ -156,9 +147,6 @@ fn a_merge_keeps_the_kobo_time_of_the_other_book_when_the_kept_book_was_read_her
         )
         .unwrap();
 
-    // The time read of the device comes over only if the kept book has none. The time
-    // read of the device of a book is its time read less its records of time in the
-    // reader: Emma has 0 s of device time.
     assert_eq!(
         time_read(&env, &lib, EMMA),
         Some(reader_seconds + DUNE_KOBO_SECONDS),

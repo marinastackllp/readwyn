@@ -1,7 +1,3 @@
-// All books of a scene are one InstancedMesh: one box geometry, and one transform and colour for
-// each book. A shader draws the spine, the page edges, and the bands. The nearest books get
-// their title from a texture atlas; the atlas slots follow the camera.
-
 import * as THREE from 'three';
 import { measure } from './physical.js';
 import { styleSpine, paletteFor, mangaAccent } from './generate.js';
@@ -10,12 +6,10 @@ import { spineTitle } from './owner.js';
 import { rngFor } from './rng.js';
 import { GI, BAKE } from './gi.js';
 
-// The accent colour of Settings › Appearance (URL `accent=`): the slips of Next up books.
 const ACCENTS = { cobalt: '#2f5bff', mint: '#2dd4bf', ember: '#ff5a1f', lime: '#c8ff00', magenta: '#ff2e88' };
 const accentParam = new URLSearchParams(location.search).get('accent') ?? 'cobalt';
 export const ACCENT = ACCENTS[accentParam.toLowerCase()] ?? (/^#?[0-9a-f]{6}$/i.test(accentParam) ? '#' + accentParam.replace('#', '') : ACCENTS.cobalt);
 
-// Gives each book its size and the style of its spine.
 export function prepareBooks(books) {
   for (const b of books) {
     measure(b);
@@ -103,7 +97,6 @@ varying vec3 vBookX;
 float spineBend = 0.0;
 `;
 
-// Runs after <color_fragment>. Sets diffuseColor, and the book's roughness, metalness, and occlusion.
 const FRAG_BODY = /* glsl */ `
 vec3 sz = vBookSize * 1000.0;
 float mx = (vBookP.x + 0.5) * sz.x;
@@ -219,7 +212,6 @@ bookAO *= mix(0.45, 1.0, smoothstep(0.0, 14.0, my));
 `;
 
 export class BookSet {
-  // `placements` is a list of {book, bay, shelf, x, lean, inset, pull}.
   constructor(placements, { renderer } = {}) {
     this.placements = placements;
     this.books = placements.map((p) => p.book);
@@ -240,8 +232,7 @@ export class BookSet {
     geo.setAttribute('aExtra', new THREE.InstancedBufferAttribute(aExtra, 4));
     geo.setAttribute('aBand', new THREE.InstancedBufferAttribute(aBand, 3));
 
-    // The atlas of spine textures: a render target that the GPU writes. It holds premultiplied
-    // sRGB values; the book shader decodes them.
+    // It holds premultiplied sRGB values; the book shader decodes them.
     this.atlasTarget = new THREE.WebGLRenderTarget(ATLAS.size, ATLAS.size, {
       depthBuffer: false,
       generateMipmaps: true,
@@ -276,14 +267,12 @@ export class BookSet {
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     mesh.frustumCulled = false;
-    // The books draw after the walls and the furniture, so that the depth test rejects the books
-    // behind a wall before their shader runs. Without it, a view from the far end of a large hall
-    // shades every book of the rooms near the entrance.
+    // After the walls, so that the depth test rejects the books behind a wall before their shader
+    // runs.
     mesh.renderOrder = 2;
     this.mesh = mesh;
     this.group.add(mesh);
 
-    // Paper slips of unread books and ribbons of the books being read.
     const unread = placements.filter((p) => p.book.status === 'unread');
     const reading = placements.filter((p) => p.book.status === 'reading');
     this.slips = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 }), Math.max(1, unread.length));
@@ -318,7 +307,6 @@ export class BookSet {
       aMat.set([b.roughness, MATERIAL_KIND[b.material] ?? 0, b.band ?? 0, b.foil ? 1 : 0], i * 4);
       const seed = rngFor(b.id, 'seed').next();
       aExtra.set([baked ? 1 : p.ao ?? 1, seed, b.hard ? 1 : 0, rngFor(b.id, 'fade').next()], i * 4);
-      // The world box for picking, without the lean.
       box.makeEmpty();
       for (const sx of [-0.5, 0.5]) for (const sy of [-0.5, 0.5]) for (const sz of [-0.5, 0.5]) {
         box.expandByPoint(new THREE.Vector3(sx, sy, sz).applyMatrix4(m));
@@ -327,26 +315,21 @@ export class BookSet {
       const c = box.getCenter(new THREE.Vector3());
       this.centres.set([c.x, c.y, c.z], i * 3);
 
-      // Slips and ribbons are placed in the frame of the book without its scale.
       const rigid = new THREE.Matrix4().multiplyMatrices(p.bay.matrix, this.localMatrix(p, true));
       if (b.status === 'unread') {
         const r = rngFor(b.id, 'slip');
-        // A thin paper slip that sticks out 1.2 to 1.8 cm, about 4 cm behind the spine, turned a
-        // little and leaning, as a bookmark does.
         const slipH = 0.07, slipD = 0.024, out = r.range(0.012, 0.018);
         const sm = new THREE.Matrix4().compose(
           new THREE.Vector3(r.range(-0.15, 0.15) * b.w, b.h / 2 + out - slipH / 2, b.d / 2 - 0.035 - slipD / 2),
           new THREE.Quaternion().setFromEuler(new THREE.Euler(r.range(-0.12, 0.12), (r.chance(0.5) ? 1 : -1) * r.range(0.08, 0.2), 0)),
           new THREE.Vector3(0.0003, slipH, slipD));
         this.slips.setMatrixAt(si, rigid.clone().multiply(sm));
-        // A Next up book has a slip in the accent colour; a To read book a plain one.
         const nextUp = b.nextUp ?? rngFor(b.id, 'next').chance(0.12);
         this.slips.setColorAt(si, colour.set(nextUp ? ACCENT : r.pick(['#ece5d3', '#e8e0cc', '#efe9db', '#e4dfd2'])));
         this.slipOf.set(i, si);
         si++;
       }
       if (b.status === 'reading') {
-        // The ribbon hangs below the book in front of the shelf edge. Its length shows the progress.
         const len = 0.012 + b.progress * 0.17;
         const rm = new THREE.Matrix4().compose(
           new THREE.Vector3(b.w * 0.15, -b.h / 2 + (0.02 - len) / 2, b.d / 2 - 0.006),
@@ -360,7 +343,6 @@ export class BookSet {
     mesh.instanceMatrix.needsUpdate = true;
     mesh.instanceColor.needsUpdate = true;
 
-    // Groups the books by bay for picking and for the atlas.
     this.bays = [];
     const byBay = new Map();
     placements.forEach((p, i) => {
@@ -372,15 +354,13 @@ export class BookSet {
     });
     this.byBay = byBay;
 
-    // Atlas slots.
     this.cols = Math.floor(ATLAS.size / ATLAS.slotW);
     this.rows = Math.floor(ATLAS.size / ATLAS.slotH);
     this.slotCount = this.cols * this.rows;
     this.slotOwner = new Int32Array(this.slotCount).fill(-1);
     this.bookSlot = new Int32Array(n).fill(-1);
-    // Each new spine is uploaded as a small texture of its own and copied into its slot by the GPU,
-    // at most 12 per frame. Writing into the atlas from the CPU would wait for the frames that still
-    // use it.
+    // Each new spine is a small texture that the GPU copies into its slot. Writing into the atlas
+    // from the CPU would wait for the frames that still use it.
     this.stripCount = 12;
     this.slotCanvas = document.createElement('canvas');
     this.slotCanvas.width = ATLAS.slotW;
@@ -406,8 +386,6 @@ export class BookSet {
       this.copyScene.add(m);
     }
     this.oldStrips = [];
-    // A worker draws the spines, so that text rasterisation never delays a frame. Without a worker
-    // (no OffscreenCanvas, or the worker fails), the page draws them itself.
     this.worker = null;
     this.workerReady = false;
     this.jobs = new Map();
@@ -447,7 +425,6 @@ export class BookSet {
       rigid ? new THREE.Vector3(1, 1, 1) : new THREE.Vector3(b.w, b.h, b.d));
   }
 
-  // Hides or shows one book, with its slip and ribbon.
   setVisible(i, visible) {
     const zero = new THREE.Matrix4().makeScale(0, 0, 0);
     this.mesh.setMatrixAt(i, visible ? this.matrices[i] : zero);
@@ -476,7 +453,6 @@ export class BookSet {
     }
   }
 
-  // The nearest book that the ray hits, as {index, distance}, or null.
   raycast(ray, maxDistance = 8) {
     const o = ray.origin, d = ray.direction;
     const inv = [1 / d.x, 1 / d.y, 1 / d.z];
@@ -511,7 +487,6 @@ export class BookSet {
     this.worker?.terminate();
     this.worker = null;
     this.workerReady = false;
-    // Slots that wait for the worker go back to the queue.
     for (const { i, slot } of this.jobs.values()) {
       if (this.slotOwner[slot] === i) {
         this.slotOwner[slot] = -1;
@@ -521,7 +496,6 @@ export class BookSet {
     this.jobs.clear();
   }
 
-  // Takes a free slot for book i, and evicts the book that held it.
   takeSlot(i) {
     const slot = this.freeSlot();
     if (slot < 0) return -1;
@@ -536,7 +510,6 @@ export class BookSet {
     return slot;
   }
 
-  // Assigns atlas slots to the nearest visible books and draws their spines. Call once per frame.
   updateAtlas(camera, frustum, budget = 10) {
     const r = this.renderer;
     if (!this.atlasReady) {
@@ -553,11 +526,9 @@ export class BookSet {
     this.lastDrawn = 0;
     if (this.frame % 4 === 1 || this.pending.length === 0) this.chooseBooks(camera, frustum);
     const t0 = performance.now();
-    // Each upload is one texture of one spine, copied into its slot by a quad.
     const uploads = [];
     if (this.worker) {
       if (!this.workerReady) return;
-      // Sends new jobs: at most 48 spines wait for the worker at a time.
       const jobs = [];
       while (this.pending.length && this.jobs.size + jobs.length < 48) {
         const i = this.pending.shift();
@@ -570,7 +541,6 @@ export class BookSet {
         jobs.push({ id, book: { id: b.id, w: b.w, h: b.h, band: b.band, spineTitle: b.spineTitle, caps: b.caps, surname: b.surname, author: b.author, format: b.format, seriesIndex: b.seriesIndex, font: b.font, text: b.text } });
       }
       if (jobs.length) this.worker.postMessage({ type: 'draw', jobs });
-      // Uploads the spines that the worker has drawn.
       while (this.drawn.length && uploads.length < Math.min(budget, this.stripCount)) {
         const res = this.drawn.shift();
         const job = this.jobs.get(res.id);
@@ -579,7 +549,6 @@ export class BookSet {
         uploads.push({ i: job.i, slot: job.slot, data: res.data });
       }
     } else {
-      // Draws on the main thread: at most `budget` spines, and about 4 ms, per frame.
       while (this.pending.length && uploads.length < Math.min(budget, this.stripCount) && performance.now() - t0 < 4) {
         const i = this.pending.shift();
         if (this.bookSlot[i] >= 0) continue;
@@ -621,7 +590,6 @@ export class BookSet {
     for (const { i, slot } of uploads) {
       const sx = (slot % this.cols) * ATLAS.slotW;
       const sy = Math.floor(slot / this.cols) * ATLAS.slotH;
-      // u0, v at the top of the spine, u1, v at the bottom.
       this.aRect.array.set([(sx + 0.5) / S, (sy + ATLAS.slotH - 0.5) / S, (sx + ATLAS.slotW - 0.5) / S, (sy + 0.5) / S], i * 4);
     }
     this.aRect.needsUpdate = true;
@@ -634,7 +602,6 @@ export class BookSet {
 
   freeSlot() {
     for (let s = 0; s < this.slotCount; s++) if (this.slotOwner[s] < 0) return s;
-    // Evicts a slot whose book is no longer wanted.
     for (let s = 0; s < this.slotCount; s++) if (!this.wanted.has(this.slotOwner[s])) return s;
     return -1;
   }
@@ -646,7 +613,6 @@ export class BookSet {
     if (this.count <= want) {
       candidates = [...Array(this.count).keys()];
     } else {
-      // The bays nearest to the camera, then their books, nearest first.
       const bays = this.bays
         .map((bay) => ({ bay, d: bay.box.distanceToPoint(cam) }))
         .filter((e) => e.d < 9 && frustum.intersectsBox(e.bay.box))

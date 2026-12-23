@@ -1,7 +1,3 @@
-//! The calls of the `incus` client for the Windows VMs and the Linux check container: the
-//! shared client of `ryn-incus` (`tools/incus`, the remote, the state, the address) and the
-//! exec, the copies, and the PowerShell scripts of this driver.
-
 use std::io::{Read, Write};
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -10,20 +6,13 @@ use std::time::{Duration, Instant};
 
 pub use ryn_incus::Result;
 
-/// The size of a part of a large push.
 pub const PART: u64 = 64 << 20;
-/// The tries of each push of a part.
 const TRIES: usize = 3;
 
-/// How long an exec waits for an agent that Incus reports as not running before it ends.
 pub const SILENT_EXEC: Duration = Duration::from_secs(5 * 60);
 
-/// How often the watchdog of an exec asks Incus about the agent.
 const WATCH: Duration = Duration::from_secs(60);
 
-/// The silence of the agent after one more look of the watchdog: it grows while Incus says
-/// that the agent does not run, and starts again when the agent runs or Incus does not
-/// answer.
 pub fn next_silence(silent: Duration, running: Option<bool>) -> Duration {
     match running {
         Some(false) => silent + WATCH,
@@ -31,13 +20,10 @@ pub fn next_silence(silent: Duration, running: Option<bool>) -> Duration {
     }
 }
 
-/// The guest path of part `index` of `guest`.
 pub fn part_name(guest: &str, index: u64) -> String {
     format!("{guest}.part{index}")
 }
 
-/// The PowerShell script that joins the `count` parts of `guest` into `guest` and removes
-/// them.
 pub fn join_script(guest: &str, count: u64) -> String {
     let path = guest.replace('/', "\\");
     format!(
@@ -55,8 +41,6 @@ exit 0"#,
     )
 }
 
-/// The bash command that joins the `count` parts of `guest` (a Linux path) into `guest`
-/// and removes them.
 pub fn join_bash(guest: &str, count: u64) -> String {
     let parts: Vec<String> = (0..count)
         .map(|i| format!("'{}'", part_name(guest, i)))
@@ -67,12 +51,10 @@ pub fn join_bash(guest: &str, count: u64) -> String {
     )
 }
 
-/// The bash command that succeeds only if `guest` (a Linux path) has `size` bytes.
 pub fn size_check_bash(guest: &str, size: u64) -> String {
     format!("test \"$(stat -c %s '{guest}')\" = {size}")
 }
 
-/// The PowerShell script that ends with 3 unless `guest` has `size` bytes.
 pub fn size_check_script(guest: &str, size: u64) -> String {
     format!(
         "if ((Get-Item -LiteralPath {}).Length -ne {size}) {{ exit 3 }}\nexit 0",
@@ -80,8 +62,7 @@ pub fn size_check_script(guest: &str, size: u64) -> String {
     )
 }
 
-/// True if `stderr` of the incus client holds an error of the connection to the server, not
-/// an error of the command in the instance: the command may not have run, or may still run.
+/// After such an error, the command in the instance may not have run, or may still run.
 pub fn is_connection_error(stderr: &str) -> bool {
     stderr.lines().any(|line| {
         line.strip_prefix("Error: ").is_some_and(|rest| {
@@ -91,8 +72,6 @@ pub fn is_connection_error(stderr: &str) -> bool {
                 || rest.starts_with("unexpected EOF")
                 || rest.starts_with("read tcp")
                 || rest.starts_with("Unable to connect")
-                // The agent of the VM does not answer: it comes back, or a restart of the
-                // VM brings it back.
                 || rest.starts_with("dial vsock")
                 || rest.starts_with("VM agent isn't currently running")
                 || rest.starts_with("Failed to connect to the agent")
@@ -101,8 +80,16 @@ pub fn is_connection_error(stderr: &str) -> bool {
     })
 }
 
-/// The client of `ryn-incus` with the calls of the Windows VMs and of the Linux check
-/// container.
+fn pulled(success: bool, stderr: &str) -> Result<bool> {
+    if success {
+        Ok(true)
+    } else if stderr.contains("file does not exist") {
+        Ok(false)
+    } else {
+        Err(format!("incus file pull: {}", stderr.trim()))
+    }
+}
+
 pub struct Incus(ryn_incus::Incus);
 
 impl std::ops::Deref for Incus {
@@ -114,13 +101,10 @@ impl std::ops::Deref for Incus {
 }
 
 impl Incus {
-    /// The client for the remote of `READWYN_INCUS_REMOTE`, else for the default remote.
     pub fn new() -> Result<Self> {
         ryn_incus::Incus::new().map(Self)
     }
 
-    /// Runs a program in the VM through the agent, with the output on this terminal.
-    /// Returns the exit status of the program.
     pub fn exec(
         &self,
         vm: &str,
@@ -146,7 +130,7 @@ impl Incus {
         let finished = AtomicBool::new(false);
         let ended = AtomicBool::new(false);
         let (errors, status) = std::thread::scope(|scope| {
-            // The watchdog: an exec whose agent stops answering never ends by itself.
+            // An exec whose agent stops answering never ends by itself.
             scope.spawn(|| {
                 let mut silent = Duration::ZERO;
                 while silent < SILENT_EXEC {
@@ -161,8 +145,6 @@ impl Incus {
                 ended.store(true, Ordering::SeqCst);
                 let _ = Command::new("kill").arg(pid.to_string()).status();
             });
-            // The errors pass through, and the driver keeps them to tell an error of the
-            // connection from an error of the command.
             let mut errors = String::new();
             if let Some(stderr) = child.stderr.take() {
                 for line in std::io::BufRead::lines(std::io::BufReader::new(stderr))
@@ -194,9 +176,7 @@ impl Incus {
         Ok(code)
     }
 
-    /// Copies a file of this Mac into the VM. `guest` is a Windows path with `/`. A file
-    /// larger than [`PART`] goes in parts, each with [`TRIES`] tries, and the VM joins
-    /// them: a long push breaks when the connection to the server drops for a moment.
+    /// A long push breaks when the connection to the server drops for a moment.
     pub fn push(&self, local: &Path, vm: &str, guest: &str) -> Result<()> {
         let guest = guest.replace('\\', "/");
         let size = std::fs::metadata(local)
@@ -205,7 +185,6 @@ impl Incus {
         if size <= PART {
             return self.push_whole(local, vm, &guest);
         }
-        // The parts of a large file join in the guest: the size of the result decides.
         let mut last = String::new();
         for _ in 0..TRIES {
             match self.push_once(local, vm, &guest, size) {
@@ -235,7 +214,6 @@ impl Incus {
     }
 
     fn push_once(&self, local: &Path, vm: &str, guest: &str, size: u64) -> Result<()> {
-        // A folder of this process: two runs of the driver at one time do not share parts.
         let dir = std::env::temp_dir().join(format!("ryn-windows-parts-{}", std::process::id()));
         std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         let mut input = std::fs::File::open(local).map_err(|e| e.to_string())?;
@@ -250,7 +228,6 @@ impl Incus {
             let _ = std::fs::remove_file(&part);
             pushed?;
         }
-        // A guest path from `/` is of a Linux container; another one is of Windows.
         let code = if guest.starts_with('/') {
             self.exec(vm, None, &[], &["bash", "-c", &join_bash(guest, count)])?
         } else {
@@ -272,8 +249,6 @@ impl Incus {
                 Ok(()) => return Ok(()),
                 Err(e) => {
                     last = e;
-                    // The connection to the server can drop, and the VM can restart: wait
-                    // for its agent before the next try.
                     std::thread::sleep(Duration::from_secs(5));
                     let _ = self.wait_agent(vm, Duration::from_secs(600));
                 }
@@ -282,7 +257,7 @@ impl Incus {
         Err(last)
     }
 
-    /// Copies a file of the VM to this Mac. Returns false if the VM has no such file.
+    /// False means that the VM has no such file. Every other failure is an error.
     pub fn pull(&self, vm: &str, guest: &str, local: &Path) -> Result<bool> {
         let source = format!("{}/{}", self.name(vm), guest.replace('\\', "/"));
         let local = local.to_str().ok_or("a local path that is not UTF-8")?;
@@ -291,16 +266,12 @@ impl Incus {
             .stdin(Stdio::null())
             .output()
             .map_err(|e| format!("incus: {e}"))?;
-        Ok(out.status.success())
+        pulled(out.status.success(), &String::from_utf8_lossy(&out.stderr))
     }
 
-    /// Runs a PowerShell script in the VM as SYSTEM. The script goes in as a file, so a
-    /// statement can span lines. The environment of the machine is read again first:
-    /// the agent keeps the environment of its own start. Returns the exit status. A short
-    /// script runs again after an error of the connection, so each script of the driver must
-    /// be safe to run twice.
+    /// A script runs again after an error of the connection, so each script must be safe to run
+    /// twice.
     pub fn ps(&self, vm: &str, script: &str, scratch: &Path) -> Result<i32> {
-        // A name of this process: two runs of the driver at one time do not share a script.
         let name = format!("ryn-windows-{}.ps1", std::process::id());
         let file = scratch.join(&name);
         let mut f = std::fs::File::create(&file).map_err(|e| format!("{}: {e}", file.display()))?;
@@ -321,8 +292,6 @@ impl Incus {
             "-File",
             &windows_path,
         ];
-        // A script runs again after an error of the connection: the scripts of the driver
-        // can run twice (a long command runs as a job, `job.rs`).
         let mut last = String::new();
         for _ in 0..TRIES {
             match self.exec(vm, None, &[], &command) {
@@ -340,8 +309,6 @@ impl Incus {
         Err(last)
     }
 
-    /// True if the agent of the VM answers `cmd /c ver` within `limit`. A hung agent never
-    /// answers: the exec is ended after `limit`.
     pub fn answers(&self, vm: &str, limit: Duration) -> bool {
         let name = self.name(vm);
         let Ok(mut child) = self
@@ -369,7 +336,6 @@ impl Incus {
         }
     }
 
-    /// Waits until the agent of the VM answers.
     pub fn wait_agent(&self, vm: &str, limit: Duration) -> Result<()> {
         let start = Instant::now();
         let name = self.name(vm);

@@ -1,7 +1,3 @@
-//! A change that this Mac queued offline, whose answer was lost, goes again at the next
-//! flush. It must not write the old change over what the user changed on the other Mac
-//! after the server stored the first send: the server applies each queued change once.
-
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -41,11 +37,9 @@ fn core(paths: &Paths) -> Arc<Core> {
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Mode {
     None,
-    /// The server does call k, then the answer is lost (a network error).
-    AfterNet(usize),
+    LoseAnswerOf(usize),
 }
 
-/// The server, with a lost answer at one call.
 struct Stopper {
     core: Arc<Core>,
     calls: AtomicUsize,
@@ -66,7 +60,7 @@ impl Stopper {
         let mode = *self.mode.lock().unwrap();
         let result = f();
         match mode {
-            Mode::AfterNet(n) if n == k => {
+            Mode::LoseAnswerOf(n) if n == k => {
                 Err(ApiError::new(ErrorKind::Network, "the answer is lost"))
             }
             _ => result,
@@ -110,7 +104,6 @@ fn a_note_change_that_goes_again_keeps_a_newer_note() {
         .find(|r| r.readable)
         .unwrap()
         .id;
-    // A highlight with a note, made on the iMac (the server).
     let made = (0..64)
         .find_map(|chapter| {
             core.create_highlight(
@@ -128,8 +121,6 @@ fn a_note_change_that_goes_again_keeps_a_newer_note() {
         })
         .expect("a chapter with text");
 
-    // On the train, the MacBook cannot reach the iMac. In the book screen, the reader
-    // rewrites the note: the change waits in the queue (`Offline::queue_update`).
     let offline_dir: PathBuf = dir.path().join("Offline");
     let offline = offline_at(&offline_dir);
     offline
@@ -141,14 +132,12 @@ fn a_note_change_that_goes_again_keeps_a_newer_note() {
         )
         .unwrap();
 
-    // The MacBook comes back. The flush sends the change, the server stores it, and the
-    // answer is lost (the Wi-Fi drops again): the change stays in the queue.
     let call = offline
         .queued()
         .iter()
         .position(|change| matches!(change, Queued::Update { .. }))
         .expect("the change waits in the queue");
-    let first = Stopper::new(core.clone(), Mode::AfterNet(call));
+    let first = Stopper::new(core.clone(), Mode::LoseAnswerOf(call));
     assert_eq!(offline.flush(&first).unwrap_err().kind, ErrorKind::Network);
     assert_eq!(
         note_on_server(&core, &library, book, &made.id).as_deref(),
@@ -156,7 +145,6 @@ fn a_note_change_that_goes_again_keeps_a_newer_note() {
         "the server stored the change before the answer was lost"
     );
 
-    // On the iMac, the reader sees the note from the train and finishes it.
     core.update_highlight(
         &library,
         book,
@@ -165,7 +153,6 @@ fn a_note_change_that_goes_again_keeps_a_newer_note() {
     )
     .unwrap();
 
-    // The MacBook reaches the iMac again, and the queue goes.
     offline
         .flush(&Stopper::new(core.clone(), Mode::None))
         .unwrap();
@@ -195,14 +182,11 @@ fn a_progress_that_goes_again_keeps_the_progress_of_the_other_mac() {
         .unwrap()
         .id;
 
-    // The MacBook read offline: its progress waits. The first flush stores it, and the
-    // answer is lost.
     let offline = offline_at(&dir.path().join("Offline"));
     offline.queue_progress(&library, book, 20.0).unwrap();
-    let first = Stopper::new(core.clone(), Mode::AfterNet(0));
+    let first = Stopper::new(core.clone(), Mode::LoseAnswerOf(0));
     assert_eq!(offline.flush(&first).unwrap_err().kind, ErrorKind::Network);
 
-    // The reader goes on with the book on the iMac.
     core.record_progress(&library, book, 70.0).unwrap();
 
     offline
@@ -216,8 +200,6 @@ fn a_progress_that_goes_again_keeps_the_progress_of_the_other_mac() {
     );
 }
 
-/// A change that the client sent online and whose answer was lost waits in the queue
-/// with the mark of that send (`Offline::queue_lost`): the flush does not apply it again.
 #[test]
 fn a_word_saved_online_whose_answer_was_lost_is_not_saved_again_after_its_removal() {
     let dir = tempfile::tempdir().unwrap();
@@ -240,15 +222,12 @@ fn a_word_saved_online_whose_answer_was_lost_is_not_saved_again_after_its_remova
         book,
     };
 
-    // The save went out and the server stored it, but the answer was lost: the client
-    // queues the change with the mark of the send.
     let mark = Offline::new_mark();
     core.send_queued(&mark, &change).unwrap();
     offline
         .queue_lost(&change, &mark, || offline.queue_word(term, &library, book))
         .unwrap();
 
-    // On the iMac, the reader removes the word from My Words.
     core.remove_words(&[term.to_owned()]).unwrap();
 
     offline
@@ -262,11 +241,6 @@ fn a_word_saved_online_whose_answer_was_lost_is_not_saved_again_after_its_remova
     );
 }
 
-/// A page turn that the client sent online, whose answer was lost, waits in the queue with
-/// the mark of that send. The queue function of a page turn (`Offline::queue_position`)
-/// first queues the close of the reading on the server, with a new mark. The server
-/// applied the page turn: the flush must not apply it a second time over the place where
-/// the reader stopped on the iMac since, also after the close.
 #[test]
 fn a_page_turn_sent_online_whose_answer_was_lost_does_not_move_the_place_back() {
     let dir = tempfile::tempdir().unwrap();
@@ -293,7 +267,6 @@ fn a_page_turn_sent_online_whose_answer_was_lost_does_not_move_the_place_back() 
         offset: 1,
     };
 
-    // The MacBook reads the book online from the iMac.
     let offline_dir: PathBuf = dir.path().join("Offline");
     let offline = offline_at(&offline_dir);
     let ebook = OpenReading {
@@ -302,9 +275,6 @@ fn a_page_turn_sent_online_whose_answer_was_lost_does_not_move_the_place_back() 
     };
     offline.opened_on_server(&library, book, ebook);
 
-    // A page turn goes out as `Client::set_reading_position` sends it to another Mac: with
-    // a mark. The iMac stores it, and the answer is lost. The client queues the change
-    // with the mark of the send, through the queue function of a page turn.
     let change = Queued::Position {
         library: library.clone(),
         book,
@@ -326,7 +296,6 @@ fn a_page_turn_sent_online_whose_answer_was_lost_does_not_move_the_place_back() 
         "the page turn waits in the queue"
     );
 
-    // The reader goes on with the book on the iMac, far into it.
     core.set_reading_position(&library, book, &on_the_imac)
         .unwrap();
     let percent_on_the_imac = core.book(&library, book).unwrap().row.percent_read;
@@ -335,7 +304,6 @@ fn a_page_turn_sent_online_whose_answer_was_lost_does_not_move_the_place_back() 
         Some(on_the_imac.clone())
     );
 
-    // The MacBook reaches the iMac again, and the queue goes.
     offline
         .flush(&Stopper::new(core.clone(), Mode::None))
         .unwrap();

@@ -7,10 +7,6 @@ use libfuzzer_sys::fuzz_target;
 use ryn_kindle::KindleDevice;
 use ryn_kindle::vocab::VOCAB_DB;
 
-// Input: the bytes of `system/vocabulary/vocab.db`, the SQLite database of the
-// Vocabulary Builder of a Kindle of firmware 5 or later. The file comes from the
-// connected device. The target keeps one mount folder for each process, overwrites the
-// database on each run, and never deletes it.
 fuzz_target!(|data: &[u8]| {
     let mount = std::env::temp_dir()
         .join(format!("ryn-fuzz-{}-vocab_read_words", std::process::id()))
@@ -21,8 +17,7 @@ fuzz_target!(|data: &[u8]| {
         return;
     }
     let db = mount.join(VOCAB_DB);
-    // A `-wal`, `-shm`, or `-journal` file of an earlier run would change how SQLite reads
-    // this database: empty each one that exists.
+    // A side file of an earlier run would change how SQLite reads this database.
     for suffix in ["-wal", "-shm", "-journal"] {
         let mut name = db.clone().into_os_string();
         name.push(suffix);

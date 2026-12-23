@@ -1,7 +1,3 @@
-//! A stack overflow aborts the whole test process, so the test of deep nesting runs the
-//! call in a child process: the same test binary, with an environment variable that turns
-//! the child test on. The parent test fails if the child does not exit with success.
-
 use std::process::Command;
 use std::sync::Arc;
 use std::sync::mpsc;
@@ -12,7 +8,6 @@ use ryn_sync::{Credentials, DeveloperKey, GoodreadsService, SyncService};
 
 const BASE: &str = "https://www.goodreads.com";
 const CHILD_ENV: &str = "RYN_GOODREADS_NESTED_AUTH_USER_RESPONSE_CHILD";
-/// The nesting depth of the hostile response. The body is 7 bytes for each level (1.4 MB).
 const DEPTH: usize = 200_000;
 
 fn service(fake: &Arc<FakeHttp>) -> GoodreadsService {
@@ -41,13 +36,12 @@ fn deeply_nested(depth: usize) -> Vec<u8> {
     body
 }
 
-/// The child part. It does nothing unless the parent test sets `CHILD_ENV`.
 #[test]
 fn fuzz_deeply_nested_auth_user_response_child() {
     if std::env::var_os(CHILD_ENV).is_none() {
         return;
     }
-    // A thread with a known stack size, so the result does not depend on RUST_MIN_STACK.
+    // A known stack size, so the result does not depend on RUST_MIN_STACK.
     let handle = std::thread::Builder::new()
         .stack_size(2 << 20)
         .spawn(|| {
@@ -67,10 +61,6 @@ fn fuzz_deeply_nested_auth_user_response_child() {
     );
 }
 
-/// A Goodreads response body (here `/api/auth_user`) nested 200,000 elements deep must
-/// give an error. `xml::parse` builds the tree with a loop, but `Element::find` and the
-/// drop of `Element` recurse once for each level, so without the depth limit the call
-/// overflows the stack and aborts the process.
 #[test]
 fn fuzz_deeply_nested_auth_user_response_is_an_error_not_a_stack_overflow() {
     let module = module_path!();
@@ -106,8 +96,6 @@ fn fuzz_deeply_nested_auth_user_response_is_an_error_not_a_stack_overflow() {
     );
 }
 
-/// Many open elements that never close stay on the flat stack of `xml::parse`, so they
-/// give an error and no crash. This guards the error path of the depth limit.
 #[test]
 fn fuzz_unclosed_elements_in_auth_user_response_are_an_error() {
     let fake = Arc::new(FakeHttp::new());

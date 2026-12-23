@@ -9,7 +9,6 @@ fn counts_whitespace_separated_words() {
 
 #[test]
 fn counts_tamil_words_separated_by_whitespace() {
-    // Tamil combining marks must not split a word.
     assert_eq!(count_words("அறம் ஒரு கதை"), 3);
     assert_eq!(count_words("ஜெயமோகன் எழுதிய நூல்கள்"), 3);
 }
@@ -19,9 +18,7 @@ fn counts_each_cjk_ideograph_as_one_word() {
     assert_eq!(count_words("我爱你"), 3);
     assert_eq!(count_words("中文 text"), 3);
     assert_eq!(count_words("abc中文def"), 4);
-    // CJK punctuation alone does not count as a word next to ideographs.
     assert_eq!(count_words("你好。"), 2);
-    // An ideograph from CJK Extension B.
     assert_eq!(count_words("\u{20000}\u{20001}"), 2);
 }
 

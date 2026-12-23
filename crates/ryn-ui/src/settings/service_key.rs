@@ -1,7 +1,3 @@
-//! Settings › Reading services: the sheet of the developer key of a reading service, with
-//! the key, the secret, Remove key, Cancel, and Save (`SettingsServiceKey.dc.html`,
-//! `SettingsServiceKeyRefused.dc.html`).
-
 use ryn_api::ServiceInfo;
 use ryn_view::settings::service_key as actions;
 
@@ -9,7 +5,6 @@ use super::*;
 
 const SHEET: f32 = 520.0;
 
-/// The two fields of the sheet. The sheet itself is `SettingsState::service_key`.
 pub struct ServiceKeyFields {
     key_input: Entity<TextInput>,
     secret_input: Entity<TextInput>,
@@ -55,8 +50,6 @@ impl ServiceKeyFields {
 }
 
 impl SettingsWindow {
-    /// Opens the sheet of the developer key of `service`, with empty fields: no call gives a
-    /// saved key back. The key field takes the focus.
     pub fn open_service_key(
         &mut self,
         service: &ServiceInfo,
@@ -72,7 +65,6 @@ impl SettingsWindow {
         cx.notify();
     }
 
-    /// Types the key and the secret in the sheet, for the screen captures.
     pub fn type_service_key(&mut self, key: &str, secret: &str, cx: &mut Context<Self>) {
         self.keys
             .key_input
@@ -83,7 +75,6 @@ impl SettingsWindow {
         cx.notify();
     }
 
-    /// Shows a refusal of the key in the sheet, for the screen captures.
     pub fn show_service_key_refused(&mut self, message: &str, cx: &mut Context<Self>) {
         self.state
             .service_key
@@ -99,8 +90,6 @@ impl SettingsWindow {
         cx.notify();
     }
 
-    /// Save: the backend checks the key with the service and keeps it. A refusal stays in
-    /// the sheet; a kept key closes it.
     pub fn save_service_key(&mut self, cx: &mut Context<Self>) {
         let key = self.keys.key_input.read(cx).text();
         let secret = self.keys.secret_input.read(cx).text();
@@ -133,12 +122,10 @@ impl SettingsWindow {
         if let Some(services) = self.state.service_key.apply_key_saved(reply) {
             self.state.apply_services(services);
             self.close_service_key(cx);
-            // The Sync screen of the library window shows the key, and a disconnected account.
             shared::publish(Change::Services, cx);
         }
     }
 
-    /// The sheet "<service> developer key".
     pub(super) fn render_service_key_sheet(
         &mut self,
         t: &Theme,

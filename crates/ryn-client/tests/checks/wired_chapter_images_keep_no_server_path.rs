@@ -10,8 +10,6 @@ use ryn_client::Wired;
 use ryn_client::conn::{Endpoint, Identity, Pool};
 use ryn_protocol::wire::{Admission, Call, Hello, Opening, Reply, read_frame, write_frame};
 
-/// Serves one connection as a malicious server: the handshake, then a chapter whose
-/// images name the paths of `images`, and an error for each `GetFile`.
 fn s40_0_serve(stream: TcpStream, images: Vec<PathBuf>) -> std::io::Result<()> {
     stream.set_read_timeout(Some(Duration::from_secs(30)))?;
     let (read, write) = crate::fake::tls(stream, "evil")?;
@@ -71,7 +69,6 @@ fn sec_remote_chapter_image_never_keeps_a_local_path_of_the_server_choice() {
     ));
     let cache = base.join("files");
     std::fs::create_dir_all(&cache).unwrap();
-    // A private image of the user on this Mac, outside the cache.
     let private = base.join("private").join("photo.png");
     std::fs::create_dir_all(private.parent().unwrap()).unwrap();
     std::fs::write(&private, b"\x89PNG private").unwrap();
@@ -109,7 +106,6 @@ fn sec_remote_chapter_image_never_keeps_a_local_path_of_the_server_choice() {
     let chapter = rx
         .recv_timeout(Duration::from_secs(10))
         .expect("reader_chapter returns within 10 s");
-    // A refusal of the whole chapter is safe too.
     let Ok(chapter) = chapter else {
         return;
     };

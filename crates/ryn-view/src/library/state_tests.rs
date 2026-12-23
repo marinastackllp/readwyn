@@ -62,7 +62,6 @@ fn import(state: JobState, done: u32, total: u32) -> Job {
     }
 }
 
-/// A library with two books and two authors, searched for `query`.
 fn searched(query: &str) -> LibraryState {
     let mut state = LibraryState {
         rows: vec![
@@ -174,7 +173,6 @@ fn the_arrows_move_through_the_search_results_and_stop_at_the_ends() {
     assert!(state.move_search(-9));
     assert_eq!(state.extras.search_index, 0);
 
-    // The rows are the books that the server found for the search: none for "zzz".
     let mut empty = searched("zzz");
     empty.rows.clear();
     empty.extras.search_index = 2;
@@ -243,7 +241,6 @@ fn an_author_or_a_series_result_clears_the_search_and_turns_its_filter_on() {
     assert_eq!(state.query.filter.text, None);
     assert!(state.facet_active(FacetKind::Author, "Kazuo Ishiguro"));
 
-    // A filter that is on stays on.
     state.set_search("ishi");
     assert_eq!(
         state.apply_search_entry(Some(2)),
@@ -251,7 +248,6 @@ fn an_author_or_a_series_result_clears_the_search_and_turns_its_filter_on() {
     );
     assert!(state.facet_active(FacetKind::Author, "Kazuo Ishiguro"));
 
-    // An index past the end opens the last result.
     state.set_search("ishi");
     assert_eq!(
         state.apply_search_entry(Some(9)),
@@ -265,7 +261,6 @@ fn an_author_or_a_series_result_clears_the_search_and_turns_its_filter_on() {
 
 #[test]
 fn a_search_without_results_opens_nothing() {
-    // The rows are the books that the server found for the search: none for "zzz".
     let mut state = searched("zzz");
     state.rows.clear();
     state.extras.search_open = true;
@@ -369,10 +364,6 @@ fn the_language_and_format_chips_name_the_value_and_its_count() {
     );
 }
 
-/// A chip of the Genre, Language, or Format section says what its count counts, as the
-/// check boxes of the same panel say "2 books", not a bare number ("English 18 toggle
-/// button"). The drawn label stays "English 18". A language also says its name in the
-/// language of the app.
 #[test]
 fn a_chip_of_the_filter_panel_says_what_its_count_counts() {
     let state = LibraryState {
@@ -491,8 +482,6 @@ fn a_chosen_library_loads_its_list_then_converts_and_counts_its_health() {
     );
 }
 
-/// A new status under a status tab takes the book out of the list: the page keeps its book,
-/// and loads it again, so that it does not show "Loading…" for good.
 #[test]
 fn the_page_of_a_book_keeps_its_book_when_a_change_takes_it_out_of_the_list() {
     let mut state = ViewState::default();
@@ -514,8 +503,6 @@ fn the_page_of_a_book_keeps_its_book_when_a_change_takes_it_out_of_the_list() {
     assert_eq!(follow.load_detail, Some(BookId(1)));
 }
 
-/// Down in the search field did nothing after "result 1 of 1": it leaves the field for the
-/// books after the last result, and at once when no result shows.
 #[test]
 fn down_leaves_the_search_for_the_books_after_the_last_result() {
     let mut state = searched("ishi");
@@ -537,15 +524,12 @@ fn down_leaves_the_search_for_the_books_after_the_last_result() {
     assert!(empty.search_down_leaves());
 }
 
-/// Down in an empty search goes to the books: it opened results that never showed.
 #[test]
 fn down_in_an_empty_search_leaves_for_the_books() {
     let mut state = searched("");
     assert!(state.search_down_leaves());
 }
 
-/// The line of the filters waits for the rows of its filters: it said the count of the
-/// rows before, and a new smart shelf by its ID.
 #[test]
 fn the_rows_answer_the_filters_once_their_list_came() {
     let mut state = LibraryState::default();
@@ -556,9 +540,6 @@ fn the_rows_answer_the_filters_once_their_list_came() {
     assert!(!state.rows_answer_filters());
 }
 
-/// The line of the filters shows again after the page of a book and after a letter of the
-/// search. New words are live until they were said; the same words are not said again;
-/// after the filters went, the same words are new again.
 #[test]
 fn the_line_of_the_filters_is_said_once_for_its_words() {
     let mut state = LibraryState::default();
@@ -576,10 +557,6 @@ fn the_line_of_the_filters_is_said_once_for_its_words() {
     assert_eq!(state.showing_speech(other, other), ShowingSpeech::New);
 }
 
-/// With a filter on, an arrow key on the status tabs does not make Orca say the unchanged
-/// line "Showing 1 of 43 books: Author: …" again. A change of the tab alone keeps the key
-/// of the line, and the live line keeps the words that it showed with, so that its node
-/// does not change.
 #[test]
 fn a_change_of_the_status_tab_alone_keeps_the_live_line() {
     let mut state = LibraryState::default();
@@ -597,8 +574,6 @@ fn a_change_of_the_status_tab_alone_keeps_the_live_line() {
     assert_eq!(state.showing_speech(key, all), ShowingSpeech::Said);
 }
 
-/// The line of the filters names the status tab, which also narrows the books: the label of
-/// the chosen tab, none for All.
 #[test]
 fn the_chosen_status_tab_has_its_label() {
     let mut state = LibraryState::default();
@@ -609,7 +584,6 @@ fn the_chosen_status_tab_has_its_label() {
     assert_eq!(state.chosen_status_tab(), Some("Reading"));
 }
 
-/// A book of another computer that this computer does not keep names the other computer.
 #[test]
 fn a_book_that_is_not_kept_is_only_on_the_other_device() {
     let mut state = ViewState::default();
@@ -627,8 +601,6 @@ fn a_book_that_is_not_kept_is_only_on_the_other_device() {
     assert_eq!(state.book_only_on(BookId(1)), None);
 }
 
-/// A language chip says its name in the language of the app too ("Tamil, தமிழ்"), as the
-/// books say "in Tamil". The chip and the filter chip say both.
 #[test]
 fn a_language_says_its_name_in_the_language_of_the_app_too() {
     assert_eq!(language_spoken("tam"), "Tamil, தமிழ்");
@@ -640,8 +612,6 @@ fn a_language_says_its_name_in_the_language_of_the_app_too() {
     assert_eq!(chip.spoken, "Language: Tamil, தமிழ்");
 }
 
-/// "Show all 3 shelves" gives the focus to the shelf at the place of the first hidden
-/// shelf: the panel shows two shelves, or every chosen shelf.
 #[test]
 fn the_first_hidden_shelf_is_after_the_shelves_shown() {
     let mut state = LibraryState::default();
@@ -652,9 +622,6 @@ fn the_first_hidden_shelf_is_after_the_shelves_shown() {
     assert_eq!(state.filter_shelves_shown(), 3);
 }
 
-/// "Open Comics" of Settings › Libraries brings the library window to the front, and Orca
-/// says only "Readwyn frame". A live status names the library and its line, once its list
-/// of books came.
 #[test]
 fn a_library_opened_from_settings_says_its_place_once_its_books_come() {
     let mut state = ViewState::default();
@@ -713,14 +680,12 @@ fn the_tag_and_author_sections_say_that_more_stay_hidden() {
         state.filter_tags_more().as_deref(),
         Some("3 of 41 tags · type to find more")
     );
-    // Every author shows: no line.
     assert_eq!(state.filter_authors_more(), None);
     state.facets.authors.push(value("Mary Shelley", 1));
     assert_eq!(
         state.filter_authors_more().as_deref(),
         Some("3 of 4 authors · type to find more")
     );
-    // With text in "Find a tag", the found tags show: no line.
     state.filter_panel.tag_find = "tag 1".into();
     assert_eq!(state.filter_tags_more(), None);
 }

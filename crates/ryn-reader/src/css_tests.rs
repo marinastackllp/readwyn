@@ -19,7 +19,6 @@ fn simple_selectors_apply_in_order_of_specificity() {
     assert_eq!(p.margin_top, Some(0.0));
     assert_eq!(p.italic, None, "a `p` alone is in no `div`");
     assert_eq!(p.bold, Some(true), "a `p` alone is a first child");
-    // A class wins over a tag, whatever the order.
     assert_eq!(sheet.declarations("p", &["first"]).text_indent, Some(0.0));
     assert_eq!(
         sheet.declarations("p", &["center"]).align,
@@ -34,9 +33,6 @@ fn simple_selectors_apply_in_order_of_specificity() {
     assert_eq!(sheet.declarations("div", &["hide"]).hidden, Some(true));
 }
 
-/// A percentage of a margin or an indent is a part of the column of the default settings,
-/// 35 em. A padding is apart from the margin of its side: a later rule of one does not
-/// replace the other.
 #[test]
 fn lengths_convert_to_ems() {
     let d = parse_declarations(
@@ -57,9 +53,6 @@ fn lengths_convert_to_ems() {
     );
 }
 
-/// `font-weight: 500` is the medium weight (the chapter title of `.prose h2`). A weight
-/// of 600 or more is bold, and a weight under 500 is regular. Each value of
-/// `font-weight` sets both, so a later rule replaces the weight of an earlier one.
 #[test]
 fn a_weight_of_500_is_medium() {
     let weight = |value: &str| {
@@ -87,10 +80,8 @@ fn the_cascade_keeps_specificity_and_order_across_sheets() {
     sheet.add("p { font-style: normal } .a.b { font-weight: normal } p.a { text-indent: 1em }");
     sheet.add(".b { font-weight: bold } * { text-indent: 3em }");
     assert_eq!(sheet.declarations("p", &[]).italic, Some(false));
-    // A rule for every element loses to a tag rule and a class rule, whatever the order.
     assert_eq!(sheet.declarations("div", &[]).text_indent, Some(3.0));
     assert_eq!(sheet.declarations("p", &["a"]).text_indent, Some(1.0));
-    // `.a.b` is more specific than `.b`, which comes later.
     assert_eq!(sheet.declarations("span", &["b", "a"]).bold, Some(false));
     assert_eq!(sheet.declarations("span", &["b"]).bold, Some(true));
     assert_eq!(sheet.declarations("span", &["a", "a"]).bold, Some(true));
@@ -114,8 +105,6 @@ fn a_sheet_keeps_at_most_max_rules() {
     assert!(!empty.is_full());
 }
 
-/// The rules of a `::before` and an `::after` count in the work of matching: after
-/// [`MAX_MATCH_WORK`], they no longer apply, and the rules of a tag still do.
 #[test]
 fn the_rules_of_before_and_after_stop_at_the_work_limit() {
     let mut sheet = Stylesheet::default();
@@ -129,11 +118,35 @@ fn the_rules_of_before_and_after_stop_at_the_work_limit() {
     let first = sheet.styles_in(&ancestry);
     assert_eq!(first.before.and_then(|b| b.content).as_deref(), Some("999"));
     assert!(sheet.work.get() >= 1000, "each rule is a step");
-    // The work of the elements before used the limit up.
     sheet.work.set(MAX_MATCH_WORK);
     let late = sheet.styles_in(&ancestry);
     assert_eq!(late.before, None);
     assert_eq!(late.element.text_indent, Some(2.0));
+}
+
+#[test]
+fn the_rules_that_may_match_are_work_and_none_is_listed_after_the_limit() {
+    let mut sheet = Stylesheet::default();
+    sheet.add(&"[a] { margin: 0 }\n".repeat(1000));
+    let mut p = Ancestry::default();
+    p.open("p", &[("a", String::new())]);
+    sheet.styles_in(&p);
+    assert!(sheet.work.get() >= 3000, "{}", sheet.work.get());
+    sheet.candidates.borrow_mut().clear();
+    sheet.work.set(MAX_MATCH_WORK);
+    sheet.styles_in(&p);
+    assert_eq!(sheet.candidates.borrow().len(), 0);
+}
+
+#[test]
+fn the_ancestor_keys_of_a_rule_are_work() {
+    let mut sheet = Stylesheet::default();
+    let ancestor: String = (0..1000).map(|i| format!(".c{i}")).collect();
+    sheet.add(&format!("{ancestor} p {{ margin: 0 }}"));
+    let mut p = Ancestry::default();
+    p.open("p", &[]);
+    sheet.styles_in(&p);
+    assert!(sheet.work.get() >= 1000, "{}", sheet.work.get());
 }
 
 #[test]
@@ -143,20 +156,21 @@ fn a_content_reads_its_strings_and_escapes() {
     assert_eq!(content("'\\201C ' \"x\""), Some("\u{201c}x".to_owned()));
     assert_eq!(content("none"), Some(String::new()));
     assert_eq!(content("counter(item) \". \""), Some(". ".to_owned()));
+    assert_eq!(
+        content("url(\"../Images/ornament(1).png\")"),
+        Some(String::new())
+    );
+    assert_eq!(content("counters(item, \".\") \" \""), Some(" ".to_owned()));
     let long = format!("\"{}\"", "x".repeat(1_000_000));
     assert_eq!(content(&long).map(|t| t.len()), Some(64));
 }
 
-/// The deep indents of a poem (`span.i13`, 14 em) reach the reader; a longer length is cut
-/// to 16 em.
 #[test]
 fn a_deep_indent_of_a_poem_stays_and_a_huge_one_is_cut() {
     let d = parse_declarations("padding-left: 14em; margin-left: 40em");
     assert_eq!((d.padding_left, d.margin_left), (Some(14.0), Some(16.0)));
 }
 
-/// A box with a `width` and a `max-width` takes the smaller (an `hr` of 25 % in a box of
-/// at most 80 %); lengths of two units compare in the column of the default settings.
 #[test]
 fn the_used_width_is_the_smaller_of_width_and_max_width() {
     use ryn_api::Length;
@@ -176,9 +190,6 @@ fn the_used_width_is_the_smaller_of_width_and_max_width() {
         used_width(Some(Length::Em(3.0)), None),
         Some(Length::Em(3.0))
     );
-    // Two units, in the column of the default settings: the smaller wins. A picture of
-    // `width: 10%` and `max-width: 29.75em` (its own size) is 10 % of the column; a box of
-    // `width: 20em` and `max-width: 80%` is 20 em.
     assert_eq!(
         used_width(Some(Length::Percent(10.0)), Some(Length::Em(29.75))),
         Some(Length::Percent(10.0))
@@ -193,9 +204,6 @@ fn the_used_width_is_the_smaller_of_width_and_max_width() {
     );
 }
 
-/// `border-style` of one to four values and `border-<side>-style` show the lines of their
-/// sides, as the shorthand `border` does: a sign in a box of `border-style: solid`, the
-/// line under a cell of `border-bottom-style: solid`. `none` hides them.
 #[test]
 fn the_longhands_of_a_border_style_show_its_sides() {
     let sides = |css: &str| {
@@ -225,9 +233,6 @@ fn the_longhands_of_a_border_style_show_its_sides() {
     );
 }
 
-/// A side of a border of width 0 draws no line: the rules of a chapter heading of
-/// `border-style: solid; border-width: 2px 0 1px 0` are a line above it and a line below
-/// it, without lines at its sides. A width other than 0 keeps the style of its side.
 #[test]
 fn a_side_of_a_border_of_width_0_draws_no_line() {
     let sides = |css: &str| {
@@ -246,8 +251,6 @@ fn a_side_of_a_border_of_width_0_draws_no_line() {
     assert_eq!(sides("border-width: 1px"), [None, None, None, None]);
 }
 
-/// `hyphens: none` and `manual` turn off the hyphenation of the reader, `auto` keeps it;
-/// the prefixed names of Standard Ebooks count.
 #[test]
 fn hyphens_turns_the_hyphenation_off_and_on() {
     let hyphens = |css: &str| parse_declarations(css).hyphens;
@@ -259,9 +262,6 @@ fn hyphens_turns_the_hyphenation_off_and_on() {
     assert_eq!(hyphens("color: red"), None);
 }
 
-/// A declaration of `!important` wins over the declarations of each rule without it,
-/// whatever their specificity and order; between two of `!important`, the cascade is the
-/// usual one. The other declarations of the rule keep their place.
 #[test]
 fn an_important_declaration_wins_over_a_more_specific_rule() {
     let mut sheet = Stylesheet::default();
@@ -285,8 +285,6 @@ fn an_important_declaration_wins_over_a_more_specific_rule() {
     );
 }
 
-/// `text-align-last` gives the alignment of the last line of a block: `auto` gives none, so
-/// the last line follows `text-align`.
 #[test]
 fn text_align_last_gives_the_alignment_of_the_last_line() {
     let last = |css: &str| parse_declarations(css).align_last;
@@ -306,8 +304,6 @@ fn text_align_last_gives_the_alignment_of_the_last_line() {
     assert_eq!(last("text-align-last: inherit"), None);
 }
 
-/// `visibility: hidden` and `collapse` hide an element; `visible` does not show an element
-/// of `display: none`.
 #[test]
 fn visibility_hides_an_element() {
     let invisible = |css: &str| parse_declarations(css).invisible;

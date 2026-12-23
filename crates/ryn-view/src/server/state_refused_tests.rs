@@ -1,7 +1,3 @@
-//! The changes from offline that the other Mac refused for good: the check of the server
-//! takes the books after the check of the connection, shows one error toast that names
-//! them, and reloads the books of the current library.
-
 use std::collections::BTreeMap;
 
 use parking_lot::Mutex;
@@ -102,8 +98,6 @@ fn detail(row: BookRow) -> BookDetail {
     }
 }
 
-/// The window shows the library "main" of another Mac that is connected. The list has
-/// Middlemarch, and the series Barsetshire with Persuasion.
 fn remote_state() -> ViewState {
     let mut state = ViewState::default();
     state.server.connection = another_mac();
@@ -119,8 +113,6 @@ fn remote_state() -> ViewState {
     state
 }
 
-/// Another Mac that is connected, and the books whose changes it refused. The calls go to
-/// `log` in their order.
 struct Refusing {
     refused: Mutex<Vec<RefusedBook>>,
     log: Mutex<Vec<&'static str>>,
@@ -152,7 +144,6 @@ impl PartialBackend for Refusing {
     }
 }
 
-/// One check of the server and its apply, as `watch_server` runs them.
 fn check(state: &mut ViewState, backend: &Refusing) -> super::PollFollowUp {
     let request = state.poll_request(1, 2);
     let poll = poll_server(backend, request);
@@ -188,7 +179,6 @@ fn a_refused_book_of_the_library_shows_one_error_toast_and_reloads_the_list_and_
         }
     );
 
-    // The next check has no refused book: no toast, and no reload.
     state.notices.message = None;
     let next = check(&mut state, &backend);
     assert_eq!(state.toast(), None);
@@ -197,8 +187,6 @@ fn a_refused_book_of_the_library_shows_one_error_toast_and_reloads_the_list_and_
 
 #[test]
 fn two_refused_books_give_one_toast_with_the_count_of_the_other_book() {
-    // Persuasion is in a series group of the list, and the reply has no title for it.
-    // Walden is a book of another library: it counts for the toast, not for the reload.
     let mut state = remote_state();
     let backend = Refusing::new(vec![
         refused("main", 2, None),
@@ -213,7 +201,6 @@ fn two_refused_books_give_one_toast_with_the_count_of_the_other_book() {
          what Sid’s iMac has."
     );
     assert_eq!(state.notices.given, 1, "one toast for the whole check");
-    // The library screen shows: the list loads again, and no detail.
     assert_eq!(follow_up.version, VersionStep::Reload { load_detail: None });
 }
 
@@ -239,8 +226,6 @@ fn a_refused_book_of_another_library_shows_the_toast_and_reloads_nothing() {
 
 #[test]
 fn a_book_without_a_known_title_counts_but_is_not_named() {
-    // Book 7 of another library has no title. Book 5 is not in the list (a filter hides
-    // it), but the book screen shows it: its title comes from the detail.
     let mut state = remote_state();
     state.screen = Screen::Book;
     state.book.selected = Some(BookId(5));
@@ -284,7 +269,6 @@ fn refused_books_without_any_known_title_give_a_toast_with_their_count() {
 
 #[test]
 fn the_check_takes_the_refused_books_after_the_check_of_the_connection() {
-    // The check of the connection can send the queue: the server refuses a change then.
     let backend = Refusing::new(vec![refused("main", 1, Some("Middlemarch"))]);
     let poll = poll_server(
         &backend,
@@ -300,7 +284,6 @@ fn the_check_takes_the_refused_books_after_the_check_of_the_connection() {
     assert_eq!(poll.refused, vec![refused("main", 1, Some("Middlemarch"))]);
 }
 
-/// The libraries of this Mac: the check never asks for refused books.
 struct ThisMac;
 
 impl PartialBackend for ThisMac {

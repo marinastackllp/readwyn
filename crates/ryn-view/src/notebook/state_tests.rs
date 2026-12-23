@@ -468,7 +468,6 @@ fn a_remove_says_which_word_went_until_a_newer_remove_or_the_end_of_its_turn() {
     };
     let newer = state.apply_remove_words(&second);
     assert_ne!(turn, newer);
-    // The end of the first turn does not end what the second remove says.
     assert!(!state.clear_words_said(turn));
     assert!(state.words_said.is_some());
     assert!(state.clear_words_said(newer));
@@ -489,7 +488,6 @@ fn another_view_ends_what_a_remove_said() {
     assert_eq!(state.words_said, None);
 }
 
-/// A word says that a Remove button comes after it: its description says the key.
 #[test]
 fn a_word_group_says_the_key_to_its_remove_button() {
     assert_eq!(word_group_description(None, 1), "Tab goes to Remove.");
@@ -507,8 +505,6 @@ fn remove_names_the_word_that_it_removes() {
     assert!(remove_words_name("fog", 2).contains("fog"));
 }
 
-/// After a remove, the focus goes to the group that took the place of the removed one, else
-/// to the last group, and does not fall to the window.
 #[test]
 fn the_focus_after_a_remove_goes_to_the_group_in_its_place() {
     let mut state = NotebookState {
@@ -527,7 +523,6 @@ fn the_focus_after_a_remove_goes_to_the_group_in_its_place() {
     assert_eq!(state.group_after_remove(0), None);
 }
 
-/// After a remove, the tab "My Words" gives the new count.
 #[test]
 fn the_words_that_load_give_the_count_of_my_words() {
     let mut state = NotebookState {
@@ -550,7 +545,6 @@ fn the_words_that_load_give_the_count_of_my_words() {
             ..NotebookCounts::default()
         })
     );
-    // Without the counts of the library, the words make none up.
     let mut fresh = NotebookState::default();
     let asked = fresh.words_request();
     fresh.apply_words(&asked, words(vec![], &[]));
@@ -574,14 +568,11 @@ fn a_book_is_selected_only_with_a_library() {
     assert_eq!(state.book, Some(BookId(1)));
     let Some(first) = first else { return };
     assert!(state.detail_is_current(&first));
-    // A second selection of the same book makes the reply of the first stale.
     let Some(second) = state.begin_select_book(BookId(1), Some(library())) else {
         panic!("a library is open");
     };
     assert!(!state.detail_is_current(&first));
     assert!(state.detail_is_current(&second));
-    // A change of a highlight of the book makes the waiting selection stale. A change of
-    // another book does not.
     state.highlights_changed(BookId(2));
     assert!(state.detail_is_current(&second));
     state.highlights_changed(BookId(1));
@@ -830,8 +821,6 @@ fn a_highlight_without_a_place_keeps_the_start_of_the_reader() {
     assert_eq!(book.position, None);
 }
 
-/// The front end draws the label of a footnote as the `<sup>` of `NotebookContext.dc.html`:
-/// "1" in the UI face, not the superscript form "¹" that the context text holds.
 #[test]
 fn a_label_in_the_text_gives_back_its_plain_digits() {
     assert_eq!(label_drawn("¹"), "1");

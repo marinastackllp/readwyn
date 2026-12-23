@@ -10,11 +10,8 @@ use ryn_client::conn::{Endpoint, Identity, Pool};
 use ryn_client::device::DeviceCopy;
 use ryn_protocol::wire::{Admission, Call, Hello, Opening, Reply, read_frame, write_frame};
 
-/// The file of the device that the malicious server names. The copy never holds it.
 const S38_TARGET: &str = ".kobo/Kobo/Kobo eReader.conf";
 
-/// Serves one connection as a malicious server: the handshake, then the answers to
-/// `DeviceChanges` and `GetFile`.
 fn s38_serve(stream: TcpStream) -> std::io::Result<()> {
     stream.set_read_timeout(Some(Duration::from_secs(10)))?;
     let (read, write) = crate::fake::tls(stream, "evil")?;
@@ -39,7 +36,7 @@ fn s38_serve(stream: TcpStream) -> std::io::Result<()> {
                 write_frame(&mut write, &Reply::Ok(changed), &[])?;
             }
             Call::GetFile { .. } => {
-                // NotFound: the write-back takes it as "the server deleted the file".
+                // The write-back takes only `NotFound` as "the server deleted the file".
                 write_frame(
                     &mut write,
                     &Reply::Err(ApiError::not_found("no such file")),
@@ -105,7 +102,6 @@ fn sec_write_back_does_not_delete_a_device_file_outside_the_copy() {
         })();
         let _ = tx.send(result.map(|_| ()).map_err(|e| e.message));
     });
-    // The write-back may refuse the change with an error; it must not delete the file.
     let _result = rx
         .recv_timeout(Duration::from_secs(10))
         .expect("the write-back finished within 10 s");

@@ -1,46 +1,3 @@
-//! The review of a sync with a reading service (`SyncServiceReview.dc.html`,
-//! `SyncServiceReviewFrom.dc.html`, `SyncServiceReviewFetching.dc.html`,
-//! `SyncServiceReviewNone.dc.html`, `SyncServiceReviewNoneLeftOut.dc.html`): the changes
-//! of each book in the two directions, a tick for each change, a tick for each book that
-//! ticks all its changes, the books that the sync leaves out, and the books whose progress
-//! the sync does not send. Nothing goes to the service until "Sync".
-//!
-//! - While the preview runs, the sheet says "Reading your Goodreads shelves…". Goodreads
-//!   takes one request a second (`ryn_sync::GOODREADS_PACE`), so a large library takes some
-//!   time. Cancel closes the sheet, and the
-//!   preview that comes later changes nothing.
-//! - The parts of the sheet: the tabs ([`ServiceReview::tab_title`]), the changes of a
-//!   book ([`rows`], [`ServiceReview::book_tick`], [`ServiceReview::toggle_book`]), the
-//!   foot ([`ServiceReview::ticked_summary`], [`ServiceReview::sync_label`]), the note on
-//!   the date of a review ([`ServiceReview::review_date_note`]), the group "Progress"
-//!   ([`ServiceReview::progress_tail`], [`ServiceReview::progress_line`]), and "Left out"
-//!   ([`ServiceReview::left_out`]). The tab that the sheet opens on is the rule of
-//!   `ServiceReview::show`, and the counts of the open tab are the rule of
-//!   [`ServiceReview::ticked_counts`].
-//! - If no book has a change, the sheet says "Nothing to sync" with Done. A book that the
-//!   review left out (its ISBN search met a fault, for example a lost connection) shows
-//!   under that message in the group "Left out", with the message of the fault
-//!   (`SyncServiceReviewNoneLeftOut.dc.html`): a fault never looks like nothing to sync.
-//!   The note under the message then speaks only of the other books ("The other books are
-//!   the same in Readwyn and on Goodreads."), because the review did not compare the
-//!   left-out book (`ServiceReview::nothing_note`).
-//! - When the sync ends, the sheet shows its summary (`SyncServiceDone.dc.html`). The line
-//!   under the title counts the books of the direction of the sync
-//!   ([`ServiceSummary::counts_line`]). "Sent to Goodreads" or "Received from Goodreads"
-//!   shows each book with the changes that went (`ServiceSyncReport::done`), and "Left out"
-//!   shows each book of the synced tab whose changes stayed out, the reason, and those
-//!   changes: not ticked, changed after the review, changed while the sync ran, or the
-//!   error of the service (`ServiceSyncReport::failed`, in red). A book can be in both
-//!   parts: its shelf went, and its rating stayed out. Done closes the sheet. If a switch
-//!   of the library closed the sheet while the sync ran, a notice gives the counts instead.
-//!   If the whole sync fails (for example, Goodreads refuses the access), the sheet goes
-//!   back to the review with its ticks, and the error shows.
-//!
-//! The same sheet imports a library export of Goodreads (`ImportGoodreads.dc.html`,
-//! `ImportGoodreadsReview.dc.html`, `ImportGoodreadsNothing.dc.html`,
-//! `ImportGoodreadsDone.dc.html`): the changes come from the export, in one direction, and
-//! nothing changes until "Import".
-
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -55,7 +12,6 @@ use ryn_api::{
 use super::RowContent;
 use crate::format::{date_of_day, day_and_month, short_date};
 
-/// A tab of the review: what goes to the service, or what comes from it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ServiceTab {
     ToService,
@@ -71,7 +27,6 @@ impl ServiceTab {
     }
 }
 
-/// The tick of a book in a tab: all its changes ticked, none, or some.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BookTick {
     All,
@@ -79,69 +34,41 @@ pub enum BookTick {
     Some,
 }
 
-/// One change of the review: its book, its direction, and its field.
 type ChangeKey = (BookId, ServiceDirection, ServiceField);
 
-/// The review sheet of a sync with a reading service.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ServiceReview {
     pub library: LibraryId,
-    /// The id of the service, for example "goodreads".
     pub service: String,
-    /// The name of the service, for example "Goodreads".
     pub name: String,
-    /// The number of the preview that the sheet waits for.
     pub(crate) seq: u64,
-    /// `None` while the backend reads the shelves of the account.
     pub preview: Option<ServiceSyncPreview>,
     pub tab: ServiceTab,
-    /// The changes that the user did not tick. Each other change is ticked.
     unticked: HashSet<ChangeKey>,
     pub covers: HashMap<BookId, PathBuf>,
-    /// What the sheet shows after the preview: the review, the sync that runs, or the
-    /// summary of the sync.
     pub phase: ServicePhase,
-    /// `Some` if the sheet imports a library export of Goodreads, not a sync.
     pub import: Option<GoodreadsImport>,
 }
 
-/// The import of a library export of Goodreads in the sheet: the file, the books that the
-/// export found, and the rows that found none.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct GoodreadsImport {
-    /// The name of the library, for the texts: "Not in Home library".
     pub library_name: String,
-    /// The name of the chosen file. `None` before a file.
     pub file_name: Option<String>,
-    /// The text of the export: "Import" sends it again with the ticked changes, and the
-    /// backend plans each book again.
     pub(crate) export: Option<Arc<str>>,
-    /// Why the chosen file does not import (`ImportGoodreadsNotExport.dc.html`).
     pub error: Option<String>,
-    /// How the export found each book of a change.
     pub found_by: HashMap<BookId, ImportFoundBy>,
     pub not_imported: Vec<ImportNotImported>,
-    /// The number of books of the export that have each value of the export.
     pub same: u32,
 }
 
-/// The step of the sheet after the preview came.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ServicePhase {
-    /// The import of a Goodreads export before a file: how to get the export, and
-    /// "Choose file…" (`ImportGoodreads.dc.html`).
     Choosing,
-    /// The changes with their ticks (`SyncServiceReview.dc.html`).
     Reviewing,
-    /// The sync runs (`SyncServiceSyncing.dc.html`). Escape and a click outside the sheet
-    /// do nothing: the backend sends the changes in one call.
     Syncing,
-    /// What the sync did (`SyncServiceDone.dc.html`).
     Done(ServiceSummary),
 }
 
-/// The summary of a sync with a reading service: the books that it sent and took, with
-/// the changes that went, and the changes that it left out, with the reason.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct ServiceSummary {
     pub sent: Vec<ServiceChange>,
@@ -149,8 +76,6 @@ pub struct ServiceSummary {
     pub left_out: Vec<SummaryLeftOut>,
 }
 
-/// Changes of a book that the sync left out: its title, the reason, whether the sync failed
-/// for it, and the changes. A book whose search failed has no changes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SummaryLeftOut {
     pub title: String,
@@ -159,7 +84,6 @@ pub struct SummaryLeftOut {
     pub change: Option<ServiceChange>,
 }
 
-/// What `actions::preview_service_sync` needs.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ServicePreviewRequest {
     pub library: LibraryId,
@@ -167,15 +91,12 @@ pub struct ServicePreviewRequest {
     pub seq: u64,
 }
 
-/// What `actions::preview_service_sync` gives: the preview and the books of the library
-/// for the covers, or the message of the error. The sheet closes on an error.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ServicePreviewReply {
     pub seq: u64,
     pub outcome: Result<(ServiceSyncPreview, Vec<BookRow>), String>,
 }
 
-/// What `actions::sync_service` needs: the ticked changes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ServiceSyncRequest {
     pub library: LibraryId,
@@ -183,7 +104,6 @@ pub struct ServiceSyncRequest {
     pub changes: Vec<ServiceChange>,
 }
 
-/// What `actions::preview_goodreads_import` needs: the chosen file.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GoodreadsPreviewRequest {
     pub library: LibraryId,
@@ -191,15 +111,12 @@ pub struct GoodreadsPreviewRequest {
     pub seq: u64,
 }
 
-/// What `actions::preview_goodreads_import` gives: the text of the export, its plan, and
-/// the books of the library for the covers, or why the file does not import.
 #[derive(Debug, Clone, PartialEq)]
 pub struct GoodreadsPreviewReply {
     pub seq: u64,
     pub outcome: Result<(Arc<str>, GoodreadsImportPreview, Vec<BookRow>), String>,
 }
 
-/// What `actions::import_goodreads` needs: the export and the ticked changes.
 #[derive(Debug, Clone, PartialEq)]
 pub struct GoodreadsImportRequest {
     pub library: LibraryId,
@@ -207,21 +124,14 @@ pub struct GoodreadsImportRequest {
     pub changes: Vec<ServiceChange>,
 }
 
-/// Where a row stands in a link of changes that tick together.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LinkPlace {
-    /// The row ticks alone.
     Alone,
-    /// The first row of a link: it holds the tick of the link.
     First,
-    /// A row after the first of a link: the tick of the first row ticks it.
     Next,
-    /// The last row of a link: the note of the link goes under it.
     Last,
 }
 
-/// One change of a book in the review (`.chg`): its field, its kind, the name of its field,
-/// its content, and its place in a link.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ServiceChangeRow {
     pub key: ServiceField,
@@ -247,7 +157,6 @@ impl ServiceReview {
         }
     }
 
-    /// The sheet "Import from Goodreads" of `library`, before a file.
     pub(crate) fn new_import(library: LibraryId, library_name: String, seq: u64) -> Self {
         ServiceReview {
             // Not UI text: the id of a service.
@@ -264,12 +173,10 @@ impl ServiceReview {
         }
     }
 
-    /// True if the sheet imports a Goodreads export.
     pub fn is_import(&self) -> bool {
         self.import.is_some()
     }
 
-    /// A file was chosen: the sheet reads it. The texts of the sheet name it.
     pub(crate) fn read_file(&mut self, file_name: String, seq: u64) {
         self.seq = seq;
         self.preview = None;
@@ -280,7 +187,6 @@ impl ServiceReview {
         }
     }
 
-    /// The chosen file does not import: the sheet goes back to its start with the reason.
     pub(crate) fn refuse_file(&mut self, error: String) {
         self.preview = None;
         self.phase = ServicePhase::Choosing;
@@ -291,7 +197,6 @@ impl ServiceReview {
         }
     }
 
-    /// The plan of the export came. Each change goes in one direction: from the export.
     pub(crate) fn show_import(
         &mut self,
         export: Arc<str>,
@@ -320,10 +225,6 @@ impl ServiceReview {
         self.tab = ServiceTab::FromService;
     }
 
-    /// The preview came. Each change of the preview stands in both tabs, and only the
-    /// direction that the sync picked starts with a tick. The first tab is "Readwyn →
-    /// service", or "service → Readwyn" if only that one has a ticked change, or if no tab
-    /// has a ticked change and only that one has changes.
     pub(crate) fn show(&mut self, preview: ServiceSyncPreview, rows: Vec<BookRow>) {
         let books: HashSet<BookId> = preview
             .changes
@@ -364,12 +265,10 @@ impl ServiceReview {
         self.preview.is_none()
     }
 
-    /// True if the preview came and has no change.
     pub fn has_nothing(&self) -> bool {
         self.preview.as_ref().is_some_and(|p| p.changes.is_empty())
     }
 
-    /// The changes of the open tab, in the order of the preview.
     pub fn tab_changes(&self) -> Vec<&ServiceChange> {
         let direction = self.tab.direction();
         self.changes()
@@ -377,19 +276,14 @@ impl ServiceReview {
             .collect()
     }
 
-    /// The number of books with a change in `tab`.
     pub fn tab_count(&self, tab: ServiceTab) -> usize {
         self.preview.as_ref().map_or(0, |p| count(p, tab))
     }
 
-    /// The books that the review left out: the group "Left out" names the books whose ISBN
-    /// search failed, with the message of the fault.
     pub fn left_out(&self) -> &[ServiceLeftOut] {
         self.preview.as_ref().map_or(&[], |p| p.left_out.as_slice())
     }
 
-    /// The books whose progress differs from the last progress sent. The sync does not send
-    /// it: the action "Send progress" of each book does.
     pub fn progress(&self) -> &[ServiceProgressNote] {
         self.preview.as_ref().map_or(&[], |p| p.progress.as_slice())
     }
@@ -398,7 +292,6 @@ impl ServiceReview {
         self.preview.iter().flat_map(|p| p.changes.iter())
     }
 
-    /// True if the change of `field` of `book` in `direction` is ticked.
     pub fn is_change_ticked(
         &self,
         book: BookId,
@@ -408,8 +301,6 @@ impl ServiceReview {
         !self.unticked.contains(&(book, direction, field.clone()))
     }
 
-    /// The tick of `book` in the open tab: all its changes of the tab ticked, none, or some.
-    /// The line of the book says it, for example "2 changes · 1 ticked".
     pub fn book_tick(&self, book: BookId) -> BookTick {
         let direction = self.tab.direction();
         let fields = self
@@ -428,7 +319,6 @@ impl ServiceReview {
         }
     }
 
-    /// Ticks or unticks one change of the open tab, with each change of its link.
     pub fn toggle_change(&mut self, book: BookId, field: &ServiceField) {
         if self.phase != ServicePhase::Reviewing {
             return;
@@ -444,8 +334,6 @@ impl ServiceReview {
         }
     }
 
-    /// The tick of a book in the open tab: if each of its changes is ticked, it unticks
-    /// them all; else it ticks them all.
     pub fn toggle_book(&mut self, book: BookId) {
         if self.phase != ServicePhase::Reviewing {
             return;
@@ -476,7 +364,6 @@ impl ServiceReview {
         }
     }
 
-    /// The ticked fields of `change` in `direction`.
     fn ticked_fields(
         &self,
         change: &ServiceChange,
@@ -489,7 +376,6 @@ impl ServiceReview {
             .collect()
     }
 
-    /// The fields of `change` in `direction` that the user did not tick.
     fn unticked_fields(
         &self,
         change: &ServiceChange,
@@ -502,11 +388,6 @@ impl ServiceReview {
             .collect()
     }
 
-    /// The number of changes of the open tab, and the number of them that are ticked. Sync
-    /// sends only the open tab: each change stands in both tabs, and one sync goes one way.
-    /// The foot, Sync, the line while the sync runs, and the changes "not ticked" of the
-    /// summary count the open tab only. A sync of one tab leaves the changes of the other
-    /// tab as they are: the next review shows the books that still differ.
     pub fn ticked_counts(&self) -> (usize, usize) {
         let direction = self.tab.direction();
         let mut on = 0;
@@ -518,8 +399,7 @@ impl ServiceReview {
         (on, all)
     }
 
-    /// The ticked changes of the open tab, for the sync: each book with only its ticked
-    /// changes.
+    /// The open tab only: each change stands in both tabs, and one sync goes one way.
     pub fn ticked(&self) -> Vec<ServiceChange> {
         let (to, from) = (ServiceDirection::ToService, ServiceDirection::FromService);
         let open = self.tab.direction();
@@ -535,9 +415,7 @@ impl ServiceReview {
             .collect()
     }
 
-    /// True if a ticked change of the tab "Readwyn → service" sends a new or changed
-    /// review: the service dates it with the day that it gets it, because the API has no
-    /// field for the date of a review. The sheet then shows [`Self::review_date_note`].
+    /// The service dates a review with the day that it gets it: the API has no field for the date.
     pub fn sends_a_review(&self) -> bool {
         self.ticked().iter().any(|c| {
             c.to_service.as_ref().is_some_and(|d| {
@@ -547,8 +425,6 @@ impl ServiceReview {
         })
     }
 
-    /// The line next to the title of a book: "Not on Goodreads yet · 2 changes ·
-    /// changed on Goodreads on 20 Nov · 1 of 2 ticked".
     pub fn group_summary(&self, change: &ServiceChange, now: Timestamp) -> String {
         let mut parts = Vec::new();
         let rows = rows(change, self.tab);
@@ -599,8 +475,6 @@ impl ServiceReview {
         parts.join(" · ")
     }
 
-    /// The line under the title: "Goodreads · tick the changes to sync. Nothing is sent
-    /// until you sync."
     pub fn subtitle(&self) -> String {
         if let Some(import) = &self.import {
             let file = import.file_name.as_deref().unwrap_or_default();
@@ -616,8 +490,6 @@ impl ServiceReview {
         )
     }
 
-    /// The title of a tab: "Readwyn → Goodreads", "Goodreads → Readwyn". The sheet shows
-    /// each tab with the number of its books ([`Self::tab_count`]).
     pub fn tab_title(&self, tab: ServiceTab) -> String {
         match tab {
             ServiceTab::ToService => {
@@ -629,13 +501,11 @@ impl ServiceReview {
         }
     }
 
-    /// The foot of the sheet: the ticked changes of the open tab, "3 of 4 changes ticked".
     pub fn ticked_summary(&self) -> String {
         let (on, all) = self.ticked_counts();
         ryn_text::text!("sync-service-review-ticked-changes", on = on, all = all)
     }
 
-    /// "Sync 3 changes": the button that sends the ticked changes of the open tab.
     pub fn sync_label(&self) -> String {
         let (on, _) = self.ticked_counts();
         if self.is_import() {
@@ -644,12 +514,10 @@ impl ServiceReview {
         ryn_text::text!("sync-service-review-sync-changes", count = on)
     }
 
-    /// The number of ticked changes: "Sync" does nothing without one.
     pub fn ticked_count(&self) -> usize {
         self.ticked_counts().0
     }
 
-    /// "Goodreads dates a new or changed review with the day that it gets the review."
     pub fn review_date_note(&self) -> Option<String> {
         self.sends_a_review().then(|| {
             ryn_text::text!(
@@ -659,8 +527,6 @@ impl ServiceReview {
         })
     }
 
-    /// The note under the changes of a link: "Goodreads changes these together." The
-    /// changes of a link stand together under one tick ([`Self::toggle_change`]).
     pub fn link_note(&self) -> String {
         if self.is_import() {
             return ryn_text::text!("import-goodreads-linked").to_owned();
@@ -668,17 +534,10 @@ impl ServiceReview {
         ryn_text::text!("sync-service-review-linked", service = self.name.as_str())
     }
 
-    /// The words after the heading "Progress" of the review: " · not part of the sync".
-    /// The tab "Readwyn → Goodreads" ends with this group: each book of
-    /// [`Self::progress`] with its line ([`Self::progress_line`]), and the note
-    /// ([`Self::progress_note`]) (`SyncServiceReview.dc.html`,
-    /// `SyncServiceReviewNoneProgress.dc.html`).
     pub fn progress_tail(&self) -> &'static str {
         ryn_text::text!("sync-service-review-progress-tail")
     }
 
-    /// The note of the group "Progress": the sync does not send progress; the menu of a
-    /// book does.
     pub fn progress_note(&self) -> String {
         ryn_text::text!(
             "sync-service-review-progress-note",
@@ -686,8 +545,6 @@ impl ServiceReview {
         )
     }
 
-    /// The line of a book of the group "Progress": "43% · last sent 30% on 28 Nov", or
-    /// "43% · never sent".
     pub fn progress_line(&self, note: &ServiceProgressNote, now: Timestamp) -> String {
         match note.last_sent {
             Some(sent) => ryn_text::text!(
@@ -700,14 +557,10 @@ impl ServiceReview {
         }
     }
 
-    /// True while the sync runs: the sheet does not close.
     pub fn is_syncing(&self) -> bool {
         self.phase == ServicePhase::Syncing
     }
 
-    /// The note under "Nothing to sync". A book that the review left out (its ISBN search
-    /// met a fault) was not compared, so the note then speaks only of the other books
-    /// (`SyncServiceReviewNoneLeftOut.dc.html`).
     pub fn nothing_note(&self) -> String {
         if let Some(import) = &self.import {
             let library = import.library_name.as_str();
@@ -738,8 +591,6 @@ impl ServiceReview {
         }
     }
 
-    /// The title of the sheet: "Review the sync", "Syncing with Goodreads…", or "Synced
-    /// with Goodreads".
     pub fn title(&self) -> String {
         if self.is_import() {
             return match self.phase {
@@ -761,7 +612,6 @@ impl ServiceReview {
         }
     }
 
-    /// The line under the title of the sheet.
     pub fn head_line(&self) -> String {
         if let Some(import) = &self.import {
             return match &self.phase {
@@ -777,7 +627,6 @@ impl ServiceReview {
                         library = import.library_name.as_str()
                     ),
                 },
-                // While the import runs, the review stays as it was.
                 ServicePhase::Reviewing | ServicePhase::Syncing => self.subtitle(),
             };
         }
@@ -791,7 +640,6 @@ impl ServiceReview {
         }
     }
 
-    /// While the sync runs: "Sending 2 books and taking 1 book".
     pub fn syncing_line(&self) -> String {
         let ticked = self.ticked();
         let sent = ticked.iter().filter(|c| c.to_service.is_some()).count();
@@ -803,12 +651,10 @@ impl ServiceReview {
         }
     }
 
-    /// While the sync runs: why it takes some time.
     pub fn syncing_note(&self) -> String {
         ryn_text::text!("sync-service-syncing-note", service = self.name.as_str())
     }
 
-    /// A heading of the summary: "Sent to Goodreads", "Received from Goodreads".
     pub fn summary_heading(&self, tab: ServiceTab) -> String {
         match tab {
             ServiceTab::ToService => {
@@ -820,8 +666,6 @@ impl ServiceReview {
         }
     }
 
-    /// The line next to the title of a book of the summary: "Added to Goodreads · 2
-    /// changes".
     pub fn summary_group_line(&self, change: &ServiceChange, tab: ServiceTab) -> String {
         let mut parts = Vec::new();
         if tab == ServiceTab::ToService
@@ -839,7 +683,6 @@ impl ServiceReview {
         parts.join(" · ")
     }
 
-    /// The summary of the sync of the ticked changes, from the report of the backend.
     pub(crate) fn summary(&self, report: &ServiceSyncReport) -> ServiceSummary {
         let sent = report
             .done
@@ -856,8 +699,6 @@ impl ServiceReview {
         let mut left_out = Vec::new();
         let open = self.tab.direction();
         for change in self.changes() {
-            // The changes of the synced tab that the user did not tick. The other tab was
-            // no part of the sync.
             let unticked_of = |d: ServiceDirection| {
                 if d == open {
                     self.unticked_fields(change, d)
@@ -882,7 +723,6 @@ impl ServiceReview {
                     change: Some(unticked),
                 });
             }
-            // The ticked changes that the sync left out.
             for left in report
                 .left_out
                 .iter()
@@ -907,7 +747,6 @@ impl ServiceReview {
                 });
             }
         }
-        // A book that failed outside the review: a search of its ISBN that failed now.
         for failed in &report.failed {
             if !self.changes().any(|c| c.book == failed.book) {
                 left_out.push(SummaryLeftOut {
@@ -925,9 +764,6 @@ impl ServiceReview {
         }
     }
 
-    /// The changes of a book in `tab`, as [`rows`] gives them. In an import, a review of
-    /// which the library has only the start shows only the whole review: with `note`, the
-    /// note says why it comes in (`ImportGoodreadsReview.dc.html`).
     pub fn change_rows(
         &self,
         change: &ServiceChange,
@@ -968,8 +804,6 @@ impl ServiceReview {
         rows
     }
 
-    /// The rows of the export that found no book, each with its title, its first author,
-    /// and the reason (`.miss`).
     pub fn not_imported(&self) -> Vec<(String, String, String)> {
         let Some(import) = &self.import else {
             return Vec::new();
@@ -997,14 +831,11 @@ impl ServiceReview {
             .collect()
     }
 
-    /// The words after the heading "Not imported": " · 3 books of the export".
     pub fn not_imported_tail(&self) -> String {
         let count = self.import.as_ref().map_or(0, |i| i.not_imported.len());
         ryn_text::text!("import-goodreads-not-imported-tail", count = count)
     }
 
-    /// The line under the changes of an import: "204 other books of the export are the
-    /// same in Home library." `None` if no book is the same.
     pub fn same_line(&self) -> Option<String> {
         let import = self.import.as_ref()?;
         (import.same > 0).then(|| {
@@ -1016,13 +847,11 @@ impl ServiceReview {
         })
     }
 
-    /// The text of the import for "Import": `None` before the plan of a file came.
     pub(crate) fn export(&self) -> Option<Arc<str>> {
         self.import.as_ref()?.export.clone()
     }
 }
 
-/// The words after the summary of a book: "found by ISBN".
 fn found_by_text(by: ImportFoundBy) -> &'static str {
     match by {
         ImportFoundBy::GoodreadsId => ryn_text::text!("import-goodreads-found-by-id"),
@@ -1032,8 +861,6 @@ fn found_by_text(by: ImportFoundBy) -> &'static str {
 }
 
 impl ServiceSummary {
-    /// "Sent 3 books", "Received 1 book", or "Nothing was sent or received." One sync goes
-    /// one way (`SyncServiceDone.dc.html`); a sync that went both ways says both counts.
     pub fn counts_line(&self) -> String {
         match (self.sent.len(), self.received.len()) {
             (0, 0) => ryn_text::text!("sync-service-done-nothing").to_owned(),
@@ -1056,10 +883,6 @@ fn count(preview: &ServiceSyncPreview, tab: ServiceTab) -> usize {
         .count()
 }
 
-/// The changes of a book in `tab`, field by field: the status, the shelves, the rating, the
-/// review and its spoiler flag, and the date read. Each change has its tick and a line such
-/// as "Add · Rating", "Update · Status", or "Delete · Shelf". The changes of a link stand
-/// together, at the place of the first of them.
 pub fn rows(change: &ServiceChange, tab: ServiceTab) -> Vec<ServiceChangeRow> {
     let direction = tab.direction();
     let Some(d) = change.direction(direction) else {
@@ -1090,7 +913,6 @@ pub fn rows(change: &ServiceChange, tab: ServiceTab) -> Vec<ServiceChangeRow> {
     out
 }
 
-/// The row of the change of `field`, or `None` if its value does not change.
 fn row(
     field: &ServiceField,
     before: &ServiceBookState,
@@ -1142,7 +964,6 @@ fn row(
                 },
             )
         }
-        // The spoiler flag goes with the review: a new review has no flag before.
         ServiceField::Spoilers => {
             let flag = |on: bool| {
                 if on {
@@ -1177,8 +998,6 @@ fn row(
     })
 }
 
-/// A change of one value: "Add" with the new value, "Delete" with the old value struck
-/// through, or "Update" with both. `None` if the values are the same.
 fn value_change(
     field: &'static str,
     before: Option<String>,
@@ -1210,8 +1029,6 @@ fn value_change(
     Some((kind, field, content))
 }
 
-/// A rating in quarter stars (1 to 20) as five stars: "★★★★☆", and "★★★¾☆" for 15.
-/// Goodreads keeps quarter stars, so the review shows them.
 fn stars_of(rating: u8) -> String {
     let (full, part) = ryn_api::rating::split(rating.min(ryn_api::rating::MAX));
     let full = usize::from(full);

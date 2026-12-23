@@ -1,6 +1,3 @@
-//! The library file of a sync (`library_file`): a file of the library that the disk cannot
-//! read is an error of the Mac, never a reason to take another file.
-
 use std::collections::BTreeMap;
 
 use ryn_api::{BookDetail, BookId, BookRow, FileInfo, Format, Timestamp};
@@ -67,8 +64,6 @@ fn file(path: &Path, converted_from: Option<&str>) -> FileInfo {
     FileInfo {
         format: Format::Epub,
         path: path.to_owned(),
-        // The name of the file without its extension: a converted file names its original by
-        // the content hash of the original (`BookDetail::reading_epub`).
         content_hash: path
             .file_stem()
             .map(|stem| stem.to_string_lossy().into_owned())
@@ -84,7 +79,6 @@ fn file(path: &Path, converted_from: Option<&str>) -> FileInfo {
 #[test]
 fn a_library_epub_that_the_disk_cannot_read_is_an_error_not_the_reading_epub() {
     let dir = tempfile::tempdir().unwrap();
-    // A folder opens, but its read fails: it stands for a read error of the disk.
     let unreadable = dir.path().join("original.epub");
     std::fs::create_dir(&unreadable).unwrap();
     let detail = detail(vec![

@@ -1,6 +1,3 @@
-//! The GPU time of each pass of a frame, for the benchmarks: Metal counter samples at the
-//! stage boundaries of each render pass.
-
 use crate::PassTime;
 use metal::{
     CounterSampleBuffer, CounterSampleBufferDescriptor, DeviceRef, MTLCounterSamplingPoint,
@@ -9,7 +6,6 @@ use metal::{
 use objc::{msg_send, runtime::Object, sel, sel_impl};
 use parking_lot::Mutex;
 
-/// The samples of one frame: 4 for each render pass.
 const SAMPLES: u64 = 4 * 64;
 
 pub(crate) struct PassTimer {
@@ -20,12 +16,10 @@ pub(crate) struct PassTimer {
 #[derive(Default)]
 struct State {
     passes: Vec<String>,
-    /// A CPU and a GPU timestamp, for the length of a tick of the GPU.
     calibration: (u64, u64),
 }
 
 impl PassTimer {
-    /// A timer, if the GPU samples timestamps at the stage boundaries.
     pub fn new(device: &DeviceRef) -> Option<PassTimer> {
         if !device.supports_counter_sampling(MTLCounterSamplingPoint::AtStageBoundary) {
             return None;
@@ -53,12 +47,10 @@ impl PassTimer {
         })
     }
 
-    /// Starts a frame: the passes of the frame before are forgotten.
     pub fn begin_frame(&self) {
         self.state.lock().passes.clear();
     }
 
-    /// Samples the stage boundaries of the render pass `pass`.
     pub fn attach(&self, pass: &RenderPassDescriptorRef, label: &str) {
         let mut state = self.state.lock();
         let first = 4 * state.passes.len() as u64;
@@ -77,7 +69,6 @@ impl PassTimer {
         a.set_end_of_fragment_sample_index(first + 3);
     }
 
-    /// The times of the passes of the last frame. Call it after the GPU completed the frame.
     pub fn resolve(&self, device: &DeviceRef) -> Vec<PassTime> {
         let state = self.state.lock();
         let count = 4 * state.passes.len() as u64;
@@ -95,7 +86,6 @@ impl PassTimer {
             return Vec::new();
         }
         let ticks = unsafe { std::slice::from_raw_parts(bytes, count as usize) };
-        // The length of a GPU tick in nanoseconds, from two pairs of timestamps.
         let (mut cpu, mut gpu) = (0, 0);
         device.sample_timestamps(&mut cpu, &mut gpu);
         let (cpu0, gpu0) = state.calibration;

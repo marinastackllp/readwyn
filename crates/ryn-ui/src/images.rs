@@ -1,9 +1,5 @@
-//! An image cache that keeps the images drawn lately: the covers of the library.
-//!
-//! GPUI's app-wide image cache keeps every decoded image, and its GPU texture, for the
-//! life of the app. Scrolling through a large library would keep every cover. This cache
-//! drops an image that the last two frames did not draw, once it holds more than the
-//! covers of the current view and one earlier view, and never holds more than [`KEEP`].
+//! GPUI's app-wide image cache keeps every decoded image, and its GPU texture, for the life of the
+//! app.
 
 use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
@@ -18,17 +14,11 @@ use gpui::{
 
 use crate::picture::{Picture, PictureLoader};
 
-/// The most images that the cover cache keeps, apart from the images of the last two
-/// frames: [`BUDGET`] limits it first, to the current view and one earlier view.
 pub const KEEP: usize = 150;
 
-/// The decoded bytes that the cover cache keeps at least, apart from the images of the
-/// last two frames: about 60 GRID thumbnails (320 x 480), the current grid view at
-/// 1280 x 800 and one earlier view. A larger window keeps twice the bytes of its last
-/// two frames.
+/// About 60 GRID thumbnails (320 x 480): the grid view at 1280 x 800 and one earlier view.
 pub const BUDGET: u64 = 36 * 1024 * 1024;
 
-/// The bytes that an image counts while it decodes: one GRID thumbnail (320 x 480).
 pub const LOADING_BYTES: u64 = 320 * 480 * 4;
 
 #[derive(Debug)]
@@ -37,18 +27,11 @@ struct Use {
     bytes: u64,
 }
 
-/// Which entries to keep: the policy of [`RecentImages`], apart from GPUI.
-///
-/// An entry that this frame or the frame before used always stays. Of the other entries,
-/// the oldest go first while there are more than `keep` entries, or, with a byte budget,
-/// while their bytes are over the budget: the larger of the budget and twice the bytes of
-/// the last two frames.
 #[derive(Debug)]
 pub struct Recent<K> {
     used: HashMap<K, Use>,
     frame: u64,
     keep: usize,
-    /// The byte budget; `None` for a cache that only counts its entries.
     budget: Option<u64>,
     total_bytes: u64,
 }
@@ -87,8 +70,6 @@ impl<K: Eq + Hash + Clone> Recent<K> {
         self.total_bytes
     }
 
-    /// Marks `key` as used in the frame that draws now. A new entry counts
-    /// [`LOADING_BYTES`] until [`Recent::set_size`] gives its size.
     pub fn touch(&mut self, key: K) {
         let frame = self.frame;
         match self.used.get_mut(&key) {
@@ -163,8 +144,6 @@ fn image_bytes(image: &RenderImage) -> u64 {
         .sum()
 }
 
-/// What an image of the cache comes from: the whole file, or a [`Picture`] of it. The two
-/// have different pixels, so they are two images.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 enum Source {
     File(Resource),
@@ -189,7 +168,6 @@ struct Item {
 pub struct RecentImages {
     items: HashMap<u64, Item>,
     recent: Recent<u64>,
-    /// The items that still decode: [`Recent`] counts them at [`LOADING_BYTES`].
     loading: HashSet<u64>,
     frame_pending: bool,
     this: WeakEntity<RecentImages>,
@@ -200,8 +178,6 @@ impl RecentImages {
         Self::with_recent(cx, Recent::with_budget(KEEP, BUDGET))
     }
 
-    /// A cache that keeps at least `keep` images: the pages of the page reader of a comic
-    /// keep only the spreads around the current one.
     pub fn with_keep(cx: &mut App, keep: usize) -> Entity<RecentImages> {
         Self::with_recent(cx, Recent::new(keep))
     }
@@ -233,16 +209,14 @@ impl RecentImages {
         self.items.is_empty()
     }
 
-    /// True if the cache holds an image of the file at `path`, with any fit.
     pub fn contains(&self, path: &Path) -> bool {
         self.items
             .values()
             .any(|item| item.source.path() == Some(path))
     }
 
-    /// Gives [`Recent`] the decoded size of each image that finished since the last call.
-    /// It runs once a frame: an image that decodes after its view went away is never asked
-    /// for again, so `load` alone would count it at [`LOADING_BYTES`] for ever.
+    /// Once a frame, not in `load`: an image that decodes after its view went away is never asked
+    /// for again.
     fn update_sizes(&mut self) {
         let items = &mut self.items;
         let recent = &mut self.recent;
@@ -264,9 +238,8 @@ impl RecentImages {
         });
     }
 
-    /// Drops the images that [`Recent`] gives up, with their GPU tiles. It runs between two
-    /// frames, not in `load`: a view of new covers gives up about as many old ones, and the
-    /// frame that shows the view must not wait for that.
+    /// Between two frames, not in `load`: a view of new covers gives up about as many old ones, and
+    /// its frame must not wait for that.
     fn evict(&mut self, window: &mut Window, cx: &mut App) {
         for old in self.recent.evict() {
             self.loading.remove(&old);
@@ -280,7 +253,6 @@ impl RecentImages {
 }
 
 impl RecentImages {
-    /// The image of `picture` ([`crate::picture`]): `None` while it loads.
     pub fn load_picture(
         &mut self,
         picture: Picture,
@@ -296,7 +268,6 @@ impl RecentImages {
         window: &mut Window,
         cx: &mut App,
     ) -> Option<Result<Arc<RenderImage>, ImageCacheError>> {
-        // Count the frames: the first load of a frame asks for a call at the next one.
         if !self.frame_pending {
             self.frame_pending = true;
             let this = self.this.clone();

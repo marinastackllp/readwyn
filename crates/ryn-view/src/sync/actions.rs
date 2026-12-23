@@ -1,5 +1,3 @@
-//! The backend calls of the device sync and of the reading services.
-
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -19,11 +17,8 @@ use super::state::{
     SyncPreviewReply, SyncPreviewRequest,
 };
 
-/// The number of rows of "Recent syncs".
 const RECENT: u32 = 5;
 
-/// The check for a mounted device, which the front end repeats. A check that fails finds
-/// no device.
 pub fn detect_devices(backend: &dyn Backend) -> Vec<DeviceInfo> {
     backend.detect_devices().unwrap_or_default()
 }
@@ -35,8 +30,6 @@ pub fn load_device_contents(
     backend.device_books(library)
 }
 
-/// Reads what the Sync screen and the sidebar card show beside the device contents. A
-/// backend without one of them gives none.
 pub fn load_sync(backend: &dyn Backend, request: &SyncLoadRequest) -> ApiResult<SyncLoaded> {
     Ok(SyncLoaded {
         counts: sync_counts_of(backend, request),
@@ -46,8 +39,6 @@ pub fn load_sync(backend: &dyn Backend, request: &SyncLoadRequest) -> ApiResult<
     })
 }
 
-/// The change counts with the device of `request`. `None` without a library or a device
-/// that the app can read, or if the backend cannot count them.
 pub(crate) fn sync_counts_of(
     backend: &dyn Backend,
     request: &SyncLoadRequest,
@@ -59,7 +50,6 @@ pub(crate) fn sync_counts_of(
     Some((mount.clone(), counts))
 }
 
-/// The recent syncs of the library of `request`: none without a library.
 pub(crate) fn recent_syncs_of(
     backend: &dyn Backend,
     request: &SyncLoadRequest,
@@ -70,8 +60,6 @@ pub(crate) fn recent_syncs_of(
     }
 }
 
-/// The options of the device of `key`. A device without a key (before its first sync) has
-/// the defaults of Settings › E-readers.
 pub fn device_options_of(backend: &dyn Backend, key: Option<&str>) -> ApiResult<DeviceOptions> {
     match key {
         Some(key) => backend.device_options_for(key),
@@ -79,10 +67,6 @@ pub fn device_options_of(backend: &dyn Backend, key: Option<&str>) -> ApiResult<
     }
 }
 
-/// Reads the preview of a sync, and the books of the library for the covers of the sheet.
-/// If the Sync screen had not loaded the options of the device, it reads them first: the
-/// defaults, or the options of another device, would sync this device with options that are
-/// not its own.
 pub fn preview_sync_with(
     backend: &dyn Backend,
     request: &SyncPreviewRequest,
@@ -98,7 +82,6 @@ pub fn preview_sync_with(
         request.direction,
         &options,
     )?;
-    // The covers of the books in the preview, for the sheet.
     let rows = backend.list_books(&request.library, &BookQuery::default())?;
     Ok(SyncPreviewReply {
         preview,
@@ -111,10 +94,6 @@ pub fn apply_sync(backend: &dyn Backend, request: &ApplySyncRequest) -> ApiResul
     backend.apply_device_sync(&request.library, request.preview, &request.choices)
 }
 
-/// The sync Device → Readwyn of `book` alone, from the device at `mount` with the key `key`,
-/// before a send or a removal replaces or removes the copy of the book on the device
-/// (`crate::book::sync_first`). It is [`sync_from_device`] of the rows of that book: the
-/// changes of the other books wait for the Sync screen.
 pub fn sync_book_from_device(
     backend: &dyn Backend,
     library: &LibraryId,
@@ -125,13 +104,9 @@ pub fn sync_book_from_device(
     sync_from_device(backend, library, Some(book), mount, key)
 }
 
-/// Checks that the device at `mount` is still the device of the key `key`, which the alert
-/// of an action named: another e-reader can take the mount point while the alert is open or
-/// while the sync first runs, because every Kobo has the same volume name. An action that
-/// replaces or removes data on the device runs this check just before it. A device without
-/// a key (before its first sync) has only its mount point. A device that is connected but
-/// that Readwyn cannot read now ([`DeviceInfo::blocked`]) gives the reason of the block: it
-/// shows no key, and it did not leave.
+/// Every Kobo has the same volume name, so another e-reader can take the mount point while an alert
+/// is open or a sync runs.
+/// Run this just before each action that replaces or removes data on the device.
 pub fn check_device(backend: &dyn Backend, mount: &Path, key: Option<&str>) -> ApiResult<()> {
     let Some(key) = key else {
         return Ok(());
@@ -147,16 +122,8 @@ pub fn check_device(backend: &dyn Backend, mount: &Path, key: Option<&str>) -> A
     })
 }
 
-/// The sync Device → Readwyn from the device at `mount` with the key `key`, before an action
-/// replaces data on the device: of the book `only`, or of every book if `only` is `None`
-/// (the restore of a backup, `crate::settings::backups`). It runs without a review, and
-/// applies the changes that the review ticks when it opens. It merges whatever "Merge
-/// highlights, notes and words" of the device says: it adds to the library, and never
-/// deletes a highlight, a note, or a word there. Without a change, it applies nothing and
-/// gives `None`. If the device has a highlight or a note of these books that the sync cannot
-/// bring to the library ([`ryn_api::SyncPreview::unread_highlights`]), it applies nothing
-/// and gives an error: the action would destroy data that the library does not have. It
-/// reads no other device ([`check_device`]).
+/// The action after this replaces data on the device, so the sync merges whatever the option of the
+/// device says, and a highlight that it cannot bring over is an error.
 pub fn sync_from_device(
     backend: &dyn Backend,
     library: &LibraryId,
@@ -199,9 +166,6 @@ pub fn sync_from_device(
     backend.apply_device_sync(library, id, &choices).map(Some)
 }
 
-/// Reads the review of a sync with a reading service, and the books of the library for the
-/// covers of the sheet. An error goes into the reply: the sheet closes and shows it
-/// ([`crate::state::ViewState::apply_service_preview`]).
 pub fn preview_service_sync(
     backend: &dyn Backend,
     request: &ServicePreviewRequest,
@@ -219,8 +183,6 @@ pub fn preview_service_sync(
     })
 }
 
-/// Syncs the ticked changes of the review. An error of the whole sync goes into the reply:
-/// the sheet goes back to the review ([`crate::state::ViewState::apply_service_sync_failed`]).
 pub fn sync_service(
     backend: &dyn Backend,
     request: &ServiceSyncRequest,
@@ -230,9 +192,6 @@ pub fn sync_service(
         .map_err(|e| e.message))
 }
 
-/// Reads the chosen file of "Import from Goodreads", and asks the backend for the plan of
-/// the export. A file that does not read, or that is no export, gives the reason: the
-/// sheet shows it under the steps (`ImportGoodreadsNotExport.dc.html`).
 pub fn preview_goodreads_import(
     backend: &dyn Backend,
     request: &GoodreadsPreviewRequest,
@@ -252,11 +211,8 @@ pub fn preview_goodreads_import(
     })
 }
 
-/// The text of the file at `path`, up to [`MAX_GOODREADS_EXPORT_BYTES`]. A larger file and
-/// a file that is no UTF-8 text give the reason.
 fn read_goodreads_export(path: &Path) -> Result<Arc<str>, String> {
     use std::io::Read;
-    // The words of the system go to the log.
     let not_read = |e: std::io::Error| match ryn_api::fault::Fault::of_io(path, &e) {
         Some(fault) => fault.message(),
         None => {
@@ -280,8 +236,6 @@ fn read_goodreads_export(path: &Path) -> Result<Arc<str>, String> {
         .map_err(|_| ryn_text::text!("import-goodreads-not-text").to_owned())
 }
 
-/// Imports the ticked changes of the review of a Goodreads export. An error of the whole
-/// import goes into the reply: the sheet goes back to the review.
 pub fn import_goodreads(
     backend: &dyn Backend,
     request: &GoodreadsImportRequest,
@@ -291,17 +245,14 @@ pub fn import_goodreads(
         .map_err(|e| e.message))
 }
 
-/// Ends the connection of a service, after the user allowed access in the browser.
 pub fn finish_connect(backend: &dyn Backend, service: &str) -> ApiResult<()> {
     backend.finish_connect(service)
 }
 
-/// Starts the connection of a service. The reply has the service and the page to open.
 pub fn begin_connect(backend: &dyn Backend, service: &str) -> ApiResult<(String, AuthStart)> {
     Ok((service.to_owned(), backend.begin_connect(service)?))
 }
 
-/// The reading services, after another window changed them.
 pub fn load_services(backend: &dyn Backend) -> ApiResult<Vec<ServiceInfo>> {
     backend.services()
 }
@@ -311,25 +262,19 @@ pub fn disconnect_service(backend: &dyn Backend, service: &str) -> ApiResult<Vec
     backend.services()
 }
 
-/// What the setting "When an e-reader connects" asks for.
 pub fn device_connected(backend: &dyn Backend) -> ApiResult<OnDeviceConnect> {
     backend.on_device_connect()
 }
 
-/// Ejects the device at `mount`, and reads the devices again. The backend waits for a
-/// write to end, at most 30 s.
 pub fn eject_now(backend: &dyn Backend, mount: &Path) -> ApiResult<Vec<DeviceInfo>> {
     backend.eject_device(mount)?;
     backend.detect_devices()
 }
 
-/// "Rename…" of the Sync screen: the same call as Rename of Settings › E-readers.
 pub fn rename_device(backend: &dyn Backend, request: &DeviceRename) -> ApiResult<()> {
     backend.rename_device(&request.key, Some(&request.name))
 }
 
-/// Stores the options of the device. A request without a key (a device before its first
-/// sync) changes the defaults of Settings › E-readers.
 pub fn toggle_device_option(
     backend: &dyn Backend,
     request: &DeviceOptionsRequest,
@@ -341,8 +286,6 @@ pub fn toggle_device_option(
     Ok(request.options)
 }
 
-/// Gives the app access to the device at `mount`, through the `folder` that the user chose.
-/// The sync writes books and its files to the device: the access is read-write.
 pub fn choose_device_access(
     backend: &dyn Backend,
     folder: &Path,

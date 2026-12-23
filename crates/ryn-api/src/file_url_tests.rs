@@ -88,7 +88,7 @@ fn a_unc_path_is_a_url_of_its_host() {
 #[test]
 fn a_windows_path_with_any_name_goes_there_and_back() {
     let mut odd = wide(r"C:\tmp\x");
-    odd.push(0xD800); // An unpaired surrogate: a valid name on Windows.
+    odd.push(0xD800);
     odd.extend(wide(".epub"));
     for path in [
         wide(r"C:\tmp\été #1?.epub"),

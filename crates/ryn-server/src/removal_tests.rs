@@ -1,7 +1,3 @@
-//! A large folder leaves its path at once, and its files go on a thread of their own. The
-//! removal of the device copy of a Kindle of 100,000 books took 7 s on each side of a call
-//! of another Mac.
-
 use super::*;
 use std::path::PathBuf;
 
@@ -20,7 +16,6 @@ fn sec_a_folder_leaves_its_path_at_once_and_its_files_go_later() {
     let (base, folder) = folder_of(2_000);
     remove_later(&folder);
     assert!(!folder.exists());
-    // The thread removes the moved folder: nothing stays in the parent.
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
     while fs::read_dir(base.path()).unwrap().next().is_some() {
         assert!(

@@ -1,23 +1,4 @@
 //! Forwards TCP from the host side of the tart network to a port of a VM.
-//!
-//! `ryn-vm-relay LISTEN_HOST LISTEN_PORT TARGET_HOST TARGET_PORT`
-//!
-//! The shared (NAT) network of tart isolates the VMs from each other: Mac B cannot open a
-//! connection to Mac A. The relay listens on the host address of that network (for
-//! example 192.168.64.1, which the home network cannot reach) and forwards each
-//! connection to the VM. `tools/readwyn-vm relay PORT` starts it for the VM of
-//! `READWYN_VM`.
-//!
-//! Each connection opens its own connection to the target (5 s to connect) and copies
-//! the bytes both ways. When one side ends, the relay shuts down both connections. A
-//! target that does not answer closes the client and prints the error.
-//!
-//! With `RYN_RELAY_CAPTURE=DIR`, the relay also writes the bytes of each connection to
-//! `DIR/<n>-up.bin` (client to target) and `DIR/<n>-down.bin` (target to client): a
-//! capture of the relay port without the root rights of a packet capture.
-//! `ryn-vm-relay check-tls DIR` reads such a capture and prints, for each connection,
-//! the TLS version, the key exchange group, and any readable frame of the protocol
-//! (`tls_check`). It exits with status 1 if a connection fails the check.
 
 mod tls_check;
 
@@ -124,8 +105,6 @@ fn relay(client: TcpStream, (host, port): &(String, u16), capture: Option<(PathB
     pipe(upstream, client, down);
 }
 
-/// Copies `source` to `target` until `source` ends, then shuts down both. Writes each
-/// copied byte to `copy` too, if given.
 fn pipe(mut source: TcpStream, mut target: TcpStream, mut copy: Option<File>) {
     let mut buffer = [0u8; 65536];
     loop {

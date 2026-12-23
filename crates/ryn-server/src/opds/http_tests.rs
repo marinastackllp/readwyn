@@ -86,7 +86,6 @@ fn a_request_head_that_comes_too_slowly_ends_at_its_deadline() {
     use std::time::{Duration, Instant};
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap();
-    // One byte every 100 ms: no single read waits long, but the head never ends.
     let sender = std::thread::spawn(move || {
         let mut client = TcpStream::connect(address).unwrap();
         for _ in 0..40 {

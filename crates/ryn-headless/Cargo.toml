@@ -21,9 +21,6 @@ ryn-store.workspace = true
 ryn-protocol.workspace = true
 tempfile.workspace = true
 
-# The packages of the headless server (`tools/make-linux-packages`). The tools write
-# the scripts of the packages with the functions of `linux/server/units.sh` into
-# `target/linux-packages/server-scripts`.
 [package.metadata.deb]
 name = "readwyn-server"
 maintainer = "Readwyn <packages@readwyn.com>"
@@ -44,7 +41,7 @@ assets = [
 name = "readwyn-server"
 summary = "The headless Readwyn server"
 license = "GPL-3.0-only"
-# The C library is the only requirement (below); this Mac has no `ldd` to find more.
+# This Mac has no `ldd` to find the requirements; the C library is the only one (below).
 auto-req = "no"
 post_install_script = "../../target/linux-packages/server-scripts/rpm/post"
 pre_uninstall_script = "../../target/linux-packages/server-scripts/rpm/preun"

@@ -1,11 +1,5 @@
-//! The edits of an input method (IME) leave the selection inside the content, on char
-//! boundaries. `setMarkedText` of macOS gives the selection relative to the marked text, in
-//! UTF-16 units.
-
 use super::*;
 
-/// A text field as the input method and the keys see it. Each step calls the helpers of
-/// `TextInput`.
 struct Field {
     content: String,
     selected: Range<usize>,
@@ -13,7 +7,6 @@ struct Field {
 }
 
 impl Field {
-    /// A field with `text` and the caret at its end.
     fn with_text(text: &str) -> Field {
         Field {
             content: text.to_owned(),
@@ -22,7 +15,6 @@ impl Field {
         }
     }
 
-    /// `setMarkedText` without a replacement range: the input method composes `text`.
     fn set_marked_text(&mut self, text: &str, selected_utf16: Range<usize>) {
         let range = edit_range(&self.content, None, self.marked.as_ref(), &self.selected);
         let (content, marked, selected) =
@@ -36,7 +28,6 @@ impl Field {
         self.marked = None;
     }
 
-    /// `insertText`, and each edit of the keys.
     fn insert_text(&mut self, text: &str) {
         let range = edit_range(&self.content, None, self.marked.as_ref(), &self.selected);
         let (content, selected) = replace_text(&self.content, range, text);
@@ -59,17 +50,14 @@ impl Field {
         self.insert_text("");
     }
 
-    /// Home in a multi-line field.
     fn home(&self) -> usize {
         line_start(&self.content, self.selected.end)
     }
 
-    /// End in a multi-line field.
     fn end(&self) -> usize {
         line_end(&self.content, self.selected.end)
     }
 
-    /// What Cmd+C copies, read as `TextInput::copy` reads it.
     fn copy(&self) -> Option<String> {
         if self.selected.is_empty() {
             return None;
@@ -86,7 +74,6 @@ impl Field {
     }
 }
 
-/// An empty note where the Japanese input method typed "k", and Backspace erased it.
 fn an_emptied_composition() -> Field {
     let mut field = Field::with_text("");
     field.set_marked_text("k", 1..1);
@@ -112,12 +99,10 @@ fn the_selection_of_marked_text_is_relative_to_the_marked_text() {
         mark_text("k", 0..1, "", Some(&(0..0))),
         (String::new(), None, 0..0)
     );
-    // A selected clause of the composition.
     assert_eq!(
         mark_text("ab", 1..1, "かな", Some(&(0..2))),
         ("aかなb".to_owned(), Some(1..7), 1..7)
     );
-    // A selection past the marked text stops at its end.
     assert_eq!(
         mark_text("", 0..0, "k", Some(&(5..9))),
         ("k".to_owned(), Some(0..1), 1..1)

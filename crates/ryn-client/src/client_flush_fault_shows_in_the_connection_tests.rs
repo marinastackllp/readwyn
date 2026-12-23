@@ -1,6 +1,3 @@
-//! A fault of this computer that stops the flush of the queue of changes shows in the
-//! message of the connection, and a flush that works removes it.
-
 use super::*;
 use ryn_api::fault::Fault;
 
@@ -40,8 +37,6 @@ fn a_flush_that_works_keeps_another_message() {
     assert_eq!(flush_message(Some(other.clone()), &Ok(())), Some(other));
 }
 
-/// A change of a newer version of the app stops the flush: its message shows in the
-/// connection until a flush works.
 #[test]
 fn a_change_of_a_newer_version_is_the_message_until_a_flush_works() {
     let newer = text!("client-queue-newer").to_owned();

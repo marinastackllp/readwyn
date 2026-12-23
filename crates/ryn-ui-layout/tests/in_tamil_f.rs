@@ -1,12 +1,3 @@
-//! The edit sheet, the smart shelves, Stats, an alert, and the introduction in Tamil: the
-//! faults U14 to U19 of the second review. A Tamil text is longer than English: each
-//! screen changes its layout, not the text. The language of a process is set once, before
-//! its first text, so these tests have a binary of their own. Each test sets Tamil at its
-//! start: the call is a no-op after the first.
-//!
-//! The text of these tests is 0.6 em a letter, and each letter and vowel sign of Tamil
-//! counts: a Tamil text is wider here than with a real face.
-
 mod common;
 
 use common::*;
@@ -33,7 +24,6 @@ fn in_tamil() {
     );
 }
 
-/// The width of `text` at `size` px in the text system of these tests.
 fn width_of(text: &str, size: f32) -> f32 {
     text.chars().count() as f32 * 0.6 * size
 }
@@ -52,9 +42,6 @@ fn apart(a: Bounds<Pixels>, b: Bounds<Pixels>) -> bool {
         || f(b.right()) <= f(a.left()) + 0.5
 }
 
-/// The edit sheet of Middlemarch after a fetch from Open Library added two genres, the
-/// pages, and a description, and took the cover away, as the capture `edit-fetched` sets
-/// it up.
 fn fetched(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
     in_tamil();
     let (view, vcx) = open_with(cx, middlemarch_on_shelves());
@@ -77,8 +64,6 @@ fn fetched(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTestCo
     (view, vcx)
 }
 
-/// U14: the menu of "Change cover" opens over its button when it has no room under it. It
-/// never covers the button, also when the label of the button takes two lines.
 #[test]
 fn the_cover_menu_leaves_its_button_clear() {
     let mut cx = TestAppContext::single();
@@ -90,8 +75,6 @@ fn the_cover_menu_leaves_its_button_clear() {
     assert!(f(menu.top()) >= 0. && f(menu.bottom()) <= 800., "{menu:?}");
 }
 
-/// U15: the line of the fetched genres joins the names with the Tamil "and", and the
-/// message places the names: no English word shows.
 #[test]
 fn the_line_of_the_added_genres_has_no_english_word() {
     let mut cx = TestAppContext::single();
@@ -138,8 +121,6 @@ fn rule(field: SmartField, condition: SmartCondition, value: &str) -> SmartRule 
     }
 }
 
-/// U16: the condition "not in the last" shows its whole label, and the value beside it
-/// keeps the room of its placeholder: the sheet grows for the selects of the rules.
 #[test]
 fn a_condition_of_a_rule_shows_its_whole_label() {
     in_tamil();
@@ -159,8 +140,6 @@ fn a_condition_of_a_rule_shows_its_whole_label() {
     let condition = bounds(vcx, "smart-condition-0");
     let value = bounds(vcx, "smart-value-1");
     let sheet = bounds(vcx, "smart-sheet");
-    // The label, at 0.6 em a letter of 13.5 px, and the padding, the edges, the gap, and
-    // the caret of the select.
     let wide = |label: &str| width_of(label, 13.5) + 41.;
     let not_in = text!("smart-condition-not-in-last-days");
     assert!(
@@ -175,8 +154,6 @@ fn a_condition_of_a_rule_shows_its_whole_label() {
     assert!(inside(value, sheet), "{value:?} in {sheet:?}");
 }
 
-/// U17: a name of a top list of Stats shows whole while its row has room for it: the time
-/// and the count go under the name before the name ends with "…".
 #[test]
 fn a_name_of_a_top_list_shows_whole() {
     in_tamil();
@@ -205,8 +182,6 @@ fn a_name_of_a_top_list_shows_whole() {
     assert!(inside(shown, tops), "{shown:?} in {tops:?}");
 }
 
-/// U18: the default button of the alert "Send to device again" keeps its label on one
-/// line: the alert grows for it.
 #[test]
 fn the_buttons_of_the_send_again_alert_keep_one_line() {
     in_tamil();
@@ -243,7 +218,6 @@ fn the_buttons_of_the_send_again_alert_keep_one_line() {
     }
 }
 
-/// U19: the line of "Add books" in the picture of the last slide wraps inside its card.
 #[test]
 fn the_line_of_the_picture_of_the_last_slide_stays_in_its_card() {
     in_tamil();

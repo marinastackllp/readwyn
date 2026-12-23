@@ -2,9 +2,6 @@ use super::*;
 use crate::mobi::tests::record0;
 use crate::pdb::{Pdb, tests::pdb};
 
-/// The table of contents of a MOBI 6 book of the text `text`, one line for each entry,
-/// with two spaces for each level. An entry of `entries` is its label, the text at its
-/// offset, and its parent.
 fn contents(text: &str, entries: &[(&str, &str, Option<usize>)]) -> Vec<String> {
     let ncx = entries
         .iter()

@@ -1,7 +1,3 @@
-//! A cover blob of a library folder that another device wrote can be a link or a named pipe:
-//! the core samples no spine colour of it. The tests of the thumbnails of the same blobs are in
-//! `crates/ryn-covers/src/covers_links_and_pipes_tests.rs`.
-
 use super::*;
 
 #[test]

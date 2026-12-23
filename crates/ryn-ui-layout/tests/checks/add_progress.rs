@@ -1,6 +1,3 @@
-//! The busy toast of "Add books" with its count and its meter (`LibraryAddProgress.dc.html`),
-//! and the poll of the progress while a run goes on.
-
 use crate::common;
 
 use std::path::PathBuf;
@@ -14,7 +11,6 @@ use ryn_ui::LibraryWindow;
 
 const LINE: &str = "Adding book 3 of 12";
 
-/// 2 of 12 files are done: the third is in work.
 fn two_of_twelve() -> AddProgress {
     AddProgress {
         done: 2,
@@ -23,9 +19,6 @@ fn two_of_twelve() -> AddProgress {
     }
 }
 
-/// The busy toast of a run with 2 of 12 files done: the line, then the meter, 120 x 4 px,
-/// right of the text and inside the toast. The toast says the line, and the meter is a
-/// progress bar with the same name.
 #[test]
 fn the_busy_toast_of_add_books_shows_the_count_and_the_meter() {
     let mut cx = TestAppContext::single();
@@ -69,7 +62,6 @@ fn the_busy_toast_of_add_books_shows_the_count_and_the_meter() {
     );
 }
 
-/// Before the first progress, the busy toast shows its busy line and no meter.
 #[test]
 fn the_busy_toast_before_the_first_progress_has_no_meter() {
     let mut cx = TestAppContext::single();
@@ -84,8 +76,6 @@ fn the_busy_toast_before_the_first_progress_has_no_meter() {
     assert!(vcx.debug_bounds("toast-meter").is_none());
 }
 
-/// A backend whose "Add books" finds each file in the library already, and whose progress
-/// is always 2 of 12 files done. It counts the calls of each.
 struct Adding {
     adds: Arc<Mutex<usize>>,
     polls: Arc<Mutex<usize>>,
@@ -127,12 +117,8 @@ impl ryn_api::PartialBackend for Adding {
     }
 }
 
-/// "Add books" through the window. The test executor runs a call of the backend to its
-/// end before the clock moves, so a run that goes on longer is a second run that the test
-/// begins itself (as the review of "Add books" in the same library would). Each poll
-/// shows the count in the busy toast; one loop asks, also for two runs of "Add books";
-/// the loop ends with the last run. The end of a run of "Add books" shows its message,
-/// with no meter.
+/// The test executor runs a call of the backend to its end before the clock moves, so the run that
+/// goes on longer is one that the test begins itself.
 #[test]
 fn add_books_asks_for_the_progress_while_a_run_goes_on() {
     let mut cx = TestAppContext::single();
@@ -152,7 +138,6 @@ fn add_books_asks_for_the_progress_while_a_run_goes_on() {
     settle(vcx);
     let home = LibraryId("home".into());
 
-    // Two runs of "Add books", and a run that the test ends itself.
     update(&view, vcx, |v, _, cx| {
         v.add_files(home.clone(), vec![PathBuf::from("/books/walden.epub")], cx);
         v.add_files(home.clone(), vec![PathBuf::from("/books/emma.epub")], cx);
@@ -171,7 +156,6 @@ fn add_books_asks_for_the_progress_while_a_run_goes_on() {
     );
     assert!(vcx.debug_bounds("toast-meter").is_none());
 
-    // The run that goes on shows its busy line; the poll gives the count.
     update(&view, vcx, |v, _, cx| {
         v.state.notices.busy = Some(ryn_text::text!("import-adding-books").to_owned());
         cx.notify();
@@ -187,7 +171,6 @@ fn add_books_asks_for_the_progress_while_a_run_goes_on() {
     );
     assert!(vcx.debug_bounds("toast-meter").is_some());
 
-    // The last run ends: the loop asks no more.
     update(&view, vcx, |v, _, cx| {
         v.state.end_add();
         v.state.notices.busy = None;
@@ -203,8 +186,6 @@ fn add_books_asks_for_the_progress_while_a_run_goes_on() {
         1,
         "the loop ended with the last run"
     );
-    // `debug_bounds` keeps the bounds of the meter of an earlier frame: the tree
-    // of the screen reader and the state prove it gone.
     assert!(
         find_node(vcx, Role::ProgressIndicator, LINE).is_none(),
         "no meter: {:?}",
@@ -214,7 +195,6 @@ fn add_books_asks_for_the_progress_while_a_run_goes_on() {
     assert!(progress.is_none(), "{progress:?}");
 }
 
-/// A failed "Add books" ends its run: the error shows, and the loop asks no more.
 #[test]
 fn a_failed_add_ends_its_run() {
     let mut cx = TestAppContext::single();

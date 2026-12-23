@@ -8,7 +8,6 @@ fn mark(name: &str, offset: u32) -> Vec<u8> {
     record
 }
 
-/// A PalmDOC book with one text record and these bookmark records.
 fn book(marks: Vec<Vec<u8>>) -> Vec<u8> {
     let text = b"Zoo text.\n\nMore text.".to_vec();
     let mut record0 = Vec::new();
@@ -23,8 +22,6 @@ fn book(marks: Vec<Vec<u8>>) -> Vec<u8> {
     pdb("Zoo Notes", b"TEXtREAd", &records)
 }
 
-/// A PalmDOC book of 55,000 bookmarks: many bookmarks with one name
-/// at one offset. The table of contents keeps one of them.
 #[test]
 fn sec_a_bookmark_that_repeats_the_name_and_the_offset_of_an_earlier_one_is_dropped() {
     let mut marks: Vec<Vec<u8>> = (0..1000).map(|_| mark("Mark", 0)).collect();

@@ -1,5 +1,3 @@
-//! The cover of a fetch: the tallest cover of the sources, scaled down to the cap.
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -94,7 +92,6 @@ fn the_open_library_original_comes_before_the_large_size() {
 
     let (merged, errors) = fetch_all(&sources(&http), http.as_ref(), &query()).unwrap();
 
-    // Google Books has no cover in this test.
     assert!(
         !errors.iter().any(|e| e.contains("Open Library")),
         "{errors:?}"
@@ -122,7 +119,6 @@ fn the_large_size_is_the_fallback_of_a_failing_original() {
 
     let (merged, errors) = fetch_all(&sources(&http), http.as_ref(), &query()).unwrap();
 
-    // A fallback that works is no error.
     assert!(
         !errors.iter().any(|e| e.contains("Open Library")),
         "{errors:?}"
@@ -153,7 +149,6 @@ fn the_tallest_cover_of_the_sources_wins() {
 
     assert_eq!(merged.cover.unwrap().bytes, extra_large);
     assert_eq!(merged.field_sources["cover"], "google");
-    // The thumbnail is the fallback of the extra-large cover only.
     assert!(http.requests_to(Method::Get, GOOGLE_THUMBNAIL).is_empty());
     assert_eq!(merged.field_sources["description"], "openlibrary");
 }
@@ -228,7 +223,6 @@ fn a_png_over_the_cap_becomes_a_jpeg_on_white() {
     assert_eq!(capped.extension, "jpg");
     let image = image::load_from_memory(&capped.bytes).unwrap().into_rgb8();
     assert_eq!((image.width(), image.height()), (800, 1200));
-    // A transparent pixel becomes white, not black.
     let pixel = image.get_pixel(400, 600);
     assert!(pixel.0.iter().all(|&c| c > 240), "{pixel:?}");
 }
@@ -253,7 +247,6 @@ fn cover_requests_name_the_app() {
 
 #[test]
 fn paced_requests_to_open_library_wait_for_the_interval() {
-    // The pace reads a clock that the test controls, so the test does not measure the load.
     let http = Arc::new(FakeHttp::new());
     let clock = Arc::new(ryn_http::FakePaceClock::default());
     let interval = Duration::from_millis(150);
@@ -265,10 +258,8 @@ fn paced_requests_to_open_library_wait_for_the_interval() {
     ] {
         paced.send(&Request::get(url)).unwrap();
     }
-    // Three requests to Open Library: two waits.
     assert_eq!(clock.waits(), [interval, interval]);
 
-    // Other hosts do not wait.
     for _ in 0..3 {
         paced
             .send(&Request::get(
@@ -293,10 +284,8 @@ fn a_source_with_another_client_sends_through_it() {
     assert!(!second.requests().is_empty());
 }
 
-/// A JPEG with an EXIF orientation: 6 turns the image a quarter clockwise to show it.
 fn jpeg_turned(width: u16, height: u16, orientation: u8) -> Vec<u8> {
     let plain = jpeg(width, height);
-    // APP1 "Exif": a big-endian TIFF header and one IFD with the tag 0x0112.
     let mut exif = b"Exif\0\0MM\0\x2a\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01\0".to_vec();
     exif.extend([orientation, 0, 0, 0, 0, 0, 0]);
     let length = (exif.len() + 2) as u16;
@@ -326,7 +315,6 @@ fn a_cover_inside_the_cap_in_another_format_becomes_a_png() {
 
 #[test]
 fn a_turned_cover_is_measured_and_stored_upright() {
-    // 1600 x 1000 as stored, 1000 x 1600 as shown: over the cap by its height.
     let bytes = jpeg_turned(1600, 1000, 6);
     assert_eq!(ryn_metadata::upright_size(&bytes), Some((1000, 1600)));
     let capped = cap_cover(Cover {
@@ -338,7 +326,6 @@ fn a_turned_cover_is_measured_and_stored_upright() {
     .unwrap();
     assert_eq!(size_of(&capped.bytes), (750, 1200));
     assert_eq!((capped.width, capped.height), (750, 1200));
-    // Inside the cap, a turned cover is stored upright too: the app draws no EXIF turn.
     let small = jpeg_turned(400, 300, 6);
     let capped = cap_cover(Cover {
         bytes: small,
@@ -364,7 +351,6 @@ fn a_failing_request_for_the_large_covers_of_google_books_is_an_error_of_the_fet
 
     let (merged, errors) = fetch_all(&sources(&http), http.as_ref(), &query()).unwrap();
 
-    // The covers of the search still count; the error tells that the answer is not whole.
     assert_eq!(merged.cover.unwrap().height, 500);
     assert_eq!(merged.sources_used, ["openlibrary", "google"]);
     assert_eq!(errors.len(), 1, "{errors:?}");

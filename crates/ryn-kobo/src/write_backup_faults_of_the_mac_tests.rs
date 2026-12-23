@@ -1,6 +1,3 @@
-//! A backup of the Kobo database is a file of the Mac: a fault of its folder is the fault of
-//! the Mac, not of the e-reader.
-
 use super::*;
 use ryn_api::fault::Fault;
 use ryn_fixtures::kobo::{KoboBook, write_device};
@@ -17,7 +14,6 @@ fn device(root: &Path) -> KoboDevice {
 fn a_backup_in_an_app_folder_that_is_gone_gives_the_fault_of_the_mac() {
     let root = tempfile::tempdir().unwrap();
     let device = device(root.path());
-    // The app folder is gone: `kobo-backups` and the folder above it are missing.
     let backups = root.path().join("gone/kobo-backups");
     let error = device
         .backup(&backups, Timestamp(1_790_000_100_000))
@@ -44,7 +40,6 @@ fn a_copy_into_a_folder_of_the_mac_that_is_gone_gives_the_fault_of_the_mac() {
     assert_eq!(error.fault(), None);
 }
 
-/// A reader whose read fails: it stands for a database that the Kobo does not read.
 struct Unread;
 
 impl std::io::Read for Unread {

@@ -1,9 +1,3 @@
-//! Extracts text from page content streams.
-//!
-//! The extractor follows the text-showing operators (`Tj`, `TJ`, `'`, `"`) and uses
-//! the text-positioning operators only to separate words and lines. It does not lay
-//! out text by position, so the text is in content-stream order.
-
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
@@ -16,52 +10,29 @@ use super::encoding::{glyph_text, macroman_char, winansi_char};
 use super::font::MAX_DIFFERENCES;
 use super::object::{Dict, Lexer, MAX_OPERANDS, Object, Stream};
 
-/// The deepest nesting of form XObjects that the text extractor runs: a form that a form
-/// draws, and so on. A form below this depth does not run, and its text is left out. The
-/// extractor runs a form by recursion, and a recursion stays under a depth limit.
+/// The nesting of form XObjects, which run by recursion. The text of a deeper form is left out.
 const MAX_FORM_DEPTH: usize = 8;
-/// The form XObjects that the text extractor runs for one page. A form after this limit
-/// does not run, and its text is left out. [`MAX_DOCUMENT_FORM_RUNS`] bounds the runs of
-/// all pages of a document.
+/// The form XObjects that run for one page. The text of a later form is left out.
 const MAX_FORM_RUNS: usize = 1000;
-/// A `TJ` adjustment (in thousandths of a text unit) at or below this value is a gap
-/// between words.
+/// In thousandths of a text unit.
 const TJ_WORD_GAP: f64 = -200.0;
 
-/// Returns the text of the content streams of one page. The text stops at
-/// `MAX_PAGE_TEXT` bytes.
 #[cfg(test)]
 pub fn page_text(doc: &Document, content: &[u8], resources: Option<&Dict>) -> String {
     page_text_in(doc, content, resources, &mut DocumentFonts::default())
 }
 
-/// What the text extraction of one document keeps over its pages: the fonts, the
-/// ToUnicode CMaps, and the decoded content bytes that the pages ran. Many pages can use
-/// one font, and many font dictionaries can name one ToUnicode stream; a stream can
-/// decode to hundreds of megabytes, so each font loads once and each stream decodes and
-/// parses once in the document. The keys are addresses in the document, so one value
-/// serves one document, and the resources of each page must be objects of that document.
+/// The keys are addresses in the document, so one value serves one document only.
 #[derive(Default)]
 pub(super) struct DocumentFonts {
-    /// The fonts by their key. Each font loads once, also a direct one.
     fonts: HashMap<FontKey, Rc<Font>>,
-    /// The ToUnicode CMap of each stream, by the address of the stream; `None` for a
-    /// stream that does not decode.
     cmaps: HashMap<*const Stream, Option<Rc<CMap>>>,
-    /// The decoded content bytes (the page content and the form runs) that the pages
-    /// ran so far.
     decoded: u64,
-    /// The font of a name that the resources do not have: one for the document, so that
-    /// each `Tf` of such a name does not make a new one.
     blank: Rc<Font>,
-    /// The form XObjects that the pages ran so far: at most [`MAX_DOCUMENT_FORM_RUNS`].
     form_runs: usize,
 }
 
 impl DocumentFonts {
-    /// True if the pages ran [`MAX_DOCUMENT_CONTENT`] bytes of content: a page or a
-    /// form after that runs nothing. Many page objects can name one content stream, and
-    /// each page would decode and run it again.
     pub(super) fn content_spent(&self) -> bool {
         self.decoded >= MAX_DOCUMENT_CONTENT
     }
@@ -72,8 +43,6 @@ impl DocumentFonts {
     }
 }
 
-/// Returns the text of the content streams of one page, with the fonts and the budget
-/// of its document in `fonts`. The text stops at `MAX_PAGE_TEXT` bytes.
 pub(super) fn page_text_in(
     doc: &Document,
     content: &[u8],
@@ -97,9 +66,6 @@ pub(super) fn page_text_in(
     out
 }
 
-/// The key of a font of the resources: its object number, or for a font that the
-/// resources give as a direct object, the address of that object in the document. The
-/// document does not change while the extractor runs, so an address names one object.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum FontKey {
     Id(u32),
@@ -109,20 +75,14 @@ enum FontKey {
 struct Extractor<'d> {
     doc: &'d Document,
     out: String,
-    /// The fonts of the document and its budget. Each font loads once, also a direct
-    /// one: a load decodes and parses its ToUnicode stream.
     fonts: DocumentFonts,
-    /// The form XObjects that run now, to stop a form from drawing itself.
     form_stack: Vec<&'d Stream>,
     form_runs: usize,
-    /// The decoded bytes of the form runs of this page so far.
     form_bytes: usize,
-    /// The forms that do not decode, so that a page does not decode them again.
     failed_forms: HashSet<*const Stream>,
 }
 
 impl<'d> Extractor<'d> {
-    /// The bytes of text that the page can still take.
     fn room(&self) -> usize {
         MAX_PAGE_TEXT.saturating_sub(self.out.len())
     }
@@ -155,7 +115,6 @@ impl<'d> Extractor<'d> {
         name: &[u8],
     ) -> Option<&'d Object> {
         let category = self.doc.get(resources?, category)?.as_dict()?;
-        // An index of a large category: each `Tf` and `Do` must not search every name.
         self.doc.entry(category, name)
     }
 
@@ -249,7 +208,6 @@ impl<'d> Extractor<'d> {
                         .and_then(Object::as_name)
                         .and_then(|name| self.resource(resources, b"XObject", name))
                         .map(|o| self.doc.resolve(o));
-                    // A form runs while the page has room for its text and its data.
                     if let Some(Object::Stream(stream)) = form
                         && stream.dict.get(b"Subtype").and_then(Object::as_name) == Some(b"Form")
                         && !self.form_stack.iter().any(|s| std::ptr::eq(*s, stream))
@@ -289,12 +247,9 @@ impl<'d> Extractor<'d> {
     }
 }
 
-/// A font, reduced to what text extraction needs.
 struct Font {
-    /// A composite (Type0) font. Its codes have more than one byte.
     composite: bool,
     to_unicode: Option<Rc<CMap>>,
-    /// The text of each one-byte code, for a simple font.
     encoding: Vec<String>,
 }
 
@@ -317,8 +272,6 @@ fn simple_char(c: char) -> String {
 }
 
 impl Font {
-    /// Loads a font. `cmaps` holds the ToUnicode CMaps that the document parsed so
-    /// far, by stream: a stream decodes and parses once.
     fn load(
         doc: &Document,
         dict: &Dict,
@@ -353,7 +306,6 @@ impl Font {
             font.encoding = (0..=255u8).map(|b| simple_char(macroman_char(b))).collect();
         }
         let mut code: Option<usize> = None;
-        // At most `MAX_DIFFERENCES` entries: many fonts can share one array.
         for item in differences.unwrap_or_default().iter().take(MAX_DIFFERENCES) {
             match doc.resolve(item) {
                 Object::Int(n) => code = usize::try_from(*n).ok(),
@@ -369,8 +321,6 @@ impl Font {
         font
     }
 
-    /// The text of a string. The text stops once it holds `limit` bytes or more: a
-    /// ToUnicode CMap can give one code a long text.
     fn decode(&self, bytes: &[u8], limit: usize) -> String {
         let mut out = String::new();
         if self.composite {
@@ -379,9 +329,8 @@ impl Font {
             };
             let mut i = 0;
             while i < bytes.len() && out.len() < limit {
-                // A CMap can give a code of no bytes (an empty code in a bfchar or a
-                // bfrange, without codespace ranges): a code has at least one byte, so
-                // that the decoder moves forward.
+                // A CMap can give a code of no bytes. Take at least one, so that the loop moves
+                // forward.
                 let len = cmap.code_length(&bytes[i..]).unwrap_or(2).max(1);
                 let Some(code) = bytes.get(i..i + len) else {
                     break;

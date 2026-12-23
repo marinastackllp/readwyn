@@ -1,9 +1,3 @@
-//! A builder for a synthetic Kobo device: a mount folder with `.kobo/KoboReader.sqlite`.
-//!
-//! The database has the layout of one database version ([`KoboLayout`]): by default the
-//! layout of the owner's Kobo Libra Colour (database version 176). [`write_device_at`]
-//! makes the layout of any other version.
-
 use std::fs;
 use std::path::Path;
 
@@ -11,61 +5,39 @@ use rusqlite::{Connection, ToSql, params};
 
 pub use crate::kobo_layouts::{FIRMWARE_DATABASE_VERSIONS, KoboLayout};
 
-/// One book row of the Kobo `content` table.
 #[derive(Debug, Clone)]
 pub struct KoboBook {
-    /// The path relative to the device root, for example `Books/Dune.epub`.
     pub path: String,
     pub title: String,
     pub attribution: String,
-    /// 0 unread, 1 reading, 2 finished.
     pub read_status: i64,
     pub percent_read: i64,
-    /// For example `2024-07-01T09:30:00Z`.
     pub date_last_read: Option<String>,
     pub time_spent_reading: i64,
     pub rest_of_book_estimate: i64,
-    /// A rating of 1 to 5 stars and the time it was set.
     pub rating: Option<(i64, String)>,
-    /// True if the book is on the SD card (`file:///mnt/sd/`).
     pub on_card: bool,
-    /// Chapter files in reading order, each with its table-of-contents title, if any.
     pub chapters: Vec<(String, Option<String>)>,
     pub highlights: Vec<KoboHighlight>,
-    /// The OPF folder of a KEPUB. Chapter IDs then read `<book>!<folder>!<file>`; with
-    /// `None` they read `<book>!!<file>`.
     pub opf_folder: Option<String>,
-    /// The book file. `None` writes a placeholder.
     pub file: Option<Vec<u8>>,
-    /// Rows of the `WordList` table (My Words) of the book: the text and `DateCreated`,
-    /// for example `("Perfunctory", "2026-01-09T20:47:22Z")`. `DictSuffix` is `-en`.
     pub words: Vec<(String, String)>,
-    /// The collections (`Shelf` and `ShelfContent` rows) that hold the book.
     pub collections: Vec<String>,
 }
 
-/// One row of the Kobo `Bookmark` table.
 #[derive(Debug, Clone)]
 pub struct KoboHighlight {
     pub id: String,
-    /// `highlight`, `note`, `dogear`, or `markup`. `None` writes NULL, as older firmware
-    /// without the `Type` column would read.
     pub kind: Option<String>,
-    /// The chapter file, with an optional `#anchor`.
     pub chapter: String,
     pub text: Option<String>,
     pub note: Option<String>,
     pub chapter_progress: f64,
-    /// `DateCreated` has no time zone on a Kobo: `2025-03-30T11:15:15.102`.
     pub created: String,
-    /// `DateModified` ends in `Z`: `2025-03-30T11:15:15Z`.
     pub modified: String,
     pub hidden: bool,
-    /// The start span and the character offset in it, for example `("kobo.3.1", 0)`.
-    /// `None` writes a made-up span.
     pub start: Option<(String, u32)>,
     pub end: Option<(String, u32)>,
-    /// The `Color` value: 0 yellow, 1 pink, 2 blue, 3 green on a Kobo Libra Colour.
     pub color: i64,
 }
 
@@ -110,7 +82,6 @@ impl KoboBook {
         }
     }
 
-    /// The book path as chapter IDs and bookmark chapter IDs use it: without `file://`.
     pub fn chapter_prefix(&self) -> String {
         let root = if self.on_card { "sd" } else { "onboard" };
         format!("/mnt/{root}/{}", self.path)
@@ -122,7 +93,6 @@ impl KoboBook {
     }
 }
 
-/// True if the table of the database has the column.
 fn has_column(conn: &Connection, table: &str, column: &str) -> bool {
     conn.prepare(&format!("SELECT name FROM pragma_table_info('{table}')"))
         .unwrap()
@@ -131,8 +101,6 @@ fn has_column(conn: &Connection, table: &str, column: &str) -> bool {
         .any(|name| name.is_ok_and(|name| name == column))
 }
 
-/// Inserts a row with the values of the columns that the table has. The other columns
-/// get their defaults. A layout without the table gets no row.
 fn insert(conn: &Connection, table: &str, values: &[(&str, &dyn ToSql)]) {
     let present: Vec<&(&str, &dyn ToSql)> = values
         .iter()
@@ -155,8 +123,6 @@ fn insert(conn: &Connection, table: &str, values: &[(&str, &dyn ToSql)]) {
     .unwrap();
 }
 
-/// Adds a row to the device's `WordList` table, for example a word whose book is not on
-/// the device. A layout without `DateCreated` gets the row without it.
 pub fn add_word(mount: &Path, text: &str, volume_id: &str, dict_suffix: &str, created: &str) {
     let conn = Connection::open(mount.join(".kobo/KoboReader.sqlite")).unwrap();
     insert(
@@ -171,7 +137,6 @@ pub fn add_word(mount: &Path, text: &str, volume_id: &str, dict_suffix: &str, cr
     );
 }
 
-/// Adds a collection (a `Shelf` row) if the device has none of that name.
 fn add_collection(conn: &Connection, name: &str) {
     let exists: i64 = conn
         .query_row("SELECT COUNT(*) FROM Shelf WHERE Name = ?1", [name], |r| {
@@ -204,15 +169,12 @@ pub fn add_empty_collection(mount: &Path, name: &str) {
     add_collection(&conn, name);
 }
 
-/// Drops the collection tables. No firmware of database version 51 or later has such a
-/// database; a reader must still not fail on it.
 pub fn drop_collections(mount: &Path) {
     let conn = Connection::open(mount.join(".kobo/KoboReader.sqlite")).unwrap();
     conn.execute_batch("DROP TABLE Shelf; DROP TABLE ShelfContent;")
         .unwrap();
 }
 
-/// `span#kobo\.3\.1`: the container path that a Kobo writes for a span.
 fn span_path(span: &Option<(String, u32)>, n: usize, made_up: usize) -> String {
     let id = span
         .as_ref()
@@ -221,16 +183,10 @@ fn span_path(span: &Option<(String, u32)>, n: usize, made_up: usize) -> String {
     format!("span#{}", id.replace('.', "\\."))
 }
 
-/// Writes a device at `mount`, with the database layout of the owner's Kobo Libra Colour
-/// (database version 176). The book files are written as small placeholder files.
 pub fn write_device(mount: &Path, books: &[KoboBook]) {
     write_device_at(mount, books, &KoboLayout::owners_libra_colour());
 }
 
-/// Writes a device at `mount` whose database has the layout `layout`. A value of a book
-/// whose column the layout lacks is not written: `TimeSpentReading` before step 126 of
-/// firmware 4.0, `Type` before database version 164, `Color` before 175, the words before
-/// 133. The book files are written as small placeholder files.
 pub fn write_device_at(mount: &Path, books: &[KoboBook], layout: &KoboLayout) {
     let kobo = mount.join(".kobo");
     fs::create_dir_all(&kobo).unwrap();
@@ -261,7 +217,7 @@ pub fn write_device_at(mount: &Path, books: &[KoboBook], layout: &KoboLayout) {
                 ("___UserID", &""),
             ],
         );
-        // A chapter row, which a reader must skip.
+        // A reader must skip this chapter row.
         insert(
             &conn,
             "content",
@@ -388,27 +344,19 @@ pub fn write_device_at(mount: &Path, books: &[KoboBook], layout: &KoboLayout) {
     }
 }
 
-/// A book of the Kobo store: a row without a path, and a file with the ID as its name in
-/// the hidden folder `.kobo/kepub`.
 #[derive(Debug, Clone)]
 pub struct KoboStoreBook {
-    /// The `ContentID`.
     pub id: String,
     pub title: String,
     pub attribution: String,
     pub mime_type: String,
-    /// `None` for a book whose file is not on the device.
     pub file: Option<Vec<u8>>,
-    /// `IsDownloaded`.
     pub downloaded: bool,
-    /// `content_keys` holds a key for the book: it has copy protection.
     pub key: bool,
-    /// `Accessibility`: 1 for a book that the account owns.
     pub accessibility: i64,
 }
 
 impl KoboStoreBook {
-    /// A book of the account with the KEPUB `file`, without copy protection.
     pub fn new(id: &str, title: &str, attribution: &str, file: Option<Vec<u8>>) -> KoboStoreBook {
         KoboStoreBook {
             id: id.to_owned(),
@@ -423,7 +371,6 @@ impl KoboStoreBook {
     }
 }
 
-/// Adds `books` of the Kobo store to the device at `mount` ([`write_device`]).
 pub fn add_store_books(mount: &Path, books: &[KoboStoreBook]) {
     let conn = Connection::open(mount.join(".kobo/KoboReader.sqlite")).unwrap();
     conn.execute_batch(
@@ -467,7 +414,6 @@ pub fn add_store_books(mount: &Path, books: &[KoboStoreBook]) {
     }
 }
 
-/// One entry of calibre's device book list, `metadata.calibre`.
 #[derive(Debug, Clone)]
 pub struct CalibreDeviceEntry {
     pub lpath: String,
@@ -491,8 +437,6 @@ fn json_string(text: &str) -> String {
     out
 }
 
-/// Writes the files that calibre keeps on a device storage: `metadata.calibre` with the
-/// book list and `driveinfo.calibre` with the location code (`main` or `A` for the card).
 pub fn write_calibre_device_files(
     root: &Path,
     location_code: &str,

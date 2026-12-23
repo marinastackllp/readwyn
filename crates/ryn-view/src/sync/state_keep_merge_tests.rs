@@ -1,7 +1,3 @@
-//! "Keep finished books" in the review of a device sync reads the device again. A change of
-//! "Merge highlights, notes and words" that the user makes during that read stays in the new
-//! review, so the next "Apply" does not delete the highlights that the user chose to keep.
-
 use std::path::PathBuf;
 
 use ryn_api::{HighlightColor, HighlightVersion, SyncItem};
@@ -14,8 +10,6 @@ fn library() -> LibraryId {
     LibraryId("main".to_owned())
 }
 
-/// A plan with one highlight that only the target has: with "Merge" off, the sync deletes
-/// it.
 fn reply(id: u64, direction: SyncDirection, options: DeviceOptions) -> SyncPreviewReply {
     SyncPreviewReply {
         preview: SyncPreview {
@@ -49,7 +43,6 @@ fn reply(id: u64, direction: SyncDirection, options: DeviceOptions) -> SyncPrevi
     }
 }
 
-/// The review of Device → Readwyn with the merge option `merge`.
 fn review(merge: bool) -> SyncState {
     let mut sync = SyncState::default();
     let options = DeviceOptions {
@@ -63,7 +56,6 @@ fn review(merge: bool) -> SyncState {
     sync
 }
 
-/// The user clicks "Keep finished books". The result is the options of the reply.
 fn click_keep_finished(sync: &SyncState) -> DeviceOptions {
     let request = sync
         .keep_finished_preview_request(Some(library()))
@@ -80,7 +72,6 @@ fn merge_that_the_user_changes_during_the_read_stays() {
     for before in [false, true] {
         let mut sync = review(before);
         let asked = click_keep_finished(&sync);
-        // While "Reading the device…" shows, the user clicks "Merge".
         dialog(&mut sync).toggle_merge();
         sync.apply_preview(
             reply(2, SyncDirection::FromDevice, asked),

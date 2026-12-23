@@ -1,36 +1,20 @@
-//! The audio that Readwyn writes: Ogg Opus files of mono speech at 24 kHz, with the
-//! machine-readable mark that the audio is generated (EU AI Act, Article 50).
-//!
-//! Each file of the audio cache and of an audiobook is one sentence ([`encode`]). Its
-//! Opus tags hold:
-//!
-//! - `AI_GENERATED=true`;
-//! - `DIGITAL_SOURCE_TYPE` with the IPTC term for media that a trained model made
-//!   ([`DIGITAL_SOURCE_TYPE`]);
-//! - `COMMENT` with the same in words;
-//! - `VOICE` (the voice) and `MODEL` (the engine and the revision of its model).
+//! The AI mark in the Opus tags is the machine-readable mark of the EU AI Act, Article 50.
 
 use opus_pure::{
     Application, MAX_PACKET_BYTES, MAX_PACKET_SAMPLES, OggOpusReader, OggOpusWriter, OpusEncoder,
     OpusHead, OpusTags, Signal, Trim,
 };
 
-/// The sample rate of the audio of every engine, and of the files.
 pub const RATE: u32 = 24_000;
 
-/// The bit rate of the files: clear speech at about 14 MB an hour.
 pub const BITRATE: i32 = 32_000;
 
-/// The IPTC digital source type of media that a trained algorithm made.
 pub const DIGITAL_SOURCE_TYPE: &str =
     "http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia";
 
-/// What the tags of a file name.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Mark {
-    /// The identifier of the voice, for example `natural-heart`.
     pub voice: String,
-    /// The engine and the revision of its model.
     pub model: String,
 }
 
@@ -52,25 +36,17 @@ impl From<opus_pure::Error> for AudioError {
     }
 }
 
-/// `seconds` of silence at `rate`.
 pub fn silence(rate: u32, seconds: f32) -> Vec<f32> {
     vec![0.0; (rate as f32 * seconds).round() as usize]
 }
 
-/// The loudness of each unit after [`tidy`]: the RMS of its voiced windows (−20 dBFS).
 pub const TARGET_RMS: f32 = 0.1;
-/// The largest sample after [`tidy`].
 pub const PEAK: f32 = 0.95;
-/// A window of 20 ms is voiced if its RMS is above this (−50 dBFS).
 const VOICED: f32 = 0.003;
-/// The most and the least gain of [`tidy`].
 const GAIN: (f32, f32) = (0.25, 8.0);
 
-/// One unit of speech as Readwyn plays it, whatever the engine: the silence before the
-/// first voiced window is cut to 0.08 s and the silence after the last one to 0.15 s, and
-/// the unit is brought to [`TARGET_RMS`] with no sample above [`PEAK`]. A unit without a
-/// voiced window stays as it is. Without the tidy, Giovanni and Jürgen are about 10 dB
-/// quieter than the other voices, and Giovanni can start with 3 s of silence.
+/// Without this, Giovanni and Jürgen are about 10 dB quieter than the other voices, and Giovanni
+/// can start with 3 s of silence.
 pub fn tidy(pcm: &[f32]) -> Vec<f32> {
     let window = (RATE / 50) as usize;
     let windows: Vec<(usize, f32)> = pcm
@@ -98,7 +74,6 @@ pub fn tidy(pcm: &[f32]) -> Vec<f32> {
     pcm[start..end].iter().map(|s| s * gain).collect()
 }
 
-/// The Ogg Opus file of `pcm`, mono samples at [`RATE`], with the AI mark.
 pub fn encode(pcm: &[f32], mark: &Mark) -> Result<Vec<u8>, AudioError> {
     let rate = RATE as i32;
     let frame = (rate / 50) as usize;
@@ -142,7 +117,6 @@ pub fn encode(pcm: &[f32], mark: &Mark) -> Result<Vec<u8>, AudioError> {
     Ok(writer.finish()?)
 }
 
-/// The samples of an Ogg Opus file, mono at `rate` (8, 12, 16, 24, or 48 kHz).
 pub fn decode(bytes: &[u8], rate: u32) -> Result<Vec<f32>, AudioError> {
     let mut reader = OggOpusReader::new(bytes)?;
     let channels = reader.head().channel_count as usize;
@@ -160,12 +134,10 @@ pub fn decode(bytes: &[u8], rate: u32) -> Result<Vec<f32>, AudioError> {
     Ok(pcm)
 }
 
-/// The tags of an Ogg Opus file.
 pub fn tags(bytes: &[u8]) -> Result<OpusTags, AudioError> {
     Ok(OggOpusReader::new(bytes)?.tags().clone())
 }
 
-/// True if the file carries the AI mark.
 pub fn is_marked(bytes: &[u8]) -> bool {
     tags(bytes).is_ok_and(|t| {
         t.get("AI_GENERATED") == Some("true")
@@ -173,11 +145,8 @@ pub fn is_marked(bytes: &[u8]) -> bool {
     })
 }
 
-/// `pcm` at `from` Hz as samples at `to` Hz: cubic interpolation. Speech of the engines
-/// has nothing above 12 kHz, so the change between 22.05, 24, 44.1, and 48 kHz needs no
-/// filter. A rate below 24 kHz (16 kHz for Whisper) gets a low-pass filter first
-/// ([`low_pass`]): without it, the sound above half the new rate (the hiss of "s" and
-/// "sh") folds down into the sounds of speech.
+/// Speech of the engines has nothing above 12 kHz, so only a rate below 24 kHz needs a filter.
+/// Without it, the hiss of "s" and "sh" folds down into the sounds of speech.
 pub fn resample(pcm: &[f32], from: u32, to: u32) -> Vec<f32> {
     if from == to || pcm.is_empty() {
         return pcm.to_vec();
@@ -194,7 +163,6 @@ pub fn resample(pcm: &[f32], from: u32, to: u32) -> Vec<f32> {
             let i = x.floor() as isize;
             let t = (x - x.floor()) as f32;
             let (p0, p1, p2, p3) = (at(i - 1), at(i), at(i + 1), at(i + 2));
-            // Catmull-Rom.
             p1 + 0.5
                 * t
                 * (p2 - p0
@@ -203,12 +171,8 @@ pub fn resample(pcm: &[f32], from: u32, to: u32) -> Vec<f32> {
         .collect()
 }
 
-/// `pcm` at `from` Hz as samples at the lower rate `to` Hz, through a windowed sinc
-/// (Blackman) that keeps the sound below 0.45 of `to` and takes out the sound above half
-/// of `to`.
 fn low_pass(pcm: &[f32], from: u32, to: u32) -> Vec<f32> {
     let ratio = f64::from(to) / f64::from(from);
-    // The edge of the filter in cycles for each sample of `pcm`.
     let edge = 0.45 * ratio;
     let half = (16.0 / ratio).ceil() as isize;
     let len = (pcm.len() as u64 * u64::from(to) / u64::from(from)) as usize;

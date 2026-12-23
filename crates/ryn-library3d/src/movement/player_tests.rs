@@ -37,14 +37,12 @@ fn the_mouse_turns_the_view_exactly_and_the_pitch_stops_short_of_vertical() {
     assert_eq!(p.pose().pitch, -MAX_PITCH);
 }
 
-/// Holds `input` for `seconds` at 120 Hz.
 fn hold(p: &mut Player, world: &World, input: Input, seconds: f64) {
     for _ in 0..(seconds * 120.0).round() as usize {
         p.update(world, &input, 1.0 / 120.0);
     }
 }
 
-/// One press of a key: down for one frame, then up.
 fn press(p: &mut Player, world: &World, input: Input) {
     hold(p, world, input, 1.0 / 120.0);
 }
@@ -75,7 +73,6 @@ fn c_crouches_and_c_again_stands_up() {
     assert_eq!(p.stance(), Stance::Crouch);
     hold(&mut p, &world, Input::default(), 1.5);
     assert!((p.pose().eye.y - CROUCH_EYE).abs() < 1e-3, "{:?}", p.pose());
-    // Held down, C crouches once.
     hold(&mut p, &world, C, 0.5);
     assert_eq!(p.stance(), Stance::Stand);
     hold(&mut p, &world, Input::default(), 1.5);
@@ -119,7 +116,6 @@ fn v_rises_on_tiptoe_and_a_movement_key_stands() {
         hold(&mut p, &world, Input::default(), 1.5);
         assert!((p.pose().eye.y - EYE).abs() < 1e-3);
     }
-    // A turn with the arrow keys keeps the crouch: the user looks along the shelf.
     let mut p = Player::new(&world, Vec3::ZERO, 0.0);
     press(&mut p, &world, C);
     hold(
@@ -157,8 +153,6 @@ fn space_in_a_crouch_stands_up_and_jumps() {
 
 #[test]
 fn a_tiptoe_under_a_low_ceiling_is_lower_or_does_not_happen() {
-    // A shelf whose bottom is 6 cm above the head: the tiptoe rises 6 cm less a
-    // clearance. A shelf at the head: no tiptoe.
     for (bottom, rises) in [(1.86, true), (1.8, false)] {
         let shelf = Solid::cuboid(Vec3::new(-1.0, bottom, -1.0), Vec3::new(1.0, 2.2, 1.0));
         let mut world = flat();
@@ -185,7 +179,6 @@ fn a_tiptoe_under_a_low_ceiling_is_lower_or_does_not_happen() {
 fn a_press_shorter_than_a_tick_still_counts() {
     let world = flat();
     let mut p = Player::new(&world, Vec3::ZERO, 0.0);
-    // A frame of 1 ms runs no step of the simulation.
     p.update(&world, &C, 0.001);
     p.update(&world, &Input::default(), 1.0 / 60.0);
     assert_eq!(p.stance(), Stance::Crouch);
@@ -193,8 +186,6 @@ fn a_press_shorter_than_a_tick_still_counts() {
 
 #[test]
 fn a_take_over_in_a_crouch_or_on_tiptoe_keeps_the_eye_and_the_floor() {
-    // "‹ Back" from the reader puts the user where they clicked "Read": maybe in a
-    // crouch at a low shelf, or on tiptoe at a high one, or between the two.
     let world = flat();
     for (eye, stance) in [
         (CROUCH_EYE, Stance::Crouch),
@@ -223,7 +214,6 @@ fn a_take_over_in_a_crouch_or_on_tiptoe_keeps_the_eye_and_the_floor() {
             "{eye}: {:?}",
             p.pose()
         );
-        // A step stands the user up, as after a crouch of their own.
         hold(
             &mut p,
             &world,

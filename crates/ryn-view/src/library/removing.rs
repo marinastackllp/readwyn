@@ -1,14 +1,9 @@
-//! The removals of books that wait for the end of their held toast. The books leave the
-//! screen at once. The removal goes to the backend when the toast ends, and Undo drops it.
-//! Until then, each list of the library and each page of a series leaves the books out.
-
 use std::collections::HashSet;
 
 use ryn_api::{BookId, BookRow, Facets, LibraryId, ReadingStatus, SeriesPage, SeriesPlace};
 
 use crate::state::ViewState;
 
-/// A removal of books of one library that waits for the end of its held toast.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PendingRemoval {
     pub key: u64,
@@ -16,12 +11,9 @@ pub struct PendingRemoval {
     pub books: Vec<BookId>,
 }
 
-/// The pending removals of every library (`LibraryState::removing`). Book IDs belong to one
-/// library: a removal hides its books only while its library shows.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Removing {
     pending: Vec<PendingRemoval>,
-    /// The key of the last removal. Each removal has a new key.
     last_key: u64,
 }
 
@@ -30,7 +22,6 @@ impl Removing {
         &self.pending
     }
 
-    /// The books of the pending removals of `library`. No books without a library.
     pub fn hidden(&self, library: Option<&LibraryId>) -> HashSet<BookId> {
         let Some(library) = library else {
             return HashSet::new();
@@ -58,9 +49,6 @@ impl Removing {
     }
 }
 
-/// `rows` without the books `gone`. A row of a series loses the books, and the next book of
-/// the series gives the row its values if the book that gave them goes. A series with one
-/// book left shows that book as its own row, as a list does. A series without books goes.
 pub fn without_books(rows: Vec<BookRow>, gone: &HashSet<BookId>) -> Vec<BookRow> {
     if gone.is_empty() {
         return rows;
@@ -93,9 +81,6 @@ fn row_without_books(mut row: BookRow, gone: &HashSet<BookId>) -> Option<BookRow
     Some(row)
 }
 
-/// The page of a series without the books `gone`: their places go, and the counts of the
-/// page go down. If the button of the page opened one of them, the page has no button until
-/// it loads again.
 pub fn page_without_books(page: &mut SeriesPage, gone: &HashSet<BookId>) {
     let mut books = 0u32;
     let mut read = 0u32;
@@ -117,8 +102,6 @@ pub fn page_without_books(page: &mut SeriesPage, gone: &HashSet<BookId>) {
     }
 }
 
-/// The counts of `facets` without the books of `rows` that `gone` names: the total, and the
-/// count of the status of each such book.
 fn uncount_rows(facets: &mut Facets, rows: &[BookRow], gone: &HashSet<BookId>) {
     for row in ryn_api::book_rows(rows).filter(|row| gone.contains(&row.id)) {
         facets.total = facets.total.saturating_sub(1);
@@ -131,11 +114,6 @@ fn uncount_rows(facets: &mut Facets, rows: &[BookRow], gone: &HashSet<BookId>) {
 }
 
 impl ViewState {
-    /// "Remove book" or "Remove books": `books` of `library` leave the screen at once, and
-    /// the removal waits for the end of its held toast. Returns the key of the removal for
-    /// [`Self::undo_removal`] and [`Self::end_removal`]. In the library that shows, the books
-    /// leave the list (also the row of a series), the page of a series, and the selection,
-    /// and the counts of the library go down. A removal in another library hides nothing.
     pub fn pend_removal(&mut self, library: LibraryId, books: Vec<BookId>) -> u64 {
         let shows = self.library.current.as_ref() == Some(&library);
         let gone: HashSet<BookId> = books.iter().copied().collect();
@@ -146,19 +124,14 @@ impl ViewState {
         key
     }
 
-    /// Undo of the removal `key`: it never goes to the backend. The next list shows its
-    /// books again.
     pub fn undo_removal(&mut self, key: u64) {
         self.library.removing.drop_removal(key);
     }
 
-    /// The backend answered the removal `key`. The next list shows what the backend has.
     pub fn end_removal(&mut self, key: u64) {
         self.library.removing.drop_removal(key);
     }
 
-    /// The text of the held toast of the removal of `book`: "Removed “Middlemarch”.". The
-    /// title comes from the page of the book, the list, or the page of a series.
     pub fn removed_book_text(&self, book: BookId) -> String {
         let detail = self
             .book
@@ -184,8 +157,6 @@ impl ViewState {
         ryn_text::text!("book-removed-title", title = title)
     }
 
-    /// The rows of a list of the library that shows, without the books of its pending
-    /// removals. The total of `facets` goes down by those books.
     pub(crate) fn rows_without_removed(
         &self,
         rows: Vec<BookRow>,
@@ -196,15 +167,11 @@ impl ViewState {
         without_books(rows, &gone)
     }
 
-    /// The counts of the status tabs (`query_facets`) of a list of the library that shows,
-    /// without the books of `rows` that a pending removal hides.
     pub(crate) fn uncount_removed(&self, rows: &[BookRow], query_facets: &mut Facets) {
         let gone = self.library.removing.hidden(self.library.current.as_ref());
         uncount_rows(query_facets, rows, &gone);
     }
 
-    /// A page of a series of the library that shows, without the books of its pending
-    /// removals.
     pub(crate) fn page_without_removed(&self, page: &mut SeriesPage) {
         let gone = self.library.removing.hidden(self.library.current.as_ref());
         if !gone.is_empty() {
@@ -212,8 +179,6 @@ impl ViewState {
         }
     }
 
-    /// The books `gone` of the library that shows leave the list, the page of a series, the
-    /// selection, and the counts.
     fn hide_removed(&mut self, gone: &HashSet<BookId>) {
         if let Some(query_facets) = self.library.query_facets.as_mut() {
             uncount_rows(query_facets, &self.library.rows, gone);

@@ -14,10 +14,7 @@ fn reads_pdf_info_metadata() {
     assert_eq!(meta.title.as_deref(), Some("The Left Hand of Darkness"));
     assert_eq!(meta.authors, vec!["Ursula K. Le Guin", "Second Author"]);
     assert_eq!(meta.subjects, vec!["Science Fiction", "Classics"]);
-    // The CreationDate of the Info dictionary is the date of the file, not of the
-    // publication: the book gets no publication date from it.
     assert_eq!(meta.pubdate, None);
-    // The fixture PDF has no language, ISBN, description, publisher, series, or cover.
     assert!(meta.languages.is_empty());
     assert!(meta.identifiers.is_empty());
     assert_eq!(meta.description, None);
@@ -28,7 +25,6 @@ fn reads_pdf_info_metadata() {
 
 #[test]
 fn a_pdf_author_in_the_form_last_first_is_one_author() {
-    // Library catalogues, scanning services, and LaTeX write the author "Last, First".
     let spec = BookSpec::new("Pride and Prejudice", "Austen, Jane");
     let (_dir, path) = write_temp("pride-and-prejudice.pdf", &pdf(&spec));
     let meta = read_metadata(&path, Format::Pdf).unwrap();
@@ -83,7 +79,6 @@ fn reads_handmade_pdf_metadata() {
     assert_eq!(meta.authors, vec!["Ann Smith", "Bob Jones", "Cy"]);
     assert_eq!(meta.description.as_deref(), Some("A short description."));
     assert_eq!(meta.subjects, vec!["alpha", "beta", "gamma"]);
-    // The CreationDate (D:2001) is the date of the file.
     assert_eq!(meta.pubdate, None);
     assert_eq!(meta.languages, vec!["ta"]);
 }

@@ -20,7 +20,6 @@ fn resolves_hrefs() {
 #[test]
 fn an_href_keeps_a_plus_and_each_broken_escape() {
     assert_eq!(resolve_href("", ""), "");
-    // A `+` of a path is a plus, and a sign is no digit of an escape.
     assert_eq!(resolve_href("", "a+b.xhtml"), "a+b.xhtml");
     assert_eq!(resolve_href("", "a%+41.xhtml"), "a%+41.xhtml");
     assert_eq!(resolve_href("", "a%4"), "a%4");
@@ -28,8 +27,6 @@ fn an_href_keeps_a_plus_and_each_broken_escape() {
     assert_eq!(resolve_href("", "%ff.xhtml"), "\u{fffd}.xhtml");
 }
 
-/// Writes an EPUB with the package file `opf` at `OPS/package.opf` and the other
-/// `entries`. The folder lives as long as the guard.
 fn write_epub(opf: &str, entries: &[(&str, &[u8])]) -> (tempfile::TempDir, std::path::PathBuf) {
     write_epub_at("OPS/package.opf", opf, entries)
 }
@@ -72,7 +69,6 @@ fn an_entry_name_matches_in_any_ascii_case() {
         ],
     );
     let mut book = Book::open(&path).unwrap();
-    // The exact name wins; else the first entry in the archive that differs in case.
     assert_eq!(
         book.read_entry("OPS/TEXT/ch1.XHTML").unwrap().as_deref(),
         Some(&b"<p>Two</p>"[..])
@@ -143,8 +139,6 @@ fn an_item_with_a_very_long_href_is_left_out() {
 
 #[test]
 fn an_item_in_a_very_long_folder_is_left_out() {
-    // The href is short, but the folder of the package file makes its full path
-    // longer than the limit.
     let folder = "f".repeat(MAX_HREF_SIZE);
     let opf_path = format!("{folder}/package.opf");
     let opf = r#"<package version="3.0"><manifest>
@@ -159,8 +153,6 @@ fn an_item_in_a_very_long_folder_is_left_out() {
 
 #[test]
 fn the_cover_reads_each_entry_once_and_only_an_image_in_full() {
-    // Many candidates name one large entry that is not an image, each in another
-    // ASCII case. Each reading of it in full would decompress 8 MiB again.
     let name = "cover-image-file";
     let variants: Vec<String> = (0u32..2_000)
         .map(|mask| {
@@ -189,7 +181,6 @@ fn the_cover_reads_each_entry_once_and_only_an_image_in_full() {
     );
     opf.push_str("</manifest><spine/></package>");
     let large = vec![b'x'; 8 * 1024 * 1024];
-    // A cover must decode: a PNG of 1 x 1 pixel.
     let mut image = Vec::new();
     image::GrayImage::new(1, 1)
         .write_to(
@@ -204,9 +195,6 @@ fn the_cover_reads_each_entry_once_and_only_an_image_in_full() {
             ("OPS/real.png", image.as_slice()),
         ],
     );
-    // The CPU time (`ryn_test_rules::cpu`): the work took 26 ms under nextest on
-    // 2026-12-18. The budget is 1 s: a read of the large entry for each candidate takes
-    // many times that.
     let cover = ryn_test_rules::cpu::within(
         std::time::Duration::from_secs(1),
         "the cover of many candidates of one large entry",
@@ -219,8 +207,6 @@ fn the_cover_reads_each_entry_once_and_only_an_image_in_full() {
 
 #[test]
 fn the_spine_reads_each_entry_once_and_only_an_image_in_full() {
-    // Many spine candidates name one large entry that is not an image, each in
-    // another ASCII case, and one large image that is not a spine (too wide).
     let variants: Vec<String> = (0u32..2_000)
         .map(|mask| {
             let stem: String = "spine-file"
@@ -258,9 +244,6 @@ fn the_spine_reads_each_entry_once_and_only_an_image_in_full() {
             ("OPS/real-spine.png", png.as_slice()),
         ],
     );
-    // The CPU time (`ryn_test_rules::cpu`): the work took 33 ms under nextest on
-    // 2026-12-18. The budget is 1 s: a read of the large entry for each candidate takes
-    // many times that.
     let spine = ryn_test_rules::cpu::within(
         std::time::Duration::from_secs(1),
         "the spine of many candidates of one large entry",

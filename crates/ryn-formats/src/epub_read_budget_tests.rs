@@ -1,21 +1,13 @@
-//! The reads of an entry against a budget (`Book::read_entry_charged`), and the budget of
-//! the text of a book: a read that fails costs what it decompressed, and an entry that its
-//! header puts over the limit costs nothing.
-
 use super::*;
 
 use crate::test_zip::{break_checksums, file_of, set_declared_size, stored_zip};
 
-/// The bytes of an entry whose read fails: its checksum is broken.
 const BROKEN: &[u8] = b"BROKEN-ENTRY-MARKER";
 
-/// A manifest item of an XHTML document.
 fn item(id: &str, href: &str) -> String {
     format!(r#"<item id="{id}" href="{href}" media-type="application/xhtml+xml"/>"#)
 }
 
-/// A book whose spine is `first.xhtml`, then `count` documents `b{i}.xhtml` of `size`
-/// bytes each. `broken` documents hold [`BROKEN`] and fail their read.
 fn book(count: usize, size: usize, broken: bool) -> Vec<u8> {
     let mut manifest = item("first", "first.xhtml");
     let mut spine = String::from("<itemref idref=\"first\"/>");
@@ -77,7 +69,6 @@ fn a_read_that_fails_takes_what_it_decompressed() {
     );
     assert_eq!(budget.spent(), 1_000);
     assert_eq!(budget.left(), 9_000);
-    // A missing entry costs nothing.
     assert!(matches!(
         book.read_entry_charged("OPS/none.xhtml", MAX_ENTRY_SIZE, &mut budget),
         Ok(None)
@@ -101,16 +92,11 @@ fn a_read_past_the_budget_stops_one_byte_after_it() {
 
 #[test]
 fn the_documents_that_fail_count_against_the_text_of_the_book() {
-    // Ten documents of 1,000 bytes that each fail after their whole read. Without a
-    // charge for a failed read, they cost nothing, and a book of many large ones makes
-    // the import decompress gigabytes.
     let file = file_of(&book(10, 1_000, true));
     assert!(matches!(
         extract_text_within(file.path(), 5_000),
         Err(FormatError::Unsupported(_))
     ));
-    // The control: with room for all of them, the book gives the text of the document
-    // that reads.
     let text = extract_text_within(file.path(), 100_000).unwrap();
     assert!(text.contains("THE-FIRST-ROOM"), "{text}");
 }
@@ -122,15 +108,12 @@ fn the_documents_that_their_headers_put_over_the_limit_are_skipped_for_free() {
         set_declared_size(&mut bytes, &format!("OPS/b{i}.xhtml"), 0x2000_0000);
     }
     let file = file_of(&bytes);
-    // A budget that only the first document fits in: the others cost nothing.
     let text = extract_text_within(file.path(), 100).unwrap();
     assert!(text.contains("THE-FIRST-ROOM"), "{text}");
 }
 
 #[test]
 fn the_overlay_of_each_spine_document_is_found_by_a_lookup() {
-    // 50,000 chapters, each with its own overlay, whose items come before the chapters.
-    // A search of the manifest for each spine document compares about 3.75 x 10^9 paths.
     const CHAPTERS: usize = 50_000;
     let mut manifest = String::new();
     for i in 0..CHAPTERS {

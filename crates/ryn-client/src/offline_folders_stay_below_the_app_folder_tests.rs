@@ -1,7 +1,3 @@
-//! The folders of the offline files: a write makes only the folders below the app folder
-//! (`Offline/`, the folder of the server, and the folders under it), never the app folder
-//! (`docs/information/storage.md`, "Handle a fault").
-
 use super::*;
 
 fn word(term: &str) -> Queued {
@@ -42,7 +38,6 @@ fn a_first_write_makes_the_folders_of_the_offline_files() {
 #[test]
 fn a_write_without_its_app_folder_makes_no_folder_and_gives_the_fault() {
     let base = tempfile::tempdir().unwrap();
-    // The app folder is gone: a disk that left, or a folder that the user moved.
     let app = base.path().join("app");
     let offline = Offline::new(app.join("Offline"));
     offline.set_server(Some("server"));
@@ -59,8 +54,6 @@ fn a_write_without_its_app_folder_makes_no_folder_and_gives_the_fault() {
 #[test]
 fn a_write_whose_folder_above_offline_is_gone_makes_no_folder() {
     let base = tempfile::tempdir().unwrap();
-    // The app folder is there, but the root of the offline files names a folder of it that
-    // is gone: the write may make only the folders below the app folder.
     let app = base.path().join("app");
     fs::create_dir(&app).unwrap();
     let offline = Offline::new(app.join("Offline"));

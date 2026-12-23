@@ -1,7 +1,3 @@
-//! The reader of the log leaves out a line over `MAX_RECORD_BYTES`. So the store refuses a
-//! record of such a line before the log changes: a change that the append took is there
-//! after the next open.
-
 use super::*;
 use crate::StepClock;
 use crate::log::{
@@ -35,7 +31,6 @@ fn notes(book: u64, len: usize) -> Event {
     }
 }
 
-/// The length of the extra field `#notes` of each book, or `None` for a book without it.
 fn books(store: &Store) -> Vec<(BookId, Option<usize>)> {
     [1, 2]
         .into_iter()
@@ -81,7 +76,6 @@ fn a_change_that_the_append_took_is_there_after_the_next_open() {
 fn the_longest_line_that_the_reader_takes_is_written_and_one_byte_more_is_not() {
     let dir = tempfile::tempdir().unwrap();
     let mut writer = SegmentWriter::open(dir.path(), "owner-1").unwrap();
-    // The line without its newline.
     let frame = encode_line(1, Timestamp(5), "owner-1", &notes(1, 0)).len() - 1;
     let room = MAX_RECORD_BYTES - frame;
     assert!(writer.append(Timestamp(5), &[notes(1, room + 1)]).is_err());

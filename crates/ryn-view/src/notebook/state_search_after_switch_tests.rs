@@ -1,6 +1,3 @@
-//! The search of the highlights and notes of the Notebook after a switch of the library:
-//! the results and the late replies of the library before do not show.
-
 use super::super::tests::highlight;
 use super::*;
 
@@ -28,7 +25,6 @@ fn a_library_switch_drops_the_search_results_of_the_library_before() {
     state.select_library(LibraryId("home".into()));
     state.screen = Screen::Notebook;
 
-    // In Home, the user searches the highlights and notes for "whale".
     let turn = state.notebook.search.begin("whale").expect("a search runs");
     let applied = state
         .notebook
@@ -36,7 +32,6 @@ fn a_library_switch_drops_the_search_results_of_the_library_before() {
     assert!(matches!(applied, SearchApplied::Shown { .. }));
     assert_eq!(titles(&state), ["Moby-Dick"]);
 
-    // The user switches to the library Work, which has no "Moby-Dick".
     state.select_library(LibraryId("work".into()));
     let asked = state
         .notebook
@@ -57,8 +52,6 @@ fn a_search_reply_of_the_library_before_does_not_show() {
     state.select_library(LibraryId("home".into()));
     state.screen = Screen::Notebook;
 
-    // In Home, the user searches for "whale". While the search runs, the user switches to
-    // Work.
     let turn = state.notebook.search.begin("whale").expect("a search runs");
     state.select_library(LibraryId("work".into()));
     let asked = state
@@ -67,7 +60,6 @@ fn a_search_reply_of_the_library_before_does_not_show() {
         .expect("a library shows");
     state.notebook.apply_books(&asked, vec![]);
 
-    // The reply of the search of Home comes.
     let applied = state
         .notebook
         .apply_hits(moby_dick_hits(), "whale".into(), turn);

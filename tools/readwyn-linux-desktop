@@ -1,15 +1,4 @@
 #!/usr/bin/env bash
-# Makes a Linux desktop VM for the checks of the packages
-# (docs/information/linux.md, "Check the packages"):
-# readwyn-linux-desktop VM SYSTEM. SYSTEM is one of
-#   jammy     Ubuntu 22.04 LTS with GNOME (ghcr.io/cirruslabs/ubuntu:22.04)
-#   noble     Ubuntu 24.04 LTS with GNOME (ghcr.io/cirruslabs/ubuntu:latest)
-#   bookworm  Debian 12 with GNOME (ghcr.io/cirruslabs/debian:bookworm)
-#   fedora    Fedora with KDE Plasma (ghcr.io/cirruslabs/fedora:latest)
-# The desktop logs the user admin in by itself, and shows no lock screen and no prompt
-# to upgrade. On jammy, noble, and bookworm, the VM gets Rosetta for x86_64; on fedora it
-# does not. The script leaves the VM running. After a stop,
-# `READWYN_LINUX_VM=VM tools/readwyn-linux up` starts it.
 set -euo pipefail
 
 VM="${1:?usage: readwyn-linux-desktop VM jammy|noble|bookworm|fedora}"
@@ -23,11 +12,8 @@ fedora) IMAGE=ghcr.io/cirruslabs/fedora:latest ;;
 *) echo "unknown system: $SYSTEM" >&2; exit 1 ;;
 esac
 
-# Runs a command in the guest, then `sync`: a stop of the VM without `sync` can lose the
-# writes of earlier commands: `/etc/dconf/profile/user`, the keyfile of
-# `/etc/dconf/db/local.d/`, and the polkit rule. The screen then locks, GNOME suspends the
-# guest after 20 minutes, and the install asks for the root password. Check these files in
-# an old desktop VM.
+# A stop of the VM without `sync` can lose the writes of earlier commands (the dconf files, the
+# polkit rule).
 guest() { tart exec "$VM" bash -lc "{ $1
 } && sync"; }
 
@@ -35,7 +21,7 @@ tart list | grep -qE "^local +$VM " || tart clone "$IMAGE" "$VM"
 tart set "$VM" --cpu 4 --memory "${READWYN_LINUX_MEMORY:-6144}" --disk-size 60 --display 1440x900
 READWYN_LINUX_VM="$VM" "$REPO/tools/readwyn-linux" up
 
-# A long install runs as a unit of systemd: a process that `tart exec` starts ends with it.
+# A process that `tart exec` starts ends with it, so a long install runs as a unit of systemd.
 install() {
     guest "sudo systemd-run --unit=desktop-install --collect bash -c '$1 > /var/log/desktop-install.log 2>&1; echo DONE >> /var/log/desktop-install.log'"
     until guest 'grep -q DONE /var/log/desktop-install.log 2>/dev/null'; do sleep 20; done
@@ -44,7 +30,6 @@ install() {
 
 case "$SYSTEM" in
 jammy | noble | bookworm)
-    # needrestart would restart tart-guest-agent and end the running exec.
     guest 'sudo mkdir -p /etc/needrestart/conf.d; echo "\$nrconf{restart} = \"l\";" | sudo tee /etc/needrestart/conf.d/readwyn.conf >/dev/null'
     if [[ "$SYSTEM" == bookworm ]]; then
         install 'export DEBIAN_FRONTEND=noninteractive; apt-get update -qq && apt-get install -y -qq task-gnome-desktop mesa-vulkan-drivers'
@@ -53,19 +38,12 @@ jammy | noble | bookworm)
         install 'export DEBIAN_FRONTEND=noninteractive; apt-get update -qq && apt-get install -y -qq ubuntu-desktop-minimal mesa-vulkan-drivers'
         conf=/etc/gdm3/custom.conf
         guest 'sudo sed -i "s/^Prompt=.*/Prompt=never/" /etc/update-manager/release-upgrades 2>/dev/null || true'
-        # The Software Updater shows a dialog when updates are out; the checks install
-        # nothing from the archive while they run.
         guest 'mkdir -p ~/.config/autostart; printf "%s\n" "[Desktop Entry]" "Type=Application" "Name=Update Notifier" "Exec=update-notifier" "Hidden=true" > ~/.config/autostart/update-notifier.desktop; printf "%s\n" "APT::Periodic::Update-Package-Lists \"0\";" "APT::Periodic::Unattended-Upgrade \"0\";" | sudo tee /etc/apt/apt.conf.d/99readwyn-no-updates >/dev/null'
-        # The crash reporter shows a dialog after a crash of a desktop program.
         guest 'sudo sed -i "s/^enabled=1/enabled=0/" /etc/default/apport 2>/dev/null; sudo systemctl disable apport.service >/dev/null 2>&1 || true'
-        # The software app of Ubuntu installs a .deb that the user opens: App Center on
-        # 24.04, Ubuntu Software on 22.04 (both the snap snap-store). A desktop install
-        # has it; the minimal desktop of a cloud image does not.
         if [[ "$SYSTEM" == jammy ]]; then
             install 'apt-get install -y -qq snapd && snap wait system seed.loaded && snap install snap-store --channel=latest/stable/ubuntu-22.04'
-            # The minimal desktop has no default for a .deb; a full install of 22.04 opens it
-            # in Ubuntu Software, not in Archive Manager. The snap of 22.04 has no entry
-            # ubuntu-software-local-file: its main entry takes the .deb.
+            # The snap of 22.04 has no entry ubuntu-software-local-file: its main entry takes the
+            # .deb.
             guest 'xdg-mime default snap-store_snap-store.desktop application/vnd.debian.binary-package'
         else
             install 'apt-get install -y -qq snapd && snap wait system seed.loaded && snap install snap-store'
@@ -74,15 +52,12 @@ jammy | noble | bookworm)
     guest "printf '%s\n' '[daemon]' 'AutomaticLoginEnable=true' 'AutomaticLogin=admin' 'WaylandEnable=true' | sudo tee $conf >/dev/null"
     guest 'sudo mkdir -p /etc/dconf/profile /etc/dconf/db/local.d
         printf "%s\n" "user-db:user" "system-db:local" | sudo tee /etc/dconf/profile/user >/dev/null
-        # No blank screen, no lock, and no suspend: a VNC connection to a guest that
-        # suspended after 20 minutes stopped the VM.
+        # A VNC connection to a guest that suspended after 20 minutes stopped the VM.
         printf "%s\n" "[org/gnome/desktop/session]" "idle-delay=uint32 0" "" "[org/gnome/desktop/screensaver]" "lock-enabled=false" "" "[org/gnome/desktop/lockdown]" "disable-lock-screen=true" "" "[org/gnome/settings-daemon/plugins/power]" "sleep-inactive-ac-type='"'"'nothing'"'"'" "sleep-inactive-battery-type='"'"'nothing'"'"'" "idle-dim=false" | sudo tee /etc/dconf/db/local.d/00-readwyn >/dev/null
         sudo dconf update
         sync
         mkdir -p ~/.config/autostart && echo yes > ~/.config/gnome-initial-setup-done
-        # Ubuntu shows its welcome window to an existing user after each release change
-        # (gnome-initial-setup --existing-user). The welcome windows (this one and Plasma
-        # Welcome of fedora) stand behind or over the windows of a check.
+        # Ubuntu shows its welcome window also to an existing user after each release change.
         printf "%s\n" "[Desktop Entry]" "Type=Application" "Name=Welcome" "Exec=true" "Hidden=true" > ~/.config/autostart/gnome-initial-setup-first-login.desktop
         sudo systemctl set-default graphical.target'
     ;;
@@ -96,17 +71,10 @@ fedora)
         printf "%s\n" "[General]" "LastSeenVersion=$(rpm -q --qf "%{VERSION}" plasma-workspace)" "ShouldShow=false" > ~/.config/plasma-welcomerc'
     ;;
 esac
-# The install of a package by double-click asks for the password of the user in a
-# dialog of polkit; the guests show no dialog. A rule allows the user admin every action:
-# a JavaScript rule (polkit 0.106 and later) and the same as a .pkla file (polkit 0.105 of
-# Ubuntu 22.04).
+# polkit 0.105 of Ubuntu 22.04 reads only the .pkla file; a JavaScript rule needs polkit 0.106.
 guest 'sudo mkdir -p /etc/polkit-1/rules.d /etc/polkit-1/localauthority/50-local.d
     printf "%s\n" "polkit.addRule(function (action, subject) {" "    if (subject.user == \"admin\") { return polkit.Result.YES; }" "});" | sudo tee /etc/polkit-1/rules.d/49-readwyn.rules >/dev/null
     printf "%s\n" "[Readwyn checks]" "Identity=unix-user:admin" "Action=*" "ResultAny=yes" "ResultInactive=yes" "ResultActive=yes" | sudo tee /etc/polkit-1/localauthority/50-local.d/49-readwyn.pkla >/dev/null'
-# The x86_64 package: the guest runs x86_64 programs through Rosetta (`up` mounts it), and
-# apt gets the architecture amd64, so the installer finds the x86_64 libraries that the
-# package needs. Ubuntu serves arm64 from ports.ubuntu.com and amd64 from
-# archive.ubuntu.com; Debian serves both from one mirror.
 case "$SYSTEM" in
 jammy)
     guest 'sudo sed -i -E "s/^deb (http)/deb [arch=arm64] \1/" /etc/apt/sources.list
@@ -124,11 +92,9 @@ noble)
             sudo tee /etc/apt/sources.list.d/amd64.sources >/dev/null'
     ;;
 esac
-# The cloud images leave the network to systemd-networkd; NetworkManager, which a
-# desktop install uses, then calls the network unmanaged, and PackageKit (App Center)
-# says "Cannot download packages whilst offline" when a package needs another package.
-# Ubuntu gives the network to NetworkManager through netplan. The connectivity check of
-# NetworkManager is off: on a slow network it showed "Sign Into Wi-Fi Network".
+# The cloud images use systemd-networkd. NetworkManager then calls the network unmanaged, and
+# PackageKit says "Cannot download packages whilst offline".
+# On a slow network, the connectivity check showed "Sign Into Wi-Fi Network".
 case "$SYSTEM" in
 jammy | noble)
     guest 'printf "%s\n" "network:" "  version: 2" "  renderer: NetworkManager" | sudo tee /etc/netplan/90-readwyn-desktop.yaml >/dev/null
@@ -147,7 +113,6 @@ jammy | noble | bookworm)
         grep -q "^rosetta " /etc/fstab || echo "rosetta /media/rosetta virtiofs ro,nofail 0 0" | sudo tee -a /etc/fstab >/dev/null'
     ;;
 esac
-# Without a sync, the stop lost the last writes on Fedora (its configuration of SDDM).
 guest 'sync'
 tart stop "$VM"
 READWYN_LINUX_VM="$VM" "$REPO/tools/readwyn-linux" up

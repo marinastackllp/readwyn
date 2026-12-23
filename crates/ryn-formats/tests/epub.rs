@@ -131,7 +131,6 @@ fn finds_a_cover_by_name_without_cover_metadata() {
   <item id="my-cover" href="../img/front.gif" media-type="image/gif"/>
   <item id="c" href="c.html" media-type="text/html"/>
 </manifest><spine><itemref idref="c"/></spine></package>"#;
-    // A GIF cover must decode its first frame: a GIF header alone is no cover.
     let mut cover = Vec::new();
     image::RgbImage::new(4, 6)
         .write_to(

@@ -1,6 +1,3 @@
-//! The completion of the shell through `readwyn-cli`: the scripts, and the values of the
-//! libraries in the answers of `__complete` (the module doc of `crates/ryn-cli/src/complete.rs`).
-
 mod common;
 
 use common::{Home, moby};
@@ -53,6 +50,5 @@ fn the_commands_options_and_values_of_the_libraries_complete() {
     let libraries = home.run(&["libraries"]).json();
     let name = libraries[0]["name"].as_str().unwrap().to_owned();
     assert_eq!(lines(&home, &["books", "--library", ""]), [name]);
-    // The hidden command is not in the help.
     assert!(!home.run(&["help"]).stdout.contains("__complete"));
 }

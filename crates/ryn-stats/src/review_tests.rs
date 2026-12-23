@@ -72,8 +72,6 @@ fn a_card_without_data_is_left_out() {
     else {
         panic!()
     };
-    // The time of an average reader: 85,000 words of Piranesi, 303 pages of 250 words of
-    // Klara and the Sun, and nothing of The Remains of the Day, which has no counts.
     assert_eq!(
         (*seconds, *finished, *pages),
         (85_000 * 60 / 250 + 303 * 60, 3, 575)
@@ -89,7 +87,6 @@ fn a_card_without_data_is_left_out() {
     let ReviewCard::TopAuthor { name, books, .. } = &r.cards[2] else {
         panic!()
     };
-    // By the time of an average reader: 5 h 40 min for Piranesi, 5 h 3 min for Klara.
     assert_eq!((name.as_str(), *books), ("Susanna Clarke", 1));
     let ReviewCard::LongestBook { pages, book } = &r.cards[4] else {
         panic!()
@@ -207,7 +204,6 @@ fn most_highlighted_names_a_book_with_a_highlight_text() {
         created: at(&format!("2026-{day}T10:00:00Z")),
         text: text.into(),
     };
-    // Klara has three marks without text; Piranesi has one highlight with text.
     let highlights = vec![
         mark(1, "03-01", ""),
         mark(1, "03-02", "  "),
@@ -248,7 +244,6 @@ fn a_year_without_reading_has_no_review() {
         )
         .is_none()
     );
-    // A year with only a book finished (a Goodreads date) has a short review.
     let mut facts = october();
     facts.sessions.clear();
     facts.reads = vec![finish(0, "2019-05-30T00:00:00Z", Some(7))];
@@ -277,8 +272,6 @@ fn long_quotes_are_cut_at_a_word() {
     assert!(q.ends_with("word…"));
 }
 
-/// The card of the top author shows up to 12 of their books, the latest first: the grid of
-/// the card.
 #[test]
 fn the_top_author_card_shows_up_to_12_of_their_books() {
     let mut facts = Facts::default();
@@ -321,7 +314,6 @@ fn a_year_of_30_finished_books_gives_27_covers_on_the_summary_card() {
             None,
         ));
     }
-    // Book 0 is read again in December: it shows once, as the latest finished.
     facts.reads.push(finish(0, "2026-12-01T12:00:00Z", None));
     let today = Day::new(2026, 12, 2);
     let r = review(&Fixed(0), &facts, &[], &[], 2026, today, &book_of(&facts)).unwrap();

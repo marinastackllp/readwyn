@@ -64,7 +64,6 @@ fn mut_a_short_session_writes_its_time_only_at_the_close() {
         )
         .unwrap();
     }
-    // Three minutes are less than WRITE_EVERY_SECONDS (10 minutes): nothing is written yet.
     assert_eq!(time_read(&core, &library, book), before);
     clock.advance(30);
     core.close_reader(&library, book).unwrap();
@@ -77,7 +76,6 @@ fn mut_the_reading_speed_counts_the_seconds_of_the_written_sessions() {
         core_with(&BookSpec::with_chapter_words("Speed", &[200, 50]));
     let reader = core.open_reader(&library, book).unwrap();
     clock.advance(60);
-    // The whole first chapter in one minute: a sample of about 200 words a minute.
     core.set_reading_position(
         &library,
         book,
@@ -109,19 +107,16 @@ fn mut_a_book_marked_read_or_at_its_end_has_no_time_left() {
     detail.rest_of_book_estimate_seconds = None;
     detail.page_count = Some(10);
 
-    // Read, but the progress stopped at 50 %.
     detail.row.status = Some(ReadingStatus::Read);
     detail.row.percent_read = Some(50.0);
     assert_eq!(book_time_left(&detail, 250.0), None);
     assert_eq!(comic_time_left(&detail, 2.0), None);
 
-    // At 100 %, without the status Read.
     detail.row.status = Some(ReadingStatus::CurrentlyReading);
     detail.row.percent_read = Some(100.0);
     assert_eq!(book_time_left(&detail, 250.0), None);
     assert_eq!(comic_time_left(&detail, 2.0), None);
 
-    // Neither: the time of the rest.
     detail.row.percent_read = Some(50.0);
     assert_eq!(book_time_left(&detail, 250.0), Some(120));
     assert_eq!(comic_time_left(&detail, 2.0), Some(150));

@@ -1,7 +1,3 @@
-//! A damaged row of the cache gives the figures of reading stats no value above the caps
-//! that the cache applies to a record (`MAX_SECONDS`, `MAX_SAMPLE_AMOUNT`). The figures cut
-//! a session into hours, so a session of `i64::MAX` seconds would never end.
-
 use tempfile::TempDir;
 
 use crate::cache::{Cache, MAX_SAMPLE_AMOUNT, MAX_SECONDS};
@@ -12,7 +8,6 @@ fn open() -> (TempDir, Cache) {
     (dir, cache)
 }
 
-/// Adds a row to `books` with SQL: a damaged cache can hold what no record gives.
 fn add_book(cache: &Cache, id: i64, time_spent: i64) {
     cache
         .connection()

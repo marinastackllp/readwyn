@@ -1,6 +1,3 @@
-//! The start of the headless server never writes over a `server.json` that does not parse
-//! or does not read, and the server lists only the networks that it listens on.
-
 use std::path::Path;
 
 use ryn_api::{ListenAddress, Network, ServerStatus};
@@ -8,7 +5,6 @@ use ryn_server::ServerConfig;
 
 use super::{network_lines, turn_on};
 
-/// Starts with the text `held` in `server.json` and gives the text after the start.
 fn after_the_start(app_support: &Path, held: &str) -> String {
     let file = ServerConfig::file(app_support);
     std::fs::write(&file, held).unwrap();
@@ -20,9 +16,7 @@ fn after_the_start(app_support: &Path, held: &str) -> String {
 fn settings_that_do_not_parse_stay() {
     let dir = tempfile::tempdir().unwrap();
     for held in [
-        // A comma too many: the file is not JSON.
         r#"{"enabled": true, "listen": {"kind": "all-networks"}, "port": 4000,}"#,
-        // JSON with a port that is no port.
         r#"{"enabled": true, "listen": {"kind": "all-networks"}, "port": 73130}"#,
         "",
     ] {

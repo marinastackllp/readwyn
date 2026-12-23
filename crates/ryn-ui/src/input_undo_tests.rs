@@ -7,7 +7,6 @@ fn at(text: &str, caret: usize) -> Snapshot {
     }
 }
 
-/// Types `letters` one by one at the end of `text`, as the keys do.
 fn type_letters(history: &mut History, text: &mut String, letters: &str) {
     for letter in letters.chars() {
         let end = text.len();
@@ -44,7 +43,6 @@ fn a_move_of_the_caret_ends_a_run_of_typing() {
     let mut history = History::default();
     let mut text = String::new();
     type_letters(&mut history, &mut text, "march");
-    // The caret goes to the start, and "Middle" comes there.
     history.record(at(&text, 0), 0..0, "M");
     assert_eq!(history.undo(at("Mmarch", 1)), Some(at("march", 0)));
     assert_eq!(history.undo(at("march", 0)), Some(at("", 0)));
@@ -55,7 +53,6 @@ fn a_paste_and_a_line_break_are_steps_of_their_own() {
     let mut history = History::default();
     let mut text = String::new();
     type_letters(&mut history, &mut text, "One");
-    // The paste.
     history.record_step(at("One", 3));
     history.record(at("One two three", 13), 13..13, "\n");
     type_letters(&mut history, &mut "One two three\n".to_owned(), "x");

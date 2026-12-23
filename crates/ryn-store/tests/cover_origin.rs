@@ -1,6 +1,3 @@
-//! The origin of the cover of a book in the cache: chosen by the user, the book file, or
-//! fetched.
-
 use std::sync::Arc;
 
 use ryn_api::{BookId, CoverOrigin, Timestamp};
@@ -63,10 +60,8 @@ fn the_cache_keeps_the_origin_of_the_last_cover() {
         store.cache().cover_origin(BOOK).unwrap(),
         Some(CoverOrigin::Chosen)
     );
-    // A record without an origin leaves the cover without one.
     set(&mut store, b"fourth", None);
     assert_eq!(store.cache().cover_origin(BOOK).unwrap(), None);
-    // No cover has no origin.
     store
         .append(vec![Event::CoverSet {
             book: BOOK,

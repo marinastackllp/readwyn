@@ -23,7 +23,6 @@ fn the_oldest_unused_entries_go_first() {
     recent.touch("c");
     recent.next_frame();
     recent.touch("d");
-    // "a" and "b" are older than the frame before; "c" and "d" are recent.
     assert_eq!(recent.evict(), vec!["a", "b"]);
     assert!(recent.contains(&"c") && recent.contains(&"d"));
 }
@@ -36,7 +35,6 @@ fn entries_of_the_last_two_frames_stay_over_the_limit() {
     recent.touch(2);
     recent.next_frame();
     recent.touch(3);
-    // Frame 1 is the frame before frame 2: nothing goes, although 3 > 1.
     assert!(recent.evict().is_empty());
     recent.next_frame();
     recent.touch(3);
@@ -90,8 +88,6 @@ fn a_byte_budget_bounds_a_scroll_through_new_covers() {
 
 #[test]
 fn views_held_for_some_frames_keep_about_two_views() {
-    // Each view of 30 covers stays on the screen for 3 frames; the count limit alone
-    // would keep 150 of them.
     let mut recent = Recent::with_budget(150, 36 * MIB);
     for view in 0..20u64 {
         for _ in 0..3 {

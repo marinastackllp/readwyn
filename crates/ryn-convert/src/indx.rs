@@ -1,16 +1,3 @@
-//! INDX indexes: the NCX (table of contents), and the KF8 skeleton, fragment, and guide
-//! tables.
-//!
-//! An index is a header record, then data records, then CNCX string records. Each record
-//! starts with `INDX` and its header length. In the header record, offset 24 holds the
-//! count of data records and offset 52 the count of CNCX records; the `TAGX` table
-//! follows the header. `TAGX` holds the count of control bytes and one 4-byte entry for
-//! each tag: the tag number, the count of values per entry, a bit mask, and an end flag.
-//! In a data record, offset 20 holds the offset of the `IDXT` table and offset 24 the
-//! count of entries. `IDXT` holds one `u16` offset for each entry. An entry holds the
-//! length of its name, the name, the control bytes, and the tag values as forward-encoded
-//! variable-width integers (7 bits per byte; the last byte has bit 7 set).
-
 use std::collections::BTreeMap;
 
 use ryn_parse::bytes::{be_u16, be_u32};
@@ -57,8 +44,6 @@ fn bad(what: &str) -> ConvertError {
     ConvertError::corrupt(format!("index: {what}"))
 }
 
-/// Reads a forward-encoded variable-width integer. Returns the value and the count of
-/// bytes.
 pub fn forward_int(data: &[u8]) -> Option<(u64, usize)> {
     let mut value = 0u64;
     for (i, &byte) in data.iter().enumerate().take(9) {
@@ -109,7 +94,6 @@ fn parse_entry(data: &[u8], tags: &[Tag], control_count: usize) -> Result<Entry,
         // Not UI text: a detail of the converter, for developers.
         .ok_or_else(|| bad("truncated control bytes"))?;
     pos += control_count;
-    // For each tag: the count of values, or the count of bytes that hold the values.
     let mut wanted: Vec<(Tag, Option<u64>, Option<u64>)> = Vec::new();
     let mut control_index = 0usize;
     for tag in tags {
@@ -147,8 +131,7 @@ fn parse_entry(data: &[u8], tags: &[Tag], control_count: usize) -> Result<Entry,
     };
     for (tag, count, bytes) in wanted {
         let mut values = Vec::new();
-        // Some writers set a count of value sets but write fewer: the values end with
-        // the entry.
+        // Some writers set a count of value sets but write fewer: the values end with the entry.
         if let Some(count) = count {
             for _ in 0..count * u64::from(tag.per_entry) {
                 let Some((v, used)) = forward_int(&data[pos.min(data.len())..]) else {
@@ -172,21 +155,15 @@ fn parse_entry(data: &[u8], tags: &[Tag], control_count: usize) -> Result<Entry,
     Ok(out)
 }
 
-/// The most entries that [`Index::read`] keeps of one index (1,000,000); the entries
-/// after them are left out. A real NCX index has some hundred entries, a Bible with an
-/// entry for each verse about 31,000, and the fragment index of a large KF8 book some
-/// thousand. An entry takes a few bytes of the file and keeps a map of its tags, so a
-/// crafted file of some MB could make the reader keep millions.
+/// The entries after this count are left out. A Bible with an entry for each verse has about
+/// 31,000.
 pub const MAX_INDEX_ENTRIES: usize = 1_000_000;
 
 impl<'a> Index<'a> {
-    /// Reads the index whose header record is record `first` of the book: at most
-    /// [`MAX_INDEX_ENTRIES`] entries.
     pub fn read(section: &Section<'a>, first: u32) -> Result<Index<'a>, ConvertError> {
         Index::read_limited(section, first, MAX_INDEX_ENTRIES)
     }
 
-    /// Like [`Index::read`], with at most `max_entries` entries.
     pub(crate) fn read_limited(
         section: &Section<'a>,
         first: u32,
@@ -244,17 +221,12 @@ impl<'a> Index<'a> {
                 entries.push(parse_entry(data, &tags, control_count)?);
             }
         }
-        // The CNCX records follow the data records. The count is a `u32` of the file, so
-        // the reading stops at the first record that the book does not have: the records
-        // are contiguous, so no later record exists either.
         let cncx = (0..cncx_records)
             .map_while(|k| section.record(first as usize + 1 + data_records + k))
             .collect();
         Ok(Index { entries, cncx })
     }
 
-    /// The bytes of the CNCX string at `offset`: record `offset >> 16`, byte
-    /// `offset & 0xFFFF`.
     pub fn cncx(&self, offset: u64) -> Option<&'a [u8]> {
         let record = self.cncx.get((offset >> 16) as usize)?;
         let at = (offset & 0xFFFF) as usize;

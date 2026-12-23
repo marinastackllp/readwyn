@@ -4,7 +4,6 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 const COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
 
-/// An empty folder of this test, which the test removes at its end.
 struct Scratch(PathBuf);
 
 impl Scratch {
@@ -38,7 +37,6 @@ impl Drop for Scratch {
     }
 }
 
-/// Runs git in `dir` and gives its output. Panics if git fails.
 fn git_in(dir: &Path, args: &[&str]) -> String {
     let out = Command::new("git")
         .arg("-C")
@@ -60,8 +58,6 @@ fn git_in(dir: &Path, args: &[&str]) -> String {
     String::from_utf8_lossy(&out.stdout).trim().to_owned()
 }
 
-/// A stand-in for the private repository in `scratch/origin`, with one commit that holds
-/// `AGENTS.md` and `corpus/a.epub`. Gives the hash of the commit.
 fn origin(scratch: &Scratch) -> String {
     scratch.write("origin/AGENTS.md", "The private files\n");
     scratch.write("origin/corpus/a.epub", "a book\n");
@@ -94,7 +90,6 @@ fn a_file_without_a_whole_hash_is_an_error_that_names_the_file() {
     }
 }
 
-/// The tree of this test names a commit: each checkout says which private files it needs.
 #[test]
 fn this_tree_names_a_commit() {
     let root = crate::tree::root().unwrap();
@@ -125,12 +120,10 @@ fn the_folder_is_the_folder_of_the_commit_in_the_store() {
     );
 }
 
-/// The cause that the gate prints: what is missing, and the command that brings it.
 #[test]
 fn without_the_folder_of_the_commit_the_reason_names_the_folder_and_the_command() {
     let scratch = Scratch::new();
     scratch.write(&format!("tree/{COMMIT_FILE}"), COMMIT);
-    // The files of another commit are not the files of this tree.
     scratch.write(
         "store/89abcdef0123456789abcdef0123456789abcdef/AGENTS.md",
         "",
@@ -156,7 +149,6 @@ fn the_variable_wins_over_the_store_and_must_hold_the_files() {
         folder_of(&tree, Some(scratch.path("named")), &store).unwrap(),
         scratch.path("named")
     );
-    // A wrong value is a fault of the run: the store does not hide it.
     let reason = folder_of(&tree, Some(scratch.path("absent")), &store).unwrap_err();
     assert!(reason.contains(VARIABLE), "{reason}");
 }
@@ -199,7 +191,6 @@ fn a_fetch_clones_the_repository_and_writes_the_files_of_the_commit() {
         "a book\n"
     );
     assert!(scratch.path("clone/.git").exists());
-    // The store holds the one folder of the commit, and no folder of a fetch in work.
     let names: Vec<_> = std::fs::read_dir(scratch.path("store"))
         .unwrap()
         .map(|e| e.unwrap().file_name().into_string().unwrap())
@@ -207,7 +198,6 @@ fn a_fetch_clones_the_repository_and_writes_the_files_of_the_commit() {
     assert_eq!(names, [commit]);
 }
 
-/// A folder of a commit never changes, so a second fetch needs no repository and no clone.
 #[test]
 fn a_fetch_of_a_commit_that_the_store_holds_runs_nothing() {
     let scratch = Scratch::new();
@@ -282,7 +272,6 @@ fn a_repository_without_access_is_an_error_that_names_it() {
     );
 }
 
-/// The clone of the private repository is beside the main checkout, also for a worktree.
 #[test]
 fn the_clone_is_beside_the_main_checkout() {
     let scratch = Scratch::new();
@@ -306,10 +295,6 @@ fn the_clone_is_beside_the_main_checkout() {
     }
 }
 
-/// The private files of a tree are in the folder of its commit, beside the tree of the work
-/// container: the files of a commit never change, so a container that holds the folder
-/// needs no copy, and a copy shows under its name only when it is whole and each user can
-/// read it.
 #[test]
 fn the_private_files_of_a_work_container_are_in_the_folder_of_their_commit() {
     let repo = crate::tree::root().unwrap();

@@ -1,9 +1,3 @@
-//! The page painter of Linux: cosmic-text shapes the text and swash rasterizes its
-//! glyphs, as GPUI draws text on Linux, and tiny-skia paints the rest. The fonts are
-//! the system fonts and the bundled fonts of the app (`crate::fonts`), and a family
-//! resolves as GPUI resolves it on Linux, so the picture has the faces of the page on
-//! the screen.
-
 use std::collections::HashSet;
 use std::sync::{Arc, LazyLock};
 
@@ -25,8 +19,7 @@ use super::{Canvas, LineBounds, PathStep, Picture, Side};
 pub type Image = Pixmap;
 
 const MONOSPACE: &str = crate::reader::canvas::MONOSPACE;
-/// The families that GPUI tries, in this order and in the regular face, when the
-/// family of a font is not on the system (`TextSystem::resolve_font`).
+/// The same families in the same order as in `TextSystem::resolve_font` of GPUI.
 const GPUI_FALLBACKS: [&str; 10] = [
     "Lilex",         // Not UI text: a font family.
     "IBM Plex Sans", // Not UI text: a font family.
@@ -39,23 +32,18 @@ const GPUI_FALLBACKS: [&str; 10] = [
     "DejaVu Sans",   // Not UI text: a font family.
     "Arial",         // Not UI text: a font family.
 ];
-/// The face of a system without any of `GPUI_FALLBACKS`: the default reader face.
 const LAST_RESORT: &str = "Literata"; // Not UI text: a font family.
 
-/// The text system of the pictures. The pictures of a turn paint on background threads,
-/// so they share one.
 struct Fonts {
     system: FontSystem,
     glyphs: SwashCache,
     scratch: ShapeBuffer,
-    /// The addresses of the faces of `crate::fonts::added_faces` that `system` has.
     added: HashSet<usize>,
 }
 
 static FONTS: LazyLock<Mutex<Fonts>> = LazyLock::new(|| {
     let mut db = fontdb::Database::new();
     db.load_system_fonts();
-    // The bundled faces win for their families: a system copy of Literata or Geist goes.
     let shadowed: Vec<fontdb::ID> = db
         .faces()
         .filter(|face| {
@@ -98,8 +86,6 @@ impl Fonts {
         }
     }
 
-    /// The face of `font` in `family`, as GPUI resolves it on Linux: the best match of
-    /// the family, else the regular face of the first fallback family on the system.
     fn resolve(&self, family: &str, font: FragmentFont, size: f32) -> Option<Face> {
         let db = self.system.db();
         let query = |name: &str, weight: Weight, style: Style| {
@@ -185,7 +171,6 @@ fn paint_of(color: Hsla) -> Paint<'static> {
     paint
 }
 
-/// A premultiplied pixmap of the pixels of a picture.
 pub fn image(picture: &Picture) -> Pixmap {
     let mut pixels = picture.pixels.to_vec();
     for pixel in pixels.as_chunks_mut::<4>().0 {
@@ -199,8 +184,6 @@ pub fn image(picture: &Picture) -> Pixmap {
         .unwrap_or_else(|| Pixmap::new(1, 1).expect("tiny-skia accepts a size of 1 x 1"))
 }
 
-/// Blends a glyph `image` in `color` into premultiplied RGBA `data`, `width` x `height`
-/// pixels, with the glyph origin at (x, y).
 fn blend(
     data: &mut [u8],
     width: i32,
@@ -245,8 +228,6 @@ fn blend(
     }
 }
 
-/// A pixmap in logical pixels with y down. The back paints as the front, and the pixels
-/// mirror at the end.
 pub struct Surface {
     pixmap: Pixmap,
     scale: f32,
@@ -371,7 +352,6 @@ impl Canvas for Surface {
                     left[x * 4..x * 4 + 4].swap_with_slice(&mut right[..4]);
                 }
             }
-            // R, G, B, A to GPUI's B, G, R, A.
             for pixel in row.as_chunks_mut::<4>().0 {
                 pixel.swap(0, 2);
             }
@@ -380,7 +360,6 @@ impl Canvas for Surface {
     }
 }
 
-/// The path of tiny-skia for `steps`, closed at the end if `close`.
 fn skia_path(steps: &[PathStep], close: bool) -> Option<tiny_skia::Path> {
     let mut builder = PathBuilder::new();
     for step in steps {

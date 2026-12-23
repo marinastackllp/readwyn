@@ -1,5 +1,3 @@
-//! The reader: a book's render tree, its highlights in place, and the reading position.
-
 use ryn_text::text;
 use std::path::Path;
 use std::sync::Arc;
@@ -18,8 +16,6 @@ use ryn_host::store::{detail_without_notes, reading_state, store_error};
 
 use crate::ReadingHost;
 
-/// The book that the reader has open. The core keeps one, so turning pages does not open
-/// the file again.
 pub(crate) struct OpenBook {
     library: LibraryId,
     book: BookId,
@@ -29,8 +25,6 @@ pub(crate) struct OpenBook {
 
 pub(crate) type OpenBookSlot = Mutex<Option<OpenBook>>;
 
-/// The fault of the computer that stopped the read or the write of a book file at `path`,
-/// if an error of the system stopped it. A fault of the disk is not a damaged book.
 pub(crate) fn format_fault(path: &Path, error: &ryn_formats::FormatError) -> Option<Fault> {
     match error {
         ryn_formats::FormatError::Io(e) => Fault::of_io(path, e),
@@ -38,8 +32,6 @@ pub(crate) fn format_fault(path: &Path, error: &ryn_formats::FormatError) -> Opt
     }
 }
 
-/// The error of a book file at `path` that does not read: the message of its fault
-/// (`format_fault`), else the error of the reader, for developers.
 pub fn format_error(path: &Path, error: ryn_formats::FormatError) -> ApiError {
     match format_fault(path, &error) {
         Some(fault) => fault.error(),
@@ -47,8 +39,6 @@ pub fn format_error(path: &Path, error: ryn_formats::FormatError) -> ApiError {
     }
 }
 
-/// Closes the document in `slot` if it is a book of `library`: the library is deleted
-/// (`Core::delete`).
 pub(crate) fn close_library(slot: &OpenBookSlot, library: &LibraryId) {
     let mut open = slot.lock();
     if open.as_ref().is_some_and(|o| &o.library == library) {
@@ -56,7 +46,6 @@ pub(crate) fn close_library(slot: &OpenBookSlot, library: &LibraryId) {
     }
 }
 
-/// The document in `slot` if it is `book` of `library` with the content `hash`.
 fn open_in(
     slot: &Option<OpenBook>,
     library: &LibraryId,
@@ -71,9 +60,6 @@ fn open_in(
     }
 }
 
-/// Runs a step of the reader on a book file: the open of the book, or the build of a
-/// chapter. A panic of the reader fails this step only, with an error: a call of the
-/// server or of the app on its main thread does not end the process.
 fn reader_step<T>(step: impl FnOnce() -> ApiResult<T>) -> ApiResult<T> {
     ryn_host::contained(|| {
         #[cfg(any(test, feature = "test-support"))]
@@ -87,19 +73,13 @@ fn reader_step<T>(step: impl FnOnce() -> ApiResult<T>) -> ApiResult<T> {
 
 #[cfg(any(test, feature = "test-support"))]
 thread_local! {
-    /// A test sets it on its own thread: each step of the reader on that thread panics
-    /// ([`reader_step`]).
     pub static READER_PANICS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-/// The longest chapter of a reading position, in bytes. The chapter is the path of a file
-/// inside the EPUB or the name of a page inside a comic archive, and a name in a ZIP
-/// archive (and a path name of the EPUB container) has at most 65,535 bytes. A position
-/// comes from a client and goes into the append-only log, so a longer chapter is refused.
+/// The longest chapter of a reading position, in bytes. The chapter is a path in a ZIP archive, and
+/// a name there has at most 65,535 bytes.
 pub(crate) const MAX_POSITION_CHAPTER: usize = 65_535;
 
-/// Refuses a reading position that no book can have: a chapter longer than
-/// [`MAX_POSITION_CHAPTER`].
 pub(crate) fn check_position(position: &ReadingPosition) -> ApiResult<()> {
     if position.chapter.len() > MAX_POSITION_CHAPTER {
         return Err(ApiError::invalid(format!(
@@ -113,21 +93,10 @@ pub(crate) fn check_position(position: &ReadingPosition) -> ApiResult<()> {
 }
 
 impl dyn ReadingHost + '_ {
-    /// The document of a book: the open book if it is this book, else the book opened
-    /// now. A book opened now is kept in the reader's slot only if `keep` is true. Only the
-    /// reader's open call keeps a book there; the other calls can come after the reader
-    /// closes. With `remember`, a call also uses and fills a slot of its own
-    /// (`ReadingFields::recent`), so a series of such calls on one book opens its file once; only
-    /// the calls that make highlights and `reader_book_of` fill the slot, every call looks in
-    /// it, and closing the reader of the book empties it.
-    ///
-    /// The two slots are shared by every library, so a call holds their locks only to look
-    /// in them and to fill them. The read of the detail waits for the store of the library
-    /// (a send or a compaction can hold it for minutes), and the open of the book reads and
-    /// parses all its text: both run with no lock of a slot. Two calls can then open one
-    /// book at once: the first to fill a slot wins, and the other call takes its document.
-    /// A close of the library that runs during the open has emptied the slots or empties
-    /// them after the fill, so a closed library never gets a document back in a slot.
+    /// `keep` is only for the open call of the reader: the other calls can come after the reader
+    /// closes.
+    /// Every library shares the two slots, so hold their locks only to look and to fill. The store
+    /// can wait for minutes behind a send or a compaction.
     fn doc(
         &self,
         library: &LibraryId,
@@ -135,10 +104,7 @@ impl dyn ReadingHost + '_ {
         keep: bool,
         remember: bool,
     ) -> ApiResult<(Arc<Mutex<ReaderDoc>>, String)> {
-        // Only the files and the title: the highlights of the book are not read here, so
-        // the cost of a call does not grow with them.
         let detail = self.with_store(library, |store| detail_without_notes(store, book))?;
-        // The converted EPUB 3 of the file group, else the EPUB original.
         let epub = detail.reading_epub().ok_or_else(|| {
             ApiError::not_found(text!(
                 "core-reader-no-epub",
@@ -149,8 +115,8 @@ impl dyn ReadingHost + '_ {
         if let Some(doc) = self.kept_doc(library, book, hash, keep) {
             return Ok((doc, hash.clone()));
         }
-        // The slot of the store of the library, taken before the open: a close of the
-        // library closes it first, then empties the slots of the documents.
+        // Take it before the open: a close of the library closes it first, then empties the slots
+        // of the documents.
         let store_slot = self.store_slot(library);
         let images = self.paths().reader_images(library, hash);
         let doc = Arc::new(Mutex::new(reader_step(|| {
@@ -161,7 +127,6 @@ impl dyn ReadingHost + '_ {
         }
         let mut slot = self.reading_fields().reader.lock();
         let mut recent = self.reading_fields().recent.lock();
-        // Another call that opened the book meanwhile and filled a slot first wins.
         if let Some(won) = open_in(&slot, library, book, hash) {
             return Ok((won, hash.clone()));
         }
@@ -171,9 +136,8 @@ impl dyn ReadingHost + '_ {
             }
             return Ok((won, hash.clone()));
         }
-        // A close of the library closes its store slot, then takes the locks of these
-        // slots to empty them. So if the store slot is still open here, the close empties
-        // them after this fill. If it is closed, the document goes to this call only.
+        // A close of the library closes its store slot, then empties these slots under their locks.
+        // If the store slot is still open here, the close empties them after this fill.
         if store_slot.is_none_or(|s| s.is_closed()) {
             return Ok((doc, hash.clone()));
         }
@@ -191,9 +155,6 @@ impl dyn ReadingHost + '_ {
         Ok((doc, hash.clone()))
     }
 
-    /// The document of `book` with the content `hash` in the reader's slot, else in the
-    /// slot of `ReadingFields::recent`. With `keep`, a document of the second slot moves to the
-    /// reader's slot. The two locks are held only for the look.
     fn kept_doc(
         &self,
         library: &LibraryId,
@@ -213,8 +174,6 @@ impl dyn ReadingHost + '_ {
         Some(doc)
     }
 
-    /// The open book, or the book of the last call that remembered one, or the book opened
-    /// now, without keeping it.
     pub fn open_doc(
         &self,
         library: &LibraryId,
@@ -223,9 +182,6 @@ impl dyn ReadingHost + '_ {
         self.doc(library, book, false, false)
     }
 
-    /// The open book, or the book of the last call that remembered one, or the book
-    /// opened now and remembered (`ReadingFields::recent`). For the calls that make highlights: a
-    /// peer that makes thousands of highlights opens the file once.
     pub(crate) fn open_doc_recent(
         &self,
         library: &LibraryId,
@@ -268,8 +224,6 @@ impl dyn ReadingHost + '_ {
         self.reader_book(library, book, true, true)
     }
 
-    /// The place where the reader opens `book` now, without a reading session and
-    /// without keeping the book open: a copy of the book on another Mac opens there.
     pub fn open_place_of(
         &self,
         library: &LibraryId,
@@ -278,14 +232,10 @@ impl dyn ReadingHost + '_ {
         Ok(self.reader_book(library, book, false, false)?.position)
     }
 
-    /// The book as the reader opens it, without a reading session
-    /// (`ReaderCalls::reader_book`). The calls that follow (its chapters, a search) do not
-    /// open the file again.
     pub fn reader_book_of(&self, library: &LibraryId, book: BookId) -> ApiResult<ReaderBook> {
         self.reader_book(library, book, false, true)
     }
 
-    /// The book as the reader opens it. `keep` and `remember` are those of `doc`.
     fn reader_book(
         &self,
         library: &LibraryId,
@@ -302,20 +252,14 @@ impl dyn ReadingHost + '_ {
                     .reading_position_at(book)
                     .map_err(store_error)?;
                 let state = reading_state(store, book)?;
-                // The time of the progress, and the device whose sync gave it.
                 let progress_at = (state.progress_at, state.progress_source);
                 let language = detail.row.languages.first().cloned();
-                // Only the percent of a book that is not read to its end: a book at 100 %
-                // opens at its start ("Read again", below). A book with the status Read and a
-                // later progress of a device (a new read on the Kindle) opens at that
-                // progress, as its main button "Continue reading" says. A later 0 %
-                // ("Reading" again in the app, or "Set" 0 in the Details tab) moves the place
-                // to the start.
+                // Not the status: a book with the status Read and a later progress of a device
+                // opens at that progress.
                 let percent = detail
                     .row
                     .percent_read
                     .filter(|_| !detail.row.read_to_end());
-                // "Read again": a book read to its end opens at its start.
                 let again = detail.row.read_to_end();
                 Ok((
                     detail.row.title,
@@ -328,12 +272,8 @@ impl dyn ReadingHost + '_ {
                 ))
             })?;
         let doc = doc.lock();
-        // A progress that came later than the stored place (a device sync, or "Set" in the
-        // Details tab) moves the place to the progress. A book that only a device read has
-        // a percent and no place (a Kobo gives `___PercentRead`): it opens
-        // at that share of its text, so that "Continue reading" continues. A progress of
-        // the reader has the time of its own place, so a place without progress (the start
-        // of the book) stays where the user left it.
+        // A book that only a device read has a percent and no place (a Kobo gives
+        // `___PercentRead`): it opens at that share of its text.
         let lengths = doc.chapter_lengths();
         let (mut position, place_at) = stored_at.unzip();
         let stored = position.as_ref().and_then(|p| {
@@ -342,8 +282,6 @@ impl dyn ReadingHost + '_ {
         });
         let later = percent.filter(|_| stored.is_none() || progress_at > place_at);
         let place = open_place(&lengths, stored, later);
-        // The reader says which device gave the place: only a progress of a sync of a Kobo
-        // or a Kindle names one.
         let mut opened_from_device = None;
         if place != stored
             && let Some((index, offset)) = place
@@ -374,8 +312,7 @@ impl dyn ReadingHost + '_ {
         Ok(reader)
     }
 
-    /// The progress at `position`, in whole percent of the book's text. The start of the
-    /// book gives `None`: opening a book is not reading it.
+    /// The start of the book gives `None`: opening a book is not reading it.
     pub(crate) fn reading_percent(
         &self,
         library: &LibraryId,
@@ -424,7 +361,6 @@ impl dyn ReadingHost + '_ {
                 "the book has no chapter {index}"
             )));
         }
-        // A chapter reads the EPUB and writes its images to the images folder of the book.
         let images = self.paths().reader_images(library, &hash);
         let (chapter, moved) = reader_step(|| {
             let mut chapter = doc
@@ -435,9 +371,7 @@ impl dyn ReadingHost + '_ {
             Ok((chapter, placed.moved))
         })?;
         drop(doc);
-        // A highlight that the reader found at a new place is stored there. A failed write
-        // keeps the old anchor: the chapter shows all the same, and the next build finds the
-        // highlight again.
+        // A failed write keeps the old anchor, and the next build finds the highlight again.
         if !moved.is_empty() {
             let _ = self.store_moved_highlights(library, book, &moved);
         }
@@ -445,10 +379,8 @@ impl dyn ReadingHost + '_ {
     }
 }
 
-/// The record that stores a reading position at `at`, unless it equals the stored one and
-/// no progress came later than the stored one (the reader would then open at that
-/// progress, not where the user is now). A position that [`check_position`] refuses
-/// gives an error.
+/// An equal position is stored again if a later progress came: the reader would open at that
+/// progress.
 pub(crate) fn position_events(
     store: &Store,
     book: BookId,
@@ -474,9 +406,6 @@ pub(crate) fn position_events(
     }])
 }
 
-/// The private calls of the reader that the tests of `Core` in `ryn-core` make
-/// (`crates/ryn-core/src/hosts/reading_*_tests.rs`). Only the feature `test-support` gives
-/// them.
 #[cfg(any(test, feature = "test-support"))]
 pub mod doors {
     use std::sync::Arc;
@@ -487,7 +416,6 @@ pub mod doors {
 
     use crate::ReadingHost;
 
-    /// The open book, or the book of the last call that remembered one (`open_doc_recent`).
     pub fn open_doc_recent(
         host: &dyn ReadingHost,
         library: &LibraryId,
@@ -496,12 +424,10 @@ pub mod doors {
         host.open_doc_recent(library, book)
     }
 
-    /// True if the reader has `book` open (`reader_has_open`).
     pub fn reader_has_open(host: &dyn ReadingHost, library: &LibraryId, book: BookId) -> bool {
         host.reader_has_open(library, book)
     }
 
-    /// The book as the reader opens it, kept open (`open_reader_book`).
     pub fn open_reader_book(
         host: &dyn ReadingHost,
         library: &LibraryId,

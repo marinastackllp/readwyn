@@ -1,8 +1,3 @@
-//! The first turn of the tabs of a review to a direction that never showed: the tabs turn
-//! at once, and the lines follow when the read of the device replies. Otherwise the first
-//! arrow key reads the device with the tabs as they were, and Orca says only "Reading the
-//! device…" and not the tab.
-
 use std::path::PathBuf;
 
 use super::*;
@@ -43,14 +38,12 @@ fn the_tabs_turn_before_the_read_of_a_direction_that_never_showed() {
         "the device is read for the tab"
     );
 
-    // The end of a frame does not turn the tabs back while the read runs.
     assert!(!sync.finish_turn());
     assert_eq!(
         sync.dialog.as_ref().map(|d| d.tab_direction()),
         Some(SyncDirection::ToDevice)
     );
 
-    // The reply shows the lines of the tab.
     sync.apply_preview(reply(2, SyncDirection::ToDevice), device);
     let shown = sync.dialog.as_ref().expect("the review is open");
     assert_eq!(shown.preview.id, 2);

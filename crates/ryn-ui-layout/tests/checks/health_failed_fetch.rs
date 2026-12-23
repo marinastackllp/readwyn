@@ -1,7 +1,3 @@
-//! A bulk fetch of Library health that a fault of the network ends: the error shows, and
-//! the notice offers the review of what the run found before the fault. The window dropped
-//! the run with the error, so a search of an hour started again from the first book.
-
 use crate::common;
 
 use std::time::Duration;
@@ -16,7 +12,6 @@ use crate::health::{checks_of, found_details, missing_details, small_cover};
 
 const LOST: &str = "The connection was lost.";
 
-/// The run of `check` starts in the panel over `fake`, and then fails with [`LOST`].
 fn failed_run(
     cx: &mut TestAppContext,
     fake: Fake,

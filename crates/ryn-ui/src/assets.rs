@@ -1,7 +1,3 @@
-//! The icons of the UI: 16 px line icons, 1.5 px stroke, round ends, and the Readwyn
-//! mark. GPUI draws an SVG asset as a mask in the text colour, so one file serves every
-//! theme.
-
 use std::borrow::Cow;
 
 use gpui::{AssetSource, Hsla, Result, SharedString, Styled, Svg, px, svg};
@@ -41,18 +37,13 @@ pub enum Icon {
     Book,
     Tray,
     Blocked,
-    /// A speech bubble with two lines: the note mark of a highlight with a note. It is
-    /// drawn at 13 px, so its stroke is 1.6 units.
     Note,
-    /// The Readwyn mark, on a square 64-unit grid (`tools/make-brand`).
     Mark,
     Bookmark,
     BookmarkFilled,
-    /// The bookmark of the reader (`ReaderBookmarks`): the button of a page without one.
     PageMark,
     PageMarkFilled,
     PageMarkRow,
-    /// The ribbon of a marked page, 20 x 46 px (`.ribbon`).
     Ribbon,
     Speak,
     SpeakOn,
@@ -60,10 +51,7 @@ pub enum Icon {
     Highlight,
     Mac,
     EyeOff,
-    /// The eye that is struck out of "Ignore for this book" (`HealthChecks.dc.html`).
     Ignore,
-    /// A star of a rating (`.star`): the same width on every system, where the glyph ★
-    /// comes from a fallback font.
     Star,
     Alert,
     Key,
@@ -73,7 +61,6 @@ pub enum Icon {
     Display,
     Fetch,
     Send,
-    /// An arrow out of a device: the copy of a book leaves the device (`BookMenu.dc.html`).
     DeviceOut,
     Folder,
     OpenExternal,
@@ -84,18 +71,12 @@ pub enum Icon {
     Laptop,
     Upload,
     ChevronRight,
-    /// The mirror of `ChevronUp` (`.chev` of the boards: "Move down", "Show").
     ChevronDown,
     ChevronUp,
-    /// The open twisty of a row that opens (`.tw`, `ReaderContents.dc.html`,
-    /// `NotebookWords.dc.html`): `ChevronRight` turned down, 10 units wide.
     TwistyOpen,
-    /// The small carets of a row that opens (`.toc .dis`, `EpubSplit.dc.html`): 6 px
-    /// wide in a box of 14 px, a stroke of 1.5 px.
     DisclosureOpen,
     DisclosureClosed,
     Appearance,
-    /// The tab Language of Settings (`SettingsLanguage.dc.html`).
     Language,
     Reading,
     Ereader,
@@ -108,15 +89,12 @@ pub enum Icon {
     PageWide,
     PageNarrow,
     Eject,
-    /// A long arrow, 28 x 12: the direction of a sync.
     FlowArrow,
     Grip,
     Enter,
     Hall,
     Help,
     ArrowLeft,
-    /// A picture broken in two: a page of a comic that can't be shown. It is drawn on a
-    /// 32-unit grid.
     BrokenImage,
     Stats,
     Gift,
@@ -124,7 +102,6 @@ pub enum Icon {
     WindowMinimize,
     WindowMaximize,
     WindowClose,
-    /// The caption buttons of Windows 11: thin glyphs on a 10-unit grid.
     CaptionMinimize,
     CaptionMaximize,
     CaptionRestore,
@@ -136,24 +113,16 @@ pub enum Icon {
     Pause,
     Previous,
     Next,
-    /// "Show sidebar" of the rail (`LibraryLarger175.dc.html`).
     Sidebar,
     Sound,
     SoundOff,
     FullScreen,
     FullScreenExit,
-    /// `PageMark` and `Folder` with a line of 1.2 units: the boards draw them at 22 px and
-    /// 24 px (`ReaderBookmarksEmpty.dc.html`, `ImportSandbox.dc.html`).
     PageMarkThin,
     FolderThin,
-    /// The dashed outline of "No device", 22 x 30 (`SyncNoDevice.dc.html`).
     NoDevice,
-    /// "Your rating" of the menu of a book (`BookMenu.dc.html`).
     StarOutline,
-    /// "Set progress…" of the menu of a book: a pie (`BookMenu.dc.html`).
     Progress,
-    /// The arrow of an item that opens a submenu (`.mi .k`, `BookMenu.dc.html`): smaller
-    /// than `ChevronRight`.
     Submenu,
 }
 
@@ -303,8 +272,6 @@ icons!(
     Submenu => "submenu",
 );
 
-/// An icon `size` pixels square in `color`. GPUI's SVG element takes its own text
-/// colour, not its parent's.
 pub fn icon(icon: Icon, size: f32, color: impl Into<Hsla>) -> Svg {
     svg()
         .path(icon.path())

@@ -1,7 +1,3 @@
-// If the walk of the name tree remembers only the nodes that are references, the four
-// inline kids that point to the same array give about 4^33 visits, and
-// `PdfDocument::outline` never returns.
-
 use std::sync::mpsc;
 use std::time::Duration;
 

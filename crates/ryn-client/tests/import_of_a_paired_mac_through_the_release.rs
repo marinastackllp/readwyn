@@ -1,11 +1,3 @@
-//! An import that a paired Mac started on the server reads the calibre library that the
-//! Mac uploaded. When the server releases the libraries (the user turns Readwyn server
-//! off), the import must go on in the process that takes them next, as every job that the
-//! user did not stop does.
-//!
-//! Two Macs in one process, as in `tests/offline_copy_follows_another_mac.rs`: Mac A holds
-//! the library, and Mac B pairs with it over TCP on 127.0.0.1.
-
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -118,8 +110,6 @@ fn an_import_of_a_paired_mac_goes_on_after_the_release() {
     let library = a.client.libraries().unwrap()[0].id.clone();
     b.pair_with(&a, Level::Admin);
 
-    // On the MacBook, the user imports the calibre library of the MacBook into the library
-    // of the iMac. The MacBook uploads the folder, and the server of the iMac imports it.
     let source: PathBuf = b.paths.home.join("Calibre Library");
     let books = ryn_fixtures::calibre::write_standard_library(&source);
     let mut expected: Vec<BookId> = books.iter().map(|b| BookId(b.id as u64)).collect();
@@ -137,8 +127,6 @@ fn an_import_of_a_paired_mac_goes_on_after_the_release() {
         |j| j.done == 1,
     );
 
-    // On the iMac, the user turns Readwyn server off: the server releases the libraries,
-    // and the app takes them (a new process with its own core).
     a.server.release();
     let lock = LibraryLock::try_take(&a.paths.app_support)
         .unwrap()

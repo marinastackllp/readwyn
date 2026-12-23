@@ -53,7 +53,6 @@ fn all() -> [&'static Library3d; 4] {
     [nook(), home(), gallery(), hall()]
 }
 
-/// The books of the shelf of `slot`, from the left.
 fn row_of(lib: &Library3d, slot: usize) -> Vec<usize> {
     let b = &lib.books[slot];
     let mut row: Vec<usize> = (0..lib.books.len())
@@ -87,7 +86,6 @@ fn left_and_right_go_from_book_to_book_along_a_shelf() {
 #[test]
 fn right_crosses_into_the_next_bay_and_stops_at_the_end_of_the_row() {
     for lib in all() {
-        // From the first book of the first bay, right walks the whole row of the place.
         let mut slot = 0;
         let mut bays = vec![lib.books[slot].bay];
         let mut steps = 0;
@@ -116,7 +114,6 @@ fn right_crosses_into_the_next_bay_and_stops_at_the_end_of_the_row() {
             }
             slot = moved.slot;
         }
-        // Back to the left end of the row.
         let mut back = slot;
         loop {
             let moved = lib.nav(back, Move::Left);
@@ -165,7 +162,6 @@ fn up_and_down_go_from_shelf_to_shelf_and_stop_at_the_top_and_the_bottom() {
         }
         assert!(downs >= tops, "{:?}", lib.tier);
     }
-    // The nearest book along the shelf.
     let lib = home();
     let moved = lib.nav(0, Move::Down);
     let row = row_of(lib, moved.slot);
@@ -188,7 +184,6 @@ fn the_page_keys_go_from_place_to_place() {
             Some(Edge::Door) => {
                 let place = lib.bays[lib.books[moved.slot].bay].place;
                 assert!(place > *places.last().unwrap());
-                // The first book of the place in the shelf order.
                 assert!(
                     lib.books[..moved.slot]
                         .iter()
@@ -232,11 +227,9 @@ fn the_location_of_a_book_names_its_place_bay_shelf_and_number() {
     assert_eq!(loc.of, row.len());
     assert_eq!(loc.book, row.iter().position(|&p| p == slot).unwrap() + 1);
     assert!(!loc.families);
-    // The nook has one bay and family sections.
     let loc = nook().location(0);
     assert_eq!((loc.place, loc.bay), (None, None));
     assert!(loc.families);
-    // The home library names its bays by their place on the wall.
     let lib = home();
     let loc = lib.location(0);
     let BayRole::Home(n) = lib.bays[lib.books[0].bay].role else {
@@ -261,7 +254,6 @@ fn the_book_in_front_is_the_book_in_view_or_the_nearest() {
         let slot = lib.books.len() / 3;
         let view = lib.view_of_book(slot);
         assert_eq!(lib.book_in_front(&view), Some(slot), "{:?}", lib.tier);
-        // Looking at the ceiling: a book of the nearest bay.
         let up = Pose { pitch: 1.4, ..view };
         let near = lib.book_in_front(&up).unwrap();
         assert_eq!(lib.books[near].bay, lib.books[slot].bay, "{:?}", lib.tier);

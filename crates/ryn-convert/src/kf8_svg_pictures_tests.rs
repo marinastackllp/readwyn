@@ -1,6 +1,3 @@
-//! The pictures that a KF8 book keeps in an SVG flow, as a cover page has it: the page has
-//! an `img` of the flow, and the SVG of the flow wraps an image record.
-
 use std::io::Cursor;
 
 use ryn_api::RenderBlock;
@@ -23,7 +20,6 @@ fn png() -> Vec<u8> {
     out.into_inner()
 }
 
-/// A converted KF8 book with one part of this body, the flow `svg`, and one PNG record.
 fn convert_book(body: &str, svg: &str) -> Book {
     let part = format!("<html><body>{body}</body></html>");
     let text = format!("{part}{svg}");
@@ -54,7 +50,6 @@ fn convert_book(body: &str, svg: &str) -> Book {
     convert(&section, &data).expect("a converted book")
 }
 
-/// The count of the pictures that the reader shows in the first chapter, and its text.
 fn in_the_reader(book: Book) -> (usize, String) {
     let dir = tempfile::tempdir().expect("a temporary folder");
     let path = dir.path().join("book.epub");

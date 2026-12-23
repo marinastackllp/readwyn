@@ -1,6 +1,3 @@
-//! "Rename…" of the Sync screen (`SyncRename.dc.html`) and "Eject device" in the toast
-//! after a send (`BookSentEject.dc.html`).
-
 use super::*;
 use crate::sync::send_offers_eject;
 
@@ -66,7 +63,6 @@ fn a_saved_name_shows_at_once_and_closes_the_field() {
     assert!(!sync.renames(), "the field closes");
     assert_eq!(sync.known[0].name, "Bedside Kobo");
     assert_eq!(sync.known[0].custom_name.as_deref(), Some("Bedside Kobo"));
-    // The device box and the card name the device by its record.
     let device = kobo();
     assert_eq!(
         device.shown_name(None, sync.known_of(&device)),
@@ -96,7 +92,6 @@ fn the_toast_of_a_send_offers_eject_while_it_shows() {
         .info("Copied to the device. Eject the device so it adds the book.");
     assert!(state.offer_eject(true));
     assert!(state.eject_offered());
-    // Another toast takes its place: the offer goes.
     state
         .notices
         .info("Ejected Kobo Clara 2E. You can unplug it.");

@@ -1,7 +1,3 @@
-//! The copy of a backup meets another entry than a regular file (a folder, a link, a pipe)
-//! that took the place of a file of the Kobo after its check: the copy does not follow it
-//! or wait for it, and the error is the message of the check.
-
 use super::*;
 
 #[test]
@@ -19,8 +15,6 @@ fn sec_a_folder_in_the_place_of_a_file_gives_the_message_of_the_check() {
     assert!(!to.exists());
 }
 
-/// A file that grew over the limit after its check: the copy reads at most the limit, gives
-/// the message of a file that is too large, and leaves no backup.
 #[test]
 fn a_file_that_grew_after_its_check_is_too_large_and_leaves_no_backup() {
     let base = tempfile::tempdir().unwrap();
@@ -29,14 +23,10 @@ fn a_file_that_grew_after_its_check_is_too_large_and_leaves_no_backup() {
     let error = copy_durably_from(&b"12345"[..], &from, &to, 4).unwrap_err();
     assert_eq!(error.to_string(), too_large(&from, 4).to_string());
     assert!(!to.exists());
-    // A file within the limit is copied whole.
     copy_durably_from(&b"1234"[..], &from, &to, 4).unwrap();
     assert_eq!(fs::read(&to).unwrap(), b"1234");
 }
 
-/// A copy of a backup that fails after the first file (a `-wal` file that grew past the
-/// limit, or that went away) removes the backup folder: no backup without its `-wal` file
-/// stays.
 #[test]
 fn a_backup_that_fails_after_its_first_file_leaves_no_folder() {
     let base = tempfile::tempdir().unwrap();
@@ -55,9 +45,6 @@ fn a_backup_that_fails_after_its_first_file_leaves_no_folder() {
     assert!(!folder.exists(), "a backup without its -wal file stayed");
 }
 
-/// A backup that fails while its files go into its staging folder removes only that folder:
-/// the backup of the same second before it stays whole, and no folder of a time name holds
-/// a part of a backup.
 #[test]
 fn a_failed_backup_removes_only_its_staging_folder() {
     let base = tempfile::tempdir().unwrap();
@@ -81,7 +68,6 @@ fn a_failed_backup_removes_only_its_staging_folder() {
     );
 }
 
-/// A link in the place of the file: the copy does not follow it.
 #[cfg(unix)]
 #[test]
 fn sec_a_link_in_the_place_of_a_file_gives_the_message_of_the_check() {
@@ -99,7 +85,6 @@ fn sec_a_link_in_the_place_of_a_file_gives_the_message_of_the_check() {
     assert!(!to.exists());
 }
 
-/// A named pipe in the place of the file: the copy does not wait for a writer.
 #[cfg(unix)]
 #[test]
 fn sec_a_pipe_in_the_place_of_a_file_gives_the_message_of_the_check() {

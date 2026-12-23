@@ -97,8 +97,6 @@ fn a_network_of_windows_is_named_by_the_type_of_its_adapter() {
     assert_eq!(windows_network_name(53, "Proton VPN"), "Proton VPN");
 }
 
-/// A key of a newer version stays in `server.json` when the server writes the file again
-/// (`ryn_core::kept_json`).
 #[test]
 fn a_rewrite_of_server_json_keeps_the_keys_of_a_newer_version() {
     let dir = tempfile::tempdir().unwrap();
@@ -116,9 +114,6 @@ fn a_rewrite_of_server_json_keeps_the_keys_of_a_newer_version() {
     assert_eq!(file["port"], 4001);
 }
 
-/// An address of a newer version does not make `server.json` damaged: the server listens
-/// on this Mac only, the most closed address, and a rewrite keeps the address until the
-/// user changes the setting.
 #[test]
 fn an_unknown_listen_address_listens_on_this_mac_only_and_stays() {
     let dir = tempfile::tempdir().unwrap();

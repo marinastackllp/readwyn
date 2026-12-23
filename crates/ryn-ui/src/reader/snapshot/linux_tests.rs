@@ -64,8 +64,6 @@ fn a_bundled_family_draws_in_its_bundled_face() {
     }
 }
 
-/// A run of weight 500 (the chapter title of `.prose h2`) draws in the bundled
-/// `Literata-Medium`, as the page draws it with `FontWeight::MEDIUM`.
 #[test]
 fn a_medium_run_draws_in_the_bundled_medium_face() {
     let font = FragmentFont {

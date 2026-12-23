@@ -105,14 +105,10 @@ fn the_progress_counts_the_pages_before_and_the_last_page_is_all() {
 fn the_place_is_the_stored_page_unless_the_progress_moved() {
     let book = comic(&["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"]);
     let at = book.position_of(4);
-    // The progress of the stored page: the stored page.
     assert_eq!(place_page(&book.pages, Some(&at), Some(40.0)), 4);
-    // Back on the cover: 0 % is the cover, not a progress that moved.
     let cover = book.position_of(0);
     assert_eq!(place_page(&book.pages, Some(&cover), Some(0.0)), 0);
-    // A sync moved the progress: its page.
     assert_eq!(place_page(&book.pages, Some(&at), Some(75.0)), 7);
-    // "Set" 0 % in the Details tab: the cover.
     assert_eq!(place_page(&book.pages, Some(&at), Some(0.0)), 0);
     assert_eq!(place_page(&book.pages, None, Some(100.0)), 9);
     assert_eq!(place_page(&book.pages, None, None), 0);

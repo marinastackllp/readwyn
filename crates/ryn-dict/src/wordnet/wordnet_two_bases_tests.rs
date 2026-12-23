@@ -1,11 +1,7 @@
-//! A word that is a form of more than one headword shows the entry of each.
-
 use super::*;
 
 use crate::wordnet::test_files::lmf;
 
-/// Open English WordNet with one sense for each of `words`: the word, its part of speech,
-/// and its irregular form.
 fn installed(words: &[(&str, &str, Option<&str>)]) -> (tempfile::TempDir, WordNet) {
     let mut body = String::new();
     for (n, (word, pos, form)) in words.iter().enumerate() {

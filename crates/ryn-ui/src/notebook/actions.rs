@@ -1,5 +1,3 @@
-//! The desktop adapters of the Notebook and My Words: `impl LibraryWindow` methods.
-
 use ryn_view::notebook::actions;
 use ryn_view::notebook::state::{
     NotebookDetailReply, RemoveWordsRequest, WordSpeech, WordSpeechEnd, WordsApplied,
@@ -8,7 +6,6 @@ use ryn_view::notebook::state::{
 
 use crate::window::prelude::*;
 
-/// How long the live status of the Words view says a remove, as a toast stays.
 const WORDS_SAID_FOR: Duration = Duration::from_secs(6);
 
 impl LibraryWindow {
@@ -26,7 +23,6 @@ impl LibraryWindow {
             cx,
             move |backend| actions::load_notebook_books(backend, &library),
             move |view, rows, cx| {
-                // The books of an earlier load, or of another library, change nothing.
                 if let Some(book) = view.state.notebook.apply_books(&request, rows) {
                     view.show_notebook_book(book, cx);
                 }
@@ -87,9 +83,6 @@ impl LibraryWindow {
         self.state.notebook.word_speaks(headword)
     }
 
-    /// Speaks the headword of word group `index` in the language of the book of its
-    /// newest term, or stops it if it speaks. A term without a book speaks in the system
-    /// default voice. The speech of another group stops.
     pub fn toggle_word_speech(&mut self, index: usize, cx: &mut Context<Self>) {
         let request = match self.state.notebook.begin_word_speech(index) {
             WordSpeech::NoGroup => return,
@@ -100,8 +93,8 @@ impl LibraryWindow {
             WordSpeech::Speak(request) => request,
         };
         let turn = request.turn;
-        // Not through `call`: the speech blocks its thread until it ends or stops, and
-        // the window is not busy meanwhile.
+        // Not through `call`: the speech blocks its thread until it ends, and the window is not
+        // busy meanwhile.
         background::run(
             &self.backend,
             cx,
@@ -130,8 +123,6 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    /// Removes word group `index` from My Words, and loads the words again. The focus does
-    /// not move: [`Self::remove_word_group_in`] is the remove of "Remove".
     pub fn remove_word_group(&mut self, index: usize, cx: &mut Context<Self>) {
         let Some(request) = self.begin_remove_words(index, cx) else {
             return;
@@ -148,9 +139,6 @@ impl LibraryWindow {
         );
     }
 
-    /// The remove of "Remove" of word group `index`. If the focus was in the group, it goes
-    /// to the group that takes its place once the words load again, or to the tab "My
-    /// Words" if no group stays: it does not fall to the window.
     pub fn remove_word_group_in(
         &mut self,
         index: usize,
@@ -190,8 +178,6 @@ impl LibraryWindow {
         Some(request)
     }
 
-    /// A screen reader hears which word went: the live status of the Words view says it for
-    /// a few seconds (`words.rs`).
     fn words_removed(&mut self, request: &RemoveWordsRequest, cx: &mut Context<Self>) {
         let turn = self.state.notebook.apply_remove_words(request);
         cx.spawn(async move |this, cx| {
@@ -206,8 +192,6 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    /// Loads the words again after the remove of the group at `removed`, then gives the
-    /// focus to the group in its place, else to the tab "My Words".
     fn load_words_then_focus(
         &mut self,
         removed: usize,
@@ -226,7 +210,6 @@ impl LibraryWindow {
                 .notebook
                 .apply_words_reply(&asked, reply)
             {
-                // A newer load of the words gives the focus when it comes.
                 WordsApplied::Stale => {}
                 WordsApplied::LoadAgain => view.load_words_then_focus(removed, window, cx),
                 WordsApplied::Shown => {
@@ -247,17 +230,12 @@ impl LibraryWindow {
         );
     }
 
-    /// The user chooses `book` in the Notebook: the open menu closes, and the Notebook
-    /// shows the book ([`Self::show_notebook_book`]).
     pub fn select_notebook_book(&mut self, book: BookId, cx: &mut Context<Self>) {
         self.desk.menu = None;
         self.show_notebook_book(book, cx);
     }
 
-    /// The Notebook shows `book` and loads its highlights. The open menu stays: a load in
-    /// the background calls this too, for example the books of the Notebook after a switch
-    /// of the library, and it must not close the "More actions" menu that the Menu key on a
-    /// finished book of another library just opened over Stats.
+    /// The open menu stays: a load in the background calls this too.
     pub(crate) fn show_notebook_book(&mut self, book: BookId, cx: &mut Context<Self>) {
         let Some(request) = self.state.notebook.begin_select_book(book, self.library()) else {
             return;

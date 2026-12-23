@@ -1,7 +1,3 @@
-//! A fault of the network during a metadata fetch: the error keeps its kind, a web page of
-//! a portal is the fault `Portal` and not a parse error, and a fault of one source fails
-//! the whole fetch.
-
 use std::sync::Arc;
 
 use ryn_http::{FakeHttp, HttpError, Method, Response};
@@ -187,9 +183,6 @@ fn a_failure_that_is_no_fault_of_the_network_still_skips_the_source() {
 
 #[test]
 fn a_fault_of_the_work_request_of_open_library_fails_the_source() {
-    // The work only adds the description and the genres: a work that does not answer
-    // leaves them out, but a fault of the network ends the fetch, so that the book never
-    // takes the values of only one source.
     let http = Arc::new(FakeHttp::new());
     http.on(Method::Get, ISBN_URL, Response::ok(EDITION));
     http.fail(

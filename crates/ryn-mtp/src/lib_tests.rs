@@ -4,7 +4,6 @@ use super::*;
 fn only_the_two_identities_of_an_e_reader_have_a_maker() {
     assert_eq!(Maker::of(KINDLE), Some(Maker::Kindle));
     assert_eq!(Maker::of(ANDROID_TOLINO), Some(Maker::Tolino));
-    // The identity of each registered virtual device of mtp-rs, and of a phone.
     for other in [(0xFFFF, 0x0001), (0x18D1, 0x4EE1), (0x1949, 0x0004)] {
         let id = UsbId {
             vendor: other.0,
@@ -27,7 +26,6 @@ fn a_band_hides_a_folder_with_everything_under_it_and_nothing_beside_it() {
     assert!(rules.hides("system/version.txt"));
     assert!(!rules.hides("systems"));
     assert!(!rules.hides("documents/system"));
-    // The storage keeps the letter case: `System` is another folder.
     assert!(!rules.hides("System"));
     assert!(rules.hides(".kss/x"));
 }

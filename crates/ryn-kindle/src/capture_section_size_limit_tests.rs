@@ -1,7 +1,3 @@
-// Tests of `MAX_SECTION` in `crates/ryn-kindle/src/capture.rs`: a section of a
-// Kindle book over the limit is not parsed, so its annotations get no place, and the
-// memory of the sync stays bounded.
-
 use super::*;
 
 fn book_of(html: &str) -> KindleText {
@@ -15,8 +11,6 @@ fn book_of(html: &str) -> KindleText {
     })
 }
 
-/// One section of more than `MAX_SECTION` letters without a page break: its parse would
-/// keep about 24 bytes for each letter.
 #[test]
 fn fix_a_section_over_the_limit_gives_no_text_and_no_place() {
     let html = format!(
@@ -30,7 +24,6 @@ fn fix_a_section_over_the_limit_gives_no_text_and_no_place() {
     assert_eq!(book.text_at(at, Some(at + 10)), None);
 }
 
-/// A section under the limit beside one over it: the small section still parses.
 #[test]
 fn fix_a_section_under_the_limit_beside_a_large_one_still_parses() {
     let small = "<html><body><p>The harbor lights came on.</p></body></html>";

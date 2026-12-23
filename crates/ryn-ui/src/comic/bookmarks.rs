@@ -1,24 +1,3 @@
-//! The bookmarks of the page reader (`ComicReaderBookmarks`): the marks of the spread, the
-//! ribbon, ⌘D, and the list in a panel over the pages.
-//!
-//! - The bookmark button is the last control of the top bar, as in a book. ⌘D does what the
-//!   button does, with the same tooltips. The button is filled while a page of the spread
-//!   has a bookmark. A click on a filled button removes every bookmark of the spread
-//!   (`BookmarkToggle`).
-//! - A marked page shows the ribbon of a book, at the top of its page, also on the right
-//!   page of a comic that reads from right to left. A bookmark on the other page of a spread
-//!   (from one page at a time) shows on that page. The ribbon moves with a zoomed page and
-//!   keeps its size.
-//! - The button "Bookmarks" stands before the bookmark button and opens the list. It has
-//!   the glyph of Contents.
-//! - The list is a side panel at the left of the window, over the pages. A comic has no
-//!   contents, so the panel has no tabs. A page turn keeps the panel open. A click on a row
-//!   goes to the spread of the page and closes the list.
-//! - A page that can't be shown has the broken-image icon. A bookmark of a page that the
-//!   comic does not have (a merge of duplicates, a new file of the book) shows the title of
-//!   the comic and an empty picture, and a click goes nowhere. The user can remove the
-//!   bookmark.
-
 use std::ops::Range;
 
 use gpui::{UniformListScrollHandle, uniform_list};
@@ -33,18 +12,12 @@ use crate::reader::bookmarks::{date_text, mark_button, no_bookmarks, page_ribbon
 use crate::reader::contents::side_panel;
 use crate::ui::{Kind, Size};
 
-/// The width of the list (`.side-panel`). The panel of the reader is wider.
 pub const PANEL_WIDTH: f32 = 320.0;
-/// The box of the picture of a page in a row of the list (`.th`). A page of 2:3 fills it.
 const THUMB_WIDTH: f32 = 44.0;
 const THUMB_HEIGHT: f32 = 66.0;
 const ROW_HEIGHT: f32 = THUMB_HEIGHT + 22.0;
-/// The decoded pages that the list keeps: the rows that show, and some rows beside them.
-/// The list builds only the rows in view, so only their pages extract and decode. The list
-/// removes the decoded pictures when it closes.
 const KEEP_THUMBS: usize = 16;
 
-/// What the desktop keeps for the list of bookmarks. `ComicMarks` holds the plain part.
 pub(super) struct BookmarkList {
     hover: Option<String>,
     scroll: UniformListScrollHandle,
@@ -78,7 +51,6 @@ impl ComicView {
         }
     }
 
-    /// Removes one bookmark of the list. The reader can set it again: no question comes.
     pub fn remove_bookmark(&mut self, id: String, cx: &mut Context<Self>) {
         if let Some(request) = self.state.begin_remove_bookmark(id) {
             self.remove_bookmarks(request, cx);
@@ -101,7 +73,6 @@ impl ComicView {
         self.go_to(page, cx);
     }
 
-    /// The pointer or the focus goes into the row of the bookmark `id` (`on`) or leaves it.
     fn hover_bookmark(&mut self, id: &str, on: bool, cx: &mut Context<Self>) {
         if on {
             self.bookmarks.hover = Some(id.to_owned());
@@ -146,8 +117,6 @@ impl ComicView {
             .then(|| page_ribbon(self.theme, format!("comic-ribbon-{page}")))
     }
 
-    /// The button of the list. Under 1000 px it has no label, as Contents has none; nor
-    /// where the label would take the least room of the comic title (`labels`).
     pub(super) fn render_bookmarks_button(
         &self,
         labels: bool,
@@ -180,8 +149,6 @@ impl ComicView {
         button.on_click(cx.listener(|view, _, _, cx| view.toggle_bookmark(cx)))
     }
 
-    /// The panel of the list (`ComicReaderBookmarks`): docked at the left over the pages. The
-    /// pages stay where they are, so the spread, its ribbon, and "this page" stay too.
     pub(super) fn render_bookmarks(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         if !self.state.marks.open {
             return None;
@@ -245,8 +212,6 @@ impl ComicView {
         self.state.empty_bookmarks_line(&crate::keys::label("⌘D"))
     }
 
-    /// The rows of the list. It builds only the rows in view, so only their pages extract
-    /// and decode.
     fn render_rows(&self, count: usize, cx: &mut Context<Self>) -> impl IntoElement {
         uniform_list(
             "comic-bookmark-list",
@@ -286,8 +251,8 @@ impl ComicView {
         };
         let body = page.and_then(|page| match self.state.files.get(&page) {
             Some(Ok(path)) if !self.state.comic.pages[page].is_corrupt() => Some(
-                // A page has about 30 times the width of its thumbnail: GPUI alone would
-                // break its lines into noise, and the cache would keep the whole page.
+                // A page has about 30 times the width of its thumbnail: GPUI alone would break its
+                // lines into noise, and the cache would keep the whole page.
                 img(picture::source(
                     PictureFile::Path(path.clone()),
                     Some(self.bookmarks.thumbs.clone()),
@@ -315,9 +280,6 @@ impl ComicView {
             .children(body)
     }
 
-    /// A row of the list (`.bmk`): the picture of the page, "Page 12", "this page" on the
-    /// row of a page that shows, and the date. The row of a page that shows is `accent-wash`.
-    /// Each row has its quiet remove button, except in private reading.
     fn bookmark_row(
         &mut self,
         index: usize,
@@ -357,8 +319,6 @@ impl ComicView {
             .line_height(px(16.))
             .text_color(color(t.colors.ink_2))
             .child(date_text(bookmark.created, now));
-        // Each row has its quiet × at all times (`.bmk .x`: `icon`); under the pointer it
-        // takes `ink`.
         let remove = (!self.state.private).then(|| {
             let id = id.clone();
             let quiet = ui::button(("comic-bookmark-remove", index), Kind::Ghost)
@@ -411,8 +371,6 @@ impl ComicView {
             .children(
                 remove.map(|button| div().absolute().right(px(6.)).bottom(px(6.)).child(button)),
             )
-            // The remove button takes `ink` under the pointer, and while the focus is in the
-            // row.
             .on_focus_within(cx.listener({
                 let id = hover_id.clone();
                 move |view, on: &bool, _, cx| view.hover_bookmark(&id, *on, cx)

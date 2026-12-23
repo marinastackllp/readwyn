@@ -13,8 +13,6 @@ fn sec_a_request_with_a_taken_mac_id_does_not_get_the_pairing() {
     let dir = tempfile::tempdir().unwrap();
     let mut macs = Macs::load(&dir.path().join("macs.json")).unwrap();
 
-    // The owner's Mac A asks to pair. The notification shows its name; it carries only
-    // the Mac ID.
     let real = HybridKey::generate();
     assert_eq!(
         macs.ask(
@@ -28,8 +26,6 @@ fn sec_a_request_with_a_taken_mac_id_does_not_get_the_pairing() {
         Asked::Waits
     );
 
-    // A device on the network asks with the same Mac ID and name, from another address
-    // and with its own key.
     let attacker = HybridKey::generate();
     assert_eq!(
         macs.ask(
@@ -46,7 +42,6 @@ fn sec_a_request_with_a_taken_mac_id_does_not_get_the_pairing() {
 
     let _ = macs.answer("mac-x", true, Level::Reading, at(1_000));
 
-    // The key of the other device must not prove the Mac ID.
     let forged = attacker.sign(&login_message(&[1; 32], "server", "mac-x"));
     assert_eq!(
         macs.verify("mac-x", &[1; 32], "server", &forged),

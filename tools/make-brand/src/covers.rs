@@ -1,81 +1,42 @@
-//! The covers of the sample books: `ryn-make-brand covers`.
-//!
-//! The boards of `design/quire/` name the cover of a sample book as `/_blob/<id>`, and the
-//! capture binary of `ryn-ui` shows the same covers over its sample library
-//! (`crates/ryn-ui/tests/capture/covers.rs`). This module draws each of them: a ground, an
-//! ink, one motif, the title in Literata, and the author in Geist, as the covers of the
-//! live screens of the website are (`site/data/live-books.toml`). No cover is a picture of
-//! the cover of a publisher, and no cover copies one.
-//!
-//! The command writes `design/quire/covers/<id>.jpg`, 480 × 720 px. Do not edit a cover by
-//! hand, and do not put another picture there: change [`COVERS`] or a motif and run the
-//! command again. The test `the_covers_are_the_committed_files` compares the files. A new
-//! sample book also gets its title in `crates/ryn-ui/tests/capture/covers.rs`.
-//!
-//! The fonts are `crates/ryn-ui/assets/fonts/Literata-Medium.ttf`, `Geist-SemiBold.ttf`, and
-//! `script-names/tamil.ttf`, which holds each letter of the one Tamil title.
-
 use std::path::Path;
 
 use crate::raster;
 use crate::svg::{num, svg};
 use crate::wordmark::outline;
 
-/// The folder of the covers, and the folder of [`FONTS`], from the root of the repository.
 pub const FOLDER: &str = "design/quire/covers";
 pub const FONT_FOLDER: &str = "crates/ryn-ui/assets/fonts";
 
-/// The canvas of a cover, in units: 100 wide, so that one unit is 1 % of the width.
 const W: f64 = 100.0;
 const H: f64 = 150.0;
-/// The size of the files, in px: twice the largest cover of a capture (240 px wide).
 const PX: (u32, u32) = (480, 720);
 const QUALITY: u8 = 86;
 
-/// The margins of the text: the top, the sides, and the bottom.
 const TOP: f64 = 14.0;
 const SIDE: f64 = 9.0;
 const BOTTOM: f64 = 11.0;
 
-/// The largest sizes of the title and of the author, and the letter spacing of the author
-/// in ems. A line that does not fit its room gets a smaller size.
 const TITLE: f64 = 17.0;
 const AUTHOR: f64 = 6.6;
 const AUTHOR_TRACKING: f64 = 0.12;
 
-/// The motif of a cover.
 #[derive(Clone, Copy)]
 enum Art {
-    /// A double frame, with a lozenge between the title and the author.
     Frame,
-    /// The frame of a volume of a series, with its number in Roman numerals.
     Volume(&'static str),
-    /// A disc that three lines cross.
     Moon,
-    /// Rings around one point, with a small disc on one ring.
     Rings,
-    /// Diagonal stripes, and the title on a band.
     Stripes,
-    /// A grid of dots that fades toward the foot.
     Dots,
-    /// Arches, one in another.
     Arches,
-    /// Three discs in a row, each stronger than the one before it.
     Discs,
-    /// Rows of waves at the foot.
     Waves,
-    /// A disc with rays over the whole cover.
     Rays,
-    /// Small discs over a horizon.
     Stars,
-    /// A half disc over bars that grow toward the foot.
     Bars,
-    /// A peak over rows of waves.
     Island,
 }
 
-/// One cover: the ID of the boards, the lines of the title, the author, the ground, the
-/// ink, and the motif.
 pub struct Cover {
     pub id: &'static str,
     title: &'static [&'static str],
@@ -88,9 +49,6 @@ pub struct Cover {
 const TROLLOPE: &[&str] = &["Anthony Trollope"];
 const LE_GUIN: &[&str] = &["Ursula K. Le Guin"];
 
-/// The covers of the sample library (`BOOKS` of `crates/ryn-ui/tests/capture/books.rs`),
-/// then of the two sample series (`crates/ryn-ui/tests/capture/series.rs`). Walden has no
-/// cover: the app draws one.
 pub const COVERS: [Cover; 19] = [
     Cover {
         id: "9b44e71b3afd349252d784403214dea6",
@@ -246,15 +204,12 @@ pub const COVERS: [Cover; 19] = [
     },
 ];
 
-/// The faces of the covers.
 pub struct Faces<'a> {
     title: rustybuzz::Face<'a>,
     author: rustybuzz::Face<'a>,
     tamil: rustybuzz::Face<'a>,
 }
 
-/// The files of the faces in `crates/ryn-ui/assets/fonts/`: the title, the author, and the
-/// Tamil title.
 pub const FONTS: [&str; 3] = [
     "Literata-Medium.ttf",
     "Geist-SemiBold.ttf",
@@ -262,7 +217,6 @@ pub const FONTS: [&str; 3] = [
 ];
 
 impl<'a> Faces<'a> {
-    /// The faces from the data of [`FONTS`], in that order.
     pub fn new(data: &'a [Vec<u8>; 3]) -> Result<Faces<'a>, String> {
         let face = |i: usize| {
             rustybuzz::Face::from_slice(&data[i], 0)
@@ -282,8 +236,6 @@ enum Align {
     Middle,
 }
 
-/// Lines of text as outlines: each line with its width, the size, the cap height, and the
-/// distance between two baselines.
 struct Text {
     lines: Vec<(String, f64)>,
     cap: f64,
@@ -291,9 +243,6 @@ struct Text {
 }
 
 impl Text {
-    /// `lines` in `face`, at `most` units or at the largest size at which the widest line
-    /// fits `room`, with `tracking` ems after each glyph and `lead` sizes between two
-    /// baselines.
     fn new(
         face: &rustybuzz::Face<'_>,
         lines: &[String],
@@ -342,7 +291,6 @@ impl Text {
         }
     }
 
-    /// From the top of the capitals of the first line to the last baseline.
     fn height(&self) -> f64 {
         self.cap + self.lead * (self.lines.len().saturating_sub(1)) as f64
     }
@@ -351,8 +299,6 @@ impl Text {
         self.lines.iter().map(|(_, w)| *w).fold(0.0, f64::max)
     }
 
-    /// The lines in `fill`, with the top of the capitals of the first line at `top`, from
-    /// `x` (`Left`) or around `x` (`Middle`).
     fn at(&self, x: f64, top: f64, align: Align, fill: &str) -> String {
         let mut out = String::new();
         for (i, (path, width)) in self.lines.iter().enumerate() {
@@ -400,8 +346,6 @@ fn line(x1: f64, y1: f64, x2: f64, y2: f64, attributes: &str) -> String {
     )
 }
 
-/// An arch from the foot of the cover: `half` wide on each side of the middle, with its
-/// top at `top`.
 fn arch(half: f64, top: f64, attributes: &str) -> String {
     let (left, right) = (W / 2.0 - half, W / 2.0 + half);
     format!(
@@ -415,7 +359,6 @@ fn arch(half: f64, top: f64, attributes: &str) -> String {
     )
 }
 
-/// The double frame of [`Art::Frame`] and [`Art::Volume`].
 fn frame(ink: &str) -> String {
     format!(
         "<g fill=\"none\" stroke=\"{ink}\" opacity=\"0.85\">{}{}</g>",
@@ -424,7 +367,6 @@ fn frame(ink: &str) -> String {
     )
 }
 
-/// A lozenge around (`x`, `y`).
 fn lozenge(x: f64, y: f64, r: f64, ink: &str) -> String {
     format!(
         "<path fill=\"{ink}\" d=\"M{} {}L{} {}L{} {}L{} {}Z\"/>",
@@ -439,8 +381,6 @@ fn lozenge(x: f64, y: f64, r: f64, ink: &str) -> String {
     )
 }
 
-/// Rows of waves from `top` to the foot: each row is a line of arcs, and each second row
-/// starts half an arc to the left.
 fn waves(top: f64, ink: &str) -> String {
     const STEP: f64 = 12.5;
     const ROW: f64 = 7.0;
@@ -470,8 +410,6 @@ fn waves(top: f64, ink: &str) -> String {
     out
 }
 
-/// A box of the ground behind `text` around `x` with its top at `top`, so that the motif
-/// does not cross the letters.
 fn on_ground(text: &Text, x: f64, top: f64, ground: &str) -> String {
     rect(
         x - text.width() / 2.0 - 4.0,
@@ -482,24 +420,19 @@ fn on_ground(text: &Text, x: f64, top: f64, ground: &str) -> String {
     )
 }
 
-/// The numbers 0 to 1 of the stars: the same on each run.
 struct Numbers(u32);
 
 impl Numbers {
     fn next(&mut self) -> f64 {
-        // The linear congruential generator of Numerical Recipes.
         self.0 = self.0.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
         f64::from(self.0 >> 8) / f64::from(1u32 << 24)
     }
 }
 
-/// The room of a line between the side margins, the middle of the cover, and the last
-/// baseline over the bottom margin.
 const ROOM: f64 = W - 2.0 * SIDE;
 const MIDDLE: f64 = W / 2.0;
 const FOOT: f64 = H - BOTTOM;
 
-/// What a motif draws with: the colours of the cover, and its title and its author.
 struct Page<'a> {
     ground: &'a str,
     ink: &'a str,
@@ -509,8 +442,6 @@ struct Page<'a> {
 }
 
 impl Page<'_> {
-    /// The title at `most` units, or smaller if its widest line does not fit `room`. A
-    /// Tamil title takes the Tamil face.
     fn title(&self, most: f64, room: f64) -> Text {
         let tamil = self
             .title
@@ -524,7 +455,6 @@ impl Page<'_> {
         Text::new(face, &self.title, most, room, 0.0, 1.08)
     }
 
-    /// The author in capitals.
     fn author(&self, room: f64) -> Text {
         Text::new(
             &self.faces.author,
@@ -540,8 +470,6 @@ impl Page<'_> {
         format!("fill=\"{}\"", self.ink)
     }
 
-    /// The author over the bottom margin and the title over it, `gap` apart, from the side
-    /// margin (`Left`) or around the middle.
     fn text_at_the_foot(&self, title: &Text, author: &Text, gap: f64, align: Align) -> String {
         let x = match align {
             Align::Left => SIDE,
@@ -555,7 +483,6 @@ impl Page<'_> {
         )
     }
 
-    /// The title under the top margin, `drop` lower, and the author under it, `gap` apart.
     fn text_at_the_head(
         &self,
         title: &Text,
@@ -576,15 +503,11 @@ impl Page<'_> {
     }
 }
 
-/// [`Art::Frame`], and [`Art::Volume`] with the `number` of the volume.
 fn framed(page: &Page<'_>, number: Option<&str>) -> String {
     let ink = page.ink;
-    // The text stays inside the inner line of the frame.
     let (title, author) = (page.title(TITLE, W - 24.0), page.author(W - 24.0));
     let mut out = frame(ink);
     if let Some(number) = number {
-        // The number under the head of the frame, the title around the middle, and the
-        // author over the foot.
         let number = Text::new(
             &page.faces.title,
             &[number.to_owned()],
@@ -616,7 +539,6 @@ fn framed(page: &Page<'_>, number: Option<&str>) -> String {
     out
 }
 
-/// [`Art::Moon`].
 fn moon(page: &Page<'_>) -> String {
     let (title, author) = (page.title(TITLE, ROOM), page.author(ROOM));
     let mut out = disc(
@@ -638,7 +560,6 @@ fn moon(page: &Page<'_>) -> String {
     out
 }
 
-/// [`Art::Rings`].
 fn rings(page: &Page<'_>) -> String {
     let (ground, ink) = (page.ground, page.ink);
     let (title, author) = (page.title(TITLE, ROOM - 8.0), page.author(ROOM));
@@ -650,7 +571,6 @@ fn rings(page: &Page<'_>) -> String {
     }
     out.push_str("</g>");
     out.push_str(&disc(cx, cy, 3.2, &page.fill()));
-    // A small disc on the fourth ring.
     let turn = -0.62_f64;
     out.push_str(&disc(
         cx + 23.2 * turn.cos(),
@@ -658,7 +578,6 @@ fn rings(page: &Page<'_>) -> String {
         1.9,
         &page.fill(),
     ));
-    // The title on the ground.
     out.push_str(&rect(
         MIDDLE - title.width() / 2.0 - 4.0,
         TOP - 3.5,
@@ -672,7 +591,6 @@ fn rings(page: &Page<'_>) -> String {
     out
 }
 
-/// [`Art::Stripes`].
 fn stripes(page: &Page<'_>) -> String {
     let (ground, ink) = (page.ground, page.ink);
     let (title, author) = (page.title(TITLE, ROOM), page.author(ROOM));
@@ -683,7 +601,6 @@ fn stripes(page: &Page<'_>) -> String {
         x += 8.5;
     }
     out.push_str("</g>");
-    // The title on a band of the ground, between two lines.
     let pad = 6.5;
     let top = 44.0;
     out.push_str(&rect(
@@ -709,10 +626,8 @@ fn stripes(page: &Page<'_>) -> String {
     out
 }
 
-/// [`Art::Dots`].
 fn dots(page: &Page<'_>) -> String {
     let (title, author) = (page.title(TITLE, ROOM), page.author(ROOM));
-    // The grid fades from 30 % to 70 % of the height.
     let (full, none) = (0.3 * H, 0.7 * H);
     let mut out = format!("<g {}>", page.fill());
     let mut y = 6.5;
@@ -730,7 +645,6 @@ fn dots(page: &Page<'_>) -> String {
     out
 }
 
-/// [`Art::Arches`].
 fn arches(page: &Page<'_>) -> String {
     let (ground, ink) = (page.ground, page.ink);
     let (title, author) = (page.title(TITLE, ROOM), page.author(ROOM));
@@ -752,7 +666,6 @@ fn arches(page: &Page<'_>) -> String {
     out
 }
 
-/// [`Art::Discs`].
 fn discs(page: &Page<'_>) -> String {
     let (title, author) = (page.title(13.0, ROOM), page.author(ROOM));
     let mut out = String::new();
@@ -768,7 +681,6 @@ fn discs(page: &Page<'_>) -> String {
     out
 }
 
-/// [`Art::Waves`].
 fn sea(page: &Page<'_>) -> String {
     let (title, author) = (page.title(TITLE, ROOM), page.author(ROOM));
     let mut out = waves(96.0, page.ink);
@@ -776,7 +688,6 @@ fn sea(page: &Page<'_>) -> String {
     out
 }
 
-/// [`Art::Rays`].
 fn rays(page: &Page<'_>) -> String {
     let (title, author) = (page.title(15.0, ROOM), page.author(ROOM));
     let (cx, cy) = (66.0, 44.0);
@@ -787,7 +698,6 @@ fn rays(page: &Page<'_>) -> String {
     for n in 0..32 {
         let turn = std::f64::consts::TAU * f64::from(n) / 32.0;
         let (dx, dy) = (turn.cos(), turn.sin());
-        // A ray ends before the text at the foot.
         let reach = if dy > 0.25 { 44.0 } else { 190.0 };
         out.push_str(&line(
             cx + 20.0 * dx,
@@ -803,7 +713,6 @@ fn rays(page: &Page<'_>) -> String {
     out
 }
 
-/// [`Art::Stars`].
 fn stars(page: &Page<'_>) -> String {
     let ink = page.ink;
     let (title, author) = (page.title(TITLE, ROOM), page.author(ROOM));
@@ -836,7 +745,6 @@ fn stars(page: &Page<'_>) -> String {
     out
 }
 
-/// [`Art::Bars`].
 fn bars(page: &Page<'_>) -> String {
     let (title, author) = (page.title(14.5, ROOM), page.author(ROOM));
     let horizon = 92.0;
@@ -857,7 +765,6 @@ fn bars(page: &Page<'_>) -> String {
     out
 }
 
-/// [`Art::Island`].
 fn island(page: &Page<'_>) -> String {
     let (title, author) = (page.title(15.0, ROOM), page.author(ROOM));
     let sea = 112.0;
@@ -872,7 +779,6 @@ fn island(page: &Page<'_>) -> String {
     out
 }
 
-/// The SVG of one cover: the ground, the motif with the text, and the shade of the fold.
 pub fn cover_svg(cover: &Cover, faces: &Faces<'_>) -> String {
     let page = Page {
         ground: cover.ground,
@@ -897,7 +803,6 @@ pub fn cover_svg(cover: &Cover, faces: &Faces<'_>) -> String {
         Art::Bars => bars(&page),
         Art::Island => island(&page),
     });
-    // The shade of the fold beside the spine, as on the covers of the website.
     body.push_str(
         "<defs><linearGradient id=\"fold\" x1=\"0\" x2=\"1\" y1=\"0\" y2=\"0\">\
          <stop offset=\"0\" stop-color=\"#000000\" stop-opacity=\"0.2\"/>\
@@ -909,7 +814,6 @@ pub fn cover_svg(cover: &Cover, faces: &Faces<'_>) -> String {
     svg(W, H, &format!("0 0 {W} {H}"), &body)
 }
 
-/// Each cover as its file name and its JPEG data.
 pub fn drawings(fonts: &Path) -> Result<Vec<(String, Vec<u8>)>, String> {
     let read = |name: &str| {
         let path = fonts.join(name);

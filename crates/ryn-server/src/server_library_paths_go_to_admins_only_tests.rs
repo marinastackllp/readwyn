@@ -1,11 +1,6 @@
-//! The call `libraries` gives the data folder of each library, a path of the owner's Mac,
-//! only to the app of this Mac and to a paired Mac of the level Admin. A Mac of a lower
-//! level gets no path.
-
 use super::server_upload_space_and_cleanup_tests::{call, pair, server};
 use super::*;
 
-/// The libraries that `session` gets, as the wire holds them.
 fn libraries(server: &Arc<Server>, session: &Session) -> Vec<serde_json::Value> {
     match call(server, session, Call::Libraries, &[]) {
         Reply::Ok(serde_json::Value::Array(libraries)) => libraries,
@@ -30,7 +25,6 @@ fn assert_no_path(level: Level) {
     }
 }
 
-/// Each library of `libraries` has its data folder.
 fn assert_paths(server: &Arc<Server>, libraries: &[serde_json::Value]) {
     let paths: Vec<serde_json::Value> = server
         .core

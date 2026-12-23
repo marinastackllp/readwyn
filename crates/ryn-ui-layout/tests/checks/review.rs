@@ -1,8 +1,3 @@
-//! The sync review sheet: long notes and highlights stay in the content column.
-//!
-//! The keyboard and a screen reader in the review: a dialog with a name, its two
-//! directions as one Tab stop, its rows, and its buttons.
-
 use crate::common;
 
 use std::collections::HashSet;
@@ -79,13 +74,10 @@ fn a_long_changed_note_wraps_inside_the_content_column() {
             "{name} {part:?} in {content:?}"
         );
     }
-    // Each note of about 300 characters takes several lines of 20 px.
     assert!(f(values.size.height) >= 6. * 20., "{values:?}");
     assert!(content.bottom() >= values.bottom());
 }
 
-/// The content of a change starts where `SyncReview.dc.html` starts it: 38 px in,
-/// a checkbox column of 28 px, the kind column of 128 px, and gaps of 10 px.
 #[test]
 fn the_content_column_starts_where_the_board_starts_it() {
     let mut cx = TestAppContext::single();
@@ -107,9 +99,6 @@ fn the_content_column_starts_where_the_board_starts_it() {
     );
 }
 
-/// `SyncReviewTo.dc.html`: "“perfunctory” stays on the device; merging deletes nothing."
-/// is `serif muted` at the body size (13.5 px on lines of 20 px), not at the size of a
-/// highlight (14.5 px on lines of 23 px).
 #[test]
 fn a_word_that_merging_keeps_is_at_the_body_size() {
     let mut fake = Fake::new(vec![detail(row(
@@ -149,14 +138,11 @@ fn a_word_that_merging_keeps_is_at_the_body_size() {
             cx,
         )
     });
-    // Lines of 20 px (13.5/20), not of the 23 px of a highlight; the font of the tests is
-    // wider than the font of the app, so the line can wrap.
     let content = bounds(vcx, "sync-content 1");
     let height = f(content.size.height);
     assert!(height >= 20. && height % 20. == 0., "{content:?}");
 }
 
-/// The Sync screen with the review of the changes from the device open.
 fn open_review_from_library(
     cx: &mut TestAppContext,
     fake: Fake,
@@ -168,7 +154,6 @@ fn open_review_from_library(
     (view, vcx)
 }
 
-/// A backend with a Kobo whose review applies: the fake of `common` refuses Apply.
 struct Applying {
     rows: Vec<BookRow>,
 }
@@ -215,8 +200,6 @@ impl ryn_api::PartialBackend for Applying {
     }
 }
 
-/// The review of the Sync screen, first from the device, then to the device: the review
-/// from the device is kept. The focus is on the tab "Readwyn → Device".
 fn open_both_directions(
     cx: &mut TestAppContext,
 ) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
@@ -237,9 +220,6 @@ fn open_both_directions(
     (view, vcx)
 }
 
-/// Return on "Review changes" opens the review, and Escape gives the focus back to "Review
-/// changes". With the focus on "Eject device", the reader heard the long line of the
-/// device, and a second Return ejected the device.
 #[test]
 fn escape_in_the_review_of_review_changes_gives_the_focus_back_to_it() {
     let mut cx = TestAppContext::single();
@@ -263,9 +243,6 @@ fn escape_in_the_review_of_review_changes_gives_the_focus_back_to_it() {
     );
 }
 
-/// After Apply in the review of "Review changes", the button of the applied direction takes
-/// the focus when the result comes, and says that it is up to date. "Eject device" said
-/// only the long line of the device and no result.
 #[test]
 fn apply_in_the_review_of_review_changes_gives_the_focus_to_the_applied_direction() {
     let mut cx = TestAppContext::single();
@@ -301,7 +278,6 @@ fn apply_in_the_review_of_review_changes_gives_the_focus_to_the_applied_directio
     );
 }
 
-/// The line of a book says the kinds of its changes, not only "A Little Life, 17 changes".
 #[test]
 fn the_line_of_a_book_says_the_kinds_of_its_changes() {
     let mut cx = TestAppContext::single();
@@ -315,8 +291,6 @@ fn the_line_of_a_book_says_the_kinds_of_its_changes() {
     );
 }
 
-/// A change says its book only when the cursor comes to it from another book: right after
-/// the head of the same book, a book with one change was heard twice.
 #[test]
 fn a_change_says_its_book_only_when_the_cursor_comes_from_another_book() {
     let mut cx = TestAppContext::single();
@@ -346,9 +320,6 @@ fn a_change_says_its_book_only_when_the_cursor_comes_from_another_book() {
     );
 }
 
-/// ← turns the tabs back to the kept review, and its lines follow `TURN_PAUSE` later. A key
-/// while the tabs turn shows the lines of the tab first: otherwise a fast Tab goes into the
-/// lines of the other direction, and the focus falls back to the tab when the lines change.
 #[test]
 fn a_key_while_the_tabs_turn_shows_the_lines_of_the_tab_first() {
     let mut cx = TestAppContext::single();
@@ -356,8 +327,6 @@ fn a_key_while_the_tabs_turn_shows_the_lines_of_the_tab_first() {
     let to = ryn_view::sync::direction_tab_spoken(SyncDirection::ToDevice, Some(5));
     assert_eq!(focused(vcx), Some((Role::Tab, to)));
     key_in_one_frame(vcx, "left");
-    // Three Tabs before the pause ends: the merge option, "Keep finished books", and the
-    // lines. No timer runs in these frames.
     for _ in 0..3 {
         key_in_one_frame(vcx, "tab");
     }
@@ -369,7 +338,6 @@ fn a_key_while_the_tabs_turn_shows_the_lines_of_the_tab_first() {
     );
 }
 
-/// The ids of the list of the lines of the open review and of every node in it.
 fn line_nodes(vcx: &mut VisualTestContext) -> HashSet<NodeId> {
     let nodes = tree(vcx);
     let mut dialog = HashSet::new();
@@ -386,7 +354,6 @@ fn line_nodes(vcx: &mut VisualTestContext) -> HashSet<NodeId> {
     lines
 }
 
-/// The names of the nodes of `ids`, for the messages of the tests.
 fn names(vcx: &mut VisualTestContext, ids: &HashSet<NodeId>) -> Vec<String> {
     let nodes = tree(vcx);
     ids.iter()
@@ -396,12 +363,6 @@ fn names(vcx: &mut VisualTestContext, ids: &HashSet<NodeId>) -> Vec<String> {
         .collect()
 }
 
-/// As the sheet closes, the card of the direction takes the focus while the sync runs, and
-/// its button takes it from the card only after a frame that shows the result. When the
-/// button took the focus at once, Orca said "Review 4 changes push button", the count from
-/// before the sync, then its new name and the result as changes of the focus, the result
-/// twice. Orca 46 says no panel "Device → Readwyn" among the ancestors of a focus whose
-/// control before is gone with its sheet.
 #[test]
 fn apply_gives_the_focus_to_the_card_and_its_button_after_the_result() {
     let mut cx = TestAppContext::single();
@@ -424,7 +385,6 @@ fn apply_gives_the_focus_to_the_card_and_its_button_after_the_result() {
         focused_described(vcx).map(|(role, _, _)| role),
         Some(Role::Tab)
     );
-    // The frame of Apply: the sheet closes, and the sync has not answered yet.
     view.update_in(vcx, |v, window, cx| v.apply_sync(window, cx));
     let card = ryn_view::sync::direction_title(SyncDirection::FromDevice).to_owned();
     let now = focused_described(vcx);
@@ -433,7 +393,6 @@ fn apply_gives_the_focus_to_the_card_and_its_button_after_the_result() {
         Some((Role::Group, card.clone())),
         "the card of the direction holds the focus while the sync runs: {now:?}"
     );
-    // Each task of the sync and its frame, one by one.
     let mut seen = Vec::new();
     for _ in 0..1000 {
         let more = vcx.executor().tick();
@@ -484,16 +443,10 @@ fn apply_gives_the_focus_to_the_card_and_its_button_after_the_result() {
     );
 }
 
-/// The lines of each direction are other nodes: the turn replaces the list. When ← back to
-/// the kept review changed each line of the other direction in place, about 250 lines with
-/// a new role and a new state, Orca said the three Tabs after it seconds late, or not at
-/// all.
 #[test]
 fn a_turn_of_the_review_replaces_its_lines() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_review_from_library(&mut cx, sync_fake_two_books());
-    // The review to the device, with a line of the same row id and the same book place as
-    // a line of the review from the device: the review from the device is kept.
     update(&view, vcx, |v, _, cx| {
         let reply = SyncPreviewReply {
             preview: preview(
@@ -542,8 +495,6 @@ fn a_turn_of_the_review_replaces_its_lines() {
     );
 }
 
-/// The lines of the open review that say a description, other than the focused line: the
-/// name and the description of each.
 fn described_lines_off_the_cursor(vcx: &mut VisualTestContext) -> Vec<(String, String)> {
     let nodes = tree(vcx);
     let focus = vcx.update(|window, _| window.a11y_focus());
@@ -566,7 +517,6 @@ fn described_lines_off_the_cursor(vcx: &mut VisualTestContext) -> Vec<(String, S
         .collect()
 }
 
-/// The Sync screen with the review of the changes from the device open.
 fn open_focused_review(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
     let (view, vcx) = open_sync_focused(cx);
     update(&view, vcx, |v, window, cx| {
@@ -575,9 +525,6 @@ fn open_focused_review(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut 
     (view, vcx)
 }
 
-/// The tab of the review says the kinds of all the changes of its review, the most frequent
-/// first: the reader learns whether the sync brings words without a walk through the books
-/// one by one.
 #[test]
 fn the_tab_of_a_review_says_the_kinds_of_its_changes() {
     let mut cx = TestAppContext::single();
@@ -587,17 +534,12 @@ fn the_tab_of_a_review_says_the_kinds_of_its_changes() {
         Some("3 words, 2 changes of the progress, 1 highlight"),
         "the tab says the kinds of its changes"
     );
-    // The other direction never showed: its tab has no kinds yet.
     assert_eq!(
         description_of_named(vcx, Role::Tab, "Readwyn → Device"),
         None
     );
 }
 
-/// Only the line under the cursor says its book, and only if the cursor came to it from
-/// another book. When the line that the cursor left took its book back as its description,
-/// Orca said the title between two lines, and ↓ on the last line made the line say its book
-/// again.
 #[test]
 fn only_the_line_under_the_cursor_says_its_book() {
     let mut cx = TestAppContext::single();
@@ -618,7 +560,6 @@ fn only_the_line_under_the_cursor_says_its_book() {
         let off = described_lines_off_the_cursor(vcx);
         assert!(off.is_empty(), "lines off the cursor say a book: {off:?}");
     }
-    // End goes from Middlemarch to the last change of Silas Marner: another book.
     press(vcx, "end");
     let now = focused_full(vcx);
     assert_eq!(
@@ -632,7 +573,6 @@ fn only_the_line_under_the_cursor_says_its_book() {
     assert_eq!(now.as_ref().and_then(|(_, _, _, d)| d.as_deref()), None);
     let off = described_lines_off_the_cursor(vcx);
     assert!(off.is_empty(), "lines off the cursor say a book: {off:?}");
-    // ↓ on the last line: the cursor stays, and the line does not say its book again.
     press(vcx, "down");
     let again = focused_full(vcx);
     assert_eq!(
@@ -646,7 +586,6 @@ fn only_the_line_under_the_cursor_says_its_book() {
     );
 }
 
-/// A change says its field, then its kind in words, not "Add Progress: 1%".
 #[test]
 fn a_change_says_its_field_then_its_kind_in_words() {
     let mut cx = TestAppContext::single();
@@ -664,7 +603,6 @@ fn a_change_says_its_field_then_its_kind_in_words() {
     assert_eq!(said, "Word, new: ineffable");
 }
 
-/// The Sync screen with the review of the changes from the device open.
 fn open_review(
     cx: &mut TestAppContext,
     fake: Fake,
@@ -676,8 +614,6 @@ fn open_review(
     (view, vcx)
 }
 
-/// A Kobo with a review of two books: Middlemarch with two changes, then Silas Marner with
-/// one.
 fn two_books_fake() -> Fake {
     let mut fake = sync_fake();
     let mut silas = middlemarch_progress(3);
@@ -689,8 +625,6 @@ fn two_books_fake() -> Fake {
     fake
 }
 
-/// `SyncReview.dc.html`: a change of a value is 32 px high: a line of 20 px with 6 px over
-/// and under it. The boxes of the values do not make the line higher.
 #[test]
 fn a_change_of_a_value_is_32_px_high() {
     let mut cx = TestAppContext::single();
@@ -718,8 +652,6 @@ fn the_review_is_a_dialog_with_its_title_and_its_device() {
     );
 }
 
-/// The two directions of the review are one Tab stop, and the review opens with the focus
-/// on the chosen direction. Tab leaves the tabs for the options.
 #[test]
 fn the_review_opens_on_its_direction_and_the_directions_are_one_tab_stop() {
     let mut cx = TestAppContext::single();
@@ -762,8 +694,6 @@ fn an_arrow_key_on_the_directions_asks_for_the_other_direction() {
     );
 }
 
-/// "Keep finished books" and the merge option of the review each say what they do, as on
-/// the Sync screen.
 #[test]
 fn the_options_of_the_review_say_what_they_do() {
     let mut cx = TestAppContext::single();
@@ -783,9 +713,6 @@ fn the_options_of_the_review_say_what_they_do() {
     assert!(said.contains("replaces"), "the merge option says {said:?}");
 }
 
-/// The lines are one Tab stop, a list: Tab goes from the options to the line under the
-/// cursor, then to Cancel. With a Tab stop for each book and each change, Apply was 245
-/// changes away, and the speech fell behind the Tabs.
 #[test]
 fn the_lines_of_the_review_are_one_tab_stop_between_the_options_and_cancel() {
     let mut cx = TestAppContext::single();
@@ -819,8 +746,6 @@ fn the_lines_of_the_review_are_one_tab_stop_between_the_options_and_cancel() {
     assert_eq!(list.label(), Some("Changes"));
 }
 
-/// The arrow keys move the cursor of the lines, and Space ticks the line under it. A change
-/// says its kind, what changes, and its state.
 #[test]
 fn the_arrow_keys_move_along_the_lines_and_space_ticks_one() {
     let mut cx = TestAppContext::single();
@@ -855,8 +780,6 @@ fn the_arrow_keys_move_along_the_lines_and_space_ticks_one() {
     assert_eq!(focused_node(vcx).and_then(|n| n.position_in_set()), Some(2));
 }
 
-/// The focus stays on the button until the sheet opens: a review that moved the focus to
-/// its sheet before the device was read, and then did not open, left the focus on nothing.
 #[test]
 fn a_review_that_does_not_open_leaves_the_focus_on_its_button() {
     let mut cx = TestAppContext::single();
@@ -878,8 +801,6 @@ fn a_review_that_does_not_open_leaves_the_focus_on_its_button() {
     );
 }
 
-/// After Escape or Apply, the focus does not fall to the window: Escape gives it back to
-/// the button that opened the review.
 #[test]
 fn escape_gives_the_focus_back_to_the_button_of_the_review() {
     let mut cx = TestAppContext::single();
@@ -901,8 +822,6 @@ fn escape_gives_the_focus_back_to_the_button_of_the_review() {
     );
 }
 
-/// Page Down goes to the next book, and Page Up back to the book before, so that the reader
-/// does not go through 245 changes one arrow press at a time.
 #[test]
 fn page_down_and_page_up_move_from_book_to_book_in_the_review() {
     let mut cx = TestAppContext::single();
@@ -928,8 +847,6 @@ fn page_down_and_page_up_move_from_book_to_book_in_the_review() {
     );
 }
 
-/// A change of the review says its change in words, and its book after its state, not "Add
-/// · Progress: None to 0% · ~p. 1".
 #[test]
 fn a_change_of_the_review_says_its_book_and_its_values_in_words() {
     let mut cx = TestAppContext::single();
@@ -944,13 +861,9 @@ fn a_change_of_the_review_says_its_book_and_its_values_in_words() {
     let nodes = tree(vcx);
     let said = name(&nodes, &node);
     assert_eq!(said, "Progress, changed: 18% to 22%, about page 196");
-    // Down from the head of Middlemarch stays in its book, so the line does not say the
-    // book again. Another test of this file checks the book after a move from another book.
     assert_eq!(node.description(), None);
 }
 
-/// A Kobo with 8 changes from the device and 5 to it. Its review from the device has the
-/// changes of Middlemarch.
 fn middlemarch_review_fake() -> Fake {
     let mut fake = Fake::new(vec![detail(row(1, "Middlemarch", &["George Eliot"]))]);
     fake.devices = vec![kobo()];
@@ -976,8 +889,6 @@ fn middlemarch_review_fake() -> Fake {
     fake
 }
 
-/// The review of the Sync screen, first from the device, then to the device: the review
-/// from the device is kept. The focus is on the tab "Readwyn → Device".
 fn open_both_directions_of(
     cx: &mut TestAppContext,
     fake: Fake,
@@ -991,8 +902,6 @@ fn open_both_directions_of(
     update(&view, vcx, |v, window, cx| {
         v.preview_sync(PathBuf::from(MOUNT), SyncDirection::FromDevice, window, cx)
     });
-    // The fake reads every direction as the review from the device: the review to the
-    // device comes as the reply of its read.
     update(&view, vcx, |v, _, cx| {
         let reply = SyncPreviewReply {
             preview: preview(
@@ -1009,8 +918,6 @@ fn open_both_directions_of(
     (view, vcx)
 }
 
-/// The role and the name of each node of the review in the order of the tree, without
-/// its tabs and the nodes in them: what a screen reader gets besides the tabs.
 fn review_without_tabs(vcx: &mut VisualTestContext) -> Vec<(Role, String)> {
     let nodes = tree(vcx);
     let Some(dialog) = nodes.values().find(|n| n.role() == Role::Dialog) else {
@@ -1035,11 +942,6 @@ fn says(review: &[(Role, String)], title: &str) -> bool {
     review.iter().any(|(_, said)| said.contains(title))
 }
 
-/// ← from "Readwyn → Device" back to "Device → Readwyn", a review that showed before: the
-/// frame of the key moves the focus to the tab and changes nothing else of the review. The
-/// lines follow in the next frame, without a read of the device. When the focus moved in
-/// the same update of the tree as the 245 lines of that review, Orca 46 named the tab only
-/// after the events of every line, 3.6 seconds after the key.
 #[test]
 fn the_focus_moves_to_a_kept_tab_in_a_frame_without_its_lines() {
     let mut cx = TestAppContext::single();
@@ -1054,7 +956,6 @@ fn the_focus_moves_to_a_kept_tab_in_a_frame_without_its_lines() {
     assert!(!says(&before, "Middlemarch"), "{before:?}");
     calls.lock().unwrap().clear();
 
-    // One frame: the key, and the draw at the end of its update.
     vcx.update(|window, cx| {
         window.dispatch_keystroke(Keystroke::parse("left").expect("a key"), cx);
     });
@@ -1069,7 +970,6 @@ fn the_focus_moves_to_a_kept_tab_in_a_frame_without_its_lines() {
         "the frame of the move of the focus changes nothing of the review but its tabs"
     );
 
-    // The next frame: the lines of the kept review.
     vcx.executor()
         .advance_clock(std::time::Duration::from_secs(1));
     settle(vcx);
@@ -1084,7 +984,6 @@ fn the_focus_moves_to_a_kept_tab_in_a_frame_without_its_lines() {
     );
 }
 
-/// A Kobo whose review from the device has two changes of Middlemarch.
 fn two_changes_fake() -> Fake {
     let mut fake = Fake::new(vec![detail(row(1, "Middlemarch", &["George Eliot"]))]);
     fake.devices = vec![DeviceInfo {
@@ -1125,10 +1024,6 @@ fn two_changes_fake() -> Fake {
     fake
 }
 
-/// A line of the review holds no text of its own. At each move of the focus in the review,
-/// Orca sorts every text of the dialog by its place. With the drawn kind, values, and hints
-/// of 245 lines as texts, about 600, which each line already says as its name, Orca said
-/// the tab and the line that Tab reached more than 2 seconds late.
 #[test]
 fn a_line_of_the_review_of_a_sync_holds_no_text_of_its_own() {
     let mut cx = TestAppContext::single();
@@ -1179,7 +1074,6 @@ fn a_line_of_the_review_of_a_sync_holds_no_text_of_its_own() {
     );
 }
 
-/// The Sync screen with the review of the changes from the device open.
 fn open_two_books_review(
     cx: &mut TestAppContext,
 ) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
@@ -1191,14 +1085,12 @@ fn open_two_books_review(
     (view, vcx)
 }
 
-/// True if a node of the tree has `words` in its name or its value.
 fn tree_says(vcx: &mut VisualTestContext, words: &str) -> bool {
     tree(vcx).values().any(|n| {
         n.label().is_some_and(|l| l.contains(words)) || n.value().is_some_and(|v| v.contains(words))
     })
 }
 
-/// Escape on the review of a sync closes the review, and the Sync screen stays.
 #[test]
 fn escape_on_the_review_of_a_sync_stays_on_the_sync_screen() {
     let mut cx = TestAppContext::single();
@@ -1210,9 +1102,6 @@ fn escape_on_the_review_of_a_sync_stays_on_the_sync_screen() {
     assert_eq!(view.read_with(vcx, |v, _| v.state.screen), Screen::Sync);
 }
 
-/// The first → to "Readwyn → Device", which never showed, reads the device. The tab takes
-/// the focus in the frame of the key, and the toast says nothing while the tabs wait for
-/// the read: otherwise Orca says only the toast "Reading the device…".
 #[test]
 fn the_first_turn_of_the_review_moves_the_focus_before_the_read() {
     let mut cx = TestAppContext::single();
@@ -1232,15 +1121,10 @@ fn the_first_turn_of_the_review_moves_the_focus_before_the_read() {
     );
 }
 
-/// ← back to a kept review moves the focus to its tab, and its lines follow after a pause:
-/// when the 245 lines followed in the very next frame, Orca named the tab late, or not at
-/// all.
 #[test]
 fn the_lines_of_a_kept_review_follow_its_tab_after_a_pause() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_two_books_review(&mut cx);
-    // The fake reads every direction as the review from the device: the review to the
-    // device comes as the reply of its read.
     update(&view, vcx, |v, _, cx| {
         let reply = ryn_view::state::SyncPreviewReply {
             preview: preview(

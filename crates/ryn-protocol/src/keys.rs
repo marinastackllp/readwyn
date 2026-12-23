@@ -1,18 +1,3 @@
-//! The keys of the servers and of the paired Macs, the pairing codes, and the messages
-//! that the keys sign in the handshake.
-//!
-//! Each key is a hybrid key of the type [`KEY_TYPE`]: an Ed25519 key and an ML-DSA-65 key
-//! (FIPS 204). A proof holds a signature of each key, and both must be correct, so an
-//! attacker must break both. The server makes its key at its first start. Each Mac makes
-//! its own key for each server when it pairs. A server stores only the public keys of the
-//! Macs, so its files hold no secret of a Mac. `docs/information/server.md`,
-//! "Security of a connection and of pairing", gives the reason for the ML-DSA-65 key.
-//!
-//! The Ed25519 part is `ed25519-dalek`, and its signatures are checked with
-//! `verify_strict`. The ML-DSA-65 part is the ML-DSA of `aws-lc-rs` (AWS-LC), which the
-//! TLS provider of the protocol links already; the unit tests check it with
-//! known-answer vectors of NIST (`src/testdata/mldsa65/`).
-
 use aws_lc_rs::signature::{
     KeyPair, ML_DSA_65, ML_DSA_65_SIGNING, PqdsaKeyPair, UnparsedPublicKey,
 };
@@ -21,19 +6,12 @@ use serde::{Deserialize, Serialize};
 
 use crate::tls::Exporter;
 
-/// The type of every stored key: an Ed25519 key and an ML-DSA-65 key. A later key type
-/// needs no new storage format: the type names it.
 pub const KEY_TYPE: &str = "ed25519+mldsa65";
 
-/// The length of an ML-DSA-65 public key, in bytes (FIPS 204).
 pub const MLDSA65_PUBLIC_LEN: usize = 1952;
-/// The length of an ML-DSA-65 signature, in bytes (FIPS 204).
 pub const MLDSA65_SIGNATURE_LEN: usize = 3309;
-/// The length of the seed of an ML-DSA-65 key, in bytes (FIPS 204, key generation).
 const MLDSA65_SEED_LEN: usize = 32;
 
-/// The public part of a hybrid key, as `macs.json`, the Keychain, and the frames of the
-/// handshake carry it. The parts are hexadecimal.
 #[derive(Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct PublicKey {
     #[serde(rename = "type")]
@@ -56,7 +34,6 @@ impl std::fmt::Debug for PublicKey {
 }
 
 impl PublicKey {
-    /// The Ed25519 part, if the key has the type [`KEY_TYPE`] and a valid Ed25519 part.
     pub fn ed25519_bytes(&self) -> Option<[u8; 32]> {
         if self.kind != KEY_TYPE {
             return None;
@@ -71,34 +48,27 @@ impl PublicKey {
         (bytes.len() == MLDSA65_PUBLIC_LEN).then_some(bytes)
     }
 
-    /// True if the key has the type [`KEY_TYPE`] and both parts have the right form.
     pub fn is_valid(&self) -> bool {
         self.ed25519_bytes().is_some() && self.mldsa65_bytes().is_some()
     }
 
-    /// The bytes that a MAC of the pairing covers: the type and both parts.
     pub fn transcript(&self) -> Vec<u8> {
         format!("{}\n{}\n{}", self.kind, self.ed25519, self.mldsa65).into_bytes()
     }
 }
 
-/// The signatures of one message by both parts of a hybrid key, in hexadecimal.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Signature {
     pub ed25519: String,
     pub mldsa65: String,
 }
 
-/// A hybrid key with its private parts: the key of a server, or the key of this Mac for
-/// one server.
 pub struct HybridKey {
     ed25519: SigningKey,
     mldsa65: PqdsaKeyPair,
     mldsa65_seed: [u8; MLDSA65_SEED_LEN],
 }
 
-/// The private parts as the Keychain (or `secrets.json`) stores them: the seed of each
-/// part, in hexadecimal.
 #[derive(Serialize, Deserialize)]
 struct SecretText {
     #[serde(rename = "type")]
@@ -149,7 +119,6 @@ impl HybridKey {
         }
     }
 
-    /// The seed of the Ed25519 part: the TLS key of a server ([`crate::tls::server_config`]).
     pub fn ed25519_seed(&self) -> [u8; 32] {
         self.ed25519.to_bytes()
     }
@@ -181,8 +150,6 @@ impl std::fmt::Debug for HybridKey {
     }
 }
 
-/// True if `signature` holds a correct signature of `message` by each part of `public`.
-/// A key of another type, or a part that is not correct, gives false.
 pub fn verify(public: &PublicKey, message: &[u8], signature: &Signature) -> bool {
     let ed25519 = public.ed25519_bytes().and_then(|bytes| {
         let key = VerifyingKey::from_bytes(&bytes).ok()?;
@@ -196,12 +163,10 @@ pub fn verify(public: &PublicKey, message: &[u8], signature: &Signature) -> bool
         let sig = hex::decode(&signature.mldsa65).ok()?;
         Some(verify_mldsa65(&bytes, message, &sig))
     });
-    // Both parts are checked, so the time does not tell which part is wrong.
+    // Always check both parts, so the time does not tell which part is wrong.
     matches!((ed25519, mldsa65), (Some(true), Some(true)))
 }
 
-/// True if `signature` is a correct ML-DSA-65 signature of `message` (with an empty
-/// context) by the raw public key `public`.
 fn verify_mldsa65(public: &[u8], message: &[u8], signature: &[u8]) -> bool {
     signature.len() == MLDSA65_SIGNATURE_LEN
         && UnparsedPublicKey::new(&ML_DSA_65, public)
@@ -209,13 +174,11 @@ fn verify_mldsa65(public: &[u8], message: &[u8], signature: &[u8]) -> bool {
             .is_ok()
 }
 
-/// The message that a server signs after TLS: `ServerProof`.
 pub fn server_message(exporter: &Exporter, server_id: &str) -> Vec<u8> {
     // Not UI text: the label of a key of the protocol.
     format!("readwyn-server\n{}\n{server_id}", hex::encode(exporter)).into_bytes()
 }
 
-/// The message that a paired Mac signs to sign in: `Opening::Prove`.
 pub fn login_message(exporter: &Exporter, server_id: &str, mac_id: &str) -> Vec<u8> {
     format!(
         // Not UI text: the label of a key of the protocol.
@@ -237,12 +200,10 @@ pub fn random_hex(n: usize) -> String {
     hex::encode(bytes)
 }
 
-/// A random six-digit pairing code. Each code is equally likely.
 pub fn random_code() -> String {
     loop {
         let n = u32::from_le_bytes(random_bytes::<4>());
-        // 4,294,000,000 is a multiple of 1,000,000: the numbers above it would favour the
-        // low codes.
+        // A multiple of 1,000,000: the numbers above it would favour the low codes.
         if n < 4_294_000_000 {
             return format!("{:06}", n % 1_000_000);
         }

@@ -20,8 +20,6 @@ fn query(title: &str, authors: &[&str], identifiers: &[(&str, &str)]) -> LookupQ
     }
 }
 
-/// The URLs of the searches. After a search, the source also asks for the volume that it
-/// found.
 fn urls(http: &FakeHttp) -> Vec<String> {
     http.requests()
         .into_iter()
@@ -63,9 +61,7 @@ fn looks_up_by_isbn() {
         Some("Before The Matrix, before Star Wars, there was Dune.")
     );
     assert_eq!(metadata.page_count, Some(604));
-    // "Fiction / Science Fiction / General" is split. Duplicates and "General" are dropped.
     assert_eq!(metadata.genres, ["Fiction", "Science Fiction", "Classics"]);
-    // http becomes https, and edge=curl is removed. zoom=1 stays.
     assert_eq!(
         metadata.cover_urls,
         [
@@ -113,8 +109,6 @@ fn looks_up_by_title_without_author() {
     assert_eq!(urls(&http), [format!("{VOLUMES_URL}intitle:Dune")]);
 }
 
-/// The ID of the volume that a search by the title `title` takes from `volumes`, each an ID,
-/// a title, and a subtitle.
 fn found_by_title(title: &str, volumes: &[(&str, &str, Option<&str>)]) -> Option<String> {
     let items: Vec<serde_json::Value> = volumes
         .iter()
@@ -222,7 +216,6 @@ fn empty_query_sends_nothing() {
 
 #[test]
 fn not_found_is_none() {
-    // FakeHttp answers 404 when no route matches.
     let http = Arc::new(FakeHttp::new());
     let found = GoogleBooksSource::new(http, None)
         .fetch(&query("Dune", &[], &[]))
@@ -247,8 +240,6 @@ fn invalid_json_is_a_parse_error() {
 
 const VOLUME_URL: &str = "https://www.googleapis.com/books/v1/volumes/B1hSG45JCX4C";
 
-/// The answer of the request for one volume: its image links, with `large` and
-/// `extraLarge`, which a search does not give.
 const VOLUME: &str = r#"{
   "id": "B1hSG45JCX4C",
   "volumeInfo": {
@@ -280,8 +271,6 @@ fn asks_for_the_volume_for_its_large_covers() {
             VOLUME_URL.to_owned()
         ]
     );
-    // The largest first; each next one is the fallback if the one before does not
-    // download.
     let link = |zoom: u8| {
         format!(
             "https://books.google.com/books/content?id=B1hSG45JCX4C&printsec=frontcover&img=1\
@@ -306,7 +295,6 @@ fn the_volume_request_carries_the_key() {
 
 #[test]
 fn a_failing_volume_request_keeps_the_cover_of_the_search() {
-    // Without a key, the shared quota of Google Books can be used up.
     for status in [429, 500, 404] {
         let http = fake(VOLUMES);
         http.on(Method::Get, VOLUME_URL, Response::new(status, "no"));
@@ -327,9 +315,6 @@ fn a_failing_volume_request_keeps_the_cover_of_the_search() {
     }
 }
 
-/// A search for a taller cover settles a finding only if every source answered in full:
-/// the source reports a failing volume request, and a volume that it does not have
-/// (404) is no failure.
 #[test]
 fn a_failing_volume_request_is_reported_as_a_cover_error() {
     for (status, error) in [(429, true), (500, true), (404, false)] {

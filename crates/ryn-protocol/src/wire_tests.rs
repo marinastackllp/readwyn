@@ -67,7 +67,6 @@ fn ping_with_a_huge_body() -> Vec<u8> {
 
 #[test]
 fn a_call_without_a_body_refuses_an_announced_body_before_it_comes() {
-    // A reader that waited for the body would end with an EOF here.
     let bytes = ping_with_a_huge_body();
     for level in [Level::Guest, Level::Reading, Level::Admin] {
         let error = read_call_head(&mut &bytes[..], || level).unwrap_err();
@@ -75,8 +74,6 @@ fn a_call_without_a_body_refuses_an_announced_body_before_it_comes() {
     }
 }
 
-/// A header that is no call of this version is read with the length of its body, so the
-/// server can answer it and read the next call.
 #[test]
 fn a_call_of_a_newer_version_is_unknown_and_leaves_its_body_in_the_stream() {
     for json in [
@@ -103,7 +100,6 @@ fn a_call_of_a_newer_version_is_unknown_and_leaves_its_body_in_the_stream() {
     }
 }
 
-/// A header that is no JSON comes from no app of any version: it ends the connection.
 #[test]
 fn a_header_that_is_no_json_is_an_error() {
     let json = b"not json";
@@ -124,8 +120,6 @@ fn a_put_file_leaves_its_body_in_the_stream() {
     };
     let mut bytes = Vec::new();
     write_frame(&mut bytes, &put, b"PK").unwrap();
-    // At every level: the server checks the level, and writes the body into its
-    // file or lets it go to nothing.
     for level in [Level::Guest, Level::Reading, Level::Admin] {
         let mut stream = &bytes[..];
         let head = read_call_head(&mut stream, || level).unwrap();
@@ -159,8 +153,6 @@ fn a_body_over_the_limit_is_refused() {
 
 #[test]
 fn the_level_is_asked_when_the_call_starts() {
-    // Nothing comes: the level is not asked, as a connection that waits for its next
-    // call must not keep the level of the time before the wait.
     let mut asked = false;
     let error = read_call_head(&mut &b""[..], || {
         asked = true;
@@ -199,7 +191,6 @@ fn a_call_below_admin_has_a_smaller_header_limit() {
             len: MAX_CALL_HEADER + 1,
         }
     );
-    // Only the length was read: the rest goes to nothing after the answer.
     assert_eq!(stream.len(), bytes.len() - 4);
     skip_call(&mut stream, MAX_CALL_HEADER + 1).unwrap();
     assert!(stream.is_empty());
@@ -377,8 +368,6 @@ fn a_cut_frame_is_an_error() {
 
 #[test]
 fn a_body_limit_refuses_a_longer_body_before_it_comes() {
-    // The frame announces 4 GiB - 1 and sends none of it: a reader that waited for
-    // the body would end with an EOF.
     let bytes = ping_with_a_huge_body();
     let error = read_frame_with_body_limit::<Call>(&mut &bytes[..], 32 << 20).unwrap_err();
     assert_eq!(error.kind(), io::ErrorKind::InvalidData);
@@ -559,7 +548,6 @@ fn reading_changes_need_the_reading_level_and_book_changes_admin() {
     assert!(Call::StopServer.local_only());
     assert!(Call::StopCommandHost { pid: 7 }.local_only());
     assert_eq!(Call::StopCommandHost { pid: 7 }.level(), Level::Admin);
-    // A reset of a file that does not parse is for this computer only.
     let reset = Call::ResetDamagedFile {
         file: ryn_api::DamagedFile::ServerKey,
     };
@@ -590,8 +578,6 @@ fn every_paired_mac_can_ask_for_access_and_only_an_admin_answers() {
     );
 }
 
-/// A status of a newer server reads as [`MacStatus::Other`]: the greeting reads, and the
-/// app says what to do. `Hello` and `Greeting` hold no other enum: `platform` is text.
 #[test]
 fn a_greeting_with_a_status_of_a_newer_version_reads() {
     let greeting: Greeting = serde_json::from_value(serde_json::json!({

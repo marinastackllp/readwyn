@@ -1,13 +1,7 @@
-//! The limits of one PDF conversion: the images that decode at one time and the images
-//! that get a file, the search of the block of a link, the chapter starts, and the title
-//! that each chapter repeats.
-
 use std::time::Duration;
 
 use super::*;
 
-/// A PDF of the objects `(id, body)`, where a body that holds a stream gives its own
-/// `stream` and `endstream` keywords, with object 1 as the catalog.
 fn pdf(objects: &[(usize, String)], info: Option<usize>) -> Vec<u8> {
     let mut out = b"%PDF-1.4\n".to_vec();
     for (id, body) in objects {
@@ -47,7 +41,6 @@ fn image_runs_keep_the_declared_pixels_of_a_run_within_the_limit() {
             vec![big / 2, big / 2]
         ]
     );
-    // An image over the limit decodes alone, and a run holds at most `IMAGE_RUN` images.
     let over = [big * 2, 0];
     let runs = image_runs(&over, |&c| c);
     assert_eq!(runs.len(), 2);
@@ -65,7 +58,6 @@ fn block(page: usize, top: f64) -> Block {
     }
 }
 
-/// The block at a destination by a scan of every block: the rule that the index keeps.
 fn scanned(blocks: &[Block], destination: &Destination) -> Option<usize> {
     let on_page: Vec<usize> = (0..blocks.len())
         .filter(|&i| blocks[i].page == destination.page)
@@ -83,7 +75,6 @@ fn scanned(blocks: &[Block], destination: &Destination) -> Option<usize> {
 
 #[test]
 fn block_index_finds_the_block_that_a_scan_finds() {
-    // The pages of the blocks are not in order, and the bottoms of a page go up and down.
     let blocks = [
         block(2, 100.0),
         block(0, 50.0),
@@ -157,11 +148,7 @@ fn a_destination_finds_a_paragraph_that_goes_on_in_the_next_page_or_column() {
 
 #[test]
 fn sec_block_search_of_many_links_is_fast() {
-    // 100,000 blocks and 500,000 links to the last page (the limit of the links of the
-    // PDF reader). A scan of every block for each link takes 5 x 10^10 steps.
-    // The CPU time (`ryn_test_rules::cpu`): the work took 0.33 s under nextest on
-    // 2026-12-18, so the budget is about ten times that.
-    // A scan of every block for each link takes many times the budget.
+    // The work takes 0.33 s of CPU time under nextest, and the budget is about ten times that.
     let found = ryn_test_rules::cpu::within(
         Duration::from_secs(4),
         "500,000 searches for the block of a link",
@@ -193,8 +180,6 @@ fn many_chapter_starts_make_at_most_the_chapter_limit() {
 
 #[test]
 fn sec_long_title_is_cut_in_each_chapter() {
-    // 40 pages that each start with a heading, and a title of 1 MiB. (A hostile file has
-    // 300 pages: 300 MiB of copies of the title.)
     let pages = 40;
     let title = "Z".repeat(1024 * 1024);
     let kids: String = (0..pages).map(|k| format!("{} 0 R ", 100 + k)).collect();
@@ -239,7 +224,6 @@ fn sec_long_title_is_cut_in_each_chapter() {
 
 #[test]
 fn sec_images_of_one_conversion_get_at_most_the_file_limit() {
-    // Two pages draw `MAX_IMAGE_FILES + 10` different images of one pixel.
     let images = MAX_IMAGE_FILES + 10;
     let first = 1000;
     let mut objects = vec![
@@ -302,9 +286,6 @@ fn sec_images_of_one_conversion_get_at_most_the_file_limit() {
     assert_eq!(notes, 1, "{:?}", converted.notes);
 }
 
-/// A catalog `/Lang` that is a path and an
-/// attribute is no language. The converted book keeps no language, so neither the
-/// package nor a chapter repeats the path.
 #[test]
 fn sec_a_lang_that_is_no_language_code_is_left_out() {
     let content = "BT /F1 12 Tf 14 TL 72 720 Td (Zoo Book, a page of the zoo.) Tj T* \
@@ -340,10 +321,6 @@ fn sec_a_lang_that_is_no_language_code_is_left_out() {
     }
 }
 
-/// The images of one conversion with the byte budget `byte_budget`: 40 images of `side` x
-/// `side` pixels in colour, each with a stream of `bytes` zeros and the PNG or TIFF
-/// predictor `predictor`. True for an image over the limit of the conversion, false for
-/// one that got a file or an error of its own.
 fn over_limit(side: usize, bytes: usize, predictor: u8, byte_budget: u64) -> Vec<bool> {
     use std::io::Write;
     let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::best());
@@ -389,14 +366,12 @@ fn over_limit(side: usize, bytes: usize, predictor: u8, byte_budget: u64) -> Vec
 
 #[test]
 fn sec_the_data_that_images_inflate_past_their_pixels_has_a_budget() {
-    // The first images have too much data. The next have a predictor that no PDF has, so
-    // they fail after the filter gave its data.
+    // No PDF has the predictor of the second images, so they fail after the filter gave its data.
     for (side, bytes, predictor) in [(1, 2 << 20, 1), (512, 512 * 512 * 3, 5)] {
         let over = over_limit(side, bytes, predictor, 4 << 20);
         assert!(!over[0]);
         assert!(over[IMAGE_RUN..].iter().all(|&over| over), "{over:?}");
     }
-    // The data of the pixels counts in the budget of the pixels only: 40 images of 768 KiB.
     let real = over_limit(512, 512 * 512 * 3, 1, 4 << 20);
     assert!(real.iter().all(|&over| !over), "{real:?}");
 }

@@ -1,7 +1,3 @@
-//! The commands of `readwyn-cli`: their words, arguments, options, and help, and the context
-//! that a command runs in. The help and the manual page name each command
-//! (`tests/program.rs`).
-
 use std::io::Write;
 use std::str::FromStr;
 use std::time::{Duration, Instant};
@@ -15,10 +11,10 @@ use crate::{
     health, other, reading, remote, smart,
 };
 
-/// A command: its words (`book edit`), its arguments, its options, and its run.
 pub struct Command {
     pub path: &'static [&'static str],
-    /// The arguments in the usage: `ID` one, `[ID]` optional, `ID...` one or more.
+    /// `args::check_count` reads the counts from it: `ID` is one, `[ID]` optional, `ID...` one or
+    /// more.
     pub args: &'static str,
     pub summary: &'static str,
     pub options: &'static [Opt],
@@ -26,18 +22,14 @@ pub struct Command {
 }
 
 impl Command {
-    /// The words of the command, for example `book edit`.
     pub fn name(&self) -> String {
         self.path.join(" ")
     }
 }
 
-/// An option of a command.
 pub struct Opt {
     pub name: &'static str,
-    /// The name of its value in the help; `None` for a flag.
     pub value: Option<&'static str>,
-    /// True if the option can be given more than once.
     pub repeat: bool,
     pub help: &'static str,
 }
@@ -71,12 +63,10 @@ impl Opt {
     }
 }
 
-/// What a command runs with.
 pub(crate) struct Ctx<'a> {
     pub backend: Option<&'a dyn Backend>,
     pub env: &'a Env,
     pub call: &'a Call,
-    /// The library of `--library` or of `READWYN_LIBRARY`.
     pub library: Option<String>,
 }
 
@@ -86,7 +76,6 @@ impl<'a> Ctx<'a> {
             .ok_or_else(|| CliError::usage("this command needs the libraries"))
     }
 
-    /// Argument `index`. The parser checked the count of the required arguments.
     pub fn arg(&self, index: usize) -> &str {
         self.call
             .positional
@@ -129,7 +118,6 @@ impl<'a> Ctx<'a> {
         self.call.flags.contains(&name)
     }
 
-    /// The value of option `name` as a number, if it is given.
     pub fn number<T: FromStr>(&self, name: &str) -> CliResult<Option<T>> {
         self.value(name)
             .map(|text| {
@@ -139,8 +127,6 @@ impl<'a> Ctx<'a> {
             .transpose()
     }
 
-    /// The library of the command: `--library`, else `READWYN_LIBRARY`, else the first
-    /// library.
     pub fn library(&self) -> CliResult<LibraryInfo> {
         let libraries = self.api()?.libraries()?;
         match &self.library {
@@ -152,19 +138,14 @@ impl<'a> Ctx<'a> {
         }
     }
 
-    /// The book of argument `index`.
     pub fn book(&self, index: usize) -> CliResult<BookId> {
         book_id(self.arg(index))
     }
 
-    /// The books of the arguments from `index` on. `-` reads the IDs from the standard
-    /// input ([`read_ids`]).
     pub fn books_from(&self, index: usize) -> CliResult<Vec<BookId>> {
         self.books_in(self.args_from(index))
     }
 
-    /// The books of `args`: book IDs, or `-` for the IDs of the standard input. A book that
-    /// repeats counts once.
     pub fn books_in(&self, args: &[String]) -> CliResult<Vec<BookId>> {
         let mut books = Vec::new();
         for arg in args {
@@ -187,7 +168,6 @@ impl<'a> Ctx<'a> {
         Ok(books)
     }
 
-    /// The standard input as text: `Env::input` of a test, else the input of the process.
     pub fn input(&self) -> CliResult<String> {
         if let Some(text) = &self.env.input {
             return Ok(text.clone());
@@ -198,7 +178,6 @@ impl<'a> Ctx<'a> {
         Ok(text)
     }
 
-    /// The text of `file`, or of the standard input if `file` is `-`.
     pub fn file_or_input(&self, file: &str) -> CliResult<String> {
         if file == "-" {
             return self.input();
@@ -206,12 +185,10 @@ impl<'a> Ctx<'a> {
         crate::user_files::text(file)
     }
 
-    /// The book of option `name`, if it is given.
     pub fn book_option(&self, name: &str) -> CliResult<Option<BookId>> {
         self.value(name).map(book_id).transpose()
     }
 
-    /// The limit of `--timeout SECONDS`, if it is given.
     pub fn timeout(&self) -> CliResult<Option<Duration>> {
         let Some(seconds) = self.number::<f64>("--timeout")? else {
             return Ok(None);
@@ -224,10 +201,6 @@ impl<'a> Ctx<'a> {
         Ok(Some(Duration::from_secs_f64(seconds)))
     }
 
-    /// Waits until `step` gives [`Waited::Done`], and runs `step` every 500 ms. With
-    /// `--timeout`, the wait fails with the kind `timeout` and the message `again` at the
-    /// limit; the work goes on. If the standard error is a terminal, the line of
-    /// [`Waited::Running`] shows there.
     pub fn wait_for<T>(
         &self,
         again: &str,
@@ -269,13 +242,6 @@ impl<'a> Ctx<'a> {
         }
     }
 
-    /// Waits until job `id` ends, and returns it ([`Ctx::wait_for`]).
-    ///
-    /// `job wait` and each command that waits for its job take `--timeout SECONDS`. At the
-    /// limit, the command fails with the kind `timeout` (exit status 6). The job goes on,
-    /// and the message names `job wait JOB`. If the standard error is a terminal, the wait
-    /// writes the progress of the job there on one line: the kind, the percent, and the
-    /// count.
     pub fn wait_job(&self, id: JobId) -> CliResult<Job> {
         let api = self.api()?;
         let again = format!(
@@ -300,9 +266,6 @@ impl<'a> Ctx<'a> {
         })
     }
 
-    /// The job that a command started: at once with `--no-wait`, else at its end
-    /// ([`Ctx::wait_job`]). A command that starts a job (`import calibre`) prints it so. The
-    /// job goes on after the command ends.
     pub fn job_result(&self, job: Job) -> CliResult<Output> {
         let job = if self.flag("--no-wait") {
             job
@@ -312,9 +275,6 @@ impl<'a> Ctx<'a> {
         Ok(Output::Json(crate::json::value(&job)))
     }
 
-    /// A command that removes or deletes (`library delete`, `book remove`, `shelf delete`,
-    /// and others) runs only with `--yes`. Without it, the command is a usage error and
-    /// changes nothing: each command calls this before its change.
     pub fn require_yes(&self, what: &str) -> CliResult<()> {
         if self.flag("--yes") {
             Ok(())
@@ -326,17 +286,11 @@ impl<'a> Ctx<'a> {
     }
 }
 
-/// A step of [`Ctx::wait_for`]: the result, or the line of the progress.
 pub(crate) enum Waited<T> {
     Done(T),
     Running(String),
 }
 
-/// The book IDs of `text`: one ID on each line, a JSON array of IDs or of objects with
-/// `id`, or JSON objects with `id`, one on each line (the output of `--jsonl`). So the
-/// output of `--jsonl` goes into a command that takes `-` in place of the IDs:
-/// `readwyn-cli books --status none --jsonl | readwyn-cli book status - to-read`. An input
-/// without an ID is a usage error.
 pub(crate) fn read_ids(text: &str) -> CliResult<Vec<BookId>> {
     let from_json = |value: &serde_json::Value| -> CliResult<BookId> {
         let id = match value {
@@ -373,8 +327,6 @@ pub(crate) fn read_ids(text: &str) -> CliResult<Vec<BookId>> {
         .collect()
 }
 
-/// The value of `all` whose serde name is `text`. Another name is a usage error that names
-/// the values.
 pub(crate) fn choice<T: serde::Serialize + Clone>(
     text: &str,
     all: &[T],
@@ -395,8 +347,6 @@ pub(crate) fn choice<T: serde::Serialize + Clone>(
         })
 }
 
-/// A book ID: a number. A name that is not a number is a usage error that names
-/// `books --search TEXT`.
 pub(crate) fn book_id(text: &str) -> CliResult<BookId> {
     text.parse().map(BookId).map_err(|_| {
         CliError::usage(format!(
@@ -457,7 +407,6 @@ const DEVICE: Opt = Opt::value(
     "The e-reader, by the folder where it is mounted. By default, the first e-reader.",
 );
 
-/// Every command, in the order of the help.
 pub static COMMANDS: &[Command] = &[
     Command {
         path: &["status"],
@@ -487,7 +436,6 @@ pub static COMMANDS: &[Command] = &[
         options: &[],
         run: other::version,
     },
-    // The libraries.
     Command {
         path: &["libraries"],
         args: "",
@@ -544,7 +492,6 @@ pub static COMMANDS: &[Command] = &[
         options: &[],
         run: extras::library_convert,
     },
-    // The books.
     Command {
         path: &["books"],
         args: "",
@@ -886,7 +833,6 @@ pub static COMMANDS: &[Command] = &[
         options: &[],
         run: books::count_words,
     },
-    // The shelves and the facets.
     Command {
         path: &["shelves"],
         args: "",
@@ -967,7 +913,6 @@ pub static COMMANDS: &[Command] = &[
         options: &[FIELDS, JSONL],
         run: books::series,
     },
-    // The highlights, the bookmarks, and My Words.
     Command {
         path: &["highlights"],
         args: "",
@@ -1147,7 +1092,6 @@ pub static COMMANDS: &[Command] = &[
         options: &[],
         run: extras::dictionary_order,
     },
-    // The stats.
     Command {
         path: &["stats"],
         args: "",
@@ -1172,7 +1116,6 @@ pub static COMMANDS: &[Command] = &[
         )],
         run: other::year_review,
     },
-    // The jobs and the import.
     Command {
         path: &["jobs"],
         args: "",
@@ -1221,7 +1164,6 @@ pub static COMMANDS: &[Command] = &[
         ],
         run: other::import_calibre,
     },
-    // The e-readers.
     Command {
         path: &["devices"],
         args: "",
@@ -1351,7 +1293,6 @@ pub static COMMANDS: &[Command] = &[
         options: &[DEVICE],
         run: other::device_eject,
     },
-    // The reading services.
     Command {
         path: &["services"],
         args: "",
@@ -1363,7 +1304,10 @@ pub static COMMANDS: &[Command] = &[
         path: &["service", "sync"],
         args: "SERVICE",
         summary: "Syncs the library with a connected reading service: shows the changes, and applies them with --apply.",
-        options: &[Opt::flag("--apply", "Applies every change of the preview.")],
+        options: &[Opt::flag(
+            "--apply",
+            "Applies the changes of the preview, except those that it lists as `unpicked`.",
+        )],
         run: other::service_sync,
     },
     Command {
@@ -1409,7 +1353,6 @@ pub static COMMANDS: &[Command] = &[
         ],
         run: devices::history,
     },
-    // The library health and the server.
     Command {
         path: &["health"],
         args: "",
@@ -1638,14 +1581,12 @@ pub static COMMANDS: &[Command] = &[
     },
 ];
 
-/// The groups of commands: the first word of two-word commands.
 pub(crate) fn is_group(word: &str) -> bool {
     COMMANDS
         .iter()
         .any(|c| c.path.len() == 2 && c.path[0] == word)
 }
 
-/// True if the command line needs no library: the help and the version.
 pub(crate) fn needs_no_library(args: &[String]) -> bool {
     let first = args.iter().find(|a| !a.starts_with('-'));
     match first.map(String::as_str) {
@@ -1654,7 +1595,6 @@ pub(crate) fn needs_no_library(args: &[String]) -> bool {
     }
 }
 
-/// True if the command line is `host stop`: it starts no command host to stop it.
 pub(crate) fn stops_the_host(args: &[String]) -> bool {
     let words: Vec<&str> = args
         .iter()
@@ -1665,7 +1605,6 @@ pub(crate) fn stops_the_host(args: &[String]) -> bool {
     words == ["host", "stop"]
 }
 
-/// The help of the program: what it does, the commands, and the options of every command.
 pub(crate) fn overview() -> String {
     let mut text = format!(
         "{PROGRAM}: use Readwyn from the command line.\n\n\
@@ -1698,7 +1637,6 @@ pub(crate) fn overview() -> String {
     text
 }
 
-/// The help of one command.
 pub(crate) fn command_help(command: &Command) -> String {
     let mut text = format!(
         "usage: {PROGRAM} {} {}\n\n{}\n",
@@ -1715,7 +1653,6 @@ pub(crate) fn command_help(command: &Command) -> String {
     text
 }
 
-/// The commands of a group, for `readwyn-cli book`.
 pub(crate) fn group_help(group: &str) -> String {
     let mut text = String::new();
     for command in COMMANDS.iter().filter(|c| c.path[0] == group) {

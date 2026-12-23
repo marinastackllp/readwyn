@@ -1,12 +1,7 @@
-//! The font of the app that `read_faces` makes from a hostile font file: only the tables
-//! that a text system needs, a `name` table with one clean family, and vertical
-//! metrics in range.
-
 use super::*;
 
 const LEXEND: &[u8] = include_bytes!("../../ryn-ui/assets/fonts/Lexend-Regular.ttf");
 
-/// The place of a table of a test font: in the font, after it, or a raw offset.
 #[derive(Clone, Copy)]
 enum At {
     Font(u32),
@@ -16,7 +11,6 @@ enum At {
 
 type Record = ([u8; 4], At, u32);
 
-/// The table records of `font`.
 fn font_records(font: &[u8]) -> Vec<Record> {
     let count = u16::from_be_bytes([font[4], font[5]]) as usize;
     (0..count)
@@ -30,8 +24,6 @@ fn font_records(font: &[u8]) -> Vec<Record> {
         .collect()
 }
 
-/// A font file: a new table directory of `records` (sorted by tag), then `font`, then
-/// `extra`.
 fn assemble(font: &[u8], mut records: Vec<Record>, extra: &[u8]) -> Vec<u8> {
     records.sort_by_key(|record| record.0);
     let directory = (12 + 16 * records.len()) as u32;
@@ -54,7 +46,6 @@ fn assemble(font: &[u8], mut records: Vec<Record>, extra: &[u8]) -> Vec<u8> {
     out
 }
 
-/// `font` with `data` as its table `tag`, in place of its own table of that tag.
 fn with_table(font: &[u8], tag: &[u8; 4], data: &[u8]) -> Vec<u8> {
     let mut records: Vec<Record> = font_records(font)
         .into_iter()
@@ -68,7 +59,6 @@ fn utf16(text: &str) -> Vec<u8> {
     text.encode_utf16().flat_map(u16::to_be_bytes).collect()
 }
 
-/// A `name` table of `records`: platform, encoding, language, name ID, and the bytes.
 fn name_records(records: &[(u16, u16, u16, u16, Vec<u8>)]) -> Vec<u8> {
     let count = records.len() as u16;
     let mut out = Vec::new();
@@ -89,29 +79,24 @@ fn name_records(records: &[(u16, u16, u16, u16, Vec<u8>)]) -> Vec<u8> {
     out
 }
 
-/// Lexend with a `name` table of `records`.
 fn named(records: &[(u16, u16, u16, u16, Vec<u8>)]) -> Vec<u8> {
     with_table(LEXEND, b"name", &name_records(records))
 }
 
-/// Windows records of English (US) for the family IDs 1 and 16.
 fn windows_family(bytes: Vec<u8>) -> Vec<(u16, u16, u16, u16, Vec<u8>)> {
     vec![(3, 1, 0x0409, 1, bytes.clone()), (3, 1, 0x0409, 16, bytes)]
 }
 
-/// Mac Roman records of English for the family IDs 1 and 16.
 fn mac_family(text: &str) -> Vec<(u16, u16, u16, u16, Vec<u8>)> {
     let bytes = text.as_bytes().to_vec();
     vec![(1, 0, 0, 1, bytes.clone()), (1, 0, 0, 16, bytes)]
 }
 
-/// The names that the `name` table of the font of the app gives.
 fn names_of(face: &FontFace) -> Names {
     let font = FontRef::new(&face.data).unwrap();
     names(font.table_data(tag(b"name")).unwrap().as_bytes()).unwrap()
 }
 
-/// The text system finds the font by the family that the app shows, and by no other.
 fn assert_found_by_its_family(face: &FontFace) {
     let names = names_of(face);
     assert_eq!(names.family, face.family);
@@ -196,8 +181,7 @@ fn a_family_of_blank_fillers_is_no_name() {
     assert_eq!(read_faces(&named(&records)), Err(FontError::NoName));
 }
 
-/// A `name` table of thousands of records, with the family at its end and no PostScript
-/// name: the font of the app has the family and a PostScript name, which `fontdb` needs.
+/// `fontdb` needs a PostScript name.
 #[test]
 fn a_family_after_thousands_of_records_is_found() {
     let mut records: Vec<_> = (0..5000)
@@ -243,7 +227,6 @@ fn a_family_that_hides_or_imitates_a_family_of_the_app_takes_it() {
     assert_eq!(reserved_family(&own), None);
 }
 
-/// The value of the signed 16-bit field at `at` of the table `name` of `data`.
 fn field(data: &[u8], name: &[u8; 4], at: usize) -> i16 {
     let font = FontRef::new(data).unwrap();
     let table = font.table_data(tag(name)).unwrap();
@@ -264,7 +247,6 @@ fn vertical_metrics_at_the_edges_stay_within_four_ems() {
         .copy_from_slice(&[0x7f, 0xff, 0x80, 0x00, 0x7f, 0xff, 0xff, 0xff, 0xff, 0xff]);
     let faces = read_faces(&edges).unwrap();
     let data = &faces[0].data;
-    // Lexend has 1,000 units to the em.
     assert_eq!(field(data, b"hhea", 4), 4000);
     assert_eq!(field(data, b"hhea", 6), -4000);
     assert_eq!(field(data, b"hhea", 8), 4000);
@@ -297,8 +279,6 @@ fn a_collection_whose_count_lies_gives_the_faces_that_it_holds() {
 
 #[test]
 fn records_of_tables_that_the_app_does_not_read_are_not_copied() {
-    // 300 records of unknown tables over one region of 1 MiB, and 9,000 empty records at
-    // the offset 0.
     let mut records = font_records(LEXEND);
     for i in 0..300u32 {
         let tag: [u8; 4] = format!("t{i:03}").into_bytes().try_into().unwrap();
@@ -317,8 +297,6 @@ fn records_of_tables_that_the_app_does_not_read_are_not_copied() {
     );
 }
 
-/// A family record longer than `MAX_NAME_RECORD` gives no name, even if the clean text
-/// rule would leave a short name of it: the reader does not decode such a record.
 #[test]
 fn a_family_record_over_the_limit_of_bytes_gives_no_name() {
     let mut long = "Long".to_owned();
@@ -333,9 +311,6 @@ fn a_family_record_over_the_limit_of_bytes_gives_no_name() {
     assert_eq!(faces[0].names, vec!["Zoo Hostile Sans".to_owned()]);
 }
 
-/// A `name` table whose 10,000 Mac family records all name one string of 65,535 bytes,
-/// and then the records of the font: the reader skips the long
-/// records and takes the family of the font.
 #[test]
 fn many_family_records_that_share_a_long_string_are_skipped() {
     let shared = 10_000u16;
@@ -347,7 +322,6 @@ fn many_family_records_that_share_a_long_string_are_skipped() {
     for value in [0u16, count, u16::MAX] {
         table.extend_from_slice(&value.to_be_bytes());
     }
-    // The string data starts at 65,535, inside the records: each offset counts from there.
     let start = u32::from(u16::MAX);
     let at = |place: u32| u16::try_from(place - start).unwrap();
     let family_at = storage;

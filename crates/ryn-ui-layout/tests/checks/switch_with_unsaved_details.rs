@@ -1,8 +1,3 @@
-//! A switch of the library while "Edit details" (of one book or of many books) has changes
-//! that the library does not have. The sheet closed, and the typed changes were lost without
-//! a word. Now the window asks "Discard N changes?" first and keeps its library, and the user
-//! switches again after the answer.
-
 use crate::common;
 
 use std::path::PathBuf;
@@ -19,7 +14,6 @@ use ryn_view::settings::state::Tab;
 use crate::import_over_a_sheet::{import_into, two_libraries};
 use crate::quit_with_unsaved_details::{TYPED, asks_first, click, type_description};
 
-/// "Edit details" of a book of the first of two libraries over `fake`.
 fn sheet_over(
     cx: &mut TestAppContext,
     fake: Fake,
@@ -34,13 +28,11 @@ fn shown(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> String {
     view.read_with(vcx, |v, _| v.state.library.current.clone().unwrap().0)
 }
 
-/// The window keeps the library, the sheet, and the typed description, and asks.
 fn asks_and_stays(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
     assert_eq!(shown(view, vcx), "home", "the library switched");
     asks_first(view, vcx);
 }
 
-/// ⌘2. "Keep editing" keeps the text, and after "Discard changes" the key switches.
 #[test]
 fn the_key_of_another_library_asks_first() {
     let mut cx = TestAppContext::single();
@@ -69,7 +61,6 @@ fn the_key_of_another_library_asks_first() {
     assert_eq!(shown(&view, vcx), "work");
 }
 
-/// A sheet without a change closes with the switch, as before.
 #[test]
 fn the_key_of_another_library_closes_an_unchanged_sheet() {
     let mut cx = TestAppContext::single();
@@ -80,7 +71,6 @@ fn the_key_of_another_library_closes_an_unchanged_sheet() {
     assert!(!view.read_with(vcx, |v, _| v.edit_open()));
 }
 
-/// The sheet of many books, with a tag that is typed and not yet in its list.
 #[test]
 fn the_key_of_another_library_asks_for_many_books_too() {
     let mut cx = TestAppContext::single();
@@ -111,7 +101,6 @@ fn the_key_of_another_library_asks_for_many_books_too() {
     });
 }
 
-/// "Open" of Settings › Libraries.
 #[test]
 fn open_of_settings_asks_first() {
     let mut cx = TestAppContext::single();
@@ -125,9 +114,6 @@ fn open_of_settings_asks_first() {
     asks_and_stays(&view, vcx);
 }
 
-/// Settings › Other devices while the app shows `connection`, over the sheet of many books
-/// with a typed tag. `step` changes the server to `next`: the change waits, and goes on after
-/// "Discard changes".
 fn a_change_of_the_server_asks_first(
     connection: Connection,
     next: Connection,
@@ -136,7 +122,6 @@ fn a_change_of_the_server_asks_first(
     let mut cx = TestAppContext::single();
     let mut fake = two_libraries();
     fake.connection = connection.clone();
-    // The two windows of the app show the connection of one server.
     let next_connection = fake.next_connection.clone();
     let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 1200.);
     update(&view, vcx, |v, _, cx| {
@@ -182,7 +167,6 @@ fn a_change_of_the_server_asks_first(
     assert_eq!(shown(vcx), next);
 }
 
-/// "Connect" of Settings › Other devices.
 #[test]
 fn a_connection_to_another_device_asks_first() {
     a_change_of_the_server_asks_first(
@@ -197,7 +181,6 @@ fn a_connection_to_another_device_asks_first() {
     );
 }
 
-/// "Pair" with the code of the other device. The typed code stays while the window asks.
 #[test]
 fn a_pairing_with_a_code_asks_first() {
     a_change_of_the_server_asks_first(
@@ -214,7 +197,6 @@ fn a_pairing_with_a_code_asks_first() {
     );
 }
 
-/// "Disconnect…" and its alert: the libraries of this device show again.
 #[test]
 fn a_disconnect_from_another_device_asks_first() {
     let connected = Connection {
@@ -229,7 +211,6 @@ fn a_disconnect_from_another_device_asks_first() {
     });
 }
 
-/// An import from calibre into another library: its sheet stays open under the question.
 #[test]
 fn an_import_into_another_library_asks_first() {
     let mut cx = TestAppContext::single();
@@ -246,7 +227,6 @@ fn an_import_into_another_library_asks_first() {
     assert_eq!(shown(&view, vcx), "work");
 }
 
-/// The library "work" has the book file that the user opens on the desktop.
 #[test]
 fn a_book_file_of_another_library_asks_first() {
     let mut cx = TestAppContext::single();
@@ -261,8 +241,6 @@ fn a_book_file_of_another_library_asks_first() {
     asks_and_stays(&view, vcx);
 }
 
-/// No library has the book file, which covers the sheet, and the user adds it to the library
-/// "work".
 #[test]
 fn the_add_of_a_book_file_to_another_library_asks_first() {
     let mut cx = TestAppContext::single();

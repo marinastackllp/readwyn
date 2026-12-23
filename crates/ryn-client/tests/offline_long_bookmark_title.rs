@@ -1,12 +1,3 @@
-//! A bookmark that the user makes in a kept book while the other Mac is away reaches that
-//! Mac also if the table-of-contents entry of the place has a title of more than 4,096
-//! bytes.
-//!
-//! As in `tests/offline_flush.rs`: the business logic of the other Mac (`Core`) is the
-//! server, and `Offline` is the part of the client that keeps the books and the queue.
-//! `Client::add_bookmark` calls `Offline::queue_bookmark` while the book reads from its
-//! copy, and `Client::check_connection` sends the queue with `Offline::flush`.
-
 use std::path::Path;
 use std::sync::Arc;
 
@@ -55,7 +46,6 @@ fn a_queued_bookmark_with_a_long_entry_title_reaches_the_other_mac() {
     let core = core(&paths);
     let library = core.create_library("Books").unwrap().id;
 
-    // A book whose table of contents has one long entry (about 4,400 bytes).
     let long_title = format!(
         "Chapter One, in which {}",
         "the long road goes on and on past the hills ".repeat(100)
@@ -75,14 +65,11 @@ fn a_queued_bookmark_with_a_long_entry_title_reaches_the_other_mac() {
     assert_eq!(report.added.len(), 1, "{report:?}");
     let book = report.added[0];
 
-    // The MacBook keeps the book: "Available offline".
     let offline = offline_at(&dir.path().join("Offline"));
     let detail = core.book(&library, book).unwrap();
     let kept = core.book_file(&library, book).unwrap();
     offline.keep_book(&library, &detail, &kept, false).unwrap();
 
-    // The iMac cannot be reached. The book opens from its copy, and the user presses ⌘D
-    // at the start of each chapter.
     let reader = offline.open_reader(&library, book).unwrap();
     let mark = |index: usize| {
         let entry = &reader.toc[index];
@@ -99,13 +86,11 @@ fn a_queued_bookmark_with_a_long_entry_title_reaches_the_other_mac() {
         "precondition: the bookmark of the copy has the long entry title: {:?}",
         made.title.as_deref().map(str::len)
     );
-    // The copy shows the bookmarks while they wait.
     offline.close_reader(&library, book);
     let again = offline.open_reader(&library, book).unwrap();
     assert!(again.bookmarks.iter().any(|b| b.id == made.id));
     offline.close_reader(&library, book);
 
-    // The iMac is back, and the queue goes.
     offline.flush(&*core).unwrap();
     assert!(offline.queued().is_empty(), "nothing waits any more");
     let bookmarks = core.book(&library, book).unwrap().bookmarks;

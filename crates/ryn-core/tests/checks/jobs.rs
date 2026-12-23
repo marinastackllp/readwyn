@@ -105,7 +105,6 @@ fn an_import_goes_into_a_library_that_never_had_a_book() {
     assert_eq!(finished(&env, job.id).state, JobState::Done);
     assert_eq!(books(&env, &mine.id), 8);
     assert_eq!(env.core.libraries().unwrap().len(), 1);
-    // A book keeps its calibre ID in a library that never had a book.
     let dune = env.core.book(&mine.id, BookId(1)).unwrap();
     assert_eq!(dune.row.title, "Dune");
     assert_eq!(dune.origin, ryn_api::BookOrigin::Calibre { book: 1 });
@@ -211,8 +210,6 @@ fn the_next_process_gives_no_id_that_an_earlier_one_gave() {
     assert_eq!(error.kind, ErrorKind::NotFound);
 }
 
-/// The commit file of a compaction does not go (here a folder takes its name): the
-/// compaction is done, and the job tells the error as a warning instead of dropping it.
 #[test]
 fn a_compaction_job_whose_commit_file_does_not_go_warns() {
     let env = Env::new();

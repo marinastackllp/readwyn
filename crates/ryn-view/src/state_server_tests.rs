@@ -12,7 +12,6 @@ fn a_time_reads_as_how_long_ago() {
 
 #[test]
 fn the_connected_macs_are_counted_in_words() {
-    // On Linux: "computers" (`ryn_api::system`).
     assert_eq!(
         macs_connected(0),
         ryn_api::system::words("No Macs connected")

@@ -1,8 +1,3 @@
-//! The alert of "Remove from device" (`BookRemoveFromDevice.dc.html`): the item of the "…"
-//! menu and the button of the Details tab ask first. The default button syncs Device →
-//! Readwyn first and removes the copy only after that sync; the danger button removes it
-//! at once; Cancel and Escape remove nothing.
-
 use crate::common;
 
 use std::path::PathBuf;
@@ -17,7 +12,6 @@ use ryn_view::state::Screen;
 
 const MOUNT: &str = "/Volumes/KOBOeReader";
 
-/// The Kobo Clara 2E is connected, and holds a copy of each book as KEPUB.
 fn on_the_kobo(mut books: Fake) -> Fake {
     books.devices = vec![DeviceInfo {
         name: "KOBOeReader".into(),
@@ -38,15 +32,12 @@ fn on_the_kobo(mut books: Fake) -> Fake {
     books
 }
 
-/// The calls of `remove_from_device` so far.
 fn removals(books: &Fake) -> common::Shared<(BookId, PathBuf)> {
     books.removed_from_device.clone()
 }
 
 fn alert_open(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> bool {
     let state = view.read_with(vcx, |v, _| v.state.book.confirm_device_removal.is_some());
-    // The bounds of a frame stay in `debug_bounds` after the element goes: only an open
-    // alert can be checked by its bounds.
     if state {
         assert!(
             vcx.debug_bounds("remove-device-alert").is_some(),
@@ -56,7 +47,6 @@ fn alert_open(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> bool
     state
 }
 
-/// The page of Middlemarch with "More actions" open, then a click on "Remove from device".
 fn ask_from_the_page_menu(
     cx: &mut TestAppContext,
 ) -> (
@@ -74,8 +64,6 @@ fn ask_from_the_page_menu(
     (view, vcx, removed)
 }
 
-/// The item of the menu opens the alert, which names the book and the device, takes the
-/// focus, and removes nothing yet.
 #[test]
 fn the_menu_item_asks_first_and_removes_nothing() {
     let mut cx = TestAppContext::single();
@@ -90,8 +78,6 @@ fn the_menu_item_asks_first_and_removes_nothing() {
             .any(|d| d == "Remove “Middlemarch” from Kobo Clara 2E?"),
         "{dialogs:?}"
     );
-    // The alert has the focus: Tab stays in it, on its three buttons. The first is the
-    // default button, under the tag "Experimental".
     assert!(
         press_to(vcx, "tab", 1, Role::Button, "Sync first, then remove"),
         "Tab reaches the default button first: {:?}",
@@ -155,8 +141,6 @@ fn the_danger_button_removes_the_copy_once() {
     assert_eq!(view.read_with(vcx, |v, _| v.state.screen), Screen::Book);
 }
 
-/// The menu of a book over the library asks first too: the alert shows over the library,
-/// which stays, and Escape closes it.
 #[test]
 fn the_menu_over_the_library_asks_first_and_the_library_stays() {
     let mut cx = TestAppContext::single();
@@ -181,9 +165,6 @@ fn the_menu_over_the_library_asks_first_and_the_library_stays() {
     assert!(removed.lock().unwrap().is_empty());
 }
 
-/// The page of Middlemarch, whose copy is on the Kobo, with the alert of "Remove from
-/// device" open and the focus on its default button "Sync first, then remove". The preview
-/// of Device → Readwyn of the Kobo is `sync`.
 fn ask_with_the_sync(
     cx: &mut TestAppContext,
     sync: Option<SyncPreview>,
@@ -208,8 +189,6 @@ fn ask_with_the_sync(
     (view, vcx, removed)
 }
 
-/// A preview of Device → Readwyn of the Kobo with no change of Middlemarch: the sync first
-/// applies nothing.
 fn nothing_of_middlemarch() -> SyncPreview {
     SyncPreview {
         id: 1,
@@ -224,7 +203,6 @@ fn nothing_of_middlemarch() -> SyncPreview {
     }
 }
 
-/// The default button reads the device first, and then removes the copy.
 #[test]
 fn the_default_button_syncs_first_and_then_removes_the_copy() {
     let mut cx = TestAppContext::single();
@@ -238,12 +216,9 @@ fn the_default_button_syncs_first_and_then_removes_the_copy() {
     );
 }
 
-/// A sync first that does not complete stops the removal: the copy stays, and the message
-/// says why.
 #[test]
 fn a_sync_first_that_fails_removes_nothing_and_says_so() {
     let mut cx = TestAppContext::single();
-    // The Fake has no preview: the sync gives an error.
     let (view, vcx, removed) = ask_with_the_sync(&mut cx, None);
     press(vcx, "enter");
     settle(vcx);
@@ -257,8 +232,6 @@ fn a_sync_first_that_fails_removes_nothing_and_says_so() {
     );
 }
 
-/// The line under the cover is 17 px high (`.sm` of `Book.dc.html`), not the 20 px of the
-/// body text.
 #[test]
 fn the_line_of_the_device_under_the_cover_is_17_px_high() {
     let mut cx = TestAppContext::single();

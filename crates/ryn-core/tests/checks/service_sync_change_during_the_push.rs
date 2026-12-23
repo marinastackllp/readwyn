@@ -1,13 +1,9 @@
-//! A book that the reader changes while a reading-service sync sends its older value: the
-//! next sync sends the change. It never takes the value back that the app itself sent.
-
 use ryn_api::calls::*;
 use ryn_api::{ServiceDirection, ServiceField, Timestamp};
 use ryn_core::Core;
 
 use super::service_sync_race::{Connected, PIRANESI, START, connected, remote_piranesi, sync_all};
 
-/// A library whose Piranesi has 3 stars here, on the service, and in the base.
 fn synced_with_3_stars() -> Connected {
     let env = connected();
     env.core.set_rating(&env.lib, PIRANESI, Some(12)).unwrap();
@@ -29,8 +25,6 @@ fn review(env: &Connected) -> Option<String> {
     env.core.book(&env.lib, PIRANESI).unwrap().review
 }
 
-/// Sets 4 stars and syncs. Before the service takes the push, `change` runs, and a minute
-/// goes by: the push is the newer change of the book.
 fn sync_4_stars_and_during_the_push(
     env: &Connected,
     change: impl FnOnce(&Core, &ryn_api::LibraryId) + Send + 'static,
@@ -46,7 +40,6 @@ fn sync_4_stars_and_during_the_push(
     env.clock.advance(3600);
 }
 
-/// Syncs again, with the changes that start with a tick.
 fn the_next_sync_sends_the_rating(env: &Connected, stars: u8) {
     assert_eq!(rating(env), Some(stars), "the change stays in the library");
     let preview = env
@@ -98,8 +91,6 @@ fn a_rating_set_back_while_a_sync_sends_the_new_one_goes_with_the_next_sync() {
     the_next_sync_sends_the_rating(&env, 12);
 }
 
-/// The service has a review that is new since the last sync: the sync takes it, and sends
-/// the rating.
 fn write_a_review_on_the_service(env: &Connected) {
     let mut book = remote_piranesi(Some("Written on the service"), START + 1_800_000);
     book.state.rating = Some(12);

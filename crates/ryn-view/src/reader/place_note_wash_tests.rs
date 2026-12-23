@@ -1,7 +1,3 @@
-//! The wash of the note that "Go to the note" reached (`ReaderFootnoteEnd.dc.html`,
-//! `.fnote.go`): the accent wash on the block of the printed note, until the page turns,
-//! the reader jumps, or a click on the page.
-
 use super::*;
 use ryn_api::{Inline, ReaderBook, RenderBlock, RenderChapter, RunStyle, StyledRun, TextBlock};
 use std::sync::Arc;
@@ -23,8 +19,6 @@ fn block(text: &str, start: u32) -> RenderBlock {
     })
 }
 
-/// A paragraph (0..40), the rule of the notes at 41, and the note "The tide tables came
-/// from the harbour office." (43..88).
 fn model() -> ReaderModel {
     let book = ReaderBook {
         book: BookId(7),
@@ -69,7 +63,6 @@ fn go_to_the_note_washes_the_note_until_a_turn_or_a_jump() {
     model.go_to(0, 43);
     model.wash_note(0, 43);
     assert_eq!(model.place.note_wash, Some((0, 43..88)));
-    // A turn of the page ends the wash.
     model.begin_turn(
         SpreadRef {
             chapter: 0,
@@ -79,13 +72,10 @@ fn go_to_the_note_washes_the_note_until_a_turn_or_a_jump() {
         Instant::now(),
     );
     assert_eq!(model.place.note_wash, None);
-    // A caret inside the note washes the whole note.
     model.wash_note(0, 60);
     assert_eq!(model.place.note_wash, Some((0, 43..88)));
-    // A jump ends it.
     model.go_to(0, 0);
     assert_eq!(model.place.note_wash, None);
-    // No text block holds the place of the rule: nothing is washed.
     model.wash_note(0, 41);
     assert_eq!(model.place.note_wash, None);
 }

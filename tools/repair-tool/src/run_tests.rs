@@ -5,8 +5,6 @@ fn a_stop_ends_the_group_of_each_timeout_child_and_no_other_child() {
     let dir = tempfile::tempdir().expect("temp");
     let other = dir.path().join("other");
     let grandchild = dir.path().join("grandchild");
-    // A parent with two children `timeout` (the second with a child of its own, as `cargo`
-    // under `timeout`) and one other child that must end on its own.
     let script = format!(
         "timeout 60 sleep 60 & timeout 60 sh -c '(sleep 3; touch {g}) & sleep 60' & \
          (sleep 2; touch {o}) & wait",
@@ -37,8 +35,6 @@ fn a_stop_ends_the_group_of_each_timeout_child_and_no_other_child() {
 
 #[test]
 fn a_stop_also_ends_a_command_that_starts_just_after_the_signal() {
-    // The child `timeout` starts 300 ms after the stop begins, as a command whose thread
-    // read `signalled()` just before the signal.
     let start = Instant::now();
     let mut parent = Command::new("sh")
         .args(["-c", "sleep 0.3; timeout 60 sleep 60 & wait"])

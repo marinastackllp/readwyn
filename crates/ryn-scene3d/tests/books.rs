@@ -1,6 +1,3 @@
-//! The books of the scene as physical objects: no two books intersect, and no marker passes
-//! through the shelf above.
-
 use ryn_api::{BookId, Genre, Library3dBook, ReadingStatus, Rgb, SeriesRef};
 use ryn_library3d::Tier;
 use ryn_render3d::{BookInstance, Marker};
@@ -87,8 +84,6 @@ fn rotate(q: [f32; 4], v: V) -> V {
     ]
 }
 
-/// How deep two book boxes overlap (metres): the smallest overlap over the 15 separating
-/// axes; 0 or less if they do not touch.
 fn overlap(a: &BookInstance, b: &BookInstance) -> f32 {
     let axes = |i: &BookInstance| {
         [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]].map(|e| rotate(i.rotation, e))

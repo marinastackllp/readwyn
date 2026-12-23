@@ -1,7 +1,3 @@
-//! The key of the server is made off the start path: `Server::with_lock` returns before
-//! the secrets answer, and the key is still stored as `server-identity` at the first
-//! start.
-
 use std::collections::HashMap;
 use std::sync::mpsc;
 use std::sync::{Arc, Condvar, Mutex};
@@ -14,7 +10,6 @@ use ryn_server::server::SERVER_KEY_SECRET;
 use ryn_server::{LibraryLock, Server, ServerConfig};
 use ryn_store::StepClock;
 
-/// Secrets that answer only after the test opens the gate, as a slow Keychain does.
 #[derive(Default)]
 struct GatedSecrets {
     open: Mutex<bool>,
@@ -76,8 +71,6 @@ impl SecretStore for GatedSecrets {
     }
 }
 
-/// Secrets of a locked collection that does not show its items (KeePassXC with a locked
-/// database): a read finds nothing, and a store asks for the password first.
 struct HiddenSecrets {
     locked: Mutex<bool>,
     values: MemorySecrets,
@@ -180,8 +173,6 @@ fn release_waits_until_the_key_is_stored() {
         releasing.release();
         let _ = tx.send(());
     });
-    // The key thread waits at the gate: the server must not give up the lock before
-    // its key is stored, or a second server of this process could store another key.
     let early = released.recv_timeout(Duration::from_millis(300));
     secrets.open();
     assert!(
@@ -198,9 +189,6 @@ fn release_waits_until_the_key_is_stored() {
     assert!(!server.holds_libraries());
 }
 
-/// A stored key that does not parse (a newer version stored it, or it is damaged) stays as
-/// it is: the server makes no new key over it. While the key does not read, no other
-/// device connects or pairs, and the status of the server says why.
 #[test]
 fn a_stored_key_that_does_not_parse_stays() {
     let secrets = Arc::new(GatedSecrets::default());
@@ -242,8 +230,6 @@ fn a_stored_key_that_does_not_parse_stays() {
     assert_eq!(secrets.stored().as_deref(), Some(damaged));
 }
 
-/// A stored key that a locked collection hides stays, and the server uses it once the
-/// collection is unlocked: the devices that paired with it still connect.
 #[test]
 fn a_stored_key_that_a_locked_collection_hides_stays_and_is_used() {
     let key = HybridKey::generate();

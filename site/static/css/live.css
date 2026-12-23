@@ -1,15 +1,8 @@
-/* The live screens of the app (site/templates/live.html) on the landing page and the features
-   page: the frame, the covers, and the reader. The page gives --win-sh, --surface, and --ease.
-   The screens that only the features page shows have their styles in story.css. */
-
-/* Live screens (live.html, live.js): a window of the app drawn at its own size (--w × --h) and
-   scaled to the frame. */
 .screen { position: relative; width: 100%; aspect-ratio: calc(var(--w) / var(--h)); container-type: inline-size; border-radius: 12px; overflow: hidden; box-shadow: var(--win-sh); background: var(--surface); isolation: isolate; }
 .screen-in { position: absolute; left: 0; top: 0; transform-origin: 0 0; --sk: tan(atan2(100cqw, calc(var(--w) * 1px))); transform: scale(var(--sk)); }
 .qz { text-align: left; }
 .qz .win, .qz .rd-win { font-size: 13.5px; line-height: 20px; }
 
-/* Covers drawn in CSS */
 .qz .cv { background: var(--bg); color: var(--fg); container-type: inline-size; display: flex; flex-direction: column; justify-content: space-between; align-items: center; text-align: center; padding: 14% 9% 11%; }
 .qz .cv-art { position: absolute; inset: 0; pointer-events: none; }
 .qz .cv-t { position: relative; z-index: 1; font-family: Literata, Georgia, serif; font-weight: 500; font-size: 15cqw; line-height: 1.06; letter-spacing: -.015em; text-wrap: balance; }
@@ -34,7 +27,6 @@
 .qz .cv6 { justify-content: flex-start; }
 .qz .cv6 .cv-a { margin-top: 3cqw; }
 
-/* Tiles arrive, fade, and lift */
 .qz .live-grid { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); column-gap: 20px; row-gap: 22px; }
 .qz .live-grid .tile { transition: opacity .55s var(--ease), transform .6s var(--ease), filter .5s; }
 .qz .tile.pend { opacity: 0; transform: translateY(18px) scale(.9); }
@@ -57,7 +49,6 @@
 .qz .notice.ok .bar i { background: var(--positive); }
 .qz .lv-dev { width: 22px; height: 30px; border-radius: 4px; border: 2px solid var(--ink-2); flex: none; }
 
-/* The reader: the leaf that turns, the selection, the Notebook panel, and Listen */
 .qz .leafx { position: absolute; top: 0; bottom: 0; left: 50%; right: 0; transform-style: preserve-3d; transform-origin: 0 50%; transform: perspective(2600px) rotateY(calc(var(--flip, 0) * -180deg)); z-index: 3; }
 .qz .lf { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; background: var(--reader-page); padding: 34px 52px 20px; display: flex; }
 .qz .lf .page { max-width: none; }
@@ -75,7 +66,6 @@
 .qz .nm-at.show { opacity: 1; transform: none; }
 .qz .nm-at svg { width: 16px; height: 16px; }
 .qz .nb-panel { position: absolute; top: 52px; right: 0; bottom: 0; width: 360px; z-index: 5; padding: 22px 22px; background: var(--panel); box-shadow: var(--sh-sheet); display: flex; flex-direction: column; gap: 10px; transform: translateX(calc((1 - var(--nb, 0)) * 110%)); }
-/* Out of the window (--nb 0, live.js "off"), the Notebook is not painted at all. */
 .qz .nb-panel.off { visibility: hidden; }
 .qz .nb-h { display: flex; flex-direction: column; margin-bottom: 6px; }
 .qz .nb-e { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 10px 12px 10px 16px; border-radius: 10px; background: var(--well); overflow: hidden; }
@@ -92,7 +82,6 @@
 .qz .wv i:nth-child(2n) { animation-delay: -.3s; } .qz .wv i:nth-child(3n) { animation-delay: -.6s; } .qz .wv i:nth-child(4n) { animation-delay: -.15s; }
 .still .qz .wv i { animation: none; transform: scaleY(.6); }
 
-/* The Notebook: the list of the books (the styles of Notebook.dc.html) */
 .qz .nbks { flex: 0 0 268px; border-right: 1px solid var(--line); padding: 12px; display: flex; flex-direction: column; gap: 2px; }
 .qz .nbk { display: flex; align-items: center; gap: 12px; padding: 8px; border-radius: 10px; }
 .qz .nbk.on { background: var(--accent-wash); }

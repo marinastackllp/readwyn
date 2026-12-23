@@ -1,8 +1,5 @@
-//! The memory of the layout of a long link: each fragment of a link
-//! shares the one target of its run, with the text of its footnote. Before the fix, each
-//! word of the link held a copy of the target: a link of 10,000 words to a note of 8,000
-//! characters held 80 MB of copies of the note. The test binary counts the bytes that it
-//! holds with its own allocator, so it has only this test.
+//! The test counts the bytes of the whole process with its own allocator, so this binary has only
+//! this test.
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -10,7 +7,6 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use ryn_api::{Inline, LinkTarget, RenderBlock, RenderChapter, RunStyle, StyledRun, TextBlock};
 use ryn_view::reader::layout::{FragmentFont, LayoutConfig, Measure, paginate};
 
-/// The bytes that the test holds now.
 static HELD: AtomicUsize = AtomicUsize::new(0);
 
 struct Counting;
@@ -50,8 +46,6 @@ unsafe impl GlobalAlloc for Counting {
 #[global_allocator]
 static ALLOCATOR: Counting = Counting;
 
-/// Every character is half the size wide; ascent 0.8, descent 0.2 of the size (the
-/// `FakeMeasure` of `crates/ryn-view/src/reader/layout_tests.rs`).
 struct FakeMeasure;
 
 impl Measure for FakeMeasure {
@@ -127,7 +121,6 @@ fn sec_the_fragments_of_a_link_share_its_target() {
             .is_some_and(|note| note.len() == NOTE_CHARS)),
         "each word of the link has the text of the note"
     );
-    // The fragments and the pages take some MB.
     assert!(
         held < 16 * 1024 * 1024,
         "the layout holds {held} bytes: each word of the link holds a copy of the note"

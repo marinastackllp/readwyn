@@ -1,9 +1,3 @@
-//! A highlight made in the reader stores, as its text, only the text that the reader
-//! shows between its ends: not an element with the attribute `hidden`, and not the
-//! readings (`rt`) of ruby. The Notebook, the copy, and the export show the highlight text.
-//! The context of a highlight ("Show context") is the text that the page shows around it,
-//! without that hidden text too.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -23,9 +17,6 @@ fn add_file(env: &Env, lib: &LibraryId, name: &str, epub: &[u8]) -> BookId {
     report.added[0]
 }
 
-/// The EPUB of `spec` with the package version 3.0. The library reads an EPUB 3 as it is,
-/// so the test reads the markup of `spec` with no conversion (the conversion of an EPUB 2
-/// keeps the attribute `hidden` too, from converter 4).
 fn epub3(spec: &BookSpec) -> Vec<u8> {
     use std::io::{Read, Write};
     let mut source = zip::ZipArchive::new(std::io::Cursor::new(books::epub(spec))).unwrap();
@@ -52,8 +43,6 @@ fn epub3(spec: &BookSpec) -> Vec<u8> {
     out.finish().unwrap().into_inner()
 }
 
-/// The canonical range of `from` (its first character) to the end of `to`, as a drag in
-/// the reader from the word `from` to the word `to` selects it.
 fn drag(text: &str, from: &str, to: &str) -> std::ops::Range<u32> {
     let chars = |byte: usize| text[..byte].chars().count() as u32;
     let start = text.find(from).expect("the first word is in the chapter");
@@ -61,8 +50,6 @@ fn drag(text: &str, from: &str, to: &str) -> std::ops::Range<u32> {
     chars(start)..chars(end)
 }
 
-/// Highlights the drag from `from` to `to` in chapter 0 of `book`. It returns the stored
-/// highlight text and the text that the page shows in that range.
 fn highlight(env: &Env, lib: &LibraryId, book: BookId, from: &str, to: &str) -> (String, String) {
     let reader = env.core.open_reader(lib, book).unwrap();
     let detail = env.core.book(lib, book).unwrap();
@@ -104,9 +91,6 @@ fn a_hidden_footnote_is_not_part_of_the_highlight_text() {
             .to_owned(),
         "He lit the lamp and watched the ships pass in the dark.".to_owned(),
     ]];
-    // A note that the markup hides (the attribute `hidden`) stands between the two
-    // paragraphs. The reader hides it and opens it in a popover from its reference. A
-    // footnote `aside` is shown text: the reader prints it.
     spec.blocks = vec![(
         0,
         1,
@@ -150,8 +134,6 @@ fn the_readings_of_ruby_are_not_part_of_the_highlight_text() {
     );
 }
 
-/// Highlights the word `word` in chapter 0 of `book`, as a drag over it in the reader
-/// selects it, and returns the stored highlight.
 fn highlight_word(env: &Env, lib: &LibraryId, book: BookId, word: &str) -> Annotation {
     let reader = env.core.open_reader(lib, book).unwrap();
     let detail = env.core.book(lib, book).unwrap();
@@ -221,9 +203,6 @@ fn the_context_of_a_highlight_has_no_hidden_footnote() {
             .to_owned(),
         "He lit the lamp and watched the ships pass in the dark.".to_owned(),
     ]];
-    // A note that the markup hides (the attribute `hidden`) stands between the two
-    // paragraphs. The reader hides it and opens it in a popover from its reference. A
-    // footnote `aside` is shown text: the reader prints it.
     spec.blocks = vec![(
         0,
         1,

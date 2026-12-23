@@ -6,7 +6,7 @@ publish.workspace = true
 license.workspace = true
 
 [features]
-# The check for deadlocks of the `parking_lot` locks (`deadlock`), for a test build only.
+# For a test build only: it makes each lock slower.
 deadlock = ["dep:parking_lot", "parking_lot/deadlock_detection"]
 
 [dependencies]

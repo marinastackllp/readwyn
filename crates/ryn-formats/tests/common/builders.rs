@@ -3,7 +3,6 @@ use std::io::Write;
 use flate2::Compression;
 use flate2::write::ZlibEncoder;
 
-/// Builds a ZIP file. The first entry is stored, the others are deflated.
 pub fn zip_file(entries: &[(&str, &[u8])]) -> Vec<u8> {
     let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     for (index, (name, bytes)) in entries.iter().enumerate() {
@@ -23,13 +22,10 @@ pub const CONTAINER: &[u8] = br#"<?xml version="1.0"?>
   <rootfiles><rootfile full-path="OPS/package.opf" media-type="application/oebps-package+xml"/></rootfiles>
 </container>"#;
 
-/// A PNG of 1 x 1 black pixel: a cover must decode (`ryn_formats::raster::decodes`).
 pub const PNG: &[u8] =
     b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x01\0\0\0\x01\x08\0\0\0\0\x3a\x7e\x9b\x55\
 \0\0\0\nIDAT\x78\x9c\x63\x60\0\0\0\x02\0\x01\x48\xaf\xa4\x71\0\0\0\0IEND\xae\x42\x60\x82";
 
-/// An EPUB 3 file with refines-based creator roles and title types, a
-/// `belongs-to-collection` series, a `cover-image` item, and a percent-encoded href.
 pub fn epub3() -> Vec<u8> {
     let opf = r##"<?xml version="1.0" encoding="UTF-8"?>
 <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="pub-id">
@@ -106,8 +102,6 @@ pub fn utf16be_with_bom(text: &str) -> Vec<u8> {
     out
 }
 
-/// Builds a PDF from object bodies (object `i + 1` is `objects[i]`) and a trailer
-/// dictionary.
 pub fn build_pdf(objects: &[Vec<u8>], trailer: &str) -> Vec<u8> {
     let mut out = b"%PDF-1.5\n%\xE2\xE3\xCF\xD3\n".to_vec();
     let mut offsets = Vec::new();
@@ -135,9 +129,6 @@ pub fn stream(dict: &str, data: &[u8]) -> Vec<u8> {
     out
 }
 
-/// A PDF with a FlateDecode content stream, TJ arrays, the ' operator, a Type0 font
-/// with a ToUnicode CMap, an Info dictionary inside an object stream, and a catalog
-/// language.
 pub fn handmade_pdf() -> Vec<u8> {
     let content = b"BT /F1 12 Tf 72 700 Td [(Hel) -20 (lo) -400 (world)] TJ 0 -14 Td (Second) Tj (line) ' ET\n\
 BT /F2 12 Tf 72 600 Td <00010002> Tj [<0003> -300 <0001>] TJ ET";
@@ -153,7 +144,6 @@ endcmap CMapName currentdict /CMap defineresource pop end end";
     info.extend_from_slice(
         b" /Subject (A short description.) /Keywords (alpha; beta, gamma) /CreationDate (D:2001) >>",
     );
-    // The object stream holds object 9 (the Info dictionary).
     let mut objstm_data = b"9 0 ".to_vec();
     let first = objstm_data.len();
     objstm_data.extend_from_slice(&info);

@@ -1,9 +1,5 @@
-//! The natural order by keys made once: the same order as the rules, for every pair.
-
 use super::*;
 
-/// The rules of the natural order, compared character by character: the reference of
-/// [`NaturalKey`].
 fn reference_cmp(a: &str, b: &str) -> Ordering {
     let mut zeros = Ordering::Equal;
     let (a_chars, b_chars): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
@@ -52,8 +48,6 @@ fn reference_cmp(a: &str, b: &str) -> Ordering {
         .then_with(|| a.cmp(b))
 }
 
-/// The key of a character in the rules: a folder separator before every other character,
-/// then the lowercase form.
 fn char_key(c: char) -> (bool, char) {
     if c == '/' || c == '\\' {
         (false, '/')
@@ -62,8 +56,6 @@ fn char_key(c: char) -> (bool, char) {
     }
 }
 
-/// Names of up to 12 characters from a small alphabet: digits, letters of both cases,
-/// separators, and letters outside ASCII.
 fn names(count: usize) -> Vec<String> {
     let alphabet: Vec<char> = "0019aAbZ-/._ éÉİß\u{0}".chars().collect();
     let mut seed: u64 = 2026;
@@ -87,7 +79,6 @@ fn names(count: usize) -> Vec<String> {
 #[test]
 fn the_keys_give_the_order_of_the_rules() {
     let mut names = names(400);
-    // Long runs, runs with leading zeros, and runs of more than 9 and 240 digits.
     for name in [
         "p7",
         "p007",

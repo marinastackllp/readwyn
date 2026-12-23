@@ -1,9 +1,6 @@
-// Recorded input traces and their checks, without three.js, so that Node (movement.mjs) and the
-// page (main.js, `run=NAME`) play the same traces.
-//
 // A trace (traces/*.json) is {name, about, scenes, start, do}. `scenes` lists where it plays, for
 // example ["nook:22", "hall:60000"], or ["all"]. `start` is an anchor (see `anchors`). `do` is a
-// list of actions that play one after the other, like a person at the keyboard and the mouse:
+// list of actions that play one after the other:
 //
 // | Action | What it does |
 // |---|---|
@@ -19,10 +16,6 @@
 // | {"search": 0.5} | Searches for a book: glides to it, then takes it out. |
 // | {"take": "aimed"} or {"take": 120} | Takes out the book under the crosshair, or a given book. |
 // | {"putBack": true} | Puts the book back. |
-//
-// The app is an adapter with: keyDown(code), keyUp(code), mouse(dx, dy), pose(), lookSpeed,
-// anchor(name), glideToBook(i), glideToRoom(k), search(i), take(i | 'aimed'), putBack(), gliding,
-// taking, bookCount, roomCount.
 
 import { EYE, LOOK, RUN, WALK, TURN, JUMP_HEIGHT, GRAVITY } from './player.js';
 import { GLIDE_TURN } from './glide.js';
@@ -34,7 +27,6 @@ const wrap = (a) => a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
 const smooth = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 const DEG = Math.PI / 180;
 
-// Named places of each scene: feet at (x, y, z), and a yaw (0 looks along -z, π/2 along -x).
 export function anchors(name, plan) {
   const a = { spawn: { ...SPAWN[name] } };
   if (name === 'nook') {
@@ -104,7 +96,7 @@ export class TraceRunner {
     this.rem = { x: 0, y: 0 };
   }
 
-  // Mouse pixels for a turn of `yaw` and `pitch` radians, in whole pixels like a real mouse.
+  // In whole pixels, like a real mouse.
   mouseFor(yaw, pitch) {
     const k = LOOK * (this.app.lookSpeed ?? 1);
     this.rem.x += -yaw / k;
@@ -132,7 +124,6 @@ export class TraceRunner {
     return p;
   }
 
-  // One frame: plays the actions that are due, before the app updates.
   frame(dt) {
     if (this.done) return;
     this.time += dt;
@@ -151,7 +142,6 @@ export class TraceRunner {
     }
   }
 
-  // Returns the step function of an action: called each frame with dt, true when the action ends.
   begin(act) {
     const app = this.app;
     let t = 0;
@@ -242,9 +232,6 @@ export class TraceRunner {
   }
 }
 
-// --- Frames and their checks ---
-
-// One frame of a recording: the camera pose and the state of the player after the frame.
 export function recordFrame(rec, { t, dt, pose, player, world, gliding, glideMax, taking, mouseYaw, mousePitch }) {
   const feet = player.y;
   const wish = player.wish();
@@ -258,7 +245,6 @@ export function recordFrame(rec, { t, dt, pose, player, world, gliding, glideMax
     }
   }
   const inFloor = !gliding && world.groundAt(player.x, player.z, feet + PLAYER.step - 0.01) > feet + 0.002;
-  // A glide keeps the camera 0.15 m from every solid.
   const gpen = gliding ? world.penetration(pose.x, pose.z, pose.y - EYE, 0.15) : 0;
   rec.push({
     t, dt, x: pose.x, y: pose.y, z: pose.z, yaw: pose.yaw, pitch: pose.pitch,
@@ -269,7 +255,6 @@ export function recordFrame(rec, { t, dt, pose, player, world, gliding, glideMax
 
 const JUMP_AIR = (2 * Math.sqrt(2 * GRAVITY * JUMP_HEIGHT)) / GRAVITY;
 
-// Checks a recording. Returns {failures: [...], stats}.
 export function checkFrames(rec, { label = '' } = {}) {
   const fail = [];
   const add = (i, msg) => {
@@ -277,11 +262,8 @@ export function checkFrames(rec, { label = '' } = {}) {
     else if (fail.length === 40) fail.push(`${label}: more failures`);
   };
   let stuckSince = null, airSince = null;
-  // The highest speed that a frame may have: the running speed, or the speed of a glide that a key
-  // stopped, as it fades.
   let cap = RUN;
   const stats = { frames: rec.length, maxPen: 0, maxEyeAcc: 0, stuck: 0, jumps: 0, maxSpeed: 0, overshoot: 0 };
-  // Frames near a jump or a landing, where the eye may change its vertical speed at once.
   const ballistic = rec.map((r) => !r.onGround);
   const nearBallistic = (i) => {
     for (let k = Math.max(0, i - 4); k <= Math.min(rec.length - 1, i + 4); k++) if (ballistic[k]) return true;
@@ -298,32 +280,27 @@ export function checkFrames(rec, { label = '' } = {}) {
     cap = r.gliding ? Math.max(RUN, r.glideMax) : Math.max(RUN, cap * Math.exp(-4 * r.dt));
     if (player && r.onGround) stats.maxSpeed = Math.max(stats.maxSpeed, r.speed);
     if (player && r.onGround && r.speed > cap * 1.01) add(i, `speed ${r.speed.toFixed(2)} m/s is above the running speed (or the fading speed of a glide)`);
-    // A fall: in the air longer than a jump.
     if (!r.onGround && !r.gliding) {
       // A landing and a new jump within one frame start a new time in the air.
       if (p && r.landings !== p.landings) airSince = r.t - r.dt;
       airSince ??= r.t - r.dt;
       if (r.t - airSince > JUMP_AIR + 0.08) { add(i, `in the air for ${(r.t - airSince).toFixed(2)} s: a fall`); airSince = Infinity; }
     } else airSince = null;
-    // Stuck: a movement key is held, the way is open, and the player does not move.
     if (player && r.wishing && r.open && r.onGround && r.speed < 0.05) {
       stuckSince ??= r.t;
       if (r.t - stuckSince > 0.1) { add(i, `stuck at (${r.x.toFixed(2)}, ${r.z.toFixed(2)}) while a key is held and the way is open`); stats.stuck++; stuckSince = Infinity; }
     } else stuckSince = null;
     if (!p) continue;
     const dt = r.dt;
-    // Sudden jumps of the camera position.
     const dh = Math.hypot(r.x - p.x, r.z - p.z), dv = Math.abs(r.y - p.y);
     const glide = r.gliding || p.gliding;
     const maxH = glide ? Math.max(r.glideMax, p.glideMax, RUN) * 1.1 * dt + 0.003 : cap * 1.05 * dt + 0.002;
     // A jump (3 m/s) from a stair that the eye climbs (up to 1.5 m/s).
     const maxV = glide ? Math.max(r.glideMax, p.glideMax, RUN) * 1.1 * dt + 0.003 : 4.8 * dt + 0.002;
     if (dh > maxH || dv > maxV) { add(i, `the camera jumped by ${(dh * 100).toFixed(1)} cm across and ${(dv * 100).toFixed(1)} cm up or down in one frame`); stats.jumps++; }
-    // Sudden turns: beyond the mouse and the turning keys.
     const dyaw = Math.abs(r.yaw - p.yaw - r.mouseYaw), dpitch = Math.abs(r.pitch - p.pitch - r.mousePitch);
     const maxYaw = glide ? GLIDE_TURN * 1.05 * dt + 1e-4 : TURN * 1.05 * dt + 1e-4;
     if (dyaw > maxYaw || (!glide && dpitch > 1e-4)) add(i, `the view turned by ${(dyaw / DEG).toFixed(1)}° in one frame without the mouse`);
-    // The height of the eye changes smoothly on the ground: no jolt on a stair, no bounce.
     const n = rec[i + 1];
     if (n && !r.gliding && !p.gliding && !n.gliding && !nearBallistic(i) && Math.abs(n.dt - dt) < 1e-6) {
       const acc = (n.y - 2 * r.y + p.y) / (dt * dt);
@@ -331,7 +308,6 @@ export function checkFrames(rec, { label = '' } = {}) {
       if (Math.abs(acc) > 12) add(i, `the eye height jolts: ${acc.toFixed(1)} m/s²`);
     }
     if (player && r.onGround && !nearBallistic(i)) {
-      // Overshoot: the eye leaves the range of the floor heights of the last half second.
       let lo = Infinity, hi = -Infinity;
       for (let k = i; k >= 0 && rec[k].t > r.t - 0.5; k--) { lo = Math.min(lo, rec[k].feet); hi = Math.max(hi, rec[k].feet); }
       const over = Math.max(r.y - (hi + EYE), lo + EYE - r.y, 0);
@@ -342,25 +318,21 @@ export function checkFrames(rec, { label = '' } = {}) {
   return { failures: fail, stats };
 }
 
-// The speeds and the times of each walk from a standstill with an open way, and of each stop.
 export function walkTimes(rec) {
   const out = { starts: [], stops: [] };
   for (let i = 1; i < rec.length; i++) {
     const r = rec[i], p = rec[i - 1];
-    // A start: the wish goes from zero to a speed while the player stands.
     if (r.wishing && !p.wishing && p.speed < 0.01 && r.onGround) {
       const target = r.wish;
       let t95 = null, end = null, clean = true;
       for (let k = i; k < rec.length && rec[k].t - r.t < 0.6; k++) {
         const q = rec[k];
-        // Only a straight walk on open ground: no wall in the way, no turn.
         if (!q.wishing || Math.abs(q.wx - r.wx) + Math.abs(q.wz - r.wz) > 1e-6 || !q.open || !q.onGround || (k > i && Math.abs(q.yaw - rec[k - 1].yaw) > 1e-9)) { clean = false; break; }
         if (t95 === null && q.speed >= 0.95 * target) t95 = q.t - p.t;
         end = q;
       }
       if (clean && end && end.t - r.t > 0.5) out.starts.push({ t: r.t, target, t95, speed: end.speed });
     }
-    // A stop: the wish goes to zero while the player walks at a steady speed.
     if (!r.wishing && p.wishing && p.onGround && p.speed > 0.9 * p.wish && !r.gliding && !r.taking) {
       let tStop = null, clean = true, dist = 0;
       for (let k = i; k < rec.length && rec[k].t - r.t < 0.5; k++) {

@@ -1,15 +1,9 @@
-//! A book on a Kindle whose HUFF/CDIC text stays just under `MAX_TEXT` (256 MiB). The device
-//! code keeps several copies and maps of the text, so the text of a device book has a lower
-//! limit.
-
 use super::*;
 use crate::huff::tests::{cdic_record, huff_record, pack};
 use crate::mobi::COMPRESSION_HUFF;
 use crate::mobi::tests::record0;
 use crate::pdb::tests::pdb;
 
-/// A HUFF/CDIC book of `records` text records. One final phrase of 32,767 bytes, and each
-/// text record holds 32 codes for it: each record gives 1,048,544 bytes.
 fn huff_book(records: usize) -> Vec<u8> {
     let huff_at = records as u32 + 1;
     let r0 = record0(

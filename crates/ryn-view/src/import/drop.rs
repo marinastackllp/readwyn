@@ -1,48 +1,32 @@
-//! A drop of files from Finder: what the overlay (`LibraryDrop`) says while the files
-//! are over the window, and how the library shows the dropped books after the drop.
-//! The backend decides which files "Add books" reads ([`ryn_api::calls::BookCalls::check_files`]).
-//! This module only words it.
-
 use std::path::PathBuf;
 use std::time::Duration;
 
 use ryn_api::{AddReport, BookId, FileCheck, Format};
 use ryn_text::text;
 
-/// The most dropped files that the overlay lists by name. For the rest, the overlay says
-/// "and N more" (`import-drop-more`).
+/// The most dropped files that the overlay lists by name.
 pub const MAX_ROWS: usize = 5;
 
-/// The formats that "Add books" reads.
 fn accepted() -> &'static str {
     text!("import-drop-accepted")
 }
 
-/// One dragged file in the overlay (`.frow`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DropRow {
     pub name: String,
-    /// The format in the number style, or "Skipped" (`.fk`).
     pub kind: String,
-    /// The file is in `ink-2` (`.frow.skip`).
     pub skipped: bool,
 }
 
-/// What the overlay says (`.dcard`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DropView {
-    /// A drop does nothing. The overlay is neutral.
     pub refused: bool,
     pub title: String,
     pub note: Option<String>,
     pub rows: Vec<DropRow>,
-    /// "and 7 more".
     pub more: Option<String>,
 }
 
-/// What the overlay says about `checks`. The overlay refuses the drop, and says why, if the
-/// edit sheet has unsaved changes (`unsaved_edit`), if no library is open, or if no file is
-/// a book that "Add books" reads. A refused drop does nothing.
 pub fn drop_view(checks: &[FileCheck], library: Option<&str>, unsaved_edit: bool) -> DropView {
     let refusal = |title: &str, note: Option<&str>| DropView {
         refused: true,
@@ -133,8 +117,6 @@ fn details_note(checks: &[FileCheck]) -> String {
     )
 }
 
-/// The kind of a file that "Add books" reads: its extension if the extension names the
-/// format (AZW3 is a MOBI container), else the format.
 fn kind(check: &FileCheck, format: Format) -> String {
     let extension = check.path.extension().and_then(|e| e.to_str());
     match extension {
@@ -163,7 +145,6 @@ pub fn addable(checks: &[FileCheck]) -> Vec<PathBuf> {
         .collect()
 }
 
-/// What a drop adds: the files that "Add books" reads, and the count of the other files.
 pub fn addable_and_skipped(checks: &[FileCheck]) -> (Vec<PathBuf>, usize) {
     let files = addable(checks);
     let skipped = checks.len() - files.len();
@@ -180,17 +161,14 @@ pub fn first_dropped(shown: &[BookId], report: &AddReport) -> Option<BookId> {
     }
 }
 
-/// One pulse: the ring grows 8 px out from the cover and fades.
 const PULSE: Duration = Duration::from_millis(1200);
 const PULSES: u32 = 3;
 const PULSE_OUT: f32 = 8.;
-/// With "Reduce motion": a still ring 4 px out, then a fade.
 const STILL: Duration = Duration::from_millis(2000);
 const STILL_FADE: Duration = Duration::from_millis(300);
 const STILL_OUT: f32 = 4.;
 
-/// The ring of a dropped book at `elapsed` after the books came in:
-/// how far it is out from the cover, in px, and its opacity. `None` once it is gone.
+/// How far the ring is out from the cover, in px, and its opacity.
 pub fn pulse_ring(elapsed: Duration, reduce_motion: bool) -> Option<(f32, f32)> {
     if reduce_motion {
         if elapsed < STILL {
@@ -204,7 +182,6 @@ pub fn pulse_ring(elapsed: Duration, reduce_motion: bool) -> Option<(f32, f32)> 
     }
     let pulse = PULSE.as_secs_f32();
     let progress = (elapsed.as_secs_f32() % pulse) / pulse;
-    // About the `ease-out` of CSS: fast at first, slow at the end.
     let eased = 1. - (1. - progress) * (1. - progress);
     Some((PULSE_OUT * eased, 1. - eased))
 }

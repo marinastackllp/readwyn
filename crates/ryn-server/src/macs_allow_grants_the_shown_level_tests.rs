@@ -33,21 +33,17 @@ fn sec_allow_of_a_shown_access_request_does_not_grant_a_later_higher_level() {
     super::tests::pair_from(&mut macs, &code, &key, "b", "192.168.1.31", at(1)).unwrap();
     assert_eq!(macs.level("b"), Some(Level::Guest));
 
-    // The Mac asks for Read. The owner sees this request (the notification shows it).
     macs.ask_access("b", Level::Reading, at(2)).unwrap();
     let shown = macs.list(at(2)).access_requests;
     assert_eq!(shown.len(), 1);
     assert_eq!(shown[0].level, Level::Reading);
     let shown = shown[0].clone();
 
-    // In the same millisecond, the Mac asks for Admin. The request replaces the first.
     macs.ask_access("b", Level::Admin, at(2)).unwrap();
     let pending = macs.list(at(2)).access_requests;
     assert_eq!(pending.len(), 1);
     assert_eq!(pending[0].level, Level::Admin);
 
-    // The owner clicks Allow on the notification for Read: the answer carries the level
-    // and the `at` of the shown request. The server refuses it.
     let error = macs
         .answer_access_shown("b", true, shown.level, shown.at, at(3))
         .expect_err("the answer to the replaced request was refused");

@@ -37,8 +37,6 @@ fn a_format_that_the_app_does_not_read_is_named_by_its_extension() {
     assert_eq!(unread_format("documents/Emma.kfx"), format("KFX"));
 }
 
-/// A device names the size of a file, and the import of an MTP device holds the whole book in
-/// memory: a book over the limit is never read.
 #[test]
 fn a_book_over_the_limit_of_the_size_does_not_come_in() {
     assert_eq!(unread_size(None), Some(CannotImport::Gone));
@@ -61,7 +59,6 @@ fn the_copy_of_a_store_book_has_its_title_as_its_name() {
     );
 }
 
-/// The title of a store book comes from the e-reader: it names no other folder.
 #[test]
 fn the_name_of_a_copy_stays_in_its_folder() {
     let name = staged_name(&listed(

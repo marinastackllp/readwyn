@@ -1,18 +1,9 @@
-//! The memory of the outline of a split: the outline reads the documents of a book one at
-//! a time, so it holds about one copy of the documents of the book, not their parsed
-//! text. A book of 100,000 entries in 2,000 documents took more than 1 GiB.
-//!
-//! The test binary counts the bytes that it allocates (`Counting`), so it holds this one
-//! test only: another test that runs at the same time would count too.
-
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::io::Write;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use ryn_convert::omnibus::outline;
 
-/// The global allocator of this binary: the system allocator, and the bytes that are
-/// allocated now and at most.
 struct Counting;
 
 static LIVE: AtomicUsize = AtomicUsize::new(0);
@@ -66,10 +57,8 @@ static ALLOCATOR: Counting = Counting;
 
 const DOCUMENTS: usize = 200;
 const SECTIONS: usize = 10;
-/// The words of the paragraph of each section. The heading adds one word.
 const WORDS: usize = 500;
 
-/// A document of `SECTIONS` sections: a heading with an ID, and a paragraph.
 fn document(d: usize) -> String {
     let mut body = String::new();
     for k in 0..SECTIONS {
@@ -82,8 +71,6 @@ fn document(d: usize) -> String {
     )
 }
 
-/// An EPUB 2 of `documents`, with an entry of the NCX for each section: the entries point
-/// into the documents, as the entries of a converted PDF do.
 fn epub(documents: &[String]) -> Vec<u8> {
     let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     let stored =
@@ -143,7 +130,6 @@ fn the_outline_of_a_long_book_holds_one_copy_of_its_documents() {
     let outline = outline(&book).unwrap();
     let grown = PEAK.load(Ordering::SeqCst).saturating_sub(start);
 
-    // The outline is right: an entry for each section, at its place.
     let words = (WORDS + 1) as u64;
     assert_eq!(outline.entries.len(), DOCUMENTS * SECTIONS);
     assert_eq!(outline.words, (DOCUMENTS * SECTIONS) as u64 * words);
@@ -153,7 +139,6 @@ fn the_outline_of_a_long_book_holds_one_copy_of_its_documents() {
         assert_eq!(entry.words_before, n as u64 * words, "entry {n}");
         assert!(entry.splittable, "entry {n}");
     }
-    // The memory: the decompressed documents, and the parse of one document at a time.
     // The parsed text of every document takes more than 16 bytes for each character.
     assert!(
         grown < 4 * document_bytes,

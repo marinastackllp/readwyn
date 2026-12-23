@@ -11,25 +11,17 @@ use unicode_normalization::UnicodeNormalization;
 use crate::files::read_device_file_checked;
 use crate::{DeviceBook, DeviceError, io_error, nfc};
 
-/// The list of the books that calibre wrote to a device or a card, at its root.
 pub const LIST_FILE: &str = "metadata.calibre";
 
-/// The file of calibre at the root of a device or a card that names it: its location code
-/// (`location_code`: `main` for the device, `A` for a card) and its name.
 pub const DRIVE_INFO_FILE: &str = "driveinfo.calibre";
 
-/// The files of calibre at the root of a device or a card that the sync reads.
 pub const FILES: [&str; 2] = [LIST_FILE, DRIVE_INFO_FILE];
 
-/// The largest `metadata.calibre` that the app reads: 128 MiB. calibre writes some KB for
-/// each book, so a device with tens of thousands of books stays far below it. The limit
-/// keeps a huge or endless file of a device from taking all memory.
+/// calibre writes some KB for each book, so a list of tens of thousands of books stays far below
+/// it.
 pub const MAX_CALIBRE_LIST: u64 = 128 << 20;
 
-/// The most entries of `metadata.calibre` that the app keeps; the entries after them are
-/// not read. The largest library that Readwyn measures has 60,000 books. The reader keeps
-/// no other value of the list, so a list of millions of small values costs no memory
-/// for each.
+/// The most entries that the app keeps. The largest library that Readwyn measures has 60,000 books.
 pub const MAX_CALIBRE_ENTRIES: usize = 500_000;
 
 fn normalize(text: &str) -> String {
@@ -39,10 +31,6 @@ fn normalize(text: &str) -> String {
         .collect()
 }
 
-/// True if the attribution of a device book does not disagree with the authors of a
-/// library book of the same title, as [`match_books`] compares them: a device book without
-/// an attribution, or a library book without authors, agrees; else the attribution must
-/// name one of the authors.
 fn authors_agree(attribution: Option<&str>, authors: &[String]) -> bool {
     match attribution.filter(|a| !normalize(a).is_empty()) {
         Some(a) if !authors.is_empty() => names_an_author(a, authors),
@@ -50,8 +38,6 @@ fn authors_agree(attribution: Option<&str>, authors: &[String]) -> bool {
     }
 }
 
-/// One entry of `metadata.calibre`, the book list that calibre keeps on each storage of
-/// a device. It maps a device path (`lpath`) to calibre's book `uuid` and book ID.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CalibreEntry {
     pub lpath: String,
@@ -59,22 +45,15 @@ pub struct CalibreEntry {
     pub uuid: Option<String>,
     pub application_id: Option<u64>,
     pub title: String,
-    /// The authors with `, ` between them, as in [`DeviceBook::attribution`]. None if the
-    /// entry names no author: calibre can leave them blank.
     pub authors: Option<String>,
 }
 
-/// Reads `metadata.calibre` at a storage root. A missing or damaged file gives no
-/// entries; matching then falls back to title and author. A file that the disk cannot read
-/// gives no entries too: [`read_calibre_list_checked`] tells it apart. The list is read as
-/// a stream: an element that is not an entry is skipped without a value in memory, and at
-/// most [`MAX_CALIBRE_ENTRIES`] entries are kept.
 pub fn read_calibre_list(root: &Path, on_card: bool) -> Vec<CalibreEntry> {
     read_calibre_list_checked(root, on_card).unwrap_or_default()
 }
 
-/// As [`read_calibre_list`], but a fault of the disk is an error, not "no entries": a sync
-/// that matched the books without the list would plan other changes.
+/// A fault of the disk is an error: a sync that matches the books without the list plans other
+/// changes.
 pub fn read_calibre_list_checked(
     root: &Path,
     on_card: bool,
@@ -87,27 +66,20 @@ pub fn read_calibre_list_checked(
     Ok(parse_calibre_list(&bytes, on_card))
 }
 
-/// The entries of the bytes of a `metadata.calibre` file, as [`read_calibre_list`] reads
-/// them. A file that is not a JSON list gives none. An escape of a lone surrogate in a
-/// text reads as U+FFFD ([`mend_surrogates`]), so one bad text does not drop the list.
 pub fn parse_calibre_list(bytes: &[u8], on_card: bool) -> Vec<CalibreEntry> {
     let bytes = mend_surrogates(bytes);
     let mut reader = serde_json::Deserializer::from_slice(&bytes);
     let Ok(entries) = reader.deserialize_seq(ListVisitor { on_card }) else {
         return Vec::new();
     };
-    // Bytes after the list make the file damaged, as for a parse of the whole file.
     if reader.end().is_err() {
         return Vec::new();
     }
     entries
 }
 
-/// The bytes of a JSON text with each escape of a lone surrogate (`\ud800` without a low
-/// surrogate after it, or `\udc00` without a high one before it) as `\ufffd`, an escape of
-/// the same length. JSON allows such an escape, but it names no character, and the
-/// parser of the list refuses the whole file for it. A text without
-/// such an escape keeps its bytes.
+/// JSON allows the escape of a lone surrogate, but the parser refuses the whole file for it.
+/// `\ufffd` has the same length.
 fn mend_surrogates(bytes: &[u8]) -> Cow<'_, [u8]> {
     let mut out: Option<Vec<u8>> = None;
     let mut in_text = false;
@@ -136,7 +108,6 @@ fn mend_surrogates(bytes: &[u8]) -> Cow<'_, [u8]> {
                 };
                 let low_after = low.is_some_and(|low| (0xDC00..0xE000).contains(&low));
                 if (0xD800..0xDC00).contains(&unit) && low_after {
-                    // A pair: both escapes stay.
                     i += 12;
                     continue;
                 }
@@ -146,7 +117,6 @@ fn mend_surrogates(bytes: &[u8]) -> Cow<'_, [u8]> {
                 }
                 i += 6;
             }
-            // Another escape: the next byte is part of it.
             b'\\' => i += 2,
             _ => i += 1,
         }
@@ -157,7 +127,6 @@ fn mend_surrogates(bytes: &[u8]) -> Cow<'_, [u8]> {
     }
 }
 
-/// The 16-bit unit of the four hexadecimal digits at `at`, if they are there.
 fn hex_unit(bytes: &[u8], at: usize) -> Option<u32> {
     let digits = bytes.get(at..at + 4)?;
     let text = std::str::from_utf8(digits).ok()?;
@@ -167,7 +136,6 @@ fn hex_unit(bytes: &[u8], at: usize) -> Option<u32> {
     u32::from_str_radix(text, 16).ok()
 }
 
-/// Reads the list one element at a time.
 struct ListVisitor {
     on_card: bool,
 }
@@ -196,8 +164,6 @@ impl<'de> Visitor<'de> for ListVisitor {
     }
 }
 
-/// One element of the list: an entry if it is an object with a text `lpath`, else
-/// nothing.
 struct EntrySeed {
     on_card: bool,
 }
@@ -225,8 +191,6 @@ impl<'de> Visitor<'de> for EntrySeed {
         let mut title = None;
         let mut authors = None;
         while let Some(key) = map.next_key::<String>()? {
-            // A value of another type is no value. Of two fields of one name, the last
-            // counts, as in a JSON object.
             let value = map.next_value::<Field>()?;
             match key.as_str() {
                 "lpath" => lpath = value.text,
@@ -277,9 +241,6 @@ impl<'de> Visitor<'de> for EntrySeed {
     }
 }
 
-/// The value of a field of an entry: its text if it is a text, its number if it is a
-/// number of `u64`, and the texts of a list that are not blank, with `, ` between them.
-/// Another value is read and dropped.
 #[derive(Default)]
 struct Field {
     text: Option<String>,
@@ -293,8 +254,7 @@ impl<'de> de::Deserialize<'de> for Field {
     }
 }
 
-/// An element of a list that is the value of a field. A list in the list is skipped without
-/// a recursion, so its depth does not matter.
+/// A list in the list is skipped without a recursion, so its depth does not matter.
 struct ElementSeed;
 
 impl<'de> DeserializeSeed<'de> for ElementSeed {
@@ -380,10 +340,6 @@ impl<'de> Visitor<'de> for FieldVisitor {
     }
 }
 
-/// True if the attribution of a device book names one of `authors`: the attribution holds
-/// the author with the spaces and the punctuation left out (`J.R.R. Tolkien` for
-/// `J. R. R. Tolkien`, also among other authors), or it has each word of the author in any
-/// order (`Austen, Jane` for `Jane Austen`).
 fn names_an_author(attribution: &str, authors: &[String]) -> bool {
     let joined = normalize(attribution);
     let words: Vec<String> = attribution
@@ -410,14 +366,11 @@ pub struct LibraryBook {
     pub id: BookId,
     pub title: String,
     pub authors: Vec<String>,
-    /// The device key ([`DeviceBook::key`]) that the app recorded.
+    /// The device key ([`DeviceBook::key`]).
     pub device_path: Option<String>,
     pub calibre_uuid: Option<String>,
 }
 
-/// The entries of calibre's device book lists by storage and device path (`lpath`). A
-/// lookup in it does not search the whole list, so a long list and many book files stay
-/// linear. Of several entries of one path, the first one counts.
 pub struct CalibreIndex<'a> {
     entries: &'a [CalibreEntry],
     by_path: HashMap<(bool, &'a str), usize>,
@@ -434,12 +387,10 @@ impl<'a> CalibreIndex<'a> {
         CalibreIndex { entries, by_path }
     }
 
-    /// The first entry of the path `lpath` on the storage.
     pub fn get(&self, on_card: bool, lpath: &str) -> Option<&'a CalibreEntry> {
         self.first_of(on_card, &[lpath])
     }
 
-    /// The first entry in the list whose path is one of `lpaths`, on the storage.
     pub fn first_of(&self, on_card: bool, lpaths: &[&str]) -> Option<&'a CalibreEntry> {
         let first = lpaths
             .iter()
@@ -449,24 +400,8 @@ impl<'a> CalibreIndex<'a> {
     }
 }
 
-/// Matches device books to library books, in this order:
-/// 1. The device key that the app recorded when it copied or matched the book.
-/// 2. calibre's device book list (`metadata.calibre`): the entry for the device path
-///    gives calibre's book `uuid`, which the importer keeps. A calibre book ID alone is
-///    not enough, because each calibre library numbers its books from 1; it counts only
-///    if the title matches too.
-/// 3. The title, if the authors do not disagree: if the device book has an attribution
-///    (its own, else the authors of its entry in calibre's list) and the library book has
-///    authors, the attribution must name one of them (`names_an_author`). A book of the
-///    same title by another author is another book: a match would give it the reading
-///    state of the device book, and a send would write over the device book. If several
-///    library books share the title, the one whose author the attribution names.
-///
-/// Each rule takes the first library book in library order, and the first entry of a path
-/// in calibre's list. The library and the calibre list go into maps once, so the work
-/// stays linear in the number of books of the device, of the book files without a row, and
-/// of the entries of `metadata.calibre`, also for a device database that lists very many
-/// books.
+/// A calibre book ID counts only with the same title, because each calibre library numbers its
+/// books from 1.
 pub fn match_books<'a>(
     device: &'a [DeviceBook],
     library: &[LibraryBook],
@@ -521,7 +456,6 @@ pub fn match_books<'a>(
                 .get(&normalize(&book.title))
                 .map_or(&[][..], Vec::as_slice);
             match candidates {
-                // A book of the same title by another author is another book.
                 [only] => authors_agree(attribution, &only.authors).then_some(*only),
                 many => many
                     .iter()

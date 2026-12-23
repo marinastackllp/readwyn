@@ -1,9 +1,3 @@
-//! The book screen (`Book.dc.html` and its tabs): its scroll reaches the end of the
-//! content, and its parts stay in the column.
-//!
-//! The keyboard and a screen reader on the book screen: its tabs and buttons say what
-//! they do, and Escape and Return move the focus.
-
 use crate::common;
 
 use std::time::Duration;
@@ -15,7 +9,6 @@ use ryn_api::*;
 use ryn_ui::window::Menu;
 use ryn_view::state::{BookTab, Screen};
 
-/// The padding under the content of the book screen (`padding: 20px 40px 48px`).
 const PAD: f32 = 48.0;
 
 fn book_screen(
@@ -34,8 +27,6 @@ fn book_screen(
     (view, vcx)
 }
 
-/// Opens the book screen of `detail` on `tab` at `width` x 800 and scrolls it to the end.
-/// Returns the bottom of the last element (`last`), of the page, and of the column.
 fn scrolled_to_end(
     detail: BookDetail,
     tab: BookTab,
@@ -133,7 +124,6 @@ fn many_long_shelves_wrap_in_the_column() {
         shelves.right(),
         main.right()
     );
-    // The chips take more than one row: the heading, then rows of 28 px chips.
     assert!(f(shelves.size.height) > 20. + 10. + 28. + 8., "{shelves:?}");
 }
 
@@ -155,7 +145,6 @@ fn the_reading_well_keeps_its_figures_and_the_rating_in_the_column() {
         let well = bounds(vcx, "book-well");
         let rating = bounds(vcx, "book-rating");
         assert_eq!(well.right(), main.right(), "at {width} px");
-        // 20 px of padding at the right of the rating.
         assert!(
             f(well.right() - rating.right()) >= 19.5,
             "at {width} px: {rating:?} in {well:?}"
@@ -163,8 +152,6 @@ fn the_reading_well_keeps_its_figures_and_the_rating_in_the_column() {
     }
 }
 
-/// A long figure ("about 13 h" of a long book) in the narrowest window does not go under
-/// the rating: the rating goes under the figures, at the right, as with Larger text.
 #[test]
 fn a_long_figure_never_goes_under_the_rating() {
     for width in [960., 1100., 1280.] {
@@ -190,7 +177,6 @@ fn a_long_figure_never_goes_under_the_rating() {
             "at {width} px: {last:?} reaches {rating:?}"
         );
         assert!(f(rating.right()) <= f(well.right()), "at {width} px");
-        // Each value ends inside the 20 px padding of the well.
         for index in 0..4 {
             let value = bounds(
                 vcx,
@@ -241,10 +227,6 @@ fn every_star_of_the_review_tab_has_a_box_of_32_at_the_same_place_for_a_part_of_
     }
 }
 
-/// `BookReviewHover.dc.html`: each star of the Review tab has four parts. The pointer over a
-/// part shows the fill and the words of its rating; the pointer off the stars shows the
-/// rating again. The bounds of a debug selector stay after the element goes, so the words
-/// show the change back: "4 of 5" is narrower than "3¾ of 5".
 #[test]
 fn the_pointer_over_a_part_of_a_star_shows_its_fill() {
     let mut cx = TestAppContext::single();
@@ -268,7 +250,6 @@ fn the_pointer_over_a_part_of_a_star_shows_its_fill() {
     );
     vcx.simulate_mouse_move(part.center(), None, gpui::Modifiers::none());
     settle(vcx);
-    // The fourth star shows three quarters: its margin of 4 px and 18 px of its glyph.
     let fill = vcx
         .debug_bounds("big-star-part")
         .expect("the pointer shows 3¾ stars");
@@ -303,10 +284,8 @@ fn the_device_row_keeps_its_remove_button_in_the_column() {
         let main = bounds(vcx, "book-main");
         let device = bounds(vcx, "book-device-row 0");
         assert!(device.right() <= main.right(), "at {width} px: {device:?}");
-        // One line where the value has room beside the button: a 28 px button, 10 px over
-        // and under it, and the two rules. At 960 px, the text of these tests (0.6 em a
-        // letter) leaves no room for the name of the device, and the button goes under
-        // the value.
+        // At 960 px, the text of these tests (0.6 em a letter) leaves no room for the name of the
+        // device, and the button goes under the value.
         if width > 960. {
             assert_eq!(f(device.size.height), 50., "at {width} px: {device:?}");
         }
@@ -340,8 +319,6 @@ fn change_in_the_details_tab_opens_the_section_menu_under_its_field() {
         assert!(v.edit_open());
         assert_eq!(v.desk.menu, Some(Menu::Section));
     });
-    // The menu is as wide as the choice, 3 px under it (`top: 58px` of the field), and
-    // the choice shows in the body of the sheet.
     let body = bounds(vcx, "edit-body");
     let choice = bounds(vcx, "edit-section-choice");
     let menu = bounds(vcx, "section-menu");
@@ -434,23 +411,14 @@ fn sweep_detail() -> BookDetail {
     }
 }
 
-/// The widths of a sweep: 960 to 1900 px in 1 px steps.
 const SWEEP_WIDTHS: std::ops::RangeInclusive<u32> = 960..=1900;
 
-/// The count of the parts of a sweep. Each part is a test of its own, so the test threads
-/// share the parts. On 2026-12-04, one test for all the 941 widths of a sweep took up to
-/// 250 s in a debug build in a work container, with a new app and a new window for each
-/// width (0.16 to 0.36 s each).
+/// One test for all the 941 widths took up to 250 s. Each part is a test of its own, so the test
+/// threads share the parts.
 const SWEEP_PARTS: usize = 32;
 
-/// Opens the book screen of `detail` on `tab` at each width of part `part` of
-/// [`SWEEP_WIDTHS`], `height` px high, and scrolls it to the end. Part `part` has the
-/// widths `960 + part`, `960 + part + SWEEP_PARTS`, and so on. The part opens the book once,
-/// at its first width, and resizes the window to each next width: the opening of the book
-/// took most of the time of a width. The content must be taller than the window. At each width, the
-/// content box (`content`) and the column (`book-main`) end at the bottom of the last
-/// child (`last`), and the page ends at the last child plus the page padding. Returns the
-/// widths where this does not hold, with the bottoms.
+/// The content must be taller than the window. One window serves a whole part: the opening of the
+/// book took most of the time of a width.
 fn sweep(
     detail: impl Fn() -> BookDetail,
     part: usize,
@@ -495,8 +463,6 @@ fn assert_no_errors(tab: &str, errors: Vec<String>) {
     );
 }
 
-/// A module `$name` with one test for each part of a sweep (`SWEEP_PARTS`). `$check`
-/// checks the part that it gets.
 macro_rules! sweep_tests {
     ($name:ident, $check:expr) => {
         mod $name {
@@ -535,7 +501,6 @@ fn overview(part: usize) {
 }
 
 fn overview_short_text(part: usize) {
-    // The window is 500 px high, so that the page scrolls.
     let short = || BookDetail {
         description: Some("A short description, one line, about four hundred.".into()),
         ..sweep_detail()
@@ -642,7 +607,6 @@ fn the_rating_of_the_well_draws_a_part_of_a_star_as_the_left_part_of_a_star() {
     assert!(rating.contains(&half.origin), "{half:?} in {rating:?}");
     assert_eq!(half.origin, star.origin);
     assert_eq!(half.size.height, star.size.height);
-    // The glyph is in the middle of its cell, so half of the glyph is half of the cell.
     assert!(
         (f(half.size.width) * 2. - f(star.size.width)).abs() < 0.5,
         "{half:?} of {star:?}"
@@ -665,10 +629,6 @@ fn the_rating_of_the_well_draws_a_part_of_a_star_as_the_left_part_of_a_star() {
     assert!(whole.is_none(), "no part of a star in 4 stars: {whole:?}");
 }
 
-/// The shown tab draws its 2 px underline over the 1 px rule of the tabs (`.tab.on`
-/// with `margin-bottom: -1px`): the underline ends at the bottom of the rule. The rule is
-/// a child of the bar that paints before the tabs: GPUI paints a border after the
-/// children, so a border of the bar would cover the lower pixel of the underline.
 #[test]
 fn the_underline_of_the_shown_tab_ends_on_the_rule_of_the_tabs() {
     let mut cx = TestAppContext::single();
@@ -691,8 +651,6 @@ fn the_underline_of_the_shown_tab_ends_on_the_rule_of_the_tabs() {
     assert_eq!(f(shown.bottom()), f(rule.bottom()), "{shown:?}");
 }
 
-/// The colour chips of the Highlights tab start 18 px under the tabs
-/// (`BookHighlights.dc.html`: `margin-top: 18px`).
 #[test]
 fn the_colour_chips_start_18_px_under_the_tabs() {
     let mut cx = TestAppContext::single();
@@ -712,9 +670,6 @@ fn the_colour_chips_start_18_px_under_the_tabs() {
     );
 }
 
-/// With Larger text the figures of the well pack at the left, 28 px apart
-/// (`BookLarger.dc.html`: `flex-wrap: wrap; gap: 16px 28px`), and do not spread over the
-/// row as the four equal columns of `Book.dc.html`.
 #[test]
 fn with_larger_text_the_figures_of_the_well_pack_at_the_left_28_px_apart() {
     let mut cx = TestAppContext::single();
@@ -744,8 +699,6 @@ fn with_larger_text_the_figures_of_the_well_pack_at_the_left_28_px_apart() {
     }
 }
 
-/// With Larger text the rating stays in the row of the figures where it fits
-/// (`BookLarger150.dc.html`), and goes under them only without the room.
 #[test]
 fn with_larger_text_the_rating_stays_beside_the_figures_that_leave_room() {
     let mut cx = TestAppContext::single();
@@ -762,15 +715,13 @@ fn with_larger_text_the_rating_stays_beside_the_figures_that_leave_room() {
         rating.top() < last.bottom() && rating.left() > last.right(),
         "{rating:?} beside {last:?}"
     );
-    // At each width, the rating goes under the figures only if its five stars and a gap of
-    // 16 px do not fit after them.
     let (mut beside, mut under) = (0, 0);
     for width in (1100..2400).step_by(10) {
         vcx.simulate_resize(gpui::size(gpui::px(width as f32), gpui::px(1200.)));
         let (first, last) = (bounds(vcx, "book-stat-0"), bounds(vcx, "book-stat-3"));
         let (well, rating) = (bounds(vcx, "book-well"), bounds(vcx, "book-rating"));
         if last.top() > first.top() {
-            continue; // The figures alone take two rows.
+            continue;
         }
         let room = f(well.right()) - 20. - f(last.right());
         let fits = room >= 16. + 5. * 18. + 4.;
@@ -784,8 +735,6 @@ fn with_larger_text_the_rating_stays_beside_the_figures_that_leave_room() {
     assert!(beside > 0 && under > 0, "{beside} beside, {under} under");
 }
 
-/// The comma between two authors is not part of a link: it is a text of its own in
-/// ink after the first link (`ComicBook.dc.html`), and the last author has none.
 #[test]
 fn the_comma_between_two_authors_is_its_own_text_between_the_links() {
     let mut cx = TestAppContext::single();
@@ -806,7 +755,6 @@ fn the_comma_between_two_authors_is_its_own_text_between_the_links() {
     let second = bounds(vcx, "book-author-1");
     assert_eq!(f(comma.left()), f(first.right()), "{comma:?}");
     assert_eq!(f(second.left()), f(comma.right()), "{second:?}");
-    // "Mira Okafor": 11 letters of 0.6 em at 16 px, without the comma.
     assert!(
         (f(first.size.width) - 11. * 0.6 * 16.).abs() < 0.5,
         "{first:?}"
@@ -814,9 +762,6 @@ fn the_comma_between_two_authors_is_its_own_text_between_the_links() {
     assert!(vcx.debug_bounds("book-author-comma-1").is_none());
 }
 
-/// The note editor of a note of one line is 76 px high with its edge
-/// (`NotebookEdit.dc.html`: `min-height: 76px`), not the 72 px of a text area plus the
-/// room of the field.
 #[test]
 fn the_note_editor_of_a_short_note_is_76_px_high() {
     let mut cx = TestAppContext::single();
@@ -832,8 +777,6 @@ fn the_note_editor_of_a_short_note_is_76_px_high() {
     assert_eq!(f(editor.size.height), 76., "{editor:?}");
 }
 
-/// The bottoms of the parts of the book screen that a sweep measures, at the end of the
-/// scroll.
 fn sweep_bottoms(
     view: &gpui::Entity<ryn_ui::LibraryWindow>,
     vcx: &mut gpui::VisualTestContext,
@@ -844,8 +787,6 @@ fn sweep_bottoms(
     bottoms(vcx, content, last)
 }
 
-/// Resizes the window to `width` x `height` and scrolls the book screen to the end, with
-/// one draw: the scroll to the bottom waits for the next layout.
 fn resize_to_end(
     view: &gpui::Entity<ryn_ui::LibraryWindow>,
     vcx: &mut gpui::VisualTestContext,
@@ -857,7 +798,6 @@ fn resize_to_end(
     common::settle(vcx);
 }
 
-/// The bottoms of the page, the column, the content box, and the last child.
 fn bottoms(
     vcx: &mut gpui::VisualTestContext,
     content: &'static str,
@@ -871,9 +811,8 @@ fn bottoms(
     ]
 }
 
-/// A sweep opens the book once and resizes the window to each next width (`sweep`). The
-/// window that it resizes must give the layout of a new window of that width, also after a
-/// wider and after a narrower width.
+/// `sweep` resizes one window: this test proves that it has the layout of a new window of that
+/// width.
 #[test]
 fn a_resized_book_screen_has_the_layout_of_a_new_one() {
     for (tab, content, last) in [
@@ -901,7 +840,6 @@ fn a_resized_book_screen_has_the_layout_of_a_new_one() {
     }
 }
 
-/// Another Mac, at the Admin level: "More actions" has "Available offline".
 fn another_mac() -> Connection {
     Connection {
         target: Target::AnotherMac {
@@ -919,10 +857,6 @@ fn another_mac() -> Connection {
     }
 }
 
-/// Return on "Your rating" shows the Review tab first, with the focus still on the rating,
-/// and the slider takes the focus a moment later. Orca handles a focus before a new tab
-/// that comes with it: with both in one frame, Orca takes the tab after the slider, says
-/// "Review page tab", and the arrow keys then change the slider in silence.
 #[test]
 fn the_rating_of_the_well_gives_the_focus_to_the_slider_after_the_tab_shows() {
     let mut cx = TestAppContext::single();
@@ -945,9 +879,6 @@ fn the_rating_of_the_well_gives_the_focus_to_the_slider_after_the_tab_shows() {
     assert_eq!(focused(vcx), Some((Role::Slider, "Your rating".to_owned())));
 }
 
-/// The bar of the well is hidden, and each figure is one text, its value and its label.
-/// Otherwise a new status Read makes Orca say a bare "100 percent", and flat review reads
-/// the labels on one line and the values on another.
 #[test]
 fn the_bar_of_the_well_is_hidden_and_each_figure_is_one_text() {
     let mut cx = TestAppContext::single();
@@ -958,8 +889,6 @@ fn the_bar_of_the_well_is_hidden_and_each_figure_is_one_text() {
         .filter(|n| n.role() == Role::ProgressIndicator && n.label().is_none())
         .collect();
     assert!(bars.is_empty(), "a bar without a name: {bars:?}");
-    // The share read is a button that opens the progress field; the other figures are
-    // labels.
     let labels: Vec<String> = nodes
         .values()
         .filter(|n| matches!(n.role(), Role::Label | Role::Button))
@@ -981,8 +910,6 @@ fn the_bar_of_the_well_is_hidden_and_each_figure_is_one_text() {
     assert!(loose.is_empty(), "loose texts of the figures: {loose:?}");
 }
 
-/// Without a status, the status button says that the book has no status, as "Status:
-/// Reading" says a status. "Set status" alone does not say it.
 #[test]
 fn the_status_button_says_that_the_book_has_no_status() {
     let mut cx = TestAppContext::single();
@@ -998,8 +925,6 @@ fn the_status_button_says_that_the_book_has_no_status() {
     );
 }
 
-/// "Available offline" is an on/off choice: it is a check box of the menu, with its second
-/// line as its description. A plain menu item has no state for Orca.
 #[test]
 fn available_offline_is_a_check_box_of_the_menu() {
     let mut cx = TestAppContext::single();
@@ -1021,8 +946,6 @@ fn available_offline_is_a_check_box_of_the_menu() {
     );
 }
 
-/// "Available offline" says its end, that the book is kept, and not only "Keeping the book
-/// on this computer…" at its start.
 #[test]
 fn the_end_of_available_offline_is_said() {
     let mut cx = TestAppContext::single();
@@ -1040,8 +963,6 @@ fn the_end_of_available_offline_is_said() {
     );
 }
 
-/// "Send to device" says whether the book goes as KEPUB or EPUB, and where that changes,
-/// not only the device.
 #[test]
 fn send_to_device_names_the_format_of_the_copy() {
     let mut cx = TestAppContext::single();
@@ -1070,9 +991,6 @@ fn send_to_device_names_the_format_of_the_copy() {
     );
 }
 
-/// The Shelves menu opens on its first shelf, and the first shelf says that the field of a
-/// new shelf and Add come after the shelves: Orca says the name of a menu as the focus goes
-/// into it, not its description.
 #[test]
 fn the_first_shelf_says_that_the_field_of_a_new_shelf_follows() {
     let mut cx = TestAppContext::single();
@@ -1096,9 +1014,6 @@ fn the_first_shelf_says_that_the_field_of_a_new_shelf_follows() {
     assert_eq!(other.0.description(), None, "only the first shelf says it");
 }
 
-/// "Remove from device" takes its button away with its row, and the shown tab, Details,
-/// takes the focus. Otherwise the focus falls to the window, and Orca says "Readwyn frame".
-/// The button asks first: the danger button of its alert removes the copy.
 #[test]
 fn remove_from_device_gives_the_focus_to_the_details_tab() {
     let mut cx = TestAppContext::single();
@@ -1112,7 +1027,6 @@ fn remove_from_device_gives_the_focus_to_the_details_tab() {
         size: 1_900_000,
         sent: Some(Timestamp(1_791_000_000_000)),
     }];
-    // The Kobo of the file is connected: the removal goes only to that device.
     books.devices = vec![DeviceInfo {
         mount_point: books.device_files[0].mount.clone(),
         key: Some(books.device_files[0].key.clone()),
@@ -1144,8 +1058,6 @@ fn remove_from_device_gives_the_focus_to_the_details_tab() {
     );
 }
 
-/// The page says that it opened, not only its book. A page that only holds the menu of a
-/// book of the library says nothing, so that no words come before the menu.
 #[test]
 fn the_page_says_that_it_opened_and_a_held_page_says_nothing() {
     let mut cx = TestAppContext::single();
@@ -1174,8 +1086,6 @@ fn the_page_says_that_it_opened_and_a_held_page_says_nothing() {
     );
 }
 
-/// The buttons of the files say their file, copy, or device, not only "Show in folder" and
-/// "Remove from device".
 #[test]
 fn the_buttons_of_the_files_name_their_file() {
     let mut cx = TestAppContext::single();
@@ -1220,8 +1130,6 @@ fn the_buttons_of_the_files_name_their_file() {
     );
 }
 
-/// Presses `key` until the focus is on `wanted`, at most `most` times. It returns true if
-/// the focus got there.
 fn key_onto(vcx: &mut VisualTestContext, key: &str, wanted: &(Role, String), most: usize) -> bool {
     for _ in 0..most {
         press(vcx, key);
@@ -1232,10 +1140,6 @@ fn key_onto(vcx: &mut VisualTestContext, key: &str, wanted: &(Role, String), mos
     false
 }
 
-/// On the page of a book, the menu key opens "More actions" only while the focus is in the
-/// body of the page: on "Back to the library" it opens no menu, and on the first action of
-/// the page it opens "More actions". A button outside the body ("Review changes" of the
-/// sidebar) does not open the menu of the book.
 #[test]
 fn the_menu_key_opens_the_menu_of_the_book_only_in_the_body_of_its_page() {
     let mut cx = TestAppContext::single();
@@ -1261,8 +1165,6 @@ fn the_menu_key_opens_the_menu_of_the_book_only_in_the_body_of_its_page() {
     assert_eq!(view.read_with(vcx, |v, _| v.desk.menu), Some(Menu::More));
 }
 
-/// Escape on the page of a book did nothing: it goes back to the library, and the book
-/// has the focus again.
 #[test]
 fn escape_on_the_page_of_a_book_gives_the_focus_back_to_the_book() {
     let mut cx = TestAppContext::single();
@@ -1285,9 +1187,6 @@ fn escape_on_the_page_of_a_book_gives_the_focus_back_to_the_book() {
     );
 }
 
-/// The page of a book named only a button: it says its book as it opens, its first action
-/// names the book ("Read" sounded like the status Read), and the back button says where
-/// it goes.
 #[test]
 fn the_page_of_a_book_says_its_book() {
     let mut cx = TestAppContext::single();
@@ -1313,8 +1212,6 @@ fn the_page_of_a_book_says_its_book() {
     );
 }
 
-/// The author and the shelf of the page say what they do; a shelf that the book is on
-/// said "not pressed".
 #[test]
 fn the_author_and_the_shelves_of_a_page_say_what_they_do() {
     let mut cx = TestAppContext::single();
@@ -1333,7 +1230,6 @@ fn the_author_and_the_shelves_of_a_page_say_what_they_do() {
         .expect("the shelf");
     assert_eq!(shelf.0.toggled(), None, "the chip is no toggle");
     assert!(shelf.0.description().is_some());
-    // A book can be on many shelves: the menu gives check boxes, not a choice of one.
     update(&view, vcx, |v, _, cx| v.toggle_menu(Menu::Shelves, cx));
     let nodes = tree(vcx);
     let victorian = with_role(&nodes, Role::MenuItemCheckBox)
@@ -1344,8 +1240,6 @@ fn the_author_and_the_shelves_of_a_page_say_what_they_do() {
     assert!(with_role(&nodes, Role::MenuItemRadio).is_empty());
 }
 
-/// Return on the author turned a filter on in silence, and the focus fell to the window:
-/// the books take the focus.
 #[test]
 fn the_author_of_a_page_gives_the_focus_to_the_books() {
     let mut cx = TestAppContext::single();
@@ -1368,8 +1262,6 @@ fn the_author_of_a_page_gives_the_focus_to_the_books() {
     );
 }
 
-/// Each tab of the page of a book was a Tab stop of its own, Right did nothing, and no tab
-/// said which was shown: the tabs are one stop, and the arrow keys show the next tab.
 #[test]
 fn the_tabs_of_the_page_of_a_book_are_one_stop_and_the_arrows_show_the_next() {
     let mut cx = TestAppContext::single();
@@ -1404,9 +1296,6 @@ fn the_tabs_of_the_page_of_a_book_are_one_stop_and_the_arrows_show_the_next() {
     );
 }
 
-/// A new status closed the menu in silence, and then a screen reader heard it three
-/// times: from the page, from the words of the book, and from the button. The status
-/// button has the focus again and says the new status; the page says nothing more.
 #[test]
 fn a_new_status_is_said_once_by_the_status_button() {
     let mut cx = TestAppContext::single();
@@ -1430,9 +1319,6 @@ fn a_new_status_is_said_once_by_the_status_button() {
     );
 }
 
-/// The words of the book that the page said as it opened changed with a new status or
-/// progress, and a screen reader said the book again after each change: they stay those
-/// of the opening.
 #[test]
 fn the_page_says_its_book_once_and_not_again_after_a_change() {
     let mut cx = TestAppContext::single();
@@ -1458,8 +1344,6 @@ fn the_page_says_its_book_once_and_not_again_after_a_change() {
     );
 }
 
-/// The progress of the Details tab: Return in the field said the new progress (through
-/// the words of the book), and "Set" said nothing. Both say the stored progress.
 #[test]
 fn set_says_the_stored_progress() {
     let mut cx = TestAppContext::single();
@@ -1478,9 +1362,6 @@ fn set_says_the_stored_progress() {
     );
 }
 
-/// The rating of the reading well said "No rating your rating push button", and a press
-/// did nothing that a screen reader heard: it says "Your rating: …", and a press gives the
-/// focus to the slider of the Review tab.
 #[test]
 fn the_rating_of_the_well_opens_the_slider_of_the_review() {
     let mut cx = TestAppContext::single();
@@ -1495,16 +1376,12 @@ fn the_rating_of_the_well_opens_the_slider_of_the_review() {
     assert!(tab_to(vcx, "Your rating:", 40), "Tab reaches the rating");
     press(vcx, "enter");
     settle(vcx);
-    // The slider takes the focus after the tab shows, so that Orca handles the selection of
-    // the tab first.
     vcx.executor()
         .advance_clock(std::time::Duration::from_secs(1));
     settle(vcx);
     assert_eq!(focused(vcx), Some((Role::Slider, "Your rating".to_owned())));
 }
 
-/// "Add to shelf" opened in the field of a new shelf, where Down did nothing, and a shelf
-/// changed in silence: the menu opens on its first shelf, and the change is said.
 #[test]
 fn the_shelf_menu_opens_on_its_shelves_and_a_change_is_said() {
     let mut cx = TestAppContext::single();
@@ -1525,7 +1402,6 @@ fn the_shelf_menu_opens_on_its_shelves_and_a_change_is_said() {
     );
 }
 
-/// The progress field of the Details tab said only its placeholder, "0 entry".
 #[test]
 fn the_progress_field_has_a_name() {
     let mut cx = TestAppContext::single();
@@ -1544,8 +1420,6 @@ fn the_progress_field_has_a_name() {
     );
 }
 
-/// "Saved as you type" showed after a review was saved, and nothing said it. Then it was
-/// said at each visit of the Review tab, without a save: it is said after a save only.
 #[test]
 fn the_saved_review_is_said_after_a_save_only() {
     let mut cx = TestAppContext::single();
@@ -1571,8 +1445,6 @@ fn the_saved_review_is_said_after_a_save_only() {
     );
 }
 
-/// The flat review of the rating read five "★" before the slider: the slider says the
-/// rating, and its stars are no nodes of their own.
 #[test]
 fn the_stars_of_the_rating_are_in_its_slider() {
     let mut cx = TestAppContext::single();
@@ -1595,8 +1467,6 @@ fn the_stars_of_the_rating_are_in_its_slider() {
     );
 }
 
-/// "Added to Comics" was said, but the menu stayed open with the focus in the field of a
-/// new shelf: the menu closes, and the focus goes back to "Add to shelf".
 #[test]
 fn a_new_shelf_closes_its_menu_and_gives_the_focus_back() {
     let mut cx = TestAppContext::single();
@@ -1627,12 +1497,6 @@ fn a_new_shelf_closes_its_menu_and_gives_the_focus_back() {
     );
 }
 
-/// A screen reader presses a control under the lower edge of the window, and a toast is
-/// over its middle when it comes into sight: the press of "Add to shelf" (`AXPress`) in
-/// the window of the journey `kindle-sync` on macOS (974 x 680) did nothing, and the focus
-/// stayed on "Continue reading". The control comes into sight, the click goes to a part of
-/// it that the toast does not cover, and the press opens its menu with the focus in the
-/// field of a new shelf.
 #[test]
 fn a_press_of_the_screen_reader_on_a_control_out_of_sight_presses_it() {
     let mut cx = TestAppContext::single();
@@ -1672,7 +1536,6 @@ fn a_press_of_the_screen_reader_on_a_control_out_of_sight_presses_it() {
         "the press opens the menu of the shelves"
     );
     assert!(on_a_field(vcx), "{:?}", focused(vcx));
-    // The toast is over the middle of the control in sight.
     let nodes = tree(vcx);
     let (left, top) = placed(&nodes, add).expect("the place of Add to shelf");
     let size = nodes[&add]
@@ -1690,9 +1553,6 @@ fn a_press_of_the_screen_reader_on_a_control_out_of_sight_presses_it() {
     );
 }
 
-/// A screen reader presses a control out of sight behind an open sheet: the mouse cannot
-/// reach the control or scroll the page behind the scrim, so the press scrolls nothing and
-/// does nothing. The sheet stays open.
 #[test]
 fn a_press_of_the_screen_reader_on_a_control_out_of_sight_behind_a_sheet_does_nothing() {
     let mut cx = TestAppContext::single();
@@ -1762,8 +1622,6 @@ fn clear_rating_is_no_tab_stop_without_a_rating() {
     }
 }
 
-/// The shelves of a page have a group name, so that a reader knows that they are the
-/// shelves of the book.
 #[test]
 fn the_shelves_of_a_page_are_a_group_with_a_name() {
     let mut cx = TestAppContext::single();
@@ -1779,8 +1637,6 @@ fn the_shelves_of_a_page_are_a_group_with_a_name() {
     );
 }
 
-/// Each row of About this edition is a tab stop with its label and its value, in a list:
-/// the genres and the tags of a book are not loose texts that no key reaches.
 #[test]
 fn tab_reaches_the_genres_and_the_tags_of_the_details_tab() {
     let mut cx = TestAppContext::single();
@@ -1799,7 +1655,6 @@ fn tab_reaches_the_genres_and_the_tags_of_the_details_tab() {
         focused(vcx),
         Some((Role::ListItem, "Tags: book club".to_owned()))
     );
-    // A row says "None" for a value that the board draws as a dash.
     assert!(key_to(vcx, "shift-tab", "Publisher:", 20));
     let nodes = tree(vcx);
     let list = nodes
@@ -1808,7 +1663,6 @@ fn tab_reaches_the_genres_and_the_tags_of_the_details_tab() {
     assert!(list.is_some(), "the rows are a list");
 }
 
-/// "Change…" of the section says what it changes, and the section now.
 #[test]
 fn change_says_that_it_changes_the_section_and_the_section_now() {
     let mut cx = TestAppContext::single();
@@ -1830,8 +1684,6 @@ fn change_says_that_it_changes_the_section_and_the_section_now() {
     );
 }
 
-/// Escape on the section menu that "Change…" opened closes the menu and the sheet Edit
-/// details, which the reader did not open, and the focus goes back to "Change…".
 #[test]
 fn escape_on_the_section_menu_of_change_closes_the_sheet_and_goes_back_to_change() {
     let mut cx = TestAppContext::single();
@@ -1859,7 +1711,6 @@ fn escape_on_the_section_menu_of_change_closes_the_sheet_and_goes_back_to_change
     );
 }
 
-/// The section menu of the sheet itself still closes alone: the sheet stays open.
 #[test]
 fn escape_on_the_section_menu_of_the_sheet_closes_only_the_menu() {
     let mut cx = TestAppContext::single();
@@ -1878,7 +1729,6 @@ fn escape_on_the_section_menu_of_the_sheet_closes_only_the_menu() {
     });
 }
 
-/// Home and End on the tabs of the page show the first and the last tab, with the focus.
 #[test]
 fn home_and_end_show_the_first_and_the_last_tab_of_the_page() {
     let mut cx = TestAppContext::single();
@@ -1910,9 +1760,6 @@ fn home_and_end_show_the_first_and_the_last_tab_of_the_page() {
     );
 }
 
-/// Tab reaches each statement of the Accessibility tab, and the first one says the lead of
-/// the tab. Otherwise the tab says nothing of its panel, and Tab goes from the tab to the
-/// next control of the window.
 #[test]
 fn tab_reaches_the_statements_of_the_accessibility_tab() {
     let mut cx = TestAppContext::single();
@@ -1942,8 +1789,6 @@ fn tab_reaches_the_statements_of_the_accessibility_tab() {
     );
 }
 
-/// The share read of the well is a button that says where the progress is set. It opens the
-/// Details tab, with the focus on the progress field after the tab shows.
 #[test]
 fn the_share_read_of_the_well_opens_the_progress_field() {
     let mut cx = TestAppContext::single();
@@ -1974,9 +1819,7 @@ fn the_share_read_of_the_well_opens_the_progress_field() {
     );
 }
 
-/// The status button has the new status in the frame of the choice, before the reply of the
-/// backend. The status menu gives the focus back to the button before the reply, and the
-/// button said its old status first.
+/// No `settle` here: the button must have the new status before the reply of the backend.
 #[test]
 fn the_status_button_has_the_new_status_in_the_frame_of_the_choice() {
     let mut cx = TestAppContext::single();
@@ -1995,9 +1838,6 @@ fn the_status_button_has_the_new_status_in_the_frame_of_the_choice() {
     assert_eq!(status, ["Status: Next up"]);
 }
 
-/// The first shelf says that New shelf and Add come after the shelves, and which key
-/// reaches the field: Tab goes to the next shelf, and End goes past the field to Add. It
-/// names Down, and Down after the last shelf goes to the field.
 #[test]
 fn the_first_shelf_names_the_key_to_the_field_of_a_new_shelf() {
     let mut cx = TestAppContext::single();
@@ -2018,8 +1858,6 @@ fn the_first_shelf_names_the_key_to_the_field_of_a_new_shelf() {
     assert_eq!(focused(vcx).map(|(r, _)| r), Some(Role::TextInput));
 }
 
-/// The heading of the page says the title, and the words of a cover without a picture are
-/// hidden: as loose labels, flat review read the title twice.
 #[test]
 fn the_words_of_a_blank_cover_are_hidden() {
     let mut cx = TestAppContext::single();
@@ -2035,9 +1873,6 @@ fn the_words_of_a_blank_cover_are_hidden() {
     assert_eq!(titles.len(), 1, "{titles:?}");
 }
 
-/// The action of the page and the More actions menu say the title before " / ", and the
-/// page keeps the whole title with its long subtitle: otherwise each of them says the long
-/// title again.
 #[test]
 fn the_controls_of_the_page_say_the_title_without_its_subtitle() {
     let mut cx = TestAppContext::single();
@@ -2075,8 +1910,6 @@ fn the_controls_of_the_page_say_the_title_without_its_subtitle() {
     assert_eq!(menus, [Some("More actions for The Odyssey")]);
 }
 
-/// The button Edit details of the page of a book says that the sheet holds the voice that
-/// reads the book aloud: nothing else says where the voice of one book is chosen.
 #[test]
 fn edit_details_says_that_it_holds_the_voice_of_the_book() {
     let mut cx = TestAppContext::single();
@@ -2097,15 +1930,12 @@ fn edit_details_says_that_it_holds_the_voice_of_the_book() {
     );
 }
 
-/// F1 on the page of a book says the tabs of the page and that Overview holds the shelves,
-/// not the keys of the library.
 #[test]
 fn f1_on_the_page_of_a_book_says_the_keys_of_the_page() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_with(&mut cx, eliot_books());
     update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
     assert_eq!(view.read_with(vcx, |v, _| v.state.screen), Screen::Book);
-    // The key goes to the window, as from a control of the page.
     update(&view, vcx, |v, window, cx| {
         window.focus(&v.focus_handle(cx))
     });
@@ -2114,8 +1944,6 @@ fn f1_on_the_page_of_a_book_says_the_keys_of_the_page() {
     assert!(!said.contains("opens the page of a book"), "{said:?}");
 }
 
-/// The key of "Back to the library" (⌘[, Ctrl+[ on Linux) on the page of a book does what
-/// the button does: the library shows with the focus on the book, not on the search.
 #[test]
 fn the_key_back_on_the_page_of_a_book_gives_the_focus_to_the_book() {
     let mut cx = TestAppContext::single();

@@ -8,8 +8,6 @@ fn identity() -> Identity {
     }
 }
 
-/// Answers the handshake on `stream` as the server of this Mac would: TLS and the
-/// proof of the fake key, then the greeting to a paired Mac. Gives the halves of the stream.
 fn welcome(stream: std::net::TcpStream) -> (fake::Side, fake::Side) {
     let (mut read, mut write) = fake::tls(stream, "a").unwrap();
     let _ = read_frame::<Hello>(&mut read).unwrap();
@@ -30,8 +28,6 @@ fn greeting() -> Greeting {
     fake::greeting("a", "Mac A")
 }
 
-/// Runs a call to `address` on a thread, and gives its result if it comes within
-/// `wait`.
 fn call_within(address: String, wait: Duration) -> Option<ApiResult<(Box<RawValue>, Vec<u8>)>> {
     let (send, receive) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
@@ -49,8 +45,6 @@ fn a_call_fails_soon_when_the_other_mac_stops_answering() {
     std::thread::spawn(move || {
         let (stream, _) = listener.accept().unwrap();
         let (mut read, write) = welcome(stream);
-        // The other Mac goes away: it takes no new connection, and the open one
-        // gets no answer and no reset.
         drop(listener);
         let _ = read_frame::<Call>(&mut read);
         let _ = keep.send((read, write));
@@ -67,12 +61,10 @@ fn after_a_call_that_found_the_other_mac_gone_the_next_call_fails_at_once() {
     let address = listener.local_addr().unwrap().to_string();
     let (keep, kept) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
-        // Two connections that the pool keeps idle.
         for _ in 0..2 {
             let (stream, _) = listener.accept().unwrap();
             let _ = keep.send(welcome(stream));
         }
-        // Then the other Mac goes away without a reset.
         drop(listener);
     });
     let pool = Pool::new(Endpoint::Tcp(address), identity(), Some(fake::paired("a")));
@@ -83,8 +75,7 @@ fn after_a_call_that_found_the_other_mac_gone_the_next_call_fails_at_once() {
     let start = std::time::Instant::now();
     let second = pool.call_raw(&Call::Ping, &[]).unwrap_err();
     assert_eq!(second.kind, ErrorKind::Network);
-    // Windows tries a refused connection again for about 2 s before it fails; macOS and
-    // Linux fail at once. The second call still waits on no dead connection.
+    // Windows tries a refused connection again for about 2 s. macOS and Linux fail at once.
     let refused = if cfg!(windows) {
         std::time::Duration::from_secs(3)
     } else {
@@ -98,8 +89,6 @@ fn after_a_call_that_found_the_other_mac_gone_the_next_call_fails_at_once() {
     drop(kept);
 }
 
-/// A server that answers the handshake on each connection, counts the calls, and
-/// closes the connection after `answer` decides not to answer.
 fn counting_server(
     answer: impl Fn(usize) -> bool + Send + 'static,
 ) -> (String, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
@@ -114,8 +103,6 @@ fn counting_server(
             while read_frame::<Call>(&mut read).is_ok() {
                 let n = counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                 if !answer(n) {
-                    // The call is done here, and the connection ends before the
-                    // answer goes out.
                     break;
                 }
                 let _ = write_frame(&mut write, &Reply::Ok(serde_json::Value::Null), &[]);
@@ -142,10 +129,8 @@ fn a_call_on_a_connection_that_the_server_closed_goes_on_a_new_one() {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap().to_string();
     std::thread::spawn(move || {
-        // The first connection ends while it is idle.
         let (stream, _) = listener.accept().unwrap();
         drop(welcome(stream));
-        // The next one answers.
         let (stream, _) = listener.accept().unwrap();
         let (mut read, mut write) = welcome(stream);
         let _ = read_frame::<Call>(&mut read).unwrap();
@@ -205,12 +190,10 @@ fn a_slow_call_waits_while_the_other_mac_answers() {
         let (mut read, mut write) = welcome(stream);
         let slow = std::thread::spawn(move || {
             let _ = read_frame::<Call>(&mut read).unwrap();
-            // A chapter render or an upload that takes several stalls.
             std::thread::sleep(STALL * 4);
             write_frame(&mut write, &Reply::Ok(serde_json::Value::Null), &[]).unwrap();
             (read, write)
         });
-        // The checks of the client: each opens TLS, gets the proof, and goes.
         for stream in listener.incoming() {
             let Ok(stream) = stream else { break };
             let _ = fake::tls(stream, "a");
@@ -223,9 +206,6 @@ fn a_slow_call_waits_while_the_other_mac_answers() {
     assert_eq!(result.unwrap().0.get(), "null");
 }
 
-/// A server that runs TLS with `key`, sends the proof that `proof` makes for the
-/// exporter of the connection, and notes if a frame comes after it. Gives the
-/// address and the flag.
 fn recording_server(
     key: HybridKey,
     proof: impl Fn(&tls::Exporter) -> ServerProof + Send + 'static,
@@ -293,8 +273,6 @@ fn a_server_with_another_key_at_the_address_of_a_paired_server_gets_no_hello() {
 
 #[test]
 fn a_server_whose_mldsa65_signature_is_wrong_gets_no_hello() {
-    // The Ed25519 key and its signature are right; the ML-DSA-65 signature is of
-    // another key.
     let stranger = HybridKey::generate();
     let (address, came) = recording_server(fake::key().clone(), move |e| {
         let mut proof = ServerProof::new(fake::key(), e, "a");
@@ -387,7 +365,6 @@ fn a_pairing_refuses_a_server_id_whose_pinned_key_differs_before_hello() {
 
 #[test]
 fn an_address_that_does_not_answer_says_what_to_check() {
-    // A port that nothing listens on.
     let port = std::net::TcpListener::bind("127.0.0.1:0")
         .unwrap()
         .local_addr()
@@ -404,8 +381,6 @@ fn an_address_that_does_not_answer_says_what_to_check() {
     );
 }
 
-/// A server that answers each call with `error` and counts the calls. Each connection has
-/// its own thread: the pool opens the new connection while it keeps the old one.
 fn refusing_server(error: ApiError) -> (String, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap().to_string();
@@ -428,9 +403,6 @@ fn refusing_server(error: ApiError) -> (String, std::sync::Arc<std::sync::atomic
     (address, calls)
 }
 
-/// On a connection that the pool kept, a call that the server refused before it ran goes
-/// again on a new connection. A call that ran until the server gave up the libraries goes
-/// no second time: it may have done a part of its work.
 #[test]
 fn only_a_call_that_did_not_run_goes_again_on_a_new_connection() {
     let marked = |mark| ApiError::new(ErrorKind::Network, "moving").marked(mark);

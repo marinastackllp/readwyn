@@ -1,11 +1,6 @@
-//! The MOBI reader with hostile files: a PalmDOC record of back references, a count of text
-//! records past the records, covers that are no images or that claim too many pixels, and
-//! 200,000 authors.
-
 use super::*;
 use crate::epub::MAX_METADATA_LIST;
 
-/// A Palm database of type BOOKMOBI with `records`.
 fn database(records: &[Vec<u8>]) -> Vec<u8> {
     let mut out = vec![0u8; 78];
     out[..8].copy_from_slice(b"Zoo Book");
@@ -23,8 +18,6 @@ fn database(records: &[Vec<u8>]) -> Vec<u8> {
     out
 }
 
-/// Record 0: the PalmDOC header, a MOBI header of 232 bytes in UTF-8, and these EXTH
-/// entries.
 fn record0(
     compression: u16,
     text_length: u32,
@@ -75,8 +68,6 @@ fn gif(width: u32, height: u32) -> Vec<u8> {
     out
 }
 
-/// A book of one text record whose first image record is `cover`, named as the cover by
-/// EXTH 201.
 fn book_with_cover(cover: Vec<u8>) -> Vec<u8> {
     let text = b"<p>Zoo text.</p>".to_vec();
     let r0 = record0(
@@ -91,14 +82,11 @@ fn book_with_cover(cover: Vec<u8>) -> Vec<u8> {
 
 #[test]
 fn sec_a_palmdoc_record_of_back_references_is_refused() {
-    // Ten literal bytes, then back references of 10 bytes at distance 1: 2 bytes of
-    // input give 10 bytes of text, so this record of 400 KB asks for 2 MB.
     let mut input = b"aaaaaaaaaa".to_vec();
     for _ in 0..200_000 {
         input.extend([0x80, 0x0F]);
     }
     assert!(palmdoc_decompress(&input).is_err());
-    // A record that stays within the limit still decompresses.
     let mut small = b"aaaaaaaaaa".to_vec();
     for _ in 0..1_000 {
         small.extend([0x80, 0x0F]);
@@ -109,7 +97,6 @@ fn sec_a_palmdoc_record_of_back_references_is_refused() {
 #[test]
 fn sec_a_count_of_text_records_past_the_records_keeps_the_text() {
     let text = b"<p>Zoo text.</p>".to_vec();
-    // The header names 5 text records; the file has one and the end-of-file record.
     let data = database(&[
         record0(1, 0, 5, NO_INDEX, &[(503, b"Zoo Book")]),
         text.clone(),
@@ -117,7 +104,6 @@ fn sec_a_count_of_text_records_past_the_records_keeps_the_text() {
     ]);
     let mobi = Mobi::parse(&data).unwrap();
     assert_eq!(mobi.raw_text().unwrap(), text);
-    // Without the end-of-file record, the list of records ends the text.
     let data = database(&[
         record0(1, 0, 5, NO_INDEX, &[(503, b"Zoo Book")]),
         text.clone(),
@@ -131,13 +117,11 @@ fn a_book_without_its_first_text_record_has_no_text() {
     let data = database(&[record0(1, 0, 1, NO_INDEX, &[(503, b"Zoo Book")])]);
     let mobi = Mobi::parse(&data).unwrap();
     assert!(mobi.raw_text().is_err());
-    // The metadata stays readable.
     assert_eq!(mobi.metadata().unwrap().title.as_deref(), Some("Zoo Book"));
 }
 
 #[test]
 fn sec_a_cover_that_claims_too_many_pixels_is_no_cover() {
-    // A real PNG of 16 x 16 pixels whose header claims 100,000 x 100,000.
     let mut claimed = png(16, 16);
     claimed[16..20].copy_from_slice(&100_000u32.to_be_bytes());
     claimed[20..24].copy_from_slice(&100_000u32.to_be_bytes());
@@ -145,7 +129,6 @@ fn sec_a_cover_that_claims_too_many_pixels_is_no_cover() {
     let meta = Mobi::parse(&data).unwrap().metadata().unwrap();
     assert_eq!(meta.cover, None);
     assert_eq!(meta.title.as_deref(), Some("Zoo Book"));
-    // The same image with its true size is the cover.
     let data = book_with_cover(png(16, 16));
     let meta = Mobi::parse(&data).unwrap().metadata().unwrap();
     assert_eq!(meta.cover.map(|c| c.extension), Some("png".to_owned()));
@@ -160,7 +143,6 @@ fn sec_a_gif_header_before_an_html_page_is_no_cover() {
     let data = book_with_cover(fake);
     let meta = Mobi::parse(&data).unwrap().metadata().unwrap();
     assert_eq!(meta.cover, None);
-    // A real GIF is an image.
     assert_eq!(
         crate::meta::checked_image_extension(&gif(4, 4)),
         Some("gif")

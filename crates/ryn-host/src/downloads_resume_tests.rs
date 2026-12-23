@@ -1,15 +1,9 @@
-// The kept bytes of a `.part` file go on only with an answer 206 whose `Content-Range`
-// starts at their end. Any other answer to the range request starts the file again from
-// the first byte, and its body never goes into the `.part` file.
-
 use ryn_http::{Download, HttpError, Response};
 
 use super::*;
 
 const DATA: &[u8] = b"the whole file of the voice";
 
-/// A host that answers a range request with `status`, `range`, and `body`, and a request
-/// without a range with [`DATA`]. It records the `Range` header of each request.
 struct Host {
     status: u16,
     range: Option<String>,
@@ -49,12 +43,8 @@ const WORDS: Words = Words {
     levels: 1,
 };
 
-/// The end of a download, the file, and the `Range` header of each request.
 type Resumed = (Result<End, String>, Option<Vec<u8>>, Vec<Option<String>>);
 
-/// Downloads [`DATA`] into a folder whose `.part` file holds `kept`, from a host that
-/// answers the range request with `status`, `range`, and `body`. Gives the end, the file,
-/// and the requests.
 fn resume(kept: &[u8], status: u16, range: Option<&str>, body: &[u8]) -> Resumed {
     let dir = tempfile::tempdir().expect("dir");
     let path = dir.path().join("voice.bin");
@@ -98,7 +88,6 @@ fn sec_the_body_of_a_416_does_not_go_into_the_part_file() {
 
 #[test]
 fn sec_a_416_with_a_body_of_the_right_length_does_not_go_into_the_part_file() {
-    // Before the fix, these bytes made a `.part` file of the pinned size with other bytes.
     let rest = vec![b'x'; DATA.len() - 4];
     let (end, file, calls) = resume(b"the ", 416, None, &rest);
     assert_eq!(end, Ok(End::Done));

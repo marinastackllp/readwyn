@@ -1,6 +1,3 @@
-//! The libraries, the books, their details, their reading status, and the shelves through
-//! `readwyn-cli`.
-
 mod common;
 
 use std::sync::Mutex;
@@ -34,7 +31,6 @@ fn a_library_is_created_renamed_and_deleted() {
     let renamed = home.run(&["library", "rename", "Work", "Study"]).json();
     assert_eq!(renamed["name"], "Study");
     assert_eq!(renamed["id"], made["id"]);
-    // A deletion needs --yes: an agent states that it means it.
     let refused = home.run(&["library", "delete", "Study"]);
     assert_eq!(refused.code, 2);
     assert_eq!(refused.error()["error"]["kind"], "usage");
@@ -208,7 +204,6 @@ fn the_details_of_a_book_are_edited() {
         home.run(&["book", "show", &id]).json()["series"],
         json!(null)
     );
-    // An edit without a change is a usage error, not a silent success.
     assert_eq!(home.run(&["book", "edit", &id]).code, 2);
 }
 
@@ -344,17 +339,14 @@ fn jsonl_prints_each_item_on_its_own_line() {
         .map(|line| serde_json::from_str(line).unwrap())
         .collect();
     assert_eq!(lines, [json!({ "id": emma }), json!({ "id": moby })]);
-    // An empty list prints nothing.
     let none = home.run(&["books", "--search", "nothing like it", "--jsonl"]);
     assert_eq!((none.code, none.stdout.as_str()), (0, ""));
-    // The shelves print the shelves, then the smart shelves.
     home.run(&["shelf", "add", "Classics", &moby.to_string()])
         .json();
     let shelves = home.run(&["shelves", "--jsonl"]);
     assert_eq!(shelves.stdout.lines().count(), 1, "{}", shelves.stdout);
 }
 
-/// Three books by different authors, by ID.
 fn three(home: &Home) -> [u64; 3] {
     [
         home.add(&moby()),
@@ -385,12 +377,10 @@ fn a_status_is_set_on_many_books_in_one_command() {
     );
     let shown = home.run(&["book", "status", &a, &b, &c]).json();
     assert_eq!(shown[2]["status"], json!(null));
-    // A single book keeps its answer.
     assert_eq!(
         home.run(&["book", "status", &c]).json()["status"],
         json!(null)
     );
-    // A status without a book is a usage error.
     assert_eq!(home.run(&["book", "status", "read"]).code, 2);
 }
 
@@ -409,7 +399,6 @@ fn the_ids_come_from_the_standard_input_in_each_form() {
         statuses.to_string().contains("to-read") && statuses.to_string().contains("next-up"),
         "{statuses}"
     );
-    // The output of `--jsonl` goes into a command that takes `-`.
     let listed = home.run(&["books", "--status", "to-read", "--jsonl"]);
     let read = home
         .run_with(
@@ -418,7 +407,6 @@ fn the_ids_come_from_the_standard_input_in_each_form() {
         )
         .json();
     assert_eq!(read.as_array().unwrap().len(), 2, "{read}");
-    // An input without an ID is a usage error.
     let none = home.run_with(
         &with_input("{\"title\":\"x\"}\n"),
         &["book", "status", "-", "read"],
@@ -468,11 +456,9 @@ fn many_books_are_edited_in_one_write() {
         json!({ "name": "Austen", "index": 2.0 })
     );
     assert_eq!(persuasion["tags"], json!(["classic"]));
-    // A title fits one book only.
     let run = home.run(&["book", "edit", &a, &b, "--title", "Same"]);
     assert_eq!(run.code, 2);
     assert!(run.stderr.contains("--title"), "{}", run.stderr);
-    // One book takes an add and a remove too.
     home.run(&[
         "book",
         "edit",
@@ -490,12 +476,10 @@ fn many_books_are_edited_in_one_write() {
         json!(["sea"])
     );
     assert_eq!(home.run(&["book", "show", &b]).json()["tags"], json!([]));
-    // A replace and an add of the same list are a usage error.
     let both = home.run(&["book", "edit", &a, "--tag", "x", "--add-tag", "y"]);
     assert_eq!(both.code, 2);
 }
 
-/// `--spoilers` and `--no-spoilers` mark the review, with a text or alone.
 #[test]
 fn a_review_is_marked_as_a_spoiler_and_unmarked() {
     let home = Home::new();
@@ -520,7 +504,6 @@ fn a_review_is_marked_as_a_spoiler_and_unmarked() {
     assert_eq!(home.run(&["book", "review", &id]).code, 2);
 }
 
-/// `--series` without `--series-index` keeps the number of the book in its series.
 #[test]
 fn a_new_series_name_keeps_the_number_of_the_book() {
     let home = Home::new();
@@ -535,7 +518,6 @@ fn a_new_series_name_keeps_the_number_of_the_book() {
     let same = home.run(&["book", "edit", &id, "--series", "Sea Stories"]);
     assert_eq!(same.json()["changed"], json!([]));
 
-    // A new number alone keeps the name, and a book without a series starts at 1.
     home.run(&["book", "edit", &id, "--series-index", "4"])
         .json();
     assert_eq!(series(), json!({ "name": "Sea Stories", "index": 4.0 }));
@@ -546,8 +528,6 @@ fn a_new_series_name_keeps_the_number_of_the_book() {
     assert_eq!(series(), json!({ "name": "Sea", "index": 1.0 }));
 }
 
-/// The core of a home on which another command or the app window makes one edit, once: after
-/// the command read the book, or else before the first write of the command.
 struct Shared<'a> {
     core: &'a Core,
     other: Mutex<Option<BooksEdit>>,
@@ -593,9 +573,6 @@ impl PartialBackend for Shared<'_> {
     }
 }
 
-/// Runs `book edit` with `options` on a new book with the author Herman Melville, the genre
-/// and the tag "old", and number 3 of the series "Sea", while `other` changes the same book.
-/// It gives the details of the book after both.
 fn edited_at_once(options: &[&str], other: BooksEdit) -> serde_json::Value {
     let home = Home::new();
     let mut spec = moby();
@@ -619,8 +596,6 @@ fn edited_at_once(options: &[&str], other: BooksEdit) -> serde_json::Value {
     home.run(&["book", "show", &id]).json()
 }
 
-/// An agent can run many commands at the same time: an add or a remove changes the names that
-/// the book has at the write, so no change of another command goes.
 #[test]
 fn two_edits_of_one_book_at_once_keep_both_changes() {
     let add = |name: &str| Some(NamesChange::Add(vec![name.to_owned()]));
@@ -649,7 +624,6 @@ fn two_edits_of_one_book_at_once_keep_both_changes() {
     assert_eq!(book["authors"], json!(["A. Editor"]));
 }
 
-/// `--no-tags` wins over `--add-tag`, for one book as for many books.
 #[test]
 fn no_tags_with_an_added_tag_leaves_no_tag() {
     let home = Home::new();
@@ -666,8 +640,6 @@ fn no_tags_with_an_added_tag_leaves_no_tag() {
     }
 }
 
-/// The number that another command gives the book stays with a new name of the series, and
-/// the name stays with a new number.
 #[test]
 fn a_series_name_and_a_number_given_at_once_both_stay() {
     let number = BooksEdit {
@@ -690,7 +662,6 @@ fn a_series_name_and_a_number_given_at_once_both_stay() {
     );
 }
 
-/// A file that `--if-matched` skips stays in `review`, with the book that it matched.
 #[test]
 fn a_skipped_file_stays_in_the_review_of_the_answer() {
     let home = Home::new();
@@ -703,7 +674,6 @@ fn a_skipped_file_stays_in_the_review_of_the_answer() {
     std::fs::write(&file, ryn_fixtures::books::epub(&other)).unwrap();
     let emma = home.book_file(&BookSpec::new("Emma", "Jane Austen"));
 
-    // The book has an EPUB already, so `add-to` skips the file too.
     for action in ["add-to", "skip"] {
         let args = ["book", "add", path(&file), "--if-matched", action];
         let answer = home.run(&args).json();
@@ -715,7 +685,6 @@ fn a_skipped_file_stays_in_the_review_of_the_answer() {
         assert_eq!(review[0]["matches"]["id"], id);
         assert_eq!(review[0]["can_add_to"], false);
     }
-    // The other files of the run come in.
     let args = [
         "book",
         "add",
@@ -727,14 +696,12 @@ fn a_skipped_file_stays_in_the_review_of_the_answer() {
     let answer = home.run(&args).json();
     assert_eq!(answer["added"].as_array().unwrap().len(), 1, "{answer}");
     assert_eq!(answer["review"][0]["file"], path(&file));
-    // `new` adds the file, so nothing waits.
     let args = ["book", "add", path(&file), "--if-matched", "new"];
     let answer = home.run(&args).json();
     assert_eq!(answer["added"].as_array().unwrap().len(), 1, "{answer}");
     assert_eq!(answer["review"], json!([]));
 }
 
-/// The name of a shelf is exact: another case names no shelf.
 #[test]
 fn a_shelf_that_is_not_there_is_not_renamed_or_deleted() {
     let home = Home::new();

@@ -12,7 +12,6 @@ fuzz_target!(|data: &[u8]| {
     if std::fs::write(&path, data).is_err() {
         return;
     }
-    // The copy overwrites `out` on each run (by a rename); the target never deletes it.
     for format in [Format::Cbz, Format::Cb7, Format::Cbt] {
         let _ = comic::write_cbz(&path, format, &out);
     }

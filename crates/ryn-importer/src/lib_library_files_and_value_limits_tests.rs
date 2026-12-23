@@ -38,12 +38,10 @@ fn fix_a_path_out_of_the_library_is_outside() {
         library_file(&root, &root.join("../secret.epub")),
         LibraryFile::Outside
     );
-    // An absolute `books.path`: the join replaces the library folder.
     assert_eq!(
         library_file(&root, &root.join(base.join("secret.epub"))),
         LibraryFile::Outside
     );
-    // A folder whose name starts with the name of the library folder is another folder.
     assert_eq!(
         library_file(&root, &root.join("../lib-other/book.epub")),
         LibraryFile::Outside
@@ -95,7 +93,6 @@ fn fix_a_cover_over_the_cap_is_skipped_with_a_warning() {
     let source = dir.path().join("Calibre Library");
     calibre::write_standard_library(&source);
     let cover = source.join("Frank Herbert/Dune (1)/cover.jpg");
-    // The JPEG start stays, and a hole follows: the file takes no room on disk.
     let file = std::fs::OpenOptions::new()
         .write(true)
         .open(&cover)
@@ -140,9 +137,6 @@ fn fix_a_value_over_the_limit_is_an_error() {
         .unwrap()
         .execute_batch("CREATE TABLE books (id INTEGER PRIMARY KEY, title TEXT);")
         .unwrap();
-    // An expression makes a value of 80 MB from a file of a few kB. The importer reads no
-    // generated column (`lib_generated_columns_tests.rs`), so the check runs the
-    // expression on the connection of the importer.
     let (conn, _) = open_read_only(&db).unwrap();
     let result: rusqlite::Result<i64> =
         conn.query_row("SELECT length(printf('%.*c', 80000000, 'x'))", [], |row| {
@@ -167,7 +161,6 @@ fn fix_a_view_in_place_of_a_table_is_read_as_a_missing_table() {
         )
         .unwrap();
     }
-    // The query on the view fails: the scan reads no view, and the books have no tags.
     let library = CalibreLibrary::open(&source).unwrap();
     assert_eq!(library.warnings().len(), 1, "{:?}", library.warnings());
     assert!(library.warnings()[0].contains("books_tags_link"));
@@ -214,8 +207,6 @@ fn fix_an_empty_item_still_costs_memory() {
     assert!(budget.left < before, "an empty custom value cost nothing");
 }
 
-/// A `tags` table without a primary key: many rows with the same ID and an empty name, and
-/// many links of book 1 to that ID. The join gives links times tags rows.
 fn duplicate_tags(links: usize, tags: usize) -> Connection {
     let conn = Connection::open_in_memory().unwrap();
     conn.execute_batch(
@@ -234,7 +225,6 @@ fn duplicate_tags(links: usize, tags: usize) -> Connection {
     conn
 }
 
-/// The tags of each book of `duplicate_tags`, read as the scan reads them.
 fn scanned_tags(
     conn: &Connection,
     budget: &mut MemoryBudget,
@@ -251,8 +241,6 @@ fn scanned_tags(
 #[test]
 fn fix_a_join_of_empty_names_runs_out_of_the_budget() {
     let conn = duplicate_tags(100, 100);
-    // 10,000 rows cost at least 10,000 times `ALLOCATION_BYTES`, also when the scan keeps
-    // each name of a book once.
     let mut budget = MemoryBudget::new(100_000, "the books");
     let result = scanned_tags(&conn, &mut budget);
     assert!(
@@ -260,7 +248,6 @@ fn fix_a_join_of_empty_names_runs_out_of_the_budget() {
         "a join of empty names ran without a limit: {:?}",
         result.as_ref().map(HashMap::len)
     );
-    // A book keeps each tag once.
     let conn = duplicate_tags(5, 1);
     let mut budget = MemoryBudget::new(MAX_SCAN_BYTES, "the books");
     let tags = scanned_tags(&conn, &mut budget).unwrap();
@@ -292,7 +279,6 @@ fn fix_a_join_of_empty_custom_values_runs_out_of_the_budget() {
         normalized: true,
         multiple: true,
     }];
-    // 10,000 empty values cost at least 10,000 times the record of a `Value`.
     let mut budget = MemoryBudget::new(100_000, "the books");
     let known = HashSet::from([1]);
     let mut warnings = Vec::new();

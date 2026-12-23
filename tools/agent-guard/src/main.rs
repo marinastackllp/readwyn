@@ -1,7 +1,4 @@
-//! The `PreToolUse` hook of Claude Code (`.claude/settings.json`): reads the call of a tool
-//! as JSON on stdin and exits with status 2 and the rule on stderr if the call breaks a
-//! safety rule (`ryn_agent_guard::verdict`). Any other input passes: a fault of the guard
-//! never stops the work.
+//! A call that the guard cannot read passes: a fault of the guard never stops the work.
 
 use std::io::Read;
 use std::process::ExitCode;

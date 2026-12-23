@@ -84,14 +84,11 @@ fn a_search_keeps_the_matching_terms_and_the_groups_of_matching_headwords() {
             .map(|g| g.terms.iter().map(|t| t.term.clone()).collect())
             .collect()
     };
-    // Inside a word, without regard to case.
     assert_eq!(terms(&words.matching("ORLORN")), [["forlornness"]]);
-    // The headword "perfunctory" holds "functory": the whole group stays.
     assert_eq!(
         terms(&words.matching("functory")),
         [["Perfunctory", "perfunctorily"]]
     );
-    // Only "perfunctorily" holds "ily".
     assert_eq!(terms(&words.matching("ily")), [["perfunctorily"]]);
     assert!(words.matching("nothing").groups.is_empty());
     assert_eq!(words.matching("  ").groups.len(), 4);

@@ -1,5 +1,3 @@
-//! The backend calls of a book file from the desktop.
-
 use std::path::PathBuf;
 
 use ryn_api::{AddReport, ApiError, ApiResult, Backend, FileId, FileOpening, LibraryId};
@@ -7,7 +5,6 @@ use ryn_api::{AddReport, ApiError, ApiResult, Backend, FileId, FileOpening, Libr
 use super::{AttachRequest, Attached, OpenFileAnswer, OpenFileRequest};
 use crate::reader::source::AddTarget;
 
-/// The libraries that can take a file. Without the right to add, the list is empty.
 pub fn add_targets(
     backend: &dyn Backend,
     current: Option<&LibraryId>,
@@ -31,8 +28,6 @@ pub fn add_targets(
         .collect()
 }
 
-/// Opens the file. A file that does not read is a part of the answer, not an error of the
-/// call: the front end says it in the reader, if a reader shows.
 pub fn open_book_files(
     backend: &dyn Backend,
     request: &OpenFileRequest,
@@ -63,8 +58,6 @@ pub fn check_link_library(backend: &dyn Backend, library: &LibraryId) -> ApiResu
     }
 }
 
-/// Adds the copy of the file to `library`. A failed add is a part of the answer: the reader
-/// says it.
 pub fn add_reader_file(
     backend: &dyn Backend,
     library: &LibraryId,
@@ -73,8 +66,6 @@ pub fn add_reader_file(
     Ok(backend.add_books(library, &[copy]).map_err(|e| e.message))
 }
 
-/// Opens the book that the file became. A failed open is a part of the answer: the reader
-/// says it.
 pub fn attach_reader(
     backend: &dyn Backend,
     request: &AttachRequest,
@@ -91,7 +82,6 @@ pub fn attach_reader(
     Ok(opened.map_err(|e| e.message))
 }
 
-/// Releases the copy of a file that no reader shows.
 pub fn close_copy(backend: &dyn Backend, file: FileId) -> ApiResult<()> {
     backend.close_file(file)
 }

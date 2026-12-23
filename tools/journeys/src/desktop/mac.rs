@@ -1,7 +1,3 @@
-//! The desktop of the macOS VM: the sandboxed build of `tools/make-app --sandbox` in
-//! `/Applications`, the AX API, keys posted to the app, and `screencapture`. The guest runs
-//! as a launchd job in the session of the user (`gui/501`), with the permissions of TCC.
-
 use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -14,28 +10,19 @@ use super::{CliAnswer, Desktop, Folders, run_cli};
 use crate::journey::Result;
 use crate::wait::{POLL, STEP_LIMIT, until};
 
-/// The program of the installed app.
 const APP: &str = "/Applications/Readwyn.app/Contents/MacOS/readwyn";
-/// The command-line program of the app: a link to the program of the app, so it runs in
-/// the sandbox of the app.
 const CLI: &str = "/Applications/Readwyn.app/Contents/Helpers/readwyn-cli";
-/// The container of the sandbox of the app.
 const CONTAINER: &str = "Library/Containers/com.readwyn.Readwyn/Data";
 
-/// The time that the sheet "Go to the folder" of a file panel takes to show and take the
-/// focus after ⌘⇧G. Its field has no name to wait for, and it can hold the last path.
+/// The field of "Go to the folder" has no name to wait for, and it can hold the last path.
 const GO_TO_SHOWS: Duration = Duration::from_secs(1);
-/// The time of a call of `readwyn-cli` that `clear` makes.
 const CLEAR_CLI_LIMIT: Duration = Duration::from_secs(30);
 
 pub struct System {
     folders: Folders,
     child: Option<Child>,
     app: Option<App>,
-    /// The language of the system for the journey: the first of `AppleLanguages`.
     language: String,
-    /// `AppleLanguages` of the system before the journey (`None` inside if it had none),
-    /// given back by `finish`.
     before: Option<Option<String>>,
 }
 
@@ -46,7 +33,6 @@ fn home() -> Result<PathBuf> {
 }
 
 impl System {
-    /// The desktop of the session of this user, for a user of `language`.
     pub fn new(language: &str) -> Result<System> {
         let home = home()?;
         let data = home.join(CONTAINER);
@@ -88,8 +74,6 @@ fn output(program: &str, args: &[&str]) -> Result<String> {
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
-/// The process IDs of the processes of this user whose program is the program of the app:
-/// the app and its command host.
 fn app_processes() -> Result<Vec<String>> {
     let uid = output("id", &["-u"])?;
     // `pgrep` ends with 1 when no process matches.
@@ -104,8 +88,6 @@ fn app_processes() -> Result<Vec<String>> {
         .collect())
 }
 
-/// Sets the preferred languages of the system (System Settings › General › Language &
-/// Region): `languages` is an array in the text form of `defaults read`.
 fn set_languages(languages: &str) -> Result<()> {
     output("defaults", &["write", "-g", "AppleLanguages", languages]).map(|_| ())
 }
@@ -132,8 +114,7 @@ impl Desktop for System {
                 Err(format!("the processes {left:?} of the app still run"))
             }
         })?;
-        // The Keychain items of the app: the key of the libraries and the keys of the
-        // servers. One call deletes one item.
+        // One call deletes one item.
         while Command::new("security")
             .args(["delete-generic-password", "-s", "readwyn"])
             .stdin(Stdio::null())
@@ -148,8 +129,6 @@ impl Desktop for System {
                     .map_err(|e| format!("{}: {e}", folder.display()))?;
             }
         }
-        // The language of the system: the app reads `AppleLanguages` of the global domain
-        // at its start (`crates/ryn-platform/src/languages.rs`).
         if self.before.is_none() {
             let old = output("defaults", &["read", "-g", "AppleLanguages"]).ok();
             self.before = Some(old.map(|o| o.trim().to_owned()));
@@ -234,11 +213,9 @@ impl Desktop for System {
         self.app()?.type_text(text)
     }
 
-    /// The open panel of a sandboxed app is a remote view in a sheet of its window: keys
-    /// that go to the app do not reach it, keys of the system do. ⌘⇧G opens "Go to the
-    /// folder", the path and Return choose the file, and Return opens it. The save panel is
-    /// a window "Save" with its field "Save As" focused: the name goes into that field, ⌘⇧G
-    /// and the folder choose the folder, and Return saves.
+    /// The panel of a sandboxed app is a remote view: keys that go to the app do not reach it, keys
+    /// of the system do.
+    /// The save panel has its field "Save As" focused.
     fn open_file(&mut self, path: &Path, limit: Duration) -> Result<()> {
         let dialogs = super::mac_file_panels;
         let before = until(limit, POLL, || {
@@ -248,8 +225,7 @@ impl Desktop for System {
                 n => Ok(n),
             }
         })?;
-        // A text field holds the typed path while "Go to the folder" shows. The count of
-        // the fields says nothing: the panel lists each file of a folder as a field.
+        // The count of the fields says nothing: the panel lists each file of a folder as a field.
         let holds = super::field_holds;
         let save = super::location_has_focus(&self.snapshot()?);
         let go_to = match (save, path.parent(), path.file_name()) {
@@ -261,8 +237,6 @@ impl Desktop for System {
             _ => path.display().to_string(),
         };
         self.app()?.system_key("cmd-shift-g")?;
-        // The field of Go to the folder takes the focus when its sheet shows: then the
-        // typed path goes into it.
         std::thread::sleep(GO_TO_SHOWS);
         self.app()?.system_key("cmd-a")?;
         self.app()?.system_type(&go_to)?;

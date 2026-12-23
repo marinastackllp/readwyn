@@ -1,42 +1,12 @@
-//! The automatic voice of an English book: the variety of English that it speaks.
-//!
-//! [`detect`] reads the evidence of one book: its language tag, its ISBNs, its publisher,
-//! and its text. It decides in this order, and the first rule that holds wins:
-//!
-//! 1. The setting: dense Australian, Canadian, or Indian words in the text ("arvo",
-//!    "toque", "lakh"). The words of the speakers win over the edition. Australian or
-//!    Canadian words need five words of at least two kinds; Indian words need ten words
-//!    of at least three kinds.
-//! 2. An Indian ISBN (registration group 978-81 or 978-93), or a "first published in
-//!    India" line.
-//! 3. American spelling ("color", "center"): "-or" and "-er" at 80 % or more of at least
-//!    20 variant words gives en-US.
-//! 4. A language tag with a region other than US or GB, an Australian or Canadian ISBN
-//!    publisher prefix, an Australian or Canadian publisher, or a "first published in
-//!    Australia" or "first published in Canada" line. A Canadian ISBN, publisher, or line on a text in British house
-//!    style (single quotes) does not count: multinational houses share them. A "first
-//!    published in" line that names New Zealand gives en-NZ.
-//! 5. Canadian house style (British "-our" with "-ize" and double quotes) with Canadian
-//!    words or places: en-CA. Canadian house style without Canadian words or places
-//!    decides nothing, and no later step runs.
-//! 6. British spelling ("colour", "centre"): en-GB.
-//! 7. A British language tag, ISBN prefix, publisher, or "first published in" line, unless
-//!    a "first published in" line names the US: then nothing decides.
-//!
-//! Otherwise nothing decides, and the system voice of the language speaks.
-//!
-//! The word lists and the publisher prefixes are Readwyn's own selection.
-
 use ryn_api::VoiceSource;
 
-/// The version of the rules. A book detected with an older version is detected again.
-pub const RULES: u32 = 1;
+/// A book detected with an older version is detected again.
+pub const RULES: u32 = 2;
 
 #[derive(Debug, Clone, Default)]
 pub struct Evidence<'a> {
-    /// The language tags of the book file, as the file has them ("en-AU", "eng").
     pub languages: &'a [String],
-    /// The ISBN-13s of the book, digits only.
+    /// ISBN-13s, digits only.
     pub isbns: &'a [String],
     pub publisher: Option<&'a str>,
     pub text: &'a str,
@@ -48,9 +18,7 @@ pub struct Variety {
     pub source: VoiceSource,
 }
 
-// Spelling: each stem takes a British ending ("-our", "-ise") or an American one ("-or",
-// "-ize"), then one of the suffixes. The suffixes keep derived forms ("colourful") and
-// leave out forms that both varieties spell alike ("honorary", "humorous").
+// The suffixes leave out forms that both varieties spell alike ("honorary", "humorous").
 const OUR_STEMS: &[&str] = &[
     "col", "fav", "hon", "neighb", "behavi", "hum", "harb", "rum", "flav", "vap", "sav", "parl",
     "arm", "od", "endeav", "val", "clam", "splend", "ard", "rig", "cand", "ferv", "tum", "savi",
@@ -116,7 +84,6 @@ const IZE_STEMS: &[&str] = &[
 const IZE_SUFFIXES: &[&str] = &["e", "es", "ed", "ing", "ation", "ations", "er", "ers"];
 const YSE_STEMS: &[&str] = &["anal", "paral", "catal"];
 const YSE_SUFFIXES: &[&str] = &["e", "es", "ed", "ing"];
-/// Words in "-re" that American spelling writes "-er".
 const RE_PAIRS: &[(&str, &str)] = &[
     ("centre", "center"),
     ("centres", "centers"),
@@ -133,7 +100,7 @@ const RE_PAIRS: &[(&str, &str)] = &[
     ("metres", "meters"),
 ];
 
-// Words of the setting and its speakers, case-sensitive: "ute" is a word, "Ute" a name.
+// Case-sensitive: "ute" is a word, "Ute" a name.
 const AUSTRALIAN: &[&str] = &[
     "arvo",
     "servo",
@@ -207,7 +174,6 @@ const INDIAN: &[&str] = &[
     "rickshaws",
     "bhaiya",
 ];
-/// Canadian places: weak support for a Canadian house style only.
 // Not UI text: names in the text and the metadata of a book, data that the choice of the variety of English reads.
 const CANADIAN_PLACES: &[&str] = &[
     "Toronto",
@@ -223,10 +189,10 @@ const CANADIAN_PLACES: &[&str] = &[
     "Ottawa",
 ];
 
-// ISBN publisher prefixes (registration group and registrant) of one country, from
-// catalogue records. A prefix that one multinational publisher shares across countries,
-// such as Penguin's 978-0-14, is not here.
-// Not UI text: names in the text and the metadata of a book, data that the choice of the variety of English reads.
+// A prefix that a multinational publisher shares across countries, such as Penguin's 978-0-14, is
+// not here.
+// Not UI text: names in the text and the metadata of a book, data that the choice of the variety of
+// English reads.
 const AUSTRALIAN_ISBNS: &[&str] = &[
     "9780646", "9780645", "9780648", "9780642", "9780643", "97814607", "97807322",
 ];
@@ -286,7 +252,6 @@ const BRITISH_PUBLISHERS: &[&str] = &[
     "canongate",
     "virago",
 ];
-/// The country names of a "first published in" line, with their variety.
 // Not UI text: names in the text and the metadata of a book, data that the choice of the variety of English reads.
 const COUNTRIES: &[(&str, &str)] = &[
     ("great britain", "en-GB"),
@@ -304,11 +269,8 @@ const COUNTRIES: &[(&str, &str)] = &[
     ("america", "en-US"),
     ("india", "en-IN"),
 ];
-/// The characters at each end of the text that hold the copyright page.
 const FRONT_AND_BACK: usize = 30_000;
 
-/// Counts of the text: the British and the American forms of each spelling class, the
-/// opening quotes of dialogue, and the setting words of each variety.
 #[derive(Debug, Default)]
 struct Counts {
     our: (usize, usize),
@@ -322,7 +284,6 @@ struct Counts {
     canadian_places: usize,
 }
 
-/// The hits of a word list: in all, and how many different words.
 #[derive(Debug, Default)]
 struct Words {
     hits: usize,
@@ -339,14 +300,11 @@ impl Words {
         }
     }
 
-    /// True if the words are dense enough to name the setting.
     fn dense(&self, hits: usize, distinct: usize) -> bool {
         self.hits >= hits && self.distinct.len() >= distinct
     }
 }
 
-/// `Some(true)` for the British form of a spelling class, `Some(false)` for the American
-/// form, `None` if the word is not in the class.
 fn form(
     word: &str,
     stems: &[&str],
@@ -421,8 +379,6 @@ fn count(text: &str) -> Counts {
             continue;
         }
         flush(&mut word, &mut counts);
-        // An opening quote of dialogue: at the start, after white space, a dash, or a
-        // bracket, and before a letter.
         if c == '\u{2018}' || c == '\u{201c}' {
             let after_break = before.is_none_or(|b: char| {
                 b.is_whitespace() || matches!(b, '\u{2014}' | '\u{2013}' | '(')
@@ -441,13 +397,11 @@ fn count(text: &str) -> Counts {
     counts
 }
 
-/// The share of the British forms, if there are at least `min` forms.
 fn british_share(pair: (usize, usize), min: usize) -> Option<f64> {
     let total = pair.0 + pair.1;
     (total >= min && total > 0).then(|| pair.0 as f64 / total as f64)
 }
 
-/// The varieties that the "first published in" lines of the copyright page name.
 fn first_published(text: &str) -> Vec<&'static str> {
     let chars: Vec<char> = text.chars().collect();
     let ends: String = if chars.len() > 2 * FRONT_AND_BACK {
@@ -463,8 +417,10 @@ fn first_published(text: &str) -> Vec<&'static str> {
     let mut found = Vec::new();
     let mut from = 0;
     while let Some(at) = lower[from..].find("published ") {
+        let first = lower[..from + at]
+            .strip_suffix(char::is_whitespace)
+            .is_some_and(|before| before.trim_end().ends_with("first"));
         let start = from + at + "published ".len();
-        // The rest of the sentence, up to 100 bytes: "in Great Britain by Penguin".
         let tail = &lower[start..];
         let end = tail
             .char_indices()
@@ -472,6 +428,10 @@ fn first_published(text: &str) -> Vec<&'static str> {
             .map_or(tail.len(), |(i, _)| i);
         let sentence = &tail[..end];
         for (name, variety) in COUNTRIES {
+            // A plain line of the United States keeps `detect` from a British publisher or ISBN.
+            if !first && *variety != "en-US" {
+                continue;
+            }
             // Not UI text: a phrase of the text of a book, data that the choice reads.
             let phrase = format!("in {name}");
             if let Some(pos) = sentence.find(&phrase) {
@@ -487,7 +447,6 @@ fn first_published(text: &str) -> Vec<&'static str> {
     found
 }
 
-/// The language tag with a region of the book file, normalized: "en_ca" → "en-CA".
 fn tagged_region(languages: &[String]) -> Option<String> {
     languages.iter().find_map(|tag| {
         let mut parts = tag.trim().split(['-', '_']);
@@ -520,7 +479,6 @@ pub fn detect(evidence: &Evidence) -> Option<Variety> {
     let counts = count(evidence.text);
     let published = first_published(evidence.text);
 
-    // 1. The setting.
     if counts.indian.dense(10, 3) {
         return found("en-IN", VoiceSource::Setting);
     }
@@ -531,21 +489,19 @@ pub fn detect(evidence: &Evidence) -> Option<Variety> {
     if let Some((tag, _)) = setting {
         return found(tag, VoiceSource::Setting);
     }
-    // 2. India.
     if has_prefix(evidence.isbns, &["97881", "97893"]) {
         return found("en-IN", VoiceSource::Isbn);
     }
     if published.contains(&"en-IN") {
         return found("en-IN", VoiceSource::Publisher);
     }
-    // 3. American spelling: "-or" and "-er".
     let spelling = (counts.our.0 + counts.re.0, counts.our.1 + counts.re.1);
     let share = british_share(spelling, 20);
     if share.is_some_and(|s| s <= 0.2) {
         return found("en-US", VoiceSource::Spelling);
     }
-    // 4. A tag, an ISBN, a publisher, or a "first published in" line of Australia or
-    // Canada. A Canadian sign does not count on British house style.
+    // Multinational houses share Canadian ISBNs and publishers: a Canadian sign does not count on
+    // British house style.
     let british_style = share.is_some_and(|s| s >= 0.8);
     let single_quote_style = counts.single_quotes > counts.double_quotes;
     let canada_fits = !(british_style && single_quote_style);
@@ -574,7 +530,6 @@ pub fn detect(evidence: &Evidence) -> Option<Variety> {
     if published.contains(&"en-NZ") {
         return found("en-NZ", VoiceSource::Publisher);
     }
-    // 5. Canadian house style: British "-our" with "-ize" and double quotes.
     let ize = british_share(counts.ise, 10).is_some_and(|s| s <= 0.2);
     let double_quote_style = has_double_quote_style(counts.double_quotes, counts.single_quotes);
     if british_style && ize && double_quote_style {
@@ -583,12 +538,9 @@ pub fn detect(evidence: &Evidence) -> Option<Variety> {
         }
         return None;
     }
-    // 6. British spelling.
     if british_style {
         return found("en-GB", VoiceSource::Spelling);
     }
-    // 7. A British tag, ISBN, publisher, or "first published in" line, unless an
-    // American line contradicts it.
     if published.contains(&"en-US") {
         return None;
     }
@@ -604,7 +556,6 @@ pub fn detect(evidence: &Evidence) -> Option<Variety> {
     None
 }
 
-/// Canadian house style quotes with double quotes: at least four for each single quote.
 fn has_double_quote_style(double_quotes: usize, single_quotes: usize) -> bool {
     double_quotes >= single_quotes.max(1).saturating_mul(4)
 }
