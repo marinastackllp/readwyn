@@ -4,14 +4,8 @@ use libfuzzer_sys::fuzz_target;
 use ryn_dict::Dictionary;
 use ryn_dict::wordnet::WordNet;
 
-/// The most words of the input that the target looks up after an install.
 const WORDS: usize = 24;
 
-// Input: the bytes of a download of Open English WordNet (the WN-LMF XML file, plain or
-// gzip). The target installs them into one folder in the temporary folder, which it
-// overwrites on each run and never deletes. If the install succeeds, the target looks up
-// the words of the input, as single words, as phrases, and at positions of the input as a
-// paragraph, so that the records of the index reach the entry and the lookup.
 fuzz_target!(|data: &[u8]| {
     let dir = std::env::temp_dir().join(format!(
         "ryn-dict-fuzz-{}-wordnet_install",
