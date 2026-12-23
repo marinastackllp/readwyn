@@ -6,8 +6,8 @@
 //!
 //! Usage: `cargo run --release -p ryn-pdf-eval --bin pdf-report -- [--only N,N]
 //! [--out DIR] [--no-write] [--corpus DIR]`. Build it in release mode: the summary
-//! counts the books that convert faster than calibre, condition 8 of
-//! `docs/conversion/pdf.md` section 9.
+//! counts the books that convert faster than calibre, and each book must do so
+//! (`docs/information/conversion.md`, "Change the PDF converter").
 //!
 //! The conversions run one at a time, so the times do not disturb each other.
 
