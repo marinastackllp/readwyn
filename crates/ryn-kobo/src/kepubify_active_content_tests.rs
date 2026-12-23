@@ -89,3 +89,292 @@ fn the_kepub_of_a_hostile_book_runs_nothing_and_loads_nothing() {
     );
     assert!(!text.contains("ZOO-RAN"), "{text}");
 }
+
+const CONTAINER: &str = "<?xml version=\"1.0\"?><container version=\"1.0\" xmlns=\"urn:oasis:names:tc:opendocument:xmlns:container\"><rootfiles><rootfile full-path=\"OEBPS/package.xml\" media-type=\"application/oebps-package+xml\"/></rootfiles></container>";
+
+const PACKAGE: &str = "<?xml version=\"1.0\"?><package xmlns=\"http://www.idpf.org/2007/opf\" version=\"3.0\" unique-identifier=\"uid\"><metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><dc:identifier id=\"uid\">urn:uuid:1</dc:identifier><dc:title>T</dc:title><dc:language>en</dc:language></metadata><manifest><item id=\"c1\" href=\"ch1.xml\" media-type=\"application/xhtml+xml\"/><item id=\"c2\" href=\"ch2.xht\" media-type=\"application/xhtml+xml\"/><item id=\"c3\" href=\"CH3\" media-type=\"application/xhtml+xml\"/><item id=\"c4\" href=\"ch4.css\" media-type=\"application/xhtml+xml\"/><item id=\"c5\" href=\"text\\ch5\" media-type=\"application/xhtml+xml\"/><item id=\"c6\" href=\"ch6\" media-type=\"application/xhtml+xml\"/><item id=\"pic\" href=\"pic\" media-type=\"image/svg+xml\"/><item id=\"css\" href=\"look\" media-type=\"text/css\"/><item id=\"photo\" href=\"photo\" media-type=\"image/svg+xml\"/><item id=\"far\" href=\"https://zoo.invalid/far.xhtml\" media-type=\"application/xhtml+xml\"/></manifest><spine><itemref idref=\"c1\"/><itemref idref=\"c2\"/><itemref idref=\"c3\"/><itemref idref=\"c4\"/><itemref idref=\"c5\"/><itemref idref=\"c6\"/></spine></package>";
+
+/// A GIF image of 1 x 1 pixels.
+const GIF: &[u8] = b"GIF89a\x01\0\x01\0\x80\0\0\0\0\0\xff\xff\xff!\xf9\x04\x01\0\0\0\0,\0\0\0\0\x01\0\x01\0\0\x02\x02D\x01\0;";
+
+/// A JPEG image that ends with a comment that the rules for markup would remove.
+fn photo() -> Vec<u8> {
+    let mut bytes = ryn_fixtures::books::cover_jpeg([1, 2, 3], [4, 5, 6]);
+    bytes.extend_from_slice(b"<!-- <x> -->");
+    bytes
+}
+
+/// The KEPUB of the EPUB with the entries `files`, as a file in `dir`.
+fn kepub_of(dir: &Path, files: &[(&str, &[u8])]) -> std::path::PathBuf {
+    let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    for (name, data) in files {
+        zip.start_file(*name, SimpleFileOptions::default()).unwrap();
+        zip.write_all(data).unwrap();
+    }
+    let path = dir.join("names.epub");
+    std::fs::write(&path, zip.finish().unwrap().into_inner()).unwrap();
+    let kepub = dir.join("names.kepub.epub");
+    std::fs::write(&kepub, convert(&path).unwrap()).unwrap();
+    kepub
+}
+
+/// The KEPUB of a book whose manifest gives the media types that the names of its files
+/// do not show.
+fn kepub_of_other_names(dir: &Path) -> std::path::PathBuf {
+    kepub_of(
+        dir,
+        &[
+            ("META-INF/container.xml", CONTAINER.as_bytes()),
+            ("OEBPS/package.xml", PACKAGE.as_bytes()),
+            ("OEBPS/ch1.xml", CHAPTER.as_bytes()),
+            ("OEBPS/ch2.xht", CHAPTER.as_bytes()),
+            ("OEBPS/ch3", CHAPTER.as_bytes()),
+            ("OEBPS/ch4.css", CHAPTER.as_bytes()),
+            ("OEBPS/text\\ch5", CHAPTER.as_bytes()),
+            ("OEBPS/ch6", &[GIF, CHAPTER.as_bytes()].concat()),
+            ("OEBPS/pic", SVG.as_bytes()),
+            ("OEBPS/look", CSS.as_bytes()),
+            ("OEBPS/photo", &photo()),
+        ],
+    )
+}
+
+/// A package whose one chapter is the file `href`.
+fn package_of(href: &str) -> String {
+    format!(
+        "<?xml version=\"1.0\"?><package xmlns=\"http://www.idpf.org/2007/opf\" version=\"3.0\"><metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><dc:title>T</dc:title></metadata><manifest><item id=\"c1\" href=\"{href}\" media-type=\"application/xhtml+xml\"/></manifest><spine><itemref idref=\"c1\"/></spine></package>"
+    )
+}
+
+/// Asserts that each chapter that the package of `kepub` names runs nothing, loads
+/// nothing, and has spans.
+fn assert_clean_chapters(kepub: &Path) {
+    let mut book = ryn_formats::Epub::open(kepub).unwrap();
+    let chapters = book.spine_documents();
+    assert!(!chapters.is_empty());
+    for name in chapters {
+        let chapter = String::from_utf8(book.read_entry(&name).unwrap().unwrap()).unwrap();
+        for gone in ["ZOO-RAN", "zoo.invalid", "onload", "<form"] {
+            assert!(!chapter.contains(gone), "{gone} in {name}: {chapter}");
+        }
+        assert!(chapter.contains("id=\"kobo.1.1\""), "{name}: {chapter}");
+    }
+}
+
+#[test]
+fn a_chapter_whose_name_hides_a_letter_gets_the_rules_of_its_clean_name() {
+    for (entry, href) in [
+        ("OEBPS/ch1.xht\u{200B}ml", "ch1.xhtml"),
+        ("OEBPS/ch\u{200B}1", "ch1"),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        assert_clean_chapters(&kepub_of(
+            dir.path(),
+            &[
+                ("META-INF/container.xml", CONTAINER.as_bytes()),
+                ("OEBPS/package.xml", package_of(href).as_bytes()),
+                (entry, CHAPTER.as_bytes()),
+            ],
+        ));
+    }
+}
+
+#[test]
+fn the_rules_follow_the_package_that_the_kepub_names() {
+    let (seen, other) = (package_of("ch1"), package_of("other.xhtml"));
+    let books: [&[(&str, &[u8])]; 3] = [
+        // The EPUB has no container under the name that a reader looks for.
+        &[
+            ("META-INF\\container.xml", CONTAINER.as_bytes()),
+            ("a.opf", other.as_bytes()),
+            ("OEBPS/package.xml", seen.as_bytes()),
+        ],
+        // Two entries get the path of the package, and the first one counts.
+        &[
+            ("META-INF/container.xml", CONTAINER.as_bytes()),
+            ("OEBPS\\package.xml", seen.as_bytes()),
+            ("OEBPS/package.xml", other.as_bytes()),
+        ],
+        // Only the clean name of the package is the one of the container.
+        &[
+            ("META-INF/container.xml", CONTAINER.as_bytes()),
+            ("OEBPS/pack\u{200B}age.xml", seen.as_bytes()),
+        ],
+    ];
+    for files in books {
+        let dir = tempfile::tempdir().unwrap();
+        let mut files = files.to_vec();
+        files.push(("OEBPS/ch1", CHAPTER.as_bytes()));
+        assert_clean_chapters(&kepub_of(dir.path(), &files));
+    }
+}
+
+#[test]
+fn a_chapter_under_any_name_runs_nothing_and_has_spans() {
+    let dir = tempfile::tempdir().unwrap();
+    let kepub = BookText::open(&kepub_of_other_names(dir.path())).unwrap();
+    let mut archive = zip::ZipArchive::new(Cursor::new(
+        std::fs::read(dir.path().join("names.kepub.epub")).unwrap(),
+    ))
+    .unwrap();
+    for name in [
+        "OEBPS/ch1.xml",
+        "OEBPS/ch2.xht",
+        "OEBPS/ch3",
+        "OEBPS/ch4.css",
+        "OEBPS/text/ch5",
+    ] {
+        let chapter = entry(&mut archive, name);
+        for gone in ["ZOO-RAN", "zoo.invalid", "onload", "<form"] {
+            assert!(!chapter.contains(gone), "{gone} in {name}: {chapter}");
+        }
+        assert!(
+            kepub.chapter(name).unwrap().element("kobo.1.1").is_some(),
+            "{name}: {chapter}"
+        );
+    }
+}
+
+#[test]
+fn a_picture_a_style_sheet_and_a_package_under_any_name_load_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let kepub = kepub_of_other_names(dir.path());
+    let mut archive = zip::ZipArchive::new(Cursor::new(std::fs::read(kepub).unwrap())).unwrap();
+    let pic = entry(&mut archive, "OEBPS/pic");
+    assert!(!pic.contains("script") && !pic.contains("passwd"), "{pic}");
+    let css = entry(&mut archive, "OEBPS/look");
+    assert!(!css.contains("zoo.invalid"), "{css}");
+    let package = entry(&mut archive, "OEBPS/package.xml");
+    assert!(!package.contains("zoo.invalid"), "{package}");
+}
+
+#[test]
+fn an_image_that_the_manifest_calls_markup_keeps_its_bytes() {
+    let dir = tempfile::tempdir().unwrap();
+    let kepub = kepub_of_other_names(dir.path());
+    let mut archive = zip::ZipArchive::new(Cursor::new(std::fs::read(kepub).unwrap())).unwrap();
+    let mut bytes = Vec::new();
+    archive
+        .by_name("OEBPS/photo")
+        .unwrap()
+        .read_to_end(&mut bytes)
+        .unwrap();
+    assert_eq!(bytes, photo());
+}
+
+#[test]
+fn a_chapter_that_starts_with_an_image_runs_nothing() {
+    assert_eq!(ryn_formats::checked_image_extension(GIF), Some("gif"));
+    let dir = tempfile::tempdir().unwrap();
+    let kepub = kepub_of_other_names(dir.path());
+    let mut archive = zip::ZipArchive::new(Cursor::new(std::fs::read(kepub).unwrap())).unwrap();
+    let mut bytes = Vec::new();
+    archive
+        .by_name("OEBPS/ch6")
+        .unwrap()
+        .read_to_end(&mut bytes)
+        .unwrap();
+    let chapter = String::from_utf8_lossy(&bytes);
+    for gone in ["ZOO-RAN", "zoo.invalid", "onload", "<form"] {
+        assert!(!chapter.contains(gone), "{gone} in {chapter}");
+    }
+}
+
+#[test]
+fn a_file_gets_the_rules_whatever_the_manifest_can_say_of_it() {
+    let long = format!("{}ch3", "d/".repeat(600));
+    let items = [
+        ("ch1.opf", "application/xhtml+xml"),
+        (&format!("{}ch2", "./".repeat(600)), "application/xhtml+xml"),
+        (&long, "application/xhtml+xml"),
+        ("look.opf", "text/css"),
+        ("look.txt", "text/plain"),
+        ("no type", ""),
+        ("another type", "application/octet-stream"),
+    ]
+    .map(|(href, media_type)| {
+        format!("<item id=\"i{href}\" href=\"{href}\" media-type=\"{media_type}\"/>")
+    })
+    .concat();
+    let package = package_of("ch0").replace("<manifest>", &format!("<manifest>{items}"));
+    let long = format!("OEBPS/{long}");
+    let page = CHAPTER.as_bytes();
+    let dir = tempfile::tempdir().unwrap();
+    let kepub = kepub_of(
+        dir.path(),
+        &[
+            ("META-INF/container.xml", CONTAINER.as_bytes()),
+            ("OEBPS/package.xml", package.as_bytes()),
+            ("OEBPS/ch0", page),
+            ("OEBPS/ch1.opf", page),
+            ("OEBPS/ch2", page),
+            (&long, page),
+            ("OEBPS/unlisted page", page),
+            ("OEBPS/no type", page),
+            ("OEBPS/another type", page),
+            ("OEBPS/look.opf", CSS.as_bytes()),
+            ("OEBPS/look.txt", CSS.as_bytes()),
+            ("OEBPS/unlisted look", CSS.as_bytes()),
+        ],
+    );
+    assert_clean_chapters(&kepub);
+    let mut archive = zip::ZipArchive::new(Cursor::new(std::fs::read(kepub).unwrap())).unwrap();
+    for name in ["OEBPS/ch1.opf", "OEBPS/ch2", &long] {
+        let chapter = entry(&mut archive, name);
+        assert!(chapter.contains("id=\"kobo.1.1\""), "{name}: {chapter}");
+    }
+    let names: Vec<String> = archive.file_names().map(str::to_owned).collect();
+    assert_eq!(names.len(), 13, "{names:?}");
+    for name in names {
+        let text = entry(&mut archive, &name);
+        for gone in ["ZOO-RAN", "zoo.invalid", "onload", "<form"] {
+            assert!(!text.contains(gone), "{gone} in {name}: {text}");
+        }
+    }
+}
+
+#[test]
+fn an_office_file_of_a_book_keeps_its_bytes() {
+    let office = b"PK\x03\x04\x14\0\x06\0\x08\0\0\0\xe9<!-- <x> --> url(https://a.invalid/b)";
+    let media_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+    let package = package_of("ch0").replace(
+        "<manifest>",
+        &format!("<manifest><item id=\"d\" href=\"task.docx\" media-type=\"{media_type}\"/>"),
+    );
+    let dir = tempfile::tempdir().unwrap();
+    let kepub = kepub_of(
+        dir.path(),
+        &[
+            ("META-INF/container.xml", CONTAINER.as_bytes()),
+            ("OEBPS/package.xml", package.as_bytes()),
+            ("OEBPS/ch0", CHAPTER.as_bytes()),
+            ("OEBPS/task.docx", office),
+        ],
+    );
+    let mut book = ryn_formats::Epub::open(&kepub).unwrap();
+    assert_eq!(book.read_entry("OEBPS/task.docx").unwrap().unwrap(), office);
+}
+
+#[test]
+fn an_obfuscated_font_of_a_book_keeps_its_bytes() {
+    let font = ryn_fixtures::books::obfuscated_font();
+    let package = package_of("ch0").replace(
+        "<manifest>",
+        "<manifest><item id=\"f\" href=\"a.ttf\" media-type=\"application/vnd.ms-opentype\"/>",
+    );
+    let dir = tempfile::tempdir().unwrap();
+    let kepub = kepub_of(
+        dir.path(),
+        &[
+            ("META-INF/container.xml", CONTAINER.as_bytes()),
+            ("OEBPS/package.xml", package.as_bytes()),
+            ("OEBPS/ch0", CHAPTER.as_bytes()),
+            ("OEBPS/a.ttf", &font),
+            ("OEBPS/unlisted.ttf", &font),
+        ],
+    );
+    let mut book = ryn_formats::Epub::open(&kepub).unwrap();
+    for name in ["OEBPS/a.ttf", "OEBPS/unlisted.ttf"] {
+        assert!(book.read_entry(name).unwrap().unwrap() == font, "{name}");
+    }
+}

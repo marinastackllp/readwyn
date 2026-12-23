@@ -92,3 +92,57 @@ fn a_written_book_holds_no_script_and_no_remote_resource() {
     assert!(!opf.contains("scripted"), "{opf}");
     assert!(!opf.contains("remote-resources"), "{opf}");
 }
+
+/// The file `OEBPS/look.css` of a written book whose manifest calls it a chapter.
+fn chapter_named_as_a_style_sheet(data: &str) -> String {
+    let package = Package {
+        dir: "OEBPS/".into(),
+        opf_name: "content.opf".into(),
+        items: vec![item("c1", "look.css", "application/xhtml+xml", data)],
+        spine: vec![SpineRef {
+            idref: "c1".into(),
+            linear: true,
+            properties: None,
+        }],
+        ..Package::default()
+    };
+    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(package.write().unwrap())).unwrap();
+    entry(&mut zip, "OEBPS/look.css")
+}
+
+#[test]
+fn a_chapter_with_the_name_of_a_style_sheet_holds_no_script() {
+    assert_eq!(
+        chapter_named_as_a_style_sheet(
+            "<html><body onload=\"x()\"><script>alert('ZOO-RAN')</script><p>Text</p></body></html>"
+        ),
+        "<html><body><p>Text</p></body></html>"
+    );
+}
+
+#[test]
+fn a_removed_script_brings_no_remote_url_of_a_comment_back() {
+    let once = "<script>/*</script>@import url(https://zoo.invalid/a.css);/* */";
+    let nested = format!("{}{once}", "<script>/*</script>/* */".repeat(40));
+    for data in [once, nested.as_str()] {
+        let out = chapter_named_as_a_style_sheet(data);
+        assert!(!out.contains("zoo.invalid"), "{out}");
+    }
+}
+
+#[test]
+fn an_obfuscated_font_of_a_written_book_keeps_its_bytes() {
+    let font = ryn_fixtures::books::obfuscated_font();
+    let mut item = item("f", "a.ttf", "application/vnd.ms-opentype", "");
+    item.data = font.clone();
+    let package = Package {
+        dir: "OEBPS/".into(),
+        opf_name: "content.opf".into(),
+        items: vec![item],
+        ..Package::default()
+    };
+    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(package.write().unwrap())).unwrap();
+    let mut written = Vec::new();
+    std::io::Read::read_to_end(&mut zip.by_name("OEBPS/a.ttf").unwrap(), &mut written).unwrap();
+    assert!(written == font);
+}

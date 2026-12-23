@@ -20,9 +20,10 @@
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 
-use ryn_parse::{entities, escape, percent};
+use ryn_parse::{bytes, entities, escape, percent};
 
 use crate::markup::{Token, Tokenizer, declaration_parts, local_name};
+use crate::meta::{decode_text_file, is_binary_document};
 
 /// The void elements of the canonical-text rules (`booktext.rs`): an element of these
 /// names has no content, also without a closing slash.
@@ -647,6 +648,88 @@ fn clean_css_in<'a>(css: &'a str, folder: Option<&str>) -> Cow<'a, str> {
 /// skips it. A sheet with only safe URLs stays as it is.
 pub fn clean_css<'a>(css: &'a str, path: &str) -> Cow<'a, str> {
     clean_css_in(css, Some(folder_of(path)))
+}
+
+/// The rules that a file of a book needs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FileRules {
+    pub css: bool,
+    pub markup: bool,
+}
+
+impl FileRules {
+    /// The rules for the file `path` with the bytes `data`. `media_types` are the types, in
+    /// lowercase, that the manifest gives it. A file whose name and types disagree gets the
+    /// rules of each, because a reading system can go by either.
+    pub fn of<'t>(
+        media_types: impl IntoIterator<Item = &'t str>,
+        path: &str,
+        data: &[u8],
+    ) -> FileRules {
+        let lower = path.to_ascii_lowercase();
+        let in_meta_inf = lower.starts_with("meta-inf/");
+        let mut rules = FileRules {
+            css: lower.ends_with(".css"),
+            markup: [
+                ".xhtml", ".html", ".htm", ".xht", ".svg", ".ncx", ".smil", ".opf",
+            ]
+            .iter()
+            .any(|e| lower.ends_with(e))
+                || (lower.ends_with(".xml") && !in_meta_inf),
+        };
+        // The rules would damage an image, and an XML parser refuses its bytes. A reading
+        // system can read XHTML that does not parse as HTML, so XHTML has no exception.
+        let binary = is_binary_document(data);
+        let xml_can_parse = rules.markup || !binary;
+        for media_type in media_types {
+            // The media types of the Office files hold `openxml`; the files are ZIP archives.
+            let xml = media_type.contains("xml") && !media_type.contains("openxml");
+            rules.css |= media_type.contains("css");
+            rules.markup |= media_type.contains("html") || (xml && xml_can_parse);
+        }
+        // A chapter can load a style sheet or open a page that the manifest does not name,
+        // or names with another type.
+        if !rules.css && !rules.markup && !binary && !in_meta_inf {
+            rules.css = true;
+            let text = decode_text_file(data);
+            // An obfuscated font can start with `<` and hold no NUL byte in its head. The
+            // control characters show it: a page holds none of them.
+            let control = |c: char| c < ' ' && !matches!(c, '\t' | '\n' | '\u{C}' | '\r');
+            rules.markup = bytes::text_without_boms(&text)
+                .trim_start()
+                .starts_with('<')
+                && !text.chars().take(1_024).any(control);
+        }
+        rules
+    }
+
+    /// The text of the file `path` after its rules.
+    pub fn clean(self, text: &str, path: &str) -> String {
+        match (self.css, self.markup) {
+            (false, false) => text.to_owned(),
+            (true, false) => clean_css(text, path).into_owned(),
+            (false, true) => clean_document(text, path),
+            (true, true) => clean_as_both(text, path),
+        }
+    }
+}
+
+/// The most passes of [`clean_as_both`]. Only a crafted file still changes after them.
+const MAX_PASSES: usize = 8;
+
+/// A text that is safe as a style sheet and as markup. What one rule removes can end a
+/// comment or a string of the other language, so the passes go on until nothing changes. A
+/// text that still changes after [`MAX_PASSES`] becomes empty.
+fn clean_as_both(text: &str, path: &str) -> String {
+    let mut text = text.to_owned();
+    for _ in 0..MAX_PASSES {
+        let cleaned = clean_document(&clean_css(&text, path), path);
+        if cleaned == text {
+            return text;
+        }
+        text = cleaned;
+    }
+    String::new()
 }
 
 /// An open element of [`clean_document`].

@@ -806,6 +806,26 @@ pub fn cbz(title: &str, writer: &str, pages: usize) -> Vec<u8> {
     zip.finish().unwrap().into_inner()
 }
 
+/// A stand-in for a font under the font obfuscation of the EPUB specification: its first
+/// 1,040 bytes are XOR a key. As one real font of some hundred, it starts with `<` and has
+/// no NUL byte in the obfuscated part.
+pub fn obfuscated_font() -> Vec<u8> {
+    let key = *b"\x3c\x9b\x47\xe2\x1d\x6a\xf5\x38\xc1\x7e\x13\xaa\x59\xd4\x26\x8f\x70\xbd\x1b\x64";
+    let plain = (0..4_096u32).map(|i| {
+        if i % 5 == 1 {
+            1 + (i / 7 % 15) as u8
+        } else {
+            0
+        }
+    });
+    let mut font: Vec<u8> = plain
+        .enumerate()
+        .map(|(i, byte)| if i < 1_040 { byte ^ key[i % 20] } else { byte })
+        .collect();
+    font.extend_from_slice(b"glyf<!-- <x> -->");
+    font
+}
+
 /// Builds a JPEG cover of 120 x 180 pixels: a vertical gradient between two colors.
 pub fn cover_jpeg(top: [u8; 3], bottom: [u8; 3]) -> Vec<u8> {
     cover_jpeg_sized(top, bottom, 120, 180)

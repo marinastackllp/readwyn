@@ -6,14 +6,16 @@
 //! `div`s inside `body`; it changes no text, so the canonical text of each chapter
 //! (`ryn_formats::ChapterText`) stays the same, and anchors carry over unchanged.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::io::{BufReader, Cursor, Read, Seek, Write};
 use std::path::Path;
 
 use ryn_device::MAX_BOOK_SIZE;
 use ryn_formats::refs::{Renamed, rewrite_css, rewrite_markup};
-use ryn_formats::safe_markup::{clean_css, clean_document, clean_package};
-use ryn_formats::{PackageDetails, Token, Tokenizer, local_name, set_package_details};
+use ryn_formats::safe_markup::{FileRules, clean_package};
+use ryn_formats::{
+    PackageDetails, Token, Tokenizer, is_html_document, local_name, set_package_details,
+};
 use zip::write::SimpleFileOptions;
 
 /// The largest ZIP entry that the conversion reads, after decompression. It is the limit
@@ -200,7 +202,7 @@ fn cleaned_entry(bytes: Vec<u8>, clean: impl FnOnce(&str) -> String) -> Vec<u8> 
 /// (`ryn_formats::clean_archive_path`), so that no name of a file of the KEPUB hides
 /// letters, shows them in a false order, or breaks a line. The files of `META-INF/` and
 /// the package files keep their paths: the container names them.
-fn clean_paths<R: Read + Seek>(archive: &zip::ZipArchive<R>) -> Renamed {
+fn clean_paths<R: Read + Seek>(archive: &zip::ZipArchive<R>, contents: &Contents) -> Renamed {
     let paths: Vec<String> = (0..archive.len())
         .filter_map(|index| archive.name_for_index(index))
         .filter(|name| !name.ends_with('/'))
@@ -210,41 +212,85 @@ fn clean_paths<R: Read + Seek>(archive: &zip::ZipArchive<R>) -> Renamed {
     let mut taken: HashSet<String> = paths.iter().map(|p| p.to_ascii_lowercase()).collect();
     taken.insert("mimetype".to_owned());
     let movable = paths.iter().map(String::as_str).filter(|path| {
-        let lower = path.to_ascii_lowercase();
-        !lower.starts_with("meta-inf/") && !lower.ends_with(".opf")
+        !path.to_ascii_lowercase().starts_with("meta-inf/") && !contents.is_package(path)
     });
     Renamed::clean(movable, &mut taken)
 }
 
 /// The bytes of the entry at `old`, which the KEPUB holds at `new`, with each reference
-/// to a renamed file changed (`ryn_formats::refs`): a document, an SVG file, an NCX, a
-/// SMIL file, a package file, or a style sheet. Another entry keeps its bytes, and so does
-/// a text that does not change.
-fn moved_entry(bytes: Vec<u8>, old: &str, new: &str, renamed: &Renamed) -> Vec<u8> {
-    let lower = old.to_ascii_lowercase();
-    let css = lower.ends_with(".css");
-    let markup = is_chapter(old)
-        || [".svg", ".ncx", ".smil", ".opf"]
-            .iter()
-            .any(|e| lower.ends_with(e));
-    if !css && !markup {
+/// to a renamed file changed (`ryn_formats::refs`), if its `rules` are those of markup or
+/// of a style sheet. Another entry keeps its bytes, and so does a text that does not
+/// change.
+fn moved_entry(
+    bytes: Vec<u8>,
+    old: &str,
+    new: &str,
+    renamed: &Renamed,
+    rules: FileRules,
+) -> Vec<u8> {
+    if !rules.css && !rules.markup {
         return bytes;
     }
     let mut resolve = |path: &str, fragment: Option<&str>| renamed.target(path, fragment);
     cleaned_entry(bytes, |text| {
-        if css {
-            rewrite_css(text, old, new, &mut resolve)
-        } else {
+        if rules.markup {
             rewrite_markup(text, old, new, &mut resolve)
+        } else {
+            rewrite_css(text, old, new, &mut resolve)
         }
     })
 }
 
-fn is_chapter(name: &str) -> bool {
-    let lower = name.to_ascii_lowercase();
-    [".xhtml", ".html", ".htm"]
-        .iter()
-        .any(|e| lower.ends_with(e))
+/// What the container and the manifest of a book say of its files, by their paths
+/// ([`ryn_formats::archive_path`]) in ASCII lowercase.
+#[derive(Default)]
+struct Contents {
+    packages: HashSet<String>,
+    media_types: HashMap<String, HashSet<String>>,
+}
+
+impl Contents {
+    /// `files` are the paths of the files of the book in the same form.
+    fn of(book: &ryn_formats::Epub, files: &HashSet<String>) -> Contents {
+        let package = ryn_formats::archive_path(book.package_path());
+        Contents {
+            packages: HashSet::from([package.to_ascii_lowercase()]),
+            media_types: book.media_types(|path| files.contains(path)),
+        }
+    }
+
+    /// Whether the file at `path` is the package file that the container names, or another
+    /// one by its extension.
+    fn is_package(&self, path: &str) -> bool {
+        let lower = path.to_ascii_lowercase();
+        lower.ends_with(".opf") || self.packages.contains(&lower)
+    }
+
+    /// The media types of the files at `paths`.
+    fn types_of(&self, paths: [&str; 2]) -> HashSet<String> {
+        paths
+            .iter()
+            .filter_map(|path| self.media_types.get(&path.to_ascii_lowercase()))
+            .flatten()
+            .cloned()
+            .collect()
+    }
+
+    fn holds(&self, other: &Contents) -> bool {
+        other.packages.is_subset(&self.packages)
+            && other.media_types.iter().all(|(path, types)| {
+                self.media_types
+                    .get(path)
+                    .is_some_and(|known| types.is_subset(known))
+            })
+    }
+
+    fn add(&mut self, other: Contents) {
+        self.packages.extend(other.packages);
+        for (path, types) in other.media_types {
+            self.media_types.entry(path).or_default().extend(types);
+        }
+    }
 }
 
 /// The words of an error of a read of the book `path` of the library: the message of its
@@ -272,8 +318,9 @@ fn is_fault(path: &Path, error: &std::io::Error) -> bool {
 /// Converts the EPUB at `path` to KEPUB bytes. The chapters, the SVG files, the NCX, the
 /// SMIL files of the media overlays, the package file, and the style sheets go through the
 /// rules of `ryn_formats::safe_markup`, so the Kobo runs no script and loads nothing from
-/// outside the book; the chapters then get spans. Every other entry is copied unchanged.
-/// The result is the same for the same input.
+/// outside the book; the chapters then get spans. A text of another or no media type gets
+/// the rules that its content needs ([`FileRules::of`]). Every other entry is copied
+/// unchanged. The result is the same for the same input.
 ///
 /// - Each entry gets the path of `ryn_formats::archive_path`: no path of the KEPUB starts
 ///   with `/`, names a drive, holds `\`, or climbs out of the book. If two entries get one
@@ -305,19 +352,55 @@ pub fn device_book(path: &Path, kepub: bool, details: &PackageDetails) -> Result
     rebuild(path, kepub, Some(details))
 }
 
+/// The most times that [`rebuild`] writes a book. An honest book takes one.
+const MAX_PASSES: usize = 4;
+
+/// Writes the book, and reads the container and the manifest of the written book as the
+/// e-reader does. The EPUB can name other files there: its paths are not clean yet, and two
+/// of its entries can get one path. If the written book names a package file or a media type
+/// that its files did not get the rules of, the book is written again with it.
 fn rebuild(path: &Path, kepub: bool, details: Option<&PackageDetails>) -> Result<Vec<u8>, String> {
-    // The package file, as `META-INF/container.xml` names it. A book that the reader
-    // cannot open keeps its package document. A fault of the computer at the read of the
-    // book fails the send with the message of its fault ([`read_error`]).
-    let package = match details.map(|_| ryn_formats::Epub::open(path)) {
-        Some(Ok(book)) => Some(book.package_path().to_owned()),
-        Some(Err(ryn_formats::FormatError::Io(error))) if is_fault(path, &error) => {
+    // A fault of the computer at the read of the book fails the send with the message of
+    // its fault ([`read_error`]).
+    let epub = match ryn_formats::Epub::open(path) {
+        Err(ryn_formats::FormatError::Io(error)) if is_fault(path, &error) => {
             return Err(read_error(path)(error));
         }
-        _ => None,
+        epub => epub.ok(),
     };
     let file = std::fs::File::open(path).map_err(read_error(path))?;
     let mut archive = ryn_formats::open_zip(BufReader::new(file)).map_err(zip_error(path))?;
+    let files = archive
+        .file_names()
+        .map(|name| ryn_formats::archive_path(name).to_ascii_lowercase())
+        .collect();
+    let mut contents = epub.map_or_else(Contents::default, |epub| Contents::of(&epub, &files));
+    for _ in 0..MAX_PASSES {
+        let (book, files) = write_book(path, &mut archive, kepub, details, &mut contents)?;
+        let written = ryn_formats::epub_package_head(Cursor::new(&book))
+            .and_then(ryn_formats::Epub::from_bytes);
+        let Ok(written) = written.map(|written| Contents::of(&written, &files)) else {
+            return Ok(book);
+        };
+        if contents.holds(&written) {
+            return Ok(book);
+        }
+        contents.add(written);
+    }
+    // Not UI text: an error for developers: a crafted book.
+    Err("the package of the EPUB names other files after each write".to_owned())
+}
+
+/// The book of `archive`, the file at `path`, with the rules for the files that `contents`
+/// names, and the paths of its files in ASCII lowercase. `contents` gets the media types of
+/// each file also at its clean path.
+fn write_book<R: Read + Seek>(
+    path: &Path,
+    archive: &mut zip::ZipArchive<R>,
+    kepub: bool,
+    details: Option<&PackageDetails>,
+    contents: &mut Contents,
+) -> Result<(Vec<u8>, HashSet<String>), String> {
     let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
     // The time and the system are fixed, so one book gives the same bytes on every computer.
     let stored = SimpleFileOptions::default()
@@ -334,8 +417,9 @@ fn rebuild(path: &Path, kepub: bool, details: Option<&PackageDetails>) -> Result
     writer
         .write_all(b"application/epub+zip")
         .map_err(|e| e.to_string())?;
-    let renamed = clean_paths(&archive);
+    let renamed = clean_paths(archive, contents);
     let mut written: HashSet<String> = HashSet::from(["mimetype".to_owned()]);
+    let mut files: HashSet<String> = HashSet::new();
     let mut total = 0u64;
     for index in 0..archive.len() {
         let mut entry = match archive.by_index(index) {
@@ -356,10 +440,14 @@ fn rebuild(path: &Path, kepub: bool, details: Option<&PackageDetails>) -> Result
             written.insert(name);
             continue;
         }
-        let lower = name.to_ascii_lowercase();
+        // The path of the entry in the KEPUB: a path that is not clean gets a clean one,
+        // and the references to it follow (`clean_paths`).
+        let out = renamed.get_exact(&name).unwrap_or(&name).clone();
+        let paths = [name.as_str(), out.as_str()];
+        let package = paths.iter().any(|path| contents.is_package(path));
         // The container, the other files of `META-INF/`, and the package file: the KEPUB
         // is no book without them.
-        let required = lower.starts_with("meta-inf/") || lower.ends_with(".opf");
+        let required = name.to_ascii_lowercase().starts_with("meta-inf/") || package;
         // An entry whose header gives a size over the limit is not decompressed. A later
         // entry of its path does not take its place, as in the reader.
         if !required && entry.size() > MAX_ENTRY_SIZE {
@@ -400,49 +488,71 @@ fn rebuild(path: &Path, kepub: bool, details: Option<&PackageDetails>) -> Result
         if read.is_err() {
             continue;
         }
-        // The path of the entry in the KEPUB: a path that is not clean gets a clean one,
-        // and the references to it follow (`clean_paths`).
-        let out = renamed.get_exact(&name).unwrap_or(&name).clone();
-        if !renamed.is_empty() {
-            bytes = moved_entry(bytes, &name, &out, &renamed);
+        let types = contents.types_of(paths);
+        let mut rules = FileRules {
+            css: false,
+            markup: package,
+        };
+        for path in paths {
+            let of_path = FileRules::of(types.iter().map(String::as_str), path, &bytes);
+            rules.css |= of_path.css;
+            rules.markup |= of_path.markup;
         }
+        let chapter = rules.markup
+            && paths.iter().any(|path| {
+                is_html_document("", path) || types.iter().any(|t| is_html_document(t, path))
+            });
+        if !renamed.is_empty() {
+            bytes = moved_entry(bytes, &name, &out, &renamed, rules);
+        }
+        // The container names this package file. Another `.opf` file can be a chapter.
+        let named = paths
+            .iter()
+            .any(|path| contents.packages.contains(&path.to_ascii_lowercase()));
         // The details of the library go into the package document before the rules of
         // `ryn_formats::safe_markup` apply to it.
-        if let (Some(details), Some(package)) = (details, &package)
-            && name.eq_ignore_ascii_case(package)
+        if let Some(details) = details
+            && named
             && let Some(opf) = std::str::from_utf8(&bytes)
                 .ok()
                 .and_then(|opf| set_package_details(opf, details))
         {
             bytes = opf.into_bytes();
         }
-        if is_chapter(&name) {
-            let chapter = |html: &str| {
-                let clean = clean_document(html, &out);
-                if kepub {
-                    convert_chapter(&clean)
+        if named || (package && !chapter) {
+            bytes = cleaned_entry(bytes, |text| {
+                let text = clean_package(text, &out);
+                if rules.css {
+                    rules.clean(&text, &out)
                 } else {
-                    clean
+                    text
                 }
-            };
+            });
+        } else if chapter {
             bytes = match String::from_utf8(bytes) {
-                Ok(html) => chapter(&html).into_bytes(),
-                Err(e) => cleaned_entry(e.into_bytes(), |text| clean_document(text, &out)),
+                Ok(html) if kepub => convert_chapter(&rules.clean(&html, &out)).into_bytes(),
+                Ok(html) => rules.clean(&html, &out).into_bytes(),
+                Err(e) => cleaned_entry(e.into_bytes(), |text| rules.clean(text, &out)),
             };
-        } else if [".svg", ".ncx", ".smil"].iter().any(|e| lower.ends_with(e)) {
-            bytes = cleaned_entry(bytes, |text| clean_document(text, &out));
-        } else if lower.ends_with(".opf") {
-            bytes = cleaned_entry(bytes, |text| clean_package(text, &out));
-        } else if lower.ends_with(".css") {
-            bytes = cleaned_entry(bytes, |text| clean_css(text, &out).into_owned());
+        } else if rules.css || rules.markup {
+            bytes = cleaned_entry(bytes, |text| rules.clean(text, &out));
         }
         writer
             .start_file(out.as_str(), deflated)
             .map_err(|e| e.to_string())?;
         writer.write_all(&bytes).map_err(|e| e.to_string())?;
+        files.insert(out.to_ascii_lowercase());
+        if out != name && !types.is_empty() {
+            contents
+                .media_types
+                .entry(out.to_ascii_lowercase())
+                .or_default()
+                .extend(types);
+        }
         written.insert(name);
     }
-    Ok(writer.finish().map_err(|e| e.to_string())?.into_inner())
+    let book = writer.finish().map_err(|e| e.to_string())?.into_inner();
+    Ok((book, files))
 }
 
 #[cfg(test)]
