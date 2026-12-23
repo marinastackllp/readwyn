@@ -1314,6 +1314,27 @@ fn a_date_read_of_a_book_that_is_not_read_stays_on_goodreads() {
 }
 
 #[test]
+fn a_read_book_without_a_date_read_on_goodreads_gets_a_finish_without_a_day() {
+    let env = Env::new();
+    let lib = env.imported();
+    fake_goodreads(&env);
+    connect(&env);
+    env.core.set_status(&lib, BookId(7), None).unwrap();
+    only_piranesi(&env, "read", "", "Mon Jan 08 10:00:00 +0000 2024");
+    sync_all(&env.core, &lib, "goodreads").unwrap();
+    assert_eq!(
+        env.core.book(&lib, BookId(7)).unwrap().row.status,
+        Some(ReadingStatus::Read)
+    );
+    assert_eq!(finishes_of_piranesi(&env, &lib), [None]);
+    // Goodreads has no date, and the next sync sends none.
+    assert_eq!(
+        picked_of_piranesi(&env, &lib, ServiceDirection::ToService),
+        []
+    );
+}
+
+#[test]
 fn a_book_without_a_goodreads_id_links_to_the_edition_of_its_work_on_a_shelf() {
     // The shelf "read" has edition A of Dune (234225) of the work 3634639. Dune in the
     // library has no Goodreads ID and the ISBN of edition B (999001), which is on no shelf.

@@ -115,7 +115,7 @@ pub(crate) const MAX_DEVELOPER_KEY: usize = 1024;
 
 /// The service-independent view of a book's reading data.
 pub(crate) fn book_state(state: &ReadingState) -> BookState {
-    let last_finished = reading::last_finished_read(state);
+    let last_dated = reading::last_dated_read(state);
     let current = reading::current_read(state);
     BookState {
         status: state.status,
@@ -125,7 +125,7 @@ pub(crate) fn book_state(state: &ReadingState) -> BookState {
         review_spoilers: state.review_spoilers,
         percent_read: state.percent_read,
         started_at: current.and_then(|r| r.started),
-        read_at: last_finished.and_then(|r| r.finished),
+        read_at: last_dated.and_then(|r| r.finished),
     }
     .normalized()
 }
@@ -136,11 +136,15 @@ pub(crate) fn book_state(state: &ReadingState) -> BookState {
 /// sync compares days. A time at exactly midnight UTC is already a date and keeps its UTC
 /// date.
 pub(crate) fn service_state(state: &ReadingState, zone: &dyn Zone) -> BookState {
-    let day = |at: Timestamp| Timestamp(read_day(zone, at).days_from_epoch() * 86_400_000);
     let mut local = book_state(state);
-    local.started_at = local.started_at.map(day);
-    local.read_at = local.read_at.map(day);
+    local.started_at = local.started_at.map(|at| service_day(zone, at));
+    local.read_at = local.read_at.map(|at| service_day(zone, at));
     local
+}
+
+/// The day of `at` for the reader, at midnight UTC ([`service_state`]).
+fn service_day(zone: &dyn Zone, at: Timestamp) -> Timestamp {
+    Timestamp(read_day(zone, at).days_from_epoch() * 86_400_000)
 }
 
 /// The file of the copy of the shelves of the account of `service` ([`RemoteCopy`]):
@@ -1038,10 +1042,16 @@ pub(crate) fn pull_events(
     let mut events = Vec::new();
     let at = remote_updated.unwrap_or(now);
     if pulled.status != local.status {
-        let status_at = match pulled.status {
+        // A finished read ends on the date read of the service, or without a day. The time of
+        // the last change is no date read: the next sync would send it to the service as one.
+        // The service has no date for an abandoned read: it ends with the change.
+        let finished = match pulled.status {
             Some(ReadingStatus::Read) => pulled.read_at,
+            _ => remote_updated,
+        };
+        let status_at = match pulled.status {
             Some(ReadingStatus::CurrentlyReading) => pulled.started_at,
-            _ => None,
+            _ => finished,
         }
         .or(remote_updated)
         .unwrap_or(now);
@@ -1051,6 +1061,7 @@ pub(crate) fn pull_events(
             state,
             pulled.status,
             status_at,
+            finished,
             pulled.rating,
             at,
         )?);
@@ -1058,9 +1069,17 @@ pub(crate) fn pull_events(
         && pulled.read_at.is_some()
         && pulled.read_at.map(Timestamp::date_string) != local.read_at.map(Timestamp::date_string)
     {
-        // Same status, another finish date: correct the last finished read. A book that is
-        // read without a read (a status from calibre) gets its read.
+        // Same status, another finish date: correct the last finished read. If that read has no
+        // day, it takes only a day that can be its end: a day after the date read here, and not
+        // before its start. Another day corrects the read that gave the date read. A book that
+        // is read without such a read (a status from calibre) gets its read.
         let read = reading::last_finished_read(state)
+            .filter(|read| {
+                let start = read.started.map(|at| service_day(zone, at));
+                read.finished.is_some()
+                    || (pulled.read_at > local.read_at && pulled.read_at >= start)
+            })
+            .or_else(|| reading::last_dated_read(state))
             .map(|read| (read.number, read.started, read.rating))
             .or_else(|| reading::next_read_number(state).map(|n| (n, None, state.rating)));
         if let Some((read, started, rating)) = read {

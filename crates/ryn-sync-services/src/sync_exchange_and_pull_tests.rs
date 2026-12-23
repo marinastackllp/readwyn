@@ -723,3 +723,80 @@ fn a_date_read_makes_the_read_of_a_read_book_that_has_none() {
     let events = pull_events(BOOK, &state, &pulled, None, Timestamp(DAY), &Fixed(0)).unwrap();
     assert_eq!(read_sets(&events), [(1, None, Some(Timestamp(12 * DAY)))]);
 }
+
+/// The reads of a book on "read" with `reads` after the date read of the service changes to
+/// `read_at` and the rating to 9, and the date read of the library then.
+fn after_a_new_date_read(
+    reads: Vec<ReadRecord>,
+    read_at: Timestamp,
+) -> (Vec<ReadRecord>, Option<Timestamp>) {
+    let state = ReadingState {
+        status: Some(ReadingStatus::Read),
+        reads,
+        ..ReadingState::default()
+    };
+    let pulled = BookState {
+        read_at: Some(read_at),
+        rating: Some(9),
+        ..service_state(&state, &Fixed(0))
+    };
+    let now = Timestamp(500 * 86_400_000);
+    let events = pull_events(BOOK, &state, &pulled, Some(now), now, &Fixed(0)).unwrap();
+    let after = reading::with_reads(&state, &events);
+    let local = service_state(&after, &Fixed(0)).read_at;
+    (after.reads, local)
+}
+
+#[test]
+fn a_new_date_read_goes_to_the_read_that_ended_last_without_a_day() {
+    let day = |day: i64| Some(day * 86_400_000);
+    let read = |number, started, finished, rating| ReadRecord {
+        rating,
+        ..record(number, started, finished, ReadOutcome::Finished)
+    };
+    let at = |day: i64| Timestamp(day * 86_400_000);
+    let first = read(1, day(1), day(10), Some(6));
+    let second = read(2, day(400), None, None);
+    let both = || vec![first.clone(), second.clone()];
+    // The second read ended last: it gets the day and the rating, and the first keeps its own.
+    assert_eq!(
+        after_a_new_date_read(both(), at(425)),
+        (
+            vec![first.clone(), read(2, day(400), day(425), Some(9))],
+            Some(at(425))
+        )
+    );
+    // Day 12 is before the start of the second read: it corrects the day of the first. The
+    // rating is still of the read that ended last.
+    assert_eq!(
+        after_a_new_date_read(both(), at(12)),
+        (
+            vec![
+                read(1, day(1), day(12), Some(6)),
+                read(2, day(400), None, Some(9))
+            ],
+            Some(at(12))
+        )
+    );
+    // A day before the finish of the first read is no day of a read after it. If the second
+    // read took it, the date read here would still be day 10, and the next sync would send
+    // day 10 back.
+    let no_start = read(2, None, None, None);
+    assert_eq!(
+        after_a_new_date_read(vec![first.clone(), no_start], at(8)),
+        (
+            vec![
+                read(1, day(1), day(8), Some(6)),
+                read(2, None, None, Some(9))
+            ],
+            Some(at(8))
+        )
+    );
+    // The library has only a read that started later: the day is of a read that it does not
+    // have.
+    let only = read(1, day(400), None, Some(6));
+    assert_eq!(
+        after_a_new_date_read(vec![only.clone()], at(10)),
+        (vec![only, read(2, None, day(10), Some(9))], Some(at(10)))
+    );
+}
