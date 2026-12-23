@@ -1,6 +1,3 @@
-//! The structure that a screen reader needs: the language of each run, the formulas, the
-//! lists, the header cells of a table, and the decorative images.
-
 use super::*;
 use ryn_api::{Formula, ListPlace, StyledRun};
 
@@ -79,7 +76,6 @@ fn a_run_keeps_its_language_if_it_is_not_the_language_of_the_chapter() {
             ("bonjour".to_owned(), Some("fr".to_owned())),
             (" there".to_owned(), None),
             ("Guten Tag".to_owned(), Some("de".to_owned())),
-            // `xml:lang` wins over `lang`.
             ("Merci".to_owned(), Some("fr".to_owned())),
         ]
     );
@@ -91,7 +87,6 @@ fn the_language_of_the_body_is_the_language_of_the_chapter() {
         "<html lang=\"en\"><body lang=\"fr\"><p>Bonjour <span lang=\"EN\">hello</span></p></body></html>",
     );
     assert_eq!(built.lang.as_deref(), Some("fr"));
-    // The case of a language tag does not matter.
     let built_en =
         chapter("<html lang=\"en\"><body><p>Hi <span lang=\"EN\">there</span></p></body></html>");
     assert_eq!(built_en.lang.as_deref(), Some("en"));
@@ -181,7 +176,6 @@ fn the_description_of_a_formula_is_its_label_else_its_alttext_else_a_plain_annot
         .iter()
         .map(|f| f.description.as_deref())
         .collect();
-    // An annotation without `encoding="text/plain"` is no description.
     assert_eq!(descriptions, [Some("one half"), Some("zed"), None, None]);
 }
 
@@ -214,8 +208,6 @@ fn the_text_after_a_display_formula_in_its_paragraph_has_no_indent() {
          <p>Ends with <math display=\"block\"><mi>b</mi></math></p><p>Indented</p></body></html>",
     );
     let indents: Vec<f32> = texts(&built.blocks).iter().map(|t| t.text_indent).collect();
-    // The paragraph, the formula, the rest of the paragraph, and the next paragraph; then
-    // a paragraph that ends with its formula, and the next paragraph.
     assert_eq!(indents, [1.5, 1.5, 0.0, 1.5, 1.5, 1.5, 1.5]);
 }
 

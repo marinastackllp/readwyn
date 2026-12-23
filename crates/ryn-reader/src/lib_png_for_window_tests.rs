@@ -1,14 +1,7 @@
-//! An image of a chapter goes into the image folder of the book without the chunks that
-//! the window keeps beside the pixels (`ryn_formats::raster::png_for_window`):
-//! the window inflates the colour profile of a PNG and keeps each of
-//! its text chunks. A PNG of 0.5 MB with a profile of 500 MB took 500 MB in the window.
-
 use super::*;
 
 use std::io::Write;
 
-/// Writes an EPUB of one chapter, `c0.xhtml`, that shows the image `pic.png` with the
-/// bytes `png`, into `dir`.
 fn book_with_picture(dir: &Path, png: &[u8]) -> PathBuf {
     let path = dir.join("book.epub");
     let mut zip = zip::ZipWriter::new(fs::File::create(&path).unwrap());
@@ -36,7 +29,6 @@ fn book_with_picture(dir: &Path, png: &[u8]) -> PathBuf {
     path
 }
 
-/// The CRC-32 of a PNG chunk.
 fn crc32(bytes: &[u8]) -> u32 {
     let mut crc = 0xFFFF_FFFFu32;
     for &byte in bytes {
@@ -49,11 +41,8 @@ fn crc32(bytes: &[u8]) -> u32 {
     !crc
 }
 
-/// An empty zlib stream.
 const EMPTY_ZLIB: [u8; 8] = [0x78, 0x9C, 0x03, 0x00, 0x00, 0x00, 0x00, 0x01];
 
-/// A PNG of 10 x 10 grey pixels whose data is an empty zlib stream, with a colour profile
-/// if `profile` is set.
 fn png(profile: bool) -> Vec<u8> {
     let mut out = b"\x89PNG\r\n\x1a\n".to_vec();
     let mut chunk = |kind: &[u8], data: &[u8]| {

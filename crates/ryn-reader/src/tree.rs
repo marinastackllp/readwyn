@@ -1,9 +1,5 @@
-//! Builds the render tree of a chapter from the walk of `ryn_formats`.
-//!
-//! Every character of a run comes from a [`WalkEvent::Char`], so its offset is its
-//! position in the chapter's canonical text. Whitespace collapses as in HTML: a
-//! whitespace run between words shows as one space, at the canonical position of that
-//! space. Whitespace at the start or the end of a block does not show.
+//! Every character of a run comes from a `WalkEvent::Char`, so its offset is its position in the
+//! canonical text of the chapter.
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -30,17 +26,10 @@ pub struct ImageInfo {
     pub height: Option<u32>,
 }
 
-/// What the builder asks the book for.
 pub struct Resolver<'a> {
-    /// The content of a linked style sheet, by its `href`.
     pub style_sheet: &'a dyn Fn(&str) -> Option<String>,
-    /// The target of a link, by its `href`: a place inside the book, or the address of a
-    /// link that leaves it (`LinkTarget::web`). `None` for a link that the reader does not
-    /// follow.
     pub link: &'a dyn Fn(&str) -> Option<LinkTarget>,
-    /// The text of the footnote that a link (`href`, and the link's own `id`) points to.
     pub footnote: &'a dyn Fn(&str, Option<&str>) -> Option<String>,
-    /// The image file of a `src`.
     pub image: &'a dyn Fn(&str) -> Option<ImageInfo>,
 }
 
@@ -86,38 +75,27 @@ const BLOCK_TAGS: [&str; 37] = [
 
 const TABLE_PARTS: [&str; 5] = ["tr", "td", "th", "thead", "tbody"];
 
-/// The size of the text of a footnote that the reader prints, relative to the text of its
-/// chapter: 14.5 px to 19 px (`ReaderFootnoteEnd.dc.html`).
 const NOTE_SCALE: f32 = 14.5 / 19.0;
 
-/// The room of the label of a printed footnote, in ems of the text of the chapter: the label
-/// is at least 14 px wide, and 10 px come after it (`ReaderFootnoteEnd.dc.html`).
+/// In ems of the text of the chapter.
 const NOTE_LABEL_ROOM: f32 = 1.4;
 
-/// The longest text of a footnote reference that labels its printed note. A longer text
-/// ("see the note") gives the number of the note in the chapter.
+/// A longer text of a reference ("see the note") gives the number of the note as the label.
 const MAX_NOTE_LABEL_CHARS: usize = 4;
 
-/// The most open elements that the builder keeps a frame for. The
-/// deepest chapter of the real books of `corpus/` nests 17 elements. An element deeper
-/// than this takes the style of the element at this depth; its images, rules, and line
-/// breaks still show.
+/// A deeper element takes the style of the element at this depth. The deepest real chapter of
+/// `corpus/` nests 17 elements.
 const MAX_DEPTH: usize = 1_000;
 
 #[derive(Debug, Clone)]
 struct List {
     ordered: bool,
-    /// The marker of the items of the list, if an item does not set its own.
     style: ListStyle,
     next: i64,
-    /// The number of the list in the chapter.
     id: u32,
-    /// The items that started so far.
     items: u32,
 }
 
-/// What a run shares with its neighbour if the two are one run: the style, the link, the
-/// language, and the formula.
 #[derive(Debug, Clone, PartialEq)]
 struct Ink {
     style: RunStyle,
@@ -126,94 +104,58 @@ struct Ink {
     formula: Option<u32>,
 }
 
-/// The `math` element that is open: the index of its formula, and the depth of the
-/// elements in it.
 struct MathBuild {
     index: usize,
     depth: usize,
-    /// The text of the `annotation` of plain text that is open, if any.
     annotation: Option<String>,
 }
 
 #[derive(Debug, Clone)]
 struct Frame {
-    /// Shared: each element clones the frame of its parent.
     name: Arc<str>,
     block: bool,
     hidden: bool,
     run: RunStyle,
     align: TextAlignment,
-    /// The alignment of the last line (`text-align-last`, inherited).
     align_last: Option<TextAlignment>,
-    /// The book gives `align` (a `text-align` of the element or of one around it): a
-    /// picture in a line takes it.
     book_align: bool,
-    /// The `height` of the element, for a height in percent of a picture in it.
     height: Option<Length>,
     text_indent: f32,
     margin_left: f32,
-    /// The bottom margin and the bottom padding of a block.
     margin_bottom: f32,
     padding_bottom: f32,
     role: BlockRole,
     scale: f32,
     marker: Option<String>,
-    /// The number of the blocks of the chapter when the element opened: an item of a list
-    /// that adds none is empty.
     out_at: usize,
-    /// The element is an `inline-block`: a block of the reader in a line of a browser.
     inline_block: bool,
     link: Option<usize>,
     list: Option<List>,
     white_space: WhiteSpace,
-    /// The indent from the right, in ems, as `margin_left`.
     margin_right: f32,
-    /// The largest width of the blocks of the element, and where they go.
     width: Option<Length>,
     place: BlockPlace,
-    /// The `float` of the element: the side of a picture in it.
     float: Option<BlockPlace>,
-    /// The group of the element as wide as its text that the element is in
-    /// (`TextBlock::shrink`).
     shrink: Option<u32>,
-    /// The marker of the items of a list in the element (`list-style-type`, inherited).
     list_style: Option<ListStyle>,
-    /// The markers of the items are inside their first line (`list-style-position`,
-    /// inherited).
     list_inside: bool,
-    /// The text of the `::after` of the element.
     after: Option<String>,
-    /// The text runs from right to left (`dir="rtl"`, `direction: rtl`): the start of a
-    /// line is at its right.
     rtl: bool,
-    /// The sides of a border around the blocks of the element (its own, or of an element
-    /// around it), and the bottom of its own border.
     border_left: bool,
     border_right: bool,
     border_bottom: bool,
-    /// The left edge of the box of the element of the left border, in ems: its margin,
-    /// before its padding (`BlockBorder::left_at`).
     border_at: Option<f32>,
-    /// The right edge of the box of the element of the right border, in ems from the
-    /// right of the column (`BlockBorder::right_at`).
     border_right_at: Option<f32>,
-    /// The index in the stack of the innermost block frame: this frame if it is a block.
     block_at: usize,
-    /// The language of the element: its own `xml:lang` or `lang`, else its parent's.
     lang: Option<Arc<str>>,
-    /// The language of the text of the element (`Ink::lang`): `lang` if it is not the
-    /// language of the chapter. Each character takes it, so it is found once.
     ink_lang: Option<Arc<str>>,
-    /// The formula that the element is a part of.
     formula: Option<u32>,
-    /// The element is a footnote that the reader prints as a small note, or is inside one.
     note: bool,
-    /// The letter space of the book (`letter-spacing`), in ems of the text of the default
-    /// size: a length, as a browser inherits it. `RunStyle::letter_space` is this length in
-    /// the ems of the text of the element.
+    /// In ems of the text of the default size, as a browser inherits a length.
+    /// `RunStyle::letter_space` is in ems of the element.
     letter_body: f32,
-    /// The number of the frame in the chapter. The ink of a frame does not change after
-    /// the frame is on the stack, so a run with this number has the ink of this frame.
+    /// The ink of a frame does not change after the frame is on the stack, so runs of one number
+    /// have one ink.
     ink_id: u64,
 }
 
@@ -231,33 +173,20 @@ struct RunBuild {
     start: usize,
     chars: usize,
     ink: Ink,
-    /// The `Frame::ink_id` of a frame of the same ink, or `UNKNOWN_FRAME`: then
-    /// `Builder::extend_run` compares the ink.
     frame: u64,
-    /// The text of a `::before` and an `::after` around the run.
     before: Option<String>,
     after: Option<String>,
-    /// The reading of ruby over the run (`StyledRun::ruby`): no character goes on the run.
     ruby: Option<String>,
 }
 
-/// A `ruby` element that is open.
 struct RubyBuild {
-    /// The index in the stack of the frame of the `ruby`.
     at: usize,
-    /// The canonical place of the start of the `ruby`.
     start: usize,
-    /// The canonical place where the next base starts: the start of the `ruby`, or the end
-    /// of the base of the last `rt`.
     base: usize,
-    /// The `rt` that is open: the index in the stack of its frame, and its text.
     reading: Option<(usize, String)>,
-    /// The `ruby` has `rb` elements: the readings of its `rt` elements after the first go
-    /// on the reading of the bases before them.
     rb: bool,
 }
 
-/// A `RunBuild::frame` that names no frame.
 const UNKNOWN_FRAME: u64 = u64::MAX;
 
 #[derive(Debug, Clone, Default)]
@@ -278,60 +207,40 @@ struct TableBuild {
     rows: Vec<Vec<Vec<BlockBuild>>>,
     row: Option<Vec<Vec<BlockBuild>>>,
     cell: Option<Vec<BlockBuild>>,
-    /// The header flags of `rows`, of `row`, and of `cell`.
     headers: Vec<Vec<bool>>,
     row_headers: Vec<bool>,
     cell_header: bool,
-    /// The widths of the `col` elements, one for each column.
     cols: Vec<Option<Length>>,
-    /// The widths and the spans of the cells of `rows`, of `row`, and of `cell`.
     widths: Vec<Vec<Option<Length>>>,
     row_widths: Vec<Option<Length>>,
     cell_width: Option<Length>,
     spans: Vec<Vec<u32>>,
     row_spans: Vec<u32>,
     cell_span: u32,
-    /// The `rowspan` of the cells of `rows`, of `row`, and of `cell`.
     downs: Vec<Vec<u32>>,
     row_downs: Vec<u32>,
     cell_down: u32,
-    /// The `vertical-align: middle` of the cells of `rows`, of `row`, and of `cell`, and
-    /// the `vertical-align` of the open row and of the open row group, which a cell takes
-    /// if it has none.
     middles: Vec<Vec<bool>>,
     row_middles: Vec<bool>,
     cell_middle: bool,
     row_middle: Option<bool>,
     group_middle: Option<bool>,
-    /// The sides of the cells of `rows`, of `row`, and of `cell` that have a line
-    /// (`TableStyle::edges`), the sides of the open row (its top and bottom), and the
-    /// first row and the sides of the open row group.
     edges: Vec<Vec<u8>>,
     row_edges: Vec<u8>,
     cell_edge: u8,
     row_edge: u8,
     group: Option<(usize, u8)>,
-    /// The sides of each cell that the `border` and `rules` attributes of the table give.
     cell_sides: u8,
-    /// The sides of the table that have a line (`TableStyle::frame`).
     frame: u8,
-    /// The borders of the rows and of the row groups show (`border-collapse: collapse`).
     collapse: bool,
-    /// A cell has a padding of the book (`TableStyle::padded`).
     padded: bool,
     width: Option<Length>,
     place: BlockPlace,
-    /// The left and the right margin of the table, in ems (`TableStyle::margins`).
     margins: Option<[f32; 2]>,
-    /// The space above and below the table, in ems (`TableStyle::space`).
     space: [f32; 2],
-    /// The lines of a box of a border around the table (`TableStyle::border`).
     border: BlockBorder,
 }
 
-/// The space above and below a rule (an `hr`, or a `::before` with a border): the margin
-/// and the padding of each side, in ems. `None` if the book gives neither side; a side
-/// without a margin and a padding is `None`.
 fn rule_space(style: &Declarations) -> Option<[Option<f32>; 2]> {
     let side = |margin: Option<f32>, padding: Option<f32>| {
         (margin.is_some() || padding.is_some())
@@ -342,15 +251,13 @@ fn rule_space(style: &Declarations) -> Option<[Option<f32>; 2]> {
     (top.is_some() || bottom.is_some()).then_some([top, bottom])
 }
 
-/// The most empty lines that `br` elements before a text give it.
+/// More `br` elements before a text give no more empty lines.
 const MAX_EMPTY_LINES: u32 = 16;
 
-/// The most columns that a `colspan` or a `span` takes: the most of a browser.
+/// The most columns of a `colspan` or a `span`, as in a browser.
 const MAX_SPAN: u32 = 1000;
 
 impl TableBuild {
-    /// The style of the table: the widths of its `col` elements, else of the cells of its
-    /// first row that gives a width; the spans of its cells; and its lines.
     fn style(&self) -> TableStyle {
         let widths = if self.cols.iter().any(Option::is_some) {
             self.cols.clone()
@@ -362,7 +269,6 @@ impl TableBuild {
                 .map(|(row, spans)| {
                     let mut columns = Vec::new();
                     for (width, span) in row.iter().zip(spans) {
-                        // A cell of more columns gives no width to one of them.
                         columns.push(width.filter(|_| *span == 1));
                         columns.extend(std::iter::repeat_n(None, *span as usize - 1));
                     }
@@ -402,15 +308,12 @@ impl TableBuild {
             width: self.width,
             place: self.place,
             margins: self.margins,
-            // The space of the reader is the space of a table of the margins of the
-            // reader.
+            // The margins of a table in `tag_defaults`.
             space: Some(self.space).filter(|space| *space != [0.6, 0.6]),
             border: self.border,
         }
     }
 
-    /// Ends the open row group: the line at its top goes to the cells of its first row,
-    /// the line at its bottom to the cells of its last row.
     fn end_group(&mut self) {
         self.end_row();
         if let Some((first, sides)) = self.group.take()
@@ -432,7 +335,6 @@ impl TableBuild {
         self.group_middle = None;
     }
 
-    /// Ends the row that is open, if it has a cell.
     fn end_row(&mut self) {
         if let Some(row) = self.row.take().filter(|r| !r.is_empty()) {
             self.rows.push(row);
@@ -457,82 +359,50 @@ impl TableBuild {
 struct Builder<'a> {
     resolver: &'a Resolver<'a>,
     sheet: Stylesheet,
-    /// The CSS of the head, in its order, until the first element of the body: then
-    /// `parsed` gives `sheet` (`Builder::ready_sheet`).
     pending_css: Option<Vec<String>>,
     parsed: Option<&'a ParsedSheets>,
     stack: Vec<Frame>,
-    /// The elements of `stack` (without its root frame) for the selectors, with their
-    /// earlier siblings.
     ancestry: Ancestry,
     out: Vec<Out>,
     current: Option<BlockBuild>,
-    /// A collapsed whitespace run: its canonical position, and the ink where it was.
     pending_space: Option<(usize, Ink)>,
-    /// The frames made in the chapter, for `Frame::ink_id`. The root frame is 0.
     frames_made: u64,
-    /// The text of a `::before` that waits for the first character of its element.
     pending_generated: Option<String>,
-    /// The `ruby` elements that are open, innermost last.
     rubies: Vec<RubyBuild>,
-    /// The markers of the empty items of a list that wait for the items around them: the
-    /// markers show on one line (`close`).
     empty_markers: Vec<String>,
-    /// The left margin of the innermost empty item of `empty_markers`, in ems: the line of
-    /// the markers stands before it, so that each marker stays in the column.
     empty_margin: f32,
-    /// The next block starts a border of the book: it has the top line. The space before
-    /// the line, in ems: the margins outside the box.
+    /// The next block starts a border: the space outside its top line, in ems.
     pending_top: Option<f32>,
-    /// The number of the last group of an element as wide as its text.
     shrinks: u32,
-    /// The last block of the chapter ends a box of a bottom padding or a bottom line: its
-    /// index in `out`, and the part of its `space_after` inside the box, in ems.
+    /// The last block ends a box: its index in `out`, and the part of its `space_after` inside the
+    /// box, in ems.
     fixed_after: Option<(usize, f32)>,
-    /// The space before the next block, in ems: the margins that join (`pending_before`)
-    /// after the paddings and the margins that a padding ends (`pending_fixed`).
+    /// The space before the next block, in ems: `pending_before` joins the next margin,
+    /// `pending_fixed` does not.
     pending_before: f32,
     pending_fixed: f32,
-    /// The `br` elements that ended no text: empty lines at the start of the next text,
-    /// and the block element that holds them (`Frame::block_at`).
     pending_breaks: u32,
     breaks_at: usize,
-    /// The place of the last element that started: the place of a block of empty lines.
     position: usize,
-    /// The last block that ended is an `inline-block`, and no text came after it: a `br`
-    /// ends its line, as in a browser, and is no empty line.
+    /// A `br` right after an `inline-block` ends its line, as in a browser, and is no empty line.
     after_inline_block: bool,
     links: Vec<LinkBuild>,
-    /// The index in `links` of the first link to each fragment, by the decoded fragment.
     first_links: HashMap<String, usize>,
     table: Option<TableBuild>,
     table_depth: usize,
-    /// The `href` of each linked style sheet that was asked for, so that a sheet that
-    /// many links name is read and added once.
     sheets: HashSet<String>,
-    /// The stack indices of the frames whose marker is not taken yet, innermost last.
     markers: Vec<usize>,
-    /// The stack indices of the frames of a list, innermost last.
     lists: Vec<usize>,
-    /// The names of the open elements deeper than `MAX_DEPTH`, which have no frame.
     deep: Vec<String>,
-    /// The language of `body`, else of `html`.
     chapter_lang: Option<Arc<str>>,
     formulas: Vec<Formula>,
     math: Option<MathBuild>,
-    /// The frame of the block element that holds a display formula that just ended: the
-    /// next block of that element goes on its text, without the indent of a first line.
     after_display: Option<usize>,
-    /// The number of items of each list, by its number.
     list_items: Vec<u32>,
-    /// The number of the footnotes that the chapter printed so far.
     notes: u32,
-    /// The length of `out` after the last printed footnote: a footnote right after it
-    /// follows it under the same rule.
     note_end: Option<usize>,
 }
 
-/// The render tree of a chapter, with what applies to the whole chapter.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Built {
     pub blocks: Vec<RenderBlock>,
@@ -540,7 +410,6 @@ pub struct Built {
     pub formulas: Vec<Formula>,
 }
 
-/// True if `a` and `b` name the same language: the case of a tag does not matter.
 fn same_language(a: Option<&str>, b: Option<&str>) -> bool {
     match (a, b) {
         (Some(a), Some(b)) => a.eq_ignore_ascii_case(b),
@@ -549,7 +418,6 @@ fn same_language(a: Option<&str>, b: Option<&str>) -> bool {
     }
 }
 
-/// The alignment of the other side: `start` for `end`, and `end` for `start`.
 fn mirrored(align: TextAlignment) -> TextAlignment {
     match align {
         TextAlignment::Start => TextAlignment::End,
@@ -566,7 +434,6 @@ fn attribute<'a>(attrs: &'a [(&str, String)], name: &str) -> Option<&'a str> {
         .filter(|v| !v.is_empty())
 }
 
-/// Writes the start tag of an element into the source of a formula.
 fn write_start(source: &mut String, name: &str, attrs: &[(&str, String)]) {
     source.push('<');
     source.push_str(name);
@@ -602,7 +469,6 @@ fn tag_defaults(tag: &str) -> Declarations {
             if tag == "pre" {
                 d.white_space = Some(WhiteSpace::Pre);
             }
-            // The side margins of a browser, 40 px (`figure { margin: 1em 40px }`).
             if tag == "figure" {
                 d.margin_left = Some(2.5);
                 d.margin_right = Some(2.5);
@@ -615,7 +481,7 @@ fn tag_defaults(tag: &str) -> Declarations {
             d.margin_bottom = Some(0.8);
         }
         "ul" | "ol" => {
-            // The padding of a browser, 40 px: a book's `padding-left` replaces it.
+            // 40 px, as in a browser: a book's `padding-left` replaces it.
             d.padding_left = Some(2.5);
             d.margin_top = Some(0.6);
             d.margin_bottom = Some(0.6);
@@ -655,10 +521,7 @@ impl<'a> Builder<'a> {
         self.top().hidden
     }
 
-    /// Where finished blocks go: the current table cell, or the chapter.
     fn emit(&mut self, out: Out) {
-        // The empty lines of `br` elements before a picture, a rule, or a table are above
-        // it: a block of no text of their own.
         if !matches!(out, Out::Text(_)) && self.pending_breaks > 0 && self.table.is_none() {
             self.flush();
             let breaks = std::mem::take(&mut self.pending_breaks);
@@ -689,7 +552,6 @@ impl<'a> Builder<'a> {
         self.out.push(out);
     }
 
-    /// True if the sheet takes no more CSS ([`Stylesheet::is_full`]).
     fn css_full(&self) -> bool {
         match &self.pending_css {
             Some(pending) => {
@@ -699,7 +561,6 @@ impl<'a> Builder<'a> {
         }
     }
 
-    /// Adds the CSS of a sheet: to the CSS of the head before the body, else to the sheet.
     fn add_css(&mut self, css: String) {
         match &mut self.pending_css {
             Some(pending) => pending.push(css),
@@ -707,7 +568,6 @@ impl<'a> Builder<'a> {
         }
     }
 
-    /// Makes the sheet of the CSS of the head, at the first element of the body.
     fn ready_sheet(&mut self) {
         let Some(pending) = self.pending_css.take() else {
             return;
@@ -724,17 +584,10 @@ impl<'a> Builder<'a> {
         };
     }
 
-    /// The layout joins the space after a block and the space before the next block: the
-    /// larger of the two. That join is right for two margins only. So the space after the
-    /// last block goes to the space before the next block, where the tree joins it:
-    ///
-    /// - The part inside a box (`fixed_after`: its bottom padding, the margins in its
-    ///   bottom line) joins no margin: two boxes of a padding and a line are their joined
-    ///   margin apart between their lines.
-    /// - If the next block starts with a space that joins no margin (`fixed_start`: a
-    ///   padding, a top line), the margin after the last block or rule joins the margin of
-    ///   the next block, and the padding adds to them (a box of `padding-top: 0.5em` under
-    ///   a rule of `margin-bottom: 2em`).
+    /// The layout joins the space after a block and the space before the next one to the larger of
+    /// the two, which is right for two margins only.
+    /// So the space after the last block moves to the next block, where the part inside a box joins
+    /// no margin.
     fn split_line_below(&mut self, fixed_start: bool) {
         let record = self.fixed_after.take();
         if self.pending_fixed != 0.0 || self.pending_before != 0.0 {
@@ -759,7 +612,6 @@ impl<'a> Builder<'a> {
         }
     }
 
-    /// The space before the next block, which the next block takes.
     fn take_before(&mut self) -> f32 {
         std::mem::take(&mut self.pending_fixed) + std::mem::take(&mut self.pending_before)
     }
@@ -778,7 +630,6 @@ impl<'a> Builder<'a> {
         if in_head {
             if name == "link"
                 && attribute(attrs, "rel").is_some_and(|r| {
-                    // An alternate style sheet is a choice that a browser leaves off.
                     let r = r.to_ascii_lowercase();
                     let mut tokens = r.split_ascii_whitespace();
                     tokens.clone().any(|t| t == "stylesheet") && !tokens.any(|t| t == "alternate")
@@ -829,19 +680,15 @@ impl<'a> Builder<'a> {
             after,
         } = self.sheet.styles_in(&self.ancestry);
         let mut declarations = tag_defaults(name);
-        // A list in a list has no top and no bottom margin in the style of a browser
-        // (`ul ol { margin-block: 0 }`).
         if matches!(name, "ul" | "ol") && !self.lists.is_empty() {
             declarations.margin_top = None;
             declarations.margin_bottom = None;
         }
         declarations.apply(&element);
-        // A `style` attribute applies after the rules.
         if let Some(style) = attribute(attrs, "style") {
             declarations.apply(&parse_declarations(style));
         }
         if matches!(name, "html" | "body") {
-            // The reader keeps its own text size and its own margins.
             declarations.font_scale = None;
             declarations.width = None;
             declarations.max_width = None;
@@ -850,14 +697,9 @@ impl<'a> Builder<'a> {
             declarations.padding_left = None;
             declarations.padding_right = None;
         }
-        // A footnote `aside` prints as a small note, where the chapter has it: the caret,
-        // Say All, flat review, and Find of a screen reader reach it
-        // (`ReaderFootnoteEnd.dc.html`). A style
-        // sheet that hides it for a popup does not hide it.
+        // A footnote `aside` prints where the chapter has it, also if a style sheet hides it for a
+        // popup: the caret, Say All, flat review, and Find of a screen reader reach it.
         let note = !parent.hidden && !parent.note && ryn_formats::footnote_aside(name, attrs);
-        // The markup rule is the one of the shown text of a highlight
-        // (`ryn_formats::ChapterText::shown_slice`), which shows a footnote `aside` too; a
-        // style sheet can hide more.
         let hidden = parent.hidden
             || ((declarations.hidden == Some(true)
                 || declarations.offscreen == Some(true)
@@ -868,8 +710,6 @@ impl<'a> Builder<'a> {
         let starts_math = name == "math" && !in_math && !hidden;
         let display_math = starts_math
             && attribute(attrs, "display").is_some_and(|d| d.eq_ignore_ascii_case("block"));
-        // `display` makes an inline element a block, and a block a part of a line. The
-        // elements of a table, a list, a picture, and the root keep their layout.
         let keeps_layout = table_part
             || display_math
             || in_math
@@ -936,8 +776,6 @@ impl<'a> Builder<'a> {
             Some("ltr") => false,
             _ => declarations.rtl.unwrap_or(parent.rtl),
         };
-        // The frame keeps the alignment of the text: `start` and `end`. In a right-to-left
-        // text, `right` is its start and `left` its end.
         let of_text = |align: TextAlignment, side: Option<bool>| match side {
             Some(true) if rtl => mirrored(align),
             _ => align,
@@ -1017,8 +855,7 @@ impl<'a> Builder<'a> {
         if let Some(subscript) = declarations.subscript {
             run.subscript = subscript;
         }
-        // An element inside a raised run is raised with it, whatever its own
-        // `vertical-align`.
+        // An element inside a raised run is raised with it, whatever its own `vertical-align`.
         if declarations.drop == Some(true) {
             run.drop = true;
         }
@@ -1028,10 +865,7 @@ impl<'a> Builder<'a> {
         if matches!(name, "code" | "kbd" | "samp" | "tt" | "pre") {
             run.monospace = true;
         }
-        // A line of an element (`text-decoration`) is under the text of the elements in it
-        // too: an element in it cannot take it back. The bottom border of an element in a
-        // line (`ins { border-bottom: thin dotted }`, the corrections of a transcriber) is
-        // a line under its text too.
+        // As in a browser, an element cannot take back the line of an element around it.
         let bottom_line = !block && declarations.border_bottom == Some(true);
         if bottom_line
             || declarations
@@ -1053,17 +887,13 @@ impl<'a> Builder<'a> {
             run.no_hyphenation = !hyphens;
         }
         if block {
-            // A keyword of a size (`x-large`) is of the root, not of the parent.
             let base = if declarations.font_root == Some(true) {
                 1.0
             } else {
                 frame.scale
             };
             frame.scale = font_scale(base * declarations.font_scale.unwrap_or(1.0));
-            // The ems of the book are of the text size of the block.
             declarations.scale_font_lengths(frame.scale);
-            // A percentage is a part of the containing block: the column less the side
-            // margins of the blocks around.
             declarations.scale_percent_lengths(
                 (crate::css::COLUMN_EM
                     - parent.margin_left.max(0.0)
@@ -1071,15 +901,12 @@ impl<'a> Builder<'a> {
                 .max(0.0),
             );
             if let Some(indent) = declarations.text_indent {
-                // The layout takes the indent in the ems of the block: an indent in `pt`,
-                // `px`, or `%` is a length of the page, as a margin is.
                 frame.text_indent = if declarations.text_indent_font == Some(false) {
                     (indent / frame.scale).clamp(-crate::css::MAX_EM, crate::css::MAX_EM)
                 } else {
                     indent
                 };
             }
-            // `all: inherit` gives the element the side margins of its parent.
             if declarations.all_initial == Some(false) {
                 let count = self.stack.len();
                 let own = |side: fn(&Frame) -> f32| {
@@ -1101,12 +928,8 @@ impl<'a> Builder<'a> {
             frame.margin_bottom = declarations.margin_bottom.unwrap_or(0.0).max(0.0);
             frame.padding_bottom = declarations.padding_bottom.unwrap_or(0.0).max(0.0);
             frame.float = declarations.float.flatten();
-            // A table cell takes its width from its column (`TableBuild`). An element as
-            // wide as its text has no `width` of the book.
             let width = crate::css::used_width(declarations.width, declarations.max_width)
                 .filter(|_| !TABLE_PARTS.contains(&name));
-            // A list keeps its layout, but a list of `inline-block` is as wide as its
-            // text, as a paragraph is.
             let shrink = declarations.shrink == Some(true)
                 && declarations.width.is_none()
                 && (!keeps_layout || matches!(name, "ul" | "ol" | "dl"))
@@ -1121,7 +944,6 @@ impl<'a> Builder<'a> {
                     (true, true) => BlockPlace::Center,
                     (true, false) => BlockPlace::End,
                     (false, true) => BlockPlace::Start,
-                    // An `inline-block` goes where the text of its parent goes.
                     _ if declarations.display == Some(Display::InlineBlock) => match parent.align {
                         TextAlignment::Center => BlockPlace::Center,
                         TextAlignment::End => BlockPlace::End,
@@ -1146,15 +968,12 @@ impl<'a> Builder<'a> {
             };
             if !hidden {
                 self.flush();
-                // The blocks before the element are not its blocks.
+                // Again after `flush`: the blocks before the element are not its blocks.
                 frame.out_at = self.out.len();
-                // A cell starts its own space: the margins of the table are outside it.
                 let before = if table_part && matches!(name, "td" | "th") {
                     self.pending_fixed = 0.0;
                     0.0
                 } else {
-                    // A padding, a line at the top, and a box as wide as its text start
-                    // a space that joins no margin.
                     let fixed_start = declarations.padding_top.is_some_and(|p| p > 0.0)
                         || shrink
                         || (!keeps_layout
@@ -1164,9 +983,6 @@ impl<'a> Builder<'a> {
                     self.pending_before
                 };
                 let margin = if shrink {
-                    // The margins of a box as wide as its text do not join the margins
-                    // around it: its top margin adds to the bottom margin of the block
-                    // before it.
                     let prior = match self.out.last_mut() {
                         Some(Out::Text(last)) => std::mem::take(&mut last.block.space_after),
                         _ => 0.0,
@@ -1176,12 +992,9 @@ impl<'a> Builder<'a> {
                     before.max(declarations.margin_top.unwrap_or(0.0))
                 };
                 let outside = self.pending_fixed + margin;
-                // A border of a block of the book: a table draws its own lines.
                 let side = |s: Option<bool>| s == Some(true);
                 let borders = !keeps_layout && !TABLE_PARTS.contains(&name);
                 let top_line = borders && side(declarations.border_top);
-                // A padding, a line at the top, and a box as wide as its text do not join a
-                // margin: the margins before them and after them add up.
                 match declarations.padding_top.filter(|p| *p > 0.0) {
                     Some(padding) => {
                         self.pending_fixed += margin + padding;
@@ -1200,14 +1013,12 @@ impl<'a> Builder<'a> {
                         frame.border_left = true;
                         frame.border_at = Some(edge);
                     } else if !frame.border_left && (top_line || side(declarations.border_bottom)) {
-                        // The top and the bottom line of a box without side lines start
-                        // at its edge too, not at the margin of a paragraph in it.
                         frame.border_at = Some(edge);
                     }
                     if side(declarations.border_right) {
                         frame.border_right = true;
-                        // A box of a width has no right edge in the margins of the column:
-                        // its right line is beside its text.
+                        // A box of a width has no right edge in the margins of the column: its
+                        // right line is beside its text.
                         frame.border_right_at = frame.width.is_none().then(|| {
                             frame.margin_right - declarations.padding_right.unwrap_or(0.0).max(0.0)
                         });
@@ -1222,15 +1033,10 @@ impl<'a> Builder<'a> {
                 self.open_note(&mut frame, attrs, position);
             }
         } else {
-            // The product of the scales of the nested elements stays in its limits.
-            // A keyword of a size (`x-large`) is of the root: a run of the scale of the
-            // block gets the part of it that the block lacks.
             frame.run.scale = match (declarations.font_scale, declarations.font_root) {
                 (Some(scale), Some(true)) => font_scale(scale / frame.scale),
                 (scale, _) => font_scale(frame.run.scale * scale.unwrap_or(1.0)),
             };
-            // The left margin of an element in a line (the indent of a line of verse after a
-            // `br`) is room before its text: em spaces and an en space, which are no text.
             let room =
                 declarations.margin_left.unwrap_or(0.0) + declarations.padding_left.unwrap_or(0.0);
             let halves = (room * 2.0).round().clamp(0.0, 40.0) as usize;
@@ -1244,8 +1050,6 @@ impl<'a> Builder<'a> {
         }
         match name {
             "ul" | "ol" => {
-                // The marker of a browser: numbers in an `ol`, a disc in a `ul`, a circle in
-                // a `ul` in a list, and a square in a `ul` in two lists.
                 let default = match (name, self.lists.len()) {
                     ("ol", _) => ListStyle::Decimal,
                     (_, 0) => ListStyle::Disc,
@@ -1268,10 +1072,8 @@ impl<'a> Builder<'a> {
                 });
                 self.list_items.push(0);
             }
-            // An item of another `display` than `list-item` has no marker.
             "li" if declarations.list_item == Some(false) => {}
             "li" => {
-                // The style of the item itself, else of its list.
                 let own = declarations
                     .list_style
                     .or_else(|| attribute(attrs, "type").and_then(ListStyle::of_type));
@@ -1291,8 +1093,6 @@ impl<'a> Builder<'a> {
                 } else {
                     frame.marker = own.unwrap_or(ListStyle::Disc).marker(1);
                 }
-                // A marker inside its item is the first text of the item: no text of the
-                // book.
                 if frame.list_inside
                     && let Some(marker) = frame.marker.take()
                 {
@@ -1306,9 +1106,6 @@ impl<'a> Builder<'a> {
                     && let Some(target) = (self.resolver.link)(href)
                 {
                     let role = attribute(attrs, "role").unwrap_or_default();
-                    // The first link to each fragment labels the printed note of the
-                    // fragment (`open_note`): a map, so that many notes do not search the
-                    // links.
                     if let Some((_, fragment)) = href.rsplit_once('#') {
                         self.first_links
                             .entry(ryn_parse::percent::decode(fragment))
@@ -1338,7 +1135,6 @@ impl<'a> Builder<'a> {
         if frame.list.is_some() {
             self.lists.push(at);
         }
-        // The letter space of the element is a length of its text size, or of the page.
         let scale = frame.scale * frame.run.scale;
         if let Some((space, font)) = declarations.letter_space {
             frame.letter_body = if font { space * scale } else { space };
@@ -1346,8 +1142,6 @@ impl<'a> Builder<'a> {
         frame.run.letter_space = (frame.letter_body / scale * 100.0)
             .round()
             .clamp(0.0, f32::from(MAX_LETTER_SPACE)) as u8;
-        // The text of an `rt` is the reading of the base before it in its `ruby`
-        // (`close_ruby`); `rt` stays hidden text.
         if !self.hidden() {
             if name == "ruby" && !frame.hidden {
                 self.rubies.push(RubyBuild {
@@ -1360,8 +1154,6 @@ impl<'a> Builder<'a> {
             } else if let Some(ruby) = self.rubies.last_mut()
                 && ruby.reading.is_none()
             {
-                // The `rt` of an `rtc` is a second annotation: the reader shows only the
-                // first.
                 let in_rtc = self
                     .stack
                     .last()
@@ -1377,14 +1169,8 @@ impl<'a> Builder<'a> {
         self.stack.push(frame);
     }
 
-    /// The start of a footnote that the chapter prints (`ReaderFootnoteEnd.dc.html`): a
-    /// short rule before the first note of a group, the small left-aligned text of the note,
-    /// and its label as the marker of its first block: the text of the reference that points
-    /// to the note in the chapter ("1"; at most [`MAX_NOTE_LABEL_CHARS`] characters), else
-    /// the number of the note in the chapter. The text of the note has no indent. No rule
-    /// comes at the top of a chapter or in a table. A note stays at its place in the markup,
-    /// because the pages, Find, and the selection need the canonical offsets in order. The
-    /// usual EPUB has its asides at the end of the chapter, so the notes print there.
+    /// A note stays at its place in the markup, because the pages, Find, and the selection need the
+    /// canonical offsets in order.
     fn open_note(&mut self, frame: &mut Frame, attrs: &[(&str, String)], position: usize) {
         self.notes = self.notes.saturating_add(1);
         if self.table.is_none() && !self.out.is_empty() && self.note_end != Some(self.out.len()) {
@@ -1408,13 +1194,6 @@ impl<'a> Builder<'a> {
         frame.marker = Some(label);
     }
 
-    /// The `::before` and the `::after` of an element that opens. A `::before` of no
-    /// text, with a border, of a block element is a rule before the element (the rules
-    /// between the paragraphs of a colophon). A text of a `::before` shows before the first
-    /// character of the element; a text of an `::after`, after the last. The text is the
-    /// strings and the escapes of `content`, at most 64 bytes (`MAX_CONTENT_BYTES` of
-    /// `css.rs`). It is not in the canonical text of the chapter: a selection, a highlight,
-    /// the find, and Listen do not see it.
     fn open_generated(
         &mut self,
         block: bool,
@@ -1429,9 +1208,6 @@ impl<'a> Builder<'a> {
                 && (before.border_top == Some(true) || before.border_bottom == Some(true));
             if rule && block {
                 self.flush();
-                // The rule is inside its element: the top margin of the element is above
-                // it, and the text of the element starts after it. A `::before` has no
-                // margin in the style of a browser.
                 let element = self.take_before();
                 let space = match rule_space(&before) {
                     Some([top, bottom]) => {
@@ -1457,8 +1233,6 @@ impl<'a> Builder<'a> {
             .filter(|t| !t.is_empty());
     }
 
-    /// What the style of the book gives a table, its rows, its cells, and its `col`
-    /// elements: the widths, the spans, the borders, and the place of the table.
     fn open_table_part(
         &mut self,
         name: &str,
@@ -1469,7 +1243,6 @@ impl<'a> Builder<'a> {
         if self.table_depth != 1 {
             return;
         }
-        // The space before the table: its top margin and the margins that join it.
         let before = (name == "table").then(|| self.take_before());
         let Some(table) = &mut self.table else {
             return;
@@ -1486,8 +1259,6 @@ impl<'a> Builder<'a> {
         .into_iter()
         .filter(|(shows, _)| *shows == Some(true))
         .fold(0, |sides, (_, side)| sides | side);
-        // The top and the bottom line of a row or a row group, which show in a table of
-        // one grid of borders.
         let across = if table.collapse {
             sides & (TableStyle::TOP | TableStyle::BOTTOM)
         } else {
@@ -1505,8 +1276,6 @@ impl<'a> Builder<'a> {
         match name {
             "table" => {
                 table.collapse = style.collapse == Some(true);
-                // `border="1"` draws the sides of the table and of each cell; `rules`
-                // chooses the sides of the cells.
                 let bordered =
                     attribute(attrs, "border").is_some_and(|b| !matches!(b.trim(), "0" | "0px"));
                 table.frame = sides | if bordered { TableStyle::ALL } else { 0 };
@@ -1529,17 +1298,12 @@ impl<'a> Builder<'a> {
                     (true, false) => BlockPlace::End,
                     _ => BlockPlace::Start,
                 };
-                // The blocks of the cells take their widths from their columns, and the
-                // table takes the margins: a cell starts at its column.
                 frame.width = None;
                 frame.place = BlockPlace::Start;
                 let margins = [frame.margin_left.max(0.0), frame.margin_right.max(0.0)];
                 table.margins = Some(margins).filter(|m| *m != [0.0, 0.0]);
                 frame.margin_left = 0.0;
                 frame.margin_right = 0.0;
-                // The table is inside the lines of a box of a border around it: the top
-                // line of the box is over a table at its start, and the sides go on
-                // beside it. The blocks of the cells draw no line.
                 let top = self.pending_top.take();
                 table.border = BlockBorder {
                     top: top.is_some(),
@@ -1561,8 +1325,8 @@ impl<'a> Builder<'a> {
             "thead" | "tbody" | "tfoot" => {
                 table.end_group();
                 table.group = Some((table.rows.len(), across));
-                // The style of a browser centres the rows of a row group
-                // (`tbody { vertical-align: middle }`).
+                // The style of a browser centres the rows of a row group (`tbody { vertical-align:
+                // middle }`).
                 table.group_middle = Some(style.middle.unwrap_or(true));
             }
             "td" | "th" => {
@@ -1578,8 +1342,6 @@ impl<'a> Builder<'a> {
                 table.cell_width = width;
                 table.cell_span = span("colspan");
                 table.cell_down = span("rowspan");
-                // A cell takes the `vertical-align` of its row, as the style of a browser
-                // gives it (`td { vertical-align: inherit }`).
                 table.cell_middle = style
                     .middle
                     .or(table.row_middle)
@@ -1596,10 +1358,6 @@ impl<'a> Builder<'a> {
         }
     }
 
-    /// The size and the place that the style of the book gives a picture: its own
-    /// `width`, `height`, `max-width`, and `float`, else the `float` of its block. The HTML
-    /// attributes `width` and `height` count as sizes in pixels. A percentage of a block
-    /// of a known width is a part of that width.
     fn image_style(&self, attrs: &[(&str, String)], style: &Declarations) -> ImageBlock {
         let pixels = |name: &str| {
             attribute(attrs, name)
@@ -1611,8 +1369,8 @@ impl<'a> Builder<'a> {
             .stack
             .get(self.top().block_at)
             .unwrap_or_else(|| self.top());
-        // An `image` of an `svg` of a width (the cover of a book of Project Gutenberg,
-        // `width="100%"`) takes the width of the `svg`, not the units of its own `width`.
+        // An `image` of an `svg` of a width (a cover of Project Gutenberg, `width="100%"`) takes
+        // that width, not the units of its own `width`.
         let svg_width = (&*self.top().name == "svg")
             .then_some(self.top().width)
             .flatten();
@@ -1629,15 +1387,12 @@ impl<'a> Builder<'a> {
         ImageBlock {
             css_width: width,
             css_height: match (style.height, self.top().height) {
-                // A height in percent is a part of the height of the parent.
                 (Some(Length::Percent(part)), Some(Length::Em(whole))) => {
                     Some(Length::Em(part * whole / 100.0))
                 }
                 (height, _) => height,
             }
             .or_else(|| svg_width.is_none().then(|| pixels("height")).flatten()),
-            // A `max-width` in percent is a part of the width of the block of the picture
-            // (`figure img { max-width: 100% }` in a figure of `width: 45%`).
             max_width: match (style.max_width, block.width) {
                 (Some(Length::Percent(part)), Some(Length::Percent(whole))) => {
                     Some(Length::Percent(part * whole / 100.0))
@@ -1648,8 +1403,6 @@ impl<'a> Builder<'a> {
                 (max_width, _) => max_width,
             },
             place: style.float.flatten().or(block.float).or_else(|| {
-                // A picture in a line goes where the alignment of the book puts the line;
-                // without one, the reader centres it.
                 let inline = !matches!(style.display, Some(Display::Block));
                 (inline && block.book_align).then_some(match (block.align, block.rtl) {
                     (TextAlignment::Center, _) => BlockPlace::Center,
@@ -1662,7 +1415,6 @@ impl<'a> Builder<'a> {
         }
     }
 
-    /// Images, rules, line breaks, and table structure.
     fn open_special(
         &mut self,
         name: &str,
@@ -1677,7 +1429,6 @@ impl<'a> Builder<'a> {
                     .or_else(|| attribute(attrs, "href"));
                 if let Some(info) = src.and_then(|s| (self.resolver.image)(s)) {
                     let sized = self.image_style(attrs, style);
-                    // The text after a picture in its paragraph goes on: no indent.
                     if self
                         .current
                         .as_ref()
@@ -1686,14 +1437,12 @@ impl<'a> Builder<'a> {
                         self.after_display = Some(self.top().block_at);
                     }
                     self.flush();
-                    // The picture is between the side margins of the blocks around it.
                     let around = self
                         .stack
                         .get(self.top().block_at)
                         .unwrap_or_else(|| self.top());
                     let margins = Some([around.margin_left.max(0.0), around.margin_right.max(0.0)])
                         .filter(|m| *m != [0.0, 0.0]);
-                    // The margins above the picture are above it, not under it.
                     let before = self.take_before()
                         + style.margin_top.unwrap_or(0.0).max(0.0)
                         + style.padding_top.unwrap_or(0.0).max(0.0);
@@ -1715,10 +1464,8 @@ impl<'a> Builder<'a> {
             }
             "hr" => {
                 self.flush();
-                // An `hr` of no width, or of borders of no style and no background, shows
-                // no line in a browser: only its margins stay. They do not join each other
-                // (the `overflow: hidden` of an `hr` of a browser): each joins the margin
-                // of the block on its side.
+                // In a browser, an `hr` that shows no line keeps its margins, and they do not join
+                // each other.
                 let borders = [
                     style.border_top,
                     style.border_right,
@@ -1733,9 +1480,6 @@ impl<'a> Builder<'a> {
                     self.pending_before = bottom.unwrap_or(0.5);
                     return;
                 }
-                // The margin of the book, else the space of the reader. The top margins of
-                // the elements that start with the rule join its own (a rule in a `div` of
-                // `margin: 2em 0`).
                 let around = self.take_before();
                 let space = match rule_space(style) {
                     Some([top, bottom]) => {
@@ -1759,12 +1503,8 @@ impl<'a> Builder<'a> {
                     Some(block) if block.runs.iter().any(|r| r.is_some()) => {
                         block.runs.push(None);
                     }
-                    // A `br` that ends no text is an empty line at the start of the next
-                    // text, as in a browser: a `br` between two blocks, or at the start
-                    // of a block.
                     _ => {
                         self.pending_breaks = (self.pending_breaks + 1).min(MAX_EMPTY_LINES);
-                        // A `br` after a block in its element is between two blocks.
                         let block = self.top().block_at;
                         let after_block = self
                             .stack
@@ -1787,7 +1527,6 @@ impl<'a> Builder<'a> {
                 }
             }
             "td" | "th" if self.table_depth == 1 => {
-                // The `br` elements of a cell stay in it.
                 self.pending_breaks = 0;
                 if let Some(table) = &mut self.table {
                     table.cell = Some(Vec::new());
@@ -1798,12 +1537,8 @@ impl<'a> Builder<'a> {
         }
     }
 
-    /// Makes the box as wide as its text `shrink`, whose blocks start at `out_at`, as wide as
-    /// its `max-width` (`width`) if it holds a table (a play in the epigraph of a chapter of
-    /// Standard Ebooks, `display: table` of `max-width: 80%` around a table of
-    /// `width: 100%`): a table of a width in percent fills the box, as in a browser, and the
-    /// text blocks of the box take its width, so a citation of `text-align: right` is at
-    /// the right edge of the table.
+    /// In a browser, a table of a width in percent fills the `max-width` of the box around it (an
+    /// epigraph of Standard Ebooks).
     fn fill_box_of_table(
         &mut self,
         out_at: usize,
@@ -1858,8 +1593,7 @@ impl<'a> Builder<'a> {
             self.lists.pop();
         }
         self.close_ruby(at);
-        // A hidden element did not start a table (`open_special`), so its end does not
-        // end one: a hidden table in a cell keeps the outer table.
+        // A hidden element did not start a table (`open_special`), so its end does not end one.
         if frame.hidden {
             return;
         }
@@ -1872,19 +1606,13 @@ impl<'a> Builder<'a> {
         if frame.block {
             self.flush();
             self.after_inline_block = frame.inline_block;
-            // The `br` elements of a block of no text (`<p><br/></p>`) are empty lines
-            // between the blocks around it, not the first lines of the next block. Its
-            // margins do not join across its lines: its top margin is above them, and its
-            // bottom margin joins the margin of the next block.
             let only_lines = self.pending_breaks > 0 && self.breaks_at == at;
             if only_lines {
                 self.breaks_at = usize::MAX;
                 self.pending_fixed += std::mem::take(&mut self.pending_before);
                 self.pending_before = frame.margin_bottom;
             }
-            // The element is a box as wide as its text of its own, not a block in one.
             let own_box = frame.shrink.is_some() && frame.shrink != self.top().shrink;
-            // The last block of an open cell, else of the chapter.
             let in_cell = self
                 .table
                 .as_mut()
@@ -1892,7 +1620,6 @@ impl<'a> Builder<'a> {
                 .and_then(|table| table.cell.as_mut())
                 .and_then(|cell| cell.last_mut())
                 .map(|last| &mut last.block);
-            // In a table, a cell of no block gives its space to no block outside it.
             let in_table = self.table_depth > 0;
             let in_out = in_cell.is_none() && !in_table;
             let out_index = self.out.len().checked_sub(1);
@@ -1907,11 +1634,7 @@ impl<'a> Builder<'a> {
             };
             let mut carry = None;
             if let Some(last) = last.filter(|_| !only_lines) {
-                // A padding and a line at the bottom do not join a margin: the margin of
-                // the last block is inside them.
                 let inside = last.space_after + frame.padding_bottom;
-                // A box as wide as its text joins no margin: its margins and the margins
-                // in it add to the space before the next block.
                 if own_box && !frame.border_bottom {
                     carry = Some(inside + frame.margin_bottom);
                 }
@@ -1934,8 +1657,6 @@ impl<'a> Builder<'a> {
             {
                 self.fixed_after = out_index.map(|index| (index, inside));
             }
-            // A table at the end of a box of a border: the bottom line of the box is
-            // under it, below its bottom margin and the padding of the box.
             if frame.border_bottom
                 && !in_table
                 && !only_lines
@@ -1956,9 +1677,6 @@ impl<'a> Builder<'a> {
             if own_box {
                 self.fill_box_of_table(frame.out_at, frame.shrink, frame.width, frame.place);
             }
-            // The bottom margin of an element that ends with a rule joins the space below
-            // the rule (a rule in a `div` of `margin: 2em 0`), as its top margin joins the
-            // space above it.
             if frame.margin_bottom > 0.0
                 && self.table.is_none()
                 && frame.out_at < self.out.len()
@@ -1968,9 +1686,6 @@ impl<'a> Builder<'a> {
                 *space = Some([top, bottom.max(frame.margin_bottom)]);
             }
         }
-        // An item of a list that adds no block shows its marker on a line of its own, after
-        // the markers of the empty items around it (`ol` lists of one empty item each,
-        // whose markers are a signature).
         if let Some(marker) = &frame.marker
             && frame.out_at == self.out.len()
             && self.current.is_none()
@@ -2007,7 +1722,6 @@ impl<'a> Builder<'a> {
         }
         match name {
             "td" | "th" if self.table_depth == 1 => {
-                // The `br` elements of a cell stay in it.
                 self.pending_breaks = 0;
                 if let Some(table) = &mut self.table
                     && let Some(cell) = table.cell.take()
@@ -2064,9 +1778,6 @@ impl<'a> Builder<'a> {
 
     fn start_block(&mut self) -> &mut BlockBuild {
         if self.current.is_none() {
-            // The block takes its properties from the innermost block element, and the
-            // marker of the innermost element whose marker is not taken yet. Both are kept
-            // as the frames open, so a deep stack is not searched for each block.
             let block_frame = self
                 .stack
                 .get(self.top().block_at)
@@ -2082,9 +1793,6 @@ impl<'a> Builder<'a> {
                 },
                 None => (None, None),
             };
-            // The first text of an item is the first text of the items around it whose
-            // markers are not taken: their markers go before its marker, on its line, as
-            // the markers of the empty items in it go after.
             let mut marker = marker;
             if marker.is_some() {
                 while let Some(&outer) = self.markers.last()
@@ -2110,15 +1818,11 @@ impl<'a> Builder<'a> {
                 .map(|list| ListPlace {
                     list: list.id,
                     item: list.items,
-                    // The count is known when the chapter ends (`finish`).
+                    // `finish` sets the count: it is known when the chapter ends.
                     items: 0,
                     ordered: list.ordered,
                 })
                 .collect();
-            // The text after a display formula goes on its paragraph: no indent. A printed
-            // footnote is left-aligned, without an indent, whatever its paragraphs ask.
-            // The text after a block in its element (a centred equation of `display:
-            // block` in a paragraph) is not the first line of the element: no indent.
             let goes_on = self.after_display.take() == Some(self.top().block_at)
                 || block_frame.out_at < self.out.len();
             let note = block_frame.note;
@@ -2163,7 +1867,6 @@ impl<'a> Builder<'a> {
                         right_at: block_frame
                             .border_right_at
                             .filter(|_| block_frame.border_right),
-                        // The padding and the margins inside the box are inside its line.
                         pad_top: self
                             .pending_top
                             .take()
@@ -2181,8 +1884,6 @@ impl<'a> Builder<'a> {
             .expect("the branch above fills `current`")
     }
 
-    /// The ink of the text of the innermost element. A language is kept only if it is not
-    /// the language of the chapter.
     fn ink(&self) -> Ink {
         let top = self.top();
         Ink {
@@ -2193,16 +1894,12 @@ impl<'a> Builder<'a> {
         }
     }
 
-    /// Adds a character to the block. `before` is the text of a `::before` that shows
-    /// before it: the character then starts a run.
     fn push_char(&mut self, c: char, position: usize, ink: Ink, before: Option<String>) {
         if let Some(index) = ink.link {
             self.links[index].text.push(c);
         }
         self.after_inline_block = false;
         let breaks = std::mem::take(&mut self.pending_breaks);
-        // The empty lines of a `br` in the block of the text are its first lines; the
-        // empty lines of a `br` outside it (between two blocks) are above it.
         let inside = breaks > 0 && self.top().block_at == self.breaks_at;
         let block = self.start_block();
         if inside {
@@ -2235,7 +1932,6 @@ impl<'a> Builder<'a> {
         }));
     }
 
-    /// Adds to the source of the formula that is open, if any.
     fn math_source(&mut self, write: impl FnOnce(&mut String)) {
         if let Some(math) = &self.math
             && let Some(formula) = self.formulas.get_mut(math.index)
@@ -2244,8 +1940,6 @@ impl<'a> Builder<'a> {
         }
     }
 
-    /// The end of an element of a formula. The end of the `math` element ends the
-    /// formula: its range, and its description from an annotation of plain text.
     fn close_math(&mut self, name: &str, position: usize) {
         self.math_source(|source| {
             source.push_str("</");
@@ -2267,9 +1961,6 @@ impl<'a> Builder<'a> {
             }
             return;
         }
-        // White space between the elements of a formula is no text of MathML: a space at
-        // the end of the formula is no part of it. The white space after the `math`
-        // element gives the space between the formula and the next word.
         let index = math.index;
         if self
             .pending_space
@@ -2310,14 +2001,12 @@ impl<'a> Builder<'a> {
             .current
             .as_ref()
             .is_some_and(|b| matches!(b.runs.last(), Some(Some(_))));
-        // Only the white space of CSS collapses: a no-break space (a run of them indents
-        // a line of verse) and a hair space (before an ellipsis) stay.
+        // Only the white space of CSS collapses: a no-break space (the indent of a line of verse)
+        // and a hair space (before an ellipsis) stay.
         let collapses = matches!(c, ' ' | '\t' | '\n' | '\r' | '\u{c}');
         if collapses {
             let white_space = self.top().white_space;
             if white_space != WhiteSpace::Normal && c == '\n' {
-                // Each line break shows, also the second of a blank line; a line break at
-                // the start of a block does not.
                 if let Some(block) = &mut self.current
                     && !block.runs.is_empty()
                 {
@@ -2325,9 +2014,8 @@ impl<'a> Builder<'a> {
                 }
                 self.pending_space = None;
             } else if white_space == WhiteSpace::Pre {
-                // A space between two words can break the line; a space at the start of
-                // a line or after another space is a no-break space, so the layout keeps
-                // its room.
+                // A space at the start of a line or after another space is a no-break space, so the
+                // layout keeps its room.
                 if c != '\r' {
                     self.pending_space = None;
                     let after_word = self.current.as_ref().is_some_and(|b| {
@@ -2354,7 +2042,6 @@ impl<'a> Builder<'a> {
         self.push_char(c, position, ink, before);
     }
 
-    /// The canonical end of the text of the block that is open, if it has text.
     fn text_end(&self) -> Option<usize> {
         self.current
             .as_ref()?
@@ -2364,8 +2051,6 @@ impl<'a> Builder<'a> {
             .map(|run| run.start + run.chars)
     }
 
-    /// Ends the frame at `at` of the stack for ruby: the end of an `rt` gives its reading
-    /// to the base before it; the end of a `ruby` ends it.
     fn close_ruby(&mut self, at: usize) {
         let end = self.text_end();
         let Some(ruby) = self.rubies.last_mut() else {
@@ -2393,8 +2078,6 @@ impl<'a> Builder<'a> {
             return;
         };
         if end <= start {
-            // An `rt` after the `rt` of the bases of `rb` elements: its reading goes on the
-            // reading of those bases. Another `rt` without a base of its own does not show.
             let ends_base = rb
                 && matches!(runs.last(), Some(Some(run))
                     if run.ruby.is_some() && run.start + run.chars == end && run.start >= open);
@@ -2409,15 +2092,11 @@ impl<'a> Builder<'a> {
             }
             return;
         }
-        // The runs of the base: the runs after the last line break that end after its
-        // start.
         let mut first = runs.len();
         while first > 0 && matches!(&runs[first - 1], Some(run) if run.start + run.chars > start) {
             first -= 1;
         }
         if runs[first..].iter().flatten().any(|run| run.ruby.is_some()) {
-            // A base that a reading has already shows the reading after it, in
-            // parentheses, as a browser without ruby does.
             if let Some(Some(run)) = runs.last_mut() {
                 run.after
                     .get_or_insert_with(String::new)
@@ -2425,7 +2104,6 @@ impl<'a> Builder<'a> {
             }
             return;
         }
-        // The base starts inside its first run, after the space of the markup before it.
         let mut head = 0;
         while let Some(Some(run)) = runs.get(first) {
             head = start.saturating_sub(run.start);
@@ -2448,8 +2126,6 @@ impl<'a> Builder<'a> {
             .char_indices()
             .nth(head)
             .map_or(run.text.len(), |(byte, _)| byte);
-        // The space of the markup between two bases of one `ruby` does not show, as in a
-        // browser.
         let between = start > open && run.text[..split].chars().all(|c| c == ' ');
         if head > 0 && between {
             run.text.drain(..split);
@@ -2472,8 +2148,6 @@ impl<'a> Builder<'a> {
             first += 1;
             runs.insert(first, Some(base));
         }
-        // The first run of the base holds the reading; the other runs of the base go on
-        // under it (`StyledRun::ruby`).
         for (index, run) in runs[first..].iter_mut().flatten().enumerate() {
             run.ruby = Some(if index == 0 {
                 reading.clone()
@@ -2483,9 +2157,7 @@ impl<'a> Builder<'a> {
         }
     }
 
-    /// Adds `c` to the last run if the run goes on with the ink of the innermost element:
-    /// the common case of `push_char`, without a copy of the ink for each character.
-    /// Returns false if `push_char` must add the character.
+    /// The common case of `push_char`, without a copy of the ink for each character.
     fn extend_run(&mut self, c: char, position: usize) -> bool {
         if self.pending_breaks > 0 {
             return false;
@@ -2499,8 +2171,6 @@ impl<'a> Builder<'a> {
         if run.after.is_some() || run.ruby.is_some() || run.start + run.chars != position {
             return false;
         }
-        // The run that the frame made or extended last has its ink: the ink is compared
-        // once for each run and frame, not for each character.
         if run.frame != top.ink_id {
             let ink = &run.ink;
             if ink.style != top.run
@@ -2523,8 +2193,6 @@ impl<'a> Builder<'a> {
 
     fn finish(mut self) -> Built {
         self.flush();
-        // A link is a footnote reference if the book marks it as one, or if its text is a
-        // short number or symbol; either way only if its target has note text.
         let footnotes: Vec<Option<String>> = self
             .links
             .iter()
@@ -2542,7 +2210,6 @@ impl<'a> Builder<'a> {
                 }
             })
             .collect();
-        // One target for each link, with its footnote: the runs of the link share it.
         let targets: Vec<Arc<LinkTarget>> = self
             .links
             .iter()
@@ -2574,8 +2241,6 @@ impl<'a> Builder<'a> {
                     }),
                 })
                 .collect();
-            // The last `br` of a block ends its last line; a `br` before it is an empty
-            // line, as in a browser.
             if matches!(block.inlines.last(), Some(Inline::LineBreak)) {
                 block.inlines.pop();
             }
@@ -2621,13 +2286,10 @@ impl<'a> Builder<'a> {
     }
 }
 
-/// The render tree of a chapter, with its language and its formulas.
 pub fn build_chapter(html: &str, resolver: &Resolver) -> Built {
     build_chapter_with(html, resolver, None)
 }
 
-/// [`build_chapter`], with the sheets of the chapters before (`parsed`): a chapter with
-/// the sheets of the chapter before does not read their CSS again.
 pub fn build_chapter_with(html: &str, resolver: &Resolver, parsed: Option<&ParsedSheets>) -> Built {
     let root = Frame {
         name: Arc::from(""),
@@ -2723,8 +2385,6 @@ pub fn build_chapter_with(html: &str, resolver: &Resolver, parsed: Option<&Parse
             in_head,
         } => builder.open(name, attrs, position, in_head),
         WalkEvent::Close { name, position } => {
-            // The walk ends the elements in the reverse order of their start, so the
-            // elements deeper than `MAX_DEPTH` end before any element with a frame.
             if !builder.deep.is_empty() {
                 if builder.deep.last().is_some_and(|n| n.as_str() == name) {
                     builder.deep.pop();
@@ -2734,8 +2394,8 @@ pub fn build_chapter_with(html: &str, resolver: &Resolver, parsed: Option<&Parse
             }
         }
         WalkEvent::Char { c, position } => builder.char(c, position),
-        // The CSS of an XHTML chapter can have references, for example `&gt;` for the `>`
-        // of a child selector.
+        // The CSS of an XHTML chapter can have references, for example `&gt;` for the `>` of a
+        // child selector.
         WalkEvent::Style(css) => builder.add_css(ryn_parse::entities::decode_sheet(css)),
     });
     builder.finish()
@@ -2787,6 +2447,5 @@ mod tree_book_styles_tests;
 
 #[cfg(test)]
 thread_local! {
-    /// The links that the labels of the printed notes looked at, for a test of their cost.
     static LABEL_LOOKS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }

@@ -4,13 +4,11 @@ fn attrs(pairs: &[(&'static str, &str)]) -> Vec<(&'static str, String)> {
     pairs.iter().map(|(k, v)| (*k, v.to_string())).collect()
 }
 
-/// True if `selector` matches the innermost open element of `ancestry`.
 fn hits(selector: &str, ancestry: &Ancestry) -> bool {
     let selector = parse(selector).unwrap_or_else(|| panic!("{selector} reads"));
     selector.matches(ancestry, &mut 0, usize::MAX)
 }
 
-/// `<html><body><section epub:type="z3998:poem"><h2/><p class="a b">` with `<p>` open.
 fn poem() -> Ancestry {
     let mut a = Ancestry::default();
     a.open("html", &[]);
@@ -106,16 +104,12 @@ fn the_work_of_a_match_stops_at_its_limit() {
         a.open("div", &[]);
     }
     a.open("p", &[]);
-    // Each `div` of the selector can match any of the 200 divs: without a limit, the
-    // search of the ways is far too long.
     let selector = parse(&format!("{}x p", "div ".repeat(20))).expect("reads");
     let mut work = 0;
     assert!(!selector.matches(&a, &mut work, 10_000));
     assert!(work <= 10_001, "{work}");
 }
 
-/// A selector that ends with `::before` or `::after` (or the older `:before`) reads, with its
-/// pseudo-element; a pseudo-element alone or after a combinator is one of any element.
 #[test]
 fn a_selector_of_before_or_after_reads_with_its_pseudo_element() {
     let read = parse_with_pseudo;

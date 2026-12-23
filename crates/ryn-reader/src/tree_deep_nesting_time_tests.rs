@@ -28,7 +28,6 @@ fn sec_deep_nesting_builds_in_bounded_time() {
     }
     html.push_str("</body></html>");
 
-    // A work over the budget is a build that scans the whole frame stack for each block.
     ryn_test_rules::cpu::within(
         Duration::from_secs(10),
         &format!("the render tree of {DEPTH} nested unclosed <div> elements"),
@@ -84,7 +83,6 @@ fn nested_lists_keep_their_markers() {
         [
             (Some("1.".to_owned()), "a".to_owned()),
             (Some("2.".to_owned()), "b".to_owned()),
-            // A `ul` in a list has circles, as in a browser.
             (Some("◦".to_owned()), "c".to_owned()),
             (Some("3.".to_owned()), "d".to_owned()),
             (Some("•".to_owned()), "e".to_owned()),

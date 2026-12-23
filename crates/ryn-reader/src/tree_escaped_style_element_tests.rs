@@ -1,7 +1,3 @@
-//! The CSS of a `style` element of an XHTML chapter can have references (`&gt;` for the
-//! `>` of a child selector). The reader decodes them before it reads the rules, so a
-//! `;` of a reference does not cut a selector.
-
 use super::*;
 
 fn no_style_sheet(_: &str) -> Option<String> {

@@ -160,9 +160,6 @@ fn footnote_references_carry_their_note_and_the_notes_chapter_prints_its_notes()
         .position(|p| p.ends_with("notes.xhtml"))
         .unwrap();
     assert_eq!(link.chapter as usize, notes);
-    // The notes chapter holds only footnote asides. Each prints as a small note with its
-    // label, so the caret and Say All of a screen reader reach it
-    // (`ReaderFootnoteEnd.dc.html`). Its own link back to the text stays.
     let printed = doc.chapter(notes).unwrap();
     let blocks = text_blocks(&printed.blocks);
     let note = blocks
@@ -244,14 +241,11 @@ fn line_breaks_preformatted_text_and_hidden_elements() {
     let chapter = doc.chapter(0).unwrap();
     let texts = text_blocks(&chapter.blocks);
     assert_eq!(block_text(texts[0]), "Roses are red,\nviolets are blue.");
-    // A `pre` keeps each space (`white-space: pre`).
     assert_eq!(block_text(texts[1]), "line one\nline \u{a0}two");
     assert!(runs(texts[1])[0].style.monospace);
     assert_eq!(texts.len(), 3);
     assert_eq!(block_text(texts[2]), "After a web link.");
-    // A link to a web page keeps its address (`a_link_that_leaves_the_book_keeps_its_address`).
     assert!(runs(texts[2]).iter().any(|r| r.link.is_some()));
-    // The hidden paragraphs still count in the canonical text.
     let text = doc.chapter_text(0).unwrap().text();
     assert!(text.contains("Hidden. Also hidden."));
     let after = runs(texts[2])[0];

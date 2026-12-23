@@ -3,7 +3,6 @@ use std::cell::RefCell;
 
 #[test]
 fn sec_duplicate_stylesheet_links_are_read_and_added_once() {
-    // A sheet of many selectors: each comma-separated selector becomes one rule.
     let mut sheet = "p,".repeat(5_000);
     sheet.push_str("p{font-style:italic}");
 

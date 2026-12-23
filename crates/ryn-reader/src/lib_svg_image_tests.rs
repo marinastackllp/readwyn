@@ -1,14 +1,7 @@
-//! An SVG image of a chapter goes into the image folder of the book only under the name
-//! of an SVG file and if it passes the check of an SVG image: the
-//! window draws it with resvg, which recurses into nested elements and reads each file
-//! that the image names.
-
 use super::*;
 
 use std::io::Write;
 
-/// Writes an EPUB of one chapter, `c0.xhtml`, that shows the image `name` with the bytes
-/// `image`, into `dir`.
 fn book_with_image(dir: &Path, name: &str, media_type: &str, image: &[u8]) -> PathBuf {
     let path = dir.join("book.epub");
     let mut zip = zip::ZipWriter::new(fs::File::create(&path).unwrap());
@@ -39,8 +32,6 @@ fn book_with_image(dir: &Path, name: &str, media_type: &str, image: &[u8]) -> Pa
     path
 }
 
-/// Whether the chapter shows the image, and whether the image folder of the book holds a
-/// file afterwards.
 fn shown(name: &str, media_type: &str, image: &[u8]) -> (bool, bool) {
     let dir = tempfile::tempdir().unwrap();
     let book = book_with_image(dir.path(), name, media_type, image);
@@ -110,17 +101,14 @@ fn sec_svg_that_names_local_files_does_not_show() {
 
 #[test]
 fn sec_svg_named_jpeg_does_not_show() {
-    // A small SVG image: only its name refuses it.
     let image = svg("<rect width=\"400\" height=\"300\" fill=\"#795\"/>");
     let (info, folder) = shown("photo.jpg", "image/jpeg", &image);
     assert!(!info);
     assert!(!folder);
-    // A large SVG image: 8000 x 8000 units.
     let large = b"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"8000\" height=\"8000\" \
         viewBox=\"0 0 8000 8000\"><rect width=\"8000\" height=\"8000\" fill=\"#795\"/></svg>";
     let (info, _) = shown("photo.jpg", "image/jpeg", large);
     assert!(!info);
-    // Under the name of an SVG file, it shows as a smaller copy within the pixel limit.
     let (info, _) = shown("photo.svg", "image/svg+xml", large);
     assert!(info);
 }
@@ -135,7 +123,6 @@ fn an_svg_image_has_its_size_and_a_formula_too_large_shows_as_a_smaller_copy() {
     let info = doc.image("c0.xhtml", "fig.svg", &budget).unwrap();
     assert_eq!((info.width, info.height), (Some(400), Some(300)));
 
-    // A formula of MathJax: 15,000 x 3,000 units given as pixels.
     let formula = b"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"15000px\" \
                     height=\"3000px\" viewBox=\"0 -750 15000 3000\">\
                     <path d=\"M0 0H15000V2250H0Z\"/></svg>";
@@ -152,7 +139,6 @@ fn an_svg_image_has_its_size_and_a_formula_too_large_shows_as_a_smaller_copy() {
     let scale = f64::from(ryn_formats::svg::SVG_SCALE);
     let pixels = f64::from(width) * f64::from(height) * scale * scale;
     assert!(pixels <= ryn_formats::MAX_COVER_PIXELS as f64);
-    // The file in the image folder is the smaller copy, which the check passes.
     let copy = fs::read(&info.path).unwrap();
     assert!(ryn_formats::svg::check_svg(&copy, ryn_formats::MAX_COVER_PIXELS).is_ok());
 }

@@ -1,46 +1,24 @@
-//! The selectors of the CSS of a book, and the elements that they match.
-//!
-//! A selector is a chain of compound selectors joined by combinators: the descendant
-//! (` `), the child (`>`), the next sibling (`+`), and a later sibling (`~`). A compound
-//! selector holds a tag or `*`, an ID, classes, attribute tests (`[a]`, `=`, `~=`, `|=`,
-//! `^=`, `$=`, `*=`, with the flag ` i`), and the pseudo-classes `:first-child`,
-//! `:nth-child()`, `:first-of-type`, `:nth-of-type()`, `:root`, `:link`, and `:not()` of
-//! simple selectors. The namespace prefix of an attribute (`epub|type`) matches the prefix
-//! of the attribute in the file (`epub:type`).
-//!
-//! The reader reads a chapter from its start to its end, so it cannot know what comes
-//! after an element: a selector with a pseudo-class that looks ahead (`:last-child`,
-//! `:only-child`, `:empty`) or with any other pseudo-class or a pseudo-element
-//! (`::first-letter`) is skipped. [`parse_with_pseudo`] reads a selector that ends with
-//! `::before` or `::after`.
-//!
-//! A book controls its style sheets, so the matching is bounded: an
-//! element keeps at most [`MAX_SIBLINGS`] earlier siblings for `~`, and the caller counts
-//! each compound selector that a match tests.
+//! The reader reads a chapter from its start to its end, so a selector that looks ahead
+//! (`:last-child`, `:only-child`, `:empty`) is skipped.
 
 use std::collections::VecDeque;
 
-/// The most earlier siblings of an element that a match of `+` and `~` sees.
+/// The most earlier siblings that a match of `+` and `~` sees.
 pub const MAX_SIBLINGS: usize = 32;
 
-/// The longest selector, in compound selectors. A longer selector is skipped.
+/// A selector of more compounds is skipped.
 const MAX_COMPOUNDS: usize = 32;
 
-/// The nodes that an [`Ancestry`] keeps for the next elements, so an element that starts
-/// takes the memory of one that ended.
+/// The nodes of ended elements that wait for the next elements, so that these need no new memory.
 const MAX_SPARE: usize = 64;
 
-/// Copies `text` into `to`, in the memory that `to` has.
 fn copy_into(to: &mut String, text: &str) {
     to.clear();
     to.push_str(text);
 }
 
-/// The counters of the ancestor filter of an [`Ancestry`].
 const FILTER_SIZE: usize = 4096;
 
-/// The key of a tag (`kind` `t`), an ID (`#`), a class (`.`), or an attribute name (`[`)
-/// in the ancestor filter: the FNV-1a hash of the kind and the text.
 fn filter_key(kind: u8, text: &str) -> u32 {
     let mut hash = ryn_hash::Fnv1a32::new();
     hash.write(&[kind]);
@@ -48,28 +26,24 @@ fn filter_key(kind: u8, text: &str) -> u32 {
     hash.finish()
 }
 
-/// The counter of `key` in the ancestor filter.
 fn filter_slot(key: u32) -> usize {
     key as usize % FILTER_SIZE
 }
 
-/// One element, as the selectors see it.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Element {
     pub tag: String,
     pub id: Option<String>,
     /// Sorted, without duplicates.
     pub classes: Vec<String>,
-    /// The attributes, with their names in lower case.
+    /// The names are in lower case.
     pub attrs: Vec<(String, String)>,
-    /// The place among the element siblings, from 1.
+    /// From 1.
     pub index: u32,
-    /// The place among the element siblings of the same tag, from 1.
     pub type_index: u32,
 }
 
 impl Element {
-    /// The names of the attributes of the element, in lower case.
     pub fn attribute_names(&self) -> impl Iterator<Item = &str> {
         self.attrs.iter().map(|(n, _)| n.as_str())
     }
@@ -81,8 +55,6 @@ impl Element {
             .map(|(_, v)| v.as_str())
     }
 
-    /// The keys of the element in the ancestor filter: its tag, its ID, its classes, and
-    /// the names of its attributes.
     fn filter_keys(&self) -> impl Iterator<Item = u32> + '_ {
         std::iter::once(filter_key(b't', &self.tag))
             .chain(self.id.iter().map(|id| filter_key(b'#', id)))
@@ -94,34 +66,21 @@ impl Element {
 #[derive(Debug, Default)]
 struct Node {
     element: Element,
-    /// The last children that ended, at most [`MAX_SIBLINGS`].
     children: VecDeque<Element>,
-    /// The children that started so far, and of each tag (if the selectors test the
-    /// tags of siblings: [`Ancestry::keep_types`]). An element has few tags of children,
-    /// so a list is faster than a map.
     count: u32,
     tags: Vec<(String, u32)>,
-    /// Where the keys of the element start in [`Ancestry::keys`].
     keys_at: usize,
 }
 
-/// The open elements of a chapter, from the outermost, with the earlier siblings of each.
-/// The first node is the document, which is no element.
 #[derive(Debug)]
 pub struct Ancestry {
     nodes: Vec<Node>,
-    /// The earlier siblings that each element keeps: at most [`MAX_SIBLINGS`].
     siblings: usize,
-    /// The elements count their children of each tag (`:nth-of-type()`).
     types: bool,
-    /// The keys of the open elements in the ancestor filter, the outermost first: an
-    /// element that ends takes its keys out without finding them again.
     keys: Vec<u32>,
-    /// Nodes of elements that ended, for the next elements: at most [`MAX_SPARE`].
     spare: Vec<Node>,
-    /// A counting filter of the keys of the open elements ([`Element::filter_keys`]): a
-    /// counter that is 0 means that no open element has a key of that counter. A counter
-    /// that reaches 255 stays at 255, so the filter never misses a key.
+    /// A counting filter. A counter that reaches 255 stays at 255, so the filter never misses a
+    /// key.
     filter: Vec<u8>,
 }
 
@@ -139,28 +98,18 @@ impl Default for Ancestry {
 }
 
 impl Ancestry {
-    /// Keeps `count` earlier siblings of each element from now on, at most
-    /// [`MAX_SIBLINGS`]: the siblings that the selectors of a sheet can test
-    /// ([`Selector::siblings`]).
     pub fn keep_siblings(&mut self, count: usize) {
         self.siblings = count.min(MAX_SIBLINGS);
     }
 
-    /// Counts the children of each tag from now on if `types` is true: the selectors of a
-    /// sheet test the place of an element among the siblings of its tag
-    /// ([`Selector::tests_types`]).
     pub fn keep_types(&mut self, types: bool) {
         self.types = types;
     }
 
-    /// An element starts inside the innermost open element.
     pub fn open(&mut self, tag: &str, attrs: &[(&str, String)]) {
         self.open_with(tag, attrs, |_| true);
     }
 
-    /// An element starts inside the innermost open element. It keeps its ID, its classes,
-    /// and the attributes whose name (in lower case) `keep` takes: the attributes that
-    /// the selectors of a sheet test.
     pub fn open_with(&mut self, tag: &str, attrs: &[(&str, String)], keep: impl Fn(&str) -> bool) {
         let parent = self.nodes.last_mut().expect("the document node stays");
         parent.count = parent.count.saturating_add(1);
@@ -196,7 +145,6 @@ impl Ancestry {
             } else if name.eq_ignore_ascii_case("id") {
                 element.id = Some(value.trim().to_owned()).filter(|v| !v.is_empty());
             }
-            // Most names are in lower case already: no copy for a name that goes.
             let lower;
             let name: &str = if name.bytes().any(|b| b.is_ascii_uppercase()) {
                 lower = name.to_ascii_lowercase();
@@ -227,13 +175,10 @@ impl Ancestry {
         self.nodes.push(node);
     }
 
-    /// False if no open element can have each of `keys` ([`Selector::ancestor_keys`]): then
-    /// a selector with these keys does not match. True does not mean that it matches.
     pub fn may_have(&self, keys: &[u32]) -> bool {
         keys.iter().all(|&key| self.filter[filter_slot(key)] > 0)
     }
 
-    /// The innermost open element ends.
     pub fn close(&mut self) {
         if self.nodes.len() <= 1 {
             return;
@@ -248,8 +193,6 @@ impl Ancestry {
         self.keys.truncate(node.keys_at);
         let parent = self.nodes.last_mut().expect("the document node stays");
         if self.siblings > 0 {
-            // The element becomes the last sibling; the node keeps the memory of the
-            // sibling that the parent no longer keeps.
             let mut gone = None;
             while parent.children.len() >= self.siblings {
                 gone = parent.children.pop_front();
@@ -265,7 +208,6 @@ impl Ancestry {
         }
     }
 
-    /// The innermost open element.
     pub fn current(&self) -> Option<&Element> {
         (self.nodes.len() > 1).then(|| &self.nodes[self.nodes.len() - 1].element)
     }
@@ -297,7 +239,6 @@ impl Ancestry {
     }
 }
 
-/// An element of an [`Ancestry`]: an open element at `level`, or its earlier sibling `k`.
 #[derive(Debug, Clone, Copy)]
 struct Place {
     level: usize,
@@ -336,7 +277,6 @@ impl Attr {
             | Test::Suffix(w)
             | Test::Contains(w) => w,
         };
-        // A test without the flag ` i` compares the text as it is, without a copy.
         let lower;
         let (value, wanted): (&str, &str) = if self.caseless {
             lower = (value.to_lowercase(), wanted.to_lowercase());
@@ -363,14 +303,12 @@ impl Attr {
 
 #[derive(Debug, Clone, PartialEq)]
 enum Pseudo {
-    /// `:nth-child(an+b)`; `:first-child` is `(0, 1)`.
     Nth(i32, i32),
     NthOfType(i32, i32),
     Root,
     Not(Box<Compound>),
 }
 
-/// True if `index` is `a * n + b` for some n ≥ 0.
 fn nth(a: i32, b: i32, index: u32) -> bool {
     let index = index as i64;
     let (a, b) = (a as i64, b as i64);
@@ -381,7 +319,6 @@ fn nth(a: i32, b: i32, index: u32) -> bool {
     n % a == 0 && n / a >= 0
 }
 
-/// A compound selector: a tag or `*`, an ID, classes, attribute tests, and pseudo-classes.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Compound {
     pub tag: Option<String>,
@@ -392,13 +329,10 @@ pub struct Compound {
 }
 
 impl Compound {
-    /// The name of the first attribute that the compound tests: an element without it
-    /// does not match.
     pub fn first_attribute(&self) -> Option<&str> {
         self.attrs.first().map(|a| a.name.as_str())
     }
 
-    /// True if the compound has nothing but a tag and classes.
     pub fn is_plain(&self) -> bool {
         self.id.is_none() && self.attrs.is_empty() && self.pseudos.is_empty()
     }
@@ -422,7 +356,6 @@ impl Compound {
             })
     }
 
-    /// The IDs, the classes with the attributes and pseudo-classes, and the tags.
     fn specificity(&self) -> (usize, usize, usize) {
         let mut out = (
             usize::from(self.id.is_some()),
@@ -450,25 +383,18 @@ enum Combinator {
     Later,
 }
 
-/// A selector: compound selectors joined by combinators.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Selector {
-    /// The compound of the element itself.
     pub last: Compound,
-    /// The compounds to the left of `last`, the nearest first, each with the combinator
-    /// that joins it to the compound on its right.
+    /// The nearest to `last` first, each with the combinator on its right.
     rest: Vec<(Combinator, Compound)>,
 }
 
 impl Selector {
-    /// True if the selector is one compound of a tag and classes.
     pub fn is_plain(&self) -> bool {
         self.rest.is_empty() && self.last.is_plain()
     }
 
-    /// The keys of the compounds that must be ancestors of the element
-    /// ([`Ancestry::may_have`]): each compound on the left of a descendant or a child
-    /// combinator. Its tag, its ID, its classes, and the names of its attributes.
     pub fn ancestor_keys(&self) -> Vec<u32> {
         let mut out = Vec::new();
         for (combinator, compound) in &self.rest {
@@ -484,8 +410,6 @@ impl Selector {
         out
     }
 
-    /// True if a compound of the selector tests the place of an element among the
-    /// siblings of its tag (`:first-of-type`, `:nth-of-type()`).
     pub fn tests_types(&self) -> bool {
         fn of(compound: &Compound) -> bool {
             compound.pseudos.iter().any(|pseudo| match pseudo {
@@ -497,8 +421,6 @@ impl Selector {
         of(&self.last) || self.rest.iter().any(|(_, compound)| of(compound))
     }
 
-    /// The earlier siblings that a match can test: [`MAX_SIBLINGS`] for `~`, else the
-    /// longest chain of `+`.
     pub fn siblings(&self) -> usize {
         let mut most = 0;
         let mut run = 0;
@@ -515,7 +437,6 @@ impl Selector {
         most
     }
 
-    /// The names of the attributes that the selector tests, in lower case.
     pub fn attribute_names(&self) -> Vec<String> {
         fn of(compound: &Compound, out: &mut Vec<String>) {
             out.extend(compound.attrs.iter().map(|a| a.name.clone()));
@@ -533,7 +454,6 @@ impl Selector {
         out
     }
 
-    /// The specificity as one number: IDs, then classes, then tags.
     pub fn specificity(&self) -> usize {
         let (mut a, mut b, mut c) = self.last.specificity();
         for (_, compound) in &self.rest {
@@ -545,8 +465,6 @@ impl Selector {
         a.min(99) * 10_000 + b.min(99) * 100 + c.min(99)
     }
 
-    /// True if the selector matches the innermost open element of `ancestry`. Each
-    /// compound that the match tests adds 1 to `work`; at `limit`, the match fails.
     pub fn matches(&self, ancestry: &Ancestry, work: &mut usize, limit: usize) -> bool {
         let level = ancestry.nodes.len() - 1;
         if level == 0 {
@@ -574,8 +492,6 @@ impl Selector {
         Some(compound.matches(ancestry.element(at), root))
     }
 
-    /// True if the compound `last` (for `step` 0) or `rest[step - 1]` matches at `at`, and
-    /// the compounds to its left match from there.
     fn matches_at(
         &self,
         ancestry: &Ancestry,
@@ -632,7 +548,6 @@ impl Selector {
     }
 }
 
-/// A reader of the text of a selector.
 struct Reader<'a> {
     chars: std::iter::Peekable<std::str::Chars<'a>>,
 }
@@ -660,7 +575,6 @@ impl Reader<'_> {
         any
     }
 
-    /// A name: letters, digits, `-`, `_`, other characters than ASCII, and escapes.
     fn name(&mut self) -> Option<String> {
         let mut out = String::new();
         while let Some(c) = self.peek() {
@@ -693,7 +607,6 @@ impl Reader<'_> {
         }
     }
 
-    /// The inside of `[...]`, after the `[`.
     fn attr(&mut self) -> Option<Attr> {
         self.skip_space();
         let mut name = if self.eat('*') {
@@ -701,7 +614,6 @@ impl Reader<'_> {
         } else {
             self.name()?
         };
-        // A namespace prefix: `epub|type`. `|=` is an operator, not a prefix.
         if self.peek() == Some('|') {
             let mut ahead = self.chars.clone();
             ahead.next();
@@ -731,7 +643,6 @@ impl Reader<'_> {
         self.skip_space();
         let value = self.quoted_or_name()?;
         self.skip_space();
-        // The flag ` i` (no case) or ` s` (the case of the file).
         let caseless = matches!(self.peek(), Some('i' | 'I'));
         if matches!(self.peek(), Some('i' | 'I' | 's' | 'S')) {
             self.chars.next();
@@ -756,7 +667,6 @@ impl Reader<'_> {
         })
     }
 
-    /// The argument of `:nth-child()`, up to the `)`.
     fn nth(&mut self) -> Option<(i32, i32)> {
         let mut text = String::new();
         loop {
@@ -788,7 +698,6 @@ impl Reader<'_> {
         }
     }
 
-    /// A compound selector, if one starts here.
     fn compound(&mut self, nested: bool) -> Option<Compound> {
         let mut out = Compound::default();
         let mut any = false;
@@ -798,7 +707,6 @@ impl Reader<'_> {
             out.tag = Some(name.to_ascii_lowercase());
             any = true;
         }
-        // A namespace prefix of a tag: `svg|image`, `*|p`.
         if self.peek() == Some('|') {
             self.chars.next();
             out.tag = if self.eat('*') {
@@ -833,7 +741,6 @@ impl Reader<'_> {
                 Some(':') => {
                     self.chars.next();
                     if self.peek() == Some(':') {
-                        // A pseudo-element: the reader has none.
                         return None;
                     }
                     let name = self.name()?.to_ascii_lowercase();
@@ -879,7 +786,6 @@ impl Reader<'_> {
     }
 }
 
-/// Reads one selector (no comma). A selector that the reader does not read gives `None`.
 pub fn parse(text: &str) -> Option<Selector> {
     let mut reader = Reader {
         chars: text.trim().chars().peekable(),
@@ -915,16 +821,12 @@ pub fn parse(text: &str) -> Option<Selector> {
     Some(Selector { last, rest })
 }
 
-/// The part of an element that a rule styles: the element itself, or the text that the rule
-/// puts before or after it (`::before`, `::after`, and the older `:before`, `:after`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PseudoElement {
     Before,
     After,
 }
 
-/// Reads one selector (no comma) that can end with `::before` or `::after`. A selector that
-/// the reader does not read gives `None`.
 pub fn parse_with_pseudo(text: &str) -> Option<(Selector, Option<PseudoElement>)> {
     let text = text.trim();
     let lower = text.to_ascii_lowercase();
@@ -936,7 +838,6 @@ pub fn parse_with_pseudo(text: &str) -> Option<(Selector, Option<PseudoElement>)
     ] {
         if lower.ends_with(suffix) {
             let rest = &text[..text.len() - suffix.len()];
-            // `::before` alone, or after a combinator, is `*::before`.
             let rest = if rest.trim().is_empty()
                 || rest.ends_with(char::is_whitespace)
                 || rest.ends_with(['>', '+', '~'])

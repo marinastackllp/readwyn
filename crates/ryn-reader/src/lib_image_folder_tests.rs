@@ -1,20 +1,13 @@
-//! The image folder of a book: the spellings of one entry in other ASCII cases are one
-//! image, the folder takes at most `MAX_BOOK_IMAGE_FILES` files, and an entry that is a
-//! symbolic link is no image.
-
 use super::*;
 
 use std::io::Write;
 
-/// The bytes of an image of `MAX_IMAGE_SIZE` or less: the reader checks its signature.
 fn png(tag: &str) -> Vec<u8> {
     let mut bytes = b"\x89PNG\r\n\x1a\n".to_vec();
     bytes.extend_from_slice(tag.as_bytes());
     bytes
 }
 
-/// Writes an EPUB of one chapter, `c0.xhtml`, and the images `images` (their names), into
-/// `dir`. The entry `link.png` is a symbolic link to `/etc/hosts`.
 fn book(dir: &Path, images: &[&str]) -> PathBuf {
     let path = dir.join("book.epub");
     let mut zip = zip::ZipWriter::new(fs::File::create(&path).unwrap());
@@ -63,7 +56,6 @@ fn the_spellings_of_one_entry_are_one_image() {
     }
     assert_eq!(files.len(), 1, "{files:?}");
     assert_eq!(folder_files(&images), 1);
-    // The entry decompressed once.
     assert_eq!(
         budget.get(),
         MAX_CHAPTER_IMAGE_BYTES - png("images/bigpicture.png").len() as u64
@@ -82,7 +74,6 @@ fn the_image_folder_takes_at_most_its_count_of_files() {
     assert!(doc.image("c0.xhtml", "b.png", &budget).is_some());
     assert_eq!(doc.image("c0.xhtml", "c.png", &budget), None);
     assert_eq!(folder_files(&images), 2);
-    // An image of the folder still shows.
     assert!(doc.image("c0.xhtml", "a.png", &budget).is_some());
 }
 

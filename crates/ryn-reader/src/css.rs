@@ -1,42 +1,3 @@
-//! The part of CSS that the reader reads from the style sheets of a book.
-//!
-//! The reader keeps its own typography (`docs/information/reader.md`, "Decisions of the
-//! owner"): a book does not set the font, the text size of the body, the line spacing, the
-//! page colour, or the colour of the text. The reader reads the styles that carry the
-//! form of the text: the lines and indents of a poem, a table, small capitals, the
-//! alignment, the space around a block, the size of a picture, and generated text.
-//!
-//! - Selectors: the selectors of [`crate::selector`], with `::before` and `::after`.
-//!   Rules inside `@media` (for a screen in the light scheme, 560 px wide) and
-//!   `@supports` count. Other at-rules are skipped.
-//! - Properties: `text-align`, `text-align-last`, `text-indent`, `margin` and `padding`
-//!   and their sides, `width`, `max-width`, `height`, `font-style`, `font-weight`,
-//!   `font-variant`, `font-variant-caps`, `font-size` (0.5 to 2.5 times the size of the
-//!   parent), the shorthand `font` (only its style, weight, variant, and size),
-//!   `vertical-align`, `display`, `white-space`, `list-style`, `list-style-type`, and
-//!   `list-style-position`, `text-transform`, `letter-spacing` (0 to 0.5 em of each run, on top
-//!   of the letter space of the Text panel), `text-decoration` and
-//!   `text-decoration-line`, `float`, `border` and its sides, `border-style`,
-//!   `border-width`, `border-collapse`, `direction`, `hyphens` (also with `-webkit-` and
-//!   `-epub-`), `visibility`, `all` (`initial`, `inherit`, `unset`, `revert`), and
-//!   `content` of `::before` and `::after`. `background`, `background-color`, and
-//!   `background-image` only tell if an `hr` without borders shows. `position` with an
-//!   offset of -50 em or more, or `clip: rect(0 0 0 0)`, hides an element that only a
-//!   screen reader of a browser would read.
-//! - Lengths: `em`, `ex`, `rem`, `px` (16 to the em), `pt` (12 to the em), `pc`, `in`,
-//!   `cm`, `mm`, and `%`. A margin or an indent in `%` takes a column of 29.5 em. A
-//!   length is at most 16 em from zero. A width keeps its `%`. A margin or a padding in
-//!   `em`, `ex`, or `ch` is in the text size of its element
-//!   ([`Declarations::scale_font_lengths`]).
-//!
-//! Any other property, and a value that the reader does not know, is skipped: the text
-//! keeps the style of the reader.
-//!
-//! A book controls its style sheets, so the work of one [`Stylesheet`] is bounded:
-//! it keeps at most [`MAX_RULES`] rules from at most
-//! [`MAX_CSS_BYTES`] of CSS, and it checks at most [`MAX_MATCH_WORK`] class rules for the
-//! elements of a chapter.
-
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
@@ -45,55 +6,34 @@ use ryn_api::{BlockPlace, Length, TextAlignment, TextTransform};
 
 use crate::selector::{self, Ancestry, PseudoElement, Selector};
 
-/// The most rules (selectors with declarations) that one [`Stylesheet`] keeps, over all
-/// of its sheets. The largest style sheet of the real books of `corpus/` has 340
-/// selectors. The rules after this many are dropped.
+/// The rules after this many are dropped. The largest real sheet of `corpus/` has 340 selectors.
 pub const MAX_RULES: usize = 50_000;
 
-/// The most bytes of CSS that one [`Stylesheet`] reads, over all of its sheets. The
-/// largest style sheet of the real books of `corpus/` has about 16 KB. A sheet that comes
-/// after this many bytes is skipped.
+/// The CSS after this many bytes, over all sheets, is skipped. The largest real sheet of `corpus/`
+/// has about 16 KB.
 pub const MAX_CSS_BYTES: usize = 16 * 1024 * 1024;
 
-/// The most work of matching class rules for one [`Stylesheet`]: one step for each class
-/// rule that an element checks, and one for each class of that rule. A chapter of a real
-/// book takes far less: its elements check only the rules of their own classes, and the
-/// largest sheet of `corpus/` has 340 selectors. After this many steps, the class rules
-/// no longer apply; the rules for every element and the rules of a tag still do.
+/// The most steps of matching for one [`Stylesheet`], against a hostile book. After them, only the
+/// rules of a bare tag or of `*` without `!important` still apply.
 pub const MAX_MATCH_WORK: usize = 100_000_000;
 
-/// How an element lays out (`display`). A value that the reader does not know changes
-/// nothing, so `display: none; display: oeb-page-head` stays hidden.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Display {
-    /// `display: none`.
     None,
-    /// A block of its own: `block`, `list-item`, `flex`, `grid`, `table`, `flow-root`.
     Block,
-    /// A block of its own inside a line, as wide as its text: `inline-block`,
-    /// `inline-flex`, `inline-table`.
     InlineBlock,
-    /// A part of a line: `inline`.
     Inline,
-    /// `table-cell`, `table-row`, and the other parts of a table, and `contents`: the
-    /// element keeps the layout of its tag, and it shows.
     Shown,
 }
 
-/// How the white space of an element shows (`white-space`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum WhiteSpace {
-    /// White space collapses, and lines break where they fill.
     #[default]
     Normal,
-    /// Each space and each line break of the text shows (`pre`, `pre-wrap`,
-    /// `break-spaces`).
     Pre,
-    /// Each line break of the text shows; spaces collapse (`pre-line`).
     PreLine,
 }
 
-/// The marker of a list item (`list-style-type`, the `type` attribute of `ol`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ListStyle {
     None,
@@ -125,7 +65,6 @@ impl ListStyle {
         })
     }
 
-    /// The style of the `type` attribute of an `ol` or a `li` (`1`, `a`, `A`, `i`, `I`).
     pub fn of_type(value: &str) -> Option<ListStyle> {
         Some(match value {
             "1" => ListStyle::Decimal,
@@ -141,10 +80,8 @@ impl ListStyle {
         })
     }
 
-    /// The marker of item `number`: `None` for no marker.
     pub fn marker(self, number: i64) -> Option<String> {
         let letters = |alphabet: &[char]| {
-            // 1 is the first letter, 27 is "aa", as a browser counts.
             let mut n = number;
             if n < 1 {
                 return number.to_string();
@@ -174,8 +111,6 @@ impl ListStyle {
     }
 }
 
-/// The Roman number of `number`, in capitals. A number outside 1 to 3999 has no Roman
-/// number: it stays in digits, as a browser shows it.
 fn roman(number: i64) -> String {
     if !(1..4000).contains(&number) {
         return number.to_string();
@@ -205,16 +140,11 @@ fn roman(number: i64) -> String {
     out
 }
 
-/// The declarations of one element that the reader uses. `None` means "not set".
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Declarations {
     pub align: Option<TextAlignment>,
-    /// `text-align-last`: `Some(None)` for `auto`.
     pub align_last: Option<Option<TextAlignment>>,
-    /// `align` is a side of the page (`left`, `right`), not of the text (`start`, `end`):
-    /// a line of right-to-left text keeps it.
     pub align_side: Option<bool>,
-    /// `align_last` is a side of the page, as `align_side`.
     pub align_last_side: Option<bool>,
     /// In ems.
     pub text_indent: Option<f32>,
@@ -222,89 +152,56 @@ pub struct Declarations {
     pub margin_right: Option<f32>,
     pub margin_top: Option<f32>,
     pub margin_bottom: Option<f32>,
-    /// `margin-left: auto` and `margin-right: auto`: a narrower block goes to the other
-    /// side, or to the centre if both are `auto`.
     pub auto_left: Option<bool>,
     pub auto_right: Option<bool>,
-    /// In ems. A padding adds to the margin of its side.
     pub padding_left: Option<f32>,
     pub padding_right: Option<f32>,
     pub padding_top: Option<f32>,
     pub padding_bottom: Option<f32>,
     pub italic: Option<bool>,
     pub bold: Option<bool>,
-    /// The weight 500 (`font-weight: 500`). `font-weight` sets it with `bold`.
     pub medium: Option<bool>,
     pub small_caps: Option<bool>,
-    /// `text-decoration`: a line under the text (`underline`) and a line through it
-    /// (`line-through`). Each is of the element and the elements in it.
     pub underline: Option<bool>,
     pub strikethrough: Option<bool>,
     pub overline: Option<bool>,
-    /// Relative to the parent's size, or to the root if `font_root` is true.
+    /// Relative to the size of the parent, or to the root if `font_root` is true.
     pub font_scale: Option<f32>,
-    /// True if `font_scale` is a size of the root (a keyword of a size: `x-large`).
     pub font_root: Option<bool>,
     pub superscript: Option<bool>,
-    /// `vertical-align: middle`: a table cell is centred in the height of its row.
     pub middle: Option<bool>,
     pub subscript: Option<bool>,
-    /// `vertical-align` of a line or more in percent (`100%`): the first part of a dropped
-    /// line (`RunStyle::drop`). A length (`1.5em`) raises words in their line: no drop.
+    /// A `vertical-align` of `100%` or more starts a dropped line. A length (`1.5em`) only raises
+    /// words in their line.
     pub drop: Option<bool>,
     pub hidden: Option<bool>,
-    /// `visibility: hidden` or `collapse`; false for `visible`. The element does not show.
     pub invisible: Option<bool>,
     pub display: Option<Display>,
     pub white_space: Option<WhiteSpace>,
     pub list_style: Option<ListStyle>,
-    /// `list-style-position: inside`: the marker is the first text of the item.
     pub list_inside: Option<bool>,
-    /// `display: list-item`; false for another `display`: an item of `display: block`
-    /// has no marker.
     pub list_item: Option<bool>,
-    /// `all`: true for `initial`, false for `inherit`, `unset`, and `revert`. Each
-    /// declaration of the rules before it, and each default of the reader, is taken back
-    /// (`Declarations::apply`).
     pub all_initial: Option<bool>,
     pub transform: Option<TextTransform>,
-    /// `letter-spacing` in ems, 0 for `normal` and for a space below 0, and true if the
-    /// length is in the units of the text size of the element (`em`, `ex`, `ch`): a `px`
-    /// is a length of the page, as in a browser.
+    /// In ems, and true if the unit was `em`, `ex`, or `ch`: a `px` does not scale with the text
+    /// size of the element.
     pub letter_space: Option<(f32, bool)>,
     pub width: Option<Length>,
-    /// True for a `width` of 0: an `hr` of no width shows no line.
     pub width_zero: Option<bool>,
-    /// True for a `background` or a `background-color` that paints: an `hr` of no border
-    /// keeps its line.
     pub background: Option<bool>,
     pub max_width: Option<Length>,
     pub height: Option<Length>,
-    /// `float: left` (start) and `float: right` (end). `float: none` is `Some(None)`.
     pub float: Option<Option<BlockPlace>>,
-    /// `position: absolute` or `fixed`, with an offset far outside the page: the
-    /// element does not show (`left: -999em`, `clip: rect(0 0 0 0)`).
     pub offscreen: Option<bool>,
-    /// The `content` of a `::before` or an `::after`: the text, or empty for `none`.
     pub content: Option<String>,
-    /// A border on the top or the bottom (`border`, `border-top`, `border-bottom`).
     pub border_top: Option<bool>,
     pub border_bottom: Option<bool>,
     pub border_left: Option<bool>,
     pub border_right: Option<bool>,
-    /// The borders of a table are one grid (`border-collapse: collapse`): the borders of
-    /// its rows and its row groups show.
     pub collapse: Option<bool>,
-    /// `direction: rtl`.
     pub rtl: Option<bool>,
-    /// The element is as wide as its text: `display: inline-block`, `inline-table`, or
-    /// `table`.
     pub shrink: Option<bool>,
-    /// `hyphens`: false for `none` and `manual`, true for `auto`.
     pub hyphens: Option<bool>,
-    /// True for each margin and padding that the book gave in the units of the text size
-    /// of the element (`em`, `ex`, `ch`): [`Declarations::scale_font_lengths`] turns them
-    /// into ems of the body text. A margin in `px`, `pt`, `rem`, or `%` stays.
     pub margin_top_font: Option<bool>,
     pub margin_bottom_font: Option<bool>,
     pub margin_left_font: Option<bool>,
@@ -313,13 +210,10 @@ pub struct Declarations {
     pub padding_bottom_font: Option<bool>,
     pub padding_left_font: Option<bool>,
     pub padding_right_font: Option<bool>,
-    /// True for a `text-indent` in the units of the text size of the element. The layout
-    /// takes an indent in the ems of its block, so an indent in another unit is divided by
-    /// the text size of the block.
+    /// The layout takes an indent in the ems of its block, so an indent in another unit is divided
+    /// by the text size of the block.
     pub text_indent_font: Option<bool>,
-    /// True for each side margin, side padding, and `text-indent` that the book gave in
-    /// percent: [`Declarations::scale_percent_lengths`] turns them into parts of the
-    /// containing block. Until then, a percentage is a part of [`COLUMN_EM`].
+    /// Until `scale_percent_lengths`, a length in percent is a part of `COLUMN_EM`.
     pub margin_left_pct: Option<bool>,
     pub margin_right_pct: Option<bool>,
     pub padding_left_pct: Option<bool>,
@@ -328,8 +222,6 @@ pub struct Declarations {
 }
 
 impl Declarations {
-    /// Sets every field that `other` sets. An `all` of `other` first takes back every
-    /// field of `self`.
     pub fn apply(&mut self, other: &Declarations) {
         if other.all_initial.is_some() {
             *self = Declarations::default();
@@ -413,13 +305,7 @@ impl Declarations {
         );
     }
 
-    /// Multiplies each margin and padding in the units of the text size of the element by
-    /// `scale`, the text size of the element relative to the body text, and marks it done:
-    /// `3em` of a heading of 1.5 times the body text is 4.5 ems of the body text, as in a
-    /// browser.
-    /// Turns the percentages of the side margins and paddings into parts of `room`, the
-    /// width of the containing block in ems, and the percentage of `text-indent` into a
-    /// part of the width of the block itself.
+    /// `room` is the width of the containing block, in ems.
     pub fn scale_percent_lengths(&mut self, room: f32) {
         let factor = (room / COLUMN_EM).clamp(0.0, 1.0);
         macro_rules! scale {
@@ -485,11 +371,9 @@ struct Rule {
     selector: Selector,
     pseudo: Option<PseudoElement>,
     declarations: Declarations,
-    /// The order of the rule: its specificity, then its place in the sheets.
     rank: (usize, usize),
 }
 
-/// The declarations of an element, and of its `::before` and its `::after`.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Styles {
     pub element: Declarations,
@@ -497,21 +381,9 @@ pub struct Styles {
     pub after: Option<Declarations>,
 }
 
-/// The deepest nesting of the conditional rules (`@media`, `@supports`) that the sheet
-/// reads. The rules of a deeper block are skipped.
+/// The rules of a deeper `@media` or `@supports` are skipped.
 const MAX_NESTING: usize = 8;
 
-/// The rules of a book's style sheets.
-///
-/// The rules apply in order of specificity and position: the rules for every element
-/// (`*`), then the rules of a tag, then the other rules by their specificity. Rules of one
-/// specificity apply in their order, so a later rule wins. The rules of `*` alone and of a
-/// tag alone are merged as they come, so an element costs one lookup for them; a rule
-/// with a combinator of the same specificity as a tag alone (`section > *`) therefore
-/// wins over a tag rule also if it comes first. The other rules, and every rule of a
-/// `::before` or an `::after`, are kept by the ID, else the first class, else the tag of
-/// the compound of the element itself, so an element checks only the rules that can match
-/// it, and the rules of no ID, class, or tag.
 #[derive(Debug, Clone, Default)]
 pub struct Stylesheet {
     universal: Declarations,
@@ -520,26 +392,15 @@ pub struct Stylesheet {
     by_id: HashMap<String, Vec<usize>>,
     by_class: HashMap<String, Vec<usize>>,
     by_tag: HashMap<String, Vec<usize>>,
-    /// The rules whose element compound tests an attribute, by the name of the attribute.
     by_attribute: HashMap<String, Vec<usize>>,
     any: Vec<usize>,
-    /// The names of the attributes that the selectors test, in lower case.
     attribute_names: HashSet<String>,
-    /// The earlier siblings that the selectors test ([`Selector::siblings`]).
     siblings: usize,
-    /// A selector tests the place of an element among the siblings of its tag
-    /// ([`Selector::tests_types`]).
     types: bool,
-    /// The candidate rules of an element, kept for the next element.
     candidates: RefCell<Vec<usize>>,
-    /// The rules of the element that match, kept for the next element.
     matched: RefCell<Vec<usize>>,
-    /// The [`Selector::ancestor_keys`] of each rule, one after another: a rule whose
-    /// ancestors are not open is not tested. `ancestor_spans` gives the start and the
-    /// length of the keys of each rule, by its index in `rules`.
     ancestor_keys: Vec<u32>,
     ancestor_spans: Vec<(usize, usize)>,
-    /// The rules that the sheets gave so far. The order of the next rule.
     count: usize,
     bytes: usize,
     work: Cell<usize>,
@@ -559,17 +420,12 @@ fn strip_comments(css: &str) -> String {
     out
 }
 
-/// The width of the column, in ems, for a percentage of a margin or an indent: the
-/// column of the default settings, 560 px of text of 19 px.
+/// The column of the default settings: 560 px of text of 19 px.
 pub const COLUMN_EM: f32 = 29.5;
 
-/// The largest length in ems that the reader takes from a book: a longer length is cut
-/// to it.
+/// A longer length of a book is cut to this.
 pub(crate) const MAX_EM: f32 = 16.0;
 
-/// A length of a book: `em`, `rem`, `ex`, `px` (16 per em), `pt` (12 per em), `in`, `cm`,
-/// `mm`, or a percentage. `0` without a unit is `0em`. `auto` and an unknown unit give
-/// `None`.
 fn length_of(value: &str) -> Option<Length> {
     let value = value.trim();
     let split = value
@@ -596,8 +452,6 @@ fn length_of(value: &str) -> Option<Length> {
     Some(Length::Em(em))
 }
 
-/// A length in ems, for a margin, a padding, or an indent. A percentage takes the column
-/// of the default settings ([`COLUMN_EM`]). `auto` gives 0.
 fn length(value: &str) -> Option<f32> {
     let value = value.trim().to_ascii_lowercase();
     if value == "auto" {
@@ -610,9 +464,6 @@ fn length(value: &str) -> Option<f32> {
     Some(em.clamp(-MAX_EM, MAX_EM))
 }
 
-/// A `letter-spacing` in ems, and true if it is in the units of the text size: 0 for
-/// `normal` and for a space below 0 (the reader keeps its own spacing of the letters). A
-/// percentage and an unknown value give `None`.
 fn letter_space(value: &str) -> Option<(f32, bool)> {
     let value = value.trim().to_ascii_lowercase();
     if value == "normal" {
@@ -624,8 +475,6 @@ fn letter_space(value: &str) -> Option<(f32, bool)> {
     Some((em.clamp(0.0, MAX_EM), font_length(&value) == Some(true)))
 }
 
-/// `Some(true)` for a `list-style` or a `list-style-position` of `inside`, `Some(false)`
-/// for `outside`, else `None`.
 fn list_position(value: &str) -> Option<bool> {
     value.split_whitespace().find_map(|word| match word {
         "inside" => Some(true),
@@ -634,10 +483,6 @@ fn list_position(value: &str) -> Option<bool> {
     })
 }
 
-/// True if a length is in the units of the text size of the element (`em`, `ex`, `ch`),
-/// false for another length, `None` for no length.
-/// `Some(true)` for a length in percent, `Some(false)` for another length, `None` for no
-/// length.
 fn percent_length(value: &str) -> Option<bool> {
     length_of(value).map(|length| matches!(length, Length::Percent(_)))
 }
@@ -652,8 +497,6 @@ fn font_length(value: &str) -> Option<bool> {
     Some(matches!(unit.as_str(), "em" | "ex" | "ch"))
 }
 
-/// A width of a book (`width`, `max-width`, `height`): a positive length, else `None`.
-/// `auto`, `none`, and `100%` of a block set no width.
 fn width(value: &str) -> Option<Length> {
     match length_of(value)? {
         Length::Em(em) if em > 0.0 => Some(Length::Em(em.min(MAX_EM * 10.0))),
@@ -662,16 +505,10 @@ fn width(value: &str) -> Option<Length> {
     }
 }
 
-/// The width of a box with a `width` and a `max-width`: the smaller of the two, as in a
-/// browser. Two lengths of different units compare in the column of the default settings
-/// ([`COLUMN_EM`]): a picture of `width: 10%` and `max-width: 29.75em` (its own size, the
-/// figures of Project Gutenberg) is 10 % of the column. A `width: 100%` keeps its
-/// `max-width` of `em`: the box is at most that wide in a wider column.
 pub fn used_width(width: Option<Length>, max_width: Option<Length>) -> Option<Length> {
     match (width, max_width) {
         (Some(Length::Em(w)), Some(Length::Em(m))) => Some(Length::Em(w.min(m))),
         (Some(Length::Percent(w)), Some(Length::Percent(m))) => Some(Length::Percent(w.min(m))),
-        // A `max-width` of the whole column limits nothing.
         (width, Some(Length::Percent(m))) if m >= 100.0 => width,
         (Some(Length::Percent(w)), Some(Length::Em(m)))
             if w < 100.0 && w * COLUMN_EM < m * 100.0 =>
@@ -683,11 +520,9 @@ pub fn used_width(width: Option<Length>, max_width: Option<Length>) -> Option<Le
     }
 }
 
-/// The width of an HTML attribute `width` (`100%`, `480`): a number is in pixels.
 pub fn width_attribute(value: &str) -> Option<Length> {
     let value = value.trim();
     if value.bytes().all(|b| b.is_ascii_digit() || b == b'.') {
-        // Pixels, 16 to the em.
         let px: f32 = value.parse().ok()?;
         (px.is_finite() && px > 0.0).then(|| Length::Em((px / 16.0).min(MAX_EM * 10.0)))
     } else {
@@ -695,10 +530,6 @@ pub fn width_attribute(value: &str) -> Option<Length> {
     }
 }
 
-/// The scale of a `font-size`, and true if it is a size of the root: a keyword of a size
-/// (`large`, `medium`), as in a browser, where `medium` is the text size of the reader.
-/// Else the scale is relative to the size of the parent. A size in `px` or `pt` takes the
-/// default text size of a browser, 16 px.
 fn font_size(value: &str) -> Option<(f32, bool)> {
     let value = value.trim().to_ascii_lowercase();
     let (scale, root) = match value.as_str() {
@@ -719,8 +550,6 @@ fn font_size(value: &str) -> Option<(f32, bool)> {
     (scale > 0.0).then(|| (scale.clamp(0.5, 2.5), root))
 }
 
-/// The sides of a shorthand of four sides (`margin`, `padding`): top, right, bottom, and
-/// left. A fifth value makes it invalid, so no more are read.
 fn sides(value: &str) -> Option<[&str; 4]> {
     let values: Vec<&str> = value.split_whitespace().take(5).collect();
     Some(match values.as_slice() {
@@ -732,7 +561,6 @@ fn sides(value: &str) -> Option<[&str; 4]> {
     })
 }
 
-/// The alignment of a value of `text-align` or `text-align-last`.
 fn alignment(value: &str) -> Option<TextAlignment> {
     match value {
         "left" | "start" => Some(TextAlignment::Start),
@@ -743,8 +571,6 @@ fn alignment(value: &str) -> Option<TextAlignment> {
     }
 }
 
-/// True if a border value draws a line: it has a style other than `none` or `hidden`, and
-/// a width other than 0.
 fn border_shows(value: &str) -> bool {
     const STYLES: [&str; 8] = [
         "solid", "dotted", "dashed", "double", "groove", "ridge", "inset", "outset",
@@ -756,7 +582,6 @@ fn border_shows(value: &str) -> bool {
             .any(|w| matches!(*w, "none" | "hidden") || zero_width(w))
 }
 
-/// True if a border width is 0 (`0`, `0px`, `0.0em`).
 fn zero_width(value: &str) -> bool {
     value
         .trim_end_matches(|c: char| c.is_ascii_alphabetic())
@@ -764,9 +589,6 @@ fn zero_width(value: &str) -> bool {
         .is_ok_and(|width| width == 0.0)
 }
 
-/// The text of `content`: its strings, joined, with their escapes (`"\201C"`). `none`,
-/// `normal`, and a value of no string give an empty text. A counter or an attribute
-/// adds nothing.
 fn content(value: &str) -> String {
     let mut out = String::new();
     let mut chars = value.chars().peekable();
@@ -798,7 +620,6 @@ fn content(value: &str) -> String {
                 }
                 continue;
             }
-            // One white space ends an escape.
             if chars.peek().is_some_and(|c| c.is_whitespace()) {
                 chars.next();
             }
@@ -818,8 +639,7 @@ fn content(value: &str) -> String {
     out
 }
 
-/// The longest text of a `content`, in bytes. The longest of the books of the measure is
-/// one character; a longer text is cut.
+/// A longer text is cut. The longest of the measured books is one character.
 const MAX_CONTENT_BYTES: usize = 64;
 
 fn weight(value: &str) -> u32 {
@@ -830,14 +650,9 @@ fn weight(value: &str) -> u32 {
     }
 }
 
-/// The rank of a rule of `!important` declarations: above each specificity
-/// (`Selector::specificity` is below 1 000 000). A declaration of `!important` wins over
-/// each declaration without it: the important declarations of a rule are a rule of their
-/// own, and it counts in [`MAX_RULES`].
+/// Above each specificity: `Selector::specificity` is below 1 000 000.
 const IMPORTANT: usize = 1_000_000;
 
-/// The declarations of a rule body without `!important`, and those of `!important` if it
-/// has one.
 fn split_important(body: &str) -> (std::borrow::Cow<'_, str>, Option<String>) {
     if !body.contains('!') {
         return (std::borrow::Cow::Borrowed(body), None);
@@ -861,10 +676,8 @@ fn split_important(body: &str) -> (std::borrow::Cow<'_, str>, Option<String>) {
     (std::borrow::Cow::Owned(normal), important)
 }
 
-/// Reads the declarations of a rule body or a `style` attribute.
 pub fn parse_declarations(body: &str) -> Declarations {
     let mut out = Declarations::default();
-    // `position` and the offsets can come in any order.
     let mut absolute = None;
     let mut far = false;
     for declaration in body.split(';') {
@@ -965,7 +778,6 @@ pub fn parse_declarations(body: &str) -> Declarations {
             }
             "font-style" => out.italic = Some(matches!(value.as_str(), "italic" | "oblique")),
             "font-weight" => {
-                // Bold from 600, medium from 500 (`.prose h2`), else regular.
                 let weight = weight(&value);
                 out.bold = Some(weight >= 600);
                 out.medium = Some((500..600).contains(&weight));
@@ -985,9 +797,6 @@ pub fn parse_declarations(body: &str) -> Declarations {
                 out.font_root = size.map(|(_, root)| root);
             }
             "font" => {
-                // `font: italic bold 120%/1.4 Georgia, serif`: the shorthand sets each of
-                // its parts, and the parts that it does not name to their first value. The
-                // reader keeps its own font and line height.
                 let mut italic = false;
                 let mut weight_of = 400;
                 let mut small_caps = false;
@@ -1014,8 +823,7 @@ pub fn parse_declarations(body: &str) -> Declarations {
                     out.small_caps = Some(small_caps);
                 }
             }
-            // `top` and `text-top` put the top of a small run at the top of the line: a
-            // `sup` stays raised, and other text does not move.
+            // `superscript` stays as it is: a `sup` with `top` or `text-top` is still raised.
             "vertical-align" if matches!(value.as_str(), "top" | "text-top") => {
                 out.subscript = Some(false);
                 out.middle = Some(false);
@@ -1041,8 +849,6 @@ pub fn parse_declarations(body: &str) -> Declarations {
                     }
                     "inline" => Some(Display::Inline),
                     _ if value.starts_with("table-") || value == "contents" => Some(Display::Shown),
-                    // An unknown value (`oeb-page-head`) is invalid: the earlier value
-                    // stays.
                     _ => None,
                 };
                 if let Some(display) = display {
@@ -1093,13 +899,10 @@ pub fn parse_declarations(body: &str) -> Declarations {
                     )
                 }));
             }
-            // `none` takes back a `max-width` of a rule before: a box as wide as its
-            // column (`used_width`).
+            // Not `None`: `none` takes back the `max-width` of an earlier rule.
             "max-width" if value == "none" => out.max_width = Some(Length::Percent(100.0)),
             "max-width" => out.max_width = width(&value),
             "border-collapse" => out.collapse = Some(value == "collapse"),
-            // `all` takes back the declarations before it in its rule; `initial` gives
-            // the inherited properties their first values.
             "all" if matches!(value.as_str(), "initial" | "inherit" | "unset" | "revert") => {
                 let initial = value == "initial";
                 out = Declarations {
@@ -1165,7 +968,6 @@ pub fn parse_declarations(body: &str) -> Declarations {
             }
             "border-top" => out.border_top = Some(border_shows(&value)),
             "border-bottom" => out.border_bottom = Some(border_shows(&value)),
-            // `border-style` of one to four sides: top, right, bottom, left.
             "border-style" => {
                 if let Some([top, right, bottom, left]) = sides(&value) {
                     out.border_top = Some(border_shows(top));
@@ -1174,7 +976,6 @@ pub fn parse_declarations(body: &str) -> Declarations {
                     out.border_left = Some(border_shows(left));
                 }
             }
-            // A side of width 0 draws no line; another width keeps the style of its side.
             "border-width" => {
                 if let Some(widths) = sides(&value) {
                     let lines = [
@@ -1207,10 +1008,7 @@ pub fn parse_declarations(body: &str) -> Declarations {
     out
 }
 
-/// True if a media query list of `@media` holds for the reader: a screen in the light
-/// scheme, in the column of the default settings (560 px, 35 em). A query of the type
-/// `print`, of an e-reader (`amzn-kf8`), or of a feature that the reader does not know
-/// does not hold.
+/// The column of the default settings is 560 px wide: 35 em in a media query.
 pub fn media_holds(query: &str) -> bool {
     let query = query.to_ascii_lowercase();
     query.split(',').any(|one| {
@@ -1251,8 +1049,6 @@ fn feature_holds(feature: &str) -> bool {
     }
 }
 
-/// True if the condition of `@supports` holds: the reader takes a condition without `not`
-/// as true, as a browser does for the declarations of the books.
 pub fn supports_holds(condition: &str) -> bool {
     !condition
         .to_ascii_lowercase()
@@ -1260,7 +1056,6 @@ pub fn supports_holds(condition: &str) -> bool {
         .any(|w| w == "not")
 }
 
-/// The end of the block that starts after its `{`: the index after its `}`.
 fn block_end(after: &str) -> usize {
     let mut depth = 1;
     for (i, c) in after.char_indices() {
@@ -1279,17 +1074,10 @@ fn block_end(after: &str) -> usize {
 }
 
 impl Stylesheet {
-    /// Adds the rules of one style sheet. Later rules win over earlier ones of the same
-    /// specificity.
-    ///
-    /// A sheet that comes after [`MAX_CSS_BYTES`] of CSS is skipped, and the rules after
-    /// [`MAX_RULES`] are dropped.
     pub fn add(&mut self, css: &str) {
         if self.is_full() {
             return;
         }
-        // Only the part of the sheet that fits in what is left of `MAX_CSS_BYTES` is read:
-        // the limit counts the CSS before its copies, not after.
         let room = MAX_CSS_BYTES - self.bytes;
         let mut end = css.len().min(room);
         while !css.is_char_boundary(end) {
@@ -1301,11 +1089,9 @@ impl Stylesheet {
         self.add_block(&css, 0);
     }
 
-    /// Adds the rules of `css`, a sheet or the inside of a conditional rule at `depth`.
     fn add_block(&mut self, css: &str, depth: usize) {
         let mut rest = css;
         while let Some(open) = rest.find('{') {
-            // A statement at-rule (for example `@import`) can come before the selector.
             let prelude = rest[..open].rsplit(';').next().unwrap_or_default().trim();
             let after = &rest[open + 1..];
             if let Some(at_rule) = prelude.strip_prefix('@') {
@@ -1338,15 +1124,12 @@ impl Stylesheet {
             let important = important
                 .map(|body| parse_declarations(&body))
                 .filter(|d| *d != Declarations::default());
-            // A rule without a declaration that the reader reads changes nothing.
             if declarations != Declarations::default() || important.is_some() {
                 for (selector, pseudo) in prelude.split(',').filter_map(selector::parse_with_pseudo)
                 {
                     if self.count >= MAX_RULES {
                         return;
                     }
-                    // The declarations of `!important` are a rule of their own, and it
-                    // counts in `MAX_RULES`.
                     let order = self.count;
                     if let Some(important) = &important {
                         self.count += 1;
@@ -1365,8 +1148,6 @@ impl Stylesheet {
         }
     }
 
-    /// True if the sheet takes no more CSS: it has [`MAX_RULES`] rules, or it read
-    /// [`MAX_CSS_BYTES`] of CSS.
     pub fn is_full(&self) -> bool {
         self.count >= MAX_RULES || self.bytes >= MAX_CSS_BYTES
     }
@@ -1381,8 +1162,7 @@ impl Stylesheet {
     ) {
         let last = &selector.last;
         if !important && pseudo.is_none() && selector.is_plain() && last.classes.is_empty() {
-            // The rules of one tag have one specificity, so merging them in order gives
-            // what applying them one by one gives.
+            // Merging in order is right only because the rules of one tag have one specificity.
             match &last.tag {
                 Some(tag) => self
                     .tags
@@ -1414,7 +1194,6 @@ impl Stylesheet {
         self.siblings = self.siblings.max(selector.siblings());
         self.types |= selector.tests_types();
         self.rules.push(Rule {
-            // A declaration of `!important` wins over each declaration without it.
             rank: (
                 selector.specificity() + if important { IMPORTANT } else { 0 },
                 order,
@@ -1425,37 +1204,28 @@ impl Stylesheet {
         });
     }
 
-    /// True if a selector of the sheet tests the attribute `name` (in lower case).
     pub fn tests_attribute(&self, name: &str) -> bool {
         self.attribute_names.contains(name)
     }
 
-    /// The earlier siblings that the selectors of the sheet test.
     pub fn siblings(&self) -> usize {
         self.siblings
     }
 
-    /// True if a selector of the sheet tests the place of an element among the siblings
-    /// of its tag.
     pub fn types(&self) -> bool {
         self.types
     }
 
-    /// The declarations of an element of `tag` with `classes` alone: without a parent
-    /// and without siblings.
     pub fn declarations(&self, tag: &str, classes: &[&str]) -> Declarations {
         let mut ancestry = Ancestry::default();
         ancestry.open(tag, &[("class", classes.join(" "))]);
         self.declarations_in(&ancestry)
     }
 
-    /// The declarations of the innermost open element of `ancestry`.
     pub fn declarations_in(&self, ancestry: &Ancestry) -> Declarations {
         self.styles_in(ancestry).element
     }
 
-    /// The declarations of the innermost open element of `ancestry`, and of its
-    /// `::before` and its `::after`.
     pub fn styles_in(&self, ancestry: &Ancestry) -> Styles {
         let Some(element) = ancestry.current() else {
             return Styles::default();
@@ -1493,9 +1263,6 @@ impl Stylesheet {
             }
         }
         candidates.extend(&self.any);
-        // A rule is under one key only, and the classes of an element are without
-        // duplicates (`selector::Element::classes`): no rule is twice in `candidates`. The rules
-        // that match apply in the order of their rank.
         let mut work = self.work.get();
         let mut matched = self.matched.borrow_mut();
         matched.clear();
@@ -1527,17 +1294,12 @@ impl Stylesheet {
     }
 }
 
-/// The sheet of the style sheets that the last chapter read. The chapters of a book link
-/// the same sheets, so the next chapter with the same sheets takes a copy of the sheet,
-/// without reading its CSS again.
 #[derive(Debug, Default)]
 pub struct ParsedSheets {
     last: Mutex<Option<(Vec<String>, Stylesheet)>>,
 }
 
 impl ParsedSheets {
-    /// The sheet of the CSS of `sources`, in their order: what adding each one to an empty
-    /// sheet gives.
     pub fn sheet_of(&self, sources: &[String]) -> Stylesheet {
         if let Ok(last) = self.last.lock()
             && let Some((key, sheet)) = last.as_ref()

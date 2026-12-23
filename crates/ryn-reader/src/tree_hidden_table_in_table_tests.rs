@@ -1,8 +1,3 @@
-//! A hidden table inside a cell of a table does not end the outer table. The start of a
-//! hidden table does not count as a table, so its end must not count either: before the
-//! fix, the end of the hidden table ended the outer table, and the rows of the outer table
-//! did not show.
-
 use super::*;
 
 fn no_style_sheet(_: &str) -> Option<String> {
@@ -31,7 +26,6 @@ fn chapter(body: &str) -> Vec<RenderBlock> {
     build_chapter(body, &resolver).blocks
 }
 
-/// The text of each cell of each row of the only table of `blocks`.
 fn table_cells(blocks: &[RenderBlock]) -> Vec<Vec<String>> {
     let tables: Vec<_> = blocks
         .iter()

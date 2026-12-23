@@ -65,8 +65,6 @@ fn the_ncx_toc_gives_titles_and_depths() {
     );
 }
 
-/// A small EPUB with one chapter, a good image `good.png`, and two stored entries
-/// whose checksum is wrong, `bad.png` and `bad.css`, so that a read of them fails.
 fn book_with_bad_entries(dir: &Path) -> PathBuf {
     use std::io::Write;
     let path = dir.join("bad.epub");
@@ -92,7 +90,6 @@ fn book_with_bad_entries(dir: &Path) -> PathBuf {
         zip.write_all(content).unwrap();
     }
     zip.finish().unwrap();
-    // Change one byte of each broken entry after its checksum was written.
     let mut bytes = fs::read(&path).unwrap();
     for marker in [&b"BROKEN-IMAGE-MARKER-A"[..], &b"BROKEN-SHEET-MARKER-A"[..]] {
         let at = bytes
@@ -133,17 +130,13 @@ fn images_that_fail_to_read_use_up_the_budget_of_the_chapter() {
     let book = book_with_bad_entries(dir.path());
     let doc = ReaderDoc::open(&book, &dir.path().join("img")).unwrap();
 
-    // The spellings name one entry, which the archive matches ignoring case: it is read
-    // once, and the failed read takes `FAILED_READ_COST`.
     let budget = Cell::new(MAX_CHAPTER_IMAGE_BYTES);
     for src in ["bad.png", "BAD.png", "Bad.png", "bAd.png"] {
         assert_eq!(doc.image("a.xhtml", src, &budget), None);
     }
     assert_eq!(budget.get(), MAX_CHAPTER_IMAGE_BYTES - FAILED_READ_COST);
-    // With the budget spent, an image that was not read before gives no block.
     let spent = Cell::new(0);
     assert_eq!(doc.image("a.xhtml", "good.png", &spent), None);
-    // A later chapter still shows it.
     let next = Cell::new(MAX_CHAPTER_IMAGE_BYTES);
     assert!(doc.image("a.xhtml", "good.png", &next).is_some());
 }

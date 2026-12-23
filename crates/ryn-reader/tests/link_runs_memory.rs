@@ -1,8 +1,4 @@
-//! The memory of a link of many runs: each run of a link shares the
-//! one target of the link, with the text of its footnote. Before the fix, each run held a
-//! copy of the target: a link of 40,000 runs to a note of 1,000 characters (the longest
-//! note text that the reader gives) held 40 MB of copies of the note. The test binary counts the bytes that it holds with its own
-//! allocator, so it has only this test.
+//! This binary counts the bytes that it holds with its own allocator, so it has only this test.
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -11,7 +7,6 @@ use ryn_api::{Inline, RenderBlock};
 use ryn_fixtures::books::{BookSpec, epub};
 use ryn_reader::ReaderDoc;
 
-/// The bytes that the test holds now.
 static HELD: AtomicUsize = AtomicUsize::new(0);
 
 struct Counting;
@@ -52,12 +47,10 @@ unsafe impl GlobalAlloc for Counting {
 static ALLOCATOR: Counting = Counting;
 
 const RUNS: usize = 40_000;
-/// The longest note text that the reader gives (`MAX_NOTE` of `ryn-formats`).
 const NOTE_CHARS: usize = 1_000;
 
 #[test]
 fn sec_the_runs_of_a_link_share_its_target() {
-    // One link of RUNS runs: each run is in italics or not, so no two runs join.
     let mut link = String::from("<a epub:type=\"noteref\" href=\"#note\">");
     for i in 0..RUNS {
         if i % 2 == 0 {
@@ -112,7 +105,7 @@ fn sec_the_runs_of_a_link_share_its_target() {
             .is_some_and(|n| n.starts_with(&"n".repeat(NOTE_CHARS)))),
         "each run of the link has the text of the note"
     );
-    // The runs take about 8 MB, and one copy of the note 1 KB.
+    // The runs take about 8 MB.
     assert!(
         held < 20 * 1024 * 1024,
         "the chapter holds {held} bytes: each run of the link holds a copy of the note"

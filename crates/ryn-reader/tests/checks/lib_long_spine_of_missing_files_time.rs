@@ -1,15 +1,3 @@
-//! The reader opens a book with a long spine in linear time also when the spine names
-//! chapter files that the archive does not have.
-//!
-//! `ReaderDoc::open` fills its map from a chapter path to its spine index with
-//! `BookText::chapter_path` for each spine path. A path that no chapter has must not be
-//! compared with every chapter path (exact, NFC, and ASCII case).
-//!
-//! The book: 4,000 chapter files that the archive has, and 4,000 spine items whose files
-//! it does not have. All paths are in one folder with a name of 300 characters, so each
-//! compare reads the whole path. The package file has about 2.6 MB, the archive about
-//! 2.8 MB. A linear open of this book takes a few seconds, also in a debug build.
-
 use std::fs;
 use std::io::Write;
 use std::path::Path;
@@ -18,11 +6,8 @@ use std::time::{Duration, Instant};
 
 use ryn_reader::ReaderDoc;
 
-/// The chapter files that the archive has.
 const PRESENT: usize = 4_000;
-/// The spine items whose files the archive does not have.
 const MISSING: usize = 4_000;
-/// The length of the folder name of every document.
 const FOLDER: usize = 300;
 const LIMIT: Duration = Duration::from_secs(30);
 
