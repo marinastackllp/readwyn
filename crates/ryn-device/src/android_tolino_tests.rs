@@ -229,3 +229,34 @@ fn notes_txt_is_read_and_a_missing_file_gives_no_entries() {
     .unwrap();
     assert_eq!(tolino.notes_checked().unwrap().entries.len(), 1);
 }
+
+const MOUNT_OF_THE_CHILD: &str = "RYN_DEVICE_NESTED_XML";
+
+#[test]
+fn nested_device_description_in_a_child() {
+    if let Some(mount) = std::env::var_os(MOUNT_OF_THE_CHILD) {
+        assert!(!is_android_tolino(Path::new(&mount)));
+    }
+}
+
+#[test]
+fn sec_a_device_description_of_21000_nested_elements_is_no_tolino() {
+    let dir = tempfile::tempdir().unwrap();
+    write_device_xml(dir.path(), &"<a>".repeat(21_000));
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "android_tolino::tests::nested_device_description_in_a_child",
+            "--nocapture",
+        ])
+        .env(MOUNT_OF_THE_CHILD, dir.path())
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        output.status.success() && stdout.contains("1 passed"),
+        "{}: {stdout}{}",
+        output.status,
+        String::from_utf8_lossy(&output.stderr)
+    );
+}

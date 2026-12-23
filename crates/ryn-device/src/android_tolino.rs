@@ -1,5 +1,7 @@
 use std::path::{Path, PathBuf};
 
+use ryn_parse::xml_nesting::xml_nesting;
+
 use crate::DeviceError;
 use crate::files::FileFinder;
 
@@ -39,6 +41,10 @@ const MAX_NOTES: u64 = 32 * 1024 * 1024;
 
 /// The most bytes of `device.xml`, a short Adobe device description.
 const MAX_DEVICE_XML: u64 = 64 * 1024;
+
+/// The XML parser recurses into nested elements, so a deeper `device.xml` would overflow the stack.
+/// A real one has 2 levels.
+const MAX_DEVICE_XML_DEPTH: usize = 32;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AndroidTolino {
@@ -250,6 +256,9 @@ fn device_xml(mount: &Path) -> Option<DeviceXml> {
 }
 
 fn parse_device_xml(text: &str) -> Option<DeviceXml> {
+    if xml_nesting(text.as_bytes()) > MAX_DEVICE_XML_DEPTH {
+        return None;
+    }
     let doc = roxmltree::Document::parse(text).ok()?;
     let element = |name: &str| {
         doc.descendants()
