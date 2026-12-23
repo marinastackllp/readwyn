@@ -1363,6 +1363,10 @@ pub const MAX_NAME_BYTES: usize = 255;
 /// path (` (12)`, [`numbered_path`]).
 pub const MAX_SENT_NAME_BYTES: usize = MAX_NAME_BYTES - 25;
 
+/// The characters that Windows and the FAT file systems refuse in a name, except the
+/// control characters.
+const REFUSED_IN_A_NAME: [char; 9] = ['<', '>', ':', '"', '/', '\\', '|', '?', '*'];
+
 /// Replaces characters that FAT file systems refuse. Unicode letters, for example Tamil,
 /// stay unchanged. The dots and the spaces at the start and at the end of the name go, so
 /// that the name is no hidden file (`...And Ladies of the Club`). A reserved name of
@@ -1384,7 +1388,7 @@ pub fn sanitize_component(text: &str) -> String {
     let replaced: String = text
         .chars()
         .map(|c| match c {
-            '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*' => '_',
+            c if REFUSED_IN_A_NAME.contains(&c) => '_',
             c if c.is_control() => '_',
             c => c,
         })
@@ -1474,9 +1478,30 @@ pub fn fat_names_checked(dir: &Path) -> Result<HashSet<String>, DeviceError> {
     Ok(names)
 }
 
-/// `name` with `_` after its base if the base is a reserved name of Windows. The base is
-/// the part before the first `.`, without the spaces at its end.
+/// True if a file or a folder of Windows can have exactly the name `name`, one part of a
+/// path. Windows drops a dot or a space at the end of each part, opens a device for a
+/// reserved name (`NUL`), and refuses a control character and some others
+/// ([`REFUSED_IN_A_NAME`]). A file system of another system, for example the ext4 storage
+/// of an e-reader that connects over MTP, holds each of these names.
+pub fn windows_holds(name: &str) -> bool {
+    !name.is_empty()
+        && !name.ends_with(['.', ' '])
+        && !name.contains(|c: char| c < ' ' || REFUSED_IN_A_NAME.contains(&c))
+        && reserved_base(name).is_none()
+}
+
+/// `name` with `_` after its base if the base is a reserved name of Windows
+/// ([`reserved_base`]).
 fn unreserved(name: String) -> String {
+    match reserved_base(&name) {
+        Some(base) => format!("{base}_{}", &name[base.len()..]),
+        None => name,
+    }
+}
+
+/// The base of `name` if it is a reserved name of Windows. The base is the part before the
+/// first `.`, without the spaces at its end.
+fn reserved_base(name: &str) -> Option<&str> {
     let dot = name.find('.').unwrap_or(name.len());
     let base = name[..dot].trim_end_matches(' ');
     let upper = base.to_uppercase();
@@ -1490,11 +1515,7 @@ fn unreserved(name: String) -> String {
                 && matches!(last, Some('1'..='9' | '\u{b9}' | '\u{b2}' | '\u{b3}'))
         }
     };
-    if !reserved {
-        return name;
-    }
-    let end = base.len();
-    format!("{}_{}", &name[..end], &name[end..])
+    reserved.then_some(base)
 }
 
 #[cfg(test)]
@@ -1504,6 +1525,10 @@ mod tests;
 #[cfg(test)]
 #[path = "files_reserved_names_tests.rs"]
 mod files_reserved_names_tests;
+
+#[cfg(test)]
+#[path = "files_names_that_windows_holds_tests.rs"]
+mod files_names_that_windows_holds_tests;
 
 #[cfg(test)]
 #[path = "files_clean_text_tests.rs"]

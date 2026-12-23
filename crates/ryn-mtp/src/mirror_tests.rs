@@ -12,6 +12,9 @@ use super::*;
 use crate::testing::{Rules, VirtualBus, VirtualDevice};
 use crate::{Bus, KINDLE, Limits, Plugged};
 
+#[path = "mirror_names_of_windows_tests.rs"]
+mod names_of_windows_tests;
+
 /// A responder that counts the reads of the files of the device, and the bytes that the
 /// device sends for each file. A device without a partial read (`partial_reads`) sends a
 /// file from its start: a read of a range sends each byte before the range too.

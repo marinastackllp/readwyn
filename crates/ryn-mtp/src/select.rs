@@ -64,15 +64,33 @@ fn join(folder: &str, name: &str) -> String {
     }
 }
 
-/// True if `name`, one name of the device, can be a name of a file of the mirror on every
-/// system: no separator, no `.` or `..`, no NUL, no colon or backslash (Windows), and not
-/// longer than a name of a file system holds (`ryn_device::files::MAX_NAME_BYTES`).
+/// True if the mirror is on Windows. A test sets it on its own thread
+/// (`names_of_windows`).
+fn on_windows() -> bool {
+    #[cfg(test)]
+    if names_of_windows::set() {
+        return true;
+    }
+    cfg!(windows)
+}
+
+/// True if `name`, one name of the device, can be a name of a file of the mirror: no
+/// separator, no `.` or `..`, no NUL, no colon or backslash, and not longer than a name of a
+/// file system holds (`ryn_device::files::MAX_NAME_BYTES`).
+///
+/// On Windows the name must also be one that Windows holds as it is
+/// (`ryn_device::files::windows_holds`). The storage of the device is ext4, so a Mac or a
+/// Linux computer can put a folder `King Jr.` there. Windows makes it as `King Jr`, and the
+/// write-back would take each file of `King Jr.` as a file that the sync deleted. A book
+/// `What If?.mobi` would stop each refresh. macOS and Linux hold such a name, so its book
+/// stays in the sync there.
 fn holdable(name: &str) -> bool {
     !name.is_empty()
         && name != "."
         && name != ".."
         && !name.contains(['/', '\\', ':', '\0'])
         && name.len() <= ryn_device::files::MAX_NAME_BYTES
+        && (!on_windows() || ryn_device::files::windows_holds(name))
 }
 
 /// The entries of `folder` that the mirror can hold. Of two names that differ only in
@@ -319,3 +337,7 @@ pub(crate) fn annotated_books(volume: &std::path::Path) -> HashSet<String> {
         .map(|path| ryn_device::nfc(&path))
         .collect()
 }
+
+#[cfg(test)]
+#[path = "select_names_of_windows_tests.rs"]
+pub(crate) mod names_of_windows;
