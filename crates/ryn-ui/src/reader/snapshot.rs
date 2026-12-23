@@ -285,7 +285,7 @@ impl<C: Canvas> Painter<'_, C> {
         );
         let k = rect.width as f64 / 16.0;
         let at = |u: f64, v: f64| (x + u * k, y + v * k);
-        let mut path: Vec<(char, [f64; 4])> = vec![
+        let path = [
             ('M', [3.0, 3.0, 0.0, 0.0]),
             ('L', [13.0, 3.0, 0.0, 0.0]),
             ('Q', [14.0, 3.0, 14.0, 4.0]),
@@ -300,12 +300,6 @@ impl<C: Canvas> Painter<'_, C> {
             ('Q', [2.0, 3.0, 3.0, 3.0]),
             ('Z', [0.0; 4]),
         ];
-        path.extend([
-            ('M', [5.0, 6.0, 0.0, 0.0]),
-            ('L', [11.0, 6.0, 0.0, 0.0]),
-            ('M', [5.0, 8.5, 0.0, 0.0]),
-            ('L', [9.0, 8.5, 0.0, 0.0]),
-        ]);
         let steps: Vec<PathStep> = path
             .into_iter()
             .map(|(op, p)| {

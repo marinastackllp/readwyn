@@ -199,6 +199,11 @@ fn a_page_picture_draws_the_note_mark_after_the_text_in_the_muted_ink() {
     };
     let bitmap = paint(&art, &look(), Side::Front, &Pictures::default());
     assert!(darkness(&bitmap, 160, 184, 42, 66) > 0);
+    assert_eq!(
+        darkness(&bitmap, 168, 176, 49, 57),
+        0,
+        "the mark is an outline, as the icon of the page is"
+    );
     let darkest = (160..184)
         .flat_map(|x| (42..66).map(move |y| (x, y)))
         .map(|(x, y)| {
