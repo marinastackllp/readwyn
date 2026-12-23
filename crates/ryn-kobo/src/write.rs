@@ -1678,7 +1678,7 @@ fn damaged() -> KoboError {
 
 /// The result of `PRAGMA quick_check(1)` of the device database before a write: its first
 /// row, or the error of the check.
-fn pages_check(first: rusqlite::Result<Option<String>>) -> Result<(), KoboError> {
+pub(crate) fn pages_check(first: rusqlite::Result<Option<String>>) -> Result<(), KoboError> {
     if first.map_err(damage_or)?.as_deref() != Some("ok") {
         return Err(damaged());
     }

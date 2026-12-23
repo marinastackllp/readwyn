@@ -8,7 +8,9 @@
 //! leaves USB mode. It adds a book again, as a new book without its reading state, its
 //! highlights, and its collections, if the size of the file differs from `___FileSize` of
 //! its row (not for a PDF). So the send of a changed file writes the row in the guarded write of
-//! [`KoboDevice::write_annotations`], and the file and the row change together.
+//! [`KoboDevice::write_annotations`], and the file and the row change together. A send through
+//! another Mac brings the new files and the new database to the Kobo in separate steps, so
+//! a database without the new sizes ([`clear_new_sizes`]) goes to the Kobo before the files.
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -24,8 +26,9 @@ use ryn_formats::{PackageDetails, series_number_text};
 
 use crate::kepubify::MAX_ENTRY_SIZE;
 use crate::layout::Layout;
+use crate::schema::Schema;
 use crate::stops::{self, Step};
-use crate::write::DeviceWrite;
+use crate::write::{Deadline, DeviceWrite, pages_check};
 use crate::{KoboDevice, KoboError, io_error};
 
 /// The details of a book on the Kobo, with the size of its new file.
@@ -142,6 +145,87 @@ pub(crate) fn details_as_written(
             .zip(&values)
             .all(|(read, (_, value))| read == value)
     }))
+}
+
+/// A new book file that goes to the Kobo in place of a file there ([`clear_new_sizes`]).
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct NewFile {
+    pub on_card: bool,
+    /// The path relative to the storage root.
+    pub path: String,
+    /// The size of the new file in bytes.
+    pub size: u64,
+}
+
+/// Sets `___FileSize` to 0 in each row of the Kobo database `database` that has the size of
+/// the new file of its book in `files` already. It returns `false` if no row changed.
+///
+/// `database` is a copy on the Mac of the database that a send on another Mac wrote, alone
+/// in its folder. The write-back of that send (`ryn_client::device`) puts this copy on the
+/// Kobo before the new files, and the database of the send after them, as
+/// [`KoboDevice::send_book`] does with its two guarded writes: the Kobo compares no size of
+/// 0, so a stop at any file leaves no row with the size of a file that did not come.
+///
+/// The paths compare in their [`fat_form`]. A second row in another Unicode form with the
+/// same new size loses its size too, until the database of the send comes. A row with
+/// another size stays: the send wrote a file of another content, and the Kobo adds that
+/// book again.
+///
+/// A `content` table that takes no write ([`Schema`]) has no size of a send.
+pub fn clear_new_sizes(database: &Path, files: &[NewFile]) -> Result<bool, KoboError> {
+    let new: HashSet<(bool, String, i64)> = files
+        .iter()
+        .filter_map(|file| {
+            let size = i64::try_from(file.size).ok()?;
+            Some((file.on_card, fat_form(&file.path), size))
+        })
+        .collect();
+    let mut conn = Connection::open(database)?;
+    let _deadline = Deadline::start(&conn, crate::READ_TIME_LIMIT);
+    pages_check(conn.query_row("PRAGMA quick_check(1)", [], |r| {
+        Ok(crate::schema::lossy(r.get_ref(0)?))
+    }))?;
+    let schema = Schema::read(&conn)?;
+    if !schema.content.writable || !Layout::read(&conn)?.has("content", "___FileSize") {
+        return Ok(false);
+    }
+    let mut ids = Vec::new();
+    {
+        let mut rows = conn.prepare(
+            "SELECT ContentID, ___FileSize FROM content
+             WHERE ContentType = 6 AND octet_length(ContentID) <= ?1",
+        )?;
+        let mut rows = rows.query([crate::MAX_TEXT_BYTES])?;
+        while let Some(row) = rows.next()? {
+            let (Some(id), Some(size)) = (
+                crate::schema::exact(row.get_ref(0)?),
+                crate::schema::integer(row.get_ref(1)?),
+            ) else {
+                continue;
+            };
+            let named = crate::raw_place(&id)
+                .is_some_and(|(path, on_card)| new.contains(&(on_card, fat_form(path), size)));
+            if named {
+                ids.push(id);
+            }
+        }
+    }
+    if ids.is_empty() {
+        return Ok(false);
+    }
+    let tx = conn.transaction()?;
+    for id in &ids {
+        tx.execute(
+            "UPDATE content SET ___FileSize = 0 WHERE ContentID = ?1 AND ContentType = 6",
+            [id],
+        )?;
+    }
+    tx.commit()?;
+    // The database file alone goes to the Kobo: it holds each change.
+    conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |r| {
+        r.get::<_, i64>(0)
+    })?;
+    Ok(true)
 }
 
 /// The entries of an archive ([`entries`]): the name and the bytes of each.
@@ -511,3 +595,7 @@ mod read_faults_tests;
 #[cfg(all(test, not(target_os = "macos")))]
 #[path = "send_twin_paths_tests.rs"]
 mod twin_paths_tests;
+
+#[cfg(test)]
+#[path = "send_clears_only_new_sizes_tests.rs"]
+mod clears_only_new_sizes_tests;

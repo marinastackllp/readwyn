@@ -92,7 +92,8 @@
 //! checks that the database on the Kobo did not change since the copy, and backs up the
 //! database to `kobo-backups` in the app folder. It puts the changes of the `-wal` or
 //! `-journal` file on the Kobo into the old database and removes these files
-//! (`KoboDevice::fold_journals`). Then it writes the changed files (`place_files`).
+//! (`KoboDevice::fold_journals`). Then it writes the changed files (`place_files`), in an order
+//! that keeps the row of each resent book at every stop ([`DeviceCopy::write_back`]).
 
 use ryn_text::text;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -1220,16 +1221,96 @@ impl DeviceCopy {
     /// database must still be the one that this Mac copied. It returns the files that the
     /// device had already, byte for byte. The changes of the card of a Kobo go to the
     /// card.
+    ///
+    /// The database of the server has the size of each resent book, and the Kobo adds a book
+    /// again, without its reading state, if its file has another size than its row
+    /// (`ryn_kobo::send`). The database and the files cannot change in one step. So the
+    /// database goes to the Kobo without the new sizes first
+    /// ([`DeviceCopy::database_without_new_sizes`]), then the files of the Kobo and of its
+    /// card, and the database with the sizes last: a stop at any step leaves each row with
+    /// the size of its file, or with no size.
     pub fn write_back(&mut self, wired: &Wired) -> ApiResult<Vec<String>> {
-        let mut unchanged = self.write_back_volume(wired)?;
-        if let Some(card) = self.card.as_mut() {
-            unchanged.extend(card.write_back_volume(wired)?);
+        let Changes { mut files, staging } = self.changes(wired)?;
+        let card = match &self.card {
+            Some(card) => Some((card.mount.clone(), card.changes(wired)?)),
+            None => None,
+        };
+        let on_card = card
+            .as_ref()
+            .map(|(mount, changes)| (mount, &changes.files));
+        let first = self.database_without_new_sizes(&files, on_card, &staging)?;
+        self.check_and_back_up(&files)?;
+        let mut last = Vec::new();
+        if let Some(first) = first {
+            (last, files) = files
+                .into_iter()
+                .partition(|(relative, _)| relative.starts_with(DATABASE));
+            place_files(&self.mount, vec![(DATABASE.to_owned(), Some(first))])?;
         }
+        let mut unchanged = place_files(&self.mount, files)?;
+        if let Some((mount, changes)) = card {
+            unchanged.extend(place_files(&mount, changes.files)?);
+        }
+        unchanged.extend(place_files(&self.mount, last)?);
         Ok(unchanged)
     }
 
-    /// [`DeviceCopy::write_back`] for one volume: the device, or its card.
-    fn write_back_volume(&mut self, wired: &Wired) -> ApiResult<Vec<String>> {
+    /// A copy in `staging` of the new database of the changes `files`, in which each row with
+    /// the size of a new book file has no size (`ryn_kobo::send::clear_new_sizes`). `None` if
+    /// the changes have no new database, or no such row. `card` is the mount of the card
+    /// with its changes. Only a new file in place of a file of the device counts: a new book
+    /// has no row.
+    fn database_without_new_sizes(
+        &self,
+        files: &[Change],
+        card: Option<(&PathBuf, &Vec<Change>)>,
+        staging: &Staging,
+    ) -> ApiResult<Option<PathBuf>> {
+        let database = files
+            .iter()
+            .find_map(|(relative, staged)| staged.as_ref().filter(|_| relative == DATABASE));
+        let Some(database) = database.filter(|_| !self.kindle) else {
+            return Ok(None);
+        };
+        let volumes = [Some((&self.mount, files)), card.map(|(m, f)| (m, &f[..]))];
+        let mut new = Vec::new();
+        for (on_card, volume) in [false, true].into_iter().zip(volumes) {
+            let Some((mount, files)) = volume else {
+                continue;
+            };
+            for (relative, staged) in files {
+                let Some(staged) = staged.as_ref().filter(|_| {
+                    ryn_kobo::is_book_file(relative)
+                        && on_device(mount, relative).is_some_and(|file| regular_file(&file))
+                }) else {
+                    continue;
+                };
+                new.push(ryn_kobo::send::NewFile {
+                    on_card,
+                    path: relative.clone(),
+                    size: fs::metadata(staged).map_err(|e| io(staged, e))?.len(),
+                });
+            }
+        }
+        if new.is_empty() {
+            return Ok(None);
+        }
+        let copy = staging.0.join("without-new-sizes");
+        fs::copy(database, &copy).map_err(|e| io(&copy, e))?;
+        // The copy is a file of this Mac: a fault of its disk is no fault of the e-reader.
+        let cleared = ryn_kobo::send::clear_new_sizes(&copy, &new).map_err(|error| {
+            let words = error.to_string();
+            match error.fault() {
+                Some(_) => io(&copy, std::io::Error::other(words)),
+                None => ApiError::other(words),
+            }
+        })?;
+        Ok(cleared.then_some(copy))
+    }
+
+    /// The changes of the server for one volume: the device, or its card. The write-back
+    /// writes nothing to a volume before it has the changes of each.
+    fn changes(&self, wired: &Wired) -> ApiResult<Changes> {
         let server = self
             .server
             .clone()
@@ -1243,23 +1324,29 @@ impl DeviceCopy {
         // size of the device: the write-back cannot need more (`docs/security.md`).
         let staging = Staging::new(&self.backups);
         let budget = ryn_device::facts::space(&self.mount).map_or(0, |space| space.total);
-        let changes: Vec<(String, Option<PathBuf>)> = wired
+        let files: Vec<Change> = wired
             .device_changes(&server, &staging.0, budget, |relative| {
                 self.accepts(relative, true) || self.accepts(relative, false)
             })?
             .into_iter()
             .filter(|(relative, file)| self.accepts(relative, file.is_some()))
             .collect();
-        if changes.is_empty() {
-            return Ok(Vec::new());
-        }
         // A change whose path goes through a folder link on the e-reader is never written
         // (`docs/security.md`), and the write-back writes nothing. The message names the
         // link: it is true whether the link was there when this Mac copied the e-reader or
         // came later, and a new sync gives it again until the link goes.
-        refuse_links(&self.mount, &changes)?;
+        refuse_links(&self.mount, &files)?;
+        Ok(Changes { files, staging })
+    }
+
+    /// Checks that the device did not change since the copy, and backs up what the changes
+    /// `changes` replace. The old database of a Kobo takes the changes of its journal files.
+    fn check_and_back_up(&mut self, changes: &[Change]) -> ApiResult<()> {
+        if changes.is_empty() {
+            return Ok(());
+        }
         if self.kindle {
-            self.check_and_back_up_kindle(&changes)?;
+            self.check_and_back_up_kindle(changes)?;
         } else if changes.iter().any(|(path, _)| path.starts_with(DATABASE)) {
             // The database must still be a regular file of the device, read through no
             // symbolic link (`docs/security.md`). A database through a link is never read or
@@ -1306,7 +1393,7 @@ impl DeviceCopy {
                 .fold_journals()
                 .map_err(|e| kobo_error(&self.mount, e))?;
         }
-        place_files(&self.mount, changes)
+        Ok(())
     }
 }
 
@@ -1370,10 +1457,7 @@ fn refuse_links<T>(mount: &Path, changes: &[(String, Option<T>)]) -> ApiResult<(
 /// first: an old `-wal` file beside the new database would put old pages over it at the
 /// next open. A removal that fails stops the write-back with the fault of the e-reader,
 /// before the new database comes. A file that is gone already is removed.
-fn place_files(
-    mount: &Path,
-    mut changes: Vec<(String, Option<PathBuf>)>,
-) -> ApiResult<Vec<String>> {
+fn place_files(mount: &Path, mut changes: Vec<Change>) -> ApiResult<Vec<String>> {
     let journal = format!("{DATABASE}-");
     // A stable sort: the other changes keep their order.
     changes.sort_by_key(|(relative, staged)| !(staged.is_none() && relative.starts_with(&journal)));
@@ -1423,6 +1507,17 @@ fn place_files(
         }
     }
     Ok(unchanged)
+}
+
+/// A change of the server for one file: the relative path, and the staged new content, or
+/// `None` for a removal.
+type Change = (String, Option<PathBuf>);
+
+/// The changes of the server for one volume ([`DeviceCopy::changes`]). Their staged contents
+/// go with `staging`.
+struct Changes {
+    files: Vec<Change>,
+    staging: Staging,
 }
 
 /// The folder of the staged contents of write-backs: `device-write-back` beside the
@@ -2211,3 +2306,7 @@ mod device_write_back_wal_removal_tests;
 #[cfg(test)]
 #[path = "device_write_back_rolls_back_the_journal_tests.rs"]
 mod device_write_back_rolls_back_the_journal_tests;
+
+#[cfg(test)]
+#[path = "device_write_back_keeps_the_row_of_a_resent_book_tests.rs"]
+mod device_write_back_keeps_the_row_of_a_resent_book_tests;
