@@ -220,8 +220,7 @@ fn a_link_to_the_command_line_finds_the_espeak_ng_of_the_app() {
     }
 }
 
-/// The program loses each letter outside ASCII in its arguments, as a C program on Windows does
-/// with a letter outside the code page of the system.
+/// The script loses letters of its arguments, as espeak-ng.exe does on Windows.
 #[cfg(unix)]
 #[test]
 fn a_voice_in_a_folder_with_any_name_speaks() {

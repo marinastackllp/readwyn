@@ -145,7 +145,7 @@ pub struct Espeak {
 impl Espeak {
     pub fn new(voice: &str, pack: Option<&Path>) -> Option<Espeak> {
         let (program, data) = find()?;
-        // `run` changes the folder of the program, and a relative path would start there.
+        // `run` starts the program in its data folder, where a relative path does not find it.
         let program = std::path::absolute(program).ok()?;
         let data = pack
             .filter(|p| p.join("espeak-ng-data").is_dir())

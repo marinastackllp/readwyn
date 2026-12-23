@@ -1329,7 +1329,8 @@ fn upload_path(root: &Path, name: &str, dir: Option<&str>) -> ApiResult<PathBuf>
             name = shown_upload_name(name)
         )));
     }
-    // The names in a folder stay exact: calibre and the e-readers name their files by them.
+    // The names in a folder stay exact: the databases of calibre and the e-readers find the files
+    // by them.
     let name = match dir {
         Some(_) => name.to_owned(),
         None => name_on_disk(name, cfg!(windows)),
