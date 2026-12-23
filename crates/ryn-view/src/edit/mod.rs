@@ -14,6 +14,7 @@ use ryn_api::{
     SpinePreview, SpineSource, VoiceOption, VoiceSource,
 };
 
+use crate::asks::Asks;
 use crate::state::{ViewState, language_name};
 use ryn_text::text;
 
@@ -77,6 +78,10 @@ pub struct EditForm {
     /// The book file has a spine image: "Change spine" offers "Use the spine in the book
     /// file".
     pub file_spine: bool,
+    /// The choices of a cover in the sheet: a reply for an older one changes nothing.
+    covers_asked: Asks,
+    /// The choices of a spine in the sheet.
+    spines_asked: Asks,
     /// The item of the author menu that Up and Down chose.
     pub author_choice: usize,
     /// The section "More details" is open: the sheet shows the fields of [`in_more`]. It is
@@ -104,11 +109,14 @@ pub struct NewSpine {
 
 /// The book that a request of the sheet asked for: its library and its ID. A reply for
 /// another book, or for the book with the same ID in another library (book IDs belong to
-/// one library), changes nothing.
+/// one library), changes nothing. A new cover or a new spine that the user chose after the
+/// request stays.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EditBook {
     pub library: LibraryId,
     pub book: BookId,
+    pub cover_seq: u64,
+    pub spine_seq: u64,
 }
 
 /// What [`actions::load_voice`] needs.
@@ -152,19 +160,9 @@ pub struct CoverRequest {
 /// the authors that the sheet shows.
 #[derive(Debug, Clone)]
 pub struct MetadataRequest {
-    pub library: LibraryId,
-    pub book: BookId,
-    pub query: FetchQuery,
-}
-
-impl MetadataRequest {
     /// The book that the request asked for: its reply fills only the sheet of that book.
-    pub fn edit_book(&self) -> EditBook {
-        EditBook {
-            library: self.library.clone(),
-            book: self.book,
-        }
-    }
+    pub asked: EditBook,
+    pub query: FetchQuery,
 }
 
 /// What [`actions::load_spine`] needs.
@@ -431,6 +429,8 @@ impl EditForm {
             spine_stored: detail.spine.clone(),
             spine: None,
             file_spine: detail.file_spine,
+            covers_asked: Asks::default(),
+            spines_asked: Asks::default(),
             author_choice: 0,
             more_open: false,
         }
@@ -821,11 +821,15 @@ impl EditForm {
     pub fn undo(&mut self, field: &Field) -> Option<LanguageRequest> {
         match field {
             Field::Cover => {
+                self.covers_asked.end_all();
                 self.cover = None;
                 self.cover_from = None;
                 self.cover_with_metadata = false;
             }
-            Field::Spine => self.spine = None,
+            Field::Spine => {
+                self.spines_asked.end_all();
+                self.spine = None;
+            }
             Field::Language => {
                 let before = self.voice_language();
                 self.values.take_field(&self.stored, &Field::Language);
@@ -965,6 +969,7 @@ impl EditForm {
     }
 
     pub fn set_cover(&mut self, cover: Option<CoverImage>, from: Option<String>) {
+        self.covers_asked.end_all();
         self.cover_from = cover.as_ref().and(from);
         self.cover = Some(cover);
     }
@@ -1020,6 +1025,7 @@ impl EditForm {
     /// Takes a new spine image, or `None` to remove the spine. Without a stored spine,
     /// `None` only drops a new spine: the book keeps the spine made from its cover.
     pub fn set_spine(&mut self, spine: Option<NewSpine>) {
+        self.spines_asked.end_all();
         self.spine = match (spine, &self.spine_stored) {
             (None, None) => None,
             (spine, _) => Some(spine),
@@ -1279,7 +1285,8 @@ impl EditForm {
     /// The request for a new cover from `source`. A fetched cover names its source, and
     /// the fetch searches with the title and the authors that the sheet shows
     /// ([`EditForm::fetch_query`]).
-    pub fn cover_request(&self, library: LibraryId, source: CoverSource) -> CoverRequest {
+    pub fn cover_request(&mut self, library: LibraryId, source: CoverSource) -> CoverRequest {
+        self.covers_asked.ask();
         let (source, from) = match source {
             CoverSource::FetchFrom { source, .. } => {
                 let from = Some(identifier_label(&source));
@@ -1312,17 +1319,22 @@ impl EditForm {
     /// The request of "Fetch details" for the book of the sheet in `library`.
     pub fn metadata_request(&self, library: LibraryId) -> MetadataRequest {
         MetadataRequest {
-            library,
-            book: self.book,
+            asked: EditBook {
+                library,
+                ..self.edit_book()
+            },
             query: self.fetch_query(),
         }
     }
 
-    /// The book of the sheet, for a request whose reply comes later.
+    /// The book of the sheet, for a request whose reply comes later. For a new cover or a
+    /// new spine, call it after [`EditForm::cover_request`] or [`EditForm::spine_request`].
     pub fn edit_book(&self) -> EditBook {
         EditBook {
             library: self.library.clone(),
             book: self.book,
+            cover_seq: self.covers_asked.last(),
+            spine_seq: self.spines_asked.last(),
         }
     }
 
@@ -1332,14 +1344,16 @@ impl EditForm {
     }
 
     /// Takes the reply of [`actions::load_cover`] for `asked`. Returns false for a reply
-    /// for another book ([`EditBook`]): it changes nothing.
+    /// for another book ([`EditBook`]), or for a cover that is not the last choice of the
+    /// user: it changes nothing.
     pub fn apply_cover(
         &mut self,
         image: CoverImage,
         from: Option<String>,
         asked: &EditBook,
     ) -> bool {
-        if !self.edits(&asked.library, asked.book) {
+        if !self.edits(&asked.library, asked.book) || !self.covers_asked.is_latest(asked.cover_seq)
+        {
             return false;
         }
         self.cover_with_metadata = false;
@@ -1347,7 +1361,8 @@ impl EditForm {
         true
     }
 
-    pub fn spine_request(&self, library: LibraryId, source: SpineSource) -> SpineRequest {
+    pub fn spine_request(&mut self, library: LibraryId, source: SpineSource) -> SpineRequest {
+        self.spines_asked.ask();
         SpineRequest {
             library,
             book: self.book,
@@ -1356,14 +1371,16 @@ impl EditForm {
     }
 
     /// Takes the reply of [`actions::load_spine`] for `asked`. Returns false for a reply
-    /// for another book ([`EditBook`]): it changes nothing.
+    /// for another book ([`EditBook`]), or for a spine that is not the last choice of the
+    /// user: it changes nothing.
     pub fn apply_spine(
         &mut self,
         source: SpineSource,
         preview: SpinePreview,
         asked: &EditBook,
     ) -> bool {
-        if !self.edits(&asked.library, asked.book) {
+        if !self.edits(&asked.library, asked.book) || !self.spines_asked.is_latest(asked.spine_seq)
+        {
             return false;
         }
         self.set_spine(Some(NewSpine { source, preview }));
@@ -1379,11 +1396,20 @@ impl EditForm {
             return false;
         }
         let description = lookup.description.as_deref().map(description_text);
+        if !self.covers_asked.is_latest(asked.cover_seq) {
+            let lookup = MetadataLookup {
+                cover: None,
+                ..lookup.clone()
+            };
+            self.apply_lookup(&lookup, description);
+            return true;
+        }
         let chosen = self.has_chosen_cover();
         self.apply_lookup(lookup, description);
-        if !chosen && let Some(Some(cover)) = self.cover.clone() {
-            let from = self.source(&Field::Cover).map(str::to_owned);
-            self.set_cover(Some(cover), from);
+        // The sequence of the covers stays: a cover that the user asked for before this
+        // reply still replaces the cover of the lookup.
+        if !chosen && matches!(self.cover, Some(Some(_))) {
+            self.cover_from = self.source(&Field::Cover).map(str::to_owned);
         }
         true
     }

@@ -1165,10 +1165,7 @@ fn the_end_of_a_fetch_is_spoken() {
             field_sources: BTreeMap::from([("pages".into(), "Open Library".into())]),
             ..MetadataLookup::default()
         };
-        let asked = ryn_view::edit::EditBook {
-            library: LibraryId("home".into()),
-            book: BookId(1),
-        };
+        let asked = v.edit_form().unwrap().edit_book();
         v.edit_fetched(&lookup, &asked, cx);
     });
     settle(vcx);

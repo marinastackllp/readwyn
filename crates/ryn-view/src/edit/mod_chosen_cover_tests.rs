@@ -1,4 +1,5 @@
-//! "Fetch details" in the edit sheet keeps the cover that the user chose.
+//! The last choice of the user stays in the edit sheet: a fetch does not replace it, and the
+//! sheet does not name a source for it.
 
 use super::tests::form;
 use super::*;
@@ -67,4 +68,104 @@ fn fetch_metadata_keeps_the_cover_that_the_user_chose() {
         Some(Some(chosen_cover())),
         "bug: \"Save\" would store the fetched cover, not the image that the user chose"
     );
+}
+
+fn cover_lookup() -> MetadataLookup {
+    MetadataLookup {
+        sources_used: vec!["openlibrary".into()],
+        cover: Some(fetched_cover()),
+        field_sources: BTreeMap::from([("cover".into(), "Open Library".into())]),
+        ..MetadataLookup::default()
+    }
+}
+
+fn fetch_from(source: &str) -> CoverSource {
+    CoverSource::FetchFrom {
+        source: source.into(),
+        query: None,
+    }
+}
+
+#[test]
+fn the_reply_of_an_older_cover_request_changes_nothing() {
+    let mut form = form();
+    let library = form.library.clone();
+    let _ = form.cover_request(library.clone(), fetch_from("openlibrary"));
+    let first = form.edit_book();
+    let _ = form.cover_request(library, fetch_from("google"));
+    let second = form.edit_book();
+    let google = CoverImage {
+        origin: CoverOrigin::Fetched("google".into()),
+        ..chosen_cover()
+    };
+
+    assert!(form.apply_cover(google.clone(), Some("Google Books".into()), &second));
+    assert!(!form.apply_cover(fetched_cover(), Some("Open Library".into()), &first));
+
+    assert_eq!(form.cover, Some(Some(google)));
+    assert_eq!(form.cover_from.as_deref(), Some("Google Books"));
+}
+
+#[test]
+fn a_late_cover_does_not_come_back_after_remove_cover_or_undo() {
+    let mut form = form();
+    let library = form.library.clone();
+    let _ = form.cover_request(library.clone(), fetch_from("openlibrary"));
+    let asked = form.edit_book();
+    form.set_cover(None, None);
+    assert!(!form.apply_cover(fetched_cover(), Some("Open Library".into()), &asked));
+    assert_eq!(form.cover, Some(None));
+
+    let _ = form.cover_request(library, fetch_from("openlibrary"));
+    let asked = form.edit_book();
+    form.undo(&Field::Cover);
+    assert!(!form.apply_cover(fetched_cover(), Some("Open Library".into()), &asked));
+    assert_eq!(form.cover, None);
+}
+
+#[test]
+fn a_late_fetch_details_keeps_the_cover_that_the_user_chose_after_it() {
+    let mut removed = form();
+    let asked = removed.edit_book();
+    removed.set_cover(None, None);
+    assert!(removed.apply_metadata(&cover_lookup(), &asked));
+    assert_eq!(removed.cover, Some(None));
+
+    let mut fetched = form();
+    let asked = fetched.edit_book();
+    let google = CoverImage {
+        origin: CoverOrigin::Fetched("google".into()),
+        ..chosen_cover()
+    };
+    fetched.set_cover(Some(google.clone()), Some("Google Books".into()));
+    assert!(fetched.apply_metadata(&cover_lookup(), &asked));
+    assert_eq!(fetched.cover, Some(Some(google)));
+    assert_eq!(fetched.cover_from.as_deref(), Some("Google Books"));
+}
+
+#[test]
+fn a_late_spine_does_not_come_back_after_a_newer_choice() {
+    let spine = |name: &str| SpineSource::File(format!("/images/{name}.png").into());
+    let preview = |width| SpinePreview {
+        bytes: vec![1],
+        extension: "png".into(),
+        width,
+        height: 900,
+        origin: SpineOrigin::Chosen,
+    };
+    let mut form = form();
+    let library = form.library.clone();
+    let _ = form.spine_request(library.clone(), spine("first"));
+    let first = form.edit_book();
+    let _ = form.spine_request(library, spine("second"));
+    let second = form.edit_book();
+
+    assert!(form.apply_spine(spine("second"), preview(80), &second));
+    assert!(!form.apply_spine(spine("first"), preview(60), &first));
+    assert_eq!(form.spine_size(), Some((80, 900)));
+
+    let asked = form.edit_book();
+    form.undo(&Field::Spine);
+    assert!(!form.apply_spine(spine("first"), preview(60), &asked));
+    assert_eq!(form.spine, None);
 }

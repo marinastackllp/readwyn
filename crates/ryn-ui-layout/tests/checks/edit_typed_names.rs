@@ -153,10 +153,7 @@ fn details_that_come_during_a_drag_make_the_overlay_refuse_the_drop() {
             ..MetadataLookup::default()
         };
         let form = v.edit_form().expect("the sheet");
-        let asked = ryn_view::edit::EditBook {
-            library: form.library.clone(),
-            book: form.book,
-        };
+        let asked = form.edit_book();
         v.edit_fetched(&lookup, &asked, cx);
     });
     assert!(drop_refused(&view, vcx), "the sheet has a change now");

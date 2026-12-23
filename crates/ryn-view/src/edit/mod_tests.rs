@@ -968,8 +968,8 @@ const OTHER_BOOK: BookId = BookId(2);
 /// Another book of the library of the sheet.
 fn other_book(form: &EditForm) -> EditBook {
     EditBook {
-        library: form.library.clone(),
         book: OTHER_BOOK,
+        ..form.edit_book()
     }
 }
 
@@ -977,7 +977,7 @@ fn other_book(form: &EditForm) -> EditBook {
 fn other_library(form: &EditForm) -> EditBook {
     EditBook {
         library: LibraryId("other".into()),
-        book: form.book,
+        ..form.edit_book()
     }
 }
 
@@ -1026,7 +1026,7 @@ fn a_voice_reply_for_the_book_of_the_sheet_fills_the_voice_field() {
 
 #[test]
 fn a_cover_request_names_the_source_of_a_fetched_cover_only() {
-    let form = form();
+    let mut form = form();
     let fetched = form.cover_request(library(), fetch_from("openlibrary"));
     assert_eq!(fetched.from, Some(identifier_label("openlibrary")));
     assert_eq!(fetched.book, form.book);
@@ -1058,7 +1058,7 @@ fn typed_query() -> FetchQuery {
 
 #[test]
 fn fetch_a_cover_sends_the_typed_title_and_authors() {
-    let form = typed_form();
+    let mut form = typed_form();
 
     let fetched = form.cover_request(library(), fetch_from("google"));
 
@@ -1084,10 +1084,8 @@ fn fetch_details_sends_the_typed_title_and_authors() {
 
     let request = form.metadata_request(library());
 
-    assert_eq!(request.library, library());
-    assert_eq!(request.book, form.book);
     assert_eq!(request.query, typed_query());
-    assert_eq!(request.edit_book(), form.edit_book());
+    assert_eq!(request.asked, form.edit_book());
 }
 
 #[test]

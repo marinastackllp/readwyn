@@ -337,6 +337,8 @@ pub struct Fake {
     /// The jobs of the server.
     pub jobs: Shared<Job>,
     pub spine_preview: Option<SpinePreview>,
+    /// What "Fetch details" finds.
+    pub metadata: Option<MetadataLookup>,
     pub spine_sources: Arc<Mutex<Vec<SpineSource>>>,
     /// The sources that `cover_image` got. It answers with a cover without bytes.
     pub cover_sources: Arc<Mutex<Vec<CoverSource>>>,
@@ -464,6 +466,7 @@ impl Fake {
             timer_calls: Arc::default(),
             jobs: Arc::default(),
             spine_preview: None,
+            metadata: None,
             spine_sources: Arc::default(),
             cover_sources: Arc::default(),
             speak_languages: BTreeMap::new(),
@@ -730,6 +733,16 @@ impl ryn_api::PartialBackend for Fake {
             origin: CoverOrigin::Chosen,
             replaces: None,
         })
+    }
+    fn lookup_metadata(
+        &self,
+        _: &LibraryId,
+        _: BookId,
+        _: Option<&FetchQuery>,
+    ) -> ApiResult<MetadataLookup> {
+        self.metadata
+            .clone()
+            .ok_or_else(|| ApiError::other("no details"))
     }
     fn speak_settings(&self, languages: &[String]) -> ApiResult<SpeakSettings> {
         Ok(SpeakSettings {
