@@ -2650,6 +2650,10 @@ fn build(
             .or_default()
             .push(annotation);
     }
+    let mut unsure_books = state.unsure_books.clone();
+    if matches!(device, Ereader::Tolino(_)) {
+        unsure_books.extend(crate::tolino::leave_out_of_two_books(matches, &mut by_book));
+    }
 
     let no_collections = HashMap::new();
     let collections = state
@@ -2691,7 +2695,7 @@ fn build(
         lacks: lacks.clone(),
         unread_highlights: state.unread_highlights,
         unread_books: &state.unread_books,
-        unsure_books: &state.unsure_books,
+        unsure_books: &unsure_books,
         too_long: &state.too_long,
         books_too_long: &state.books_too_long,
         books_unread: Vec::new(),

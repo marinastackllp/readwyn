@@ -147,13 +147,16 @@ fn the_review_of_an_android_tolino_names_a_book_whose_title_is_there_twice() {
     let mount = env.paths.mount_roots[0].join("tolino");
     fs::create_dir_all(mount.join(".tolino/cover_images")).unwrap();
     fs::create_dir_all(mount.join("Books/Favourites")).unwrap();
-    for path in ["Books/Red Rising.epub", "Books/Favourites/Red Rising.epub"] {
-        fs::write(mount.join(path), epub(&red_rising())).unwrap();
-    }
+    fs::write(mount.join("Books/Red Rising.epub"), epub(&red_rising())).unwrap();
+    fs::write(
+        mount.join("Books/Favourites/Red Rising.epub"),
+        epub(&BookSpec::new("Red Rising", "Another Author")),
+    )
+    .unwrap();
     fs::write(
         mount.join("notes.txt"),
         format!(
-            "Red Rising (Brown, Pierce)\nHighlight\u{a0}on page\u{a0}1: \n\"{HOPE}\"\nAdded on\u{a0}09/28/2026 | 13:01\n\n-----------------------------------\n\n"
+            "Red Rising\nHighlight\u{a0}on page\u{a0}1: \n\"{HOPE}\"\nAdded on\u{a0}09/28/2026 | 13:01\n\n-----------------------------------\n\n"
         ),
     )
     .unwrap();

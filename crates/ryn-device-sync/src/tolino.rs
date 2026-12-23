@@ -1,11 +1,11 @@
 use ryn_text::text;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
-use ryn_api::{ApiResult, DeviceFeature, Format, UnavailableFeature};
+use ryn_api::{ApiResult, BookId, DeviceFeature, Format, UnavailableFeature};
 use ryn_device::android_tolino::{AndroidTolino, notes};
 use ryn_device::calibre::{CalibreEntry, CalibreIndex};
 use ryn_device::files::FileFinder;
-use ryn_device::titles::{NamedBook, TitleRule, by_title};
+use ryn_device::titles::{NamedBook, TitleRule, by_title, title_key};
 use ryn_device::{DeviceAnnotation, DeviceBook};
 
 use crate::ereader::device_error;
@@ -150,6 +150,43 @@ fn file_stem(path: &str) -> String {
         .unwrap_or_default()
 }
 
+/// For each of `books`, the path of the first one with its title and its author. A file
+/// without an author counts to the one author that the files of its title name. If none of
+/// them names an author, each file stays a book of its own: they can be different books.
+fn copies(books: &[DeviceBook]) -> Vec<String> {
+    let author_of = |book: &DeviceBook| {
+        let key = title_key(book.attribution.as_deref().unwrap_or_default());
+        let mut words: Vec<&str> = key.split(' ').collect();
+        words.sort_unstable();
+        words.join(" ")
+    };
+    let mut authors: HashMap<String, HashSet<String>> = HashMap::new();
+    for book in books {
+        let known = authors.entry(title_key(&book.title)).or_default();
+        known.extend(Some(author_of(book)).filter(|a| !a.is_empty()));
+    }
+    let mut first: HashMap<(String, String), &str> = HashMap::new();
+    books
+        .iter()
+        .map(|book| {
+            let title = title_key(&book.title);
+            if title.is_empty() {
+                return book.path.clone();
+            }
+            let known = authors.get(&title).map_or(0, HashSet::len);
+            if known == 0 {
+                return book.path.clone();
+            }
+            let author = if known == 1 {
+                String::new()
+            } else {
+                author_of(book)
+            };
+            (*first.entry((title, author)).or_insert(&book.path)).to_owned()
+        })
+        .collect()
+}
+
 /// What a sync reads: the books, the list of calibre, and the highlights of `notes.txt`.
 /// An entry goes to its book by its title and its author ([`by_title`]): the title of the
 /// entry is the title of the package, the title of calibre, or the name of the file. A fault
@@ -165,23 +202,42 @@ pub(crate) fn read_state(tolino: &AndroidTolino) -> ApiResult<TolinoState> {
         named_books(tolino, paths, &calibre, true)
             .into_iter()
             .unzip();
+    let copy_of = copies(&books);
+    let mut one_of_each: Vec<NamedBook> = Vec::new();
+    let mut place: HashMap<&str, usize> = HashMap::new();
+    for (named, first) in names.into_iter().zip(&copy_of) {
+        match place.get(first.as_str()) {
+            Some(&at) => {
+                one_of_each[at].names.extend(named.names);
+                one_of_each[at].authors.extend(named.authors);
+            }
+            None => {
+                place.insert(first, one_of_each.len());
+                one_of_each.push(named);
+            }
+        }
+    }
     ryn_device::titles::join_titles_with_brackets(
         found
             .entries
             .iter_mut()
             .map(|e| (&mut e.title, &mut e.author)),
-        &names,
+        &one_of_each,
     );
     let by_book = by_title(
         &found.entries,
         |e| (e.title.as_str(), e.author.as_deref()),
-        &names,
+        &one_of_each,
         TitleRule::Whole,
     );
     let mut annotations = Vec::new();
-    for book in &books {
-        if let Some(entries) = by_book.found.get(&book.path) {
+    let mut shared = HashSet::new();
+    for (book, first) in books.iter().zip(&copy_of) {
+        if let Some(entries) = by_book.found.get(first) {
             annotations.extend(notes::annotations(&book.path, entries));
+        }
+        if by_book.shared.contains(first) {
+            shared.insert(book.path.clone());
         }
     }
     Ok(TolinoState {
@@ -190,8 +246,35 @@ pub(crate) fn read_state(tolino: &AndroidTolino) -> ApiResult<TolinoState> {
         annotations,
         unknown: found.unknown,
         no_book: notes::annotations("", &by_book.without_book).len(),
-        shared: by_book.shared,
+        shared,
     })
+}
+
+/// Takes each highlight out of `by_book` that came to files of two books of the library, and
+/// gives the keys of these files. [`copies`] does not know the library, which can have two
+/// books of one title and one author.
+pub(crate) fn leave_out_of_two_books(
+    matches: &[(BookId, &DeviceBook)],
+    by_book: &mut HashMap<String, Vec<&DeviceAnnotation>>,
+) -> HashSet<String> {
+    let mut book_of: HashMap<&str, BookId> = HashMap::new();
+    let mut of_two: HashSet<&str> = HashSet::new();
+    for (book, file) in matches {
+        for highlight in by_book.get(&file.key()).into_iter().flatten() {
+            if book_of.entry(&highlight.id).or_insert(*book) != book {
+                of_two.insert(&highlight.id);
+            }
+        }
+    }
+    let mut files = HashSet::new();
+    for (key, highlights) in by_book {
+        let before = highlights.len();
+        highlights.retain(|highlight| !of_two.contains(highlight.id.as_str()));
+        if highlights.len() < before {
+            files.insert(key.clone());
+        }
+    }
+    files
 }
 
 #[cfg(test)]

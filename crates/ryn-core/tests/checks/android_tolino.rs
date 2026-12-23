@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use ryn_api::calls::*;
+use ryn_api::health::{AddAction, AddChoice};
 use ryn_api::{BookId, DeviceFeature, DeviceKind, SyncDirection, SyncItem};
 use support::Env;
 
@@ -400,4 +401,92 @@ fn the_highlights_of_a_book_that_is_no_file_on_the_tolino_go_to_no_other_book() 
     assert_eq!(added_texts(&preview), ["Of the book itself."]);
     let note = ryn_text::text!("core-sync-tolino-no-book", count = 3);
     assert!(preview.notes.contains(&note), "{:?}", preview.notes);
+}
+
+/// A send writes into `Books/` and leaves the file of the same book in `Downloads/`.
+#[test]
+fn the_highlights_of_a_book_with_two_files_on_the_tolino_come_into_the_library() {
+    let env = Env::new();
+    let lib = env.imported();
+    let mount = tolino(&env);
+    let book = red_rising(&env, &lib, &mount, vec![vec!["Break the chains.".into()]]);
+    let download = mount.join("Downloads/Red Rising.epub");
+    fs::create_dir_all(mount.join("Downloads")).unwrap();
+    fs::rename(mount.join("Books/Red Rising.epub"), &download).unwrap();
+    env.sync_at(&lib, &mount, SyncDirection::FromDevice);
+    env.core.send_to_device(&lib, &[book]).unwrap();
+    assert!(download.is_file());
+    assert!(mount.join("Books/Pierce Brown - Red Rising.epub").is_file());
+    let notes = entry(
+        "Red Rising (Brown, Pierce)",
+        "Highlight\u{a0}on page\u{a0}12: ",
+        "Break the chains.",
+        1,
+    );
+    fs::write(mount.join("notes.txt"), notes).unwrap();
+    let preview = env
+        .core
+        .preview_device_sync(&lib, &mount, SyncDirection::FromDevice)
+        .unwrap();
+    assert_eq!(added_texts(&preview), ["Break the chains."]);
+    assert!(
+        preview.left_out_rows.is_empty(),
+        "{:?}",
+        preview.left_out_rows
+    );
+    env.sync_at(&lib, &mount, SyncDirection::FromDevice);
+    let detail = env.core.book(&lib, book).unwrap();
+    assert_eq!(detail.annotations.len(), 1, "{:?}", detail.annotations);
+}
+
+/// Two books of the library with one title, one with the highlighted text, both sent to the
+/// Tolino: an entry of `notes.txt` can be of either.
+#[test]
+fn a_highlight_of_one_of_two_sent_books_of_one_title_goes_to_neither_and_the_review_names_both() {
+    for author in ["Pierce Brown", ""] {
+        let env = Env::new();
+        let lib = env.imported();
+        let mount = tolino(&env);
+        let books = ["Break the chains.", "Then rise."].map(|text| {
+            let mut spec = ryn_fixtures::books::BookSpec::new("Skript", author);
+            spec.chapters = vec![vec![text.into()]];
+            let file = env.file(&format!("{text}epub"), &ryn_fixtures::books::epub(&spec));
+            let report = env.core.add_books(&lib, &[file]).unwrap();
+            let choices: Vec<AddChoice> = report
+                .review
+                .iter()
+                .map(|review| AddChoice {
+                    path: review.path.clone(),
+                    action: AddAction::NewBook,
+                })
+                .collect();
+            let reviewed = env.core.add_reviewed(&lib, &choices).unwrap();
+            *report.added.iter().chain(&reviewed.added).next().unwrap()
+        });
+        let sent = env.core.send_to_device(&lib, &books).unwrap();
+        assert_eq!(sent.copied, books, "{sent:?}");
+        let title = if author.is_empty() {
+            "Skript"
+        } else {
+            "Skript (Brown, Pierce)"
+        };
+        let facts = "Highlight\u{a0}on page\u{a0}12: ";
+        fs::write(
+            mount.join("notes.txt"),
+            entry(title, facts, "Break the chains.", 1),
+        )
+        .unwrap();
+        let preview = env
+            .core
+            .preview_device_sync(&lib, &mount, SyncDirection::FromDevice)
+            .unwrap();
+        assert_eq!(added_texts(&preview), [""; 0], "{author:?}");
+        let mut named: Vec<BookId> = preview
+            .left_out_rows
+            .iter()
+            .filter_map(|row| row.book)
+            .collect();
+        named.sort_unstable();
+        assert_eq!(named, books, "{author:?}");
+    }
 }

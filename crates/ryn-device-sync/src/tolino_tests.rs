@@ -120,3 +120,45 @@ fn an_author_in_another_form_or_script_is_no_other_author() {
         ]
     );
 }
+
+#[test]
+fn two_files_of_one_book_get_its_highlights_and_two_books_of_one_title_do_not() {
+    let (root, tolino) = tolino(
+        &[
+            ("Books/1.epub", "Dune", "Frank Herbert"),
+            ("Downloads/2.epub", "DUNE", "Herbert, Frank"),
+            ("Downloads/5.epub", "Dune", ""),
+            ("Books/3.epub", "Emma", "Jane Austen"),
+            ("Downloads/4.epub", "Emma", "Alexander McCall Smith"),
+        ],
+        &[
+            highlight("Dune (Herbert, Frank)", "one"),
+            highlight("Emma (McCall Smith, Alexander)", "two"),
+            highlight("Emma", "three"),
+            highlight("Skript", "four"),
+        ],
+    );
+    fs::write(root.path().join("Books/Skript.pdf"), b"%PDF-1.4").unwrap();
+    fs::write(root.path().join("Downloads/Skript.pdf"), b"%PDF-1.4").unwrap();
+    let state = read_state(&tolino).unwrap();
+    assert_eq!(
+        found(&state),
+        [
+            ("Books/1.epub", "one"),
+            ("Downloads/2.epub", "one"),
+            ("Downloads/4.epub", "two"),
+            ("Downloads/5.epub", "one"),
+        ]
+    );
+    let mut shared: Vec<&str> = state.shared.iter().map(String::as_str).collect();
+    shared.sort_unstable();
+    assert_eq!(
+        shared,
+        [
+            "Books/3.epub",
+            "Books/Skript.pdf",
+            "Downloads/4.epub",
+            "Downloads/Skript.pdf",
+        ]
+    );
+}
