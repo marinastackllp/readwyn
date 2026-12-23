@@ -22,5 +22,8 @@ serde.workspace = true
 # The version of GPUI, so the lock file gains no crate.
 x11rb = { version = "0.13.1", default-features = false }
 
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+zbus = { workspace = true, features = ["p2p"] }
+
 [lints]
 workspace = true

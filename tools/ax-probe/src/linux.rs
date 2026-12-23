@@ -39,6 +39,14 @@ pub const CALL_LIMIT: Duration = Duration::from_secs(5);
 
 const UNKNOWN_OBJECT: &str = "org.freedesktop.DBus.Error.UnknownObject";
 
+const LACKS: [&str; 5] = [
+    "org.freedesktop.DBus.Error.UnknownInterface",
+    "org.freedesktop.DBus.Error.UnknownProperty",
+    "org.freedesktop.DBus.Error.UnknownMethod",
+    "org.freedesktop.DBus.Error.NotSupported",
+    "org.freedesktop.DBus.Error.InvalidArgs",
+];
+
 type Result<T> = std::result::Result<T, String>;
 
 type Handle = (String, OwnedObjectPath);
@@ -313,6 +321,8 @@ impl App {
 struct CallError {
     text: String,
     gone: bool,
+    /// The node has no such interface or property.
+    lacks: bool,
 }
 
 impl From<CallError> for String {
@@ -337,16 +347,20 @@ where
         .call_method(Some(destination), path, Some(interface), method, body)
         .await
         .map_err(|e| {
-            let gone =
-                matches!(&e, zbus::Error::MethodError(name, _, _) if name.as_str() == UNKNOWN_OBJECT);
+            let name = match &e {
+                zbus::Error::MethodError(name, _, _) => name.as_str(),
+                _ => "",
+            };
             CallError {
                 text: format!("{interface}.{method} of {path}: {e}"),
-                gone,
+                gone: name == UNKNOWN_OBJECT,
+                lacks: LACKS.contains(&name),
             }
         })?;
     reply.body().deserialize().map_err(|e| CallError {
         text: format!("{interface}.{method} of {path}: {e}"),
         gone: false,
+        lacks: false,
     })
 }
 
@@ -355,8 +369,8 @@ async fn property(
     handle: &Handle,
     interface: &str,
     name: &str,
-) -> Option<OwnedValue> {
-    call(
+) -> std::result::Result<Option<OwnedValue>, CallError> {
+    let read = call(
         bus,
         &handle.0,
         handle.1.as_str(),
@@ -364,35 +378,52 @@ async fn property(
         "Get",
         &(interface, name),
     )
-    .await
-    .ok()
+    .await;
+    match read {
+        Err(e) if e.lacks => Ok(None),
+        read => read.map(Some),
+    }
 }
 
-async fn string_property(bus: &Connection, handle: &Handle, name: &str) -> String {
-    property(bus, handle, ACCESSIBLE, name)
-        .await
+async fn string_property(
+    bus: &Connection,
+    handle: &Handle,
+    name: &str,
+) -> std::result::Result<String, CallError> {
+    let value = property(bus, handle, ACCESSIBLE, name).await?;
+    Ok(value
         .and_then(|v| String::try_from(v).ok())
-        .unwrap_or_default()
+        .unwrap_or_default())
 }
 
-async fn value(bus: &Connection, handle: &Handle, role: &str) -> String {
-    match role {
-        "textfield" => call::<_, String>(
-            bus,
-            &handle.0,
-            handle.1.as_str(),
-            TEXT,
-            "GetText",
-            &(0i32, -1i32),
-        )
-        .await
-        .unwrap_or_default(),
-        "slider" | "progress" => property(bus, handle, VALUE, "CurrentValue")
+async fn value(
+    bus: &Connection,
+    handle: &Handle,
+    role: &str,
+) -> std::result::Result<String, CallError> {
+    let read = match role {
+        "textfield" => {
+            call::<_, String>(
+                bus,
+                &handle.0,
+                handle.1.as_str(),
+                TEXT,
+                "GetText",
+                &(0i32, -1i32),
+            )
             .await
-            .and_then(|v| f64::try_from(v).ok())
-            .map(|n| n.to_string())
-            .unwrap_or_default(),
-        _ => String::new(),
+        }
+        "slider" | "progress" => property(bus, handle, VALUE, "CurrentValue").await.map(|v| {
+            v.and_then(|v| f64::try_from(v).ok())
+                .map(|n| n.to_string())
+                .unwrap_or_default()
+        }),
+        _ => Ok(String::new()),
+    };
+    match read {
+        // AccessKit answers UnknownObject for the text of an empty field that is still there.
+        Err(e) if e.lacks || e.gone => Ok(String::new()),
+        read => read,
     }
 }
 
@@ -588,9 +619,9 @@ fn read_node<'a>(
         });
         let mut node = Node {
             id,
-            name: string_property(bus, handle, "Name").await,
-            description: string_property(bus, handle, "Description").await,
-            value: value(bus, handle, &role).await,
+            name: string_property(bus, handle, "Name").await?,
+            description: string_property(bus, handle, "Description").await?,
+            value: value(bus, handle, &role).await?,
             focused: bit(STATE_FOCUSED),
             enabled: bit(STATE_ENABLED),
             active: bit(STATE_ACTIVE),
