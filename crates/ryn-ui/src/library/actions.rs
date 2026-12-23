@@ -95,9 +95,17 @@ impl LibraryWindow {
     /// If the close stored a note, the highlights that the page or the Notebook loaded
     /// meanwhile can be older: they load again. If the store of the note failed, the toast
     /// says why.
-    pub(crate) fn refresh_after_close(&mut self, close: BookClose, cx: &mut Context<Self>) {
+    pub(crate) fn refresh_after_close(
+        &mut self,
+        close: BookClose,
+        notebook_books: bool,
+        cx: &mut Context<Self>,
+    ) {
         let note = close.note.clone();
         self.refresh_with(Some(close), cx, move |view, cx| {
+            if notebook_books {
+                view.load_notebook_books(cx);
+            }
             let Some(note) = note else { return };
             match note.failure() {
                 Some(why) => view.say(why, true, cx),

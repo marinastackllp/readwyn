@@ -998,12 +998,21 @@ impl LibraryWindow {
             },
             move |view, result, cx| match result {
                 Ok(()) => {
-                    view.reload_annotations(cx);
+                    view.highlight_restored(cx);
                     view.show_waiting_undo(cx);
                 }
                 Err(error) => view.show_undo(undo, Some(error.message), cx),
             },
         );
+    }
+
+    /// The book list of the Notebook loads too: a book whose last highlight was deleted left
+    /// it, and then no book of the Notebook loads its highlights again.
+    fn highlight_restored(&mut self, cx: &mut Context<Self>) {
+        self.reload_annotations(cx);
+        if self.state.screen == Screen::Notebook {
+            self.load_notebook_books(cx);
+        }
     }
 
     /// The reader closed, or another reader took its place: the window offers each Undo that
@@ -1050,7 +1059,7 @@ impl LibraryWindow {
             }
         }
         let Some(error) = error else {
-            self.reload_annotations(cx);
+            self.highlight_restored(cx);
             return;
         };
         if let Some(comic) = &self.comic {

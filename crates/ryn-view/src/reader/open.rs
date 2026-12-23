@@ -108,6 +108,7 @@ impl ViewState {
         ReaderClosed {
             back_to_3d: self.screen == Screen::Library3d,
             detail: self.book.selected,
+            notebook_books: self.screen == Screen::Notebook,
         }
     }
 }
@@ -120,6 +121,8 @@ pub struct ReaderClosed {
     pub back_to_3d: bool,
     /// The book whose detail loads again: its highlights and its progress may have changed.
     pub detail: Option<BookId>,
+    /// The Notebook shows again: its book list loads after the close stored a typed note.
+    pub notebook_books: bool,
 }
 
 /// Opens the book as a comic if one of its files is a comic archive, and reads the settings

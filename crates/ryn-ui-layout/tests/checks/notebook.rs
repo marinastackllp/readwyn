@@ -1212,3 +1212,65 @@ fn the_line_of_a_word_and_the_numbers_of_its_senses_are_those_of_the_board() {
         "{number:?} {text:?}"
     );
 }
+
+fn book_lines(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> Vec<String> {
+    view.read_with(vcx, |v, _| {
+        let notebook = &v.state.notebook;
+        (0..notebook.book_row_count())
+            .map(|at| notebook.book_row(at).unwrap().line)
+            .collect()
+    })
+}
+
+/// "Open book" of the Notebook opens Middlemarch with `annotations`. The user deletes the first
+/// one in the reader and closes the book. `before` is the book list before.
+fn delete_in_the_reader<'a>(
+    cx: &'a mut TestAppContext,
+    annotations: Vec<Annotation>,
+    before: &str,
+) -> (Entity<LibraryWindow>, &'a mut VisualTestContext) {
+    let mut fake = annotated_middlemarch(annotations);
+    fake.counted_highlights = true;
+    let first = PlacedHighlight {
+        id: "a".into(),
+        start: 5,
+        end: 19,
+        color: HighlightColor::Yellow,
+        note: None,
+    };
+    let chapter = chapter(PROSE, 40, vec![first.clone()]);
+    fake.reader = Some((reader_book("Middlemarch", &chapter, 1), chapter));
+    let (view, vcx) = open(cx, fake, Appearance::default(), 1280., 800.);
+    update(&view, vcx, |v, _, cx| v.go(Screen::Notebook, cx));
+    assert_eq!(book_lines(&view, vcx), [before]);
+    update(&view, vcx, |v, _, cx| v.open_book_at(BookId(1), None, cx));
+    update_reader(&view, vcx, |r, _, cx| {
+        r.open_highlight(&first, cx);
+        r.delete_highlight(cx);
+    });
+    update_reader(&view, vcx, |r, _, cx| r.close_book(cx));
+    assert!(view.read_with(vcx, |v, _| v.reader.is_none()));
+    (view, vcx)
+}
+
+#[test]
+fn the_book_list_counts_a_highlight_deleted_in_the_reader_no_more() {
+    let mut cx = TestAppContext::single();
+    let mut noted = anchored("b", 40, 50, HighlightColor::Pink);
+    noted.note = Some("Ask about the tea".into());
+    let first = anchored("a", 5, 19, HighlightColor::Yellow);
+    let (view, vcx) = delete_in_the_reader(&mut cx, vec![first, noted], "2 highlights · 1 note");
+    assert_eq!(book_lines(&view, vcx), ["1 highlight · 1 note"]);
+}
+
+/// The Undo of the toast brings the book back.
+#[test]
+fn a_book_whose_last_highlight_goes_in_the_reader_leaves_the_book_list() {
+    let mut cx = TestAppContext::single();
+    let first = anchored("a", 5, 19, HighlightColor::Yellow);
+    let (view, vcx) = delete_in_the_reader(&mut cx, vec![first], "1 highlight");
+    assert!(book_lines(&view, vcx).is_empty());
+    update(&view, vcx, |v, _, cx| v.undo_delete(cx));
+    assert_eq!(book_lines(&view, vcx), ["1 highlight"]);
+    assert!(vcx.debug_bounds("highlight 0").is_some());
+}

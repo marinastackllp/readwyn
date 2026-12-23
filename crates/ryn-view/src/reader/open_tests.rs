@@ -164,6 +164,7 @@ fn a_closed_reader_loads_the_detail_of_the_selected_book_again() {
         ReaderClosed {
             back_to_3d: false,
             detail: Some(BookId(1)),
+            notebook_books: false,
         }
     );
     state.book.selected = None;
@@ -173,6 +174,7 @@ fn a_closed_reader_loads_the_detail_of_the_selected_book_again() {
         ReaderClosed {
             back_to_3d: true,
             detail: None,
+            notebook_books: false,
         }
     );
 }

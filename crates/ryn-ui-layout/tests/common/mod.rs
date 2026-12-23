@@ -264,6 +264,8 @@ pub struct Fake {
     /// True: `update_highlight` changes the annotations of `details`. False: it is not
     /// supported. `delete_highlight` always removes the highlight from `details`.
     pub stored_highlights: bool,
+    /// True: the list of the Notebook counts the annotations of `details`.
+    pub counted_highlights: bool,
     /// The highlights that `create_highlight` made: `reader_chapter` has them too.
     pub made_highlights: Shared<PlacedHighlight>,
     /// The highlights that `delete_highlight` removed: `reader_chapter` has them no more,
@@ -429,6 +431,7 @@ impl Fake {
             stored_reader: Arc::default(),
             new_highlights: Arc::new(Mutex::new(Vec::new())),
             stored_highlights: false,
+            counted_highlights: false,
             made_highlights: Arc::default(),
             deleted_highlights: Arc::default(),
             command_line_folders: Arc::default(),
@@ -834,10 +837,21 @@ impl ryn_api::PartialBackend for Fake {
     fn compact(&self, _: &LibraryId) -> ApiResult<CompactReport> {
         unsupported()
     }
-    fn list_books(&self, _: &LibraryId, _: &BookQuery) -> ApiResult<Vec<BookRow>> {
+    fn list_books(&self, _: &LibraryId, query: &BookQuery) -> ApiResult<Vec<BookRow>> {
         self.call_order.lock().unwrap().push("list_books");
         if *self.lists_fail.lock().unwrap() {
             return Err(ApiError::other("The disk is full."));
+        }
+        if self.counted_highlights && *query == BookQuery::highlighted() {
+            let details = self.details.lock().unwrap();
+            let rows = details.iter().filter(|d| !d.annotations.is_empty());
+            return Ok(rows
+                .map(|d| BookRow {
+                    highlights: d.annotations.len() as u32,
+                    notes: d.annotations.iter().filter(|a| a.note.is_some()).count() as u32,
+                    ..d.row.clone()
+                })
+                .collect());
         }
         Ok(self.rows.clone())
     }

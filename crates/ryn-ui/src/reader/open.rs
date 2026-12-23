@@ -121,7 +121,7 @@ impl LibraryWindow {
         }
         let close = close.lock().take();
         match close {
-            Some(close) => self.refresh_after_close(close, cx),
+            Some(close) => self.refresh_after_close(close, closed.notebook_books, cx),
             None => self.refresh(cx),
         }
         if let Some(book) = closed.detail {
