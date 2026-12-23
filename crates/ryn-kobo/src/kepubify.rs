@@ -9,6 +9,7 @@ use ryn_device::MAX_BOOK_SIZE;
 use ryn_formats::refs::{Renamed, rewrite_css, rewrite_markup};
 use ryn_formats::safe_markup::{clean_css, clean_document, clean_package};
 use ryn_formats::{PackageDetails, Token, Tokenizer, local_name, set_package_details};
+use ryn_text::text;
 use zip::write::SimpleFileOptions;
 
 /// The largest ZIP entry that the conversion reads: the limit of the EPUB reader
@@ -248,13 +249,19 @@ pub fn device_book(path: &Path, kepub: bool, details: &PackageDetails) -> Result
 }
 
 fn rebuild(path: &Path, kepub: bool, details: Option<&PackageDetails>) -> Result<Vec<u8>, String> {
-    let package = match details.map(|_| ryn_formats::Epub::open(path)) {
-        Some(Ok(book)) => Some(book.package_path().to_owned()),
-        Some(Err(ryn_formats::FormatError::Io(error))) if is_fault(path, &error) => {
+    let package = match ryn_formats::Epub::open(path) {
+        Ok(book) => Some(book.package_path().to_owned()),
+        Err(ryn_formats::FormatError::Io(error)) if is_fault(path, &error) => {
             return Err(read_error(path)(error));
         }
-        _ => None,
+        Err(_) => None,
     };
+    // If the book opens, the damaged file is not the one that the reader uses.
+    let needed = |name: &str| {
+        let lower = name.to_ascii_lowercase();
+        package.is_none() && (lower == "meta-inf/container.xml" || lower.ends_with(".opf"))
+    };
+    let damaged = || text!("core-file-does-not-read").to_owned();
     let file = std::fs::File::open(path).map_err(read_error(path))?;
     let mut archive = ryn_formats::open_zip(BufReader::new(file)).map_err(zip_error(path))?;
     let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
@@ -277,14 +284,15 @@ fn rebuild(path: &Path, kepub: bool, details: Option<&PackageDetails>) -> Result
     let mut written: HashSet<String> = HashSet::from(["mimetype".to_owned()]);
     let mut total = 0u64;
     for index in 0..archive.len() {
+        let name = ryn_formats::archive_path(archive.name_for_index(index).unwrap_or_default());
         let mut entry = match archive.by_index(index) {
             Ok(entry) => entry,
             Err(zip::result::ZipError::Io(error)) if is_fault(path, &error) => {
                 return Err(read_error(path)(error));
             }
+            Err(_) if needed(&name) => return Err(damaged()),
             Err(_) => continue,
         };
-        let name = ryn_formats::archive_path(entry.name());
         if entry.is_dir() || name.is_empty() || written.contains(&name) {
             continue;
         }
@@ -329,6 +337,9 @@ fn rebuild(path: &Path, kepub: bool, details: Option<&PackageDetails>) -> Result
             continue;
         }
         if read.is_err() {
+            if needed(&name) {
+                return Err(damaged());
+            }
             continue;
         }
         let out = renamed.get_exact(&name).unwrap_or(&name).clone();
@@ -396,3 +407,7 @@ mod hostile_archives_tests;
 #[cfg(test)]
 #[path = "kepubify_written_names_tests.rs"]
 mod written_names_tests;
+
+#[cfg(test)]
+#[path = "kepubify_damaged_package_tests.rs"]
+mod damaged_package_tests;
