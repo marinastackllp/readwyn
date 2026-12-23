@@ -871,6 +871,7 @@ fn a_passage_of_another_language_speaks_in_the_voice_of_that_language() {
             voice: "natural-siwis".to_owned(),
             revision: "r2".to_owned(),
             mark: mark("natural-siwis"),
+            min_words: 0,
             loader: Box::new(move || {
                 if loads {
                     Ok(Box::new(french_synth) as Box<dyn Synth>)

@@ -1328,6 +1328,56 @@ fn a_passage_that_the_book_marks_as_french_reads_in_the_french_voice() {
     );
 }
 
+/// The Natural German voice (Pocket TTS) says nothing or a wrong word for a text of a few
+/// words.
+#[test]
+fn the_natural_german_voice_gets_no_text_of_a_few_words() {
+    for audiobook in [false, true] {
+        let word = said(
+            &["natural", "natural-de"],
+            "en",
+            "<p>The <i lang=\"de\">Zeitgeist</i> of the age had changed. <i lang=\"de\">Das war der Geist der Zeit.</i> So he said.</p>",
+            "So he said.",
+            audiobook,
+        );
+        assert_eq!(
+            by_language(&word),
+            [
+                ("en".to_owned(), "The"),
+                ("en".to_owned(), "Zeitgeist"),
+                ("en".to_owned(), "of the age had changed."),
+                ("de".to_owned(), "Das war der Geist der Zeit."),
+                ("en".to_owned(), "So he said."),
+            ],
+            "audiobook: {audiobook}"
+        );
+        // A German book: the short parts beside a passage in English.
+        let german = said(
+            &["natural", "natural-de"],
+            "de",
+            "<p>Er kam an diesem Abend spät nach Hause. Das <i lang=\"en\">rocking chair by the window</i> stand still und leer im Zimmer. Die Band spielte <i lang=\"en\">rock music</i>.</p>",
+            "rock music.",
+            audiobook,
+        );
+        assert_eq!(
+            by_language(&german),
+            [
+                (
+                    "de".to_owned(),
+                    "Er kam an diesem Abend spät nach Hause, Das"
+                ),
+                ("en".to_owned(), "rocking chair by the window"),
+                (
+                    "de".to_owned(),
+                    "stand still und leer im Zimmer, Die Band spielte"
+                ),
+                ("en".to_owned(), "rock music."),
+            ],
+            "audiobook: {audiobook}"
+        );
+    }
+}
+
 /// An old book of science has its symbols as pictures.
 #[test]
 fn a_picture_of_a_letter_in_a_paragraph_is_a_word_of_its_own() {

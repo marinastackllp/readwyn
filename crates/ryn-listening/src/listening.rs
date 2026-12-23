@@ -25,7 +25,7 @@ use ryn_tts::catalog::{self, Engine, Pack, Quality, VoiceSpec};
 use ryn_tts::engine::Synth;
 use ryn_tts::narrator::{self, Book, Narrator, Setup, Status};
 use ryn_tts::output::{self, Output};
-use ryn_tts::text::{Sentence, chapter_sentences, join_short};
+use ryn_tts::text::{Sentence, chapter_sentences, join_for_voices};
 
 use crate::narration::{BookNarration, KnownNarrations, LastNarration};
 use ryn_host::downloads::{self, End, Job as PackJob, file_len, part_of};
@@ -146,9 +146,29 @@ struct BookJob {
 struct FetchBook {
     fetch: Fetch,
     language: String,
-    /// The fewest words of one sentence of the engine of the voice of the book
-    /// ([`Engine::min_words`]).
+    /// The fewest words of one sentence of the voice of the book ([`Engine::min_words`]),
+    /// and of the voice of each other language.
     min_words: usize,
+    others: HashMap<String, usize>,
+}
+
+impl FetchBook {
+    fn new(
+        fetch: Fetch,
+        language: &str,
+        engine: Engine,
+        others: &HashMap<String, narrator::OtherVoice>,
+    ) -> FetchBook {
+        FetchBook {
+            fetch,
+            language: language.to_owned(),
+            min_words: engine.min_words(),
+            others: others
+                .iter()
+                .map(|(lang, other)| (lang.clone(), other.min_words))
+                .collect(),
+        }
+    }
 }
 
 impl Book for FetchBook {
@@ -156,9 +176,10 @@ impl Book for FetchBook {
         match (self.fetch)(chapter) {
             Ok(Some(mut chapter)) => {
                 chapter.lang.get_or_insert_with(|| self.language.clone());
-                Ok(Some(join_short(
+                Ok(Some(join_for_voices(
                     chapter_sentences(&chapter),
                     self.min_words,
+                    &self.others,
                 )))
             }
             Ok(None) => Ok(None),
@@ -706,6 +727,7 @@ impl Listening {
                         voice: spec.id.to_owned(),
                         model: pack.model.to_owned(),
                     },
+                    min_words: pack.engine.min_words(),
                     loader: self.voice_maker_for(host, spec),
                 };
                 Some((lang, other))
@@ -833,12 +855,14 @@ impl Listening {
             .listen_speed
             .unwrap_or(1.0);
         let output = self.sound();
+        let others = self.other_voices(host, &language);
         let narrator = Narrator::start(Setup {
-            book: Arc::new(FetchBook {
-                fetch: fetch.clone(),
-                language: language.clone(),
-                min_words: pack.engine.min_words(),
-            }),
+            book: Arc::new(FetchBook::new(
+                fetch.clone(),
+                &language,
+                pack.engine,
+                &others,
+            )),
             chapter,
             offset: request.from.offset,
             word: request.word,
@@ -849,7 +873,7 @@ impl Listening {
                 model: pack.model.to_owned(),
             },
             loader: self.voice_maker_for(host, spec),
-            others: self.other_voices(host, &language),
+            others,
             cache: Some(self.audio_cache(host)),
             audiobook,
             output: output.clone(),
@@ -1316,11 +1340,7 @@ impl Listening {
         sweep_audiobook(folder.dir());
         let loader = self.voice_maker_for(host, spec);
         let others = self.other_voices(host, language);
-        let book_text = FetchBook {
-            fetch,
-            language: language.to_owned(),
-            min_words: pack.engine.min_words(),
-        };
+        let book_text = FetchBook::new(fetch, language, pack.engine, &others);
         let cache = self.audio_cache(host);
         let jobs = self.audiobooks.clone();
         std::thread::Builder::new()
