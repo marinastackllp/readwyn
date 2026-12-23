@@ -1,7 +1,3 @@
-//! A blob of a library folder that another device wrote can be a link, a named pipe, or a
-//! device: the spine of a book file, a printed spine, and
-//! a ground do not read it.
-
 use super::*;
 
 fn mkfifo(path: &Path) {
@@ -39,7 +35,6 @@ fn a_spine_or_a_cover_blob_that_is_a_link_or_a_pipe_gives_no_image() {
     std::os::unix::fs::symlink(&outside, &linked).unwrap();
     let pipe = dir.path().join("pipe.jpg");
     mkfifo(&pipe);
-    // The picture itself makes a spine; the link to it and the pipe do not.
     assert!(printed_image(&outside).is_some());
     for path in [&linked, &pipe] {
         assert!(printed_image(path).is_none());
