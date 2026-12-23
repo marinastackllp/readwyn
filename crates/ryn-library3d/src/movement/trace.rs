@@ -1,5 +1,4 @@
-//! Recorded input: a play session that a test replays at any frame rate
-//! (`docs/library/3d.md`, "Camera and movement").
+//! Recorded input: a play session that a test replays at any frame rate.
 //!
 //! A trace is a small text file, one line for each entry. `#` starts a comment.
 //!

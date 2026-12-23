@@ -1,5 +1,5 @@
-//! The recorded runs of the app (`docs/library/3d.md`, "Recorded runs"): the app plays
-//! them in the VM (`tools/readwyn-vm 3d-runs`). This test checks that each file reads, and
+//! The recorded runs of the app: the app plays them in the VM
+//! (`tools/readwyn-vm 3d-runs`). This test checks that each file reads, and
 //! that each run of a tier walks, runs, jumps, turns fast, glides, takes a book out,
 //! crouches, stands on tiptoe, and reads a book at a table.
 

@@ -1,5 +1,4 @@
-//! The order of the books on the shelves, the same in every tier (`docs/library/3d.md`,
-//! "Order of the books").
+//! The order of the books on the shelves, the same in every tier.
 
 use std::cmp::Ordering;
 use std::collections::HashMap;

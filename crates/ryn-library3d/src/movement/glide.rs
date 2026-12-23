@@ -1,5 +1,5 @@
 //! The glide of the camera to a book or a room, and the fade that replaces it with
-//! Reduce Motion (`docs/library/3d.md`, "Camera and movement").
+//! Reduce Motion.
 //!
 //! The caller gives the way-points at eye height: the openings of the rooms, the foot and
 //! the top of a stair, and last the place to view from. The glide follows a smooth curve
@@ -154,9 +154,9 @@ fn smoothstep(a: f64, b: f64, x: f64) -> f64 {
 }
 
 impl Glide {
-    /// A short move of the shelf navigation (`docs/library/3d.md`, "Shelf navigation"):
-    /// the eye goes straight to `end`, and the view turns straight to it, both on one
-    /// smooth curve of 0.28 to 0.6 s. The view does not turn to the direction of the path.
+    /// A short move of the shelf navigation: the eye goes straight to `end`, and the view
+    /// turns straight to it, both on one smooth curve of 0.28 to 0.6 s. The view does not
+    /// turn to the direction of the path.
     pub fn ease(start: Pose, end: Pose) -> Glide {
         let curve = Curve::new(start.eye, &[end.eye]);
         let length = start.eye.distance(end.eye);

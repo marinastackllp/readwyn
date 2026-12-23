@@ -1,8 +1,7 @@
-//! The materials of the 3D library as a download (`docs/library/3d.md`, "Assets"): the
-//! textures and the models that the scenes of each tier use. The app downloads the files of
-//! the tier of a library from downloads.readwyn.com, each file by the SHA-256 of its data. A
-//! larger or a smaller library later downloads only its files that are not on this computer
-//! yet.
+//! The materials of the 3D library as a download: the textures and the models that the
+//! scenes of each tier use. The app downloads the files of the tier of a library from
+//! downloads.readwyn.com, each file by the SHA-256 of its data. A larger or a smaller
+//! library later downloads only its files that are not on this computer yet.
 
 use crate::tier::Tier;
 
@@ -24,8 +23,7 @@ pub struct MaterialFile {
 
 impl MaterialFile {
     /// The address of the file: the server names each file by the SHA-256 of its data. The
-    /// address of a file never changes, so the cache keeps it for a year
-    /// (`docs/website/site.md`, "Hosting").
+    /// address of a file never changes, so the cache keeps it for a year.
     pub fn url(&self) -> String {
         format!("https://downloads.readwyn.com/library3d/{}", self.sha256)
     }
@@ -42,8 +40,7 @@ pub fn tier_bit(tier: Tier) -> u8 {
     1 << index
 }
 
-/// A set of files: macOS reads the textures compressed for the GPU, Linux the source images
-/// (`docs/engine/render3d.md`, "Linux").
+/// A set of files: macOS reads the textures compressed for the GPU, Linux the source images.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MaterialSet {
     Mac,

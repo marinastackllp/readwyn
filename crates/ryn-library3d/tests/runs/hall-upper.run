@@ -1,6 +1,6 @@
 # The grand hall, upper floor: walk and run along the gallery, turn fast, jump, glide to
-# far books on this floor and on the floor below (by the stair), take books out, and read one at a table
-# (docs/library/3d.md, "Recorded runs"). In a hall of one floor, the view "upper" does
+# far books on this floor and on the floor below (by the stair), take books out, and read one at a table.
+# In a hall of one floor, the view "upper" does
 # not exist and the run starts at the entrance.
 start view upper
 0.00 down W

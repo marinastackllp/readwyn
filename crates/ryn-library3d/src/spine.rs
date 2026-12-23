@@ -1,5 +1,5 @@
 //! The colour groups of a cover, the spine colour of a book with a cover, and the direction
-//! of the spine title (`docs/library/3d.md`, "Real covers and spines").
+//! of the spine title.
 
 use ryn_api::{Library3dBook, Rgb};
 
@@ -116,7 +116,7 @@ pub fn cover_color(pixels: &[[u8; 3]]) -> Option<Rgb> {
         .map(|g| groups[g].color)
 }
 
-/// How the text of a spine runs (`docs/library/3d.md`, "Real covers and spines").
+/// How the text of a spine runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SpineDirection {
     /// From the head to the tail, with the tops of the letters toward the front cover.

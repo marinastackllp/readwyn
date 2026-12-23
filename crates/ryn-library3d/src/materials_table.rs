@@ -1,5 +1,5 @@
-//! The files of the materials of the 3D library on readwyn.com (`docs/library/3d.md`,
-//! "Assets"). `cargo run --release -p ryn-scene3d --example render -- publish OUT` writes this
+//! The files of the materials of the 3D library on readwyn.com.
+//! `cargo run --release -p ryn-scene3d --example render -- publish OUT` writes this
 //! file: do not edit it.
 
 use crate::materials::MaterialFile;

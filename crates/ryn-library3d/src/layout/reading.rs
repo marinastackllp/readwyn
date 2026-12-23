@@ -1,7 +1,7 @@
-//! The places to read (`docs/library/3d.md`, "Reading at a table"): a reading table, a
-//! writing desk, or a side table by an armchair, with the seat in front of it. "Read"
-//! carries the book to the nearest of them that the user can walk to, lays it down there
-//! and opens it, or, in the armchair, opens it in the hands.
+//! The places to read: a reading table, a writing desk, or a side table by an armchair,
+//! with the seat in front of it. "Read" carries the book to the nearest of them that the
+//! user can walk to, lays it down there and opens it, or, in the armchair, opens it in
+//! the hands.
 
 use crate::movement::{EYE, Pose, VIEW_FOV_DEGREES, Vec3, World};
 

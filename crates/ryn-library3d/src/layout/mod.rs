@@ -1,7 +1,7 @@
-//! The layout and the world of each tier (`docs/library/3d.md`, "The layout of the
-//! tiers"): where each bay stands, where each book goes, the labels, the bookends, the
-//! signs, the directories, the places for objects, the architecture, the furniture, the
-//! lights, the collision world, the glide routes, and picking. Pure data: no GPU, no UI.
+//! The layout and the world of each tier: where each bay stands, where each book goes,
+//! the labels, the bookends, the signs, the directories, the places for objects, the
+//! architecture, the furniture, the lights, the collision world, the glide routes, and
+//! picking. Pure data: no GPU, no UI.
 //!
 //! [`Library3d::new`] builds the whole space from the books and the tier. The same books
 //! give the same layout, in any order.
@@ -47,7 +47,7 @@ pub use shelves::BOOKEND;
 use draft::{Draft, Shape};
 use shelves::Item;
 
-/// The marker of a book: its reading state (`docs/library/3d.md`, "Markers").
+/// The marker of a book: its reading state.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Marker {
     /// Read, or no status: no marker.

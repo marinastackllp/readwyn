@@ -1,5 +1,4 @@
-//! One bay: a bookcase unit of 0.9 × 2.2 × 0.32 m with 7 shelves (`docs/library/3d.md`,
-//! "The bay").
+//! One bay: a bookcase unit of 0.9 × 2.2 × 0.32 m with 7 shelves.
 //!
 //! Bay-local coordinates: x runs along the shelves (to the right, seen from the front),
 //! y up, z out of the front. The origin is the front-left-bottom corner; the body of the

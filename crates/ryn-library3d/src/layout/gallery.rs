@@ -1,8 +1,7 @@
 //! The gallery library (1,201 to 5,000 books): one long, tall room, 9 m wide, under oak
 //! beams. Runs of bays stand along both long walls, between tall windows. Reading tables
 //! stand in the middle, two armchairs by the tall window at the far end. The room has
-//! bays only for its books: a larger library gets a longer room (`docs/library/3d.md`,
-//! "Gallery library").
+//! bays only for its books: a larger library gets a longer room.
 //!
 //! The entrance is at z = 0; the room runs along +z. Seen from the entrance, the left
 //! wall is at x = +4.5.
@@ -35,8 +34,7 @@ pub const PIER: f64 = 0.3;
 /// From the last window to the far wall: the armchairs.
 pub const FAR: f64 = 5.2;
 /// The most bays of one run of the gallery library: the bays between two windows of a
-/// long wall. A wall with more bays gets more runs (`docs/library/3d.md`, "Gallery
-/// library").
+/// long wall. A wall with more bays gets more runs.
 pub const MAX_RUN: usize = 4;
 pub const WINDOW_BOTTOM: f64 = 0.55;
 pub const WINDOW_TOP: f64 = 4.75;

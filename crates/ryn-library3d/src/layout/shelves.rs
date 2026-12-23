@@ -1,6 +1,5 @@
-//! Puts the books of the shelf order on shelves (`docs/library/3d.md`, "Sections" and
-//! "The position of a book on its shelf"). The functions take shelves in reading order and
-//! give the place of each book: its shelf, its x along the shelf, and its lean.
+//! Puts the books of the shelf order on shelves. The functions take shelves in reading
+//! order and give the place of each book: its shelf, its x along the shelf, and its lean.
 
 use std::ops::Range;
 

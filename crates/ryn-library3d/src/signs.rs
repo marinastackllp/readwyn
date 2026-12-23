@@ -1,5 +1,4 @@
-//! The text of the room signs and of the directories (`docs/library/3d.md`, "Signs and
-//! directories").
+//! The text of the room signs and of the directories.
 //!
 //! The input is abstract: the places in walking order (the rooms of the grand hall, or
 //! the runs of bays of the gallery library), each with the runs of genres that stand in

@@ -1,6 +1,5 @@
-//! How many bays and rooms the books of a library need (`docs/library/3d.md`, "The
-//! bay" and "The tiers"). The capacity comes from the thickness of the books, not from
-//! their number.
+//! How many bays and rooms the books of a library need. The capacity comes from the
+//! thickness of the books, not from their number.
 
 use ryn_api::{Genre, Library3dBook};
 
@@ -22,8 +21,7 @@ pub const BAY_BOOK_LENGTH: f64 = BAY_SHELVES as f64 * SHELF_LENGTH * FILL;
 pub const ROOM_BAYS: usize = 8;
 pub const MIN_ROOMS_PER_SIDE: usize = 5;
 /// The most book rooms on each side of one floor of the grand hall. A library that needs
-/// more than twice this number of rooms gets more floors (`docs/library/3d.md`,
-/// "Capacity").
+/// more than twice this number of rooms gets more floors.
 pub const MAX_ROOMS_PER_SIDE: usize = 15;
 
 /// The length of shelf that a book takes: its thickness, plus its height × sin 1° for a

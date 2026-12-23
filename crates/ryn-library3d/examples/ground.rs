@@ -1,6 +1,5 @@
 //! Runs the rules of the spine made from the cover (`ryn_library3d::ground`) on covers, to
-//! check the thresholds and to measure the time (`docs/library/3d.md`, "Real covers and
-//! spines").
+//! check the thresholds and to measure the time.
 //!
 //! ```text
 //! cargo run --release -p ryn-library3d --example ground -- [--out DIR] COVER.ppm...

@@ -1,8 +1,8 @@
-//! The spine made from the cover (`docs/library/3d.md`, "Real covers and spines"): the
-//! ground of the spine image, the ink of the title, and the panel behind the title. The
-//! rules read pixels only; the backend reads and writes the files. The result is an image
-//! of 64 × 512 pixels with the head at the top (`SPINE_IMAGE_WIDTH` × `SPINE_IMAGE_HEIGHT`):
-//! the ground, the ink of the title, and the panel behind the title, if any.
+//! The spine made from the cover: the ground of the spine image, the ink of the title,
+//! and the panel behind the title. The rules read pixels only; the backend reads and
+//! writes the files. The result is an image of 64 × 512 pixels with the head at the top
+//! (`SPINE_IMAGE_WIDTH` × `SPINE_IMAGE_HEIGHT`): the ground, the ink of the title, and
+//! the panel behind the title, if any.
 
 use ryn_api::{Rgb, SPINE_IMAGE_HEIGHT, SPINE_IMAGE_WIDTH};
 

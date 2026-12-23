@@ -1,5 +1,5 @@
 # The grand hall, ground floor: walk and run along the hall, turn fast, jump, glide to
-# far rooms and books, take books out, and read one at a table (docs/library/3d.md, "Recorded runs").
+# far rooms and books, take books out, and read one at a table.
 start entrance
 0.00 down W
 3.00 down Shift

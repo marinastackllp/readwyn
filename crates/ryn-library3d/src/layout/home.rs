@@ -1,7 +1,6 @@
 //! The home library (201 to 1,200 books): a room of 6.0 × 5.2 m with a ceiling of 3.4 m.
 //! Its north wall is built-in shelving from the floor to the ceiling: 6 bays and an upper
-//! tier above them, with a brass rail and an oak ladder (`docs/library/3d.md`, "Home
-//! library").
+//! tier above them, with a brass rail and an oak ladder.
 
 use std::f64::consts::FRAC_PI_2;
 
