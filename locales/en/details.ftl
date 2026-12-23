@@ -14,8 +14,8 @@ details-month-9 = Sep
 details-month-10 = Oct
 details-month-11 = Nov
 details-month-12 = Dec
-# The errors under a field. The app reads a month only by its English name or the start of
-# it ("Apr", "Apr."): keep a date in the example that the app reads.
+# The errors under a field. The app reads a month by its short name above, or by its English
+# name or the start of it ("Apr", "Apr."): keep a date in the example that the app reads.
 details-pubdate-help = Write the year, or the day, the month and the year: 1871, 29 Apr 2003.
 details-pages-help = Write the pages as a number: 880.
 # The app reads the number only with a point ("2.5"), not with a comma.

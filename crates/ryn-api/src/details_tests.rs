@@ -79,6 +79,36 @@ fn a_stored_date_shows_with_the_short_month_name() {
 }
 
 #[test]
+fn a_date_reads_back_with_the_month_name_of_each_language() {
+    for language in ryn_text::languages() {
+        let texts = ryn_text::texts_of(language);
+        let name = |month: usize| {
+            (1..=12)
+                .contains(&month)
+                .then(|| texts.message(format!("details-month-{month}").leak()))
+        };
+        for month in 1..=12 {
+            let shown = name(month).unwrap();
+            assert_eq!(
+                parse_pubdate_with(&format!("28 {shown} 2003"), name),
+                Ok(Some(format!("2003-{month:02}-28"))),
+                "{language}: {shown}"
+            );
+            assert_eq!(
+                parse_pubdate_with(&format!("{} 2003", shown.trim_end_matches('.')), name),
+                Ok(Some(format!("2003-{month:02}"))),
+                "{language}: {shown}"
+            );
+        }
+        assert_eq!(
+            parse_pubdate_with("29 Apr 2003", name),
+            Ok(Some("2003-04-29".to_owned())),
+            "{language}"
+        );
+    }
+}
+
+#[test]
 fn a_page_count_reads_with_or_without_its_estimate_mark() {
     assert_eq!(parse_page_count("880"), Ok(Some(880)));
     assert_eq!(parse_page_count("~880"), Ok(Some(880)));
