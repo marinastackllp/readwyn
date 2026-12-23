@@ -1,13 +1,3 @@
-// The page of the reader on the landing page (site/templates/landing.html): the visitor selects
-// text, highlights it, adds a note, and listens. It follows the reader of the app: the
-// selection popover opens above the selection, the popover of a highlight under it, a colour
-// becomes the current colour, and a press outside closes a popover and does nothing else. If
-// the reader of the app changes this behaviour, change it here too. Look up and Find need the
-// app, so the popover here does not have them.
-//
-// The text of the page is one string: the paragraphs with a line break between them. The
-// selection, each highlight, and the spoken word are ranges of that string, and paint() draws
-// them. Nothing goes on disk.
 (() => {
   "use strict";
   const root = document.querySelector("[data-page]");
@@ -15,18 +5,14 @@
   const $ = (s) => root.querySelector(s);
   const win = $(".rd-win"), paras = [...root.querySelectorAll("[data-p]")];
   const COLOURS = ["yellow", "pink", "blue", "green"];
-  // A computer can have a mouse and a touch screen: the last press decides.
   let touch = matchMedia("(hover: none)").matches;
   const texts = paras.map((p) => p.textContent.trim());
   const starts = texts.map((_, i) => texts.slice(0, i).reduce((n, t) => n + t.length + 1, 0));
   const text = texts.join("\n");
 
   let marks = [], next = 1, colour = "yellow", sel = null, word = null;
-  // The open popover: "select", "mark", or "note", with the highlight of the last two. `fresh`
-  // is a highlight that "Add note" of a selection made: Cancel deletes it.
   let pop = null;
 
-  // ---- The text
   const icon = (n) => root.querySelector(`template[data-icon="${n}"]`).innerHTML;
   const paint = () => {
     paras.forEach((p, i) => {
@@ -62,7 +48,6 @@
   };
   const note = () => { const t = document.createElement("template"); t.innerHTML = icon("mark"); return t.content.firstElementChild; };
 
-  // The offset of a place of the page in the text, or null outside the paragraphs.
   const offset = (node, o) => {
     const i = paras.findIndex((p) => p.contains(node));
     if (i < 0) return null;
@@ -71,7 +56,6 @@
     r.setEnd(node, o);
     return starts[i] + Math.min(r.toString().length, texts[i].length);
   };
-  // The selection of the browser as a range of the text, without the spaces at its ends.
   const picked = () => {
     const s = getSelection();
     if (!s.rangeCount || s.isCollapsed) return null;
@@ -86,7 +70,6 @@
     return end > start ? { start, end } : null;
   };
 
-  // ---- The popovers
   const box = document.createElement("div");
   box.setAttribute("role", "dialog");
   const dots = (on, label) => COLOURS.map((c) => `<button type="button" class="dot${c === on ? " on" : ""}" data-do="colour" data-c="${c}" aria-label="${label(c)}"><span style="background:var(--hl-${c})"></span></button>`).join("");
@@ -113,8 +96,7 @@
       box.querySelector("textarea").value = m.note || "";
     },
   };
-  // A selection has its popover above it, a highlight under it. On a touch screen, the menu of
-  // the system is above the selection, so the popover goes under it.
+  // On a touch screen, the menu of the system is above the selection, so the popover goes under it.
   const place = () => {
     if (!pop) return;
     const r = pop.kind === "select" ? sel : pop.mark;
@@ -165,7 +147,6 @@
   };
   const words = (r) => text.slice(r.start, r.end).replace(/\n/g, "\n\n");
 
-  // ---- The guide: one line that says the next thing to try, until the visitor tried each.
   const guide = $("[data-guide]");
   const GUIDE = () => ({
     colour: "Pick a colour to highlight this line.",
@@ -209,14 +190,12 @@
   box.addEventListener("click", (e) => { const b = e.target.closest("[data-do]"); if (b) DO[b.dataset.do](b); });
   box.addEventListener("keydown", (e) => { if (e.target.matches("textarea") && e.key === "Enter" && !e.shiftKey) { e.preventDefault(); DO.save(); } });
 
-  // ---- The pointer and the keys
   let swallow = false, down = false;
   document.addEventListener("pointerdown", (e) => {
     touch = e.pointerType === "touch";
     if (box.contains(e.target)) return;
     down = paras.some((p) => p.parentNode.contains(e.target));
     swallow = !!pop && down;
-    // The first popover stays until the visitor uses the page.
     if (pop && !(pop.first && !root.contains(e.target))) {
       const first = pop.first;
       close();
@@ -237,7 +216,6 @@
     // The browser ends its selection after this event.
     setTimeout(() => { if (!showSelection() && !swallow) tapped(e.target); });
   });
-  // A press on a highlight opens its popover. On a touch screen, only a tap is a click.
   const tapped = (t) => {
     const el = t.closest?.("[data-id]"), m = el && marks.find((x) => x.id === +el.dataset.id);
     if (!m) return;
@@ -254,7 +232,6 @@
   document.addEventListener("copy", (e) => { if (sel && getSelection().isCollapsed) { e.clipboardData.setData("text/plain", words(sel)); e.preventDefault(); close(); } });
   addEventListener("resize", place);
 
-  // ---- Listen: the clip, its sentences, and the start of each word (site/data/narration.toml).
   const listen = $("[data-listen]"), bar = $("[data-player]"), pp = $("[data-pp]"), speed = $("[data-speed]");
   const units = JSON.parse(root.dataset.times);
   const spoken = [];
@@ -264,10 +241,8 @@
     from = at + u.text.length;
     const list = [...u.text.matchAll(/\S+/g)];
     u.first = spoken.length;
-    // A word keeps its mark until the next word starts, so a pause leaves the mark in place.
     list.forEach((m, i) => spoken.push({ start: at + m.index, end: at + m.index + m[0].length, t0: u.words[i], t1: u.words[i + 1] ?? u.end }));
   });
-  // The player says how much of the chapter is left, so the foot does not say it too.
   const foot = $("[data-foot]"), show = (on) => { bar.hidden = !on; foot.style.visibility = on ? "hidden" : ""; };
   const RATES = [1, 1.25, 1.5, 2];
   let audio = null;
@@ -289,9 +264,9 @@
     pp.setAttribute("aria-label", on ? "Pause" : "Play");
   };
   const stop = () => { audio.pause(); audio.currentTime = 0; say(null); show(false); listen.setAttribute("aria-pressed", "false"); if (step) guide.hidden = false; };
-  // The host sends a file only as a whole (no Range), so a browser cannot go to a place that it
-  // does not have, and Safari does not play the file at all. So the page takes the whole clip
-  // first: when the reader comes on the screen, so that a press plays at once.
+  // The host ignores Range: a browser cannot seek to a part that it does not have, and Safari does
+  // not play the file at all.
+  // So load the whole clip first, when the reader comes on the screen: then a press plays at once.
   let clip = null;
   const load = () => {
     if (clip) return clip;
@@ -306,7 +281,6 @@
         audio.addEventListener("error", fail, { once: true });
         audio.src = URL.createObjectURL(b);
       }));
-    // After a fault, the next press tries again.
     clip.catch(() => { clip = null; });
     return clip;
   };
@@ -341,7 +315,6 @@
     speed.setAttribute("aria-label", "Speed: " + speed.textContent);
   });
 
-  // ---- The start: the last line of the chapter is selected, with its popover.
   listen.hidden = false;
   const line = root.dataset.line, at = text.indexOf(line);
   sel = { start: at, end: at + line.length };

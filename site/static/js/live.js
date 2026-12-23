@@ -1,16 +1,10 @@
-// The live screens (site/templates/live.html). Each driver sets the state of one kind of screen
-// from a progress t from 0 to 1: the numbers, the bars, the typed text, and the turn of a page.
-// The window stays whole: no driver zooms or crops it. A screen with data-loop runs on a clock
-// while it is on screen; data-auto runs once after load. With reduced motion, each screen shows its last state.
 window.ReadwynAccents = {"cobalt":{"light":{"accent":"#2f5bff","accent-hi":"#2449e0","accent-ink":"#2448d8","accent-wash":"#ebf0ff","accent-line":"#2f5bff","on-accent":"#ffffff"},"dark":{"accent":"#3b5fff","accent-hi":"#4f70ff","accent-ink":"#93a9ff","accent-wash":"#1a2550","accent-line":"#3b5fff","on-accent":"#ffffff"}},"mint":{"light":{"accent":"#2dd4bf","accent-hi":"#22c3ae","accent-ink":"#0f766e","accent-wash":"#e3f8f4","accent-line":"#0d9488","on-accent":"#042420"},"dark":{"accent":"#2dd4bf","accent-hi":"#5eead4","accent-ink":"#5eead4","accent-wash":"#0c2b29","accent-line":"#2dd4bf","on-accent":"#042420"}},"ember":{"light":{"accent":"#ff5a1f","accent-hi":"#f04e12","accent-ink":"#b93a0b","accent-wash":"#fff0e9","accent-line":"#f04e12","on-accent":"#0c0c0d"},"dark":{"accent":"#ff5a1f","accent-hi":"#ff7a47","accent-ink":"#ff9466","accent-wash":"#36190e","accent-line":"#ff5a1f","on-accent":"#0c0c0d"}},"lime":{"light":{"accent":"#c8ff00","accent-hi":"#b8ec00","accent-ink":"#4d6600","accent-wash":"#f4ffd6","accent-line":"#5f8f00","on-accent":"#0a0a0a"},"dark":{"accent":"#c8ff00","accent-hi":"#d6ff4d","accent-ink":"#d4ff4d","accent-wash":"#26300b","accent-line":"#c8ff00","on-accent":"#0a0a0a"}},"magenta":{"light":{"accent":"#ff2e88","accent-hi":"#f0157a","accent-ink":"#c4105e","accent-wash":"#ffe9f2","accent-line":"#ff2e88","on-accent":"#0a0a0a"},"dark":{"accent":"#ff2e88","accent-hi":"#ff5aa1","accent-ink":"#ff7ab3","accent-wash":"#3a1226","accent-line":"#ff2e88","on-accent":"#0a0a0a"}}};
-// The five accents of tokens.json (crates/ryn-ui/assets/design/tokens.json), for the screen of Appearance.
 window.ReadwynLive = (() => {
   const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
   const seg = (t, a, b) => clamp((t - a) / (b - a), 0, 1);
   const out = (t) => 1 - Math.pow(1 - t, 3);
   const io = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
   const fmt = (n) => n.toLocaleString("en-US");
-  // The elements of a screen do not change, so each query is made once.
   const $ = (r, s) => {
     const m = r._m || (r._m = new Map());
     let el = m.get(s);
@@ -20,9 +14,6 @@ window.ReadwynLive = (() => {
   const $$ = (r, s) => [...r.querySelectorAll(s)];
   const set = (el, s) => { if (el && el.textContent !== s) el.textContent = s; };
   const flag = (el, c, on) => { if (el) el.classList.toggle(c, !!on); };
-  // A style is written only when its value changes: each write makes the browser compute the
-  // style of the element again in the next frame, and a value that passes down also the style
-  // of each element inside it.
   const put = (el, k, v) => {
     const m = el._css || (el._css = {});
     if (m[k] !== v) { m[k] = v; el.style.setProperty(k, v); }
@@ -31,9 +22,6 @@ window.ReadwynLive = (() => {
   const TITLES = ["Middlemarch", "Moby-Dick", "The Odyssey", "Persuasion", "Jane Eyre", "Frankenstein", "Walden", "Pride and Prejudice", "Dracula", "Wuthering Heights", "Anna Karenina", "The Time Machine", "Emma", "Great Expectations"];
   const FORMATS = ["MOBI", "AZW3", "PDF", "MOBI", "AZW3", "PDF"];
 
-  // As in the app, the search lists only the books that match. The books that stay slide to
-  // their new places (first, last, invert, play). The window is scaled, so the moves are in its
-  // own pixels.
   const filter = (r, typed, on) => {
     const tiles = $$(r, ".tile");
     const match = (el) => el.dataset.t.toLowerCase().includes(typed.toLowerCase());
@@ -58,7 +46,6 @@ window.ReadwynLive = (() => {
 
   const D = {
     add(r, t) {
-      // The files come over the window, drop, and arrive one by one.
       flag($(r, "[data-drop]"), "on", t > 0.04 && t < 0.24);
       const p = io(seg(t, 0.26, 0.88));
       const n = Math.max(1, Math.round(1206 * p));
@@ -251,7 +238,6 @@ window.ReadwynLive = (() => {
   screens.forEach((el) => drive(el, still ? 1 : 0));
 
   if (!still) {
-    // data-auto: once after load, over its seconds. data-loop: on a clock while on screen.
     const clocks = new Map();
     const tick = (now) => {
       let any = false;

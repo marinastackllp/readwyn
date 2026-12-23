@@ -1,6 +1,3 @@
-// The motion of the features page (site/static/css/story.css). The page works without this
-// script. With reduced motion (the class "still"), only the top bar and the features navigation
-// run.
 (() => {
   const root = document.documentElement;
   const still = root.classList.contains("still");
@@ -8,17 +5,14 @@
   const ease = (t) => 1 - Math.pow(1 - t, 3);
   const put = window.ReadwynLive ? window.ReadwynLive.put : (el, k, v) => el.style.setProperty(k, v);
 
-  // The top bar gets a surface once the page scrolls.
   const bar = document.querySelector("[data-topbar]");
   const onBar = () => bar && bar.classList.toggle("scrolled", scrollY > 8);
 
-  // Reveal on entry.
   const io = new IntersectionObserver((es) => {
     for (const e of es) if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); }
   }, { rootMargin: "0px 0px -10% 0px" });
   document.querySelectorAll(".rv").forEach((el) => io.observe(el));
 
-  // The features navigation: the part on screen is the current one.
   const seg = document.querySelector("[data-seg]");
   if (seg) {
     const links = [...seg.querySelectorAll("a")];
@@ -41,11 +35,8 @@
   addEventListener("scroll", onBar, { passive: true });
   onBar();
 
-  // The 3D library (the component library_still, site/templates/live.html): its section opens
-  // from a card to the whole screen (--wo), the view moves in a little with the scroll (--wp),
-  // and a caption shows over its part of the section. Each value goes on the element that uses
-  // it, and while the view moves, it is a layer of its own ("wm"): the browser scales the
-  // picture that it has and does not paint the photo again in each frame.
+  // While the view moves, "wm" makes it a layer of its own: the browser does not paint the photo
+  // again in each frame.
   if (!still) document.querySelectorAll("[data-walk]").forEach((sec) => {
     const caps = [...sec.querySelectorAll("[data-at]")].map((li) => [li, ...li.dataset.at.split(",").map(Number)]);
     const stick = sec.querySelector(".walk-stick"), view = sec.querySelector(".walk-v");

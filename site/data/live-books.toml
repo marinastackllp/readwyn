@@ -1,7 +1,4 @@
-# The sample library of the live screens of the landing page and the features page
-# (site/templates/live.html). Public-domain books only. Each cover is drawn in CSS from
-# `p` (the pattern 1-6), `bg` (the ground), and `fg` (the ink): no picture of a real cover.
-# `bar` is the reading state under the cover: a percent, "read", "next", "dnf", or "none".
+# Public-domain books only.
 
 [[books]]
 t = "Silas Marner"
