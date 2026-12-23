@@ -269,6 +269,7 @@ pub struct Fake {
     pub command_line_folders: Shared<PathBuf>,
     /// True: `restore_highlight` fails, as it does for a book of a computer that is offline.
     pub restore_fails: Arc<Mutex<bool>>,
+    pub book_fails: Arc<Mutex<bool>>,
     /// True: the calls of "Save", "Merge", and "Split" of a sheet fail, as they do on a full
     /// disk ([`Fake::saves`]).
     pub saves_fail: Arc<Mutex<bool>>,
@@ -421,6 +422,7 @@ impl Fake {
             deleted_highlights: Arc::default(),
             command_line_folders: Arc::default(),
             restore_fails: Arc::default(),
+            book_fails: Arc::default(),
             saves_fail: Arc::default(),
             update_fails: Arc::default(),
             stats: None,
@@ -822,6 +824,9 @@ impl ryn_api::PartialBackend for Fake {
         Ok(self.accessibility.clone())
     }
     fn book(&self, _: &LibraryId, book: BookId) -> ApiResult<BookDetail> {
+        if *self.book_fails.lock().unwrap() {
+            return Err(ApiError::other("The other computer is offline."));
+        }
         self.details
             .lock()
             .unwrap()

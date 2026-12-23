@@ -396,6 +396,12 @@ reader-highlights-empty-line = Selecciona palabras en la página y luego elige u
 reader-highlights-empty-private = La lectura privada no crea resaltados.
 # What a screen reader hears when the tab Highlights shows a list without a highlight.
 reader-highlights-none-spoken = Aún no hay resaltados. { $line }
+# The tab Highlights when its highlights did not load
+# (design/quire/ReaderHighlightsFailed.dc.html). The reason is under the title.
+reader-highlights-not-loaded = No se pudieron cargar los resaltados
+# What a screen reader hears when that tab shows. `$reason` is one or more whole sentences.
+reader-highlights-not-loaded-spoken = No se pudieron cargar los resaltados. { $reason }
+reader-highlights-try-again = Reintentar
 # The buttons at the foot of the tab Highlights.
 reader-highlights-export = Exportar
 reader-highlights-open-in-notebook = Abrir en Cuaderno

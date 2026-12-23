@@ -161,8 +161,8 @@ impl ReaderModel {
 #[derive(Debug, Clone, Default)]
 pub struct HighlightsTab {
     pub detail: Option<BookDetail>,
-    /// The last load failed: the tab shows no highlight.
-    pub failed: bool,
+    /// Why the last load failed.
+    failed: Option<String>,
     /// The loads.
     asked: Asks,
 }
@@ -198,6 +198,7 @@ impl HighlightsTab {
     /// has none.
     pub fn request(&mut self, target: Option<BookTarget>) -> Option<HighlightsRequest> {
         let target = target?;
+        self.failed = None;
         Some(HighlightsRequest {
             target,
             seq: self.asked.ask(),
@@ -216,11 +217,10 @@ impl HighlightsTab {
         match reply {
             Ok(detail) => {
                 self.detail = Some(detail);
-                self.failed = false;
                 HighlightsApplied::Shown
             }
             Err(error) => {
-                self.failed = true;
+                self.failed = Some(error.message.clone());
                 HighlightsApplied::Failed(error.message)
             }
         }
@@ -228,7 +228,11 @@ impl HighlightsTab {
 
     /// True while the first load has not answered: the tab cannot say its rows yet.
     pub fn waits(&self) -> bool {
-        self.detail.is_none() && !self.failed
+        self.detail.is_none() && self.failed.is_none()
+    }
+
+    pub fn not_loaded(&self) -> Option<&str> {
+        self.failed.as_deref().filter(|_| self.detail.is_none())
     }
 
     /// The highlights of the last load.

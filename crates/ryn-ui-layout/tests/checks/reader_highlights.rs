@@ -112,6 +112,31 @@ fn the_empty_tab_says_how_to_make_a_highlight() {
 }
 
 #[test]
+fn a_tab_whose_highlights_did_not_load_says_so_and_tries_again() {
+    let mut cx = TestAppContext::single();
+    let backend = annotated_middlemarch(two_highlights());
+    let fails = backend.book_fails.clone();
+    let (view, vcx) = open_highlighted(&mut cx, backend);
+    *fails.lock().unwrap() = true;
+    update_reader(&view, vcx, |r, _, cx| r.toggle_highlights(cx));
+    assert!(vcx.debug_bounds("highlight-none").is_none());
+    let tab = focused_node(vcx).expect("the focus");
+    assert_eq!(tab.role(), Role::Tab);
+    assert_eq!(
+        tab.description(),
+        Some("The highlights did not load. The other computer is offline.")
+    );
+    *fails.lock().unwrap() = false;
+    click_on(vcx, "reader-highlights-try-again");
+    assert!(vcx.debug_bounds("highlight-row 1").is_some());
+    assert!(
+        focused(vcx).is_some_and(|(_, n)| n.starts_with("Yellow highlight")),
+        "{:?}",
+        focused(vcx)
+    );
+}
+
+#[test]
 fn a_new_highlight_comes_into_the_open_tab() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_highlighted(&mut cx, annotated_middlemarch(Vec::new()));

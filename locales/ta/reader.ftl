@@ -388,6 +388,12 @@ reader-highlights-empty-line = பக்கத்தில் சொற்கள
 reader-highlights-empty-private = தனிப்பட்ட வாசிப்பு எந்த ஹைலைட்டையும் உருவாக்காது.
 # What a screen reader hears when the tab Highlights shows a list without a highlight.
 reader-highlights-none-spoken = இன்னும் ஹைலைட்டுகள் இல்லை. { $line }
+# The tab Highlights when its highlights did not load
+# (design/quire/ReaderHighlightsFailed.dc.html). The reason is under the title.
+reader-highlights-not-loaded = ஹைலைட்டுகளை ஏற்ற முடியவில்லை
+# What a screen reader hears when that tab shows. `$reason` is one or more whole sentences.
+reader-highlights-not-loaded-spoken = ஹைலைட்டுகளை ஏற்ற முடியவில்லை. { $reason }
+reader-highlights-try-again = மீண்டும் முயல்
 # The buttons at the foot of the tab Highlights.
 reader-highlights-export = ஏற்றுமதிசெய்
 reader-highlights-open-in-notebook = குறிப்பேட்டில் திற

@@ -404,6 +404,12 @@ reader-highlights-empty-line = Zaznacz słowa na stronie, a potem wybierz kolor
 reader-highlights-empty-private = Prywatne czytanie nie tworzy zakreśleń.
 # What a screen reader hears when the tab Highlights shows a list without a highlight.
 reader-highlights-none-spoken = Nie ma jeszcze zakreśleń. { $line }
+# The tab Highlights when its highlights did not load
+# (design/quire/ReaderHighlightsFailed.dc.html). The reason is under the title.
+reader-highlights-not-loaded = Nie udało się wczytać zakreśleń
+# What a screen reader hears when that tab shows. `$reason` is one or more whole sentences.
+reader-highlights-not-loaded-spoken = Nie udało się wczytać zakreśleń. { $reason }
+reader-highlights-try-again = Spróbuj ponownie
 # The buttons at the foot of the tab Highlights.
 reader-highlights-export = Eksportuj
 reader-highlights-open-in-notebook = Otwórz w Notatniku
