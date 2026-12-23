@@ -304,10 +304,7 @@ fn the_count_of_fields_reads_only_the_fields() {
     assert_eq!(fields_of(source, "B"), None);
 }
 
-const LONG_UI_FILES: [(&str, usize); 2] = [
-    ("crates/ryn-ui/src/edit/sheet.rs", 2061),
-    ("crates/ryn-ui/src/input.rs", 2211),
-];
+const LONG_UI_FILES: [(&str, usize); 1] = [("crates/ryn-ui/src/input.rs", 2086)];
 
 #[test]
 fn no_source_file_of_the_ui_crate_passes_2000_lines() {

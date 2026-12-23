@@ -188,7 +188,7 @@ fn the_allowed_dependencies_point_in_one_direction() {
 
 /// Lower this to the count, rounded up to the next 500: two branches then do not change the same
 /// line.
-const CORE_PRODUCTION_LINES: usize = 6_000;
+const CORE_PRODUCTION_LINES: usize = 5_300;
 
 const CORE_FIELDS: usize = 26;
 
@@ -236,11 +236,11 @@ const CORE_AREAS_STILL_INSIDE: &[(&str, &str)] = &[];
 
 const CORE_AREAS_STILL_INSIDE_ENTRIES: usize = 0;
 
-const CORE_JOIN_LINES: usize = 1_937;
+const CORE_JOIN_LINES: usize = 1_607;
 
 const LONG_FUNCTION_LINES: usize = 12;
 
-const CALLS_LONG_BODIES: usize = 16;
+const CALLS_LONG_BODIES: usize = 15;
 const HOSTS_LONG_BODIES: usize = 3;
 const LIB_LONG_BODIES: usize = 13;
 
