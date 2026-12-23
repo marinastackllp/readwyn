@@ -1,7 +1,7 @@
 //! A device that gives its objects new handles, or takes its storage away, after a listing
 //! named a folder: the folder did not read, so it is not an empty folder and not a folder
 //! that left. A mirror that takes it as one of these drops its files, and a sync then
-//! removes their highlights from the library (`docs/process.md`, "The data of the user").
+//! removes their highlights from the library.
 
 use std::path::Path;
 

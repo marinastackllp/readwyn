@@ -22,7 +22,7 @@
 //! upload whose source stopped is gone. A limit on them would cut the upload. A job that
 //! writes ignores its deadline: its caller gets [`MtpError::Busy`] at the limit, and the
 //! thread finishes the job when the device answers: the Windows Portable Devices stack can
-//! stop a call for minutes (`docs/devices/kindle.md`, "Kindles that connect over MTP").
+//! stop a call for minutes.
 //!
 //! If a listing of a job that writes passes the limit, the job stops there with
 //! [`MtpError::Busy`]: the user reads the message `mtp-busy` ("The Kindle is busy and does

@@ -1,6 +1,5 @@
 //! E-readers that connect over MTP (Media Transfer Protocol): the Kindles of 2024 and later
-//! and the Android Tolinos of line A4 (`docs/devices/kindle.md`, "Kindles that connect over
-//! MTP"; `docs/devices/kobo.md`, "The Android Tolinos").
+//! and the Android Tolinos of line A4.
 //!
 //! The sync of a volume (`ryn-kindle`, `ryn-device`, and the sync of `ryn-core`) reads and
 //! writes the files of a folder. An MTP device shows no folder. So this crate keeps a local
@@ -8,8 +7,8 @@
 //! volume of the device (`Kindle`, `tolino`) with the files that the sync reads. The core
 //! finds the mirror as it finds a volume. Before each call that reads the device, the core
 //! refreshes the mirror; after each call that writes, it writes each changed file back over
-//! MTP, with the checks of `docs/devices/kindle.md`, "A Kindle on a Mac that is connected to
-//! another server".
+//! MTP, if the file on the device is still as the mirror copied it
+//! ([`mirror::Mirror::write_back`]).
 //!
 //! Each device has a session on its own thread ([`worker`]), and each call has a time limit
 //! ([`Limits`]): a device that does not answer is busy, never a hang of the app.
@@ -98,7 +97,7 @@ pub struct Plugged {
     pub usb: UsbId,
     /// The place of the device on the bus. It names the device while it stays connected,
     /// and the folder of its mirror. It is never the serial number: the identity of a device
-    /// is its `.readwyn/device-id` (`docs/devices/kindle.md`, "Device identity").
+    /// is its `.readwyn/device-id`.
     pub location: u64,
     /// The product name of the USB descriptor, if the device gives one.
     pub product: Option<String>,

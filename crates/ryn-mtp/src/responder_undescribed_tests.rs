@@ -1,7 +1,7 @@
 //! A device that lists an object and then does not describe it (`GetObjectInfo` gives
 //! `GeneralError`): the folder did not read, so its list is a fault. A list without the
 //! object says that the file left the device, and a sync then removes its highlights from
-//! the library (`docs/process.md`, "The data of the user").
+//! the library.
 
 use std::path::Path;
 

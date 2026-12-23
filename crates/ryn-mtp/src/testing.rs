@@ -74,7 +74,7 @@ pub struct VirtualDevice {
     /// The folder that the storage of the device shows.
     pub folder: PathBuf,
     pub rules: Rules,
-    /// False for a device without a rename (`docs/devices/kindle.md`, "Sending books").
+    /// False for a device without a rename.
     pub supports_rename: bool,
     /// The time that the device takes to answer a transfer of a file: a device that takes
     /// longer than the time limit is busy.

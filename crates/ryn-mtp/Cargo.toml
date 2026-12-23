@@ -13,10 +13,9 @@ test-support = ["mtp-rs/virtual-device"]
 [dependencies]
 ryn-hash.workspace = true
 log.workspace = true
-# MTP (docs/devices/kindle.md, "Kindles that connect over MTP"): MIT OR Apache-2.0, pure
-# Rust on nusb, and the Windows Portable Devices stack on Windows. Readwyn uses only its
-# high-level API `mtp_rs::mtp`, never the features `unstable-raw` or `fuzzing`. Only the
-# tests use `unstable-raw`.
+# MTP: MIT OR Apache-2.0, pure Rust on nusb, and the Windows Portable Devices stack on
+# Windows. Readwyn uses only its high-level API `mtp_rs::mtp`, never the features
+# `unstable-raw` or `fuzzing`. Only the tests use `unstable-raw`.
 mtp-rs = "0.41"
 # The chunks of an upload of mtp-rs.
 bytes = "1"
