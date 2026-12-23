@@ -18,6 +18,7 @@ pub mod model;
 pub mod open;
 pub mod pages;
 pub mod place;
+pub mod place_order;
 pub mod selection;
 pub mod source;
 pub mod structure;

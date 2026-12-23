@@ -323,6 +323,7 @@ impl ComicView {
             note: None,
             save: None,
             close: self.state.close_request(),
+            turn: self.state.order.next(),
         };
         let close = pending_close(&self.backend, close, cx);
         cx.emit(ComicEvent::Closed(close));
@@ -368,10 +369,18 @@ impl ComicView {
             return;
         };
         let position = request.position.clone();
+        let turn = self.state.order.next();
+        let stored = turn.clone();
         self.call(
             cx,
-            move |backend| ryn_view::comic::actions::save_position(backend, &request),
-            move |view, (), _| view.state.position_stored(&position),
+            move |backend| {
+                turn.store(|| ryn_view::comic::actions::save_position(backend, &request))
+            },
+            move |view, (), _| {
+                if stored.is_newest() {
+                    view.state.position_stored(&position);
+                }
+            },
         );
     }
 
@@ -1396,3 +1405,7 @@ impl ComicView {
             )
     }
 }
+
+#[cfg(test)]
+#[path = "mod_quick_turns_tests.rs"]
+mod quick_turns_tests;

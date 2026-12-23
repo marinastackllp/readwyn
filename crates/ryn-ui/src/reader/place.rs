@@ -249,10 +249,16 @@ impl ReaderView {
 
     fn store_position(&mut self, request: PositionRequest, cx: &mut Context<Self>) {
         let position = request.position.clone();
+        let turn = self.model.place.order.next();
+        let stored = turn.clone();
         self.call(
             cx,
-            move |backend| ryn_view::reader::place::save_position(backend, &request),
-            move |view, (), _| view.model.position_stored(&position),
+            move |backend| turn.store(|| ryn_view::reader::place::save_position(backend, &request)),
+            move |view, (), _| {
+                if stored.is_newest() {
+                    view.model.position_stored(&position);
+                }
+            },
         );
     }
 
@@ -401,3 +407,7 @@ impl ReaderView {
         self.model.page_line()
     }
 }
+
+#[cfg(test)]
+#[path = "place_close_after_store_tests.rs"]
+mod close_after_store_tests;
