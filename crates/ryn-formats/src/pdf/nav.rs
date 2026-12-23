@@ -73,6 +73,18 @@ fn view(page: &Page<'_>) -> Matrix {
     }
 }
 
+fn viewed_top(matrix: &Matrix, x: Option<f64>, y: Option<f64>) -> Option<f64> {
+    let sideways = matrix.0[0] == 0.0;
+    let source = if sideways { x } else { y };
+    source.map(|_| matrix.apply(x.unwrap_or(0.0), y.unwrap_or(0.0)).1)
+}
+
+fn viewed(matrix: &Matrix, [x0, y0, x1, y1]: [f64; 4]) -> [f64; 4] {
+    let (ax, ay) = matrix.apply(x0, y0);
+    let (bx, by) = matrix.apply(x1, y1);
+    [ax.min(bx), ay.min(by), ax.max(bx), ay.max(by)]
+}
+
 impl<'d> Navigator<'d> {
     pub fn new(doc: &'d Document, pages: &[Page<'d>]) -> Navigator<'d> {
         let mut by_id = HashMap::new();
@@ -137,13 +149,18 @@ impl<'d> Navigator<'d> {
                 };
                 let kind = items.get(1).and_then(Object::as_name).unwrap_or(b"Fit");
                 let number = |i: usize| items.get(i).and_then(|o| self.doc.resolve(o).as_f64());
-                let user_top = match kind {
-                    b"XYZ" => number(3),
-                    b"FitH" | b"FitBH" => number(2),
-                    b"FitR" => number(5),
+                let top = match kind {
+                    b"XYZ" => viewed_top(&matrix, number(2), number(3)),
+                    b"FitH" | b"FitBH" => viewed_top(&matrix, None, number(2)),
+                    b"FitV" | b"FitBV" => viewed_top(&matrix, number(2), None),
+                    b"FitR" => match [number(2), number(3), number(4), number(5)] {
+                        [Some(x0), Some(y0), Some(x1), Some(y1)] => {
+                            Some(viewed(&matrix, [x0, y0, x1, y1])[1])
+                        }
+                        _ => None,
+                    },
                     _ => None,
                 };
-                let top = user_top.map(|y| matrix.apply(number(2).unwrap_or(0.0), y).1);
                 Some(Destination { page: index, top })
             }
             Object::Name(name) | Object::String(name) => {
@@ -218,13 +235,12 @@ impl<'d> Navigator<'d> {
             let Some(target) = self.target(dict) else {
                 continue;
             };
-            let (ax, ay) = matrix.apply(r[0], r[1]);
-            let (bx, by) = matrix.apply(r[2], r[3]);
+            let [x0, y0, x1, y1] = viewed(&matrix, [r[0], r[1], r[2], r[3]]);
             out.push(PageLink {
-                x0: ax.min(bx),
-                y0: ay.min(by),
-                x1: ax.max(bx),
-                y1: ay.max(by),
+                x0,
+                y0,
+                x1,
+                y1,
                 target,
             });
         }

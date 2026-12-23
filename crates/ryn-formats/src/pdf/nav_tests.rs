@@ -144,3 +144,33 @@ fn a_name_over_the_limit_has_no_destination() {
         Some(Destination { page: 0, top: None })
     );
 }
+
+#[test]
+fn the_top_of_a_destination_on_a_sideways_page_comes_from_its_left_value() {
+    let doc = "%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n\
+            2 0 obj << /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /MediaBox [0 0 612 792] >> endobj\n\
+            3 0 obj << /Type /Page /Rotate 90 >> endobj\n\
+            4 0 obj << /Type /Page /Rotate 180 >> endobj\n\
+            5 0 obj << /Type /Page /Rotate 270 >> endobj\n";
+    let doc = Document::load(doc.as_bytes()).unwrap();
+    let pages = doc.pages();
+    let nav = Navigator::new(&doc, &pages);
+    let top = |page: i64, kind: &[u8], numbers: &[Option<i64>]| {
+        let mut items = vec![Object::Int(page), Object::Name(kind.to_vec())];
+        items.extend(numbers.iter().map(|n| n.map_or(Object::Null, Object::Int)));
+        nav.destination(&Object::Array(items)).unwrap().top
+    };
+    for page in [0, 2] {
+        assert_eq!(top(page, b"FitH", &[Some(720)]), None);
+        assert_eq!(top(page, b"FitBH", &[Some(720)]), None);
+        assert_eq!(top(page, b"XYZ", &[None, Some(700), None]), None);
+    }
+    assert_eq!(top(0, b"XYZ", &[Some(100), None, None]), Some(100.0));
+    assert_eq!(top(2, b"XYZ", &[Some(100), None, None]), Some(512.0));
+    assert_eq!(top(0, b"FitV", &[Some(100)]), Some(100.0));
+    let rectangle = [Some(100), Some(200), Some(300), Some(500)];
+    assert_eq!(top(0, b"FitR", &rectangle), Some(100.0));
+    assert_eq!(top(2, b"FitR", &rectangle), Some(312.0));
+    assert_eq!(top(1, b"FitR", &rectangle), Some(200.0));
+    assert_eq!(top(1, b"FitH", &[Some(720)]), Some(720.0));
+}
