@@ -206,6 +206,17 @@ pub fn test_output(log: &str, test: &str) -> Vec<String> {
     out
 }
 
+/// True if the last summary of nextest in `log` counts each test of the run: `Summary [ 2.0s]
+/// 9 tests run: ...`. A run that stopped early has `3/9 tests run`.
+pub fn nextest_ran_all(log: &str) -> bool {
+    log.lines()
+        .rev()
+        .find_map(|l| l.trim_start().strip_prefix("Summary ["))
+        .and_then(|rest| rest.split_once(']'))
+        .and_then(|(_, rest)| rest.split_whitespace().next())
+        .is_some_and(|count| count.parse::<u64>().is_ok())
+}
+
 /// True if `line` is a line of a result of nextest: a word in capitals (`PASS`, `FAIL`,
 /// `SLOW`, `SIGSEGV`, `LEAK-FAIL`) or `Summary`, then ` [`.
 fn is_result_line(line: &str) -> bool {

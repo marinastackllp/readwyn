@@ -15,6 +15,7 @@ use ryn_api::{
     DeviceInfo, ErrorKind,
 };
 use ryn_mtp::{Connected, Maker, MtpError, State};
+use ryn_text::text;
 
 use crate::DeviceSync;
 use crate::ereader::{self, Ereader};
@@ -224,6 +225,16 @@ impl DeviceSync<'_> {
             .map_err(|e| mtp_error(e, maker))
     }
 
+    /// Before the apply of a sync to the device at `mount`, which runs on the mirror that its
+    /// preview refreshed: refreshes the mirror only if a refresh after the preview failed.
+    /// Without it, the library would take the sync, and the write-back would then fail.
+    pub fn mtp_refresh_stale(&self, mount: &Path) -> ApiResult<()> {
+        if self.holds_mtp_mirror(mount) && self.host.device_sync_fields().mtp.stale(mount) {
+            self.mtp_refresh(mount)?;
+        }
+        Ok(())
+    }
+
     /// After a call that wrote to the device at `mount` (the apply of a sync, a send, a
     /// removal): writes each changed, new, or deleted file of its mirror to the device. A
     /// file that changed on the device since the refresh is not written: the error names the
@@ -256,6 +267,34 @@ impl DeviceSync<'_> {
         let value = result?;
         written?;
         Ok(value)
+    }
+
+    /// Before the library removes a book and the record of its path from the device at
+    /// `mount`: deletes the file on an MTP device. `path_of` gives the recorded path of the
+    /// book on the device with a key. The removal of the library then finds no file, and drops
+    /// the record. A file that the device keeps stays in its mirror too, so that the user can
+    /// remove it again. Nothing for a volume.
+    pub fn remove_from_mtp(
+        &self,
+        mount: &Path,
+        path_of: impl FnOnce(&str) -> ApiResult<Option<String>>,
+    ) -> ApiResult<()> {
+        if !self.holds_mtp_mirror(mount) {
+            return Ok(());
+        }
+        self.mtp_refresh(mount)?;
+        let device = self.ereader_at(mount)?;
+        let not_there = || ApiError::not_found(text!("core-device-book-not-there"));
+        let key = device.key_checked()?.ok_or_else(not_there)?;
+        let path = path_of(&key)?.ok_or_else(not_there)?;
+        let journal = self.removal_journal(&device)?;
+        let removed = device
+            .remove_book(&path, journal.as_deref())
+            .and_then(|_| self.mtp_write_back(mount));
+        if removed.is_err() {
+            self.host.device_sync_fields().mtp.undo(mount);
+        }
+        removed
     }
 
     /// The error of the fault `error` of the MTP device at `mount`.

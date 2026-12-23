@@ -4,10 +4,12 @@
 //! kind `not-run`: it never reports "no fault".
 
 use std::collections::BTreeSet;
+use std::ffi::OsStr;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use crate::finding::{Kind, Observation, Why, last_lines, slug};
+use crate::finding::{Kind, Observation, State, Why, id_of, last_lines, slug};
 use crate::parse::{self, Verdict};
 use crate::run::{self, Ended};
 use crate::store::Pass;
@@ -31,7 +33,8 @@ const RUNS_ALONE: usize = 3;
 const MOST_RUNS_ALONE: usize = 10;
 /// Less free space than this, in GiB, on the host: no build runs.
 pub const HOST_FREE_GIB: u64 = 20;
-/// The commits of `main` that `tools/land check` reads.
+/// The fewest commits of `main` that `tools/land check` reads, and the window of the counts
+/// of `land-check`.
 const LAND_CHECK_COMMITS: usize = 20;
 /// The days of the log of the landings that the detector `landings` reads.
 const LANDING_DAYS: i64 = 7;
@@ -81,6 +84,8 @@ pub struct Outcome {
     pub passed: Vec<Pass>,
     /// One line for each detector: `<detector> <system>: ran in N s` or `did not run: why`.
     pub lines: Vec<String>,
+    /// The head of `main` that `land-check` read, for [`keep_land_check_head`].
+    pub land_check_head: Option<String>,
 }
 
 impl Outcome {
@@ -107,53 +112,112 @@ impl Outcome {
         self.found.extend(other.found);
         self.passed.extend(other.passed);
         self.lines.extend(other.lines);
+        self.land_check_head = other.land_check_head.or(self.land_check_head.take());
     }
 }
 
+/// The name of the finding of the inbox file `file`: `slow-start` for `slow-start.txt`. Each
+/// other file name can give the same slug as another file, so its name ends with a hash of
+/// the file name. With `text`, the name is of a second fault in a file of the same name.
+fn inbox_name(file: &OsStr, text: Option<&str>) -> String {
+    let stem = Path::new(file).file_stem().unwrap_or(file);
+    let stem = slug(&stem.to_string_lossy());
+    if text.is_none() && !stem.is_empty() && file == OsStr::new(&format!("{stem}.txt")) {
+        return stem;
+    }
+    let whole = [file.as_encoded_bytes(), text.unwrap_or_default().as_bytes()].concat();
+    let hash = ryn_hash::fnv1a_32(&whole);
+    format!("{stem}-{hash:08x}")
+        .trim_start_matches('-')
+        .to_owned()
+}
+
+/// The text of the file `path`. A byte order mark names UTF-16. In UTF-8, a wrong byte is
+/// U+FFFD.
+fn read_text(path: &Path) -> io::Result<String> {
+    let bytes = std::fs::read(path)?;
+    let utf16 = |unit: fn([u8; 2]) -> u16| {
+        let units: Vec<u16> = bytes[2..]
+            .chunks_exact(2)
+            .map(|pair| unit([pair[0], pair[1]]))
+            .collect();
+        String::from_utf16_lossy(&units)
+    };
+    Ok(match bytes.as_slice() {
+        [0xff, 0xfe, ..] => utf16(u16::from_le_bytes),
+        [0xfe, 0xff, ..] => utf16(u16::from_be_bytes),
+        _ => String::from_utf8_lossy(&bytes)
+            .trim_start_matches('\u{feff}')
+            .to_owned(),
+    })
+}
+
 /// The detector `owner`: each file of `inbox/` becomes a finding, and moves to `inbox/read/`.
+/// A file that does not read stays there, with a finding of the kind `not-run`.
+/// A file with the name of an earlier one finds its fault again. If that fault is not landed
+/// yet and the text is another one, the file is a fault of its own.
 /// Its pass confirms each landed finding of `owner` whose landing the checked commit holds.
 pub fn owner(context: &Context) -> Outcome {
     let mut outcome = Outcome::default();
     let inbox = context.state.join("inbox");
     let read = inbox.join("read");
-    let mut files: Vec<PathBuf> = std::fs::read_dir(&inbox)
-        .map(|entries| {
-            entries
-                .flatten()
-                .map(|e| e.path())
-                .filter(|p| p.is_file())
-                .filter(|p| {
-                    !p.file_name()
-                        .is_some_and(|n| n.to_string_lossy().starts_with('.'))
-                })
-                .collect()
-        })
-        .unwrap_or_default();
+    let command = "none: the owner wrote the fault in free text";
+    let entries = std::fs::read_dir(&inbox)
+        .and_then(|entries| entries.map(|e| Ok(e?.path())).collect::<io::Result<_>>());
+    let mut files: Vec<PathBuf> = match entries {
+        Ok(files) => files,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Vec::new(),
+        Err(e) => {
+            let why = Why::machine(format!("{}: {e}", inbox.display()));
+            outcome.not_run("owner", "any", "inbox", command, &why);
+            return outcome;
+        }
+    };
+    // A file whose kind does not read stays in the list: its read gives the error.
+    files.retain(|p| {
+        let hidden = p
+            .file_name()
+            .is_some_and(|n| n.to_string_lossy().starts_with('.'));
+        !hidden && !std::fs::metadata(p).is_ok_and(|m| !m.is_file())
+    });
     files.sort();
+    let store = crate::store::Store {
+        dir: context.state.clone(),
+    };
     for file in files {
-        let Ok(text) = std::fs::read_to_string(&file) else {
+        let Some(file_name) = file.file_name() else {
             continue;
         };
-        let stem = file
-            .file_stem()
-            .map(|s| s.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        let name = slug(&stem);
-        let seen = Observation::new(
-            "owner",
-            Kind::Fault,
-            "any",
-            &name,
-            "none: the owner wrote the fault in free text",
-        )
-        .with_output(text.lines().take(200).map(str::to_owned).collect());
+        let mut name = inbox_name(file_name, None);
+        let text = match read_text(&file) {
+            Ok(text) => text,
+            Err(e) => {
+                let why = Why::machine(format!("{}: {e}", file.display()));
+                outcome.not_run("owner", "any", &name, command, &why);
+                continue;
+            }
+        };
+        let output: Vec<String> = text.lines().take(200).map(str::to_owned).collect();
+        let earlier = store.get(&id_of("owner", &name, "any", Kind::Fault));
+        if earlier.ok().flatten().is_some_and(|f| {
+            matches!(f.state, State::Open | State::InRepair | State::Escalated)
+                && f.output != output
+        }) {
+            name = inbox_name(file_name, Some(&text));
+        }
+        let seen =
+            Observation::new("owner", Kind::Fault, "any", &name, command).with_output(output);
         outcome.found.push(seen);
         let _ = std::fs::create_dir_all(&read);
-        if let Some(file_name) = file.file_name() {
-            let _ = std::fs::rename(&file, read.join(file_name));
+        let mut kept = read.join(file_name);
+        let mut number = 1;
+        while kept.exists() {
+            number += 1;
+            kept = read.join(format!("{number}-{}", file_name.to_string_lossy()));
         }
+        let _ = std::fs::rename(&file, kept);
     }
-    // The pass confirms only a landed finding of `owner` (`store::NO_RERUN`).
+    // The pass confirms only a landed or a not-run finding of `owner` (`store::NO_RERUN`).
     outcome.passed.push(Pass::all("owner", "any"));
     outcome.ran("owner", "any", 0);
     outcome
@@ -164,12 +228,22 @@ pub fn owner(context: &Context) -> Outcome {
 /// landings whose journey passed only at its second run (`ryn_land::journey::SECOND_RUN`):
 /// one finding, `journey-gate`, with a line for each. For a finding with a landing that the
 /// checked commit holds ([`landing_of`]), it counts only the lines whose checked merge holds
-/// the landing and is not the landing ([`after_landing`]); with no such line yet, it gives no
-/// verdict on that finding.
+/// the landing and is not the landing ([`after_landing`]). If they do not show the fault, and
+/// the check of the finding passed in none of them ([`check_passed`]), it gives no verdict on
+/// that finding.
 pub fn landings(context: &Context) -> Outcome {
     let mut outcome = Outcome::default();
     let path = context.state.join("landings.log");
-    let text = std::fs::read_to_string(&path).unwrap_or_default();
+    let command = format!("read {}", path.display());
+    let text = match read_text(&path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => String::new(),
+        Err(e) => {
+            let why = Why::machine(format!("{}: {e}", path.display()));
+            outcome.not_run("landings", "linux", "run", &command, &why);
+            return outcome;
+        }
+    };
     let since = context.now - time::Duration::days(LANDING_DAYS);
     let lines: Vec<parse::Landing> = text
         .lines()
@@ -179,7 +253,6 @@ pub fn landings(context: &Context) -> Outcome {
                 .is_ok_and(|t| t >= since)
         })
         .collect();
-    let command = format!("read {}", path.display());
     let all: Vec<&parse::Landing> = lines.iter().collect();
     let mut found = landings_found(&all, &command);
     let mut no_verdict = Vec::new();
@@ -200,17 +273,15 @@ pub fn landings(context: &Context) -> Outcome {
             .iter()
             .filter(|l| tips.contains(l.tip.as_str()))
             .collect();
-        if after.is_empty() {
+        let again = landings_found(&after, &command)
+            .into_iter()
+            .find(|seen| seen.name == finding.name);
+        if again.is_none() && !after.iter().any(|l| check_passed(l, &finding.name)) {
             let line = no_verdict_line("landings linux", &finding.name, landing);
             outcome.lines.push(line);
             no_verdict.push(finding.name.clone());
-            continue;
         }
-        found.extend(
-            landings_found(&after, &command)
-                .into_iter()
-                .filter(|seen| seen.name == finding.name),
-        );
+        found.extend(again);
     }
     outcome.found.extend(found);
     outcome
@@ -218,6 +289,23 @@ pub fn landings(context: &Context) -> Outcome {
         .push(Pass::except("landings", "linux", no_verdict));
     outcome.ran("landings", "any", 0);
     outcome
+}
+
+/// The name of the finding of a journey that passed only at its second run.
+fn journey_name() -> String {
+    format!("journey-{}", ryn_land::journey::JOURNEY)
+}
+
+/// True if the check of the finding `name` passed in `landing`: the journey, or each step
+/// up to the tests of the gate. A failed step can stop before it ran the test of `name`, and
+/// a landing of documents only runs no test.
+fn check_passed(landing: &parse::Landing, name: &str) -> bool {
+    use ryn_land::record;
+    if name == journey_name() {
+        return landing.journey.starts_with("pass");
+    }
+    let mut steps = record::QUICK.iter().chain(&record::GATE);
+    landing.macos != "skipped" && !steps.any(|s| landing.failed_checks.iter().any(|c| c == s))
 }
 
 /// The findings of the detector `landings` in the lines `lines` of the log of the landings.
@@ -253,7 +341,7 @@ fn landings_found(lines: &[&parse::Landing], command: &str) -> Vec<Observation> 
         .map(|l| format!("{} {} {}: journey {}", l.time, l.branch, l.tip, l.journey))
         .collect();
     if !late.is_empty() {
-        let name = format!("journey-{}", ryn_land::journey::JOURNEY);
+        let name = journey_name();
         found.push(
             Observation::new("landings", Kind::Unstable, "linux", &name, command).with_output(late),
         );
@@ -274,10 +362,7 @@ fn landing_of<'a>(
     finding: &'a crate::finding::Finding,
     head: &str,
 ) -> Option<&'a str> {
-    let after_fix = matches!(
-        finding.state,
-        crate::finding::State::Landed | crate::finding::State::Confirmed
-    );
+    let after_fix = matches!(finding.state, State::Landed | State::Confirmed);
     finding
         .landing
         .as_deref()
@@ -299,41 +384,75 @@ fn after_landing<'a>(tree: &Path, landing: &str, commits: &[&'a str]) -> BTreeSe
         .collect()
 }
 
-/// The line of a detector `what` that gives no verdict on the name `name`: no landing came
-/// after the landing commit of its finding yet.
+/// The line of a detector `what` that gives no verdict on the name `name`: no landing after
+/// the landing commit of its finding ran its check yet.
 fn no_verdict_line(what: &str, name: &str, landing: &str) -> String {
     format!(
-        "{what}: no verdict on {name}: no landing after its landing {} yet",
+        "{what}: no verdict on {name}: no landing after its landing {} ran its check yet",
         short(landing)
     )
 }
 
 /// The range of the last `LAND_CHECK_COMMITS` landings of `origin/main` in `tree`. A younger
 /// repository has fewer: the range then starts after its first commit, which no landing made.
-fn land_check_range(tree: &Path) -> String {
+/// The range starts at the oldest commit of `starts` that is older.
+fn land_check_range(tree: &Path, starts: &[String]) -> String {
     let newest = format!("--max-count={}", LAND_CHECK_COMMITS + 1);
     let line = crate::detect::git(
         tree,
         &["rev-list", "--first-parent", &newest, "origin/main"],
     )
     .unwrap_or_default();
-    match line.lines().last() {
-        Some(first) if line.lines().count() <= LAND_CHECK_COMMITS => {
-            format!("{first}..origin/main")
+    let newest = match line.lines().last() {
+        Some(first) if line.lines().count() <= LAND_CHECK_COMMITS => first.to_owned(),
+        _ => format!("origin/main~{LAND_CHECK_COMMITS}"),
+    };
+    let start = starts.iter().fold(newest, |start, commit| {
+        if holds(tree, commit, &start) {
+            commit.clone()
+        } else {
+            start
         }
-        _ => format!("origin/main~{LAND_CHECK_COMMITS}..origin/main"),
-    }
+    });
+    format!("{start}..origin/main")
 }
 
-/// The detector `land-check`: `tools/land check` of the last 20 commits of `main`. A commit
-/// without a good record is a finding. Three landings or more without a macOS check are a
+/// The file of the state folder with the head of `main` that the last `land-check` read.
+const LAND_CHECK_HEAD: &str = "land-check.head";
+
+/// Keeps the `head` that a run of `land-check` read, in the state folder `state`. Call it
+/// only after the record of the findings of that run: the next run does not read them again.
+pub fn keep_land_check_head(state: &Path, head: &str) -> std::io::Result<()> {
+    std::fs::write(state.join(LAND_CHECK_HEAD), format!("{head}\n"))
+}
+
+/// The detector `land-check`: `tools/land check` of the commits of `main` after the last run
+/// ([`LAND_CHECK_HEAD`]), of each commit whose finding is landed, and of the last 20 at
+/// least. A commit without a good record is a finding, and only a commit that the check read
+/// passes. In the last 20, three landings or more without a macOS check are a
 /// finding of the kind `not-run`, and so are three without the journey, and three in a row
 /// whose macOS VM did not answer. For each of these three findings with a landing that
 /// `origin/main` holds ([`landing_of`]), it counts only the landings after the landing
 /// ([`window_after`]); with none yet, it gives no verdict on that finding.
 pub fn land_check(context: &Context) -> Outcome {
     let mut outcome = Outcome::default();
-    let range = land_check_range(&context.tree);
+    let store = crate::store::Store {
+        dir: context.state.clone(),
+    };
+    let last = std::fs::read_to_string(context.state.join(LAND_CHECK_HEAD)).unwrap_or_default();
+    let mut starts = vec![last.trim().to_owned()];
+    starts.extend(
+        store
+            .all()
+            .unwrap_or_default()
+            .iter()
+            .filter(|f| f.detector == "land-check" && f.kind == Kind::Fault)
+            .filter(|f| f.state == State::Landed)
+            .map(|f| format!("{}^1", f.name)),
+    );
+    // Before the check, which fetches: a commit that comes now is in the next range too.
+    let head = crate::detect::git(&context.tree, &["rev-parse", "origin/main"]).ok();
+    let range = land_check_range(&context.tree, &starts);
     let words = ["tools/land", "check", range.as_str()];
     let command = words.join(" ");
     let ended = run::run(
@@ -359,10 +478,13 @@ pub fn land_check(context: &Context) -> Outcome {
                 .with_output(vec![line]),
         );
     }
-    outcome.passed.push(Pass::all("land-check", "any"));
-    let store = crate::store::Store {
-        dir: context.state.clone(),
-    };
+    outcome.land_check_head = head;
+    let mut passed = vec!["run".to_owned()];
+    passed.extend(landed_commits(&ended.text));
+    outcome
+        .passed
+        .push(Pass::these("land-check", "any", passed));
+    let text = newest_landings(&ended.text);
     // The window of the finding `name` of `system`: the output, or its landings after the
     // landing of the finding. None: no verdict.
     let mut window = |system: &str, name: &str| -> Option<(String, String)> {
@@ -371,9 +493,9 @@ pub fn land_check(context: &Context) -> Outcome {
         let cut = |f| landing_of(&context.tree, f, "origin/main");
         let Some(landing) = finding.as_ref().and_then(cut) else {
             let what = format!("of the last {LAND_CHECK_COMMITS} landings");
-            return Some((ended.text.clone(), what));
+            return Some((text.clone(), what));
         };
-        match window_after(&context.tree, &ended.text, landing) {
+        match window_after(&context.tree, &text, landing) {
             Some(text) => Some((text, format!("of the landings after {}", short(landing)))),
             None => {
                 let line = no_verdict_line(&format!("land-check {system}"), name, landing);
@@ -468,38 +590,70 @@ pub fn land_check(context: &Context) -> Outcome {
     outcome
 }
 
-/// The output of `tools/land check` with only the lines of the landings after the commit
-/// `landing` ([`after_landing`]): each line `COMMIT landed ...`, `macOS not checked: COMMIT
-/// ...`, and `journey not checked: COMMIT ...` of such a landing. None if no landing came
-/// after it yet.
-fn window_after(tree: &Path, text: &str, landing: &str) -> Option<String> {
-    let commit_of = |line: &str| -> Option<String> {
-        let rest = line
-            .strip_prefix("macOS not checked: ")
-            .or_else(|| line.strip_prefix("journey not checked: "))
-            .unwrap_or(line);
-        let (commit, _) = rest.split_once(' ')?;
-        let hex = !commit.is_empty() && commit.chars().all(|c| c.is_ascii_hexdigit());
-        hex.then(|| commit.to_owned())
-    };
-    let landed: Vec<String> = text
-        .lines()
+/// The commit of a line of `tools/land check`: `COMMIT VERDICT ...`, `macOS not checked:
+/// COMMIT ...`, or `journey not checked: COMMIT ...`.
+fn commit_of(line: &str) -> Option<&str> {
+    let rest = line
+        .strip_prefix("macOS not checked: ")
+        .or_else(|| line.strip_prefix("journey not checked: "))
+        .unwrap_or(line);
+    let (commit, _) = rest.split_once(' ')?;
+    let hex = !commit.is_empty() && commit.chars().all(|c| c.is_ascii_hexdigit());
+    hex.then_some(commit)
+}
+
+/// The commits of the lines `COMMIT landed ...` of `text`.
+fn landed_commits(text: &str) -> Vec<String> {
+    text.lines()
         .filter(|l| {
             l.split_once(' ')
                 .is_some_and(|(_, rest)| rest.starts_with("landed"))
         })
         .filter_map(commit_of)
+        .map(str::to_owned)
+        .collect()
+}
+
+/// The lines of `text` whose commit ([`commit_of`]) is one of `commits`.
+fn lines_of(text: &str, commits: &BTreeSet<&str>) -> String {
+    let lines: Vec<&str> = text
+        .lines()
+        .filter(|l| commit_of(l).is_some_and(|c| commits.contains(c)))
         .collect();
+    lines.join("\n")
+}
+
+/// The output of `tools/land check` with only the lines of its last `LAND_CHECK_COMMITS`
+/// commits. The output names the newest commit first.
+fn newest_landings(text: &str) -> String {
+    let mut newest = BTreeSet::new();
+    for commit in text.lines().filter_map(commit_of) {
+        if newest.len() < LAND_CHECK_COMMITS {
+            newest.insert(commit);
+        }
+    }
+    lines_of(text, &newest)
+}
+
+/// The output of `tools/land check` with only the lines of the landings after the commit
+/// `landing` ([`after_landing`]): each line `COMMIT landed ...`, `macOS not checked: COMMIT
+/// ...`, and `journey not checked: COMMIT ...` of such a landing. None if no landing came
+/// after it yet. A landing of documents only runs none of these checks: it does not count.
+fn window_after(tree: &Path, text: &str, landing: &str) -> Option<String> {
+    let checked: Vec<&str> = text
+        .lines()
+        .filter(|l| {
+            !l.split_once(' ')
+                .is_some_and(|(_, rest)| rest.starts_with("landed (documents only)"))
+        })
+        .collect();
+    let landed = landed_commits(&checked.join("\n"));
     let landed: Vec<&str> = landed.iter().map(String::as_str).collect();
     let after = after_landing(tree, landing, &landed);
     if after.is_empty() {
         return None;
     }
-    let lines: Vec<&str> = text
-        .lines()
-        .filter(|l| commit_of(l).is_some_and(|c| after.contains(c.as_str())))
-        .collect();
-    Some(lines.join("\n"))
+    Some(lines_of(text, &after))
 }
 
 /// The detector `co-change`: the share of wide commits. It counts the newest
@@ -847,7 +1001,7 @@ pub(crate) fn workspace_members(tree: &Path) -> Result<Vec<parse::Member>, Strin
 /// The detector `gate`: the steps of `tools/land` on the commit (`ryn_land::land::QUICK`
 /// and `GATE`), then the daily set (`ryn_land::daily::DAILY_STEP`), each to its end. A test
 /// that fails in the step `nextest` or `daily` runs alone 3 times: if it passes once, it is
-/// unstable.
+/// unstable. If one of these steps did not run each test, no finding of a test passes.
 pub fn gate(context: &Context, host_full: Option<&str>) -> Outcome {
     let mut outcome = Outcome::default();
     let steps = ryn_land::land::QUICK
@@ -922,6 +1076,11 @@ pub fn gate(context: &Context, host_full: Option<&str>) -> Outcome {
             continue;
         }
         let tests = ryn_test_rules::log::failed_tests(&ended.text);
+        // 100 is the exit status of nextest for a run with a failed test.
+        let whole = ended.status == Some(100) && parse::nextest_ran_all(&ended.text);
+        if TEST_STEPS.contains(name) && !whole {
+            completed = false;
+        }
         if TEST_STEPS.contains(name) && !tests.is_empty() {
             let (found, closed) = failed_tests(context, &ended, &tests, &command);
             outcome.found.extend(found);
@@ -931,7 +1090,9 @@ pub fn gate(context: &Context, host_full: Option<&str>) -> Outcome {
                 completed = false;
                 synced = false;
             }
-            continue;
+            if closed || whole {
+                continue;
+            }
         }
         let mut output = diagnostics_or_tail(&ended);
         if !tests.is_empty() {

@@ -3,6 +3,7 @@
 //! worktree of a branch older than this tool. Each landing installs it if it is missing or
 //! old, and `tools/land check` reports its state.
 
+use std::io::ErrorKind;
 use std::path::PathBuf;
 
 use crate::git::Git;
@@ -45,11 +46,14 @@ pub fn path(git: &Git) -> Result<PathBuf, String> {
 
 /// The state of the hook of the clone of `git`.
 pub fn state(git: &Git) -> Result<State, String> {
-    Ok(match std::fs::read_to_string(path(git)?) {
-        Err(_) => State::Missing,
+    let path = path(git)?;
+    Ok(match std::fs::read_to_string(&path) {
         Ok(text) if text == HOOK => State::Current,
         Ok(text) if text.contains(MARK) => State::Old,
         Ok(_) => State::Foreign,
+        Err(e) if e.kind() == ErrorKind::NotFound => State::Missing,
+        Err(e) if e.kind() == ErrorKind::InvalidData => State::Foreign,
+        Err(e) => return Err(format!("{}: {e}", path.display())),
     })
 }
 

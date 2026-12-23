@@ -13,7 +13,9 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::Instant;
 
 use ryn_api::calls::*;
-use ryn_api::{BookId, BookQuery, LibraryInfo, NewHighlight, ReadingStatus, Timestamp};
+use ryn_api::{
+    BookId, BookQuery, LibraryInfo, NewHighlight, ReadOutcome, ReadingStatus, Timestamp,
+};
 use ryn_core::Core;
 use ryn_core::config::Paths;
 
@@ -76,12 +78,38 @@ fn slug(title: &str) -> String {
     out.trim_end_matches('-').to_owned()
 }
 
+fn first_inside<'a>(files: &'a [PathBuf], folder: &Path) -> Result<Option<&'a PathBuf>, String> {
+    if !folder.exists() {
+        return Ok(None);
+    }
+    let real = folder.canonicalize().map_err(|e| io(folder, e))?;
+    // Each step of the path counts: a link in the folder can lead to a file elsewhere.
+    Ok(files.iter().find(|file| {
+        std::path::absolute(file).is_ok_and(|file| {
+            file.ancestors().any(|step| {
+                step.canonicalize()
+                    .is_ok_and(|step| step.starts_with(&real))
+            })
+        })
+    }))
+}
+
 /// Gives each source book an EPUB 3 in `work/sources`, and returns their paths in the
 /// order of the source file names. Each source goes into a scratch library under `work`,
 /// which converts a book in an older format. A source that does not convert is left out.
+/// A source in a folder that this function clears is an error, and nothing is deleted.
 pub fn prepare_sources(files: &[PathBuf], work: &Path) -> Result<Vec<PathBuf>, String> {
     let scratch = work.join("convert-home");
     let out = work.join("sources");
+    for folder in [&scratch, &out] {
+        if let Some(file) = first_inside(files, folder)? {
+            return Err(format!(
+                "{}: this tool deletes {}: move the source books to another folder",
+                file.display(),
+                folder.display()
+            ));
+        }
+    }
     for folder in [&scratch, &out] {
         if folder.exists() {
             std::fs::remove_dir_all(folder).map_err(|e| io(folder, e))?;
@@ -443,9 +471,9 @@ pub fn add_reading_time_between(
 
 /// Finishes books of the library `name` under `home` on given days, as a reader does: each
 /// book of `finishes` (a title and an RFC 3339 time) becomes "Currently reading" 12 days
-/// before its time, has half its progress 5 days before, and is "Read" at its time. The
-/// read of each book then has that time as its end (the home `stats` of the speech
-/// checks). Returns the number of books.
+/// before its time, has half its progress 5 days before, and is "Read" at its time. A read
+/// that is open 12 days before is abandoned then, so that the finished read is a new one (the
+/// home `stats` of the speech checks). Returns the number of books.
 pub fn finish_books(
     home: &Path,
     name: &str,
@@ -474,6 +502,11 @@ pub fn finish_books(
             .ok_or_else(|| format!("no time in {at}"))?
             .0;
         clock.set(Timestamp(at - 12 * DAY));
+        let reads = core.book(&library.id, book).map_err(e)?.reads;
+        if reads.iter().any(|r| r.outcome == ReadOutcome::InProgress) {
+            core.set_status(&library.id, book, Some(ReadingStatus::DidNotFinish))
+                .map_err(e)?;
+        }
         core.set_status(&library.id, book, Some(ReadingStatus::CurrentlyReading))
             .map_err(e)?;
         clock.set(Timestamp(at - 5 * DAY));

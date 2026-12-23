@@ -239,3 +239,89 @@ fn the_report_names_each_list_of_the_tally_on_its_own_line() {
         assert!(lines.contains(&line.to_owned()), "{line}\n{lines:?}");
     }
 }
+
+/// A commit in `repo` with the message `subject`, which is the new `origin/main`. Returns the
+/// first 10 characters of its hash.
+fn land(repo: &Path, subject: &str) -> String {
+    let id = ["-c", "user.name=t", "-c", "user.email=t@t"];
+    let words = [&id[..], &["commit", "-q", "--allow-empty", "-m", subject]].concat();
+    git_in(repo, &words);
+    git_in(repo, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    git(repo, &["rev-parse", "--short=10", "HEAD"]).expect("hash")
+}
+
+/// Lands a stand-in `tools/land` in `repo`. Its `check RANGE` prints each commit of the range
+/// with its subject as the verdict, and fails if one is `no record`. If `repaired`, it takes
+/// `no record` for `landed`.
+fn land_stand_in(repo: &Path, repaired: bool) {
+    let wrapper = repo.join("tools").join("land");
+    std::fs::create_dir_all(wrapper.parent().expect("tools")).expect("tools");
+    let edit = if repaired { "s/no record/landed/" } else { "" };
+    ryn_test_rules::script::write(
+        &wrapper,
+        &format!(
+            "#!/bin/sh\ntext=$(git log --first-parent --abbrev=10 --format='%h %s' \"$2\" | \
+             sed '{edit}')\necho \"$text\"\ncase \"$text\" in *'no record'*) exit 1;; esac\n"
+        ),
+    );
+    git_in(repo, &["add", "tools/land"]);
+    land(repo, "landed  the tool");
+}
+
+fn only_land_check() -> Options {
+    Options {
+        only: Some(vec!["land-check".into()]),
+        ..Options::default()
+    }
+}
+
+#[test]
+fn land_check_reads_each_landing_after_its_last_run() {
+    use crate::finding::State;
+    let (dir, repo, store) = clone_and_store();
+    let (machine, _calls) = closed_machine(dir.path());
+    land_stand_in(&repo, false);
+    run_detect(&repo, &store, &only_land_check(), &machine).expect("detect");
+    let bad = land(&repo, "no record  the merge button");
+    let id = format!("land-check-{bad}-any");
+    for run in 1..=2 {
+        for _ in 0..21 {
+            land(&repo, "landed  x");
+        }
+        run_detect(&repo, &store, &only_land_check(), &machine).expect("detect");
+        // The second run does not read the commit: it does not say that it passed.
+        let state = store.need(&id).expect("the commit without a record").state;
+        assert_eq!(state, State::Open, "run {run}");
+    }
+}
+
+#[test]
+fn land_check_reads_the_commit_of_a_landed_repair_again() {
+    use crate::finding::State;
+    let (dir, repo, store) = clone_and_store();
+    let (machine, _calls) = closed_machine(dir.path());
+    land_stand_in(&repo, false);
+    for repaired in [false, true] {
+        let bad = land(&repo, "no record  x");
+        run_detect(&repo, &store, &only_land_check(), &machine).expect("detect");
+        let id = format!("land-check-{bad}-any");
+        store
+            .start(&id, &format!("repair/{id}"), "t")
+            .expect("start");
+        land_stand_in(&repo, repaired);
+        let fix = git(&repo, &["rev-parse", "HEAD"]).expect("fix");
+        store
+            .landed(&id, &fix, "t", &|_| Ok(crate::store::Changes::default()))
+            .expect("landed");
+        for _ in 0..21 {
+            land(&repo, "landed  x");
+        }
+        run_detect(&repo, &store, &only_land_check(), &machine).expect("detect");
+        let state = if repaired {
+            State::Confirmed
+        } else {
+            State::Open
+        };
+        assert_eq!(store.need(&id).expect("finding").state, state);
+    }
+}

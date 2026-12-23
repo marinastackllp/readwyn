@@ -131,8 +131,10 @@ impl VirtualDevice {
 struct Faults {
     /// Another program holds the device: each open fails.
     held: bool,
-    /// The device leaves the bus at its next write.
+    /// The device leaves the bus at its next write or delete.
     unplug_at_write: bool,
+    /// The fault of the next delete.
+    delete_fault: Option<MtpError>,
     /// The number of next opens that fail as the open of a busy device.
     busy_opens: usize,
 }
@@ -187,7 +189,7 @@ impl VirtualBus {
             .busy_opens = opens;
     }
 
-    /// The device at `location` leaves the bus at its next write: the write fails with
+    /// The device at `location` leaves the bus at its next write or delete, which fails with
     /// [`MtpError::Gone`].
     pub fn unplug_at_next_write(&self, location: u64) {
         self.shared
@@ -196,6 +198,16 @@ impl VirtualBus {
             .entry(location)
             .or_default()
             .unplug_at_write = true;
+    }
+
+    /// The next delete of the device at `location` fails with `fault`, and deletes nothing.
+    pub fn fail_next_delete(&self, location: u64, fault: MtpError) {
+        self.shared
+            .lock()
+            .faults
+            .entry(location)
+            .or_default()
+            .delete_fault = Some(fault);
     }
 
     /// The next call of the device at `location` fails as a call of a device that wants a
@@ -294,6 +306,22 @@ struct BandResponder {
     bus: VirtualBus,
 }
 
+impl BandResponder {
+    /// The unplug of [`VirtualBus::unplug_at_next_write`].
+    fn unplug_if_asked(&self) -> Result<(), MtpError> {
+        let unplug = {
+            let mut shared = self.bus.shared.lock();
+            let faults = shared.faults.entry(self.location).or_default();
+            std::mem::take(&mut faults.unplug_at_write)
+        };
+        if unplug {
+            self.bus.unplug(self.location);
+            return Err(MtpError::Gone);
+        }
+        Ok(())
+    }
+}
+
 impl Responder for BandResponder {
     fn model(&mut self) -> Option<String> {
         self.inner.model()
@@ -343,15 +371,7 @@ impl Responder for BandResponder {
     }
 
     fn write(&mut self, path: &str, bytes: Vec<u8>, modified: Option<i64>) -> Result<(), MtpError> {
-        let unplug = {
-            let mut shared = self.bus.shared.lock();
-            let faults = shared.faults.entry(self.location).or_default();
-            std::mem::take(&mut faults.unplug_at_write)
-        };
-        if unplug {
-            self.bus.unplug(self.location);
-            return Err(MtpError::Gone);
-        }
+        self.unplug_if_asked()?;
         if self.rules.blocks(path) {
             return Err(MtpError::Refused(path.to_owned()));
         }
@@ -361,6 +381,15 @@ impl Responder for BandResponder {
     fn delete(&mut self, path: &str) -> Result<(), MtpError> {
         if self.rules.hides(path) {
             return Err(MtpError::NotFound(path.to_owned()));
+        }
+        self.unplug_if_asked()?;
+        let fault = {
+            let mut shared = self.bus.shared.lock();
+            let faults = shared.faults.entry(self.location).or_default();
+            faults.delete_fault.take()
+        };
+        if let Some(fault) = fault {
+            return Err(fault);
         }
         self.inner.delete(path)
     }

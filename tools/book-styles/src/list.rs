@@ -70,22 +70,26 @@ pub fn read_list_at(path: &Path) -> Result<Vec<Book>, String> {
     serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))
 }
 
-/// Puts each book of `changed` in the place of the book with its id in the list of the
+/// Gives the SHA-256 of each book of `changed` to the book with its id in the list of the
 /// clone of the private repository, and writes that list. Gives the path of the list. The
 /// change reaches the other commands after a commit in the private repository, a new
 /// commit hash in `tools/private-files.commit`, and `tools/private-files fetch`.
 pub fn write_changed(changed: &[Book]) -> Result<PathBuf, String> {
     let path = list_of_the_clone()?;
     let mut list = read_list_at(&path)?;
-    for book in changed {
-        if let Some(slot) = list.iter_mut().find(|b| b.id == book.id) {
-            *slot = book.clone();
-        }
-    }
+    take_sha256(&mut list, changed);
     let mut text = serde_json::to_string_pretty(&list).map_err(|e| e.to_string())?;
     text.push('\n');
     fs::write(&path, text).map_err(|e| format!("{}: {e}", path.display()))?;
     Ok(path)
+}
+
+fn take_sha256(list: &mut [Book], changed: &[Book]) {
+    for book in changed {
+        if let Some(slot) = list.iter_mut().find(|b| b.id == book.id) {
+            slot.sha256.clone_from(&book.sha256);
+        }
+    }
 }
 
 impl Book {

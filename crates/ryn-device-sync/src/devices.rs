@@ -9,11 +9,11 @@ use std::time::Duration;
 
 use ryn_api::{
     ApiError, ApiResult, BookId, DeviceBackup, DeviceConnection, DeviceFile, DeviceFileFormat,
-    DeviceInfo, DeviceKind, DeviceOptions, ErrorKind, KnownDevice, LibraryId, OnDeviceConnect,
-    RestoreReport, SyncRecord, Timestamp,
+    DeviceInfo, DeviceKind, DeviceOptions, ErrorKind, ErrorMark, KnownDevice, LibraryId,
+    OnDeviceConnect, RestoreReport, SyncRecord, Timestamp,
 };
 use ryn_parse::clean::{clean_text, clean_value};
-use ryn_store::Event;
+use ryn_store::{Event, Store};
 
 use crate::ereader::{self, Ereader};
 use crate::{DeviceSync, config, store_error};
@@ -118,11 +118,32 @@ impl DeviceSync<'_> {
             .collect()
     }
 
-    /// Every device of every library, merged by key.
+    /// Runs `f` with the store of a library. `None` if the library does not open or read, or
+    /// if its folder is gone (a disk that is not connected). A fault of the computer is the
+    /// error, and so is a library that another process holds: its records are not known then.
+    pub(crate) fn with_store_that_opens<T>(
+        &self,
+        library: &LibraryId,
+        f: impl FnOnce(&mut Store) -> ApiResult<T>,
+    ) -> ApiResult<Option<T>> {
+        match ryn_host::with_store(self.host, library, f) {
+            Ok(out) => Ok(Some(out)),
+            Err(error) if error.mark == Some(ErrorMark::LibrariesClosed) => Err(error),
+            Err(error)
+                if error.kind == ErrorKind::Io
+                    && error.message != ryn_api::fault::Fault::FolderGone.message() =>
+            {
+                Err(self.host.refine_store_error(library, error))
+            }
+            Err(_) => Ok(None),
+        }
+    }
+
+    /// Every device of every library that opens, merged by key.
     pub fn known_devices_of_libraries(&self) -> ApiResult<Vec<KnownDevice>> {
         let mut known: Vec<KnownDevice> = Vec::new();
         for library in self.host.libraries()? {
-            let found = ryn_host::with_store(self.host, &library.id, |store| {
+            let found = self.with_store_that_opens(&library.id, |store| {
                 let cache = store.cache();
                 let mut out = Vec::new();
                 for device in cache.registered_devices().map_err(store_error)? {
@@ -132,7 +153,7 @@ impl DeviceSync<'_> {
                 }
                 Ok(out)
             })?;
-            for (device, books, last) in found {
+            for (device, books, last) in found.into_iter().flatten() {
                 match known.iter_mut().find(|k| k.key == device.key) {
                     Some(entry) => {
                         entry.first_synced = entry.first_synced.min(device.first_seen);
@@ -229,13 +250,13 @@ impl DeviceSync<'_> {
         forgotten
     }
 
-    pub fn options_for(&self, key: &str) -> DeviceOptions {
-        let settings = config::Settings::load(self.host.paths());
-        settings
+    pub fn options_for(&self, key: &str) -> ApiResult<DeviceOptions> {
+        let settings = config::Settings::read(self.host.paths())?;
+        Ok(settings
             .devices
             .get(key)
             .copied()
-            .unwrap_or(settings.device)
+            .unwrap_or(settings.device))
     }
 
     pub fn set_options_for(&self, key: &str, options: DeviceOptions) -> ApiResult<()> {
@@ -254,8 +275,8 @@ impl DeviceSync<'_> {
         })
     }
 
-    pub fn connect_action(&self) -> OnDeviceConnect {
-        config::Settings::load(self.host.paths()).on_device_connect
+    pub fn connect_action(&self) -> ApiResult<OnDeviceConnect> {
+        Ok(config::Settings::read(self.host.paths())?.on_device_connect)
     }
 
     pub fn set_connect_action(&self, action: OnDeviceConnect) -> ApiResult<()> {
@@ -400,8 +421,7 @@ impl DeviceSync<'_> {
         book: BookId,
         mount: &Path,
     ) -> ApiResult<()> {
-        let removed = self.remove_from_device_of(library, book, mount);
-        self.on_device(mount, self.after_device_write(mount, removed))
+        self.on_device(mount, self.remove_from_device_of(library, book, mount))
     }
 
     fn remove_from_device_of(
@@ -410,18 +430,16 @@ impl DeviceSync<'_> {
         book: BookId,
         mount: &Path,
     ) -> ApiResult<()> {
-        self.mtp_refresh(mount)?;
+        self.remove_from_mtp(mount, |key| {
+            ryn_host::with_store(self.host, library, |store| {
+                store.cache().device_path(book, key).map_err(store_error)
+            })
+        })?;
         let device = self.ereader_at(mount)?;
         let key = device
             .key_checked()?
             .ok_or_else(|| ApiError::not_found(text!("core-device-book-not-there")))?;
-        // A removal from a Kindle that stopped after its book went finishes first: the
-        // files beside the book go.
-        let backups = self.host.paths().app_support.join("kobo-backups");
-        let journal = matches!(device, Ereader::Kindle(_)).then_some(backups.as_path());
-        if journal.is_some() {
-            self.finish_stopped_writes(&device)?;
-        }
+        let journal = self.removal_journal(&device)?;
         ryn_host::with_store(self.host, library, |store| {
             let path = store
                 .cache()
@@ -430,7 +448,7 @@ impl DeviceSync<'_> {
                 .ok_or_else(|| ApiError::not_found(text!("core-device-book-not-there")))?;
             // A file that is gone already is the end of a removal that stopped before the
             // record of its path: the record goes now.
-            device.remove_book(&path, journal)?;
+            device.remove_book(&path, journal.as_deref())?;
             ryn_host::store::append(
                 store,
                 vec![Event::DevicePathSet {
@@ -440,6 +458,16 @@ impl DeviceSync<'_> {
                 }],
             )
         })
+    }
+
+    /// The folder of the journal of a removal from `device`: only a Kindle keeps one. A removal
+    /// that stopped after its book went finishes first: the files beside the book go.
+    pub(crate) fn removal_journal(&self, device: &Ereader) -> ApiResult<Option<PathBuf>> {
+        if !matches!(device, Ereader::Kindle(_)) {
+            return Ok(None);
+        }
+        self.finish_stopped_writes(device)?;
+        Ok(Some(self.host.paths().app_support.join("kobo-backups")))
     }
 
     /// Ejects the device at `mount` after a write to it ends. An Android Tolino adds the

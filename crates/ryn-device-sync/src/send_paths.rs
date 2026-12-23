@@ -5,7 +5,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
-use ryn_api::{ApiResult, BookId, ErrorKind, LibraryId};
+use ryn_api::{ApiResult, BookId, LibraryId};
 use ryn_device::files::{fat_form, fat_names_checked, numbered_path, stored_path_checked};
 use ryn_store::Store;
 
@@ -157,28 +157,13 @@ impl DeviceSync<'_> {
             if &info.id == library {
                 continue;
             }
-            let recorded = ryn_host::with_store(self.host, &info.id, |store| {
+            // A fault of the computer stops the send: it never goes on as if the library
+            // recorded nothing.
+            let recorded = self.with_store_that_opens(&info.id, |store| {
                 store.cache().live_device_paths(&key).map_err(store_error)
-            });
-            match recorded {
-                Ok(recorded) => {
-                    for (_, path) in recorded {
-                        paths.insert(fat_form(&path));
-                    }
-                }
-                // A fault of the computer (a disk error, a read-only disk, no access) stops the
-                // send with the message of the fault of the Mac, found by a probe of the
-                // folders of that library: the send never goes on as if the library recorded
-                // nothing, and a later step of the e-reader never gives the fault an e-reader
-                // message. A library whose folder is gone (a volume that is not there) gives
-                // none, as a library that does not open for another reason.
-                Err(error)
-                    if error.kind == ErrorKind::Io
-                        && error.message != ryn_api::fault::Fault::FolderGone.message() =>
-                {
-                    return Err(self.host.refine_store_error(&info.id, error));
-                }
-                Err(_) => {}
+            })?;
+            for (_, path) in recorded.into_iter().flatten() {
+                paths.insert(fat_form(&path));
             }
         }
         Ok(paths)

@@ -1453,8 +1453,8 @@ impl Client {
 
     /// A device call that the background server of this Mac runs on the device at `mount`.
     /// For the mirror of an MTP device, this process holds the session: it refreshes the
-    /// mirror before the call if `refresh`, and writes the mirror back to the device after
-    /// it if `writes`. Nothing for a volume.
+    /// mirror before the call if `refresh` or if the last refresh failed, and writes the
+    /// mirror back to the device after it if `writes`. Nothing for a volume.
     fn through_mirror<T>(
         &self,
         mount: &Path,
@@ -1464,6 +1464,8 @@ impl Client {
     ) -> ApiResult<T> {
         if refresh {
             self.local.mtp_refresh(mount)?;
+        } else {
+            self.local.device_sync().mtp_refresh_stale(mount)?;
         }
         let result = call();
         if writes {
@@ -1473,6 +1475,24 @@ impl Client {
             return Ok(value);
         }
         result
+    }
+
+    /// Deletes the file of `book` from an MTP device at `mount`, before the server drops the
+    /// record of its path (`DeviceSync::remove_from_mtp`). Nothing for a volume.
+    fn remove_from_mtp(
+        &self,
+        wired: &Wired,
+        library: &LibraryId,
+        book: BookId,
+        mount: &Path,
+    ) -> ApiResult<()> {
+        self.local.device_sync().remove_from_mtp(mount, |key| {
+            let paths = wired.book_device_paths(library, book)?;
+            Ok(paths
+                .into_iter()
+                .find(|(of, _, _)| of == key)
+                .map(|(_, path, _)| path))
+        })
     }
 
     fn first_device(&self) -> ApiResult<DeviceInfo> {
@@ -2060,6 +2080,9 @@ impl SyncCalls for Client {
                 },
             });
         };
+        if let Some(mount) = mount.as_deref() {
+            self.local.device_sync().mtp_refresh_stale(mount)?;
+        }
         // The copy of this preview. The copies of the other previews stay if the server
         // refuses the apply: the server may still apply them.
         let mut copy = {
@@ -2256,11 +2279,13 @@ impl SyncCalls for Client {
         let Some(wired) = self.remote_wired() else {
             return self.on_host(|host| match host {
                 Host::InProcess(server) => server.core().remove_from_device(library, book, device),
-                Host::Socket(wired) => self.through_mirror(device, true, true, || {
+                Host::Socket(wired) => {
+                    self.remove_from_mtp(wired, library, book, device)?;
                     wired.remove_from_device(library, book, device)
-                }),
+                }
             });
         };
+        self.remove_from_mtp(&wired, library, book, device)?;
         // The key of the e-reader at `device`: the recorded paths of the book name it.
         let key = self
             .local
@@ -2289,7 +2314,6 @@ impl SyncCalls for Client {
                 wired.remove_from_device(library, book, server)
             })?;
         copy.write_back(&wired)?;
-        self.local.mtp_write_back(device)?;
         Ok(())
     }
 
