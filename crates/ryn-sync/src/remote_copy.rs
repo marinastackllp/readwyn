@@ -42,8 +42,9 @@ pub struct RemoteCopy {
     pub account: String,
     /// Each book on a shelf of the account.
     pub books: Vec<RemoteBook>,
-    /// The number of books on each shelf that the copy counts: each shelf of a status, and
-    /// each shelf that is not exclusive.
+    /// The number of books on each shelf that the copy counts: each exclusive shelf of a
+    /// status, and each shelf that is not exclusive and has no name of a status. Empty if the
+    /// service gives no list of its shelves.
     pub shelf_counts: BTreeMap<String, u64>,
     /// The time of the last read of the whole list.
     pub full_read_at: Timestamp,
@@ -75,11 +76,12 @@ fn counted_shelves(book: &BookState) -> BTreeSet<String> {
 
 /// The shelves of `counts` that the copy counts: each shelf that is not exclusive, and each
 /// exclusive shelf that is a status. An exclusive shelf of the user that is no status is no
-/// shelf of the library (`GoodreadsService::fetch_library`).
+/// shelf of the library, and a shelf named like a status that is not exclusive is none either
+/// (`GoodreadsService::fetch_library`).
 fn counted(counts: &[ShelfCount]) -> BTreeMap<String, u64> {
     counts
         .iter()
-        .filter(|c| !c.exclusive || c.name.parse::<ryn_api::ReadingStatus>().is_ok())
+        .filter(|c| c.exclusive == c.name.parse::<ryn_api::ReadingStatus>().is_ok())
         .map(|c| (c.name.clone(), c.books))
         .collect()
 }
@@ -104,6 +106,12 @@ fn pages(books: u64) -> u64 {
 }
 
 impl RemoteCopy {
+    /// Whether a book of the account can have `status`: only an exclusive shelf takes a book
+    /// off the exclusive shelf that it is on. True if the service gives no list of its shelves.
+    pub fn takes_status(&self, status: ryn_api::ReadingStatus) -> bool {
+        self.shelf_counts.is_empty() || self.shelf_counts.contains_key(status.as_str())
+    }
+
     /// Adds `delta` to the count of each shelf that `book` left or joined between `before`
     /// and `after`.
     fn count_move(&mut self, before: Option<&BookState>, after: Option<&BookState>) {

@@ -122,6 +122,7 @@ fn edition_b_in_the_library() -> Candidate {
         last_synced: None,
         base: None,
         progress_sent: None,
+        status_stays: false,
     }
 }
 

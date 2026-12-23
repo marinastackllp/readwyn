@@ -25,6 +25,7 @@ Nothing goes to Goodreads before you click "Sync". If nothing differs, the sheet
 - The status, the shelves, the rating, the review with its spoiler flag, and the date read.
 - Not the progress. To send the progress of one book, see [Send your reading progress to Goodreads](@/help/send-your-reading-progress-to-goodreads.md). The review lists the books with the status "Reading" whose progress differs from the last progress sent, under "Progress · not part of the sync".
 - Only an exclusive Goodreads shelf sets the status, for example "read" or "currently-reading". A normal shelf with a name like a status, for example "next-up", is left out: the sync neither sets the status from it nor brings it in as a shelf, and it stays on Goodreads.
+- A status goes to Goodreads only if your account has an exclusive shelf with its name. Goodreads always has "to-read", "currently-reading", and "read". For "Next up" and "Did not finish", make the exclusive shelves "next-up" and "did-not-finish" on goodreads.com. Without them, the book keeps its status in Readwyn and its shelf on Goodreads.
 - The date read is a day, in the time zone of this computer. Readwyn keeps it only for a book with the status "Read": the date of a book on another Goodreads shelf stays on Goodreads, and comes in when the book goes onto "read" there. A read book without a date read on Goodreads comes in without a date.
 - Goodreads keeps whole stars. A rating of 3.5 stars goes there as 4 stars, and your 3.5 stars stay in Readwyn: the 4 stars never come back.
 

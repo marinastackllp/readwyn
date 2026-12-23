@@ -1433,3 +1433,80 @@ fn a_book_without_a_goodreads_id_links_to_the_edition_of_its_work_on_a_shelf() {
         Some("234225")
     );
 }
+
+/// The status of Piranesi in the library.
+fn status_of_piranesi(env: &Env, lib: &ryn_api::LibraryId) -> Option<ReadingStatus> {
+    env.core.book(lib, BookId(7)).unwrap().row.status
+}
+
+/// The values of `field` in the forms that the syncs sent to Goodreads.
+fn sent_values(env: &Env, field: &str) -> Vec<String> {
+    env.http
+        .requests()
+        .iter()
+        .filter(|r| matches!(r.method, Method::Post | Method::Put))
+        .flat_map(|r| r.form_fields())
+        .filter(|(name, _)| name == field)
+        .map(|(_, value)| value)
+        .collect()
+}
+
+#[test]
+fn a_status_whose_goodreads_shelf_is_not_exclusive_stays_in_the_library() {
+    let env = Env::new();
+    let lib = env.imported();
+    fake_goodreads(&env);
+    connect(&env);
+    let shelves: String = [
+        ("read", true),
+        ("currently-reading", true),
+        ("to-read", true),
+        ("did-not-finish", false),
+        ("favorites", false),
+    ]
+    .iter()
+    .map(|(name, exclusive)| {
+        format!(
+            "<user_shelf><name>{name}</name><book_count>1</book_count>\
+             <exclusive_flag>{exclusive}</exclusive_flag></user_shelf>"
+        )
+    })
+    .collect();
+    env.http.on(
+        Method::Get,
+        &format!("{GR}/shelf/list.xml"),
+        Response::ok(format!(
+            "<GoodreadsResponse><shelves start=\"1\" end=\"5\" total=\"5\">{shelves}</shelves></GoodreadsResponse>"
+        )),
+    );
+    env.core
+        .set_status(&lib, BookId(7), Some(ReadingStatus::CurrentlyReading))
+        .unwrap();
+    only_piranesi(
+        &env,
+        "currently-reading",
+        "",
+        "Mon Jan 08 10:00:00 +0000 2024",
+    );
+    sync_all(&env.core, &lib, "goodreads").unwrap();
+
+    // The normal shelf takes no book off "currently-reading" on Goodreads.
+    env.core
+        .set_status(&lib, BookId(7), Some(ReadingStatus::DidNotFinish))
+        .unwrap();
+    for _ in 0..2 {
+        sync_all(&env.core, &lib, "goodreads").unwrap();
+        assert_eq!(
+            status_of_piranesi(&env, &lib),
+            Some(ReadingStatus::DidNotFinish)
+        );
+    }
+    assert!(!sent_values(&env, "name").contains(&"did-not-finish".to_owned()));
+
+    // A status with an exclusive shelf goes as before.
+    env.core
+        .set_status(&lib, BookId(7), Some(ReadingStatus::ToRead))
+        .unwrap();
+    sync_all(&env.core, &lib, "goodreads").unwrap();
+    assert!(sent_values(&env, "name").contains(&"to-read".to_owned()));
+}

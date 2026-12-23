@@ -46,6 +46,7 @@ fn candidate(book: u64, state: &ReadingState) -> Candidate {
         last_synced: None,
         base: None,
         progress_sent: None,
+        status_stays: false,
     }
 }
 
