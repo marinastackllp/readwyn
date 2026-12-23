@@ -74,6 +74,13 @@ fn an_earlier_run_gives_the_heard_words_of_each_unit_without_an_error() {
     std::fs::write(&path, json.to_string()).unwrap();
     let out = earlier(&path, "natural-heart", "small").unwrap();
     std::fs::remove_dir_all(&dir).unwrap();
+    let old = |index: &str, heard: &str, seconds: f64| {
+        Some(Old {
+            heard: words(heard),
+            seconds,
+            audio: dir.join("audio").join(index),
+        })
+    };
     let key = (
         "pg1".to_owned(),
         3,
@@ -82,7 +89,7 @@ fn an_earlier_run_gives_the_heard_words_of_each_unit_without_an_error() {
     );
     assert_eq!(
         out.get(&key).map(|q| q.iter().cloned().collect::<Vec<_>>()),
-        Some(vec![Some((words("chapter four"), 1.25))])
+        Some(vec![old("00000.opus", "chapter four", 1.25)])
     );
     // Each unit of a repeated key keeps its own heard words, in the order of the run.
     let name = (
@@ -95,8 +102,8 @@ fn an_earlier_run_gives_the_heard_words_of_each_unit_without_an_error() {
         out.get(&name)
             .map(|q| q.iter().cloned().collect::<Vec<_>>()),
         Some(vec![
-            Some((words("juhani"), 0.5)),
-            Some((words("tuomas"), 0.75))
+            old("00002.opus", "juhani", 0.5),
+            old("00003.opus", "tuomas", 0.75)
         ])
     );
     let failed = ("pg1".to_owned(), 3, "Gone.".to_owned(), "Gone.".to_owned());
@@ -248,7 +255,7 @@ fn kept_words(before: &[(&str, Option<&str>)], now: &[(&str, &str)]) -> Vec<Opti
         .collect();
     keep(&keys, earlier(&path, "v", "small").unwrap())
         .into_iter()
-        .map(|unit| unit.map(|(heard, _)| heard.join(" ")))
+        .map(|unit| unit.map(|old| old.heard.join(" ")))
         .collect()
 }
 
@@ -295,4 +302,65 @@ fn a_repeated_unit_keeps_its_own_words_after_one_that_failed() {
     let kept = kept_words(&before, &before.map(|(text, _)| (text, text)));
     let kept: Vec<Option<&str>> = kept.iter().map(Option::as_deref).collect();
     assert_eq!(kept, [None, None, None, Some("d"), Some("second")]);
+}
+
+/// A voice that speaks each text but "Fails." as a short silence.
+struct ShortVoice;
+
+impl Synth for ShortVoice {
+    fn speak(&mut self, text: &str) -> Result<Vec<f32>, ryn_tts::TtsError> {
+        if text == "Fails." {
+            return Err(ryn_tts::TtsError::Missing(text.to_owned()));
+        }
+        Ok(audio::silence(RATE, 0.1))
+    }
+}
+
+#[test]
+fn a_second_run_in_the_same_folder_leaves_each_unit_with_its_own_audio() {
+    let out = tempfile::tempdir().unwrap();
+    let folder = out.path().join("audio");
+    std::fs::create_dir_all(&folder).unwrap();
+    let before = ["One, two.", "B.", "C.", "D.", "E.", "F.", "G."];
+    let mut units = Vec::new();
+    for (index, text) in before.iter().enumerate() {
+        units.push(serde_json::json!({
+            "book": "pg1", "chapter": 1, "text": text, "input": text,
+            "heard": text, "seconds": 0.5, "error": null,
+        }));
+        std::fs::write(folder.join(audio_name(index)), text).unwrap();
+    }
+    std::fs::write(folder.join("notes.txt"), "of the developer").unwrap();
+    let path = out.path().join("units.json");
+    let json = serde_json::json!({"voice": "v", "whisper": "small", "units": units});
+    std::fs::write(&path, json.to_string()).unwrap();
+
+    // A new rule splits the first unit into two.
+    let now: Vec<Unit> = ["One,", "Fails.", "B.", "C.", "D.", "E."]
+        .iter()
+        .map(|text| Unit {
+            book: "pg1".to_owned(),
+            chapter: 1,
+            heading: false,
+            text: (*text).to_owned(),
+        })
+        .collect();
+    let new = tempfile::tempdir_in(out.path()).unwrap();
+    let mark = Mark {
+        voice: "v".to_owned(),
+        model: "m".to_owned(),
+    };
+    let (tx, _rx) = mpsc::sync_channel(16);
+    let reused = earlier(&path, "v", "small").unwrap();
+    speak_units(&mut ShortVoice, &now, reused, new.path(), &mark, &tx);
+    place_audio(new.path(), &folder).unwrap();
+
+    let file = |name: &str| std::fs::read(folder.join(name)).ok();
+    let spoken = |index: usize| file(&audio_name(index)).is_some_and(|f| audio::is_marked(&f));
+    assert_eq!(file("00004.opus"), Some(b"D.".to_vec()));
+    assert_eq!(file("00005.opus"), Some(b"E.".to_vec()));
+    assert!(spoken(0) && spoken(2) && spoken(3));
+    assert_eq!(file("00001.opus"), None, "the voice failed");
+    assert_eq!(file("00006.opus"), None, "the run has no such unit");
+    assert_eq!(file("notes.txt"), Some(b"of the developer".to_vec()));
 }

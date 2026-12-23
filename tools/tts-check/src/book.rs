@@ -44,6 +44,7 @@ use std::time::Instant;
 use ryn_api::{BlockRole, RenderBlock, RenderChapter};
 use ryn_tts::audio::{self, Mark, RATE, resample};
 use ryn_tts::catalog::{self, VoiceSpec};
+use ryn_tts::engine::Synth;
 use ryn_tts::text::{self, Sentence};
 
 use crate::whisper::{self, Recognizer};
@@ -305,8 +306,13 @@ enum Spoken {
 /// The key of a unit in an earlier run: book, chapter, book text, voice input.
 type Key = (String, u32, String, String);
 
-/// The heard words and the seconds of audio of a unit of an earlier run.
-type Old = (Vec<String>, f64);
+/// A unit of an earlier run.
+#[derive(Debug, Clone, PartialEq)]
+struct Old {
+    heard: Vec<String>,
+    seconds: f64,
+    audio: PathBuf,
+}
 
 /// The units of the `units.json` at `path`; `None` for a unit whose voice failed.
 /// A key of several units ("JUHANI." before each speech of a play) holds the units in
@@ -326,8 +332,9 @@ fn earlier(path: &Path, voice: &str, model: &str) -> Result<Earlier, String> {
             field("whisper"),
         ));
     }
+    let audio = path.with_file_name("audio");
     let mut out = Earlier::new();
-    for unit in value["units"].as_array().into_iter().flatten() {
+    for (index, unit) in value["units"].as_array().into_iter().flatten().enumerate() {
         let text = |k: &str| unit[k].as_str().unwrap_or_default().to_owned();
         let key = (
             text("book"),
@@ -339,15 +346,17 @@ fn earlier(path: &Path, voice: &str, model: &str) -> Result<Earlier, String> {
             .split_whitespace()
             .map(str::to_owned)
             .collect();
-        let old = unit["error"]
-            .is_null()
-            .then(|| (heard, unit["seconds"].as_f64().unwrap_or_default()));
+        let old = unit["error"].is_null().then(|| Old {
+            heard,
+            seconds: unit["seconds"].as_f64().unwrap_or_default(),
+            audio: audio.join(audio_name(index)),
+        });
         out.entry(key).or_default().push_back(old);
     }
     Ok(out)
 }
 
-/// The heard words and the seconds that each unit of `keys` keeps from the earlier run;
+/// What each unit of `keys` keeps from the earlier run;
 /// `None` for a unit that the voice reads again.
 ///
 /// A unit keeps its heard words only if the units around it keep theirs too: a unit
@@ -420,9 +429,14 @@ pub fn run(opts: &Options) -> Result<(), String> {
 
     let (tx, rx) = mpsc::sync_channel::<Spoken>(16);
     let folder = pack_folder(&opts.tools, voice);
-    let texts: Vec<String> = units.iter().map(|u| u.text.clone()).collect();
-    let units_of: Vec<(String, u32)> = units.iter().map(|u| (u.book.clone(), u.chapter)).collect();
-    let audio_dir = opts.out.join("audio");
+    let to_read = units.clone();
+    // The audio stands beside `audio/` until the report is written: `reuse` can name the
+    // earlier run of the same folder, whose audio the kept units still need.
+    let new_audio = tempfile::Builder::new()
+        .prefix("audio-")
+        .tempdir_in(&opts.out)
+        .map_err(|e| format!("{}: {e}", opts.out.display()))?;
+    let audio_dir = new_audio.path().to_owned();
     let mark = Mark {
         voice: voice.id.to_owned(),
         model: pack.model.to_owned(),
@@ -430,48 +444,14 @@ pub fn run(opts: &Options) -> Result<(), String> {
     let synth = std::thread::spawn(move || -> Result<f64, String> {
         let mut engine =
             ryn_tts::engine::load(&folder, voice).map_err(|e| format!("{}: {e}", voice.id))?;
-        let mut seconds = 0.0;
-        let inputs: Vec<String> = texts.iter().map(|text| engine.input(text)).collect();
-        let keys: Vec<Key> = units_of
-            .into_iter()
-            .zip(texts.iter().zip(&inputs))
-            .map(|((book, chapter), (text, input))| (book, chapter, text.clone(), input.clone()))
-            .collect();
-        let mut kept = keep(&keys, reused);
-        for (index, text) in texts.iter().enumerate() {
-            let input = inputs[index].clone();
-            if let Some((heard, seconds)) = kept[index].take() {
-                let msg = Spoken::Reused {
-                    index,
-                    input,
-                    heard,
-                    seconds,
-                };
-                if tx.send(msg).is_err() {
-                    break;
-                }
-                continue;
-            }
-            let t = Instant::now();
-            let msg = match engine.speak(text) {
-                Ok(pcm) => {
-                    seconds += t.elapsed().as_secs_f64();
-                    if let Ok(opus) = audio::encode(&pcm, &mark) {
-                        let _ = std::fs::write(audio_dir.join(format!("{index:05}.opus")), opus);
-                    }
-                    Spoken::Unit { index, input, pcm }
-                }
-                Err(e) => Spoken::Failed {
-                    index,
-                    input,
-                    error: e.to_string(),
-                },
-            };
-            if tx.send(msg).is_err() {
-                break;
-            }
-        }
-        Ok(seconds)
+        Ok(speak_units(
+            engine.as_mut(),
+            &to_read,
+            reused,
+            &audio_dir,
+            &mark,
+            &tx,
+        ))
     });
 
     let mut done: Vec<Option<Done>> = (0..units.len()).map(|_| None).collect();
@@ -603,7 +583,90 @@ pub fn run(opts: &Options) -> Result<(), String> {
         total,
     );
     write(&opts.out, voice, &opts.model_name, &done, &report)?;
+    place_audio(new_audio.path(), &opts.out.join("audio"))?;
     eprintln!("wrote {} in {total:.0} s", opts.out.display());
+    Ok(())
+}
+
+/// The voice reads `units`, and `audio` gets the audio of each unit; a unit that keeps its
+/// heard words of the earlier run keeps its audio too. Gives the seconds of the synthesis.
+fn speak_units(
+    engine: &mut dyn Synth,
+    units: &[Unit],
+    reused: Earlier,
+    audio: &Path,
+    mark: &Mark,
+    tx: &mpsc::SyncSender<Spoken>,
+) -> f64 {
+    let mut seconds = 0.0;
+    let keys: Vec<Key> = units
+        .iter()
+        .map(|u| {
+            let input = engine.input(&u.text);
+            (u.book.clone(), u.chapter, u.text.clone(), input)
+        })
+        .collect();
+    let kept = keep(&keys, reused);
+    for (index, ((_, _, text, input), old)) in keys.into_iter().zip(kept).enumerate() {
+        let file = audio.join(audio_name(index));
+        if let Some(old) = old {
+            if let Err(e) = std::fs::copy(&old.audio, &file) {
+                eprintln!("{index}: no audio: {}: {e}", old.audio.display());
+            }
+            let msg = Spoken::Reused {
+                index,
+                input,
+                heard: old.heard,
+                seconds: old.seconds,
+            };
+            if tx.send(msg).is_err() {
+                break;
+            }
+            continue;
+        }
+        let t = Instant::now();
+        let msg = match engine.speak(&text) {
+            Ok(pcm) => {
+                seconds += t.elapsed().as_secs_f64();
+                if let Ok(opus) = audio::encode(&pcm, mark) {
+                    let _ = std::fs::write(file, opus);
+                }
+                Spoken::Unit { index, input, pcm }
+            }
+            Err(e) => Spoken::Failed {
+                index,
+                input,
+                error: e.to_string(),
+            },
+        };
+        if tx.send(msg).is_err() {
+            break;
+        }
+    }
+    seconds
+}
+
+/// The file of the audio of unit `index` in `audio/`.
+fn audio_name(index: usize) -> String {
+    format!("{index:05}.opus")
+}
+
+/// Moves the audio of a run from `new` into `audio`, in place of the audio of the units of
+/// an earlier run. Each other file of `audio` stays.
+fn place_audio(new: &Path, audio: &Path) -> Result<(), String> {
+    let error = |e: std::io::Error| format!("{}: {e}", audio.display());
+    for file in std::fs::read_dir(audio).map_err(error)? {
+        let file = file.map_err(error)?;
+        let name = file.file_name();
+        let index = name.to_str().and_then(|n| n.strip_suffix(".opus"));
+        if index.is_some_and(|i| i.len() >= 5 && i.bytes().all(|b| b.is_ascii_digit())) {
+            std::fs::remove_file(file.path()).map_err(error)?;
+        }
+    }
+    for file in std::fs::read_dir(new).map_err(error)? {
+        let file = file.map_err(error)?;
+        std::fs::rename(file.path(), audio.join(file.file_name())).map_err(error)?;
+    }
     Ok(())
 }
 
