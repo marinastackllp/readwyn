@@ -600,16 +600,24 @@ pub(crate) fn events(host: &dyn Host, store: &Store, merge: &BookMerge) -> ApiRe
             {
                 continue;
             }
-            let Some(original) = reading_original(p) else {
-                continue;
+            // The place of a comic is the name and the index of a page. The reader finds the
+            // page in each archive of the comic, and opens at the progress if the page is not
+            // at that progress (`ryn_api::comic::place_page`).
+            let format = if p.detail.is_comic() {
+                None
+            } else {
+                let Some(original) = reading_original(p) else {
+                    continue;
+                };
+                let kept_gets_it = match moved.iter().find(|(f, _)| *f == original.format) {
+                    Some((_, from)) => *from == p.detail.row.id,
+                    None => kept.formats.iter().any(|f| f.blob == original.blob),
+                };
+                if !kept_gets_it {
+                    continue;
+                }
+                Some(original.format)
             };
-            let kept_gets_it = match moved.iter().find(|(f, _)| *f == original.format) {
-                Some((_, from)) => *from == p.detail.row.id,
-                None => kept.formats.iter().any(|f| f.blob == original.blob),
-            };
-            if !kept_gets_it {
-                continue;
-            }
             if let Some((position, at)) = store
                 .cache()
                 .reading_position_at(p.detail.row.id)
@@ -621,7 +629,7 @@ pub(crate) fn events(host: &dyn Host, store: &Store, merge: &BookMerge) -> ApiRe
                     offset: position.offset,
                     at,
                 });
-                reads = Some(original.format);
+                reads = format;
                 taken = Some(at);
                 break;
             }
