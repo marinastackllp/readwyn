@@ -742,6 +742,29 @@ pub fn rescore(units: &Path, out: &Path) -> Result<(), String> {
 /// The expected words, the heard words, and the edits of each unit of a window.
 pub type Heard = (Vec<String>, Vec<String>, Vec<Edit>);
 
+/// `pcm` in parts of at most [`WHISPER_SECONDS`], each cut at the quietest place of the last
+/// seconds before the limit.
+fn whisper_parts(mut pcm: &[f32]) -> Vec<&[f32]> {
+    let samples = |seconds: f64| (seconds * f64::from(whisper::RATE)) as usize;
+    let limit = samples(WHISPER_SECONDS);
+    let frame = samples(0.2);
+    let mut parts = Vec::new();
+    while pcm.len() > limit {
+        // Whisper invents words for a part that holds only the silence at the end.
+        let to = limit.min(pcm.len() - samples(5.0));
+        let energy = |at: usize| pcm[at..at + frame].iter().map(|x| x * x).sum::<f32>();
+        let quietest = (to - samples(10.0)..to - frame)
+            .step_by(frame / 4)
+            .min_by(|&a, &b| energy(a).total_cmp(&energy(b)))
+            .unwrap_or(to - frame);
+        let (part, rest) = pcm.split_at(quietest + frame / 2);
+        parts.push(part);
+        pcm = rest;
+    }
+    parts.push(pcm);
+    parts
+}
+
 /// Whisper writes the window as text ([`split`]).
 fn transcribe(
     window: &Window,
@@ -755,12 +778,14 @@ fn transcribe(
         }
         pcm.extend_from_slice(unit);
     }
-    let limit = (WHISPER_SECONDS * f64::from(whisper::RATE)) as usize;
-    pcm.truncate(limit);
     let t = Instant::now();
     // Whisper writes about two tokens for a word; more is a loop.
     let expected_words: usize = window.units.iter().map(|(e, _)| e.len()).sum();
-    let text = recognizer.transcribe_at_most(&pcm, lang, 3 * expected_words + 20)?;
+    let mut text = String::new();
+    for part in whisper_parts(&pcm) {
+        text += &recognizer.transcribe_at_most(part, lang, 3 * expected_words + 20)?;
+        text.push(' ');
+    }
     eprintln!(
         "Whisper: {:.1} s of audio in {:.1} s",
         pcm.len() as f64 / f64::from(whisper::RATE),

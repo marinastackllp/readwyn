@@ -364,3 +364,37 @@ fn a_second_run_in_the_same_folder_leaves_each_unit_with_its_own_audio() {
     assert_eq!(file("00006.opus"), None, "the run has no such unit");
     assert_eq!(file("notes.txt"), Some(b"of the developer".to_vec()));
 }
+
+#[test]
+fn whisper_hears_all_the_audio_of_a_unit_of_more_than_30_seconds() {
+    let second = whisper::RATE as usize;
+    let voice = |seconds: f64| -> Vec<f32> {
+        (0..(seconds * second as f64) as usize)
+            .map(|i| if i % 40 < 20 { 0.3 } else { -0.3 })
+            .collect()
+    };
+    // A breath of the voice at 24 s.
+    let mut pcm = voice(24.0);
+    pcm.extend(vec![0.0; second / 2]);
+    pcm.extend(voice(20.5));
+    let parts = whisper_parts(&pcm);
+    assert!(
+        parts.concat() == pcm,
+        "Whisper hears {} of {} samples",
+        parts.concat().len(),
+        pcm.len()
+    );
+    assert_eq!(parts.len(), 2);
+    let cut = parts[0].len();
+    assert!(
+        (24 * second..=24 * second + second / 2).contains(&cut),
+        "the cut is at sample {cut}, not in the breath"
+    );
+
+    for seconds in [0.0, 5.0, 30.0, 30.1, 61.0, 95.0] {
+        let pcm = voice(seconds);
+        let parts = whisper_parts(&pcm);
+        assert!(parts.concat() == pcm, "{seconds} s");
+        assert!(parts.iter().all(|p| p.len() <= 30 * second), "{seconds} s");
+    }
+}
