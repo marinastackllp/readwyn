@@ -1,5 +1,5 @@
 //! The panic hook of the app and of the background server, and the reports of the panics
-//! that close them. `docs/storage.md`, "Crash reports", gives the files of the folder.
+//! that close them.
 //!
 //! The rule: a panic closes the process if it happens on the main thread, or if the process
 //! aborts on the thread of the panic within [`ABORT_WINDOW`] seconds after it (the runtime
@@ -68,7 +68,7 @@ pub struct About {
     pub version: &'static str,
     /// `CFBundleVersion` of the bundle, if the process runs from a bundle.
     pub build: Option<String>,
-    /// The binary in memory, for `atos` (`docs/build-and-test.md`, "Crash reports").
+    /// The binary in memory, for `atos`.
     pub image: Option<Image>,
 }
 
@@ -502,8 +502,8 @@ mod abort {
 ///
 /// The process: `app` or `server`, the version and the build (`CFBundleVersion`), the
 /// architecture, the system, and the load address and the UUID of the binary, for `atos`
-/// (`docs/build-and-test.md`, "Crash reports"). A report of Windows gives the load address of
-/// the program and the GUID of its PDB (the CodeView record of the PE image) in place of the
+/// (`docs/information/mac-app.md`, "Crash reports"). A report of Windows gives the load address
+/// of the program and the GUID of its PDB (the CodeView record of the PE image) in place of the
 /// UUID. Each panic: the time, the thread, the location (`file:line:column`), the message, and
 /// the backtrace, cut after [`BACKTRACE_LIMIT`] bytes ([`bounded`]). If the thread panicked
 /// before (a panic that cannot unwind follows the first panic on the same thread), the report
