@@ -550,6 +550,23 @@ impl BookDetail {
             .map(|(_, file)| file)
     }
 
+    /// The file that the reader opens: the archive of a comic, else [`Self::reading_epub`].
+    pub fn reader_file(&self) -> Option<&FileInfo> {
+        self.comic_file().or_else(|| self.reading_epub())
+    }
+
+    /// The original of [`Self::reader_file`]: that file, or the file that it was made from.
+    pub fn reader_original(&self) -> Option<&FileInfo> {
+        let file = self.reader_file()?;
+        match file.converted_from.as_deref() {
+            Some(from) => self
+                .files
+                .iter()
+                .find(|f| f.converted_from.is_none() && f.content_hash == from),
+            None => Some(file),
+        }
+    }
+
     /// The comic archive of the book: its first file in a comic format.
     pub fn comic_file(&self) -> Option<&FileInfo> {
         self.files.iter().find(|f| f.format.is_comic())

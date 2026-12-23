@@ -191,6 +191,45 @@ fn the_facts_line_names_the_year_the_pages_the_language_and_the_file_of_the_read
 }
 
 #[test]
+fn the_facts_line_and_the_files_name_the_file_that_the_reader_opens() {
+    let mut detail = middlemarch();
+    detail.files = vec![
+        file(Format::Epub, 1_800_000, "e", None),
+        file(Format::Mobi, 2_100_000, "m", None),
+        file(Format::Epub, 1_700_000, "cm", Some("m")),
+    ];
+    let labels = |detail: &BookDetail| {
+        let lines = file_lines(detail);
+        lines.iter().map(|line| line.label).collect::<Vec<_>>()
+    };
+
+    // The EPUB joined first: the reader opens it, and not the copy made from the MOBI.
+    detail.files[1].added = Some(at("2026-10-04"));
+    assert_eq!(
+        facts_line(&detail),
+        "1871 · ~880 pages · English · EPUB, 1.8 MB"
+    );
+    assert_eq!(labels(&detail), ["Original", "Original", "File"]);
+
+    // The MOBI joined first: the reader opens the copy made from it.
+    detail.files[1].added = Some(at("2026-10-02"));
+    assert_eq!(
+        facts_line(&detail),
+        "1871 · ~880 pages · English · MOBI, 2.1 MB · read as EPUB\u{a0}3"
+    );
+    assert_eq!(labels(&detail), ["Original", "Original", "For reading"]);
+
+    // A comic archive opens as a comic, also beside a converted book.
+    detail.row.formats = vec![Format::Cbz, Format::Mobi];
+    detail.files[0] = file(Format::Cbz, 18_200_000, "c", None);
+    assert_eq!(
+        facts_line(&detail),
+        "1871 · ~880 pages · English · CBZ, 18 MB"
+    );
+    assert_eq!(labels(&detail), ["Original", "Original", "File"]);
+}
+
+#[test]
 fn the_well_shows_the_percent_the_page_the_time_read_and_the_time_left() {
     let stats = stats(&middlemarch());
     let pairs: Vec<(&str, &str)> = stats
@@ -484,16 +523,18 @@ fn the_short_title_drops_the_subtitle() {
 }
 
 /// A book with two originals has two converted copies. Each of the two buttons "Show in
-/// folder" names the original of its copy, not the same "For reading, EPUB 3"; a file
-/// without a twin keeps the short name.
+/// folder" names its copy: the one that the reader opens is "For reading". Two copies with
+/// the same label also name their originals; a file without a twin keeps the short name.
 #[test]
 fn two_converted_copies_name_their_originals_in_show_in_folder() {
     let mut detail = middlemarch();
     detail.files = vec![
         file(Format::Epub, 1_000_000, "e", None),
         file(Format::Pdf, 9_000_000, "p", None),
+        file(Format::Mobi, 2_000_000, "m", None),
         file(Format::Epub, 900_000, "ce", Some("e")),
         file(Format::Epub, 800_000, "cp", Some("p")),
+        file(Format::Epub, 700_000, "cm", Some("m")),
     ];
     let lines = file_lines(&detail);
     let spoken: Vec<String> = lines
@@ -506,8 +547,10 @@ fn two_converted_copies_name_their_originals_in_show_in_folder() {
         [
             format!("{show}: Original, EPUB"),
             format!("{show}: Original, PDF"),
-            format!("{show}: For reading, EPUB 3, Converted from the EPUB"),
-            format!("{show}: For reading, EPUB 3, Converted from the PDF"),
+            format!("{show}: Original, MOBI"),
+            format!("{show}: File, EPUB 3, Converted from the PDF"),
+            format!("{show}: File, EPUB 3, Converted from the MOBI"),
+            format!("{show}: For reading, EPUB 3"),
         ]
     );
     let one = file_lines(&middlemarch());
