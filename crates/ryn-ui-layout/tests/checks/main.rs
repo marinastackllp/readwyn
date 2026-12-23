@@ -49,6 +49,7 @@ mod notebook_typed_notes;
 mod omnibus;
 mod pairing;
 mod quit_by_the_system;
+mod quit_over_other_views;
 mod quit_while_importing;
 mod quit_with_unsaved_details;
 mod reader;

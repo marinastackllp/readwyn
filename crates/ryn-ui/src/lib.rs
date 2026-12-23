@@ -83,10 +83,14 @@ pub fn install(cx: &mut App) {
     }
     cx.bind_keys(key_bindings());
     menus::install(cx);
+    // The action runs inside the update of its window, and `quit_may_go_on` updates the
+    // library window: it waits for the end of that update.
     cx.on_action(|_: &Quit, cx: &mut App| {
-        if quit_may_go_on(cx) {
-            cx.quit();
-        }
+        cx.defer(|cx| {
+            if quit_may_go_on(cx) {
+                cx.quit();
+            }
+        });
     });
     // Quit of the Dock menu, a logout, and a restart of the Mac end the app without `Quit`.
     cx.on_should_quit(quit_may_go_on);
@@ -143,12 +147,14 @@ pub fn app_bindings() -> Vec<KeyBinding> {
     .collect()
 }
 
-/// Whether a quit may go on now: Quit (⌘Q, the menu) outside the library window, for
-/// example in Settings, and a quit that the system asks for. While an import from calibre
-/// runs in the app, or "Edit details" has unsaved changes, the library window comes to the
-/// front and asks first (`window::quit`).
-/// The library window takes a Quit in it itself. Without a library window, or if the
-/// library window cannot take the quit, the quit goes on.
+/// Whether a quit may go on now: Quit (⌘Q, the menu) in another window, for example
+/// Settings, or over a view that fills the library window (a book, a comic, the 3D library,
+/// the story), and a quit that the system asks for. While an import from calibre runs in the
+/// app, or "Edit details" has unsaved changes, the library window comes to the front and
+/// asks first (`window::quit`).
+/// The library window takes a Quit over its screens itself. Without a library window, the
+/// quit goes on. It must not run inside an update of the library window: that window then
+/// cannot take the quit, and the quit goes on without the question.
 fn quit_may_go_on(cx: &mut App) -> bool {
     let library = cx
         .active_window()

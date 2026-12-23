@@ -216,6 +216,14 @@ impl Library3dView {
         self.search(text, cx);
     }
 
+    /// Frees the pointer and lets go of the held keys: an alert over the view takes the
+    /// input, also the release of the keys.
+    pub(crate) fn release_input(&mut self, cx: &mut Context<Self>) {
+        self.pointer.unlock();
+        self.keys = Input::default();
+        cx.notify();
+    }
+
     pub fn leave(&mut self, cx: &mut Context<Self>) {
         self.pointer.unlock();
         cx.emit(Library3dEvent::Leave);

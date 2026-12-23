@@ -1,7 +1,8 @@
 //! The alert of a quit while an import from calibre runs in the app
 //! (`QuitWhileImporting.dc.html`): Quit (⌘Q), the close of the library window, and a quit
 //! by the system ask first, and only "Stop and Quit" ends the app. "Keep importing" and
-//! Escape close the alert. The state is in `ryn_view::import::quit`.
+//! Escape close the alert. The state is in `ryn_view::import::quit`. The alert shows over
+//! each view of the window: the screens, a book, a comic, the 3D library, and the story.
 //!
 //! The same quits ask "Discard N changes?" first while "Edit details" (of one book or of
 //! many books) has changes that the library does not have, as Escape and "Cancel" of the
@@ -63,6 +64,9 @@ impl LibraryWindow {
         let step = self.state.ask_quit();
         if step == QuitStep::Ask {
             window.focus(&self.focus.quit_alert);
+            if let Some(view) = &self.library3d {
+                view.update(cx, |view, cx| view.release_input(cx));
+            }
             cx.notify();
         }
         step
@@ -141,6 +145,8 @@ impl LibraryWindow {
             .on_action(
                 cx.listener(|this, _: &CloseDialog, window, cx| this.cancel_quit(window, cx)),
             )
+            // A book and a comic give the alert no text style.
+            .type_style(&t.text.body)
             .into_any_element(),
         )
     }
@@ -162,7 +168,8 @@ impl LibraryWindow {
         );
     }
 
-    /// "Keep importing", Escape: the alert closes, and the app does not quit.
+    /// "Keep importing", Escape: the alert closes, and the app does not quit. The trap of the
+    /// alert gives the focus back to the control that had it (`InteractiveElement::tab_trap`).
     fn cancel_quit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.state.cancel_quit();
         window.focus(&self.focus.main);
