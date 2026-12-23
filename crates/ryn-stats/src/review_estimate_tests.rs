@@ -1,5 +1,5 @@
 //! The time of year in review is an estimate: the time that an average reader takes for
-//! the books finished in the year (`docs/reading/stats.md`, "The time of the story").
+//! the books finished in the year.
 
 use super::super::figures::tests::{book, finish, session};
 use super::super::zone::Fixed;

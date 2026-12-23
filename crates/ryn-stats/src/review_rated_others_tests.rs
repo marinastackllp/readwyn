@@ -73,8 +73,8 @@ fn a_book_read_twice_is_not_one_more_book_with_the_rating() {
     );
 }
 
-/// The card shows every other book with the highest rating, up to the grid of the card
-/// (`docs/reading/stats.md`, "The grid of a card"), and no book of a lower rating.
+/// The card shows every other book with the highest rating, up to the grid of the card,
+/// and no book of a lower rating.
 #[test]
 fn the_card_shows_the_books_of_the_highest_rating_only_up_to_its_grid() {
     let mut facts = Facts::default();

@@ -1,5 +1,5 @@
-//! The shelf of year in review (`docs/reading/stats.md`, "The cards"): the books of each
-//! month, at most 10, the books that mattered most.
+//! The shelf of year in review: the books of each month, at most 10, the books that
+//! mattered most.
 
 use super::super::figures::tests::{at, book, finish, session};
 use super::super::figures::{FactHighlight, Facts};
