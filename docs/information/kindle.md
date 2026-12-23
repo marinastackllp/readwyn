@@ -6,7 +6,7 @@ A Kindle is a mounted folder with `documents/` and `system/`. It has no database
 
 - `crates/ryn-kindle`: the files of a Kindle. Start with `src/lib.rs`, then `src/mbp.rs`, `src/krds.rs`, `src/collections.rs`, and `src/write.rs`. `docs/clean-room/kindle-mbp.md` and `docs/clean-room/kindle-krds.md` specify the two state formats.
 - `crates/ryn-device`: what all e-readers share.
-- `crates/ryn-device-sync`: the detection, the send (`src/kindle_send.rs`), the sync, the eject, and MTP (`src/mtp.rs`).
+- `crates/ryn-device-sync`: the detection, the send (`src/kindle_send.rs`), the sync, the import of the books of an e-reader (`src/device_import.rs`), the eject, and MTP (`src/mtp.rs`).
 - `crates/ryn-mtp`: the local mirror of a device on MTP. Start with `src/lib.rs`.
 - `crates/ryn-core/tests/checks/kindle.rs` and `mtp.rs`: the tests of the whole path.
 
@@ -27,7 +27,7 @@ For safe reads of the files of a device, read `docs/information/security.md`. Fo
 No real device has confirmed the behavior in these items. If a user reports the fault, check the item first.
 
 - An MTP Kindle counts as a new device at each connection: check whether the Kindle removed `.readwyn/device-id`. Readwyn makes the folder `.readwyn/` at the root of the storage and has no other identity for the Kindle. It is not confirmed that an MTP Kindle keeps this folder, or that it lists a book at once after a transfer over MTP.
-- A connected MTP Kindle shows no books: it is unknown whether the Kindle shows its storage only after the user permits file transfer on its screen. For an empty storage list, `storage` in `crates/ryn-mtp/src/responder.rs` gives `MtpError::NotFound`, `entries` in `crates/ryn-mtp/src/select.rs` reads that as an empty folder, and no message asks the user to look at the Kindle.
+- A connected MTP Kindle stays busy ("Wait a moment, then try again."): it is unknown whether the Kindle shows its storage only after the user permits file transfer on its screen. For an empty storage list, `user_storage` in `crates/ryn-mtp/src/responder.rs` gives `MtpError::Busy`, and no message asks the user to look at the Kindle.
 - An MTP Kindle of firmware 5.20.1 or later gives no progress: it possibly keeps its reading state in `system/.book_state/`, which it hides, and not in the `.sdr` folders. The sync then needs another source. The test device of `Band::Kindle5_20` cannot show the fault, because it has the state in `.sdr`.
 - The path items of a real `system/collections.json` match no book: check the letter case. The lowercase SHA-1 in `path_item` (`crates/ryn-kindle/src/collections.rs`) is an assumption that no real classic Kindle confirmed.
 

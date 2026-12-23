@@ -6,7 +6,7 @@ A Kobo, and a Tolino that Kobo made (firmware 5.x), is a mounted folder with the
 
 - `crates/ryn-kobo`: the files and the database of a Kobo. Start with `src/lib.rs`, then `src/write.rs` (the guarded write), `src/layout.rs` and `src/schema.rs` (the checks before a write).
 - `crates/ryn-device`: what all e-readers share, for example `src/plan.rs` (the plan of a sync), and the Android Tolino (`src/android_tolino.rs`).
-- `crates/ryn-device-sync`: the detection, the send, the sync, and the eject. Start with `src/device_sync.rs`. The Tolino parts are `src/tolino.rs` and `src/tolino_send.rs`.
+- `crates/ryn-device-sync`: the detection, the send, the sync, the import of the books of an e-reader, and the eject. Start with `src/device_sync.rs`. The Tolino parts are `src/tolino.rs` and `src/tolino_send.rs`.
 - `crates/ryn-mtp`: the local mirror of a device on MTP.
 - `crates/ryn-core/tests/checks/kobo.rs` and `kobo_versions.rs`: the tests of the whole path.
 
