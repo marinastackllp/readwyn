@@ -2,6 +2,25 @@ use std::ops::Range;
 
 const KEPT_TAGS: [&str; 6] = ["p", "br", "i", "b", "em", "strong"];
 
+pub const LINE_TAGS: [&str; 16] = [
+    "p",
+    "br",
+    "div",
+    "li",
+    "ul",
+    "ol",
+    "blockquote",
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "h5",
+    "h6",
+    "tr",
+    "section",
+    "hr",
+];
+
 const DROPPED_CONTENT: [&str; 2] = ["script", "style"];
 
 pub fn next_tag(text: &str) -> Option<Range<usize>> {
@@ -24,14 +43,63 @@ pub fn next_tag(text: &str) -> Option<Range<usize>> {
     None
 }
 
+#[derive(Default)]
+struct Plain {
+    html: String,
+    line_has_text: bool,
+    break_is_due: bool,
+}
+
+impl Plain {
+    fn text(&mut self, text: &str) {
+        if !text.trim().is_empty() {
+            self.break_if_due();
+            self.line_has_text = true;
+        }
+        self.html.push_str(text);
+    }
+
+    fn break_if_due(&mut self) {
+        if self.break_is_due {
+            self.html.push_str("<br/>");
+            self.new_line();
+        }
+    }
+
+    fn new_line(&mut self) {
+        self.line_has_text = false;
+        self.break_is_due = false;
+    }
+
+    fn tag(&mut self, name: &str, closing: bool) {
+        if !KEPT_TAGS.contains(&name) {
+            self.break_is_due |= self.line_has_text && LINE_TAGS.contains(&name);
+            return;
+        }
+        if LINE_TAGS.contains(&name) {
+            self.new_line();
+        } else if !closing {
+            self.break_if_due();
+        }
+        match (name, closing) {
+            ("br", _) => self.html.push_str("<br/>"),
+            (_, true) => self.html.push_str(&format!("</{name}>")),
+            (_, false) => self.html.push_str(&format!("<{name}>")),
+        }
+    }
+}
+
 pub fn plain_formatting(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
+    let mut out = Plain {
+        html: String::with_capacity(text.len()),
+        ..Plain::default()
+    };
     let mut rest = text;
     let mut skip_until: Option<String> = None;
     while let Some(open) = rest.find('<') {
         let (before, after) = rest.split_at(open);
         if skip_until.is_none() {
-            out.push_str(before);
+            out.text(before);
         }
         let tail = &after[1..];
         let closing = tail.starts_with('/');
@@ -46,14 +114,14 @@ pub fn plain_formatting(text: &str) -> String {
             // Before the search for the `>`: else a run of `<` scans the rest of the text once for
             // each `<`.
             if skip_until.is_none() {
-                out.push_str("&lt;");
+                out.text("&lt;");
             }
             rest = tail;
             continue;
         }
         let Some(close) = tag_end(after) else {
             if skip_until.is_none() {
-                out.push_str(&after.replace('<', "&lt;"));
+                out.text(&after.replace('<', "&lt;"));
             }
             rest = "";
             break;
@@ -72,18 +140,12 @@ pub fn plain_formatting(text: &str) -> String {
             }
             continue;
         }
-        if KEPT_TAGS.contains(&name.as_str()) {
-            match (name.as_str(), closing) {
-                ("br", _) => out.push_str("<br/>"),
-                (_, true) => out.push_str(&format!("</{name}>")),
-                (_, false) => out.push_str(&format!("<{name}>")),
-            }
-        }
+        out.tag(&name, closing);
     }
     if skip_until.is_none() {
-        out.push_str(rest);
+        out.text(rest);
     }
-    out
+    out.html
 }
 
 fn opens_declaration(tail: &str) -> bool {

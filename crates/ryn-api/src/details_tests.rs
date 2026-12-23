@@ -196,6 +196,14 @@ fn breaks_and_blocks_start_one_new_line() {
 }
 
 #[test]
+fn a_rule_a_section_and_a_row_of_a_table_start_a_new_line() {
+    assert_eq!(
+        description_text("<section>One</section>Two<hr>Three<tr><td>Four</td></tr>Five"),
+        "One\nTwo\nThree\nFour\nFive"
+    );
+}
+
+#[test]
 fn a_description_without_tags_keeps_its_line_breaks() {
     assert_eq!(
         description_text("  First paragraph.\nSecond &amp; last.\n"),

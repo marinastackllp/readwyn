@@ -278,21 +278,7 @@ pub fn tag_breaks_the_line(tag: &str) -> bool {
         .next()
         .unwrap_or("")
         .to_ascii_lowercase();
-    matches!(
-        name.as_str(),
-        "p" | "br"
-            | "div"
-            | "li"
-            | "ul"
-            | "ol"
-            | "blockquote"
-            | "h1"
-            | "h2"
-            | "h3"
-            | "h4"
-            | "h5"
-            | "h6"
-    )
+    markup::LINE_TAGS.contains(&name.as_str())
 }
 
 pub fn description_text(text: &str) -> String {

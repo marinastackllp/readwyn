@@ -64,6 +64,35 @@ fn a_comment_or_a_declaration_is_no_text() {
 }
 
 #[test]
+fn a_dropped_block_leaves_one_line_break_between_its_text_and_the_next() {
+    for (html, clean) in [
+        ("<ul><li>One</li><li>Two</li></ul>", "One<br/>Two"),
+        ("<div>One.</div>\n<div>Two.</div>\n", "One.\n<br/>Two.\n"),
+        ("<h3>Praise</h3>Text", "Praise<br/>Text"),
+        ("One<hr>Two", "One<br/>Two"),
+        (
+            "<table><tr><td>One</td></tr><tr><td>Two</td></tr></table>",
+            "One<br/>Two",
+        ),
+        ("<section>One</section>< Two", "One<br/>&lt; Two"),
+        ("<div>One</div><i>Two</i>", "One<br/><i>Two</i>"),
+        ("<b><div>One</div></b>Two", "<b>One</b><br/>Two"),
+        ("<div>One</div><br><div>Two</div>", "One<br/>Two"),
+        (
+            "<div><p>One</p></div><div><p>Two</p></div>",
+            "<p>One</p><p>Two</p>",
+        ),
+        (
+            "<p>One</p><div>Two</div><p>Three</p>",
+            "<p>One</p>Two<p>Three</p>",
+        ),
+        ("<span>One</span><a>Two</a>", "OneTwo"),
+    ] {
+        assert_eq!(plain_formatting(html), clean, "{html}");
+    }
+}
+
+#[test]
 fn a_short_markup_is_not_cut() {
     assert_eq!(
         cut_markup("<p>A quiet book.</p>", 100),

@@ -261,6 +261,28 @@ fn sec_a_google_description_keeps_only_plain_formatting() {
 }
 
 #[test]
+fn a_list_in_a_google_description_keeps_its_items_apart() {
+    let http = google(
+        serde_json::json!({
+            "id": "zooVOL1",
+            "volumeInfo": {
+                "title": "Zoo Book",
+                "description": "<ul><li>A new preface</li><li>Maps</li></ul>"
+            }
+        }),
+        None,
+    );
+    let metadata = GoogleBooksSource::new(http, None)
+        .fetch(&by_title())
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        metadata.description.as_deref(),
+        Some("A new preface<br/>Maps")
+    );
+}
+
+#[test]
 fn sec_the_large_covers_of_another_volume_are_left_out() {
     let http = google(
         serde_json::json!({
