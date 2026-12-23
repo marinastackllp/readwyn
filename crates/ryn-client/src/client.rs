@@ -2808,6 +2808,9 @@ impl DictionaryCalls for Client {
     fn audiobook(&self, library: &LibraryId, book: BookId) -> ApiResult<AudiobookState> {
         self.restored()?;
         let (language, voice) = self.book_language_and_voice(library, book);
+        // The state of an audiobook of this computer shows also while the other Mac cannot
+        // be reached.
+        let (language, voice) = (language.ok().flatten(), voice.ok());
         Ok(self
             .local
             .audiobook_state_with(library, book, language.as_deref(), voice.as_ref()))
@@ -2815,10 +2818,13 @@ impl DictionaryCalls for Client {
 
     fn create_audiobook(&self, library: &LibraryId, book: BookId) -> ApiResult<()> {
         self.restored()?;
+        // An error of the read stops here: the voice of another language would remove the
+        // audio of a stopped audiobook (`Core::create_audiobook_with`).
         let (language, voice) = self.book_language_and_voice(library, book);
+        let (language, voice) = (language?, voice?);
         let fetch = self.book_fetch(library, book);
         self.local
-            .create_audiobook_with(library, book, fetch, language.as_deref(), voice.as_ref())
+            .create_audiobook_with(library, book, fetch, language.as_deref(), Some(&voice))
     }
 
     fn stop_audiobook(&self, library: &LibraryId, book: BookId) -> ApiResult<()> {
@@ -2864,18 +2870,17 @@ impl Client {
         })
     }
 
-    /// The first language and the voice of a book of the libraries that the app shows.
+    /// The first language (`None` for a book without a language) and the voice of a book of
+    /// the libraries that the app shows.
     fn book_language_and_voice(
         &self,
         library: &LibraryId,
         book: BookId,
-    ) -> (Option<String>, Option<BookVoice>) {
+    ) -> (ApiResult<Option<String>>, ApiResult<BookVoice>) {
         let language = self
             .lib(|b| b.book(library, book))
-            .ok()
-            .and_then(|d| d.row.languages.into_iter().next());
-        let voice = self.lib(|b| b.book_voice(library, book)).ok();
-        (language, voice)
+            .map(|d| d.row.languages.into_iter().next());
+        (language, self.lib(|b| b.book_voice(library, book)))
     }
 }
 

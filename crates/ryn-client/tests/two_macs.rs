@@ -7,9 +7,9 @@ use std::sync::Arc;
 
 use ryn_api::calls::*;
 use ryn_api::{
-    BookId, BookQuery, ErrorKind, FileOpening, Filter, HighlightChange, HighlightColor, ImportInto,
-    Job, JobId, JobState, Level, LibraryId, LinkState, NewHighlight, PendingChanges,
-    ReadingPosition, ReadingStatus, StatusFilter, Target, UpdateKind,
+    AudiobookState, BookId, BookQuery, ErrorKind, FileOpening, Filter, HighlightChange,
+    HighlightColor, ImportInto, Job, JobId, JobState, Level, LibraryId, LinkState, NewHighlight,
+    PendingChanges, ReadingPosition, ReadingStatus, StatusFilter, Target, UpdateKind,
 };
 use ryn_client::{Client, Host, Identity, NoAgent};
 use ryn_core::config::Paths;
@@ -2160,6 +2160,57 @@ fn a_status_set_while_the_other_mac_is_away_waits_and_reaches_it() {
         b.client.pending_changes().unwrap(),
         PendingChanges::default()
     );
+}
+
+/// "Continue" of a stopped audiobook while the other Mac is away: without the language and
+/// the voice of the book, the app knows no voice for it. The audio so far stays.
+#[test]
+fn a_stopped_audiobook_keeps_its_audio_while_the_other_mac_is_away() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let library = a.client.create_library("German").unwrap().id;
+    let mut spec = ryn_fixtures::books::BookSpec::new("Das Buch", "Ann Author");
+    spec.language = "de".into();
+    spec.chapters = vec![vec!["Der erste Absatz des Buches.".into()]];
+    let file = a.paths.home.join("Das Buch.epub");
+    std::fs::write(&file, ryn_fixtures::books::epub(&spec)).unwrap();
+    let book = a.client.add_books(&library, &[file]).unwrap().added[0];
+    b.pair_with(&a, Level::Reading);
+    // A German and an English voice are on Mac B.
+    for pack in ["natural-de", "natural"] {
+        let folder = b.paths.voices_folder().join(pack);
+        std::fs::create_dir_all(&folder).unwrap();
+        let stamp = ryn_tts::catalog::pack(pack).unwrap().stamp();
+        std::fs::write(folder.join("ready"), stamp).unwrap();
+    }
+    let state = || b.client.audiobook(&library, book).unwrap();
+    let AudiobookState::None {
+        voice: Some(voice), ..
+    } = state()
+    else {
+        panic!("no voice for the book: {:?}", state());
+    };
+    // The run in the voice of the book stopped at 60 %.
+    let audio = b
+        .paths
+        .audiobooks_folder()
+        .join(&library.0)
+        .join(book.0.to_string());
+    std::fs::create_dir_all(&audio).unwrap();
+    let kept = serde_json::json!({ "voice": voice.id, "percent": 60 }).to_string();
+    std::fs::write(audio.join(ryn_tts::audiobook::PROGRESS), kept).unwrap();
+    std::fs::write(audio.join("0.opus"), b"audio").unwrap();
+    assert!(
+        matches!(state(), AudiobookState::None { kept: Some(60), .. }),
+        "{:?}",
+        state()
+    );
+
+    a.server.release();
+    let result = b.client.create_audiobook(&library, book);
+    assert!(audio.join("0.opus").is_file(), "the audio went: {result:?}");
+    assert!(audio.join(ryn_tts::audiobook::PROGRESS).is_file());
+    assert_eq!(result.unwrap_err().kind, ErrorKind::Network);
 }
 
 #[test]

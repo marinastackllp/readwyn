@@ -40,24 +40,22 @@ impl Core {
         }
     }
 
-    /// The first language and the voice of a book of this computer's libraries.
+    /// The first language (`None` for a book without a language) and the voice of a book of
+    /// this computer's libraries. Create audiobook needs both: an error is not a book without
+    /// a language or a voice.
     pub fn book_language_and_voice(
         &self,
         library: &LibraryId,
         book: BookId,
-    ) -> (Option<String>, Option<BookVoice>) {
-        let language = self
-            .with_store(library, |store| {
-                Ok(store
-                    .cache()
-                    .book_row(book, store.blobs())
-                    .map_err(crate::store_error)?
-                    .and_then(|row| row.languages.into_iter().next()))
-            })
-            .ok()
-            .flatten();
-        let voice = self.ensure_voice(library, book, false).ok();
-        (language, voice)
+    ) -> (ApiResult<Option<String>>, ApiResult<BookVoice>) {
+        let language = self.with_store(library, |store| {
+            Ok(store
+                .cache()
+                .book_row(book, store.blobs())
+                .map_err(crate::store_error)?
+                .and_then(|row| row.languages.into_iter().next()))
+        });
+        (language, self.ensure_voice(library, book, false))
     }
 
     // The `pub` forwarders to `ryn-listening`.
@@ -91,7 +89,9 @@ impl Core {
             .audiobook_state_with(self, library, book, language, book_voice)
     }
 
-    /// Starts Create audiobook for a book whose chapters `fetch` gives.
+    /// Starts Create audiobook for a book whose chapters `fetch` gives. The audio of a
+    /// stopped run in another voice than `language` and `book_voice` give goes first, so the
+    /// caller gives them only as it read them, never in place of an error.
     pub fn create_audiobook_with(
         &self,
         library: &LibraryId,
