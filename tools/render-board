@@ -1,22 +1,11 @@
 #!/bin/bash
-# Renders boards of the design system Quire (design/quire/) to PNG with headless Chrome,
-# so that a VM capture can be compared with its board
-# (docs/information/interface.md, "Check a UI change").
-#
-#   tools/render-board [--dark|--light] WIDTH HEIGHT Board...    # Board: "Library" or "Library.dc.html"
-#
-# Writes target/boards/<Board>.png (target/boards/<Board>-dark.png with --dark). A reader
-# board sets its scheme on `.rd-win`, many of them Dark: --light draws one in the Light
-# scheme, to target/boards/<Board>-light.png. The cover of a sample book (/_blob/<id>) is
-# the file design/quire/covers/<id>.jpg, which `ryn-make-brand covers` draws. Another
-# picture of a board (a view of the 3D library) is not in git: the script takes it from
-# .design-cache/covers/<id>.jpg of the main checkout, or of the folder RYN_BOARD_COVERS,
-# and a board without it draws an empty box.
-#
-# On a host without Chrome and its libraries, an ephemeral sandbox container of the build
-# server (profile `sandbox`) with `google-chrome`, the package `fonts-noto-core` (the Tamil
-# face of the boards), and a copy of design/quire/ renders the boards. There, CHROME names a
-# wrapper that adds `--no-sandbox` for root.
+# tools/render-board [--dark|--light] WIDTH HEIGHT Board... writes target/boards/<Board>.png, with
+# -dark or -light after the name for these options.
+# --light draws a reader board that is Dark in the Light scheme.
+# RYN_BOARD_COVERS: the folder of the pictures that are not in git (default .design-cache/covers/ of
+# the main checkout). A board without its picture draws an empty box.
+# CHROME: another Chrome. In a container as root, name a wrapper that adds `--no-sandbox`. The Tamil
+# face needs the package `fonts-noto-core`.
 set -euo pipefail
 repo=$(cd "$(dirname "$0")/.." && pwd)
 dark=0
@@ -25,12 +14,10 @@ if [[ "${1:-}" == "--dark" ]]; then dark=1; shift; fi
 if [[ "${1:-}" == "--light" ]]; then light=1; shift; fi
 [[ $# -ge 3 ]] || { echo "usage: tools/render-board [--dark|--light] WIDTH HEIGHT Board..." >&2; exit 2; }
 w=$1; h=$2; shift 2
-# CHROME names another Chrome: on Linux, `google-chrome`.
 if [[ -n "${CHROME:-}" ]]; then chrome=$CHROME
 elif [[ "$(uname)" == Darwin ]]; then chrome="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 else chrome=google-chrome; fi
 pictures="${RYN_BOARD_COVERS:-$(git -C "$repo" worktree list --porcelain | sed -n '1s/^worktree //p')/.design-cache/covers}"
-# The covers of the repository come first: a board never shows another picture for them.
 drawn=()
 for cover in "$repo"/design/quire/covers/*.jpg; do
     [[ -f "$cover" ]] || continue
@@ -50,8 +37,6 @@ for board in "$@"; do
         -e "s#href=\"quire.css\"#href=\"file://$repo/design/quire/quire.css\"#" \
         "$src" > "$page"
     if [[ $dark -eq 1 ]]; then
-        # The boards set the scheme with the class "light" on the window (`.win`), or on
-        # the desk of a Settings window (`.desk`).
         sed -E -e 's/class="(win|desk|rd-win) light/class="\1 dark/g' "$page" > "$page.tmp" && mv "$page.tmp" "$page"
         png="$out/$name-dark.png"
     elif [[ $light -eq 1 ]]; then

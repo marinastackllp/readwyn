@@ -1,12 +1,4 @@
 #!/usr/bin/env bash
-# The private files of Readwyn: the test books, the files of other people for the tests, and
-# the notes of the e-readers. They are in a private repository, not in this one
-# (docs/information/process.md, "Data, processes, and secrets").
-#
-#   tools/private-files fetch   bring the files that this checkout needs to this machine
-#   tools/private-files path    print their folder
-#
-# The program is ryn-private-files of tools/test-rules (ryn_test_rules::private).
 set -euo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 export PATH="$HOME/.cargo/bin:/opt/homebrew/bin:$PATH"
