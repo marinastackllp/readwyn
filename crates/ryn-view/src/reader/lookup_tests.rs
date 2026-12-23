@@ -352,12 +352,12 @@ fn only_the_last_speech_ends_the_button_and_shows_its_error() {
     let error = ApiError::new(ErrorKind::NotFound, "No voice.");
     assert!(!model.apply_speech(0, Err(error.clone())));
     assert!(model.marks.lookup.as_ref().unwrap().speaking);
-    assert_eq!(model.doc.notice, None);
+    assert_eq!(model.doc.notices.shown(), None);
     assert!(model.apply_speech(1, Err(error)));
     assert!(!model.marks.lookup.as_ref().unwrap().speaking);
     assert_eq!(
-        model.doc.notice,
-        Some(crate::reader::source::Notice::failure("No voice."))
+        model.doc.notices.shown(),
+        Some(&crate::reader::source::Notice::failure("No voice."))
     );
 }
 

@@ -4,10 +4,11 @@
 use ryn_view::book::NoteEdit;
 use ryn_view::reader::highlights::{self, ColorPicked, NewHighlightApplied};
 use ryn_view::reader::selection::{MenuAction, menu_action};
-use ryn_view::reader::source::Notice;
+use ryn_view::reader::source::{Notice, UndoHighlight};
 use ryn_view::reader::unsaved::NoteStore;
 
 use super::*;
+use crate::shared::{Change, publish};
 
 impl ReaderView {
     /// Opens the popover of a highlight on the page. The lookup closes: only one popover
@@ -99,7 +100,7 @@ impl ReaderView {
                         if rolled.selection_back {
                             view.popovers.selection_open = true;
                         }
-                        view.model.doc.notice = Some(Notice::failure(rolled.message));
+                        view.model.doc.notices.show(Notice::failure(rolled.message));
                         return true;
                     }
                 };
@@ -212,7 +213,7 @@ impl ReaderView {
                     }
                     Err(_) if view.model.pages.closed => return false,
                     Err(error) => {
-                        view.model.doc.notice = Some(Notice::failure(error.message));
+                        view.model.doc.notices.show(Notice::failure(error.message));
                         failed(view, &note, cx);
                     }
                 }
@@ -317,7 +318,10 @@ impl ReaderView {
             cx,
             move |backend| highlights::delete_highlight_id(backend, &target, &id),
             move |view, undo, cx| {
-                view.model.doc.notice = Some(Notice::highlight_deleted(undo, chapter));
+                view.model
+                    .doc
+                    .notices
+                    .show(Notice::highlight_deleted(undo, chapter));
                 view.hide_notice_later(cx);
                 view.highlights_changed(chapter, cx);
             },
@@ -326,31 +330,59 @@ impl ReaderView {
     }
 
     /// Undo of the toast after a delete: the highlight comes back as it was. If that fails,
-    /// the toast says why and keeps Undo.
+    /// the toast says why and keeps Undo. If the book closed before the reply, the window
+    /// shows the end ([`Change::HighlightUndone`]): a closed reader has no toast.
     pub fn undo_delete(&mut self, cx: &mut Context<Self>) {
-        let Some(undo) = self.model.doc.notice.as_mut().and_then(|n| n.undo.take()) else {
+        let Some(undo) = self.model.doc.notices.take_undo() else {
             return;
         };
-        self.model.doc.notice = None;
         // Undo had the focus, and it goes.
         self.note.focus_pages = true;
         self.model.say(text!("book-restoring-highlight"));
+        let backend = self.backend.clone();
         let restore = undo.delete.clone();
-        self.call_result(
-            cx,
-            move |backend| {
-                ryn_view::book::actions::undo_delete(backend, &restore.target, &restore.annotation)
-            },
-            move |view, result, cx| {
-                match result {
-                    Ok(()) => view.highlights_changed(undo.chapter, cx),
-                    Err(error) => {
-                        view.model.doc.notice = Some(Notice::undo_failed(error.message, undo));
-                    }
+        cx.spawn(async move |this, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move {
+                    ryn_view::book::actions::undo_delete(
+                        backend.as_ref(),
+                        &restore.target,
+                        &restore.annotation,
+                    )
+                })
+                .await;
+            let error = result.err().map(|error| error.message);
+            let shown = this.update(cx, |view, cx| {
+                let open = !view.model.pages.closed;
+                if open {
+                    view.undo_ended(undo.clone(), error.clone(), cx);
                 }
-                true
-            },
-        );
+                open
+            });
+            if !shown.unwrap_or(false) {
+                let _ = cx.update(|cx| publish(Change::HighlightUndone { undo, error }, cx));
+            }
+        })
+        .detach();
+        cx.notify();
+    }
+
+    /// The end of an Undo, also of one that the user pressed in a reader that closed before.
+    pub(crate) fn undo_ended(
+        &mut self,
+        undo: Box<UndoHighlight>,
+        error: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(error) = error {
+            self.show_notice(Notice::undo_failed(error, undo), cx);
+            return;
+        }
+        if self.model.highlight_target().as_ref() == Some(&undo.delete.target) {
+            self.highlights_changed(undo.chapter, cx);
+        }
+        self.show_waiting_notice(cx);
         cx.notify();
     }
 

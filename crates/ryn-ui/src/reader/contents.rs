@@ -314,7 +314,7 @@ impl ReaderView {
                 if let HighlightsApplied::Failed(error) =
                     view.panels.highlights.tab.apply(&asked, reply)
                 {
-                    view.model.doc.notice = Some(Notice::failure(error));
+                    view.model.doc.notices.show(Notice::failure(error));
                 }
             },
         );
@@ -408,11 +408,14 @@ impl ReaderView {
                     match saved {
                         Ok(saved) => {
                             view.panels.highlights.last_export = saved.folder;
-                            view.model.doc.notice = Some(Notice::info(text!("notebook-exported")));
+                            view.model
+                                .doc
+                                .notices
+                                .show(Notice::info(text!("notebook-exported")));
                             view.model.say(saved.said);
                         }
                         Err(message) => {
-                            view.model.doc.notice = Some(Notice::failure(message));
+                            view.model.doc.notices.show(Notice::failure(message));
                         }
                     }
                     cx.notify();

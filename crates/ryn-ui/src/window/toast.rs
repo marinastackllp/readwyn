@@ -1,6 +1,8 @@
 //! The window helpers that many screens share: the toast, the menu anchors, the toolbar and
 //! page frames, and the focus and hover shortcuts.
 
+use ryn_view::book::UndoDelete;
+
 use crate::window::prelude::*;
 
 /// The stable key of the status of the screen (`render_screen_status`), plus the number of
@@ -417,16 +419,49 @@ impl LibraryWindow {
     }
 
     /// If no message shows, the newest Undo of a deleted highlight that waits shows in its
-    /// toast again (`ViewState::take_waiting_undo`).
+    /// toast again (`ViewState::take_waiting_undo`). Under a reader it goes on waiting
+    /// ([`Self::hold_undo_under_reader`]).
     pub(crate) fn show_waiting_undo(&mut self, cx: &mut Context<Self>) {
-        let Some(waiting) = self.state.take_waiting_undo() else {
+        if self.under_reader() {
             return;
-        };
+        }
+        if let Some(waiting) = self.state.take_waiting_undo() {
+            self.undo_shown(waiting.undo, waiting.error, cx);
+        }
+    }
+
+    /// If a reader or a comic covers the window, an Undo that a failure touched waits until it
+    /// closes: else the time of its toast ends unseen (`BookState::hold_undo`).
+    pub(crate) fn hold_undo_under_reader(&mut self, cx: &mut Context<Self>) {
+        if self.under_reader()
+            && self.state.undo_offered(self.desk.message_seq)
+            && self.state.book.hold_undo()
+        {
+            self.drop_message(cx);
+        }
+    }
+
+    fn under_reader(&self) -> bool {
+        self.reader.is_some() || self.comic.is_some()
+    }
+
+    /// Shows the toast that offers `undo` now: with `error`, the error of its last try, or
+    /// with the message of the delete.
+    pub(crate) fn show_undo(
+        &mut self,
+        undo: UndoDelete,
+        error: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
+        self.state.say_undo(&undo, error.as_deref());
+        self.undo_shown(undo, error, cx);
+    }
+
+    /// Starts the toast of `undo`, whose message the notices hold.
+    fn undo_shown(&mut self, undo: UndoDelete, error: Option<String>, cx: &mut Context<Self>) {
         self.message_shown(cx);
         let seq = self.desk.message_seq;
-        self.state
-            .book
-            .offer_undo_again(waiting.undo, waiting.error, seq);
+        self.state.book.offer_undo_again(undo, error, seq);
         cx.notify();
     }
 
