@@ -12,14 +12,14 @@ use super::nodes::{
 };
 use super::{MAX_SVG_BYTES, MAX_SVG_DEPTH, MAX_SVG_NODES, MAX_SVG_XML_NODES, SvgRefusal};
 
-/// The attributes and the characters of all copies.
+/// The bytes that usvg makes for all copies, and its work for the lines of their texts.
 const MAX_COPIED_BYTES: u64 = 16 * MAX_SVG_BYTES;
 
 const ATTRIBUTE_BYTES: u64 = 32;
 
-/// A list that each shape or text inherits costs nothing up to this length. The bytes for each
-/// character above it: a font family of one letter is a string of its own.
 const SHORT_LIST: usize = 64;
+
+/// For each character of a list: a font family of one letter is a string of its own.
 const FONTS_BYTES: u64 = 32;
 const DASHES_BYTES: u64 = 16;
 
@@ -28,8 +28,8 @@ const FLOW_BYTES: u64 = 4;
 /// The spans, their layout, and their outlines each hold the paints of a text.
 const TEXT_PAINTS: u64 = 3;
 
-/// In nested elements. usvg takes up to two times the stack for a pattern or a marker with a shape
-/// that it takes for two nested groups.
+/// In nested elements. For a pattern or a marker with a shape, usvg takes up to the stack of four
+/// nested groups: these 3, and 1 for the shape.
 const REFERENCE_DEPTH: usize = 3;
 
 /// After the first five, a property that an element inherits only with the value `inherit`.
@@ -150,7 +150,6 @@ pub(super) fn copied(xml: &Document<'_>) -> Result<Copied, SvgRefusal> {
 #[derive(Clone, Copy, PartialEq)]
 enum Role {
     Drawn,
-    /// The target of a `use`: only there, a `symbol` is drawn.
     Used,
     Content,
     Text,

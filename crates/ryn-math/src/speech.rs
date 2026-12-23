@@ -279,7 +279,6 @@ fn is_separator(item: &Item<'_>) -> bool {
     }
 }
 
-/// `rest` starts with the second sign of `pair`.
 fn are_relations(parent: &Frame<'_>, pair: &Frame<'_>, rest: &[&Node]) -> bool {
     let (Some(open), [close, after @ ..]) = (pair.open, rest) else {
         return false;

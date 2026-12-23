@@ -98,7 +98,7 @@ pub(super) fn vertices(shape: Node<'_, '_>, tag: &str) -> u64 {
 
 fn path_vertices(data: &str) -> u64 {
     let mut vertices = 0u64;
-    // No point of the path is farther from the origin.
+    // No vertex of the path is farther from the origin.
     let mut reach = 0.0;
     for segment in svgtypes::PathParser::from(data).map_while(Result::ok) {
         use svgtypes::PathSegment as Segment;
@@ -112,7 +112,6 @@ fn path_vertices(data: &str) -> u64 {
             | Segment::EllipticalArc { x, y, .. } => (x, y),
             Segment::HorizontalLineTo { x, .. } => (x, 0.0),
             Segment::VerticalLineTo { y, .. } => (0.0, y),
-            // The next segment can begin with a vertex of its own.
             Segment::ClosePath { .. } => (0.0, 0.0),
         };
         reach += x.abs() + y.abs();
@@ -126,6 +125,7 @@ fn path_vertices(data: &str) -> u64 {
                     arc_curves(large * (reach / small).max(1.0))
                 }
             }
+            // Also for `ClosePath`: the next segment can begin with a vertex of its own.
             _ => 1,
         };
         vertices = vertices.saturating_add(more);
