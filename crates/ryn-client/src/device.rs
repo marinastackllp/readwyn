@@ -783,18 +783,8 @@ impl DeviceCopy {
         let Some(folder) = on_device(&self.mount, relative) else {
             return Ok(());
         };
-        let entries = match fs::read_dir(folder) {
-            Ok(entries) => entries,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                return self.still_there();
-            }
-            Err(error) => match Fault::of_device_io(&error) {
-                Some(fault) => return Err(device_fault_error(&self.mount, fault)),
-                None => return self.still_there(),
-            },
-        };
-        for entry in entries.flatten() {
-            if entry.file_type().is_ok_and(|kind| kind.is_file()) {
+        for (kind, entry) in self.folder_entries(&folder)? {
+            if kind.is_file() {
                 let name = format!("{relative}/{}", entry.file_name().to_string_lossy());
                 self.copy_file(&name)?;
             }
@@ -802,21 +792,41 @@ impl DeviceCopy {
         Ok(())
     }
 
+    fn folder_entries(&self, folder: &Path) -> ApiResult<Vec<(fs::FileType, fs::DirEntry)>> {
+        use std::io::ErrorKind::{NotADirectory, NotFound};
+        let gone = |error: std::io::Error| match error.kind() {
+            NotFound | NotADirectory => self.still_there(),
+            _ => Err(device_io(&self.mount, folder, error)),
+        };
+        let mut read = Vec::new();
+        let entries = match ryn_device::files::read_folder(folder) {
+            Ok(entries) => entries,
+            Err(error) => return gone(error).map(|()| read),
+        };
+        for entry in entries {
+            let entry = match entry {
+                Ok(entry) => entry,
+                // Windows can give the error of a listing again at each call.
+                Err(error) => return gone(error).map(|()| read),
+            };
+            match entry.file_type() {
+                Ok(kind) => read.push((kind, entry)),
+                Err(error) => gone(error)?,
+            }
+        }
+        Ok(read)
+    }
+
     /// Do not follow a link: it can lead to a folder of this Mac, whose names would go to the
     /// server, or make the walk loop.
     fn placeholders(&mut self, relative: &Path, books: &BookFiles) -> ApiResult<()> {
-        let Ok(entries) = fs::read_dir(self.mount.join(relative)) else {
-            return Ok(());
-        };
-        for entry in entries.flatten() {
+        for (kind, entry) in self.folder_entries(&self.mount.join(relative))? {
             let name = entry.file_name();
             let text = name.to_string_lossy();
-            if text.starts_with('.') {
+            // Windows makes this folder on each volume and can refuse to read it.
+            if text.starts_with('.') || text == "System Volume Information" {
                 continue;
             }
-            let Ok(kind) = entry.file_type() else {
-                continue;
-            };
             let child = relative.join(&name);
             if kind.is_dir() {
                 self.placeholders(&child, books)?;
