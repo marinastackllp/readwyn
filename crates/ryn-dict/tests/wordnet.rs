@@ -276,6 +276,30 @@ fn changed(from: &str, to: &str) -> Vec<u8> {
 }
 
 #[test]
+fn a_word_with_an_apostrophe_beside_a_hyphen_is_one_word() {
+    for (lemma, paragraph) in [
+        ("jack-o'-lantern", "a jack-o’-lantern there"),
+        ("shoot-'em-up", "a shoot-’em-up there"),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let dictionary = WordNet::new(dir.path());
+        let data = changed(
+            "writtenForm=\"box\"",
+            &format!("writtenForm=\"{}\"", lemma.replace('\'', "&apos;")),
+        );
+        offline(&dictionary).install(&mut &data[..]).unwrap();
+        let written = lemma.replace('\'', "’");
+        let (first, last) = (&written[..2], &written[written.len() - 2..]);
+        for part in [first, last] {
+            assert_eq!(
+                readings(&dictionary, paragraph, part),
+                [reading(&written, 2, Some(lemma))]
+            );
+        }
+    }
+}
+
+#[test]
 fn a_failed_install_keeps_the_data_that_is_there() {
     let (dir, dictionary) = installed();
     let data = gzip(&fixture());

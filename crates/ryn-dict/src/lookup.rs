@@ -176,6 +176,15 @@ pub fn entry(lexicon: &dyn Lexicon, term: &str) -> Option<Entry> {
     })
 }
 
+fn joins(rest: &[char]) -> bool {
+    match rest {
+        ['\'' | '’', '-', next, ..]
+        | ['-', '\'' | '’', next, ..]
+        | ['\'' | '’' | '-', next, ..] => next.is_alphanumeric(),
+        _ => false,
+    }
+}
+
 pub(crate) fn words(chars: &[char]) -> Vec<Range<usize>> {
     let mut words = Vec::new();
     let mut i = 0;
@@ -185,11 +194,7 @@ pub(crate) fn words(chars: &[char]) -> Vec<Range<usize>> {
             continue;
         }
         let start = i;
-        while i < chars.len()
-            && (chars[i].is_alphanumeric()
-                || (matches!(chars[i], '\'' | '’' | '-')
-                    && chars.get(i + 1).is_some_and(|c| c.is_alphanumeric())))
-        {
+        while i < chars.len() && (chars[i].is_alphanumeric() || joins(&chars[i..])) {
             i += 1;
         }
         words.push(start..i);
