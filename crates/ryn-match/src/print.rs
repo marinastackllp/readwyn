@@ -1,7 +1,7 @@
 use super::names::fold;
 
 /// The version of the rules below. A text with an older fingerprint is read again.
-pub const PRINT_RULES: u32 = 2;
+pub const PRINT_RULES: u32 = 3;
 
 const RUN: usize = 8;
 /// A shorter text is a sample, a picture book, or a stub, and its runs match too easily.
