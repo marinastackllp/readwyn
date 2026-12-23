@@ -1,5 +1,5 @@
-//! The file that the user adds goes away while the add runs (`docs/storage.md`, "A folder
-//! that is gone"): the record of the format gives the size of the stored file.
+//! The file that the user adds goes away while the add runs: the record of the
+//! format gives the size of the stored file.
 
 use super::*;
 

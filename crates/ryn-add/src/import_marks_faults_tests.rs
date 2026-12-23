@@ -1,7 +1,6 @@
 //! The mark of an import in the identity file of a library: a file that does not read is
 //! the error with its fault, never a library without the mark. Else the end of an import
-//! keeps the mark, and the next start removes the library (`docs/storage.md`, "Faults of
-//! the computer").
+//! keeps the mark, and the next start removes the library.
 
 use ryn_host::library_file::write_library_file;
 

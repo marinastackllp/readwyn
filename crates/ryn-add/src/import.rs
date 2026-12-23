@@ -1,7 +1,6 @@
-//! "Import from calibre" (`docs/features.md` row 1): the scan of a calibre library, the match
-//! of its books against a library, the plan of the IDs, and the import of each book, as a job
-//! of the job list of the host (`ryn_host::jobs`). The marks of an import that has not ended
-//! are in `import_marks`.
+//! "Import from calibre": the scan of a calibre library, the match of its books against a
+//! library, the plan of the IDs, and the import of each book, as a job of the job list of the
+//! host (`ryn_host::jobs`). The marks of an import that has not ended are in `import_marks`.
 //!
 //! An import stores one book at a time. It takes the library lock only to append the
 //! records of a book, so the books show in the library as they arrive, and the library
@@ -272,9 +271,8 @@ fn run_import(
     slot.finish(JobState::Done, None);
 }
 
-/// Keeps the spine image of the first EPUB of a book that arrived, as "Add books" does
-/// (`docs/storage.md`, "The spine image of a book"). The file is read without the library
-/// lock.
+/// Keeps the spine image of the first EPUB of a book that arrived, as "Add books" does.
+/// The file is read without the library lock.
 fn keep_file_spine(
     store: &StoreLock,
     book: ryn_api::BookId,
@@ -407,11 +405,10 @@ fn open_calibre(source: &std::path::Path) -> ApiResult<CalibreLibrary> {
 }
 
 /// The name of the library that `import_now` makes from the calibre folder
-/// `source`: the name of the folder under the clean text rule (`docs/security.md`,
-/// "Clean text"), else the default name. If another library has that name (`free` says
-/// which names are free), the name
-/// gets the first free number: "Calibre Library 2". The folder comes from outside: its
-/// name can hide characters or be the name of a library of the app.
+/// `source`: the name of the folder under the clean text rule (`ryn_parse::clean`),
+/// else the default name. If another library has that name (`free` says which names are
+/// free), the name gets the first free number: "Calibre Library 2". The folder comes from
+/// outside: its name can hide characters or be the name of a library of the app.
 fn imported_library_name(free: &dyn Fn(&str) -> bool, source: &Path) -> String {
     let name = source
         .file_name()
@@ -458,8 +455,8 @@ impl dyn AddHost + '_ {
     /// For each book of `books`, true if the library `library` has it
     /// ([`ryn_api::calls::LibraryCalls::calibre_matches`]): a book with its calibre UUID
     /// (an earlier import of the same calibre library), or a book that it matches by its
-    /// details at the strength "Same edition" or "Same book, other edition"
-    /// (`docs/library/health.md`, "Match strengths"). A removed book does not count.
+    /// details at the strength "Same edition" or "Same book, other edition".
+    /// A removed book does not count.
     pub fn match_calibre(
         &self,
         library: &LibraryId,

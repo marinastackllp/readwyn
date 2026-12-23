@@ -1,6 +1,6 @@
 //! The mark of an import that has not ended names the process that imports. The start of
 //! another copy of the app leaves the import of a process that runs; it undoes only the
-//! import of a process that stopped (`docs/storage.md`, "An import that did not end").
+//! import of a process that stopped.
 
 use ryn_host::library_file::write_library_file;
 
