@@ -132,8 +132,7 @@ impl Element {
         shell
     }
 
-    /// Over the limit, a copy has only the attributes that hide it, and an unknown element becomes
-    /// a `span`: its name can have any length.
+    /// Over the limit, an unknown element becomes a `span`: its name can have any length.
     fn copy_within(&self, room: &mut usize) -> Element {
         let attrs: usize = self.attrs.iter().map(|(n, v)| n.len() + v.len()).sum();
         if let Some(left) = room.checked_sub(self.name.len() + self.raw_name.len() + attrs) {

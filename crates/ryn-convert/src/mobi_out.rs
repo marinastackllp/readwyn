@@ -856,7 +856,6 @@ struct Open {
     skips: bool,
 }
 
-/// Gives the count of the closed elements that skip their text.
 fn close_named(
     name: &str,
     stack: &mut Vec<Open>,

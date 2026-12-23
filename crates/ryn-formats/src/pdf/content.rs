@@ -87,7 +87,6 @@ impl Matrix {
     }
 }
 
-/// The letter, its rotation, whether it is invisible, its size in tenths, and its cell.
 type DrawnKey = (char, u16, bool, i64, i64, i64);
 
 #[derive(Debug, Clone, PartialEq)]
