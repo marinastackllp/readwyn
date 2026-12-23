@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use ryn_parse::xml_nesting::xml_nesting;
 
 use crate::DeviceError;
+use crate::drives::{self, Mount};
 use crate::files::FileFinder;
 
 #[path = "android_tolino_notes.rs"]
@@ -66,11 +67,9 @@ pub fn is_android_tolino(mount: &Path) -> bool {
 }
 
 pub fn detect_in(mount_roots: &[PathBuf]) -> Vec<AndroidTolino> {
-    let mut found: Vec<AndroidTolino> = mount_roots
-        .iter()
-        .filter_map(|root| std::fs::read_dir(root).ok())
-        .flat_map(|entries| entries.filter_map(|e| e.ok()).map(|e| e.path()))
-        .filter_map(|mount| AndroidTolino::at(&mount))
+    let mut found: Vec<AndroidTolino> = drives::mounts(mount_roots)
+        .into_iter()
+        .filter_map(AndroidTolino::on)
         .collect();
     found.sort_by(|a, b| a.mount.cmp(&b.mount));
     found
@@ -78,16 +77,17 @@ pub fn detect_in(mount_roots: &[PathBuf]) -> Vec<AndroidTolino> {
 
 impl AndroidTolino {
     pub fn at(mount: &Path) -> Option<AndroidTolino> {
-        is_android_tolino(mount).then(|| AndroidTolino {
-            name: mount
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                // Not UI text: the volume name of the device.
-                .unwrap_or_else(|| "tolino".to_owned()),
-            firmware: device_xml(mount)
+        AndroidTolino::on(Mount::of_folder(mount.to_owned()))
+    }
+
+    fn on(volume: Mount) -> Option<AndroidTolino> {
+        is_android_tolino(&volume.path).then(|| AndroidTolino {
+            // Not UI text: the volume name of the device.
+            name: volume.label.unwrap_or_else(|| "tolino".to_owned()),
+            firmware: device_xml(&volume.path)
                 .filter(|xml| xml.tolino)
                 .and_then(|xml| xml.firmware),
-            mount: mount.to_owned(),
+            mount: volume.path,
         })
     }
 

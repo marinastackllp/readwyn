@@ -260,3 +260,28 @@ fn sec_a_device_description_of_21000_nested_elements_is_no_tolino() {
         String::from_utf8_lossy(&output.stderr)
     );
 }
+
+#[test]
+fn a_tolino_on_a_drive_outside_the_mount_roots_is_found_with_the_label_of_the_drive() {
+    let dir = tempfile::tempdir().unwrap();
+    let drive = |letter: &str, label: Option<&str>| {
+        let path = dir.path().join(letter);
+        std::fs::create_dir_all(path.join(".tolino")).unwrap();
+        Mount {
+            path,
+            label: label.map(str::to_owned),
+        }
+    };
+    drives::TEST_DRIVES.set(vec![drive("E", Some("SHINE")), drive("F", None)]);
+    let found: Vec<(PathBuf, String)> = detect_in(&[])
+        .into_iter()
+        .map(|tolino| (tolino.mount, tolino.name))
+        .collect();
+    assert_eq!(
+        found,
+        [
+            (dir.path().join("E"), "SHINE".to_owned()),
+            (dir.path().join("F"), "tolino".to_owned()),
+        ]
+    );
+}
