@@ -273,7 +273,7 @@ pub fn book_text(text: &str, tag: &str) -> String {
 
 /// The marks of bold of a plain text, "=" at the start and at the end of words
 /// ("=Российская Федерация="): espeak-ng reads them as "equals". "=" between two spaces
-/// or inside a word ("2 = 2", "a=b") stays.
+/// or inside a word or a formula ("2 = 2", "a=b", "f(x)=-1") stays.
 fn bold_marks(text: &str) -> String {
     if !text.contains('=') {
         return text.to_owned();
@@ -281,21 +281,43 @@ fn bold_marks(text: &str) -> String {
     let chars: Vec<char> = text.chars().collect();
     let word = |c: Option<&char>| c.is_some_and(|c| c.is_alphanumeric());
     let edge = |c: Option<&char>| c.is_none_or(|c| c.is_whitespace() || c.is_ascii_punctuation());
-    chars
-        .iter()
-        .enumerate()
-        .filter(|&(i, &c)| {
-            let before = i.checked_sub(1).and_then(|b| chars.get(b));
-            let after = chars.get(i + 1);
-            // A closing mark can follow the stop of its text ("скота.= Как").
-            let end = |c: Option<&char>| {
-                c.is_some_and(|c| word(Some(c)) || matches!(c, '.' | '!' | '?' | '…' | '»' | ')'))
-            };
-            let mark = c == '=' && ((edge(before) && word(after)) || (end(before) && edge(after)));
-            !mark
+    let starts = |before: &[char]| {
+        before
+            .last()
+            .is_none_or(|c| c.is_whitespace() || "([{«“„".contains(*c))
+            || before.ends_with(&['-', '-'])
+    };
+    let ends = |after: &[char]| {
+        after.first().is_none_or(|c| {
+            c.is_whitespace() || (".,;:!?)]}\"'»”_".contains(*c) && !word(after.get(1)))
         })
-        .map(|(_, &c)| c)
-        .collect()
+    };
+    let mut out = String::with_capacity(text.len());
+    let mut open = false;
+    for (i, &c) in chars.iter().enumerate() {
+        let (before, after) = (&chars[..i], &chars[i + 1..]);
+        if c == '=' {
+            let opens = word(after.first())
+                && match before {
+                    [rest @ .., '"' | '\'' | '_'] => starts(rest),
+                    _ => starts(before),
+                };
+            // A closing mark can follow the stop of its text ("скота.= Как"). Its opening
+            // mark can be in the sentence before, which `text` does not have.
+            let closes = before.last().is_some_and(|c| {
+                (c.is_alphanumeric() || ".!?…»)".contains(*c))
+                    && (ends(after)
+                        || after.starts_with(&['-', '-'])
+                        || ((open || ".?…»".contains(*c)) && edge(after.first())))
+            });
+            if opens || closes {
+                open = opens;
+                continue;
+            }
+        }
+        out.push(c);
+    }
+    out
 }
 
 /// The IPA of espeak-ng for a Russian `clause`, with two faults of espeak-ng 1.52

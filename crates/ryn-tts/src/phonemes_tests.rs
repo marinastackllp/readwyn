@@ -674,6 +674,31 @@ fn the_bold_marks_of_a_plain_text_are_not_read() {
 }
 
 #[test]
+fn the_equals_sign_of_a_formula_stays() {
+    for text in [
+        "If f(x)=2 then x=-1.",
+        "y=(a+b), z=[1], y'=2",
+        "x >=5 and x=.5",
+        "a=\"b\"",
+    ] {
+        assert_eq!(book_text(text, "en-GB"), text);
+    }
+    assert_eq!(
+        book_text("(=Alma=), \"=Alma=\" and =Alma=--a soul", "en-GB"),
+        "(Alma), \"Alma\" and Alma--a soul"
+    );
+    // The opening mark is in the sentence before.
+    assert_eq!(
+        book_text("Subject and Predicate.=--Every one", "en-GB"),
+        "Subject and Predicate.--Every one"
+    );
+    assert_eq!(
+        book_text("--=The Fox.=--Once, x!=-1", "en-GB"),
+        "--The Fox.--Once, x!=-1"
+    );
+}
+
+#[test]
 fn russian_roman_numerals_money_and_abbreviations_are_read_as_words() {
     // Московия в представлении иностранцев XVI-XVII в., Project Gutenberg #30774: the
     // first "Х" of each numeral is a Cyrillic letter.
