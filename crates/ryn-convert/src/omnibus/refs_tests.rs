@@ -99,3 +99,15 @@ fn a_css_url_with_escapes_names_its_file() {
         r#"@import "../../b1/Styles/Old%20Base.css"; p { background: url(../../b1/Images/Old%20Map.png) } q { background: url('King\'s \28 1\29.png') } b { background: url(a\).png) } i { mask: url(../../b1/Styles/m.svg#a.b) }"#
     );
 }
+
+#[test]
+fn a_moved_css_url_keeps_its_brackets_and_quotes_encoded() {
+    let css = "@import 'King%27s.css'; @font-face { src: url(../Fonts/G%20%281%29.ttf) } p { background: url('King%27s.png') }";
+    let out = rewrite_css(css, "b2/s/a.css", "b2/s/a.css", &mut |path, _| {
+        Target::Moved(path.replacen("b2", "b1", 1), None)
+    });
+    assert_eq!(
+        out,
+        "@import '../../b1/s/King%27s.css'; @font-face { src: url(../../b1/Fonts/G%20%281%29.ttf) } p { background: url('../../b1/s/King%27s.png') }"
+    );
+}

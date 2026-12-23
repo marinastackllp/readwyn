@@ -282,7 +282,14 @@ pub fn rewrite_css(css: &str, old: &str, new: &str, resolve: Resolve<'_>) -> Str
             let href = if slashes { raw } else { &value.text };
             if let Some(Some(new_value)) = change(href, old, new, resolve) {
                 out.push_str(&css[last..value.source.start]);
-                out.push_str(&new_value);
+                for c in new_value.chars() {
+                    match c {
+                        '(' => out.push_str("%28"),
+                        ')' => out.push_str("%29"),
+                        '\'' => out.push_str("%27"),
+                        c => out.push(c),
+                    }
+                }
                 last = value.source.end;
             }
             i = value.end;
