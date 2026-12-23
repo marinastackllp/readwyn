@@ -22,7 +22,7 @@ tempfile.workspace = true
 thiserror.workspace = true
 unicode-normalization.workspace = true
 zip.workspace = true
-usvg.workspace = true
+usvg = { workspace = true, features = ["memmap-fonts", "system-fonts", "text"] }
 resvg.workspace = true
 image = { workspace = true, features = ["bmp", "gif", "jpeg", "png", "tiff", "webp"] }
 png.workspace = true

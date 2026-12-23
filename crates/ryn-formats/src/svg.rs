@@ -3,8 +3,8 @@
 //! can draw into a layer of its own.
 
 use std::io::Read;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, LazyLock};
 
 use ryn_parse::xml_nesting::xml_nesting;
 
@@ -60,7 +60,37 @@ pub enum SvgRefusal {
     NamesFiles,
 }
 
+type Fonts = fn() -> Arc<usvg::fontdb::Database>;
+
+/// The fonts with which GPUI draws the texts of an SVG image. The load reads each font file of the
+/// system.
+fn system_fonts() -> Arc<usvg::fontdb::Database> {
+    static FONTS: LazyLock<Arc<usvg::fontdb::Database>> = LazyLock::new(|| {
+        let mut fonts = usvg::fontdb::Database::new();
+        fonts.load_system_fonts();
+        Arc::new(fonts)
+    });
+    FONTS.clone()
+}
+
+fn font_resolver(fonts: Fonts) -> usvg::FontResolver<'static> {
+    let select_font = usvg::FontResolver::default_font_selector();
+    usvg::FontResolver {
+        select_font: Box::new(move |font, database| {
+            if database.is_empty() {
+                *database = fonts();
+            }
+            select_font(font, database)
+        }),
+        select_fallback: usvg::FontResolver::default_fallback_selector(),
+    }
+}
+
 pub fn check_svg(bytes: &[u8], max_pixels: u64) -> Result<(u32, u32), SvgRefusal> {
+    check_svg_with(bytes, max_pixels, system_fonts)
+}
+
+fn check_svg_with(bytes: &[u8], max_pixels: u64, fonts: Fonts) -> Result<(u32, u32), SvgRefusal> {
     let text = svg_text(bytes)?;
     let nested_refused = Arc::new(AtomicBool::new(false));
     let refused = nested_refused.clone();
@@ -98,6 +128,7 @@ pub fn check_svg(bytes: &[u8], max_pixels: u64) -> Result<(u32, u32), SvgRefusal
                 None
             }),
         },
+        font_resolver: font_resolver(fonts),
         ..usvg::Options::default()
     };
     // The text is decompressed already: a second layer of gzip stays text.
@@ -495,12 +526,7 @@ impl Walk {
                     self.add_work(area)?;
                     self.subroots(node, canvas)?;
                 }
-                usvg::Node::Text(text) => {
-                    // Each character becomes a shape when the window has the fonts.
-                    let characters: usize = text.chunks().iter().map(|c| c.text().len()).sum();
-                    self.count(characters as u64)?;
-                    self.subroots(node, canvas)?;
-                }
+                usvg::Node::Text(_) => self.subroots(node, canvas)?,
             }
         }
         Ok(())
@@ -589,6 +615,10 @@ mod svg_names_files_tests;
 #[cfg(test)]
 #[path = "svg_hostile_images_tests.rs"]
 mod svg_hostile_images_tests;
+
+#[cfg(test)]
+#[path = "svg_text_tests.rs"]
+mod svg_text_tests;
 
 #[cfg(test)]
 #[path = "svg_xml_nesting_tests.rs"]
