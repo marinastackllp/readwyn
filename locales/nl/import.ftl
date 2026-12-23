@@ -44,7 +44,7 @@ import-the-library = de bibliotheek
 
 ### The overlay of a drop.
 
-import-drop-accepted = { -brand-name } voegt EPUB-, MOBI-, AZW3-, PDF- en OEB-bestanden en CBZ-, CB7- en CBT-strips toe en converteert MOBI en AZW3 naar EPUB 3.
+import-drop-accepted = { -brand-name } voegt EPUB-, MOBI-, AZW3-, PDF- en OEB-bestanden en CBZ-, CB7- en CBT-strips toe en converteert MOBI, AZW3, PDF en OEB naar EPUB 3.
 import-drop-unsaved = Bewaar of annuleer eerst je wijzigingen
 import-drop-no-library = Open een bibliotheek om boeken toe te voegen
 import-drop-no-library-note = Maak eerst een bibliotheek aan of importeer er een uit calibre.
@@ -109,7 +109,7 @@ import-keep-ids = Boek-ID’s en identificatiecodes
 import-keep-ratings = Beoordelingen en recensies
 import-keep-kobo = Leesgegevens van Kobo
 import-keep-goodreads = Planken en datums van Goodreads
-import-keep-converted = MOBI en AZW3 geconverteerd naar EPUB 3
+import-keep-converted = MOBI, AZW3 en PDF geconverteerd naar EPUB 3
 import-choose = Kies…
 # The name of "Choose…" for a screen reader: "Choose…" alone did not say what it chose.
 import-choose-name = Kies andere calibre-bibliotheek…

@@ -41,7 +41,7 @@ import-the-library = 书库
 
 ### The overlay of a drop.
 
-import-drop-accepted = { -brand-name } 可添加 EPUB、MOBI、AZW3、PDF 和 OEB 文件以及 CBZ、CB7 和 CBT 漫画，并将 MOBI 和 AZW3 转换为 EPUB 3。
+import-drop-accepted = { -brand-name } 可添加 EPUB、MOBI、AZW3、PDF 和 OEB 文件以及 CBZ、CB7 和 CBT 漫画，并将 MOBI、AZW3、PDF 和 OEB 转换为 EPUB 3。
 import-drop-unsaved = 请先保存或取消你的更改
 import-drop-no-library = 打开书库以添加图书
 import-drop-no-library-note = 请先创建书库，或从 calibre 导入书库。
@@ -102,7 +102,7 @@ import-keep-ids = 图书 ID 和标识符
 import-keep-ratings = 评分和书评
 import-keep-kobo = Kobo 阅读数据
 import-keep-goodreads = Goodreads 书架和日期
-import-keep-converted = MOBI 和 AZW3 转换为 EPUB 3
+import-keep-converted = MOBI、AZW3 和 PDF 转换为 EPUB 3
 import-choose = 选择…
 # The name of "Choose…" for a screen reader: "Choose…" alone did not say what it chose.
 import-choose-name = 选择其他 calibre 书库…

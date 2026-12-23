@@ -41,7 +41,7 @@ import-the-library = 書庫
 
 ### The overlay of a drop.
 
-import-drop-accepted = { -brand-name } 可加入 EPUB、MOBI、AZW3、PDF 和 OEB 檔案，以及 CBZ、CB7 和 CBT 漫畫，並將 MOBI 和 AZW3 轉換為 EPUB 3。
+import-drop-accepted = { -brand-name } 可加入 EPUB、MOBI、AZW3、PDF 和 OEB 檔案，以及 CBZ、CB7 和 CBT 漫畫，並將 MOBI、AZW3、PDF 和 OEB 轉換為 EPUB 3。
 import-drop-unsaved = 請先儲存或取消你的變更
 import-drop-no-library = 請打開書庫以加入書籍
 import-drop-no-library-note = 請先建立書庫，或從 calibre 匯入書庫。
@@ -102,7 +102,7 @@ import-keep-ids = 書籍 ID 和識別碼
 import-keep-ratings = 評分和書評
 import-keep-kobo = Kobo 閱讀資料
 import-keep-goodreads = Goodreads 書架和日期
-import-keep-converted = 轉換為 EPUB 3 的 MOBI 和 AZW3
+import-keep-converted = 轉換為 EPUB 3 的 MOBI、AZW3 和 PDF
 import-choose = 選擇⋯
 # The name of "Choose…" for a screen reader: "Choose…" alone did not say what it chose.
 import-choose-name = 選擇其他 calibre 書庫⋯

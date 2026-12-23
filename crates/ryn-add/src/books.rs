@@ -320,14 +320,6 @@ fn read_error(
     ApiError::invalid(reason(error))
 }
 
-/// True if "Add books" surely converts a book file of `format` to EPUB 3: MOBI, PDF, and
-/// OEB always convert (`ryn_convert::SourceKind::needs_conversion`). An EPUB converts only
-/// if it is an EPUB 2, which only the converter tells: its step stays Reading. A comic does
-/// not convert.
-fn converts(format: Format) -> bool {
-    !format.is_comic() && format != Format::Epub
-}
-
 /// Runs `convert`, the conversion of a book file of `format`. If the format converts, the
 /// step is Converting just before the conversion, and Reading again after it.
 fn converting<T>(
@@ -335,7 +327,7 @@ fn converting<T>(
     format: Format,
     convert: impl FnOnce() -> T,
 ) -> T {
-    if !converts(format) {
+    if !format.converts_on_add() {
         return convert();
     }
     on_step(AddStep::Converting);
