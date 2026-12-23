@@ -832,7 +832,7 @@ impl KindleDevice {
         let Some(bytes) = read else {
             return Ok(Clipped::default());
         };
-        let all = clippings::parse(&String::from_utf8_lossy(&bytes));
+        let mut all = clippings::parse(&String::from_utf8_lossy(&bytes));
         if all.is_empty() {
             return Ok(Clipped::default());
         }
@@ -855,6 +855,10 @@ impl KindleDevice {
             }
             books.push((path.clone(), names));
         }
+        ryn_device::titles::join_titles_with_brackets(
+            all.iter_mut().map(|c| (&mut c.title, &mut c.author)),
+            &books,
+        );
         let by_title = clippings::by_book(&all, &books);
         Ok(Clipped {
             of_book: by_title
@@ -1347,3 +1351,7 @@ mod database_link_fault_tests;
 #[cfg(test)]
 #[path = "lib_unread_highlights_tests.rs"]
 mod unread_highlights_tests;
+
+#[cfg(test)]
+#[path = "lib_clippings_of_a_title_with_brackets_tests.rs"]
+mod clippings_of_a_title_with_brackets_tests;

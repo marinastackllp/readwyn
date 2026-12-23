@@ -255,6 +255,52 @@ fn highlights_and_notes_come_from_notes_txt_once() {
 }
 
 #[test]
+fn a_highlight_of_a_book_without_an_author_goes_to_the_title_with_its_brackets() {
+    for with_faust in [false, true] {
+        let env = Env::new();
+        let lib = env.imported();
+        let mount = tolino(&env);
+        fs::create_dir_all(mount.join("Books")).unwrap();
+        let add = |title: &str| {
+            let mut spec = ryn_fixtures::books::BookSpec::new(title, "");
+            spec.authors.clear();
+            spec.chapters = vec![vec!["Es irrt der Mensch, solang er strebt.".into()]];
+            let bytes = ryn_fixtures::books::epub(&spec);
+            fs::write(mount.join(format!("Books/Unknown - {title}.epub")), &bytes).unwrap();
+            let file = env.file(&format!("{title}.epub"), &bytes);
+            env.core.add_books(&lib, &[file]).unwrap().added[0]
+        };
+        let part = add("Faust (Erster Teil)");
+        if with_faust {
+            add("Faust");
+        }
+        let notes = entry(
+            "Faust (Erster Teil)",
+            "Highlight\u{a0}on page\u{a0}12: ",
+            "Es irrt der Mensch, solang er strebt.",
+            1,
+        );
+        fs::write(mount.join("notes.txt"), notes).unwrap();
+        let preview = env
+            .core
+            .preview_device_sync(&lib, &mount, SyncDirection::FromDevice)
+            .unwrap();
+        let books: Vec<BookId> = preview
+            .rows
+            .iter()
+            .filter(|r| matches!(r.item, SyncItem::AddHighlight { .. }))
+            .map(|r| r.book)
+            .collect();
+        assert_eq!(
+            books,
+            [part],
+            "with Faust: {with_faust}: {:?}",
+            preview.rows
+        );
+    }
+}
+
+#[test]
 fn an_entry_of_an_unknown_form_stays_out_and_the_review_counts_it() {
     let env = Env::new();
     let lib = env.imported();

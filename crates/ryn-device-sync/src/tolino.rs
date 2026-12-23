@@ -116,7 +116,7 @@ fn file_stem(path: &str) -> String {
 pub(crate) fn read_state(tolino: &AndroidTolino) -> ApiResult<TolinoState> {
     let calibre = ryn_device::calibre::read_calibre_list_checked(&tolino.mount, false)
         .map_err(device_error)?;
-    let found = tolino.notes_checked().map_err(device_error)?;
+    let mut found = tolino.notes_checked().map_err(device_error)?;
     let books = list_books(tolino, &calibre);
     let names: Vec<(String, Vec<String>)> = books
         .iter()
@@ -128,6 +128,13 @@ pub(crate) fn read_state(tolino: &AndroidTolino) -> ApiResult<TolinoState> {
             (book.path.clone(), names)
         })
         .collect();
+    ryn_device::titles::join_titles_with_brackets(
+        found
+            .entries
+            .iter_mut()
+            .map(|e| (&mut e.title, &mut e.author)),
+        &names,
+    );
     let by_book = ryn_device::titles::by_title(&found.entries, |e| e.title.as_str(), &names);
     let mut annotations = Vec::new();
     for book in &books {
