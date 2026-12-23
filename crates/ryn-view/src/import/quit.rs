@@ -42,7 +42,7 @@ pub struct QuitQuestion {
 pub enum QuitStep {
     /// The app quits at once.
     Now,
-    /// The alert shows: the app quits only after "Stop and Quit".
+    /// An alert shows: the app does not quit now.
     Ask,
     /// "Stop and Quit" runs already: the quit waits for it.
     Wait,

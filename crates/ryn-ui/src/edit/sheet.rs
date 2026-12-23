@@ -1075,20 +1075,19 @@ impl LibraryWindow {
             .child(foot)
             .children(said)
             .children(leaving);
-        let discard = edit.discard.then(|| self.render_discard(t, cx));
         Some(
             sheet::backdrop(t, "edit-backdrop", SHEET_TOP)
                 .child(dialog)
-                .children(discard)
                 .into_any_element(),
         )
     }
 
-    /// The alert "Discard N changes?" over the sheet (`Alerts.dc.html`) of Escape and "Cancel"
-    /// with changes names the changed fields. "Keep editing" is the default; Escape keeps
-    /// editing too.
-    fn render_discard(&self, t: &Theme, cx: &mut Context<Self>) -> AnyElement {
-        let edit = self.edit_sheet();
+    /// The alert "Discard N changes?" over the sheet (`Alerts.dc.html`) of Escape, "Cancel",
+    /// and a quit (`crate::window::quit`) with changes names the changed fields. "Keep
+    /// editing" is the default; Escape keeps editing too. The window draws it over each
+    /// sheet: a quit asks also while another sheet covers this one.
+    pub(crate) fn render_discard(&self, t: &Theme, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let edit = self.edit.as_ref().filter(|edit| edit.discard)?;
         let keep =
             sheet::alert_button(t, "discard-keep", Kind::Primary, text!("edit-keep-editing"))
                 .on_click(
@@ -1101,7 +1100,7 @@ impl LibraryWindow {
                 );
         // The sheet's scrim already dims the window: this layer only centres the alert
         // and takes the clicks.
-        sheet::alert_over_sheet(
+        let alert = sheet::alert_over_sheet(
             t,
             sheet::AlertText {
                 scrim: "discard-scrim",
@@ -1112,8 +1111,8 @@ impl LibraryWindow {
             },
             &edit.discard_focus,
         )
-        .on_action(cx.listener(|this, _: &CloseDialog, window, cx| this.keep_editing(window, cx)))
-        .into_any_element()
+        .on_action(cx.listener(|this, _: &CloseDialog, window, cx| this.keep_editing(window, cx)));
+        Some(alert.into_any_element())
     }
 
     fn render_edit_side(&self, t: &Theme, window: &Window, cx: &mut Context<Self>) -> Div {

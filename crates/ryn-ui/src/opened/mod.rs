@@ -102,7 +102,7 @@ impl LibraryWindow {
     }
 
     /// The reader that shows closes as "Back" closes it: it saves its place.
-    fn close_open_reader(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn close_open_reader(&mut self, cx: &mut Context<Self>) {
         if let Some(reader) = self.reader.clone() {
             reader.update(cx, |reader, cx| reader.close_book(cx));
         }

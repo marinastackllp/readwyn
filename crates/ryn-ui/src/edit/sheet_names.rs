@@ -94,7 +94,7 @@ impl LibraryWindow {
     /// Save, Cancel, and Escape take a name that is typed but not yet in its list, as Tab
     /// does: a save keeps it, and a close asks first. The text of the field is in no value
     /// of the form, so without this the name goes with the sheet and nothing says so.
-    pub(super) fn add_typed_names(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn add_typed_names(&mut self, cx: &mut Context<Self>) {
         for kind in Names::ALL {
             self.add_typed_name(kind, cx);
         }

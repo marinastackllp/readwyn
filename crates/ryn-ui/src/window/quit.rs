@@ -2,6 +2,10 @@
 //! (`QuitWhileImporting.dc.html`): Quit (⌘Q), the close of the library window, and a quit
 //! by the system ask first, and only "Stop and Quit" ends the app. "Keep importing" and
 //! Escape close the alert. The state is in `ryn_view::import::quit`.
+//!
+//! The same quits ask "Discard N changes?" first while "Edit details" (of one book or of
+//! many books) has changes that the library does not have, as Escape and "Cancel" of the
+//! sheet do. The app does not quit after the answer: the user quits again.
 
 use ryn_text::text;
 use ryn_view::import::{QuitStep, quit};
@@ -45,6 +49,11 @@ impl LibraryWindow {
     /// logout can come while the app is hidden, and then the jobs of the window are old
     /// (`crate::presence`).
     fn quit_step(&mut self, window: &mut Window, cx: &mut Context<Self>) -> QuitStep {
+        // Before the question of the import: its "Stop and Quit" ends the app.
+        if self.unsaved_details(cx) {
+            self.ask_discard(window, cx);
+            return QuitStep::Ask;
+        }
         if self.state.quit_needs_jobs()
             && let Some(found) =
                 background::wait_for(&self.backend, cx, quit::JOBS_WAIT, quit::jobs_for_quit)
@@ -57,6 +66,42 @@ impl LibraryWindow {
             cx.notify();
         }
         step
+    }
+
+    /// True if a quit loses changes of the sheet of one book or of many books. A typed name
+    /// goes into its list before, as at "Cancel". A sheet whose save runs counts too: the
+    /// save can fail, and then only the sheet has the changes.
+    fn unsaved_details(&mut self, cx: &mut Context<Self>) -> bool {
+        self.add_typed_names(cx);
+        self.add_typed_many_names(cx);
+        self.unsaved_edit(cx)
+            || self
+                .many_form()
+                .is_some_and(|form| form.needs_discard_confirm())
+    }
+
+    /// Shows "Discard N changes?" of the sheet with the changes, with the focus. A book file
+    /// from the desktop and the 3D library can cover the sheet: they close first. While the
+    /// save of the sheet runs, no alert shows, as at "Cancel": the toast says "Saving…".
+    fn ask_discard(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.state.cancel_quit();
+        self.close_open_reader(cx);
+        if self.state.screen == Screen::Library3d {
+            self.leave_library_3d(cx);
+        }
+        // The window takes the close of the reader after this call, and gives the focus to
+        // the page below: the alert takes the focus after that.
+        cx.defer_in(window, |this, window, cx| {
+            this.focus.focus_window = false;
+            this.book.focus_action = false;
+            // "Cancel" of many books closes only the menu while a menu is open.
+            this.desk.menu = None;
+            if this.unsaved_edit(cx) {
+                this.cancel_edit(window, cx);
+            } else {
+                this.cancel_many(window, cx);
+            }
+        });
     }
 
     /// The alert over the window: "Keep importing" (the default button) and "Stop and

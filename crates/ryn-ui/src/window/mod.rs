@@ -716,6 +716,8 @@ struct Sheets {
     remove_selection: Option<AnyElement>,
     book_alert: Option<AnyElement>,
     audiobook_alert: Option<AnyElement>,
+    /// "Discard N changes?" of the sheet of one book or of many books.
+    discard: Option<AnyElement>,
     quit_alert: Option<AnyElement>,
     audiobook_voice: Option<AnyElement>,
     smart: Option<AnyElement>,
@@ -809,6 +811,9 @@ impl LibraryWindow {
             remove_selection: self.render_remove_selection(t, cx),
             book_alert: self.render_book_alert(t, window, cx),
             audiobook_alert: self.render_audiobook_alert(t, cx),
+            discard: self
+                .render_discard(t, cx)
+                .or_else(|| self.render_many_discard(t, cx)),
             quit_alert: self.render_quit_alert(t, cx),
             audiobook_voice: self.render_audiobook_voice(t, window, cx),
             smart: self.render_smart_sheet(t, window, cx),
@@ -911,6 +916,7 @@ impl LibraryWindow {
             .children(library_menu)
             .children(top.drop)
             .children(sheets.intro)
+            .children(sheets.discard)
             .children(sheets.quit_alert)
             .children(toast)
             .child(self.render_screen_status())
@@ -963,8 +969,9 @@ impl LibraryWindow {
                     }
                 }),
             )
-            // Quit asks first while an import runs in the app (`window::quit`). The app
-            // quits in `crate::quit` only for a Quit outside this window.
+            // Quit asks first while an import runs in the app, or while "Edit details" has
+            // unsaved changes (`window::quit`). The app quits in `crate::quit` only for a Quit
+            // outside this window.
             .on_action(
                 cx.listener(|this, _: &crate::Quit, window, cx| this.request_quit(window, cx)),
             )
@@ -1107,7 +1114,7 @@ impl LibraryWindow {
     }
 
     /// File › Close (⌘W): the book that is open, or else the window. The close of the
-    /// window asks first while an import runs in the app (`Self::request_close`).
+    /// window can ask first (`Self::request_close`).
     fn close_front(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(reader) = self.reader.clone() {
             reader.update(cx, |reader, cx| reader.close(cx));

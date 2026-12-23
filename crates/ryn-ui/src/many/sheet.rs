@@ -462,7 +462,7 @@ impl LibraryWindow {
     /// Save, Cancel, and Escape take a name that is typed but not yet in its list, as the
     /// sheet for one book does (`add_typed_names`): the text of the field is in no value of
     /// the form.
-    fn add_typed_many_names(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn add_typed_many_names(&mut self, cx: &mut Context<Self>) {
         let Some(sheet) = &self.many.sheet else {
             return;
         };
@@ -1194,17 +1194,20 @@ impl LibraryWindow {
             .child(head)
             .child(body)
             .child(foot);
-        let discard = sheet.discard.then(|| self.render_many_discard(t, cx));
         Some(
             sheet::backdrop(t, "many-backdrop", SHEET_TOP)
                 .child(dialog)
-                .children(discard)
                 .into_any_element(),
         )
     }
 
-    fn render_many_discard(&self, t: &Theme, cx: &mut Context<Self>) -> AnyElement {
-        let sheet = self.many_sheet();
+    /// The alert "Discard N changes?" of the sheet, as `render_discard` of `edit/sheet.rs`.
+    pub(crate) fn render_many_discard(
+        &self,
+        t: &Theme,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let sheet = self.many.sheet.as_ref().filter(|sheet| sheet.discard)?;
         let keep = sheet::alert_button(
             t,
             "many-discard-keep",
@@ -1216,7 +1219,7 @@ impl LibraryWindow {
         );
         let discard = sheet::alert_button(t, "many-discard", Kind::Normal, text!("many-discard"))
             .on_click(cx.listener(|this, _: &ClickEvent, window, cx| this.close_many(window, cx)));
-        sheet::alert_over_sheet(
+        let alert = sheet::alert_over_sheet(
             t,
             sheet::AlertText {
                 scrim: "many-discard-scrim",
@@ -1229,8 +1232,8 @@ impl LibraryWindow {
         )
         .on_action(
             cx.listener(|this, _: &CloseDialog, window, cx| this.keep_editing_many(window, cx)),
-        )
-        .into_any_element()
+        );
+        Some(alert.into_any_element())
     }
 
     fn render_many_side(&self, t: &Theme) -> Div {

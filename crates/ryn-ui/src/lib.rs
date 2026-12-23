@@ -145,7 +145,8 @@ pub fn app_bindings() -> Vec<KeyBinding> {
 
 /// Whether a quit may go on now: Quit (⌘Q, the menu) outside the library window, for
 /// example in Settings, and a quit that the system asks for. While an import from calibre
-/// runs in the app, the library window comes to the front and asks first (`window::quit`).
+/// runs in the app, or "Edit details" has unsaved changes, the library window comes to the
+/// front and asks first (`window::quit`).
 /// The library window takes a Quit in it itself. Without a library window, or if the
 /// library window cannot take the quit, the quit goes on.
 fn quit_may_go_on(cx: &mut App) -> bool {
@@ -256,7 +257,7 @@ pub fn run(backend: Arc<dyn ryn_api::Backend>, failed: fn(&str) -> !) {
                 view
             });
             // The close of the window ends the app: it asks first while an import runs in
-            // the app (`window::quit`).
+            // the app, or while "Edit details" has unsaved changes (`window::quit`).
             let weak = view.downgrade();
             window.on_window_should_close(cx, move |window, cx| {
                 weak.update(cx, |view, cx| view.close_may_go_on(window, cx))

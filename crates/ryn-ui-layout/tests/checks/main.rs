@@ -49,6 +49,7 @@ mod omnibus;
 mod pairing;
 mod quit_by_the_system;
 mod quit_while_importing;
+mod quit_with_unsaved_details;
 mod reader;
 mod reader_apps;
 mod reader_bookmarks;
