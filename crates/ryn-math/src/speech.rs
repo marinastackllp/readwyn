@@ -368,14 +368,14 @@ fn is_apply_function(item: Option<&Item<'_>>) -> bool {
 }
 
 fn is_simple_list(items: &[Item<'_>]) -> bool {
-    !items.is_empty()
-        && items.iter().all(|item| match item {
+    items.len() % 2 == 1
+        && items.iter().enumerate().all(|(index, item)| match item {
+            Item::Node(node) if index % 2 == 0 => is_simple(node),
             Item::Node(node) => {
-                is_simple(node)
-                    || (node.kind == Kind::Operator
-                        && symbols::single(&node.text)
-                            .and_then(symbols::operator)
-                            .is_some_and(|op| op == Operator::Pause(Pause::Comma)))
+                node.kind == Kind::Operator
+                    && symbols::single(&node.text)
+                        .and_then(symbols::operator)
+                        .is_some_and(|op| op == Operator::Pause(Pause::Comma))
             }
             Item::Fenced(_) => false,
         })

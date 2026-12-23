@@ -245,6 +245,14 @@ fn functions_say_of_their_argument() {
         "sine of open paren x plus 1 close paren",
     );
     check(
+        "<mi>sin</mi><mo>(</mo><mn>2</mn><mi>x</mi><mo>)</mo>",
+        "sine of open paren 2 x close paren",
+    );
+    check(
+        "<mi>a</mi><mo>(</mo><mi>b</mi><mi>c</mi><mo>)</mo>",
+        "a open paren b c close paren",
+    );
+    check(
         "<mi>f</mi><mo>&af;</mo><mo>(</mo><mi>x</mi><mo>)</mo>",
         "f of x",
     );
