@@ -26,8 +26,8 @@ impl StatsHost for Core {
         self.as_library_list().chosen_smart_sql(library, filter)
     }
 
-    fn stored_words(&self) -> ApiResult<Vec<StoredWord>> {
-        self.as_words().stored_words()
+    fn stored_words(&self, of: Option<&LibraryId>) -> ApiResult<Vec<StoredWord>> {
+        self.as_words().stored_words(of)
     }
 }
 

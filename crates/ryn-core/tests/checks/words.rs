@@ -4,6 +4,7 @@ mod support;
 use std::sync::Arc;
 
 use ryn_api::calls::*;
+use ryn_api::health::BookMerge;
 use ryn_api::{BookId, Entry, LibraryId, Lookup, Reading, WordBook};
 use ryn_dict::{Dictionaries, Dictionary};
 use support::Env;
@@ -217,6 +218,34 @@ fn the_words_of_a_removed_book_stay_without_a_book() {
     assert_eq!(words.groups[0].terms[0].book, None);
     assert_eq!(words.groups[0].terms[0].book_title, None);
     assert!(words.books.is_empty());
+}
+
+#[test]
+fn the_words_of_a_merged_book_go_to_the_kept_book() {
+    let env = env();
+    let lib = env.imported();
+    env.core.save_word("forlorn", &lib, EMMA).unwrap();
+    env.core
+        .merge_duplicates(
+            &lib,
+            &BookMerge {
+                keep: DUNE,
+                others: vec![EMMA],
+                files: Vec::new(),
+            },
+        )
+        .unwrap();
+    let words = env.core.my_words(None).unwrap();
+    assert_eq!(words.groups[0].terms[0].book, Some(word_book(&lib, DUNE)));
+    assert_eq!(words.books.len(), 1);
+    assert_eq!(
+        (words.books[0].title.as_str(), words.books[0].words),
+        ("Dune", 1)
+    );
+    assert_eq!(
+        groups(&env, Some(&word_book(&lib, DUNE))),
+        [("forlorn".to_owned(), vec![term("forlorn", Some("Dune"))])]
+    );
 }
 
 #[test]

@@ -31,8 +31,8 @@ impl DeviceSyncHost for Core {
         self.as_reading().comic_cbz(library, file)
     }
 
-    fn stored_words(&self) -> ApiResult<Vec<StoredWord>> {
-        self.as_words().stored_words()
+    fn stored_words(&self, of: Option<&LibraryId>) -> ApiResult<Vec<StoredWord>> {
+        self.as_words().stored_words(of)
     }
 
     fn with_words(&self, f: &mut dyn FnMut(&mut Store) -> ApiResult<()>) -> ApiResult<()> {

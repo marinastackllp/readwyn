@@ -199,8 +199,42 @@ impl dyn WordsHost + '_ {
         })
     }
 
-    pub fn stored_words(&self) -> ApiResult<Vec<StoredWord>> {
-        self.with_words(|store| store.cache().words().map_err(store_error))
+    pub fn word_count(&self) -> ApiResult<u32> {
+        self.with_words(|store| Ok(store.cache().words().map_err(store_error)?.len() as u32))
+    }
+
+    /// Gives the words of every library, but opens only `of` (`None`: each library) to follow the
+    /// merges of its books.
+    pub fn stored_words(&self, of: Option<&LibraryId>) -> ApiResult<Vec<StoredWord>> {
+        let mut words = self.with_words(|store| store.cache().words().map_err(store_error))?;
+        let mut live: BTreeMap<LibraryId, HashMap<BookId, BookId>> = BTreeMap::new();
+        for word in &words {
+            if let (Some(library), Some(book)) = (&word.library, word.book)
+                && of.is_none_or(|of| of == library)
+            {
+                live.entry(library.clone()).or_default().insert(book, book);
+            }
+        }
+        for (library, books) in &mut live {
+            if self.library(library).is_err() {
+                continue;
+            }
+            let _ = self.with_store(library, |store| {
+                for (book, kept) in books.iter_mut() {
+                    if let Ok(found) = ryn_host::store::live_book(store, *book) {
+                        *kept = found;
+                    }
+                }
+                Ok(())
+            });
+        }
+        for word in &mut words {
+            let books = word.library.as_ref().and_then(|library| live.get(library));
+            if let (Some(books), Some(book)) = (books, &mut word.book) {
+                *book = books[book];
+            }
+        }
+        Ok(words)
     }
 
     fn term_entry(&self, term: &str, dictionaries: &ryn_dict::Dictionaries) -> Option<Entry> {
@@ -270,7 +304,7 @@ impl dyn WordsHost + '_ {
     }
 
     pub fn words_view(&self, only: Option<&WordBook>) -> ApiResult<MyWords> {
-        let words = self.stored_words()?;
+        let words = self.stored_words(None)?;
         let books = self.word_books(&words);
         let dictionaries = self.ordered_dictionaries();
         let mut counts: HashMap<WordBook, u32> = HashMap::new();
