@@ -198,7 +198,7 @@ import-device-title = Importa da { $device }
 import-device-menu = Importa da { $device }…
 # The line under import-device-title on the welcome page.
 import-device-welcome-line = Copia i suoi libri in questa biblioteca. L’e-⁠reader resta com’è.
-import-device-subtitle = { -brand-⁠name } copia i libri. L’e-⁠reader resta com’è.
+import-device-subtitle = { -brand-name } copia i libri. L’e-⁠reader resta com’è.
 # The label of the list.
 import-device-books = Libri
 # While the app reads the list of the books from the e-reader.
@@ -225,7 +225,7 @@ import-device-cannot = Questi libri non si possono importare · { $count }
 import-device-protected = Ha una protezione dalla copia
 import-device-cloud = Solo nel cloud, non sull’e-⁠reader
 # "format" is the extension of the file: "TXT".
-import-device-format = { -brand-⁠name } non legge i file { $format }
+import-device-format = { -brand-name } non legge i file { $format }
 import-device-gone = Il file non è più sull’e-⁠reader
 import-device-damaged = Il file è danneggiato
 # How far the user read a book on the e-reader, after its size: "1.1 MB · 62% read".
@@ -237,7 +237,7 @@ import-device-not-opened = non aperto
 import-device-row-spoken = di { $author }. { $facts }
 # The notice under the list, and under it, when the sheet offers books.
 import-device-sync = L’avanzamento, le evidenziazioni e le note arrivano con una sincronizzazione.
-import-device-sync-offer = Quando i libri sono qui, { -brand-⁠name } te la propone.
+import-device-sync-offer = Quando i libri sono qui, { -brand-name } te la propone.
 # The sheet when the library has every book of the e-reader.
 import-device-none = Tutti i libri di { $device } sono già nella biblioteca { $library }.
 # The sheet when the e-reader has no book.
@@ -259,7 +259,7 @@ import-device-left-out = { $count ->
 # A book that did not come in, and why, under import-device-left-out.
 import-device-why-protected = { $title }: ha una protezione dalla copia
 import-device-why-cloud = { $title }: solo nel cloud, non sull’e-⁠reader
-import-device-why-format = { $title }: { -brand-⁠name } non legge i file { $format }
+import-device-why-format = { $title }: { -brand-name } non legge i file { $format }
 import-device-why-gone = { $title }: il file non è più sull’e-⁠reader
 import-device-why-damaged = { $title }: il file è danneggiato
 import-device-more = { $count ->

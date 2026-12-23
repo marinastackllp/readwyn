@@ -198,7 +198,7 @@ import-device-title = Importar de { $device }
 import-device-menu = Importar de { $device }…
 # The line under import-device-title on the welcome page.
 import-device-welcome-line = Copia sus libros en esta biblioteca. El lector electrónico queda como está.
-import-device-subtitle = { -brand-⁠name } copia los libros. El lector electrónico queda como está.
+import-device-subtitle = { -brand-name } copia los libros. El lector electrónico queda como está.
 # The label of the list.
 import-device-books = Libros
 # While the app reads the list of the books from the e-reader.
@@ -225,7 +225,7 @@ import-device-cannot = Estos libros no se pueden importar · { $count }
 import-device-protected = Tiene protección contra copia
 import-device-cloud = Solo en la nube, no en el lector electrónico
 # "format" is the extension of the file: "TXT".
-import-device-format = { -brand-⁠name } no lee archivos { $format }
+import-device-format = { -brand-name } no lee archivos { $format }
 import-device-gone = Su archivo ya no está en el lector electrónico
 import-device-damaged = Su archivo está dañado
 # How far the user read a book on the e-reader, after its size: "1.1 MB · 62% read".
@@ -237,7 +237,7 @@ import-device-not-opened = sin abrir
 import-device-row-spoken = de { $author }. { $facts }
 # The notice under the list, and under it, when the sheet offers books.
 import-device-sync = Tu progreso, tus resaltados y tus notas llegan con una sincronización.
-import-device-sync-offer = Cuando los libros estén aquí, { -brand-⁠name } te la ofrece.
+import-device-sync-offer = Cuando los libros estén aquí, { -brand-name } te la ofrece.
 # The sheet when the library has every book of the e-reader.
 import-device-none = Todos los libros de { $device } ya están en { $library }.
 # The sheet when the e-reader has no book.
@@ -259,7 +259,7 @@ import-device-left-out = { $count ->
 # A book that did not come in, and why, under import-device-left-out.
 import-device-why-protected = { $title }: tiene protección contra copia
 import-device-why-cloud = { $title }: solo en la nube, no en el lector electrónico
-import-device-why-format = { $title }: { -brand-⁠name } no lee archivos { $format }
+import-device-why-format = { $title }: { -brand-name } no lee archivos { $format }
 import-device-why-gone = { $title }: su archivo ya no está en el lector electrónico
 import-device-why-damaged = { $title }: el archivo está dañado
 import-device-more = { $count ->

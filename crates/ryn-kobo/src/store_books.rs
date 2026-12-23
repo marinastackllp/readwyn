@@ -105,6 +105,7 @@ impl KoboDevice {
             bounded("c.Title"),
             bounded("c.Attribution"),
             column("MimeType"),
+            // Not UI text: a column of the database.
             column("Accessibility"),
             column("IsDownloaded"),
             column("ReadStatus"),
