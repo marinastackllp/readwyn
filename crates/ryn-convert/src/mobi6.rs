@@ -476,6 +476,24 @@ pub(crate) fn cut(text: &str, cap: usize) -> &str {
     &text[..end]
 }
 
+/// At most [`MAX_PARTS`] parts. With more parts, each chapter joins the same count of parts
+/// that follow one another, so that the whole text stays: `join` adds a part to the end of
+/// a chapter.
+pub(crate) fn join_parts<T>(parts: Vec<T>, join: impl Fn(&mut T, T)) -> Vec<T> {
+    let group = parts.len().div_ceil(MAX_PARTS);
+    if group <= 1 {
+        return parts;
+    }
+    let mut chapters: Vec<T> = Vec::with_capacity(MAX_PARTS);
+    for (i, part) in parts.into_iter().enumerate() {
+        match chapters.last_mut() {
+            Some(chapter) if i % group != 0 => join(chapter, part),
+            _ => chapters.push(part),
+        }
+    }
+    chapters
+}
+
 /// The parts of a document after the split, with the chapter path of each.
 pub(crate) struct Parts {
     pub chapters: Vec<Chapter>,
@@ -531,23 +549,7 @@ pub(crate) fn build_parts(
     if kept.is_empty() {
         kept.push(Vec::new());
     }
-    // Too many parts: each chapter joins the same count of parts that follow one another,
-    // so that the whole text stays (see `MAX_PARTS`).
-    if kept.len() > MAX_PARTS {
-        let group = kept.len().div_ceil(MAX_PARTS);
-        let mut joined: Vec<Vec<Node>> = Vec::with_capacity(MAX_PARTS);
-        let mut current: Vec<Node> = Vec::new();
-        for (i, mut piece) in kept.into_iter().enumerate() {
-            current.append(&mut piece);
-            if (i + 1) % group == 0 {
-                joined.push(std::mem::take(&mut current));
-            }
-        }
-        if !current.is_empty() {
-            joined.push(current);
-        }
-        kept = joined;
-    }
+    let kept = join_parts(kept, |chapter, mut piece| chapter.append(&mut piece));
     // Each chapter holds a copy of the `style` elements, unless the copies would be too
     // large: then each chapter links one shared style sheet (see `shared_styles`).
     let shared = shares_styles(&head.styles, kept.len());

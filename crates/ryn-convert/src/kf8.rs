@@ -24,7 +24,7 @@ use crate::book::{
     mobi_metadata, title_of,
 };
 use crate::epub_out::{GuideRef, Landmark, TocEntry, font_extension, relative};
-use crate::html::{self, Cleaner, Document};
+use crate::html::{self, Cleaner, Document, Element, Head, Node};
 use crate::indx::Index;
 use crate::mobi::{NO_INDEX, Section};
 use crate::mobi6::{TocLabels, body_attributes, nest};
@@ -749,6 +749,22 @@ fn rewrite_css(
     out
 }
 
+/// Adds a document to the end of another one, in a `div` with the attributes of its `body`,
+/// so that the texts of the two documents do not run into one line.
+fn join_documents(to: &mut (Vec<Node>, Head), (nodes, head): (Vec<Node>, Head)) {
+    let mut div = Element::new("div");
+    div.attrs = body_attributes(&head.body_attrs);
+    div.children = nodes;
+    to.0.push(Node::Element(div));
+    // Most parts repeat the head of the part before.
+    if !to.1.stylesheets.ends_with(&head.stylesheets) {
+        to.1.stylesheets.extend(head.stylesheets);
+    }
+    if !to.1.styles.ends_with(&head.styles) {
+        to.1.styles.extend(head.styles);
+    }
+}
+
 pub fn convert(section: &Section, file: &[u8]) -> Result<Book, ConvertError> {
     let assembled = assemble(section)?;
     let ncx = read_ncx(section, &assembled);
@@ -759,7 +775,7 @@ pub fn convert(section: &Section, file: &[u8]) -> Result<Book, ConvertError> {
     // Each chapter repeats the title and the language of the book. As in a MOBI 6 book,
     // the copies share one cap (`MAX_HEAD_COPIES` of `mobi6`): a title of 64 KiB in each
     // of 16,000 parts would take 1 GiB.
-    let cap = crate::mobi6::head_cap(marked.len());
+    let cap = crate::mobi6::head_cap(marked.len().min(crate::mobi6::MAX_PARTS));
     let title = crate::mobi6::cut(&title_of(&metadata), cap).to_owned();
     let lang = metadata.lang.clone().filter(|l| l.len() <= cap);
 
@@ -816,6 +832,7 @@ pub fn convert(section: &Section, file: &[u8]) -> Result<Book, ConvertError> {
         });
         documents.push((nodes, head));
     }
+    let documents = crate::mobi6::join_parts(documents, join_documents);
 
     let sheet = relative(&text_dir, &format!("{DIR}{CLEANER_SHEET}"));
     let mut chapters = Vec::new();
@@ -1023,3 +1040,7 @@ mod kf8_guide_titles_tests;
 #[cfg(test)]
 #[path = "kf8_lost_toc_entries_tests.rs"]
 mod kf8_lost_toc_entries_tests;
+
+#[cfg(test)]
+#[path = "kf8_many_parts_tests.rs"]
+mod kf8_many_parts_tests;
