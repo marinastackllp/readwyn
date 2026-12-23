@@ -10,8 +10,10 @@ use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
 use ryn_api::calls::*;
-use ryn_api::{BookId, WordBook};
-use ryn_core::Core;
+use ryn_api::{BookEdit, BookId, WordBook};
+use ryn_core::{Core, Services};
+use ryn_speech::{FakeSpeaker, Speaker};
+use ryn_store::Clock;
 use ryn_tts::TtsError;
 use ryn_tts::engine::Synth;
 use ryn_tts::output::{Manual, Output};
@@ -28,11 +30,46 @@ impl Synth for FakeVoice {
     }
 }
 
+fn fake_voice() -> ryn_core::listening::VoiceMaker {
+    Arc::new(|_folder: &Path, _spec| Ok(Box::new(FakeVoice) as Box<dyn Synth>))
+}
+
+fn tamil_speaker() -> Arc<FakeSpeaker> {
+    Arc::new(FakeSpeaker::new(&[("ta-IN.Vani", "ta-IN")], "en-US"))
+}
+
 fn speech_core(
     output: Arc<Manual>,
     maker: ryn_core::listening::VoiceMaker,
 ) -> (&'static Core, WordBook) {
-    let env = Env::new();
+    speech_core_with(
+        output,
+        maker,
+        Arc::new(ryn_store::SystemClock),
+        tamil_speaker(),
+    )
+}
+
+fn speech_core_with(
+    output: Arc<Manual>,
+    maker: ryn_core::listening::VoiceMaker,
+    clock: Arc<dyn Clock>,
+    speaker: Arc<dyn Speaker>,
+) -> (&'static Core, WordBook) {
+    let mut env = Env::new();
+    env.core = Core::new(
+        env.paths.clone(),
+        Services {
+            clock,
+            secrets: env.secrets.clone(),
+            http: env.http.clone(),
+            metadata_sources: Vec::new(),
+            sync_services: Vec::new(),
+            dictionaries: ryn_dict::Dictionaries::default(),
+            speaker,
+        },
+    )
+    .unwrap();
     let lib = env.imported();
     env.core.set_listening_parts(output, maker);
     let folder = env.paths.voices_folder().join("natural");
@@ -96,10 +133,7 @@ fn a_stop_while_the_voice_loads_stops_the_speech_of_the_term() {
 #[test]
 fn a_new_term_or_sample_replaces_the_one_that_plays() {
     let output = Arc::new(Manual::new(24_000));
-    let (core, book) = speech_core(
-        output.clone(),
-        Arc::new(|_folder: &Path, _spec| Ok(Box::new(FakeVoice) as Box<dyn Synth>)),
-    );
+    let (core, book) = speech_core(output.clone(), fake_voice());
     let term = book.clone();
     let first = in_thread(move || core.speak("forlorn", Some(&term)).unwrap());
     until("the first term plays", || output.queued().len() == 1);
@@ -125,4 +159,29 @@ fn a_new_term_or_sample_replaces_the_one_that_plays() {
     core.stop_speaking().unwrap();
     assert!(sample.recv_timeout(LONG).is_ok(), "the sample goes on");
     assert!(output.queued().is_empty(), "{:?}", output.queued());
+}
+
+#[test]
+fn a_word_of_a_book_with_the_system_voice_speaks_in_the_system_voice() {
+    let output = Arc::new(Manual::new(24_000));
+    let speaker = tamil_speaker();
+    let (core, book) = speech_core_with(
+        output.clone(),
+        fake_voice(),
+        Arc::new(ryn_store::SystemClock),
+        speaker.clone(),
+    );
+    let edit = BookEdit {
+        voice: Some(Some("en".into())),
+        ..BookEdit::default()
+    };
+    core.edit_details(&book.library, book.book, &edit).unwrap();
+    let ended = in_thread(move || core.speak("forlorn", Some(&book)).unwrap());
+    until("a voice speaks", || {
+        !speaker.started().is_empty() || !output.queued().is_empty()
+    });
+    assert_eq!(speaker.started(), [("forlorn".to_owned(), None)]);
+    assert!(output.queued().is_empty(), "{:?}", output.queued());
+    speaker.finish();
+    assert!(ended.recv_timeout(LONG).is_ok(), "the speech goes on");
 }

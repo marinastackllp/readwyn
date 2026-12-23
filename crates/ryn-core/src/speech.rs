@@ -22,18 +22,17 @@ impl Core {
     pub fn speak_in_voice(&self, text: &str, language: Option<&str>, voice: &BookVoice) {
         let language = language.map(language_code);
         let chosen = voice.chosen.as_deref();
+        let system_voice = chosen.filter(|id| !is_voice_id(id));
         let system = speech_tag(
-            &BookVoice {
-                chosen: chosen.filter(|id| !is_voice_id(id)).map(str::to_owned),
-                ..voice.clone()
-            },
+            system_voice.or(voice.automatic.as_deref()),
             language.as_deref(),
         );
         let spoken = language
             .as_deref()
             .or_else(|| Some(ryn_tts::catalog::voice(chosen?)?.tag))
             .or(system.as_deref());
-        if spoken.is_some()
+        if system_voice.is_none()
+            && spoken.is_some()
             && let Ok(true) = self
                 .listening
                 .speak_term_with_voice(self, text, spoken, Some(voice))
@@ -52,7 +51,7 @@ impl Core {
     pub fn book_speech_tag(&self, book: &WordBook) -> Option<String> {
         let (language, voice) = self.book_language_and_voice(&book.library, book.book);
         let language = language.ok().flatten().map(|l| language_code(&l));
-        speech_tag(&voice.ok()?, language.as_deref())
+        speech_tag(voice.ok()?.effective(), language.as_deref())
     }
 
     pub(crate) fn ensure_voice(
@@ -86,12 +85,12 @@ impl Core {
     }
 }
 
-fn speech_tag(voice: &BookVoice, language: Option<&str>) -> Option<String> {
+fn speech_tag(voice: Option<&str>, language: Option<&str>) -> Option<String> {
     let speaks = |tag: &str| {
         let tag = ryn_tts::catalog::voice(tag).map_or(tag, |v| v.tag);
         language.is_none_or(|l| ryn_speech::same_language(tag, l))
     };
-    let tag = voice.effective().filter(|tag| speaks(tag));
+    let tag = voice.filter(|tag| speaks(tag));
     tag.or(language).map(str::to_owned)
 }
 
