@@ -251,6 +251,17 @@ impl PendingItem {
     }
 }
 
+/// The key of this Mac for the server that took the request to pair `asked` with the key
+/// `mac`, once its owner allowed it.
+fn paired_as_asked(mac: Option<HybridKey>, asked: Option<Asked>) -> Option<PairedKey> {
+    let asked = asked?;
+    Some(PairedKey {
+        server_id: asked.server_id,
+        mac: mac?,
+        pinned: asked.pinned,
+    })
+}
+
 /// The name of the folder of a server in `<cache_root>/Remote`: one path component, with
 /// the same filter as the folders of `Offline/` (ASCII letters, digits, and '-'; every
 /// other character becomes '_'). A server ID is the device ID of the server's Mac (32 hex
@@ -971,6 +982,22 @@ impl Client {
         self.refresh_standing();
         let _ = self.flush_offline();
         Ok(self.connection().unwrap_or(connection))
+    }
+
+    /// [`Client::connected`] for a link that `paired`, the key of an allowed request, opened.
+    /// The key of the request goes only after `connection.json` kept the choice: until then,
+    /// the file names the request.
+    fn connected_as_asked(
+        &self,
+        address: &str,
+        endpoint: Endpoint,
+        link: Link,
+        paired: PairedKey,
+    ) -> ApiResult<Connection> {
+        self.store_key(&paired)?;
+        let connection = self.connected(address, endpoint, link, Some(paired))?;
+        let _ = self.secrets.delete(&pending_secret_name(address));
+        Ok(connection)
     }
 
     /// Reads the level of this Mac on the other Mac and the state of its access request.
@@ -3026,6 +3053,13 @@ impl ServerCalls for Client {
             .get(&secret_name(&greeting.server_id))
             .map_err(ApiError::other)?;
         let key = self.key_of(&greeting.server_id);
+        // The owner can have allowed the request while no check of this Mac ran: the key of
+        // the request is then the key for the server.
+        let allowed = waiting
+            .clone()
+            .filter(|_| greeting.status == MacStatus::Paired)
+            .and_then(|(mac, asked)| paired_as_asked(Some(mac), asked))
+            .filter(|paired| paired.server_id == greeting.server_id);
         if greeting.status == MacStatus::Waiting
             && let Some((key, asked)) = waiting
         {
@@ -3036,10 +3070,18 @@ impl ServerCalls for Client {
                 asked,
             });
         }
-        match Link::open(&endpoint, &self.identity, key.as_ref()) {
-            Ok(link) => self.connected(&address, endpoint, link, key),
-            Err(failure) => Ok(self.failed(&address, endpoint, failure)),
+        let failure = match Link::open(&endpoint, &self.identity, key.as_ref()) {
+            Ok(link) => return self.connected(&address, endpoint, link, key),
+            Err(failure) => failure,
+        };
+        // No key yet, or the key of a pairing that the owner removed before the request.
+        if !matches!(failure, Failure::Unreachable(_))
+            && let Some(paired) = allowed
+            && let Ok(link) = Link::open(&endpoint, &self.identity, Some(&paired))
+        {
+            return self.connected_as_asked(&address, endpoint, link, paired);
         }
+        Ok(self.failed(&address, endpoint, failure))
     }
 
     fn pair_with_code(&self, code: &str) -> ApiResult<Connection> {
@@ -3195,39 +3237,23 @@ impl ServerCalls for Client {
                 }
                 match status {
                     Ok(greeting) if greeting.status == MacStatus::Paired => {
-                        let paired = match (pending.key.clone(), pending.asked.clone()) {
-                            (Some(mac), Some(asked)) => Some(PairedKey {
-                                server_id: asked.server_id,
-                                mac,
-                                pinned: asked.pinned,
-                            }),
-                            _ => None,
-                        };
+                        let paired = paired_as_asked(pending.key.clone(), pending.asked.clone());
                         let link = Link::open(&pending.endpoint, &self.identity, paired.as_ref());
                         if let Some(now) = ended() {
                             return Ok(now);
                         }
-                        match link {
-                            Ok(link) => {
-                                let has_key = paired.is_some();
-                                if let Some(paired) = &paired {
-                                    self.store_key(paired)?;
-                                }
-                                // The key of the request goes only after `connection.json`
-                                // kept the choice: until then, the file names the request.
-                                let connection = self.connected(
-                                    &pending.address,
-                                    pending.endpoint,
-                                    link,
-                                    paired,
-                                )?;
-                                if has_key {
-                                    let _ =
-                                        self.secrets.delete(&pending_secret_name(&pending.address));
-                                }
-                                Ok(connection)
+                        match (link, paired) {
+                            (Ok(link), Some(paired)) => self.connected_as_asked(
+                                &pending.address,
+                                pending.endpoint,
+                                link,
+                                paired,
+                            ),
+                            (Ok(link), None) => {
+                                self.connected(&pending.address, pending.endpoint, link, None)
                             }
-                            Err(failure) => {
+                            (Err(Failure::Unreachable(_)), _) => Ok(state),
+                            (Err(failure), _) => {
                                 Ok(self.failed(&pending.address, pending.endpoint, failure))
                             }
                         }
@@ -3244,7 +3270,9 @@ impl ServerCalls for Client {
                             )),
                         )))
                     }
-                    Ok(_) => Ok(state),
+                    // The server keeps the request while the network is away: the wait goes
+                    // on, and the next check sees the answer of the owner.
+                    Ok(_) | Err(Failure::Unreachable(_)) => Ok(state),
                     Err(failure) => Ok(self.failed(&pending.address, pending.endpoint, failure)),
                 }
             }

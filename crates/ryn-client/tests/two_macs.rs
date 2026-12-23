@@ -1004,6 +1004,49 @@ fn a_request_still_waits_after_the_app_opens_again() {
     assert_eq!(b.client.libraries().unwrap().len(), 2);
 }
 
+/// The network goes away for one check while a request waits: the request goes on, and the
+/// Allow that comes later lets this Mac in.
+#[test]
+fn a_request_still_waits_after_a_check_without_an_answer() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let relay = Relay::before(&a);
+    b.client.connect_to(&relay.address).unwrap();
+    let asked = b.client.ask_to_pair().unwrap();
+    assert_eq!(asked.state, LinkState::Waiting);
+    relay.cut();
+    assert_eq!(b.client.check_connection().unwrap(), asked);
+    relay.open();
+    allow_the_request(&a);
+    let connection = b.client.check_connection().unwrap();
+    assert_eq!(connection.state, LinkState::Connected, "{connection:?}");
+}
+
+/// The owner allows the request while this Mac does not check it: a new Connect uses the
+/// key of the request. A Mac that was paired and removed still has its old key.
+#[test]
+fn a_new_connect_uses_the_request_that_the_owner_allowed() {
+    for removed_before in [false, true] {
+        let a = Mac::new("Mac A");
+        let b = Mac::new("Mac B");
+        if removed_before {
+            b.pair_with(&a, Level::Reading);
+            let id = a.client.connected_macs().unwrap().macs[0].id.clone();
+            a.client.remove_mac(&id).unwrap();
+        }
+        b.client.connect_to(&a.address()).unwrap();
+        let asked = b.client.ask_to_pair().unwrap();
+        assert_eq!(asked.state, LinkState::Waiting, "{asked:?}");
+        b.client.use_this_mac().unwrap();
+        allow_the_request(&a);
+        for _ in 0..2 {
+            let connection = b.client.connect_to(&a.address()).unwrap();
+            assert_eq!(connection.state, LinkState::Connected, "{connection:?}");
+            assert_eq!(connection.level, Some(Level::Reading));
+        }
+    }
+}
+
 /// Both users compare the pairing number: it shows again after Cancel and a new Connect.
 #[test]
 fn a_new_connect_shows_the_number_of_the_request_that_waits() {
