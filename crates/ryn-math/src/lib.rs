@@ -120,6 +120,19 @@ impl Formula {
         }
     }
 
+    /// `language` is a folder of `locales/`. Another tag (`de-AT`) gives English words.
+    pub fn words_in(&self, language: &str) -> String {
+        match &self.description {
+            Some(description) => description.clone(),
+            None => speech::nodes_text_of(ryn_text::texts_of(language), &self.root.children),
+        }
+    }
+
+    /// `false` for `x` or `12`: its speech is the same in each language.
+    pub fn has_words(&self) -> bool {
+        self.description.is_none() && speech::has_words(&self.root.children)
+    }
+
     pub fn structure_words(&self) -> String {
         speech::nodes_text(&self.root.children)
     }

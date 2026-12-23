@@ -680,6 +680,100 @@ fn a_formula_speaks_its_words_in_place_of_its_characters() {
 }
 
 #[test]
+fn a_formula_speaks_in_the_language_of_its_text() {
+    let said = |chapter_lang: Option<&str>, run_lang: Option<&str>| {
+        let Inline::Text(formula) = formula_run("xy", 100, 0) else {
+            unreachable!("a run of text");
+        };
+        let mut ch = chapter(vec![block(
+            BlockRole::Paragraph,
+            vec![Inline::Text(StyledRun {
+                lang: run_lang.map(str::to_owned),
+                ..formula
+            })],
+        )]);
+        ch.lang = chapter_lang.map(str::to_owned);
+        ch.formulas = vec![ryn_api::Formula {
+            start: 100,
+            end: 102,
+            mathml: "<math><mfrac><mi>x</mi><mi>y</mi></mfrac></math>".to_owned(),
+            description: None,
+            block: false,
+        }];
+        let mut sentences = chapter_sentences(&ch);
+        assert_eq!(sentences.len(), 1);
+        let sentence = sentences.remove(0);
+        (sentence.text, sentence.lang)
+    };
+    let words = |text: &str, lang: Option<&str>| (text.to_owned(), lang.map(str::to_owned));
+    assert_eq!(said(Some("de"), None), words("x durch y", None));
+    assert_eq!(said(Some("de-AT"), None), words("x durch y", None));
+    assert_eq!(said(Some("deu"), None), words("x durch y", None));
+    assert_eq!(said(Some("en"), None), words("x over y", None));
+    assert_eq!(said(None, None), words("x over y", None));
+    assert_eq!(
+        said(Some("en"), Some("de")),
+        words("x durch y", Some("de")),
+        "a German passage of an English book"
+    );
+    assert_eq!(
+        said(Some("ru"), None),
+        words("x over y", None),
+        "a language without words of its own"
+    );
+    assert_eq!(said(Some("de"), Some("ru")), words("x durch y", None));
+    let simplified = said(Some("zh-CN"), None);
+    let traditional = said(Some("zh-TW"), None);
+    assert_ne!(simplified.0, words("x over y", None).0);
+    assert_eq!((simplified.1, traditional.1), (None, None));
+}
+
+#[test]
+fn english_words_of_a_formula_leave_a_sentence_only_for_an_english_voice() {
+    let said = |mathml: &str, least: Option<usize>| {
+        let mut ch = chapter(vec![block(
+            BlockRole::Paragraph,
+            vec![
+                run("Пусть ", 0),
+                formula_run("x", 6, 0),
+                run(" будет числом.", 7),
+            ],
+        )]);
+        ch.lang = Some("ru".to_owned());
+        ch.formulas = vec![ryn_api::Formula {
+            start: 6,
+            end: 7,
+            mathml: format!("<math>{mathml}</math>"),
+            description: None,
+            block: false,
+        }];
+        let others = least.map(|least| ("en".to_owned(), least));
+        chapter_sentences_for(&ch, &others.into_iter().collect())
+            .into_iter()
+            .map(|s| (s.text, s.lang))
+            .collect::<Vec<_>>()
+    };
+    let part = |text: &str, lang: Option<&str>| (text.to_owned(), lang.map(str::to_owned));
+    let fraction = "<mfrac><mi>x</mi><mi>y</mi></mfrac>";
+    let whole = [part("Пусть x over y будет числом.", None)];
+    assert_eq!(said(fraction, None), whole);
+    assert_eq!(said(fraction, Some(5)), whole);
+    assert_eq!(
+        said(fraction, Some(0)),
+        [
+            part("Пусть", None),
+            part("x over y", Some("en")),
+            part("будет числом.", None),
+        ]
+    );
+    assert_eq!(said("<msqrt><mi>x</mi></msqrt>", Some(0)).len(), 3);
+    assert_eq!(
+        said("<mi>x</mi>", Some(0)),
+        [part("Пусть x будет числом.", None)]
+    );
+}
+
+#[test]
 fn a_word_of_a_formula_marks_the_whole_formula() {
     let s = &chapter_sentences(&maths_chapter())[0];
     let plus = s.text.find("plus").expect("plus");

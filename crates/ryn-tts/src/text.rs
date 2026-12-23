@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use ryn_api::{BlockRole, Inline, PictureEnd, RenderBlock, RenderChapter, TextBlock};
 use sha2::{Digest, Sha256};
@@ -316,8 +317,20 @@ fn join_unit(unit: &mut Sentence, next: Sentence) {
 }
 
 pub fn chapter_sentences(chapter: &RenderChapter) -> Vec<Sentence> {
-    let formulas: Vec<Option<Words>> = chapter.formulas.iter().map(formula_words).collect();
-    let chapter_lang = chapter.lang.as_deref().map(crate::catalog::primary);
+    chapter_sentences_for(chapter, &HashMap::new())
+}
+
+/// `others` has the least words of each other voice, as in [`join_for_voices`].
+pub fn chapter_sentences_for(
+    chapter: &RenderChapter,
+    others: &HashMap<String, usize>,
+) -> Vec<Sentence> {
+    let source = Source {
+        chapter,
+        lang: chapter.lang.as_deref().map(crate::catalog::primary),
+        formulas: chapter.formulas.iter().map(formula_words).collect(),
+        others,
+    };
     let mut out = Vec::new();
     let mut initial = None;
     let mut last_of_paragraph: Option<usize> = None;
@@ -330,15 +343,7 @@ pub fn chapter_sentences(chapter: &RenderChapter) -> Vec<Sentence> {
                 let is_paragraph = matches!(text.role, BlockRole::Paragraph);
                 let opening = is_paragraph && after_heading;
                 after_heading = matches!(text.role, BlockRole::Heading(_));
-                paragraph(
-                    chapter.index,
-                    chapter_lang.as_deref(),
-                    text,
-                    &formulas,
-                    initial.take(),
-                    opening,
-                    &mut out,
-                );
+                paragraph(&source, text, initial.take(), opening, &mut out);
                 let chars = out[first..].iter().map(|s| s.text.chars().count()).sum();
                 if is_paragraph
                     && let Some(last) = last_of_paragraph
@@ -356,15 +361,7 @@ pub fn chapter_sentences(chapter: &RenderChapter) -> Vec<Sentence> {
                 after_heading = false;
                 for cell in rows.iter().flatten() {
                     for text in cell {
-                        paragraph(
-                            chapter.index,
-                            chapter_lang.as_deref(),
-                            text,
-                            &formulas,
-                            None,
-                            false,
-                            &mut out,
-                        );
+                        paragraph(&source, text, None, false, &mut out);
                     }
                 }
             }
@@ -519,7 +516,10 @@ struct Initial {
     own_word: bool,
 }
 
-type Words = (String, std::ops::Range<u32>);
+enum Words {
+    Description(String),
+    Structure(ryn_api::math::Formula),
+}
 
 fn formula_words(formula: &ryn_api::Formula) -> Option<Words> {
     let description = formula
@@ -527,11 +527,30 @@ fn formula_words(formula: &ryn_api::Formula) -> Option<Words> {
         .as_deref()
         .map(str::trim)
         .filter(|d| !d.is_empty());
-    let words = match description {
-        Some(description) => description.to_owned(),
-        None => ryn_api::math::parse(&formula.mathml).ok()?.words(),
-    };
-    Some((words, formula.start..formula.end))
+    if let Some(description) = description {
+        return Some(Words::Description(description.to_owned()));
+    }
+    let parsed = ryn_api::math::parse(&formula.mathml).ok()?;
+    Some(match parsed.description() {
+        Some(description) => Words::Description(description.to_owned()),
+        None => Words::Structure(parsed),
+    })
+}
+
+/// `None`: the book names no language.
+fn words_language(run: Option<&str>, chapter: Option<&str>) -> Option<&'static str> {
+    let known = |tag: &&str| !tag.trim().is_empty() && !ryn_api::language_code::is_unknown(tag);
+    let languages = ryn_text::languages();
+    let mut tags = [run, chapter]
+        .into_iter()
+        .flatten()
+        .filter(known)
+        .peekable();
+    tags.peek()?;
+    let own = tags.find_map(|tag| {
+        ryn_text::language_of_system(&[tag, &crate::catalog::primary(tag)], &languages)
+    });
+    Some(own.unwrap_or(ryn_text::DEFAULT_LANGUAGE))
 }
 
 #[derive(Debug, Clone)]
@@ -539,7 +558,7 @@ struct Placed {
     c: char,
     offset: u32,
     formula: Option<std::ops::Range<u32>>,
-    lang: Option<std::sync::Arc<str>>,
+    lang: Option<Arc<str>>,
 }
 
 /// A short link is a mark too: some books have no superscript (`<a><span
@@ -553,45 +572,76 @@ fn is_footnote_mark(run: &ryn_api::StyledRun) -> bool {
     (run.style.superscript || short) && run.link.as_ref().is_some_and(|l| l.footnote.is_some())
 }
 
+struct Source<'a> {
+    chapter: &'a RenderChapter,
+    lang: Option<String>,
+    formulas: Vec<Option<Words>>,
+    others: &'a HashMap<String, usize>,
+}
+
+impl Source<'_> {
+    fn passage(&self, tag: &str) -> Option<Arc<str>> {
+        let lang = crate::catalog::primary(tag);
+        (!lang.is_empty() && Some(&lang) != self.lang.as_ref()).then(|| lang.into())
+    }
+
+    fn speech(&self, words: &Words, run_lang: Option<&str>) -> (String, Option<Arc<str>>) {
+        let formula = match words {
+            Words::Description(description) => return (description.clone(), None),
+            Words::Structure(formula) => formula,
+        };
+        let language = words_language(run_lang, self.chapter.lang.as_deref());
+        let text = formula.words_in(language.unwrap_or(ryn_text::language()));
+        let lang = language.and_then(|l| self.passage(l)).filter(|lang| {
+            let least = self.others.get(&**lang);
+            run_lang.map(crate::catalog::primary).as_deref() == Some(&**lang)
+                || formula.has_words()
+                    && least.is_some_and(|least| text.split_whitespace().count() >= *least)
+        });
+        (text, lang)
+    }
+}
+
 fn paragraph(
-    chapter: u32,
-    chapter_lang: Option<&str>,
+    source: &Source<'_>,
     block: &TextBlock,
-    formulas: &[Option<Words>],
     initial: Option<Initial>,
     opening: bool,
     out: &mut Vec<Sentence>,
 ) {
+    let chapter = source.chapter;
+    let chapter_lang = source.lang.as_deref();
     let mut chars: Vec<Placed> = Vec::new();
     let mut spoken: Option<u32> = None;
     for inline in &block.inlines {
         match inline {
             Inline::Text(run) if is_footnote_mark(run) => {}
             Inline::Text(run) => {
-                let words = run
-                    .formula
-                    .and_then(|index| Some((index, formulas.get(index as usize)?.as_ref()?)));
-                if let Some((index, (words, range))) = words {
+                let words = run.formula.and_then(|index| {
+                    let at = index as usize;
+                    Some((
+                        index,
+                        source.formulas.get(at)?.as_ref()?,
+                        chapter.formulas.get(at)?,
+                    ))
+                });
+                if let Some((index, words, formula)) = words {
                     if spoken != Some(index) {
                         spoken = Some(index);
+                        let (words, lang) = source.speech(words, run.lang.as_deref());
                         for c in words.chars() {
                             chars.push(Placed {
                                 c,
-                                offset: range.start,
-                                formula: Some(range.clone()),
-                                lang: None,
+                                offset: formula.start,
+                                formula: Some(formula.start..formula.end),
+                                lang: lang.clone(),
                             });
                         }
                     }
                     continue;
                 }
                 spoken = None;
-                let lang = run
-                    .lang
-                    .as_deref()
-                    .map(crate::catalog::primary)
-                    .filter(|l| !l.is_empty() && Some(l.as_str()) != chapter_lang)
-                    .map(std::sync::Arc::<str>::from);
+                let lang = run.lang.as_deref().and_then(|tag| source.passage(tag));
                 for (i, c) in run.text.chars().enumerate() {
                     chars.push(Placed {
                         c,
@@ -647,7 +697,7 @@ fn paragraph(
     for range in sentence_ranges(&chars) {
         for passage in language_parts(&chars[range.0..range.1]) {
             for part in split_long(passage) {
-                if let Some(sentence) = make(chapter, part, heading) {
+                if let Some(sentence) = make(chapter.index, part, heading) {
                     out.push(sentence);
                 }
             }
@@ -665,7 +715,7 @@ fn paragraph(
 fn language_parts(chars: &[Placed]) -> Vec<&[Placed]> {
     let mut parts = Vec::new();
     let mut start = 0;
-    let mut lang: Option<&Option<std::sync::Arc<str>>> = None;
+    let mut lang: Option<&Option<Arc<str>>> = None;
     let mut last_letter: Option<usize> = None;
     for (i, p) in chars.iter().enumerate() {
         if !p.c.is_alphanumeric() {

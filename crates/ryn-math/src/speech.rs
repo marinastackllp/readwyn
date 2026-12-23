@@ -3,6 +3,8 @@
 
 use std::slice;
 
+use ryn_text::Texts;
+
 use crate::intent::{self, Intent};
 use crate::layout;
 use crate::names;
@@ -15,8 +17,9 @@ pub(crate) const MAX_SPEECH_DEPTH: usize = 2 * crate::MAX_DEPTH;
 /// The fenced groups open at one time in one row. A deeper open fence speaks as an operator.
 const MAX_FENCE_NESTING: usize = 32;
 
-#[derive(Default)]
 pub(crate) struct Out {
+    texts: &'static Texts,
+    has_words: bool,
     pieces: Vec<Piece>,
 }
 
@@ -26,8 +29,22 @@ enum Piece {
 }
 
 impl Out {
+    fn new(texts: &'static Texts) -> Out {
+        Out {
+            texts,
+            has_words: false,
+            pieces: Vec::new(),
+        }
+    }
+
     fn word(&mut self, word: Word) {
-        self.text(word.text());
+        self.has_words = true;
+        self.text(word.text_of(self.texts));
+    }
+
+    fn fill(&mut self, word: Word, values: &[(&str, &str)]) {
+        self.has_words = true;
+        self.text(&word.fill_of(self.texts, values));
     }
 
     fn text(&mut self, text: &str) {
@@ -47,6 +64,7 @@ impl Out {
     }
 
     fn append(&mut self, other: Out) {
+        self.has_words |= other.has_words;
         self.pieces.extend(other.pieces);
     }
 
@@ -95,25 +113,35 @@ impl Ctx {
 }
 
 pub(crate) fn node_text(node: &Node) -> String {
-    let mut out = Out::default();
+    let mut out = Out::new(ryn_text::texts());
     node_words(node, Ctx::default(), &mut out);
     out.render()
 }
 
 pub(crate) fn nodes_text(nodes: &[Node]) -> String {
-    let mut out = Out::default();
+    nodes_text_of(ryn_text::texts(), nodes)
+}
+
+pub(crate) fn has_words(nodes: &[Node]) -> bool {
+    let mut out = Out::new(ryn_text::texts());
+    row_words(nodes, Ctx::default(), &mut out);
+    out.has_words
+}
+
+pub(crate) fn nodes_text_of(texts: &'static Texts, nodes: &[Node]) -> String {
+    let mut out = Out::new(texts);
     row_words(nodes, Ctx::default(), &mut out);
     out.render()
 }
 
 pub(crate) fn marks_text(marks: &[Word]) -> String {
-    let mut out = Out::default();
+    let mut out = Out::new(ryn_text::texts());
     marks.iter().for_each(|mark| out.word(*mark));
     out.render()
 }
 
 pub(crate) fn item_text(item: &Item<'_>) -> String {
-    let mut out = Out::default();
+    let mut out = Out::new(ryn_text::texts());
     item_words(item, Ctx::default(), &mut out);
     out.render()
 }
@@ -521,22 +549,23 @@ fn identifier_words(node: &Node, out: &mut Out) {
         out.text(text);
         return;
     };
-    let capital = |letter: &str| Word::Capital.fill(&[(words::LETTER, letter)]);
+    let texts = out.texts;
+    let capital = |letter: &str| Word::Capital.fill_of(texts, &[(words::LETTER, letter)]);
     if let Some((word, is_capital)) = symbols::greek(c) {
         if is_capital {
-            out.text(&capital(word.text()));
+            out.fill(Word::Capital, &[(words::LETTER, word.text_of(texts))]);
         } else {
             out.word(word);
         }
     } else if let Some(letter) = symbols::double_struck(c) {
         let letter = capital(letter.encode_utf8(&mut [0; 4]));
-        out.text(&Word::DoubleStruck.fill(&[(words::LETTER, &letter)]));
+        out.fill(Word::DoubleStruck, &[(words::LETTER, &letter)]);
     } else if c.is_ascii_uppercase() {
         let letter = capital(text);
         if node.attr(names::MATHVARIANT) == Some(names::DOUBLE_STRUCK) {
-            out.text(&Word::DoubleStruck.fill(&[(words::LETTER, &letter)]));
+            out.fill(Word::DoubleStruck, &[(words::LETTER, &letter)]);
         } else {
-            out.text(&letter);
+            out.fill(Word::Capital, &[(words::LETTER, text)]);
         }
     } else if let Some(word) = symbols::symbol(c) {
         out.word(word);
@@ -612,17 +641,27 @@ fn stack_words(stack: &Node, between: Word, ctx: Ctx, out: &mut Out) {
 fn root_words(radicand: &[Node], index: Option<&Node>, ctx: Ctx, out: &mut Out) {
     let simple = is_simple_content(radicand);
     let index = index.map(unwrap);
+    let texts = out.texts;
     let head = match index {
-        None => Some(Word::SquareRootOf.text().to_owned()),
+        None => Some(Word::SquareRootOf.text_of(texts).to_owned()),
         Some(index) => match digits(index) {
-            Some(2) => Some(Word::SquareRootOf.text().to_owned()),
-            Some(3) => Some(Word::CubeRootOf.text().to_owned()),
-            Some(n) => Word::ordinal(n)
-                .map(|ordinal| format!("{} {}", ordinal.text(), Word::OrdinalRootOf.text())),
+            Some(2) => Some(Word::SquareRootOf.text_of(texts).to_owned()),
+            Some(3) => Some(Word::CubeRootOf.text_of(texts).to_owned()),
+            Some(n) => Word::ordinal(n).map(|ordinal| {
+                format!(
+                    "{} {}",
+                    ordinal.text_of(texts),
+                    Word::OrdinalRootOf.text_of(texts)
+                )
+            }),
             None => None,
         }
         .or_else(|| {
-            is_simple(index).then(|| Word::IndexRootOf.fill(&[(words::NUMBER, &node_text(index))]))
+            is_simple(index).then(|| {
+                let mut number = Out::new(texts);
+                node_words(index, Ctx::default(), &mut number);
+                Word::IndexRootOf.fill_of(texts, &[(words::NUMBER, &number.render())])
+            })
         }),
     };
     match (head, index) {
@@ -630,6 +669,7 @@ fn root_words(radicand: &[Node], index: Option<&Node>, ctx: Ctx, out: &mut Out) 
             if !simple {
                 out.word(Word::The);
             }
+            out.has_words = true;
             out.text(&head);
             row_words(radicand, ctx, out);
             if !simple {
@@ -958,13 +998,16 @@ fn table_words(table: &Node, kind: TableKind, ctx: Ctx, out: &mut Out) {
         TableKind::Determinant => (Word::DeterminantOfSize, Word::EndDeterminant),
         TableKind::Table => (Word::Table, Word::EndTable),
     };
-    out.text(&start.fill(&[
-        (words::ROWS, &rows.len().to_string()),
-        (words::COLUMNS, &columns.to_string()),
-    ]));
+    out.fill(
+        start,
+        &[
+            (words::ROWS, &rows.len().to_string()),
+            (words::COLUMNS, &columns.to_string()),
+        ],
+    );
     out.pause(Pause::Semicolon);
     for (index, row) in rows.iter().enumerate() {
-        out.text(&Word::Row.fill(&[(words::NUMBER, &(index + 1).to_string())]));
+        out.fill(Word::Row, &[(words::NUMBER, &(index + 1).to_string())]);
         out.pause(Pause::Colon);
         node_words(row, ctx, out);
         out.pause(Pause::Semicolon);
@@ -990,7 +1033,7 @@ fn intent_words(node: &Node, text: &str, ctx: Ctx, out: &mut Out) -> bool {
     let Some(intent) = intent::parse(text) else {
         return false;
     };
-    let mut words = Out::default();
+    let mut words = Out::new(out.texts);
     if !intent_part_words(node, &intent, ctx, &mut words) {
         return false;
     }

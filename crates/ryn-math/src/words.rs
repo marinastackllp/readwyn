@@ -1,3 +1,5 @@
+use ryn_text::Texts;
+
 macro_rules! words {
     ($($key:ident => text!($id:literal $(, $var:ident = $name:ident)*),)*) => {
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -290,15 +292,23 @@ words! {
 
 impl Word {
     pub fn text(self) -> &'static str {
-        ryn_text::message(self.id())
+        self.text_of(ryn_text::texts())
+    }
+
+    pub(crate) fn text_of(self, texts: &'static Texts) -> &'static str {
+        texts.message(self.id())
     }
 
     pub fn fill(self, values: &[(&str, &str)]) -> String {
+        self.fill_of(ryn_text::texts(), values)
+    }
+
+    pub(crate) fn fill_of(self, texts: &Texts, values: &[(&str, &str)]) -> String {
         let args: Vec<(&str, ryn_text::Arg<'_>)> = values
             .iter()
             .map(|(name, value)| (*name, ryn_text::Arg::from(*value)))
             .collect();
-        ryn_text::message_with(self.id(), &args)
+        texts.message_with(self.id(), &args)
     }
 
     pub(crate) fn ordinal(n: u32) -> Option<Word> {
