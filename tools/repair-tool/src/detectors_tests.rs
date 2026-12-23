@@ -130,6 +130,63 @@ fn a_file_with_the_name_of_a_landed_fault_finds_it_again_and_keeps_the_first_tex
 }
 
 #[test]
+fn an_inbox_file_that_is_not_utf_8_becomes_a_finding() {
+    let (_dir, store) = store_with(vec![]);
+    let inbox = store.dir.join("inbox");
+    std::fs::write(inbox.join("latin.txt"), b"caf\xe9 crashes\n").expect("write");
+    let utf16 = |text: &str, bytes: fn(u16) -> [u8; 2]| -> Vec<u8> {
+        text.encode_utf16().flat_map(bytes).collect()
+    };
+    let little = utf16("\u{feff}the café closes\r\n", u16::to_le_bytes);
+    std::fs::write(inbox.join("little.txt"), little).expect("write");
+    let big = utf16("\u{feff}the café is slow\r\n", u16::to_be_bytes);
+    std::fs::write(inbox.join("big.txt"), big).expect("write");
+    record_owner(&store, "t2");
+    assert_eq!(
+        texts(&store),
+        ["caf\u{fffd} crashes", "the café closes", "the café is slow"]
+    );
+}
+
+#[test]
+fn an_inbox_file_that_does_not_read_is_named_and_waits_in_the_inbox() {
+    let (_dir, store) = store_with(vec![]);
+    let file = store.dir.join("inbox/slow-start.txt");
+    // A link without its file does not read, whoever runs the test.
+    std::os::unix::fs::symlink(store.dir.join("away.txt"), &file).expect("link");
+    let outcome = owner(&context(&store.dir));
+    assert!(
+        outcome.lines.iter().any(|l| l.contains("slow-start.txt")),
+        "{:?}",
+        outcome.lines
+    );
+    record_owner(&store, "t2");
+    let id = "owner-slow-start-any-not-run";
+    assert_eq!(state_of(&store, id), crate::finding::State::Open);
+    assert!(file.symlink_metadata().is_ok());
+    std::fs::write(store.dir.join("away.txt"), "it takes 9 s\n").expect("write");
+    let tally = record_owner(&store, "t3");
+    assert_eq!(tally.new, ["owner-slow-start-any"]);
+    assert_eq!(tally.confirmed, [id]);
+}
+
+#[test]
+fn an_inbox_or_a_log_of_the_landings_that_does_not_read_is_no_pass() {
+    let dir = tempfile::tempdir().expect("temp");
+    std::fs::write(dir.path().join("inbox"), "a file, not a folder").expect("write");
+    std::fs::create_dir(dir.path().join("landings.log")).expect("folder");
+    let context = context(dir.path());
+    for (outcome, id) in [
+        (owner(&context), "owner-inbox-any-not-run"),
+        (landings(&context), "landings-run-linux-not-run"),
+    ] {
+        let found: Vec<String> = outcome.found.iter().map(Observation::id).collect();
+        assert_eq!(found, [id]);
+        assert!(outcome.passed.is_empty(), "{:?}", outcome.passed);
+    }
+}
+
+#[test]
 fn a_test_that_failed_in_the_gates_of_two_branches_is_unstable() {
     let dir = tempfile::tempdir().expect("temp");
     let log = "\

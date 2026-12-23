@@ -5,6 +5,7 @@
 
 use std::collections::BTreeSet;
 use std::ffi::OsStr;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -131,7 +132,28 @@ fn inbox_name(file: &OsStr, text: Option<&str>) -> String {
         .to_owned()
 }
 
+/// The text of the file `path`. A byte order mark names UTF-16. In UTF-8, a wrong byte is
+/// U+FFFD.
+fn read_text(path: &Path) -> io::Result<String> {
+    let bytes = std::fs::read(path)?;
+    let utf16 = |unit: fn([u8; 2]) -> u16| {
+        let units: Vec<u16> = bytes[2..]
+            .chunks_exact(2)
+            .map(|pair| unit([pair[0], pair[1]]))
+            .collect();
+        String::from_utf16_lossy(&units)
+    };
+    Ok(match bytes.as_slice() {
+        [0xff, 0xfe, ..] => utf16(u16::from_le_bytes),
+        [0xfe, 0xff, ..] => utf16(u16::from_be_bytes),
+        _ => String::from_utf8_lossy(&bytes)
+            .trim_start_matches('\u{feff}')
+            .to_owned(),
+    })
+}
+
 /// The detector `owner`: each file of `inbox/` becomes a finding, and moves to `inbox/read/`.
+/// A file that does not read stays there, with a finding of the kind `not-run`.
 /// A file with the name of an earlier one finds its fault again. If that fault is not landed
 /// yet and the text is another one, the file is a fault of its own.
 /// Its pass confirms each landed finding of `owner` whose landing the checked commit holds.
@@ -139,19 +161,25 @@ pub fn owner(context: &Context) -> Outcome {
     let mut outcome = Outcome::default();
     let inbox = context.state.join("inbox");
     let read = inbox.join("read");
-    let mut files: Vec<PathBuf> = std::fs::read_dir(&inbox)
-        .map(|entries| {
-            entries
-                .flatten()
-                .map(|e| e.path())
-                .filter(|p| p.is_file())
-                .filter(|p| {
-                    !p.file_name()
-                        .is_some_and(|n| n.to_string_lossy().starts_with('.'))
-                })
-                .collect()
-        })
-        .unwrap_or_default();
+    let command = "none: the owner wrote the fault in free text";
+    let entries = std::fs::read_dir(&inbox)
+        .and_then(|entries| entries.map(|e| Ok(e?.path())).collect::<io::Result<_>>());
+    let mut files: Vec<PathBuf> = match entries {
+        Ok(files) => files,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Vec::new(),
+        Err(e) => {
+            let why = Why::machine(format!("{}: {e}", inbox.display()));
+            outcome.not_run("owner", "any", "inbox", command, &why);
+            return outcome;
+        }
+    };
+    // A file whose kind does not read stays in the list: its read gives the error.
+    files.retain(|p| {
+        let hidden = p
+            .file_name()
+            .is_some_and(|n| n.to_string_lossy().starts_with('.'));
+        !hidden && !std::fs::metadata(p).is_ok_and(|m| !m.is_file())
+    });
     files.sort();
     let store = crate::store::Store {
         dir: context.state.clone(),
@@ -160,11 +188,16 @@ pub fn owner(context: &Context) -> Outcome {
         let Some(file_name) = file.file_name() else {
             continue;
         };
-        let Ok(text) = std::fs::read_to_string(&file) else {
-            continue;
+        let mut name = inbox_name(file_name, None);
+        let text = match read_text(&file) {
+            Ok(text) => text,
+            Err(e) => {
+                let why = Why::machine(format!("{}: {e}", file.display()));
+                outcome.not_run("owner", "any", &name, command, &why);
+                continue;
+            }
         };
         let output: Vec<String> = text.lines().take(200).map(str::to_owned).collect();
-        let mut name = inbox_name(file_name, None);
         let earlier = store.get(&id_of("owner", &name, "any", Kind::Fault));
         if earlier.ok().flatten().is_some_and(|f| {
             matches!(f.state, State::Open | State::InRepair | State::Escalated)
@@ -172,14 +205,8 @@ pub fn owner(context: &Context) -> Outcome {
         }) {
             name = inbox_name(file_name, Some(&text));
         }
-        let seen = Observation::new(
-            "owner",
-            Kind::Fault,
-            "any",
-            &name,
-            "none: the owner wrote the fault in free text",
-        )
-        .with_output(output);
+        let seen =
+            Observation::new("owner", Kind::Fault, "any", &name, command).with_output(output);
         outcome.found.push(seen);
         let _ = std::fs::create_dir_all(&read);
         let mut kept = read.join(file_name);
@@ -190,7 +217,7 @@ pub fn owner(context: &Context) -> Outcome {
         }
         let _ = std::fs::rename(&file, kept);
     }
-    // The pass confirms only a landed finding of `owner` (`store::NO_RERUN`).
+    // The pass confirms only a landed or a not-run finding of `owner` (`store::NO_RERUN`).
     outcome.passed.push(Pass::all("owner", "any"));
     outcome.ran("owner", "any", 0);
     outcome
@@ -206,7 +233,16 @@ pub fn owner(context: &Context) -> Outcome {
 pub fn landings(context: &Context) -> Outcome {
     let mut outcome = Outcome::default();
     let path = context.state.join("landings.log");
-    let text = std::fs::read_to_string(&path).unwrap_or_default();
+    let command = format!("read {}", path.display());
+    let text = match read_text(&path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => String::new(),
+        Err(e) => {
+            let why = Why::machine(format!("{}: {e}", path.display()));
+            outcome.not_run("landings", "linux", "run", &command, &why);
+            return outcome;
+        }
+    };
     let since = context.now - time::Duration::days(LANDING_DAYS);
     let lines: Vec<parse::Landing> = text
         .lines()
@@ -216,7 +252,6 @@ pub fn landings(context: &Context) -> Outcome {
                 .is_ok_and(|t| t >= since)
         })
         .collect();
-    let command = format!("read {}", path.display());
     let all: Vec<&parse::Landing> = lines.iter().collect();
     let mut found = landings_found(&all, &command);
     let mut no_verdict = Vec::new();

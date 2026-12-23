@@ -883,7 +883,8 @@ fn kept_again(finding: &mut Finding, now: &str, main: &str) {
 
 /// The detectors that cannot run a finding again: `owner`, whose free text no detector runs
 /// again, and whose inbox file is used up. A pass of such a detector confirms only a landed
-/// finding whose landing the checked commit holds, and changes no other finding: the test
+/// finding whose landing the checked commit holds and a finding of the kind `not-run`, and
+/// changes no other finding: the test
 /// that [`person_found`] demands is the check of the fix, and each landing runs it.
 const NO_RERUN: [&str; 1] = ["owner"];
 
@@ -891,7 +892,10 @@ const NO_RERUN: [&str; 1] = ["owner"];
 /// a landed repair whose landing `main` holds, a detector that runs again, or a fault that
 /// passed with no repair. An unstable test is confirmed only after a repair.
 fn passed(finding: &mut Finding, run: &Run, contains: &dyn Fn(&str, &str) -> bool) -> bool {
-    if NO_RERUN.contains(&finding.detector.as_str()) && finding.state != State::Landed {
+    if NO_RERUN.contains(&finding.detector.as_str())
+        && finding.state != State::Landed
+        && finding.kind != Kind::NotRun
+    {
         return false;
     }
     let now = &run.now;
