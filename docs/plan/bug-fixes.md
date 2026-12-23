@@ -61,7 +61,7 @@ Each document gives what the user does, what goes wrong, the evidence in the cod
 
 ## Safety
 
-- Build and test in a work container with `tools/readwyn-linux box cargo`, not on the T3 server. Use at most 4 workers: the pool has 10 slots, and other sessions need them.
+- Build and test in a work container with `tools/readwyn-linux box cargo`, not on the T3 server. Use at most 7 workers, thus at most 7 leases of the pool `readwyn-linux` (the owner, 2026-12-23): the pool has 10 slots, and other sessions need the rest. Release the lease of a worker that has no work.
 - Do not run the GPU tests in a container or a VM. If only a GPU test can prove a bug of a 3D crate, leave its document and name it in the report.
 - Never set `RYN_WINDOW_TESTS` or `RYN_CAPTURE` on the host.
 - The clean-room rule (`docs/clean-room/README.md`) applies to each worker and each reviewer.
@@ -69,7 +69,7 @@ Each document gives what the user does, what goes wrong, the evidence in the cod
 
 ## How long it takes
 
-4 workers fixed 9 to 15 bugs in an hour. At that speed, the lost data and the bugs of privacy and security take about 6 hours. The wrong data and the crashes take about 2 days more. All the bugs take about 5 to 6 days.
+4 workers fixed 9 to 15 bugs in an hour, and all the bugs take about 5 to 6 days at that speed. If the speed grows with the number of workers, 7 workers fix 16 to 26 bugs in an hour, and all the bugs take about 2 to 3.5 days. Nobody measured 7 workers: the landings and two workers in the same files make the gain smaller.
 
 ## Completion checks
 
