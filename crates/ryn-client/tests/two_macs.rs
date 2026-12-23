@@ -911,6 +911,23 @@ fn a_request_still_waits_after_the_app_opens_again() {
     assert_eq!(b.client.libraries().unwrap().len(), 2);
 }
 
+/// Both users compare the pairing number: it shows again after Cancel and a new Connect.
+#[test]
+fn a_new_connect_shows_the_number_of_the_request_that_waits() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    b.client.connect_to(&a.address()).unwrap();
+    let number = b.client.ask_to_pair().unwrap().pairing_number;
+    assert!(number.is_some());
+    b.client.use_this_mac().unwrap();
+    let connection = b.client.connect_to(&a.address()).unwrap();
+    assert_eq!(connection.state, LinkState::Waiting);
+    assert_eq!(connection.pairing_number, number);
+    let requests = a.client.connected_macs().unwrap().requests;
+    assert_eq!(Some(&requests[0].number), number.as_ref());
+    assert_eq!(b.client.check_connection().unwrap(), connection);
+}
+
 #[test]
 fn a_mac_whose_readwyn_server_is_off_accepts_no_other_mac() {
     let a = Mac::new("Mac A");

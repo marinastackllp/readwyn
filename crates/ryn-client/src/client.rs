@@ -1050,7 +1050,7 @@ impl Client {
                 refused_pin,
                 ..
             } => {
-                self.keep_pending(address, endpoint);
+                let asked = self.keep_pending(address, endpoint);
                 let state = match status {
                     MacStatus::Waiting => LinkState::Waiting,
                     MacStatus::Denied => LinkState::Denied,
@@ -1059,7 +1059,10 @@ impl Client {
                     // A newer server: this Mac cannot use it until both run the same version.
                     MacStatus::Other => LinkState::Unreachable,
                 };
+                // The request waits since an earlier connection: its number shows again.
+                let waits = asked.filter(|_| state == LinkState::Waiting);
                 self.set_state(Connection {
+                    pairing_number: waits.map(|a| a.number),
                     sent_nothing,
                     refused_pin,
                     ..self.remote_connection(address, state, &server_name, None, Some(message))
