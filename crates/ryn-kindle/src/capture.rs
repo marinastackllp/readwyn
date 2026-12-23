@@ -12,7 +12,7 @@ use ryn_device::Capture;
 use ryn_device::DeviceAnnotation;
 use ryn_formats::{BookText, ChapterText, make_anchor, palm};
 use ryn_parse::clean::is_unseen;
-use unicode_normalization::UnicodeNormalization;
+use unicode_normalization::{IsNormalized, UnicodeNormalization, is_nfc_quick};
 
 const SEARCH_WINDOW: usize = 200;
 
@@ -319,10 +319,11 @@ fn spaced(text: &str) -> Vec<char> {
         .collect()
 }
 
-/// The range holds the vowels and the final consonants of Hangul syllables written as letters.
+/// A character of class 0 can also compose with the one before it: a vowel or a final consonant of
+/// Hangul, or the second part of a vowel of Tamil or Bengali.
 fn joins(c: char) -> bool {
     unicode_normalization::char::canonical_combining_class(c) != 0
-        || ('\u{1161}'..='\u{11C2}').contains(&c)
+        || is_nfc_quick(std::iter::once(c)) == IsNormalized::Maybe
 }
 
 fn compose(chars: &[char]) -> (Vec<char>, Vec<Range<usize>>) {
