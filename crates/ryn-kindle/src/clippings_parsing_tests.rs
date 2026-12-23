@@ -88,7 +88,7 @@ fn mut_two_books_with_the_same_name_get_no_clipping() {
         ("documents/Dune.kfx".to_owned(), vec!["Dune".to_owned()]),
         ("documents/Dune 2.kfx".to_owned(), vec!["Dune".to_owned()]),
     ];
-    let found = by_book(&clips, &books);
+    let found = by_book(&clips, &books).found;
     assert!(found.is_empty(), "{found:?}");
 }
 
@@ -104,7 +104,7 @@ fn mut_a_longer_name_before_a_shorter_one_still_wins() {
         ),
         ("documents/Dune.kfx".to_owned(), vec!["Dune".to_owned()]),
     ];
-    let found = by_book(&clips, &books);
+    let found = by_book(&clips, &books).found;
     assert_eq!(found.len(), 1, "{found:?}");
     assert_eq!(found["documents/Dune Messiah.kfx"].len(), 1);
 }

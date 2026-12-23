@@ -682,8 +682,18 @@ pub struct BookState {
 pub struct Annotations {
     pub found: Vec<DeviceAnnotation>,
     /// The paths of the books whose highlights are on the Kindle but do not read
-    /// ([`BookState::unread_highlights`]).
+    /// ([`BookState::unread_highlights`]), or whose clippings can be those of another book
+    /// of the same title ([`ryn_device::titles::ByTitle::shared`]).
     pub unread: HashSet<String>,
+}
+
+/// The clippings of the books that Readwyn cannot read ([`KindleDevice::clippings`]).
+#[derive(Default)]
+struct Clipped {
+    of_book: HashMap<String, Vec<clippings::Clipping>>,
+    /// The paths of the books with a clipping that names two books
+    /// ([`ryn_device::titles::ByTitle::shared`]).
+    shared: HashSet<String>,
 }
 
 impl KindleDevice {
@@ -1026,6 +1036,7 @@ impl KindleDevice {
             false,
         )
         .unwrap_or_default()
+        .of_book
     }
 
     /// [`KindleDevice::clippings`] of the books `paths`, with calibre's list `calibre`: a
@@ -1037,7 +1048,7 @@ impl KindleDevice {
         paths: &[String],
         calibre: &CalibreIndex<'_>,
         checked: bool,
-    ) -> Result<HashMap<String, Vec<clippings::Clipping>>, KindleError> {
+    ) -> Result<Clipped, KindleError> {
         let file = self.mount.join(clippings::CLIPPINGS);
         let read = if checked {
             read_checked(&file, MAX_CLIPPINGS_FILE)?
@@ -1045,11 +1056,11 @@ impl KindleDevice {
             read_limited(&file, MAX_CLIPPINGS_FILE)
         };
         let Some(bytes) = read else {
-            return Ok(HashMap::new());
+            return Ok(Clipped::default());
         };
         let all = clippings::parse(&String::from_utf8_lossy(&bytes));
         if all.is_empty() {
-            return Ok(HashMap::new());
+            return Ok(Clipped::default());
         }
         // Every book takes part, so that the longest title wins among all of them: the
         // clipping "Dune Messiah" goes to the MOBI book "Dune Messiah", not to the KFX
@@ -1071,11 +1082,20 @@ impl KindleDevice {
             }
             books.push((path.clone(), names));
         }
-        Ok(clippings::by_book(&all, &books)
-            .into_iter()
-            .filter(|(path, _)| !readable.contains(path))
-            .map(|(path, clips)| (path, clips.into_iter().cloned().collect()))
-            .collect())
+        let by_title = clippings::by_book(&all, &books);
+        Ok(Clipped {
+            of_book: by_title
+                .found
+                .into_iter()
+                .filter(|(path, _)| !readable.contains(path))
+                .map(|(path, clips)| (path, clips.into_iter().cloned().collect()))
+                .collect(),
+            shared: by_title
+                .shared
+                .into_iter()
+                .filter(|path| !readable.contains(path))
+                .collect(),
+        })
     }
 
     /// Every book on the device, with the reading values that the Kindle keeps: the
@@ -1126,7 +1146,7 @@ impl KindleDevice {
                 header::read_header(&file)
             };
             let entry = calibre_entry(&calibre, &path);
-            let clip = clipped.get(&path).and_then(|c| c.first());
+            let clip = clipped.of_book.get(&path).and_then(|c| c.first());
             let title = entry
                 .map(|e| e.title.clone())
                 .filter(|t| !t.is_empty())
@@ -1187,9 +1207,10 @@ impl KindleDevice {
     /// As [`KindleDevice::read_annotations`], but a fault of the disk at a read of a file
     /// of the Kindle is an error: a sync would take the highlights of the file as removed
     /// (`docs/devices/kindle.md`, "A sync that stops"). [`Annotations::unread`] names the books
-    /// whose file reads from the disk but is damaged or too large. The step walks the device
-    /// and reads calibre's list once, and finds the files of the books through one
-    /// [`FileFinder`] and the files beside them through one [`FatFolders`].
+    /// whose file reads from the disk but is damaged or too large, and the books whose
+    /// clippings name two books. The step walks the device and reads calibre's list once, and
+    /// finds the files of the books through one [`FileFinder`] and the files beside them
+    /// through one [`FatFolders`].
     pub fn read_annotations_checked(&self) -> Result<Annotations, KindleError> {
         let entries = self.calibre_books_checked()?;
         let paths = book_paths_checked(&self.mount)?;
@@ -1203,7 +1224,7 @@ impl KindleDevice {
         for path in &paths {
             let state = self.book_state_checked_with(path, &mut finder, &folders)?;
             all.found.extend(state.annotations);
-            let mut unread = state.unread_highlights;
+            let mut unread = state.unread_highlights || clipped.shared.contains(path);
             if clippings_too_large {
                 let file = self.mount.join(path);
                 let header = header::read_header_checked(&file).map_err(io_error(&file))?;
@@ -1212,7 +1233,7 @@ impl KindleDevice {
             if unread {
                 all.unread.insert(path.clone());
             }
-            if let Some(clips) = clipped.get(path) {
+            if let Some(clips) = clipped.of_book.get(path) {
                 let clips: Vec<&clippings::Clipping> = clips.iter().collect();
                 all.found.extend(clippings::annotations(path, &clips));
             }

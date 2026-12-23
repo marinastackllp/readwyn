@@ -25,6 +25,7 @@ use std::collections::HashMap;
 
 use ryn_api::{AnnotationKind, Timestamp};
 use ryn_device::DeviceAnnotation;
+use ryn_device::titles::ByTitle;
 use unicode_normalization::UnicodeNormalization;
 
 #[path = "clippings_words.rs"]
@@ -424,11 +425,11 @@ pub use ryn_device::titles::title_key;
 /// The clippings of each book: `books` gives each book's path and the names it can have
 /// (its calibre title, its file name). A clipping title goes to the book with the
 /// longest name that it names; if two books have that name, to none
-/// ([`ryn_device::titles::by_title`]).
+/// ([`ryn_device::titles::by_title`], [`ByTitle::shared`]).
 pub fn by_book<'a>(
     clippings: &'a [Clipping],
     books: &[(String, Vec<String>)],
-) -> HashMap<String, Vec<&'a Clipping>> {
+) -> ByTitle<'a, Clipping> {
     ryn_device::titles::by_title(clippings, |clip| clip.title.as_str(), books)
 }
 

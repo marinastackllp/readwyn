@@ -541,8 +541,9 @@ struct DeviceState {
     /// (`ryn_device::plan::Side::unread_highlights`).
     unread_highlights: bool,
     /// The keys of the books whose own highlights did not read (a Kindle keeps them in a file
-    /// beside each book, `ryn_kindle::Annotations::unread`), as `unread_highlights` for one
-    /// book.
+    /// beside each book, `ryn_kindle::Annotations::unread`) or can be those of another book
+    /// of the same title (`ryn_device::titles::ByTitle::shared`), as `unread_highlights` for
+    /// one book.
     unread_books: HashSet<String>,
     /// The IDs of the highlights that stay out of the sync for their length
     /// ([`clean_texts`]). They are on the device: the plan adds none of them to it, and
@@ -698,7 +699,7 @@ impl DeviceState {
             notes,
             write_notes: Vec::new(),
             unread_highlights: false,
-            unread_books: HashSet::new(),
+            unread_books: state.shared,
             too_long: HashSet::new(),
         })
     }

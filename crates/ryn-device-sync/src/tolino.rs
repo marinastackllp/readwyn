@@ -5,7 +5,7 @@
 //! Readwyn → Device carries nothing: a send puts the books on the device.
 
 use ryn_text::text;
-use std::collections::HashMap;
+use std::collections::HashSet;
 
 use ryn_api::{ApiResult, DeviceFeature, Format, UnavailableFeature};
 use ryn_device::android_tolino::{AndroidTolino, notes};
@@ -22,6 +22,9 @@ pub(crate) struct TolinoState {
     /// The entries of `notes.txt` whose form the parser does not know
     /// (`ryn_device::android_tolino::notes::Notes::unknown`).
     pub unknown: usize,
+    /// The paths of the books with an entry that names two books
+    /// ([`ryn_device::titles::ByTitle::shared`]).
+    pub shared: HashSet<String>,
 }
 
 /// The parts of the sync that an Android Tolino lacks, each with its reason, in the order of
@@ -154,11 +157,10 @@ pub(crate) fn read_state(tolino: &AndroidTolino) -> ApiResult<TolinoState> {
             (book.path.clone(), names)
         })
         .collect();
-    let by_book: HashMap<String, Vec<&notes::NoteEntry>> =
-        ryn_device::titles::by_title(&found.entries, |e| e.title.as_str(), &names);
+    let by_book = ryn_device::titles::by_title(&found.entries, |e| e.title.as_str(), &names);
     let mut annotations = Vec::new();
     for book in &books {
-        if let Some(entries) = by_book.get(&book.path) {
+        if let Some(entries) = by_book.found.get(&book.path) {
             annotations.extend(notes::annotations(&book.path, entries));
         }
     }
@@ -167,5 +169,6 @@ pub(crate) fn read_state(tolino: &AndroidTolino) -> ApiResult<TolinoState> {
         calibre,
         annotations,
         unknown: found.unknown,
+        shared: by_book.shared,
     })
 }

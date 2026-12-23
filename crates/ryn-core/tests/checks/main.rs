@@ -120,6 +120,7 @@ mod reading_stats;
 mod reading_time;
 mod reading_time_days;
 mod reading_unknown_chapter_is_not_logged;
+mod same_title_twice_on_a_device;
 mod sandbox;
 mod search;
 mod search_match_contexts_limit;
