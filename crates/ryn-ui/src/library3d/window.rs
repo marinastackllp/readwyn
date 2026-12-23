@@ -235,8 +235,9 @@ impl LibraryWindow {
                     .as_ref()
                     .filter(|p| p.seq == seq)
                     .map(|p| (p.book, p.show));
-                match (request.reply_step(waiting, opened.is_ok()), opened) {
-                    (PrepareReply::Make { show }, Ok((reader_book, settings))) => {
+                let opened = opened.ok().flatten();
+                match (request.reply_step(waiting, opened.is_some()), opened) {
+                    (PrepareReply::Make { show }, Some((reader_book, settings))) => {
                         let backend = view.backend.clone();
                         let reader = cx.new(|cx| {
                             ReaderView::new_as(

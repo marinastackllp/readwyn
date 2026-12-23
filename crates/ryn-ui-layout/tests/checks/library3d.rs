@@ -824,6 +824,29 @@ fn a_stopped_read_closes_the_prepared_reader() {
     assert!(view.read_with(vcx, |v, _| v.reader.is_none()));
 }
 
+#[gpui::test(iterations = 4)]
+fn a_comic_with_an_epub_opens_in_the_page_reader(cx: &mut TestAppContext) {
+    let mut fake = fake();
+    fake.details.lock().unwrap()[0].row.formats = vec![Format::Epub, Format::Cbz];
+    fake.comic = Some(one_page_comic());
+    let chapter = chapter(PROSE, 40, vec![]);
+    fake.reader = Some((
+        reader_book("A Winter in Ostrava Road", &chapter, 3),
+        chapter,
+    ));
+    let opens = fake.opens.clone();
+    let (view, l3d, vcx) = book_out_in(cx, fake, None);
+    l3d.update(vcx, |l, cx| l.read(cx));
+    settle(vcx);
+    l3d.update(vcx, |l, cx| l.skip_read(cx));
+    settle(vcx);
+    view.read_with(vcx, |v, _| {
+        assert!(v.comic.is_some(), "the page reader shows");
+        assert!(v.reader.is_none(), "the text reader does not show");
+    });
+    assert_eq!(*opens.lock().unwrap(), 0, "the EPUB does not open");
+}
+
 fn read_until_the_book_opened(
     l3d: &Entity<Library3dView>,
     vcx: &mut VisualTestContext,

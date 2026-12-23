@@ -106,12 +106,7 @@ pub fn open_reader_with(
     target: &BookTarget,
     private: bool,
 ) -> ApiResult<(Opened, ReaderSettings)> {
-    let comic = backend
-        .book(&target.library, target.book)?
-        .row
-        .formats
-        .iter()
-        .any(|f| f.is_comic());
+    let comic = backend.book(&target.library, target.book)?.is_comic();
     let opened = if comic {
         Opened::Comic(if private {
             backend.open_comic_privately(&target.library, target.book)?
