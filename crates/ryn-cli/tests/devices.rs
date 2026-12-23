@@ -170,6 +170,53 @@ fn a_send_with_a_named_e_reader_goes_to_that_e_reader() {
     assert!(home.kobo().join("Books").is_dir());
 }
 
+/// `device import` lists the books that the library does not have, and brings in the ones
+/// that a KEY or `--all` names. A book that cannot come in keeps its reason.
+#[test]
+fn the_books_of_the_e_reader_come_into_the_library() {
+    let home = Home::new();
+    home.add(&moby());
+    let mut on_kobo = Vec::new();
+    for title in ["Moby-Dick", "Emma", "Persuasion"] {
+        let author = if title == "Moby-Dick" {
+            "Herman Melville"
+        } else {
+            "Jane Austen"
+        };
+        let mut book = KoboBook::new(&format!("Books/{title}.epub"), title, author);
+        book.file = Some(epub(&BookSpec::new(title, author)));
+        on_kobo.push(book);
+    }
+    let mut text = KoboBook::new("Books/Notes.txt", "Notes", "Nobody");
+    text.file = Some(b"Some text".to_vec());
+    on_kobo.push(text);
+    write_device(&home.kobo(), &on_kobo);
+
+    let list = home.run(&["device", "import"]).json();
+    assert_eq!(list["in_library"], 1, "{list}");
+    let titles: Vec<&str> = list["books"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|b| b["title"].as_str().unwrap())
+        .collect();
+    assert_eq!(titles, ["Emma", "Persuasion", "Notes"]);
+    assert_eq!(list["books"][2]["cannot"], json!({ "format": "TXT" }));
+    let lines = home.run(&["device", "import", "--jsonl", "--fields", "key"]);
+    assert_eq!(lines.stdout.lines().count(), 3, "{}", lines.stdout);
+
+    let one = home.run(&["device", "import", "Books/Emma.epub"]).json();
+    assert_eq!(one["added"].as_array().unwrap().len(), 1, "{one}");
+    assert_eq!(one["stopped_by"], Value::Null);
+    let all = home.run(&["device", "import", "--all"]).json();
+    assert_eq!(all["added"].as_array().unwrap().len(), 1, "{all}");
+    assert_eq!(home.run(&["device", "import"]).json()["in_library"], 3);
+
+    assert_eq!(home.run(&["device", "import", "--all", "x"]).code, 2);
+    let unknown = home.run(&["device", "import", "Books/Other.epub"]);
+    assert!(unknown.stderr.contains("not-found"), "{}", unknown.stderr);
+}
+
 /// The backups list newest first; a restore needs `--yes`, a known backup, and a backup of
 /// the kind of the connected e-reader (`docs/storage.md`, "kobo-backups/").
 #[test]

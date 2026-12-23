@@ -61,6 +61,45 @@ impl SyncCalls for Core {
         self.device_books_at(library, self.device_sync().first_ereader()?.mount())
     }
 
+    fn device_book_matches(
+        &self,
+        library: &LibraryId,
+        device: &str,
+        books: &[ryn_api::DeviceBookFacts],
+    ) -> ApiResult<Vec<bool>> {
+        self.device_sync().book_matches(library, device, books)
+    }
+
+    fn device_import_books(
+        &self,
+        library: &LibraryId,
+        device: &std::path::Path,
+    ) -> ApiResult<ryn_api::DeviceImportBooks> {
+        self.device_sync().import_books(device, &|key, books| {
+            self.device_book_matches(library, key, books)
+        })
+    }
+
+    fn device_import_looks(
+        &self,
+        device: &std::path::Path,
+        keys: &[String],
+    ) -> ApiResult<Vec<ryn_api::DeviceImportLook>> {
+        self.device_sync().import_looks_with_covers(device, keys)
+    }
+
+    fn import_device_books(
+        &self,
+        library: &LibraryId,
+        device: &std::path::Path,
+        keys: &[String],
+    ) -> ApiResult<ryn_api::DeviceImportReport> {
+        self.device_sync()
+            .import_as_job(library, device, keys, &|files| {
+                self.add_books(library, files)
+            })
+    }
+
     fn device_options(&self) -> ApiResult<DeviceOptions> {
         Ok(config::Settings::read(&self.paths)?.device)
     }

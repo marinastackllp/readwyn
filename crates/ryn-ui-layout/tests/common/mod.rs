@@ -211,6 +211,11 @@ pub struct Fake {
     pub shelves_removed: Arc<Mutex<Vec<String>>>,
     pub devices: Vec<DeviceInfo>,
     pub contents: Option<DeviceContents>,
+    /// The books of the e-reader that the library does not have.
+    pub import_books: DeviceImportBooks,
+    /// The keys of each `import_device_books`, and what it gives.
+    pub imports: Shared<Vec<String>>,
+    pub import_report: DeviceImportReport,
     /// The books of each `send_to_device`, and the mount point of each `eject_device`.
     pub sent: Arc<Mutex<Vec<BookId>>>,
     pub ejected: Arc<Mutex<Vec<std::path::PathBuf>>>,
@@ -366,6 +371,9 @@ impl Fake {
             shelves_removed: Arc::default(),
             devices: vec![],
             contents: None,
+            import_books: DeviceImportBooks::default(),
+            imports: Arc::default(),
+            import_report: DeviceImportReport::default(),
             sent: Arc::default(),
             ejected: Arc::default(),
             counts: None,
@@ -712,6 +720,7 @@ impl ryn_api::PartialBackend for Fake {
             message: None,
             warnings: Vec::new(),
             problem_books: 0,
+            device: None,
         };
         self.jobs.lock().unwrap().push(job.clone());
         Ok(job)
@@ -893,6 +902,22 @@ impl ryn_api::PartialBackend for Fake {
     }
     fn device_books(&self, _: &LibraryId) -> ApiResult<DeviceContents> {
         self.contents.clone().map_or_else(unsupported, Ok)
+    }
+    fn device_import_books(
+        &self,
+        _: &LibraryId,
+        _: &std::path::Path,
+    ) -> ApiResult<DeviceImportBooks> {
+        Ok(self.import_books.clone())
+    }
+    fn import_device_books(
+        &self,
+        _: &LibraryId,
+        _: &std::path::Path,
+        keys: &[String],
+    ) -> ApiResult<DeviceImportReport> {
+        self.imports.lock().unwrap().push(keys.to_vec());
+        Ok(self.import_report.clone())
     }
     fn device_options(&self) -> ApiResult<DeviceOptions> {
         Ok(DeviceOptions {
@@ -1255,6 +1280,7 @@ impl ryn_api::PartialBackend for Fake {
             message: None,
             warnings: Vec::new(),
             problem_books: 0,
+            device: None,
         })
     }
     fn found_details(&self, _: JobId) -> ApiResult<ryn_api::health::FoundDetails> {
@@ -1278,6 +1304,7 @@ impl ryn_api::PartialBackend for Fake {
             message: None,
             warnings: Vec::new(),
             problem_books: 0,
+            device: None,
         })
     }
     fn health_findings(

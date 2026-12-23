@@ -47,6 +47,7 @@ pub fn import(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, state: 
         message: None,
         warnings: vec![],
         problem_books: 0,
+        device: None,
     }
 }
 

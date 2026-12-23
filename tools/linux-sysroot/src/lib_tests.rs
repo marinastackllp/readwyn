@@ -1,5 +1,6 @@
 use super::*;
-use std::io::Write;
+use std::io::{BufRead, BufReader, Write};
+use std::net::{TcpListener, TcpStream};
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 
@@ -335,4 +336,37 @@ fn onnx_runtime_keeps_the_library_and_its_licences() {
         Some(ONNXRUNTIME_X64_SHA256)
     );
     assert!(onnxruntime_release("riscv64").is_none());
+}
+
+/// Reads one request of `client` to the end of its header. `false`: the client closed the
+/// connection.
+fn read_request(client: &TcpStream) -> bool {
+    BufReader::new(client)
+        .lines()
+        .map_while(|line| line.ok())
+        .any(|line| line.is_empty())
+}
+
+/// A mirror closes an idle connection after 1 s to 5 s. If the next request is on its way
+/// at that moment, the client gets the end of the connection in place of an answer. This
+/// server does the same with each second request of a connection.
+#[test]
+fn a_download_does_not_fail_when_the_server_closes_the_idle_connection_of_the_last_one() {
+    let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let url = format!("http://{}/Packages.xz", listener.local_addr().unwrap());
+    std::thread::spawn(move || {
+        for client in listener.incoming() {
+            let mut client = client.unwrap();
+            if read_request(&client) {
+                client
+                    .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nindex")
+                    .unwrap();
+                read_request(&client);
+            }
+        }
+    });
+    let agent = agent();
+    for _ in 0..3 {
+        assert_eq!(download(&agent, &url), Ok(b"index".to_vec()));
+    }
 }

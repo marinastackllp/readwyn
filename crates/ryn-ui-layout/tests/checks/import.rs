@@ -282,6 +282,7 @@ fn one_import_has_one_progress_bar() {
             message: None,
             warnings: vec![],
             problem_books: 0,
+            device: None,
         }];
         cx.notify();
     });

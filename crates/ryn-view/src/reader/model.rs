@@ -246,8 +246,8 @@ pub struct ReaderMarks {
     pub new_color: HighlightColor,
     pub popover: Option<HighlightPopover>,
     /// The id of the highlight that "Add note" of a selection made, while the note editor
-    /// of its first note is open: Cancel, Escape, and a press outside remove the highlight
-    /// again.
+    /// of its first note is open: Cancel, Escape, and a press outside an editor without a
+    /// text remove the highlight again.
     pub made_for_note: Option<String>,
     /// The lookup popover. Only one popover is open at a time.
     pub lookup: Option<LookupPopover>,

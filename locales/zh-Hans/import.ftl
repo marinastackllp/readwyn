@@ -172,6 +172,87 @@ import-sandbox-note = { $system ->
 }
 import-sandbox-button = 选择 calibre 书库…
 
+### Import from an e-reader: crates/ryn-view/src/import/device.rs, and the boards
+### ImportDevice*.dc.html and WelcomeDevice.dc.html. "device" is the name of the e-reader:
+### "Kobo Clara 2E".
+
+# The title of the sheet, and the way on the welcome page.
+import-device-title = 从 { $device } 导入
+# The item of the menu of "Add books".
+import-device-menu = 从 { $device } 导入…
+# The line under import-device-title on the welcome page.
+import-device-welcome-line = 将其中的图书复制到此书库。电子阅读器保持原样。
+import-device-subtitle = { -brand-name } 会复制图书。电子阅读器保持原样。
+# The label of the list.
+import-device-books = 图书
+# While the app reads the list of the books from the e-reader.
+import-device-reading = 正在读取电子阅读器…
+# Under the label "Books": the count of the books that the library does not have.
+import-device-new = { $count ->
+   *[other] 电子阅读器上有 { $count } 本书不在 { $library } 中。
+}
+# After import-device-new, if the library has some of the books.
+import-device-have = { $count ->
+   *[other] 另有 { $count } 本已在其中。
+}
+# The check box that ticks every book, or none.
+import-device-all = 所有图书
+# At the right of import-device-all: "3 of 4 chosen".
+import-device-chosen = 已选择 { $chosen } 本，共 { $total } 本
+# The heading over the books that cannot come in, with their count.
+import-device-cannot = 这些图书无法导入 · { $count }
+# Why a book cannot come in, at the right of its row.
+import-device-protected = 有复制保护
+import-device-cloud = 只在云端，不在电子阅读器上
+# "format" is the extension of the file: "TXT".
+import-device-format = { -brand-name } 不能读取 { $format } 文件
+import-device-gone = 它的文件已不在电子阅读器上
+import-device-damaged = 它的文件已损坏
+# How far the user read a book on the e-reader, after its size: "1.1 MB · 62% read".
+import-device-read = 已读 { $percent }
+import-device-finished = 已读完
+import-device-not-opened = 未打开
+# A row for a screen reader, after its title: "by Jane Austen. 1.1 MB, 62% read". "facts"
+# also holds a reason: "by Andy Weir. Has copy protection".
+import-device-row-spoken = { $author } 著。{ $facts }
+# The notice under the list, and under it, when the sheet offers books.
+import-device-sync = 你的进度、高亮和笔记会随同步一起导入。
+import-device-sync-offer = 图书导入后，{ -brand-name } 会提供同步。
+# The sheet when the library has every book of the e-reader.
+import-device-none = { $device } 上的每本书都已在 { $library } 中。
+# The sheet when the e-reader has no book.
+import-device-no-books = { $device } 上没有图书。
+import-device-cancel = 取消
+import-device-done = 完成
+# The title of the import in the sidebar while it runs.
+import-device-running = 正在从 { $device } 导入
+# The notice in the library while the import runs, under its bar.
+import-device-note = 请保持 { $device } 的连接。导入期间你可以阅读。
+# The notice after the import. "books" is a count: "10 books".
+import-device-imported = 已从 { $device } 将 { $books }导入 { $library }。
+import-device-imported-none = 没有从 { $device } 导入新图书。
+import-device-left-out = { $count ->
+   *[other] { $count } 本书未能导入。
+}
+# A book that did not come in, and why, under import-device-left-out.
+import-device-why-protected = { $title }：有复制保护
+import-device-why-cloud = { $title }：只在云端，不在电子阅读器上
+import-device-why-format = { $title }：{ -brand-name } 不能读取 { $format } 文件
+import-device-why-gone = { $title }：它的文件已不在电子阅读器上
+import-device-why-damaged = { $title }：文件已损坏
+import-device-more = { $count ->
+   *[other] 另有 { $count } 本书未能导入。
+}
+# The buttons of the notice.
+import-device-show = 显示新图书
+import-device-bring = 导入进度和高亮…
+# The notice after a fault. The message of the fault follows import-device-stopped, for
+# example "The disk is full. Make space on the disk, then try again."
+import-device-unplugged = 导入已停止：电子阅读器已断开连接。
+import-device-stopped = 导入已停止。
+import-device-connect-again = { $books }中已有 { $done } 本导入 { $library }。请连接电子阅读器并重新导入，以导入其余图书。
+import-device-again = { $books }中已有 { $done } 本导入 { $library }。请重新导入，以导入其余图书。
+
 ### "Import from Goodreads": crates/ryn-view/src/sync/service_review.rs,
 ### crates/ryn-ui/src/sync/goodreads_import.rs, and the boards ImportGoodreads*.dc.html.
 

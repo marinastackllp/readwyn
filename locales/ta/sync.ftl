@@ -166,13 +166,13 @@ sync-screen-no-changes = மாற்றங்கள் இல்லை
 sync-screen-counting-changes = மாற்றங்களைக் கணக்கிடுகிறது…
 sync-screen-hide = மறை
 sync-screen-show = காட்டு
-# Send to device and Remove from device write to the device: only a sync never adds or
-# removes books there.
-sync-screen-sync-never-adds-or-removes = { $count ->
-    [one] ஒத்திசைவு இதைத் தவிர்க்கிறது. ஒத்திசைவு சாதனத்தில் புத்தகங்களை ஒருபோதும் சேர்க்காது, அகற்றாது: ஒரு புத்தகத்தை அதன் புத்தகப் பக்கத்திலிருந்து அனுப்பவும் அல்லது அகற்றவும்.
-   *[other] ஒத்திசைவு இவற்றைத் தவிர்க்கிறது. ஒத்திசைவு சாதனத்தில் புத்தகங்களை ஒருபோதும் சேர்க்காது, அகற்றாது: ஒரு புத்தகத்தை அதன் புத்தகப் பக்கத்திலிருந்து அனுப்பவும் அல்லது அகற்றவும்.
+# Under the line of the books that only the device has, beside sync-device-only-import.
+sync-device-only-note = { $count ->
+    [one] ஒத்திசைவு இதைத் தவிர்க்கிறது. இதை இங்கே படிக்கவும் ஒத்திசைக்கவும் இறக்குமதிசெய்யவும்.
+   *[other] ஒத்திசைவு இவற்றைத் தவிர்க்கிறது. இவற்றை இங்கே படிக்கவும் ஒத்திசைக்கவும் இறக்குமதிசெய்யவும்.
 }
-sync-screen-keep-one-app-add-its = ஒன்றை { -brand-name }-இல் வைத்திருக்க, புத்தகங்களைச் சேர் என்பதைக் கொண்டு அதன் கோப்பைச் சேர்க்கவும். பின்னர் அடுத்த ஒத்திசைவு அதையும் உள்ளடக்கும்.
+# Opens the sheet that brings these books into the library.
+sync-device-only-import = இறக்குமதிசெய்…
 sync-screen-app-leaves-these-out-every = இந்தச் சாதனத்துடனான ஒவ்வொரு ஒத்திசைவிலிருந்தும் { -brand-name } இவற்றை விலக்குகிறது.
 sync-screen-options-for-this-device = இந்தச் சாதனத்துக்கான விருப்பங்கள்
 # The line under sync-screen-options-for-this-device while the device has not synced yet: its

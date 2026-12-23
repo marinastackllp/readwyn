@@ -37,6 +37,7 @@ fn the_import_line_of_the_status_stack_goes_on_after_its_dot_in_small_letters() 
         message: None,
         warnings: Vec::new(),
         problem_books: 0,
+        device: None,
     };
     assert_eq!(
         ryn_view::library::import_stack_line(&job(330)),

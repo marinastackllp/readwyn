@@ -50,6 +50,7 @@ fn the_list_after_a_close_comes_after_the_writes_of_the_close() {
         offset,
     };
     let close = BookClose {
+        note: None,
         save: Some(PositionRequest {
             library: library.clone(),
             book: BookId(7),

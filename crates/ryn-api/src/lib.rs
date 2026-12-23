@@ -21,6 +21,7 @@ pub mod conversion;
 pub mod covers;
 pub mod crash;
 pub mod details;
+mod device_import;
 mod device_sync;
 pub mod devices;
 pub mod dict;
@@ -112,6 +113,10 @@ pub use command_line::{CommandLine, CommandLineState};
 pub use covers::{CoverChange, CoverKept, CoverOrigin, CoverSize, FoundCovers, KeptCover};
 pub use crash::CrashReport;
 pub use details::{BookEdit, CoverImage, CoverSource, EditReport, FetchQuery, MetadataLookup};
+pub use device_import::{
+    CalibreDeviceBook, CannotImport, DeviceBookFacts, DeviceImportBook, DeviceImportBooks,
+    DeviceImportLook, DeviceImportReport,
+};
 pub use device_sync::{
     ChangeKind, HighlightVersion, LeftOutWord, SyncAction, SyncChoices, SyncDirection, SyncField,
     SyncItem, SyncPreview, SyncReport, SyncRow, has_note,
@@ -131,7 +136,7 @@ pub use error::{ApiError, ApiResult, ErrorKind, ErrorMark};
 pub use facts::{BookOrigin, FetchReport, MetadataFetch, ServiceReview, identifier_link};
 pub use file_url::{file_url, file_url_path};
 pub use fs_open::FolderUse;
-pub use jobs::{ImportStep, Job, JobId, JobKind, JobState};
+pub use jobs::{ImportStep, Job, JobDevice, JobId, JobKind, JobState};
 pub use labels::{group_digits, language_name};
 pub use languages::{LanguageSetting, Script, ScriptFont, ScriptFontUse};
 pub use library::{

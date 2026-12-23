@@ -93,7 +93,12 @@ const USER_READ: &str = "UserID";
 
 impl Table {
     /// The state of the table `name`. Names of SQLite compare without case.
-    fn read(conn: &Connection, name: &str, reads: &str, writes: &str) -> Result<Table, KoboError> {
+    pub(crate) fn read(
+        conn: &Connection,
+        name: &str,
+        reads: &str,
+        writes: &str,
+    ) -> Result<Table, KoboError> {
         let found: Option<(bool, bool)> = conn
             .query_row(
                 "SELECT type = 'view',

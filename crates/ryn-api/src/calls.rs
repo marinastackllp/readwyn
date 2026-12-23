@@ -171,19 +171,18 @@ LibraryCalls {
             books: list CalibreBook,
         ) -> ApiResult<Vec<bool>> =
             Ok(vec![false; books.len()]);
-        /// The jobs since the server started, the oldest first: the running jobs, and the finished
-        /// jobs with their outcome. One library runs one job at a time.
-        Guest or_default Jobs
-        fn jobs(&self) -> ApiResult<Vec<Job>> = Ok(Vec::new());
-        /// Asks a running job to stop. An import stops after the current book, and the books that
-        /// arrived stay; a compaction stops only before it changes the library.
-        Admin lib StopJob
-        fn stop_job(&self, job: copy JobId) -> ApiResult<()> =
-            // Not UI text: the answer of a fake (docs/engine/backend-calls.md).
-            Err(ApiError::not_found("no such job"));
     }
     special {
         fn libraries(&self) -> ApiResult<Vec<LibraryInfo>>;
+        /// The jobs since the server started, the oldest first: the running jobs, and the finished
+        /// jobs with their outcome. One library runs one job at a time. The client adds the imports from an
+        /// e-reader of this computer into libraries of another process or computer.
+        fn jobs(&self) -> ApiResult<Vec<Job>> = Ok(Vec::new());
+        /// Asks a running job to stop. An import stops after the current book, and the books that
+        /// arrived stay; a compaction stops only before it changes the library.
+        fn stop_job(&self, job: JobId) -> ApiResult<()> =
+            // Not UI text: the answer of a fake (docs/engine/backend-calls.md).
+            Err(ApiError::not_found("no such job"));
         /// The calibre library folder that the importer uses if the user selects none.
         fn default_calibre_library(&self) -> PathBuf = PathBuf::new();
         /// Imports a calibre library into a new library. If `source` is `None`, the importer uses
@@ -619,6 +618,18 @@ SyncCalls {
             service: text,
             book: copy BookId,
         ) -> ApiResult<ServiceProgressSent>;
+        /// For each book of `books` of an e-reader, true if the library has it: the match of the
+        /// sync (`ryn_device::calibre::match_books`), so a book that a send put on the e-reader
+        /// is the book of the library, also after its conversion. `device` is the key of the
+        /// e-reader, or empty if it has none. [`SyncCalls::device_import_books`] asks it.
+        Admin lib DeviceBookMatches
+        fn device_book_matches(
+            &self,
+            library: by_ref LibraryId,
+            device: text,
+            books: list DeviceBookFacts,
+        ) -> ApiResult<Vec<bool>> =
+            Ok(vec![false; books.len()]);
     }
     special {
         fn detect_device(&self) -> ApiResult<Option<DeviceInfo>>;
@@ -653,6 +664,35 @@ SyncCalls {
         /// Lists the books on the connected device and matches them to library books. It reads
         /// only.
         fn device_books(&self, library: &LibraryId) -> ApiResult<DeviceContents>;
+        /// The books of the e-reader mounted at `device` that `library` does not have, with
+        /// what keeps a book out as far as the list of the e-reader tells it. It only reads the
+        /// e-reader and the library.
+        fn device_import_books(
+            &self,
+            library: &LibraryId,
+            device: &std::path::Path,
+        ) -> ApiResult<DeviceImportBooks> = Ok(DeviceImportBooks::default());
+        /// Reads the files of the books `keys` ([`DeviceImportBook::key`]) of the e-reader
+        /// mounted at `device`: whether each can come in, and its cover, in the order of
+        /// `keys`. The sheet asks for a few books at a time. It only reads the e-reader.
+        fn device_import_looks(
+            &self,
+            device: &std::path::Path,
+            keys: &[String],
+        ) -> ApiResult<Vec<DeviceImportLook>> =
+            Ok(vec![DeviceImportLook::default(); keys.len()]);
+        /// Brings the books `keys` of the e-reader mounted at `device` into `library`, one at a
+        /// time: it copies a file to this computer, checks it, and adds it as
+        /// [`BookCalls::add_books`] does. It never writes to the e-reader. The call ends with
+        /// the import; meanwhile [`LibraryCalls::jobs`] shows it as a job with
+        /// [`Job::device`], and [`LibraryCalls::stop_job`] stops it. The books that are in by
+        /// then stay.
+        fn import_device_books(
+            &self,
+            library: &LibraryId,
+            device: &std::path::Path,
+            keys: &[String],
+        ) -> ApiResult<DeviceImportReport> = Ok(DeviceImportReport::default());
         fn device_options(&self) -> ApiResult<DeviceOptions>;
         fn set_device_options(&self, options: DeviceOptions) -> ApiResult<()>;
         /// The changes of both directions of a sync with the device mounted at `device`, counted as

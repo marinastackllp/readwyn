@@ -159,7 +159,7 @@ The module doc of `crates/ryn-cli/src/complete.rs` gives the scripts of `complet
 - Shelves and facets: `shelves`, `shelf add`, `shelf remove`, `shelf rename`, `shelf delete`, `smart-shelf show`, `smart-shelf preview`, `smart-shelf save`, `smart-shelf delete`, `facets`, `series`.
 - Highlights, bookmarks, and words: `highlights`, `highlights export`, `highlight add`, `highlight edit`, `highlight delete`, `highlight restore`, `bookmarks`, `bookmark add`, `bookmark remove`, `words`, `word save`, `word remove`, `define`, `dictionaries`, `dictionary download`, `dictionary stop`, `dictionary remove`, `dictionary order`.
 - Stats and jobs: `stats`, `year-review`, `jobs`, `job wait`, `job stop`, `calibre scan`, `import calibre`.
-- E-readers: `devices`, `device books`, `device send`, `device sync`, `device remove`, `device rename`, `device forget`, `device options`, `device backups`, `device restore`, `device eject`.
+- E-readers: `devices`, `device books`, `device send`, `device import`, `device sync`, `device remove`, `device rename`, `device forget`, `device options`, `device backups`, `device restore`, `device eject`.
 - Reading services: `services`, `service sync`, `service connect`, `service key`, `service disconnect`, `service history`.
 - Library health: `health`, `health findings`, `health fix`, `health ignore`, `duplicates`, `duplicates merge`, `duplicates ignore`, `duplicates unignore`, `details fetch`, `details found`, `details apply`, `covers find`, `covers found`, `covers apply`.
 - Another computer: `server status`, `server code`, `server forget`, `connect`, `pair`, `computers`, `computer allow`, `computer deny`, `computer level`, `computer remove`, `offline`, `offline add`, `offline remove`, `offline clear`.

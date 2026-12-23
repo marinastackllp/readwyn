@@ -353,9 +353,13 @@ impl LibraryWindow {
         cx.notify();
     }
 
+    /// Starts the toast of the message that the notices hold. An Undo of the toast before it
+    /// ends or waits (`BookState::undo_toast_replaced`).
     pub(crate) fn message_shown(&mut self, cx: &mut Context<Self>) {
         self.desk.message_seq += 1;
-        if self.state.notices.is_error {
+        let is_error = self.state.notices.is_error;
+        self.state.book.undo_toast_replaced(is_error);
+        if is_error {
             self.watches._message_timer = Task::ready(());
             return;
         }
@@ -372,12 +376,7 @@ impl LibraryWindow {
                     if view.desk.toast_hovered || view.desk.toast_focused.get() {
                         view.hide_message_later(seq, cx);
                     } else {
-                        view.state.notices.message = None;
-                        // The added view ends with its toast: the sort of the user comes back.
-                        if view.state.end_added() {
-                            view.refresh(cx);
-                        }
-                        cx.notify();
+                        view.dismiss_message(cx);
                     }
                 }
             });
@@ -398,12 +397,36 @@ impl LibraryWindow {
         self.lists.book_scroll.scroll_to_bottom();
     }
 
+    /// The end of the message toast: by its time, by Dismiss, or by a click on it. An Undo of
+    /// a deleted highlight that waited for this end shows now.
     pub fn dismiss_message(&mut self, cx: &mut Context<Self>) {
+        self.drop_message(cx);
+        self.show_waiting_undo(cx);
+    }
+
+    /// Takes the message toast away. An Undo that waits goes on waiting.
+    pub(crate) fn drop_message(&mut self, cx: &mut Context<Self>) {
         self.desk.message_seq += 1;
         self.state.notices.message = None;
+        self.state.book.undo_toast_ended();
+        // The added view ends with its toast: the sort of the user comes back.
         if self.state.end_added() {
             self.refresh(cx);
         }
+        cx.notify();
+    }
+
+    /// If no message shows, the newest Undo of a deleted highlight that waits shows in its
+    /// toast again (`ViewState::take_waiting_undo`).
+    pub(crate) fn show_waiting_undo(&mut self, cx: &mut Context<Self>) {
+        let Some(waiting) = self.state.take_waiting_undo() else {
+            return;
+        };
+        self.message_shown(cx);
+        let seq = self.desk.message_seq;
+        self.state
+            .book
+            .offer_undo_again(waiting.undo, waiting.error, seq);
         cx.notify();
     }
 

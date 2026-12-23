@@ -107,9 +107,12 @@ fn each_way_to_delete_offers_the_undo() {
         &mut gpui::Window,
         &mut gpui::Context<ryn_ui::reader::ReaderView>,
     );
-    let ways: [(&str, Way); 2] = [
+    let ways: [(&str, Way); 3] = [
         ("Cancel of the first note", |r, _, cx| r.cancel_note(cx)),
         ("Escape in the first note", |r, _, cx| r.close(cx)),
+        ("A press beside the empty first note", |r, window, cx| {
+            r.secondary_down(gpui::point(gpui::px(1.), gpui::px(1.)), window, cx)
+        }),
     ];
     for (way, end) in ways {
         let mut cx = TestAppContext::single();

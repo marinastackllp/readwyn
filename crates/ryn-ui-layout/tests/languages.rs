@@ -85,6 +85,7 @@ fn the_restart_of_the_offer_asks_first_while_an_import_runs() {
         message: None,
         warnings: vec![],
         problem_books: 0,
+        device: None,
     };
     *jobs.lock().unwrap() = vec![job.clone()];
     update(&view, vcx, |v, _, cx| {

@@ -148,8 +148,8 @@ impl ReaderView {
     }
 
     /// Closes the note editor and keeps the note as it was. Cancel of the first note of a
-    /// highlight that "Add note" made removes that highlight, as Escape and a press
-    /// outside do (`close_popovers`).
+    /// highlight that "Add note" made removes that highlight, as Escape does
+    /// (`drop_popovers`).
     pub fn cancel_note(&mut self, cx: &mut Context<Self>) {
         if let Some(id) = self.model.marks.cancel_note() {
             self.delete_highlight_id(id, cx);
@@ -172,6 +172,16 @@ impl ReaderView {
         };
         self.store_highlight_saying(edit, Some(said.to_owned()), cx);
         cx.notify();
+    }
+
+    /// The window closes or the app quits: the text of the open note editor is stored at once,
+    /// on this thread. The editor closes, so a second end stores nothing. No window is left to
+    /// show an error.
+    pub(crate) fn store_note_at_end(&mut self, cx: &App) {
+        let typed = self.note_text(cx);
+        if let Some((target, edit)) = self.model.leave_note(&typed) {
+            let _ = highlights::store_highlight(self.backend.as_ref(), &target, edit);
+        }
     }
 
     /// Stores the note and the colour of a highlight, then loads its chapter again, and

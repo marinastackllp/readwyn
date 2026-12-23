@@ -10,6 +10,9 @@
 //!
 //! A restart of the app (`crate::restart`) asks the same questions, and "Stop and Quit"
 //! then starts the app again.
+//!
+//! The end of the window or of the app also stores what the user did not store yet
+//! (`LibraryWindow::store_at_end`).
 
 use ryn_text::text;
 use ryn_view::import::{QuitStep, quit};
@@ -27,6 +30,26 @@ pub(crate) fn close_window(window: &mut Window, cx: &mut App) {
 }
 
 impl LibraryWindow {
+    /// Stores what the window still holds when it closes or the app quits: the text of the
+    /// note editor of the reader, and the changes of the held toasts. No call can wait for its
+    /// reply then: each store runs at once.
+    pub(super) fn store_at_end(&mut self, cx: &mut Context<Self>) {
+        let release = cx.on_release(|this, cx| this.store_now(cx));
+        let quit = cx.on_app_quit(|this, cx| {
+            this.store_now(cx);
+            async {}
+        });
+        self.watches._subscriptions.push(release);
+        self.watches._subscriptions.push(quit);
+    }
+
+    fn store_now(&mut self, cx: &mut App) {
+        if let Some(reader) = &self.reader {
+            reader.update(cx, |reader, cx| reader.store_note_at_end(cx));
+        }
+        self.run_held_now();
+    }
+
     /// Quit (⌘Q, the menu): the app quits, or the alert shows first.
     pub fn request_quit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.quit_step(false, window, cx) == QuitStep::Now {

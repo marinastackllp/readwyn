@@ -43,6 +43,7 @@ fn failed_run(
         message: None,
         warnings: Vec::new(),
         problem_books: 0,
+        device: None,
     };
     *jobs.lock().unwrap() = vec![running.clone()];
     update(&view, vcx, |v, _, cx| v.start_health_fetch(check, cx));

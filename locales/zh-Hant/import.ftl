@@ -172,6 +172,87 @@ import-sandbox-note = { $system ->
 }
 import-sandbox-button = 選擇 calibre 書庫⋯
 
+### Import from an e-reader: crates/ryn-view/src/import/device.rs, and the boards
+### ImportDevice*.dc.html and WelcomeDevice.dc.html. "device" is the name of the e-reader:
+### "Kobo Clara 2E".
+
+# The title of the sheet, and the way on the welcome page.
+import-device-title = 從 { $device } 匯入
+# The item of the menu of "Add books".
+import-device-menu = 從 { $device } 匯入⋯
+# The line under import-device-title on the welcome page.
+import-device-welcome-line = 將其中的書籍複製到這個書庫。電子書閱讀器保持原樣。
+import-device-subtitle = { -brand-name } 會複製書籍。電子書閱讀器保持原樣。
+# The label of the list.
+import-device-books = 書籍
+# While the app reads the list of the books from the e-reader.
+import-device-reading = 正在讀取電子書閱讀器⋯
+# Under the label "Books": the count of the books that the library does not have.
+import-device-new = { $count ->
+   *[other] 電子書閱讀器上有 { $count } 本書不在 { $library } 中。
+}
+# After import-device-new, if the library has some of the books.
+import-device-have = { $count ->
+   *[other] 另有 { $count } 本已在其中。
+}
+# The check box that ticks every book, or none.
+import-device-all = 所有書籍
+# At the right of import-device-all: "3 of 4 chosen".
+import-device-chosen = 已選擇 { $chosen } 本，共 { $total } 本
+# The heading over the books that cannot come in, with their count.
+import-device-cannot = 這些書籍無法匯入 · { $count }
+# Why a book cannot come in, at the right of its row.
+import-device-protected = 有防拷保護
+import-device-cloud = 只在雲端，不在電子書閱讀器上
+# "format" is the extension of the file: "TXT".
+import-device-format = { -brand-name } 無法讀取 { $format } 檔案
+import-device-gone = 它的檔案已不在電子書閱讀器上
+import-device-damaged = 它的檔案已損壞
+# How far the user read a book on the e-reader, after its size: "1.1 MB · 62% read".
+import-device-read = 已讀 { $percent }
+import-device-finished = 已讀完
+import-device-not-opened = 尚未打開
+# A row for a screen reader, after its title: "by Jane Austen. 1.1 MB, 62% read". "facts"
+# also holds a reason: "by Andy Weir. Has copy protection".
+import-device-row-spoken = { $author } 著。{ $facts }
+# The notice under the list, and under it, when the sheet offers books.
+import-device-sync = 你的進度、螢光標記和備註會隨同步一起匯入。
+import-device-sync-offer = 書籍匯入後，{ -brand-name } 會提供同步。
+# The sheet when the library has every book of the e-reader.
+import-device-none = { $device } 上的每本書都已在 { $library } 中。
+# The sheet when the e-reader has no book.
+import-device-no-books = { $device } 上沒有書籍。
+import-device-cancel = 取消
+import-device-done = 完成
+# The title of the import in the sidebar while it runs.
+import-device-running = 正在從 { $device } 匯入
+# The notice in the library while the import runs, under its bar.
+import-device-note = 請讓 { $device } 保持連接。匯入期間你可以閱讀。
+# The notice after the import. "books" is a count: "10 books".
+import-device-imported = 已從 { $device } 將 { $books }匯入 { $library }。
+import-device-imported-none = 沒有從 { $device } 匯入新書籍。
+import-device-left-out = { $count ->
+   *[other] 有 { $count } 本書未能匯入。
+}
+# A book that did not come in, and why, under import-device-left-out.
+import-device-why-protected = { $title }：有防拷保護
+import-device-why-cloud = { $title }：只在雲端，不在電子書閱讀器上
+import-device-why-format = { $title }：{ -brand-name } 無法讀取 { $format } 檔案
+import-device-why-gone = { $title }：它的檔案已不在電子書閱讀器上
+import-device-why-damaged = { $title }：檔案已損壞
+import-device-more = { $count ->
+   *[other] 另有 { $count } 本書未能匯入。
+}
+# The buttons of the notice.
+import-device-show = 顯示新書籍
+import-device-bring = 匯入進度和螢光標記⋯
+# The notice after a fault. The message of the fault follows import-device-stopped, for
+# example "The disk is full. Make space on the disk, then try again."
+import-device-unplugged = 匯入已停止：電子書閱讀器已中斷連線。
+import-device-stopped = 匯入已停止。
+import-device-connect-again = { $books }中已有 { $done } 本在 { $library } 中。請連接電子書閱讀器並重新匯入，以匯入其餘書籍。
+import-device-again = { $books }中已有 { $done } 本在 { $library } 中。請重新匯入，以匯入其餘書籍。
+
 ### "Import from Goodreads": crates/ryn-view/src/sync/service_review.rs,
 ### crates/ryn-ui/src/sync/goodreads_import.rs, and the boards ImportGoodreads*.dc.html.
 

@@ -179,6 +179,7 @@ pub struct LibraryWindow {
     pub(crate) book: crate::book::screen::BookScreen,
     pub(crate) notebook: crate::notebook::screen::NotebookScreen,
     pub(crate) import: Option<crate::import::sheet::ImportSheet>,
+    pub(crate) device_import: Option<crate::import::device_sheet::DeviceImportSheet>,
     pub(crate) smart: Option<crate::smart::sheet::SmartSheet>,
     /// The first run or the introduction of Help, while it shows.
     pub intro: Option<crate::intro::IntroSheet>,
@@ -404,6 +405,7 @@ impl LibraryWindow {
             book: crate::book::screen::BookScreen::new(cx),
             notebook: crate::notebook::screen::NotebookScreen::new(cx),
             import: None,
+            device_import: None,
             smart: None,
             intro: None,
         };
@@ -415,7 +417,7 @@ impl LibraryWindow {
         view.load_crash_report(cx);
         view.load_languages(cx);
         view.reload_libraries(cx);
-        view.end_held_on_close(cx);
+        view.store_at_end(cx);
         view
     }
 
@@ -846,7 +848,9 @@ impl LibraryWindow {
             quit_alert: self.render_quit_alert(t, cx),
             audiobook_voice: self.render_audiobook_voice(t, window, cx),
             smart: self.render_smart_sheet(t, window, cx),
-            import: self.render_import(t, window, cx),
+            import: self
+                .render_import(t, window, cx)
+                .or_else(|| self.render_device_import(t, window, cx)),
             covers_review: self.render_covers_review(t, window, cx),
             details_review: self.render_details_review(t, window, cx),
             health_sheet: self.render_health_sheet(t, window, cx),

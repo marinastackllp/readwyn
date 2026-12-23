@@ -270,8 +270,8 @@ fn cancel_of_a_new_note_removes_the_highlight_that_add_note_made() {
     assert_eq!(marks.cancel_note(), None);
 }
 
-/// Escape and a press outside close the note editor of a new note as Cancel does: the
-/// highlight that "Add note" made for it goes too.
+/// Escape, and a press outside an editor without a text, close the note editor of a new note
+/// as Cancel does: the highlight that "Add note" made for it goes too.
 #[test]
 fn closing_the_editor_of_a_new_note_removes_the_highlight_that_add_note_made() {
     let mut marks = marks();

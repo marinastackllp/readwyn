@@ -66,7 +66,7 @@ pub struct BackupGroup {
     pub key: String,
     /// The name of the e-reader, or "Other Kobo backups".
     pub name: String,
-    /// The e-reader is connected: the head shows "● Connected".
+    /// The e-reader is connected: the head shows "Connected" after a green dot.
     pub connected: bool,
     /// The muted line of the head of an e-reader that is not connected.
     pub line: Option<String>,

@@ -7462,6 +7462,7 @@ dependencies = [
  "parking_lot",
  "ryn-api",
  "ryn-convert",
+ "ryn-covers",
  "ryn-device",
  "ryn-fixtures",
  "ryn-formats",

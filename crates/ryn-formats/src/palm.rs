@@ -507,6 +507,16 @@ impl Header {
         Ok(header)
     }
 
+    /// True if the text of the book has copy protection: record 0 gives an encryption or a
+    /// list of DRM vouchers.
+    pub fn is_protected(&self) -> bool {
+        self.encryption != 0
+            || self
+                .mobi
+                .as_ref()
+                .is_some_and(|mobi| mobi.drm_offset != NO_INDEX && mobi.drm_count > 0)
+    }
+
     pub fn version(&self) -> u32 {
         self.mobi.as_ref().map_or(0, |m| m.version)
     }

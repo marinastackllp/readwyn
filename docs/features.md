@@ -179,29 +179,33 @@ The app counts the words of a book locally. It estimates the page count from the
 
 Readwyn detects each connected e-reader, a Kobo, a Kindle, or an Android Tolino, and syncs it with the current library in two directions: Device → Readwyn and Readwyn → Device. Connecting a device reads only. Readwyn writes to a device only when the user applies a reviewed sync, sends a book, or removes a book. The sync with an e-reader is experimental in the public beta: the Sync screen, the review sheet, the alerts of "Send to device again" and "Remove from device", and the help of `readwyn-cli device sync` have the tag "Experimental". `docs/devices/kobo.md` and `docs/devices/kindle.md` give the files, the database, the writes, and what each firmware supports.
 
-The view state of the Sync screen and of the review is in `crates/ryn-view/src/sync/` (`mod.rs`: the words of the screen; `state.rs`: `SyncState` and `SyncDialog`), and its drawing in `crates/ryn-ui/src/sync/` (`screen.rs`, `review.rs`). Their doc comments give the rules of the screen.
+The view state of the Sync screen and of the review is in `crates/ryn-view/src/sync/` (`mod.rs`: the words of the screen; `state.rs`: `SyncState` and `SyncDialog`), and its drawing in `crates/ryn-ui/src/sync/` (`screen.rs`, `review.rs`).
 
 ### Supported devices
 
-- An Android Tolino keeps its reading state inside the device, and Readwyn only sends and removes books and brings its highlights and notes (`docs/devices/kobo.md`, "The Android Tolinos"). Its card Readwyn → Device says that a send puts the books on the device and that nothing else goes. The screen shows no device options for it.
+- An Android Tolino keeps its reading state inside the device, and Readwyn only sends and removes books and brings its highlights and notes (`docs/devices/kobo.md`, "The Android Tolinos").
 - Readwyn finds a Kindle that connects only over MTP (the Kindles of 2024 and later) over USB, and syncs it through a mirror of its files in the app folder (`docs/devices/kindle.md`, "Kindles that connect over MTP"). An Android Tolino of line A4 connects over MTP too: Readwyn finds it the same way and syncs it as an Android Tolino over USB mass storage. A device that is busy, that another program holds, or that this user cannot open shows the steps that free it and "Try again" (`blocked_message`).
-- `docs/devices/kobo.md` and `docs/devices/kindle.md` ("Support by firmware") and the page `/e-readers/` of readwyn.com give what works with each firmware.
 
 ### A Kindle
 
 A Kindle syncs as a Kobo does, with what it keeps in the files that Readwyn can reach over USB (`docs/devices/kindle.md`).
 
-- Settings › E-readers has "Send Kindle books as": "Books" (the default) or "Personal documents" (`docs/devices/kindle.md`, "Sending books"). A change of the setting changes no book on the Kindle: the next send of a book writes it again with the new content type, at the same path.
+- Settings › E-readers has "Send Kindle books as": "Books" (the default) or "Personal documents" (`docs/devices/kindle.md`, "Sending books").
 - The Sync screen names only what the Kindle carries, and "Not available on this Kindle" lists each feature that it lacks, with the reason (`docs/devices/kindle.md`, "What the Sync screen shows"). A Kindle that connects over MTP shows "Connected over USB (MTP)". "Eject" closes the MTP session.
 
 ### Access and identity
 
 - In the Mac App Store build, the first time a device connects, the Sync screen asks the user to give Readwyn access to the device (`SyncAccess.dc.html`; `docs/engine/server.md`, "The App Sandbox").
 
+### Import the books
+
+- "Import from <e-reader>" copies the books that the open library does not have into it: on the welcome page, in the menu of "Add books", and on the Sync screen (`WelcomeDevice.dc.html`, `ImportDevice*.dc.html`). The module docs of `crates/ryn-device-sync/src/device_import.rs` and `crates/ryn-view/src/import/device.rs` give the rules: the import only reads the e-reader, and a book with copy protection stays out.
+- The import brings no reading data. The notice of its end offers the sync that does.
+
 ### Send and remove
 
 - The module doc of `crates/ryn-device-sync/src/device_sync.rs` gives the books that a sync never adds to the device or deletes.
-- After "Send to device", a toast says that the device adds the book after the eject, and has "Eject device", which takes the focus (`BookSentEject.dc.html`; `crates/ryn-view/src/sync/state.rs`, `SyncState::offer_eject`). Return ejects. "Dismiss" or Escape closes the toast. Both give the focus back where it was.
+- After "Send to device", a toast says that the device adds the book after the eject, and has "Eject device", which takes the focus (`BookSentEject.dc.html`; `crates/ryn-view/src/sync/state.rs`, `SyncState::offer_eject`). Return ejects.
 - A Kobo adds a sent book to its database only after the eject. Until then, `device_well` counts it apart.
 - "Remove from device" is the only action that deletes a book from a device. The book, and the highlights and reading data that the library has, stay in the library. The alert says what the device loses, and offers the sync Device → Readwyn first (row 2, "The menu of the book") (`docs/devices/kobo.md`, "Removing a book from the device"; `docs/devices/kindle.md`, "Removing a book from the device").
 - The Details tab of the book screen shows the file on a connected device ("On the device": the format, the device, and the date sent), with "Remove from device" (`crates/ryn-ui/src/book/more_items.rs`, `remove_from_device_item`; `crates/ryn-view/src/book/mod.rs`, `more_actions`).
@@ -210,11 +214,11 @@ A Kindle syncs as a Kobo does, with what it keeps in the files that Readwyn can 
 
 - The Sync screen shows the device box, "Choose what to sync" with the cards "Device → Readwyn" and "Readwyn → Device", the books on the device that are not in the library, "Options for this device", "Reading services", and "Recent syncs" (`Sync.dc.html`, `SyncNoDevice.dc.html`, `SyncRename.dc.html`). `direction_cards` and `device_well` (`crates/ryn-view/src/sync/mod.rs`) give the rules of the cards and of the device box. If no book is on both sides, the cards say so, and "Open library" leads to the covers that send a book (`SyncNoneShared.dc.html`; `SyncState::shares_no_book`). A sync covers only the open library (row 9). Readwyn never syncs a device with a reading service.
 - "Eject device" waits for a write in progress to end (`docs/devices/kobo.md`, "Writes in progress and eject"). During a write, an alert says that Readwyn is still writing, with "Wait" (closes the alert) and "Stop and eject" (ejects after the write). The alert closes when the write ends. `system_eject` and `DeviceSync::eject` (`crates/ryn-device-sync/src/eject.rs`, `devices.rs`) give an eject program that does not end.
-- The app keeps the newest 20 backups of each Kindle, of each Kobo, and of each Tolino over MTP (`ryn_device::backups::KEEP_BACKUPS`; `docs/storage.md`). `readwyn-cli device backups` lists the backups, and `readwyn-cli device restore` puts a backup back on that e-reader: the files of a Kindle or Tolino backup, or the database of a Kobo backup (`docs/storage.md`, "kobo-backups/"). Settings › E-readers has the same restore.
+- The app keeps the newest 20 backups of each Kindle, of each Kobo, and of each Tolino over MTP (`ryn_device::backups::KEEP_BACKUPS`; `docs/storage.md`). `readwyn-cli device restore` and Settings › E-readers put a backup back on that e-reader (`docs/storage.md`, "kobo-backups/").
 
 ### The device card in the sidebar
 
-- While a device is connected, the sidebar shows the device card (`LibraryOnDevice.dc.html`, `LibraryDeviceMenu.dc.html`, `LibraryDeviceHints.dc.html`): the name, a status, the eject button, the "…" menu, and "Review changes" or "Open Sync" (`card_line` and `card_hints` of `crates/ryn-view/src/sync/state.rs`, `device_card_button` of `crates/ryn-ui/src/window/sidebar.rs`). From a send to the eject, it says "Eject to add 1 book". With more e-readers, it says "1 more e-reader is connected". After the eject, the focus goes to "Sync" of the sidebar. Return, Space, and Down on "…", and the Menu key or Shift+F10 on "Review changes", open the menu.
+- While a device is connected, the sidebar shows the device card (`LibraryOnDevice.dc.html`, `LibraryDeviceMenu.dc.html`, `LibraryDeviceHints.dc.html`): the name, a status, the eject button, the "…" menu, and "Review changes" or "Open Sync" (`card_line` and `card_hints` of `crates/ryn-view/src/sync/state.rs`, `device_card_button` of `crates/ryn-ui/src/window/sidebar.rs`). After the eject, the focus goes to "Sync" of the sidebar. Return, Space, and Down on "…", and the Menu key or Shift+F10 on "Review changes", open the menu.
 
 ### Books on the device in the library
 
@@ -335,14 +339,13 @@ Device → Readwyn also stores, for each highlight, its anchor, its context, its
 
 - The sync finds the highlight in the book's KEPUB on the device, at the `koboSpan` position and offsets of the `Bookmark` row. The text at that position must equal the highlight text exactly, else the highlight gets none of these.
 - The anchor is the position of the highlight in the library's EPUB, in the canonical text of the chapter, which is the same for an EPUB and for its KEPUB. If the two chapters differ, the offsets carry over only through the text that both share at their start or at their end. The EPUB's text at the anchor must equal the highlight text, or the highlight has no anchor. `docs/storage.md`, "Highlight anchors", gives the fields and the placement rules.
-- `Annotation::is_unplaced` (`crates/ryn-api/src/notebook.rs`) gives an unplaced highlight. A sync Device → Readwyn captures again each stored highlight of the device whose capture has no location, and writes its new context, anchor, and location, if the sync does not change that highlight otherwise (the comments of `BookPlanner::plan` and `captured_events`, `crates/ryn-device-sync/src/device_sync.rs`).
+- `Annotation::is_unplaced` (`crates/ryn-api/src/notebook.rs`) gives an unplaced highlight. A sync Device → Readwyn captures again each stored highlight of the device whose capture has no location, and writes its new context, anchor, and location, if the sync does not change that highlight otherwise (the comments of `BookPlanner::plan`, `captured_events`, and `StoredCapture`, `crates/ryn-device-sync/src/device_sync.rs`).
 - The context is the paragraph before, the paragraph of the highlight, and the paragraph after, with the footnotes that it cites (`NotebookContext.dc.html`).
 - The page is the printed page from the page list of the book, else an estimate from the page count, else a percentage (`crates/ryn-formats/src/booktext.rs`; `crates/ryn-view/src/book/highlights.rs`, `ReaderLayoutPages`).
-- The comment on the captures in `BookPlanner::plan` and the doc comment of `StoredCapture` (`crates/ryn-device-sync/src/device_sync.rs`) give the highlights that a sync captures, and the apply of a capture.
 
 ### The Notebook and the Highlights tab
 
-The Highlights tab of the book screen and the Notebook show the highlights in reading order, grouped by chapter, each with its page (`Notebook.dc.html`, `BookHighlights.dc.html`). The Notebook has the views "Highlights" and "My Words" (row 17), a search, the books with highlights at the left, and the highlights of one book at the right. Both have colour chips, "Copy all", and "Export". `crates/ryn-ui/src/notebook/screen.rs`, `crates/ryn-ui/src/book/highlights.rs`, `crates/ryn-view/src/book/highlights.rs`, and `crates/ryn-view/src/notebook/state.rs` give the parts.
+The Highlights tab of the book screen and the Notebook show the highlights in reading order, grouped by chapter, each with its page (`Notebook.dc.html`, `BookHighlights.dc.html`). The Notebook has the views "Highlights" and "My Words" (row 17), a search, the books with highlights at the left, and the highlights of one book at the right. Both have colour chips, "Copy all", and "Export".
 
 A highlight that has no anchor, no page, and no context is not in this copy of the book (another edition). It shows last, under "Not found in this copy", without "Show context" and "Show in book". "Copy all" and "Export" also put it last.
 
@@ -351,8 +354,8 @@ A highlight that has no anchor, no page, and no context is not in this copy of t
 Under the pointer, a highlight shows "Copy", "Add note" (or "Edit note"), the colour, "Show context", "Show in book", and Delete (`BookHighlightsColour.dc.html`, `NotebookEdit.dc.html`, `NotebookContext.dc.html`).
 
 - "Add note" and a click on a note open the note editor in place. Return saves, Shift+Return starts a new line, an empty note removes the note, and "Cancel" keeps the note as it was (`crates/ryn-ui/src/book/actions.rs`, `carry_items`, `cancel_annotation_edit`).
-- A delete shows a toast with "Undo", which stores the highlight again with its ID (`crates/ryn-view/src/book/state.rs`, `UndoDelete`).
-- A note, a colour, or a delete that the user makes in the reader shows in the Notebook when the reader closes.
+- A delete shows a toast with "Undo", which stores the highlight again with its ID (`crates/ryn-view/src/book/state.rs`, `UndoDelete`). A toast of a failed Undo keeps "Undo".
+- A note, a colour, or a delete made in the reader shows in the Notebook when the reader closes.
 
 ### Search and export
 
@@ -417,7 +420,7 @@ The user selects text in the reader and highlights it in one of four colours, wi
 - A colour highlights the selection in that colour, which becomes the current colour. "Add note" highlights the selection in the current colour and opens the note editor of the new highlight.
 - The new highlight paints at once, before the library stores it (row 2, "Optimistic changes"). If the library refuses it, the highlight goes, and the toast of the reader says that the highlight was not saved, with the reason (`ReaderModel::begin_highlight`, `ReaderModel::roll_back_highlight`; `ReaderError.dc.html`).
 - Copy and ⌘C put the selected text on the clipboard, with a blank line between paragraphs. Find in the book opens the find bar of row 19 on the selected text.
-- Copy, Find, Escape, and a press outside end the selection without a highlight. That click does nothing else, but a drag selects.
+- Copy, Find, Escape, and a press outside end the selection without a highlight.
 
 ### The context menu
 
@@ -425,15 +428,15 @@ A right-click (or a Control-click) on text opens a menu at the pointer: "Look up
 
 ### The highlight popover
 
-A click on a highlight opens the highlight popover (`Reader.dc.html`, `ReaderNotePopover.dc.html`). It offers the four colours (yellow, pink, blue, green), "Add note" or "Edit note", Copy, and a trash button. After each delete, the toast has "Undo", as in the Notebook (`ReaderHighlightDeleted.dc.html`). A colour recolours the highlight and becomes the current colour. A change of the colour or of the note stores only that field. Escape or a press outside closes the popover and keeps the highlight. The popover also closes when a panel opens or its highlight leaves the page (`ReaderView::close_lost_bar`): a typed note is then stored.
+A click on a highlight opens its popover (`Reader.dc.html`, `ReaderNotePopover.dc.html`). It offers the four colours (yellow, pink, blue, green), "Add note" or "Edit note", Copy, and a trash button. After each delete, the toast has "Undo", as in the Notebook (`ReaderHighlightDeleted.dc.html`). A colour recolours the highlight and becomes the current colour. A change of the colour or of the note stores only that field. `close_popovers`, `leave_popovers`, and `drop_popovers` of `crates/ryn-ui/src/reader/pointer.rs` give its ends.
 
 ### The note editor
 
-"Add note" opens the note editor (`ReaderNote.dc.html`). "Save note" or Return stores the note. Shift+Return starts a new line. Cancel goes back to the popover. If "Add note" of a selection made the highlight, Cancel of its first note deletes the highlight.
+"Add note" opens the note editor (`ReaderNote.dc.html`). "Save note" or Return stores the note. Shift+Return starts a new line. Cancel goes back to the popover. If "Add note" of a selection made the highlight, Cancel of its first note deletes the highlight. Only Cancel and Escape drop a typed text.
 
 ### What the log stores
 
-The module doc of `crates/ryn-reading/src/highlights.rs` and the comments of `make_highlight` there give what the log stores of a highlight made in the reader: the source "mac", a new UUID, the shown text, the colour, the note, the anchor (`docs/storage.md`, "Highlight anchors"), and the title of its chapter (`ReaderDoc::chapter_title`). The context, the footnotes, and the page come from the same rules as for Kobo highlights (row 10).
+The module doc of `crates/ryn-reading/src/highlights.rs` and the comments of `make_highlight` there give what the log stores of a highlight made in the reader, with its anchor (`docs/storage.md`, "Highlight anchors").
 
 ### The note mark
 

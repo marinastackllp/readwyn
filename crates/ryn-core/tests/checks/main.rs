@@ -31,6 +31,7 @@ mod conversion;
 mod covers;
 mod covers_regular_files_only;
 mod details;
+mod device_import;
 mod device_of_the_alert;
 mod device_paths;
 mod device_paths_final_sigma;

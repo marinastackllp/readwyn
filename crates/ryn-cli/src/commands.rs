@@ -410,6 +410,12 @@ pub(crate) fn book_id(text: &str) -> CliResult<BookId> {
     })
 }
 
+const IF_MATCHED: Opt = Opt::value(
+    "--if-matched",
+    "ACTION",
+    "What to do with a file that looks like a book of the library: add-to (another format of that book), new, or skip. Without it, such a file waits in `review`.",
+);
+
 pub(crate) const YES: Opt = Opt::flag("--yes", "Does it: the change cannot be undone.");
 const JSON: Opt = Opt::flag("--json", "Prints JSON instead of the text.");
 pub(crate) const WAIT: Opt = Opt::flag(
@@ -616,11 +622,7 @@ pub static COMMANDS: &[Command] = &[
         path: &["book", "add"],
         args: "FILE...",
         summary: "Adds book files (EPUB, MOBI, AZW3, PDF, CBZ, and more) to the library.",
-        options: &[Opt::value(
-            "--if-matched",
-            "ACTION",
-            "What to do with a file that looks like a book of the library: add-to (another format of that book), new, or skip. Without it, such a file waits in `review`.",
-        )],
+        options: &[IF_MATCHED],
         run: books::add,
     },
     Command {
@@ -1245,6 +1247,19 @@ pub static COMMANDS: &[Command] = &[
         summary: "Copies books to the e-reader.",
         options: &[DEVICE],
         run: other::device_send,
+    },
+    Command {
+        path: &["device", "import"],
+        args: "[KEY...]",
+        summary: "Copies books of the e-reader that the library does not have into the library. Without a KEY and without --all, lists these books, each with its KEY.",
+        options: &[
+            DEVICE,
+            Opt::flag("--all", "Copies every book that can come in."),
+            IF_MATCHED,
+            FIELDS,
+            JSONL,
+        ],
+        run: devices::import,
     },
     Command {
         path: &["device", "sync"],

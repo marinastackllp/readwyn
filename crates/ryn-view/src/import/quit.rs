@@ -1,5 +1,5 @@
-//! The question of a quit while an import from calibre runs in the app
-//! (`QuitWhileImporting.dc.html`). The import runs in the process of the app while the
+//! The question of a quit while an import runs in the app (`QuitWhileImporting.dc.html`):
+//! from calibre, or from an e-reader, which always runs in the app. The import runs in the process of the app while the
 //! server of this Mac runs in the app: a quit ends that process. Without the question,
 //! the import stopped in the middle of a book, and the next start removed the new library
 //! as an import that did not end (`docs/storage.md`, "An import that did not end"). So the
@@ -54,19 +54,16 @@ pub enum QuitStep {
 }
 
 impl ViewState {
-    /// The import from calibre that a quit of the app stops: a running import while the
+    /// The import that a quit of the app stops: an import from an e-reader of this
+    /// computer, or a running import from calibre while the
     /// window shows the libraries of this Mac and the server of this Mac runs in the app.
     /// The background server keeps its import when the app quits, and the import of
     /// another Mac runs there. A status that did not load counts as the server in the app.
     pub fn import_that_a_quit_stops(&self) -> Option<&Job> {
-        if !self.imports_run_in_the_app() {
-            return None;
-        }
-        self.library
-            .extras
-            .jobs
-            .iter()
-            .find(|job| job.runs(JobKind::Import))
+        let here = self.imports_run_in_the_app();
+        self.library.extras.jobs.iter().find(|job| {
+            job.runs(JobKind::Import) && (here || job.device.as_ref().is_some_and(|d| d.here))
+        })
     }
 
     fn imports_run_in_the_app(&self) -> bool {
@@ -79,7 +76,8 @@ impl ViewState {
     /// them again ([`jobs_for_quit`]). The jobs of the state can be old, because the watch
     /// of the jobs waits while the app is hidden: an import can have ended or started since.
     pub fn quit_needs_jobs(&self) -> bool {
-        !self.quit.stopping && self.imports_run_in_the_app()
+        !self.quit.stopping
+            && (self.imports_run_in_the_app() || self.import_that_a_quit_stops().is_some())
     }
 
     /// A quit (Quit, the close of the last library window, or a quit by the system): asks
@@ -125,7 +123,13 @@ impl ViewState {
             .map(|l| l.name.clone())
             .unwrap_or_default();
         Some((
-            text!("window-quit-importing-title").to_string(),
+            match &job.device {
+                Some(device) => text!(
+                    "window-quit-importing-device-title",
+                    device = device.name.as_str()
+                ),
+                None => text!("window-quit-importing-title").to_string(),
+            },
             text!(
                 "window-quit-importing-text",
                 count = job.done,

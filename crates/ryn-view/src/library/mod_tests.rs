@@ -182,6 +182,7 @@ fn job(state: JobState, done: u32, total: u32) -> Job {
         message: None,
         warnings: vec![],
         problem_books: 0,
+        device: None,
     }
 }
 
@@ -410,6 +411,7 @@ fn a_finished_job_has_a_toast() {
     let warned = Job {
         warnings: vec!["a".into(), "b".into()],
         problem_books: 2,
+        device: None,
         ..job(JobState::Done, 10, 10)
     };
     assert_eq!(
@@ -425,6 +427,7 @@ fn the_notice_of_an_import_that_ended_lists_its_first_problems() {
             .map(|n| format!("Book {n} ({n}): cover.jpg is missing"))
             .collect(),
         problem_books: 7,
+        device: None,
         ..job(JobState::Done, 1204, 1206)
     };
     let done = import_done(&warned, "Calibre Library");

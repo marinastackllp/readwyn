@@ -651,7 +651,12 @@ impl ViewState {
             applied.changed = extras.jobs != jobs;
             extras.jobs = jobs;
             let done_now = library::running_import(&extras.jobs, current.as_ref()).map(|j| j.done);
-            for job in &finished {
+            // The call of an import from an e-reader gives its end
+            // (`ViewState::apply_device_import`): the job here only loads the books again.
+            for job in finished
+                .iter()
+                .filter(|j| !j.device.as_ref().is_some_and(|d| d.here))
+            {
                 let name = self
                     .name_of_library(&job.library)
                     .unwrap_or_else(|| ryn_text::text!("import-the-library").to_owned());

@@ -19,6 +19,7 @@ mod book_send_again;
 mod chrome;
 mod comic;
 mod cover_rings;
+mod device_import;
 mod edit;
 mod edit_menu;
 mod edit_typed_names;

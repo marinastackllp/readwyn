@@ -166,13 +166,13 @@ sync-screen-no-changes = 无更改
 sync-screen-counting-changes = 正在计算更改…
 sync-screen-hide = 隐藏
 sync-screen-show = 显示
-# Send to device and Remove from device write to the device: only a sync never adds or
-# removes books there.
-sync-screen-sync-never-adds-or-removes = { $count ->
-    [1] 同步会跳过它。同步从不在设备上添加或移除图书：请在图书页面上发送或移除图书。
-   *[other] 同步会跳过它们。同步从不在设备上添加或移除图书：请在图书页面上发送或移除图书。
+# Under the line of the books that only the device has, beside sync-device-only-import.
+sync-device-only-note = { $count ->
+    [1] 同步会跳过它。导入后即可在这里阅读和同步。
+   *[other] 同步会跳过它们。导入后即可在这里阅读和同步。
 }
-sync-screen-keep-one-app-add-its = 要在 { -brand-name } 中保留其中一本，请通过“添加图书”添加它的文件。下一次同步就会包含它。
+# Opens the sheet that brings these books into the library.
+sync-device-only-import = 导入…
 sync-screen-app-leaves-these-out-every = { -brand-name } 在与此设备的每次同步中都会排除这些内容。
 sync-screen-options-for-this-device = 此设备的选项
 # The line under sync-screen-options-for-this-device while the device has not synced yet: its

@@ -1677,3 +1677,48 @@ fn a_sync_through_another_mac_rolls_back_a_stopped_write_of_the_kobo_database() 
         "the old journal is beside the new database, and the rows of the Kobo: {through:?}"
     );
 }
+
+/// "Import from <e-reader>" with the library on Mac A and the Kobo on Mac B: Mac A says which
+/// books it has, and gets the others. The job runs on Mac B, whose list of jobs shows it.
+#[test]
+fn the_books_of_an_e_reader_come_into_the_library_of_another_mac() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let library = a.library_with_books();
+    b.pair_with(&a, Level::Admin);
+    let on_kobo = |path: &str, spec: ryn_fixtures::BookSpec| {
+        let mut book = KoboBook::new(path, &spec.title, &spec.authors[0]);
+        book.file = Some(ryn_fixtures::books::epub(&spec));
+        book
+    };
+    write_device(
+        &b.kobo(),
+        &[
+            on_kobo("Piranesi.epub", spec_of(PIRANESI.0 as i64)),
+            on_kobo(
+                "Provenance.epub",
+                ryn_fixtures::BookSpec::new("Provenance", "Ann Leckie"),
+            ),
+        ],
+    );
+    let found = b.client.device_import_books(&library, &b.kobo()).unwrap();
+    assert_eq!(found.in_library, 1);
+    let keys: Vec<String> = found.books.iter().map(|book| book.key.clone()).collect();
+    assert_eq!(keys, ["Provenance.epub"]);
+    let looks = b.client.device_import_looks(&b.kobo(), &keys).unwrap();
+    assert_eq!((looks.len(), looks[0].cannot.clone()), (1, None));
+
+    let done = b
+        .client
+        .import_device_books(&library, &b.kobo(), &keys)
+        .unwrap();
+    assert_eq!((done.report.added.len(), done.fault), (1, None));
+    assert_eq!(
+        a.book_titled(&library, "Provenance"),
+        done.report.added[0],
+        "the book is not in the library of Mac A"
+    );
+    let jobs = b.client.jobs().unwrap();
+    let here = |job: &ryn_api::Job| job.device.as_ref().is_some_and(|device| device.here);
+    assert_eq!(jobs.iter().filter(|job| here(job)).count(), 1, "{jobs:?}");
+}

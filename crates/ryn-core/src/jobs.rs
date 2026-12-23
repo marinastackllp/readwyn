@@ -15,6 +15,7 @@ use ryn_api::health::{DetailField, FoundDetails};
 use ryn_api::{
     ApiError, ApiResult, BookId, FoundCovers, Job, JobId, JobKind, JobState, LibraryId, Timestamp,
 };
+use ryn_host::jobs::{listed_jobs, strict_job};
 use serde::{Deserialize, Serialize};
 
 use crate::config::{Paths, Registry};
@@ -104,45 +105,6 @@ pub(crate) struct Handed {
     /// The warnings past [`MAX_JOB_WARNINGS`] that the job counted so far.
     #[serde(default)]
     pub more_warnings: u64,
-}
-
-/// A job of `jobs-to-continue.json` as it is: a kind, a state, or a step of a newer version
-/// fails the read of the list. A [`Job`] of an answer reads such values as `Other` or as no
-/// step (`ryn_api::newer`), but a list of a newer version stays as it is for the newer
-/// process that continues it (`docs/storage.md`, "Readwyn server").
-fn strict_job<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Job, D::Error> {
-    use serde::de::Error;
-    let value = serde_json::Value::deserialize(deserializer)?;
-    let job: Job = serde_json::from_value(value.clone()).map_err(D::Error::custom)?;
-    let newer_step = job.step.is_none() && value.get("step").is_some_and(|step| !step.is_null());
-    if job.kind == JobKind::Other || job.state == JobState::Other || newer_step {
-        // Not UI text: the error of a parser, for the log.
-        return Err(D::Error::custom("a job of a newer version"));
-    }
-    Ok(job)
-}
-
-/// The kind and the library of each job of a list of handed jobs (`bytes`) that does not
-/// parse as a whole, for each job whose kind and library read. A list that is no JSON array
-/// gives none.
-fn listed_jobs(bytes: &[u8]) -> Vec<(JobKind, LibraryId)> {
-    #[derive(Deserialize)]
-    struct Head {
-        kind: JobKind,
-        library: LibraryId,
-    }
-    #[derive(Deserialize)]
-    struct Listed {
-        job: Head,
-    }
-    serde_json::from_slice::<Vec<serde_json::Value>>(bytes)
-        .unwrap_or_default()
-        .into_iter()
-        .filter_map(|value| serde_json::from_value::<Listed>(value).ok())
-        // A kind of a newer version is no kind that this version reads.
-        .filter(|listed| listed.job.kind != JobKind::Other)
-        .map(|listed| (listed.job.kind, listed.job.library))
-        .collect()
 }
 
 /// One job, its stop request, and its thread.
@@ -245,14 +207,7 @@ impl Slot {
                 job.warnings
                     .push(text!("core-job-more-warnings", count = more));
             }
-            job.state = state;
-            job.message = message;
-            job.current = None;
-            job.step = None;
-            if state == JobState::Done {
-                job.percent = 100;
-                job.seconds_left = Some(0);
-            }
+            job.end(state, message);
         });
     }
 }
@@ -289,10 +244,8 @@ impl Jobs {
 
     /// True if `library` runs a job.
     pub(crate) fn runs_on(&self, library: &LibraryId) -> bool {
-        self.list.lock().iter().any(|slot| {
-            let job = slot.job.lock();
-            job.library == *library && job.state == JobState::Running
-        })
+        let list = self.list.lock();
+        list.iter().any(|slot| slot.job.lock().runs_on(library))
     }
 
     fn add_with(
@@ -303,14 +256,11 @@ impl Jobs {
         on_caller: bool,
     ) -> ApiResult<Arc<Slot>> {
         let mut list = self.list.lock();
-        if list.iter().any(|slot| {
-            let job = slot.job.lock();
-            job.library == *library && job.state == JobState::Running
-        }) {
+        if list.iter().any(|slot| slot.job.lock().runs_on(library)) {
             return Err(ApiError::invalid(text!("core-jobs-busy")));
         }
         let id = JobId(self.next.fetch_add(1, Ordering::SeqCst) + 1);
-        let slot = self.slot(Job::new(id, kind, library.clone(), total));
+        let slot = self.slot(Job::running(id, kind, library, total));
         *slot.on_caller.lock() = on_caller;
         list.push(slot.clone());
         Ok(slot)
@@ -335,7 +285,7 @@ impl Jobs {
     /// list shows the fault ([`Core::continue_handed_jobs`]).
     fn add_failed(&self, kind: JobKind, library: &LibraryId, message: String) {
         let id = JobId(self.next.fetch_add(1, Ordering::SeqCst) + 1);
-        let slot = self.slot(Job::new(id, kind, library.clone(), 0));
+        let slot = self.slot(Job::running(id, kind, library, 0));
         slot.finish(JobState::Failed, Some(message));
         self.list.lock().push(slot);
     }

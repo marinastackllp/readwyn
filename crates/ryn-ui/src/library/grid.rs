@@ -697,7 +697,7 @@ impl LibraryWindow {
                     headline: ryn_view::library::import_headline(job),
                     now: ryn_view::library::import_now(job).map(|now| format!("· {now}")),
                     percent: job.percent.into(),
-                    note: text!("library-import-note"),
+                    note: ryn_view::library::import_note(job).into(),
                     stop: ("stop-import", text!("library-stop-import")),
                 },
                 self.state
@@ -711,13 +711,15 @@ impl LibraryWindow {
     /// The notice of an import that ended into this library (`ImportDone.dc.html`): what
     /// came in, the first problems, and a button that closes it. It stays until the user
     /// closes it.
-    fn render_import_done(&self, t: &Theme, cx: &mut Context<Self>) -> Option<Div> {
+    pub(super) fn render_import_done(&self, t: &Theme, cx: &mut Context<Self>) -> Option<Div> {
         let done = self.state.library.extras.import_done.as_ref()?;
         if self.state.library.current.as_ref() != Some(&done.library) {
             return None;
         }
         let colors = &t.colors;
         let muted = |line: &String| ui::sm(t).text_color(c(colors.ink_2)).child(line.clone());
+        let follow_up = done.follow_up.as_ref();
+        let buttons = follow_up.and_then(|f| self.import_done_buttons(t, f, cx));
         let lines = job_notice::text_column(4.)
             .a11y(gpui::A11y::new(gpui::Role::Status).live(gpui::Live::Polite))
             .child(
@@ -728,10 +730,15 @@ impl LibraryWindow {
             .children(done.problems.clone().map(|p| ui::sm(t).child(p)))
             .children(done.warnings.iter().map(muted))
             .children(done.more.as_ref().map(muted));
-        Some(
+        let shell = if follow_up.is_some_and(|f| f.warn) {
+            job_notice::warning_shell(t, Icon::Alert)
+        } else {
             job_notice::shell(t, Icon::Check)
+        };
+        Some(
+            shell
                 .debug_selector(|| "import-done".into())
-                .child(lines)
+                .child(job_notice::text_column(12.).child(lines).children(buttons))
                 .child(
                     ui::button("import-done-dismiss", Kind::Ghost)
                         .size(Size::Small)
@@ -739,6 +746,7 @@ impl LibraryWindow {
                         .icon_px(14.)
                         .tooltip(text!("ui-job-dismiss"))
                         .build(t)
+                        .debug_selector(|| "import-done-dismiss".into())
                         .flex_none()
                         .text_color(c(colors.icon))
                         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
@@ -747,6 +755,43 @@ impl LibraryWindow {
                         })),
                 ),
         )
+    }
+
+    /// The buttons of the notice of an import from an e-reader (`ImportDeviceDone.dc.html`):
+    /// the new books, and the sync that brings their reading data while the e-reader is
+    /// connected.
+    fn import_done_buttons(
+        &self,
+        t: &Theme,
+        follow_up: &ryn_view::library::ImportFollowUp,
+        cx: &mut Context<Self>,
+    ) -> Option<Div> {
+        let show = (!follow_up.books.is_empty()).then(|| {
+            ui::button("import-show", Kind::Normal)
+                .size(Size::Small)
+                .label(text!("import-device-show"))
+                .build(t)
+                .debug_selector(|| "import-show".into())
+                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.show_imported_books(cx)))
+        });
+        let bring = self.state.import_sync_offer().map(|_| {
+            ui::button("import-bring", Kind::Normal)
+                .size(Size::Small)
+                .label(text!("import-device-bring"))
+                .build(t)
+                .debug_selector(|| "import-bring".into())
+                .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                    this.bring_import_data(window, cx)
+                }))
+        });
+        (show.is_some() || bring.is_some()).then(|| {
+            div()
+                .flex()
+                .flex_wrap()
+                .gap(px(8.))
+                .children(show)
+                .children(bring)
+        })
     }
 
     #[allow(clippy::too_many_arguments)]
