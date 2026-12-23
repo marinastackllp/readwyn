@@ -39,7 +39,7 @@ fn client_hello_bytes(groups: &[u16]) -> Vec<u8> {
     exts.extend(ext(0x002b, &[2, 3, 4]));
     let mut body = vec![3, 3];
     body.extend([1; 32]);
-    body.push(0); // session id
+    body.push(0);
     body.extend(vec16(&[0x13, 0x01]));
     body.extend([1, 0]);
     body.extend(vec16(&exts));
@@ -67,7 +67,7 @@ fn a_tls13_connection_with_the_hybrid_group_passes() {
     let mut down = server_hello_bytes(TLS13, X25519MLKEM768);
     down.extend(record(20, &[1]));
     down.extend(record(23, &[0xbb; 80]));
-    down.extend(record(23, &[0xcc; 20])[..10].to_vec()); // cut off at the end
+    down.extend(record(23, &[0xcc; 20])[..10].to_vec());
     let found = check(&up, &down);
     assert!(found.passes(), "{found}");
     assert_eq!(found.sealed_records, 2);
