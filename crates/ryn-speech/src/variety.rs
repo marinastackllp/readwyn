@@ -485,7 +485,11 @@ fn tagged_region(languages: &[String]) -> Option<String> {
     languages.iter().find_map(|tag| {
         let mut parts = tag.trim().split(['-', '_']);
         let primary = parts.next()?.to_ascii_lowercase();
-        let region = parts.next()?.to_ascii_uppercase();
+        let region = match parts.next()?.to_ascii_uppercase().as_str() {
+            "UK" => "GB".to_owned(),
+            "EN" => return None,
+            region => region.to_owned(),
+        };
         (primary == "en" && region.len() == 2).then(|| format!("en-{region}"))
     })
 }

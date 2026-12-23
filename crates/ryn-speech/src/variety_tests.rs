@@ -105,6 +105,34 @@ fn a_deliberate_language_tag_names_the_region() {
 }
 
 #[test]
+fn a_tag_with_the_region_uk_is_a_british_tag() {
+    for tag in ["en-UK", "en_uk"] {
+        let languages = [tag.to_owned()];
+        for (sentences, source) in [(10, VoiceSource::Spelling), (2, VoiceSource::LanguageTag)] {
+            let text = prose(sentences, BRITISH);
+            let found = detect(&Evidence {
+                languages: &languages,
+                text: &text,
+                ..Evidence::default()
+            });
+            assert_eq!(found, variety("en-GB", source), "{tag}, {sentences}");
+        }
+    }
+}
+
+#[test]
+fn a_tag_with_the_language_as_its_region_names_no_region() {
+    let languages = ["en-EN".to_owned()];
+    let text = prose(10, BRITISH);
+    let found = detect(&Evidence {
+        languages: &languages,
+        text: &text,
+        ..Evidence::default()
+    });
+    assert_eq!(found, variety("en-GB", VoiceSource::Spelling));
+}
+
+#[test]
 fn american_spelling_wins_over_a_british_tag_and_a_british_isbn() {
     let languages = ["en-GB".to_owned()];
     let isbns = ["9781473555921".to_owned()];
