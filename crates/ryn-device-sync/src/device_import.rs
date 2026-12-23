@@ -100,6 +100,17 @@ enum Failed {
     Import(ApiError),
 }
 
+/// The reason of a book file by its size on the e-reader: `None` if it is not there. The app
+/// reads no book larger than [`MAX_BOOK_SIZE`], and the import holds a book of an MTP device
+/// in memory.
+fn unread_size(size: Option<u64>) -> Option<CannotImport> {
+    match size {
+        None => Some(CannotImport::Gone),
+        Some(size) if size > MAX_BOOK_SIZE => Some(CannotImport::Damaged),
+        Some(_) => None,
+    }
+}
+
 /// The reason of a book file by its name: a format that the app does not read.
 fn unread_format(key: &str) -> Option<CannotImport> {
     let name = key.rsplit('/').next().unwrap_or(key);
@@ -212,10 +223,7 @@ impl DeviceSync<'_> {
                     author: book.attribution.as_deref().and_then(clean_value),
                     size,
                     percent_read: book.percent_read,
-                    cannot: match size {
-                        None => Some(CannotImport::Gone),
-                        Some(_) => unread_format(&key),
-                    },
+                    cannot: unread_size(size).or_else(|| unread_format(&key)),
                     key,
                 },
                 store_path: None,
@@ -241,7 +249,7 @@ impl DeviceSync<'_> {
                         size,
                         percent_read: book.percent_read,
                         cannot: match book.file {
-                            StoreFile::Here => None,
+                            StoreFile::Here => unread_size(size),
                             StoreFile::Protected => Some(CannotImport::Protected),
                             StoreFile::Cloud => Some(CannotImport::Cloud),
                             StoreFile::Gone => Some(CannotImport::Gone),

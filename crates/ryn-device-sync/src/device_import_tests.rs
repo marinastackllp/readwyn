@@ -37,6 +37,16 @@ fn a_format_that_the_app_does_not_read_is_named_by_its_extension() {
     assert_eq!(unread_format("documents/Emma.kfx"), format("KFX"));
 }
 
+/// A device names the size of a file, and the import of an MTP device holds the whole book in
+/// memory: a book over the limit is never read.
+#[test]
+fn a_book_over_the_limit_of_the_size_does_not_come_in() {
+    assert_eq!(unread_size(None), Some(CannotImport::Gone));
+    assert_eq!(unread_size(Some(MAX_BOOK_SIZE)), None);
+    let larger = unread_size(Some(MAX_BOOK_SIZE + 1));
+    assert_eq!(larger, Some(CannotImport::Damaged));
+}
+
 #[test]
 fn the_copy_of_a_store_book_has_its_title_as_its_name() {
     let id = ".kobo/kepub/0b1c";

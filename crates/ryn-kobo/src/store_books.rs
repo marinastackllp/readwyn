@@ -20,9 +20,13 @@ const BOOK_TYPES: [&str; 4] = [
     "application/x-pdf",
 ];
 
-/// The value of `Accessibility` of a book that the account owns. A preview and a
-/// recommendation have other values.
+/// The value of `Accessibility` of a book that the account owns. A recommendation has another
+/// value.
 const OWNED: i64 = 1;
+
+/// The value of `Accessibility` of a preview: the first pages of a book, under the title of
+/// the whole book.
+const PREVIEW: i64 = 6;
 
 /// Where the file of a store book is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -79,8 +83,8 @@ fn key_statement(
 }
 
 impl KoboDevice {
-    /// The books of the Kobo store that the device shows: each one with a file, and of the
-    /// others only the books that the account owns. The limits of
+    /// The books of the Kobo store that the device shows, without the previews: each one with a
+    /// file, and of the others only the books that the account owns. The limits of
     /// [`KoboDevice::read_books`] hold for the values of the rows.
     pub fn store_books(&self) -> Result<Vec<StoreBook>, KoboError> {
         let (conn, _) = self.open_checked()?;
@@ -124,8 +128,9 @@ impl KoboDevice {
             // Not UI text: a path on the device.
             let path = format!("{FOLDER}/{id}");
             let here = storage_path(&self.mount, &path).is_ok_and(|file| file.is_file());
-            let owned = schema::integer(row.get_ref(4)?).is_none_or(|a| a == OWNED);
-            if !here && !owned {
+            let access = schema::integer(row.get_ref(4)?);
+            let owned = access.is_none_or(|a| a == OWNED);
+            if access == Some(PREVIEW) || (!here && !owned) {
                 continue;
             }
             let protected = match &mut keys {

@@ -46,10 +46,16 @@ fn a_store_book_tells_where_its_file_is() {
 }
 
 #[test]
-fn a_preview_in_the_cloud_and_an_audiobook_are_no_books_of_the_reader() {
-    let mut books = vec![book("preview", false), book("audio", true)];
+fn a_preview_and_an_audiobook_are_no_books_of_the_reader() {
+    // A preview on the device has the title of the whole book, and only its first pages.
+    let mut books = vec![
+        book("preview", false),
+        book("preview-here", true),
+        book("audio", true),
+    ];
     books[0].accessibility = 6;
-    books[1].mime_type = "application/x-kobo-mp3z".to_owned();
+    books[1].accessibility = 6;
+    books[2].mime_type = "application/x-kobo-mp3z".to_owned();
     let (_dir, device) = device(&books, 176);
     assert_eq!(device.store_books().unwrap(), []);
 }
