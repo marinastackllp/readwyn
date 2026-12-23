@@ -137,6 +137,50 @@ fn an_australian_isbn_or_publisher_names_australia() {
 }
 
 #[test]
+fn an_isbn_prefix_that_publishers_of_several_countries_share_decides_nothing() {
+    let languages = ["en-US".to_owned()];
+    let text = prose(2, AMERICAN);
+    for isbn in [
+        "9780735211292",
+        "9781770221314",
+        "9781775581598",
+        "9781779221438",
+        "9781779501110",
+        "9780002008167",
+        "9780006392859",
+    ] {
+        let isbns = [isbn.to_owned()];
+        let found = detect(&Evidence {
+            languages: &languages,
+            isbns: &isbns,
+            text: &text,
+            ..Evidence::default()
+        });
+        assert_eq!(found, None, "{isbn}");
+    }
+}
+
+#[test]
+fn a_canadian_isbn_names_canada() {
+    let text = prose(2, CANADIAN);
+    for isbn in [
+        "9780735242104",
+        "9780735262928",
+        "9780735277342",
+        "9781770899377",
+        "9781771642651",
+    ] {
+        let isbns = [isbn.to_owned()];
+        let found = detect(&Evidence {
+            isbns: &isbns,
+            text: &text,
+            ..Evidence::default()
+        });
+        assert_eq!(found, variety("en-CA", VoiceSource::Isbn), "{isbn}");
+    }
+}
+
+#[test]
 fn only_a_first_published_line_names_a_country_other_than_the_united_states() {
     let text = prose(10, AMERICAN) + " Her stories have been published in India.";
     assert_eq!(text_only(&text), variety("en-US", VoiceSource::Spelling));

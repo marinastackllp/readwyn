@@ -1,7 +1,7 @@
 use ryn_api::VoiceSource;
 
 /// A book detected with an older version is detected again.
-pub const RULES: u32 = 2;
+pub const RULES: u32 = 3;
 
 #[derive(Debug, Clone, Default)]
 pub struct Evidence<'a> {
@@ -197,9 +197,43 @@ const AUSTRALIAN_ISBNS: &[&str] = &[
     "9780646", "9780645", "9780648", "9780642", "9780643", "97814607", "97807322",
 ];
 // Not UI text: names in the text and the metadata of a book, data that the choice of the variety of English reads.
-const CANADIAN_ISBNS: &[&str] = &["97814434", "97807352", "978177"];
+const CANADIAN_ISBNS: &[&str] = &[
+    "97814434",
+    "9780735232",
+    "9780735233",
+    "9780735234",
+    "9780735235",
+    "9780735236",
+    "9780735237",
+    "9780735238",
+    "9780735239",
+    "978073524",
+    "978073526",
+    "978073527",
+    "97817704",
+    "97817705",
+    "97817706",
+    "97817707",
+    "97817708",
+    "97817709",
+    "9781771",
+    "9781772",
+    "9781773",
+    "9781774",
+    "97817750",
+    "97817751",
+    "97817752",
+    "97817753",
+    "9781777",
+    "9781778",
+    "97817794",
+    "97817796",
+];
 // Not UI text: names in the text and the metadata of a book, data that the choice of the variety of English reads.
-const BRITISH_ISBNS: &[&str] = &["9780241", "97814059", "97814735", "97814481", "978000"];
+const BRITISH_ISBNS: &[&str] = &[
+    "9780241", "97814059", "97814735", "97814481", "9780001", "9780003", "9780004", "9780007",
+    "9780008",
+];
 
 // Not UI text: names in the text and the metadata of a book, data that the choice of the variety of English reads.
 const AUSTRALIAN_PUBLISHERS: &[&str] = &[
