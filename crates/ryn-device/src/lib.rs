@@ -49,7 +49,11 @@ pub fn nfc(text: &str) -> String {
 }
 
 pub fn squeeze(text: &str) -> String {
-    text.nfc().filter(|c| !c.is_whitespace()).collect()
+    text.chars()
+        .filter(|&c| !ryn_parse::clean::is_unseen(c))
+        .nfc()
+        .filter(|c| !c.is_whitespace())
+        .collect()
 }
 
 pub const CONTENT_PREFIX: &str = "file:///mnt/onboard/";

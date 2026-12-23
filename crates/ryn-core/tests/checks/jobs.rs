@@ -192,6 +192,23 @@ fn a_compaction_runs_as_a_job_and_a_stopped_one_changes_nothing() {
     assert!(jobs[0].id < jobs[1].id);
 }
 
+/// The app starts its core before it takes the libraries.
+#[test]
+fn the_next_process_gives_no_id_that_an_earlier_one_gave() {
+    let mut env = Env::new();
+    let next = Env::core_with(&env.paths, &env.http, &env.secrets);
+    let lib = env.imported();
+    let first = env.core.start_compact(&lib).unwrap();
+    finished(&env, first.id);
+    env.core.close_all();
+    env.core = next;
+    env.core.hold_libraries();
+    let second = env.core.start_compact(&lib).unwrap();
+    assert!(second.id > first.id, "{:?}, {:?}", first.id, second.id);
+    let error = env.core.stop_job(first.id).unwrap_err();
+    assert_eq!(error.kind, ErrorKind::NotFound);
+}
+
 #[test]
 fn a_compaction_job_whose_commit_file_does_not_go_warns() {
     let env = Env::new();

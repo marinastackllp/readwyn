@@ -80,6 +80,7 @@ struct ConnectionFile {
     waiting: Option<String>,
 }
 
+/// No core gives an ID as large as this bit.
 const LOCAL_JOB: u64 = 1 << 62;
 
 pub struct Client {
@@ -1134,6 +1135,7 @@ impl Client {
         writes: bool,
         call: impl FnOnce() -> ApiResult<T>,
     ) -> ApiResult<T> {
+        let _turn = writes.then(|| self.local.device_sync().mtp_write_turn(mount));
         if refresh {
             self.local.mtp_refresh(mount)?;
         } else {
@@ -1192,6 +1194,7 @@ impl Client {
                 }),
             });
         };
+        let _turn = self.local.device_sync().mtp_write_turn(&device.mount_point);
         // The send updates the row of a book on a Kobo only if it can read the file, so the copy
         // holds these files.
         let mut paths = Vec::new();
@@ -1722,6 +1725,9 @@ impl SyncCalls for Client {
                 },
             });
         };
+        let _turn = mount
+            .as_deref()
+            .and_then(|mount| self.local.device_sync().mtp_write_turn(mount));
         if let Some(mount) = mount.as_deref() {
             self.local.device_sync().mtp_refresh_stale(mount)?;
         }
@@ -1748,36 +1754,32 @@ impl SyncCalls for Client {
 
     fn device_books(&self, library: &LibraryId) -> ApiResult<DeviceContents> {
         self.restored()?;
+        if self.remote_wired().is_none()
+            && let Host::InProcess(server) = &*self.host.read()
+        {
+            return server.core().device_books(library);
+        }
+        self.mounted_device_books(library, &self.first_device()?.mount_point)
+    }
+
+    fn mounted_device_books(
+        &self,
+        library: &LibraryId,
+        device: &Path,
+    ) -> ApiResult<DeviceContents> {
+        self.restored()?;
         let Some(wired) = self.remote_wired() else {
             return match &*self.host.read() {
-                Host::InProcess(server) => server.core().device_books(library),
-                Host::Socket(wired) => {
-                    let device =
-                        self.local
-                            .detect_devices()?
-                            .into_iter()
-                            .next()
-                            .ok_or_else(|| {
-                                ApiError::new(ErrorKind::NotConnected, text!("client-no-device"))
-                            })?;
-                    self.through_mirror(&device.mount_point, true, false, || {
-                        wired.device_books_at(library, &device.mount_point)
-                    })
-                }
+                Host::InProcess(server) => server.core().mounted_device_books(library, device),
+                Host::Socket(wired) => self.through_mirror(device, true, false, || {
+                    wired.device_books_at(library, device)
+                }),
             };
         };
-        let device = self
-            .local
-            .detect_devices()?
-            .into_iter()
-            .next()
-            .ok_or_else(|| ApiError::new(ErrorKind::NotConnected, text!("client-no-device")))?;
-        let (mut contents, copy) = self.on_device_copy(
-            &wired,
-            &device.mount_point,
-            BookFiles::Listing,
-            |server, _| wired.device_books_at(library, server),
-        )?;
+        let (mut contents, copy) =
+            self.on_device_copy(&wired, device, BookFiles::Listing, |server, _| {
+                wired.device_books_at(library, server)
+            })?;
         copy.as_on_the_device(&mut contents.not_in_library);
         Ok(contents)
     }
@@ -2002,8 +2004,8 @@ impl Client {
                     let _ = std::thread::Builder::new()
                         .name(OFFLINE_COPY_THREAD.into())
                         .spawn(move || {
-                            if let (Ok(detail), Ok(file)) =
-                                (wired.book(&library, book), wired.book_file(&library, book))
+                            if let Ok(detail) = wired.book(&library, book)
+                                && let Ok(file) = reading_file(&wired, &library, &detail)
                                 && offline.keep_book(&library, &detail, &file, true).is_ok()
                                 // After the details: the reading can end meanwhile.
                                 && let Some(place) = wired
@@ -2442,15 +2444,13 @@ impl DictionaryCalls for Client {
         if book.is_some() {
             self.restored()?;
         }
-        let tag = match (book, self.remote_wired()) {
-            (None, _) => None,
-            (Some(book), Some(wired)) => wired.speech_tag(book).ok().flatten(),
-            (Some(book), None) => match &*self.host.read() {
-                Host::InProcess(server) => server.core().book_speech_tag(book),
-                Host::Socket(wired) => wired.speech_tag(book).ok().flatten(),
-            },
+        let (language, voice) = match book {
+            Some(book) => self.book_language_and_voice(&book.library, book.book),
+            None => (Ok(None), Ok(BookVoice::default())),
         };
-        self.local.speak_tag(text, tag.as_deref());
+        let language = language.ok().flatten();
+        self.local
+            .speak_in_voice(text, language.as_deref(), &voice.unwrap_or_default());
         Ok(())
     }
 
@@ -2586,7 +2586,12 @@ impl Client {
         let language = self
             .lib(|b| b.book(library, book))
             .map(|d| d.row.languages.into_iter().next());
-        (language, self.lib(|b| b.book_voice(library, book)))
+        let voice = match &language {
+            // A second call would wait for the same time-out again.
+            Err(error) if error.kind == ErrorKind::Network => Err(error.clone()),
+            _ => self.lib(|b| b.book_voice(library, book)),
+        };
+        (language, voice)
     }
 }
 
@@ -2939,6 +2944,13 @@ impl ServerCalls for Client {
     }
 }
 
+fn reading_file(wired: &Wired, library: &LibraryId, detail: &BookDetail) -> ApiResult<PathBuf> {
+    match detail.reading_epub() {
+        Some(file) => wired.fetch(&file.path),
+        None => wired.book_file(library, detail.row.id),
+    }
+}
+
 impl OfflineCalls for Client {
     ryn_api::area_calls!(OfflineCalls, client_calls);
 
@@ -2957,8 +2969,10 @@ impl OfflineCalls for Client {
                 text!("client-guest-needs-read", name = connection.name.as_str()),
             ));
         }
-        let detail = self.book(library, book)?;
-        let file = wired.book_file(library, book)?;
+        // Not `Client::book`: the last details while the server is away and an EPUB of the file
+        // cache would make a copy without the reading place.
+        let detail = self.lib(|b| b.book(library, book))?;
+        let file = reading_file(&wired, library, &detail)?;
         self.offline.keep_book(library, &detail, &file, false)?;
         self.follow_reading(&wired, library, &detail);
         Ok(())

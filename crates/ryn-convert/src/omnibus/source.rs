@@ -4,12 +4,13 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use ryn_formats::overlay::clock_value;
 use ryn_formats::refs::Renamed;
 use ryn_formats::{
-    Token, Tokenizer, decode_text_file, is_binary_document, is_html_document, local_name,
-    resolve_href,
+    Token, Tokenizer, archive_path, decode_text_file, encode_text_file, is_binary_document,
+    is_html_document, local_name, resolve_href,
 };
 use sha1::{Digest, Sha1};
 
-use super::refs::{rewrite_css, rewrite_markup};
+use super::refs::{Target, rewrite_css, rewrite_markup};
+use super::rendition::{self, Rendition};
 use crate::ConvertError;
 use crate::epub_out::{self, TocEntry, media_type, split_reference};
 use crate::mobi6::MAX_TOC_ENTRIES;
@@ -41,6 +42,15 @@ impl SourceItem {
 
     pub fn is_smil(&self) -> bool {
         self.media_type == "application/smil+xml"
+    }
+
+    /// An old book can give its NCX another media type, for example `text/xml`.
+    fn may_be_ncx(&self) -> bool {
+        self.media_type == "application/x-dtbncx+xml"
+            || !(self.is_document()
+                || self.is_svg()
+                || self.is_shared_kind()
+                || self.properties.iter().any(|p| p == "nav"))
     }
 
     pub fn is_font(&self) -> bool {
@@ -79,6 +89,7 @@ pub(crate) struct Source {
     /// In milliseconds, by the item ID of the SMIL file.
     overlay_lengths: HashMap<String, u64>,
     pub overlay_classes: Vec<(String, String)>,
+    pub rendition: Vec<Rendition>,
     pub nav: Option<String>,
     pub ncx: Option<String>,
     front_pages: HashSet<(String, Option<String>)>,
@@ -89,14 +100,22 @@ pub(crate) struct Source {
     ids: RefCell<HashMap<String, HashSet<String>>>,
 }
 
-pub(crate) use ryn_formats::refs::{directory, full_href};
+pub(crate) use ryn_formats::refs::directory;
 
+/// The path is a key of [`Source::files`].
+fn full_href(base: &str, href: &str) -> (String, Option<String>) {
+    let (path, fragment) = ryn_formats::refs::full_href(base, href);
+    (archive_path(&path), fragment)
+}
+
+/// With `backslashes`, each `\` in the path of a reference becomes `/`, as in the names of `files`.
 fn clean_names(
     files: &mut BTreeMap<String, Vec<u8>>,
     items: &mut [SourceItem],
     toc: &mut [TocEntry],
     nav: &mut Option<String>,
     ncx: &mut Option<String>,
+    backslashes: bool,
 ) {
     let mut taken: HashSet<String> = files.keys().map(|k| k.to_ascii_lowercase()).collect();
     let present = items
@@ -104,10 +123,19 @@ fn clean_names(
         .map(|item| item.full.as_str())
         .filter(|full| files.contains_key(*full));
     let renamed = Renamed::clean(present, &mut taken);
-    if renamed.is_empty() {
+    if renamed.is_empty() && !backslashes {
         return;
     }
-    let mut resolve = |path: &str, fragment: Option<&str>| renamed.target(path, fragment);
+    let mut resolve = |path: &str, fragment: Option<&str>| {
+        if !path.contains('\\') {
+            return renamed.target(path, fragment);
+        }
+        let full = archive_path(path);
+        match renamed.target(&full, fragment) {
+            Target::Keep => Target::Moved(full, fragment.map(str::to_owned)),
+            target => target,
+        }
+    };
     for item in items.iter() {
         let markup = item.is_document()
             || item.is_svg()
@@ -127,7 +155,7 @@ fn clean_names(
             rewrite_css(&text, &item.full, new, &mut resolve)
         };
         if changed != text {
-            *bytes = changed.into_bytes();
+            *bytes = encode_text_file(changed);
         }
     }
     for (old, new) in renamed.iter() {
@@ -205,12 +233,14 @@ impl Source {
         let base = directory(&opf_full).to_owned();
 
         let mut items = Vec::new();
+        let mut backslashes = false;
         if let Some(manifest) = package.find("manifest") {
             for e in manifest.elements().filter(|e| e.local() == "item") {
                 let (Some(id), Some(href)) = (e.attr("id"), e.attr("href")) else {
                     continue;
                 };
-                let full = resolve_href(&base, href);
+                backslashes |= resolve_href(&base, href).contains('\\');
+                let full = opf::href_path(&base, href);
                 let (full, data) = match paths.get(&files, &full) {
                     Some((name, data)) => (name.clone(), Some(data)),
                     None => (full, None),
@@ -309,6 +339,7 @@ impl Source {
         let mut ncx = spine_el
             .and_then(|s| s.attr("toc"))
             .and_then(|id| items.iter().find(|i| i.id == id.trim()))
+            .filter(|i| i.may_be_ncx())
             .or_else(|| {
                 items
                     .iter()
@@ -342,7 +373,14 @@ impl Source {
         let front_pages = front_page_items(&items, references);
 
         deobfuscate_fonts(&mut files, &paths, &doc, &items);
-        clean_names(&mut files, &mut items, &mut toc, &mut nav, &mut ncx);
+        clean_names(
+            &mut files,
+            &mut items,
+            &mut toc,
+            &mut nav,
+            &mut ncx,
+            backslashes,
+        );
         // `clean_names` renames files, and `deobfuscate_fonts` can drop one, so the map is made
         // again.
         let paths = Paths::new(&files);
@@ -367,6 +405,7 @@ impl Source {
             cover,
             overlay_lengths,
             overlay_classes,
+            rendition: rendition::read(metadata),
             nav,
             ncx,
             front_pages,
@@ -536,6 +575,31 @@ fn front_page_items(
         .collect()
 }
 
+/// A heading has no `href`: it points to the first entry under it, as the reader shows it.
+fn with_children(
+    label: String,
+    href: Option<String>,
+    left: &mut usize,
+    children: impl FnOnce(&mut usize) -> Vec<TocEntry>,
+) -> Vec<TocEntry> {
+    if href.is_none() && label.is_empty() {
+        return children(left);
+    }
+    *left -= 1;
+    let children = children(left);
+    match href.or_else(|| children.first().map(|c| c.href.clone())) {
+        Some(href) => vec![TocEntry {
+            label,
+            href,
+            children,
+        }],
+        None => {
+            *left += 1;
+            children
+        }
+    }
+}
+
 fn nav_toc(doc: &XmlElement, nav_full: &str) -> Vec<TocEntry> {
     fn list(ol: &XmlElement, base: &str, left: &mut usize) -> Vec<TocEntry> {
         let mut out = Vec::new();
@@ -546,29 +610,16 @@ fn nav_toc(doc: &XmlElement, nav_full: &str) -> Vec<TocEntry> {
             let link = li
                 .elements()
                 .find(|e| e.local() == "a" || e.local() == "span");
-            match link.and_then(|a| Some((a, a.attr("href")?))) {
-                Some((a, href)) => {
-                    *left -= 1;
-                    let (full, fragment) = full_href(base, href);
-                    let label = words(&a.text());
-                    let children = li
-                        .elements()
-                        .find(|e| e.local() == "ol")
-                        .map(|o| list(o, base, left))
-                        .unwrap_or_default();
-                    out.push(TocEntry {
-                        label,
-                        href: join_fragment(full, fragment),
-                        children,
-                    });
-                }
-                None => out.extend(
-                    li.elements()
-                        .find(|e| e.local() == "ol")
-                        .map(|o| list(o, base, left))
-                        .unwrap_or_default(),
-                ),
-            }
+            let href = link.and_then(|a| a.attr("href"));
+            let href = href.map(|href| {
+                let (full, fragment) = full_href(base, href);
+                join_fragment(full, fragment)
+            });
+            let label = link.map(|a| words(&a.text())).unwrap_or_default();
+            out.extend(with_children(label, href, left, |left| {
+                let children = li.elements().find(|e| e.local() == "ol");
+                children.map(|o| list(o, base, left)).unwrap_or_default()
+            }));
         }
         out
     }
@@ -596,20 +647,17 @@ fn ncx_toc(doc: &XmlElement, ncx_full: &str) -> Vec<TocEntry> {
                 .find(|c| c.local() == "navlabel")
                 .map(|l| l.text())
                 .unwrap_or_default();
-            let Some(src) = p
+            let src = p
                 .elements()
                 .find(|c| c.local() == "content")
-                .and_then(|c| c.attr("src"))
-            else {
-                continue;
-            };
-            *left -= 1;
-            let (full, fragment) = full_href(base, src);
-            out.push(TocEntry {
-                label: words(&label),
-                href: join_fragment(full, fragment),
-                children: points(p, base, left),
+                .and_then(|c| c.attr("src"));
+            let href = src.map(|src| {
+                let (full, fragment) = full_href(base, src);
+                join_fragment(full, fragment)
             });
+            out.extend(with_children(words(&label), href, left, |left| {
+                points(p, base, left)
+            }));
         }
         out
     }
@@ -736,7 +784,7 @@ fn deobfuscate_fonts(
                 ADOBE_ALGORITHM if !adobe_keys.is_empty() => (ADOBE_LENGTH, adobe_keys.as_slice()),
                 _ => continue,
             };
-            let Some((name, _)) = paths.get(files, &resolve_href("", &file.uri)) else {
+            let Some((name, _)) = paths.get(files, &opf::href_path("", &file.uri)) else {
                 continue;
             };
             if !fonts.contains(name.as_str()) || !seen.insert(name.as_str()) {
@@ -772,3 +820,7 @@ mod lookup_time_tests;
 #[cfg(test)]
 #[path = "source_font_obfuscation_tests.rs"]
 mod font_obfuscation_tests;
+
+#[cfg(test)]
+#[path = "source_backslash_paths_tests.rs"]
+mod backslash_paths_tests;

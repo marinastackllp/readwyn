@@ -10,6 +10,7 @@ ryn-knobs.workspace = true
 ryn-api.workspace = true
 ryn-client.workspace = true
 ryn-core.workspace = true
+ryn-dict.workspace = true
 ryn-server.workspace = true
 ryn-store.workspace = true
 ryn-text.workspace = true
@@ -28,7 +29,6 @@ ryn-api = { workspace = true, features = ["test-support"] }
 ryn-fixtures.workspace = true
 ryn-store = { workspace = true, features = ["test-support"] }
 ryn-http.workspace = true
-ryn-dict.workspace = true
 ryn-speech.workspace = true
 ryn-sync.workspace = true
 ryn-test-rules.workspace = true

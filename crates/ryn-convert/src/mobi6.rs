@@ -302,10 +302,11 @@ fn split_kind(e: &Element) -> html::Split {
 // Not UI text: a detail of the converter, for developers.
 const SIZE_SPLIT: &str = "\u{0}size-split";
 
-/// Split only before a block element: it has a gap at its start, so the split adds none.
+/// Split only before a block element: it has a gap at its start, so the split adds none. After a
+/// split in a row of two or more cells, its later cells would start again at the first column.
 fn mark_size_splits(nodes: &mut [Node]) {
     let mut count = 0usize;
-    fn walk(nodes: &mut [Node], count: &mut usize) {
+    fn walk(nodes: &mut [Node], count: &mut usize, whole: bool) {
         for node in nodes {
             match node {
                 Node::Text(t) => *count += t.len(),
@@ -313,17 +314,25 @@ fn mark_size_splits(nodes: &mut [Node]) {
                     if e.name == "pagebreak" && e.start_safe {
                         *count = 0;
                     }
-                    if html::is_block(&e.name) && e.name != "br" && *count >= MAX_CHAPTER_TEXT {
+                    if !whole
+                        && html::is_block(&e.name)
+                        && e.name != "br"
+                        && *count >= MAX_CHAPTER_TEXT
+                    {
                         e.attrs.push((SIZE_SPLIT.to_owned(), String::new()));
                         *count = 0;
                     }
-                    walk(&mut e.children, count);
+                    let cells = e.children.iter().filter(
+                        |c| matches!(c, Node::Element(c) if matches!(c.name.as_str(), "td" | "th")),
+                    );
+                    let whole = whole || cells.count() > 1;
+                    walk(&mut e.children, count, whole);
                 }
                 Node::Raw(_) => {}
             }
         }
     }
-    walk(nodes, &mut count);
+    walk(nodes, &mut count, false);
 }
 
 /// The bytes of styles, title, language, and `body` attributes that all chapters repeat. A crafted
@@ -516,9 +525,7 @@ pub fn body_attributes(attrs: &[(String, String)]) -> Vec<(String, String)> {
 
 fn has_media(nodes: &[Node]) -> bool {
     nodes.iter().any(|n| match n {
-        Node::Element(e) => {
-            matches!(e.name.as_str(), "img" | "svg" | "hr" | "image") || has_media(&e.children)
-        }
+        Node::Element(e) => html::is_media(&e.name) || has_media(&e.children),
         _ => false,
     })
 }
@@ -933,3 +940,7 @@ mod mobi6_images_of_the_chapters_tests;
 #[cfg(test)]
 #[path = "mobi6_toc_entries_without_a_place_tests.rs"]
 mod mobi6_toc_entries_without_a_place_tests;
+
+#[cfg(test)]
+#[path = "mobi6_split_lists_and_rows_tests.rs"]
+mod mobi6_split_lists_and_rows_tests;

@@ -10,6 +10,7 @@ fn same_review_on_both_sides(base: Option<&str>) -> (Candidate, RemoteBook) {
     let (mut candidate, mut remote) = rated_on_both_sides(6, 6);
     candidate.local.review = Some(long());
     remote.state.review = Some(long()[..300].to_owned());
+    remote.review_cut = true;
     remote.updated_at = Some(Timestamp(300));
     let mut state = candidate.local.shown();
     state.review = base.map(str::to_owned);

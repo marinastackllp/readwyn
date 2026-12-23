@@ -1,10 +1,15 @@
 mod common;
 
 use std::io::ErrorKind;
+use std::sync::Arc;
 
-use common::{Home, moby, path};
-use ryn_api::calls::{LibraryCalls, ReaderCalls};
-use ryn_api::{BookId, PageStarts};
+use common::{Home, moby, path, run_on};
+use ryn_api::calls::*;
+use ryn_api::{BookId, Level, LibraryId, PageStarts, ReadingPosition};
+use ryn_client::{Client, Host, Identity, NoAgent};
+use ryn_core::MemorySecrets;
+use ryn_fixtures::books::BookSpec;
+use ryn_server::{LibraryLock, Server, ServerConfig};
 use serde_json::json;
 
 #[test]
@@ -56,6 +61,24 @@ fn the_whole_text_holds_every_chapter_in_order() {
     let b = run.stdout.find("Carpet-Bag rested").unwrap();
     let c = run.stdout.find("whale of a painting").unwrap();
     assert!(a < b && b < c);
+}
+
+#[test]
+fn the_text_of_a_listing_keeps_its_indentation() {
+    let home = Home::new();
+    let code = "    def f():\n        return 1\n\tpass";
+    let id = home
+        .add(&BookSpec {
+            blocks: vec![(0, 1, format!("<pre>{code}\n</pre>"))],
+            ..moby()
+        })
+        .to_string();
+    let run = home.run(&["book", "text", &id, "--all"]);
+    let fence = format!("\n\n```\n{code}\n```\n\n");
+    assert!(run.stdout.contains(&fence), "{:?}", run.stdout);
+    let run = home.run(&["book", "text", &id, "--all", "--format", "plain"]);
+    let plain = format!("\n\n{code}\n\n");
+    assert!(run.stdout.contains(&plain), "{:?}", run.stdout);
 }
 
 #[test]
@@ -112,6 +135,26 @@ fn a_search_finds_each_match_with_its_context() {
         .json();
     assert_eq!(limited["matches"].as_array().unwrap().len(), 1);
     assert_eq!(limited["total"], found["total"]);
+}
+
+#[test]
+fn a_search_prints_each_match_of_a_word_with_thousands_of_matches() {
+    let home = Home::new();
+    let mut spec = moby();
+    spec.chapters = vec![vec!["the ".repeat(50); 50]; 2];
+    spec.toc.clear();
+    let id = home.add(&spec).to_string();
+    let found = home
+        .run(&["book", "search", &id, "the", "--limit", "5000"])
+        .json();
+    let matches = found["matches"].as_array().unwrap();
+    assert_eq!((matches.len(), &found["total"]), (5000, &json!(5000)));
+    assert!(matches.iter().all(|m| m["text"] == "the"));
+    let percents: Vec<f64> = matches
+        .iter()
+        .map(|m| m["percent"].as_f64().unwrap())
+        .collect();
+    assert!(percents.is_sorted_by(|a, b| a < b), "{percents:?}");
 }
 
 #[test]
@@ -267,6 +310,19 @@ fn a_bookmark_is_added_listed_and_removed() {
 }
 
 #[test]
+fn the_removal_of_a_missing_bookmark_is_not_found() {
+    let home = Home::new();
+    let id = home.add(&moby()).to_string();
+    home.run(&["bookmark", "add", &id, "--text", "Carpet-Bag rested"])
+        .json();
+    let run = home.run(&["bookmark", "remove", &id, "no-such-bookmark"]);
+    assert_eq!(run.code, 3, "{}", run.stdout);
+    assert!(run.stderr.contains("no-such-bookmark"), "{}", run.stderr);
+    let left = home.run(&["bookmarks", &id]).json();
+    assert_eq!(left.as_array().unwrap().len(), 1);
+}
+
+#[test]
 fn a_word_is_saved_listed_and_removed() {
     let home = Home::new();
     let id = home.add(&moby()).to_string();
@@ -279,6 +335,147 @@ fn a_word_is_saved_listed_and_removed() {
     assert_eq!(found["total"], 1);
     home.run(&["word", "remove", "ishmael"]).json();
     assert_eq!(home.run(&["words"]).json()["total"], 0);
+}
+
+#[test]
+fn a_word_of_a_missing_book_is_not_saved() {
+    let home = Home::new();
+    let missing = (home.add(&moby()) + 1).to_string();
+    let run = home.run(&["word", "save", "ishmael", "--book", &missing]);
+    assert_eq!(run.code, 3, "{}", run.stdout);
+    assert_eq!(home.run(&["words"]).json()["total"], 0);
+}
+
+#[test]
+fn the_removal_of_a_missing_word_is_not_found_and_removes_no_word() {
+    let home = Home::new();
+    let id = home.add(&moby()).to_string();
+    home.run(&["word", "save", "ishmael", "--book", &id]).json();
+    home.run(&["word", "save", "whale", "--book", &id]).json();
+    for args in [
+        &["word", "remove", "ishmaell"][..],
+        &["word", "remove", "ishmael", "ishmaell"],
+    ] {
+        let run = home.run(args);
+        assert_eq!(run.code, 3, "{args:?}: {}", run.stdout);
+        assert!(run.stderr.contains("“ishmaell”"), "{}", run.stderr);
+        assert_eq!(home.run(&["words"]).json()["total"], 2, "{args:?}");
+    }
+    home.run(&["word", "remove", "Ishmael", "whale"]).json();
+    assert_eq!(home.run(&["words"]).json()["total"], 0);
+}
+
+fn serve(home: &Home, port: u16) -> Arc<Server> {
+    let support = &home.core.paths().app_support;
+    ServerConfig {
+        enabled: true,
+        port,
+        ..ServerConfig::default()
+    }
+    .save(support)
+    .unwrap();
+    let lock = LibraryLock::try_take(support).unwrap().unwrap();
+    let clock = Arc::new(ryn_store::SystemClock);
+    let server = Server::with_lock(home.core.clone(), clock, lock, "Computer".into()).unwrap();
+    server.start().unwrap();
+    server
+}
+
+fn client(home: &Home, server: &Arc<Server>, secrets: &Arc<MemorySecrets>) -> Client {
+    let identity = Identity {
+        mac_id: home.core.device_id().to_owned(),
+        mac_name: "Computer".to_owned(),
+    };
+    let host = Host::InProcess(server.clone());
+    let core = home.core.clone();
+    Client::new(core, host, identity, secrets.clone(), Arc::new(NoAgent))
+}
+
+struct Paired {
+    there: Home,
+    server: Arc<Server>,
+    port: u16,
+    here: Home,
+    own: Arc<Server>,
+    secrets: Arc<MemorySecrets>,
+    library: LibraryId,
+    book: BookId,
+}
+
+impl Paired {
+    fn new() -> Paired {
+        let (there, here) = (Home::new(), Home::new());
+        let book = BookId(there.add(&moby()));
+        let library = there.core.libraries().unwrap()[0].id.clone();
+        let (server, own) = (serve(&there, 0), serve(&here, 0));
+        let secrets = Arc::new(MemorySecrets::default());
+        let code = client(&there, &server, &secrets)
+            .new_pairing_code(Level::Reading)
+            .unwrap();
+        let address = server.tcp_address().unwrap();
+        let app = client(&here, &own, &secrets);
+        app.connect_to(&address.to_string()).unwrap();
+        app.pair_with_code(&code.code).unwrap();
+        let paired = Paired {
+            there,
+            server,
+            port: address.port(),
+            here,
+            own,
+            secrets,
+            library,
+            book,
+        };
+        paired.run(&["offline", "add", &book.0.to_string()]);
+        paired
+    }
+
+    fn client(&self) -> Client {
+        client(&self.here, &self.own, &self.secrets)
+    }
+
+    fn run(&self, args: &[&str]) -> serde_json::Value {
+        run_on(&self.client(), &ryn_cli::Env::default(), args).json()
+    }
+
+    fn come_back(&mut self) {
+        self.server = serve(&self.there, self.port);
+    }
+}
+
+#[test]
+fn a_word_that_waited_for_another_computer_is_removed_when_it_is_back() {
+    let mut paired = Paired::new();
+    paired.server.release();
+    let id = paired.book.0.to_string();
+    paired.run(&["word", "save", "ishmael", "--book", &id]);
+    paired.come_back();
+    paired.run(&["word", "remove", "ishmael"]);
+    assert_eq!(paired.there.run(&["words"]).json()["total"], 0);
+}
+
+#[test]
+fn a_bookmark_that_waited_for_another_computer_is_removed_when_it_is_back() {
+    let mut paired = Paired::new();
+    paired.server.release();
+    let app = paired.client();
+    let chapters = app
+        .open_reader(&paired.library, paired.book)
+        .unwrap()
+        .chapters;
+    let place = ReadingPosition {
+        chapter: chapters[1].clone(),
+        offset: 0,
+    };
+    let mark = app
+        .add_bookmark(&paired.library, paired.book, &place)
+        .unwrap();
+    drop(app);
+    paired.come_back();
+    let id = paired.book.0.to_string();
+    paired.run(&["bookmark", "remove", &id, &mark.id]);
+    let left = paired.there.run(&["bookmarks", &id]).json();
+    assert_eq!(left, json!([]));
 }
 
 #[test]

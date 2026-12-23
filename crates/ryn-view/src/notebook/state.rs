@@ -3,7 +3,7 @@ use std::path::PathBuf;
 
 use ryn_api::{
     Annotation, ApiResult, BookDetail, BookId, BookRow, DictionaryInfo, DictionaryState,
-    ExportFormat, HighlightColor, HighlightHits, LibraryId, MyWords, NotebookCounts,
+    ExportFormat, HighlightColor, HighlightHits, LabelPlace, LibraryId, MyWords, NotebookCounts,
     PlacedHighlight, ReaderBook, ReadingPosition, Timestamp, WordBook,
 };
 
@@ -167,6 +167,23 @@ impl HighlightSearch {
             select: if keep.is_none() { first } else { None },
         }
     }
+
+    /// A book without hits that the user opened beside the hits stays.
+    pub fn apply_hits_again(
+        &mut self,
+        hits: Vec<HighlightHits>,
+        query: String,
+        turn: u64,
+        current: Option<BookId>,
+    ) -> SearchApplied {
+        let opened = self.results().is_some_and(|old| {
+            !old.is_empty() && current.is_some_and(|book| old.iter().all(|h| h.book != book))
+        });
+        match self.apply_hits(hits, query, turn, current) {
+            SearchApplied::Shown { .. } if opened => SearchApplied::Shown { select: None },
+            applied => applied,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -270,6 +287,8 @@ impl NotebookState {
         self.selects_asked.end_all();
     }
 
+    /// The current book loads again, because its highlights can have changed. After a switch of the
+    /// library, the reply of an earlier load has the books of the library before.
     pub fn apply_books(
         &mut self,
         asked: &NotebookBooksRequest,
@@ -280,15 +299,12 @@ impl NotebookState {
         }
         self.books = rows;
         let keep = self.book.filter(|b| self.books.iter().any(|r| r.id == *b));
-        match keep.or_else(|| self.books.first().map(|r| r.id)) {
-            Some(book) if keep.is_none() || self.detail.is_none() => Some(book),
-            Some(_) => None,
-            None => {
-                self.book = None;
-                self.detail = None;
-                None
-            }
+        let next = keep.or_else(|| self.books.first().map(|r| r.id));
+        if next.is_none() {
+            self.book = None;
+            self.detail = None;
         }
+        next
     }
 
     pub fn words_request(&mut self) -> WordsRequest {
@@ -465,6 +481,25 @@ impl NotebookState {
         }
     }
 
+    /// The Notebook goes back to the book whose detail it has. `None` if nothing changes.
+    pub fn apply_select_failed(&mut self, asked: &NotebookSelect) -> Option<&BookDetail> {
+        if !self.detail_is_current(asked) {
+            return None;
+        }
+        let books = &self.books;
+        let before = self.detail.as_ref().filter(|detail| {
+            detail.row.id != asked.book && books.iter().any(|row| row.id == detail.row.id)
+        })?;
+        self.book = Some(before.row.id);
+        Some(before)
+    }
+
+    pub fn shown_detail(&self) -> Option<&BookDetail> {
+        self.detail
+            .as_ref()
+            .filter(|detail| self.book == Some(detail.row.id))
+    }
+
     pub fn apply_detail(&mut self, detail: BookDetail) {
         self.detail = Some(detail);
     }
@@ -595,7 +630,7 @@ pub fn context_display(annotation: &Annotation) -> Option<ContextDisplay> {
     let footnotes = context.notes.clone();
     if annotation.note.is_none() {
         let lead = format!("{before}{}{after}", annotation.text);
-        let (labels, rest_labels) = label_places(&footnotes, &lead, None);
+        let (labels, rest_labels) = label_places(context, &marked, &lead, None);
         return Some(ContextDisplay {
             lead,
             marked,
@@ -610,7 +645,10 @@ pub fn context_display(annotation: &Annotation) -> Option<ContextDisplay> {
     let rest = after[split..].trim_start();
     let lead = format!("{before}{}{}", annotation.text, &after[..split]);
     let rest = (!rest.is_empty()).then(|| rest.to_owned());
-    let (labels, rest_labels) = label_places(&footnotes, &lead, rest.as_deref());
+    let placed_rest = rest
+        .as_deref()
+        .map(|rest| (rest, marked.end + after.len() - rest.len()));
+    let (labels, rest_labels) = label_places(context, &marked, &lead, placed_rest);
     Some(ContextDisplay {
         lead,
         marked,
@@ -649,33 +687,38 @@ pub fn label_drawn(shown: &str) -> String {
         .collect()
 }
 
-/// The footnotes come in the order of the text, so the search for a label starts after the label
-/// before it.
+/// `rest` has its start in the whole display text. A label whose place holds another text has no
+/// place.
 fn label_places(
-    footnotes: &[ryn_api::Footnote],
+    context: &ryn_api::AnnotationContext,
+    marked: &std::ops::Range<usize>,
     lead: &str,
-    rest: Option<&str>,
+    rest: Option<(&str, usize)>,
 ) -> (Vec<std::ops::Range<usize>>, Vec<std::ops::Range<usize>>) {
-    let find = |text: &str, from: usize, label: &str| -> Option<std::ops::Range<usize>> {
-        text.get(from..)?
-            .find(label)
-            .map(|at| from + at..from + at + label.len())
+    // A line break of the context is two in the display text.
+    let displayed = |text: &str, at: u32| {
+        let before = text.get(..at as usize)?;
+        Some(before.len() + before.matches('\n').count())
     };
     let (mut in_lead, mut in_rest) = (Vec::new(), Vec::new());
-    let mut lead_from = Some(0);
-    let mut rest_from = 0;
-    for note in footnotes {
+    for note in &context.notes {
         let label = label_in_text(&note.label);
-        if label.is_empty() {
+        let start = note.place.and_then(|place| match place {
+            LabelPlace::Before(at) => displayed(&context.before, at),
+            LabelPlace::Marked(at) => Some(marked.start + at as usize),
+            LabelPlace::After(at) => Some(marked.end + displayed(&context.after, at)?),
+        });
+        let Some(start) = start.filter(|_| !label.is_empty()) else {
             continue;
-        }
-        if let Some(range) = lead_from.and_then(|from| find(lead, from, &label)) {
-            lead_from = Some(range.end);
-            in_lead.push(range);
-        } else if let Some(range) = rest.and_then(|rest| find(rest, rest_from, &label)) {
-            lead_from = None;
-            rest_from = range.end;
-            in_rest.push(range);
+        };
+        let (text, start, places) = match rest {
+            Some((rest, from)) if start >= from => (rest, start - from, &mut in_rest),
+            _ => (lead, start, &mut in_lead),
+        };
+        let range = start..start + label.len();
+        let follows = |last: &std::ops::Range<usize>| last.end <= range.start;
+        if text.get(range.clone()) == Some(label.as_str()) && places.last().is_none_or(follows) {
+            places.push(range);
         }
     }
     (in_lead, in_rest)

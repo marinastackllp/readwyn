@@ -376,6 +376,7 @@ fn the_start_of_the_review_on_the_service_is_no_change_to_take() {
     let long = "A long review. ".repeat(30);
     candidate.local.review = Some(long.trim().to_owned());
     remote.state.review = Some(long[..300].trim().to_owned());
+    remote.review_cut = true;
     let base = ServiceBookState {
         status: Some(ReadingStatus::Read),
         rating: Some(6),

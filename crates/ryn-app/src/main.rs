@@ -28,6 +28,7 @@ fn main() {
         let Some(home) = std::env::home_dir() else {
             std::process::exit(1);
         };
+        choose_language(&ryn_core::config::Paths::for_home(&home));
         std::process::exit(ryn_cli::host::run(&home));
     }
     if ryn_cli::wanted(&args) {
@@ -83,7 +84,7 @@ fn main() {
     ryn_ui::run(Arc::new(client), start_failure::fail);
 }
 
-/// Call it before the first text of the app and of the background server.
+/// Call it before the first text of the process.
 fn choose_language(paths: &ryn_core::config::Paths) {
     let decision = ryn_core::languages::decide(paths, |language| {
         ryn_text::Script::of_language(language).is_none_or(|script| {

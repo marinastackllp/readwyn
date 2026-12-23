@@ -23,6 +23,7 @@ pub struct PlacedHighlight {
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct HighlightSections {
     pub searched: Vec<Annotation>,
+    pub color: Option<HighlightColor>,
     pub placed: Vec<PlacedHighlight>,
     pub unplaced: Vec<usize>,
 }
@@ -96,7 +97,7 @@ impl ViewState {
     }
 
     pub fn highlights_copy_text(&self) -> Option<String> {
-        let dialog = self.book.highlights.as_ref()?;
+        let dialog = self.shown_highlights()?;
         Some(ryn_api::notebook::annotations_copy_text(
             &dialog.title,
             &dialog.authors,
@@ -108,6 +109,7 @@ impl ViewState {
     }
 }
 
+/// `search` is `None` outside the Notebook.
 pub fn highlight_sections<'a>(
     annotations: impl IntoIterator<Item = &'a Annotation>,
     search: Option<(&HighlightSearch, BookId)>,
@@ -120,11 +122,14 @@ pub fn highlight_sections<'a>(
         .collect();
     let mut sections = HighlightSections {
         searched: searched.iter().map(|(_, a)| (*a).clone()).collect(),
+        color: notebook
+            .color
+            .filter(|color| searched.iter().any(|(_, a)| a.color == *color)),
         ..HighlightSections::default()
     };
     let mut last_chapter: Option<String> = None;
     for (index, annotation) in searched {
-        if !notebook.notebook_shows(annotation) {
+        if sections.color.is_some() && !notebook.notebook_shows(annotation) {
             continue;
         }
         if annotation.is_unplaced() {

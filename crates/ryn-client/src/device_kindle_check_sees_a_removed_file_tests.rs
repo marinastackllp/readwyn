@@ -139,3 +139,19 @@ fn a_refusal_after_an_earlier_file_leaves_no_backup() {
         "a refused write-back left a backup folder"
     );
 }
+
+#[test]
+fn the_removal_of_a_sidecar_with_a_long_name_backs_it_up() {
+    let base = tempfile::tempdir().unwrap();
+    fs::create_dir_all(base.path().join("app")).unwrap();
+    // 250 bytes: the file system allows 255.
+    let sidecar = format!("documents/{}.mbp", "a".repeat(246));
+    let mut copy = copy_at(base.path(), &[(&sidecar, b"positions")]);
+    fs::write(copy.mount.join(&sidecar), b"positions").unwrap();
+    let changes: Vec<(String, Option<PathBuf>)> = vec![(sidecar.clone(), None)];
+    assert_eq!(copy.check_and_back_up_kindle(&changes), Ok(()));
+    let backup = copy.backup().unwrap();
+    assert_eq!(fs::read(backup.join(&sidecar)).unwrap(), b"positions");
+    place_files(&copy.mount, changes).unwrap();
+    assert!(!copy.mount.join(&sidecar).exists());
+}

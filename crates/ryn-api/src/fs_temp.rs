@@ -14,7 +14,7 @@ pub fn temporary_name(name: &str) -> String {
     format!(".{name}.{}-{n}{nanos:x}.tmp", std::process::id())
 }
 
-fn fitting_temporary_name(name: &std::ffi::OsStr) -> String {
+pub fn fitting_temporary_name(name: &std::ffi::OsStr) -> String {
     temporary_name(&ryn_parse::cut::cut_text(&name.to_string_lossy(), 200))
 }
 

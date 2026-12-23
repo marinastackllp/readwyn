@@ -2512,19 +2512,8 @@ fn shown_width(
         .sum()
 }
 
-pub fn table_grid(
-    rows: &[Vec<Vec<TextBlock>>],
-    style: &TableStyle,
-    config: &LayoutConfig,
-    measure: &dyn Measure,
-    pad: f32,
-) -> TableGrid {
-    let em = config.font_size;
-    let least = (em * 4.0).min(config.width);
-    let [margin_left, margin_right] = style.margins.unwrap_or_default().map(|m| m.max(0.0) * em);
-    let margin_left = margin_left.min(config.width - least);
-    let margin_right = margin_right.min(config.width - least - margin_left);
-    let page = config.width - margin_left - margin_right;
+/// For each cell, its first column and the number of its columns.
+pub fn cell_columns(rows: &[Vec<Vec<TextBlock>>], style: &TableStyle) -> Vec<Vec<(usize, usize)>> {
     let span_of = |r: usize, c: usize| {
         style
             .spans
@@ -2540,8 +2529,7 @@ pub fn table_grid(
             .map_or(1, |s| (*s as usize).max(1))
     };
     let mut held = vec![0usize; MAX_COLUMNS];
-    let cells: Vec<Vec<(usize, usize)>> = rows
-        .iter()
+    rows.iter()
         .enumerate()
         .map(|(r, row)| {
             let mut at = 0;
@@ -2572,7 +2560,23 @@ pub fn table_grid(
             }
             row_cells
         })
-        .collect();
+        .collect()
+}
+
+pub fn table_grid(
+    rows: &[Vec<Vec<TextBlock>>],
+    style: &TableStyle,
+    config: &LayoutConfig,
+    measure: &dyn Measure,
+    pad: f32,
+) -> TableGrid {
+    let em = config.font_size;
+    let least = (em * 4.0).min(config.width);
+    let [margin_left, margin_right] = style.margins.unwrap_or_default().map(|m| m.max(0.0) * em);
+    let margin_left = margin_left.min(config.width - least);
+    let margin_right = margin_right.min(config.width - least - margin_left);
+    let page = config.width - margin_left - margin_right;
+    let cells = cell_columns(rows, style);
     let columns = cells
         .iter()
         .filter_map(|row| row.last().map(|(first, count)| first + count))

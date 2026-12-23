@@ -104,6 +104,13 @@ impl ryn_api::PartialBackend for Stopper {
     fn device_books(&self, library: &LibraryId) -> ApiResult<DeviceContents> {
         logged("device_books", || self.core.device_books(library))
     }
+    fn mounted_device_books(
+        &self,
+        library: &LibraryId,
+        device: &Path,
+    ) -> ApiResult<DeviceContents> {
+        self.core.mounted_device_books(library, device)
+    }
     fn device_options(&self) -> ApiResult<DeviceOptions> {
         self.core.device_options()
     }

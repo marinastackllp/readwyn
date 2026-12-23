@@ -27,7 +27,7 @@ pub use smart::{BookScope, SmartSql, smart_sql};
 
 /// Increase this number when the schema or the projection changes: the app then rebuilds the cache
 /// from the log.
-pub const SCHEMA_VERSION: i64 = 48;
+pub const SCHEMA_VERSION: i64 = 49;
 
 /// A larger ID in a hostile record would leave no IDs for the new books of the library.
 pub const MAX_BOOK_ID: u64 = 1 << 40;

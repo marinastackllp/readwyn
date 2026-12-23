@@ -159,9 +159,14 @@ impl ServiceBookState {
         }
     }
 
-    pub fn same_on_service(&self, on_service: &ServiceBookState, field: &ServiceField) -> bool {
+    pub fn same_on_service(
+        &self,
+        on_service: &ServiceBookState,
+        field: &ServiceField,
+        review_cut: bool,
+    ) -> bool {
         match field {
-            ServiceField::Review => {
+            ServiceField::Review if review_cut => {
                 same_review_on_service(self.review.as_deref(), on_service.review.as_deref())
             }
             _ => self.same(on_service, field),
@@ -171,10 +176,11 @@ impl ServiceBookState {
     pub fn fields_that_differ_on_service(
         &self,
         on_service: &ServiceBookState,
+        review_cut: bool,
     ) -> Vec<ServiceField> {
         let mut out = self.fields_that_differ(on_service);
         if !out.contains(&ServiceField::Review)
-            || self.same_on_service(on_service, &ServiceField::Review)
+            || self.same_on_service(on_service, &ServiceField::Review, review_cut)
         {
             out.retain(|f| *f != ServiceField::Review);
         }

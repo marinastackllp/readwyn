@@ -2,7 +2,7 @@
 title = "How to read old Palm ebooks (.pdb, .prc) and Open eBook files today"
 description = "A .pdb ebook can be PalmDOC, Mobipocket, eReader, Plucker or another Palm format. How to tell which, what opens each today, and why to keep the original."
 date = 2026-10-31
-updated = 2026-12-05
+updated = 2026-12-23
 authors = ["Siddharth Venu"]
 draft = false
 
@@ -90,7 +90,7 @@ Readwyn, an ebook app for the Mac, converts PalmDOC (`.pdb` or `.prc`), Mobipock
 
 {{<plate screen="book-details" alt="The Details tab of Middlemarch: the original MOBI file, the EPUB 3 converted from the MOBI on 3 Oct 2026, and the KEPUB on a Kobo Clara 2E" caption="The original file and the EPUB 3 made from it" />}}
 
-The conversion loses no character and adds none. Images and fonts stay identical to the byte, `epubcheck` finds no errors, and an OEB book keeps every file path, so a highlight points to the same words in both files. A PalmDOC book becomes paragraphs at its blank lines, or, if fewer than one line in 50 is blank, one paragraph for each line. Each bookmark becomes an entry in the table of contents and, where it falls at the start of a paragraph, the start of a chapter. With no bookmarks, the table of contents has one entry, the title.
+The conversion loses no character and adds none. Images and fonts stay identical to the byte, `epubcheck` finds no errors, and an OEB book keeps every file path, so a highlight points to the same words in both files. A PalmDOC book becomes paragraphs at its blank lines, or, if fewer than one line in 50 is blank or each line is already a whole paragraph, one paragraph for each line. Each bookmark becomes an entry in the table of contents and, where it falls at the start of a paragraph, the start of a chapter. With no bookmarks, the table of contents has one entry, the title.
 
 That title is the Palm database name, so Ivanhoe arrives as "IVANHOE", and a PalmDOC file carries no author. "Edit details…" (Cmd+E) in the book's "…" menu fixes both. With Readwyn installed, pressing Space on a PalmDOC or Mobipocket file in Finder shows its title and first lines before you add it.
 

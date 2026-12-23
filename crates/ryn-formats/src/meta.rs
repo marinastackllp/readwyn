@@ -1,6 +1,8 @@
+use std::ops::Range;
+
 use ryn_api::Timestamp;
 
-use crate::Cover;
+use crate::{Cover, Token, Tokenizer, local_name};
 
 /// calibre writes the year 101 for an undefined date, and a published date as local midnight of its
 /// computer in UTC.
@@ -313,7 +315,7 @@ fn charset_key(lower: &[u8]) -> Option<usize> {
     find_bytes(lower, b"charset").map(|at| at + b"charset".len())
 }
 
-fn label_after(text: &[u8], key_end: usize) -> Option<std::ops::Range<usize>> {
+fn label_after(text: &[u8], key_end: usize) -> Option<Range<usize>> {
     let rest = text[key_end..]
         .trim_ascii_start()
         .strip_prefix(b"=")?
@@ -328,50 +330,6 @@ fn label_after(text: &[u8], key_end: usize) -> Option<std::ops::Range<usize>> {
         .unwrap_or(rest.len());
     let start = text.len() - rest.len();
     Some(start..start + label_end)
-}
-
-/// A text from [`decode_text_file`] goes out in UTF-8: a strict parser would read it in the
-/// encoding that its XML declaration, its `meta` elements, or its `@charset` still name.
-pub fn declare_utf8(text: &str) -> String {
-    let bytes = text.as_bytes();
-    let head = bytes[..bytes.len().min(DECLARATION_HEAD)].to_ascii_lowercase();
-    let mut labels: Vec<_> = xml_encoding_key(&head)
-        .and_then(|key_end| label_after(bytes, key_end))
-        .into_iter()
-        .collect();
-    let charset = "@charset \"";
-    if let Some(length) = text.strip_prefix(charset).and_then(|rest| rest.find('"')) {
-        labels.push(charset.len()..charset.len() + length);
-    }
-    let mut tokens = crate::Tokenizer::new(text);
-    while let Some(token) = tokens.next() {
-        let crate::Token::Start { name, .. } = token else {
-            continue;
-        };
-        match crate::local_name(name).as_str() {
-            "body" => break,
-            "meta" => {
-                let tag = tokens.token_range();
-                let key_end = charset_key(&bytes[tag.clone()].to_ascii_lowercase());
-                labels.extend(key_end.and_then(|end| label_after(bytes, tag.start + end)));
-            }
-            _ => {}
-        }
-    }
-    let mut out = String::with_capacity(text.len());
-    let mut copied = 0;
-    for label in labels {
-        // The labels of a crafted text can overlap.
-        let utf8 =
-            encoding_rs::Encoding::for_label(&bytes[label.clone()]) == Some(encoding_rs::UTF_8);
-        if label.start >= copied && !utf8 {
-            out.push_str(&text[copied..label.start]);
-            out.push_str("utf-8");
-            copied = label.end;
-        }
-    }
-    out.push_str(&text[copied..]);
-    out
 }
 
 /// The HTML specification looks at 1,024 bytes.
@@ -430,6 +388,59 @@ pub fn decode_text_file(bytes: &[u8]) -> String {
         None if has_utf8_sequence(bytes) => String::from_utf8_lossy(bytes).into_owned(),
         None => decode_cp1252(bytes),
     }
+}
+
+/// A strict parser reads a text in the encoding that it names, not in UTF-8: each named encoding
+/// of the text becomes `utf-8`.
+pub fn encode_text_file(text: String) -> Vec<u8> {
+    const CHARSET: &str = "@charset \"";
+    let label = |part: Range<usize>, key: &str| {
+        let bytes = text.as_bytes().get(part.clone())?;
+        let at = find_bytes(&bytes.to_ascii_lowercase(), key.as_bytes())?;
+        let label = label_after(bytes, at + key.len())?;
+        Some(part.start + label.start..part.start + label.end)
+    };
+    let mut labels = Vec::new();
+    if let Some(rest) = text.strip_prefix(CHARSET) {
+        labels.extend(rest.find('"').map(|end| CHARSET.len()..CHARSET.len() + end));
+    } else {
+        let start = text.len() - text.trim_ascii_start().len();
+        if text[start..].starts_with("<?xml")
+            && let Some(end) = text[start..].find("?>")
+        {
+            labels.extend(label(start..start + end, "encoding"));
+        }
+        let mut tokens = Tokenizer::new(&text);
+        while let Some(token) = tokens.next() {
+            if let Token::Start { name, .. } = token {
+                match local_name(name).as_str() {
+                    "meta" => labels.extend(label(tokens.token_range(), "charset")),
+                    "html" | "head" | "title" | "link" | "style" | "script" | "base" => {}
+                    _ => break,
+                }
+            }
+        }
+    }
+    labels.retain(|label| {
+        let label = &text.as_bytes()[label.clone()];
+        encoding_rs::Encoding::for_label(label) != Some(encoding_rs::UTF_8)
+    });
+    if labels.is_empty() {
+        return text.into_bytes();
+    }
+    let mut out = Vec::with_capacity(text.len());
+    let mut copied = 0;
+    for label in labels {
+        // The labels of a crafted text can overlap.
+        if label.start < copied {
+            continue;
+        }
+        out.extend_from_slice(&text.as_bytes()[copied..label.start]);
+        out.extend_from_slice(b"utf-8");
+        copied = label.end;
+    }
+    out.extend_from_slice(&text.as_bytes()[copied..]);
+    out
 }
 
 const BINARY_HEAD: usize = 1024;

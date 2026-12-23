@@ -44,7 +44,12 @@ impl XmlElement {
         while let Some(top) = pending.last_mut() {
             match top.next() {
                 Some(XmlNode::Text(t)) => out.push_str(t),
-                Some(XmlNode::Element(e)) => pending.push(e.children.iter()),
+                Some(XmlNode::Element(e)) => {
+                    if e.local() == "br" {
+                        out.push(' ');
+                    }
+                    pending.push(e.children.iter());
+                }
                 None => {
                     pending.pop();
                 }

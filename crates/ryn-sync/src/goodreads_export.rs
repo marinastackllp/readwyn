@@ -1,9 +1,10 @@
 use ryn_api::{Timestamp, details};
 use ryn_parse::csv::{self, CsvError, CsvLimits};
+use ryn_parse::markup;
 use time::macros::format_description;
 use time::{Date, OffsetDateTime};
 
-use crate::goodreads::{is_id, precise_rating, shelf_state};
+use crate::goodreads::{CUT_REVIEW, is_id, precise_rating, shelf_state};
 use crate::{BookState, MAX_REVIEW, RemoteBook};
 
 pub use ryn_api::MAX_GOODREADS_EXPORT_BYTES as MAX_EXPORT_BYTES;
@@ -17,6 +18,17 @@ const MAX_FIELDS: usize = 64;
 // not ui text: the column names of the export of Goodreads.
 pub const NEEDED_COLUMNS: [&str; 4] = ["Book Id", "Title", "Exclusive Shelf", "My Review"];
 
+/// Fewer than the 300 characters of the API, which can count white space and markup in another way.
+const REVIEW_START: usize = 250;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ExportBook {
+    pub book: RemoteBook,
+    /// `Some` if the API gives only the start of the review: the fewest characters of its text,
+    /// without white space.
+    pub review_start: Option<usize>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ExportError {
     #[error("the file is not CSV: {0}")]
@@ -27,7 +39,7 @@ pub enum ExportError {
     TooLarge,
 }
 
-pub fn read_export(text: &str) -> Result<Vec<RemoteBook>, ExportError> {
+pub fn read_export(text: &str) -> Result<Vec<ExportBook>, ExportError> {
     if text.len() > MAX_EXPORT_BYTES {
         return Err(ExportError::TooLarge);
     }
@@ -79,7 +91,7 @@ struct Columns {
 }
 
 impl Columns {
-    fn book(&self, row: &[String]) -> Option<RemoteBook> {
+    fn book(&self, row: &[String]) -> Option<ExportBook> {
         let field = |column: Option<usize>| -> &str {
             column
                 .and_then(|i| row.get(i))
@@ -110,7 +122,7 @@ impl Columns {
             .into_iter()
             .find_map(|column| isbn_of(field(column)));
         let review = review_text(field(self.review));
-        Some(RemoteBook {
+        let book = RemoteBook {
             remote_id: remote_id.to_owned(),
             work_id: None,
             review_id: None,
@@ -129,6 +141,10 @@ impl Columns {
             },
             review_cut: false,
             updated_at: None,
+        };
+        Some(ExportBook {
+            book,
+            review_start: review_start(field(self.review)),
         })
     }
 }
@@ -155,18 +171,10 @@ fn review_text(cell: &str) -> Option<String> {
     while let Some(start) = rest.find('<') {
         text.push_str(&rest[..start]);
         let tail = &rest[start..];
-        let lower: String = tail
-            .chars()
-            .take(6)
-            .collect::<String>()
-            .to_ascii_lowercase();
-        let br = ["<br />", "<br/>", "<br>"]
-            .into_iter()
-            .find(|tag| lower.starts_with(tag));
-        match br {
-            Some(tag) => {
+        match line_break(tail) {
+            Some(len) => {
                 text.push('\n');
-                rest = &tail[tag.len()..];
+                rest = &tail[len..];
             }
             None => {
                 text.push('<');
@@ -181,6 +189,42 @@ fn review_text(cell: &str) -> Option<String> {
         text.trim().to_owned()
     };
     (text.len() <= MAX_REVIEW && text.chars().any(|c| !c.is_whitespace())).then_some(text)
+}
+
+fn line_break(text: &str) -> Option<usize> {
+    ["<br />", "<br/>", "<br>"].into_iter().find_map(|tag| {
+        text.get(..tag.len())
+            .is_some_and(|start| start.eq_ignore_ascii_case(tag))
+            .then_some(tag.len())
+    })
+}
+
+/// The API counts no line break.
+fn review_start(cell: &str) -> Option<usize> {
+    let (mut at, mut count, mut end) = (0, 0, 0);
+    while let Some(c) = cell[at..].chars().next() {
+        at += line_break(&cell[at..]).unwrap_or_else(|| {
+            count += 1;
+            c.len_utf8()
+        });
+        if count <= REVIEW_START {
+            end = at;
+        }
+    }
+    if count < CUT_REVIEW {
+        return None;
+    }
+    let mut from = 0;
+    while from < end
+        && let Some(tag) = markup::next_tag(&cell[from..])
+    {
+        if from + tag.end > end {
+            end = end.min(from + tag.start);
+        }
+        from += tag.end;
+    }
+    let text = review_text(&cell[..end]).unwrap_or_default();
+    Some(text.chars().filter(|c| !c.is_whitespace()).count())
 }
 
 fn export_date(cell: &str) -> Option<Timestamp> {

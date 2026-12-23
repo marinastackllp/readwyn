@@ -1,13 +1,15 @@
 use ryn_text::text;
 use std::collections::{HashMap, HashSet};
 
-use ryn_formats::{ChapterText, Token, Tokenizer, count_words, decode_text_file, local_name};
+use ryn_formats::{
+    ChapterText, Token, Tokenizer, count_words, decode_text_file, encode_text_file, local_name,
+};
 
 use super::refs::{Target, references, rewrite_markup, start_tag};
 use super::source::{Source, SourceItem, directory};
 use super::{NewBook, overlay};
 use crate::ConvertError;
-use crate::epub_out::{Item, Overlay, Package, SpineRef, TocEntry, relative};
+use crate::epub_out::{Item, Overlay, Package, SpineRef, TocEntry, is_own_file, relative};
 
 const VOID: [&str; 13] = [
     "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track",
@@ -64,7 +66,9 @@ fn spine_pages(source: &Source) -> Vec<(&SourceItem, bool, Option<String>)> {
         .into_iter()
         .filter(|(_, item)| {
             item.is_document()
-                || (source.ncx.as_ref() != Some(&item.full) && source.data(&item.full).is_some())
+                || (source.ncx.as_ref() != Some(&item.full)
+                    && !is_own_file(&item.full, &source.opf)
+                    && source.data(&item.full).is_some())
         })
         .map(|(s, item)| (item, s.linear, s.properties.clone()))
         .collect()
@@ -519,7 +523,10 @@ fn take_files<'a>(
         let Some(item) = source.item_at(&path) else {
             continue;
         };
-        if spine_docs.contains(item.full.as_str()) || !taken.insert(item.full.clone()) {
+        if spine_docs.contains(item.full.as_str())
+            || is_own_file(&item.full, &source.opf)
+            || !taken.insert(item.full.clone())
+        {
             continue;
         }
         if let Some(data) = source.data(&item.full)
@@ -611,7 +618,7 @@ fn write_part(
                 file_properties(item)
             },
             fallback: None,
-            data: whole.cloned().unwrap_or_else(|| html.into_bytes()),
+            data: whole.cloned().unwrap_or_else(|| encode_text_file(html)),
         });
     }
     let mut taken: HashSet<String> = in_book.keys().map(|k| (*k).to_owned()).collect();
@@ -689,13 +696,13 @@ fn write_part(
             properties: file_properties(item),
             fallback: kept_fallback(item),
             data: match cut.remove(item.full.as_str()).or(rewritten) {
-                Some(kept) => kept.into_bytes(),
+                Some(kept) => encode_text_file(kept),
                 None => data.clone(),
             },
         });
     }
     let toc = part_toc(&source.toc, &mut resolve, source, &dir, &in_book);
-    let mut metadata = super::metadata(book, &source.languages);
+    let mut metadata = super::metadata(book, &source.languages, &source.rendition);
     if !overlays.is_empty() {
         overlay::add_classes(&mut metadata, source);
     }

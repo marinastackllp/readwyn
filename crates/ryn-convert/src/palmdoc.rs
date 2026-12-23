@@ -54,35 +54,71 @@ pub fn text(section: &Section) -> Result<String, ConvertError> {
     Ok(ryn_formats::decode_cp1252(&section.text()?))
 }
 
-fn paragraph_starts(chars: &[char]) -> Vec<usize> {
-    let lines = chars.iter().filter(|&&c| c == '\n').count().max(1);
-    let mut blank_lines = 0usize;
-    let mut newlines_in_run = 0usize;
-    for &c in chars {
-        if c == '\n' {
-            newlines_in_run += 1;
-            if newlines_in_run == 2 {
-                blank_lines += 1;
-            }
-        } else if !c.is_whitespace() {
-            newlines_in_run = 0;
+/// In characters.
+const WIDEST_WRAP: usize = 140;
+
+struct TextLine {
+    start: usize,
+    /// In characters, with the indent.
+    length: usize,
+    first_word: usize,
+    after_blank_line: bool,
+}
+
+fn text_lines(chars: &[char]) -> Vec<TextLine> {
+    let mut lines: Vec<TextLine> = Vec::new();
+    let mut from = 0;
+    let mut blank = false;
+    for line in chars.split(|&c| c == '\n') {
+        if let Some(indent) = line.iter().position(|c| !c.is_whitespace()) {
+            let text = &line[indent..];
+            let last = text.iter().rposition(|c| !c.is_whitespace());
+            let word = text.iter().position(|c| c.is_whitespace());
+            lines.push(TextLine {
+                start: from + indent,
+                length: indent + last.map_or(0, |i| i + 1),
+                first_word: word.unwrap_or(text.len()),
+                after_blank_line: blank && !lines.is_empty(),
+            });
+            blank = false;
+        } else {
+            blank = true;
         }
+        from += line.len() + 1;
     }
-    let by_blank_lines = blank_lines * 50 >= lines;
+    lines
+}
+
+/// `None`: each line is a whole paragraph.
+fn wrap_width(lines: &[TextLine]) -> Option<usize> {
+    let mut lengths: Vec<usize> = lines.iter().map(|line| line.length).collect();
+    let nine_of_ten = (lengths.len() * 9 / 10).min(lengths.len().checked_sub(1)?);
+    let (_, &mut width, _) = lengths.select_nth_unstable(nine_of_ten);
+    (width <= WIDEST_WRAP).then_some(width)
+}
+
+/// Wrapped lines of a proportional font differ in their count of characters: a line is full from
+/// four fifths of the column.
+fn is_wrapped(lines: &[TextLine], width: usize) -> bool {
+    let longest = lines.iter().map(|line| line.length).max().unwrap_or(0);
+    let column = longest.min(width);
+    let full = lines
+        .windows(2)
+        .filter(|pair| (pair[0].length + 1 + pair[1].first_word) * 5 > column * 4)
+        .count();
+    longest * 2 >= width && full * 2 >= lines.len()
+}
+
+fn paragraph_starts(chars: &[char]) -> Vec<usize> {
+    let lines = text_lines(chars);
+    let line_breaks = chars.iter().filter(|&&c| c == '\n').count().max(1);
+    let blank_lines = lines.iter().filter(|line| line.after_blank_line).count();
+    let width = wrap_width(&lines).filter(|_| blank_lines * 50 >= line_breaks);
     let mut starts = Vec::new();
-    let mut newlines = 0usize;
-    let mut seen_text = false;
-    for (i, &c) in chars.iter().enumerate() {
-        if c == '\n' {
-            newlines += 1;
-        } else if !c.is_whitespace() {
-            let needed = if by_blank_lines { 2 } else { 1 };
-            if !seen_text || newlines >= needed {
-                starts.push(i);
-            }
-            seen_text = true;
-            newlines = 0;
-        }
+    for block in lines.chunk_by(|_, next| !next.after_blank_line) {
+        let one_paragraph = width.is_some_and(|width| is_wrapped(block, width));
+        let count = if one_paragraph { 1 } else { block.len() };
+        starts.extend(block[..count].iter().map(|line| line.start));
     }
     starts
 }

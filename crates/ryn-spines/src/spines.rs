@@ -1,6 +1,6 @@
 use ryn_text::text;
 use std::fs;
-use std::io::Cursor;
+use std::io::{self, Cursor};
 use std::path::{Path, PathBuf};
 use std::thread;
 
@@ -11,6 +11,7 @@ use ryn_api::{
     ApiError, ApiResult, BookDetail, BookId, Format, Library3dSpine, LibraryId, Rgb,
     SPINE_IMAGE_HEIGHT, SPINE_IMAGE_WIDTH, SpineKind, SpineOrigin, SpinePreview,
 };
+use ryn_formats::FormatError;
 use ryn_store::{BlobRef, BlobStore, Event};
 
 use crate::{MAX_THREADS, SpinesHost, blobs, config, covers, store_error, with_store};
@@ -25,25 +26,47 @@ const INK_KEY: &str = "readwyn-ink";
 const PANEL_KEY: &str = "readwyn-panel";
 
 pub fn book_file_spine(path: &Path, format: Format) -> Option<SpinePreview> {
-    let found = std::panic::catch_unwind(|| ryn_formats::read_spine(path, format))
-        .ok()?
-        .ok()??;
-    let mut preview = checked_spine(&found.bytes).ok()?;
-    preview.origin = SpineOrigin::BookFile;
-    Some(preview)
+    read_file_spine(path, format).ok().flatten()
+}
+
+fn read_file_spine(path: &Path, format: Format) -> io::Result<Option<SpinePreview>> {
+    let found = match std::panic::catch_unwind(|| ryn_formats::read_spine(path, format)) {
+        Ok(Ok(found)) => found,
+        // An I/O error without a code of the system is a damaged archive.
+        Ok(Err(FormatError::Io(e))) if e.raw_os_error().is_some() => return Err(e),
+        Ok(Err(_)) | Err(_) => None,
+    };
+    Ok(found
+        .and_then(|found| checked_spine(&found.bytes).ok())
+        .map(|preview| SpinePreview {
+            origin: SpineOrigin::BookFile,
+            ..preview
+        }))
 }
 
 pub fn blob_file_spine(path: &Path, format: Format) -> Option<SpinePreview> {
-    blobs::check(path).ok()?;
-    book_file_spine(path, format)
+    read_blob_spine(path, format).ok().flatten()
+}
+
+fn read_blob_spine(path: &Path, format: Format) -> io::Result<Option<SpinePreview>> {
+    match blobs::check(path) {
+        Ok(()) => read_file_spine(path, format),
+        Err(_) => Ok(None),
+    }
 }
 
 pub fn spine_of_files(detail: &BookDetail) -> ApiResult<SpinePreview> {
-    detail
-        .files
-        .iter()
-        .find_map(|file| blob_file_spine(&file.path, file.format))
-        .ok_or_else(|| ApiError::not_found(text!("core-spine-none")))
+    let mut fault = None;
+    for file in &detail.files {
+        match read_blob_spine(&file.path, file.format) {
+            Ok(Some(spine)) => return Ok(spine),
+            Ok(None) => {}
+            Err(e) => {
+                fault.get_or_insert_with(|| config::io_error(&file.path, e));
+            }
+        }
+    }
+    Err(fault.unwrap_or_else(|| ApiError::not_found(text!("core-spine-none"))))
 }
 
 pub fn checked_spine(bytes: &[u8]) -> ApiResult<SpinePreview> {
@@ -139,7 +162,10 @@ pub fn file_has_spine(host: &dyn SpinesHost, detail: &BookDetail) -> bool {
         {
             return *known;
         }
-        let found = blob_file_spine(&file.path, file.format).is_some();
+        let Ok(found) = read_blob_spine(&file.path, file.format) else {
+            return false;
+        };
+        let found = found.is_some();
         host.spines_fields()
             .file_spines
             .lock()
@@ -342,7 +368,7 @@ fn keep(file: &Path, bytes: &[u8]) {
 }
 
 pub fn printed_image(spine: &Path) -> Option<Vec<u8>> {
-    let image = covers::decode_cover(spine, SPINE_IMAGE_WIDTH, SPINE_IMAGE_HEIGHT)?;
+    let image = covers::decode_cover(spine, SPINE_IMAGE_WIDTH, SPINE_IMAGE_HEIGHT).ok()??;
     let image = image.resize_exact(SPINE_IMAGE_WIDTH, SPINE_IMAGE_HEIGHT, FilterType::Lanczos3);
     let rgb = on_white(image);
     let mut out = Cursor::new(Vec::new());
@@ -365,7 +391,7 @@ fn on_white(image: DynamicImage) -> image::RgbImage {
 }
 
 pub fn ground_image(cover: &Path) -> Option<(Vec<u8>, Rgb, Option<Rgb>)> {
-    let image = covers::decode_cover(cover, covers::GRID.width, covers::GRID.height)?;
+    let image = covers::decode_cover(cover, covers::GRID.width, covers::GRID.height).ok()??;
     let rgb = image.into_rgb8();
     let ground = std::panic::catch_unwind(|| {
         ryn_library3d::ground::ground(rgb.width(), rgb.height(), rgb.as_raw())

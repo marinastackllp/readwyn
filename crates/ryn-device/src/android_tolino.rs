@@ -16,6 +16,14 @@ pub fn device_key(id: &str) -> String {
 // Not UI text: the name of a folder of the device.
 pub const BOOKS: &str = "Books";
 
+// Not UI text: the name of a folder of the device.
+pub const APP_FOLDER: &str = ".tolino";
+
+// Not UI text: the path of a file of the device.
+const DEVICE_XML: &str = ".adobe-digital-editions/device.xml";
+
+pub const SYNC_FILES: [&str; 2] = [DEVICE_XML, notes::NOTES];
+
 // Not UI text: the extensions of the files of the device.
 pub const BOOK_EXTENSIONS: [&str; 3] = ["epub", "pdf", "txt"];
 
@@ -48,7 +56,7 @@ pub fn is_android_tolino(mount: &Path) -> bool {
     if mount.join(".kobo").exists() {
         return false;
     }
-    mount.join(".tolino").is_dir() || device_xml(mount).is_some_and(|xml| xml.tolino)
+    mount.join(APP_FOLDER).is_dir() || device_xml(mount).is_some_and(|xml| xml.tolino)
 }
 
 pub fn detect_in(mount_roots: &[PathBuf]) -> Vec<AndroidTolino> {
@@ -100,22 +108,15 @@ impl AndroidTolino {
     }
 
     pub fn book_paths(&self) -> Vec<String> {
-        let searched = |folder: &str| {
-            let top = folder.split('/').next().unwrap_or(folder);
-            SEARCHED.iter().any(|s| s.eq_ignore_ascii_case(top))
-                && !folder
-                    .split('/')
-                    .any(|part| part.starts_with('.') || part.starts_with('$'))
-        };
-        crate::files::files_below(&self.mount, &searched)
-            .into_iter()
-            .filter(|path| {
-                let name = path.rsplit('/').next().unwrap_or(path);
-                !name.starts_with('.')
-                    && !path.eq_ignore_ascii_case(notes::NOTES)
-                    && is_book_name(name)
-            })
-            .collect()
+        let mut files = crate::files::files_below(&self.mount, &is_searched);
+        files.retain(|path| is_listed(path));
+        files
+    }
+
+    pub fn book_paths_checked(&self) -> Result<Vec<String>, DeviceError> {
+        let mut files = crate::files::files_below_checked(&self.mount, &is_searched)?;
+        files.retain(|path| is_listed(path));
+        Ok(files)
     }
 
     /// A read that fails is an error, so that a sync does not take the entries as gone.
@@ -187,6 +188,19 @@ impl AndroidTolino {
     }
 }
 
+fn is_searched(folder: &str) -> bool {
+    let top = folder.split('/').next().unwrap_or(folder);
+    SEARCHED.iter().any(|s| s.eq_ignore_ascii_case(top))
+        && !folder
+            .split('/')
+            .any(|part| part.starts_with('.') || part.starts_with('$'))
+}
+
+fn is_listed(path: &str) -> bool {
+    let name = path.rsplit('/').next().unwrap_or(path);
+    !name.starts_with('.') && !path.eq_ignore_ascii_case(notes::NOTES) && is_book_name(name)
+}
+
 pub fn is_book_name(name: &str) -> bool {
     Path::new(name)
         .extension()
@@ -229,8 +243,7 @@ pub fn device_path(
 }
 
 fn device_xml(mount: &Path) -> Option<DeviceXml> {
-    // Not UI text: the path of a file of the device.
-    let path = mount.join(".adobe-digital-editions/device.xml");
+    let path = mount.join(DEVICE_XML);
     let bytes = crate::files::read_device_file(&path, MAX_DEVICE_XML)?;
     let text = String::from_utf8(bytes).ok()?;
     parse_device_xml(&text)

@@ -418,6 +418,22 @@ fn doctype_end(text: &[u8], from: usize) -> (usize, usize) {
     (text.len(), values)
 }
 
+/// The XML declaration, a document type, and comments can come before the `svg` element.
+const SVG_HEAD: usize = 64 * 1024;
+
+pub fn is_svg(bytes: &[u8]) -> bool {
+    let text = ryn_parse::bytes::without_utf8_bom(bytes);
+    let start = text
+        .iter()
+        .position(|b| !b.is_ascii_whitespace())
+        .unwrap_or(text.len());
+    let head = &text[start..text.len().min(start.saturating_add(SVG_HEAD))];
+    let svg = head
+        .windows(4)
+        .any(|window| window == b"<svg" || window == b":svg");
+    head.starts_with(b"<") && svg
+}
+
 fn svg_text(bytes: &[u8]) -> Result<Vec<u8>, SvgRefusal> {
     let limit = MAX_SVG_BYTES as usize;
     if bytes.starts_with(&[0x1F, 0x8B]) {

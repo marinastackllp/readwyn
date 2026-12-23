@@ -1,7 +1,7 @@
 use ryn_api::{Annotation, BookDetail, BookId};
 
 use super::state::{BookState, BookTarget, NoteEdit};
-use crate::state::ViewState;
+use crate::state::{Screen, ViewState};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct HighlightsDialog {
@@ -142,6 +142,13 @@ impl ViewState {
         self.show_highlights_of(shown, detail.row.id);
         self.book.highlights = Some(HighlightsDialog::of(detail));
         kept
+    }
+
+    /// `None` while the Notebook loads another book than the one whose highlights it has.
+    pub fn shown_highlights(&self) -> Option<&HighlightsDialog> {
+        let dialog = self.book.highlights.as_ref()?;
+        (self.screen != Screen::Notebook || self.notebook.book == Some(dialog.book))
+            .then_some(dialog)
     }
 
     pub fn highlight_target(&self) -> Option<BookTarget> {

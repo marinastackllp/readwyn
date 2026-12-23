@@ -1,6 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use std::io::Write;
 
+use ryn_formats::encode_text_file;
 use ryn_formats::safe_markup::FileRules;
 use ryn_parse::{escape, percent};
 use zip::write::SimpleFileOptions;
@@ -177,15 +178,19 @@ pub fn font_extension(bytes: &[u8]) -> &'static str {
 
 pub use ryn_formats::refs::relative;
 
+pub(crate) fn attribute(name: &str, value: &str, out: &mut String) {
+    out.push(' ');
+    out.push_str(name);
+    out.push_str("=\"");
+    escape::write_attr(&xml_text(value), out);
+    out.push('"');
+}
+
 fn tag(out: &mut String, name: &str, attrs: &[(&str, &str)], text: Option<&str>) {
     out.push('<');
     out.push_str(name);
     for (n, v) in attrs {
-        out.push(' ');
-        out.push_str(n);
-        out.push_str("=\"");
-        escape::write_attr(&xml_text(v), out);
-        out.push('"');
+        attribute(n, v, out);
     }
     match text {
         Some(t) => {
@@ -212,7 +217,7 @@ fn clean_item(dir: &str, item: &mut Item) {
         .retain(|p| p != "scripted" && p != "remote-resources");
     let cleaned = rules.clean(&text, &path);
     if cleaned != text {
-        item.data = cleaned.into_bytes();
+        item.data = encode_text_file(cleaned);
     }
 }
 
@@ -333,7 +338,7 @@ impl Package {
             entries.push((join(&self.dir, &item.href), &item.data, compress));
         }
         // `merge_archive` does not check the names.
-        let mut names: HashSet<&str> = HashSet::from(["mimetype", "META-INF/container.xml"]);
+        let mut names: HashSet<&str> = HashSet::from(OWN_FILES);
         if let Some((name, ..)) = entries.iter().find(|(name, ..)| !names.insert(name)) {
             // Not UI text: a detail of the converter, for developers.
             return Err(zip_error(zip::result::ZipError::InvalidArchive(
@@ -391,14 +396,10 @@ impl Package {
         let mut out = String::from("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n");
         out.push_str("<package xmlns=\"http://www.idpf.org/2007/opf\" version=\"3.0\" unique-identifier=\"uid\"");
         if let Some(lang) = &m.lang {
-            out.push_str(" xml:lang=\"");
-            escape::write_attr(lang, &mut out);
-            out.push('"');
+            attribute("xml:lang", lang, &mut out);
         }
         if let Some(dir) = &m.direction {
-            out.push_str(" dir=\"");
-            escape::write_attr(dir, &mut out);
-            out.push('"');
+            attribute("dir", dir, &mut out);
         }
         out.push_str(">\n<metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\">\n");
         tag(&mut out, "dc:identifier", &[("id", "uid")], Some(&m.uid));
@@ -559,9 +560,7 @@ impl Package {
         escape::write_attr(ncx_id, &mut out);
         out.push('"');
         if let Some(p) = &self.page_progression {
-            out.push_str(" page-progression-direction=\"");
-            escape::write_attr(p, &mut out);
-            out.push('"');
+            attribute("page-progression-direction", p, &mut out);
         }
         out.push_str(">\n");
         for s in &self.spine {
@@ -602,11 +601,8 @@ impl Package {
             "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:epub=\"http://www.idpf.org/2007/ops\"",
         );
         if let Some(lang) = lang {
-            out.push_str(" xml:lang=\"");
-            escape::write_attr(lang, &mut out);
-            out.push_str("\" lang=\"");
-            escape::write_attr(lang, &mut out);
-            out.push('"');
+            attribute("xml:lang", lang, &mut out);
+            attribute("lang", lang, &mut out);
         }
         out.push_str(">\n<head>\n<meta charset=\"utf-8\"/>\n<title>");
         escape::write_text(&xml_text(title), &mut out);
@@ -681,9 +677,7 @@ impl Package {
             "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<ncx xmlns=\"http://www.daisy.org/z3986/2005/ncx/\" version=\"2005-1\"",
         );
         if let Some(lang) = lang {
-            out.push_str(" xml:lang=\"");
-            escape::write_attr(lang, &mut out);
-            out.push('"');
+            attribute("xml:lang", lang, &mut out);
         }
         out.push_str(">\n<head>\n");
         tag(
@@ -729,6 +723,13 @@ impl Package {
     }
 }
 
+pub(crate) const OWN_FILES: [&str; 2] = ["mimetype", "META-INF/container.xml"];
+
+/// The manifest of some books lists such a file: it cannot be an item.
+pub(crate) fn is_own_file(path: &str, opf: &str) -> bool {
+    path == opf || OWN_FILES.iter().any(|own| own.eq_ignore_ascii_case(path))
+}
+
 pub fn join(dir: &str, href: &str) -> String {
     let mut parts: Vec<&str> = dir.split('/').filter(|p| !p.is_empty()).collect();
     for p in href.split('/') {
@@ -743,6 +744,10 @@ pub fn join(dir: &str, href: &str) -> String {
     parts.join("/")
 }
 
+/// Each look hashes the text before it, so a fragment of a million `#` would take hours. A real
+/// name has one or two.
+const MAX_PATH_HASHES: usize = 16;
+
 /// A file name can hold `#` (`C#.xhtml`), so the path ends at the first `#` before which `is_file`
 /// knows a file.
 pub(crate) fn split_reference(href: &str, is_file: impl Fn(&str) -> bool) -> (&str, Option<&str>) {
@@ -750,6 +755,7 @@ pub(crate) fn split_reference(href: &str, is_file: impl Fn(&str) -> bool) -> (&s
         return (href, None);
     }
     href.match_indices('#')
+        .take(MAX_PATH_HASHES)
         .map(|(i, _)| i)
         .find(|&i| is_file(&href[..i]))
         .or_else(|| href.find('#'))

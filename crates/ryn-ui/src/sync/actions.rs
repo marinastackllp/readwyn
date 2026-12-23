@@ -194,6 +194,9 @@ impl LibraryWindow {
                 if follow.refresh {
                     view.refresh(cx);
                 }
+                if view.state.screen == Screen::Notebook {
+                    view.load_notebook_books(cx);
+                }
                 if follow.load_device_contents {
                     view.load_device_contents(cx);
                 }

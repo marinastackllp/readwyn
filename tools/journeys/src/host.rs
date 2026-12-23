@@ -704,6 +704,30 @@ fn wake(incus: &Incus, name: &str, vm: &str, mut shell: String) -> Result<()> {
     }
 }
 
+/// A new session of GNOME starts in its overview, in which no window is active: a journey then
+/// finds no open dialog.
+fn close_overview(incus: &Incus, name: &str, vm: &str) -> Result<()> {
+    let overview = |method: &str, value: &str| {
+        format!(
+            "gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell \
+             --method org.freedesktop.DBus.Properties.{method} org.gnome.Shell OverviewActive {value}"
+        )
+    };
+    // The start of the session can open the overview after the first close.
+    let script = format!(
+        "{} && sleep 2 && {} | grep -q false",
+        overview("Set", "'<false>'"),
+        overview("Get", "")
+    );
+    let args = linux_user_exec(name, &script);
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    crate::wait::until(DRAW_LIMIT, Duration::from_secs(1), || {
+        incus_call(incus, &args)
+            .map(|_| ())
+            .map_err(|e| format!("{vm}: the overview of GNOME stays open: {e}"))
+    })
+}
+
 fn incus_call(incus: &Incus, args: &[&str]) -> Result<Vec<u8>> {
     let what = format!(
         "incus {}",
@@ -803,6 +827,7 @@ fn linux_vm(
     let begin = Instant::now();
     install_linux(&incus, &name, run)?;
     wake(&incus, &name, &vm, shell).map_err(not_started)?;
+    close_overview(&incus, &name, &vm).map_err(not_started)?;
     let old_screen = match &options.screen {
         Some(size) => Some(set_screen(&incus, &name, size)?),
         None => None,

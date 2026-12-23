@@ -571,6 +571,10 @@ fn a_send_to_a_named_e_reader_never_goes_to_another_one() {
         let report = b.client.send_to_mounted_device(library, &[dune], &named);
         assert_eq!(report.unwrap().copied, [dune]);
         assert!(named.join(path).is_file());
+        for (mount, books) in [(&first, vec![]), (&named, vec![dune])] {
+            let contents = b.client.mounted_device_books(library, mount).unwrap();
+            assert_eq!(contents.in_library, books, "{mount:?}");
+        }
 
         std::fs::remove_dir_all(&named).unwrap();
         let gone = b.client.send_to_mounted_device(library, &[dune], &named);
@@ -1578,5 +1582,91 @@ fn the_books_of_an_e_reader_come_into_the_library_of_another_mac() {
     assert!(
         in_app.iter().eq(jobs.iter().filter(|job| here(job))),
         "{in_app:?}"
+    );
+}
+
+#[test]
+fn an_android_tolino_works_through_another_mac() {
+    use ryn_fixtures::mtp::{Band, TOLINO_BOOK, TOLINO_HIGHLIGHT};
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let library = a.library_with_books();
+    b.pair_with(&a, Level::Reading);
+    let emma = a.book_titled(&library, "Emma");
+    let mount = b.paths.mount_roots[0].join("tolino");
+    ryn_fixtures::mtp::write_device(Band::TolinoA4, &mount).unwrap();
+    let kept = ["notes.txt", TOLINO_BOOK].map(|path| std::fs::read(mount.join(path)).unwrap());
+
+    let listed = b.client.device_books(&library).unwrap();
+    assert_eq!(listed.in_library, [emma], "{listed:?}");
+    b.sync(&library, &mount, SyncDirection::FromDevice);
+    let annotations = a.client.book(&library, emma).unwrap().annotations;
+    assert!(
+        annotations
+            .iter()
+            .any(|h| h.source == "tolino" && h.text == TOLINO_HIGHLIGHT),
+        "{annotations:?}"
+    );
+    b.client.sync_counts(&library, &mount).unwrap();
+    b.preview(&library, &mount, SyncDirection::ToDevice);
+
+    let report = b.client.send_to_device(&library, &[PIRANESI]).unwrap();
+    assert_eq!(report.copied, [PIRANESI], "{report:?}");
+    let files = b.client.device_files(&library, PIRANESI).unwrap();
+    assert_eq!(files.len(), 1, "{files:?}");
+    let sent = mount.join(&files[0].path);
+    let meta = ryn_formats::read_metadata(&sent, Format::Epub).unwrap();
+    assert_eq!(meta.title.as_deref(), Some("Piranesi"));
+    let again = b.client.send_to_device(&library, &[PIRANESI]).unwrap();
+    assert_eq!(again.already_on_device, [PIRANESI], "{again:?}");
+
+    b.client
+        .remove_from_device(&library, PIRANESI, &mount)
+        .unwrap();
+    assert!(!sent.exists());
+    let now = ["notes.txt", TOLINO_BOOK].map(|path| std::fs::read(mount.join(path)).unwrap());
+    assert!(now == kept, "a file of the Tolino changed");
+}
+
+#[test]
+fn your_devices_through_another_computer_lists_a_tolino_book_whose_file_name_the_copy_cannot_hold()
+{
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let library = a.library_with_books();
+    b.pair_with(&a, Level::Reading);
+    b.client.set_copy_name_limit(COPY_NAME_LIMIT);
+    let emma = a.book_titled(&library, "Emma");
+    let mount = b.paths.mount_roots[0].join("tolino");
+    let long = |name: &str| format!("Books/{}.epub", name.repeat(4));
+    let other = ryn_fixtures::BookSpec::new("Provenance", "Ann Leckie");
+    std::fs::create_dir_all(mount.join(".tolino")).unwrap();
+    std::fs::create_dir_all(mount.join("Books")).unwrap();
+    for (name, spec) in [("吾輩は猫である", spec_of(3)), ("坊っちゃんの本", other)] {
+        std::fs::write(mount.join(long(name)), ryn_fixtures::books::epub(&spec)).unwrap();
+    }
+
+    let contents = b.client.device_books(&library).unwrap();
+    assert_eq!(contents.in_library, [emma], "{contents:?}");
+    let [listed] = &contents.not_in_library[..] else {
+        panic!("{contents:?}");
+    };
+    assert_eq!(listed.path, long("坊っちゃんの本"));
+    assert_eq!(listed.title, "Provenance");
+    assert_eq!(listed.author.as_deref(), Some("Ann Leckie"));
+    assert!(listed.in_device_database);
+
+    let preview = b.preview(&library, &mount, SyncDirection::FromDevice);
+    let mut titles: Vec<&str> = preview
+        .left_out_rows
+        .iter()
+        .map(|row| row.book_title.as_str())
+        .collect();
+    titles.sort_unstable();
+    assert_eq!(
+        titles,
+        ["Emma", "Provenance"],
+        "{:?}",
+        preview.left_out_rows
     );
 }

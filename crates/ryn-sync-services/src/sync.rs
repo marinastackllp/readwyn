@@ -56,13 +56,14 @@ pub(crate) fn sync_words(service: &str, error: &SyncError) -> String {
 /// The lock of `pending_auth` stays held for the exchange: a second finish (a second click) waits,
 /// then finds the account connected.
 pub(crate) fn finish_connect(
-    pending_auth: &Mutex<HashMap<String, PendingAuth>>,
+    pending_auth: &Mutex<()>,
     secrets: &dyn SecretStore,
     service: &dyn SyncService,
+    now: Timestamp,
 ) -> ApiResult<()> {
-    let mut pending_auth = pending_auth.lock();
+    let _turn = pending_auth.lock();
     let key = secret_key(service);
-    let Some(pending) = pending_auth.get(service.id()).cloned() else {
+    let Some(pending) = started(secrets, service, now)? else {
         return match secrets.get(&key).map_err(ApiError::other)? {
             Some(_) => Ok(()),
             None => Err(ApiError::invalid(text!(
@@ -76,8 +77,47 @@ pub(crate) fn finish_connect(
         .map_err(sync_error(service.name()))?;
     let json = serde_json::to_string(&credentials).map_err(|e| ApiError::other(e.to_string()))?;
     secrets.set(&key, &json).map_err(ApiError::other)?;
-    pending_auth.remove(service.id());
+    // The account is connected: a start that stays for its day is no fault of the finish.
+    let _ = secrets.delete(&started_key(service));
     Ok(())
+}
+
+/// In milliseconds.
+const STARTED_LIFETIME: i64 = 86_400_000;
+
+pub(crate) fn started_key(service: &dyn SyncService) -> String {
+    format!("{}.started-connection", service.id())
+}
+
+/// The next process that holds the libraries can finish the connection.
+pub(crate) fn keep_started(
+    secrets: &dyn SecretStore,
+    service: &dyn SyncService,
+    pending: &PendingAuth,
+    now: Timestamp,
+) -> ApiResult<()> {
+    let json =
+        serde_json::to_string(&(now, pending)).map_err(|e| ApiError::other(e.to_string()))?;
+    secrets
+        .set(&started_key(service), &json)
+        .map_err(ApiError::other)
+}
+
+fn started(
+    secrets: &dyn SecretStore,
+    service: &dyn SyncService,
+    now: Timestamp,
+) -> ApiResult<Option<PendingAuth>> {
+    let key = started_key(service);
+    let stored = secrets.get(&key).map_err(ApiError::other)?;
+    let kept = stored.and_then(|json| serde_json::from_str::<(Timestamp, PendingAuth)>(&json).ok());
+    match kept {
+        Some((at, _)) if now.0.saturating_sub(at.0) > STARTED_LIFETIME => {
+            secrets.delete(&key).map_err(ApiError::other)?;
+            Ok(None)
+        }
+        kept => Ok(kept.map(|(_, pending)| pending)),
+    }
 }
 
 pub(crate) fn secret_key(service: &dyn SyncService) -> String {
@@ -488,7 +528,7 @@ pub(crate) fn plan_books<'a>(
 fn has_whole_review(candidate: &Candidate, there: &ServiceBookState) -> bool {
     let same = |state: &ServiceBookState| state.same(there, &ServiceField::Review);
     let longer = |state: &ServiceBookState| {
-        !same(state) && state.same_on_service(there, &ServiceField::Review)
+        !same(state) && state.same_on_service(there, &ServiceField::Review, true)
     };
     match candidate.base.as_ref().map(|b| &b.state) {
         Some(base) if same(base) => false,
@@ -545,7 +585,9 @@ fn change_of(
             let mut from: Vec<ServiceField> = moved
                 .iter()
                 .filter(|f| **f != ServiceField::DateRead)
-                .filter(|f| **f != ServiceField::Review || !shown.same_on_service(&there, f))
+                .filter(|f| {
+                    **f != ServiceField::Review || !shown.same_on_service(&there, f, r.review_cut)
+                })
                 .cloned()
                 .collect();
             let with_status = moved.contains(&ServiceField::Status);
@@ -821,7 +863,9 @@ pub(crate) fn exchange(
         } else {
             p.candidate.base.as_ref().map(|b| &b.state)
         };
-        if let Some(whole) = whole.filter(|w| w.same_on_service(&on_service, &ServiceField::Review))
+        let cut = remote_book.is_some_and(|r| r.review_cut);
+        if let Some(whole) =
+            whole.filter(|w| w.same_on_service(&on_service, &ServiceField::Review, cut))
         {
             on_service.take(&ServiceField::Review, whole);
         }

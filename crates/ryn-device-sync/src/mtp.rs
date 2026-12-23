@@ -171,6 +171,12 @@ impl DeviceSync<'_> {
             && self.host.device_sync_fields().mtp.is_mirror(mount)
     }
 
+    /// `None` for a volume.
+    pub fn mtp_write_turn(&self, mount: &Path) -> Option<ryn_mtp::WriteTurn> {
+        self.holds_mtp_mirror(mount)
+            .then(|| self.host.device_sync_fields().mtp.write_turn(mount))
+    }
+
     pub fn mtp_refresh(&self, mount: &Path) -> ApiResult<()> {
         if !self.holds_mtp_mirror(mount) {
             return Ok(());
@@ -226,6 +232,7 @@ impl DeviceSync<'_> {
         if !self.holds_mtp_mirror(mount) {
             return Ok(());
         }
+        let _turn = self.mtp_write_turn(mount);
         self.mtp_refresh(mount)?;
         let device = self.ereader_at(mount)?;
         let not_there = || ApiError::not_found(text!("core-device-book-not-there"));

@@ -639,3 +639,99 @@ fn the_american_gave_up_gives_give_up_inside_give() {
         )
     );
 }
+
+fn made_up(text: &str, known: &[&str]) -> Entry {
+    let terms = |query: &str| {
+        known
+            .iter()
+            .filter(|term| query.starts_with(**term))
+            .map(|term| term.len())
+            .max()
+    };
+    parse(text, SOURCE, &terms).expect("an entry")
+}
+
+#[test]
+fn a_number_stays_in_the_headword_if_it_is_part_of_the_term() {
+    let headword = |text: &str| made_up(text, &["lead", "record", "Chapter 11"]).headword;
+    assert_eq!(
+        headword("911 | ˌnʌɪnwʌnˈwʌn | noun the telephone number for emergencies."),
+        "911"
+    );
+    assert_eq!(
+        headword("Chapter 11 | ˌtʃaptər ɪˈlɛv(ə)n | noun protection from creditors."),
+        "Chapter 11"
+    );
+    assert_eq!(
+        headword("Chapter 11 Chap·ter 11 | ˌCHaptər əˈlevən | noun protection from creditors."),
+        "Chapter 11"
+    );
+    assert_eq!(headword("lead 1 | lɛd | noun a heavy metal."), "lead");
+    assert_eq!(
+        headword("record 1 rec·ord 1 | ˈrekərd | noun a thing in writing."),
+        "record"
+    );
+    assert_eq!(
+        headword("record rec·ord 1 | ˈrekərd | noun a thing in writing."),
+        "record"
+    );
+}
+
+#[test]
+fn a_headword_of_one_word_said_twice_stays_whole() {
+    let headword = |text: &str| made_up(text, &[]).headword;
+    assert_eq!(
+        headword("Pago Pago | ˌpɑːɡəʊ ˈpɑːɡəʊ | the chief port of American Samoa."),
+        "Pago Pago"
+    );
+    assert_eq!(
+        headword("Walla Walla Wal·la Wal·la | ˌwälə ˈwälə | a city in Washington."),
+        "Walla Walla"
+    );
+    assert_eq!(
+        headword("a priori a pri·o·ri | ˌā prīˈôrī | adjective from theory."),
+        "a priori"
+    );
+}
+
+#[test]
+fn a_phrase_that_starts_with_a_name_is_a_phrase_of_its_own() {
+    let known = [
+        "for God's sake",
+        "God forbid",
+        "God willing",
+        "Rome was not built in a day",
+        "all roads lead to Rome",
+    ];
+    let god = made_up(
+        "god | ɡɒd | noun a deity. PHRASES for God's sake used to express impatience: hurry up. God willing, we leave soon. God forbid used to express a wish that a thing does not happen. God willing if all goes as one hopes.",
+        &known,
+    );
+    assert_eq!(terms(&god), ["for God's sake", "God forbid", "God willing"]);
+    let willing = phrase_entry(&god, "God willing").expect("the phrase");
+    assert_eq!(willing.parts[0].senses[0].text, "if all goes as one hopes");
+
+    let first = made_up(
+        "god | ɡɒd | noun a deity. PHRASES God forbid used to express a wish. God willing if all goes well.",
+        &known,
+    );
+    assert_eq!(terms(&first), ["God forbid", "God willing"]);
+
+    let rome = made_up(
+        "Rome | rəʊm | the capital of Italy. PHRASES all roads lead to Rome there are many ways to a goal. Rome was not built in a day a large task takes time.",
+        &known,
+    );
+    assert_eq!(
+        terms(&rome),
+        ["all roads lead to Rome", "Rome was not built in a day"]
+    );
+}
+
+#[test]
+fn an_example_that_starts_with_a_capital_is_not_a_phrase() {
+    let give = made_up(
+        "give | ɡɪv | verb hand over. PHRASES give someone five slap the hands of someone: Hail the hero. Give me five my man. give way yield. USAGE Give me is formal.",
+        &["give someone five", "give way", "Give me five"],
+    );
+    assert_eq!(terms(&give), ["give someone five", "give way"]);
+}

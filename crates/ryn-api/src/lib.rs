@@ -8,6 +8,7 @@ pub mod author_name;
 mod book;
 mod book_accessibility;
 mod book_files;
+mod book_link;
 pub mod calls;
 pub mod child;
 pub mod comic;
@@ -79,7 +80,7 @@ pub const MAX_BOOK_SHELVES: usize = 1000;
 
 pub use annotation::{
     Annotation, AnnotationAnchor, AnnotationContext, AnnotationKind, AnnotationLocation, Footnote,
-    HighlightChange, HighlightColor, PageNumber, SOURCE_MAC,
+    HighlightChange, HighlightColor, LabelPlace, PageNumber, SOURCE_MAC,
 };
 pub use appearance::{
     Accent, Accessibility, Appearance, LargerText, Scheme, StoredAccessibility, SystemAccessibility,
@@ -92,6 +93,7 @@ pub use book_accessibility::BookAccessibility;
 pub use book_files::{
     AddProgress, AddReport, AddStep, ConversionReport, FileCheck, SkipReason, check_by_extension,
 };
+pub use book_link::BookLink;
 pub use calls::Backend;
 #[cfg(feature = "test-support")]
 pub use calls::PartialBackend;

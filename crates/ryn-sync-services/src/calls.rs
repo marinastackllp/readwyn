@@ -11,8 +11,8 @@ use ryn_store::{Event, ServiceBase};
 use ryn_text::text;
 
 use crate::services::{
-    change_key, config_fault, credentials, know_key, note_service_sync, read_saved_key,
-    service_last_synced, service_sync_inputs, sync_service_by_id,
+    change_key, config_fault, credentials, forget_account, know_key, note_service_sync,
+    read_saved_key, service_last_synced, service_sync_inputs, sync_service_by_id,
 };
 use crate::{SyncHost, goodreads_import, sync};
 
@@ -41,12 +41,14 @@ pub fn begin_connect(host: &dyn SyncHost, service: &str) -> ApiResult<AuthStart>
     let pending = service
         .begin_auth()
         .map_err(sync::sync_error(service.name()))?;
-    let url = pending.url.clone();
-    host.sync_fields()
-        .pending_auth
-        .lock()
-        .insert(service.id().to_owned(), pending);
-    Ok(AuthStart { url })
+    let _turn = host.sync_fields().pending_auth.lock();
+    sync::keep_started(
+        host.secrets(),
+        service.as_ref(),
+        &pending,
+        host.clock().now(),
+    )?;
+    Ok(AuthStart { url: pending.url })
 }
 
 pub fn finish_connect(host: &dyn SyncHost, service: &str) -> ApiResult<()> {
@@ -56,14 +58,13 @@ pub fn finish_connect(host: &dyn SyncHost, service: &str) -> ApiResult<()> {
         &host.sync_fields().pending_auth,
         host.secrets(),
         service.as_ref(),
+        host.clock().now(),
     )
 }
 
 pub fn disconnect_service(host: &dyn SyncHost, service: &str) -> ApiResult<()> {
     let service = sync_service_by_id(host, service)?;
-    host.secrets()
-        .delete(&sync::secret_key(service.as_ref()))
-        .map_err(ApiError::other)
+    forget_account(host, service.as_ref())
 }
 
 pub fn set_service_key(host: &dyn SyncHost, service: &str, key: &ServiceKey) -> ApiResult<()> {

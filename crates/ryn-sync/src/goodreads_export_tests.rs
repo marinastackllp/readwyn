@@ -5,7 +5,8 @@ use super::*;
 const EXPORT: &str = include_str!("../tests/data/goodreads_library_export.csv");
 
 fn books() -> Vec<RemoteBook> {
-    read_export(EXPORT).unwrap()
+    let rows = read_export(EXPORT).unwrap();
+    rows.into_iter().map(|row| row.book).collect()
 }
 
 fn book(id: &str) -> RemoteBook {
@@ -127,7 +128,7 @@ fn a_row_without_a_book_id_is_no_book() {
         "Book Id,Title,Exclusive Shelf,My Review\n,No id,read,\nabc,Letters,read,\n7,Seven,read,\n";
     let books = read_export(text).unwrap();
     assert_eq!(books.len(), 1);
-    assert_eq!(books[0].title, "Seven");
+    assert_eq!(books[0].book.title, "Seven");
 }
 
 #[test]
@@ -138,4 +139,27 @@ fn a_review_with_markup_reads_as_html() {
     );
     assert_eq!(review_text("a<BR />b").as_deref(), Some("a\nb"));
     assert_eq!(review_text("  <br/>  ").as_deref(), None);
+}
+
+#[test]
+fn the_start_of_a_review_counts_its_characters_without_markup_and_white_space() {
+    assert_eq!(
+        review_start(&"x".repeat(289)),
+        None,
+        "the API gives it whole"
+    );
+    assert_eq!(review_start(&"x".repeat(290)), Some(250));
+    assert_eq!(review_start(&"x<br/>".repeat(290)), Some(250));
+    assert_eq!(review_start(&"x ".repeat(200)), Some(125));
+    let link = format!(
+        "Read <a href=\"{}\">it</a> {}",
+        "u".repeat(50),
+        "x".repeat(300)
+    );
+    // The link has 65 characters of markup.
+    assert_eq!(review_start(&link), Some(250 - 65 - 2));
+    let cut_link = format!("{}<a href=\"{}\">it</a>", "x".repeat(240), "u".repeat(90));
+    assert_eq!(review_start(&cut_link), Some(240));
+    let heart = format!("I <3 it.{}", "x".repeat(300));
+    assert_eq!(review_start(&heart), Some(250 - 2), "no tag");
 }

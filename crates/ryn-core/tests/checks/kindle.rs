@@ -1218,3 +1218,52 @@ fn a_note_from_the_kindle_keeps_its_lines_and_loses_its_controls() {
         .collect();
     assert_eq!(notes, ["First\n==========\nforgedtext\n# Heading"]);
 }
+
+#[test]
+fn a_new_clipping_of_a_repeated_phrase_gets_its_place_after_an_earlier_sync() {
+    const ONCE: &str = "Hope is a dangerous thing.";
+    const TWICE: &str = "Break the chains.";
+    let env = Env::new();
+    let lib = env.imported();
+    let filler = "The red sand moves under the helldivers of Lykos. ".repeat(20);
+    let mut spec = ryn_fixtures::books::BookSpec::new("Red Rising", "Pierce Brown");
+    spec.chapters = vec![
+        vec![TWICE.into(), filler.clone()],
+        vec![filler.clone(), ONCE.into(), filler],
+        vec![TWICE.into()],
+    ];
+    let file = env.file(
+        "Red Rising - Pierce Brown.epub",
+        &ryn_fixtures::books::epub(&spec),
+    );
+    let book = env.core.add_books(&lib, &[file]).unwrap().added[0];
+    let mount = kindle(&env);
+    fs::create_dir_all(mount.join("documents/Red Rising_ABCDEF0123456789.sdr")).unwrap();
+    fs::create_dir_all(mount.join("system")).unwrap();
+    fs::write(mount.join("system/version.txt"), "Kindle 5.17.1").unwrap();
+    fs::write(
+        mount.join("documents/Red Rising_ABCDEF0123456789.kfx"),
+        b"\xe0\x01\x00\xea not a MOBI book",
+    )
+    .unwrap();
+    let clippings_file = mount.join("documents/My Clippings.txt");
+    let first = red_rising_clipping("Highlight", "20-21", 1, ONCE);
+    fs::write(&clippings_file, &first).unwrap();
+    env.sync_at(&lib, &mount, SyncDirection::FromDevice);
+    let before = env.core.book(&lib, book).unwrap().annotations;
+    assert_eq!(before.len(), 1, "{before:?}");
+    assert!(before[0].anchor.is_some(), "{before:?}");
+
+    let second = red_rising_clipping("Highlight", "30-31", 2, TWICE);
+    fs::write(&clippings_file, first + &second).unwrap();
+    let report = env.sync_at(&lib, &mount, SyncDirection::FromDevice);
+    assert_eq!(report.contexts_captured, 1, "only the new highlight");
+    let after = env.core.book(&lib, book).unwrap().annotations;
+    let anchor_of = |text: &str| {
+        let found = after.iter().find(|a| a.text == text).unwrap();
+        found.anchor.clone()
+    };
+    assert_eq!(anchor_of(ONCE), before[0].anchor);
+    let anchor = anchor_of(TWICE).expect("an anchor");
+    assert_eq!(anchor.chapter, "OEBPS/text/chapter3.xhtml");
+}

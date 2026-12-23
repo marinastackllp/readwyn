@@ -56,17 +56,25 @@ impl Home {
     }
 
     pub fn with_clock(clock: Arc<dyn ryn_store::Clock>) -> Home {
-        Home::with_services(clock, Arc::new(ryn_http::FakeHttp::new()), false)
+        let http = Arc::new(ryn_http::FakeHttp::new());
+        Home::with_services(clock, http, false, ryn_dict::Dictionaries::default())
     }
 
     pub fn with_metadata_sources(http: Arc<dyn ryn_http::HttpClient>) -> Home {
-        Home::with_services(Arc::new(ryn_store::SystemClock), http, true)
+        let clock = Arc::new(ryn_store::SystemClock);
+        Home::with_services(clock, http, true, ryn_dict::Dictionaries::default())
+    }
+
+    pub fn with_dictionaries(dictionaries: ryn_dict::Dictionaries) -> Home {
+        let http = Arc::new(ryn_http::FakeHttp::new());
+        Home::with_services(Arc::new(ryn_store::SystemClock), http, false, dictionaries)
     }
 
     fn with_services(
         clock: Arc<dyn ryn_store::Clock>,
         http: Arc<dyn ryn_http::HttpClient>,
         sources: bool,
+        dictionaries: ryn_dict::Dictionaries,
     ) -> Home {
         let dir = tempfile::tempdir().unwrap();
         let mut paths = Paths::for_home(dir.path());
@@ -91,7 +99,7 @@ impl Home {
                         secret: "s".into(),
                     },
                 ),
-                dictionaries: ryn_dict::Dictionaries::default(),
+                dictionaries,
                 speaker: Arc::new(ryn_speech::Silent),
             },
         )
@@ -108,16 +116,7 @@ impl Home {
     }
 
     pub fn run_with(&self, env: &ryn_cli::Env, args: &[&str]) -> Run {
-        let args: Vec<String> = args.iter().map(|a| (*a).to_owned()).collect();
-        let mut stdout = Vec::new();
-        let mut stderr = Vec::new();
-        let code = ryn_cli::run(self.core.as_ref(), env, &args, &mut stdout, &mut stderr);
-        Run {
-            code,
-            stdout: String::from_utf8_lossy(&stdout).into_owned(),
-            bytes: stdout,
-            stderr: String::from_utf8(stderr).unwrap(),
-        }
+        run_on(self.core.as_ref(), env, args)
     }
 
     pub fn run_without_output(&self, kind: std::io::ErrorKind, args: &[&str]) -> Run {
@@ -149,6 +148,19 @@ impl Home {
         let file = self.book_file(spec);
         let added = self.run(&["book", "add", path(&file)]).json();
         added["added"][0].as_u64().unwrap()
+    }
+}
+
+pub fn run_on(backend: &dyn ryn_api::Backend, env: &ryn_cli::Env, args: &[&str]) -> Run {
+    let args: Vec<String> = args.iter().map(|a| (*a).to_owned()).collect();
+    let mut stdout = Vec::new();
+    let mut stderr = Vec::new();
+    let code = ryn_cli::run(backend, env, &args, &mut stdout, &mut stderr);
+    Run {
+        code,
+        stdout: String::from_utf8_lossy(&stdout).into_owned(),
+        bytes: stdout,
+        stderr: String::from_utf8(stderr).unwrap(),
     }
 }
 

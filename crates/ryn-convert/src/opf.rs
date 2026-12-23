@@ -16,8 +16,8 @@ use ryn_parse::percent;
 use crate::ConvertError;
 use crate::book::uuid_for;
 use crate::epub_out::{
-    Dc, GuideRef, Item, Landmark, Metadata, Package, SpineRef, TocEntry, font_media_type,
-    media_type, relative, split_reference,
+    Dc, GuideRef, Item, Landmark, Metadata, OWN_FILES, Package, SpineRef, TocEntry,
+    font_media_type, is_own_file, media_type, relative, split_reference,
 };
 use crate::html::{self, Cleaner, Document, Node};
 use crate::mobi6::MAX_TOC_ENTRIES;
@@ -161,7 +161,7 @@ fn entry_paths(zip: &Archive<'_>) -> BTreeMap<String, usize> {
     paths
 }
 
-fn href_path(dir: &str, href: &str) -> String {
+pub(crate) fn href_path(dir: &str, href: &str) -> String {
     ryn_formats::archive_path(&resolve_href(dir, &href.replace('\\', "/")))
 }
 
@@ -399,8 +399,8 @@ fn read_entry(zip: &mut Archive<'_>, index: usize) -> Option<Vec<u8>> {
     (data.len() as u64 <= MAX_ENTRY).then_some(data)
 }
 
-const UNLISTED_EXTENSIONS: [&str; 9] = [
-    "jpg", "jpeg", "png", "gif", "webp", "ttf", "otf", "woff", "woff2",
+const UNLISTED_EXTENSIONS: [&str; 10] = [
+    "jpg", "jpeg", "png", "gif", "webp", "svg", "ttf", "otf", "woff", "woff2",
 ];
 
 fn may_be_unlisted_resource(path: &str) -> bool {
@@ -421,7 +421,10 @@ pub(crate) fn unlisted_resources<'a>(
         .filter(|(path, data)| {
             may_be_unlisted_resource(path)
                 && !listed.contains(&path.to_ascii_lowercase())
-                && (ryn_formats::image_extension(data).is_some() || font_media_type(data).is_some())
+                && (ryn_formats::image_extension(data).is_some()
+                    || font_media_type(data).is_some()
+                    || (path.to_ascii_lowercase().ends_with(".svg")
+                        && ryn_formats::svg::is_svg(data)))
         })
         .collect()
 }
@@ -466,18 +469,12 @@ impl Paths {
 }
 
 pub fn opf_path(files: &BTreeMap<String, Vec<u8>>) -> Option<String> {
-    if let Some((_, container)) = lookup(files, "META-INF/container.xml") {
-        let doc = xml::parse(&decode_text_file(container));
-        if let Some(path) = doc
-            .descendants()
-            .into_iter()
-            .filter(|e| e.local() == "rootfile")
-            .find_map(|e| e.attr("full-path"))
-        {
-            let path = href_path("", path);
-            if lookup(files, &path).is_some() {
-                return Some(path);
-            }
+    if let Some((_, container)) = lookup(files, "META-INF/container.xml")
+        && let Ok(path) = ryn_formats::rootfile_path(container)
+    {
+        let path = ryn_formats::archive_path(&path);
+        if lookup(files, &path).is_some() {
+            return Some(path);
         }
     }
     ryn_formats::package_file(files.keys().map(String::as_str)).map(str::to_owned)
@@ -700,6 +697,32 @@ struct SourceItem {
     out: String,
     media_type: String,
     fallback: Option<String>,
+}
+
+/// A page and its image can share an ID by mistake: the spine takes the first page of an ID, and
+/// the cover its first image.
+#[derive(Default)]
+struct ItemIds {
+    item: HashMap<String, String>,
+    page: HashMap<String, String>,
+    image: HashMap<String, String>,
+}
+
+impl ItemIds {
+    fn add(&mut self, old: &str, new: &str, media_type: &str) {
+        let page = matches!(media_type, "application/xhtml+xml" | "image/svg+xml");
+        let maps = [
+            (&mut self.item, true),
+            (&mut self.page, page),
+            (&mut self.image, media_type.starts_with("image/")),
+        ];
+        for (map, holds) in maps {
+            if holds {
+                map.entry(old.trim().to_owned())
+                    .or_insert_with(|| new.to_owned());
+            }
+        }
+    }
 }
 
 fn metadata(opf: &XmlElement, file: &[u8]) -> (Metadata, Option<String>) {
@@ -997,7 +1020,11 @@ pub fn convert_noting(
         .ok_or_else(|| ConvertError::corrupt("no package document"))?;
     let opf = xml::parse(&decode_text_file(opf_bytes));
     let dir = directory(&opf_full).to_owned();
-    let opf_name = opf_full[dir.len()..].to_owned();
+    let opf_name = match &opf_full[dir.len()..] {
+        name if kind == Kind::Oeb && !name.to_ascii_lowercase().ends_with(".opf") => "content.opf",
+        name => name,
+    }
+    .to_owned();
     let (mut metadata, uid_scheme) = metadata(&opf, bytes);
     metadata.uid_scheme = uid_scheme;
     let title = metadata
@@ -1009,12 +1036,20 @@ pub fn convert_noting(
 
     let paths = Paths::new(&files);
     let mut used_ids = UsedIds::default();
-    let mut id_map: HashMap<String, String> = HashMap::new();
+    let mut ids = ItemIds::default();
     let mut items: Vec<SourceItem> = Vec::new();
     let mut seen_paths = HashSet::new();
+    // A manifest can list a file under many IDs.
+    let mut item_of_file: HashMap<&str, usize> = HashMap::new();
     let mut taken: HashSet<String> = files.keys().map(|k| k.to_ascii_lowercase()).collect();
     let mut kept: HashSet<String> = HashSet::new();
-    let mut ncx_full = None;
+    // The files that the writer adds have their names before each item.
+    let opf_out = format!("{dir}{opf_name}");
+    for own in OWN_FILES.into_iter().chain([opf_out.as_str()]) {
+        taken.insert(own.to_ascii_lowercase());
+        kept.insert(own.to_ascii_lowercase());
+    }
+    let mut first_ncx = None;
     if let Some(manifest) = opf.find("manifest") {
         // An unclosed `item` tag of a package written by hand holds the next items.
         for e in manifest
@@ -1028,12 +1063,22 @@ pub fn convert_noting(
             let Some((actual, data)) = paths.get(&files, &full) else {
                 continue;
             };
+            let old_id = e.attr("id").unwrap_or_default();
             if !seen_paths.insert(actual.clone()) {
+                if let Some(&index) = item_of_file.get(actual.as_str()) {
+                    let item: &SourceItem = &items[index];
+                    ids.add(old_id, &item.id, &item.media_type);
+                }
+                continue;
+            }
+            // `encryption.xml` goes into the new book beside the items (`extra_files`).
+            if is_own_file(actual, &opf_full)
+                || actual.eq_ignore_ascii_case("META-INF/encryption.xml")
+            {
                 continue;
             }
             let lower = actual.to_ascii_lowercase();
             let out = out_path(actual, &mut taken, &mut kept);
-            let old_id = e.attr("id").unwrap_or_default().to_owned();
             let declared = e
                 .attr("media-type")
                 .unwrap_or_default()
@@ -1046,7 +1091,7 @@ pub fn convert_noting(
                     .iter()
                     .any(|x| lower.ends_with(x));
             let media = if declared == "application/x-dtbncx+xml" || lower.ends_with(".ncx") {
-                ncx_full = Some(actual.clone());
+                first_ncx.get_or_insert(actual);
                 continue;
             } else if document && ryn_formats::is_binary_document(data) {
                 if ryn_formats::image_extension(data).is_none() {
@@ -1065,8 +1110,9 @@ pub fn convert_noting(
             } else {
                 declared.clone()
             };
-            let id = item_id(&old_id, &mut used_ids);
-            id_map.insert(old_id, id.clone());
+            let id = item_id(old_id, &mut used_ids);
+            ids.add(old_id, &id, &media);
+            item_of_file.insert(actual, items.len());
             items.push(SourceItem {
                 id,
                 full: actual.clone(),
@@ -1092,17 +1138,18 @@ pub fn convert_noting(
         .map(|i| (i.full.as_str(), i.out.as_str()))
         .collect();
     let spine_el = opf.find("spine");
-    if ncx_full.is_none()
-        && let Some(toc_id) = spine_el.and_then(|s| s.attr("toc"))
-        && let Some(manifest) = opf.find("manifest")
-        && let Some(item) = manifest
-            .descendants()
-            .into_iter()
-            .find(|e| e.is_local("item") && e.attr("id") == Some(toc_id))
-        && let Some(href) = item.attr("href")
-    {
-        ncx_full = Some(href_path(&dir, href.trim()));
-    }
+    let named_ncx = spine_el
+        .and_then(|s| s.attr("toc"))
+        .zip(opf.find("manifest"))
+        .and_then(|(toc_id, manifest)| {
+            manifest
+                .descendants()
+                .into_iter()
+                .filter(|e| e.is_local("item"))
+                .filter(|e| e.attr("id").map(str::trim) == Some(toc_id.trim()))
+                .find_map(|e| paths.get(&files, &item_path(&dir, e.attr("href")?)?))
+        })
+        .map(|(path, _)| path);
 
     let mut converted: Vec<Converted> = Vec::new();
     let mut node_budget = MAX_BOOK_NODES;
@@ -1189,7 +1236,7 @@ pub fn convert_noting(
             s.descendants()
                 .into_iter()
                 .filter(|e| e.is_local("itemref"))
-                .filter_map(|r| id_map.get(r.attr("idref")?.trim()))
+                .filter_map(|r| ids.page.get(r.attr("idref")?.trim()))
                 .filter_map(|id| items_by_id.get(id.as_str()).copied())
                 .filter(|i| i.media_type == "application/xhtml+xml")
                 .map(|i| i.full.clone())
@@ -1317,19 +1364,17 @@ pub fn convert_noting(
         .find(|(n, _)| n.eq_ignore_ascii_case("cover"))
         .map(|(_, c)| c.trim())
         .and_then(|cover| {
-            let mut images = items.iter().filter(|i| i.media_type.starts_with("image/"));
-            let by_id = id_map
-                .get(cover)
-                .and_then(|id| images.clone().find(|i| &i.id == id));
-            by_id
-                .or_else(|| {
-                    images.find(|i| {
+            ids.image.get(cover).cloned().or_else(|| {
+                items
+                    .iter()
+                    .filter(|i| i.media_type.starts_with("image/"))
+                    .find(|i| {
                         i.full == cover
-                            || i.full == resolve_href(&dir, cover)
+                            || i.full == href_path(&dir, cover)
                             || i.full.ends_with(&format!("/{cover}"))
                     })
-                })
-                .map(|i| i.id.clone())
+                    .map(|i| i.id.clone())
+            })
         });
     for item in &items {
         let (data, properties) = match converted_docs.remove(&item.full) {
@@ -1358,7 +1403,7 @@ pub fn convert_noting(
         let fallback = item
             .fallback
             .as_ref()
-            .and_then(|f| id_map.get(f))
+            .and_then(|f| ids.item.get(f))
             .filter(|f| *f != &item.id)
             .cloned();
         package_items.push(Item {
@@ -1376,23 +1421,15 @@ pub fn convert_noting(
 
     let mut spine = Vec::new();
     if let Some(s) = spine_el {
-        let package_by_id: HashMap<&str, &Item> =
-            package_items.iter().map(|i| (i.id.as_str(), i)).collect();
         let mut in_spine: HashSet<&str> = HashSet::new();
         for r in s
             .descendants()
             .into_iter()
             .filter(|e| e.is_local("itemref"))
         {
-            let Some(idref) = r.attr("idref").and_then(|i| id_map.get(i.trim())) else {
+            let Some(idref) = r.attr("idref").and_then(|i| ids.page.get(i.trim())) else {
                 continue;
             };
-            let Some(item) = package_by_id.get(idref.as_str()) else {
-                continue;
-            };
-            if item.media_type != "application/xhtml+xml" && item.media_type != "image/svg+xml" {
-                continue;
-            }
             if !in_spine.insert(idref.as_str()) {
                 continue;
             }
@@ -1451,11 +1488,16 @@ pub fn convert_noting(
     }
     let mut toc = Vec::new();
     let mut page_list = Vec::new();
-    if let Some(ncx) = ncx_full.as_ref().and_then(|p| lookup(&files, p)) {
-        let doc = xml::parse(&decode_text_file(ncx.1));
+    // The spine can name another file by mistake: that one holds no list of an NCX.
+    let ncx = [named_ncx, first_ncx]
+        .into_iter()
+        .flatten()
+        .map(|path| (path, xml::parse(&decode_text_file(&files[path]))))
+        .find(|(_, doc)| doc.find("navmap").is_some() || doc.find("pagetarget").is_some());
+    if let Some((path, doc)) = ncx {
         let mut left = MAX_TOC_ENTRIES;
-        toc = fix_entries(ncx_entries(&doc, ncx.0), &fix_entry, &mut left);
-        page_list = ncx_pages(&doc, ncx.0)
+        toc = fix_entries(ncx_entries(&doc, path), &fix_entry, &mut left);
+        page_list = ncx_pages(&doc, path)
             .into_iter()
             .filter_map(|(label, href)| Some((label, percent::decode(&fix_entry(&href)?))))
             .take(MAX_TOC_ENTRIES)
@@ -1496,7 +1538,7 @@ pub fn convert_noting(
     }
     // An OEB package has no NCX. The table-of-contents page that its guide names need not be in the
     // spine.
-    let raw_toc_page = opf.find("guide").and_then(|g| {
+    let guide_toc = opf.find("guide").and_then(|g| {
         g.descendants()
             .into_iter()
             .filter(|e| e.is_local("reference"))
@@ -1505,19 +1547,18 @@ pub fn convert_noting(
                     .is_some_and(|t| t.trim().eq_ignore_ascii_case("toc"))
             })
             .and_then(|r| r.attr("href"))
-            .map(|h| relative(&dir, &full_href(&dir, h)))
+            .and_then(|h| target_of(&full_href(&dir, h)))
     });
     if toc.is_empty()
         && kind == Kind::Oeb
-        && let Some(page) = raw_toc_page
+        && let Some(target) = guide_toc
+        && let page = split_reference(&target, |p| all_paths.contains(p)).0
+        && let Some((item, converted)) = items
+            .iter()
+            .zip(&package_items)
+            .find(|(item, _)| item.full == page)
     {
-        let entries = toc_page(&package_items, &dir, &page)
-            .into_iter()
-            .map(|e| TocEntry {
-                href: format!("{dir}{}", e.href),
-                ..e
-            })
-            .collect();
+        let entries = toc_page(&item.out, &converted.data);
         let mut left = MAX_TOC_ENTRIES;
         toc = fix_entries(entries, &fix_entry, &mut left);
     }
@@ -1532,11 +1573,7 @@ pub fn convert_noting(
         .filter(|p| matches!(p.as_str(), "ltr" | "rtl"));
     Ok(Package {
         dir,
-        opf_name: if kind == Kind::Oeb && !opf_name.to_ascii_lowercase().ends_with(".opf") {
-            "content.opf".into()
-        } else {
-            opf_name
-        },
+        opf_name,
         metadata,
         items: package_items,
         overlays: Vec::new(),
@@ -1551,13 +1588,8 @@ pub fn convert_noting(
     })
 }
 
-fn toc_page(items: &[Item], dir: &str, href: &str) -> Vec<TocEntry> {
-    let (path, _) = href.split_once('#').unwrap_or((href, ""));
-    let Some(item) = items.iter().find(|i| i.href == path) else {
-        return Vec::new();
-    };
-    let page_dir = directory(&item.href).to_owned();
-    let src = decode_text_file(&item.data);
+fn toc_page(path: &str, data: &[u8]) -> Vec<TocEntry> {
+    let src = decode_text_file(data);
     let mut out = Vec::new();
     let mut link: Option<(String, String)> = None;
     for token in ryn_formats::Tokenizer::new(&src) {
@@ -1576,14 +1608,13 @@ fn toc_page(items: &[Item], dir: &str, href: &str) -> Vec<TocEntry> {
                     if label.is_empty() || is_external(&h) {
                         continue;
                     }
-                    let full = if let Some(f) = h.strip_prefix('#') {
-                        format!("{}#{f}", item.href)
-                    } else {
-                        full_href(&page_dir, &h)
+                    let href = match h.strip_prefix('#') {
+                        Some(f) => format!("{path}#{}", percent::decode(f)),
+                        None => full_href(path, &h),
                     };
                     out.push(TocEntry {
                         label,
-                        href: percent::decode(&full),
+                        href,
                         children: Vec::new(),
                     });
                 }
@@ -1596,7 +1627,6 @@ fn toc_page(items: &[Item], dir: &str, href: &str) -> Vec<TocEntry> {
             _ => {}
         }
     }
-    let _ = dir;
     out
 }
 
@@ -1631,3 +1661,11 @@ mod opf_encrypted_files_tests;
 #[cfg(test)]
 #[path = "opf_written_names_tests.rs"]
 mod opf_written_names_tests;
+
+#[cfg(test)]
+#[path = "opf_manifest_lookups_tests.rs"]
+mod opf_manifest_lookups_tests;
+
+#[cfg(test)]
+#[path = "opf_rootfiles_tests.rs"]
+mod opf_rootfiles_tests;

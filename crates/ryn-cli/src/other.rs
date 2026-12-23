@@ -1,8 +1,8 @@
 use std::path::PathBuf;
 
 use ryn_api::{
-    ApiError, DeviceInfo, ErrorKind, ImportInto, JobId, Level, StatsQuery, StatsRange, StatsScope,
-    Timestamp,
+    ApiError, BookLink, DeviceInfo, ErrorKind, ImportInto, JobId, Level, StatsQuery, StatsRange,
+    StatsScope, Timestamp,
 };
 use serde_json::{Value, json};
 
@@ -39,13 +39,18 @@ pub(crate) fn host_stop(ctx: &mut Ctx<'_>) -> CliResult<Output> {
 pub(crate) fn open(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let library = ctx.library()?;
     let book = ctx.book(0)?;
-    let file = ctx.api()?.book_file(&library.id, book)?;
+    // A book that is not there is an error here, before the app comes to the front.
+    ctx.api()?.book_file(&library.id, book)?;
+    let link = BookLink {
+        library: library.id,
+        book,
+    };
     let show = ctx.env.show.as_ref().ok_or_else(|| {
         CliError::from(ryn_api::ApiError::other(
             "this program cannot start the app",
         ))
     })?;
-    show(&[ryn_api::file_url(&file)])?;
+    show(&[link.url()])?;
     Ok(Output::Json(json!({ "opened": book.0 })))
 }
 
@@ -83,12 +88,18 @@ pub(crate) fn stats(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     Ok(Output::Json(json::value(&stats)))
 }
 
+fn this_year(now: Timestamp, offset_at: impl Fn(i64) -> i64) -> i32 {
+    let utc = now.0.div_euclid(1000);
+    let local = Timestamp::from_seconds(utc + offset_at(utc));
+    local.to_datetime().year()
+}
+
 pub(crate) fn year_review(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let year = match ctx.opt_arg(0) {
         Some(text) => text
             .parse()
             .map_err(|_| CliError::usage(format!("{text} is not a year")))?,
-        None => Timestamp::now().to_datetime().year(),
+        None => this_year(Timestamp::now(), ryn_api::local_offset),
     };
     let query = StatsQuery {
         scope: scope(ctx)?,
@@ -125,10 +136,7 @@ pub(crate) fn job_stop(ctx: &mut Ctx<'_>) -> CliResult<Output> {
 }
 
 fn calibre_source(ctx: &Ctx<'_>) -> CliResult<Option<PathBuf>> {
-    let Some(folder) = ctx
-        .opt_arg(0)
-        .map(|folder| std::path::absolute(folder).unwrap_or_else(|_| PathBuf::from(folder)))
-    else {
+    let Some(folder) = ctx.opt_arg(0).map(books::absolute) else {
         return Ok(None);
     };
     crate::user_files::open(&folder);
@@ -184,7 +192,17 @@ pub(crate) fn import_calibre(ctx: &mut Ctx<'_>) -> CliResult<Output> {
         (Some(_), Some(_)) => {
             return Err(CliError::usage("give --into or --new-library, not both"));
         }
-        (Some(library), None) => ImportInto::Library(books::find_library(&libraries, library)?.id),
+        (Some(library), None) => {
+            let library = books::find_library(&libraries, library)?;
+            if api.library_stats(&library.id)?.had_books {
+                return Err(CliError::usage(format!(
+                    "the library {} had books: --into takes a library that has never had a book. \
+                     Import into a new library with --new-library NAME.",
+                    library.name
+                )));
+            }
+            ImportInto::Library(library.id)
+        }
         (None, Some(name)) => ImportInto::NewLibrary(name.trim().to_owned()),
         (None, None) => {
             let folder = source
@@ -226,12 +244,9 @@ pub(crate) fn devices(ctx: &mut Ctx<'_>) -> CliResult<Output> {
 pub(crate) fn device(ctx: &Ctx<'_>) -> CliResult<DeviceInfo> {
     let devices = ctx.api()?.detect_devices()?;
     let wanted = ctx.value("--device");
-    let found = devices.into_iter().find(|d| {
-        wanted.is_none_or(|w| {
-            let w = std::path::absolute(w).unwrap_or_else(|_| PathBuf::from(w));
-            d.mount_point == w
-        })
-    });
+    let found = devices
+        .into_iter()
+        .find(|d| wanted.is_none_or(|w| d.mount_point == books::absolute(w)));
     found.ok_or_else(|| match wanted {
         Some(folder) => CliError::not_found(format!("no e-reader is mounted at {folder}")),
         None => CliError::not_found("no e-reader is connected"),
@@ -239,9 +254,11 @@ pub(crate) fn device(ctx: &Ctx<'_>) -> CliResult<DeviceInfo> {
 }
 
 pub(crate) fn device_books(ctx: &mut Ctx<'_>) -> CliResult<Output> {
-    device(ctx)?;
+    let device = device(ctx)?;
     let library = ctx.library()?;
-    let contents = ctx.api()?.device_books(&library.id)?;
+    let contents = ctx
+        .api()?
+        .mounted_device_books(&library.id, &device.mount_point)?;
     Ok(Output::List(
         json::value(&contents),
         &["/in_library", "/not_in_library"],
@@ -303,3 +320,7 @@ pub(crate) fn server_code(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let code = ctx.api()?.new_pairing_code(level)?;
     Ok(Output::Json(json::value(&code)))
 }
+
+#[cfg(test)]
+#[path = "other_tests.rs"]
+mod tests;

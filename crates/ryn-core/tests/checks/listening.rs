@@ -437,6 +437,46 @@ fn a_looked_up_term_speaks_in_the_downloaded_voice_of_its_book() {
     assert_eq!(calls.load(Ordering::SeqCst), 1);
 }
 
+fn british_book_with_joe(env: &Env) -> WordBook {
+    let library = env.core.create_library("Home").unwrap().id;
+    let mut spec = ryn_fixtures::books::BookSpec::new("Mythos", "An Author");
+    let text = "\u{2018}The colour of the harbour,\u{2019} she said, \u{2018}is a favourite of my neighbour.\u{2019}";
+    spec.chapters = vec![vec![text.to_owned(); 10]];
+    let file = env.file("Mythos.epub", &ryn_fixtures::books::epub(&spec));
+    let book = env.core.add_books(&library, &[file]).unwrap().added[0];
+    let edit = BookEdit {
+        voice: Some(Some("standard-joe".to_owned())),
+        ..BookEdit::default()
+    };
+    env.core.edit_details(&library, book, &edit).unwrap();
+    let voice = env.core.book_voice(&library, book).unwrap();
+    assert_eq!(voice.automatic.as_deref(), Some("en-GB"));
+    WordBook { library, book }
+}
+
+#[test]
+fn a_looked_up_term_and_listening_have_one_voice_if_the_chosen_voice_is_not_here() {
+    let env = Env::new();
+    let book = british_book_with_joe(&env);
+    let used = Arc::new(Mutex::new(Vec::new()));
+    let voices = used.clone();
+    env.core.set_listening_parts(
+        Arc::new(Clock::new()),
+        Arc::new(move |_folder: &Path, spec| {
+            voices.lock().unwrap().push(spec.id);
+            Ok(Box::new(FakeVoice(Arc::default())) as Box<dyn Synth>)
+        }),
+    );
+    ready(&env, "natural");
+    env.core.speak("colour", Some(&book)).unwrap();
+    let spoken = used.lock().unwrap().clone();
+    let request = request_of(&env, &book.library, book.book);
+    match env.core.listen(&request).unwrap() {
+        ListenStart::Started(voice) => assert_eq!(spoken, [voice.id]),
+        other => panic!("{other:?}"),
+    }
+}
+
 #[test]
 fn removing_a_pack_takes_its_voices_away() {
     let env = Env::new();

@@ -4,8 +4,8 @@ use std::sync::Arc;
 use parking_lot::Mutex;
 use ryn_api::calls::{LibraryCalls, SyncCalls};
 use ryn_api::{
-    ApiResult, BookId, DeviceContents, DeviceFile, DeviceOptions, FileInfo, KnownDevice, LibraryId,
-    LibraryInfo, SendReport, SyncCounts, SyncDirection, SyncPreview,
+    ApiResult, BookId, DeviceFile, DeviceOptions, FileInfo, KnownDevice, LibraryId, LibraryInfo,
+    SendReport, SyncCounts, SyncDirection, SyncPreview,
 };
 use ryn_device_sync::devices::Ejector;
 use ryn_device_sync::{DeviceSync, DeviceSyncFields, DeviceSyncHost};
@@ -174,10 +174,6 @@ impl Core {
     ) -> ApiResult<SendReport> {
         self.device_sync()
             .send_to_device_at(library, books, mount, options)
-    }
-
-    pub fn device_books_at(&self, library: &LibraryId, mount: &Path) -> ApiResult<DeviceContents> {
-        self.device_sync().device_books_at(library, mount)
     }
 }
 

@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
+use unicode_normalization::UnicodeNormalization;
 
 use crate::{BookId, Entry, LibraryId, Timestamp};
 
@@ -11,6 +12,8 @@ pub fn word_key(term: &str) -> String {
         .join(" ")
         .replace(['’', '‘'], "'")
         .to_lowercase()
+        .nfc()
+        .collect()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]

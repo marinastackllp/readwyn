@@ -483,6 +483,7 @@ impl DeviceSync<'_> {
         let _kept = ryn_device::backups::keep_during_restore(&backup.folder);
         let kind = backup_kind(&backup.kind);
         let _turn = self.host.device_sync_fields().device_sync_turn.lock();
+        let _mirror = self.mtp_write_turn(mount);
         self.mtp_refresh(mount)?;
         let device = self.ereader_at(mount)?;
         if kind != Some(device.kind()) {

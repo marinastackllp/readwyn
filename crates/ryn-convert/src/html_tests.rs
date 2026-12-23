@@ -243,3 +243,185 @@ fn declarations_split_as_css_does() {
         assert!(!out.contains("zoo.invalid"), "{css:?} gives {out:?}");
     }
 }
+
+#[test]
+fn the_direction_of_the_html_element_goes_to_the_body() {
+    let direction = |html: &str| {
+        let (_, head) = take_head(parse(html));
+        crate::mobi6::body_attributes(&head.body_attrs)
+    };
+    let dir = |value: &str| vec![("dir".to_owned(), value.to_owned())];
+    assert_eq!(
+        direction("<html dir=\"RTL\"><head></head><body><p>a</p></body></html>"),
+        dir("rtl")
+    );
+    assert_eq!(
+        direction("<html dir=\"rtl\"><body dir=\"ltr\"><p>a</p></body></html>"),
+        dir("ltr")
+    );
+    assert_eq!(
+        direction("<html dir=\"rtl\"><body dir=\"left\"><p>a</p></body></html>"),
+        dir("rtl")
+    );
+    assert_eq!(direction("<html dir=\"rtl\"><p>a</p></html>"), dir("rtl"));
+    assert_eq!(
+        direction("<html dir=\"left\"><body><p>a</p></body></html>"),
+        []
+    );
+}
+
+#[test]
+fn an_alternate_style_sheet_is_left_out() {
+    let link = "<link rel='stylesheet' href='day.css'/>\
+                <link rel='Alternate StyleSheet' type='text/css' href='night.css'/>";
+    let in_head = format!("<html><head>{link}</head><body><p>x</p></body></html>");
+    let in_body = format!("<html><body>{link}<p>x</p></body></html>");
+    for html in [in_head, in_body] {
+        assert_eq!(take_head(parse(&html)).1.stylesheets, ["day.css"]);
+    }
+}
+
+fn unbound_prefixes(xhtml: &str) -> Vec<String> {
+    fn walk(nodes: &[Node], declared: &[String], out: &mut Vec<String>) {
+        for node in nodes {
+            let Node::Element(e) = node else { continue };
+            let mut declared = declared.to_vec();
+            declared.extend(
+                e.attrs
+                    .iter()
+                    .filter_map(|(n, _)| n.strip_prefix("xmlns:").map(str::to_owned)),
+            );
+            let names = e.attrs.iter().map(|(n, _)| n).chain([&e.raw_name]);
+            for (prefix, _) in names.filter_map(|n| n.split_once(':')) {
+                if !matches!(prefix, "xmlns" | "xml") && !declared.iter().any(|d| d == prefix) {
+                    out.push(prefix.to_owned());
+                }
+            }
+            walk(&e.children, &declared, out);
+        }
+    }
+    let mut out = Vec::new();
+    walk(&parse(xhtml), &[], &mut out);
+    out
+}
+
+#[test]
+fn a_formula_and_a_drawing_declare_their_prefix() {
+    let out = clean_html(
+        "<html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:m=\"http://www.w3.org/1998/Math/MathML\" \
+         xmlns:svg=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\"><body>\
+         <p>So <m:math><m:mi xlink:href=\"#a\">x</m:mi></m:math></p>\
+         <svg:svg><svg:image xlink:href=\"a.jpg\"/><svg:foreignObject><m:math><m:mi>y</m:mi></m:math>\
+         </svg:foreignObject></svg:svg></body></html>",
+    );
+    assert!(out.contains("<m:mi>y</m:mi>"), "{out}");
+    assert_eq!(unbound_prefixes(&out), Vec::<String>::new(), "{out}");
+    assert_eq!(
+        out.matches("xmlns:m=\"http://www.w3.org/1998/Math/MathML\"")
+            .count(),
+        2,
+        "{out}"
+    );
+    assert!(
+        out.contains("<svg:svg xmlns:svg=\"http://www.w3.org/2000/svg\""),
+        "{out}"
+    );
+}
+
+#[test]
+fn a_term_with_blocks_stays_a_term() {
+    let out = assert_same_text(
+        "<dl><dt class=\"t\"><p>Term</p></dt><dd><p>Meaning</p></dd>\
+         <dt><h3 id=\"b\">Other</h3></dt><dd>Text</dd></dl><h3>Next</h3>",
+    );
+    assert_eq!(
+        body(&out),
+        "<dl><dt class=\"t\"><p>Term</p>\n</dt>\n<dd><p>Meaning</p>\n</dd>\n\
+         <dt><div id=\"b\">Other</div>\n</dt>\n<dd>Text</dd>\n</dl>\n<h3>Next</h3>"
+    );
+}
+
+#[test]
+fn a_term_without_its_end_tag_holds_no_definition() {
+    for html in [
+        "<dl><dt>Term<dd>Meaning</dl>",
+        "<dl><dt><p>Term</p><dd>Meaning</dl>",
+        "<dl><dt><b>Term<dd>Meaning</dl>",
+    ] {
+        let out = assert_same_text(html);
+        let term = out.split("<dt>").nth(1).unwrap();
+        let term = term.split("</dt>").next().unwrap();
+        assert!(term.contains("Term") && !term.contains("Meaning"), "{out}");
+    }
+}
+
+#[test]
+fn a_block_in_a_pre_keeps_its_lines() {
+    let out = assert_same_text("<pre>x\n  y<div style=\"color: red\">a\n    b</div></pre>");
+    assert_eq!(
+        body(&out),
+        "<pre>x\n  y</pre><div style=\"white-space: pre-wrap; color: red\">a\n    b</div>"
+    );
+    let out = assert_same_text("<pre><ol><li>a</li><li>b\n  c</li></ol></pre>");
+    assert_eq!(
+        body(&out),
+        "<ol style=\"white-space: pre-wrap\"><li>a</li><li>b\n  c</li></ol>"
+    );
+    let out = assert_same_text("<pre><p style=\"white-space: normal\">a\n b</p></pre>");
+    assert!(out.contains("white-space: normal\">a"), "{out}");
+}
+
+#[test]
+fn a_column_group_without_its_end_tag_keeps_the_rows() {
+    let out =
+        assert_same_text("<table><colgroup width=\"50%\"><tr><td>First cell</td></tr></table>");
+    assert_eq!(
+        body(&out),
+        "<table><colgroup style=\"width: 50%\"></colgroup><tr><td>First cell</td>\n</tr>\n</table>"
+    );
+    assert_same_text("<table><colgroup><col><col><tr><td>a</td></tr></table>");
+    assert_same_text("<table><colgroup><col><colgroup><col><tbody><tr><td>a</td></table>");
+    assert_same_text("<table><tr><td>a</td></tr><colgroup><tr><td>b</td></tr></table>");
+    assert_same_text("<table><colgroup>loose<caption>title</caption></table>");
+    assert_same_text("<p>a<colgroup>b</colgroup>c</p><colgroup><tr><td>d</td></tr></colgroup>");
+}
+
+#[test]
+fn a_figure_keeps_its_caption() {
+    let caption = "<figcaption>Cap</figcaption>";
+    for html in [
+        format!("<figure><img src=\"a.png\"/>{caption} </figure>"),
+        format!("<figure> {caption}<img src=\"a.png\"/></figure>"),
+    ] {
+        let out = assert_same_text(&html);
+        assert!(out.contains(caption), "{out}");
+    }
+    let out = assert_same_text(&format!("<figure>{caption}<p>x</p>{caption}</figure>"));
+    assert_eq!(
+        body(&out),
+        "<figure><figcaption>Cap</figcaption>\n<p>x</p>\n<div>Cap</div>\n</figure>"
+    );
+    let out = assert_same_text(&format!("<p>x</p>{caption}"));
+    assert!(out.contains("<div>Cap</div>"), "{out}");
+    let out = assert_same_text(&format!(
+        "<b><figure><img src=\"a.png\"/>{caption}</figure></b>"
+    ));
+    assert!(
+        out.contains("<figure><b><img src=\"a.png\" alt=\"\"/></b><figcaption><b>Cap</b>"),
+        "{out}"
+    );
+}
+
+#[test]
+fn a_column_group_keeps_its_columns() {
+    let out = assert_same_text(
+        "<table><colgroup span=\"2\"><col width=\"20%\"/><col width=\"80%\"/></colgroup>\
+         <tr><td>a</td><td>b</td></tr></table>",
+    );
+    assert!(
+        out.contains(
+            "<table><colgroup><col style=\"width: 20%\"/><col style=\"width: 80%\"/></colgroup><tr>"
+        ),
+        "{out}"
+    );
+}

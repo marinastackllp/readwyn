@@ -372,6 +372,7 @@ impl ryn_api::PartialBackend for FakeBackend {
                     notes: vec![ryn_api::Footnote {
                         label: "¹".into(),
                         text: "A footnote.".into(),
+                        place: Some(ryn_api::LabelPlace::After(0)),
                     }],
                 }),
                 anchor: None,

@@ -4,7 +4,7 @@
 //! Nothing marks where the term of a phrase ends and its definition starts ("give the game away
 //! inadvertently reveal something secret"), so the parser asks the dictionary (`terms`).
 
-use ryn_api::{Derivative, Entry, PartOfSpeech, Phrase, Sense};
+use ryn_api::{Derivative, Entry, PartOfSpeech, Phrase, Sense, word_key};
 
 /// The length in bytes of the longest dictionary term at the start of a text.
 pub type Terms<'a> = &'a dyn Fn(&str) -> Option<usize>;
@@ -102,14 +102,22 @@ pub fn parse(text: &str, source: &str, terms: Terms) -> Option<Entry> {
     for (index, &(_, section, content)) in sections.iter().enumerate() {
         let content = content.trim();
         match section {
-            Section::Phrases => entry
-                .phrases
-                .extend(phrases(content, "", &entry.headword, terms)),
+            Section::Phrases => {
+                entry
+                    .phrases
+                    .extend(phrases(content, "", text, &entry.headword, terms))
+            }
             Section::PhrasalVerbs => {
                 entry
                     .phrases
                     // Not UI text: the words of the text of an English dictionary, data that the parser reads.
-                    .extend(phrases(content, "phrasal verb", &entry.headword, terms))
+                    .extend(phrases(
+                        content,
+                        "phrasal verb",
+                        text,
+                        &entry.headword,
+                        terms,
+                    ))
             }
             Section::Derivatives => entry.derivatives.extend(derivatives(content)),
             Section::Origin => {
@@ -138,11 +146,8 @@ pub fn headword(text: &str, terms: Terms) -> Option<String> {
 }
 
 pub fn phrase_entry(entry: &Entry, term: &str) -> Option<Entry> {
-    let wanted = normalize(term);
-    let phrase = entry
-        .phrases
-        .iter()
-        .find(|p| normalize(&p.term) == wanted)?;
+    let wanted = word_key(term);
+    let phrase = entry.phrases.iter().find(|p| word_key(&p.term) == wanted)?;
     Some(Entry {
         headword: phrase.term.clone(),
         pronunciation: phrase.pronunciation.clone(),
@@ -153,14 +158,6 @@ pub fn phrase_entry(entry: &Entry, term: &str) -> Option<Entry> {
         origin: phrase.origin.clone(),
         source: entry.source.clone(),
     })
-}
-
-pub fn normalize(term: &str) -> String {
-    term.split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-        .to_lowercase()
-        .replace(['’', '‘'], "'")
 }
 
 fn sections(text: &str) -> Vec<(usize, Section, &str)> {
@@ -203,7 +200,7 @@ fn header<'a>(body: &'a str, terms: Terms) -> (String, Option<String>, &'a str) 
             let pronunciation = after[..second].trim();
             let rest = &after[second + 2..];
             return (
-                clean_headword(head),
+                clean_headword(head, terms),
                 (!pronunciation.is_empty()).then(|| pronunciation.to_owned()),
                 rest.trim_start(),
             );
@@ -211,28 +208,36 @@ fn header<'a>(body: &'a str, terms: Terms) -> (String, Option<String>, &'a str) 
     }
     let length = term_length(body, terms).unwrap_or_else(|| first_word(body));
     (
-        clean_headword(&body[..length]),
+        clean_headword(&body[..length], terms),
         None,
         body[length..].trim_start(),
     )
 }
 
 /// Drops a homograph number ("lead 1") and the headword in syllables ("for·lorn").
-fn clean_headword(head: &str) -> String {
-    let mut words: Vec<&str> = head
-        .split_whitespace()
+fn clean_headword(head: &str, terms: Terms) -> String {
+    let words: Vec<&str> = head.split_whitespace().collect();
+    let whole = without_syllables(&words);
+    let unnumbered: Vec<&str> = words
+        .iter()
+        .copied()
         .filter(|w| !w.chars().all(|c| c.is_ascii_digit()))
         .collect();
-    let half = words.len() / 2;
-    if words.len() >= 2
-        && words.len().is_multiple_of(2)
-        && words[half..]
-            .iter()
-            .zip(&words[..half])
-            .all(|(syllables, word)| syllables.replace('·', "") == *word)
-    {
-        words.truncate(half);
+    let numbered = unnumbered.len() < words.len();
+    if unnumbered.is_empty() || numbered && term_length(&whole, terms) == Some(whole.len()) {
+        return whole;
     }
+    without_syllables(&unnumbered)
+}
+
+fn without_syllables(words: &[&str]) -> String {
+    let (word, syllables) = words.split_at(words.len() / 2);
+    let repeated = syllables.iter().any(|s| s.contains('·'))
+        && syllables
+            .iter()
+            .map(|s| s.replace('·', ""))
+            .eq(word.iter().copied());
+    let words = if repeated { word } else { words };
     words.join(" ").trim_end_matches(',').replace('·', "")
 }
 
@@ -563,13 +568,37 @@ fn subject(text: &str) -> Option<usize> {
     (capital && rest_lower && word.chars().count() >= 3 && next_lower).then_some(word.len())
 }
 
-fn phrase_starts(text: &str, headword: &str, terms: Terms) -> bool {
-    if !text.chars().next().is_some_and(char::is_lowercase) {
+fn is_name(word: &str, content: &str, entry: &str, headword: &str) -> bool {
+    let starts = |text: &str| {
+        text.strip_prefix(word)
+            .is_some_and(|rest| !rest.starts_with(char::is_alphanumeric))
+    };
+    headword.split_whitespace().any(starts)
+        || starts(content)
+        || entry.match_indices(word).any(|(i, _)| {
+            starts(&entry[i..])
+                && entry[..i]
+                    .strip_suffix(' ')
+                    .is_some_and(|before| before.ends_with(|c: char| c.is_lowercase() || c == ','))
+        })
+}
+
+fn phrase_starts(text: &str, content: &str, entry: &str, headword: &str, terms: Terms) -> bool {
+    let capital = text.chars().next().is_some_and(char::is_uppercase);
+    if capital {
+        let end = text.find(|c: char| !c.is_alphanumeric());
+        if !is_name(&text[..end.unwrap_or(text.len())], content, entry, headword) {
+            return false;
+        }
+    } else if !text.chars().next().is_some_and(char::is_lowercase) {
         return false;
     }
     let Some(length) = term_length(text, terms) else {
         return false;
     };
+    if capital && !text[length..].starts_with(' ') {
+        return false;
+    }
     let term = &text[..length];
     let stems: Vec<String> = headword
         .split_whitespace()
@@ -606,7 +635,7 @@ fn phrase_term(text: &str, terms: Terms) -> usize {
     length
 }
 
-fn phrases(content: &str, kind: &str, headword: &str, terms: Terms) -> Vec<Phrase> {
+fn phrases(content: &str, kind: &str, entry: &str, headword: &str, terms: Terms) -> Vec<Phrase> {
     let mut phrases = Vec::new();
     let mut start = 0;
     while start < content.len() {
@@ -617,7 +646,7 @@ fn phrases(content: &str, kind: &str, headword: &str, terms: Terms) -> Vec<Phras
             .into_iter()
             .filter(|&end| end >= term_length)
             .map(|end| end + 2)
-            .find(|&next| phrase_starts(&text[next..], headword, terms));
+            .find(|&next| phrase_starts(&text[next..], content, entry, headword, terms));
         let body_end = next.map_or(text.len(), |n| n - 1);
         phrases.push(phrase(
             &text[..term_length],

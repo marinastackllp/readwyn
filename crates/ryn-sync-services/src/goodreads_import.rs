@@ -8,7 +8,7 @@ use ryn_api::{
     ServiceSyncReport, Timestamp, same_review, same_review_on_service,
 };
 use ryn_store::{Event, HealthRow, ReadingState, Store};
-use ryn_sync::goodreads_export::{self, ExportError};
+use ryn_sync::goodreads_export::{self, ExportBook, ExportError};
 use ryn_sync::{BookState, RemoteBook, SyncService};
 use ryn_text::text;
 
@@ -17,7 +17,7 @@ use ryn_host::zone::Zone;
 use ryn_match::duplicates::{self, Facts, Keys, MatchIndex};
 use ryn_match::names;
 
-pub(crate) fn read(export: &str) -> ApiResult<Vec<RemoteBook>> {
+pub(crate) fn read(export: &str) -> ApiResult<Vec<ExportBook>> {
     goodreads_export::read_export(export).map_err(|error| {
         ApiError::invalid(match error {
             ExportError::NoColumn(column) => {
@@ -34,7 +34,7 @@ pub(crate) fn read(export: &str) -> ApiResult<Vec<RemoteBook>> {
 
 pub(crate) struct Found {
     pub candidate: Candidate,
-    pub row: RemoteBook,
+    pub row: ExportBook,
     pub found_by: ImportFoundBy,
     pub change: Option<ServiceChange>,
 }
@@ -101,7 +101,7 @@ type Match = Result<(BookId, ImportFoundBy), ImportLeftReason>;
 pub(crate) fn plan_in(
     store: &Store,
     service: &dyn SyncService,
-    export: Vec<RemoteBook>,
+    export: Vec<ExportBook>,
 ) -> ApiResult<ImportPlan> {
     let rows = store
         .cache()
@@ -114,14 +114,14 @@ pub(crate) fn plan_in(
 pub(crate) fn plan(
     rows: &[HealthRow],
     candidates: Vec<Candidate>,
-    export: Vec<RemoteBook>,
+    export: Vec<ExportBook>,
     scheme: &str,
 ) -> ImportPlan {
     let books = Books::new(rows, scheme);
     let mut matches: Vec<(usize, Match)> = export
         .iter()
         .enumerate()
-        .map(|(i, book)| (i, find(&books, book)))
+        .map(|(i, row)| (i, find(&books, &row.book)))
         .collect();
     let rank = |m: &Match| match m {
         Ok((_, ImportFoundBy::GoodreadsId)) => 0,
@@ -132,7 +132,7 @@ pub(crate) fn plan(
     matches.sort_by_key(|(i, m)| (rank(m), *i));
     let mut candidates: HashMap<BookId, Candidate> =
         candidates.into_iter().map(|c| (c.book, c)).collect();
-    let mut export: Vec<Option<RemoteBook>> = export.into_iter().map(Some).collect();
+    let mut export: Vec<Option<ExportBook>> = export.into_iter().map(Some).collect();
     let mut found = Vec::new();
     let mut left: Vec<(usize, ImportNotImported)> = Vec::new();
     for (i, matched) in matches {
@@ -158,8 +158,8 @@ pub(crate) fn plan(
         left.push((
             i,
             ImportNotImported {
-                title: row.title.clone(),
-                author: row.authors.first().cloned().unwrap_or_default(),
+                title: row.book.title.clone(),
+                author: row.book.authors.first().cloned().unwrap_or_default(),
                 reason,
             },
         ));
@@ -274,9 +274,9 @@ fn shown(state: &BookState) -> ServiceBookState {
     }
 }
 
-pub(crate) fn change_of(candidate: &Candidate, row: &RemoteBook) -> Option<ServiceChange> {
+pub(crate) fn change_of(candidate: &Candidate, row: &ExportBook) -> Option<ServiceChange> {
     let before = shown(&candidate.local);
-    let export = shown(&row.state);
+    let export = shown(&row.book.state);
     let mut after = before.clone();
     let mut unticked: Vec<ServiceField> = Vec::new();
     if let Some(status) = export.status
@@ -304,7 +304,12 @@ pub(crate) fn change_of(candidate: &Candidate, row: &RemoteBook) -> Option<Servi
     if export.review.is_some() && !same_text {
         after.review = export.review.clone();
         // A sync gives only the first 300 characters of a review.
-        let start = same_review_on_service(export.review.as_deref(), before.review.as_deref());
+        let long = |review: &String| {
+            let count = review.chars().filter(|c| !c.is_whitespace()).count();
+            row.review_start.is_some_and(|start| count >= start)
+        };
+        let start = before.review.as_ref().is_some_and(long)
+            && same_review_on_service(export.review.as_deref(), before.review.as_deref());
         if before.review.is_some() && !start {
             unticked.push(ServiceField::Review);
         }
@@ -335,7 +340,7 @@ pub(crate) fn change_of(candidate: &Candidate, row: &RemoteBook) -> Option<Servi
     Some(ServiceChange {
         book: candidate.book,
         title: candidate.title.clone(),
-        remote_id: row.remote_id.clone(),
+        remote_id: row.book.remote_id.clone(),
         to_service: None,
         from_service: Some(ServiceStateChange {
             before: Some(before),
@@ -377,7 +382,7 @@ pub(crate) fn import_events(
     zone: &dyn Zone,
 ) -> ApiResult<Vec<Event>> {
     let book = found.candidate.book;
-    let export = shown(&found.row.state);
+    let export = shown(&found.row.book.state);
     let mut pulled = sync::service_state(state, zone);
     let mut taken = shown(&pulled);
     for field in fields {
@@ -402,7 +407,7 @@ pub(crate) fn import_events(
             Event::IdentifierSet {
                 book,
                 scheme: scheme.to_owned(),
-                value: Some(found.row.remote_id.clone()),
+                value: Some(found.row.book.remote_id.clone()),
             },
         );
     }
@@ -433,7 +438,7 @@ pub(crate) fn import(
         let found = plan
             .found
             .iter()
-            .find(|f| f.candidate.book == ticked.book && f.row.remote_id == ticked.remote_id);
+            .find(|f| f.candidate.book == ticked.book && f.row.book.remote_id == ticked.remote_id);
         let change = found.and_then(|f| f.change.as_ref());
         let (accepted, changed) =
             sync::accepted(change, Some(ticked), ServiceDirection::FromService);

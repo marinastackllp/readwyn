@@ -87,7 +87,7 @@ pub struct PositionRequest {
     pub position: ReadingPosition,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CloseRequest {
     pub source: Source,
     pub book: BookId,

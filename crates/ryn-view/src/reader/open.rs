@@ -1,5 +1,8 @@
+use std::path::{Path, PathBuf};
+
 use ryn_api::{ApiResult, Backend, BookId, ComicBook, ReaderBook, ReaderSettings, RenderChapter};
 
+use crate::asks::Asks;
 use crate::book::BookTarget;
 use crate::state::{Screen, ViewState};
 
@@ -18,6 +21,48 @@ pub enum OpenReaderStart {
     NoBook,
     Away,
     Open { target: BookTarget, private: bool },
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct ReaderOpens {
+    asks: Asks,
+    waiting: Option<Opening>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Opening {
+    Book(BookTarget),
+    File(PathBuf),
+}
+
+impl ReaderOpens {
+    pub fn ask(&mut self, target: BookTarget) -> u64 {
+        self.waiting = Some(Opening::Book(target));
+        self.asks.ask()
+    }
+
+    /// The backend gives the content of a file only once, so a second double click takes the number
+    /// of the first one.
+    pub fn ask_file(&mut self, path: &Path) -> u64 {
+        let file = Opening::File(path.to_owned());
+        if self.waiting.as_ref() == Some(&file) {
+            return self.asks.last();
+        }
+        self.waiting = Some(file);
+        self.asks.ask()
+    }
+
+    pub fn answer(&mut self, seq: u64) -> bool {
+        let latest = self.asks.is_latest(seq);
+        if latest {
+            self.waiting = None;
+        }
+        latest
+    }
+
+    pub fn waits_for(&self, target: &BookTarget) -> bool {
+        matches!(&self.waiting, Some(Opening::Book(book)) if book == target)
+    }
 }
 
 impl ViewState {
@@ -43,6 +88,7 @@ impl ViewState {
         ReaderClosed {
             back_to_3d: self.screen == Screen::Library3d,
             detail: self.book.selected,
+            notebook_books: self.screen == Screen::Notebook,
         }
     }
 }
@@ -51,6 +97,8 @@ impl ViewState {
 pub struct ReaderClosed {
     pub back_to_3d: bool,
     pub detail: Option<BookId>,
+    /// The book list loads after the close stored a typed note.
+    pub notebook_books: bool,
 }
 
 pub fn open_reader_with(

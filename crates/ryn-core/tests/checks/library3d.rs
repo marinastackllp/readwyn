@@ -208,6 +208,34 @@ fn the_spine_colour_is_sampled_from_the_cover_once_and_kept() {
 }
 
 #[test]
+fn a_cover_that_was_away_gives_its_spine_colour_when_it_is_back() {
+    let env = Env::new();
+    let lib = env.core.create_library("Main").unwrap().id;
+    let mut spec = books::BookSpec::new("Middlemarch", "George Eliot");
+    // A cover of this size is its own grid thumbnail: the cache holds no copy of it.
+    spec.cover = Some(books::cover_jpeg_sized(
+        [20, 30, 80],
+        [20, 30, 80],
+        300,
+        450,
+    ));
+    let file = env.file("middlemarch.epub", &books::epub(&spec));
+    env.core.add_books(&lib, &[file]).unwrap();
+    let colour = || env.core.library_3d_books(&lib).unwrap()[0].cover_color;
+
+    let folder = data_folder(&env, &lib);
+    let away = folder.with_extension("away");
+    std::fs::rename(&folder, &away).unwrap();
+    assert_eq!(colour(), None);
+    std::fs::rename(&away, &folder).unwrap();
+    let Some(Rgb(r, g, b)) = colour() else {
+        panic!("no colour after the folder came back")
+    };
+    let near = |a: u8, b: u8| a.abs_diff(b) <= 3;
+    assert!(near(r, 20) && near(g, 30) && near(b, 80), "{r} {g} {b}");
+}
+
+#[test]
 fn the_settings_of_the_3d_library_are_kept_across_a_restart() {
     let mut env = Env::new();
     assert_eq!(

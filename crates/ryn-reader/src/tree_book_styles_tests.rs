@@ -188,6 +188,19 @@ fn white_space_pre_keeps_the_spaces_and_the_line_breaks() {
 }
 
 #[test]
+fn the_white_space_between_the_cells_of_a_table_never_shows() {
+    let blocks = blocks(
+        "",
+        "<div style=\"white-space: pre-wrap\"><table>\n  <tr>\n    <td>a\n b</td>\n    <td>c</td>\n  </tr>\n  \
+         <tbody>\n  <tr><td>d</td></tr>\n  </tbody>\n</table></div>",
+    );
+    let [RenderBlock::Table { rows, .. }] = blocks.as_slice() else {
+        panic!("not one table: {blocks:?}");
+    };
+    assert_eq!(text(&rows[0][0][0]), "a| b");
+}
+
+#[test]
 fn the_text_of_a_code_block_has_the_spaces_of_the_book() {
     let code = "def f(a,  b):\n    if a:\n\t\treturn\u{a0}b\t# b\n\n    return\t\t1";
     let chapter = ryn_api::RenderChapter {

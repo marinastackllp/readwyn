@@ -1,6 +1,6 @@
 //! A folder of an e-reader that does not read is a fault, never a folder without the name. Only a
-//! lookup where a miss is safe takes it as empty; a write, a removal, and a send use the `_checked`
-//! functions.
+//! lookup where a miss is safe takes it as empty; a write, a removal, a send, and a sync use the
+//! `_checked` functions.
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -209,12 +209,10 @@ pub fn new_temp_file(path: &Path) -> Result<fs::File, DeviceError> {
         .map_err(io_error(path))
 }
 
+/// [`sweep_temps`] tells the file of a stopped write from the file of a write that runs by the ID
+/// of the process in the name.
 pub fn temp_file_of(target: &Path) -> PathBuf {
-    let name = target
-        .file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let temp = ryn_api::fs_temp::temporary_name(&name);
+    let temp = ryn_api::fs_temp::fitting_temporary_name(target.file_name().unwrap_or_default());
     match target.parent() {
         Some(parent) => parent.join(temp),
         None => PathBuf::from(temp),
@@ -431,6 +429,27 @@ pub fn device_fault(
 }
 
 pub fn files_below(root: &Path, enter: &dyn Fn(&str) -> bool) -> Vec<String> {
+    walk_below(root, enter, &|_, _| Ok(())).unwrap_or_default()
+}
+
+pub fn files_below_checked(
+    root: &Path,
+    enter: &dyn Fn(&str) -> bool,
+) -> Result<Vec<String>, DeviceError> {
+    walk_below(root, enter, &|dir, error| {
+        if is_no_folder(&error) {
+            Ok(())
+        } else {
+            Err(io_error(dir)(error))
+        }
+    })
+}
+
+fn walk_below(
+    root: &Path,
+    enter: &dyn Fn(&str) -> bool,
+    fault: &dyn Fn(&Path, io::Error) -> Result<(), DeviceError>,
+) -> Result<Vec<String>, DeviceError> {
     let relative_of = |path: &Path| -> Option<String> {
         let relative = path.strip_prefix(root).ok()?;
         let parts: Vec<String> = relative
@@ -442,14 +461,21 @@ pub fn files_below(root: &Path, enter: &dyn Fn(&str) -> bool) -> Vec<String> {
     let mut found = Vec::new();
     let mut stack = vec![root.to_owned()];
     while let Some(dir) = stack.pop() {
-        let Ok(entries) = fs::read_dir(&dir) else {
-            continue;
-        };
-        for entry in entries.filter_map(|e| e.ok()) {
-            let Ok(kind) = entry.file_type() else {
+        let entries = match read_folder(&dir) {
+            Ok(entries) => entries,
+            Err(error) => {
+                fault(&dir, error)?;
                 continue;
+            }
+        };
+        for entry in entries {
+            let (kind, path) = match entry.and_then(|e| Ok((e.file_type()?, e.path()))) {
+                Ok(found) => found,
+                Err(error) => {
+                    fault(&dir, error)?;
+                    continue;
+                }
             };
-            let path = entry.path();
             let Some(relative) = relative_of(&path) else {
                 continue;
             };
@@ -463,7 +489,7 @@ pub fn files_below(root: &Path, enter: &dyn Fn(&str) -> bool) -> Vec<String> {
         }
     }
     found.sort();
-    found
+    Ok(found)
 }
 
 /// macOS writes a name to a FAT volume in NFD, the device database and the library use NFC, and FAT

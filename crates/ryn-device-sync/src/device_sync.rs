@@ -983,13 +983,10 @@ impl BookPlanner<'_> {
         if self.direction == SyncDirection::FromDevice && !self.count_only {
             let stored = &known.captures;
             let complete = |id: &str| stored.get(id).is_some_and(|c| c.location.is_some());
-            let wanted: Vec<&DeviceAnnotation> = on_device
-                .iter()
-                .copied()
-                .filter(|a| {
+            let (wanted, captured_before): (Vec<&DeviceAnnotation>, Vec<&DeviceAnnotation>) =
+                on_device.iter().copied().partition(|a| {
                     !complete(&a.id) || by_id.get(a.id.as_str()).is_some_and(|c| new_words(c, a))
-                })
-                .collect();
+                });
             if !wanted.is_empty() {
                 let library_epub =
                     anchor_file(detail, epub)?.map(|f| (f.path.as_path(), f.content_hash.as_str()));
@@ -1003,7 +1000,7 @@ impl BookPlanner<'_> {
                         let (captures, texts) = kindle_capture(
                             kindle,
                             device_book,
-                            &wanted,
+                            (&wanted, &captured_before),
                             library_epub,
                             (&by_id, &group),
                             &mut self.finder,
@@ -1332,7 +1329,7 @@ impl BookPlanner<'_> {
                     let action = match direction {
                         SyncDirection::FromDevice => Action::LibraryProgress {
                             percent: to.percent,
-                            at: to.last_read.unwrap_or(self.now),
+                            at: to.last_read.or(state.last_read).unwrap_or(self.now),
                             rest_estimate: device_book.rest_estimate_seconds,
                             was: (state.percent_read, state.last_read),
                         },
@@ -1539,7 +1536,7 @@ impl BookPlanner<'_> {
 fn kindle_capture(
     kindle: &ryn_kindle::KindleDevice,
     device_book: &DeviceBook,
-    wanted: &[&DeviceAnnotation],
+    (wanted, captured_before): (&[&DeviceAnnotation], &[&DeviceAnnotation]),
     library_epub: Option<(&Path, &str)>,
     (stored, group): (&HashMap<&str, &Annotation>, &[&str]),
     finder: &mut FileFinder,
@@ -1565,7 +1562,12 @@ fn kindle_capture(
     let mut texts = HashMap::new();
     if let (Some((library, hash)), false) = (library, clipped.is_empty()) {
         let earlier = earlier_places(library, &clipped, stored, group);
-        let found = ryn_kindle::capture::capture_by_text_near(library, hash, &clipped, &earlier);
+        let found = ryn_kindle::capture::capture_by_text_near(
+            library,
+            hash,
+            (&clipped, captured_before),
+            &earlier,
+        );
         for (id, (capture, text)) in found {
             captures.insert(id.clone(), capture);
             texts.insert(id, text);
@@ -1824,10 +1826,12 @@ impl DeviceSync<'_> {
         options: &ryn_api::DeviceOptions,
     ) -> ApiResult<SyncPreview> {
         let _turn = self.host.device_sync_fields().device_sync_turn.lock();
+        let mirror = self.mtp_write_turn(mount);
         self.mtp_refresh(mount)?;
         let device = self.ereader_at(mount)?;
         self.finish_stopped_writes(&device)?;
         self.mtp_write_back(mount)?;
+        drop(mirror);
         let state = DeviceState::read(&device)?;
         let words = self.host.stored_words()?;
         let skip_finished = options.skip_finished_when_reopened;
@@ -1872,6 +1876,7 @@ impl DeviceSync<'_> {
             .iter()
             .find(|p| p.id == preview && &p.library == library)
             .map(|p| p.mount.clone());
+        let _mirror = mount.as_deref().and_then(|m| self.mtp_write_turn(m));
         if let Some(mount) = &mount {
             self.mtp_refresh_stale(mount)?;
         }
@@ -2609,12 +2614,15 @@ fn build(
 
     let mut housekeeping = registration(device, key, snapshot.first_seen)?;
     let library = snapshot.library.as_slice();
+    // A send records the title as the library has it, which can be in another Unicode form
+    // than the key of the device.
     let mut recorded: HashMap<BookId, String> = HashMap::new();
     for book in library {
         if let Some(path) = &book.device_path {
-            recorded.insert(book.id, path.clone());
+            recorded.insert(book.id, ryn_device::nfc(path));
         }
     }
+    let is_recorded = |book: &BookId, key: &str| recorded.get(book) == Some(&ryn_device::nfc(key));
     let matches = snapshot.matches.as_slice();
     let mut by_book: HashMap<String, Vec<&DeviceAnnotation>> = HashMap::new();
     for annotation in &state.annotations {
@@ -2676,8 +2684,10 @@ fn build(
     for (i, (book, device_book)) in matches.iter().enumerate() {
         let better = chosen.get(book).is_none_or(|&j| {
             let other = matches[j].1;
-            let at_recorded = |b: &DeviceBook| recorded.get(book) == Some(&b.key());
-            match (at_recorded(device_book), at_recorded(other)) {
+            match (
+                is_recorded(book, &device_book.key()),
+                is_recorded(book, &other.key()),
+            ) {
                 (true, false) => true,
                 (false, true) => false,
                 _ => device_book.last_read > other.last_read,
@@ -2695,7 +2705,7 @@ fn build(
         // A path that leaves the device is never recorded: a later send or removal would write or
         // delete outside the device.
         let path = device_book.key();
-        if recorded.get(book) != Some(&path) && device.is_safe_key(&path) {
+        if !is_recorded(book, &path) && device.is_safe_key(&path) {
             housekeeping.push(Event::DevicePathSet {
                 book: *book,
                 device: key.clone(),

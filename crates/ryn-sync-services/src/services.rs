@@ -115,11 +115,15 @@ pub(crate) fn change_key(
     Ok(())
 }
 
-fn forget_account(host: &dyn SyncHost, service: &dyn ryn_sync::SyncService) -> ApiResult<()> {
-    host.sync_fields().pending_auth.lock().remove(service.id());
-    host.secrets()
-        .delete(&sync::secret_key(service))
-        .map_err(ApiError::other)
+pub(crate) fn forget_account(
+    host: &dyn SyncHost,
+    service: &dyn ryn_sync::SyncService,
+) -> ApiResult<()> {
+    let _turn = host.sync_fields().pending_auth.lock();
+    for key in [sync::started_key(service), sync::secret_key(service)] {
+        host.secrets().delete(&key).map_err(ApiError::other)?;
+    }
+    Ok(())
 }
 
 pub(crate) fn credentials(

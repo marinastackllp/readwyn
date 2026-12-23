@@ -1,7 +1,9 @@
+use std::collections::HashSet;
+
 use ryn_api::calls::Backend;
 use ryn_api::{
-    Annotation, BookId, BookMatch, BookQuery, ExportFormat, HighlightChange, HighlightColor,
-    LibraryId, NewHighlight, ReaderBook, ReadingPosition, WordBook,
+    Annotation, BookId, BookMatch, BookQuery, ErrorKind, ExportFormat, HighlightChange,
+    HighlightColor, LibraryId, NewHighlight, ReaderBook, ReadingPosition, WordBook, word_key,
 };
 use ryn_view::book::BookTarget;
 use ryn_view::book::highlights::ReaderLayoutPages;
@@ -172,6 +174,9 @@ pub(crate) fn text(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     Ok(Output::Text(texts.join("\n\n")))
 }
 
+/// The server refuses a call of `match_contexts` with more than 4096 matches.
+const CONTEXTS_AT_ONCE: usize = 1024;
+
 pub(crate) fn search(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let library = ctx.library()?;
     let book = ctx.book(0)?;
@@ -182,7 +187,10 @@ pub(crate) fn search(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let _open = Open::new(api, &library.id, book)?;
     let found = api.search_book(&library.id, book, &query)?;
     let shown: Vec<BookMatch> = found.matches.iter().take(limit).copied().collect();
-    let contexts = api.match_contexts(&library.id, book, &shown)?;
+    let mut contexts = Vec::with_capacity(shown.len());
+    for part in shown.chunks(CONTEXTS_AT_ONCE) {
+        contexts.extend(api.match_contexts(&library.id, book, part)?);
+    }
     let matches: Vec<Value> = shown
         .iter()
         .zip(contexts.iter())
@@ -419,13 +427,31 @@ pub(crate) fn bookmark_add(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     Ok(Output::Json(value))
 }
 
+fn send_waiting_changes(api: &dyn Backend) -> CliResult<()> {
+    Ok(api.remove_words(&[])?)
+}
+
 pub(crate) fn bookmark_remove(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let library = ctx.library()?;
     let book = ctx.book(0)?;
-    ctx.api()?.remove_bookmark(&library.id, book, ctx.arg(1))?;
-    Ok(Output::Json(
-        json!({ "book": book.0, "removed": ctx.arg(1) }),
-    ))
+    let api = ctx.api()?;
+    let id = ctx.arg(1);
+    // Without the server of another computer, the bookmarks of the local copy count, with the
+    // changes that wait.
+    let _ = send_waiting_changes(api);
+    if !api
+        .book(&library.id, book)?
+        .bookmarks
+        .iter()
+        .any(|b| b.id == id)
+    {
+        return Err(CliError::not_found(format!(
+            "the book {} has no bookmark {id}",
+            book.0
+        )));
+    }
+    api.remove_bookmark(&library.id, book, id)?;
+    Ok(Output::Json(json!({ "book": book.0, "removed": id })))
 }
 
 pub(crate) fn words(ctx: &mut Ctx<'_>) -> CliResult<Output> {
@@ -468,26 +494,46 @@ pub(crate) fn word_save(ctx: &mut Ctx<'_>) -> CliResult<Output> {
         .book_option("--book")?
         .ok_or_else(|| CliError::usage("give the book of the word with --book ID"))?;
     let term = ctx.arg(0).trim().to_owned();
-    ctx.api()?.save_word(&term, &library.id, book)?;
+    let api = ctx.api()?;
+    match api.book(&library.id, book) {
+        // Without the server of another computer, the save waits in the queue.
+        Err(error) if error.kind != ErrorKind::Network => return Err(error.into()),
+        _ => api.save_word(&term, &library.id, book)?,
+    }
     Ok(Output::Json(json!({ "saved": term, "book": book.0 })))
 }
 
 pub(crate) fn word_remove(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let terms: Vec<String> = ctx.args_from(0).to_vec();
-    ctx.api()?.remove_words(&terms)?;
+    let api = ctx.api()?;
+    send_waiting_changes(api)?;
+    let words = api.my_words(None)?;
+    let saved: HashSet<String> = words
+        .groups
+        .iter()
+        .flat_map(|group| &group.terms)
+        .map(|saved| word_key(&saved.term))
+        .collect();
+    let missing: Vec<String> = terms
+        .iter()
+        .filter(|term| !saved.contains(&word_key(term)))
+        .map(|term| format!("“{term}”"))
+        .collect();
+    if !missing.is_empty() {
+        return Err(CliError::not_found(format!(
+            "My Words does not have {}, and no word was removed",
+            missing.join(", ")
+        )));
+    }
+    api.remove_words(&terms)?;
     Ok(Output::Json(json!({ "removed": terms })))
 }
 
 pub(crate) fn define(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let word = ctx.arg(0);
     let paragraph = ctx.value("--context").unwrap_or(word);
-    let lower = paragraph.to_lowercase();
-    let at = lower
-        .find(&word.to_lowercase())
-        .filter(|_| lower.len() == paragraph.len())
-        .or_else(|| paragraph.find(word))
+    let position = ryn_dict::lookup::position_of(paragraph, word)
         .ok_or_else(|| CliError::usage(format!("the context does not have “{word}”")))?;
-    let position = paragraph[..at].chars().count() as u32;
     match ctx.api()?.look_up(paragraph, position)? {
         Some(found) if found.no_dictionary() => Err(CliError::not_found(format!(
             "no dictionary is ready. `{PROGRAM} dictionaries` lists the dictionaries, and `{PROGRAM} dictionary download NAME` downloads one."

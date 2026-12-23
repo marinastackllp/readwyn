@@ -11,6 +11,7 @@ use super::bookmarks::ComicMarks;
 use super::layout::{self, Fit, Spread};
 use crate::reader::folio;
 use crate::reader::geometry::TWO_PAGE_WIDTH;
+use crate::reader::place::CloseRequest;
 use crate::reader::source::{Notice, OutsideFile, Source};
 
 pub const AHEAD: usize = 2;
@@ -18,14 +19,6 @@ pub const AHEAD: usize = 2;
 /// The backend keeps only the page files that the reader asked for last (`MAX_PAGE_FILES` in
 /// `crates/ryn-reading/src/comics.rs`).
 pub const KEEP_AROUND: usize = 4;
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CloseRequest {
-    pub source: Source,
-    pub book: BookId,
-    pub position: Option<ReadingPosition>,
-    pub spent: Option<FileId>,
-}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SavePosition {

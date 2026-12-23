@@ -1,7 +1,9 @@
 use ryn_text::text;
+use ryn_view::book::BookTarget;
 use ryn_view::reader::open::{OpenReaderStart, Opened};
-use ryn_view::reader::place::BookClose;
+use ryn_view::reader::source::Source;
 
+use crate::reader::PendingClose;
 use crate::window::prelude::*;
 
 impl LibraryWindow {
@@ -33,12 +35,17 @@ impl LibraryWindow {
             OpenReaderStart::Open { target, private } => (target, private),
         };
         self.stop_word_speech(cx);
-        let reader_library = target.library.clone();
+        let asked = target.clone();
+        let seq = self.state.book.opens.ask(target.clone());
         self.call(
             Some(text!("reader-opening")),
             cx,
             move |backend| ryn_view::reader::open::open_reader_with(backend, &target, private),
             move |view, (opened, settings), cx| {
+                if !view.takes_open(seq, &asked, cx) {
+                    return;
+                }
+                let reader_library = asked.library;
                 let backend = view.backend.clone();
                 let private = view.state.apply_prepared_reader(private);
                 view.session.after_open = notice;
@@ -68,14 +75,48 @@ impl LibraryWindow {
         );
     }
 
-    fn reader_closed(&mut self, close: Option<BookClose>, cx: &mut Context<Self>) {
+    pub(crate) fn takes_open(
+        &mut self,
+        seq: u64,
+        target: &BookTarget,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let takes = self.state.book.opens.answer(seq);
+        if !takes {
+            self.release_open(target, cx);
+        }
+        takes
+    }
+
+    /// The backend has one session for a book: if another open has the same book, a release would
+    /// end its session.
+    pub(crate) fn release_open(&self, target: &BookTarget, cx: &mut Context<Self>) {
+        if self.state.book.opens.waits_for(target)
+            || self.prepares_book(target)
+            || self.shows_book(&target.library, target.book, cx)
+        {
+            return;
+        }
+        let BookTarget { library, book } = target.clone();
+        background::send(&self.backend, cx, move |backend| {
+            ryn_view::reader::place::discard(backend, &Source::Library(library), book)
+        });
+    }
+
+    fn reader_closed(&mut self, close: &PendingClose, cx: &mut Context<Self>) {
         let closed = self.state.close_reader();
         if closed.back_to_3d {
             self.back_from_reader_3d(cx);
         }
+        let close = close.lock().take();
         match close {
-            Some(close) => self.refresh_after_close(close, cx),
-            None => self.refresh(cx),
+            Some(close) => self.refresh_after_close(close, closed.notebook_books, cx),
+            None => {
+                self.refresh(cx);
+                if closed.notebook_books {
+                    self.load_notebook_books(cx);
+                }
+            }
         }
         if let Some(book) = closed.detail {
             self.book.focus_action = true;
@@ -88,10 +129,10 @@ impl LibraryWindow {
         self.watches._comic_subscription =
             Some(cx.subscribe(&comic, |view, _, event, cx| match event {
                 ComicEvent::AddFile(library) => view.add_reader_file(library.clone(), cx),
-                ComicEvent::Closed => {
+                ComicEvent::Closed(close) => {
                     view.comic = None;
                     view.watches._comic_subscription = None;
-                    view.reader_closed(None, cx);
+                    view.reader_closed(close, cx);
                     view.show_waiting_undo(cx);
                 }
             }));
@@ -114,7 +155,7 @@ impl LibraryWindow {
                     }
                     view.reader = None;
                     view.watches._reader_subscription = None;
-                    view.reader_closed(close.lock().take(), cx);
+                    view.reader_closed(close, cx);
                     view.take_reader_undos(&reader, cx);
                     view.show_waiting_undo(cx);
                     // A comic from the desktop shows before this event of the book comes.

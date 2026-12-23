@@ -22,6 +22,7 @@ use ryn_device::database::{ReadConnection, ReadError};
 use ryn_parse::clean::{clean_text, clean_value};
 use ryn_parse::cut::{cut_bytes, cut_text};
 use ryn_store::{BlobStore, Event, Store, StoreError};
+use unicode_normalization::UnicodeNormalization as _;
 
 pub const CALIBRE_UUID: &str = "calibre:uuid";
 
@@ -273,7 +274,6 @@ fn library_file(root: &Path, path: &Path) -> LibraryFile {
 /// calibre stores a name in NFC, but a library that a Mac copied can hold it in NFD, or the other
 /// way.
 fn in_other_form(path: &Path) -> Option<PathBuf> {
-    use unicode_normalization::UnicodeNormalization as _;
     if path.exists() {
         return Some(path.to_owned());
     }
@@ -1701,6 +1701,7 @@ impl CalibreLibrary {
                     }
                     let mut others: Vec<String> = clean_names(&shelves)
                         .into_iter()
+                        .map(|name| name.nfc().collect::<String>())
                         .filter(|name| name.parse::<ReadingStatus>().is_err())
                         .collect();
                     others.sort();

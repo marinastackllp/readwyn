@@ -696,3 +696,105 @@ fn files_of(folder: &Path) -> std::collections::BTreeMap<PathBuf, Vec<u8>> {
     }
     out
 }
+
+/// The file system of the device allows 255 bytes for a name.
+#[test]
+fn a_book_with_a_long_title_goes_to_an_mtp_device_and_again_after_a_change() {
+    const PIRANESI: BookId = BookId(7);
+    for (band, renames) in [
+        (Band::Kindle5_17_1, true),
+        (Band::Kindle5_17_1, false),
+        (Band::TolinoA4, true),
+    ] {
+        let env = Env::new();
+        let lib = env.imported();
+        let plugged = plug_with(&env, band, |device| device.supports_rename = renames);
+        let name = format!("{}, rename {renames}", band.name());
+        found(&env);
+        let send = |title: String| {
+            let edit = ryn_api::BookEdit {
+                title: Some(title),
+                authors: Some(vec!["漢".into()]),
+                ..Default::default()
+            };
+            env.core.edit_details(&lib, PIRANESI, &edit).unwrap();
+            let report = env.core.send_to_device(&lib, &[PIRANESI]).unwrap();
+            assert_eq!(report.copied, [PIRANESI], "{name}: {report:?}");
+            let files = env.core.device_files(&lib, PIRANESI).unwrap();
+            let path = plugged.device.join(&files[0].path);
+            assert!(path.file_name().unwrap().len() > 230, "{name}: {path:?}");
+            (path.clone(), fs::read(&path).unwrap())
+        };
+        let (path, first) = send("漢".repeat(100));
+        let before = files_of(&plugged.device);
+        let (again, second) = send("字".repeat(100));
+        assert_eq!(again, path, "{name}: the path of the first send");
+        assert!(first != second, "{name}: the changed book");
+        assert!(
+            files_of(&plugged.device).keys().eq(before.keys()),
+            "{name}: a file of a write stayed"
+        );
+    }
+}
+
+#[test]
+fn a_read_of_the_kindle_during_a_send_loses_no_sent_book() {
+    use ryn_device_sync::send_to_device::WRITE_PAUSE;
+    let env = Env::new();
+    let lib = env.imported();
+    let plugged = plug(&env, Band::Kindle5_17_1);
+    let mount = found(&env).mount_point;
+    let (at_second, second) = std::sync::mpsc::channel();
+    let (go, gate) = std::sync::mpsc::channel::<()>();
+    let paused = std::sync::Mutex::new((0, gate));
+    let kindle = mount.clone();
+    *WRITE_PAUSE.lock() = Some(Arc::new(move |at: &Path| {
+        let mut paused = paused.lock().unwrap();
+        paused.0 += usize::from(at == kindle);
+        if at == kindle && paused.0 == 2 {
+            at_second.send(()).unwrap();
+            let _ = paused.1.recv();
+        }
+    }));
+    let report = std::thread::scope(|scope| {
+        let go = go;
+        let send = scope.spawn(|| env.core.send_to_device(&lib, &[EMMA, BookId(7)]));
+        let wait = std::time::Duration::from_secs(60);
+        second.recv_timeout(wait).expect("the second book");
+        env.core.sync_counts(&lib, &mount).unwrap();
+        env.core.mounted_device_books(&lib, &mount).unwrap();
+        env.core.detect_devices().unwrap();
+        drop(go);
+        send.join().unwrap().unwrap()
+    });
+    *WRITE_PAUSE.lock() = None;
+    assert_eq!(report.copied, [EMMA, BookId(7)], "{report:?}");
+    for book in report.copied {
+        let recorded = env.core.book_device_paths(&lib, book).unwrap();
+        let file = plugged.device.join(&recorded[0].1);
+        assert!(file.is_file(), "{} is not on the Kindle", file.display());
+    }
+    assert!(plugged.device.join(".readwyn/device-id").is_file());
+}
+
+#[test]
+fn a_read_of_the_kindle_during_a_removal_does_not_bring_the_book_back() {
+    let env = Env::new();
+    let lib = env.imported();
+    let plugged = plug(&env, Band::Kindle5_17_1);
+    let mount = found(&env).mount_point;
+    let turn = env.core.device_sync().mtp_write_turn(&mount);
+    env.core.mtp_refresh(&mount).unwrap();
+    fs::remove_file(mount.join(fixtures::DUNE_PATH)).unwrap();
+    std::thread::scope(|scope| {
+        let read = scope.spawn(|| env.core.mounted_device_books(&lib, &mount));
+        read.join().unwrap().unwrap();
+    });
+    env.core.mtp_write_back(&mount).unwrap();
+    drop(turn);
+    assert!(!plugged.device.join(fixtures::DUNE_PATH).exists());
+    fs::write(plugged.device.join("documents/new.txt"), b"x").unwrap();
+    assert!(plugged.bus.rescan(PLACE));
+    env.core.mounted_device_books(&lib, &mount).unwrap();
+    assert!(mount.join("documents/new.txt").exists());
+}

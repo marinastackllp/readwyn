@@ -336,10 +336,6 @@ impl Wired {
         })
     }
 
-    pub fn speech_tag(&self, book: &WordBook) -> ApiResult<Option<String>> {
-        self.call(Call::SpeechTag { book: book.clone() })
-    }
-
     pub fn standing(&self) -> ApiResult<Standing> {
         self.call(Call::Standing)
     }
@@ -728,6 +724,14 @@ impl SyncCalls for Wired {
     }
 
     fn device_books(&self, _library: &LibraryId) -> ApiResult<DeviceContents> {
+        not_here()
+    }
+
+    fn mounted_device_books(
+        &self,
+        _library: &LibraryId,
+        _device: &Path,
+    ) -> ApiResult<DeviceContents> {
         not_here()
     }
 

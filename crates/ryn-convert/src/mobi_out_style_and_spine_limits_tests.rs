@@ -55,6 +55,21 @@ fn written(sheets: &[(&str, &str)], head: &str, body: &str) -> (String, usize) {
 }
 
 #[test]
+fn an_alternate_sheet_does_not_apply() {
+    let sheets = [
+        ("day.css", "p { text-align: center }"),
+        ("night.css", "p { text-align: right }"),
+    ];
+    let head = format!(
+        "{}<link rel=\"alternate stylesheet\" href=\"night.css\"/>",
+        link("day.css")
+    );
+    let (one, _) = written(&sheets, &link("day.css"), "<p>x</p>");
+    let (both, _) = written(&sheets, &head, "<p>x</p>");
+    assert_eq!(both, one);
+}
+
+#[test]
 fn a_sheet_linked_again_keeps_the_cascade() {
     let sheets = [
         ("a.css", "p{font-weight:bold}"),

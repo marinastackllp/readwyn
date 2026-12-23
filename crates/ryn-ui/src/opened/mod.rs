@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
-use ryn_api::{AddReport, FileContent, FileId, OpenFile, ReaderSettings};
+use ryn_api::{AddReport, BookLink, FileContent, FileId, OpenFile, ReaderSettings};
+use ryn_view::book::BookTarget;
 use ryn_view::opened::{
     AttachRequest, Attached, FileAdded, FileOpened, FoundBookStep, OpenFileAnswer, OpenFileStart,
     ReviewDone,
@@ -44,13 +45,17 @@ impl LibraryWindow {
             }
             OpenFileStart::Open { request, more } => (request, more),
         };
+        let seq = self.state.book.opens.ask_file(&request.path);
         self.call(
             Some(ryn_text::text!("opened-opening")),
             cx,
             move |backend| ryn_view::opened::actions::open_book_files(backend, &request),
             move |view, answer: OpenFileAnswer, cx| {
                 let opened = answer.step(|file| view.shows_file(file, cx));
+                let late = !view.state.book.opens.answer(seq);
                 match opened {
+                    FileOpened::InLibrary { .. } if late => {}
+                    FileOpened::Outside { file, .. } if late => view.close_copy(file.id, cx),
                     FileOpened::Failed(message) => view.say(message, true, cx),
                     FileOpened::InLibrary { library, book } => {
                         view.open_found_book(library, book, more, cx)
@@ -73,6 +78,33 @@ impl LibraryWindow {
         );
     }
 
+    pub(crate) fn open_book_link(&mut self, link: BookLink, cx: &mut Context<Self>) {
+        cx.activate(true);
+        if let Some(text) = self.state.open_refused() {
+            self.say(text, true, cx);
+            return;
+        }
+        let BookLink { library, book } = link;
+        let asked = library.clone();
+        let seq = self.state.book.opens.ask(BookTarget {
+            library: library.clone(),
+            book,
+        });
+        self.call_result(
+            Some(ryn_text::text!("opened-opening")),
+            cx,
+            move |backend| ryn_view::opened::actions::check_link_library(backend, &asked),
+            move |view, checked, cx| {
+                let late = !view.state.book.opens.answer(seq);
+                match checked {
+                    Err(error) => view.say(error.message, true, cx),
+                    Ok(()) if late => {}
+                    Ok(()) => view.open_found_book(library, book, None, cx),
+                }
+            },
+        );
+    }
+
     fn shows_file(&self, file: FileId, cx: &App) -> bool {
         self.reader
             .as_ref()
@@ -83,7 +115,7 @@ impl LibraryWindow {
                 .is_some_and(|c| c.read(cx).shows_file(file))
     }
 
-    fn shows_book(&self, library: &LibraryId, book: BookId, cx: &App) -> bool {
+    pub(crate) fn shows_book(&self, library: &LibraryId, book: BookId, cx: &App) -> bool {
         self.reader
             .as_ref()
             .is_some_and(|r| r.read(cx).shows_book(library, book))

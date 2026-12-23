@@ -1,5 +1,5 @@
 use ryn_api::smart::name_key;
-use ryn_api::{LibraryId, RuleState, SmartField, SmartRules, SmartShelf};
+use ryn_api::{LibraryId, RuleState, SmartField, SmartMatch, SmartRules, SmartShelf};
 use serde_json::{Value, json};
 
 use crate::commands::Ctx;
@@ -53,6 +53,13 @@ fn rules_of(ctx: &Ctx<'_>) -> CliResult<Option<SmartRules>> {
 }
 
 fn check(rules: &SmartRules) -> CliResult<()> {
+    if let SmartMatch::Other(matching) = &rules.matching {
+        return Err(CliError::usage(format!(
+            "no matching {matching:?}. The values: {}, {}",
+            SmartMatch::All.as_str(),
+            SmartMatch::Any.as_str()
+        )));
+    }
     if rules.rules.is_empty() {
         return Err(CliError::usage(
             "the rules have no rule: give {\"matching\":\"all\",\"rules\":[{\"field\":...,\"condition\":...,\"value\":...}]}",

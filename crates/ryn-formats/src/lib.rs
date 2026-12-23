@@ -45,13 +45,14 @@ pub use booktext::{
 };
 pub use epub::{
     Book as Epub, MAX_METADATA_LIST, ReadBudget, archive_path, clean_archive_path,
-    is_html_document, package_file, package_head as epub_package_head, resolve_href, twin_path,
+    is_html_document, package_file, package_head as epub_package_head, resolve_href, rootfile_path,
+    twin_path,
 };
 pub use first_entries::{FirstEntries, is_link_entry, open_zip};
 pub use markup::{Token, Tokenizer, local_name};
 pub use meta::{
     MAX_DECODED_IMAGE_BYTES, checked_image_extension, checked_isbn, classify_identifier,
-    declare_utf8, decode_cp1252, decode_text_file, decoded_image_bytes, image_extension,
+    decode_cp1252, decode_text_file, decoded_image_bytes, encode_text_file, image_extension,
     image_too_large, is_binary_document, is_language_code, is_valid_isbn, normalize_date,
     normalize_isbn,
 };

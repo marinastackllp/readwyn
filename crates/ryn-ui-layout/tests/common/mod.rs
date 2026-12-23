@@ -6,8 +6,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use gpui::{
-    Bounds, Entity, Modifiers, Pixels, ScrollDelta, ScrollWheelEvent, TestAppContext, TouchPhase,
-    VisualTestContext, point, px, size,
+    BackgroundExecutor, Bounds, Entity, Modifiers, Pixels, ScrollDelta, ScrollWheelEvent,
+    TestAppContext, TouchPhase, VisualTestContext, point, px, size,
 };
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
@@ -23,6 +23,14 @@ pub use keys::*;
 pub use windows::*;
 
 pub type Shared<T> = Arc<Mutex<Vec<T>>>;
+pub type SlowCall = Arc<Mutex<Option<BackgroundExecutor>>>;
+
+fn wait_for_others(call: &SlowCall) {
+    let executor = call.lock().unwrap().take();
+    if let Some(executor) = executor {
+        executor.run_until_parked();
+    }
+}
 
 fn unsupported<T>() -> ApiResult<T> {
     Err(ApiError::other("not in the layout data"))
@@ -184,6 +192,7 @@ pub struct Fake {
     pub stops: Arc<Mutex<usize>>,
     pub opens: Arc<Mutex<usize>>,
     pub closes: Arc<Mutex<usize>>,
+    pub closed_books: Shared<BookId>,
     pub device_files: Vec<DeviceFile>,
     pub removed_from_device: Arc<Mutex<Vec<(BookId, PathBuf)>>>,
     pub removals: Shared<(&'static str, Vec<BookId>)>,
@@ -205,6 +214,8 @@ pub struct Fake {
     pub ejected: Arc<Mutex<Vec<std::path::PathBuf>>>,
     pub counts: Option<SyncCounts>,
     pub opening: Arc<Mutex<Option<ApiResult<FileOpening>>>>,
+    /// The second answer of a file is `AlreadyOpen`, as in the core.
+    pub files: Arc<Mutex<HashMap<PathBuf, FileOpening>>>,
     pub add_answer: Arc<Mutex<Option<ApiResult<AddReport>>>>,
     pub added: Arc<Mutex<Vec<Added>>>,
     pub files_closed: Arc<Mutex<Vec<FileId>>>,
@@ -229,12 +240,17 @@ pub struct Fake {
     pub stored_reader: Arc<Mutex<Option<ReaderSettings>>>,
     pub new_highlights: Arc<Mutex<Vec<NewHighlight>>>,
     pub stored_highlights: bool,
+    pub counted_highlights: bool,
     pub made_highlights: Shared<PlacedHighlight>,
     pub deleted_highlights: Shared<String>,
     pub command_line_folders: Shared<PathBuf>,
     pub restore_fails: Arc<Mutex<bool>>,
     pub book_fails: Arc<Mutex<bool>>,
+    pub search_fails: Arc<Mutex<bool>>,
+    pub slow_delete: SlowCall,
+    pub slow_restore: SlowCall,
     pub saves_fail: Arc<Mutex<bool>>,
+    pub lists_fail: Arc<Mutex<bool>>,
     pub update_fails: Arc<Mutex<bool>>,
     pub page_failures: Arc<Mutex<HashMap<u32, u32>>>,
     pub page_calls: Arc<Mutex<HashMap<u32, u32>>>,
@@ -308,6 +324,7 @@ impl Fake {
             stops: Arc::new(Mutex::new(0)),
             opens: Arc::new(Mutex::new(0)),
             closes: Arc::new(Mutex::new(0)),
+            closed_books: Arc::default(),
             device_files: vec![],
             removed_from_device: Arc::default(),
             removals: Arc::default(),
@@ -351,12 +368,17 @@ impl Fake {
             stored_reader: Arc::default(),
             new_highlights: Arc::new(Mutex::new(Vec::new())),
             stored_highlights: false,
+            counted_highlights: false,
             made_highlights: Arc::default(),
             deleted_highlights: Arc::default(),
             command_line_folders: Arc::default(),
             restore_fails: Arc::default(),
             book_fails: Arc::default(),
+            search_fails: Arc::default(),
+            slow_delete: Arc::default(),
+            slow_restore: Arc::default(),
             saves_fail: Arc::default(),
+            lists_fail: Arc::default(),
             update_fails: Arc::default(),
             stats: None,
             next_stats: Arc::new(Mutex::new(None)),
@@ -407,6 +429,7 @@ impl Fake {
             calibre: None,
             sandboxed: false,
             opening: Arc::default(),
+            files: Arc::default(),
             add_answer: Arc::default(),
             added: Arc::default(),
             files_closed: Arc::default(),
@@ -629,6 +652,7 @@ impl ryn_api::PartialBackend for Fake {
         Ok(())
     }
     fn library_3d_books(&self, _: &LibraryId) -> ApiResult<Vec<Library3dBook>> {
+        self.call_order.lock().unwrap().push("library_3d_books");
         if self.fail_books_3d {
             return Err(ApiError::other("the books of the 3D library"));
         }
@@ -749,8 +773,22 @@ impl ryn_api::PartialBackend for Fake {
     fn compact(&self, _: &LibraryId) -> ApiResult<CompactReport> {
         unsupported()
     }
-    fn list_books(&self, _: &LibraryId, _: &BookQuery) -> ApiResult<Vec<BookRow>> {
+    fn list_books(&self, _: &LibraryId, query: &BookQuery) -> ApiResult<Vec<BookRow>> {
         self.call_order.lock().unwrap().push("list_books");
+        if *self.lists_fail.lock().unwrap() {
+            return Err(ApiError::other("The disk is full."));
+        }
+        if self.counted_highlights && *query == BookQuery::highlighted() {
+            let details = self.details.lock().unwrap();
+            let rows = details.iter().filter(|d| !d.annotations.is_empty());
+            return Ok(rows
+                .map(|d| BookRow {
+                    highlights: d.annotations.len() as u32,
+                    notes: d.annotations.iter().filter(|a| a.note.is_some()).count() as u32,
+                    ..d.row.clone()
+                })
+                .collect());
+        }
         Ok(self.rows.clone())
     }
     fn series_page(&self, _: &LibraryId, _: &str) -> ApiResult<SeriesPage> {
@@ -775,6 +813,24 @@ impl ryn_api::PartialBackend for Fake {
             .cloned()
             .ok_or_else(|| ApiError::not_found("no book"))
     }
+    fn search_highlights(&self, _: &LibraryId, query: &str) -> ApiResult<Vec<HighlightHits>> {
+        if *self.search_fails.lock().unwrap() {
+            return Err(ApiError::other("The other computer cannot be reached."));
+        }
+        let details = self.details.lock().unwrap();
+        let hits = details.iter().map(|detail| HighlightHits {
+            book: detail.row.id,
+            title: detail.row.title.clone(),
+            authors: detail.row.authors.clone(),
+            annotations: detail
+                .annotations
+                .iter()
+                .filter(|a| a.text.contains(query))
+                .cloned()
+                .collect(),
+        });
+        Ok(hits.filter(|h| !h.annotations.is_empty()).collect())
+    }
     fn add_books(&self, library: &LibraryId, files: &[PathBuf]) -> ApiResult<AddReport> {
         self.added
             .lock()
@@ -797,7 +853,14 @@ impl ryn_api::PartialBackend for Fake {
             .clone()
             .unwrap_or_else(unsupported)
     }
-    fn open_file(&self, _: &std::path::Path, _: Option<&LibraryId>) -> ApiResult<FileOpening> {
+    fn open_file(&self, path: &std::path::Path, _: Option<&LibraryId>) -> ApiResult<FileOpening> {
+        if let Some(answer) = self.files.lock().unwrap().get_mut(path) {
+            let next = match &*answer {
+                FileOpening::Outside(file) => FileOpening::AlreadyOpen(file.id),
+                other => other.clone(),
+            };
+            return Ok(std::mem::replace(answer, next));
+        }
         self.opening
             .lock()
             .unwrap()
@@ -997,8 +1060,9 @@ impl ryn_api::PartialBackend for Fake {
         }
         Ok(PathBuf::from(format!("/nonexistent/page-{index}.jpg")))
     }
-    fn close_reader(&self, _: &LibraryId, _: BookId) -> ApiResult<()> {
+    fn close_reader(&self, _: &LibraryId, book: BookId) -> ApiResult<()> {
         *self.closes.lock().unwrap() += 1;
+        self.closed_books.lock().unwrap().push(book);
         Ok(())
     }
     fn reader_chapter(&self, _: &LibraryId, _: BookId, index: u32) -> ApiResult<RenderChapter> {
@@ -1067,6 +1131,7 @@ impl ryn_api::PartialBackend for Fake {
         _: BookId,
         position: &ReadingPosition,
     ) -> ApiResult<()> {
+        self.call_order.lock().unwrap().push("set_reading_position");
         self.positions.lock().unwrap().push(position.clone());
         Ok(())
     }
@@ -1161,6 +1226,7 @@ impl ryn_api::PartialBackend for Fake {
         Ok(())
     }
     fn delete_highlight(&self, _: &LibraryId, book: BookId, id: &str) -> ApiResult<()> {
+        wait_for_others(&self.slow_delete);
         let mut details = self.details.lock().unwrap();
         let detail = details
             .iter_mut()
@@ -1176,6 +1242,7 @@ impl ryn_api::PartialBackend for Fake {
         book: BookId,
         annotation: &Annotation,
     ) -> ApiResult<()> {
+        wait_for_others(&self.slow_restore);
         if *self.restore_fails.lock().unwrap() {
             return Err(ApiError::other("The other computer is offline."));
         }

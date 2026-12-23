@@ -9,7 +9,7 @@ use ryn_api::health::{DetailField, FoundDetails};
 use ryn_api::{
     ApiError, ApiResult, BookId, FoundCovers, Job, JobId, JobKind, JobState, LibraryId, Timestamp,
 };
-use ryn_host::jobs::{listed_jobs, strict_job};
+use ryn_host::jobs::{JobIds, listed_jobs, strict_job};
 use serde::{Deserialize, Serialize};
 
 use crate::config::{Paths, Registry};
@@ -164,7 +164,7 @@ impl Slot {
 
 #[derive(Default)]
 pub(crate) struct Jobs {
-    next: AtomicU64,
+    pub(crate) ids: JobIds,
     list: Mutex<Vec<Arc<Slot>>>,
     hold: Arc<Hold>,
 }
@@ -204,7 +204,7 @@ impl Jobs {
         if list.iter().any(|slot| slot.job.lock().runs_on(library)) {
             return Err(ApiError::invalid(text!("core-jobs-busy")));
         }
-        let id = JobId(self.next.fetch_add(1, Ordering::SeqCst) + 1);
+        let id = self.ids.next();
         let slot = self.slot(Job::running(id, kind, library, total));
         *slot.on_caller.lock() = on_caller;
         list.push(slot.clone());
@@ -227,7 +227,7 @@ impl Jobs {
     }
 
     fn add_failed(&self, kind: JobKind, library: &LibraryId, message: String) {
-        let id = JobId(self.next.fetch_add(1, Ordering::SeqCst) + 1);
+        let id = self.ids.next();
         let slot = self.slot(Job::running(id, kind, library, 0));
         slot.finish(JobState::Failed, Some(message));
         self.list.lock().push(slot);
@@ -239,7 +239,7 @@ impl Jobs {
         job.step = None;
         job.seconds_left = None;
         job.message = None;
-        self.next.fetch_max(job.id.0, Ordering::SeqCst);
+        self.ids.skip_to(job.id);
         let slot = self.slot(job);
         slot.more_warnings.store(more_warnings, Ordering::SeqCst);
         let mut list = self.list.lock();

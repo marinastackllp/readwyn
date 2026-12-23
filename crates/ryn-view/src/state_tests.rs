@@ -719,10 +719,12 @@ fn context_shows_paragraphs_apart_and_marks_the_highlight() {
         ryn_api::Footnote {
             label: "⁴⁷".into(),
             text: "Vale was tall.".into(),
+            place: None,
         },
         ryn_api::Footnote {
             label: "*".into(),
             text: "More than anyone counted.".into(),
+            place: None,
         },
     ];
     let shown = context_display(&highlight).unwrap();
@@ -746,6 +748,7 @@ fn with_a_note_the_context_breaks_after_the_highlight_for_the_note() {
         notes: vec![ryn_api::Footnote {
             label: "¹".into(),
             text: "A footnote.".into(),
+            place: Some(ryn_api::LabelPlace::After(1)),
         }],
     });
     let shown = context_display(&note).unwrap();
@@ -771,15 +774,21 @@ fn with_a_note_the_context_breaks_after_the_highlight_for_the_note() {
 
 #[test]
 fn the_context_gives_the_places_of_its_footnote_labels() {
-    let footnote = |label: &str| ryn_api::Footnote {
+    use ryn_api::LabelPlace::{After, Before};
+    let footnote = |label: &str, place| ryn_api::Footnote {
         label: label.into(),
         text: "A footnote.".into(),
+        place: Some(place),
     };
     let mut note = annotation("the mind-killer", Some("The litany."), None);
     note.context = Some(ryn_api::AnnotationContext {
         before: "In 1871 Vale⁴⁷ said: Fear is ".into(),
         after: ".1¹ Fear is the little-death.* Next.".into(),
-        notes: vec![footnote("⁴⁷"), footnote("1"), footnote("*")],
+        notes: vec![
+            footnote("⁴⁷", Before(12)),
+            footnote("1", After(2)),
+            footnote("*", After(30)),
+        ],
     });
     let shown = context_display(&note).unwrap();
     let lead: Vec<&str> = shown
@@ -803,6 +812,53 @@ fn the_context_gives_the_places_of_its_footnote_labels() {
         .collect();
     assert_eq!(lead, ["⁴⁷", "¹", "*"]);
     assert!(shown.rest_labels.is_empty());
+}
+
+#[test]
+fn a_footnote_label_of_a_letter_is_at_its_reference() {
+    use ryn_api::LabelPlace::{After, Before, Marked};
+    let footnote = |label: &str, place| ryn_api::Footnote {
+        label: label.into(),
+        text: "A footnote.".into(),
+        place,
+    };
+    let mut passage = annotation("beginningb of all", None, None);
+    passage.context = Some(ryn_api::AnnotationContext {
+        before: "At last\nWhat was saida in the ".into(),
+        after: "c was good.\nAnd so ond.".into(),
+        notes: vec![
+            footnote("a", Some(Before(21))),
+            footnote("b", Some(Marked(9))),
+            footnote("c", Some(After(0))),
+            footnote("d", Some(After(21))),
+            footnote("o", None),
+        ],
+    });
+    let around = |text: &str, ranges: &[std::ops::Range<usize>]| -> Vec<(String, String)> {
+        ranges
+            .iter()
+            .map(|r| {
+                let word = text[..r.start].rsplit(char::is_whitespace).next();
+                (word.unwrap_or_default().into(), text[r.clone()].into())
+            })
+            .collect()
+    };
+    let label = |word: &str, label: &str| (word.to_owned(), label.to_owned());
+    let shown = context_display(&passage).unwrap();
+    let expected = [
+        label("said", "a"),
+        label("beginning", "b"),
+        label("all", "c"),
+        label("on", "d"),
+    ];
+    assert_eq!(around(&shown.lead, &shown.labels), expected);
+    assert!(shown.rest_labels.is_empty());
+
+    passage.note = Some("A note.".into());
+    let shown = context_display(&passage).unwrap();
+    assert_eq!(around(&shown.lead, &shown.labels), expected[..3]);
+    let rest = shown.rest.unwrap();
+    assert_eq!(around(&rest, &shown.rest_labels), expected[3..]);
 }
 
 #[test]

@@ -54,7 +54,11 @@ impl SyncCalls for Core {
     }
 
     fn device_books(&self, library: &LibraryId) -> ApiResult<DeviceContents> {
-        self.device_books_at(library, self.device_sync().first_ereader()?.mount())
+        self.mounted_device_books(library, self.device_sync().first_ereader()?.mount())
+    }
+
+    fn mounted_device_books(&self, library: &LibraryId, at: &Path) -> ApiResult<DeviceContents> {
+        self.device_sync().device_books_at(library, at)
     }
 
     fn device_book_matches(

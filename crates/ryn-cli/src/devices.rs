@@ -1,9 +1,10 @@
 //! A secret never comes from an argument: an argument shows in the list of processes and in the
 //! history of the shell.
 
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::time::{Duration, Instant};
 
-use ryn_api::{ErrorKind, KnownDevice, ServiceKey, SyncChoices, SyncDirection};
+use ryn_api::{ApiError, ErrorKind, KnownDevice, ServiceKey, SyncChoices, SyncDirection, SyncRow};
 use serde_json::{Value, json};
 
 use crate::books::{add_action, add_report, decide};
@@ -26,19 +27,27 @@ fn known(ctx: &Ctx<'_>) -> CliResult<KnownDevice> {
             CliError::not_found(format!("the e-reader {} has no record yet", connected.name))
         });
     };
-    let folder = std::path::absolute(wanted).ok();
-    devices
+    let folder = crate::books::absolute(wanted);
+    let name = wanted.trim().to_lowercase();
+    let named: Vec<&KnownDevice> = devices
         .iter()
-        .find(|d| d.key == wanted)
+        .filter(|d| d.name.trim().to_lowercase() == name)
+        .collect();
+    let by_key = devices.iter().find(|d| d.key == wanted);
+    if by_key.is_none() && named.len() > 1 {
+        let list: Vec<String> = named.iter().map(|d| told_apart(d)).collect();
+        return Err(CliError::usage(format!(
+            "{} e-readers have the name {wanted}. Give the key of one: {}",
+            named.len(),
+            list.join(", ")
+        )));
+    }
+    by_key
+        .or_else(|| named.first().copied())
         .or_else(|| {
             devices
                 .iter()
-                .find(|d| d.name.trim().to_lowercase() == wanted.trim().to_lowercase())
-        })
-        .or_else(|| {
-            devices
-                .iter()
-                .find(|d| d.connected.is_some() && d.connected == folder)
+                .find(|d| d.connected.as_ref() == Some(&folder))
         })
         .cloned()
         .ok_or_else(|| {
@@ -54,20 +63,33 @@ fn known(ctx: &Ctx<'_>) -> CliResult<KnownDevice> {
         })
 }
 
-fn rows(ctx: &Ctx<'_>, name: &str, ids: &[u32]) -> CliResult<Vec<u32>> {
+fn told_apart(device: &KnownDevice) -> String {
+    let seen = match (&device.connected, device.last_synced) {
+        (Some(folder), _) => format!("connected at {}", folder.display()),
+        (None, Some(at)) => format!("last synced {at}"),
+        (None, None) => "never synced".to_owned(),
+    };
+    format!("{} ({seen})", device.key)
+}
+
+/// After a change is applied, the number of a row names another row, so the number is no ID.
+fn row_id(row: &SyncRow, direction: SyncDirection, merge: bool) -> String {
+    let mut hasher = DefaultHasher::new();
+    (direction, merge, row.book, &row.item).hash(&mut hasher);
+    format!("{:012x}", hasher.finish() >> 16)
+}
+
+fn rows<'a>(ctx: &'a Ctx<'_>, name: &str, ids: &[String]) -> CliResult<Vec<&'a str>> {
     ctx.values(name)
         .into_iter()
         .flat_map(|text| text.split(','))
-        .map(|text| {
-            let row: u32 = text
-                .trim()
-                .parse()
-                .map_err(|_| CliError::usage(format!("{name} {text} is not a row number")))?;
-            if ids.contains(&row) {
+        .map(str::trim)
+        .map(|row| {
+            if ids.iter().any(|id| id == row) {
                 Ok(row)
             } else {
                 Err(CliError::usage(format!(
-                    "the preview has no row {row}: see the `id` of each row of `{PROGRAM} device sync`"
+                    "the preview has no row {row}, or its change is not the same any more: see the `id` of each row of `{PROGRAM} device sync`, with the same --direction and --no-merge"
                 )))
             }
         })
@@ -99,30 +121,42 @@ pub(crate) fn sync(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     }
     let preview =
         api.preview_device_sync_with(&library.id, &device.mount_point, direction, &options)?;
-    let ids: Vec<u32> = preview.rows.iter().map(|r| r.id).collect();
+    let ids: Vec<String> = preview
+        .rows
+        .iter()
+        .map(|row| row_id(row, direction, options.merge))
+        .collect();
     let only = rows(ctx, "--only", &ids)?;
     let skip = rows(ctx, "--skip", &ids)?;
     if !ctx.flag("--apply") {
-        return Ok(Output::Json(
-            json!({ "applied": false, "preview": json::value(&preview) }),
-        ));
+        let mut shown = json::value(&preview);
+        for (row, id) in shown["rows"].as_array_mut().into_iter().flatten().zip(&ids) {
+            row["id"] = json!(id);
+        }
+        return Ok(Output::Json(json!({ "applied": false, "preview": shown })));
     }
-    let unchecked: Vec<u32> = if ctx.has("--only") {
-        ids.iter()
-            .copied()
-            .filter(|id| !only.contains(id))
-            .collect()
-    } else {
-        skip
+    let left_out = |id: &str| {
+        if ctx.has("--only") {
+            !only.contains(&id)
+        } else {
+            skip.contains(&id)
+        }
     };
+    let unchecked: Vec<(u32, &String)> = preview
+        .rows
+        .iter()
+        .map(|row| row.id)
+        .zip(&ids)
+        .filter(|(_, id)| left_out(id))
+        .collect();
     let choices = SyncChoices {
         merge: options.merge,
-        unchecked: unchecked.clone(),
+        unchecked: unchecked.iter().map(|(number, _)| *number).collect(),
     };
     let report = api.apply_device_sync(&library.id, preview.id, &choices)?;
     Ok(Output::Json(json!({
         "applied": true,
-        "skipped_rows": unchecked,
+        "skipped_rows": unchecked.iter().map(|(_, id)| id).collect::<Vec<_>>(),
         "report": json::value(&report),
     })))
 }
@@ -133,12 +167,34 @@ pub(crate) fn remove(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let books = ctx.books_from(0)?;
     ctx.require_yes("removal from the e-reader")?;
     let api = ctx.api()?;
+    let mut removed = Vec::new();
+    let mut failed: Vec<(u64, ApiError)> = Vec::new();
     for book in &books {
-        api.remove_from_device(&library.id, *book, &device.mount_point)?;
+        let gone = failed
+            .last()
+            .filter(|(_, error)| error.kind == ErrorKind::NotConnected);
+        let result = match gone {
+            Some((_, error)) => Err(error.clone()),
+            None => api.remove_from_device(&library.id, *book, &device.mount_point),
+        };
+        match result {
+            Ok(()) => removed.push(book.0),
+            Err(error) => failed.push((book.0, error)),
+        }
+    }
+    if let (true, Some((_, first))) = (removed.is_empty(), failed.first()) {
+        let reasons: Vec<String> = failed
+            .iter()
+            .map(|(book, error)| format!("book {book}: {}", error.message))
+            .collect();
+        return Err(ApiError::new(first.kind, reasons.join(" ")).into());
     }
     Ok(Output::Json(json!({
         "device": device.mount_point,
-        "removed": books.iter().map(|b| b.0).collect::<Vec<_>>(),
+        "removed": removed,
+        "failed": failed.iter()
+            .map(|(book, error)| json!({ "book": book, "reason": error.message }))
+            .collect::<Vec<_>>(),
     })))
 }
 
@@ -354,15 +410,18 @@ pub(crate) fn history(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let library = ctx.library()?;
     let limit = ctx.number::<u32>("--limit")?.unwrap_or(20);
     let peer = format!("service:{id}");
+    let api = ctx.api()?;
     // The records of the library hold the devices too: ask for more.
-    let records: Vec<Value> = ctx
-        .api()?
-        .recent_syncs(&library.id, limit.saturating_mul(4).max(50))?
-        .iter()
-        .filter(|r| r.peer == peer)
-        .take(limit as usize)
-        .map(json::value)
-        .collect();
+    let mut asked = limit.saturating_mul(4).max(50);
+    let records: Vec<Value> = loop {
+        let all = api.recent_syncs(&library.id, asked)?;
+        let of_service = all.iter().filter(|r| r.peer == peer);
+        let found: Vec<Value> = of_service.take(limit as usize).map(json::value).collect();
+        if found.len() >= limit as usize || all.len() < asked as usize {
+            break found;
+        }
+        asked = asked.saturating_mul(2);
+    };
     Ok(Output::List(Value::Array(records), &[""]))
 }
 

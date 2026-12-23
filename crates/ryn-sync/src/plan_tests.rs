@@ -665,6 +665,13 @@ const LONG: &str = "What a journey! If following the life across 3 generations o
                     like your cup of tea, you should try this out.";
 const CUT: &str = "What a journey! If following the life across 3 generations of a fam";
 
+fn cut() -> RemoteBook {
+    RemoteBook {
+        review_cut: true,
+        ..remote(reviewed(CUT), ts(3_000))
+    }
+}
+
 #[test]
 fn the_start_of_a_long_review_on_goodreads_is_no_change() {
     for (last_synced, base) in [
@@ -675,7 +682,7 @@ fn the_start_of_a_long_review_on_goodreads_is_no_change() {
         let plan = plan(
             &reviewed(LONG),
             ts(2_000),
-            Some(&remote(reviewed(CUT), ts(3_000))),
+            Some(&cut()),
             last_synced,
             base.as_ref(),
         );
@@ -684,12 +691,25 @@ fn the_start_of_a_long_review_on_goodreads_is_no_change() {
 }
 
 #[test]
+fn a_sentence_deleted_at_the_end_of_a_short_review_on_goodreads_leaves_the_library() {
+    let both = "Loved it. The end was weak.";
+    let plan = plan(
+        &reviewed(both),
+        ts(2_000),
+        Some(&remote(reviewed("Loved it."), ts(3_000))),
+        ts(2_500),
+        Some(&reviewed(both).shown()),
+    );
+    assert_eq!(plan, from(&[ServiceField::Review]));
+}
+
+#[test]
 fn a_change_of_the_library_after_the_start_that_goodreads_gives_goes_to_goodreads() {
     let changed = LONG.replace("cup of tea", "kind of book");
     let plan = plan(
         &reviewed(&changed),
         ts(4_000),
-        Some(&remote(reviewed(CUT), ts(3_000))),
+        Some(&cut()),
         ts(3_500),
         Some(&reviewed(LONG).shown()),
     );
@@ -702,7 +722,7 @@ fn a_review_on_goodreads_that_is_longer_comes_into_the_library() {
     let plan = plan(
         &reviewed(short),
         ts(2_000),
-        Some(&remote(reviewed(CUT), ts(3_000))),
+        Some(&cut()),
         ts(2_500),
         Some(&reviewed(short).shown()),
     );

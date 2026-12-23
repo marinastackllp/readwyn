@@ -212,6 +212,30 @@ fn copy_all_takes_the_title_the_authors_and_each_annotation() {
 }
 
 #[test]
+fn while_another_book_of_the_notebook_loads_no_highlights_show() {
+    let library = LibraryId("home".into());
+    let mut state = ViewState {
+        screen: Screen::Notebook,
+        ..ViewState::default()
+    };
+    let first = detail_of(BookId(1), vec![highlight("h1", HighlightColor::Yellow)]);
+    state.notebook.books = vec![first.row.clone()];
+    state.notebook.book = Some(BookId(1));
+    state.build_highlights(&first);
+    state.notebook.apply_detail(first);
+    assert!(state.highlights_copy_text().is_some());
+
+    let asked = state.notebook.begin_select_book(BookId(2), Some(library));
+    assert_eq!(state.shown_highlights(), None);
+    assert_eq!(state.highlights_copy_text(), None);
+
+    let asked = asked.expect("a library is open");
+    let back = state.notebook.apply_select_failed(&asked);
+    assert_eq!(back.map(|detail| detail.row.id), Some(BookId(1)));
+    assert!(state.highlights_copy_text().is_some());
+}
+
+#[test]
 fn choosing_a_library_closes_the_dialog_also_if_it_is_the_same_library() {
     let mut state = ViewState::default();
     state.build_highlights(&detail_of(BookId(1), vec![]));

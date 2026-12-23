@@ -49,12 +49,12 @@ pub fn plan(
     // against the base.
     // If the service no longer has the review of the base and the library did not change later, the
     // service already got the review of the library: no change.
-    let mut differ = l.fields_that_differ_on_service(&r);
+    let mut differ = l.fields_that_differ_on_service(&r, remote.review_cut);
     if let Some(base) = base
         && !differ.contains(&ServiceField::Review)
         && !l.same(base, &ServiceField::Review)
         && !l.same(&r, &ServiceField::Review)
-        && (local_wins || base.same_on_service(&r, &ServiceField::Review))
+        && (local_wins || base.same_on_service(&r, &ServiceField::Review, remote.review_cut))
     {
         let at = differ
             .iter()
@@ -68,7 +68,7 @@ pub fn plan(
             for field in differ {
                 let to_service = if l.same(base, &field) {
                     false
-                } else if base.same_on_service(&r, &field) {
+                } else if base.same_on_service(&r, &field, remote.review_cut) {
                     true
                 } else {
                     local_wins

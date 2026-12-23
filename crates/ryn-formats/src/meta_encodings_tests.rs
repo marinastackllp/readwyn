@@ -85,6 +85,10 @@ fn a_text_in_utf16_is_no_binary_document() {
     assert!(!is_binary_document(b"<html><body>text</body></html>"));
 }
 
+fn encoded(text: &str) -> String {
+    String::from_utf8(encode_text_file(text.to_owned())).expect("a text in UTF-8")
+}
+
 #[test]
 fn a_text_that_goes_out_in_utf8_declares_it() {
     let html = |encoding: &str| {
@@ -93,13 +97,13 @@ fn a_text_that_goes_out_in_utf8_declares_it() {
              </head><body><p>charset=koi8-r</p></body></html>"
         )
     };
-    assert_eq!(declare_utf8(&html("windows-1251")), html("utf-8"));
-    assert_eq!(declare_utf8(&html("UTF-8")), html("UTF-8"));
+    assert_eq!(encoded(&html("windows-1251")), html("utf-8"));
+    assert_eq!(encoded(&html("UTF-8")), html("UTF-8"));
     assert_eq!(
-        declare_utf8("@charset \"iso-8859-1\"; p { color: red; }"),
+        encoded("@charset \"iso-8859-1\"; p { color: red; }"),
         "@charset \"utf-8\"; p { color: red; }"
     );
-    assert_eq!(declare_utf8("p { color: red; }"), "p { color: red; }");
+    assert_eq!(encoded("p { color: red; }"), "p { color: red; }");
 }
 
 #[test]
@@ -107,16 +111,18 @@ fn many_meta_elements_get_their_declaration_in_time() {
     let count = 3 << 16;
     let html = "<meta charset=a>".repeat(count);
     let budget = std::time::Duration::from_secs(3);
-    let out = ryn_test_rules::cpu::within(budget, "declare_utf8", move || declare_utf8(&html));
+    let out = ryn_test_rules::cpu::within(budget, "encode_text_file", move || encoded(&html));
     assert_eq!(out, "<meta charset=utf-8>".repeat(count));
 }
 
 #[test]
 fn declarations_inside_each_other_do_not_stop_the_change() {
     assert_eq!(
-        declare_utf8("@charset \"<meta charset=koi8-r>\";"),
+        encoded("@charset \"<meta charset=koi8-r>\";"),
         "@charset \"utf-8\";"
     );
     let late = "<?xml <meta charset=koi8-r> encoding='koi8-r'<p>é";
-    assert!(declare_utf8(late).ends_with("<p>é"));
+    assert!(encoded(late).ends_with("<p>é"));
+    let crossed = "<?xml <meta charset=koi8-r> encoding='koi8-r'?><p>é";
+    assert!(encoded(crossed).ends_with("<p>é"));
 }

@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use ryn_api::{AddReport, ApiResult, Backend, FileId, FileOpening, LibraryId};
+use ryn_api::{AddReport, ApiError, ApiResult, Backend, FileId, FileOpening, LibraryId};
 
 use super::{AttachRequest, Attached, OpenFileAnswer, OpenFileRequest};
 use crate::reader::source::AddTarget;
@@ -45,6 +45,16 @@ pub fn open_book_files(
         targets,
         settings,
     })
+}
+
+/// The link can come from a time before a change of the server.
+pub fn check_link_library(backend: &dyn Backend, library: &LibraryId) -> ApiResult<()> {
+    let libraries = backend.libraries()?;
+    if libraries.iter().any(|l| l.id == *library) {
+        Ok(())
+    } else {
+        Err(ApiError::not_found(ryn_text::text!("opened-library-gone")))
+    }
 }
 
 pub fn add_reader_file(

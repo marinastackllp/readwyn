@@ -12,6 +12,13 @@ fn the_language_of_a_source_book_stays_inside_its_attribute() {
     assert!(!page.contains("\" onload=\""), "{page}");
 }
 
+#[test]
+fn a_cover_page_holds_no_control_character() {
+    let page = cover_page("T\u{1}", "cover-1.jpg", Some("en\0"));
+    assert!(page.chars().all(escape::is_xml_char), "{page:?}");
+    assert!(page.contains(" xml:lang=\"en\" lang=\"en\""), "{page}");
+}
+
 fn entries(bytes: &[u8]) -> Vec<(String, String)> {
     let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes.to_vec())).unwrap();
     (0..zip.len())

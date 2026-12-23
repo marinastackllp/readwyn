@@ -9,3 +9,10 @@ fn a_label_loses_its_hidden_characters() {
     );
     assert_eq!(words("\u{e0043}\u{e0048}"), "");
 }
+
+#[test]
+fn a_label_of_two_lines_keeps_its_words_apart() {
+    let nav = "<nav epub:type=\"toc\"><ol><li><a href=\"ch1.xhtml\">CHAPTER I<br/>The Storm</a></li></ol></nav>";
+    let toc = nav_toc(&crate::xml::parse(nav), "nav.xhtml");
+    assert_eq!(toc[0].label, "CHAPTER I The Storm");
+}

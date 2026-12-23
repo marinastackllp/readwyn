@@ -20,6 +20,7 @@ pub(crate) fn wadded_context() -> AnnotationContext {
             label: "1".into(),
             text: "“wadded”: padded, as clothes are with cotton wool. Note from this edition."
                 .into(),
+            place: Some(LabelPlace::After(0)),
         }],
     }
 }

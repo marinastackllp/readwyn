@@ -23,7 +23,7 @@ pub(crate) const NOTE_EDITOR_HEIGHT: f32 = 76.;
 impl LibraryWindow {
     pub(crate) fn render_highlights(&mut self, t: &Theme, cx: &mut Context<Self>) -> AnyElement {
         let notebook = self.state.screen == Screen::Notebook;
-        let (Some(dialog), Some(shown)) = (&self.annotations, &self.state.book.highlights) else {
+        let (Some(dialog), Some(shown)) = (&self.annotations, self.state.shown_highlights()) else {
             return ui::sm(t)
                 .when(!notebook, |d| d.mt(px(18.)))
                 .child(ryn_text::text!("book-highlights-loading"))
@@ -65,7 +65,6 @@ impl LibraryWindow {
             notebook.then_some((&self.state.notebook.search, book)),
             &self.state.notebook,
         );
-        let chosen = self.state.notebook.color;
         let mut chips = div()
             .debug_selector(|| "highlight-chips".into())
             .flex()
@@ -80,7 +79,7 @@ impl LibraryWindow {
                     ("colour", colour.map_or(9, |c| c as usize)),
                     &label,
                     colour.map(|c| t.colors.swatch(c)),
-                    chosen == colour,
+                    sections.color == colour,
                 )
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                     this.state.notebook.color = colour;
@@ -255,12 +254,12 @@ impl LibraryWindow {
         let beside = order
             .get(at + 1)
             .or_else(|| at.checked_sub(1).and_then(|before| order.get(before)))?;
-        let shown = self.state.book.highlights.as_ref()?;
+        let shown = self.state.shown_highlights()?;
         Some(shown.annotations.get(*beside)?.id.clone())
     }
 
     pub(crate) fn highlight_order(&self) -> Vec<usize> {
-        let Some(shown) = self.state.book.highlights.as_ref() else {
+        let Some(shown) = self.state.shown_highlights() else {
             return Vec::new();
         };
         let notebook = self.state.screen == Screen::Notebook;
@@ -903,12 +902,21 @@ impl LibraryWindow {
             },
             move |view, result, cx| match result {
                 Ok(()) => {
-                    view.reload_annotations(cx);
+                    view.highlight_restored(cx);
                     view.show_waiting_undo(cx);
                 }
                 Err(error) => view.show_undo(undo, Some(error.message), cx),
             },
         );
+    }
+
+    /// The book list of the Notebook loads too: a book whose last highlight was deleted left
+    /// it, and then no book of the Notebook loads its highlights again.
+    fn highlight_restored(&mut self, cx: &mut Context<Self>) {
+        self.reload_annotations(cx);
+        if self.state.screen == Screen::Notebook {
+            self.load_notebook_books(cx);
+        }
     }
 
     pub(crate) fn take_reader_undos(
@@ -952,7 +960,7 @@ impl LibraryWindow {
             }
         }
         let Some(error) = error else {
-            self.reload_annotations(cx);
+            self.highlight_restored(cx);
             return;
         };
         if let Some(comic) = &self.comic {

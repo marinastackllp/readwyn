@@ -283,6 +283,24 @@ fn a_chosen_voice_speaks_until_the_book_returns_to_automatic() {
 }
 
 #[test]
+fn without_the_chosen_downloaded_voice_the_system_speaks_in_the_accent_of_the_book() {
+    let env = Env::new();
+    let speaker = englishes();
+    let core = core(&env, &speaker);
+    let (library, book) = add(&env, &core, spec("Mythos", BRITISH, ""));
+    let edit = BookEdit {
+        voice: Some(Some("standard-joe".into())),
+        ..BookEdit::default()
+    };
+    core.edit_details(&library, book, &edit).unwrap();
+    let words = WordBook { library, book };
+    assert_eq!(
+        spoken(&core, &speaker, "colour", Some(words)).as_deref(),
+        Some("en-GB.Daniel")
+    );
+}
+
+#[test]
 fn a_change_of_language_detects_the_voice_again() {
     let env = Env::new();
     let speaker = englishes();

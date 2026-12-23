@@ -1,7 +1,8 @@
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use parking_lot::{Mutex, RwLock};
+use parking_lot::{ArcReentrantMutexGuard, Mutex, RawMutex, RawThreadId, ReentrantMutex, RwLock};
 use ryn_device::facts::Space;
 
 use crate::mirror::{Mirror, WriteReport};
@@ -68,10 +69,14 @@ fn state_of(error: &MtpError) -> Option<State> {
     }
 }
 
+pub type WriteTurn = ArcReentrantMutexGuard<RawMutex, RawThreadId, ()>;
+
 pub struct Devices {
     root: PathBuf,
     bus: RwLock<Option<Arc<dyn Bus>>>,
     slots: Mutex<Vec<Arc<Slot>>>,
+    /// By mirror and not by slot: a device that connects again during a write gets a new slot.
+    write_turns: Mutex<HashMap<PathBuf, Arc<ReentrantMutex<()>>>>,
 }
 
 impl Devices {
@@ -80,6 +85,7 @@ impl Devices {
             root,
             bus: RwLock::new(None),
             slots: Mutex::new(Vec::new()),
+            write_turns: Mutex::new(HashMap::new()),
         }
     }
 
@@ -140,7 +146,9 @@ impl Devices {
         };
         let slots: Vec<Arc<Slot>> = self.slots.lock().clone();
         for slot in slots {
-            if slot.ejected.load(std::sync::atomic::Ordering::SeqCst) {
+            if slot.ejected.load(std::sync::atomic::Ordering::SeqCst)
+                || self.another_call_writes(&slot.mount)
+            {
                 continue;
             }
             let state = slot.status.lock().0;
@@ -197,6 +205,31 @@ impl Devices {
         mount.starts_with(&self.root)
     }
 
+    /// Hold it from the refresh of the mirror to the end of the write-back: a refresh in between
+    /// would undo a change that is not on the device yet.
+    #[must_use = "the turn ends when the guard drops"]
+    pub fn write_turn(&self, mount: &Path) -> WriteTurn {
+        let turn = self
+            .write_turns
+            .lock()
+            .entry(mount.to_owned())
+            .or_default()
+            .clone();
+        let held = turn.lock_arc();
+        // A refresh that began before the turn ends first.
+        if let Some(slot) = self.slot(mount) {
+            drop(slot.inner.lock());
+        }
+        held
+    }
+
+    fn another_call_writes(&self, mount: &Path) -> bool {
+        self.write_turns
+            .lock()
+            .get(mount)
+            .is_some_and(|turn| turn.is_locked() && !turn.is_owned_by_current_thread())
+    }
+
     pub fn refresh(&self, mount: &Path) -> Result<(), MtpError> {
         let slot = self.slot(mount).ok_or(MtpError::Gone)?;
         let bus = self.bus.read().clone().ok_or(MtpError::Gone)?;
@@ -235,6 +268,9 @@ impl Devices {
 
     fn refresh_slot(&self, slot: &Slot, bus: &dyn Bus) -> Result<(), MtpError> {
         let mut inner = slot.inner.lock();
+        if self.another_call_writes(&slot.mount) {
+            return Ok(());
+        }
         let result = (|| {
             let inner = &mut *inner;
             let responder = self.session(slot, &mut inner.responder, bus)?;

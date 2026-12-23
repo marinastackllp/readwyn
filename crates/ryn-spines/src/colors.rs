@@ -1,3 +1,4 @@
+use std::io;
 use std::path::{Path, PathBuf};
 use std::thread;
 
@@ -11,6 +12,7 @@ const SAMPLE: ThumbBox = ThumbBox {
     height: 54,
 };
 
+/// A cover whose file does not read is left out, so that the next call samples it again.
 pub(crate) fn spine_colors(
     folder: &Path,
     covers: &[(String, PathBuf)],
@@ -48,23 +50,28 @@ fn spine_colors_of(
 ) -> Vec<(String, Option<ryn_api::Rgb>)> {
     covers
         .iter()
-        .map(|(name, cover)| (name.clone(), spine_color(folder, cover)))
+        .filter_map(|(name, cover)| Some((name.clone(), spine_color(folder, cover).ok()?)))
         .collect()
 }
 
-fn spine_color(folder: &Path, cover: &Path) -> Option<ryn_api::Rgb> {
-    let stem = cover.file_stem()?.to_string_lossy().into_owned();
+fn spine_color(folder: &Path, cover: &Path) -> io::Result<Option<ryn_api::Rgb>> {
+    let Some(stem) = cover.file_stem() else {
+        return Ok(None);
+    };
+    let stem = stem.to_string_lossy().into_owned();
     let source = ["jpg", "png"]
         .iter()
         .map(|extension| folder.join(format!("{stem}.{extension}")))
         .find(|thumb| thumb.is_file())
         .unwrap_or_else(|| cover.to_owned());
-    let image = decode_cover(&source, SAMPLE.width, SAMPLE.height)?;
+    let Some(image) = decode_cover(&source, SAMPLE.width, SAMPLE.height)? else {
+        return Ok(None);
+    };
     let small = image
         .resize_exact(SAMPLE.width, SAMPLE.height, FilterType::Triangle)
         .into_rgb8();
     let pixels: Vec<[u8; 3]> = small.pixels().map(|p| p.0).collect();
-    ryn_library3d::cover_color(&pixels)
+    Ok(ryn_library3d::cover_color(&pixels))
 }
 
 #[cfg(all(test, unix))]

@@ -1,6 +1,33 @@
-use ryn_view::reader::place::{LinkAction, PositionRequest};
+use ryn_view::reader::place::{BookClose, LinkAction, PositionRequest};
 
 use super::*;
+
+/// A window that replaced the reader before the event came does not take the close: it then runs
+/// here.
+pub(crate) fn pending_close(
+    backend: &Arc<dyn Backend>,
+    close: BookClose,
+    cx: &App,
+) -> PendingClose {
+    let pending = Arc::new(parking_lot::Mutex::new(Some(close)));
+    let (left, backend) = (pending.clone(), backend.clone());
+    cx.spawn(async move |cx| {
+        let left = left.lock().take();
+        if let Some(close) = left {
+            let note = close.note.clone();
+            cx.background_executor()
+                .spawn(async move {
+                    ryn_view::reader::place::finish_close(backend.as_ref(), &close);
+                })
+                .await;
+            if let Some(note) = note {
+                let _ = cx.update(|cx| crate::shared::publish_note_failure(&note, cx));
+            }
+        }
+    })
+    .detach();
+    pending
+}
 
 impl ReaderView {
     pub fn kept_chapters(&self) -> (usize, usize) {
@@ -334,29 +361,10 @@ impl ReaderView {
         self.tasks.counting = None;
         self.tasks.settling = None;
         self.tasks.edge_timer = None;
-        // The window takes the close, so that its list of the library reads what the close wrote.
-        // Without that window, the reader runs it.
         let typed = self.note_text(cx);
-        let close = Arc::new(parking_lot::Mutex::new(Some(
-            self.model.begin_close(&typed),
-        )));
-        cx.emit(ReaderEvent::Closed(close.clone()));
-        let backend = self.backend.clone();
-        cx.spawn(async move |_, cx| {
-            let left = close.lock().take();
-            if let Some(close) = left {
-                let note = close.note.clone();
-                cx.background_executor()
-                    .spawn(async move {
-                        ryn_view::reader::place::finish_close(backend.as_ref(), &close);
-                    })
-                    .await;
-                if let Some(note) = note {
-                    let _ = cx.update(|cx| crate::shared::publish_note_failure(&note, cx));
-                }
-            }
-        })
-        .detach();
+        let close = self.model.begin_close(&typed);
+        let close = pending_close(&self.backend, close, cx);
+        cx.emit(ReaderEvent::Closed(close));
     }
 
     pub fn discard(&mut self, cx: &mut Context<Self>) {

@@ -5,13 +5,13 @@ use std::io::{BufReader, Read};
 use std::path::Path;
 
 use crate::FormatError;
-use crate::epub::resolve_href;
+use crate::epub::{resolve_href, rootfile_of};
 use crate::first_entries::{is_link_entry, open_zip};
 use crate::markup::{Element, parse_document};
 use crate::meta::decode_text_file;
 
 /// Raise it if a rule of [`check`] changes: only then is a file checked again.
-pub const CHECK_RULES: u32 = 1;
+pub const CHECK_RULES: u32 = 2;
 
 /// The most bytes that the check reads of one entry.
 pub(crate) const MAX_READ: u64 = 16 * 1024 * 1024;
@@ -86,13 +86,7 @@ pub fn check(path: &Path) -> Result<EpubHealth, FormatError> {
             .push(text!("formats-epub-no-container").into());
         return Ok(health);
     };
-    let Some(opf_path) = container
-        .descendants()
-        .into_iter()
-        .find(|e| e.name == "rootfile")
-        .and_then(|e| e.attr("full-path"))
-        .map(|p| resolve_href("", p))
-    else {
+    let Some(opf_path) = rootfile_of(&container) else {
         health.broken.push(text!("formats-epub-no-package").into());
         return Ok(health);
     };
@@ -103,6 +97,13 @@ pub fn check(path: &Path) -> Result<EpubHealth, FormatError> {
         ));
         return Ok(health);
     };
+    let rootfiles: HashSet<String> = container
+        .descendants()
+        .into_iter()
+        .filter(|e| e.name == "rootfile")
+        .filter_map(|e| e.attr("full-path"))
+        .map(|path| resolve_href("", path).to_ascii_lowercase())
+        .collect();
     let base = match opf_path.rfind('/') {
         Some(i) => opf_path[..=i].to_owned(),
         None => String::new(),
@@ -143,7 +144,7 @@ pub fn check(path: &Path) -> Result<EpubHealth, FormatError> {
             let file = lower.rsplit('/').next().unwrap_or(&lower);
             lower != "mimetype"
                 && !lower.starts_with("meta-inf/")
-                && lower != opf_path.to_ascii_lowercase()
+                && !rootfiles.contains(&lower)
                 && !file.starts_with('.')
                 && !lower.starts_with("__macosx/")
                 && !(file.starts_with("itunesmetadata") || file == "itunesartwork")

@@ -414,6 +414,11 @@ SyncCalls {
             choices: &SyncChoices,
         ) -> ApiResult<SyncReport>;
         fn device_books(&self, library: &LibraryId) -> ApiResult<DeviceContents>;
+        fn mounted_device_books(
+            &self,
+            library: &LibraryId,
+            device: &std::path::Path,
+        ) -> ApiResult<DeviceContents>;
         fn device_import_books(
             &self,
             library: &LibraryId,

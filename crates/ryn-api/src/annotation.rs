@@ -21,6 +21,17 @@ pub struct AnnotationContext {
 pub struct Footnote {
     pub label: String,
     pub text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<LabelPlace>,
+}
+
+/// In bytes, in `before` or `after` of the [`AnnotationContext`], or in the highlight between them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum LabelPlace {
+    Before(u32),
+    Marked(u32),
+    After(u32),
 }
 
 /// `start` and `end` count characters in the canonical text of the chapter

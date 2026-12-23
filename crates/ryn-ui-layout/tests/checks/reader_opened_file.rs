@@ -348,6 +348,60 @@ fn a_file_of_another_library_opens_there_and_says_so() {
         .is_none()));
 }
 
+fn open_link<'a>(
+    cx: &'a mut TestAppContext,
+    url: &str,
+) -> (Entity<LibraryWindow>, &'a mut VisualTestContext) {
+    let mut backend = fake(&[("home", "Home library"), ("classics", "Classics")]);
+    *backend.opening.lock().unwrap() = Some(Ok(FileOpening::InLibrary {
+        library: LibraryId("home".to_owned()),
+        book: BookId(1),
+    }));
+    backend.server = Some(ServerStatus {
+        show: Some(ShowRequest {
+            id: 1,
+            url: url.to_owned(),
+            more: vec![],
+            at: Timestamp::now(),
+        }),
+        ..ServerStatus::default()
+    });
+    let (view, vcx) = open_window(cx, backend);
+    for _ in 0..3 {
+        vcx.executor()
+            .advance_clock(std::time::Duration::from_secs(1));
+        vcx.run_until_parked();
+    }
+    settle(vcx);
+    (view, vcx)
+}
+
+#[test]
+fn a_link_opens_the_book_of_its_library_also_if_the_current_library_has_the_file() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_link(&mut cx, "readwyn://book/classics/1");
+    view.read_with(vcx, |v, _| {
+        assert!(v.reader.is_some(), "the reader shows");
+        let current = v.state.library.current.as_ref();
+        assert_eq!(current.map(|l| l.0.as_str()), Some("classics"));
+    });
+    assert!(read_reader(&view, vcx, |r| r
+        .shows_book(&LibraryId("classics".to_owned()), BookId(1))));
+}
+
+#[test]
+fn a_link_to_a_library_that_the_window_does_not_have_says_so() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_link(&mut cx, "readwyn://book/elsewhere/1");
+    view.read_with(vcx, |v, _| {
+        assert!(v.reader.is_none());
+        let current = v.state.library.current.as_ref();
+        assert_eq!(current.map(|l| l.0.as_str()), Some("home"));
+        assert!(v.state.notices.message.is_some(), "the window says why");
+        assert!(v.state.notices.is_error);
+    });
+}
+
 #[test]
 fn a_file_of_the_current_library_opens_without_a_message() {
     let mut cx = TestAppContext::single();

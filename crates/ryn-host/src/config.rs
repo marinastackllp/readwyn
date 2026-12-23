@@ -118,6 +118,10 @@ impl Paths {
         self.app_support.join("jobs-to-continue.json")
     }
 
+    pub fn last_job_file(&self) -> PathBuf {
+        self.app_support.join("last-job.json")
+    }
+
     pub fn sessions_to_continue_file(&self) -> PathBuf {
         self.app_support.join("sessions-to-continue.json")
     }

@@ -547,6 +547,16 @@ impl KoboDevice {
     /// The row of a text, HTML, RTF, or FB2 file can belong to its converted file: such a file has
     /// a row if a row has its path without the extension.
     pub fn list_books(&self) -> Result<Vec<DeviceBook>, KoboError> {
+        self.books(false)
+    }
+
+    /// A write is safe only if each book file has a row, and a folder that does not read can hold a
+    /// file without one.
+    pub fn list_books_checked(&self) -> Result<Vec<DeviceBook>, KoboError> {
+        self.books(true)
+    }
+
+    fn books(&self, checked: bool) -> Result<Vec<DeviceBook>, KoboError> {
         let mut books = self.read_books()?;
         let known: std::collections::HashSet<(bool, String)> =
             books.iter().map(|b| (b.on_card, b.path.clone())).collect();
@@ -565,7 +575,12 @@ impl KoboDevice {
             roots.push((card.clone(), true));
         }
         for (root, on_card) in roots {
-            for path in scan::book_files(&root, on_card) {
+            let files = if checked {
+                scan::book_files_checked(&root, on_card)?
+            } else {
+                scan::book_files(&root, on_card)
+            };
+            for path in files {
                 if known.contains(&(on_card, path.clone())) {
                     continue;
                 }

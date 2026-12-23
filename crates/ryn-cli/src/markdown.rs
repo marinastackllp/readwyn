@@ -1,4 +1,7 @@
-use ryn_api::{BlockRole, Inline, RenderBlock, RenderChapter, TextBlock};
+use std::collections::BTreeSet;
+
+use ryn_api::{BlockRole, Inline, RenderBlock, RenderChapter, TableStyle, TextBlock};
+use ryn_view::reader::layout::cell_columns;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Style {
@@ -22,7 +25,11 @@ pub(crate) fn chapter(chapter: &RenderChapter, style: Style) -> String {
                 Style::Markdown => "---".to_owned(),
                 Style::Plain => String::new(),
             },
-            RenderBlock::Table { rows, headers, .. } => table(rows, headers, style),
+            RenderBlock::Table {
+                rows,
+                headers,
+                style: spans,
+            } => table(rows, headers, spans, style),
         };
         if !text.trim().is_empty() {
             blocks.push(text);
@@ -32,7 +39,11 @@ pub(crate) fn chapter(chapter: &RenderChapter, style: Style) -> String {
 }
 
 fn text_block(block: &TextBlock, style: Style) -> String {
-    let text = inlines(&block.inlines, style);
+    let marks = match block.role {
+        BlockRole::Preformatted => Style::Plain,
+        _ => style,
+    };
+    let text = inlines(&block.inlines, marks);
     if text.trim().is_empty() {
         return String::new();
     }
@@ -58,6 +69,7 @@ fn text_block(block: &TextBlock, style: Style) -> String {
             format!("{indent}{marker} {}", text.trim())
         }
         (BlockRole::Preformatted, Style::Markdown) => format!("```\n{text}\n```"),
+        (BlockRole::Preformatted, Style::Plain) => text.trim_end().to_owned(),
         (BlockRole::Caption, Style::Markdown) => format!("*{}*", text.trim()),
         _ => text.trim().to_owned(),
     }
@@ -102,7 +114,12 @@ fn inlines(inlines: &[Inline], style: Style) -> String {
     out
 }
 
-fn table(rows: &[Vec<Vec<TextBlock>>], headers: &[Vec<bool>], style: Style) -> String {
+fn table(
+    rows: &[Vec<Vec<TextBlock>>],
+    headers: &[Vec<bool>],
+    spans: &TableStyle,
+    style: Style,
+) -> String {
     let cell = |blocks: &Vec<TextBlock>| -> String {
         let parts: Vec<String> = blocks
             .iter()
@@ -111,9 +128,25 @@ fn table(rows: &[Vec<Vec<TextBlock>>], headers: &[Vec<bool>], style: Style) -> S
             .collect();
         parts.join(" ")
     };
+    let places = cell_columns(rows, spans);
+    // A column in which no cell starts is empty in each row (`colspan="100"` of a title).
+    let starts: BTreeSet<usize> = places.iter().flatten().map(|(first, _)| *first).collect();
+    let starts: Vec<usize> = starts.into_iter().collect();
     let lines: Vec<Vec<String>> = rows
         .iter()
-        .map(|row| row.iter().map(cell).collect())
+        .zip(&places)
+        .map(|(row, places)| {
+            let mut line: Vec<String> = Vec::new();
+            for (blocks, (first, _)) in row.iter().zip(places) {
+                let column = starts.partition_point(|start| start < first);
+                line.resize(line.len().max(column + 1), String::new());
+                if !line[column].is_empty() {
+                    line[column].push(' ');
+                }
+                line[column].push_str(&cell(blocks));
+            }
+            line
+        })
         .collect();
     if style == Style::Plain {
         return lines

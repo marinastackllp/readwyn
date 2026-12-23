@@ -143,7 +143,12 @@ fn collect_text(nodes: &[Node], out: &mut String) {
     for node in nodes {
         match node {
             Node::Text(t) => out.push_str(t),
-            Node::Element(e) => collect_text(&e.children, out),
+            Node::Element(e) => {
+                let gap = if is_block(&e.name) { " " } else { "" };
+                out.push_str(gap);
+                collect_text(&e.children, out);
+                out.push_str(gap);
+            }
             Node::Raw(_) => {}
         }
     }
@@ -155,6 +160,10 @@ pub fn has_text(nodes: &[Node]) -> bool {
         Node::Element(e) => has_text(&e.children),
         Node::Raw(_) => false,
     })
+}
+
+pub(crate) fn is_media(name: &str) -> bool {
+    matches!(name, "img" | "svg" | "hr" | "image")
 }
 
 fn is_blank(node: &Node) -> bool {
@@ -654,6 +663,7 @@ pub struct Head {
     pub styles: Vec<String>,
     pub stylesheets: Vec<String>,
     pub lang: Option<String>,
+    dir: Option<String>,
     pub body_attrs: Vec<(String, String)>,
     pub guide: Vec<Element>,
 }
@@ -684,7 +694,23 @@ pub fn take_head(nodes: Vec<Node>) -> (Vec<Node>, Head) {
         out = flat;
     }
     rename_all(&mut out, "body", "div");
+    let own = head
+        .body_attrs
+        .iter()
+        .find(|(n, _)| n.eq_ignore_ascii_case("dir"));
+    if own.is_none_or(|(_, v)| direction(v).is_none())
+        && let Some(dir) = head.dir.take()
+    {
+        head.body_attrs
+            .retain(|(n, _)| !n.eq_ignore_ascii_case("dir"));
+        head.body_attrs.push(("dir".to_owned(), dir));
+    }
     (out, head)
+}
+
+fn direction(value: &str) -> Option<String> {
+    let value = value.trim().to_ascii_lowercase();
+    matches!(value.as_str(), "ltr" | "rtl" | "auto").then_some(value)
 }
 
 fn rename_all(nodes: &mut [Node], from: &str, to: &str) {
@@ -733,6 +759,9 @@ fn strip(nodes: Vec<Node>, head: &mut Head, out: &mut Vec<Node>) {
                         .map(str::to_owned)
                         .filter(|l| !l.trim().is_empty());
                 }
+                if head.dir.is_none() {
+                    head.dir = e.attr("dir").and_then(direction);
+                }
                 strip(e.children, head, out);
             }
             Node::Element(mut e) => {
@@ -762,6 +791,9 @@ fn stylesheet_href(e: &Element) -> Option<String> {
     let rel = e.attr("rel").unwrap_or_default().to_ascii_lowercase();
     let kind = e.attr("type").unwrap_or_default().to_ascii_lowercase();
     let href = e.attr("href")?.trim();
+    if rel.split_whitespace().any(|r| r == "alternate") {
+        return None;
+    }
     (rel.split_whitespace().any(|r| r == "stylesheet") || kind == "text/css")
         .then(|| href.to_owned())
         .filter(|h| !h.is_empty())
@@ -812,52 +844,136 @@ pub enum Split {
 
 /// The caller must name only safe split points.
 pub fn split(nodes: Vec<Node>, kind: &dyn Fn(&Element) -> Split) -> Vec<Vec<Node>> {
-    let mut parts: Vec<Vec<Node>> = vec![Vec::new()];
+    let mut parts = vec![Part::default()];
     split_into(nodes, kind, &mut parts);
-    parts
+    parts.into_iter().map(|p| p.nodes).collect()
 }
 
-fn last_part(parts: &mut [Vec<Node>]) -> &mut Vec<Node> {
-    parts
+#[derive(Default)]
+struct Part {
+    nodes: Vec<Node>,
+    shows: bool,
+}
+
+fn push_node(parts: &mut [Part], node: Node, shows: bool) {
+    let part = parts
         .last_mut()
-        .expect("`split` starts with one part, and parts are only added")
+        .expect("`split` starts with one part, and parts are only added");
+    part.nodes.push(node);
+    part.shows |= shows;
 }
 
-fn split_into(nodes: Vec<Node>, kind: &dyn Fn(&Element) -> Split, parts: &mut Vec<Vec<Node>>) {
+/// The cleaner drops this attribute.
+// Not UI text: a detail of the converter, for developers.
+const CONTINUED: &str = "\u{0}continued";
+
+fn hide_marker(li: &mut Element) {
+    li.remove_attr("type");
+    let style = li.remove_attr("style").unwrap_or_default();
+    // Not UI text: a declaration of CSS of the converted book.
+    li.set_attr("style", format!("{style}; list-style-type: none"));
+}
+
+fn number_pieces(pieces: &mut [Element]) {
+    let number = |e: &Element, name: &str| e.attr(name).and_then(|v| v.trim().parse::<i64>().ok());
+    let Some(first) = pieces.first() else { return };
+    let reversed = first.attr("reversed").is_some();
+    let step = if reversed { -1 } else { 1 };
+    let given = number(first, "start");
+    let numbers: Vec<Vec<(bool, Option<i64>)>> = pieces
+        .iter()
+        .map(|piece| {
+            let items = piece.children.iter().filter_map(|n| match n {
+                Node::Element(e) if e.name == "li" => Some(e),
+                _ => None,
+            });
+            items
+                .map(|li| (li.attr(CONTINUED).is_some(), number(li, "value")))
+                .collect()
+        })
+        .collect();
+    let mut next = given.unwrap_or_else(|| {
+        if reversed {
+            let count = numbers.iter().flatten().filter(|(continued, _)| !continued);
+            i64::try_from(count.count()).unwrap_or(i64::MAX)
+        } else {
+            1
+        }
+    });
+    for (i, (piece, items)) in pieces.iter_mut().zip(numbers).enumerate() {
+        if i > 0 || (reversed && given.is_none()) {
+            let continued = items.first().is_some_and(|(continued, _)| *continued);
+            let start = if continued {
+                next.saturating_sub(step)
+            } else {
+                next
+            };
+            piece.set_attr("start", start.to_string());
+        }
+        for (_, value) in items.into_iter().filter(|(continued, _)| !continued) {
+            next = value.unwrap_or(next).saturating_add(step);
+        }
+    }
+}
+
+fn split_into(nodes: Vec<Node>, kind: &dyn Fn(&Element) -> Split, parts: &mut Vec<Part>) {
     for node in nodes {
         match node {
             Node::Element(e) if kind(&e) == Split::Marker => {
-                parts.push(Vec::new());
+                parts.push(Part::default());
                 split_into(e.children, kind, parts);
             }
             Node::Element(mut e) => {
                 if kind(&e) == Split::Before
-                    && !parts.last().is_some_and(|p| p.iter().all(is_blank))
+                    && !parts.last().is_some_and(|p| p.nodes.iter().all(is_blank))
                 {
-                    parts.push(Vec::new());
+                    parts.push(Part::default());
                 }
+                let media = is_media(&e.name);
                 if !e.children.iter().any(|c| matches!(c, Node::Element(_))) {
-                    last_part(parts).push(Node::Element(e));
+                    let shows = media || has_text(&e.children);
+                    push_node(parts, Node::Element(e), shows);
                     continue;
                 }
                 let children = std::mem::take(&mut e.children);
-                let mut sub: Vec<Vec<Node>> = vec![Vec::new()];
+                let mut sub = vec![Part::default()];
                 split_into(children, kind, &mut sub);
                 if sub.len() == 1 {
-                    e.children = sub.pop().unwrap_or_default();
-                    last_part(parts).push(Node::Element(e));
+                    let part = sub.pop().unwrap_or_default();
+                    e.children = part.nodes;
+                    push_node(parts, Node::Element(e), media || part.shows);
                     continue;
                 }
-                for (i, children) in sub.into_iter().enumerate() {
+                let marked = sub.iter().position(|p| p.shows).unwrap_or(0);
+                let shows: Vec<bool> = sub.iter().map(|p| media || p.shows).collect();
+                let mut pieces: Vec<Element> = Vec::with_capacity(sub.len());
+                for (i, part) in sub.into_iter().enumerate() {
                     let mut piece = if i == 0 { e.clone() } else { e.shell() };
-                    piece.children = children;
-                    if i > 0 {
-                        parts.push(Vec::new());
+                    piece.children = part.nodes;
+                    if e.name == "li" {
+                        if i != marked {
+                            hide_marker(&mut piece);
+                        }
+                        if i > 0 {
+                            piece.set_attr(CONTINUED, "");
+                        }
                     }
-                    last_part(parts).push(Node::Element(piece));
+                    pieces.push(piece);
+                }
+                if e.name == "ol" {
+                    number_pieces(&mut pieces);
+                }
+                for (i, (piece, shows)) in pieces.into_iter().zip(shows).enumerate() {
+                    if i > 0 {
+                        parts.push(Part::default());
+                    }
+                    push_node(parts, Node::Element(piece), shows);
                 }
             }
-            other => last_part(parts).push(other),
+            other => {
+                let shows = has_text(std::slice::from_ref(&other));
+                push_node(parts, other, shows);
+            }
         }
     }
 }
@@ -1005,6 +1121,8 @@ enum Model {
     Table,
     Section,
     Row,
+    ColumnGroup,
+    Figure,
     Foreign,
     Empty,
 }
@@ -1014,15 +1132,26 @@ fn model(name: &str) -> Model {
         "p" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "pre" | "span" | "a" | "abbr" | "b"
         | "bdi" | "bdo" | "cite" | "code" | "data" | "dfn" | "em" | "i" | "kbd" | "mark" | "q"
         | "ruby" | "rb" | "rt" | "rp" | "s" | "samp" | "small" | "strong" | "sub" | "sup"
-        | "time" | "u" | "var" | "dt" | "summary" | "del" | "ins" | "map" => Model::Phrasing,
+        | "time" | "u" | "var" | "summary" | "del" | "ins" | "map" => Model::Phrasing,
         "ul" | "ol" => Model::List,
         "dl" => Model::Dl,
         "table" => Model::Table,
         "thead" | "tbody" | "tfoot" => Model::Section,
         "tr" => Model::Row,
+        "colgroup" => Model::ColumnGroup,
+        "figure" => Model::Figure,
         "svg" | "math" => Model::Foreign,
         "br" | "hr" | "img" | "wbr" | "col" | "area" => Model::Empty,
         _ => Model::Flow,
+    }
+}
+
+/// A `dl` in a `dt` comes from a `dt` without its end tag: the definitions follow the term.
+fn splits_around(parent: &str, child: &str) -> bool {
+    if parent == "dt" {
+        child == "dl"
+    } else {
+        model(parent) == Model::Phrasing && flow_only(child)
     }
 }
 
@@ -1095,6 +1224,7 @@ impl Cleaner {
         let nodes = fix(renamed, Model::Flow, &mut copies);
         let mut nodes = fix_links_in_links(nodes, false);
         fix_list_values(&mut nodes, false);
+        fix_terms(&mut nodes, false);
         Cleaned {
             nodes,
             ids: self.ids,
@@ -1157,7 +1287,11 @@ impl Cleaner {
             } else {
                 self.has_mathml = true;
             }
-            out.push(Node::Element(self.foreign(e, &name)));
+            let mut root = self.foreign(e);
+            if uses_prefix(&root, "xlink:") && root.attr("xmlns:xlink").is_none() {
+                root.set_attr("xmlns:xlink", "http://www.w3.org/1999/xlink");
+            }
+            out.push(Node::Element(root));
             return;
         }
         let children = std::mem::take(&mut e.children);
@@ -1290,7 +1424,7 @@ impl Cleaner {
         out.push(Node::Element(clean));
     }
 
-    fn foreign(&mut self, mut e: Element, root: &str) -> Element {
+    fn foreign(&mut self, mut e: Element) -> Element {
         e.foreign = true;
         if let Some(id) = e.attr("id").map(str::to_owned) {
             match self.take_id(&id) {
@@ -1317,8 +1451,8 @@ impl Cleaner {
                     let attrs = c.attrs.iter().map(|(n, v)| (n.as_str(), v.as_str()));
                     match element_action(&c.name, attrs) {
                         Action::Remove => {}
-                        Action::Unwrap => kept.extend(self.foreign(c, root).children),
-                        Action::Keep => kept.push(Node::Element(self.foreign(c, root))),
+                        Action::Unwrap => kept.extend(self.foreign(c).children),
+                        Action::Keep => kept.push(Node::Element(self.foreign(c))),
                     }
                 }
                 Node::Text(t) => kept.push(Node::Text(xml_text(&t))),
@@ -1326,16 +1460,20 @@ impl Cleaner {
             }
         }
         e.children = kept;
-        if e.name == root && !e.raw_name.contains(':') {
-            let ns = if root == "svg" {
-                "http://www.w3.org/2000/svg"
-            } else {
-                "http://www.w3.org/1998/Math/MathML"
-            };
-            e.set_attr("xmlns", ns);
-            if root == "svg" && uses_prefix(&e, "xlink:") && e.attr("xmlns:xlink").is_none() {
-                e.set_attr("xmlns:xlink", "http://www.w3.org/1999/xlink");
+        let ns = match e.name.as_str() {
+            "svg" => "http://www.w3.org/2000/svg",
+            "math" => "http://www.w3.org/1998/Math/MathML",
+            _ => return e,
+        };
+        match e.raw_name.split_once(':') {
+            Some((prefix, _)) => {
+                // Not UI text: an attribute of the converted book.
+                let declaration = format!("xmlns:{prefix}");
+                if e.attr(&declaration).is_none() {
+                    e.set_attr(&declaration, ns);
+                }
             }
+            None => e.set_attr("xmlns", ns),
         }
         e
     }
@@ -1367,8 +1505,7 @@ impl Cleaner {
                     }
                 }
                 "dir" => {
-                    let d = v.to_ascii_lowercase();
-                    if matches!(d.as_str(), "ltr" | "rtl" | "auto") {
+                    if let Some(d) = direction(v) {
                         to.set_attr("dir", d);
                     }
                 }
@@ -1796,6 +1933,7 @@ pub fn xml_text(text: &str) -> String {
 }
 
 fn fix(children: Vec<Node>, container: Model, copies: &mut Copies) -> Vec<Node> {
+    let children = close_column_groups(children);
     let mut out: Vec<Node> = Vec::with_capacity(children.len());
     for node in children {
         match node {
@@ -1805,10 +1943,9 @@ fn fix(children: Vec<Node>, container: Model, copies: &mut Copies) -> Vec<Node> 
                     let kids = std::mem::take(&mut e.children);
                     e.children = fix(kids, m, copies);
                 }
-                if m == Model::Phrasing
-                    && e.children
-                        .iter()
-                        .any(|c| matches!(c, Node::Element(c) if flow_only(&c.name)))
+                if e.children
+                    .iter()
+                    .any(|c| matches!(c, Node::Element(c) if splits_around(&e.name, &c.name)))
                 {
                     let pieces = split_around_flow(e, copies);
                     if out.is_empty() {
@@ -1827,6 +1964,30 @@ fn fix(children: Vec<Node>, container: Model, copies: &mut Copies) -> Vec<Node> 
     fit(out, container, copies)
 }
 
+/// HTML ends a `colgroup` without its end tag at the first node that is no `col`.
+fn close_column_groups(nodes: Vec<Node>) -> Vec<Node> {
+    let is_group = |n: &Node| matches!(n, Node::Element(e) if e.name == "colgroup");
+    if !nodes.iter().any(is_group) {
+        return nodes;
+    }
+    let mut out = Vec::with_capacity(nodes.len());
+    let mut rest = nodes;
+    rest.reverse();
+    while let Some(mut node) = rest.pop() {
+        if let Node::Element(e) = &mut node
+            && e.name == "colgroup"
+            && let Some(end) = e
+                .children
+                .iter()
+                .position(|c| !is_blank(c) && !matches!(c, Node::Element(c) if c.name == "col"))
+        {
+            rest.extend(e.children.drain(end..).rev());
+        }
+        out.push(node);
+    }
+    out
+}
+
 fn fit(out: Vec<Node>, container: Model, copies: &mut Copies) -> Vec<Node> {
     match container {
         Model::List => wrap_runs(
@@ -1843,7 +2004,9 @@ fn fit(out: Vec<Node>, container: Model, copies: &mut Copies) -> Vec<Node> {
         Model::Section => fix_rows(out, copies),
         Model::Table => fix_table(out, copies),
         Model::Flow | Model::Phrasing => wrap_orphans(out, copies),
-        Model::Foreign | Model::Empty => out,
+        Model::Figure => fix_figure(out, copies),
+        // [`close_column_groups`] left only `col` elements.
+        Model::ColumnGroup | Model::Foreign | Model::Empty => out,
     }
 }
 
@@ -1895,17 +2058,48 @@ fn id_span(id: &str) -> Node {
     Node::Element(span)
 }
 
+// Not UI text: a declaration of CSS of the converted book.
+const KEEPS_LINES: &str = "white-space: pre-wrap";
+
+/// The declaration comes first, so a `white-space` of the book in the same `style` wins.
+fn keep_lines(e: &mut Element) {
+    if keeps_lines(e) {
+        return;
+    }
+    let style = match e.remove_attr("style") {
+        Some(style) => format!("{KEEPS_LINES}; {style}"),
+        None => KEEPS_LINES.to_owned(),
+    };
+    e.set_attr("style", style);
+}
+
+fn keeps_lines(e: &Element) -> bool {
+    e.name == "pre"
+        || e.attr("style")
+            .is_some_and(|style| style.starts_with(KEEPS_LINES))
+}
+
 fn split_around_flow(mut e: Element, copies: &mut Copies) -> Vec<Node> {
     let id = e.attr("id").map(str::to_owned);
     let hiding = hiding_attributes(&e);
     if !hiding.is_empty() {
         for child in &mut e.children {
             if let Node::Element(c) = child
-                && flow_only(&c.name)
+                && splits_around(&e.name, &c.name)
             {
                 for (name, value) in &hiding {
                     c.set_attr(name, *value);
                 }
+            }
+        }
+    }
+    if e.name == "pre" {
+        for child in &mut e.children {
+            if let Node::Element(c) = child
+                && flow_only(&c.name)
+                && !matches!(c.name.as_str(), "pre" | "hr")
+            {
+                keep_lines(c);
             }
         }
     }
@@ -1947,7 +2141,7 @@ fn split_around_flow(mut e: Element, copies: &mut Copies) -> Vec<Node> {
         };
     for child in e.children {
         match child {
-            Node::Element(c) if flow_only(&c.name) => {
+            Node::Element(c) if splits_around(&e.name, &c.name) => {
                 flush(&mut run, &mut pieces, &mut first, copies);
                 if first && let Some(id) = &id {
                     pieces.push(id_span(id));
@@ -1975,7 +2169,7 @@ fn push_inside(mut e: Element, shell: &Element, copies: &mut Copies) -> Element 
     let children = std::mem::take(&mut e.children);
     let mut out = Vec::with_capacity(children.len());
     let mut run: Vec<Node> = Vec::new();
-    let accepts_phrasing = matches!(m, Model::Flow | Model::Phrasing);
+    let accepts_phrasing = matches!(m, Model::Flow | Model::Phrasing | Model::Figure);
     let flush = |run: &mut Vec<Node>, out: &mut Vec<Node>, copies: &mut Copies| {
         if run.is_empty() {
             return;
@@ -2114,6 +2308,10 @@ fn fix_table(nodes: Vec<Node>, copies: &mut Copies) -> Vec<Node> {
                 } else {
                     e.children
                         .retain(|c| matches!(c, Node::Element(c) if c.name == "col"));
+                    if !e.children.is_empty() {
+                        // HTML allows `span` only on a `colgroup` without a `col`.
+                        e.remove_attr("span");
+                    }
                     out.push(Node::Element(e));
                 }
             }
@@ -2189,6 +2387,22 @@ fn push_row(tr: Element, has_body: bool, loose: &mut Vec<Node>, out: &mut Vec<No
     } else {
         out.push(Node::Element(tr));
     }
+}
+
+/// HTML allows one `figcaption`, as the first or the last child of the `figure`.
+fn fix_figure(mut nodes: Vec<Node>, copies: &mut Copies) -> Vec<Node> {
+    let is_caption = |i: &usize| matches!(&nodes[*i], Node::Element(e) if e.name == "figcaption");
+    let first = nodes.iter().position(|n| !is_blank(n));
+    let last = nodes.iter().rposition(|n| !is_blank(n));
+    let Some(at) = first.filter(is_caption).or(last.filter(is_caption)) else {
+        return wrap_orphans(nodes, copies);
+    };
+    let after = nodes.split_off(at + 1);
+    let caption = nodes.pop();
+    let mut out = wrap_orphans(nodes, copies);
+    out.extend(caption);
+    out.extend(wrap_orphans(after, copies));
+    out
 }
 
 fn is_orphan(name: &str) -> bool {
@@ -2388,6 +2602,28 @@ fn fix_list_values(nodes: &mut [Node], in_ol: bool) {
     }
 }
 
+/// HTML allows no heading, section, header, or footer in a `dt`.
+fn fix_terms(nodes: &mut [Node], in_dt: bool) {
+    for node in nodes {
+        let Node::Element(e) = node else { continue };
+        if e.foreign {
+            continue;
+        }
+        let renamed = match e.name.as_str() {
+            "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "header" | "footer" | "article" | "aside"
+            | "nav" | "section" => in_dt,
+            // A `hgroup` is no block of the canonical text: a `div` can add a gap.
+            "hgroup" => in_dt && e.start_safe && e.end_safe,
+            _ => false,
+        };
+        if renamed {
+            e.name = "div".into();
+            e.raw_name = "div".into();
+        }
+        fix_terms(&mut e.children, in_dt || e.name == "dt");
+    }
+}
+
 pub fn for_each_element(nodes: &mut [Node], f: &mut dyn FnMut(&mut Element)) {
     let mut work: Vec<&mut Node> = nodes.iter_mut().rev().collect();
     while let Some(node) = work.pop() {
@@ -2505,7 +2741,7 @@ pub fn write_nodes(nodes: &[Node], out: &mut String, in_pre: bool) {
                     continue;
                 }
                 out.push('>');
-                let pre = pre || e.name == "pre";
+                let pre = pre || keeps_lines(e);
                 work.push(Step::Close(e, pre));
                 for child in e.children.iter().rev() {
                     work.push(Step::Node(child, pre));

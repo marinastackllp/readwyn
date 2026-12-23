@@ -8,7 +8,8 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::thread;
 
 use parking_lot::Mutex;
-use ryn_api::{AnnotationContext, AnnotationLocation, Footnote};
+use ryn_api::{AnnotationContext, AnnotationLocation, Footnote, LabelPlace};
+use ryn_parse::clean::is_unseen;
 use ryn_parse::percent;
 use unicode_normalization::UnicodeNormalization;
 
@@ -535,6 +536,11 @@ fn spaced(text: &str) -> String {
         .join(" ")
 }
 
+fn seen(text: &str) -> String {
+    let seen: String = text.chars().filter(|&c| !is_unseen(c)).collect();
+    spaced(&seen)
+}
+
 fn note_label(text: &str) -> String {
     let digits: String = text
         .chars()
@@ -559,6 +565,8 @@ struct Rendered {
     more: bool,
     shown: bool,
     last_space: bool,
+    /// The label, and its start in `text` in bytes.
+    labels: Vec<(Range<usize>, usize)>,
 }
 
 impl Rendered {
@@ -571,6 +579,7 @@ impl Rendered {
             more: false,
             shown: false,
             last_space: false,
+            labels: Vec::new(),
         }
     }
 
@@ -903,10 +912,10 @@ impl ChapterText {
         while end > start && self.chars[end - 1] == ' ' {
             end -= 1;
         }
-        let quote = spaced(quote);
-        let matches = spaced(&self.slice(start..end)) == quote
-            || (self.has_hidden() && spaced(&self.shown_slice(start..end)) == quote);
-        (start < end && matches).then_some(start..end)
+        let quote = seen(quote);
+        let matches = seen(&self.slice(start..end)) == quote
+            || (self.has_hidden() && seen(&self.shown_slice(start..end)) == quote);
+        (!quote.is_empty() && matches).then_some(start..end)
     }
 
     fn paragraph_start(&self, position: usize) -> usize {
@@ -992,6 +1001,7 @@ impl ChapterText {
                     continue;
                 }
                 Some(link) if link.noteref => {
+                    out.labels.push((link.range.clone(), out.text.len()));
                     if self.push_label(link.range.clone(), out) {
                         return;
                     }
@@ -1062,24 +1072,52 @@ impl ChapterText {
         let mut out = Rendered::shown(false);
         self.render_into(before_start..start, &keep, &mut out);
         let mut before = out.text;
+        let mut cut = 0;
         if cut_before {
             before.insert(0, '…');
+            cut = '…'.len_utf8();
         }
+        let byte = |at: usize| u32::try_from(at).unwrap_or(u32::MAX);
+        let mut places: HashMap<Range<usize>, LabelPlace> = out
+            .labels
+            .into_iter()
+            .map(|(range, at)| (range, LabelPlace::Before(byte(at + cut))))
+            .collect();
+        let mut length = 0;
+        let marked: Vec<(usize, usize)> = self
+            .shown(start..end, false, usize::MAX)
+            .into_iter()
+            .map(|(at, c)| {
+                length += c.len_utf8();
+                (at, length - c.len_utf8())
+            })
+            .collect();
         let mut out = Rendered::shown(true);
         self.render_into(end..after_end, &keep, &mut out);
         let mut after = out.text;
         if cut_after {
             after.push('…');
         }
+        places.extend(
+            out.labels
+                .into_iter()
+                .map(|(range, at)| (range, LabelPlace::After(byte(at)))),
+        );
         let notes = self
             .links
             .iter()
             .filter(|l| l.noteref && l.range.start >= before_start && l.range.end <= after_end)
             .filter(|l| !l.range.is_empty() && !self.in_hidden(l.range.start))
             .filter_map(|l| {
+                let in_marked = || {
+                    let label = marked.partition_point(|(at, _)| *at < l.range.start);
+                    let (_, at) = marked.get(label).filter(|_| l.range.end <= end)?;
+                    (l.range.start >= start).then(|| LabelPlace::Marked(byte(*at)))
+                };
                 Some(Footnote {
                     label: note_label(&self.slice(l.range.clone())),
                     text: note(l)?,
+                    place: places.get(&l.range).copied().or_else(in_marked),
                 })
             })
             .collect();

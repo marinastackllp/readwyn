@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use ryn_api::{ApiError, ErrorKind};
 
-use crate::CliError;
+use crate::{CliError, CliResult};
 
 pub(crate) fn open(path: &Path) {
     if let Some(home) = std::env::home_dir() {
@@ -21,6 +21,19 @@ pub(crate) fn error(path: &Path, error: &std::io::Error, other: CliError) -> Cli
         Some(message) => ApiError::new(ErrorKind::Io, message).into(),
         None => other,
     }
+}
+
+pub(crate) fn text(file: &str) -> CliResult<String> {
+    text_after(file, open)
+}
+
+fn text_after(file: &str, open: impl FnOnce(&Path)) -> CliResult<String> {
+    let path = crate::books::absolute(file);
+    open(&path);
+    std::fs::read_to_string(&path).map_err(|e| {
+        let other = CliError::not_found(format!("cannot read {file}: {e}"));
+        error(&path, &e, other)
+    })
 }
 
 pub(crate) fn readable(files: Vec<PathBuf>) -> (Vec<PathBuf>, Vec<(PathBuf, String)>) {

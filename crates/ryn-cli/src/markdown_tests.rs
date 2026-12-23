@@ -130,6 +130,84 @@ fn a_table_has_a_head_row_in_markdown() {
     );
 }
 
+fn cells(texts: &[&str]) -> Vec<Vec<TextBlock>> {
+    let cell = |text: &&str| {
+        vec![TextBlock {
+            inlines: vec![run(text, false, false)],
+            ..TextBlock::default()
+        }]
+    };
+    texts.iter().map(cell).collect()
+}
+
+#[test]
+fn a_cell_of_more_rows_or_columns_keeps_the_next_cells_under_their_heads() {
+    let chapter = of(vec![RenderBlock::Table {
+        rows: vec![
+            cells(&["Region", "Year", "Sales", "Tax"]),
+            cells(&["North", "2019", "10", "1"]),
+            cells(&["2020", "20", "2"]),
+            cells(&["South, all years", "30", "3"]),
+        ],
+        headers: vec![
+            vec![true; 4],
+            vec![false; 4],
+            vec![false; 3],
+            vec![false; 3],
+        ],
+        style: ryn_api::TableStyle {
+            spans: vec![vec![1; 4], vec![1; 4], vec![1; 3], vec![2, 1, 1]],
+            row_spans: vec![vec![1; 4], vec![2, 1, 1, 1], vec![1; 3], vec![1; 3]],
+            ..ryn_api::TableStyle::default()
+        },
+    }]);
+    assert_eq!(
+        chapter_text(&chapter, Style::Markdown),
+        "| Region | Year | Sales | Tax |\n\
+         | --- | --- | --- | --- |\n\
+         | North | 2019 | 10 | 1 |\n\
+         |  | 2020 | 20 | 2 |\n\
+         | South, all years |  | 30 | 3 |"
+    );
+    assert_eq!(
+        chapter_text(&chapter, Style::Plain),
+        "Region\tYear\tSales\tTax\nNorth\t2019\t10\t1\n\t2020\t20\t2\nSouth, all years\t\t30\t3"
+    );
+}
+
+#[test]
+fn a_cell_over_the_whole_table_adds_no_empty_columns() {
+    let chapter = of(vec![RenderBlock::Table {
+        rows: vec![cells(&["Ships"]), cells(&["Pequod", "Ahab"])],
+        headers: Vec::new(),
+        style: ryn_api::TableStyle {
+            spans: vec![vec![1000], vec![1, 1]],
+            ..ryn_api::TableStyle::default()
+        },
+    }]);
+    assert_eq!(
+        chapter_text(&chapter, Style::Markdown),
+        "|  |  |\n| --- | --- |\n| Ships |  |\n| Pequod | Ahab |"
+    );
+}
+
+#[test]
+fn code_in_a_fence_has_no_marks_of_bold_and_italic() {
+    let chapter = of(vec![block(
+        BlockRole::Preformatted,
+        vec![
+            run("def", true, false),
+            run(" f(", false, false),
+            run("x", false, true),
+            run("):", false, false),
+        ],
+    )]);
+    assert_eq!(
+        chapter_text(&chapter, Style::Markdown),
+        "```\ndef f(x):\n```"
+    );
+}
+
 #[test]
 fn emphasis_goes_inside_the_spaces_of_a_run() {
     let chapter = of(vec![block(

@@ -86,9 +86,17 @@ impl LibraryWindow {
     }
 
     /// The close and the list are one call, so that the list reads what the close wrote.
-    pub(crate) fn refresh_after_close(&mut self, close: BookClose, cx: &mut Context<Self>) {
+    pub(crate) fn refresh_after_close(
+        &mut self,
+        close: BookClose,
+        notebook_books: bool,
+        cx: &mut Context<Self>,
+    ) {
         let note = close.note.clone();
         self.refresh_with(Some(close), cx, move |view, cx| {
+            if notebook_books {
+                view.load_notebook_books(cx);
+            }
             let Some(note) = note else { return };
             match note.failure() {
                 Some(why) => view.say(why, true, cx),
@@ -112,14 +120,18 @@ impl LibraryWindow {
                         ryn_view::reader::place::finish_close(backend, &close);
                         Ok(())
                     },
-                    move |view, (), cx| then(view, cx),
+                    move |view, (), cx| {
+                        view.refresh_reading_3d(cx);
+                        then(view, cx);
+                    },
                 );
             }
             cx.notify();
             return;
         };
         let generation = request.generation;
-        self.call(
+        let closes = close.is_some();
+        self.call_result(
             None,
             cx,
             move |backend| match &close {
@@ -129,6 +141,17 @@ impl LibraryWindow {
                 None => ryn_view::library::actions::refresh_then(backend, &request),
             },
             move |view, reply, cx| {
+                // The close stored its place also if the list failed.
+                if closes {
+                    view.refresh_reading_3d(cx);
+                }
+                let reply = match reply {
+                    Ok(reply) => reply,
+                    Err(error) => {
+                        view.state.notices.error(error.message);
+                        return;
+                    }
+                };
                 let follow_up = view.state.apply_refresh(reply, generation);
                 if follow_up.refresh_again {
                     view.refresh(cx);

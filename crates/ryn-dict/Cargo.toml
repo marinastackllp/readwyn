@@ -12,11 +12,13 @@ parking_lot.workspace = true
 ryn-api.workspace = true
 ryn-http.workspace = true
 ryn-parse.workspace = true
+ryn-search.workspace = true
 quick-xml.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 rusqlite.workspace = true
 flate2.workspace = true
+unicode-normalization.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 core-foundation.workspace = true

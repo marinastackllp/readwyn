@@ -32,8 +32,8 @@ To save room in the answers, add `--fields` with the parts that you need to a li
 
 Your shell can complete the commands, their options, and their values when you press Tab: `readwyn-cli book show moby` and Tab gives the ID of Moby-Dick. Run `completions` with the name of your shell, and add the line for your shell to its configuration:
 
-- bash, in `~/.bashrc`: `source <(readwyn-cli completions bash)`
-- zsh, in `~/.zshrc`: `eval "$(readwyn-cli completions zsh)"`
+- bash, in `~/.bashrc`: `eval "$(readwyn-cli completions bash)"`
+- zsh, at the end of `~/.zshrc`: `eval "$(readwyn-cli completions zsh)"`
 - fish, in `~/.config/fish/config.fish`: `readwyn-cli completions fish | source`
 - PowerShell, in your profile: `readwyn-cli completions powershell | Out-String | Invoke-Expression`
 
@@ -92,7 +92,7 @@ When a command fails, it prints the reason as JSON and ends with a number that t
 
 - `stats` and `year-review`: your reading in numbers.
 - `calibre scan` and `import calibre`: import a calibre library. `calibre scan` also tells, for each book, whether your library has it already. `jobs`, `job wait`, `job stop`: follow an import.
-- `devices`, `device books`, `device import`, `device send`, `device sync`, `device eject`: your Kobo or Kindle. `device import` lists the books that your library does not have, and brings in the ones that you name, or all of them with `--all`. `device sync` gives each change a number: add `--apply` with `--only` or `--skip` and the numbers to apply some of them. The sync with an e-reader is experimental in the beta.
+- `devices`, `device books`, `device import`, `device send`, `device sync`, `device eject`: your Kobo or Kindle. `device import` lists the books that your library does not have, and brings in the ones that you name, or all of them with `--all`. `device sync` gives each change an ID: add `--apply` with `--only` or `--skip` and the IDs to apply some of them. The sync with an e-reader is experimental in the beta.
 - `device remove` deletes books from the e-reader, `device rename` gives it a name, `device options` shows and changes its options, `device forget` forgets an e-reader that you no longer use, `device backups` lists the backups of your e-readers, and `device restore` puts a backup back on the e-reader.
 - `services` and `service sync`: Goodreads. `service connect` prints the address where you allow Readwyn, and waits until you did. `service key` saves a developer key that it reads from the input, `service disconnect` disconnects the account, and `service history` lists the recent syncs.
 - `health`: what Library health found. `health findings` lists the books of one check, `health fix` shows a fix and makes it with `--apply`, and `health ignore` hides a finding.

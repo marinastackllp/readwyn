@@ -252,6 +252,84 @@ fn a_saved_change_merges_with_its_highlight_and_keeps_the_id() {
 }
 
 #[test]
+fn a_change_after_a_new_font_size_merges_with_its_highlight_on_the_old_page() {
+    let first = write(&[
+        "Title (Author)",
+        "Highlight\u{a0}on page\u{a0}12: ",
+        "\"Marked text\"",
+        "Added on\u{a0}03/05/2014 | 22:43",
+    ]);
+    let noted = write(&[
+        "Title (Author)",
+        "Note\u{a0}on page\u{a0}15: A note",
+        "\"Marked text\"",
+        "Changed on\u{a0}12/01/2014 | 9:05",
+    ]);
+    let again = write(&[
+        "Title (Author)",
+        "Notiz\u{a0}auf Seite\u{a0}18: Another note",
+        "\"Marked text\"",
+        "Geändert am\u{a0}02.12.2014 | 9:05",
+    ]);
+    let before = only(&first);
+    let after = only(&[first.clone(), noted.clone()].concat());
+    assert_eq!((&after.id, after.pages), (&before.id, Some((12, 12))));
+    assert_eq!(after.kind, EntryKind::Note);
+    assert_eq!(after.note.as_deref(), Some("A note"));
+    assert_eq!(after.added, local(2014, 3, 5, 22, 43));
+    assert_eq!(after.modified, local(2014, 12, 1, 9, 5));
+    let last = only(&[first, noted, again].concat());
+    assert_eq!(last.id, before.id);
+    assert_eq!(last.note.as_deref(), Some("Another note"));
+}
+
+#[test]
+fn a_text_marked_on_two_pages_is_two_highlights_and_a_change_of_neither_page_joins_none() {
+    let marked = |facts: &str, date: &str| write(&["Title (Author)", facts, "\"Yes.\"", date]);
+    let two = [
+        marked(
+            "Highlight\u{a0}on page\u{a0}12: ",
+            "Added on\u{a0}03/05/2014 | 22:43",
+        ),
+        marked(
+            "Highlight\u{a0}on page\u{a0}40: ",
+            "Added on\u{a0}03/05/2014 | 22:44",
+        ),
+    ]
+    .concat();
+    assert_eq!(parse(&two).entries.len(), 2);
+    let changed = marked(
+        "Note\u{a0}on page\u{a0}50: A note",
+        "Changed on\u{a0}12/01/2014 | 9:05",
+    );
+    let notes = parse(&[two, changed].concat());
+    let of_page: Vec<_> = notes
+        .entries
+        .iter()
+        .map(|e| (e.pages.unwrap().0, e.note.as_deref()))
+        .collect();
+    assert_eq!(of_page, [(12, None), (40, None), (50, Some("A note"))]);
+}
+
+#[test]
+fn a_changed_highlight_does_not_join_a_bookmark_of_the_same_text() {
+    let bookmark = write(&[
+        "Title (Author)",
+        "Bookmark\u{a0}on page\u{a0}12: \"Marked text\"",
+        "Added on\u{a0}03/05/2014 | 22:43",
+    ]);
+    let changed = write(&[
+        "Title (Author)",
+        "Note\u{a0}on page\u{a0}15: A note",
+        "\"Marked text\"",
+        "Changed on\u{a0}12/01/2014 | 9:05",
+    ]);
+    let notes = parse(&[bookmark, changed].concat());
+    let kinds: Vec<EntryKind> = notes.entries.iter().map(|e| e.kind).collect();
+    assert_eq!(kinds, [EntryKind::Bookmark, EntryKind::Note]);
+}
+
+#[test]
 fn an_entry_keeps_its_id_across_reads_and_comes_once() {
     let one = write(&[
         "Dune (Herbert, Frank)",

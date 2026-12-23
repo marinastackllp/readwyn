@@ -522,9 +522,8 @@ const SHELLS: &[&str] = &["bash", "zsh", "fish", "powershell"];
 fn script(shell: &str) -> Option<String> {
     let text = match shell {
         "bash" => {
-            r#"# The completion of readwyn-cli for bash: source <(readwyn-cli completions bash)
+            r#"# The completion of readwyn-cli for bash: eval "$(readwyn-cli completions bash)"
 _readwyn_cli() {
-    local IFS=$'\n'
     local line
     COMPREPLY=()
     while IFS= read -r line; do
@@ -546,6 +545,7 @@ _readwyn_cli() {
     done
     compadd -U -l -d descriptions -a values
 }
+(( $+functions[compdef] )) || { autoload -Uz compinit && compinit -i; }
 compdef _readwyn_cli PROGRAM
 "#
         }

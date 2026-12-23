@@ -223,3 +223,41 @@ fn a_removal_that_the_kindle_does_not_take_keeps_the_record_of_the_book() {
         }
     }
 }
+
+#[test]
+fn a_read_of_the_kindle_during_a_send_of_the_server_loses_no_sent_book() {
+    use ryn_device_sync::send_to_device::WRITE_PAUSE;
+    const BOOKS: [BookId; 2] = [BookId(3), BookId(7)];
+    let app = App::with_background_server();
+    let (at_second, second) = std::sync::mpsc::channel();
+    let (go, gate) = std::sync::mpsc::channel::<()>();
+    let paused = std::sync::Mutex::new((0, gate));
+    let mount = app.mount.clone();
+    *WRITE_PAUSE.lock() = Some(Arc::new(move |at: &Path| {
+        let mut paused = paused.lock().unwrap();
+        paused.0 += usize::from(at == mount);
+        if at == mount && paused.0 == 2 {
+            at_second.send(()).unwrap();
+            let _ = paused.1.recv();
+        }
+    }));
+    let report = std::thread::scope(|scope| {
+        let go = go;
+        let send = scope.spawn(|| app.client.send_to_device(&app.library, &BOOKS));
+        let wait = std::time::Duration::from_secs(60);
+        second.recv_timeout(wait).expect("the second book");
+        app.client.sync_counts(&app.library, &app.mount).unwrap();
+        app.client
+            .mounted_device_books(&app.library, &app.mount)
+            .unwrap();
+        drop(go);
+        send.join().unwrap().unwrap()
+    });
+    *WRITE_PAUSE.lock() = None;
+    assert_eq!(report.copied, BOOKS, "{report:?}");
+    for book in BOOKS {
+        let files = app.client.device_files(&app.library, book).unwrap();
+        let file = app.kindle.join(&files[0].path);
+        assert!(file.is_file(), "{} is not on the Kindle", file.display());
+    }
+}

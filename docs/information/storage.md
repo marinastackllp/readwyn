@@ -43,16 +43,17 @@ A library is a data folder. Its append-only log is the source of truth, its blob
 
 - In `ryn-core` and its area crates, a thread that holds a lock takes only locks further down this list. Another order can deadlock the app.
   1. `device_sync_turn`, `queue_marks`, or `SendTurn`
-  2. a session of `reading_time::Sessions`
-  3. `reader`
-  4. `recent`
-  5. `stores`
-  6. `LibrarySlot`
-  7. `StoreLock`
-  8. the `ReaderDoc` of a book
-  9. `registry`
-  10. `jobs`
-  11. the caches: `known_facts`, `known_genres`, `known_labels`, `known_facets`, `known_health`, `conversion_checked`, `chapter_words`
+  2. `Devices::write_turn` of `ryn-mtp`
+  3. a session of `reading_time::Sessions`
+  4. `reader`
+  5. `recent`
+  6. `stores`
+  7. `LibrarySlot`
+  8. `StoreLock`
+  9. the `ReaderDoc` of a book
+  10. `registry`
+  11. `jobs`
+  12. the caches: `known_facts`, `known_genres`, `known_labels`, `known_facets`, `known_health`, `conversion_checked`, `chapter_words`
 
   The test check `ryn_test_rules::deadlock` finds only a deadlock that occurs, and it does not see `StoreLock`.
 - Never hold a lock that all libraries share (such as `stores`, `reader`, `recent`, `unread_keys`) or the lock of a reading session while a call uses the network, runs a child program, parses a book, or reads or writes a large file. Copy the input, release the lock, do the work, then lock again and check the state. If another call finished first, use its result. The model is `doc` in `crates/ryn-reading/src/reader.rs`. Exception: a lock that stops a step from running twice at once, such as `pending_auth` or `device_sync_turn`.

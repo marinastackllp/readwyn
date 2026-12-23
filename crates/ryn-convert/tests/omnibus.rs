@@ -1152,3 +1152,417 @@ mod a_file_that_the_manifest_lists_twice {
         assert!(chapter_text(&merged, "book-2/OEBPS/ch1.xhtml").contains("through the night"));
     }
 }
+
+#[test]
+fn an_entry_with_a_million_hashes_opens_the_split_sheet_in_time() {
+    let lost = format!("missing{}", "#".repeat(1 << 20));
+    let page = chapter("", "Chapter One", "<p>Words.</p>");
+    let source = epub3(
+        "Hashes",
+        "<item id=\"ch1\" href=\"ch1.xhtml\" media-type=\"application/xhtml+xml\"/>",
+        "<itemref idref=\"ch1\"/>",
+        &[(&lost, "Lost"), ("ch1.xhtml", "Chapter One")],
+        &[("OEBPS/ch1.xhtml", page.as_bytes())],
+    );
+    let sheet = ryn_test_rules::cpu::within(
+        std::time::Duration::from_secs(5),
+        "the outline of an entry with a million `#`",
+        move || outline(&source).unwrap(),
+    );
+    let splittable: Vec<bool> = sheet.entries.iter().map(|e| e.splittable).collect();
+    assert_eq!(splittable, [false, true]);
+}
+
+#[test]
+fn a_chapter_that_links_to_the_package_document_goes_into_a_new_book() {
+    let page = chapter(
+        "",
+        "Chapter One",
+        "<p><a href=\"content.opf\">The package</a></p>",
+    );
+    let source = epub3(
+        "Its Own Package",
+        "<item id=\"ch1\" href=\"ch1.xhtml\" media-type=\"application/xhtml+xml\"/>\
+         <item id=\"self\" href=\"content.opf\" media-type=\"application/oebps-package+xml\"/>",
+        "<itemref idref=\"ch1\"/>",
+        &[("ch1.xhtml", "Chapter One")],
+        &[("OEBPS/ch1.xhtml", page.as_bytes())],
+    );
+    let options = SplitOptions {
+        parts: vec![SplitPart {
+            entry: 0,
+            book: new_book("Part", "urn:uuid:part"),
+        }],
+    };
+    let parts = split(&source, &options).unwrap();
+    let opf = text_of(&files(&parts[0]), "OEBPS/content.opf");
+    assert!(
+        opf.contains("ch1.xhtml") && !opf.contains("id=\"self\""),
+        "{opf}"
+    );
+}
+
+fn utf16(text: &str) -> Vec<u8> {
+    let units = text.encode_utf16().flat_map(u16::to_le_bytes);
+    b"\xFF\xFE".iter().copied().chain(units).collect()
+}
+
+fn latin1(text: &str) -> Vec<u8> {
+    text.chars().map(|c| u8::try_from(c).unwrap()).collect()
+}
+
+fn book_in_other_encodings(title: &str, image: &str) -> Vec<u8> {
+    let page = |encoding: &str| {
+        format!(
+            "<?xml version=\"1.0\" encoding=\"{encoding}\"?>\n<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><meta http-equiv=\"Content-Type\" content=\"text/html; charset={encoding}\"/><link rel=\"stylesheet\" href=\"a.css\"/><title>Café</title></head><body><p>Café, charset=iso-8859-1</p><p><img src=\"{image}\" alt=\"\"/></p></body></html>"
+        )
+    };
+    let css = format!(
+        "@charset \"iso-8859-1\";\np::before {{ content: \"é\"; background: url({image}) }}\n"
+    );
+    epub3(
+        title,
+        &format!(
+            "<item id=\"ch1\" href=\"ch1.xhtml\" media-type=\"application/xhtml+xml\"/>\
+             <item id=\"ch2\" href=\"ch2.xhtml\" media-type=\"application/xhtml+xml\"/>\
+             <item id=\"css\" href=\"a.css\" media-type=\"text/css\"/>\
+             <item id=\"img\" href=\"{image}\" media-type=\"image/png\"/>"
+        ),
+        "<itemref idref=\"ch1\"/><itemref idref=\"ch2\"/>",
+        &[("ch1.xhtml", "One"), ("ch2.xhtml", "Two")],
+        &[
+            ("OEBPS/ch1.xhtml", &latin1(&page("iso-8859-1"))),
+            ("OEBPS/ch2.xhtml", &utf16(&page("UTF-16"))),
+            ("OEBPS/a.css", &latin1(&css)),
+            (&format!("OEBPS/{}", image.replace("%09", "\t")), PNG),
+        ],
+    )
+}
+
+fn assert_chapters_in_utf8(epub: &[u8], chapters: &[&str]) {
+    let files = files(epub);
+    for name in chapters {
+        let html = text_of(&files, name);
+        assert!(
+            html.starts_with("<?xml version=\"1.0\" encoding=\"utf-8\"?>"),
+            "{name}: {html}"
+        );
+        assert!(
+            html.contains("content=\"text/html; charset=utf-8\""),
+            "{name}: {html}"
+        );
+        assert!(
+            html.contains("<p>Café, charset=iso-8859-1</p>"),
+            "{name}: {html}"
+        );
+    }
+}
+
+fn merge_two(first: Vec<u8>, second: Vec<u8>) -> Vec<u8> {
+    let books = [first, second].map(|epub| MergeBook {
+        epub,
+        title: "A Book".into(),
+        cover: None,
+    });
+    let options = MergeOptions {
+        book: new_book("Both", "urn:uuid:both"),
+        cover: None,
+        cover_pages: false,
+    };
+    merge(&books, &options).unwrap()
+}
+
+#[test]
+fn a_split_of_a_book_in_another_encoding_names_utf_8() {
+    let source = book_in_other_encodings("Old", "a.png");
+    let part = |entry| SplitPart {
+        entry,
+        book: new_book("Part", "urn:uuid:part"),
+    };
+    let parts = split(
+        &source,
+        &SplitOptions {
+            parts: vec![part(0), part(1)],
+        },
+    )
+    .unwrap();
+    assert_chapters_in_utf8(&parts[0], &["OEBPS/ch1.xhtml"]);
+    assert_chapters_in_utf8(&parts[1], &["OEBPS/ch2.xhtml"]);
+}
+
+#[test]
+fn a_merge_that_changes_a_document_in_another_encoding_names_utf_8() {
+    let merged = merge_two(
+        book_in_other_encodings("Old", "a.png"),
+        book_in_other_encodings("Older", "a.png"),
+    );
+    let second = ["book-2/OEBPS/ch1.xhtml", "book-2/OEBPS/ch2.xhtml"];
+    assert_chapters_in_utf8(&merged, &second);
+    let css = text_of(&files(&merged), "book-2/OEBPS/a.css");
+    assert!(css.starts_with("@charset \"utf-8\";"), "{css}");
+    assert!(css.contains("content: \"é\""), "{css}");
+    let first = files(&merged).remove("book-1/OEBPS/ch2.xhtml").unwrap();
+    assert!(first.starts_with(b"\xFF\xFE"));
+}
+
+#[test]
+fn a_merge_that_gives_a_file_a_clean_name_names_utf_8() {
+    let merged = merge_two(
+        book_in_other_encodings("Old", "a%09b.png"),
+        book("Second", "beta", b"GIF89a"),
+    );
+    assert_chapters_in_utf8(
+        &merged,
+        &["book-1/OEBPS/ch1.xhtml", "book-1/OEBPS/ch2.xhtml"],
+    );
+}
+
+fn with(epub: &[u8], name: &str, from: &str, to: &str) -> Vec<u8> {
+    let mut f = files(epub);
+    let text = text_of(&f, name);
+    assert!(text.contains(from), "{text}");
+    f.insert(name.to_owned(), text.replace(from, to).into_bytes());
+    zip_files(&f)
+}
+
+fn book_with_contents_page(title: &str) -> Vec<u8> {
+    let link = "<p><a href=\"nav.xhtml\">Contents</a></p>";
+    epub3(
+        title,
+        "<item id=\"c1\" href=\"ch1.xhtml\" media-type=\"application/xhtml+xml\"/><item id=\"c2\" href=\"ch2.xhtml\" media-type=\"application/xhtml+xml\"/>",
+        "<itemref idref=\"nav\"/><itemref idref=\"c1\"/><itemref idref=\"c2\"/>",
+        &[("ch1.xhtml", "One"), ("ch2.xhtml", "Two")],
+        &[
+            ("OEBPS/ch1.xhtml", chapter("", "One", link).as_bytes()),
+            (
+                "OEBPS/ch2.xhtml",
+                chapter("", "Two", "<p>Text.</p>").as_bytes(),
+            ),
+        ],
+    )
+}
+
+fn itemrefs(opf: &str) -> Vec<&str> {
+    let tags = opf.split("<itemref ").skip(1);
+    tags.map(|t| t.split("/>").next().unwrap()).collect()
+}
+
+#[test]
+fn a_merge_keeps_a_contents_page_of_the_reading_order_that_the_spine_names_as_its_ncx() {
+    let source = with(
+        &book_with_contents_page("Contents"),
+        "OEBPS/content.opf",
+        "<spine>",
+        "<spine toc=\"nav\">",
+    );
+    let f = files(&merge_two(source, book("Second", "beta", PNG)));
+    assert!(f.contains_key("book-1/OEBPS/nav.xhtml"), "{:?}", f.keys());
+    let opf = text_of(&f, "content.opf");
+    assert_eq!(itemrefs(&opf)[0], "idref=\"b1-nav\"", "{opf}");
+    let chapter = text_of(&f, "book-1/OEBPS/ch1.xhtml");
+    assert!(chapter.contains("<a href=\"nav.xhtml\">"), "{chapter}");
+}
+
+#[test]
+fn a_merge_reads_an_ncx_with_the_type_of_plain_xml_and_leaves_it_out() {
+    let source = with(
+        &book("First", "alpha", PNG),
+        "OEBPS/content.opf",
+        "application/x-dtbncx+xml",
+        "text/xml",
+    );
+    let merged = merge_two(source, book("Second", "beta", PNG));
+    let toc = inspect::epub(&keep(&merged)).unwrap().toc;
+    let labels: Vec<&str> = toc.iter().map(|(l, _)| l.as_str()).collect();
+    assert_eq!(labels, ["A Book", "One", "Two", "A Book", "One", "Two"]);
+    assert!(!files(&merged).contains_key("book-1/OEBPS/toc.ncx"));
+}
+
+fn book_with_rendition(title: &str, properties: &[(&str, &str)]) -> Vec<u8> {
+    let metas: String = properties
+        .iter()
+        .map(|(name, value)| format!("<meta property=\"rendition:{name}\">{value}</meta>"))
+        .collect();
+    with(
+        &book_with_contents_page(title),
+        "OEBPS/content.opf",
+        "</metadata>",
+        &format!("{metas}</metadata>"),
+    )
+}
+
+#[test]
+fn a_merge_of_a_fixed_and_a_reflowable_book_keeps_the_layout_of_each_page() {
+    let fixed = book_with_rendition("Fixed", &[("layout", "pre-paginated"), ("spread", "none")]);
+    let fixed = with(
+        &fixed,
+        "OEBPS/content.opf",
+        "<itemref idref=\"nav\"/><itemref idref=\"c1\"/>",
+        "<itemref idref=\"nav\" properties=\"rendition:layout-reflowable\"/><itemref idref=\"c1\" properties=\"page-spread-left\"/>",
+    );
+    let flowing = book_with_rendition("Flowing", &[("layout", "reflowable")]);
+    let opf = text_of(&files(&merge_two(fixed, flowing)), "content.opf");
+    assert_eq!(
+        itemrefs(&opf),
+        [
+            "idref=\"b1-nav\" properties=\"rendition:layout-reflowable rendition:spread-none\"",
+            "idref=\"b1-c1\" properties=\"page-spread-left rendition:layout-pre-paginated rendition:spread-none\"",
+            "idref=\"b1-c2\" properties=\"rendition:layout-pre-paginated rendition:spread-none\"",
+            "idref=\"b2-nav\"",
+            "idref=\"b2-c1\"",
+            "idref=\"b2-c2\"",
+        ],
+        "{opf}"
+    );
+    assert!(!opf.contains("property=\"rendition:"), "{opf}");
+}
+
+#[test]
+fn a_merge_of_fixed_books_is_fixed_and_its_new_cover_pages_are_not() {
+    let source = |title: &str, spread: &str| MergeBook {
+        epub: book_with_rendition(title, &[("layout", "pre-paginated"), ("spread", spread)]),
+        title: title.into(),
+        cover: Some(PNG.to_vec()),
+    };
+    let options = MergeOptions {
+        book: new_book("Both", "urn:uuid:both"),
+        cover: None,
+        cover_pages: true,
+    };
+    let merged = merge(&[source("A", "both"), source("B", "auto")], &options).unwrap();
+    let opf = text_of(&files(&merged), "content.opf");
+    assert_eq!(opf.matches("property=\"rendition:layout\"").count(), 1);
+    assert!(opf.contains(">pre-paginated</meta>"), "{opf}");
+    let spread = |id: &str| format!("idref=\"{id}\" properties=\"rendition:spread-both\"");
+    assert_eq!(
+        itemrefs(&opf),
+        [
+            "idref=\"cover-page-1\" properties=\"rendition:layout-reflowable\"",
+            &spread("b1-nav"),
+            &spread("b1-c1"),
+            &spread("b1-c2"),
+            "idref=\"cover-page-2\" properties=\"rendition:layout-reflowable\"",
+            "idref=\"b2-nav\"",
+            "idref=\"b2-c1\"",
+            "idref=\"b2-c2\"",
+        ],
+        "{opf}"
+    );
+}
+
+#[test]
+fn a_split_of_a_fixed_book_gives_fixed_books() {
+    let source = book_with_rendition(
+        "Fixed",
+        &[
+            ("layout", "pre-paginated"),
+            ("orientation", "landscape"),
+            ("spread", "none"),
+        ],
+    );
+    let part = |entry| SplitPart {
+        entry,
+        book: new_book("Part", "urn:uuid:part"),
+    };
+    let options = SplitOptions {
+        parts: vec![part(0), part(1)],
+    };
+    for epub in split(&source, &options).unwrap() {
+        let opf = text_of(&files(&epub), "OEBPS/content.opf");
+        let read = ryn_formats::read_accessibility(&keep(&epub)).unwrap();
+        assert!(read.fixed_layout, "{opf}");
+        assert!(opf.contains(">landscape</meta>"), "{opf}");
+        assert!(opf.contains(">none</meta>"), "{opf}");
+    }
+}
+
+fn sheet_of(epub: &[u8]) -> Vec<(String, u32)> {
+    let entries = outline(epub).unwrap().entries;
+    entries.into_iter().map(|e| (e.label, e.depth)).collect()
+}
+
+fn labels(entries: &[(&str, u32)]) -> Vec<(String, u32)> {
+    entries.iter().map(|(l, d)| ((*l).into(), *d)).collect()
+}
+
+fn book_with_headings() -> Vec<u8> {
+    let ids = ["c1", "c2", "c3", "c4"];
+    let manifest: String = ids
+        .iter()
+        .map(|id| {
+            format!("<item id=\"{id}\" href=\"{id}.xhtml\" media-type=\"application/xhtml+xml\"/>")
+        })
+        .collect();
+    let spine: String = ids
+        .iter()
+        .map(|id| format!("<itemref idref=\"{id}\"/>"))
+        .collect();
+    let cover = "<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><title/></head><body><img src=\"a.png\" alt=\"\"/></body></html>";
+    let text = chapter("", "Chapter", "<p>Text.</p>");
+    let epub = epub3(
+        "Omnibus",
+        &format!("{manifest}<item id=\"png\" href=\"a.png\" media-type=\"image/png\"/>"),
+        &spine,
+        &[],
+        &[
+            ("OEBPS/c1.xhtml", cover.as_bytes()),
+            ("OEBPS/c2.xhtml", text.as_bytes()),
+            ("OEBPS/c3.xhtml", text.as_bytes()),
+            ("OEBPS/c4.xhtml", text.as_bytes()),
+            ("OEBPS/a.png", PNG),
+        ],
+    );
+    with(
+        &epub,
+        "OEBPS/nav.xhtml",
+        "<ol></ol>",
+        "<ol><li><span>Book One: The Harbour</span><ol><li><a href=\"c1.xhtml\">Front</a></li><li><a href=\"c2.xhtml\">1</a></li></ol></li><li><span>No chapter</span></li><li><span>Book Two</span><ol><li><a href=\"c3.xhtml\">1</a></li><li><a href=\"c4.xhtml\">2</a></li></ol></li></ol>",
+    )
+}
+
+#[test]
+fn a_heading_of_the_contents_without_a_link_stays_in_the_split_sheet_and_the_new_books() {
+    let source = book_with_headings();
+    let one = [("Book One: The Harbour", 0), ("Front", 1), ("1", 1)];
+    let two = [("Book Two", 0), ("1", 1), ("2", 1)];
+    assert_eq!(sheet_of(&source), labels(&[one, two].concat()));
+    let part = |entry| SplitPart {
+        entry,
+        book: new_book("Part", "urn:uuid:part"),
+    };
+    let options = SplitOptions {
+        parts: vec![part(0), part(3)],
+    };
+    let parts = split(&source, &options).unwrap();
+    assert_eq!(sheet_of(&parts[0]), labels(&one));
+    assert_eq!(sheet_of(&parts[1]), labels(&two));
+}
+
+#[test]
+fn a_merge_keeps_a_heading_of_the_contents_without_a_link() {
+    let merged = merge_two(book_with_headings(), book("Second", "beta", PNG));
+    let expected = [
+        ("A Book", 0),
+        ("Book One: The Harbour", 1),
+        ("1", 2),
+        ("Book Two", 1),
+        ("1", 2),
+        ("2", 2),
+        ("A Book", 0),
+        ("One", 1),
+        ("Two", 1),
+    ];
+    assert_eq!(sheet_of(&merged), labels(&expected));
+}
+
+#[test]
+fn a_heading_of_an_ncx_without_a_target_stays_with_its_chapters() {
+    let source = with(
+        &book("Old", "alpha", PNG),
+        "OEBPS/toc.ncx",
+        "<navMap>",
+        "<navMap><navPoint id=\"h\" playOrder=\"9\"><navLabel><text>Part One</text></navLabel><navPoint id=\"h1\" playOrder=\"9\"><navLabel><text>Start</text></navLabel><content src=\"text/chapter1.xhtml\"/></navPoint></navPoint>",
+    );
+    let expected = [("Part One", 0), ("Start", 1), ("One", 0), ("Two", 0)];
+    assert_eq!(sheet_of(&source), labels(&expected));
+}

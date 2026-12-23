@@ -366,11 +366,13 @@ fn footnote_references_show_as_labels_and_bring_their_notes() {
         vec![
             Footnote {
                 label: "⁴⁷".into(),
-                text: "note for notes.xhtml#n47".into()
+                text: "note for notes.xhtml#n47".into(),
+                place: Some(LabelPlace::Before(12)),
             },
             Footnote {
                 label: "*".into(),
-                text: "note for #n50".into()
+                text: "note for #n50".into(),
+                place: Some(LabelPlace::After(37)),
             },
         ]
     );
@@ -563,6 +565,31 @@ fn the_position_counts_the_text_before_in_reading_order() {
 }
 
 #[test]
+fn a_footnote_has_the_place_of_its_reference_also_in_a_highlight_and_after_a_cut() {
+    let reference = |label: &str| format!("<a epub:type=\"noteref\" href=\"#n\">{label}</a>");
+    let chapter = ChapterText::parse(&paragraphs(&[&format!(
+        "{} said{} in the beginning{} was good{}.",
+        "What was long ".repeat(60),
+        reference("a"),
+        reference("b"),
+        reference("c"),
+    )]));
+    let start = chapter.text().find("beginning").unwrap();
+    let context = chapter.context(start..start + 14, &|_| Some("A note.".into()));
+    assert!(context.before.starts_with('…'), "{}", context.before);
+    let parts: Vec<&str> = context
+        .notes
+        .iter()
+        .map(|note| match note.place.expect("a place") {
+            LabelPlace::Before(at) => &context.before[at as usize..],
+            LabelPlace::Marked(at) => &"beginningb was"[at as usize..],
+            LabelPlace::After(at) => &context.after[at as usize..],
+        })
+        .collect();
+    assert_eq!(parts, ["a in the ", "b was", "c."]);
+}
+
+#[test]
 fn a_footnote_in_another_file_comes_with_the_context() {
     let file = book(NAV, NCX, "");
     let text = BookText::open(file.path()).unwrap();
@@ -576,7 +603,8 @@ fn a_footnote_in_another_file_comes_with_the_context() {
         context.notes,
         vec![Footnote {
             label: "¹".into(),
-            text: "The note.".into()
+            text: "The note.".into(),
+            place: Some(LabelPlace::After(5)),
         }]
     );
 }

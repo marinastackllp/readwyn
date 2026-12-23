@@ -1,3 +1,4 @@
+use ryn_api::listen::is_voice_id;
 use ryn_api::{ApiResult, BookDetail, BookId, BookVoice, LibraryId, WordBook};
 use ryn_formats::EmbeddedMetadata;
 use ryn_speech::variety;
@@ -10,30 +11,38 @@ use crate::{Core, store_error};
 
 impl Core {
     pub(crate) fn speak_text(&self, text: &str, book: Option<&WordBook>) -> ApiResult<()> {
-        let tag = book.and_then(|book| self.speech_tag(book));
-        self.speak_tag(text, tag.as_deref());
+        let (language, voice) = match book {
+            Some(book) => self.book_language_and_voice(&book.library, book.book),
+            None => (Ok(None), Ok(BookVoice::default())),
+        };
+        let language = language.ok().flatten();
+        self.speak_in_voice(text, language.as_deref(), &voice.unwrap_or_default());
         Ok(())
     }
 
-    pub fn speak_tag(&self, text: &str, tag: Option<&str>) {
-        if let Some(tag) = tag {
-            let curated = ryn_tts::catalog::voice(tag);
-            let language = curated.map_or(tag, |v| v.tag);
-            let book_voice = BookVoice {
-                automatic: language.contains(['-', '_']).then(|| language.to_owned()),
-                source: None,
-                chosen: curated.map(|v| v.id.to_owned()),
-            };
-            if let Ok(true) =
-                self.listening
-                    .speak_term_with_voice(self, text, Some(language), Some(&book_voice))
-            {
-                return;
-            }
-            self.speech.speak(text, Some(language));
+    /// `language` and `voice` come from the server of the book.
+    pub fn speak_in_voice(&self, text: &str, language: Option<&str>, voice: &BookVoice) {
+        let language = language.map(language_code);
+        let chosen = voice.chosen.as_deref();
+        let system = speech_tag(
+            &BookVoice {
+                chosen: chosen.filter(|id| !is_voice_id(id)).map(str::to_owned),
+                ..voice.clone()
+            },
+            language.as_deref(),
+        );
+        let spoken = language
+            .as_deref()
+            .or_else(|| Some(ryn_tts::catalog::voice(chosen?)?.tag))
+            .or(system.as_deref());
+        if spoken.is_some()
+            && let Ok(true) = self
+                .listening
+                .speak_term_with_voice(self, text, spoken, Some(voice))
+        {
             return;
         }
-        self.speech.speak(text, None);
+        self.speech.speak(text, system.as_deref());
     }
 
     pub(crate) fn stop_term_speech(&self) {
@@ -41,23 +50,11 @@ impl Core {
         self.listening.stop_voice_speech();
     }
 
+    /// Only an app of an earlier build with the same `PROTOCOL` asks for it.
     pub fn book_speech_tag(&self, book: &WordBook) -> Option<String> {
-        self.speech_tag(book)
-    }
-
-    fn speech_tag(&self, book: &WordBook) -> Option<String> {
-        let voice = self.ensure_voice(&book.library, book.book, false).ok()?;
-        let language = self.book_language(book);
-        let speaks = |tag: &str| {
-            let tag = ryn_tts::catalog::voice(tag).map_or(tag, |v| v.tag);
-            language
-                .as_deref()
-                .is_none_or(|l| ryn_speech::same_language(tag, l))
-        };
-        match voice.effective() {
-            Some(tag) if speaks(tag) => Some(tag.to_owned()),
-            _ => language,
-        }
+        let (language, voice) = self.book_language_and_voice(&book.library, book.book);
+        let language = language.ok().flatten().map(|l| language_code(&l));
+        speech_tag(&voice.ok()?, language.as_deref())
     }
 
     pub(crate) fn ensure_voice(
@@ -81,23 +78,19 @@ impl Core {
         })
     }
 
-    fn book_language(&self, book: &WordBook) -> Option<String> {
-        let row = self
-            .with_store(&book.library, |store| {
-                store
-                    .cache()
-                    .book_row(book.book, store.blobs())
-                    .map_err(store_error)
-            })
-            .ok()??;
-        let language = row.languages.into_iter().next()?;
-        Some(language_code(&language))
-    }
-
     pub(crate) fn voice_varieties(&self, language: &str) -> Vec<String> {
         let code = language_code(language.split(['-', '_']).next().unwrap_or(language));
         self.speech.varieties(&code)
     }
+}
+
+fn speech_tag(voice: &BookVoice, language: Option<&str>) -> Option<String> {
+    let speaks = |tag: &str| {
+        let tag = ryn_tts::catalog::voice(tag).map_or(tag, |v| v.tag);
+        language.is_none_or(|l| ryn_speech::same_language(tag, l))
+    };
+    let tag = voice.effective().filter(|tag| speaks(tag));
+    tag.or(language).map(str::to_owned)
 }
 
 pub(crate) fn detect(detail: &BookDetail) -> Event {

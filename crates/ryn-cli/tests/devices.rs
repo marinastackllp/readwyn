@@ -32,12 +32,15 @@ fn progress(home: &Home, book: u64) -> f64 {
         .unwrap_or(0.0)
 }
 
-fn rows(preview: &Value) -> Vec<(u64, u64)> {
+fn rows(preview: &Value) -> Vec<(String, u64)> {
     preview["preview"]["rows"]
         .as_array()
         .unwrap()
         .iter()
-        .map(|r| (r["id"].as_u64().unwrap(), r["book"].as_u64().unwrap()))
+        .map(|r| {
+            let id = r["id"].as_str().unwrap().to_owned();
+            (id, r["book"].as_u64().unwrap())
+        })
         .collect()
 }
 
@@ -51,7 +54,7 @@ fn a_sync_applies_only_the_rows_that_are_not_skipped() {
     let skip: Vec<String> = rows
         .iter()
         .filter(|(_, book)| *book == emma_id)
-        .map(|(id, _)| id.to_string())
+        .map(|(id, _)| id.clone())
         .collect();
     assert!(!skip.is_empty(), "{preview}");
     assert!(rows.iter().any(|(_, book)| *book == moby_id), "{preview}");
@@ -128,6 +131,88 @@ fn an_e_reader_is_renamed_its_options_changed_and_forgotten() {
 }
 
 #[test]
+fn a_name_of_two_e_readers_changes_neither_and_the_error_lists_their_keys() {
+    let home = Home::new();
+    kobo_with_progress(&home);
+    home.run(&["device", "sync", "--apply"]).json();
+    let other = home.kobo().with_file_name("Other Kobo");
+    std::fs::rename(home.kobo(), &other).unwrap();
+    std::fs::remove_dir_all(other.join(".readwyn")).unwrap();
+    home.run(&["device", "sync", "--apply"]).json();
+    let known = home.run(&["devices"]).json()["known"].clone();
+    let device = |n: usize, field: &str| known[n][field].as_str().unwrap().to_owned();
+    assert_eq!(known.as_array().unwrap().len(), 2, "{known}");
+    let name = device(0, "name");
+    assert_eq!(name, device(1, "name"));
+    std::fs::remove_dir_all(&other).unwrap();
+
+    let known = home.run(&["devices"]).json();
+    for args in [
+        &["device", "forget", "--device", &name, "--yes"][..],
+        &["device", "rename", "Ana", "--device", &name],
+        &["device", "options", "--device", &name, "--kepub", "off"],
+    ] {
+        let failed = home.run(args);
+        assert_eq!(home.run(&["devices"]).json(), known, "{args:?}");
+        assert_eq!(failed.code, 2, "{args:?}: {}", failed.stdout);
+        for key in [device(0, "key"), device(1, "key")] {
+            assert!(failed.stderr.contains(&key), "{key}: {}", failed.stderr);
+        }
+    }
+    let key = device(1, "key");
+    home.run(&["device", "forget", "--device", &key, "--yes"])
+        .json();
+    home.run(&["device", "rename", "Ana", "--device", &name])
+        .json();
+}
+
+fn changes(home: &Home) -> Vec<(String, Value)> {
+    let preview = home.run(&["device", "sync"]).json();
+    let rows = preview["preview"]["rows"].as_array().unwrap();
+    rows.iter()
+        .map(|row| {
+            let id = match &row["id"] {
+                Value::String(id) => id.clone(),
+                id => id.to_string(),
+            };
+            (id, json!({ "book": row["book"], "item": row["item"] }))
+        })
+        .collect()
+}
+
+#[test]
+fn the_id_of_a_change_names_that_change_also_after_another_change_is_applied() {
+    let home = Home::new();
+    let (moby_id, _) = kobo_with_progress(&home);
+    let before = changes(&home);
+    let (first, later) = (&before[0], &before[before.len() - 2]);
+    assert!(before.len() >= 4, "{before:?}");
+
+    for (id, _) in [first, later] {
+        home.run(&["device", "sync", "--apply", "--only", id])
+            .json();
+    }
+    let left = |all: &[(String, Value)]| -> Vec<Value> {
+        all.iter().map(|(_, change)| change.clone()).collect()
+    };
+    let mut expected = left(&before);
+    expected.retain(|change| *change != first.1 && *change != later.1);
+    assert_eq!(left(&changes(&home)), expected);
+
+    let old = changes(&home);
+    let progress = old
+        .iter()
+        .find(|(_, change)| change["book"] == moby_id && change["item"]["field"].is_object())
+        .unwrap();
+    home.run(&["book", "progress", &moby_id.to_string(), "10"])
+        .json();
+    let now = changes(&home);
+    let failed = home.run(&["device", "sync", "--apply", "--skip", &progress.0]);
+    assert_eq!(failed.code, 2, "{}", failed.stdout);
+    assert_eq!(changes(&home), now);
+}
+
+#[test]
 fn a_book_sent_to_the_e_reader_is_removed_from_it_with_yes() {
     let home = Home::new();
     write_device(&home.kobo(), &[]);
@@ -145,6 +230,34 @@ fn a_book_sent_to_the_e_reader_is_removed_from_it_with_yes() {
 }
 
 #[test]
+fn a_book_that_is_not_on_the_e_reader_does_not_stop_the_removal_of_the_others() {
+    let home = Home::new();
+    write_device(&home.kobo(), &[]);
+    let ids: Vec<u64> = ["Emma", "Persuasion", "Mansfield Park"]
+        .iter()
+        .map(|title| home.add(&BookSpec::new(title, "Jane Austen")))
+        .collect();
+    let args: Vec<String> = ids.iter().map(u64::to_string).collect();
+    home.run(&["device", "send", &args[0], &args[2]]).json();
+
+    let remove = ["device", "remove", &args[0], &args[1], &args[2], "--yes"];
+    let removed = home.run(&remove);
+    let on_device = home.run(&["device", "books"]).json();
+    assert_eq!(on_device["in_library"], json!([]), "{}", removed.stderr);
+    let removed = removed.json();
+    assert_eq!(removed["removed"], json!([ids[0], ids[2]]));
+    assert_eq!(removed["failed"].as_array().unwrap().len(), 1, "{removed}");
+    assert_eq!(removed["failed"][0]["book"], ids[1]);
+    assert!(removed["failed"][0]["reason"].is_string(), "{removed}");
+
+    let again = home.run(&remove);
+    assert_eq!(again.code, 3, "{}", again.stdout);
+    for id in &args {
+        assert!(again.stderr.contains(id), "{id}: {}", again.stderr);
+    }
+}
+
+#[test]
 fn a_send_with_a_named_e_reader_goes_to_that_e_reader() {
     let home = Home::new();
     let other = home.kobo().with_file_name("A Kobo");
@@ -158,6 +271,26 @@ fn a_send_with_a_named_e_reader_goes_to_that_e_reader() {
     assert_eq!(sent["copied"], json!([id.parse::<u64>().unwrap()]));
     assert!(!other.join("Books").exists(), "the book went to {other:?}");
     assert!(home.kobo().join("Books").is_dir());
+}
+
+#[test]
+fn the_books_of_a_named_e_reader_are_those_of_that_e_reader() {
+    let home = Home::new();
+    let emma = BookSpec::new("Emma", "Jane Austen");
+    let (moby_id, emma_id) = (home.add(&moby()), home.add(&emma));
+    let first = home.kobo().with_file_name("A Kobo");
+    for (mount, spec) in [(&first, emma), (&home.kobo(), moby())] {
+        let mut book = KoboBook::new("Books/Book.epub", &spec.title, &spec.authors[0]);
+        book.file = Some(epub(&spec));
+        write_device(mount, &[book]);
+    }
+    for (mount, id) in [(&first, emma_id), (&home.kobo(), moby_id)] {
+        let mount = mount.display().to_string();
+        let books = home.run(&["device", "books", "--device", &mount]).json();
+        assert_eq!(books["in_library"], json!([id]), "{mount}: {books}");
+    }
+    let books = home.run(&["device", "books"]).json();
+    assert_eq!(books["in_library"], json!([emma_id]), "{books}");
 }
 
 #[test]

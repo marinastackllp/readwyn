@@ -4,14 +4,14 @@
 
 #![cfg_attr(not(test), warn(clippy::unwrap_used))]
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use parking_lot::Mutex;
 use ryn_api::ApiError;
 use ryn_host::Host;
 use ryn_secrets::SecretStore;
-use ryn_sync::{PendingAuth, SyncService};
+use ryn_sync::SyncService;
 
 pub mod calls;
 mod goodreads_import;
@@ -21,7 +21,8 @@ mod sync;
 pub use services::{default_sync_services, load_developer_keys};
 
 pub struct SyncFields {
-    pub(crate) pending_auth: Mutex<HashMap<String, PendingAuth>>,
+    /// Held for each change of a started connection in the secret store.
+    pub(crate) pending_auth: Mutex<()>,
     pub(crate) unread_keys: Mutex<HashSet<&'static str>>,
     pub config_fault: Option<ApiError>,
 }
@@ -29,7 +30,7 @@ pub struct SyncFields {
 impl SyncFields {
     pub fn new(unread_keys: HashSet<&'static str>) -> SyncFields {
         SyncFields {
-            pending_auth: Mutex::new(HashMap::new()),
+            pending_auth: Mutex::new(()),
             unread_keys: Mutex::new(unread_keys),
             config_fault: None,
         }

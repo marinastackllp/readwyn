@@ -3,7 +3,7 @@ pub mod actions;
 use std::path::PathBuf;
 
 use ryn_api::{
-    AddReport, BookId, ComicBook, FileId, FileOpening, LibraryId, OpenFile, ReaderBook,
+    AddReport, BookId, BookLink, ComicBook, FileId, FileOpening, LibraryId, OpenFile, ReaderBook,
     ReaderSettings,
 };
 
@@ -189,12 +189,32 @@ pub fn take_file_urls(urls: &mut Vec<String>) -> Vec<PathBuf> {
     paths
 }
 
+pub fn take_book_links(urls: &mut Vec<String>) -> Vec<BookLink> {
+    let mut links = Vec::new();
+    urls.retain(|url| match BookLink::parse(url) {
+        Some(link) => {
+            links.push(link);
+            false
+        }
+        None => true,
+    });
+    links
+}
+
 impl ViewState {
-    /// A review that waits for an answer uses the sheet that an add from the reader needs too.
+    /// A review of matching books uses the sheet that an add from the reader needs too: it ends
+    /// first.
+    pub fn open_refused(&self) -> Option<String> {
+        self.health
+            .review
+            .is_some()
+            .then(|| finish_review().to_owned())
+    }
+
     pub fn open_file_start(&self, paths: &[PathBuf]) -> Option<OpenFileStart> {
         let path = paths.first()?.clone();
-        if self.health.review.is_some() {
-            return Some(OpenFileStart::Refused(finish_review().to_owned()));
+        if let Some(text) = self.open_refused() {
+            return Some(OpenFileStart::Refused(text));
         }
         Some(OpenFileStart::Open {
             more: source::other_files(paths.len() - 1),

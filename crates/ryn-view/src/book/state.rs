@@ -23,6 +23,7 @@ pub struct BookState {
     pub confirm_device_removal: Option<DeviceFile>,
     pub confirm_send_again: Option<super::sync_first::DeviceCopy>,
     pub private_reading: bool,
+    pub opens: crate::reader::open::ReaderOpens,
     pub device_files: (Option<BookId>, Vec<DeviceFile>),
     pub accessibility: Option<(BookTarget, ryn_api::BookAccessibility)>,
     pub page_starts: Option<(BookTarget, ryn_api::PageStarts)>,

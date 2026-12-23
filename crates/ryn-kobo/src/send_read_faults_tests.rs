@@ -73,3 +73,37 @@ fn a_removal_stops_when_the_folder_of_the_book_does_not_read() {
     }
     assert!(books.join("herbert - dune.kepub.epub").is_file());
 }
+
+#[test]
+fn a_new_title_stays_out_while_a_folder_that_can_hold_a_new_book_does_not_read() {
+    let root = tempfile::tempdir().unwrap();
+    let path = "Books/Clarke - Piranesi.kepub.epub";
+    let book = KoboBook::new(path, "Piranesi", "Susanna Clarke");
+    write_device(&root.path().join("KOBOeReader"), &[book]);
+    let device = crate::detect(root.path()).remove(0);
+    let spec = BookSpec::new("Piranesi", "Susanna Clarke");
+    let (_, first) = super::tests::sent(root.path(), &spec, "Piranesi");
+    let (_, second) = super::tests::sent(root.path(), &spec, "Piranesi: A Novel");
+    fs::write(device.mount.join(path), &first).unwrap();
+    fs::create_dir(device.mount.join("New")).unwrap();
+    let send = || {
+        device.send_book(
+            &second,
+            path,
+            &super::tests::details("Piranesi: A Novel"),
+            &root.path().join("backups"),
+            Timestamp(1),
+            &mut SentFiles::default(),
+        )
+    };
+    let before = fs::read(device.database()).unwrap();
+    {
+        let _fault = test_faults::fail_reads_of(&device.mount.join("New"));
+        let error = send().unwrap_err();
+        assert!(error.fault().is_some(), "{error}");
+    }
+    assert_eq!(fs::read(device.mount.join(path)).unwrap(), first);
+    assert_eq!(fs::read(device.database()).unwrap(), before);
+    assert!(send().unwrap());
+    assert_eq!(fs::read(device.mount.join(path)).unwrap(), second);
+}

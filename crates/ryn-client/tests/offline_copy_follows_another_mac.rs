@@ -286,6 +286,63 @@ fn a_kept_copy_shows_a_note_written_on_the_other_mac_after_the_keep() {
 }
 
 #[test]
+fn a_kept_copy_is_the_file_that_the_reader_reads_also_if_the_book_has_another_epub() {
+    let a = Mac::new("Sid's iMac");
+    let b = Mac::new("Sid's MacBook");
+    let library = a.client.create_library("Home").unwrap().id;
+    let mut spec = ryn_fixtures::books::showcase("The House", "An Author");
+    spec.isbn = Some("9780441013593".into());
+    let write = |name: &str, bytes: Vec<u8>| {
+        let file = a.paths.home.join(name);
+        std::fs::write(&file, bytes).unwrap();
+        file
+    };
+    let mobi = write(
+        "The House.mobi",
+        ryn_fixtures::books::mobi(&spec, ryn_fixtures::books::MobiCompression::PalmDoc),
+    );
+    let book = a.client.add_books(&library, &[mobi]).unwrap().added[0];
+    a.client.convert_library(&library).unwrap();
+    let epub = write("The House.epub", ryn_fixtures::books::epub(&spec));
+    let report = a.client.add_books(&library, &[epub]).unwrap();
+    let choice = ryn_api::health::AddChoice {
+        path: report.review[0].path.clone(),
+        action: ryn_api::health::AddAction::AddTo { book },
+    };
+    a.client.add_reviewed(&library, &[choice]).unwrap();
+    a.client.convert_library(&library).unwrap();
+
+    b.pair_with(&a, Level::Reading);
+    b.client
+        .set_available_offline(&library, book, true)
+        .unwrap();
+    let read = a.client.open_reader(&library, book).unwrap();
+    a.client.close_reader(&library, book).unwrap();
+    a.server.release();
+
+    let copy = b.client.open_reader(&library, book).unwrap();
+    assert_eq!(copy.chapters, read.chapters);
+    assert_eq!(copy.chapter_lengths, read.chapter_lengths);
+}
+
+#[test]
+fn a_book_is_not_kept_without_its_place_while_the_other_mac_is_away() {
+    let a = Mac::new("Sid's iMac");
+    let b = Mac::new("Sid's MacBook");
+    let (library, book) = a.library_with_books();
+    b.pair_with(&a, Level::Reading);
+    for on in [true, false] {
+        b.client.set_available_offline(&library, book, on).unwrap();
+    }
+
+    a.server.release();
+
+    let kept = b.client.set_available_offline(&library, book, true);
+    assert_eq!(kept.unwrap_err().kind, ryn_api::ErrorKind::Network);
+    assert!(b.client.offline_books(&library).unwrap().is_empty());
+}
+
+#[test]
 fn a_kept_copy_of_a_finished_book_opens_at_its_start() {
     let a = Mac::new("Sid's iMac");
     let b = Mac::new("Sid's MacBook");

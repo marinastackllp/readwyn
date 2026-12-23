@@ -181,3 +181,32 @@ fn a_note_without_a_highlight_takes_the_text_of_its_range() {
     assert_eq!(book.text_at(at, Some(at + 8)).as_deref(), Some("must not"));
     assert_eq!(book.text_at(at, None).as_deref(), Some("must"));
 }
+
+#[test]
+fn a_highlight_in_a_text_with_soft_hyphens_is_found() {
+    use ryn_fixtures::books::{BookSpec, epub};
+    const SOFT: &str = "Fear is the mind-kil\u{ad}ler.";
+    const TEXT: &str = "Fear is the mind-killer.";
+    let mut spec = BookSpec::new("Dune", "Frank Herbert");
+    spec.chapters = vec![vec!["I must not fear.".into(), SOFT.into()]];
+    let file = tempfile::NamedTempFile::new().unwrap();
+    std::fs::write(file.path(), epub(&spec)).unwrap();
+    let library = BookText::open(file.path()).unwrap();
+    let html = format!("<html><body><p>I must not fear.</p><p>{SOFT}</p></body></html>");
+    let at = html.find(SOFT).unwrap();
+    let whole = annotation(format!("{at}-{}", at + SOFT.len()), TEXT);
+    let start_only = annotation((at - 5).to_string(), TEXT);
+    let clipping = annotation("loc:1-2".into(), TEXT);
+    let by_text = capture_by_text(&library, "e0e0", &[&clipping]);
+    let book = text(&html);
+    for captured in [
+        capture(&book, Some((&library, "e0e0")), &whole).unwrap(),
+        capture(&book, Some((&library, "e0e0")), &start_only).unwrap(),
+        by_text["k"].0.clone(),
+    ] {
+        let anchor = captured.anchor.unwrap();
+        let chapter = library.chapter(&anchor.chapter).unwrap();
+        let range = anchor.start as usize..anchor.end as usize;
+        assert_eq!(chapter.slice(range), SOFT);
+    }
+}

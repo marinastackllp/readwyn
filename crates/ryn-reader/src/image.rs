@@ -32,23 +32,8 @@ pub fn dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
     None
 }
 
-/// The XML declaration, a document type, and comments can come before the `svg` element.
-const SVG_HEAD: usize = 64 * 1024;
-
 pub fn is_image(bytes: &[u8]) -> bool {
-    if is_picture(bytes) {
-        return true;
-    }
-    let text = ryn_parse::bytes::without_utf8_bom(bytes);
-    let start = text
-        .iter()
-        .position(|b| !b.is_ascii_whitespace())
-        .unwrap_or(text.len());
-    let head = &text[start..text.len().min(start.saturating_add(SVG_HEAD))];
-    let svg = head
-        .windows(4)
-        .any(|window| window == b"<svg" || window == b":svg");
-    head.starts_with(b"<") && svg
+    is_picture(bytes) || ryn_formats::svg::is_svg(bytes)
 }
 
 fn is_picture(bytes: &[u8]) -> bool {

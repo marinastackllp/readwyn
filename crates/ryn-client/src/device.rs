@@ -14,6 +14,7 @@ use ryn_formats::palm;
 use ryn_hash::sha256_hex;
 use sha2::{Digest, Sha256};
 
+use ryn_device::android_tolino::{self, AndroidTolino};
 use ryn_device::identity::ID_FOLDER;
 use ryn_kobo::files::{
     DATABASE, DATABASE_CHANGES, DATABASE_JOURNAL, DATABASE_JOURNALS, DATABASE_NAME,
@@ -36,6 +37,8 @@ pub enum BookFiles {
     /// book again as a new book.
     Named(Vec<String>),
     Listing,
+    /// The sync finds the book of an entry of `notes.txt` by the title in the package of the EPUB.
+    Heads,
 }
 
 impl BookFiles {
@@ -342,6 +345,15 @@ impl DeviceCopy {
             copy.copy_file(relative)?;
         }
         copy.copy_folder(ID_FOLDER)?;
+        let tolino = AndroidTolino::at(mount);
+        if tolino.is_some() {
+            if real_folder(mount, android_tolino::APP_FOLDER) {
+                copy.make_copy_folder(&copy.root.join(android_tolino::APP_FOLDER))?;
+            }
+            for relative in android_tolino::SYNC_FILES {
+                copy.copy_file(relative)?;
+            }
+        }
         let dict = mount.join(ryn_kobo::files::DICTIONARIES);
         let dictionaries: Vec<String> = if real_folder(mount, ryn_kobo::files::DICTIONARIES) {
             ryn_kobo::words::dictionary_files(mount)
@@ -381,20 +393,14 @@ impl DeviceCopy {
         };
         copy.copy_books(&annotated(false))?;
         copy.copy_books(&books.named(false))?;
-        copy.placeholders(Path::new(""), &books)?;
-        let card = device.as_ref().and_then(|device| device.card.clone());
-        if let Some(card) = card
-            && card.file_name().is_some()
-            && card.file_name() != mount.file_name()
-        {
-            let mut copied = DeviceCopy::empty(&card, &folder, backups, true, name_limit)?;
-            for relative in ryn_device::calibre::FILES {
-                copied.copy_file(relative)?;
-            }
-            copied.copy_books(&annotated(true))?;
-            copied.copy_books(&books.named(true))?;
-            copied.placeholders(Path::new(""), &books)?;
-            copy.card = Some(Box::new(copied));
+        let others = if tolino.is_some() {
+            &BookFiles::Heads
+        } else {
+            &books
+        };
+        copy.placeholders(Path::new(""), others)?;
+        if let Some(card) = device.as_ref().and_then(|device| device.card.as_deref()) {
+            copy.copy_card(card, &annotated(true), &books)?;
         }
         let leaves_out_books = |copy: &DeviceCopy| {
             copy.left
@@ -403,13 +409,18 @@ impl DeviceCopy {
                 .any(|relative| ryn_kobo::is_book_file(relative))
         };
         if leaves_out_books(&copy) || copy.card.as_deref().is_some_and(leaves_out_books) {
-            let books = match device.as_ref().map(ryn_kobo::KoboDevice::list_books) {
+            let books = match device
+                .as_ref()
+                .map(ryn_kobo::KoboDevice::list_books_checked)
+            {
                 Some(Ok(books)) => Some(books),
                 Some(Err(error)) => match error.fault() {
                     Some(fault) => return Err(device_fault_error(mount, fault)),
                     None => None,
                 },
-                None => None,
+                None => tolino
+                    .map(|tolino| ryn_core::devices::Ereader::Tolino(tolino).list_books())
+                    .transpose()?,
             };
             copy.settle_left_out(books.as_deref())?;
             if let Some(card) = copy.card.as_mut() {
@@ -425,6 +436,22 @@ impl DeviceCopy {
         Ok(copy)
     }
 
+    /// The server finds the card of the Kobo by its calibre location code.
+    fn copy_card(&mut self, card: &Path, annotated: &[String], books: &BookFiles) -> ApiResult<()> {
+        let mut copied =
+            DeviceCopy::empty(card, self.folder(), &self.backups, true, self.name_limit)?;
+        for relative in ryn_device::calibre::FILES {
+            copied.copy_file(relative)?;
+        }
+        copied.copy_books(annotated)?;
+        copied.copy_books(&books.named(true))?;
+        copied.placeholders(Path::new(""), books)?;
+        self.card = Some(Box::new(copied));
+        Ok(())
+    }
+
+    /// The root of a drive of Windows (`E:\`) has no file name, and the two volumes of a Kobo can
+    /// have the same name.
     fn empty(
         mount: &Path,
         folder: &Path,
@@ -432,11 +459,15 @@ impl DeviceCopy {
         on_card: bool,
         name_limit: usize,
     ) -> ApiResult<DeviceCopy> {
+        let taken = ryn_device::files::fat_names(folder);
         let volume = mount
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
-            // Not UI text: the name of a folder: the volume name of a Kobo.
-            .unwrap_or_else(|| "KOBOeReader".to_owned());
+            .into_iter()
+            // Not UI text: the names of folders: the volume name of a Kobo, and of its card.
+            .chain(["KOBOeReader", "KOBOCard"].map(str::to_owned))
+            .find(|name| !taken.contains(&ryn_device::files::fat_form(name)))
+            .unwrap_or_default();
         let root = folder.join(volume);
         // The volume, the copy, `Device copies`, the cache root, and `~/.cache` (a new home on
         // Linux may not have it), but never the home.
@@ -450,7 +481,10 @@ impl DeviceCopy {
             server: None,
             backups: backups.to_owned(),
             backup: None,
-            kindle: !on_card && ryn_kindle::is_kindle(mount),
+            // A volume with the signs of both is a Tolino, as for the sync.
+            kindle: !on_card
+                && ryn_kindle::is_kindle(mount)
+                && !android_tolino::is_android_tolino(mount),
             empty: BTreeSet::new(),
             name_limit,
             left: LeftOut::default(),
@@ -669,13 +703,15 @@ impl DeviceCopy {
         }
     }
 
+    /// The copy never goes back to the device unless the server wrote a new book there.
     fn copy_head(&mut self, relative: &str) -> ApiResult<()> {
         if self.leaves_out(relative) {
             return Ok(());
         }
         // No read of the device and no file on this Mac: 100,000 text books took seconds to open
         // and hundreds of MiB of inodes.
-        if !palm_extension(relative) {
+        let epub = extension_of(relative) == "epub";
+        if !epub && !palm_extension(relative) {
             if !plain(relative) {
                 return Ok(());
             }
@@ -683,7 +719,7 @@ impl DeviceCopy {
             self.hashes.insert(relative.to_owned(), sha256_hex(b""));
             return Ok(());
         }
-        let Some((head, modified)) = self.palm_head(relative)? else {
+        let Some((head, modified)) = self.head(relative)? else {
             return Ok(());
         };
         let target = self.root.join(relative);
@@ -718,6 +754,33 @@ impl DeviceCopy {
         let head = match head() {
             Ok(head) => head,
             Err(error) => self.no_file(&error).map(|()| Vec::new())?,
+        };
+        Ok(Some((head, meta.modified().ok())))
+    }
+
+    fn head(&self, relative: &str) -> ApiResult<Option<(Vec<u8>, Option<std::time::SystemTime>)>> {
+        if extension_of(relative) == "epub" {
+            self.epub_head(relative)
+        } else if palm_extension(relative) {
+            self.palm_head(relative)
+        } else {
+            Ok(None)
+        }
+    }
+
+    fn epub_head(
+        &self,
+        relative: &str,
+    ) -> ApiResult<Option<(Vec<u8>, Option<std::time::SystemTime>)>> {
+        let Some((file, meta)) = self.device_file(relative)? else {
+            return Ok(None);
+        };
+        let head = match ryn_formats::epub_package_head(std::io::BufReader::new(file)) {
+            Ok(head) => head,
+            Err(ryn_formats::FormatError::Io(error)) => {
+                self.no_file(&error).map(|()| Vec::new())?
+            }
+            Err(_) => Vec::new(),
         };
         Ok(Some((head, meta.modified().ok())))
     }
@@ -844,6 +907,12 @@ impl DeviceCopy {
                 continue;
             }
             let target = self.root.join(&child);
+            if *books == BookFiles::Heads {
+                if !target.exists() {
+                    self.copy_head(&slashed)?;
+                }
+                continue;
+            }
             if *books == BookFiles::Epubs
                 && !target.exists()
                 && text.to_lowercase().ends_with(".epub")
@@ -1259,6 +1328,11 @@ impl DeviceCopy {
         true
     }
 
+    /// An Android Tolino adds every book file of its folders.
+    fn of_tolino(&self) -> bool {
+        !self.on_card && android_tolino::is_android_tolino(&self.root)
+    }
+
     fn long_folder(&self, relative: &str) -> Option<usize> {
         let names: Vec<&str> = relative.split('/').collect();
         names[..names.len() - 1]
@@ -1320,7 +1394,11 @@ impl DeviceCopy {
             });
             let index = self.left.books.len() - 1;
             let added = books.is_some() && !listed.iter().any(|book| !book.in_database);
-            let stands_in = if self.kindle { self.listing } else { !added };
+            let stands_in = if self.kindle || self.of_tolino() {
+                self.listing
+            } else {
+                !added
+            };
             if stands_in {
                 self.stand_in(&relative, index)?;
             }
@@ -1350,8 +1428,8 @@ impl DeviceCopy {
         if let Some(parent) = target.parent() {
             self.make_copy_folder(parent)?;
         }
-        let (head, modified) = if self.kindle && palm_extension(relative) {
-            self.palm_head(relative)?.unwrap_or_default()
+        let (head, modified) = if self.kindle || self.of_tolino() {
+            self.head(relative)?.unwrap_or_default()
         } else {
             (Vec::new(), None)
         };
@@ -1399,9 +1477,6 @@ impl DeviceCopy {
         use ryn_api::{BookId, LeftOutKind};
         use ryn_device::files::fat_form;
         let files = self.left_out_books();
-        if files.is_empty() {
-            return;
-        }
         let of_a_book = |row: &ryn_api::LeftOutRow| {
             matches!(row.kind, LeftOutKind::Book | LeftOutKind::Highlight) && row.book.is_some()
         };
@@ -1740,6 +1815,10 @@ mod device_left_out_of_many_books_tests;
 #[cfg(test)]
 #[path = "device_left_out_rows_tests.rs"]
 mod device_left_out_rows_tests;
+
+#[cfg(test)]
+#[path = "device_copy_of_a_card_tests.rs"]
+mod device_copy_of_a_card_tests;
 
 #[cfg(test)]
 #[path = "device_read_faults_tests.rs"]

@@ -35,5 +35,8 @@ fn the_open_elements_close_at_the_cut() {
         panic!("{nodes:?}");
     };
     assert_eq!(div.name, "div");
-    assert_eq!(div.text(), "firstsecond");
+    assert_eq!(
+        div.text().split_whitespace().collect::<Vec<_>>(),
+        ["first", "second"]
+    );
 }

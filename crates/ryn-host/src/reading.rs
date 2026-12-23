@@ -220,12 +220,17 @@ pub fn shelf_events(
     })
 }
 
+/// A removal takes `shelf` as it is written if the book has it: a log can hold a name that
+/// [`check_shelf_name`] changes.
 pub fn shelf_events_with(
     book: BookId,
     shelf: &str,
     on: bool,
-    has: impl FnOnce(&str) -> ApiResult<bool>,
+    has: impl Fn(&str) -> ApiResult<bool>,
 ) -> ApiResult<Vec<Event>> {
+    if !on && has(shelf)? {
+        return Ok(shelf_change(book, shelf.to_owned(), true, false));
+    }
     let shelf = check_shelf_name(shelf)?;
     let has = has(&shelf)?;
     Ok(shelf_change(book, shelf, has, on))

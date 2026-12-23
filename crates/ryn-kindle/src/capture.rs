@@ -11,6 +11,7 @@ use ryn_api::AnnotationLocation;
 use ryn_device::Capture;
 use ryn_device::DeviceAnnotation;
 use ryn_formats::{BookText, ChapterText, make_anchor, palm};
+use ryn_parse::clean::is_unseen;
 use unicode_normalization::UnicodeNormalization;
 
 const SEARCH_WINDOW: usize = 200;
@@ -307,7 +308,9 @@ impl KindleText {
 }
 
 fn spaced(text: &str) -> Vec<char> {
-    text.nfc()
+    text.chars()
+        .filter(|&c| !is_unseen(c))
+        .nfc()
         .collect::<String>()
         .split_whitespace()
         .collect::<Vec<_>>()
@@ -328,6 +331,10 @@ fn compose(chars: &[char]) -> (Vec<char>, Vec<Range<usize>>) {
     let mut start = 0;
     while start < chars.len() {
         let mut end = start + 1;
+        if is_unseen(chars[start]) {
+            start = end;
+            continue;
+        }
         while end < chars.len() && joins(chars[end]) {
             end += 1;
         }
@@ -541,13 +548,14 @@ pub fn capture_by_text(
     hash: &str,
     wanted: &[&DeviceAnnotation],
 ) -> HashMap<String, (Capture, String)> {
-    capture_by_text_near(library, hash, wanted, &HashMap::new())
+    capture_by_text_near(library, hash, (wanted, &[]), &HashMap::new())
 }
 
+/// The clippings `others` get no capture: they only count for the ratio.
 pub fn capture_by_text_near(
     library: &BookText,
     hash: &str,
-    wanted: &[&DeviceAnnotation],
+    (wanted, others): (&[&DeviceAnnotation], &[&DeviceAnnotation]),
     earlier: &HashMap<&str, (&str, Range<usize>)>,
 ) -> HashMap<String, (Capture, String)> {
     let mut total = 0;
@@ -580,27 +588,36 @@ pub fn capture_by_text_near(
         .iter()
         .map(|a| ryn_device::squeeze(&a.text))
         .collect();
-    let first: Vec<Places> = needles
-        .iter()
-        .map(|needle| {
-            if needle.is_empty() {
-                Vec::new()
-            } else {
-                places(&chapters, needle, 2)
-            }
-        })
-        .collect();
+    let first_two = |needle: &str| {
+        if needle.is_empty() {
+            Vec::new()
+        } else {
+            places(&chapters, needle, 2)
+        }
+    };
+    let first: Vec<Places> = needles.iter().map(|needle| first_two(needle)).collect();
+    let ratio_of = |a: &DeviceAnnotation, found: &Places| {
+        let [(chapter, range)] = found.as_slice() else {
+            return None;
+        };
+        let location = crate::clippings::location_of(a).filter(|l| *l > 0)?;
+        Some(fraction(chapter, range, total) / f64::from(location))
+    };
     let mut ratios: Vec<f64> = wanted
         .iter()
         .zip(&first)
-        .filter_map(|(a, found)| {
-            let [(chapter, range)] = found.as_slice() else {
-                return None;
-            };
-            let location = crate::clippings::location_of(a).filter(|l| *l > 0)?;
-            Some(fraction(chapter, range, total) / f64::from(location))
-        })
+        .filter_map(|(a, found)| ratio_of(a, found))
         .collect();
+    if first.iter().any(|found| found.len() > 1) {
+        let located = others
+            .iter()
+            .filter(|a| crate::clippings::location_of(a).is_some());
+        ratios.extend(
+            located
+                .take(MAX_CLIPPINGS - wanted.len())
+                .filter_map(|a| ratio_of(a, &first_two(&ryn_device::squeeze(&a.text)))),
+        );
+    }
     ratios.sort_by(f64::total_cmp);
     let ratio = ratios.get(ratios.len() / 2).copied();
     let near = |a: &DeviceAnnotation, needle: &str| {

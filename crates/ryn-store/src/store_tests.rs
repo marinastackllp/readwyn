@@ -1206,6 +1206,7 @@ fn highlight(
             notes: vec![ryn_api::Footnote {
                 label: "¹".into(),
                 text: "A note.".into(),
+                place: Some(ryn_api::LabelPlace::After(7)),
             }],
         }),
         anchor: (chapter == 1).then(|| ryn_api::AnnotationAnchor {

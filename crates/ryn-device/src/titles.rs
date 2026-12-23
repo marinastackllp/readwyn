@@ -37,6 +37,35 @@ pub fn title_and_author(line: &str) -> (String, Option<String>) {
     (line.to_owned(), None)
 }
 
+/// A device leaves out the author of a book without one, so [`title_and_author`] takes brackets at
+/// the end of its title as the author. The names of the books tell the two apart.
+pub fn join_titles_with_brackets<'a>(
+    entries: impl Iterator<Item = (&'a mut String, &'a mut Option<String>)>,
+    books: &[(String, Vec<String>)],
+) {
+    let mut whole: HashSet<String> = HashSet::new();
+    for (_, names) in books {
+        let keys: Vec<String> = names.iter().map(|n| title_key(n)).collect();
+        for (name, key) in names.iter().zip(&keys) {
+            let (title, brackets) = title_and_author(name.trim());
+            if brackets.is_some() && !keys.contains(&title_key(&title)) {
+                whole.insert(key.clone());
+            }
+        }
+    }
+    if whole.is_empty() {
+        return;
+    }
+    for (title, author) in entries {
+        let Some(brackets) = author else { continue };
+        let line = format!("{title} ({brackets})");
+        if whole.contains(&title_key(&line)) {
+            *title = line;
+            *author = None;
+        }
+    }
+}
+
 /// In bytes. From this length on, a name can be one that the device cut inside a word: the real
 /// names of a Kindle were cut at about 100 to 160 characters.
 const CUT_NAME: usize = 100;

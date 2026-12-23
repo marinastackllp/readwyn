@@ -2,6 +2,7 @@ use std::collections::HashSet;
 use std::ops::Range;
 
 use ryn_api::{AnnotationAnchor, Bookmark, ReadingPosition};
+use ryn_parse::clean::is_unseen;
 use unicode_normalization::UnicodeNormalization;
 
 use crate::booktext::{BookText, CANONICAL_RULES, ChapterText};
@@ -59,6 +60,18 @@ fn forms(text: &str) -> Vec<String> {
         forms.push(composed);
     }
     forms
+}
+
+fn seen(chars: impl IntoIterator<Item = (usize, char)>) -> (Vec<usize>, Vec<char>) {
+    let mut positions = Vec::new();
+    let mut seen: Vec<char> = Vec::new();
+    for (position, c) in chars {
+        if !is_unseen(c) && !(c == ' ' && seen.last() == Some(&' ')) {
+            positions.push(position);
+            seen.push(c);
+        }
+    }
+    (positions, seen)
 }
 
 /// Knuth-Morris-Pratt: a compare of each window takes minutes for a long highlight in a repetitive
@@ -149,22 +162,29 @@ pub fn place_in_group(
             }
         }
     }
-    if closest.is_none() && chapter.has_hidden() {
-        let (positions, shown): (Vec<usize>, Vec<char>) = chapter
-            .shown(0..chapter.len(), false, usize::MAX)
-            .into_iter()
-            .unzip();
+    let unseen = |text: &str| text.contains(is_unseen);
+    if closest.is_none()
+        && (chapter.has_hidden()
+            || chars.iter().any(|&c| is_unseen(c))
+            || [before, after, text].into_iter().any(unseen))
+    {
+        let (positions, shown) = seen(chapter.shown(0..chapter.len(), false, usize::MAX));
         for form in &forms {
-            let length = form.chars().count();
-            if length == 0 {
+            let (origins, needle) = seen(format!("{before}{form}{after}").chars().enumerate());
+            let text_end = before_len + form.chars().count();
+            let mut first_char = origins.partition_point(|&at| at < before_len);
+            let mut end = origins.partition_point(|&at| at < text_end);
+            while first_char < end && needle[first_char] == ' ' {
+                first_char += 1;
+            }
+            while first_char < end && needle[end - 1] == ' ' {
+                end -= 1;
+            }
+            if first_char == end {
                 continue;
             }
-            let needle: Vec<char> = format!("{before}{form}{after}").chars().collect();
             let starts = occurrences(&shown, &needle);
-            let range_at = |at: usize| {
-                let start = at + before_len;
-                positions[start]..positions[start + length - 1] + 1
-            };
+            let range_at = |at: usize| positions[at + first_char]..positions[at + end - 1] + 1;
             let Some(&first) = starts.first() else {
                 continue;
             };

@@ -433,9 +433,13 @@ impl Book {
     }
 
     pub fn ncx_document(&self) -> Option<String> {
-        self.items
+        let mut ncx = self
+            .items
             .iter()
-            .find(|item| item.media_type == "application/x-dtbncx+xml")
+            .filter(|item| item.media_type == "application/x-dtbncx+xml");
+        let toc = self.opf.find("spine").and_then(|spine| spine.attr("toc"));
+        toc.and_then(|toc| ncx.clone().find(|item| item.id.trim() == toc.trim()))
+            .or_else(|| ncx.next())
             .map(|item| item.href.clone())
     }
 
@@ -828,8 +832,14 @@ pub fn twin_path(path: &str, taken: &HashSet<String>) -> String {
     }
 }
 
-fn rootfile_path(container: &[u8]) -> Result<String, FormatError> {
-    let container = parse_document(&decode_text_file(container));
+pub fn rootfile_path(container: &[u8]) -> Result<String, FormatError> {
+    rootfile_of(&parse_document(&decode_text_file(container))).ok_or_else(|| {
+        // Not UI text: an error of the reader of the file format, for developers.
+        FormatError::Malformed("no rootfile in META-INF/container.xml".into())
+    })
+}
+
+pub(crate) fn rootfile_of(container: &Element) -> Option<String> {
     let rootfiles: Vec<&Element> = container
         .descendants()
         .into_iter()
@@ -838,15 +848,8 @@ fn rootfile_path(container: &[u8]) -> Result<String, FormatError> {
     let rootfile = rootfiles
         .iter()
         .find(|e| e.attr("media-type") == Some("application/oebps-package+xml"))
-        .or(rootfiles.first())
-        .ok_or_else(|| {
-            // Not UI text: an error of the reader of the file format, for developers.
-            FormatError::Malformed("no rootfile in META-INF/container.xml".into())
-        })?;
-    Ok(resolve_href(
-        "",
-        rootfile.attr("full-path").unwrap_or_default(),
-    ))
+        .or(rootfiles.first())?;
+    Some(resolve_href("", rootfile.attr("full-path")?))
 }
 
 /// `reader` can read a book on an MTP device in ranges: copy only `mimetype`, the container, and

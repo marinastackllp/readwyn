@@ -26,6 +26,34 @@ fn the_entered_date_is_local_midnight_or_utc_midnight() {
 }
 
 #[test]
+fn the_entered_date_is_midnight_at_the_offset_of_the_day_when_calibre_ran() {
+    let date = |text: &str, zone: &str| {
+        let zone = jiff::tz::TimeZone::get(zone).unwrap();
+        Timestamp::parse_rfc3339(text).unwrap().entered_date(|utc| {
+            let at = jiff::Timestamp::from_second(utc).unwrap();
+            i64::from(zone.to_offset(at).seconds())
+        })
+    };
+    // calibre 7.6 wrote these instants for the dates on the right.
+    for (instant, zone, entered) in [
+        ("2024-01-14T23:00:00Z", "Europe/Paris", "2024-01-15"),
+        ("2024-01-14T22:00:00Z", "Europe/Paris", "2024-01-15"),
+        ("2024-07-14T23:00:00Z", "Europe/Paris", "2024-07-15"),
+        ("2024-07-14T22:00:00Z", "Europe/Paris", "2024-07-15"),
+        ("2024-01-15T05:00:00Z", "America/New_York", "2024-01-15"),
+        ("2024-01-15T04:00:00Z", "America/New_York", "2024-01-15"),
+        ("1913-11-13T23:00:00Z", "Europe/Paris", "1913-11-14"),
+        ("1890-03-01T23:00:00Z", "Europe/Berlin", "1890-03-02"),
+        ("2009-12-31T21:00:00Z", "Europe/Istanbul", "2010-01-01"),
+        ("2009-12-31T11:00:00Z", "Pacific/Apia", "2010-01-01"),
+    ] {
+        assert_eq!(date(instant, zone), entered, "{instant} in {zone}");
+    }
+    // Moscow was at UTC+4 from 2011 to 2014 only.
+    assert_eq!(date("2007-12-31T20:00:00Z", "Europe/Moscow"), "2008-01-01");
+}
+
+#[test]
 fn the_local_day_is_the_day_of_the_zone_and_utc_midnight_keeps_its_date() {
     let day = |text: &str, offset: i64| {
         let days = Timestamp::parse_rfc3339(text)

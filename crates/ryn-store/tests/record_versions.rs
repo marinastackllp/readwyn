@@ -271,6 +271,7 @@ fn expected_anchor() -> Vec<Event> {
             notes: vec![ryn_api::Footnote {
                 label: "⁴⁷".into(),
                 text: "Vale was tall.".into(),
+                place: None,
             }],
         }),
         anchor: Some(ryn_api::AnnotationAnchor {

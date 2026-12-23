@@ -3,7 +3,8 @@
 
 use std::path::Path;
 
-use ryn_device::files::files_below;
+use ryn_device::DeviceError;
+use ryn_device::files::{files_below, files_below_checked};
 
 // Not UI text: the names of the folders of the firmware.
 const DATA_FOLDERS: [&str; 17] = [
@@ -27,13 +28,15 @@ const DATA_FOLDERS: [&str; 17] = [
 ];
 
 // Not UI text: the names of the folders of other systems.
-const SYSTEM_FOLDERS: [&str; 6] = [
+const SYSTEM_FOLDERS: [&str; 7] = [
     ".add",
     ".fseventsd",
     ".Spotlight-V100",
     ".Trash",
     ".Trashes",
     "$RECYCLE.BIN",
+    // Windows can refuse to read it, and it holds no book.
+    "System Volume Information",
 ];
 
 /// Only the types that every firmware from 3.19 to 6.0 imports: some firmware leaves out `.prc`,
@@ -103,10 +106,15 @@ pub(crate) fn takes(relative: &str) -> bool {
 }
 
 pub(crate) fn book_files(root: &Path, on_card: bool) -> Vec<String> {
-    files_below(root, &|folder| scans(folder, on_card))
-        .into_iter()
-        .filter(|file| takes(file))
-        .collect()
+    let mut files = files_below(root, &|folder| scans(folder, on_card));
+    files.retain(|file| takes(file));
+    files
+}
+
+pub(crate) fn book_files_checked(root: &Path, on_card: bool) -> Result<Vec<String>, DeviceError> {
+    let mut files = files_below_checked(root, &|folder| scans(folder, on_card))?;
+    files.retain(|file| takes(file));
+    Ok(files)
 }
 
 pub(crate) fn converted_stem(relative: &str) -> Option<String> {

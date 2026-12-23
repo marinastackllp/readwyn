@@ -1,5 +1,5 @@
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Component, PathBuf};
 
 use ryn_api::details::stored_description;
 use ryn_api::health::{AddAction, AddChoice};
@@ -187,9 +187,32 @@ pub(crate) fn show(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     Ok(Output::Json(answer))
 }
 
-/// The server may run in another folder.
+/// The server may run in another folder, and it compares the parts of the path with an allowed
+/// folder: the path has no `..`.
 pub(crate) fn absolute(file: &str) -> PathBuf {
-    std::path::absolute(file).unwrap_or_else(|_| PathBuf::from(file))
+    let path = std::path::absolute(file).unwrap_or_else(|_| PathBuf::from(file));
+    let parts: Vec<Component> = path.components().collect();
+    let Some(last) = parts.iter().rposition(|p| *p == Component::ParentDir) else {
+        return path;
+    };
+    let (folders, rest) = parts.split_at(last + 1);
+    // `link/..` is the parent of the target of the link, so the system resolves it first.
+    let mut path = folders
+        .iter()
+        .collect::<PathBuf>()
+        .canonicalize()
+        .unwrap_or_else(|_| {
+            folders.iter().fold(PathBuf::new(), |mut path, part| {
+                if *part == Component::ParentDir {
+                    path.pop();
+                } else {
+                    path.push(part);
+                }
+                path
+            })
+        });
+    path.extend(rest);
+    path
 }
 
 pub(crate) fn add_action(text: &str) -> CliResult<MatchAction> {

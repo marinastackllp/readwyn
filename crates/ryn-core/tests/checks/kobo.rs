@@ -1527,3 +1527,136 @@ fn a_book_on_the_kobo_twice_syncs_from_the_copy_of_the_recorded_path() {
         preview.rows
     );
 }
+
+#[test]
+fn a_book_with_a_decomposed_title_syncs_with_the_copy_of_the_recorded_path() {
+    let env = Env::new();
+    let lib = env.imported();
+    let spec = ryn_fixtures::books::BookSpec::new("Cafe\u{301} Stories", "Ann Author");
+    let book = env.add_new_book(&lib, "cafe.epub", &spec);
+    let title = env.core.book(&lib, book).unwrap().row.title;
+    assert_eq!(title, "Cafe\u{301} Stories", "the library keeps the title");
+
+    let epub = "Books/Ann Author - Caf\u{e9} Stories.epub";
+    let kepub = "Books/Ann Author - Caf\u{e9} Stories.kepub.epub";
+    let mut old = KoboBook::new(epub, "Caf\u{e9} Stories", "Ann Author");
+    old.read_status = 1;
+    old.percent_read = 20;
+    old.date_last_read = Some("2024-07-01T09:30:00Z".into());
+    let new = KoboBook::new(kepub, "Caf\u{e9} Stories", "Ann Author");
+    write_device(&env.kobo(), &[old, new]);
+    for path in [epub, kepub] {
+        std::fs::remove_file(env.kobo().join(path)).unwrap();
+    }
+    for convert_to_kepub in [false, true] {
+        env.core
+            .set_device_options(ryn_api::DeviceOptions {
+                convert_to_kepub,
+                ..env.core.device_options().unwrap()
+            })
+            .unwrap();
+        let report = env.core.send_to_device(&lib, &[book]).unwrap();
+        assert_eq!(report.copied, [book], "{report:?}");
+    }
+    env.core.record_progress(&lib, book, 60.0).unwrap();
+
+    env.sync(&lib, SyncDirection::ToDevice);
+    let percent = |path: &str| -> i64 {
+        kobo_db(&env)
+            .query_row(
+                "SELECT ___PercentRead FROM content WHERE ContentType = 6 AND ContentID LIKE ?1",
+                [format!("%{path}")],
+                |r| r.get(0),
+            )
+            .unwrap()
+    };
+    assert_eq!(
+        (percent(epub), percent(kepub)),
+        (20, 60),
+        "the EPUB, the KEPUB"
+    );
+    let recorded = env.core.book_device_paths(&lib, book).unwrap();
+    assert_eq!(recorded.len(), 1, "{recorded:?}");
+    assert!(recorded[0].1.ends_with(".kepub.epub"), "{recorded:?}");
+}
+
+#[test]
+fn a_kobo_book_without_a_last_read_date_does_not_move_the_last_read_date_of_the_library() {
+    let env = Env::new();
+    let lib = env.imported();
+    let mut dune = KoboBook::new("Books/Dune.epub", "Dune", "Frank Herbert");
+    dune.read_status = 1;
+    dune.percent_read = 40;
+    dune.date_last_read = Some("2024-07-01T09:30:00Z".into());
+    write_device(&env.kobo(), &[dune]);
+    let library = || {
+        let row = env.core.book(&lib, BookId(1)).unwrap().row;
+        (row.percent_read, row.last_read)
+    };
+    let progress_rows = || {
+        let rows = env.preview(&lib, SyncDirection::FromDevice).rows;
+        rows.into_iter()
+            .filter(|r| {
+                let progress = ryn_api::SyncField::Progress;
+                matches!(&r.item, SyncItem::Field { field, .. } if *field == progress)
+            })
+            .collect::<Vec<_>>()
+    };
+    let read_at = ts("2024-07-01T09:30:00Z");
+    env.sync(&lib, SyncDirection::FromDevice);
+    assert_eq!(library(), (Some(40.0), Some(read_at)));
+
+    for (status, percent) in [(1, 60), (2, 100)] {
+        let changed = kobo_db(&env)
+            .execute(
+                "UPDATE content SET ReadStatus = ?1, ___PercentRead = ?2, DateLastRead = NULL
+                 WHERE ContentType = 6",
+                [status, percent],
+            )
+            .unwrap();
+        assert_eq!(changed, 1);
+        assert_eq!(progress_rows().len(), 1, "{percent}");
+        env.sync(&lib, SyncDirection::FromDevice);
+        assert_eq!(library(), (Some(percent as f32), Some(read_at)));
+        assert!(progress_rows().is_empty(), "{:?}", progress_rows());
+        env.sync(&lib, SyncDirection::FromDevice);
+        assert_eq!(library(), (Some(percent as f32), Some(read_at)));
+    }
+}
+
+#[test]
+fn a_kobo_highlight_in_a_book_with_soft_hyphens_gets_its_place() {
+    const TEXT: &str = "It was a won\u{ad}der\u{ad}ful\u{200b} day.";
+    let env = Env::new();
+    let lib = env.imported();
+    let mut spec = ryn_fixtures::books::BookSpec::new("Soft Days", "Ann Author");
+    spec.chapters = vec![vec!["Before it.".into(), TEXT.into(), "After it.".into()]];
+    let book = env.add_new_book(&lib, "soft.epub", &spec);
+    let mut on_kobo = KoboBook::new("Books/Soft Days.kepub.epub", "Soft Days", "Ann Author");
+    on_kobo.read_status = 1;
+    on_kobo.opf_folder = Some("OEBPS".into());
+    on_kobo.file = Some(ryn_fixtures::books::kepub(&spec, "OEBPS"));
+    on_kobo.chapters = vec![("text/chapter1.xhtml".into(), None)];
+    let (span, sentence) = ryn_fixtures::books::kepub_spans(&spec.chapters[0])[1][0].clone();
+    assert_eq!(sentence.trim_end(), TEXT);
+    let mut highlight =
+        ryn_fixtures::kobo::KoboHighlight::new("soft", "text/chapter1.xhtml", TEXT, None);
+    highlight.start = Some((span.clone(), 0));
+    highlight.end = Some((span, TEXT.chars().count() as u32));
+    on_kobo.highlights = vec![highlight];
+    kobo_with(&env, on_kobo);
+
+    env.sync(&lib, SyncDirection::FromDevice);
+    let found = env.core.book(&lib, book).unwrap().annotations;
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(found[0].context.is_some(), "{found:?}");
+    let anchor = found[0].anchor.clone().expect("an anchor");
+    let epub = ryn_formats::BookText::open(&env.core.book_file(&lib, book).unwrap()).unwrap();
+    let chapter = epub.chapter(&anchor.chapter).unwrap();
+    let at = anchor.start as usize..anchor.end as usize;
+    assert_eq!(chapter.slice(at.clone()), TEXT);
+    for hash in [anchor.book_hash.as_str(), "another file"] {
+        let placed = ryn_formats::place(chapter, hash, &anchor, &found[0].text);
+        assert_eq!(placed.range(), Some(at.clone()), "{hash}");
+    }
+}

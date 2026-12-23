@@ -1,5 +1,7 @@
 use std::collections::HashSet;
 
+use ryn_device::files::MAX_NAME_BYTES;
+
 use crate::MtpError;
 use crate::responder::{Entry, split};
 
@@ -23,32 +25,42 @@ fn join(folder: &str, name: &str) -> String {
 
 const OLD_SUFFIX: &str = ".ryn-old";
 const NEW_SUFFIX: &str = ".ryn-new";
+const HASH_DIGITS: std::ops::RangeInclusive<usize> = 6..=16;
 
 #[derive(Debug, PartialEq, Eq)]
 enum Part<'a> {
     Temporary,
     Old(&'a str),
-    New { name: &'a str, hash: &'a str },
+    /// A copy whose bytes do not give the digits of the hash in its name is a part of the file.
+    New {
+        name: &'a str,
+        hash: &'a str,
+    },
 }
 
 fn short_hash(bytes: &[u8]) -> String {
     ryn_hash::sha256_hex(bytes)[..16].to_owned()
 }
 
-fn unique_base(name: &str) -> String {
+/// [`recover`] needs the whole `name`, so a long one leaves room only for the shortest `<pid>-<x>`.
+fn unique_base(name: &str, rest: usize) -> String {
     let temporary = ryn_api::fs_temp::temporary_name(name);
     match temporary.strip_suffix(".tmp") {
-        Some(base) => base.to_owned(),
-        None => temporary,
+        Some(base) if base.len() + rest <= MAX_NAME_BYTES => base.to_owned(),
+        _ => format!(".{name}.0-0"),
     }
 }
 
 pub(crate) fn kept_name(name: &str) -> String {
-    format!("{}{OLD_SUFFIX}", unique_base(name))
+    format!("{}{OLD_SUFFIX}", unique_base(name, OLD_SUFFIX.len()))
 }
 
 pub(crate) fn new_name(name: &str, bytes: &[u8]) -> String {
-    format!("{}.{}{NEW_SUFFIX}", unique_base(name), short_hash(bytes))
+    let rest = 1 + NEW_SUFFIX.len();
+    let base = unique_base(name, rest + HASH_DIGITS.end());
+    let room = MAX_NAME_BYTES.saturating_sub(base.len() + rest);
+    let digits = room.clamp(*HASH_DIGITS.start(), *HASH_DIGITS.end());
+    format!("{base}.{}{NEW_SUFFIX}", &short_hash(bytes)[..digits])
 }
 
 fn unique(text: &str) -> bool {
@@ -72,7 +84,7 @@ fn part(name: &str) -> Option<Part<'_>> {
     let rest = inner.strip_suffix(NEW_SUFFIX)?;
     let (rest, hash) = rest.rsplit_once('.')?;
     let (original, last) = rest.rsplit_once('.')?;
-    let hex = hash.len() == 16 && hash.chars().all(|c| c.is_ascii_hexdigit());
+    let hex = HASH_DIGITS.contains(&hash.len()) && hash.chars().all(|c| c.is_ascii_hexdigit());
     (hex && unique(last) && !original.is_empty()).then_some(Part::New {
         name: original,
         hash,
@@ -116,7 +128,10 @@ fn by_rename(
     old: bool,
 ) -> Result<(), Refusal> {
     let (folder, name) = split(path);
-    let temporary = join(folder, &ryn_api::fs_temp::temporary_name(name));
+    let temporary = join(
+        folder,
+        &ryn_api::fs_temp::fitting_temporary_name(name.as_ref()),
+    );
     files
         .upload(&temporary, bytes, modified)
         .map_err(Refusal::Other)?;
@@ -228,7 +243,7 @@ fn finish_copy(
     let copy = join(folder, &entry.name);
     let path = join(folder, name);
     let bytes = files.read(&copy, entry.size)?;
-    if short_hash(&bytes) != hash {
+    if !short_hash(&bytes).starts_with(hash) {
         return files.delete(&copy);
     }
     match files.entry(&path)? {

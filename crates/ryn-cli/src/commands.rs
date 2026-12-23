@@ -182,12 +182,7 @@ impl<'a> Ctx<'a> {
         if file == "-" {
             return self.input();
         }
-        let path = std::path::Path::new(file);
-        crate::user_files::open(path);
-        std::fs::read_to_string(path).map_err(|e| {
-            let other = CliError::not_found(format!("cannot read {file}: {e}"));
-            crate::user_files::error(path, &e, other)
-        })
+        crate::user_files::text(file)
     }
 
     pub fn book_option(&self, name: &str) -> CliResult<Option<BookId>> {
@@ -430,7 +425,7 @@ pub static COMMANDS: &[Command] = &[
     Command {
         path: &["completions"],
         args: "SHELL",
-        summary: "Prints the completion script of a shell: bash, zsh, fish, or powershell. Add `source <(readwyn-cli completions bash)` to ~/.bashrc, for example.",
+        summary: "Prints the completion script of a shell: bash, zsh, fish, or powershell. Add `eval \"$(readwyn-cli completions bash)\"` to ~/.bashrc, for example.",
         options: &[],
         run: complete::completions,
     },
@@ -1218,12 +1213,12 @@ pub static COMMANDS: &[Command] = &[
             Opt::many(
                 "--only",
                 "ROW",
-                "Applies only these rows of the preview. ROW can be a list: 3,4,7.",
+                "Applies only these rows of the preview. ROW is the ID of a row, or a list: ID,ID.",
             ),
             Opt::many(
                 "--skip",
                 "ROW",
-                "Applies every row of the preview but these. ROW can be a list: 3,4,7.",
+                "Applies every row of the preview but these. ROW is the ID of a row, or a list: ID,ID.",
             ),
             Opt::flag(
                 "--no-merge",
@@ -1235,7 +1230,7 @@ pub static COMMANDS: &[Command] = &[
     Command {
         path: &["device", "remove"],
         args: "ID...",
-        summary: "Deletes the files of books from the e-reader. The books stay in the library.",
+        summary: "Deletes the files of books from the e-reader. The books stay in the library. A book that cannot be removed is in `failed`, with the reason, and the other books still go.",
         options: &[DEVICE, YES],
         run: devices::remove,
     },

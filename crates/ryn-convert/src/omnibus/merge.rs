@@ -1,15 +1,18 @@
 use ryn_text::text;
 use std::collections::{HashMap, HashSet};
 
-use ryn_formats::{ChapterText, Token, Tokenizer, decode_text_file, local_name};
+use ryn_formats::{ChapterText, Token, Tokenizer, decode_text_file, encode_text_file, local_name};
 use ryn_parse::{escape, percent};
 use sha2::{Digest, Sha256};
 
 use super::refs::{Target, references, rewrite_css, rewrite_markup};
 use super::source::{Source, SourceItem};
-use super::{NewBook, overlay};
+use super::{NewBook, overlay, rendition};
 use crate::ConvertError;
-use crate::epub_out::{Item, Metadata, Overlay, Package, SpineRef, TocEntry, media_type};
+use crate::epub_out::{
+    Item, Metadata, Overlay, Package, SpineRef, TocEntry, attribute, media_type,
+};
+use crate::html::xml_text;
 
 #[derive(Debug, Clone, Default)]
 pub struct MergeBook {
@@ -97,14 +100,11 @@ fn cover_page(title: &str, image: &str, lang: Option<&str>) -> String {
         "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:epub=\"http://www.idpf.org/2007/ops\"",
     );
     if let Some(lang) = lang {
-        out.push_str(" xml:lang=\"");
-        escape::write_attr(lang, &mut out);
-        out.push_str("\" lang=\"");
-        escape::write_attr(lang, &mut out);
-        out.push('"');
+        attribute("xml:lang", lang, &mut out);
+        attribute("lang", lang, &mut out);
     }
     out.push_str(">\n<head>\n<meta charset=\"utf-8\"/>\n<title>");
-    escape::write_text(title, &mut out);
+    escape::write_text(&xml_text(title), &mut out);
     // Not UI text: a text of the converted book file, not of the UI.
     out.push_str("</title>\n<style>html, body { margin: 0; padding: 0; height: 100%; text-align: center; } img { max-width: 100%; max-height: 100%; }</style>\n</head>\n<body epub:type=\"cover\">\n<img src=\"");
     out.push_str(&percent::encode_file_path(image));
@@ -129,6 +129,11 @@ pub fn merge(books: &[MergeBook], options: &MergeOptions) -> Result<Vec<u8>, Con
         page_progression: sources[0].page_progression.clone(),
         ..Package::default()
     };
+    let shared = rendition::common(&sources);
+    // A new cover page names no size, and each page of a fixed layout must name one.
+    let cover_properties = shared
+        .contains(&("rendition:layout", "pre-paginated"))
+        .then(|| "rendition:layout-reflowable".to_owned());
     let mut ids: HashSet<String> = HashSet::new();
     let mut stored: HashMap<[u8; 32], (String, String)> = HashMap::new();
     let mut languages = Vec::new();
@@ -241,7 +246,7 @@ pub fn merge(books: &[MergeBook], options: &MergeOptions) -> Result<Vec<u8>, Con
                 };
                 (kept != text).then(|| {
                     lengths.insert(&item.full, overlay::length(&kept, new_full));
-                    kept.into_bytes()
+                    encode_text_file(kept)
                 })
             } else if rewrite && (item.is_document() || item.is_svg() || item.is_css()) {
                 let text = decode_text_file(source.data(&item.full).map_or(&[][..], |d| d));
@@ -250,7 +255,7 @@ pub fn merge(books: &[MergeBook], options: &MergeOptions) -> Result<Vec<u8>, Con
                 } else {
                     rewrite_markup(&text, new_full, new_full, &mut resolve)
                 };
-                (changed != text).then(|| changed.into_bytes())
+                (changed != text).then(|| encode_text_file(changed))
             } else {
                 None
             };
@@ -334,11 +339,13 @@ pub fn merge(books: &[MergeBook], options: &MergeOptions) -> Result<Vec<u8>, Con
                 package.spine.push(SpineRef {
                     idref: id,
                     linear: true,
-                    properties: None,
+                    properties: cover_properties.clone(),
                 });
                 first_doc = Some(page_full);
             }
         }
+        let mut own = source.rendition.clone();
+        own.retain(|r| !shared.contains(r));
         let mut documents: HashSet<String> = HashSet::new();
         for (s, item) in &spine {
             if dropped.contains(&item.full) {
@@ -355,7 +362,7 @@ pub fn merge(books: &[MergeBook], options: &MergeOptions) -> Result<Vec<u8>, Con
             package.spine.push(SpineRef {
                 idref: id.clone(),
                 linear: s.linear,
-                properties: s.properties.clone(),
+                properties: rendition::of_page(s.properties.as_deref(), &own),
             });
         }
         let Some(first) = first_doc.or_else(|| documents.iter().min().cloned()) else {
@@ -419,7 +426,7 @@ pub fn merge(books: &[MergeBook], options: &MergeOptions) -> Result<Vec<u8>, Con
         };
         package.cover = Some(id);
     }
-    package.metadata = super::metadata(&options.book, &languages);
+    package.metadata = super::metadata(&options.book, &languages, &shared);
     package.metadata.properties.append(&mut classes.properties);
     package.write()
 }
@@ -446,6 +453,14 @@ fn book_toc(
                     Some(f) => format!("{full}#{f}"),
                     None => full,
                 },
+                children,
+            });
+        } else if e.children.first().is_some_and(|c| c.href == e.href)
+            && let Some(first) = children.first()
+        {
+            out.push(TocEntry {
+                label: e.label.clone(),
+                href: first.href.clone(),
                 children,
             });
         } else {

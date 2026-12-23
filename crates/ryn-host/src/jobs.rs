@@ -1,6 +1,8 @@
+use std::path::PathBuf;
 use std::sync::Arc;
 
-use ryn_api::{ApiResult, Job, JobKind, JobState, LibraryId};
+use parking_lot::Mutex;
+use ryn_api::{ApiResult, Job, JobId, JobKind, JobState, LibraryId};
 use serde::Deserialize;
 
 pub trait JobSlot<W>: Send + Sync {
@@ -69,6 +71,44 @@ pub struct OnCaller<W: 'static>(pub Arc<Slot<W>>);
 impl<W: 'static> Drop for OnCaller<W> {
     fn drop(&mut self) {
         self.0.end_on_caller();
+    }
+}
+
+/// The user names a job by its ID in a later command, so no process gives an ID that another one
+/// gave.
+#[derive(Default)]
+pub struct JobIds {
+    file: Option<PathBuf>,
+    last: Mutex<u64>,
+}
+
+impl JobIds {
+    pub fn new(file: PathBuf) -> JobIds {
+        JobIds {
+            file: Some(file),
+            last: Mutex::new(0),
+        }
+    }
+
+    /// A file that does not read or does not write stops no job: the ID is then new only in this
+    /// process.
+    pub fn next(&self) -> JobId {
+        let mut last = self.last.lock();
+        let kept = match self.file.as_ref().map(std::fs::read) {
+            Some(Ok(bytes)) => Some(serde_json::from_slice(&bytes).unwrap_or(0)),
+            Some(Err(e)) if e.kind() == std::io::ErrorKind::NotFound => Some(0),
+            _ => None,
+        };
+        *last = (*last).max(kept.unwrap_or(0)).saturating_add(1);
+        if let (Some(file), Some(_)) = (&self.file, kept) {
+            let _ = crate::config::replace_file(file, last.to_string().as_bytes());
+        }
+        JobId(*last)
+    }
+
+    pub fn skip_to(&self, id: JobId) {
+        let mut last = self.last.lock();
+        *last = (*last).max(id.0);
     }
 }
 
