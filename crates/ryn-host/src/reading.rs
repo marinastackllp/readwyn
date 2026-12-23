@@ -50,7 +50,7 @@ pub fn current_read(state: &ReadingState) -> Option<&ReadRecord> {
 
 /// The number of a new read, or `None` if a read of a hostile log has the largest number:
 /// then no new read is recorded.
-fn next_read_number(state: &ReadingState) -> Option<u32> {
+pub fn next_read_number(state: &ReadingState) -> Option<u32> {
     state
         .reads
         .iter()

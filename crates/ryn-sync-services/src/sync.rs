@@ -289,7 +289,8 @@ pub(crate) struct Compared {
     on_service: ServiceBookState,
     /// The time of the last change on the service before the push. The push moves it.
     remote_updated: Option<Timestamp>,
-    /// The fields that the plan takes from the service and that the sync did not send.
+    /// The fields that the plan takes from the service and that the sync did not send, and a
+    /// date read there that the library cannot take yet.
     to_library: Vec<ServiceField>,
 }
 
@@ -540,7 +541,9 @@ fn pushed_state(
 /// takes, field by field, and the changes that tick together. Each field that the plan
 /// moves stands in both directions: the direction that the plan picked starts with a tick,
 /// the other one without. Each change of a book that left the service (`removed`) starts
-/// without a tick: it can go back to the service, or the library can clear it.
+/// without a tick: it can go back to the service, or the library can clear it. The date read
+/// stands only in a direction that can take it ([`ryn_sync::date_read_goes`]): a status "read"
+/// of the service brings its date, also if the plan sends the status of the library.
 fn change_of(
     candidate: &Candidate,
     remote_id: &str,
@@ -563,17 +566,38 @@ fn change_of(
     let to: Vec<ServiceField> = moved
         .iter()
         .filter(|f| **f != ServiceField::Status || shown.status.is_some())
+        .filter(|f| {
+            **f != ServiceField::DateRead
+                || ryn_sync::date_read_goes(&shown, shown.status, ServiceDirection::ToService)
+        })
         .cloned()
         .collect();
     let from: Vec<ServiceField> = match remote_book {
         // A review of the service that is the start of the review of the library is that
         // review (`ryn_api::same_review_on_service`): taking it would cut the review. The
         // plan never picks it.
-        Some(r) => moved
-            .iter()
-            .filter(|f| **f != ServiceField::Review || !shown.same_on_service(&r.state.shown(), f))
-            .cloned()
-            .collect(),
+        Some(r) => {
+            let there = r.state.shown();
+            let mut from: Vec<ServiceField> = moved
+                .iter()
+                .filter(|f| **f != ServiceField::DateRead)
+                .filter(|f| **f != ServiceField::Review || !shown.same_on_service(&there, f))
+                .cloned()
+                .collect();
+            let with_status = moved.contains(&ServiceField::Status);
+            let status = if with_status {
+                there.status
+            } else {
+                shown.status
+            };
+            if (with_status || moved.contains(&ServiceField::DateRead))
+                && !shown.same(&there, &ServiceField::DateRead)
+                && ryn_sync::date_read_goes(&shown, status, ServiceDirection::FromService)
+            {
+                from.push(ServiceField::DateRead);
+            }
+            from
+        }
         None if removed => moved.clone(),
         None => Vec::new(),
     };
@@ -845,6 +869,16 @@ pub(crate) fn exchange(
             on_service.take(&ServiceField::Review, &shown);
         }
         let mut to_library = p.plan.from_service;
+        // A date read that the library cannot take is on its way too: it comes when the book
+        // is read (`ryn_sync::date_read_goes`). With that date in the base, the date of the
+        // library would look like a change of the user, and go over it.
+        if remote_book.is_some()
+            && !shown.same(&on_service, &ServiceField::DateRead)
+            && !p.plan.to_service.contains(&ServiceField::DateRead)
+            && !to_library.contains(&ServiceField::DateRead)
+        {
+            to_library.push(ServiceField::DateRead);
+        }
         to_library.retain(|f| !sent.contains(f));
         // The base: the value on the service, with the local value of each field that
         // went there and of each field that stayed out on its way here. A change that
@@ -1024,15 +1058,19 @@ pub(crate) fn pull_events(
         && pulled.read_at.is_some()
         && pulled.read_at.map(Timestamp::date_string) != local.read_at.map(Timestamp::date_string)
     {
-        // Same status, another finish date: correct the last finished read.
-        if let Some(read) = reading::last_finished_read(state) {
+        // Same status, another finish date: correct the last finished read. A book that is
+        // read without a read (a status from calibre) gets its read.
+        let read = reading::last_finished_read(state)
+            .map(|read| (read.number, read.started, read.rating))
+            .or_else(|| reading::next_read_number(state).map(|n| (n, None, state.rating)));
+        if let Some((read, started, rating)) = read {
             events.push(Event::ReadSet {
                 book,
-                read: read.number,
-                started: read.started,
+                read,
+                started,
                 finished: pulled.read_at,
                 outcome: ReadOutcome::Finished,
-                rating: read.rating,
+                rating,
             });
         }
     }
