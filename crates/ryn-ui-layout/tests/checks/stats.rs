@@ -2311,3 +2311,49 @@ fn a_failed_count_of_the_new_day_says_nothing() {
     *fails.lock().unwrap() = false;
     assert_eq!(check(vcx), (None, Some(november)));
 }
+
+#[test]
+fn a_new_rating_from_the_menu_over_stats_changes_the_average_rating() {
+    let mut cx = TestAppContext::single();
+    let mut fake = year_2025_fake();
+    let mut before = year_2025();
+    before.finished[0].rating = Some(20);
+    before.average_rating = Some(5.0);
+    before.rated_books = 1;
+    fake.stats = Some(before.clone());
+    let next = fake.next_stats.clone();
+    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    update(&view, vcx, |v, _, cx| v.go(Screen::Stats, cx));
+    settle(vcx);
+    let book = before.finished[0].row.id;
+    let title = before.finished[0].row.title.clone();
+    let shown = |vcx: &mut VisualTestContext| {
+        let average = view.read_with(vcx, |v, _| {
+            v.state.stats.stats.as_ref().and_then(|s| s.average_rating)
+        });
+        let tile = names_of_role(vcx, Role::Button)
+            .into_iter()
+            .find(|n| n.starts_with(&title));
+        (average, tile.unwrap_or_default())
+    };
+    let (average, tile) = shown(vcx);
+    assert_eq!(average, Some(5.0));
+    assert!(tile.contains("5 stars"), "{tile}");
+    update(&view, vcx, |v, _, cx| {
+        v.open_book_menu_over_stats(book, 0, cx)
+    });
+    settle(vcx);
+    let mut after = before;
+    after.finished[0].rating = Some(4);
+    after.average_rating = Some(1.0);
+    *next.lock().unwrap() = Some(after);
+    update(&view, vcx, |v, _, cx| v.set_rating(Some(4), cx));
+    settle(vcx);
+    let (average, tile) = shown(vcx);
+    assert_eq!(average, Some(1.0));
+    assert!(
+        tile.contains("1 star") && !tile.contains("5 stars"),
+        "{tile}"
+    );
+}

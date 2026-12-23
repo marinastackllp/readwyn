@@ -49,9 +49,6 @@ impl LibraryWindow {
         if loads.device_contents {
             self.load_device_contents(cx);
         }
-        if loads.stats {
-            self.reload_stats(cx);
-        }
         // The list first: the card of the year in review reads the same store, and the first list
         // of a large library would wait for it.
         self.refresh_then(cx, move |view, cx| {
@@ -111,6 +108,9 @@ impl LibraryWindow {
         cx: &mut Context<Self>,
         then: impl FnOnce(&mut Self, &mut Context<Self>) + 'static,
     ) {
+        if close.is_none() {
+            self.reload_stats(cx);
+        }
         let Some(request) = self.state.refresh_request() else {
             if let Some(close) = close {
                 self.call(
@@ -122,6 +122,7 @@ impl LibraryWindow {
                     },
                     move |view, (), cx| {
                         view.refresh_reading_3d(cx);
+                        view.reload_stats(cx);
                         then(view, cx);
                     },
                 );
@@ -144,6 +145,7 @@ impl LibraryWindow {
                 // The close stored its place also if the list failed.
                 if closes {
                     view.refresh_reading_3d(cx);
+                    view.reload_stats(cx);
                 }
                 let reply = match reply {
                     Ok(reply) => reply,

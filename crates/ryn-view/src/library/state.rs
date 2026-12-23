@@ -214,7 +214,6 @@ pub enum ShownFilter {
 pub struct LibraryLoads {
     pub device_contents: bool,
     pub review_card: bool,
-    pub stats: bool,
     pub notebook_books: bool,
     pub convert: bool,
     pub health: bool,
@@ -908,7 +907,6 @@ impl ViewState {
         LibraryLoads {
             device_contents: true,
             review_card: true,
-            stats: true,
             notebook_books: true,
             convert: changed,
             health: false,
@@ -922,7 +920,6 @@ impl ViewState {
         LibraryLoads {
             device_contents: true,
             review_card: true,
-            stats: true,
             notebook_books: true,
             convert: true,
             health: true,

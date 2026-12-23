@@ -445,7 +445,6 @@ fn the_libraries_load_the_list_then_convert_only_a_changed_library() {
         LibraryLoads {
             device_contents: true,
             review_card: true,
-            stats: true,
             notebook_books: true,
             convert: true,
             health: false,
@@ -473,7 +472,6 @@ fn a_chosen_library_loads_its_list_then_converts_and_counts_its_health() {
         LibraryLoads {
             device_contents: true,
             review_card: true,
-            stats: true,
             notebook_books: true,
             convert: true,
             health: true,
