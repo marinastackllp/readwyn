@@ -286,7 +286,7 @@ fn a_review_loses_the_code_of_its_script_and_style_elements() {
 }
 
 #[test]
-fn a_book_id_out_of_range_gets_a_free_id_with_a_warning() {
+fn a_book_id_out_of_range_gets_a_free_id_with_a_warning_and_keeps_its_calibre_id() {
     let insert = |id: &str, title: &str| {
         format!(
             "INSERT INTO books (id, title, sort, timestamp, pubdate, path, uuid, has_cover,
@@ -295,7 +295,7 @@ fn a_book_id_out_of_range_gets_a_free_id_with_a_warning() {
                '2023-03-01 10:00:00+00:00');"
         )
     };
-    let (_dir, source) = library_with(
+    let (dir, source) = library_with(
         &[
             insert("0", "Zero"),
             insert("-1", "Minus"),
@@ -321,6 +321,16 @@ fn a_book_id_out_of_range_gets_a_free_id_with_a_warning() {
     assert_eq!(new, [13, 14, 15, 16]);
     assert_eq!(id_of("Dune"), BookId(1));
     assert_eq!(library.warnings().len(), 4, "{:?}", library.warnings());
+    let kept_id = |id: i64| {
+        let (events, _) = events_of(dir.path(), &library, id);
+        events.into_iter().find_map(|e| match e {
+            Event::ExtraSet { key, value, .. } if key == CALIBRE_ID => value,
+            _ => None,
+        })
+    };
+    assert_eq!(kept_id(1_099_511_627_776).as_deref(), Some("1099511627776"));
+    assert_eq!(kept_id(-1).as_deref(), Some("-1"));
+    assert_eq!(kept_id(1), None);
 }
 
 #[test]

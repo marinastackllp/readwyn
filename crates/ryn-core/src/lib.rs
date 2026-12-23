@@ -594,14 +594,14 @@ impl Core {
         detail.page_count_estimated = detail.page_count.is_some()
             && detail.word_count.map(ryn_formats::estimate_pages) == detail.page_count;
         detail.section.automatic = ryn_library3d::automatic_genre(&detail.genres, &detail.tags);
-        // An import into a library that had books gives a book another ID, and keeps its calibre ID
-        // in an extra field.
+        // An import gives a book another ID if the library had books or the calibre ID is out of
+        // range, and keeps its calibre ID in an extra field.
         if detail.extra.contains_key(ryn_importer::CALIBRE_UUID) {
             let calibre = detail
                 .extra
                 .get(ryn_importer::CALIBRE_ID)
                 .and_then(|id| id.parse().ok())
-                .unwrap_or(book.0);
+                .unwrap_or(book.0 as i64);
             detail.origin = ryn_api::BookOrigin::Calibre { book: calibre };
         }
         for annotation in &mut detail.annotations {

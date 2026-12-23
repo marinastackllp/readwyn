@@ -1382,11 +1382,11 @@ impl CalibreLibrary {
                 value: Some(uuid.clone()),
             });
         }
-        if book != row.book {
+        if i64::try_from(book.0) != Ok(id) {
             events.push(Event::ExtraSet {
                 book,
                 key: CALIBRE_ID.to_owned(),
-                value: Some(row.book.0.to_string()),
+                value: Some(id.to_string()),
             });
         }
         if let Some(series) = of(&links.series, id)

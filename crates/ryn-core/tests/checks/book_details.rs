@@ -77,6 +77,26 @@ fn the_review_can_be_marked_as_containing_spoilers() {
 }
 
 #[test]
+fn an_imported_book_names_its_calibre_id_also_if_the_id_is_out_of_range() {
+    let env = Env::new();
+    let source = env.calibre_library();
+    let conn = rusqlite::Connection::open(source.join("metadata.db")).unwrap();
+    conn.execute_batch(
+        "INSERT INTO books (id, title, sort, path, uuid, has_cover)
+         VALUES (-1, 'Minus', 'Minus', 'Edge/Minus', 'minus', 0);",
+    )
+    .unwrap();
+    drop(conn);
+    let lib = env.core.import_calibre(None).unwrap().library.id;
+    let books = env.core.list_books(&lib, &Default::default()).unwrap();
+    let minus = books.iter().find(|row| row.title == "Minus").unwrap().id;
+    assert_eq!(
+        env.core.book(&lib, minus).unwrap().origin,
+        BookOrigin::Calibre { book: -1 }
+    );
+}
+
+#[test]
 fn an_imported_book_names_its_calibre_book_and_an_added_book_is_added() {
     let env = Env::new();
     let lib = env.imported();

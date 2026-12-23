@@ -8,7 +8,7 @@ pub enum BookOrigin {
     #[default]
     Added,
     /// `book` is the calibre book ID. It can differ from the ID of the book in the library.
-    Calibre { book: u64 },
+    Calibre { book: i64 },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
