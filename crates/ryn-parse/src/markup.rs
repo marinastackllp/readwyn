@@ -1,5 +1,5 @@
 //! The markup of a description from outside (a book file, a metadata source): only the tags
-//! of plain formatting stay (`docs/security.md`, "Outbound connections"). [`next_tag`] is
+//! of plain formatting stay. [`next_tag`] is
 //! the rule of the texts that lose all their tags: which `<` opens a tag, and which is text.
 
 use std::ops::Range;
@@ -128,7 +128,7 @@ fn tag_end(tag: &str) -> Option<usize> {
 /// A longer description is cut and ends in "…" (`crate::cut`, [`cut_markup`]). A real
 /// description has some KB. A default value of a calibre library gave a description of
 /// 60 MB for each book, and an answer of Open Library a description of 58 MB; the app writes
-/// each description into the log and the cache (`docs/security.md`).
+/// each description into the log and the cache.
 pub const MAX_DESCRIPTION_BYTES: usize = 1024 * 1024;
 
 /// `html` cut to at most `max` bytes, with "…" at the end of a cut, for markup that

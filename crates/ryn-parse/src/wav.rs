@@ -1,6 +1,5 @@
-//! Reads the PCM audio of a RIFF WAVE file: the narration of a book with media overlays
-//! (`docs/reading/listening.md`, "Listening in the reader"). The bytes come from the book, so they
-//! are untrusted (`docs/security.md`).
+//! Reads the PCM audio of a RIFF WAVE file: the narration of a book with media overlays.
+//! The bytes come from the book, so they are untrusted.
 //!
 //! The reader takes integer PCM of 8, 16, 24, or 32 bits and 32-bit float, also in the
 //! extensible form, with any number of channels. It mixes the channels to mono. A file
@@ -11,11 +10,11 @@ use crate::bytes::{le_u16, le_u32};
 
 /// The longest clip that [`Wav::clip`] gives, in seconds. A clip of a media overlay is a
 /// phrase or a sentence. A clip of a whole chapter plays its first ten minutes, so one clip
-/// cannot fill the memory (`docs/security.md`).
+/// cannot fill the memory.
 pub const MAX_CLIP_SECONDS: u64 = 600;
 
 /// The most chunks that the reader looks at before it finds the format and the data. A
-/// real file has two to five (`docs/security.md`).
+/// real file has two to five.
 pub const MAX_CHUNKS: usize = 1_000;
 
 /// The kind of a sample.

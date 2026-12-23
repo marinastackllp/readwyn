@@ -1,7 +1,7 @@
 //! The records of a CSV file (RFC 4180): fields separated by commas, records separated by a
 //! line feed or a carriage return and a line feed, and a field in double quotes that holds
 //! commas, line breaks, and `""` for one double quote. The Goodreads library export is such a
-//! file (`docs/features.md`, "Import from Goodreads").
+//! file.
 //!
 //! The rules:
 //!
@@ -14,7 +14,7 @@
 //! - A quote that does not close is an error.
 //!
 //! The caller bounds the size of the text. [`records`] bounds the fields of a record and the
-//! records of the text (`docs/security.md`).
+//! records of the text.
 
 use std::fmt;
 

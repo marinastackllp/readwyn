@@ -1,4 +1,4 @@
-//! The cut of a long text to a bound (`docs/security.md`): a text from a file or an answer
+//! The cut of a long text to a bound: a text from a file or an answer
 //! that is longer than its limit keeps its head, cut at a character, and ends in "…", so
 //! the cut shows. Only the head is copied, so a cut of a text of 60 MB takes the memory of
 //! its bound. The cut of markup is [`crate::markup::cut_markup`].
