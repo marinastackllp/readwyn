@@ -1,6 +1,6 @@
 //! `GetFile` of a paired Mac gives the same answer for a path outside the libraries
 //! whether a file is there or not. Else a Guest Mac learns which files and folders of the
-//! owner's Mac exist (`docs/engine/server.md`, "Files of another server").
+//! owner's Mac exist.
 
 use super::server_upload_space_and_cleanup_tests::{call, pair, server};
 use super::*;

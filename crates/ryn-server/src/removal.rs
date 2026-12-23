@@ -1,4 +1,4 @@
-//! The removal of a large folder without a wait (`docs/security.md`).
+//! The removal of a large folder without a wait.
 
 use std::fs;
 use std::path::Path;

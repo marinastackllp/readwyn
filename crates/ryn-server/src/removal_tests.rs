@@ -1,6 +1,6 @@
-//! A large folder leaves its path at once, and its files go on a thread of their own
-//! (`docs/security.md`). The removal of the device copy of a Kindle of 100,000 books took
-//! 7 s on each side of a call of another Mac.
+//! A large folder leaves its path at once, and its files go on a thread of their own. The
+//! removal of the device copy of a Kindle of 100,000 books took 7 s on each side of a call
+//! of another Mac.
 
 use super::*;
 use std::path::PathBuf;

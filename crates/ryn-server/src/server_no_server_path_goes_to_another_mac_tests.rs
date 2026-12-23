@@ -1,7 +1,7 @@
 //! No absolute path of this computer goes to a paired Mac, at any level, except the data
 //! folder of a library for a Mac of the level Admin. A reply names a file of the server by
 //! its wire name, which the server resolves under a fixed root, and the server refuses a
-//! name that leaves the root (`docs/security.md`, "Paths on the wire").
+//! name that leaves the root.
 
 use super::server_upload_space_and_cleanup_tests::{call, pair, server_with};
 use super::*;

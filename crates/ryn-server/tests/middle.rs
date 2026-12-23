@@ -1,7 +1,6 @@
-//! A peer in the middle of a pairing (`docs/engine/server.md`, "Pair with a code" and "Ask to
-//! pair"): a relay that takes the TCP connection of the Mac, runs TLS with the Mac under
-//! its own key, and opens its own TLS channel to the real server. The two channels have
-//! two exporters.
+//! A peer in the middle of a pairing: a relay that takes the TCP connection of the Mac,
+//! runs TLS with the Mac under its own key, and opens its own TLS channel to the real
+//! server. The two channels have two exporters.
 //!
 //! - Pair with a code: a relay that passes the frames on unchanged pairs nothing, and a
 //!   relay that runs CPace on each side tests one code per run. Only a right guess works.

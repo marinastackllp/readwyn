@@ -1,7 +1,6 @@
 //! The limits of connections that have not signed in yet: on the protocol port before
 //! the handshake ends, and on the catalogue before a request of a reader app signs in.
-//! The comment of each constant gives its value and its reason (`docs/security.md`,
-//! "The Readwyn server").
+//! The comment of each constant gives its value and its reason.
 
 use std::cell::Cell;
 use std::collections::{HashMap, VecDeque};
@@ -62,10 +61,10 @@ pub struct Deadline<S> {
 
 /// The read timeout of a stream after its deadline, on Windows. A `shutdown` of the
 /// socket from another thread (the server closes the connections of a Mac that the owner
-/// removed, `docs/security.md`) does not wake a `recv` that waits on Windows, as it does
-/// on Unix. With this timeout the read starts again each second, and a new `recv` of a
-/// socket that was shut down fails at once: the thread of the connection ends, and the
-/// cleanup of the last connection runs.
+/// removed) does not wake a `recv` that waits on Windows, as it does on Unix. With this
+/// timeout the read starts again each second, and a new `recv` of a socket that was shut
+/// down fails at once: the thread of the connection ends, and the cleanup of the last
+/// connection runs.
 pub const WAKE: Option<Duration> = if cfg!(windows) {
     Some(Duration::from_secs(1))
 } else {
@@ -316,7 +315,7 @@ impl Drop for KeyPlace {
 /// at most `limit` (`SO_SNDTIMEO`), and a write returns a part only when it waited that
 /// long without room.
 /// Without this writer, `write_all` would wait `limit` again for each part: a peer that
-/// reads no answer held a connection for twice the limit and more (`docs/security.md`).
+/// reads no answer held a connection for twice the limit and more.
 /// `None` lets each write wait: the app of this Mac.
 pub struct WriteStall<W> {
     inner: W,

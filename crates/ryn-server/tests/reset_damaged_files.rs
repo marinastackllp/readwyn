@@ -1,8 +1,7 @@
 //! "Reset…" of a file of the server that does not parse: `server.json` and the stored key of
 //! the server. The reset moves the file aside byte for byte under a new name and starts that
 //! part again: the default settings, or a new key. A file that parses is not reset. A
-//! failure in the middle leaves the old file in place (`docs/storage.md`, "A reset of a file
-//! that does not parse").
+//! failure in the middle leaves the old file in place.
 
 use std::collections::HashMap;
 use std::path::Path;

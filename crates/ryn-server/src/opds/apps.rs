@@ -83,8 +83,7 @@ impl ReaderAppStore {
 
     /// This process gave up the libraries (`Server::release`): the store writes the file no
     /// more. The process that takes the libraries reads the file as it is now, and a
-    /// later write would undo its changes (`docs/engine/server.md`, "Which process holds the
-    /// libraries").
+    /// later write would undo its changes.
     pub fn close(&mut self) {
         self.closed = true;
     }

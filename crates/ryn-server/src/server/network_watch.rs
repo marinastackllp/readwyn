@@ -1,7 +1,6 @@
-//! The watch of the networks of [`Server`] (`docs/engine/server.md`, "Sharing pauses on
-//! another network", and "A listener that did not start"): every 5 s, the server checks
-//! the networks of this computer. Sharing pauses on a network that the user did not share
-//! on, and a listener that did not start tries again.
+//! The watch of the networks of [`Server`]: every 5 s, the server checks the networks of
+//! this computer. Sharing pauses on a network that the user did not share on, and a
+//! listener that did not start tries again.
 //!
 //! The watch runs on a thread of the server that holds the libraries. The command host has
 //! no watch: it listens on no network.

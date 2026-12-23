@@ -1,6 +1,6 @@
-//! The catalogue serves a cover, a thumbnail, or a book file only if it is a regular file
-//! (`docs/security.md`, "Local storage"): a library folder that another device wrote can
-//! hold a symbolic link, a named pipe, or a folder under the name of a blob.
+//! The catalogue serves a cover, a thumbnail, or a book file only if it is a regular
+//! file: a library folder that another device wrote can hold a symbolic link, a named pipe,
+//! or a folder under the name of a blob.
 
 use super::*;
 

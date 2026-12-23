@@ -1,4 +1,4 @@
-//! The names of this Mac that the catalogue answers (`docs/engine/server.md`, "Reader apps").
+//! The names of this Mac that the catalogue answers.
 //!
 //! A web page in a browser on the home network can point a name of its own at this Mac
 //! (DNS rebinding) and send requests to the catalogue under that name. The browser sends

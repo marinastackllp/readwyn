@@ -1,6 +1,6 @@
-//! The notes of the copies of e-readers (`docs/engine/server.md`, "Files of another server").
-//! A copy that does not read when the server notes it stops the call with the message of
-//! the fault: a copy without a note would lose its write-back.
+//! The notes of the copies of e-readers. A copy that does not read when the server notes
+//! it stops the call with the message of the fault: a copy without a note would lose its
+//! write-back.
 
 use super::server_upload_space_and_cleanup_tests::{MAC, server};
 use super::*;

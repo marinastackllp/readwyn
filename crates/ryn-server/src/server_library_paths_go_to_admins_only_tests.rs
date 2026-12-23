@@ -1,6 +1,6 @@
 //! The call `libraries` gives the data folder of each library, a path of the owner's Mac,
 //! only to the app of this Mac and to a paired Mac of the level Admin. A Mac of a lower
-//! level gets no path (`docs/engine/server.md`, "Levels").
+//! level gets no path.
 
 use super::server_upload_space_and_cleanup_tests::{call, pair, server};
 use super::*;

@@ -1,5 +1,5 @@
 //! A request that a browser makes for a page of another site gets no answer of the
-//! catalogue (`docs/security.md`, "The Readwyn server").
+//! catalogue.
 
 use super::*;
 

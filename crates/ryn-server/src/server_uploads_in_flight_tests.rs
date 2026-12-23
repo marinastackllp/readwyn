@@ -1,4 +1,4 @@
-//! The reserve of free space counts the uploads in flight (`docs/security.md`): uploads
+//! The reserve of free space counts the uploads in flight: uploads
 //! of a paired Mac at once cannot fill the volume past [`UPLOAD_RESERVE_PERCENT`].
 
 use super::server_upload_space_and_cleanup_tests::{MAC, call, pair, server, wait_for};

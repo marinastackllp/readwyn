@@ -1065,7 +1065,7 @@ fn request_as(address: SocketAddr, host: Option<&str>, auth: Option<(&str, &str)
 
 /// A web page that points a name of its own at this Mac (DNS rebinding) gets HTTP 421,
 /// with no challenge, so the browser shows no password box; also with the password, the
-/// catalogue gives no feed (`docs/security.md`).
+/// catalogue gives no feed.
 #[test]
 fn sec_a_request_under_another_name_gets_421_and_no_password_box() {
     let env = env();
@@ -1122,8 +1122,8 @@ fn sec_a_name_on_the_list_of_the_owner_reaches_the_sign_in() {
     assert_eq!(env.server.reader_apps().names, vec!["mac.home".to_owned()]);
 }
 
-/// The texts of a request reach a feed under the clean text rule (`docs/security.md`,
-/// "Clean text"): a name of the path or the search words with a line break, a character
+/// The texts of a request reach a feed under the clean text rule (`ryn_parse::clean`):
+/// a name of the path or the search words with a line break, a character
 /// of the direction of the text, or an invisible character give a title on one line
 /// without them, and a name with invisible characters finds the books of the name.
 #[test]

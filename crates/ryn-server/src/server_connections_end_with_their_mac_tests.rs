@@ -1,6 +1,6 @@
-//! A signed-in connection that can make no more calls ends at once (`docs/security.md`):
-//! when the owner removes its Mac, and when the owner turns Readwyn server off. Its
-//! thread then runs the cleanup of the last connection: the uploads of the Mac go.
+//! A signed-in connection that can make no more calls ends at once: when the owner
+//! removes its Mac, and when the owner turns Readwyn server off. Its thread then runs the
+//! cleanup of the last connection: the uploads of the Mac go.
 
 use super::server_upload_space_and_cleanup_tests::{on_disk, server, wait_for};
 use super::*;

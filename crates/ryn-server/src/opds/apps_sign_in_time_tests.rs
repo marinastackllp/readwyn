@@ -1,5 +1,5 @@
 //! A sign-in takes the same work for a user name that no reader app has as for a wrong
-//! password (`docs/security.md`): its time does not tell which user names exist.
+//! password: its time does not tell which user names exist.
 
 use super::*;
 

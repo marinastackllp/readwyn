@@ -1,6 +1,6 @@
-//! The cryptography of the pairing of protocol version 3 (`docs/engine/server.md`, "Pairing"):
-//! the values that both sides give CPace, the MACs of the public keys under the key of
-//! CPace, and the pairing number of a request to pair.
+//! The cryptography of the pairing of protocol version 3: the values that both
+//! sides give CPace, the MACs of the public keys under the key of CPace, and the pairing
+//! number of a request to pair.
 //!
 //! Pair with a code: the Mac is the initiator of CPace ([`ryn_protocol::cpace`]), the server the
 //! responder. The password is the code, the session identifier is the TLS exporter, and
@@ -11,6 +11,8 @@
 //! reveal. The server commits to a random value, the Mac sends its random value, and the
 //! server reveals its value. A peer in the middle cannot choose its values so that the
 //! numbers of its two channels match: each try succeeds with a chance of 1 in 10^6.
+//! `docs/information/server.md`, "Security of a connection and of pairing", tells why the
+//! exporter alone is not enough.
 
 use hmac::{Hmac, Mac};
 use ryn_protocol::cpace::{Cpace, CpaceError, Role, SharedKey};

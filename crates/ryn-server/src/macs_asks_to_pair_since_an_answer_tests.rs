@@ -1,6 +1,6 @@
-//! The cap on the requests to pair since the owner last answered one ([`MAX_ASKS`],
-//! `docs/security.md`): a peer in the middle that asks again and again for a new pairing
-//! number gets at most [`MAX_ASKS`] numbers for each answer of the owner.
+//! The cap on the requests to pair since the owner last answered one ([`MAX_ASKS`]):
+//! a peer in the middle that asks again and again for a new pairing number gets at most
+//! [`MAX_ASKS`] numbers for each answer of the owner.
 
 use super::*;
 use ryn_protocol::keys::HybridKey;

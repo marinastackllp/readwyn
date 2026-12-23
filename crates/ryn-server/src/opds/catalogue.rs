@@ -56,7 +56,7 @@
 //!   original), then the original file that it was made from ("MOBI (original)", "EPUB
 //!   (original)"). A book without an EPUB has its original file only. A comic has its
 //!   archive only, with the type `application/vnd.comicbook+zip` (CBZ),
-//!   `application/x-cb7` (CB7), or `application/x-cbt` (CBT) (`docs/reading/comics.md`).
+//!   `application/x-cb7` (CB7), or `application/x-cbt` (CBT).
 //! - A download has `Content-Disposition: attachment` with the name
 //!   `<title> - <first author>.<extension>`, as ASCII and as UTF-8 (RFC 6266).
 
@@ -133,7 +133,7 @@ fn mime(format: Format) -> &'static str {
         Format::Mobi => "application/x-mobipocket-ebook",
         Format::Pdf => "application/pdf",
         Format::Oeb => "application/zip",
-        // A comic downloads as its archive (`docs/reading/comics.md`).
+        // A comic downloads as its archive.
         Format::Cbz => "application/vnd.comicbook+zip",
         Format::Cb7 => "application/x-cb7",
         Format::Cbt => "application/x-cbt",
@@ -191,8 +191,7 @@ fn clean_html(text: &str) -> String {
 /// hold a symbolic link, a named pipe, or a device under the name of a blob: the open does
 /// not follow a link at the end of the path and does not wait for the writer of a pipe,
 /// and the type is checked on the open file, so the answer never streams `/dev/zero`,
-/// waits for ever, or sends a file outside the library (`docs/security.md`, "Local
-/// storage").
+/// waits for ever, or sends a file outside the library.
 fn open_regular(path: &Path) -> ryn_api::ApiResult<Option<(File, u64)>> {
     if ryn_store::blob::is_not_regular(path) {
         return Ok(None);
@@ -214,11 +213,10 @@ fn open_regular(path: &Path) -> ryn_api::ApiResult<Option<(File, u64)>> {
 }
 
 /// A name of the path or the search words of a request, as the feed shows them in its
-/// title and the query compares them: under the clean text rule (`docs/security.md`,
-/// "Clean text"), on one line, without the white space at the ends. A line break, a
-/// character that sets the direction of the text, or an invisible character in a request
-/// cannot make a false title, and a name with such a character finds the books of the
-/// name that the reader app shows.
+/// title and the query compares them: under the clean text rule, on one line,
+/// without the white space at the ends. A line break, a character that sets the direction
+/// of the text, or an invisible character in a request cannot make a false title, and a
+/// name with such a character finds the books of the name that the reader app shows.
 fn request_text(text: &str) -> String {
     ryn_parse::clean::clean_value(text).unwrap_or_default()
 }

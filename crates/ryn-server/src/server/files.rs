@@ -115,10 +115,9 @@ impl Server {
     ///
     /// A paired Mac gets only the files that the answers of the server name: the blobs
     /// of each library (book files and covers), the cover thumbnails, the reader images,
-    /// and the comic files of each library cache (`docs/storage.md`), and the files in
-    /// its own upload folder (its device copies). The SQLite caches, the logs, and the
-    /// uploads of other Macs hold reading data that the level of the Mac may not show,
-    /// and no call names them.
+    /// and the comic files of each library cache, and the files in its own upload folder
+    /// (its device copies). The SQLite caches, the logs, and the uploads of other Macs hold
+    /// reading data that the level of the Mac may not show, and no call names them.
     fn open_file(&self, path: &Path, mac: Option<&str>) -> ApiResult<FileBody> {
         // The path is a file of a library data folder: the message names no path, and the
         // log keeps it.
@@ -161,8 +160,7 @@ impl Server {
         // copy that the server still has: a later sync of the Mac can replace the copy while
         // the write-back downloads its files.
         // A fault of the computer under an allowed root (a disk error, no access) gives its
-        // fault, never "not found": the write-back would remove the file from the e-reader
-        // (`docs/storage.md`, "Faults of the computer").
+        // fault, never "not found": the write-back would remove the file from the e-reader.
         let real = match fs::canonicalize(path) {
             Ok(real) => real,
             Err(e)

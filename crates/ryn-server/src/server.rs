@@ -54,8 +54,8 @@ use crate::pairing;
 /// it is in the container of the app instead. No other user can write
 /// into either folder, so no other user can make a socket at the path first. The socket
 /// is readable by its user only (the mode `0600`), and the server checks the user of each
-/// connection (`docs/engine/server.md`, "The Unix socket"). The client computes the path
-/// with this function too, so it finds the socket at the same place.
+/// connection. The client computes the path with this function too, so it finds the
+/// socket at the same place.
 pub fn socket_path(app_support: &Path) -> PathBuf {
     let container = std::env::var_os("APP_SANDBOX_CONTAINER_ID")
         .and(std::env::var_os("HOME"))
@@ -223,9 +223,9 @@ impl LibraryLock {
 }
 
 /// The name of the secret that holds the private key of the server: the Keychain on macOS,
-/// the Secret Service on a Linux desktop, or `secrets.json` of the headless server
-/// (`docs/storage.md`, "Keychain items"). It holds the private key of the server as
-/// `{"type", "ed25519", "mldsa65"}`: the seed of each part in hexadecimal, 32 bytes each.
+/// the Secret Service on a Linux desktop, or `secrets.json` of the headless server. It
+/// holds the private key of the server as `{"type", "ed25519", "mldsa65"}`: the seed of
+/// each part in hexadecimal, 32 bytes each.
 pub const SERVER_KEY_SECRET: &str = "server-identity";
 
 /// The key of the server: from the secrets of the core, or a new key that the server
@@ -237,9 +237,9 @@ pub const SERVER_KEY_SECRET: &str = "server-identity";
 /// A stored key that does not parse (a newer version stored it, or it is damaged) stays as
 /// it is: the server stores no new key over it. It makes a key for this run only, and
 /// gives the message `server-key-unreadable`: no device connects over the network or pairs
-/// while the key does not read (`docs/storage.md`, "Keychain items"). Settings shows the
-/// message under the switch of Readwyn server (`ServerStatus::listen_error`), with
-/// "Reset…" (`ServerStatus::damaged`, [`Server::reset_damaged_file`]).
+/// while the key does not read. Settings shows the message under the switch of Readwyn
+/// server (`ServerStatus::listen_error`), with "Reset…" (`ServerStatus::damaged`,
+/// [`Server::reset_damaged_file`]).
 fn server_key(core: &Core) -> (HybridKey, Option<String>) {
     let secrets = core.secrets();
     match secrets.get(SERVER_KEY_SECRET) {
@@ -315,7 +315,7 @@ pub const MAX_HANDSHAKES_PER_ADDRESS: usize = 32;
 /// stores it in `macs.json`; a peer that has not signed in chooses it. A name of a Mac
 /// (`ComputerName`) or of a Linux host has a few dozen characters: the limit leaves room
 /// for a long name in any script. A longer name is refused when the device asks to
-/// pair or pairs with a code (`docs/security.md`).
+/// pair or pairs with a code.
 pub const MAX_MAC_NAME: usize = 1 << 10;
 
 /// The TCP connections of one paired Mac after its handshake, at most. A new connection
@@ -324,21 +324,19 @@ pub const MAX_MAC_NAME: usize = 1 << 10;
 /// connections. The client runs at most 16 calls at once (`MAX_CONNECTIONS` of
 /// `crates/ryn-client/src/conn.rs`) and keeps a connection for each, and opens one or
 /// two short connections for its checks: the limit is twice that, so a paired Mac never
-/// reaches it. `docs/security.md` gives the limits of the protocol.
+/// reaches it.
 pub const MAX_CONNECTIONS_PER_MAC: usize = 32;
 
 /// The free space that an upload of a paired Mac leaves on the volume of the caches, at
-/// least, in percent of the size of the volume. An upload that leaves less is refused
-/// (`docs/engine/server.md`, "Limits").
+/// least, in percent of the size of the volume. An upload that leaves less is refused.
 pub const UPLOAD_RESERVE_PERCENT: u64 = 5;
 
 /// The upload folders (`PutFile` `dir`) of each paired Mac that the server remembers as
 /// removed with the last connection of the Mac or with a new pairing of its ID, newest
 /// last. The server keeps them while its process runs. A `PutFile` into such a
-/// folder, and a call that names a file in one, gets [`interrupted_upload`]
-/// (`docs/engine/server.md`, "Files of another server"). The client names each folder upload
-/// with a new UUID, and adds each book in a folder of its own: 10,000 folders are more
-/// than one interrupted "Add books" of a large library leaves.
+/// folder, and a call that names a file in one, gets [`interrupted_upload`]. The client
+/// names each folder upload with a new UUID, and adds each book in a folder of its own:
+/// 10,000 folders are more than one interrupted "Add books" of a large library leaves.
 pub const MAX_REMOVED_UPLOADS: usize = 10_000;
 
 /// The upload folders that one paired Mac can have at one time. `PutFile` without a
@@ -903,11 +901,11 @@ impl Server {
         Server::build(core, clock, lock, name, false)
     }
 
-    /// The server of the command host (`readwyn --cli-host`, `docs/engine/cli.md`, "The
-    /// command host"): the Unix socket only. It never opens a TCP port, makes no pairing
-    /// code, and serves no reader app, also if `server.json` turns Readwyn server on. No
-    /// call can change that: the role is fixed when the server is made. Its status gives the
-    /// process ID in `ServerStatus::command_host`, no addresses, and `background: false`.
+    /// The server of the command host (`readwyn --cli-host`): the Unix socket only. It never
+    /// opens a TCP port, makes no pairing code, and serves no reader app, also if
+    /// `server.json` turns Readwyn server on. No call can change that: the role is fixed
+    /// when the server is made. Its status gives the process ID in
+    /// `ServerStatus::command_host`, no addresses, and `background: false`.
     pub fn for_command_host(
         core: Arc<Core>,
         clock: Arc<dyn Clock>,
@@ -927,15 +925,14 @@ impl Server {
         let app_support = core.paths().app_support.clone();
         // This process holds the libraries from now on: its core opens them again.
         core.hold_libraries();
-        // A book that stayed open in a reader reads on here (`docs/reading/time.md`).
+        // A book that stayed open in a reader reads on here.
         core.continue_handed_sessions();
         // Not UI text: the name of a folder.
         let uploads = core.paths().cache_root.join("Server").join("uploads");
         // The uploads of the paired Macs go: a Mac sends a folder again. An import that the
         // process before handed over reads its upload folder: that folder stays until the
-        // import ends here (`docs/engine/server.md`, "Files of another server"). A list of the
-        // handed jobs that does not read keeps every upload folder: the folders of its
-        // imports are not known.
+        // import ends here. A list of the handed jobs that does not read keeps every upload
+        // folder: the folders of its imports are not known.
         let handed: Vec<(ryn_api::JobId, PathBuf)> = match core.handed_imports() {
             Ok(all) => {
                 let handed: Vec<(ryn_api::JobId, PathBuf)> = all
@@ -959,7 +956,7 @@ impl Server {
         // gets its first one, "My library".
         core.ensure_a_library()?;
         // A job that the process before stopped when it gave up the libraries goes on
-        // here (`docs/engine/server.md`, "Which process holds the libraries").
+        // here.
         core.continue_handed_jobs();
         // Settings that do not read or parse: the server runs with the defaults (Readwyn
         // server off), and its status gives the message until a write of the settings
@@ -1105,11 +1102,11 @@ impl Server {
     /// Changes a copy of the settings `config` with `change`, writes the copy to
     /// `server.json` ([`ServerConfig::write`]), and keeps the copy only after the write. So
     /// after a fault the server and the file agree. The write never makes the app folder
-    /// again: if it is gone, the call gives `fault-folder-gone` (`docs/storage.md`, "A
-    /// folder that is gone"). A file that does not read or parse now stays as it is: the
-    /// call gives its error and changes nothing ([`ServerConfig::read`]). If the file did not
-    /// read or parse at the start and reads now, `config` holds only the defaults: the change
-    /// goes on the values of the file, and the server then runs with them.
+    /// again: if it is gone, the call gives `fault-folder-gone`. A file that does not read
+    /// or parse now stays as it is: the call gives its error and changes nothing
+    /// ([`ServerConfig::read`]). If the file did not read or parse at the start and reads
+    /// now, `config` holds only the defaults: the change goes on the values of the file, and
+    /// the server then runs with them.
     fn write_config<T>(
         &self,
         config: &mut ServerConfig,
@@ -1241,11 +1238,10 @@ impl Server {
     }
 
     /// "Reset…" of a file of the server that reads but does not parse (a newer version wrote
-    /// it, or it is damaged): `server.json` or the stored key (`docs/storage.md`, "A reset
-    /// of a file that does not parse"). Only while this process holds the libraries: the
-    /// process that holds them read the file at its start. A file that parses, or that does
-    /// not read for another reason, is an error, and nothing changes. `access.json` belongs
-    /// to the core.
+    /// it, or it is damaged): `server.json` or the stored key. Only while this process holds
+    /// the libraries: the process that holds them read the file at its start. A file that
+    /// parses, or that does not read for another reason, is an error, and nothing changes.
+    /// `access.json` belongs to the core.
     pub fn reset_damaged_file(&self, file: ryn_api::DamagedFile) -> ApiResult<()> {
         match file {
             ryn_api::DamagedFile::ServerSettings => self.reset_settings(),
@@ -1340,10 +1336,10 @@ impl Server {
     /// the core opens no library until this process holds them again
     /// (`Core::release_libraries`): no job and no call of this process writes next to the
     /// process that takes the libraries. A job that the user did not stop goes on in that
-    /// process (`docs/engine/server.md`, "Which process holds the libraries"). A job keeps
-    /// its own store of its library: a job that went on would be a second writer of the log
-    /// next to the other process, the two writers would give the same sequence numbers to
-    /// different records, and the cache would skip the records of one of them.
+    /// process. A job keeps its own store of its library: a job that went on would be a
+    /// second writer of the log next to the other process, the two writers would give the
+    /// same sequence numbers to different records, and the cache would skip the records of
+    /// one of them.
     ///
     /// From the release on, this server changes none of `server.json`, `macs.json`, and
     /// `reader-apps.json`: the stores of the Macs and of the reader apps close, a change
@@ -1381,10 +1377,9 @@ impl Server {
 
     /// Changes the settings with `change` and stores them, while this process holds the
     /// libraries. After the release the change fails with the network error of the
-    /// switch: the process that took the libraries read the settings when it took them
-    /// (`docs/engine/server.md`, "Which process holds the libraries"). The setting "Readwyn
-    /// server" does not go through here ([`Server::save_enabled`]). The write keeps the
-    /// rules of [`Server::write_config`].
+    /// switch: the process that took the libraries read the settings when it took them. The
+    /// setting "Readwyn server" does not go through here ([`Server::save_enabled`]). The
+    /// write keeps the rules of [`Server::write_config`].
     fn change_config<T>(
         self: &Arc<Self>,
         change: impl FnOnce(&mut ServerConfig) -> T,
@@ -1419,8 +1414,7 @@ impl Server {
     /// Stores the setting "Readwyn server", and opens or closes the TCP port to match.
     /// It does not start or stop the background server.
     pub fn save_enabled(self: &Arc<Self>, on: bool) -> ApiResult<()> {
-        // The user turns sharing on here: the server shares on the networks of now
-        // (`docs/engine/server.md`, "Sharing pauses on another network").
+        // The user turns sharing on here: the server shares on the networks of now.
         let attached = if on { self.networks_now() } else { Vec::new() };
         {
             let mut config = self.config.lock();
@@ -1485,7 +1479,7 @@ impl Server {
         if moved {
             // A connection of the old listener can come from a network that the new
             // address no longer reaches: every paired Mac connects again, through the new
-            // listener if it can (`docs/security.md`, "The Readwyn server").
+            // listener if it can.
             self.close_signed_in(None);
         }
         self.changed();

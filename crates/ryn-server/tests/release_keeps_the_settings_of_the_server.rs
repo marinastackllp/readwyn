@@ -1,8 +1,7 @@
 //! `Server::release` gives up the libraries, and the process that takes them reads
 //! `reader-apps.json`, `macs.json`, and the settings once (`Server::with_lock`). After
 //! the release, the server changes none of them: a change would never reach the other
-//! process, and a later write would put back what that process changed
-//! (`docs/engine/server.md`, "Which process holds the libraries").
+//! process, and a later write would put back what that process changed.
 
 use std::sync::Arc;
 

@@ -1,8 +1,8 @@
-// Regression tests of the bodies of the calls of a paired Mac (`docs/security.md`): the
-// server writes the body of a `PutFile` straight into its file and never keeps a whole
-// body in memory; a body that the level does not allow goes to nothing and gets
-// `Forbidden`, and the connection goes on; the limits of a call follow the level of the
-// Mac when the call starts to come, not before the wait for it.
+// Regression tests of the bodies of the calls of a paired Mac: the server writes the body
+// of a `PutFile` straight into its file and never keeps a whole body in memory; a body
+// that the level does not allow goes to nothing and gets `Forbidden`, and the connection
+// goes on; the limits of a call follow the level of the Mac when the call starts to come,
+// not before the wait for it.
 
 use super::*;
 use std::time::Duration;

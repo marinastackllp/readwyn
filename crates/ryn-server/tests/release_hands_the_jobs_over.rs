@@ -1,8 +1,8 @@
 //! `Server::release` gives up the libraries: when the user turns Readwyn server off, the
-//! background server releases them, and the app takes them back (`docs/engine/server.md`,
-//! "Which process holds the libraries"). Before the lock goes, each running job stops and
-//! ends, so no job of this process writes next to the process that takes the libraries.
-//! A job that the user did not stop goes on in that process, with its ID.
+//! background server releases them, and the app takes them back. Before the lock goes,
+//! each running job stops and ends, so no job of this process writes next to the process
+//! that takes the libraries. A job that the user did not stop goes on in that process,
+//! with its ID.
 
 use std::path::Path;
 use std::sync::Arc;

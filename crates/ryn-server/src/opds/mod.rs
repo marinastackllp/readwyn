@@ -4,8 +4,8 @@
 //! The catalogue is OPDS 1.2 (Atom) over HTTP/1.1, on its own port (7314 by default). It
 //! listens only while Readwyn server and "Share with reader apps" are on. Each request
 //! needs the HTTP Basic authentication of one reader app ([`apps`]). The catalogue is
-//! read only, and shows no reading data. `docs/engine/server.md`, "Reader apps", gives the
-//! rules.
+//! read only, and shows no reading data. `docs/information/server.md`,
+//! "Reader apps (OPDS)", gives the reason for plain HTTP with Basic authentication.
 
 pub mod apps;
 pub mod catalogue;

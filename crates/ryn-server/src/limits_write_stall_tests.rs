@@ -1,7 +1,7 @@
 //! A peer that reads no answer ends its connection after one wait of
-//! `SESSION_WRITE_TIMEOUT`, not after one wait for each write of an answer
-//! (`docs/security.md`). A Mac sent 100,000 Pings and read no answer; a write waited 15 s
-//! and sent a part, the next write waited 15 s more, and the connection stayed past 30 s.
+//! `SESSION_WRITE_TIMEOUT`, not after one wait for each write of an answer.
+//! A Mac sent 100,000 Pings and read no answer; a write waited 15 s and sent a part, the
+//! next write waited 15 s more, and the connection stayed past 30 s.
 
 use super::*;
 use std::io::Write;

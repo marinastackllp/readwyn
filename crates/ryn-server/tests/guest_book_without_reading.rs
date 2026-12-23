@@ -1,5 +1,6 @@
 //! A Mac paired as a Guest gets a book without the reading values of the owner: no review,
-//! rating, reads, time read, progress, or last-read time (`docs/engine/server.md`, "Levels").
+//! rating, reads, time read, progress, or last-read time
+//! (`docs/information/server.md`, "What a level can see and do").
 
 use std::net::TcpStream;
 use std::sync::Arc;

@@ -1,5 +1,5 @@
 //! The drain of [`Server`] before it gives up the libraries, and the activity that the idle
-//! stop of the command host reads (`docs/engine/server.md`, "The drain").
+//! stop of the command host reads.
 
 use std::time::{Duration, Instant};
 
