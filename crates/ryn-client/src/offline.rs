@@ -33,9 +33,9 @@ pub use ryn_api::Queued;
 use ryn_api::fault::Fault;
 use ryn_api::queue::{add_highlight, apply_change};
 use ryn_api::{
-    Annotation, AnnotationKind, ApiError, ApiResult, Backend, BookDetail, BookId, BookMatch,
-    BookQuery, BookRow, BookSearch, Bookmark, ErrorKind, Filter, HighlightChange, LibraryId,
-    LibraryInfo, MatchContext, NewHighlight, OfflineBooks, PendingChanges, ReaderBook,
+    Annotation, AnnotationKind, ApiError, ApiResult, Backend, BookDetail, BookId, BookKind,
+    BookMatch, BookQuery, BookRow, BookSearch, Bookmark, ErrorKind, Filter, HighlightChange,
+    LibraryId, LibraryInfo, MatchContext, NewHighlight, OfflineBooks, PendingChanges, ReaderBook,
     ReadingPosition, ReadingStatus, RenderChapter, SOURCE_MAC, SortKey, Timestamp, word_key,
 };
 use ryn_reader::ReaderDoc;
@@ -349,8 +349,11 @@ impl Offline {
         }
     }
 
-    /// The last rows of a library in the order of `query`. A search applies to the title, the
-    /// authors, and the series, folded as the library search folds them
+    /// The last rows of a library in the order of `query`, with the highlights that wait in the
+    /// queue in their counts. The filters by status, genre, tag, and smart shelf do not apply:
+    /// the window shows no status tabs while the server cannot be reached, and a row does not
+    /// have the others. A search applies to the title, the authors, and the series, folded as
+    /// the library search folds them
     /// ([`ryn_store::cache::search_fold`]). Each word of the search must match, in any
     /// order ([`ryn_search::loose::has_words`]).
     pub fn rows(&self, library: &LibraryId, query: &BookQuery) -> Option<Vec<BookRow>> {
@@ -365,6 +368,8 @@ impl Offline {
                 .collect();
             (!rows.is_empty()).then_some(rows)
         })?;
+        self.count_queued_highlights(library, &mut rows);
+        rows.retain(|row| chosen(row, &query.filter));
         let words = ryn_search::loose::words(query.filter.text.as_deref().unwrap_or_default());
         if !words.is_empty() {
             rows.retain(|r| {
@@ -374,6 +379,29 @@ impl Offline {
             });
         }
         Some(sorted(rows, query))
+    }
+
+    fn count_queued_highlights(&self, library: &LibraryId, rows: &mut [BookRow]) {
+        let changed: HashSet<BookId> = self
+            .queued()
+            .iter()
+            .filter(|change| change.changes_highlights_or_bookmarks())
+            .map(Queued::book)
+            .filter_map(|(of, book)| (of == library).then_some(book))
+            .collect();
+        for row in rows.iter_mut().filter(|row| changed.contains(&row.id)) {
+            let Some(detail) = self.detail(library, row.id) else {
+                continue;
+            };
+            let count = |annotations: &[Annotation]| {
+                let notes = annotations.iter().filter(|a| a.note.is_some()).count();
+                (annotations.len() as u32, notes as u32)
+            };
+            let before = count(&detail.annotations);
+            let after = count(&self.with_queued(library, row.id, detail.annotations));
+            row.highlights = (row.highlights + after.0).saturating_sub(before.0);
+            row.notes = (row.notes + after.1).saturating_sub(before.1);
+        }
     }
 
     /// Keeps the details of a book that the server gave: for the book screen, and for the
@@ -1560,6 +1588,25 @@ impl Offline {
         lines.retain(|line| !sent.contains(line));
         self.write_lines(file, &lines)
     }
+}
+
+/// True if `filter` chooses `row`, by the facets that a row has.
+fn chosen(row: &BookRow, filter: &Filter) -> bool {
+    let any_of = |chosen: Vec<&str>, values: &[String]| {
+        chosen.is_empty() || values.iter().any(|value| chosen.contains(&value.as_str()))
+    };
+    let series = row.series.as_ref().map(|series| &series.name);
+    (!filter.highlighted || row.highlights > 0 || row.notes > 0)
+        && (!filter.smart_shelves.is_empty() || any_of(filter.chosen_shelves(), &row.shelves))
+        && any_of(filter.chosen_authors(), &row.authors)
+        && any_of(
+            filter.language.as_deref().into_iter().collect(),
+            &row.languages,
+        )
+        && (filter.series.is_none() || filter.series.as_ref() == series)
+        && filter
+            .kind
+            .is_none_or(|kind| kind == BookKind::of(&row.formats))
 }
 
 /// The value of a row that a [`SortKey`] compares.

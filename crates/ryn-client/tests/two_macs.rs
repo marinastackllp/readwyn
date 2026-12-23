@@ -8,9 +8,10 @@ use std::sync::Arc;
 
 use ryn_api::calls::*;
 use ryn_api::{
-    AudiobookState, BookId, BookQuery, Connection, ErrorKind, FileOpening, Filter, HighlightChange,
-    HighlightColor, ImportInto, Job, JobId, JobState, Level, LibraryId, LinkState, NewHighlight,
-    PendingChanges, ReadingPosition, ReadingStatus, SortKey, StatusFilter, Target, UpdateKind,
+    AudiobookState, BookId, BookQuery, Connection, ErrorKind, FacetKind, FileOpening, Filter,
+    HighlightChange, HighlightColor, ImportInto, Job, JobId, JobState, Level, LibraryId, LinkState,
+    NewHighlight, PendingChanges, ReadingPosition, ReadingStatus, SortKey, StatusFilter, Target,
+    UpdateKind,
 };
 use ryn_client::{Client, Host, Identity, NoAgent};
 use ryn_core::config::Paths;
@@ -2512,6 +2513,84 @@ fn the_last_list_of_the_window_shows_in_each_sort_while_the_other_mac_is_away() 
     for (online, query) in lists {
         assert_eq!(listed(&b, &library, &query), online, "{query:?}");
     }
+}
+
+/// The Notebook of Mac B shows the books with a highlight or a note, the last read first, and
+/// a chosen facet narrows the list, as they do while Mac A is there.
+#[test]
+fn the_notebook_and_the_filters_choose_their_books_while_the_other_mac_is_away() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let (library, _) = a.library_with_books();
+    b.pair_with(&a, Level::Reading);
+    let rows = a.client.list_books(&library, &BookQuery::default());
+    let readable: Vec<BookId> = rows
+        .unwrap()
+        .into_iter()
+        .filter(|row| row.readable && row.highlights == 0 && row.notes == 0)
+        .map(|row| row.id)
+        .collect();
+    let [marked, read_later, kept, ..] = readable[..] else {
+        panic!("the library has too few books without highlights");
+    };
+    let highlight = |mac: &Mac, book| {
+        (0..64)
+            .find_map(|chapter| {
+                let new = NewHighlight {
+                    chapter,
+                    start: 0,
+                    end: 5,
+                    color: HighlightColor::Yellow,
+                    note: None,
+                };
+                mac.client.create_highlight(&library, book, &new).ok()
+            })
+            .expect("a chapter with text")
+    };
+    for book in [marked, read_later] {
+        highlight(&a, book);
+        a.client.record_progress(&library, book, 10.0).unwrap();
+    }
+    let facets = a.client.facets(&library).unwrap();
+    let mut queries = vec![BookQuery::highlighted()];
+    for (kind, values) in [
+        (FacetKind::Shelf, &facets.shelves),
+        (FacetKind::Author, &facets.authors),
+        (FacetKind::Series, &facets.series),
+        (FacetKind::Language, &facets.languages),
+    ] {
+        assert!(!values.is_empty(), "{kind:?}");
+        for value in values {
+            let mut query = BookQuery::default();
+            query.filter.toggle_facet(kind, &value.value);
+            queries.push(query);
+        }
+    }
+    for kind in ["ebook", "comic"] {
+        let mut query = BookQuery::default();
+        query.filter.toggle_facet(FacetKind::Format, kind);
+        queries.push(query);
+    }
+    let online: Vec<_> = queries.iter().map(|q| listed(&a, &library, q)).collect();
+    listed(&b, &library, &BookQuery::default());
+    b.client
+        .set_available_offline(&library, kept, true)
+        .unwrap();
+    b.client.book(&library, kept).unwrap();
+
+    a.server.release();
+
+    for (query, online) in queries.iter().zip(&online) {
+        assert_eq!(&listed(&b, &library, query), online, "{query:?}");
+    }
+    // A highlight made while Mac A is away brings its book into the Notebook.
+    b.client.open_reader(&library, kept).unwrap();
+    let made = highlight(&b, kept);
+    let notebook = b.client.list_books(&library, &BookQuery::highlighted());
+    let row = notebook.unwrap().into_iter().find(|row| row.id == kept);
+    assert_eq!(row.map(|row| (row.highlights, row.notes)), Some((1, 0)));
+    b.client.delete_highlight(&library, kept, &made.id).unwrap();
+    assert_eq!(listed(&b, &library, &queries[0]), online[0]);
 }
 
 /// The folder of `library` on the disk of `mac`.
