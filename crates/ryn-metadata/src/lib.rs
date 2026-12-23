@@ -310,7 +310,7 @@ pub fn fetch_each(
     Ok((merged, errors))
 }
 
-/// Any other failure stays, and would keep the book in the Small cover check for ever.
+/// A failure that a new try does not change would keep the book in the Small cover check for ever.
 fn is_temporary(error: &MetadataError) -> bool {
     !matches!(error, MetadataError::Status(404) | MetadataError::Parse(_))
 }

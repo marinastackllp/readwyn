@@ -12,7 +12,6 @@ fn is_optional_mark(mark: char, base: char) -> bool {
         '\u{300}' | '\u{301}' => !matches!(base, 'г' | 'к'),
         '\u{308}' if base == 'е' => true,
         '\u{302}'..='\u{36F}' => base < '\u{400}',
-        // The vowel points of Hebrew and Arabic.
         '\u{591}'..='\u{5C7}'
         | '\u{610}'..='\u{61A}'
         | '\u{64B}'..='\u{65F}'
@@ -20,7 +19,6 @@ fn is_optional_mark(mark: char, base: char) -> bool {
         | '\u{6D6}'..='\u{6ED}'
         | '\u{8D3}'..='\u{8FF}'
         | '\u{FB1E}' => true,
-        // The accents outside the main block, the marks of symbols, and the variation selectors.
         '\u{180B}'..='\u{180F}'
         | '\u{1AB0}'..='\u{1AFF}'
         | '\u{1DC0}'..='\u{1DFF}'
