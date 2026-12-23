@@ -15,9 +15,9 @@ async fn drag_over(
     window
         .update(cx, |view, _, cx| view.drag_files(paths, cx))
         .unwrap();
-    wait_for(cx, window, "the drop overlay", |v| v.drop_view().is_some()).await;
+    wait_for(cx, window, "the drop overlay", |v| v.drop_open()).await;
     window
-        .update(cx, |view, _, _| view.drop_view().unwrap())
+        .update(cx, |view, _, cx| view.drop_view(cx).unwrap())
         .unwrap()
 }
 
@@ -67,7 +67,7 @@ pub(crate) async fn drop_checks(
     window
         .update(cx, |view, _, cx| {
             view.drag_exited(cx);
-            assert!(view.drop_view().is_none());
+            assert!(!view.drop_open());
         })
         .unwrap();
 
@@ -75,7 +75,7 @@ pub(crate) async fn drop_checks(
     drag_over(cx, window, &["Reading notes.docx"]).await;
     keys(cx, window, &["escape"]);
     wait_for(cx, window, "Escape to close the drop overlay", |v| {
-        v.drop_view().is_none()
+        !v.drop_open()
     })
     .await;
 
@@ -89,7 +89,7 @@ pub(crate) async fn drop_checks(
         .await;
     window
         .update(cx, |view, _, _| {
-            assert!(view.drop_view().is_none());
+            assert!(!view.drop_open());
             assert_eq!(view.state.screen, Screen::Notebook);
             assert_eq!(view.state.library.rows.len(), before);
         })
@@ -145,7 +145,7 @@ pub(crate) async fn drop_checks(
     drop_dragged(cx, window);
     window
         .update(cx, |view, _, _| {
-            assert!(view.drop_view().is_none());
+            assert!(!view.drop_open());
             assert_eq!(view.state.screen, Screen::Library);
         })
         .unwrap();

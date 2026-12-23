@@ -9,7 +9,7 @@ fn words(line: &str) -> Vec<String> {
 }
 
 fn values(line: &str) -> Vec<String> {
-    candidates(&words(line), None)
+    candidates(&words(line), None, None)
         .into_iter()
         .map(|c| c.value)
         .collect()
@@ -28,7 +28,7 @@ fn the_first_word_completes_to_the_commands_and_help() {
 #[test]
 fn the_second_word_of_a_group_completes_with_its_summary() {
     assert_eq!(values("book sh"), ["show"]);
-    let found = candidates(&words("smart-shelf s"), None);
+    let found = candidates(&words("smart-shelf s"), None, None);
     let names: Vec<&str> = found.iter().map(|c| c.value.as_str()).collect();
     assert_eq!(names, ["show", "save"]);
     assert!(found[0].description.is_some());

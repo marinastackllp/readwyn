@@ -1048,6 +1048,7 @@ fn sync_fake() -> Fake {
         notes: vec![],
         left_out: vec![],
         left_out_rows: vec![],
+        unread_highlights: vec![],
         notice: None,
     });
     fake

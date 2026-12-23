@@ -5,8 +5,12 @@
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
+use ryn_formats::overlay::clock_value;
 use ryn_formats::refs::Renamed;
-use ryn_formats::{Token, Tokenizer, decode_text_file, local_name, resolve_href};
+use ryn_formats::{
+    Token, Tokenizer, decode_text_file, is_binary_document, is_html_document, local_name,
+    resolve_href,
+};
 use sha1::{Digest, Sha1};
 
 use super::refs::{rewrite_css, rewrite_markup};
@@ -21,9 +25,12 @@ pub(crate) struct SourceItem {
     pub id: String,
     /// The full path in the archive.
     pub full: String,
+    /// The media type of the file, not always the one of the manifest ([`item_media_type`]).
     pub media_type: String,
     pub properties: Vec<String>,
     pub fallback: Option<String>,
+    /// The ID of the item of the SMIL file with the narration of the document.
+    pub media_overlay: Option<String>,
 }
 
 impl SourceItem {
@@ -37,6 +44,11 @@ impl SourceItem {
 
     pub fn is_css(&self) -> bool {
         self.media_type == "text/css"
+    }
+
+    /// A SMIL file: the narration of documents (EPUB 3 media overlays).
+    pub fn is_smil(&self) -> bool {
+        self.media_type == "application/smil+xml"
     }
 
     /// A font by its media type.
@@ -76,6 +88,12 @@ pub(crate) struct Source {
     pub page_progression: Option<String>,
     /// The ID of the cover image item.
     pub cover: Option<String>,
+    /// The length of the narration of each SMIL file in milliseconds, by its item ID, as the
+    /// package gives it (`media:duration`).
+    overlay_lengths: HashMap<String, u64>,
+    /// The names of the CSS classes of the text that the narration reads
+    /// (`media:active-class` and `media:playback-active-class`), each with its property.
+    pub overlay_classes: Vec<(String, String)>,
     /// The full path of the EPUB 3 navigation document.
     pub nav: Option<String>,
     /// The full path of the NCX.
@@ -104,9 +122,9 @@ pub(crate) use ryn_formats::refs::{directory, full_href};
 /// Gives each file of the manifest whose path is not clean a clean path
 /// (`ryn_formats::clean_archive_path`), or a twin of it if another file has that path
 /// (`ryn_formats::twin_path`). The references of the documents, the SVG files, the style
-/// sheets, and the NCX, the entries of the table of contents, and the paths of the
-/// navigation document and the NCX follow. So a book that the merge or the split writes
-/// has no file name that hides letters, shows them in a false order, or breaks a line
+/// sheets, the SMIL files, and the NCX, the entries of the table of contents, and the paths
+/// of the navigation document and the NCX follow. So a book that the merge or the split
+/// writes has no file name that hides letters, shows them in a false order, or breaks a line
 /// (`docs/security.md`, "Files that the app writes from a book").
 fn clean_names(
     files: &mut BTreeMap<String, Vec<u8>>,
@@ -127,8 +145,10 @@ fn clean_names(
     // A reference in another ASCII case finds the file too, as `Source::item_at` finds it.
     let mut resolve = |path: &str, fragment: Option<&str>| renamed.target(path, fragment);
     for item in items.iter() {
-        let markup =
-            item.is_document() || item.is_svg() || item.media_type == "application/x-dtbncx+xml";
+        let markup = item.is_document()
+            || item.is_svg()
+            || item.is_smil()
+            || item.media_type == "application/x-dtbncx+xml";
         if !markup && !item.is_css() {
             continue;
         }
@@ -179,6 +199,24 @@ fn rename_toc(toc: &mut [TocEntry], renamed: &Renamed) {
     }
 }
 
+/// The media type of the manifest item `full`, in lowercase and without parameters. A
+/// document that the reader shows (`ryn_formats::is_html_document`) is XHTML, also if the
+/// manifest gives it another type (`application/xml`) or none; `text/html` stays. So a merge
+/// and a split know each chapter, and the new book names it with a type of EPUB 3. A file
+/// of binary bytes is no document.
+fn item_media_type(declared: Option<&str>, full: &str, data: Option<&Vec<u8>>) -> String {
+    let declared = declared.unwrap_or("application/octet-stream");
+    let essence = declared.split(';').next().unwrap_or_default();
+    let media_type = essence.trim().to_ascii_lowercase();
+    if media_type != "text/html"
+        && is_html_document(&media_type, full)
+        && !data.is_some_and(|data| is_binary_document(data))
+    {
+        return "application/xhtml+xml".to_owned();
+    }
+    media_type
+}
+
 fn join_fragment(path: String, fragment: Option<String>) -> String {
     match fragment {
         Some(f) => format!("{path}#{f}"),
@@ -217,15 +255,14 @@ impl Source {
                 let full = resolve_href(&base, href);
                 // One map of the folded paths: a manifest of many items that name no file
                 // of the archive costs one lookup for each item, not a search of all files.
-                let full = paths.get(&files, &full).map_or(full, |(k, _)| k.clone());
+                let (full, data) = match paths.get(&files, &full) {
+                    Some((name, data)) => (name.clone(), Some(data)),
+                    None => (full, None),
+                };
                 items.push(SourceItem {
                     id: id.trim().to_owned(),
+                    media_type: item_media_type(e.attr("media-type"), &full, data),
                     full,
-                    media_type: e
-                        .attr("media-type")
-                        .unwrap_or("application/octet-stream")
-                        .trim()
-                        .to_ascii_lowercase(),
                     properties: e
                         .attr("properties")
                         .unwrap_or("")
@@ -233,6 +270,7 @@ impl Source {
                         .map(str::to_owned)
                         .collect(),
                     fallback: e.attr("fallback").map(|f| f.trim().to_owned()),
+                    media_overlay: e.attr("media-overlay").map(|o| o.trim().to_owned()),
                 });
             }
         }
@@ -255,6 +293,7 @@ impl Source {
                 media_type: media_type(path, data),
                 properties: Vec::new(),
                 fallback: None,
+                media_overlay: None,
             });
         }
         let ids: HashSet<&str> = items.iter().map(|i| i.id.as_str()).collect();
@@ -306,6 +345,8 @@ impl Source {
                     .find(|i| i.id == id && i.media_type.starts_with("image/"))
                     .map(|i| i.id.clone())
             });
+
+        let (overlay_lengths, overlay_classes) = narration(metadata);
 
         let mut nav = items
             .iter()
@@ -371,6 +412,8 @@ impl Source {
             languages,
             page_progression,
             cover,
+            overlay_lengths,
+            overlay_classes,
             nav,
             ncx,
             front_pages,
@@ -442,6 +485,25 @@ impl Source {
             .contains(id)
     }
 
+    /// The SMIL file with the narration of the document `item`. An overlay that names no
+    /// item, or an item that is not a SMIL file, is none, as the reader takes it.
+    pub fn overlay(&self, item: &SourceItem) -> Option<&SourceItem> {
+        self.item(item.media_overlay.as_deref()?)
+            .filter(|smil| smil.is_smil())
+    }
+
+    /// The length of the narration of the whole SMIL file `smil` in milliseconds: the length
+    /// that the package gives, else the length of its clips.
+    pub fn overlay_length(&self, smil: &SourceItem) -> u64 {
+        self.overlay_lengths
+            .get(&smil.id)
+            .copied()
+            .unwrap_or_else(|| {
+                let text = self.data(&smil.full).map(|d| decode_text_file(d));
+                super::overlay::length(&text.unwrap_or_default(), &smil.full)
+            })
+    }
+
     pub fn cover_bytes(&self) -> Option<&Vec<u8>> {
         let item = self.item(self.cover.as_deref()?)?;
         self.data(&item.full)
@@ -457,6 +519,29 @@ impl Source {
                     .contains(&(item.to_owned(), Some(f.to_owned())))
             })
     }
+}
+
+/// The lengths and the class names of the narration that `metadata` of a package gives
+/// ([`Source::overlay_classes`]).
+fn narration(metadata: Option<&XmlElement>) -> (HashMap<String, u64>, Vec<(String, String)>) {
+    let mut lengths = HashMap::new();
+    let mut classes = Vec::new();
+    let metas = metadata.map(XmlElement::descendants).unwrap_or_default();
+    for meta in metas.into_iter().filter(|e| e.local() == "meta") {
+        match (meta.attr("property").map(str::trim), meta.attr("refines")) {
+            (Some("media:duration"), Some(smil)) => {
+                if let Some(length) = clock_value(&meta.text()) {
+                    let id = smil.trim().trim_start_matches('#');
+                    lengths.insert(id.to_owned(), length);
+                }
+            }
+            (Some(property @ ("media:active-class" | "media:playback-active-class")), None) => {
+                classes.push((property.to_owned(), meta.text()))
+            }
+            _ => {}
+        }
+    }
+    (lengths, classes)
 }
 
 /// A guide type or a landmark type of a front page: the cover, the title page, or the
@@ -636,6 +721,35 @@ const IDPF_LENGTH: usize = 1040;
 const ADOBE_ALGORITHM: &str = "http://ns.adobe.com/pdf/enc#RC";
 const ADOBE_LENGTH: usize = 1024;
 
+/// The most keys of the Adobe algorithm that the read tries on a font: a package can hold
+/// any number of identifiers, and each font tries each key.
+const MAX_ADOBE_KEYS: usize = 16;
+
+/// The key of the Adobe algorithm that an identifier gives: the 16 bytes of its UUID.
+/// `None` if the identifier is not a UUID.
+fn adobe_key(identifier: &str) -> Option<Vec<u8>> {
+    let hex: String = identifier
+        .trim()
+        .trim_start_matches("urn:uuid:")
+        .chars()
+        .filter(|c| *c != '-')
+        .collect();
+    (hex.len() == 32 && hex.chars().all(|c| c.is_ascii_hexdigit())).then(|| {
+        (0..16)
+            .map(|i| u8::from_str_radix(&hex[i * 2..i * 2 + 2], 16).unwrap_or(0))
+            .collect()
+    })
+}
+
+/// The first `length` bytes of `data`, made plain with `key`.
+fn plain_head(data: &[u8], length: usize, key: &[u8]) -> Vec<u8> {
+    data.iter()
+        .take(length)
+        .zip(key.iter().cycle())
+        .map(|(b, k)| b ^ k)
+        .collect()
+}
+
 /// The white space that the key of the IDPF algorithm leaves out of the unique identifier:
 /// the XML white space that the OCF specification names (space, tab, CR, and LF). Other
 /// white space, for example U+00A0, stays in the key.
@@ -676,6 +790,10 @@ fn element_ids(html: &str) -> HashSet<String> {
 ///   name a chapter or the package document.
 /// - Each font is made plain once: a font that the file names twice, also in other ASCII
 ///   case or through `.` segments, is found by one map of the folded paths.
+/// - The Adobe key is the UUID of an identifier, and the book does not name the identifier.
+///   The UUID of the unique identifier comes first, then the UUIDs of the other
+///   identifiers in document order, at most `MAX_ADOBE_KEYS`. The first key that gives a
+///   font is the key of that font.
 /// - A font whose plain bytes are no font (`epub_out::font_media_type`) is dropped, so the
 ///   new book holds no page or script that the obfuscation hid. A font that the file names
 ///   but that is not obfuscated (its bytes are a font as they are) keeps its bytes.
@@ -699,30 +817,22 @@ fn deobfuscate_fonts(
         .into_iter()
         .filter(|e| e.local() == "identifier")
         .collect();
-    let uid = uid_id
+    let unique = uid_id
         .and_then(|id| identifiers.iter().find(|e| e.attr("id") == Some(id)))
-        .or(identifiers.first())
-        .map(|e| e.raw_text())
-        .unwrap_or_default();
-    let idpf_key: Vec<u8> = {
+        .or(identifiers.first());
+    let idpf_keys: Vec<Vec<u8>> = {
+        let uid = unique.map(|e| e.raw_text()).unwrap_or_default();
         let compact: String = uid.chars().filter(|c| !is_key_space(*c)).collect();
-        Sha1::digest(compact.as_bytes()).to_vec()
+        vec![Sha1::digest(compact.as_bytes()).to_vec()]
     };
-    // The Adobe key is the 16 bytes of the UUID among the identifiers.
-    let adobe_key: Option<Vec<u8>> = identifiers.iter().find_map(|e| {
-        let text = e.text();
-        let hex: String = text
-            .trim()
-            .trim_start_matches("urn:uuid:")
-            .chars()
-            .filter(|c| *c != '-')
-            .collect();
-        (hex.len() == 32 && hex.chars().all(|c| c.is_ascii_hexdigit())).then(|| {
-            (0..16)
-                .map(|i| u8::from_str_radix(&hex[i * 2..i * 2 + 2], 16).unwrap_or(0))
-                .collect()
-        })
-    });
+    let mut known: HashSet<Vec<u8>> = HashSet::new();
+    let adobe_keys: Vec<Vec<u8>> = unique
+        .into_iter()
+        .chain(&identifiers)
+        .filter_map(|e| adobe_key(&e.text()))
+        .filter(|key| known.insert(key.clone()))
+        .take(MAX_ADOBE_KEYS)
+        .collect();
     // The fonts of the manifest, by their path in the archive.
     let fonts: HashSet<&str> = items
         .iter()
@@ -730,17 +840,14 @@ fn deobfuscate_fonts(
         .map(|i| i.full.as_str())
         .collect();
     // For each font to make plain, once: its path in the archive, the length that the
-    // algorithm obfuscates, and the key.
-    let mut fonts_to_open: Vec<(String, usize, &[u8])> = Vec::new();
+    // algorithm obfuscates, and the keys to try.
+    let mut fonts_to_open: Vec<(String, usize, &[Vec<u8>])> = Vec::new();
     {
         let mut seen: HashSet<&str> = HashSet::new();
         for file in &encrypted {
-            let (length, key): (usize, &[u8]) = match file.algorithm.trim() {
-                IDPF_ALGORITHM => (IDPF_LENGTH, idpf_key.as_slice()),
-                ADOBE_ALGORITHM => match &adobe_key {
-                    Some(key) => (ADOBE_LENGTH, key.as_slice()),
-                    None => continue,
-                },
+            let (length, keys) = match file.algorithm.trim() {
+                IDPF_ALGORITHM => (IDPF_LENGTH, idpf_keys.as_slice()),
+                ADOBE_ALGORITHM if !adobe_keys.is_empty() => (ADOBE_LENGTH, adobe_keys.as_slice()),
                 _ => continue,
             };
             let Some((name, _)) = paths.get(files, &resolve_href("", &file.uri)) else {
@@ -749,20 +856,18 @@ fn deobfuscate_fonts(
             if !fonts.contains(name.as_str()) || !seen.insert(name.as_str()) {
                 continue;
             }
-            fonts_to_open.push((name.clone(), length, key));
+            fonts_to_open.push((name.clone(), length, keys));
         }
     }
-    for (name, length, key) in fonts_to_open {
+    for (name, length, keys) in fonts_to_open {
         let Some(data) = files.get_mut(&name) else {
             continue;
         };
-        let head: Vec<u8> = data
+        let head = keys
             .iter()
-            .take(length)
-            .enumerate()
-            .map(|(i, b)| b ^ key[i % key.len()])
-            .collect();
-        if epub_out::font_media_type(&head).is_some() {
+            .map(|key| plain_head(data, length, key))
+            .find(|head| epub_out::font_media_type(head).is_some());
+        if let Some(head) = head {
             data[..head.len()].copy_from_slice(&head);
         } else if epub_out::font_media_type(data).is_none() {
             files.remove(&name);

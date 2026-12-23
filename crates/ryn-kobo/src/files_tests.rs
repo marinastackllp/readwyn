@@ -7,8 +7,15 @@ fn each_path_is_in_the_folder_of_the_firmware() {
     assert_eq!(DATABASE_WAL_NAME, format!("{DATABASE_NAME}-wal"));
     assert_eq!(
         DATABASE_JOURNALS,
-        [DATABASE_WAL, &format!("{DATABASE}-shm")]
+        [
+            DATABASE_WAL,
+            &format!("{DATABASE}-shm"),
+            &format!("{DATABASE}-journal")
+        ]
     );
+    for (path, name) in DATABASE_CHANGES {
+        assert_eq!(path, format!("{FOLDER}/{name}"));
+    }
     for path in [VERSION, DICTIONARIES] {
         assert!(path.starts_with(&format!("{FOLDER}/")), "{path}");
     }

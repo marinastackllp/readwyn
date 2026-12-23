@@ -293,6 +293,7 @@ fn matches_by_calibre_uuid_before_title() {
             uuid: Some("uuid-dune".into()),
             application_id: Some(1),
             title: "Dune".into(),
+            authors: None,
         },
         CalibreEntry {
             lpath: "Tamil/aram.epub".into(),
@@ -300,6 +301,7 @@ fn matches_by_calibre_uuid_before_title() {
             uuid: Some("uuid-aram".into()),
             application_id: Some(9),
             title: "அறம்".into(),
+            authors: None,
         },
     ];
     let matched: Vec<BookId> = match_books(&device, &library, &calibre)
@@ -328,6 +330,7 @@ fn a_calibre_id_from_another_library_does_not_match() {
         uuid: Some("uuid-of-another-library".into()),
         application_id: Some(9),
         title: "அறம்".into(),
+        authors: None,
     }];
     assert!(match_books(&device, &library, &calibre).is_empty());
 }

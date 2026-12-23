@@ -412,9 +412,11 @@ impl ReaderView {
                 .build(t)
                 .debug_selector(move || format!("bookmark-remove {index}"))
                 .a11y(gpui::A11y::labeled(gpui::Role::Button, remove_spoken))
-                .on_click(cx.listener(move |view, _, _, cx| {
+                .on_click(cx.listener(move |view, event, _, cx| {
                     cx.stop_propagation();
-                    view.remove_bookmark(id.clone(), cx)
+                    if !ui::repeats(event) {
+                        view.remove_bookmark(id.clone(), cx)
+                    }
                 }))
         });
         let (hover_id, open_id) = (id.clone(), id);

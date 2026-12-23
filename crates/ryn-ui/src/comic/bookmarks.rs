@@ -374,9 +374,11 @@ impl ComicView {
             quiet
                 .build(t)
                 .debug_selector(move || format!("comic-bookmark-remove {index}"))
-                .on_click(cx.listener(move |view, _, _, cx| {
+                .on_click(cx.listener(move |view, event, _, cx| {
                     cx.stop_propagation();
-                    view.remove_bookmark(id.clone(), cx)
+                    if !ui::repeats(event) {
+                        view.remove_bookmark(id.clone(), cx)
+                    }
                 }))
         });
         let (hover_id, open_id) = (id.clone(), id);

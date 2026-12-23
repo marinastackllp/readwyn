@@ -9,8 +9,8 @@
 use std::sync::Arc;
 
 use gpui::{
-    App, AppContext, Application, Bounds, KeyBinding, TitlebarOptions, WindowBounds, WindowOptions,
-    actions, point, px, size,
+    App, AppContext, Application, Bounds, Context, KeyBinding, TitlebarOptions, Window,
+    WindowBounds, WindowOptions, actions, point, px, size,
 };
 
 pub mod a11y;
@@ -83,7 +83,17 @@ pub fn install(cx: &mut App) {
     }
     cx.bind_keys(key_bindings());
     menus::install(cx);
-    cx.on_action(|_: &Quit, cx: &mut App| quit(cx));
+    // The action runs inside the update of its window, and `quit_may_go_on` updates the
+    // library window: it waits for the end of that update.
+    cx.on_action(|_: &Quit, cx: &mut App| {
+        cx.defer(|cx| {
+            if quit_may_go_on(cx) {
+                cx.quit();
+            }
+        });
+    });
+    // Quit of the Dock menu, a logout, and a restart of the Mac end the app without `Quit`.
+    cx.on_should_quit(quit_may_go_on);
     cx.on_action(|_: &About, cx: &mut App| {
         about::open(cx);
     });
@@ -137,11 +147,35 @@ pub fn app_bindings() -> Vec<KeyBinding> {
     .collect()
 }
 
-/// Quit (⌘Q, the menu) outside the library window, for example in Settings: the library
-/// window asks first while an import from calibre runs in the app (`window::quit`). The
-/// library window takes a Quit in it itself. Without a library window, or if the library
-/// window cannot take the Quit, the app quits at once.
-fn quit(cx: &mut App) {
+/// Whether a quit may go on now: Quit (⌘Q, the menu) in another window, for example
+/// Settings, or over a view that fills the library window (a book, a comic, the 3D library,
+/// the story), and a quit that the system asks for. While an import from calibre runs in the
+/// app, or "Edit details" has unsaved changes, the library window comes to the front and
+/// asks first (`window::quit`).
+/// The library window takes a Quit over its screens itself. Without a library window, the
+/// quit goes on. It must not run inside an update of the library window: that window then
+/// cannot take the quit, and the quit goes on without the question.
+fn quit_may_go_on(cx: &mut App) -> bool {
+    end_may_go_on(LibraryWindow::close_may_go_on, cx)
+}
+
+/// Ends the app and starts it again, for example in another language. A restart ends the
+/// process as a quit does, so the library window asks first in the same cases
+/// ([`quit_may_go_on`]). It can run inside the update of a window.
+pub(crate) fn restart(cx: &mut App) {
+    cx.defer(|cx| {
+        if end_may_go_on(LibraryWindow::restart_may_go_on, cx) {
+            cx.restart();
+        }
+    });
+}
+
+/// Whether the app may end now: `ask` asks the library window, which comes to the front if
+/// it shows a question.
+fn end_may_go_on(
+    ask: fn(&mut LibraryWindow, &mut Window, &mut Context<LibraryWindow>) -> bool,
+    cx: &mut App,
+) -> bool {
     let library = cx
         .active_window()
         .and_then(|w| w.downcast::<LibraryWindow>())
@@ -150,14 +184,21 @@ fn quit(cx: &mut App) {
                 .iter()
                 .find_map(|w| w.downcast::<LibraryWindow>())
         });
-    let asked = library.is_some_and(|handle| {
+    let goes_on = library.is_none_or(|handle| {
         handle
-            .update(cx, |view, window, cx| view.request_quit(window, cx))
-            .is_ok()
+            .update(cx, |view, window, cx| {
+                let goes_on = ask(view, window, cx);
+                if !goes_on {
+                    window.activate_window();
+                }
+                goes_on
+            })
+            .unwrap_or(true)
     });
-    if !asked {
-        cx.quit();
+    if !goes_on {
+        cx.activate(true);
     }
+    goes_on
 }
 
 /// True if `cx` has a library window open. The app quits when the last one closes; the
@@ -242,7 +283,7 @@ pub fn run(backend: Arc<dyn ryn_api::Backend>, failed: fn(&str) -> !) {
                 view
             });
             // The close of the window ends the app: it asks first while an import runs in
-            // the app (`window::quit`).
+            // the app, or while "Edit details" has unsaved changes (`window::quit`).
             let weak = view.downgrade();
             window.on_window_should_close(cx, move |window, cx| {
                 weak.update(cx, |view, cx| view.close_may_go_on(window, cx))

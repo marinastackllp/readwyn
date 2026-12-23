@@ -95,6 +95,16 @@ impl LibraryWindow {
                 DetailsJob::Failed(message) => {
                     self.state.notices.error(message);
                     self.message_shown(cx);
+                    self.call_result(
+                        None,
+                        cx,
+                        move |backend| {
+                            ryn_view::health::actions::details_jobs_finished(backend, id)
+                        },
+                        move |view, reply, _| {
+                            view.state.fetch_details.apply_found_of_failed(reply, id)
+                        },
+                    );
                 }
                 DetailsJob::Finished => self.call(
                     None,

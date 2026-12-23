@@ -54,6 +54,9 @@ pub(crate) struct ManySheet {
     scroll: gpui::ScrollHandle,
     discard: bool,
     discard_focus: FocusHandle,
+    /// A save of the sheet runs: the sheet waits for its end and takes no input
+    /// ([`LibraryWindow::many_to_change`]).
+    saving: bool,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -383,10 +386,11 @@ impl LibraryWindow {
             subscriptions.push(
                 cx.subscribe(&input, move |this, _, event: &InputEvent, cx| match event {
                     InputEvent::Changed(value) => {
-                        if let Some(sheet) = &mut this.many.sheet {
-                            sheet.form.set_text(text, value.clone());
-                            cx.notify();
-                        }
+                        let Some(sheet) = this.many_to_change() else {
+                            return this.put_back_many_typing(cx);
+                        };
+                        sheet.form.set_text(text, value.clone());
+                        cx.notify();
                     }
                     InputEvent::Submitted(_) => {
                         this.save_many_now(cx);
@@ -399,10 +403,13 @@ impl LibraryWindow {
         for field in [ManyField::Authors, ManyField::Genres, ManyField::Tags] {
             let input = self.many_input(form.placeholder(field), "", cx);
             subscriptions.push(
-                cx.subscribe(&input, move |this, _, event: &InputEvent, cx| {
-                    if let InputEvent::Submitted(typed) = event {
-                        this.add_many_name(field, typed.clone(), cx);
+                cx.subscribe(&input, move |this, _, event: &InputEvent, cx| match event {
+                    InputEvent::Changed(_) => {
+                        if this.many_to_change().is_none() {
+                            this.put_back_many_typing(cx);
+                        }
                     }
+                    InputEvent::Submitted(typed) => this.add_many_name(field, typed.clone(), cx),
                 }),
             );
             names.push((field, input));
@@ -415,6 +422,7 @@ impl LibraryWindow {
             scroll: gpui::ScrollHandle::new(),
             discard: false,
             discard_focus: cx.focus_handle(),
+            saving: false,
             _subscriptions: subscriptions,
         }
     }
@@ -424,8 +432,25 @@ impl LibraryWindow {
         view_open_sheet(self, form, cx);
     }
 
+    /// The sheet to change its input: `None` while its save runs, as for the sheet of one book
+    /// (`edit_to_change`).
+    fn many_to_change(&mut self) -> Option<&mut ManySheet> {
+        self.many.sheet.as_mut().filter(|sheet| !sheet.saving)
+    }
+
+    /// Typing while a save runs changes nothing: the fields show again what the save sends.
+    fn put_back_many_typing(&mut self, cx: &mut Context<Self>) {
+        let Some(sheet) = &self.many.sheet else {
+            return;
+        };
+        for (_, input) in &sheet.names {
+            input.update(cx, |input, cx| input.set_text("", cx));
+        }
+        self.many_changed(cx);
+    }
+
     fn add_many_name(&mut self, field: ManyField, typed: String, cx: &mut Context<Self>) {
-        let Some(sheet) = &mut self.many.sheet else {
+        let Some(sheet) = self.many_to_change() else {
             return;
         };
         let input = sheet.names(field).clone();
@@ -434,35 +459,55 @@ impl LibraryWindow {
         self.many_changed(cx);
     }
 
+    /// Save, Cancel, and Escape take a name that is typed but not yet in its list, as the
+    /// sheet for one book does (`add_typed_names`): the text of the field is in no value of
+    /// the form.
+    pub(crate) fn add_typed_many_names(&mut self, cx: &mut Context<Self>) {
+        let Some(sheet) = &self.many.sheet else {
+            return;
+        };
+        let typed: Vec<(ManyField, String)> = sheet
+            .names
+            .iter()
+            .map(|(field, input)| (*field, input.read(cx).text()))
+            .filter(|(_, name)| !name.trim().is_empty())
+            .collect();
+        for (field, name) in typed {
+            self.add_many_name(field, name, cx);
+        }
+    }
+
     fn remove_many_name(&mut self, field: ManyField, index: usize, cx: &mut Context<Self>) {
-        if let Some(sheet) = &mut self.many.sheet {
+        if let Some(sheet) = self.many_to_change() {
             sheet.form.remove_name(field, index);
         }
         self.many_changed(cx);
     }
 
     fn set_many_mode(&mut self, field: ManyField, mode: Mode, cx: &mut Context<Self>) {
-        if let Some(sheet) = &mut self.many.sheet {
+        if let Some(sheet) = self.many_to_change() {
             sheet.form.set_mode(field, mode);
         }
         self.many_changed(cx);
     }
 
     fn undo_many(&mut self, field: ManyField, cx: &mut Context<Self>) {
-        if let Some(sheet) = &mut self.many.sheet {
+        if let Some(sheet) = self.many_to_change() {
             sheet.form.undo(field);
         }
         self.many_changed(cx);
     }
 
-    /// Cancel and Escape: with changes, the alert "Discard N changes?" asks first.
+    /// Cancel and Escape: with changes, the alert "Discard N changes?" asks first. While a
+    /// save runs, nothing happens: its changes can be in the library already.
     pub fn cancel_many(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.desk.menu.is_some() {
             self.desk.menu = None;
             cx.notify();
             return;
         }
-        let Some(sheet) = &mut self.many.sheet else {
+        self.add_typed_many_names(cx);
+        let Some(sheet) = self.many_to_change() else {
             return;
         };
         if sheet.form.needs_discard_confirm() {
@@ -496,36 +541,59 @@ impl LibraryWindow {
         }
     }
 
-    /// Saves the changed fields of the sheet on every selected book. Returns true if the
-    /// sheet closed.
+    /// Saves the changed fields of the sheet, with each typed name, on every selected book.
+    /// Returns true if the sheet closed: no field changed. Else the sheet stays open with its
+    /// input until the save worked, as the sheet for one book (`edit/sheet_save.rs`).
     fn save_many_now(&mut self, cx: &mut Context<Self>) -> bool {
-        let Some(sheet) = &self.many.sheet else {
+        self.add_typed_many_names(cx);
+        let Some(sheet) = self.many_to_change() else {
             return false;
         };
         let request = match sheet.form.save() {
-            Ok(request) => request,
+            Ok(Some(request)) => request,
+            Ok(None) => {
+                self.many_saved(cx);
+                return true;
+            }
             Err(help) => {
                 self.error(help, cx);
                 return false;
             }
         };
-        self.many.sheet = None;
+        sheet.saving = true;
+        let asked = sheet.focus.clone();
         self.desk.menu = None;
-        self.focus.focus_window = true;
-        let Some(request) = request else {
-            cx.notify();
-            return true;
-        };
-        self.call(
+        self.call_result(
             Some(text!("many-saving")),
             cx,
             move |backend| ryn_view::many::actions::save_many_now(backend, &request),
-            |view, report, cx| {
-                view.state.apply_save_many(report);
-                view.refresh(cx);
+            move |view, result, cx| {
+                let sheet = view.many.sheet.as_mut().filter(|s| s.focus == asked);
+                let shows = sheet.is_some();
+                if let Some(sheet) = sheet {
+                    sheet.saving = false;
+                }
+                match result {
+                    Ok(report) => {
+                        if shows {
+                            view.many_saved(cx);
+                        }
+                        view.state.apply_save_many(report);
+                        view.refresh(cx);
+                    }
+                    Err(error) => view.error(error.message, cx),
+                }
             },
         );
-        true
+        false
+    }
+
+    /// The sheet goes after its save, and the window takes the focus back.
+    fn many_saved(&mut self, cx: &mut Context<Self>) {
+        self.many.sheet = None;
+        self.desk.menu = None;
+        self.focus.focus_window = true;
+        cx.notify();
     }
 
     fn set_selection_status(&mut self, status: Option<ReadingStatus>, cx: &mut Context<Self>) {
@@ -1126,17 +1194,20 @@ impl LibraryWindow {
             .child(head)
             .child(body)
             .child(foot);
-        let discard = sheet.discard.then(|| self.render_many_discard(t, cx));
         Some(
             sheet::backdrop(t, "many-backdrop", SHEET_TOP)
                 .child(dialog)
-                .children(discard)
                 .into_any_element(),
         )
     }
 
-    fn render_many_discard(&self, t: &Theme, cx: &mut Context<Self>) -> AnyElement {
-        let sheet = self.many_sheet();
+    /// The alert "Discard N changes?" of the sheet, as `render_discard` of `edit/sheet.rs`.
+    pub(crate) fn render_many_discard(
+        &self,
+        t: &Theme,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let sheet = self.many.sheet.as_ref().filter(|sheet| sheet.discard)?;
         let keep = sheet::alert_button(
             t,
             "many-discard-keep",
@@ -1148,7 +1219,7 @@ impl LibraryWindow {
         );
         let discard = sheet::alert_button(t, "many-discard", Kind::Normal, text!("many-discard"))
             .on_click(cx.listener(|this, _: &ClickEvent, window, cx| this.close_many(window, cx)));
-        sheet::alert_over_sheet(
+        let alert = sheet::alert_over_sheet(
             t,
             sheet::AlertText {
                 scrim: "many-discard-scrim",
@@ -1161,8 +1232,8 @@ impl LibraryWindow {
         )
         .on_action(
             cx.listener(|this, _: &CloseDialog, window, cx| this.keep_editing_many(window, cx)),
-        )
-        .into_any_element()
+        );
+        Some(alert.into_any_element())
     }
 
     fn render_many_side(&self, t: &Theme) -> Div {
@@ -1392,7 +1463,7 @@ impl LibraryWindow {
             .child(ui::check(t, if on { ui::Check::On } else { ui::Check::Off }).a11y_hidden())
             .child(div().a11y_hidden().child(text!("many-number-in-order")))
             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                if let Some(sheet) = &mut this.many.sheet {
+                if let Some(sheet) = this.many_to_change() {
                     sheet.form.number_in_order = !sheet.form.number_in_order;
                 }
                 cx.notify();
@@ -1599,7 +1670,7 @@ impl LibraryWindow {
                     )
                     .on_click(cx.listener(
                         move |this, _: &ClickEvent, _, cx| {
-                            if let Some(sheet) = &mut this.many.sheet {
+                            if let Some(sheet) = this.many_to_change() {
                                 sheet.form.language = Some(Some(owned.clone()));
                             }
                             this.desk.menu = None;
@@ -1660,7 +1731,7 @@ impl LibraryWindow {
                 .overflow_y_scroll();
             let pick = |genre: Option<ryn_api::Genre>| {
                 cx.listener(move |this: &mut Self, _: &ClickEvent, _, cx| {
-                    if let Some(sheet) = &mut this.many.sheet {
+                    if let Some(sheet) = this.many_to_change() {
                         sheet.form.section = Some(genre);
                     }
                     this.desk.menu = None;

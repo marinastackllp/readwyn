@@ -1,0 +1,113 @@
+//! A review whose save fails goes to the library again by itself, also after the user opened
+//! another book. The first failure gives a toast, and the tries after it give none.
+
+use crate::common;
+
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use common::Shared;
+use common::*;
+use gpui::TestAppContext;
+use ryn_api::*;
+use ryn_ui::LibraryWindow;
+
+const AWAY: &str = "Can't reach the Mac.";
+
+/// A library with two books. `set_review` fails while `away` is true, and `tries` counts
+/// its calls.
+#[derive(Clone, Default)]
+struct TwoBooks {
+    away: Arc<Mutex<bool>>,
+    tries: Arc<Mutex<usize>>,
+    reviews: Shared<(BookId, Option<String>)>,
+}
+
+fn books() -> Vec<BookRow> {
+    vec![
+        row(1, "Middlemarch", &["George Eliot"]),
+        row(2, "Walden", &["Henry David Thoreau"]),
+    ]
+}
+
+impl PartialBackend for TwoBooks {
+    fn libraries(&self) -> ApiResult<Vec<LibraryInfo>> {
+        Ok(vec![library("home", "Home library")])
+    }
+    fn list_books(&self, _: &LibraryId, _: &BookQuery) -> ApiResult<Vec<BookRow>> {
+        Ok(books())
+    }
+    fn facets(&self, _: &LibraryId) -> ApiResult<Facets> {
+        Ok(Facets::default())
+    }
+    fn connection(&self) -> ApiResult<Connection> {
+        Ok(Connection::this_mac("This Mac"))
+    }
+    fn book(&self, _: &LibraryId, book: BookId) -> ApiResult<BookDetail> {
+        let row = books().into_iter().find(|row| row.id == book);
+        row.map(detail).ok_or_else(|| ApiError::other("no book"))
+    }
+    fn device_options(&self) -> ApiResult<DeviceOptions> {
+        Ok(DeviceOptions::default())
+    }
+    fn set_review(&self, _: &LibraryId, book: BookId, review: Option<String>) -> ApiResult<()> {
+        *self.tries.lock().unwrap() += 1;
+        if *self.away.lock().unwrap() {
+            return Err(ApiError::new(ErrorKind::Network, AWAY));
+        }
+        self.reviews.lock().unwrap().push((book, review));
+        Ok(())
+    }
+}
+
+#[test]
+fn a_review_that_did_not_save_goes_again_after_another_book_opened() {
+    let mut cx = TestAppContext::single();
+    let library = TwoBooks::default();
+    let backend: Arc<dyn Backend> = Arc::new(library.clone());
+    cx.update(|cx| {
+        ryn_ui::install(cx);
+        ryn_ui::theme::apply(Appearance::default(), cx);
+    });
+    let (view, vcx) = cx.add_window_view(move |window, cx| LibraryWindow::new(backend, window, cx));
+    vcx.simulate_resize(gpui::size(gpui::px(1280.), gpui::px(800.)));
+    settle(vcx);
+    let wait = |vcx: &mut gpui::VisualTestContext, seconds: u64| {
+        for _ in 0..seconds {
+            vcx.executor().advance_clock(Duration::from_secs(1));
+            vcx.run_until_parked();
+        }
+    };
+    let message = |vcx: &mut gpui::VisualTestContext| {
+        view.read_with(vcx, |v, _| v.state.notices.message.clone())
+    };
+
+    *library.away.lock().unwrap() = true;
+    update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
+    update(&view, vcx, |v, window, cx| v.focus_review(window, cx));
+    vcx.simulate_input("A calm book.");
+    update(&view, vcx, |v, _, cx| v.select_book(BookId(2), cx));
+    settle(vcx);
+    assert_eq!(message(vcx).as_deref(), Some(AWAY), "the toast says why");
+
+    update(&view, vcx, |v, _, _| v.state.notices.message = None);
+    let tries = *library.tries.lock().unwrap();
+    wait(vcx, 40);
+    assert!(
+        *library.tries.lock().unwrap() > tries,
+        "the review goes again"
+    );
+    assert_eq!(message(vcx), None, "a try after the first gives no toast");
+    assert!(library.reviews.lock().unwrap().is_empty());
+
+    *library.away.lock().unwrap() = false;
+    wait(vcx, 40);
+    assert_eq!(
+        *library.reviews.lock().unwrap(),
+        vec![(BookId(1), Some("A calm book.".to_owned()))],
+        "the library has the review once"
+    );
+    let tries = *library.tries.lock().unwrap();
+    wait(vcx, 40);
+    assert_eq!(*library.tries.lock().unwrap(), tries, "nothing goes again");
+}

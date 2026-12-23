@@ -113,6 +113,7 @@ fn dialog(device_path: Option<&str>) -> SyncDialog {
         notes: Vec::new(),
         left_out: Vec::new(),
         left_out_rows: Vec::new(),
+        unread_highlights: Vec::new(),
         notice: None,
     });
     dialog.device = device_path.map(PathBuf::from);
@@ -875,6 +876,7 @@ fn the_other_tab_of_the_review_asks_for_a_preview_with_the_options_of_the_device
             key: None,
             review: None,
             device_seq: 0,
+            seq: 0,
         })
     );
 

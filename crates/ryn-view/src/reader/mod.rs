@@ -27,5 +27,6 @@ pub mod source;
 pub mod structure;
 pub mod text;
 pub mod turn;
+pub mod unsaved;
 
 pub use geometry::TURN_BUTTONS_WIDTH;

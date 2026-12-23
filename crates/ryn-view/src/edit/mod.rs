@@ -1134,7 +1134,8 @@ impl EditForm {
     /// count, the identifiers it lacks, and the cover. It never adds tags. It records the
     /// source of each filled field. Returns the number of fields it filled. A cover that
     /// the user chose in the sheet (an image file or a pasted image) stays: the fetch does
-    /// not fill the cover then.
+    /// not fill the cover then. A description that the user typed in the sheet stays too:
+    /// the "Undo" of the field gives the stored one, so the typed text would be lost.
     ///
     /// A second fetch replaces the first: it first puts back each field that the last
     /// fetch filled and that the user did not change since, then fills the fields. So the
@@ -1146,6 +1147,7 @@ impl EditForm {
         let cover_before = self.cover.clone();
         let cover_with_metadata_before = self.cover_with_metadata;
         let estimate = self.pages_estimated && self.values.pages == self.stored.pages;
+        let description = description.filter(|_| !self.has_typed_description());
         let mut fetched = self.values.fill_from(lookup, description, estimate);
         if self.has_chosen_cover() {
             fetched.fields.retain(|(field, _)| *field != Field::Cover);
@@ -1201,6 +1203,14 @@ impl EditForm {
                 }
             }
         }
+    }
+
+    /// True if the form holds a description that is not the stored one. After
+    /// [`EditForm::put_back_last_fetch`] the user typed it: no fetch gave it. An empty
+    /// field holds no text of the user.
+    fn has_typed_description(&self) -> bool {
+        !self.values.description.trim().is_empty()
+            && self.values.differs(&self.stored, &Field::Description)
     }
 
     /// True if the form holds a new cover that the user chose: an image file or a pasted
@@ -1390,7 +1400,8 @@ impl EditForm {
     }
 }
 
-/// What "Save" of the sheet does ([`EditForm::save`]). The sheet closes in both cases.
+/// What "Save" of the sheet does ([`EditForm::save`]). The sheet closes in both cases: after a
+/// save, once the library has the changes.
 #[derive(Debug, Clone)]
 pub enum EditSave {
     /// No field changed: nothing is saved.
@@ -1465,8 +1476,14 @@ impl ViewState {
 #[path = "mod_chosen_cover_tests.rs"]
 mod chosen_cover_tests;
 #[cfg(test)]
+#[path = "mod_empty_title_tests.rs"]
+mod empty_title_tests;
+#[cfg(test)]
 #[path = "mod_more_tests.rs"]
 mod more_tests;
 #[cfg(test)]
 #[path = "mod_tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "mod_typed_description_tests.rs"]
+mod typed_description_tests;

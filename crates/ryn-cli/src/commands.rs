@@ -782,7 +782,11 @@ pub static COMMANDS: &[Command] = &[
                 "A new book that starts at ENTRY of the outline, with TITLE (by default, the label of the entry).",
             ),
             APPLY,
-            Opt::flag("--remove-book", "Removes the book after the split."),
+            Opt::flag(
+                "--remove-book",
+                "Removes the book after the split, with its highlights, progress, and reads. With --apply, it needs --yes.",
+            ),
+            YES,
         ],
         run: extras::book_split,
     },
@@ -1458,7 +1462,7 @@ pub static COMMANDS: &[Command] = &[
     Command {
         path: &["duplicates", "merge"],
         args: "GROUP",
-        summary: "Merges a group of duplicates into its first book, as the window does. GROUP is the ID of a book of the group. Shows the merge without --apply.",
+        summary: "Merges a group of duplicates into its first book, as the window does. GROUP is the ID of a book of this group alone: a book of two groups is refused. Shows the merge without --apply.",
         options: &[
             APPLY,
             Opt::value("--keep", "ID", "Keeps this book of the group instead."),

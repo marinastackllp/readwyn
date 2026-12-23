@@ -80,8 +80,9 @@ pub struct IntroSheet {
     opened_on: IntroStep,
     /// The chosen size of Larger text on the sheet of the choices.
     larger_text_focus: FocusHandle,
-    /// The reader settings, once loaded: "Easy-to-read books" and "Stronger contrast"
-    /// change them.
+    /// The reader settings as they are now, once loaded: "Easy-to-read books" and "Stronger
+    /// contrast" change them. A change in Settings or in a book over the sheet comes here
+    /// ([`LibraryWindow::set_intro_reader`]).
     reader: Option<ReaderSettings>,
     /// The scroll of the picture of a slide and of the choices: the fade at their lower
     /// edge shows while more is under it.
@@ -132,9 +133,13 @@ fn first_run_spoken(id: &str) -> &'static str {
 impl LibraryWindow {
     /// Starts the first run if the user has not seen it: at the start of the app. The app
     /// calls it in `ryn_ui::run`, not in `LibraryWindow::new`: the tests that make a window do
-    /// not see the first run.
+    /// not see the first run. If the stored appearance did not read, the app does not know
+    /// whether the user saw it: the first run does not show, and a toast says the fault.
     pub fn start_first_run(&mut self, cx: &mut Context<Self>) {
-        if !crate::a11y::choices(cx).introduced {
+        if let Some(error) = ryn_view::settings::actions::unread_appearance() {
+            self.state.notices.error(error.message);
+            self.message_shown(cx);
+        } else if !crate::a11y::choices(cx).introduced {
             self.open_intro(Intro::first_run(), cx);
         }
     }
@@ -154,13 +159,27 @@ impl LibraryWindow {
             picture_scroll: ScrollHandle::new(),
             choices_scroll: ScrollHandle::new(),
         });
+        self.load_intro_reader(cx);
+        cx.notify();
+    }
+
+    /// Reads the reader settings that the choices of the sheet change.
+    fn load_intro_reader(&mut self, cx: &mut Context<Self>) {
         self.call(None, cx, actions::load_reader, |this, reader, cx| {
-            if let Some(sheet) = &mut this.intro {
-                sheet.reader = Some(reader);
-                cx.notify();
+            // A change that came during the read is newer than its reply.
+            if this.intro.as_ref().is_some_and(|s| s.reader.is_none()) {
+                this.set_intro_reader(reader, cx);
             }
         });
-        cx.notify();
+    }
+
+    /// Gives the sheet the reader settings as they are now: a choice of the sheet stores
+    /// them all, so an old copy would undo what the user chose in another place.
+    pub(crate) fn set_intro_reader(&mut self, reader: ReaderSettings, cx: &mut Context<Self>) {
+        if let Some(sheet) = &mut self.intro {
+            sheet.reader = Some(reader);
+            cx.notify();
+        }
     }
 
     /// "Next" or Return: the next step, or the end after the last slide.
@@ -221,14 +240,15 @@ impl LibraryWindow {
         }
     }
 
-    /// Turns the choice `id` over, as Settings › Accessibility does.
+    /// Turns the choice `id` over, as Settings › Accessibility does. While the reader
+    /// settings have not read, the sheet reads them again and stores no change of them: a
+    /// save writes them all, so it would put the defaults over the settings of the user.
     fn toggle_intro_choice(&mut self, id: &'static str, cx: &mut Context<Self>) {
-        let reader = self
-            .intro
-            .as_ref()
-            .and_then(|s| s.reader)
-            .unwrap_or_default();
-        if let Some(next) = crate::settings::accessibility::toggle(id, cx, reader) {
+        let read = self.intro.as_ref().and_then(|s| s.reader);
+        let next = crate::settings::accessibility::toggle(id, cx, read.unwrap_or_default());
+        if next.is_some() && read.is_none() {
+            self.load_intro_reader(cx);
+        } else if let Some(next) = next {
             if let Some(sheet) = &mut self.intro {
                 sheet.reader = Some(next);
             }
@@ -670,3 +690,7 @@ pub fn show_in_library_window(cx: &mut App) {
         show_again(view, cx);
     });
 }
+
+#[cfg(test)]
+#[path = "reader_unread_tests.rs"]
+mod reader_unread_tests;

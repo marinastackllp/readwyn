@@ -265,7 +265,7 @@ impl ryn_api::PartialBackend for OneBook {
 
 #[test]
 fn the_open_of_a_book_reads_the_chapter_of_its_place() {
-    let (opened, _) = open_reader_with(&OneBook { fail: false }, &target()).unwrap();
+    let (opened, _) = open_reader_with(&OneBook { fail: false }, &target(), false).unwrap();
     let Opened::Book(_, Some(first)) = opened else {
         panic!("a book with its first chapter");
     };
@@ -274,6 +274,65 @@ fn the_open_of_a_book_reads_the_chapter_of_its_place() {
 
 #[test]
 fn a_failed_read_of_the_first_chapter_still_opens_the_book() {
-    let (opened, _) = open_reader_with(&OneBook { fail: true }, &target()).unwrap();
+    let (opened, _) = open_reader_with(&OneBook { fail: true }, &target(), false).unwrap();
     assert!(matches!(opened, Opened::Book(_, None)));
+}
+
+/// A backend with one book, or one comic, that opens only in private reading.
+struct OnlyPrivately {
+    format: Format,
+}
+
+impl ryn_api::PartialBackend for OnlyPrivately {
+    fn book(&self, _: &LibraryId, _: BookId) -> ApiResult<BookDetail> {
+        let mut found = detail("A book");
+        found.row.formats = vec![self.format];
+        Ok(found)
+    }
+
+    fn open_reader(&self, _: &LibraryId, _: BookId) -> ApiResult<ReaderBook> {
+        Err(ryn_api::ApiError::other("not private"))
+    }
+
+    fn open_reader_privately(&self, library: &LibraryId, book: BookId) -> ApiResult<ReaderBook> {
+        ryn_api::PartialBackend::open_reader(&OneBook { fail: false }, library, book)
+    }
+
+    fn open_comic_privately(&self, _: &LibraryId, book: BookId) -> ApiResult<ComicBook> {
+        Ok(ComicBook {
+            book,
+            title: "A comic".into(),
+            pages: vec![],
+            direction: Default::default(),
+            position: None,
+            series: None,
+            bookmarks: vec![],
+        })
+    }
+
+    fn reader_settings(&self) -> ApiResult<ReaderSettings> {
+        Ok(ReaderSettings::default())
+    }
+}
+
+/// The server keeps no trace of a private reading only if the open says that it is private.
+#[test]
+fn a_private_reading_opens_the_book_privately() {
+    for format in [Format::Epub, Format::Cbz] {
+        let backend = OnlyPrivately { format };
+        assert!(open_reader_with(&backend, &target(), true).is_ok());
+        assert!(open_reader_with(&backend, &target(), false).is_err());
+    }
+    let backend = OnlyPrivately {
+        format: Format::Epub,
+    };
+    for private in [true, false] {
+        let request = crate::library3d::PrepareRequest {
+            library: LibraryId("a".into()),
+            book: BookId(1),
+            private,
+        };
+        let opened = crate::library3d::actions::prepare_reader(&backend, &request);
+        assert_eq!(opened.is_ok(), private);
+    }
 }

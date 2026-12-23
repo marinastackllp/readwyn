@@ -12,6 +12,7 @@ test-support = []
 
 [dependencies]
 ryn-api.workspace = true
+ryn-hash.workspace = true
 ryn-parse.workspace = true
 # The fold of the library search, which ignores case and accents (`ryn_search::loose`).
 ryn-search.workspace = true

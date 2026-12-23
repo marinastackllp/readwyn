@@ -215,6 +215,92 @@ fn mut_a_kobo_last_read_without_a_percentage_is_an_extra_field() {
     assert_eq!(dune.extra.get("#kobo_last_read"), None);
 }
 
+/// The extra field `key` of a book.
+fn extra<'a>(detail: &'a BookDetail, key: &str) -> Option<&'a str> {
+    detail.extra.get(key).map(String::as_str)
+}
+
+#[test]
+fn a_value_that_its_native_field_cannot_take_is_an_extra_field() {
+    let labels = [
+        "kobo_percent_read",
+        "kobo_time_spent_reading",
+        "kobo_rest_of_book_estimate",
+        "page_count",
+        "word_count",
+    ];
+    let columns = labels.map(|label| CustomColumn::new(label, label, "text", false));
+    let texts = ["45%", "3 hours", "20 min", "1,024", "90 000 words"];
+    // Each number is out of the range of its field.
+    let numbers = [("page_count", "4294967297"), ("word_count", "-1")];
+    let (_dir, store) = import_custom("no_native_form", columns.to_vec(), |books| {
+        for (label, text) in labels.into_iter().zip(texts) {
+            set(books, 1, label, CustomValue::Text(text.into()));
+        }
+        for (label, number) in numbers {
+            set(books, 2, label, CustomValue::Text(number.into()));
+        }
+    });
+    let dune = detail(&store, 1);
+    assert_eq!(dune.row.percent_read, None);
+    assert_eq!((dune.page_count, dune.word_count), (None, None));
+    let kept = labels.map(|label| extra(&dune, &format!("#{label}")));
+    assert_eq!(kept, texts.map(Some));
+    let second = detail(&store, 2);
+    assert_eq!((second.page_count, second.word_count), (None, None));
+    for (label, number) in numbers {
+        assert_eq!(extra(&second, &format!("#{label}")), Some(number));
+    }
+}
+
+#[test]
+fn a_list_in_a_column_with_a_native_field_is_an_extra_field() {
+    let (_dir, store) = import_custom(
+        "list_no_native_form",
+        vec![CustomColumn::new("page_count", "Pages", "text", true)],
+        |books| {
+            let pages = CustomValue::Texts(vec!["412".into(), "530".into()]);
+            set(books, 1, "page_count", pages);
+        },
+    );
+    let dune = detail(&store, 1);
+    assert_eq!(dune.page_count, None);
+    assert_eq!(extra(&dune, "#page_count"), Some("412, 530"));
+}
+
+#[test]
+fn a_kobo_last_read_that_dates_no_progress_is_an_extra_field() {
+    let columns = ["kobo_percent_read", "kobo_last_read"]
+        .map(|label| CustomColumn::new(label, label, "text", false));
+    let date = "2024-02-03 04:05:06+00:00";
+    let (_dir, store) = import_custom("last_read_text", columns.to_vec(), |books| {
+        for (id, percent, last_read) in
+            [(1, "45%", date), (2, "45", "last summer"), (3, "45", date)]
+        {
+            set(
+                books,
+                id,
+                "kobo_percent_read",
+                CustomValue::Text(percent.into()),
+            );
+            set(
+                books,
+                id,
+                "kobo_last_read",
+                CustomValue::Text(last_read.into()),
+            );
+        }
+    });
+    // The percentage is no number, so there is no progress record with the date.
+    assert_eq!(extra(&detail(&store, 1), "#kobo_last_read"), Some(date));
+    // The progress record cannot take a text that is no date.
+    let second = detail(&store, 2);
+    assert_eq!(second.row.percent_read, Some(45.0));
+    assert_eq!(extra(&second, "#kobo_last_read"), Some("last summer"));
+    // The date is the time of the progress record.
+    assert_eq!(extra(&detail(&store, 3), "#kobo_last_read"), None);
+}
+
 /// The documented order of the records of one book: the book, metadata, files, reading
 /// data, then extra fields.
 fn category(event: &Event) -> u8 {

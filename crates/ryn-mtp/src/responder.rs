@@ -99,7 +99,9 @@ pub trait Responder: Send {
     fn model(&mut self) -> Option<String>;
     /// The free and total space of the storage.
     fn space(&mut self) -> Result<Space, MtpError>;
-    /// The entries of the folder `folder`. [`MtpError::NotFound`] if it is not there.
+    /// The entries of the folder `folder`. [`MtpError::NotFound`] only if the listing of its
+    /// parent does not name it. A folder that does not read, or with an object that the
+    /// device does not describe, gives another fault.
     fn list(&mut self, folder: &str) -> Result<Vec<Entry>, MtpError>;
     /// Forgets each folder that the responder listed: the next list asks the device.
     fn forget(&mut self);
@@ -202,12 +204,30 @@ fn download_bounded(
     bound.transfer(collect(chunks_of(download), from, len, whole))
 }
 
-/// The objects of the folder `parent`, as `Storage::list_objects` of `mtp-rs` gives them:
-/// an object that the device does not describe is left out, but a folder whose objects all
-/// fail gives the fault of the first. The start of the listing and each later description
-/// each have the call limit ([`Bound::ask`]). On a device with `GetObjectPropList`, the
-/// start is the whole listing of a folder other than the root ([`Limits`]). The outer
-/// error is a drop at the limit.
+/// The object of `item`, one item of a listing, or the fault of an object that the device
+/// lists and does not describe. Over USB, `mtp-rs` gives such an object as
+/// [`ListingItem::Skipped`]. On Windows it gives an object with an empty name, no size, and
+/// no time (`read_object_info` of its Windows Portable Devices backend): no file and no
+/// folder of a device has an empty name.
+fn described(item: Result<ListingItem, mtp_rs::Error>) -> Result<ObjectInfo, mtp_rs::Error> {
+    match item? {
+        ListingItem::Object(object) if object.filename.is_empty() => Err(mtp_rs::Error::Other {
+            // Not UI text: the detail of the message `mtp-other`, for the log.
+            detail: "the device listed an object and gave no name for it".to_owned(),
+        }),
+        ListingItem::Object(object) => Ok(object),
+        ListingItem::Skipped(skip) => Err(skip.error),
+    }
+}
+
+/// The objects of the folder `parent`. An object that the device lists and does not
+/// describe gives its fault ([`described`]): the folder did not read. A list without the
+/// object says that its file is gone from the device: the mirror then drops its copy, and a
+/// sync removes the highlights of the book from the library (`docs/process.md`, "The data
+/// of the user"). The start of the listing and each later description each have the call
+/// limit ([`Bound::ask`]). On a device with `GetObjectPropList`, the start is the whole
+/// listing of a folder other than the root ([`Limits`]). The outer error is a drop at the
+/// limit.
 fn list_bounded(
     storage: &Storage,
     parent: Option<ObjectHandle>,
@@ -219,20 +239,27 @@ fn list_bounded(
     };
     // No capacity from the count that the device names: it is not bounded.
     let mut objects = Vec::new();
-    let mut skipped = None;
     while let Some(item) = bound.ask(listing.next())? {
-        match item {
-            Ok(ListingItem::Object(object)) => objects.push(object),
-            Ok(ListingItem::Skipped(skip)) => {
-                skipped.get_or_insert(skip.error);
-            }
+        match described(item) {
+            Ok(object) => objects.push(object),
             Err(e) => return Ok(Err(e)),
         }
     }
-    match skipped {
-        Some(e) if objects.is_empty() => Ok(Err(e)),
-        _ => Ok(Ok(objects)),
-    }
+    Ok(Ok(objects))
+}
+
+/// The storage of a device that shows `storages`. An MTP Kindle and an Android Tolino show
+/// one: the user storage. A device that shows none (its file transfer is off) is busy: it is
+/// not a device without files.
+fn user_storage(storages: Vec<Storage>) -> Result<Storage, MtpError> {
+    storages.into_iter().next().ok_or(MtpError::Busy)
+}
+
+/// True if the device no longer knows the handle or the storage of the request. Android
+/// gives its objects new handles after a media scan: a new listing of the parent gives the
+/// new handle, or shows that the object left.
+fn stale(error: &mtp_rs::Error) -> bool {
+    matches!(error, mtp_rs::Error::StaleHandle | mtp_rs::Error::NotFound)
 }
 
 /// Opens the session of a device: the future runs on the thread of the device, and drops
@@ -346,7 +373,7 @@ impl Session {
                 self.settle = false;
                 Ok(())
             }
-            Err(e) => Err(self.fail(MtpError::of(e, ""))),
+            Err(e) => Err(self.fail(MtpError::unread(e, ""))),
         }
     }
 
@@ -356,16 +383,12 @@ impl Session {
             let device = self
                 .bound
                 .transfer((self.opener)())?
-                .map_err(|e| MtpError::of(e, ""))?;
+                .map_err(|e| MtpError::unread(e, ""))?;
             let storages = self
                 .bound
                 .ask(device.storages())?
-                .map_err(|e| MtpError::of(e, ""))?;
-            // An MTP Kindle and an Android Tolino show one storage: the user storage.
-            let storage = storages
-                .into_iter()
-                .next()
-                .ok_or_else(|| MtpError::NotFound(String::new()))?;
+                .map_err(|e| MtpError::unread(e, ""))?;
+            let storage = user_storage(storages)?;
             self.listings.clear();
             // The edits of an earlier session went with it.
             self.settle = false;
@@ -386,10 +409,33 @@ impl Session {
         error
     }
 
+    /// The objects of the folder `folder`, from its last listing or from the device. If the
+    /// device no longer knows the folder that the listing of its parent named ([`stale`]),
+    /// the parent lists again, and the folder once more. [`MtpError::NotFound`] only if the
+    /// listing of the parent does not name the folder: a second failure is a fault that
+    /// stops the caller ([`MtpError::unread`]).
     fn objects(&mut self, folder: &str) -> Result<Vec<ObjectInfo>, MtpError> {
         if let Some(objects) = self.listings.get(folder) {
             return Ok(objects.clone());
         }
+        let listed = match self.list_objects(folder)? {
+            Err(e) if stale(&e) => {
+                self.listings.remove(split(folder).0);
+                self.list_objects(folder)?
+            }
+            listed => listed,
+        };
+        let objects = listed.map_err(|e| self.fail(MtpError::unread(e, folder)))?;
+        self.listings.insert(folder.to_owned(), objects.clone());
+        Ok(objects)
+    }
+
+    /// One listing of `folder` by the device. The inner error is the answer to this listing;
+    /// the outer error is a fault of a folder above it, or a drop at the limit.
+    fn list_objects(
+        &mut self,
+        folder: &str,
+    ) -> Result<Result<Vec<ObjectInfo>, mtp_rs::Error>, MtpError> {
         let parent = if folder.is_empty() {
             None
         } else {
@@ -400,13 +446,7 @@ impl Session {
             Some(object.handle)
         };
         let bound = self.bound;
-        let storage = self.storage()?;
-        let objects = match list_bounded(storage, parent, bound)? {
-            Ok(objects) => objects,
-            Err(e) => return Err(self.fail(MtpError::of(e, folder))),
-        };
-        self.listings.insert(folder.to_owned(), objects.clone());
-        Ok(objects)
+        list_bounded(self.storage()?, parent, bound)
     }
 
     fn object(&mut self, path: &str) -> Result<ObjectInfo, MtpError> {
@@ -475,14 +515,25 @@ impl Session {
         }
     }
 
+    /// Deletes the object at `path`. If the device no longer knows the handle of the last
+    /// listing ([`stale`]), the folder lists again, and the delete runs once more.
+    /// [`MtpError::NotFound`] only if the folder does not name the object.
     fn delete(&mut self, path: &str) -> Result<(), MtpError> {
+        let deleted = match self.delete_object(path)? {
+            Err(e) if stale(&e) => self.delete_object(path)?,
+            deleted => deleted,
+        };
+        deleted.map_err(|e| self.fail(MtpError::unread(e, path)))
+    }
+
+    /// One delete of the object at `path` by the device; the next use of its folder lists
+    /// it again. The inner error is the answer to the delete.
+    fn delete_object(&mut self, path: &str) -> Result<Result<(), mtp_rs::Error>, MtpError> {
         let object = self.object(path)?;
-        let storage = self.storage()?;
-        let deleted = block_on(storage.delete(object.handle));
-        let (folder, _) = split(path);
-        self.listings.remove(folder);
+        let deleted = block_on(self.storage()?.delete(object.handle));
+        self.listings.remove(split(path).0);
         self.listings.remove(path);
-        deleted.map_err(|e| self.fail(MtpError::of(e, path)))
+        Ok(deleted)
     }
 }
 
@@ -624,7 +675,7 @@ impl Responder for MtpResponder {
                     return Err(MtpError::Gone);
                 };
                 if let Err(e) = bound.ask(storage.refresh())? {
-                    return Err(session.fail(MtpError::of(e, "")));
+                    return Err(session.fail(MtpError::unread(e, "")));
                 }
                 let info = storage.info();
                 Ok(Space {
@@ -739,3 +790,11 @@ impl Drop for MtpResponder {
 #[cfg(test)]
 #[path = "responder_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "responder_undescribed_tests.rs"]
+mod undescribed_tests;
+
+#[cfg(test)]
+#[path = "responder_moved_folder_tests.rs"]
+mod moved_folder_tests;

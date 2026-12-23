@@ -596,6 +596,34 @@ fn the_first_highlight_of_the_tab_says_open_in_notebook() {
     );
 }
 
+/// The next highlight takes the place of a deleted one: the second click of a double click
+/// on "Delete highlight" does not delete it too, so Undo restores the one that the user
+/// chose, with its note.
+#[test]
+fn a_double_click_on_delete_deletes_only_that_highlight_and_undo_restores_it() {
+    let mut cx = TestAppContext::single();
+    let mut first = anchored("rain", 100, 140, HighlightColor::Yellow);
+    first.note = Some("Read it again".into());
+    let mut list = vec![first];
+    list.extend(two_highlights());
+    let (view, vcx) = open_tab(&mut cx, list);
+    let shown = |vcx: &mut VisualTestContext| {
+        view.read_with(vcx, |v, _| {
+            let detail = v.state.book.detail.as_ref().expect("the book");
+            let of = |a: &Annotation| (a.id.clone(), a.note.clone());
+            detail.annotations.iter().map(of).collect::<Vec<_>>()
+        })
+    };
+    let at = bounds(vcx, "delete-annotation 0").center();
+    double_click_at(vcx, at);
+    let others = [("tea".to_owned(), None), ("gulls".to_owned(), None)];
+    assert_eq!(shown(vcx), others);
+    update(&view, vcx, |v, _, cx| v.undo_delete(cx));
+    settle(vcx);
+    let back = ("rain".to_owned(), Some("Read it again".to_owned()));
+    assert!(shown(vcx).contains(&back), "{:?}", shown(vcx));
+}
+
 /// An Undo that fails says why and keeps Undo, in the Notebook and on the page of a book: the
 /// deleted highlight and its note come back when the user tries again. The message waits for
 /// the user (`docs/process.md`, "The data of the user").
@@ -749,4 +777,31 @@ fn an_undo_that_failed_shows_again_after_the_toast_over_it() {
 
     click_on(vcx, "toast-dismiss");
     assert_eq!(toast(vcx), (None, false), "the user gave up the Undo");
+}
+
+/// A delete in the window without a failure: its Undo ends after the time of its toast, also
+/// if a book opens over the toast.
+#[test]
+fn the_undo_of_a_delete_ends_after_its_time_under_a_reader() {
+    for screen in [Screen::Notebook, Screen::Book] {
+        let mut cx = TestAppContext::single();
+        let mut backend = annotated_middlemarch(two_highlights());
+        let chapter = chapter(PROSE, 40, Vec::new());
+        backend.reader = Some((reader_book("Middlemarch", &chapter, 1), chapter));
+        let (view, vcx) = open(&mut cx, backend, Appearance::default(), 1280., 800.);
+        update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
+        go_to_highlights(&view, vcx, screen);
+        update(&view, vcx, |v, _, cx| v.delete_annotation(0, cx));
+        let toast = |vcx: &mut VisualTestContext| {
+            view.read_with(vcx, |v, _| v.state.notices.message.clone())
+        };
+        assert_eq!(toast(vcx).as_deref(), Some("Highlight deleted."));
+        update(&view, vcx, |v, window, cx| v.open_reader(window, cx));
+        assert!(view.read_with(vcx, |v, _| v.reader.is_some()), "{screen:?}");
+        vcx.executor().advance_clock(Duration::from_secs(6));
+        settle(vcx);
+        update_reader(&view, vcx, |r, _, cx| r.close_book(cx));
+        assert_eq!(toast(vcx), None, "{screen:?}");
+        assert!(view.read_with(vcx, |v, _| v.state.book.pending_undos.is_empty()));
+    }
 }

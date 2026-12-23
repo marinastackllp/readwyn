@@ -5,7 +5,7 @@
 //! Readwyn → Device carries nothing: a send puts the books on the device.
 
 use ryn_text::text;
-use std::collections::HashMap;
+use std::collections::HashSet;
 
 use ryn_api::{ApiResult, DeviceFeature, Format, UnavailableFeature};
 use ryn_device::android_tolino::{AndroidTolino, notes};
@@ -22,6 +22,9 @@ pub(crate) struct TolinoState {
     /// The entries of `notes.txt` whose form the parser does not know
     /// (`ryn_device::android_tolino::notes::Notes::unknown`).
     pub unknown: usize,
+    /// The paths of the books with an entry that names two books
+    /// ([`ryn_device::titles::ByTitle::shared`]).
+    pub shared: HashSet<String>,
 }
 
 /// The parts of the sync that an Android Tolino lacks, each with its reason, in the order of
@@ -72,20 +75,25 @@ pub(crate) fn unavailable(tolino: &AndroidTolino) -> Vec<UnavailableFeature> {
     out
 }
 
-/// The books on the storage ([`AndroidTolino::book_paths`]). The title and the author come
-/// from the list of calibre, else from the package of an EPUB, else the title is the name
-/// of the file. The device adds every file of a searched folder, so each book counts as
-/// one that the device has.
+/// The books on the storage ([`AndroidTolino::book_paths`]). The title and the author come,
+/// each on its own, from the list of calibre, else from the package of an EPUB, else the
+/// title is the name of the file. A book without its author would match a library book of
+/// the same title by another author ([`ryn_device::calibre::match_books`]). The device adds
+/// every file of a searched folder, so each book counts as one that the device has.
 pub(crate) fn list_books(tolino: &AndroidTolino, calibre: &[CalibreEntry]) -> Vec<DeviceBook> {
     let calibre = CalibreIndex::new(calibre);
     tolino
         .book_paths()
         .into_iter()
         .map(|path| {
-            let (title, author) = match calibre.get(false, &path) {
-                Some(entry) if !entry.title.is_empty() => (Some(entry.title.clone()), None),
-                _ => package_names(tolino, &path),
-            };
+            let entry = calibre.get(false, &path);
+            let mut title = entry.map(|e| e.title.clone()).filter(|t| !t.is_empty());
+            let mut author = entry.and_then(|e| e.authors.clone());
+            if title.is_none() || author.is_none() {
+                let package = package_names(tolino, &path);
+                title = title.or(package.0);
+                author = author.or(package.1);
+            }
             DeviceBook {
                 title: title.unwrap_or_else(|| file_stem(&path)),
                 attribution: author,
@@ -149,11 +157,10 @@ pub(crate) fn read_state(tolino: &AndroidTolino) -> ApiResult<TolinoState> {
             (book.path.clone(), names)
         })
         .collect();
-    let by_book: HashMap<String, Vec<&notes::NoteEntry>> =
-        ryn_device::titles::by_title(&found.entries, |e| e.title.as_str(), &names);
+    let by_book = ryn_device::titles::by_title(&found.entries, |e| e.title.as_str(), &names);
     let mut annotations = Vec::new();
     for book in &books {
-        if let Some(entries) = by_book.get(&book.path) {
+        if let Some(entries) = by_book.found.get(&book.path) {
             annotations.extend(notes::annotations(&book.path, entries));
         }
     }
@@ -162,5 +169,6 @@ pub(crate) fn read_state(tolino: &AndroidTolino) -> ApiResult<TolinoState> {
         calibre,
         annotations,
         unknown: found.unknown,
+        shared: by_book.shared,
     })
 }

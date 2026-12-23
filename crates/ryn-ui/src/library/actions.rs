@@ -93,12 +93,15 @@ impl LibraryWindow {
     /// Stores what the close of a reader stores, then lists the library again, in one call:
     /// the list reads what the close wrote (`ryn_view::library::actions::refresh_after_close`).
     /// If the close stored a note, the highlights that the page or the Notebook loaded
-    /// meanwhile can be older: they load again.
+    /// meanwhile can be older: they load again. If the store of the note failed, the toast
+    /// says why.
     pub(crate) fn refresh_after_close(&mut self, close: BookClose, cx: &mut Context<Self>) {
-        let noted = close.note.is_some();
+        let note = close.note.clone();
         self.refresh_with(Some(close), cx, move |view, cx| {
-            if noted {
-                view.reload_annotations(cx);
+            let Some(note) = note else { return };
+            match note.failure() {
+                Some(why) => view.say(why, true, cx),
+                None => view.reload_annotations(cx),
             }
         });
     }
@@ -118,7 +121,7 @@ impl LibraryWindow {
                         ryn_view::reader::place::finish_close(backend, &close);
                         Ok(())
                     },
-                    |_, (), _| {},
+                    move |view, (), cx| then(view, cx),
                 );
             }
             cx.notify();
@@ -156,13 +159,13 @@ impl LibraryWindow {
             self.close_library_sheets(cx);
         }
         self.clear_many_books();
+        self.leave_highlights(cx);
         let loads = self.state.choose_library(id);
         crate::shared::publish(
             crate::shared::Change::CurrentLibrary(self.state.library.current.clone()),
             cx,
         );
         self.desk.menu = None;
-        self.annotations = None;
         self.run_library_loads(loads, cx);
         // The switch ended the search of the highlights and notes: the query of the field
         // searches the new library.
@@ -180,21 +183,40 @@ impl LibraryWindow {
     /// focus back from a sheet that closed.
     pub(crate) fn close_library_sheets(&mut self, cx: &mut Context<Self>) {
         let open = self.state.shows_library_sheet()
-            || self.edit.is_some()
-            || self.smart.is_some()
             || self.annotations.is_some()
-            || self.many.sheet.is_some()
-            || self.many.remove
-            || self.omnibus.merge.is_some()
-            || self.omnibus.split.is_some();
+            || self.shows_window_sheet();
         self.clear_many_books();
         self.edit = None;
         self.smart = None;
-        self.annotations = None;
+        self.leave_highlights(cx);
         self.stop_audiobook_sample(cx);
         if open {
             self.focus.focus_window = true;
         }
+    }
+
+    /// True while a sheet or an alert of books that the window holds shows: the edit sheet,
+    /// the sheets of many books, or the smart shelf sheet.
+    fn shows_window_sheet(&self) -> bool {
+        self.edit.is_some()
+            || self.smart.is_some()
+            || self.many.sheet.is_some()
+            || self.many.remove
+            || self.omnibus.merge.is_some()
+            || self.omnibus.split.is_some()
+    }
+
+    /// True if a sheet on books of `library` can show now, without a step of the user: the
+    /// window shows that library, no book is open in the reader, and no other sheet or alert
+    /// shows.
+    pub(crate) fn has_room_for_sheet(&self, library: &LibraryId) -> bool {
+        self.library().as_ref() == Some(library)
+            && self.reader.is_none()
+            && self.comic.is_none()
+            && self.import.is_none()
+            && self.intro.is_none()
+            && !self.state.shows_sheet_over_screen()
+            && !self.shows_window_sheet()
     }
 
     /// Gives each book in an older format of the current library its converted EPUB 3,

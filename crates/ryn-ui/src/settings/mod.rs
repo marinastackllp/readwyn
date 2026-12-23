@@ -804,10 +804,11 @@ impl SettingsWindow {
                 self.state.apply_detected_devices(devices.clone());
                 cx.notify();
             }
+            Change::HighlightUndone { .. } => {}
             Change::Server => self.reload_list(TabLoad::Devices, cx),
             // Settings shows the change when the library window publishes
             // `Change::CurrentLibrary`.
-            Change::ImportCalibre | Change::OpenLibrary(_) => {}
+            Change::ImportCalibre | Change::OpenLibrary(_) | Change::NoteNotStored(_) => {}
             Change::Library3d(settings) => {
                 self.state.apply_library3d(settings.clone());
                 cx.notify();
@@ -1986,3 +1987,6 @@ mod tests;
 pub(super) fn one_column(window: &Window) -> bool {
     f32::from(window.viewport_size().width) < ONE_COLUMN_BELOW
 }
+#[cfg(test)]
+#[path = "unread_tests.rs"]
+mod unread_tests;

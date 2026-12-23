@@ -15,11 +15,11 @@ use ryn_api::calls::*;
 use ryn_api::{
     AddReport, Annotation, ApiError, ApiResult, AuthStart, BookDetail, BookEdit, BookId, BookQuery,
     BookRow, CompactReport, CoverImage, CoverSource, DeviceContents, DeviceInfo, DeviceOptions,
-    EditReport, ErrorKind, Facets, FetchReport, Filter, Format, HighlightChange, ImportReport,
-    LibraryId, LibraryInfo, MetadataLookup, NewHighlight, ReaderBook, ReaderSettings,
-    ReadingPosition, ReadingStatus, RenderChapter, SendReport, ServiceChange, ServiceInfo,
-    ServiceKey, ServiceProgressSent, ServiceSyncPreview, ServiceSyncReport, SyncChoices,
-    SyncDirection, SyncPreview, SyncReport, WordCountReport,
+    EditReport, Facets, FetchReport, Filter, Format, HighlightChange, ImportReport, LibraryId,
+    LibraryInfo, MetadataLookup, NewHighlight, ReaderBook, ReaderSettings, ReadingPosition,
+    ReadingStatus, RenderChapter, SendReport, ServiceChange, ServiceInfo, ServiceKey,
+    ServiceProgressSent, ServiceSyncPreview, ServiceSyncReport, SyncChoices, SyncDirection,
+    SyncPreview, SyncReport, WordCountReport,
 };
 use ryn_covers::MAX_COVER_FILE;
 use ryn_store::{Clock, Event, Store};
@@ -74,7 +74,6 @@ pub mod devices {
 mod eject {
     pub(crate) use ryn_device_sync::eject::system_eject;
 }
-use ryn_device_sync::ereader;
 use ryn_host::fault_probe;
 /// Library health: `ryn_health` at its old path.
 mod health {
@@ -632,7 +631,7 @@ impl Core {
         // A library of a newer version does not open: this version would skip the records
         // that it does not know (`docs/storage.md`, "Design: append-only log and SQLite
         // cache").
-        libraries::check_library_format(&info.data_folder)?;
+        ryn_host::library_file::check_library_format(&info.data_folder)?;
         // The cache root is a cache: the core makes it before the open, so that a cache
         // root that goes away during the open is a folder that is gone
         // (`refine_store_error`).
@@ -880,14 +879,6 @@ impl Core {
         registry.libraries.push(info.clone());
         registry.save(&self.paths)?;
         Ok(info)
-    }
-
-    fn device(&self) -> ApiResult<ereader::Ereader> {
-        self.device_sync()
-            .ereaders()
-            .into_iter()
-            .next()
-            .ok_or_else(|| ApiError::new(ErrorKind::NotConnected, text!("core-no-device")))
     }
 
     /// The name of a metadata source or a reading service, by its ID: "Open Library" for

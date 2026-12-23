@@ -431,8 +431,7 @@ impl ReaderModel {
     /// the row that takes the focus when the tab opens. `None` for no row.
     pub fn highlight_row_here(&self, rows: &[HighlightRow]) -> Option<usize> {
         let last = rows.len().checked_sub(1)?;
-        let offset = self.place.target.or(self.current_offset()).unwrap_or(0);
-        let here = (self.place.spread.chapter, offset);
+        let here = self.reading_place();
         Some(
             rows.iter()
                 .position(|row| (row.chapter_index, row.offset) >= here)

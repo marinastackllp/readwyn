@@ -41,14 +41,14 @@ impl SyncField {
 }
 
 /// The note and the colour of a highlight on one side.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct HighlightVersion {
     pub note: Option<String>,
     pub color: HighlightColor,
 }
 
 /// What one row of a sync preview changes on the target.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum SyncItem {
     /// The source's highlight goes to the target.
@@ -267,6 +267,12 @@ pub struct SyncPreview {
     /// facts as text.
     #[serde(default)]
     pub left_out_rows: Vec<LeftOutRow>,
+    /// The books with a highlight or a note on the device that this sync cannot bring to the
+    /// library: it does not read, can be of another book of the same title, or is too long.
+    /// `notes` and `left_out_rows` tell the user. An action that replaces or removes the
+    /// copy on the device after the sync stops for these books.
+    #[serde(default)]
+    pub unread_highlights: Vec<BookId>,
     /// What the user must do on the device for the changes to show, if anything: a
     /// classic Kindle loads collections only at its next restart.
     #[serde(default)]

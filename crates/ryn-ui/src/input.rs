@@ -69,6 +69,8 @@ actions!(
 #[path = "input_mark.rs"]
 mod mark;
 use mark::{Mark, mark_quads};
+#[path = "input_composition.rs"]
+mod composition;
 #[path = "input_undo.rs"]
 mod undo;
 
@@ -570,39 +572,6 @@ impl TextInput {
         cx.notify();
     }
 
-    /// The text and the selection now: a step of the history.
-    fn snapshot(&self) -> undo::Snapshot {
-        undo::Snapshot {
-            text: self.content.to_string(),
-            selection: self.selected_range.clone(),
-        }
-    }
-
-    /// Edit › Undo and ⌘Z: the field goes back to the text and the selection before its
-    /// last step. The field has the handler only while it has a step to undo, so the menu
-    /// shows Undo enabled only then.
-    fn undo(&mut self, _: &Undo, _: &mut Window, cx: &mut Context<Self>) {
-        if let Some(before) = self.history.undo(self.snapshot()) {
-            self.restore(before, cx);
-        }
-    }
-
-    /// Edit › Redo and ⇧⌘Z: the field does again the last step that Undo took back.
-    fn redo(&mut self, _: &Redo, _: &mut Window, cx: &mut Context<Self>) {
-        if let Some(after) = self.history.redo(self.snapshot()) {
-            self.restore(after, cx);
-        }
-    }
-
-    fn restore(&mut self, step: undo::Snapshot, cx: &mut Context<Self>) {
-        self.selected_range = kept_range(&step.text, step.selection);
-        self.content = step.text.into();
-        self.selection_reversed = false;
-        self.marked_range = None;
-        self.goal_x = None;
-        self.changed(cx);
-    }
-
     fn changed(&mut self, cx: &mut Context<Self>) {
         cx.emit(InputEvent::Changed(self.content.to_string()));
         cx.notify();
@@ -1064,7 +1033,10 @@ impl TextInput {
         }
     }
 
+    /// A press or Select All in this field: the other field gives its selection up, and a
+    /// composition ends, so the next edit acts on the new selection.
     fn claim_selection(&mut self, cx: &mut Context<Self>) {
+        self.end_composition();
         let this = cx.entity().downgrade();
         let previous = cx
             .try_global::<SelectionOwner>()
@@ -1074,15 +1046,6 @@ impl TextInput {
             let _ = previous.update(cx, |input, cx| input.clear_selection(cx));
         }
         cx.set_global(SelectionOwner(Some(this)));
-    }
-
-    fn clear_selection(&mut self, cx: &mut Context<Self>) {
-        self.is_selecting = false;
-        self.menu = None;
-        let at = self.cursor_offset();
-        self.selected_range = at..at;
-        self.selection_reversed = false;
-        cx.notify();
     }
 
     pub fn run_menu(&mut self, command: MenuCommand, window: &mut Window, cx: &mut Context<Self>) {
@@ -1539,6 +1502,9 @@ impl EntityInputHandler for TextInput {
             self.marked_range.as_ref(),
             &self.selected_range,
         );
+        if self.changes_nothing(&range, new_text) {
+            return;
+        }
         // The text of an input method recorded its step when it started.
         if self.marked_range.is_none() {
             let before = self.snapshot();
@@ -1574,6 +1540,9 @@ impl EntityInputHandler for TextInput {
             self.marked_range.as_ref(),
             &self.selected_range,
         );
+        if self.changes_nothing(&range, new_text) {
+            return;
+        }
         if self.marked_range.is_none() {
             self.history.record_step(self.snapshot());
         }
@@ -2130,6 +2099,10 @@ impl Render for TextInput {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.palette = theme::active(cx);
         let focused = self.focus_handle.is_focused(window);
+        // The input method writes into the field with the focus only.
+        if !focused {
+            self.end_composition();
+        }
         // A field in a top bar keeps its presses: the bar does not move the window
         // (`crate::chrome::claim`).
         let field = crate::chrome::claim(div())

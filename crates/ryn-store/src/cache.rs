@@ -92,7 +92,7 @@ pub use smart::{BookScope, SmartSql, smart_sql};
 
 /// Increase this number when the schema or the projection changes. The app then
 /// rebuilds the cache from the log.
-pub const SCHEMA_VERSION: i64 = 42;
+pub const SCHEMA_VERSION: i64 = 44;
 
 /// The largest book ID: 2^40, far above any ID of calibre or of Readwyn. The cache skips a
 /// record of a larger book ID, and [`crate::Store::append`] refuses one. So a hostile record
@@ -466,11 +466,13 @@ CREATE TABLE service_synced (book INTEGER NOT NULL, service TEXT NOT NULL, at IN
     PRIMARY KEY (book, service));
 CREATE TABLE service_reviews (book INTEGER NOT NULL, service TEXT NOT NULL,
     updated INTEGER NOT NULL, PRIMARY KEY (book, service));
-CREATE TABLE service_base (book INTEGER NOT NULL, service TEXT NOT NULL, status TEXT,
+CREATE TABLE service_base (book INTEGER NOT NULL, service TEXT NOT NULL, account TEXT,
+    remote_id TEXT, status TEXT,
     shelves TEXT NOT NULL, rating INTEGER, review TEXT, review_spoilers INTEGER NOT NULL,
     read_at INTEGER, PRIMARY KEY (book, service));
 CREATE TABLE service_progress (book INTEGER NOT NULL, service TEXT NOT NULL,
-    percent INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (book, service));
+    account TEXT, remote_id TEXT, percent INTEGER NOT NULL, at INTEGER NOT NULL,
+    PRIMARY KEY (book, service));
 CREATE TABLE reading_time (book INTEGER NOT NULL, started INTEGER NOT NULL,
     seconds INTEGER NOT NULL, sample_words INTEGER NOT NULL, sample_seconds INTEGER NOT NULL,
     sample_pages INTEGER NOT NULL DEFAULT 0);
@@ -536,6 +538,34 @@ fn direction_from(name: &str) -> Option<ryn_api::SyncDirection> {
         "from-device" => Some(ryn_api::SyncDirection::FromDevice),
         "to-device" => Some(ryn_api::SyncDirection::ToDevice),
         _ => None,
+    }
+}
+
+/// The base of a book on a reading service (the `ServiceBaseSet` record,
+/// `docs/library/sync-services.md`, "The base").
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ServiceBase {
+    /// The account of the service that the values are of. `None` if the service or the record
+    /// names none.
+    pub account: Option<String>,
+    /// The value of each field that the last sync sent or took.
+    pub state: ServiceBookState,
+}
+
+impl ServiceBase {
+    /// The base `state` of a sync with `account`. A service without accounts gives an empty
+    /// one.
+    pub fn new(account: &str, state: ServiceBookState) -> ServiceBase {
+        ServiceBase {
+            account: (!account.is_empty()).then(|| account.to_owned()),
+            state,
+        }
+    }
+
+    /// True if the base counts for a sync with `account`. The values that another account had
+    /// say nothing of a change on this one.
+    pub fn is_of(&self, account: &str) -> bool {
+        self.account.as_deref().unwrap_or_default() == account
     }
 }
 
@@ -689,21 +719,6 @@ impl Cache {
         &self.path
     }
 
-    /// Deletes all cached data. The caller then replays the log.
-    pub fn clear(&mut self) -> Result<(), StoreError> {
-        let tx = self.conn.transaction()?;
-        let tables: Vec<String> = {
-            let mut stmt = tx.prepare("SELECT name FROM sqlite_master WHERE type = 'table'")?;
-            stmt.query_map([], |r| r.get(0))?
-                .collect::<Result<_, _>>()?
-        };
-        for table in tables {
-            tx.execute(&format!("DELETE FROM {table}"), [])?;
-        }
-        tx.commit()?;
-        Ok(())
-    }
-
     /// The last applied sequence number of the log. 0 if the cache applied no record.
     pub fn applied(&self) -> Result<u64, StoreError> {
         // The column holds the 64 bits of the `u64` (see `Cache::apply`), so the cast is
@@ -739,6 +754,18 @@ impl Cache {
         self.begin_write()?.apply(records, marks)
     }
 
+    /// Replaces all cached data with `records` and `marks` ([`Cache::apply`]), in one
+    /// transaction: if it fails, the cache is as before.
+    pub fn replace(
+        &mut self,
+        records: &[LogRecord],
+        marks: &[(String, u64)],
+    ) -> Result<(), StoreError> {
+        let write = self.begin_write()?;
+        write.clear()?;
+        write.apply(records, marks)
+    }
+
     /// Begins a write of the cache and takes the write lock of SQLite at once (`BEGIN
     /// IMMEDIATE`). A cache that another connection locks, or whose files do not open for a
     /// write, fails here. [`crate::Store::append`] calls it before the records go to the
@@ -765,6 +792,21 @@ pub struct CacheWrite<'a> {
 }
 
 impl CacheWrite<'_> {
+    /// Deletes all cached data in this write.
+    fn clear(&self) -> Result<(), StoreError> {
+        let tables: Vec<String> = {
+            let mut stmt = self
+                .tx
+                .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")?;
+            stmt.query_map([], |r| r.get(0))?
+                .collect::<Result<_, _>>()?
+        };
+        for table in tables {
+            self.tx.execute(&format!("DELETE FROM {table}"), [])?;
+        }
+        Ok(())
+    }
+
     /// Applies records as [`Cache::apply`] does, in this write, and commits it.
     pub fn apply(self, records: &[LogRecord], marks: &[(String, u64)]) -> Result<(), StoreError> {
         let tx = self.tx;
@@ -1333,6 +1375,9 @@ impl Cache {
             .optional()?)
     }
 
+    /// The time of the last sync of `book` with `service` that left out nothing. `None`
+    /// before the first one, and while the base that it kept does not count for the book
+    /// ([`Cache::service_base`]): that sync was with another book of the service.
     pub fn service_synced(
         &self,
         book: BookId,
@@ -1341,7 +1386,10 @@ impl Cache {
         Ok(self
             .conn
             .query_row(
-                "SELECT at FROM service_synced WHERE book = ?1 AND service = ?2",
+                "SELECT at FROM service_synced WHERE book = ?1 AND service = ?2
+                 AND NOT EXISTS (SELECT 1 FROM service_base WHERE book = ?1 AND service = ?2
+                     AND remote_id IS NOT (SELECT value FROM identifiers
+                         WHERE book = ?1 AND scheme = ?2))",
                 params![book_key(book), service],
                 |r| r.get::<_, i64>(0),
             )
@@ -1352,36 +1400,50 @@ impl Cache {
     /// The value of each field of `book` that the last sync with `service` sent or took
     /// (`docs/library/sync-services.md`, "The base"). `None` before the first sync that kept one. A
     /// value out of its range is no value: the log can come from another device.
+    ///
+    /// The base counts only for the book of the service that it is of: if the identifier of
+    /// the book changed since, or went, there is no base, and the next sync merges the book
+    /// as at a first sync. The scheme of the identifier is the id of the service
+    /// (`ryn_sync::SyncService::identifier_scheme`).
+    ///
+    /// The library does not know the account that is connected: the caller checks the account
+    /// of the base ([`ServiceBase::is_of`]).
     pub fn service_base(
         &self,
         book: BookId,
         service: &str,
-    ) -> Result<Option<ServiceBookState>, StoreError> {
+    ) -> Result<Option<ServiceBase>, StoreError> {
         Ok(self
             .conn
             .query_row(
-                "SELECT status, shelves, rating, review, review_spoilers, read_at
-                 FROM service_base WHERE book = ?1 AND service = ?2",
+                "SELECT status, shelves, rating, review, review_spoilers, read_at, account
+                 FROM service_base WHERE book = ?1 AND service = ?2
+                 AND remote_id = (SELECT value FROM identifiers WHERE book = ?1 AND scheme = ?2)",
                 params![book_key(book), service],
                 |r| {
                     let shelves: String = r.get(1)?;
-                    Ok(ServiceBookState {
-                        status: r.get::<_, Option<String>>(0)?.and_then(|s| s.parse().ok()),
-                        shelves: serde_json::from_str(&shelves).unwrap_or_default(),
-                        rating: r
-                            .get::<_, Option<i64>>(2)?
-                            .and_then(|v| u8::try_from(v).ok())
-                            .filter(|v| ryn_api::rating::is_valid(*v)),
-                        review: r.get(3)?,
-                        review_spoilers: r.get::<_, i64>(4)? != 0,
-                        read_at: r.get::<_, Option<i64>>(5)?.map(Timestamp),
+                    Ok(ServiceBase {
+                        account: r.get(6)?,
+                        state: ServiceBookState {
+                            status: r.get::<_, Option<String>>(0)?.and_then(|s| s.parse().ok()),
+                            shelves: serde_json::from_str(&shelves).unwrap_or_default(),
+                            rating: r
+                                .get::<_, Option<i64>>(2)?
+                                .and_then(|v| u8::try_from(v).ok())
+                                .filter(|v| ryn_api::rating::is_valid(*v)),
+                            review: r.get(3)?,
+                            review_spoilers: r.get::<_, i64>(4)? != 0,
+                            read_at: r.get::<_, Option<i64>>(5)?.map(Timestamp),
+                        },
                     })
                 },
             )
             .optional()?)
     }
 
-    /// The last progress that the app sent to `service` for `book`.
+    /// The last progress that the app sent to `service` for `book`, if it went to the book of
+    /// the service that `book` has now ([`Cache::service_base`]) and to the account of the
+    /// base: only a book with a base sends its progress.
     pub fn service_progress_sent(
         &self,
         book: BookId,
@@ -1390,7 +1452,10 @@ impl Cache {
         Ok(self
             .conn
             .query_row(
-                "SELECT percent, at FROM service_progress WHERE book = ?1 AND service = ?2",
+                "SELECT percent, at FROM service_progress WHERE book = ?1 AND service = ?2
+                 AND remote_id = (SELECT value FROM identifiers WHERE book = ?1 AND scheme = ?2)
+                 AND account IS (SELECT account FROM service_base
+                     WHERE book = ?1 AND service = ?2)",
                 params![book_key(book), service],
                 |r| {
                     Ok(ServiceProgressSent {
@@ -1417,7 +1482,7 @@ impl Cache {
             let base = self.service_base(book, &service)?;
             out.push(ServiceProgress {
                 currently_reading: base
-                    .is_some_and(|b| b.status == Some(ReadingStatus::CurrentlyReading)),
+                    .is_some_and(|b| b.state.status == Some(ReadingStatus::CurrentlyReading)),
                 last_sent: self.service_progress_sent(book, &service)?,
                 service,
             });
@@ -3783,6 +3848,8 @@ fn apply_event(tx: &Transaction, event: &Event, ts: Timestamp) -> rusqlite::Resu
         }
         Event::ServiceBaseSet {
             service,
+            account,
+            remote_id,
             status,
             shelves,
             rating,
@@ -3794,11 +3861,14 @@ fn apply_event(tx: &Transaction, event: &Event, ts: Timestamp) -> rusqlite::Resu
             let shelves = serde_json::to_string(shelves).unwrap_or_else(|_| "[]".to_owned());
             tx.execute(
                 "INSERT OR REPLACE INTO service_base
-                 (book, service, status, shelves, rating, review, review_spoilers, read_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                 (book, service, account, remote_id, status, shelves, rating, review,
+                  review_spoilers, read_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
                 params![
                     book,
                     service,
+                    account,
+                    remote_id,
                     status.map(ReadingStatus::as_str),
                     shelves,
                     rating.map(i64::from),
@@ -3810,14 +3880,17 @@ fn apply_event(tx: &Transaction, event: &Event, ts: Timestamp) -> rusqlite::Resu
         }
         Event::ServiceProgressSent {
             service,
+            account,
+            remote_id,
             percent,
             at,
             ..
         } => {
             tx.execute(
-                "INSERT OR REPLACE INTO service_progress (book, service, percent, at)
-                 VALUES (?1, ?2, ?3, ?4)",
-                params![book, service, i64::from(*percent), at.0],
+                "INSERT OR REPLACE INTO service_progress
+                 (book, service, account, remote_id, percent, at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![book, service, account, remote_id, i64::from(*percent), at.0],
             )?;
         }
     }

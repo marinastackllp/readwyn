@@ -192,6 +192,12 @@ struct Item {
     media_overlay: Option<String>,
 }
 
+impl Item {
+    fn is_document(&self) -> bool {
+        is_html_document(&self.media_type, &self.href)
+    }
+}
+
 /// An open EPUB (or KEPUB) file: its ZIP archive and its package (OPF) file.
 pub struct Book {
     archive: ZipArchive<FirstEntries<BufReader<File>>>,
@@ -438,7 +444,7 @@ impl Book {
         for item in &self.items {
             documents
                 .entry(item.id.as_str())
-                .or_insert_with(|| is_html_document(item).then_some(&item.href));
+                .or_insert_with(|| item.is_document().then_some(&item.href));
         }
         spine
             .descendants()
@@ -475,7 +481,7 @@ impl Book {
     pub fn html_documents(&self) -> Vec<String> {
         self.items
             .iter()
-            .filter(|item| is_html_document(item))
+            .filter(|item| item.is_document())
             .map(|item| item.href.clone())
             .collect()
     }
@@ -845,13 +851,14 @@ fn spine_from_bytes(bytes: Vec<u8>) -> Option<crate::SpineImage> {
     })
 }
 
-/// Whether a manifest item is an XHTML or HTML document: by its media type, else by the
-/// extension of its path.
-fn is_html_document(item: &Item) -> bool {
-    if item.media_type.contains("html") {
+/// Whether the manifest item with this media type (in lowercase) and this path is an XHTML
+/// or HTML document, which the reader shows: by its media type, else by the extension of
+/// its path.
+pub fn is_html_document(media_type: &str, path: &str) -> bool {
+    if media_type.contains("html") {
         return true;
     }
-    let href = item.href.to_ascii_lowercase();
+    let href = path.to_ascii_lowercase();
     [".xhtml", ".html", ".htm"]
         .iter()
         .any(|ext| href.ends_with(ext))

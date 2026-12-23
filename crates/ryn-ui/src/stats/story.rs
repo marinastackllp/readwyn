@@ -1107,7 +1107,6 @@ impl LibraryWindow {
             // story shows: if the story replaces the whole tree, Orca says "Library" again
             // as it closes.
             .child(self.render_screen_status())
-            .children(crate::chrome::edges(t, self.chrome, true))
             .into_any_element()
     }
 

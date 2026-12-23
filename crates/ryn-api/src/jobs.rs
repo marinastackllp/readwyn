@@ -86,6 +86,15 @@ pub struct Job {
     pub device: Option<JobDevice>,
 }
 
+/// The e-reader of an import.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct JobDevice {
+    pub name: String,
+    /// True for an e-reader of this computer. The client makes it false in a job of another
+    /// computer.
+    pub here: bool,
+}
+
 impl Job {
     /// A job of `kind` on `library` that starts now, with `total` books to do.
     pub fn running(id: JobId, kind: JobKind, library: &LibraryId, total: u32) -> Job {
@@ -106,18 +115,24 @@ impl Job {
             device: None,
         }
     }
-}
 
-/// The e-reader of an import.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct JobDevice {
-    pub name: String,
-    /// True for an e-reader of this computer. The client makes it false in a job of another
-    /// computer.
-    pub here: bool,
-}
+    /// The job ends in `state`. A job that is done has 100 percent and no time left.
+    pub fn end(&mut self, state: JobState, message: Option<String>) {
+        self.state = state;
+        self.message = message;
+        self.current = None;
+        self.step = None;
+        if state == JobState::Done {
+            self.percent = 100;
+            self.seconds_left = Some(0);
+        }
+    }
 
-impl Job {
+    /// True if the job runs on `library`.
+    pub fn runs_on(&self, library: &LibraryId) -> bool {
+        self.library == *library && self.state == JobState::Running
+    }
+
     pub fn runs(&self, kind: JobKind) -> bool {
         self.kind == kind && self.state == JobState::Running
     }

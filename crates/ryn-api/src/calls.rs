@@ -469,7 +469,8 @@ DetailCalls {
         fn apply_found_covers(&self, job: copy JobId, books: list BookId) -> ApiResult<u32>;
         /// "Fetch a cover" of a Small cover finding: asks every metadata source about `book` and
         /// gives the tallest cover if it is taller than the current cover, with the size of the
-        /// current cover. It stores no cover. If every source answered and none has a taller cover,
+        /// current cover. It stores no cover. For a cover that the user chose it gives `None`, asks
+        /// no source, and records nothing. If every source answered and none has a taller cover,
         /// it records that for the current cover (`taller_cover_not_found`), so the finding no
         /// longer shows, and gives `None`. If a source failed, it is an error and records nothing:
         /// the failed source could have a taller cover, so the finding stays. A search without a
@@ -633,7 +634,18 @@ SyncCalls {
     }
     special {
         fn detect_device(&self) -> ApiResult<Option<DeviceInfo>>;
+        /// Sends books to the first connected device.
         fn send_to_device(&self, library: &LibraryId, books: &[BookId]) -> ApiResult<SendReport>;
+        /// Sends books to the device mounted at `device`, and to no other device: without a
+        /// device there, it is [`ErrorKind::NotConnected`]. A send to a device that the user
+        /// chose or read the name of uses this call, because a device that connects or leaves
+        /// changes which device is the first ([`SyncCalls::send_to_device`]).
+        fn send_to_mounted_device(
+            &self,
+            library: &LibraryId,
+            books: &[BookId],
+            device: &std::path::Path,
+        ) -> ApiResult<SendReport>;
         fn detect_devices(&self) -> ApiResult<Vec<DeviceInfo>>;
         /// Plans a sync between the library and the device mounted at `device`. It reads the device
         /// and the library and writes nothing.
@@ -774,6 +786,11 @@ ReaderCalls {
             library: by_ref LibraryId,
             book: copy BookId,
         ) -> ApiResult<Option<ReadingPosition>> = Ok(None);
+        /// The pages of the comic `book`, as [`ReaderCalls::open_comic`] gives them, without a
+        /// reading session, as [`ReaderCalls::reader_book`]. [`ReaderCalls::comic_page`] gives
+        /// the image of a page after it.
+        Guest lib ComicBook
+        fn comic_book(&self, library: by_ref LibraryId, book: copy BookId) -> ApiResult<ComicBook>;
         /// Stores `bookmark` of `book` as it is, with its ID and its time: a bookmark that a Mac
         /// made while the server could not be reached. A bookmark that goes again replaces
         /// itself.
@@ -807,6 +824,21 @@ ReaderCalls {
     special {
         /// Opens the EPUB of a book for the reader.
         fn open_reader(&self, library: &LibraryId, book: BookId) -> ApiResult<ReaderBook>;
+        /// The book as [`ReaderCalls::open_reader`] gives it, without a reading session: for a
+        /// program that reads the text of a book beside the app. The app and each program of
+        /// this Mac are one reader of the server (`docs/reading/time.md`), so an open or a close
+        /// by a program would end the reading of the user in the app. It needs no close.
+        fn reader_book(&self, library: &LibraryId, book: BookId) -> ApiResult<ReaderBook>;
+        /// As [`ReaderCalls::open_reader`], for private reading: the reading leaves no trace on
+        /// the disk of the server, also if the process that holds the libraries changes while
+        /// the book is open (`docs/reading/time.md`). The core cannot tell a private reading by
+        /// its missing position: a reader that opens a book at its stored place stores no
+        /// position before the first page turn.
+        fn open_reader_privately(
+            &self,
+            library: &LibraryId,
+            book: BookId,
+        ) -> ApiResult<ReaderBook> = PartialBackend::open_reader(self, library, book);
         /// The render tree of chapter `index` (spine order), with its highlights in place.
         fn reader_chapter(
             &self,
@@ -822,6 +854,13 @@ ReaderCalls {
         fn open_comic(&self, library: &LibraryId, book: BookId) -> ApiResult<ComicBook> =
             // Not UI text: the answer of a fake (docs/engine/backend-calls.md).
             Err(ApiError::invalid("the book is not a comic"));
+        /// As [`ReaderCalls::open_comic`], for private reading
+        /// ([`ReaderCalls::open_reader_privately`]).
+        fn open_comic_privately(
+            &self,
+            library: &LibraryId,
+            book: BookId,
+        ) -> ApiResult<ComicBook> = PartialBackend::open_comic(self, library, book);
         /// The image file of page `index` (reading order) of a comic, extracted from the archive.
         /// The UI only draws it. A page that does not extract is an error: the reader shows a
         /// placeholder with its file name.

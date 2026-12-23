@@ -216,6 +216,7 @@ impl DeviceSync<'_> {
                         uuid: entry.uuid.clone(),
                         id: entry.application_id,
                         title: entry.title.clone(),
+                        authors: entry.authors.clone(),
                     }),
                 },
                 book: DeviceImportBook {
@@ -315,6 +316,7 @@ impl DeviceSync<'_> {
                     uuid: entry.uuid.clone(),
                     application_id: entry.id,
                     title: entry.title.clone(),
+                    authors: entry.authors.clone(),
                 })
             })
             .collect();

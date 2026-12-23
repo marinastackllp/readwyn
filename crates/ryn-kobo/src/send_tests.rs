@@ -1,7 +1,7 @@
 use super::*;
 use ryn_fixtures::books::{self, BookSpec};
 
-fn details(title: &str) -> PackageDetails {
+pub(super) fn details(title: &str) -> PackageDetails {
     PackageDetails {
         title: title.into(),
         authors: vec!["Susanna Clarke".into()],
@@ -10,7 +10,7 @@ fn details(title: &str) -> PackageDetails {
 }
 
 /// Writes the EPUB of `spec` and the KEPUB that a send makes of it with `title`.
-fn sent(dir: &Path, spec: &BookSpec, title: &str) -> (std::path::PathBuf, Vec<u8>) {
+pub(super) fn sent(dir: &Path, spec: &BookSpec, title: &str) -> (std::path::PathBuf, Vec<u8>) {
     let epub = dir.join(format!("{}.epub", spec.title));
     fs::write(&epub, books::epub(spec)).unwrap();
     let kepub = crate::kepubify::device_book(&epub, true, &details(title)).unwrap();

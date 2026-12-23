@@ -223,10 +223,7 @@ impl ReaderView {
     }
 
     fn run_find(&mut self, text: &str, cx: &mut Context<Self>) {
-        let here = (
-            self.model.place.spread.chapter,
-            self.current_offset().unwrap_or(0),
-        );
+        let here = self.model.reading_place();
         let request = match self.model.begin_find(text, here) {
             FindStart::Closed => return,
             FindStart::Cleared => {

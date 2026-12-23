@@ -5,8 +5,9 @@ use ryn_text::text;
 /// A fault of a call to an MTP device.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum MtpError {
-    /// The device did not answer within the time limit of the call ([`crate::Limits`]), or
-    /// it asked for a new session (`mtp_rs::Error::DeviceReset`). The user can try again.
+    /// The device did not answer within the time limit of the call ([`crate::Limits`]), it
+    /// asked for a new session (`mtp_rs::Error::DeviceReset`), or it shows no storage or no
+    /// longer knows an object that it listed ([`MtpError::unread`]). The user can try again.
     /// The call ends on the thread of the device when the device answers, and the device
     /// stays busy until then; the next call after a new session request opens a new
     /// session ([`MtpError::ends_session`]).
@@ -28,7 +29,8 @@ pub enum MtpError {
     /// stay on the device.
     #[error("the device left")]
     Gone,
-    /// The device has no object at the path.
+    /// The device has no object at the path. A list gives it only if the listing of the
+    /// parent does not name the folder ([`MtpError::unread`]).
     #[error("no file at {0}")]
     NotFound(String),
     /// The device refused the change of the path: a hidden folder, a path outside the
@@ -59,6 +61,19 @@ impl MtpError {
             E::StorageFull => MtpError::Full,
             E::Disconnected | E::NoDevice => MtpError::Gone,
             other => MtpError::Other(other.to_string()),
+        }
+    }
+
+    /// The fault of an error of `mtp-rs` at the storage, or at an object that a listing just
+    /// named: never [`MtpError::NotFound`]. A handle or a storage that the device no longer
+    /// knows did not read, which is not an object that left: a mirror that takes it as an
+    /// empty folder drops its files, and a sync removes their highlights from the library
+    /// (`docs/process.md`, "The data of the user"). It is [`MtpError::Busy`]: the next call
+    /// opens a new session.
+    pub(crate) fn unread(error: mtp_rs::Error, path: &str) -> MtpError {
+        match MtpError::of(error, path) {
+            MtpError::NotFound(_) => MtpError::Busy,
+            fault => fault,
         }
     }
 

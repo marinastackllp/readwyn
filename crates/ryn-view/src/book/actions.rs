@@ -112,6 +112,15 @@ pub fn send_to_device(backend: &dyn Backend, target: &BookTarget) -> ApiResult<S
     backend.send_to_device(&target.library, &[target.book])
 }
 
+/// Sends the book to the device at `mount`, and to no other device.
+pub fn send_to_mounted_device(
+    backend: &dyn Backend,
+    target: &BookTarget,
+    mount: &Path,
+) -> ApiResult<SendReport> {
+    backend.send_to_mounted_device(&target.library, &[target.book], mount)
+}
+
 /// Changes the offline copy of the book. Returns the offline books of the library.
 pub fn set_available_offline(
     backend: &dyn Backend,

@@ -354,7 +354,7 @@ A highlight that has no anchor, no page, and no context is not in this copy of t
 Under the pointer, a highlight shows "Copy", "Add note" (or "Edit note"), the colour, "Show context", "Show in book", and Delete (`BookHighlightsColour.dc.html`, `NotebookEdit.dc.html`, `NotebookContext.dc.html`).
 
 - "Add note" and a click on a note open the note editor in place. Return saves, Shift+Return starts a new line, an empty note removes the note, and "Cancel" keeps the note as it was (`crates/ryn-ui/src/book/actions.rs`, `carry_items`, `cancel_annotation_edit`).
-- A delete shows a toast with "Undo", which stores the highlight again with its ID (`crates/ryn-view/src/book/state.rs`, `UndoDelete`). A toast of a failed Undo keeps "Undo".
+- A delete shows a toast with "Undo", which stores the highlight again with its ID (`crates/ryn-view/src/book/state.rs`, `UndoDelete`). A toast of a failed Undo keeps "Undo", also after the reader closed.
 - A note, a colour, or a delete made in the reader shows in the Notebook when the reader closes.
 
 ### Search and export
@@ -418,7 +418,7 @@ The user selects text in the reader and highlights it in one of four colours, wi
 
 - When the mouse button is released, the selection popover opens above the selection: the four colour dots, "Add note", Look up, Copy, and Find in the book. Look up shows only for a selection of one to four words in one paragraph and opens the lookup popover of row 16.
 - A colour highlights the selection in that colour, which becomes the current colour. "Add note" highlights the selection in the current colour and opens the note editor of the new highlight.
-- The new highlight paints at once, before the library stores it (row 2, "Optimistic changes"). If the library refuses it, the highlight goes, and the toast of the reader says that the highlight was not saved, with the reason (`ReaderModel::begin_highlight`, `ReaderModel::roll_back_highlight`; `ReaderError.dc.html`).
+- The new highlight paints at once, before the library stores it (row 2, "Optimistic changes"; `ReaderModel::begin_highlight`, `ReaderModel::roll_back_highlight`; `ReaderError.dc.html`).
 - Copy and ⌘C put the selected text on the clipboard, with a blank line between paragraphs. Find in the book opens the find bar of row 19 on the selected text.
 - Copy, Find, Escape, and a press outside end the selection without a highlight.
 
@@ -432,11 +432,11 @@ A click on a highlight opens its popover (`Reader.dc.html`, `ReaderNotePopover.d
 
 ### The note editor
 
-"Add note" opens the note editor (`ReaderNote.dc.html`). "Save note" or Return stores the note. Shift+Return starts a new line. Cancel goes back to the popover. If "Add note" of a selection made the highlight, Cancel of its first note deletes the highlight. Only Cancel and Escape drop a typed text.
+"Add note" opens the note editor (`ReaderNote.dc.html`). "Save note" or Return stores the note. Shift+Return starts a new line. Cancel goes back to the popover. If "Add note" of a selection made the highlight, Cancel of its first note deletes the highlight. Only Cancel and Escape drop a typed text. If its store fails, the next note editor has it (`crates/ryn-view/src/reader/unsaved.rs`).
 
 ### What the log stores
 
-The module doc of `crates/ryn-reading/src/highlights.rs` and the comments of `make_highlight` there give what the log stores of a highlight made in the reader, with its anchor (`docs/storage.md`, "Highlight anchors").
+The module doc of `crates/ryn-reading/src/highlights.rs` and the comments of `make_highlight` there give it (`docs/storage.md`, "Highlight anchors").
 
 ### The note mark
 
@@ -491,6 +491,7 @@ The user changes the stored details of a book by hand in the edit details sheet 
 ### Changes and save
 
 - A changed field shows what it was, with "Undo" (`EditDetails.dc.html`; `EditForm::undo_spoken`, `EditForm::undo_description`). The footer and the primary button count the changes. "Save" writes one record for each changed field and no record for an unchanged one.
+- The sheet, also the sheet of many books, closes only after the save works (`crates/ryn-ui/src/edit/sheet_save.rs`).
 - If the book is on the connected device, the footer adds that the device keeps the old details until the user sends the book again. A send after the edit gives the new details to a Kobo (`docs/devices/kobo.md`, "The details of a sent book") and to a Kindle (`docs/devices/kindle.md`, "Sending books").
 - The keys of the sheet, and the alert of a close with changed fields: the comments of `crates/ryn-ui/src/edit/sheet.rs` (`render_discard`).
 
@@ -524,7 +525,7 @@ The Details tab of the book screen shows the files, the word count with "Count a
 
 The "…" menu of the book screen ends with "Remove from library…" (Admin level). Its alert says what goes with the book (its files, its highlights, and the review) and what stays (the copy on a device), that the toast after the removal offers Undo for a few seconds and that the removal is final after that, and that its data leaves the disk when the user compacts the library. "Cancel" and Escape keep the book.
 
-"Remove book" removes the book with a delay (`LibraryRemoveUndo.dc.html`). The same rule applies to "Remove…" of the selection bar (row 24). The books leave the screen at once, a held toast offers "Undo", and the removal goes to the backend when the toast ends (`docs/ui/components.md`, "The toast stack"). The pending removal lives only in the view state of the window (`crates/ryn-view/src/library/removing.rs`), so the protocol and the storage do not change.
+"Remove book" removes the book with a delay (`LibraryRemoveUndo.dc.html`). The same rule applies to "Remove…" of the selection bar (row 24). The books leave the screen at once, a held toast offers "Undo", and the removal goes to the backend when the toast ends (`docs/ui/components.md`, "The toast stack"). The pending removal lives only in the view state of the window (`crates/ryn-view/src/library/removing.rs`).
 
 ## 16. Dictionary lookup
 

@@ -3,9 +3,10 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use ryn_api::fault::Fault;
 use ryn_api::{
     ApiError, ApiResult, AuthStart, Backend, BookId, BookQuery, DeviceContents, DeviceInfo,
-    DeviceOptions, LibraryId, MAX_GOODREADS_EXPORT_BYTES, OnDeviceConnect, ServiceInfo,
+    DeviceOptions, ErrorKind, LibraryId, MAX_GOODREADS_EXPORT_BYTES, OnDeviceConnect, ServiceInfo,
     ServiceSyncReport, SyncChoices, SyncCounts, SyncDirection, SyncRecord, SyncReport,
 };
 
@@ -124,13 +125,38 @@ pub fn sync_book_from_device(
     sync_from_device(backend, library, Some(book), mount, key)
 }
 
+/// Checks that the device at `mount` is still the device of the key `key`, which the alert
+/// of an action named: another e-reader can take the mount point while the alert is open or
+/// while the sync first runs, because every Kobo has the same volume name. An action that
+/// replaces or removes data on the device runs this check just before it. A device without
+/// a key (before its first sync) has only its mount point. A device that is connected but
+/// that Readwyn cannot read now ([`DeviceInfo::blocked`]) gives the reason of the block: it
+/// shows no key, and it did not leave.
+pub fn check_device(backend: &dyn Backend, mount: &Path, key: Option<&str>) -> ApiResult<()> {
+    let Some(key) = key else {
+        return Ok(());
+    };
+    let devices = backend.detect_devices()?;
+    let at_mount = || devices.iter().filter(|d| d.mount_point == mount);
+    if at_mount().any(|d| d.key.as_deref() == Some(key)) {
+        return Ok(());
+    }
+    Err(match at_mount().find_map(|d| d.blocked.as_ref()) {
+        Some(blocked) => ApiError::new(ErrorKind::NotConnected, blocked.message.clone()),
+        None => Fault::DeviceGone.error(),
+    })
+}
+
 /// The sync Device → Readwyn from the device at `mount` with the key `key`, before an action
 /// replaces data on the device: of the book `only`, or of every book if `only` is `None`
 /// (the restore of a backup, `crate::settings::backups`). It runs without a review, and
 /// applies the changes that the review ticks when it opens. It merges whatever "Merge
 /// highlights, notes and words" of the device says: it adds to the library, and never
 /// deletes a highlight, a note, or a word there. Without a change, it applies nothing and
-/// gives `None`.
+/// gives `None`. If the device has a highlight or a note of these books that the sync cannot
+/// bring to the library ([`ryn_api::SyncPreview::unread_highlights`]), it applies nothing
+/// and gives an error: the action would destroy data that the library does not have. It
+/// reads no other device ([`check_device`]).
 pub fn sync_from_device(
     backend: &dyn Backend,
     library: &LibraryId,
@@ -138,12 +164,19 @@ pub fn sync_from_device(
     mount: &Path,
     key: Option<&str>,
 ) -> ApiResult<Option<SyncReport>> {
+    check_device(backend, mount, key)?;
     let options = DeviceOptions {
         merge: true,
         ..device_options_of(backend, key)?
     };
     let preview =
         backend.preview_device_sync_with(library, mount, SyncDirection::FromDevice, &options)?;
+    let unread = &preview.unread_highlights;
+    if only.map_or(!unread.is_empty(), |book| unread.contains(&book)) {
+        return Err(ApiError::invalid(ryn_text::text!(
+            "book-sync-first-highlights-unread"
+        )));
+    }
     let id = preview.id;
     let review = SyncDialog::new(preview).with_options(options);
     let of_the_sync = |row: &ryn_api::SyncRow| only.is_none_or(|book| row.book == book);

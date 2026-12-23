@@ -57,7 +57,7 @@
 //! | `count-words ID` | Counts the words of a book. |
 //! | `download-voice PACK` | Downloads the voices PACK (for example `natural`) and waits until they are ready, at most 30 minutes. |
 //! | `offline ID on\|off` | Marks a book "Available offline". |
-//! | `open ID` | Opens the book in the reader and prints its first chapter's length. |
+//! | `open ID` | Reads the book as the reader opens it, without a reading session, and prints its first chapter's length. |
 //! | `appearance` | The appearance of this Mac. |
 //! | `introduced` | Marks the first-run sheet and the introduction as seen, as after "Start reading" (a home of the speech checks that is past the first run). |
 //! | `set-accent NAME` | Sets the accent of this Mac, for example `ember`. |
@@ -71,7 +71,7 @@
 //! | `wait SECONDS` | Waits. |
 //! | `detail ID` | The details of a book: title, authors, series, formats, pages, genres, extra fields, spine. |
 //! | `spine ID FILE\|book-file\|none` | Sets the spine image of a book as Edit details does: an image file, the spine of the book file, or no spine. |
-//! | `comic ID` | Opens a comic in the page reader and prints its pages, direction, and spreads. |
+//! | `comic ID` | Reads a comic as the page reader opens it, without a reading session, and prints its pages, direction, and spreads. |
 //! | `send ID` | Sends a book to the connected device. |
 //! | `device-books` | The books of the first library on the connected device. |
 //! | `remove-from-device ID MOUNT` | "Remove from device": deletes the file of a book of the first library from the device at MOUNT; prints the files of the book that stay on the device. |
@@ -107,8 +107,8 @@ use std::time::Duration;
 
 use ryn_api::calls::*;
 use ryn_api::{
-    Accent, ApiResult, BookId, BookQuery, HighlightColor, LibraryId, ListenAddress, NewHighlight,
-    SyncDirection,
+    Accent, ApiResult, BookDetail, BookId, BookQuery, ErrorKind, HighlightColor, LibraryId,
+    ListenAddress, NewHighlight, SyncDirection, Target,
 };
 use ryn_client::{Client, Endpoint, Identity, Link, NoAgent};
 use ryn_core::{Core, system_secrets};
@@ -200,64 +200,60 @@ fn to_json<T: serde::Serialize>(value: &T) -> Value {
     serde_json::to_value(value).unwrap_or(Value::Null)
 }
 
-/// Opens a book in the reader and finds the first match of `text` in reading order. The
-/// caller closes the reader.
+/// The first match of `text` in the book, in reading order. No call here opens the reader:
+/// the app can have the book open, and an open or a close by this program would end the
+/// reading session of the app (`docs/reading/time.md`, "Where the time comes from").
 fn first_match(
     client: &Client,
     library: &LibraryId,
     id: BookId,
     text: &str,
-) -> ApiResult<(ryn_api::ReaderBook, ryn_api::BookMatch)> {
-    let reader = client.open_reader(library, id)?;
-    let found = client
+) -> ApiResult<ryn_api::BookMatch> {
+    client
         .search_book(library, id, text)?
         .matches
         .into_iter()
-        .next();
-    match found {
-        Some(found) => Ok((reader, found)),
-        None => {
-            client.close_reader(library, id)?;
-            Err(ryn_api::ApiError::not_found(format!(
-                "“{text}” is not in the book"
-            )))
-        }
-    }
+        .next()
+        .ok_or_else(|| ryn_api::ApiError::not_found(format!("“{text}” is not in the book")))
 }
 
-/// The reading position at the start of a match.
+/// The reading position at the start of a match, without the reader ([`first_match`]).
 fn position_of(
-    reader: &ryn_api::ReaderBook,
+    client: &Client,
+    library: &LibraryId,
+    id: BookId,
     found: &ryn_api::BookMatch,
-) -> ryn_api::ReadingPosition {
-    ryn_api::ReadingPosition {
-        chapter: reader
-            .chapters
-            .get(found.chapter as usize)
-            .cloned()
-            .unwrap_or_default(),
+) -> ApiResult<ryn_api::ReadingPosition> {
+    Ok(ryn_api::ReadingPosition {
+        chapter: client.reader_chapter(library, id, found.chapter)?.path,
         offset: found.start,
-    }
+    })
 }
 
-/// The stored reading position of a book that the reader opens, with the spine index of
-/// its chapter, or null. The reader closes again at once.
-fn stored_position(client: &Client, library: &LibraryId, id: BookId) -> Value {
-    let Ok(reader) = client.open_reader(library, id) else {
+/// The place where the reader opens the book of `detail`, with the spine index of its
+/// chapter, or null. It opens no reader ([`first_match`]): a command that reads the state
+/// changes no reading.
+fn stored_position(client: &Client, library: &LibraryId, detail: &BookDetail) -> Value {
+    let Ok(Some(position)) = client.open_position(library, detail.row.id) else {
         return Value::Null;
     };
-    let _ = client.close_reader(library, id);
-    match reader.position {
-        Some(position) => {
-            let index = reader.chapters.iter().position(|c| *c == position.chapter);
-            json!({
-                "chapter": position.chapter,
-                "offset": position.offset,
-                "chapter_index": index,
-            })
-        }
-        None => Value::Null,
-    }
+    let index = chapters(client, library, detail)
+        .and_then(|chapters| chapters.iter().position(|c| *c == position.chapter));
+    json!({
+        "chapter": position.chapter,
+        "offset": position.offset,
+        "chapter_index": index,
+    })
+}
+
+/// The chapters of the EPUB that the reader opens, in spine order. The path of a file in the
+/// details of a book of another Mac is a path there: this Mac reads its copy of the file.
+fn chapters(client: &Client, library: &LibraryId, detail: &BookDetail) -> Option<Vec<String>> {
+    let file = match client.connection().ok()?.target {
+        Target::ThisMac => detail.reading_epub()?.path.clone(),
+        Target::AnotherMac { .. } => client.book_file(library, detail.row.id).ok()?,
+    };
+    Some(ryn_formats::Epub::open(&file).ok()?.spine_documents())
 }
 
 /// The state of the app that the check of a task reads (`docs/ui/accessibility.md`, "The
@@ -271,10 +267,10 @@ fn state(client: &Client) -> ApiResult<Value> {
         let rows = client.list_books(&id, &BookQuery::default())?;
         let mut books = Vec::new();
         for row in &rows {
-            let mut detail = to_json(&client.book(&id, row.id)?);
-            let comic = detail["comic"].is_object();
-            detail["position"] = if row.readable && !comic {
-                stored_position(client, &id, row.id)
+            let book = client.book(&id, row.id)?;
+            let mut detail = to_json(&book);
+            detail["position"] = if row.readable && book.comic.is_none() {
+                stored_position(client, &id, &book)
             } else {
                 Value::Null
             };
@@ -495,25 +491,28 @@ fn run(client: &Client, command: &str, arg: &mut dyn FnMut() -> String) -> ApiRe
         "highlight" => {
             let library = first_library(client)?;
             let id = book(&arg());
-            let reader = client.open_reader(&library, id)?;
-            let mut made = None;
-            for (chapter, length) in reader.chapter_lengths.iter().enumerate() {
-                let chapter = chapter as u32;
-                if *length >= 20 {
-                    made = Some(client.create_highlight(
-                        &library,
-                        id,
-                        &NewHighlight {
-                            chapter,
-                            start: 0,
-                            end: 20,
-                            color: HighlightColor::Yellow,
-                            note: Some("ryn-check".into()),
-                        },
-                    )?);
-                    break;
+            let mut chapter = 0;
+            // The end of the book, or the first chapter with text.
+            let made = loop {
+                match client.reader_chapter(&library, id, chapter) {
+                    Ok(found) if found.length >= 20 => {
+                        break Some(client.create_highlight(
+                            &library,
+                            id,
+                            &NewHighlight {
+                                chapter,
+                                start: 0,
+                                end: 20,
+                                color: HighlightColor::Yellow,
+                                note: Some("ryn-check".into()),
+                            },
+                        )?);
+                    }
+                    Ok(_) => chapter += 1,
+                    Err(e) if chapter > 0 && e.kind == ErrorKind::NotFound => break None,
+                    Err(e) => return Err(e),
                 }
-            }
+            };
             to_json(&made)
         }
         "highlight-text" => {
@@ -524,7 +523,7 @@ fn run(client: &Client, command: &str, arg: &mut dyn FnMut() -> String) -> ApiRe
                 fail("highlight-text: the colour is yellow, pink, blue, or green")
             });
             let note = Some(arg()).filter(|n| n != "-");
-            let (_, found) = first_match(client, &library, id, &text)?;
+            let found = first_match(client, &library, id, &text)?;
             let made = client.create_highlight(
                 &library,
                 id,
@@ -535,26 +534,22 @@ fn run(client: &Client, command: &str, arg: &mut dyn FnMut() -> String) -> ApiRe
                     color,
                     note,
                 },
-            );
-            client.close_reader(&library, id)?;
-            to_json(&made?)
+            )?;
+            to_json(&made)
         }
         "bookmark" => {
             let library = first_library(client)?;
             let id = book(&arg());
-            let (reader, found) = first_match(client, &library, id, &arg())?;
-            let made = client.add_bookmark(&library, id, &position_of(&reader, &found));
-            client.close_reader(&library, id)?;
-            to_json(&made?)
+            let found = first_match(client, &library, id, &arg())?;
+            let position = position_of(client, &library, id, &found)?;
+            to_json(&client.add_bookmark(&library, id, &position)?)
         }
         "position" => {
             let library = first_library(client)?;
             let id = book(&arg());
-            let (reader, found) = first_match(client, &library, id, &arg())?;
-            let position = position_of(&reader, &found);
-            let set = client.set_reading_position(&library, id, &position);
-            client.close_reader(&library, id)?;
-            set?;
+            let found = first_match(client, &library, id, &arg())?;
+            let position = position_of(client, &library, id, &found)?;
+            client.set_reading_position(&library, id, &position)?;
             to_json(&position)
         }
         "save-word" => {
@@ -597,7 +592,7 @@ fn run(client: &Client, command: &str, arg: &mut dyn FnMut() -> String) -> ApiRe
         "open" => {
             let library = first_library(client)?;
             let id = book(&arg());
-            let reader = client.open_reader(&library, id)?;
+            let reader = client.reader_book(&library, id)?;
             let chapter = client.reader_chapter(&library, id, 0)?;
             json!({ "chapters": reader.chapters.len(), "first_chapter_length": chapter.length, "position": to_json(&reader.position) })
         }
@@ -708,9 +703,8 @@ fn run(client: &Client, command: &str, arg: &mut dyn FnMut() -> String) -> ApiRe
         "comic" => {
             let library = first_library(client)?;
             let id = book(&arg());
-            let comic = client.open_comic(&library, id)?;
+            let comic = client.comic_book(&library, id)?;
             let first = client.comic_page(&library, id, 0)?;
-            client.close_reader(&library, id)?;
             json!({
                 "pages": comic.pages.len(),
                 "direction": comic.direction,

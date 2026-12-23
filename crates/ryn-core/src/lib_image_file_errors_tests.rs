@@ -3,6 +3,7 @@
 //! names the path as it is (`docs/security.md`, "Clean text").
 
 use super::*;
+use ryn_api::ErrorKind;
 
 const HOSTILE: &str = "cover\n%s%n{0}\u{202E}gnp.exe\u{1b}[31m.png";
 

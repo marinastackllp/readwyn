@@ -1,5 +1,6 @@
 //! The states of the journal of an SQLite database that a test reads: a hot journal, and a
-//! journal that names a super-journal.
+//! journal that names a super-journal. Also the statements on a database for the tests of a
+//! crate that does not use SQLite.
 
 use std::fs;
 use std::io::Write;
@@ -14,6 +15,19 @@ pub(crate) fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
     let mut name = path.as_os_str().to_owned();
     name.push(suffix);
     name.into()
+}
+
+/// Runs the SQL statements `change` on the database `database`.
+pub fn execute(database: &Path, change: &str) {
+    let conn = rusqlite::Connection::open(database).unwrap();
+    conn.execute_batch(change).unwrap();
+}
+
+/// The integer that the SQL query `query` gives on the database `database`: the first column
+/// of its first row.
+pub fn integer(database: &Path, query: &str) -> i64 {
+    let conn = rusqlite::Connection::open(database).unwrap();
+    conn.query_row(query, [], |r| r.get(0)).unwrap()
 }
 
 /// Puts a hot journal beside the database `database`, which must be in a rollback journal

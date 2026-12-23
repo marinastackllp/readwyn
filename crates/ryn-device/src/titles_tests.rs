@@ -8,7 +8,7 @@ fn by_book<'a>(
     titles: &'a [String],
     books: &[(String, Vec<String>)],
 ) -> HashMap<String, Vec<&'a String>> {
-    by_title(titles, String::as_str, books)
+    by_title(titles, String::as_str, books).found
 }
 
 #[test]
@@ -53,6 +53,45 @@ fn two_books_of_one_name_get_no_clipping() {
     let found = by_book(&clips, &books);
     assert_eq!(found.len(), 1);
     assert_eq!(found["documents/c/Dune Messiah.kfx"].len(), 1);
+}
+
+/// A book whose title no entry names is not one of them, and a book with entries of its own
+/// can be one too.
+#[test]
+fn the_books_of_a_shared_name_are_told() {
+    let book = |path: &str, names: &[&str]| {
+        let names = names.iter().map(|n| (*n).to_owned()).collect();
+        (path.to_owned(), names)
+    };
+    let books = [
+        book("a.kfx", &["Dune", "Arrakis"]),
+        book("b.kfx", &["Dune"]),
+        book("c.kfx", &["Emma"]),
+        book("d.kfx", &["Emma"]),
+    ];
+    let titles = [clip("Dune"), clip("Arrakis"), clip("Dune: Deluxe")];
+    let by_title = by_title(&titles, String::as_str, &books);
+    let mut shared: Vec<&str> = by_title.shared.iter().map(String::as_str).collect();
+    shared.sort_unstable();
+    assert_eq!(shared, ["a.kfx", "b.kfx"]);
+    assert_eq!(by_title.found.len(), 1);
+    assert_eq!(by_title.found["a.kfx"], [&titles[1]]);
+}
+
+#[test]
+fn many_titles_of_one_name_of_many_books_take_a_look_up_each() {
+    let books: Vec<(String, Vec<String>)> = (1..=5_000)
+        .map(|i| (format!("documents/{i}/Dune.kfx"), vec!["Dune".to_owned()]))
+        .collect();
+    let titles: Vec<String> = (1..=100_000).map(|i| clip(&format!("Dune {i}"))).collect();
+    // The budget of `many_titles_and_many_books_take_a_look_up_each`: a walk of the books
+    // for each title takes 5 x 10^8 steps.
+    let shared = ryn_test_rules::cpu::within(
+        std::time::Duration::from_secs(10),
+        "a match of 100,000 titles with one name of 5,000 books",
+        move || by_title(&titles, String::as_str, &books).shared.len(),
+    );
+    assert_eq!(shared, 5_000);
 }
 
 #[test]

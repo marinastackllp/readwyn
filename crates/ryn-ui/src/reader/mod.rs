@@ -493,9 +493,10 @@ impl ReaderView {
 
     fn with_model(
         backend: Arc<dyn Backend>,
-        model: ReaderModel,
+        mut model: ReaderModel,
         cx: &mut Context<Self>,
     ) -> ReaderView {
+        model.marks.unsaved = crate::shared::unsaved_notes(cx);
         // The window focuses the reader when it shows it.
         let focus = cx.focus_handle();
         let chapter = model.place.spread.chapter;
@@ -672,8 +673,10 @@ impl ReaderView {
         self.call_result(cx, work, move |view, result, cx| match result {
             Ok(value) => done(view, value, cx),
             Err(error) => {
-                view.model.doc.notice =
-                    Some(ryn_view::reader::source::Notice::failure(error.message));
+                view.model
+                    .doc
+                    .notices
+                    .show(ryn_view::reader::source::Notice::failure(error.message));
                 true
             }
         });

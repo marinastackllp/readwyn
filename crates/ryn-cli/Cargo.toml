@@ -36,6 +36,8 @@ windows = { workspace = true, features = ["Win32_Foundation"] }
 # `PartialBackend`: the fakes of `tests/status.rs`.
 ryn-api = { workspace = true, features = ["test-support"] }
 ryn-fixtures.workspace = true
+# The clock of `tests/reading_beside_the_app.rs` (`ryn_store::StepClock`).
+ryn-store = { workspace = true, features = ["test-support"] }
 ryn-http.workspace = true
 ryn-dict.workspace = true
 ryn-speech.workspace = true

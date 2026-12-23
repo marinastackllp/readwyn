@@ -52,9 +52,7 @@ impl LibraryWindow {
                 cx.notify();
             }
             BookMenuOf::Book(book) => {
-                if self.state.book.drop_highlights_of_other(book) {
-                    self.annotations = None;
-                }
+                self.leave_highlights_of_other(book, cx);
                 self.desk.menu = Some(Menu::Library(LibraryMenu::Book, spot));
                 self.load_detail(book, cx);
                 cx.notify();

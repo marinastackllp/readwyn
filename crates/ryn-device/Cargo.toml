@@ -6,7 +6,7 @@ publish.workspace = true
 license.workspace = true
 
 [features]
-# `files::test_faults`, the folders whose read fails, for the tests of faults. Only
+# `files::test_faults`, the folders and files whose read fails, for the tests of faults. Only
 # `dev-dependencies` turn it on.
 test-support = []
 

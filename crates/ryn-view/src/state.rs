@@ -277,7 +277,7 @@ impl ViewState {
         self.book.confirm_device_removal = None;
         self.book.confirm_send_again = None;
         self.book.drop_highlights();
-        self.sync.dialog = None;
+        self.sync.close_review();
         self.sync.service_review = None;
         self.find_covers.reviewing = false;
         self.fetch_details.reviewing = false;
@@ -286,10 +286,6 @@ impl ViewState {
     pub fn select_library(&mut self, id: LibraryId) {
         if self.library.current.as_ref() != Some(&id) {
             self.library.current = Some(id);
-            // The replies of the changes of the library before are stale.
-            self.book
-                .unconfirmed
-                .keep_library(self.library.current.as_ref());
             self.library.query.filter = Default::default();
             self.library.rows.clear();
             self.library.rows_version += 1;

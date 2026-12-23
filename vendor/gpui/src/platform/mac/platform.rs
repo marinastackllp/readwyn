@@ -16,7 +16,9 @@ use anyhow::{Context as _, anyhow};
 use block::ConcreteBlock;
 use cocoa::{
     appkit::{
-        NSApplication, NSApplicationActivationPolicy::NSApplicationActivationPolicyRegular,
+        NSApplication,
+        NSApplicationActivationPolicy::NSApplicationActivationPolicyRegular,
+        NSApplicationTerminateReply::{NSTerminateCancel, NSTerminateNow},
         NSEventModifierFlags, NSMenu, NSMenuItem, NSModalResponse, NSOpenPanel, NSPasteboard,
         NSPasteboardTypePNG, NSPasteboardTypeRTF, NSPasteboardTypeRTFD, NSPasteboardTypeString,
         NSPasteboardTypeTIFF, NSSavePanel, NSWindow,
@@ -94,6 +96,11 @@ unsafe fn build_classes() {
                 sel!(applicationShouldHandleReopen:hasVisibleWindows:),
                 should_handle_reopen as extern "C" fn(&mut Object, Sel, id, bool),
             );
+            // Readwyn: a quit by the system asks the app first (`READWYN.md`).
+            decl.add_method(
+                sel!(applicationShouldTerminate:),
+                should_terminate as extern "C" fn(&mut Object, Sel, id) -> NSUInteger,
+            );
             decl.add_method(
                 sel!(applicationWillTerminate:),
                 will_terminate as extern "C" fn(&mut Object, Sel, id),
@@ -168,6 +175,10 @@ pub(crate) struct MacPlatformState {
     reopen: Option<Box<dyn FnMut()>>,
     on_keyboard_layout_change: Option<Box<dyn FnMut()>>,
     quit: Option<Box<dyn FnMut()>>,
+    /// Readwyn: the callback of `App::on_should_quit`.
+    should_quit: Option<Box<dyn FnMut() -> bool>>,
+    /// Readwyn: the app itself quits (`Platform::quit`), so `should_quit` is not asked.
+    quits_itself: bool,
     menu_command: Option<Box<dyn FnMut(&dyn Action)>>,
     validate_menu_command: Option<Box<dyn FnMut(&dyn Action) -> bool>>,
     will_open_menu: Option<Box<dyn FnMut()>>,
@@ -209,6 +220,8 @@ impl MacPlatform {
             metadata_pasteboard_type: unsafe { ns_string("zed-metadata") },
             reopen: None,
             quit: None,
+            should_quit: None,
+            quits_itself: false,
             menu_command: None,
             validate_menu_command: None,
             will_open_menu: None,
@@ -510,6 +523,7 @@ impl Platform for MacPlatform {
 
         use super::dispatcher::{dispatch_get_main_queue, dispatch_sys::dispatch_async_f};
 
+        self.0.lock().quits_itself = true;
         unsafe {
             dispatch_async_f(dispatch_get_main_queue(), ptr::null_mut(), Some(quit));
         }
@@ -881,6 +895,10 @@ impl Platform for MacPlatform {
 
     fn on_quit(&self, callback: Box<dyn FnMut()>) {
         self.0.lock().quit = Some(callback);
+    }
+
+    fn on_should_quit(&self, callback: Box<dyn FnMut() -> bool>) {
+        self.0.lock().should_quit = Some(callback);
     }
 
     fn on_reopen(&self, callback: Box<dyn FnMut()>) {
@@ -1426,6 +1444,28 @@ extern "C" fn should_handle_reopen(this: &mut Object, _: Sel, _: id, has_open_wi
     }
 }
 
+/// Readwyn: AppKit asks this for each `terminate:`: Quit of the Dock menu, a logout, a
+/// restart, the quit of another app, and the quit of the app itself. A cancel also stops
+/// the logout or the restart.
+extern "C" fn should_terminate(this: &mut Object, _: Sel, _: id) -> NSUInteger {
+    let platform = unsafe { get_mac_platform(this) };
+    let mut lock = platform.0.lock();
+    if lock.quits_itself {
+        return NSTerminateNow as NSUInteger;
+    }
+    let Some(mut callback) = lock.should_quit.take() else {
+        return NSTerminateNow as NSUInteger;
+    };
+    drop(lock);
+    let ends = callback();
+    platform.0.lock().should_quit.get_or_insert(callback);
+    if ends {
+        NSTerminateNow as NSUInteger
+    } else {
+        NSTerminateCancel as NSUInteger
+    }
+}
+
 extern "C" fn will_terminate(this: &mut Object, _: Sel, _: id) {
     let platform = unsafe { get_mac_platform(this) };
     let mut lock = platform.0.lock();
@@ -1664,6 +1704,41 @@ impl UTType {
 
     fn inner_mut(&self) -> *mut Object {
         self.0 as *mut _
+    }
+}
+
+#[cfg(test)]
+mod readwyn_should_quit_tests {
+    use super::*;
+
+    /// The answer of the delegate of the app to `applicationShouldTerminate:`.
+    fn answer(platform: &MacPlatform) -> NSUInteger {
+        unsafe {
+            let delegate: id = msg_send![APP_DELEGATE_CLASS, new];
+            (*delegate).set_ivar(
+                MAC_PLATFORM_IVAR,
+                platform as *const MacPlatform as *mut c_void,
+            );
+            let answer: NSUInteger = msg_send![delegate, applicationShouldTerminate: nil];
+            let _: () = msg_send![delegate, release];
+            answer
+        }
+    }
+
+    #[test]
+    fn a_quit_by_the_system_asks_the_app() {
+        let platform = MacPlatform::new(true);
+        let now = NSTerminateNow as NSUInteger;
+        assert_eq!(answer(&platform), now, "no callback");
+        platform.on_should_quit(Box::new(|| true));
+        assert_eq!(answer(&platform), now);
+        platform.on_should_quit(Box::new(|| false));
+        for _ in 0..2 {
+            assert_eq!(answer(&platform), NSTerminateCancel as NSUInteger);
+        }
+        // The quit of the app itself goes on (`Platform::quit`).
+        platform.0.lock().quits_itself = true;
+        assert_eq!(answer(&platform), now);
     }
 }
 

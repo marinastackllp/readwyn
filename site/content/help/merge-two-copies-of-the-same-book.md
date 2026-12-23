@@ -26,7 +26,7 @@ If your library holds one book twice, for example an EPUB that you bought and a 
 - Each format of the other book that it does not have. For a format that both books have, the file that you chose.
 - Every shelf of both books.
 - The reads, the time read, the highlights and notes, and the bookmarks of the other book. A highlight that Readwyn cannot place in the text of the kept copy shows under "Not found in this copy".
-- The identifiers of the other book that it does not have, for example its Goodreads link.
+- The tags, genres, description, series, and identifiers of the other book that it does not have.
 - Its own status, progress, rating, review, and cover. Where the kept book has none, it gets the value of the other book.
 - Its own place in the book. If the kept book has no place yet, it takes your place in the other copy when it gets the file of that copy.
 

@@ -141,6 +141,7 @@ fn the_journal_of_a_removal_reads_back_as_it_was_written() {
         mount: "/Volumes/Kindle".into(),
         files: Vec::new(),
         removal: Some(removal),
+        held: BTreeMap::from([("documents/Author/Book.mbp".into(), digest_of(b"state"))]),
     };
     assert_eq!(Journal::parse(&journal.to_bytes().unwrap()), Some(journal));
 }

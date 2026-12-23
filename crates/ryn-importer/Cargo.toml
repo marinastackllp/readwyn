@@ -8,6 +8,8 @@ license.workspace = true
 [dependencies]
 ryn-text.workspace = true
 ryn-api.workspace = true
+# The copy of `metadata.db` that the import reads (`database::open_copy_for_reading`).
+ryn-device.workspace = true
 # The check of a cover image (`checked_image_extension`).
 ryn-formats.workspace = true
 ryn-parse.workspace = true

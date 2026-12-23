@@ -90,8 +90,10 @@
 //! once, one file at a time, into a new folder of `device-write-back` in the app folder, and
 //! removes the folder when the write-back ends. Before it writes the changes to a Kobo, it
 //! checks that the database on the Kobo did not change since the copy, and backs up the
-//! database to `kobo-backups` in the app folder. Then it writes the changed files
-//! (`place_files`).
+//! database to `kobo-backups` in the app folder. It puts the changes of the `-wal` or
+//! `-journal` file on the Kobo into the old database and removes these files
+//! (`KoboDevice::fold_journals`). Then it writes the changed files (`place_files`), in an order
+//! that keeps the row of each resent book at every stop ([`DeviceCopy::write_back`]).
 
 use ryn_text::text;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -106,7 +108,7 @@ use sha2::{Digest, Sha256};
 
 use ryn_device::identity::ID_FOLDER;
 use ryn_kobo::files::{
-    DATABASE, DATABASE_JOURNALS, DATABASE_NAME, DATABASE_WAL, DATABASE_WAL_NAME,
+    DATABASE, DATABASE_CHANGES, DATABASE_JOURNAL, DATABASE_JOURNALS, DATABASE_NAME,
 };
 
 use crate::wired::Wired;
@@ -336,6 +338,15 @@ fn device_io(mount: &Path, path: &Path, error: std::io::Error) -> ApiError {
     }
 }
 
+/// The error of a checked read of the Kindle at `mount`: the message of its fault, never the
+/// path and the error.
+fn kindle_error(mount: &Path, error: ryn_kindle::KindleError) -> ApiError {
+    match error.fault() {
+        Some(fault) => device_fault_error(mount, fault),
+        None => ApiError::other(error.to_string()),
+    }
+}
+
 /// The error of a read of the file `path` of the e-reader at `mount`: a link that took the
 /// place of the file names the link (`client-device-link`); another entry than a regular
 /// file (a folder, a pipe) is a change of the e-reader (`client-device-changed`); another
@@ -460,19 +471,28 @@ fn check_kobo_database(mount: &Path) -> ApiResult<()> {
     if !odd_folder && !database {
         return Ok(());
     }
-    let device = ryn_kobo::KoboDevice {
+    kobo_at(mount)
+        .checked_database()
+        .map(|_| ())
+        .map_err(|e| kobo_error(mount, e))
+}
+
+/// The Kobo at `mount`, for the calls that need only its files.
+fn kobo_at(mount: &Path) -> ryn_kobo::KoboDevice {
+    ryn_kobo::KoboDevice {
         mount: mount.to_owned(),
         name: String::new(),
         card: None,
-    };
-    device
-        .checked_database()
-        .map(|_| ())
-        // A fault of the disk gives its message, never the path and the error.
-        .map_err(|e| match e.fault() {
-            Some(fault) => device_fault_error(mount, fault),
-            None => ApiError::other(e.to_string()),
-        })
+    }
+}
+
+/// The error of a call of the Kobo at `mount`: a fault of the disk gives its message, never
+/// the path and the error.
+fn kobo_error(mount: &Path, error: ryn_kobo::KoboError) -> ApiError {
+    match error.fault() {
+        Some(fault) => device_fault_error(mount, fault),
+        None => ApiError::other(error.to_string()),
+    }
 }
 
 /// The relative path of `path` under `mount`, with `/` between its parts.
@@ -526,6 +546,7 @@ impl DeviceCopy {
         copy.listing = books == BookFiles::Listing;
         if copy.kindle {
             copy.copy_kindle()?;
+            copy.still_there()?;
             copy.check_whole()?;
             return Ok(copy);
         }
@@ -556,11 +577,16 @@ impl DeviceCopy {
         let device = ryn_kobo::detect(mount.parent().unwrap_or(mount))
             .into_iter()
             .find(|d| d.mount == mount);
-        // The books with highlights on the device: the sync reads their text.
-        let annotations = device
-            .as_ref()
-            .and_then(|device| device.read_annotations().ok())
-            .unwrap_or_default();
+        // The books with highlights on the device: the sync reads their text. A fault of the
+        // disk gives its message; a database that does not read for another reason gives none.
+        let annotations = match device.as_ref().map(ryn_kobo::KoboDevice::read_annotations) {
+            Some(Ok(annotations)) => annotations,
+            Some(Err(error)) => match error.fault() {
+                Some(fault) => return Err(device_fault_error(mount, fault)),
+                None => Vec::new(),
+            },
+            None => Vec::new(),
+        };
         let annotated = |on_card: bool| {
             let mut paths: Vec<String> = annotations
                 .iter()
@@ -806,10 +832,14 @@ impl DeviceCopy {
             }
         }
         self.copy_folder(ID_FOLDER)?;
-        // The walk of the local sync (`ryn_kindle::walk`): it follows no symbolic link,
-        // and it has the limits of depth and of folders of that walk. The copy walks the
-        // device once: a Kindle of 200,000 folders took seconds for each walk.
-        let (folders, files) = ryn_kindle::walk(&self.mount.join(ryn_kindle::DOCUMENTS));
+        // The walk of the local sync (`ryn_kindle::walk_checked`): it follows no symbolic
+        // link, and it has the limits of depth and of folders of that walk. The copy walks
+        // the device once: a Kindle of 200,000 folders took seconds for each walk. A folder
+        // or a book that does not read stops the copy with the fault: without them, the
+        // server would take the books or their highlights as gone (`docs/devices/kindle.md`,
+        // "A sync that stops").
+        let (folders, files) = ryn_kindle::walk_checked(&self.mount.join(ryn_kindle::DOCUMENTS))
+            .map_err(|e| kindle_error(&self.mount, e))?;
         let device = ryn_kindle::KindleDevice::at(&self.mount);
         // The books whose highlights have byte offsets: the sync reads their text. A
         // highlight from `My Clippings.txt` needs only that file. Only the files of the
@@ -817,17 +847,17 @@ impl DeviceCopy {
         // (`KindleDevice::sidecar_annotations_in`).
         let annotated: std::collections::HashSet<String> = device
             .as_ref()
-            .map(|d| {
-                d.sidecar_annotations_in(&folders, &files)
-                    .into_iter()
-                    .filter(|a| {
-                        !a.position
-                            .starts_with(ryn_kindle::clippings::LOCATION_PREFIX)
-                    })
-                    .map(|a| ryn_device::nfc(&a.book_path))
-                    .collect()
+            .map(|d| d.sidecar_annotations_in(&folders, &files))
+            .transpose()
+            .map_err(|e| kindle_error(&self.mount, e))?
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|a| {
+                !a.position
+                    .starts_with(ryn_kindle::clippings::LOCATION_PREFIX)
             })
-            .unwrap_or_default();
+            .map(|a| ryn_device::nfc(&a.book_path))
+            .collect();
         // The `.sdr` folder of each book file (`Dune.sdr` beside `Dune.mobi`,
         // `ryn_kindle::krds::sdr_folder`): the sync reads no other one, and a Kindle of
         // 199,990 empty `.sdr` folders took more than 10 s to copy (`docs/security.md`).
@@ -842,7 +872,9 @@ impl DeviceCopy {
             if !sdr || !of_books.contains(&folder) {
                 continue;
             }
-            for file in ryn_kindle::walk(&folder).1 {
+            let (_, state_files) =
+                ryn_kindle::walk_checked(&folder).map_err(|e| kindle_error(&self.mount, e))?;
+            for file in state_files {
                 if let Some(relative) = relative_to(&self.mount, &file) {
                     self.copy_file(&relative)?;
                 }
@@ -893,12 +925,35 @@ impl DeviceCopy {
     /// symbolic link ([`on_device`]), and the file is a regular file
     /// (`ryn_device::files::open_device_file`). A path of the device database that leaves
     /// the device, a file behind a link, a pipe, and a missing file give `None`: the copy
-    /// leaves them out (`docs/security.md`).
-    fn device_file(&self, relative: &str) -> Option<(fs::File, fs::Metadata)> {
-        let path = on_device(&self.mount, relative)?;
-        let file = ryn_device::files::open_device_file(&path).ok()?;
-        let meta = file.metadata().ok()?;
-        Some((file, meta))
+    /// leaves them out (`docs/security.md`). A fault is an error
+    /// ([`DeviceCopy::no_file`]).
+    fn device_file(&self, relative: &str) -> ApiResult<Option<(fs::File, fs::Metadata)>> {
+        let Some(path) = on_device(&self.mount, relative) else {
+            return Ok(None);
+        };
+        let opened = ryn_device::files::open_device_file(&path).and_then(|file| {
+            let meta = file.metadata()?;
+            Ok((file, meta))
+        });
+        match opened {
+            Ok(opened) => Ok(Some(opened)),
+            Err(error) => self.no_file(&error).map(|()| None),
+        }
+    }
+
+    /// The meaning of the error of a read of a file of the device: no file in the copy, or
+    /// the fault. The device left while this Mac read it, or its disk could not read the
+    /// file: the server must not sync a copy without the file (`docs/storage.md`, "Faults
+    /// of the computer").
+    fn no_file(&self, error: &std::io::Error) -> ApiResult<()> {
+        // A file that the device does not have: the copy has none either.
+        if error.kind() == std::io::ErrorKind::NotFound {
+            return self.still_there();
+        }
+        match Fault::of_device_io(error) {
+            Some(fault) => Err(device_fault_error(&self.mount, fault)),
+            None => Ok(()),
+        }
     }
 
     /// The Palm header and record 0 of a MOBI book, which hold its title and its text
@@ -923,7 +978,7 @@ impl DeviceCopy {
         }
         // A book through a link, or another entry than a file (a named pipe), is no book of
         // the device: one open of a regular file (`ryn_device::files::open_device_file`).
-        let Some((head, modified)) = self.palm_head(relative) else {
+        let Some((head, modified)) = self.palm_head(relative)? else {
             return Ok(());
         };
         let target = self.root.join(relative);
@@ -937,20 +992,33 @@ impl DeviceCopy {
 
     /// The Palm header and record 0 of the MOBI book `relative` of the device, and the
     /// modification time of its file ([`DeviceCopy::copy_head`]); no bytes for a file that
-    /// is no Palm database. `None` for a path that [`DeviceCopy::device_file`] refuses.
-    fn palm_head(&self, relative: &str) -> Option<(Vec<u8>, Option<std::time::SystemTime>)> {
+    /// is no Palm database. `None` for a path that [`DeviceCopy::device_file`] refuses. A
+    /// fault at the read is an error.
+    fn palm_head(
+        &self,
+        relative: &str,
+    ) -> ApiResult<Option<(Vec<u8>, Option<std::time::SystemTime>)>> {
         use std::io::{Read, Seek, SeekFrom};
-        let (mut file, meta) = self.device_file(relative)?;
-        let mut head = || -> Option<Vec<u8>> {
-            let mut header = vec![0u8; palm::HEADER_LENGTH + 16];
-            file.read_exact(&mut header).ok()?;
-            let end = palm::record_0_end(&header, meta.len())?;
-            let mut bytes = vec![0u8; usize::try_from(end).ok()?];
-            file.seek(SeekFrom::Start(0)).ok()?;
-            file.read_exact(&mut bytes).ok()?;
-            Some(bytes)
+        let Some((mut file, meta)) = self.device_file(relative)? else {
+            return Ok(None);
         };
-        Some((head().unwrap_or_default(), meta.modified().ok()))
+        let mut head = || -> std::io::Result<Vec<u8>> {
+            let mut header = vec![0u8; palm::HEADER_LENGTH + 16];
+            file.read_exact(&mut header)?;
+            let end = palm::record_0_end(&header, meta.len());
+            let Some(end) = end.and_then(|end| usize::try_from(end).ok()) else {
+                return Ok(Vec::new());
+            };
+            let mut bytes = vec![0u8; end];
+            file.seek(SeekFrom::Start(0))?;
+            file.read_exact(&mut bytes)?;
+            Ok(bytes)
+        };
+        let head = match head() {
+            Ok(head) => head,
+            Err(error) => self.no_file(&error).map(|()| Vec::new())?,
+        };
+        Ok(Some((head, meta.modified().ok())))
     }
 
     /// The parts of the Kindle book `relative` that its text needs
@@ -958,15 +1026,19 @@ impl DeviceCopy {
     /// their compression, never the images. The server reads a book with highlights only for
     /// its text, and a whole copy of a sparse book of a gigabyte took a gigabyte of memory
     /// and of disk (`docs/security.md`). A file that is not a MOBI book gets an empty file. A
-    /// path that [`DeviceCopy::device_file`] refuses gets no file in the copy.
+    /// path that [`DeviceCopy::device_file`] refuses gets no file in the copy. A fault at
+    /// the read is an error: the server would drop the highlights of a book without text.
     fn copy_text(&mut self, relative: &str) -> ApiResult<()> {
         if self.leaves_out(relative) {
             return Ok(());
         }
-        let Some((_, meta)) = self.device_file(relative) else {
+        let Some((_, meta)) = self.device_file(relative)? else {
             return Ok(());
         };
-        let part = ryn_kindle::capture::text_part(&self.mount.join(relative)).unwrap_or_default();
+        let path = self.mount.join(relative);
+        let part = ryn_kindle::capture::text_part_checked(&path)
+            .map_err(|e| device_io(&self.mount, &path, e))?
+            .unwrap_or_default();
         let target = self.root.join(relative);
         if let Some(parent) = target.parent() {
             self.make_copy_folder(parent)?;
@@ -1008,17 +1080,7 @@ impl DeviceCopy {
         let (bytes, modified) = match read {
             Ok(Some(read)) => read,
             Ok(None) => return Ok(()),
-            // A file that the device does not have: the copy has none either.
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                return self.still_there();
-            }
-            // The device left while this Mac read it, or its disk could not read the file:
-            // the server must not sync a copy without the file (`docs/storage.md`, "Faults
-            // of the computer").
-            Err(error) => match Fault::of_device_io(&error) {
-                Some(fault) => return Err(device_fault_error(&self.mount, fault)),
-                None => return Ok(()),
-            },
+            Err(error) => return self.no_file(&error),
         };
         let target = self.root.join(relative);
         if let Some(parent) = target.parent() {
@@ -1159,16 +1221,96 @@ impl DeviceCopy {
     /// database must still be the one that this Mac copied. It returns the files that the
     /// device had already, byte for byte. The changes of the card of a Kobo go to the
     /// card.
+    ///
+    /// The database of the server has the size of each resent book, and the Kobo adds a book
+    /// again, without its reading state, if its file has another size than its row
+    /// (`ryn_kobo::send`). The database and the files cannot change in one step. So the
+    /// database goes to the Kobo without the new sizes first
+    /// ([`DeviceCopy::database_without_new_sizes`]), then the files of the Kobo and of its
+    /// card, and the database with the sizes last: a stop at any step leaves each row with
+    /// the size of its file, or with no size.
     pub fn write_back(&mut self, wired: &Wired) -> ApiResult<Vec<String>> {
-        let mut unchanged = self.write_back_volume(wired)?;
-        if let Some(card) = self.card.as_mut() {
-            unchanged.extend(card.write_back_volume(wired)?);
+        let Changes { mut files, staging } = self.changes(wired)?;
+        let card = match &self.card {
+            Some(card) => Some((card.mount.clone(), card.changes(wired)?)),
+            None => None,
+        };
+        let on_card = card
+            .as_ref()
+            .map(|(mount, changes)| (mount, &changes.files));
+        let first = self.database_without_new_sizes(&files, on_card, &staging)?;
+        self.check_and_back_up(&files)?;
+        let mut last = Vec::new();
+        if let Some(first) = first {
+            (last, files) = files
+                .into_iter()
+                .partition(|(relative, _)| relative.starts_with(DATABASE));
+            place_files(&self.mount, vec![(DATABASE.to_owned(), Some(first))])?;
         }
+        let mut unchanged = place_files(&self.mount, files)?;
+        if let Some((mount, changes)) = card {
+            unchanged.extend(place_files(&mount, changes.files)?);
+        }
+        unchanged.extend(place_files(&self.mount, last)?);
         Ok(unchanged)
     }
 
-    /// [`DeviceCopy::write_back`] for one volume: the device, or its card.
-    fn write_back_volume(&mut self, wired: &Wired) -> ApiResult<Vec<String>> {
+    /// A copy in `staging` of the new database of the changes `files`, in which each row with
+    /// the size of a new book file has no size (`ryn_kobo::send::clear_new_sizes`). `None` if
+    /// the changes have no new database, or no such row. `card` is the mount of the card
+    /// with its changes. Only a new file in place of a file of the device counts: a new book
+    /// has no row.
+    fn database_without_new_sizes(
+        &self,
+        files: &[Change],
+        card: Option<(&PathBuf, &Vec<Change>)>,
+        staging: &Staging,
+    ) -> ApiResult<Option<PathBuf>> {
+        let database = files
+            .iter()
+            .find_map(|(relative, staged)| staged.as_ref().filter(|_| relative == DATABASE));
+        let Some(database) = database.filter(|_| !self.kindle) else {
+            return Ok(None);
+        };
+        let volumes = [Some((&self.mount, files)), card.map(|(m, f)| (m, &f[..]))];
+        let mut new = Vec::new();
+        for (on_card, volume) in [false, true].into_iter().zip(volumes) {
+            let Some((mount, files)) = volume else {
+                continue;
+            };
+            for (relative, staged) in files {
+                let Some(staged) = staged.as_ref().filter(|_| {
+                    ryn_kobo::is_book_file(relative)
+                        && on_device(mount, relative).is_some_and(|file| regular_file(&file))
+                }) else {
+                    continue;
+                };
+                new.push(ryn_kobo::send::NewFile {
+                    on_card,
+                    path: relative.clone(),
+                    size: fs::metadata(staged).map_err(|e| io(staged, e))?.len(),
+                });
+            }
+        }
+        if new.is_empty() {
+            return Ok(None);
+        }
+        let copy = staging.0.join("without-new-sizes");
+        fs::copy(database, &copy).map_err(|e| io(&copy, e))?;
+        // The copy is a file of this Mac: a fault of its disk is no fault of the e-reader.
+        let cleared = ryn_kobo::send::clear_new_sizes(&copy, &new).map_err(|error| {
+            let words = error.to_string();
+            match error.fault() {
+                Some(_) => io(&copy, std::io::Error::other(words)),
+                None => ApiError::other(words),
+            }
+        })?;
+        Ok(cleared.then_some(copy))
+    }
+
+    /// The changes of the server for one volume: the device, or its card. The write-back
+    /// writes nothing to a volume before it has the changes of each.
+    fn changes(&self, wired: &Wired) -> ApiResult<Changes> {
         let server = self
             .server
             .clone()
@@ -1182,23 +1324,29 @@ impl DeviceCopy {
         // size of the device: the write-back cannot need more (`docs/security.md`).
         let staging = Staging::new(&self.backups);
         let budget = ryn_device::facts::space(&self.mount).map_or(0, |space| space.total);
-        let changes: Vec<(String, Option<PathBuf>)> = wired
+        let files: Vec<Change> = wired
             .device_changes(&server, &staging.0, budget, |relative| {
                 self.accepts(relative, true) || self.accepts(relative, false)
             })?
             .into_iter()
             .filter(|(relative, file)| self.accepts(relative, file.is_some()))
             .collect();
-        if changes.is_empty() {
-            return Ok(Vec::new());
-        }
         // A change whose path goes through a folder link on the e-reader is never written
         // (`docs/security.md`), and the write-back writes nothing. The message names the
         // link: it is true whether the link was there when this Mac copied the e-reader or
         // came later, and a new sync gives it again until the link goes.
-        refuse_links(&self.mount, &changes)?;
+        refuse_links(&self.mount, &files)?;
+        Ok(Changes { files, staging })
+    }
+
+    /// Checks that the device did not change since the copy, and backs up what the changes
+    /// `changes` replace. The old database of a Kobo takes the changes of its journal files.
+    fn check_and_back_up(&mut self, changes: &[Change]) -> ApiResult<()> {
+        if changes.is_empty() {
+            return Ok(());
+        }
         if self.kindle {
-            self.check_and_back_up_kindle(&changes)?;
+            self.check_and_back_up_kindle(changes)?;
         } else if changes.iter().any(|(path, _)| path.starts_with(DATABASE)) {
             // The database must still be a regular file of the device, read through no
             // symbolic link (`docs/security.md`). A database through a link is never read or
@@ -1216,30 +1364,36 @@ impl DeviceCopy {
             if self.hashes.get(DATABASE) != Some(&sha256_hex(&now)) {
                 return Err(ApiError::invalid(text!("client-device-changed")));
             }
-            // The `-wal` file of the database as it is now, if it is not empty: a backup of
-            // the database without it does not match the device (`KoboDevice::backup` of a
-            // sync on this Mac does the same). SQLite can change it on a read, so the copy
-            // does not compare it.
-            let wal = match on_device(&self.mount, DATABASE_WAL) {
-                Some(path) => match ryn_device::files::read_whole_device_file(&path) {
-                    Ok(bytes) => Some(bytes).filter(|b| !b.is_empty()),
-                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
-                    Err(e) => return Err(device_read_error(&self.mount, &path, e)),
-                },
-                None => return Err(ApiError::invalid(text!("client-device-link"))),
-            };
-            // The backup of the database and its `-wal` file ([`DeviceCopy::write_backup`]).
+            // The backup of the database ([`DeviceCopy::write_backup`]), and of its `-wal` and
+            // `-journal` files as they are now, if they are not empty: a backup of the
+            // database without them does not match the device (`KoboDevice::backup` of a sync
+            // on this Mac does the same). SQLite can change the `-wal` file on a read, so the
+            // copy does not compare them.
             let mut files = vec![(DATABASE_NAME.to_owned(), now)];
-            if let Some(wal) = wal {
-                files.push((DATABASE_WAL_NAME.to_owned(), wal));
+            for (relative, name) in DATABASE_CHANGES {
+                let path = on_device(&self.mount, relative)
+                    .ok_or_else(|| ApiError::invalid(text!("client-device-link")))?;
+                match ryn_device::files::read_whole_device_file(&path) {
+                    Ok(bytes) if bytes.is_empty() => {}
+                    Ok(bytes) => files.push((name.to_owned(), bytes)),
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                    Err(e) => return Err(device_read_error(&self.mount, &path, e)),
+                }
             }
             // The backups of each Kobo stay apart (`ryn_device::backups::device_suffix`).
             let id = ryn_device::identity::read_device_id(&self.mount);
             let suffix = ryn_device::backups::device_suffix("", id.as_deref());
             let folder = self.write_backup(&suffix, &files)?;
             self.backup = Some(folder.join(DATABASE_NAME));
+            // The old database takes its changes, and the files go: SQLite would put their
+            // pages over the new database at the next open. The server cannot name a file
+            // that came after the copy, and a stop before the new database comes must leave
+            // the committed state of the old one.
+            kobo_at(&self.mount)
+                .fold_journals()
+                .map_err(|e| kobo_error(&self.mount, e))?;
         }
-        place_files(&self.mount, changes)
+        Ok(())
     }
 }
 
@@ -1303,10 +1457,7 @@ fn refuse_links<T>(mount: &Path, changes: &[(String, Option<T>)]) -> ApiResult<(
 /// first: an old `-wal` file beside the new database would put old pages over it at the
 /// next open. A removal that fails stops the write-back with the fault of the e-reader,
 /// before the new database comes. A file that is gone already is removed.
-fn place_files(
-    mount: &Path,
-    mut changes: Vec<(String, Option<PathBuf>)>,
-) -> ApiResult<Vec<String>> {
+fn place_files(mount: &Path, mut changes: Vec<Change>) -> ApiResult<Vec<String>> {
     let journal = format!("{DATABASE}-");
     // A stable sort: the other changes keep their order.
     changes.sort_by_key(|(relative, staged)| !(staged.is_none() && relative.starts_with(&journal)));
@@ -1356,6 +1507,17 @@ fn place_files(
         }
     }
     Ok(unchanged)
+}
+
+/// A change of the server for one file: the relative path, and the staged new content, or
+/// `None` for a removal.
+type Change = (String, Option<PathBuf>);
+
+/// The changes of the server for one volume ([`DeviceCopy::changes`]). Their staged contents
+/// go with `staging`.
+struct Changes {
+    files: Vec<Change>,
+    staging: Staging,
 }
 
 /// The folder of the staged contents of write-backs: `device-write-back` beside the
@@ -1435,10 +1597,12 @@ impl DeviceCopy {
     /// sync of the copy can make it (`docs/security.md`):
     ///
     /// - a write of a file that the copy holds in full, of the device database and its
-    ///   journal files (a Kobo), of the collections file (a classic Kindle,
-    ///   `system/collections.json`, also a new one), of a file in `.readwyn/`, or of a book file that the
-    ///   sync sends (a book file that the Kobo imports, `ryn_kobo::is_book_file`, or a book
-    ///   extension of a Kindle under `documents/`; no hidden folder);
+    ///   `-wal` and `-shm` files (a Kobo; never of its `-journal` file: a write that ended
+    ///   leaves none, and that file can name a file that SQLite deletes at the rollback), of
+    ///   the collections file (a classic Kindle, `system/collections.json`, also a new one), of
+    ///   a file in `.readwyn/`, or of a book file that the sync sends (a book file that the
+    ///   Kobo imports, `ryn_kobo::is_book_file`, or a book extension of a Kindle under
+    ///   `documents/`; no hidden folder);
     /// - a removal of a book file that the copy holds, of a sidecar of a Kindle book that
     ///   the copy holds (`.mbp`, a file of a `.sdr` folder), or of a journal file of the
     ///   Kobo database that the copy holds.
@@ -1489,7 +1653,8 @@ impl DeviceCopy {
             } else {
                 small_files().any(|file| file == relative)
             };
-            return self.hashes.contains_key(relative) || database || own || book;
+            let known = self.hashes.contains_key(relative) || database || own || book;
+            return known && relative != DATABASE_JOURNAL;
         }
         if !self.empty.contains(relative) && !regular_file(&self.root.join(relative)) {
             return false;
@@ -1654,7 +1819,7 @@ impl DeviceCopy {
             self.make_copy_folder(parent)?;
         }
         let (head, modified) = if self.kindle && palm_extension(relative) {
-            self.palm_head(relative).unwrap_or_default()
+            self.palm_head(relative)?.unwrap_or_default()
         } else {
             (Vec::new(), None)
         };
@@ -2131,5 +2296,17 @@ mod device_left_out_rows_tests;
 mod device_read_faults_tests;
 
 #[cfg(test)]
+#[path = "device_kindle_copy_read_faults_tests.rs"]
+mod device_kindle_copy_read_faults_tests;
+
+#[cfg(test)]
 #[path = "device_write_back_wal_removal_tests.rs"]
 mod device_write_back_wal_removal_tests;
+
+#[cfg(test)]
+#[path = "device_write_back_rolls_back_the_journal_tests.rs"]
+mod device_write_back_rolls_back_the_journal_tests;
+
+#[cfg(test)]
+#[path = "device_write_back_keeps_the_row_of_a_resent_book_tests.rs"]
+mod device_write_back_keeps_the_row_of_a_resent_book_tests;

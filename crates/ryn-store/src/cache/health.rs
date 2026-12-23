@@ -469,6 +469,26 @@ impl Cache {
             .optional()?)
     }
 
+    /// The end of the merges of `book`: the walk follows [`Cache::merged_into`] from `book` to
+    /// the first book that the library has, or to a book that no merge removed. If no merge
+    /// removed `book`, the end is `book`. The end can be a book that the library does not have.
+    pub fn end_of_merges(&self, book: BookId) -> Result<BookId, StoreError> {
+        /// The most merges that the walk follows. A chain of merges is short; the limit ends
+        /// a loop of a damaged cache.
+        const MAX_MERGES: usize = 64;
+        let mut current = book;
+        for _ in 0..MAX_MERGES {
+            if self.book_exists(current)? {
+                break;
+            }
+            match self.merged_into(current)? {
+                Some(kept) => current = kept,
+                None => break,
+            }
+        }
+        Ok(current)
+    }
+
     /// The findings that the user ignored: the book and the check ID.
     pub fn ignored_findings(&self) -> Result<HashSet<(u64, String)>, StoreError> {
         let mut stmt = self

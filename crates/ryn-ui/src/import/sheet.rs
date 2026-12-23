@@ -306,6 +306,12 @@ impl LibraryWindow {
             |view, job: Job, cx| {
                 view.import = None;
                 view.focus.focus_window = true;
+                // The import sheet can open over a sheet of the library that shows (from the
+                // menu File, or from Settings). Over the library of the import, "Delete
+                // shelf" or "Save" of that sheet would act on the wrong library.
+                if view.library().as_ref() != Some(&job.library) {
+                    view.close_library_sheets(cx);
+                }
                 let mut switched = None;
                 view.nav(|s| switched = s.apply_import_started(job));
                 if let Some(words) = switched {
@@ -377,10 +383,15 @@ impl LibraryWindow {
         })
     }
 
-    /// Takes what the jobs watch found. A finished import shows its toast and the
-    /// libraries load again; while books arrive, the library loads its books again.
-    /// Returns true while an import runs.
-    fn jobs_found(&mut self, found: JobsFound, refresh: bool, cx: &mut Context<Self>) -> bool {
+    /// Takes what the jobs watch or a quit (`window::quit`) found. A finished import shows
+    /// its toast and the libraries load again; while books arrive, the library loads its
+    /// books again. Returns true while an import runs.
+    pub(crate) fn jobs_found(
+        &mut self,
+        found: JobsFound,
+        refresh: bool,
+        cx: &mut Context<Self>,
+    ) -> bool {
         let applied = self.state.apply_jobs_found(found, refresh);
         if applied.toast {
             self.message_shown(cx);

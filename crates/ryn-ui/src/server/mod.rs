@@ -70,6 +70,7 @@ impl LibraryWindow {
             }
             Change::Connection(connection) => self.set_connection(connection.clone(), cx),
             Change::Reader(settings) => {
+                self.set_intro_reader(*settings, cx);
                 if let Some(comic) = &self.comic {
                     let settings = *settings;
                     comic.update(cx, |comic, cx| {
@@ -126,11 +127,15 @@ impl LibraryWindow {
             }
             // The library window made this change: it shows its devices already.
             Change::Devices(_) => {}
+            Change::HighlightUndone { undo, error } => {
+                self.undo_ended_after_close(undo.clone(), error.as_deref(), cx)
+            }
             Change::Server => self.load_server(cx),
             // Settings › Reading services connected or disconnected an account, or changed a
             // developer key: the Sync screen shows the services as they are now.
             Change::Services => self.load_services(cx),
             Change::CurrentLibrary(_) => {}
+            Change::NoteNotStored(why) => self.say(why.clone(), true, cx),
             Change::ImportCalibre => self.open_import(None, cx),
             // "Open" of Settings › Libraries: the library window shows that library, as a
             // choice in the library switcher does. The window comes to the front with the
@@ -148,7 +153,7 @@ impl LibraryWindow {
                 if let Some(view) = &self.library3d {
                     let settings = settings.clone();
                     view.update(cx, |view, cx| {
-                        if view.screen.settings != settings {
+                        if view.screen.settings_to_share().as_ref() != Some(&settings) {
                             view.set_settings(settings, cx);
                         }
                     });

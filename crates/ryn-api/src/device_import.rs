@@ -76,6 +76,9 @@ pub struct CalibreDeviceBook {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<u64>,
     pub title: String,
+    /// The authors with `, ` between them. `None` if the entry names no author.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub authors: Option<String>,
 }
 
 /// What the file of a book of an e-reader tells: whether it can come in, and its cover.

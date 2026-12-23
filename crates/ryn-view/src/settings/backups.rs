@@ -53,7 +53,8 @@ pub struct RestoreTarget {
     /// The name of the e-reader, as "Your e-readers" shows it.
     pub name: String,
     pub mount: PathBuf,
-    /// The key of the e-reader ([`DeviceInfo::key`]): its options for the sync first.
+    /// The key of the e-reader ([`DeviceInfo::key`]): its options for the sync first, and
+    /// the check that the restore goes to this e-reader.
     pub key: Option<String>,
 }
 
@@ -513,7 +514,9 @@ fn file_names(backup: &DeviceBackup) -> String {
 
 /// The restore of a backup: the sync Device → Readwyn of every book of the e-reader first
 /// if the request says so (`crate::sync::actions::sync_from_device`), then the restore. An
-/// error of the sync stops the restore, and says that the e-reader did not change.
+/// error of the sync stops the restore, and says that the e-reader did not change. The
+/// restore writes only to the e-reader that the alert named
+/// (`crate::sync::actions::check_device`).
 pub fn restore(backend: &dyn Backend, request: &RestoreRequest) -> ApiResult<RestoreReport> {
     let target = &request.target;
     if let Some(library) = &request.sync_first {
@@ -526,6 +529,7 @@ pub fn restore(backend: &dyn Backend, request: &RestoreRequest) -> ApiResult<Res
         )
         .map_err(|e| crate::book::sync_first::sync_first_failed(e, &target.name))?;
     }
+    crate::sync::actions::check_device(backend, &target.mount, target.key.as_deref())?;
     backend.restore_device_backup(&target.mount, &request.backup)
 }
 

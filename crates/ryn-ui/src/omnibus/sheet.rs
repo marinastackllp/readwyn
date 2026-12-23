@@ -196,7 +196,9 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    /// "Merge": the merge goes to the library of the form.
+    /// "Merge": the merge goes to the library of the form. It can take long, so the sheet
+    /// closes while it runs, and shows again with its input if the merge fails
+    /// ([`LibraryWindow::has_room_for_sheet`]).
     pub fn merge_now(&mut self, cx: &mut Context<Self>) {
         let Some(sheet) = &self.omnibus.merge else {
             return;
@@ -209,19 +211,29 @@ impl LibraryWindow {
                 return;
             }
         };
-        self.omnibus.merge = None;
+        let sheet = self.omnibus.merge.take();
         self.desk.menu = None;
         self.focus.focus_window = true;
         self.state.begin_merge_now(&request);
         let count = request.books.len();
         let title = request.title.clone();
-        self.call(
+        let asked = library.clone();
+        self.call_result(
             Some(text!("omnibus-merging")),
             cx,
             move |backend| ryn_view::omnibus::actions::merge_now(backend, &library, &request),
-            move |view, _, cx| {
-                view.state.apply_merge_now(count, &title);
-                view.refresh(cx);
+            move |view, result, cx| match result {
+                Ok(_) => {
+                    view.state.apply_merge_now(count, &title);
+                    view.refresh(cx);
+                }
+                Err(error) => {
+                    if view.has_room_for_sheet(&asked) {
+                        view.omnibus.merge = sheet;
+                        view.omnibus.focus_sheet = true;
+                    }
+                    view.error(error.message, cx);
+                }
             },
         );
     }
@@ -317,7 +329,8 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    /// "Split": the split goes to the library of the form.
+    /// "Split": the split goes to the library of the form. The sheet closes while the split
+    /// runs, and shows again with its input if the split fails, as the merge sheet.
     pub fn split_now(&mut self, cx: &mut Context<Self>) {
         let Some(sheet) = &self.omnibus.split else {
             return;
@@ -331,7 +344,7 @@ impl LibraryWindow {
             }
         };
         let title = sheet.form.source_title.clone();
-        self.omnibus.split = None;
+        let sheet = self.omnibus.split.take();
         self.focus.focus_window = true;
         let removed = request.remove_book;
         // From a menu over the library or Stats, the book of the menu takes the focus back,
@@ -339,15 +352,25 @@ impl LibraryWindow {
         if std::mem::take(&mut self.book.split_in_place) {
             self.focus_book_of_menu(!removed, cx);
         }
-        self.call(
+        let asked = library.clone();
+        self.call_result(
             Some(text!("omnibus-splitting")),
             cx,
             move |backend| ryn_view::omnibus::actions::split_now(backend, &library, &request),
-            move |view, report, cx| {
-                if view.state.apply_split_now(report, &title, removed) {
-                    view.go(Screen::Library, cx);
+            move |view, result, cx| match result {
+                Ok(report) => {
+                    if view.state.apply_split_now(report, &title, removed) {
+                        view.go(Screen::Library, cx);
+                    }
+                    view.refresh(cx);
                 }
-                view.refresh(cx);
+                Err(error) => {
+                    if view.has_room_for_sheet(&asked) {
+                        view.omnibus.split = sheet;
+                        view.omnibus.focus_sheet = true;
+                    }
+                    view.error(error.message, cx);
+                }
             },
         );
     }

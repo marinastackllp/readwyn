@@ -40,7 +40,7 @@ Readwyn does not search the text of every book of a library. The owner decided t
 - A search never loses the place of the user.
   - The first move to a match (a row, Return, ⌘G, ⇧⌘G, or the bar opened at a match) keeps the reading position before it. Later moves keep that first place.
   - While the page is away from that place, the footer of the reader starts with "Back to p. 196" (⌘[) and "Stay here", and a tick on the progress track marks the place. These stay after the find bar closes. The page of the place is its page in the book, as a row of Contents gives it (`ReaderModel::page_of`): also after a jump drops the pages of its chapter. Only a place that no page count reaches shows its percent ("Back to 42%").
-  - "Back to p. 196" or ⌘[ shows the place again. "Stay here" makes the current page the reading position. Turning pages back onto the place shows the place. Each of these three ends the offer of the way back: "Back to p. 196", "Stay here", and the tick go.
+  - "Back to p. 196" or ⌘[ shows the place again. "Stay here" makes the current page the reading position. Turning pages or scrolling can show it too. Listening on from it, also with "Back to voice", reads it. Each ends the offer: "Back to p. 196", "Stay here", and the tick go.
   - ⌘[ (Alt+← on Linux) is also the key of Go › Back. While "Back to p. 196" shows, the key goes back to the place, also with the find bar open, and closes nothing (`ReaderView::back`). Only without a kept place does the key close the find bar, then the book.
   - Until then the stored reading position stays at the place. So a book closed after a search opens where the user was reading.
 - If the query has no match, the position shows "No matches".

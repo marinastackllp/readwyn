@@ -1159,7 +1159,14 @@ pub struct SettingsState {
     pub server_switch: Option<super::devices::ServerSwitch>,
     pub macs: ConnectedMacs,
     pub reader: ReaderSettings,
+    /// `reader` holds the stored settings. While it is false (the first read runs, or it
+    /// failed), `reader` holds the defaults, and the front end saves no change of them: a
+    /// save writes the whole group, so it would put the defaults over the settings of the
+    /// user. A change then reads the settings again.
+    pub reader_read: bool,
     pub library3d: Library3dSettings,
+    /// As `reader_read`, for `library3d`.
+    pub library3d_read: bool,
     /// The materials of the 3D library on this computer (Settings › 3D library).
     pub materials: Option<ryn_api::Library3dMaterials>,
     /// Settings › Language: the language of the app and the fonts of the scripts.
@@ -1225,7 +1232,9 @@ impl Default for SettingsState {
             server_switch: None,
             macs: ConnectedMacs::default(),
             reader: ReaderSettings::default(),
+            reader_read: false,
             library3d: Library3dSettings::default(),
+            library3d_read: false,
             materials: None,
             languages: crate::languages::LanguagesState::default(),
             dictionaries: Vec::new(),
@@ -1402,10 +1411,12 @@ impl SettingsState {
 
     pub fn apply_library3d(&mut self, settings: Library3dSettings) {
         self.library3d = settings;
+        self.library3d_read = true;
     }
 
     pub fn apply_reading(&mut self, settings: ReaderSettings) {
         self.reader = settings;
+        self.reader_read = true;
     }
 
     pub fn apply_speak(&mut self, speak: ryn_api::SpeakSettings) {

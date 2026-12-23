@@ -5,8 +5,12 @@
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
-use gpui::{Bounds, Entity, Pixels, TestAppContext, VisualTestContext, px, size};
+use gpui::{
+    Bounds, Entity, Modifiers, Pixels, ScrollDelta, ScrollWheelEvent, TestAppContext, TouchPhase,
+    VisualTestContext, point, px, size,
+};
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
 
@@ -239,8 +243,15 @@ pub struct Fake {
     /// draws its placeholder or nothing.
     pub comic: Option<ComicBook>,
     pub positions: Arc<Mutex<Vec<ReadingPosition>>>,
+    /// What the voice reads after Listen. `None`: the book has no voice, and Listen is not
+    /// supported.
+    pub listening: Arc<Mutex<Option<ListenState>>>,
     pub time_left_asked: Arc<Mutex<Vec<ReadingPosition>>>,
+    /// The requests to listen. Each fails while `listening` is `None`.
+    pub listens: Shared<ListenRequest>,
     pub reader_settings: ReaderSettings,
+    /// The reader settings of the last `set_reader_settings`, in place of `reader_settings`.
+    pub stored_reader: Arc<Mutex<Option<ReaderSettings>>>,
     pub new_highlights: Arc<Mutex<Vec<NewHighlight>>>,
     /// True: `update_highlight` changes the annotations of `details`. False: it is not
     /// supported. `delete_highlight` always removes the highlight from `details`.
@@ -250,8 +261,16 @@ pub struct Fake {
     /// The highlights that `delete_highlight` removed: `reader_chapter` has them no more,
     /// until `restore_highlight` brings them back.
     pub deleted_highlights: Shared<String>,
+    /// The folders of the command line in the App Sandbox: `remove_command_line_folder`
+    /// takes one away.
+    pub command_line_folders: Shared<PathBuf>,
     /// True: `restore_highlight` fails, as it does for a book of a computer that is offline.
     pub restore_fails: Arc<Mutex<bool>>,
+    /// True: the calls of "Save", "Merge", and "Split" of a sheet fail, as they do on a full
+    /// disk ([`Fake::saves`]).
+    pub saves_fail: Arc<Mutex<bool>>,
+    /// True: `update_highlight` fails, as it does for a book of a computer that is offline.
+    pub update_fails: Arc<Mutex<bool>>,
     /// For each page index, the number of `comic_page` calls that fail before the page
     /// extracts; and the number of calls of each page.
     pub page_failures: Arc<Mutex<HashMap<u32, u32>>>,
@@ -289,6 +308,10 @@ pub struct Fake {
     pub health_fetches: Arc<Mutex<Vec<ryn_api::health::Check>>>,
     /// The books of each "Fetch missing details…" of the selection bar.
     pub selection_fetches: Arc<Mutex<Vec<Vec<BookId>>>>,
+    /// What the run of "Fetch missing details" and the run of "Find better covers" found.
+    /// `None`: the fake has no such run.
+    pub found_details: Option<ryn_api::health::FoundDetails>,
+    pub found_covers: Option<FoundCovers>,
     /// The requests and the paired devices of the server of this Mac. A new pairing code
     /// opens the code again, as the server does after too many wrong codes.
     pub macs: Arc<Mutex<ryn_api::ConnectedMacs>>,
@@ -300,6 +323,8 @@ pub struct Fake {
     /// for devices), `server_status` (the check of the server), and `jobs` (the watch of
     /// the jobs).
     pub timer_calls: Arc<Mutex<Vec<&'static str>>>,
+    /// The jobs of the server.
+    pub jobs: Shared<Job>,
     pub spine_preview: Option<SpinePreview>,
     pub spine_sources: Arc<Mutex<Vec<SpineSource>>>,
     pub cover_3d: Option<Vec<u8>>,
@@ -369,13 +394,19 @@ impl Fake {
             page_failures: Arc::default(),
             page_calls: Arc::default(),
             positions: Arc::new(Mutex::new(Vec::new())),
+            listening: Arc::default(),
             time_left_asked: Arc::new(Mutex::new(Vec::new())),
+            listens: Arc::default(),
             reader_settings: ReaderSettings::default(),
+            stored_reader: Arc::default(),
             new_highlights: Arc::new(Mutex::new(Vec::new())),
             stored_highlights: false,
             made_highlights: Arc::default(),
             deleted_highlights: Arc::default(),
+            command_line_folders: Arc::default(),
             restore_fails: Arc::default(),
+            saves_fail: Arc::default(),
+            update_fails: Arc::default(),
             stats: None,
             next_stats: Arc::new(Mutex::new(None)),
             review: None,
@@ -398,6 +429,8 @@ impl Fake {
             edits: Arc::default(),
             health_fetches: Arc::default(),
             selection_fetches: Arc::default(),
+            found_details: None,
+            found_covers: None,
             ignored: Arc::default(),
             shown_again: Arc::default(),
             undone_not_duplicates: Arc::default(),
@@ -406,6 +439,7 @@ impl Fake {
             forgotten: Arc::default(),
             call_order: Arc::default(),
             timer_calls: Arc::default(),
+            jobs: Arc::default(),
             spine_preview: None,
             spine_sources: Arc::default(),
             cover_3d: None,
@@ -418,6 +452,14 @@ impl Fake {
             added: Arc::default(),
             files_closed: Arc::default(),
         }
+    }
+
+    /// The error of a save while [`Fake::saves_fail`] is set.
+    fn saves(&self) -> ApiResult<()> {
+        if *self.saves_fail.lock().unwrap() {
+            return Err(ApiError::other("The disk is full."));
+        }
+        Ok(())
     }
 }
 
@@ -661,6 +703,31 @@ impl ryn_api::PartialBackend for Fake {
             None => vec![false; books.len()],
         })
     }
+    /// The import of [`Fake::calibre`] into a library that is there runs, and
+    /// [`Fake::jobs`] has its job.
+    fn start_import(&self, _: Option<PathBuf>, into: &ImportInto, _: &[BookId]) -> ApiResult<Job> {
+        let (Some((scan, _)), ImportInto::Library(library)) = (&self.calibre, into) else {
+            return unsupported();
+        };
+        let job = Job {
+            id: JobId(1),
+            kind: JobKind::Import,
+            library: library.clone(),
+            state: JobState::Running,
+            done: 0,
+            total: scan.books,
+            percent: 0,
+            current: None,
+            step: None,
+            seconds_left: None,
+            message: None,
+            warnings: Vec::new(),
+            problem_books: 0,
+            device: None,
+        };
+        self.jobs.lock().unwrap().push(job.clone());
+        Ok(job)
+    }
     fn library_stats(&self, _: &LibraryId) -> ApiResult<LibraryStats> {
         let books = if self.calibre.is_some() { 412 } else { 0 };
         Ok(LibraryStats {
@@ -742,6 +809,7 @@ impl ryn_api::PartialBackend for Fake {
         books: &[BookId],
         edit: &BooksEdit,
     ) -> ApiResult<BooksEditReport> {
+        self.saves()?;
         self.book_edits
             .lock()
             .unwrap()
@@ -800,6 +868,15 @@ impl ryn_api::PartialBackend for Fake {
             skipped: vec![],
         })
     }
+    fn send_to_mounted_device(
+        &self,
+        library: &LibraryId,
+        books: &[BookId],
+        device: &std::path::Path,
+    ) -> ApiResult<SendReport> {
+        assert!(self.devices.iter().any(|d| d.mount_point == device));
+        PartialBackend::send_to_device(self, library, books)
+    }
     fn eject_device(&self, device: &std::path::Path) -> ApiResult<()> {
         self.ejected.lock().unwrap().push(device.to_path_buf());
         Ok(())
@@ -810,7 +887,7 @@ impl ryn_api::PartialBackend for Fake {
     }
     fn jobs(&self) -> ApiResult<Vec<Job>> {
         self.timer_calls.lock().unwrap().push("jobs");
-        Ok(Vec::new())
+        Ok(self.jobs.lock().unwrap().clone())
     }
     fn sync_counts(&self, _: &LibraryId, _: &std::path::Path) -> ApiResult<SyncCounts> {
         self.counts.ok_or_else(|| ApiError::other("no counts"))
@@ -943,9 +1020,19 @@ impl ryn_api::PartialBackend for Fake {
     fn speak(&self, _: &str, _: Option<&WordBook>) -> ApiResult<()> {
         Ok(())
     }
+    fn listen(&self, request: &ListenRequest) -> ApiResult<ListenStart> {
+        self.listens.lock().unwrap().push(request.clone());
+        match &*self.listening.lock().unwrap() {
+            Some(_) => Ok(ListenStart::Narration),
+            None => unsupported(),
+        }
+    }
     fn stop_speaking(&self) -> ApiResult<()> {
         *self.stops.lock().unwrap() += 1;
         Ok(())
+    }
+    fn listen_state(&self) -> ApiResult<ListenState> {
+        Ok(self.listening.lock().unwrap().clone().unwrap_or_default())
     }
     fn play_voice_sample(&self, _: &str) -> ApiResult<()> {
         if self.failing_sample {
@@ -963,7 +1050,11 @@ impl ryn_api::PartialBackend for Fake {
         Ok(())
     }
     fn reader_settings(&self) -> ApiResult<ReaderSettings> {
-        Ok(self.reader_settings)
+        Ok(self
+            .stored_reader
+            .lock()
+            .unwrap()
+            .unwrap_or(self.reader_settings))
     }
     fn reading_time_left(
         &self,
@@ -985,7 +1076,8 @@ impl ryn_api::PartialBackend for Fake {
         }
         Err(ApiError::invalid("This file is not a font."))
     }
-    fn set_reader_settings(&self, _: ReaderSettings) -> ApiResult<()> {
+    fn set_reader_settings(&self, settings: ReaderSettings) -> ApiResult<()> {
+        *self.stored_reader.lock().unwrap() = Some(settings);
         Ok(())
     }
     fn appearance(&self) -> ApiResult<Appearance> {
@@ -1027,6 +1119,9 @@ impl ryn_api::PartialBackend for Fake {
     ) -> ApiResult<()> {
         if !self.stored_highlights {
             return unsupported();
+        }
+        if *self.update_fails.lock().unwrap() {
+            return Err(ApiError::other("The other computer is offline."));
         }
         let mut details = self.details.lock().unwrap();
         for detail in details.iter_mut().filter(|d| d.row.id == book) {
@@ -1075,6 +1170,11 @@ impl ryn_api::PartialBackend for Fake {
             .retain(|id| *id != annotation.id);
         Ok(())
     }
+    fn remove_command_line_folder(&self, folder: &std::path::Path) -> ApiResult<Vec<PathBuf>> {
+        let mut folders = self.command_line_folders.lock().unwrap();
+        folders.retain(|f| f != folder);
+        Ok(folders.clone())
+    }
     fn my_words(&self, _: Option<&WordBook>) -> ApiResult<MyWords> {
         let removed = self.removed_words.lock().unwrap();
         let mut words = self.words.clone();
@@ -1116,6 +1216,7 @@ impl ryn_api::PartialBackend for Fake {
     }
 
     fn merge_books(&self, _: &LibraryId, request: &MergeRequest) -> ApiResult<MergeReport> {
+        self.saves()?;
         self.merges.lock().unwrap().push(request.clone());
         Ok(MergeReport { book: BookId(900) })
     }
@@ -1123,6 +1224,7 @@ impl ryn_api::PartialBackend for Fake {
         Ok(self.outline.clone().unwrap_or_default())
     }
     fn split_book(&self, _: &LibraryId, request: &SplitRequest) -> ApiResult<SplitReport> {
+        self.saves()?;
         self.splits.lock().unwrap().push(request.clone());
         Ok(SplitReport {
             books: (0..request.parts.len() as u64)
@@ -1154,6 +1256,7 @@ impl ryn_api::PartialBackend for Fake {
             }))
     }
     fn edit_details(&self, _: &LibraryId, book: BookId, edit: &BookEdit) -> ApiResult<EditReport> {
+        self.saves()?;
         self.edits.lock().unwrap().push((book, edit.clone()));
         Ok(EditReport {
             changed_fields: vec!["title".into()],
@@ -1185,6 +1288,11 @@ impl ryn_api::PartialBackend for Fake {
             problem_books: 0,
             device: None,
         })
+    }
+    fn found_details(&self, _: JobId) -> ApiResult<ryn_api::health::FoundDetails> {
+        self.found_details
+            .clone()
+            .ok_or_else(|| ApiError::not_found("no such job"))
     }
     fn start_fetch_details(&self, library: &LibraryId, books: &[BookId]) -> ApiResult<Job> {
         self.selection_fetches.lock().unwrap().push(books.to_vec());
@@ -1249,6 +1357,11 @@ impl ryn_api::PartialBackend for Fake {
             .push(books.to_vec());
         Ok(())
     }
+    fn found_covers(&self, _: JobId) -> ApiResult<FoundCovers> {
+        self.found_covers
+            .clone()
+            .ok_or_else(|| ApiError::not_found("no such job"))
+    }
     fn fetch_taller_cover(&self, _: &LibraryId, book: BookId) -> ApiResult<Option<CoverImage>> {
         self.taller_cover_asked.lock().unwrap().push(book);
         Ok(self.taller_cover.clone())
@@ -1285,6 +1398,27 @@ pub fn settle(vcx: &mut VisualTestContext) {
     vcx.run_until_parked();
     vcx.update(|window, _| window.refresh());
     vcx.run_until_parked();
+}
+
+/// Lets the column of the view Scroll come to rest: the reader then stores a new place.
+pub fn rest(vcx: &mut VisualTestContext) {
+    for _ in 0..300 {
+        vcx.executor().advance_clock(Duration::from_millis(10));
+        vcx.run_until_parked();
+    }
+    settle(vcx);
+}
+
+/// A move of a trackpad of `dy` pixels in the middle of a window of [`WIDTH`] x [`HEIGHT`],
+/// up the page if negative: the column goes down.
+pub fn swipe(vcx: &mut VisualTestContext, dy: f32) {
+    vcx.simulate_event(ScrollWheelEvent {
+        position: point(px(WIDTH / 2.), px(HEIGHT / 2.)),
+        delta: ScrollDelta::Pixels(point(px(0.), px(dy))),
+        modifiers: Modifiers::none(),
+        touch_phase: TouchPhase::Moved,
+    });
+    settle(vcx);
 }
 
 /// How many window controls (Minimize, Maximize, Close) the last frame drew. The test

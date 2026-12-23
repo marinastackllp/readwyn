@@ -12,6 +12,9 @@ use super::*;
 use crate::testing::{Rules, VirtualBus, VirtualDevice};
 use crate::{Bus, KINDLE, Limits, Plugged};
 
+#[path = "mirror_names_of_windows_tests.rs"]
+mod names_of_windows_tests;
+
 /// A responder that counts the reads of the files of the device, and the bytes that the
 /// device sends for each file. A device without a partial read (`partial_reads`) sends a
 /// file from its start: a read of a range sends each byte before the range too.
@@ -553,7 +556,7 @@ fn a_large_book_with_a_highlight_is_held_as_its_text_and_its_highlight_comes_in(
     );
     assert!(s.mirror.partial(dune));
     let device = ryn_kindle::KindleDevice::at(s.mirror.volume()).unwrap();
-    let annotations = device.read_annotations_checked().unwrap();
+    let annotations = device.read_annotations_checked().unwrap().found;
     assert!(
         annotations
             .iter()
@@ -674,4 +677,96 @@ fn a_device_without_a_partial_read_sends_a_book_with_a_highlight_once() {
         sent <= size + (64 << 10),
         "the device sent {sent} bytes of a book of {size} bytes"
     );
+}
+
+const CAPITALS: &str = "ΦΩΣ.mobi";
+const FINAL: &str = "Φως.mobi";
+
+/// A device that lists the book [`CAPITALS`] of `documents/` a second time as [`FINAL`]: two
+/// books, also if the disk of the test holds only one of the names. It records each delete
+/// and carries none out.
+struct TwoNames<'a> {
+    inner: &'a mut dyn Responder,
+    deleted: Vec<String>,
+}
+
+impl Responder for TwoNames<'_> {
+    fn model(&mut self) -> Option<String> {
+        self.inner.model()
+    }
+    fn space(&mut self) -> Result<ryn_device::facts::Space, MtpError> {
+        self.inner.space()
+    }
+    fn list(&mut self, folder: &str) -> Result<Vec<Entry>, MtpError> {
+        let mut entries = self.inner.list(folder)?;
+        if let Some(book) = entries.iter().find(|e| e.name == CAPITALS) {
+            let mut second = book.clone();
+            second.name = FINAL.to_owned();
+            entries.push(second);
+        }
+        Ok(entries)
+    }
+    fn forget(&mut self) {
+        self.inner.forget();
+    }
+    fn read(&mut self, path: &str, size: u64) -> Result<Vec<u8>, MtpError> {
+        self.inner.read(&path.replace(FINAL, CAPITALS), size)
+    }
+    fn read_range(&mut self, path: &str, offset: u64, len: u32) -> Result<Vec<u8>, MtpError> {
+        self.inner
+            .read_range(&path.replace(FINAL, CAPITALS), offset, len)
+    }
+    fn reads_parts(&self) -> bool {
+        self.inner.reads_parts()
+    }
+    fn write(&mut self, path: &str, bytes: Vec<u8>, modified: Option<i64>) -> Result<(), MtpError> {
+        self.inner.write(path, bytes, modified)
+    }
+    fn delete(&mut self, path: &str) -> Result<(), MtpError> {
+        self.deleted.push(path.to_owned());
+        Ok(())
+    }
+    fn busy(&self) -> bool {
+        self.inner.busy()
+    }
+    fn close(&mut self) {
+        self.inner.close();
+    }
+}
+
+/// A folder of the mirror as Windows holds it: it compares the names by their capitals, so
+/// of two names with the same capitals the folder has only the first.
+fn one_name_of_the_same_capitals(dir: &Path) -> std::io::Result<Vec<(String, Found)>> {
+    let mut found = read_folder(dir)?;
+    found.sort_by(|a, b| a.0.cmp(&b.0));
+    let mut capitals = std::collections::HashSet::new();
+    found.retain(|(name, _)| capitals.insert(name.to_uppercase()));
+    Ok(found)
+}
+
+/// `ς` and `σ` have one capital, `Σ`, so the folder of the mirror on Windows holds one file
+/// for `ΦΩΣ.mobi` and `Φως.mobi`. The mirror takes one of the two books and names the other
+/// as left out. If it took both, the write-back took the name that the folder does not have
+/// as a removed book, and deleted that book from the device.
+#[test]
+fn a_write_back_deletes_no_book_whose_name_differs_only_in_a_final_sigma() {
+    let mut s = setup(Band::Kindle5_17_1, true);
+    let documents = s.device.join("documents");
+    fs::copy(
+        s.device.join(band_fixtures::OTHER_PATH),
+        documents.join(CAPITALS),
+    )
+    .unwrap();
+    assert!(s.bus.rescan(7));
+    s.mirror.read_folder = one_name_of_the_same_capitals;
+    let mut device = TwoNames {
+        inner: &mut s.responder,
+        deleted: Vec::new(),
+    };
+    s.mirror.refresh(&mut device).unwrap();
+    let report = s.mirror.write_back(&mut device, &s.backups).unwrap();
+    assert_eq!(device.deleted, Vec::<String>::new());
+    assert_eq!(report, WriteReport::default());
+    assert!(s.mirror.partial(&format!("documents/{CAPITALS}")));
+    assert_eq!(s.mirror.left_out(), [format!("documents/{FINAL}")]);
 }

@@ -309,6 +309,7 @@ pub(crate) fn design_preview(screen: &str, direction: SyncDirection) -> SyncPrev
         notes: vec![],
         left_out: vec![],
         left_out_rows,
+        unread_highlights: Vec::new(),
         notice: None,
     }
 }

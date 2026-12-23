@@ -1729,6 +1729,7 @@ pub fn convert_noting(
         },
         metadata,
         items: package_items,
+        overlays: Vec::new(),
         spine,
         toc,
         landmarks,

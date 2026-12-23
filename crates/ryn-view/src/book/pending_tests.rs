@@ -385,9 +385,8 @@ fn a_change_shows_in_the_row_of_a_book_in_a_series_group() {
     );
 }
 
-/// A switch of the library drops the pending changes of the library before: their
-/// replies are stale, and change nothing in the new library, whose book 1 is another
-/// book.
+/// After a switch of the library, the replies of the library before are stale: they change
+/// nothing in the new library, whose book 1 is another book. A refusal gives its toast.
 #[test]
 fn a_switch_of_the_library_makes_the_replies_of_its_changes_stale() {
     let mut state = shows_middlemarch();
@@ -403,7 +402,10 @@ fn a_switch_of_the_library_makes_the_replies_of_its_changes_stale() {
         FieldChangeApplied::Stale
     );
     assert_eq!(detail_row(&state).rating, Some(8));
-    assert_eq!(state.notices.message, None);
+    assert_eq!(
+        state.notices.message.as_deref(),
+        Some("The rating of Middlemarch was not saved. This Mac can only read the library.")
+    );
 }
 
 #[test]

@@ -7,6 +7,17 @@ use ryn_ui::settings::SettingsWindow;
 use ryn_view::settings::state::Tab;
 use ryn_view::state::{BookTab, Screen};
 
+/// Each restart of the app from now on (`App::restart`).
+pub fn count_restarts(vcx: &mut VisualTestContext) -> Shared<()> {
+    let restarts = Shared::default();
+    let seen = restarts.clone();
+    vcx.update(|_, cx| {
+        cx.on_app_restart(move |_| seen.lock().unwrap().push(()))
+            .detach();
+    });
+    restarts
+}
+
 /// Draws until the chapter is laid out in full.
 pub fn lay_out(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
     for _ in 0..20_000 {

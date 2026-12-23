@@ -40,6 +40,10 @@ pub fn read_device_file(path: &Path, limit: u64) -> Option<Vec<u8>> {
 /// checked with the type of the entry. Another error of the open stays as it is
 /// (`docs/security.md`).
 pub fn open_device_file(path: &Path) -> io::Result<fs::File> {
+    #[cfg(any(test, feature = "test-support"))]
+    if let Some(error) = test_faults::fault_of(path) {
+        return Err(error);
+    }
     let not_a_file = || {
         io::Error::new(
             io::ErrorKind::InvalidInput,
@@ -740,8 +744,9 @@ pub fn stored_entry_checked(dir: &Path, name: &str) -> io::Result<Option<PathBuf
     Ok(FolderNames::read(dir)?.and_then(|names| names.entry(name)))
 }
 
-/// Opens the folder `dir` of a device for a read of its names.
-fn read_folder(dir: &Path) -> io::Result<fs::ReadDir> {
+/// Opens the folder `dir` of a device for a read of its names. The walk of a Kindle
+/// (`ryn_kindle::walk_checked`) opens its folders with it.
+pub fn read_folder(dir: &Path) -> io::Result<fs::ReadDir> {
     #[cfg(any(test, feature = "test-support"))]
     if let Some(error) = test_faults::fault_of(dir) {
         return Err(error);
@@ -749,8 +754,8 @@ fn read_folder(dir: &Path) -> io::Result<fs::ReadDir> {
     fs::read_dir(dir)
 }
 
-/// Folders of a device whose read fails, for the tests of faults: the tests run as root,
-/// and root reads a folder without permission, so no real folder of a test fails to read.
+/// Folders and files of a device whose read fails, for the tests of faults: the tests run as
+/// root, and root reads a folder or a file without permission, so none of a test fails to read.
 /// Only the tests of this crate and the `dev-dependencies` with the feature `test-support`
 /// have it.
 #[cfg(any(test, feature = "test-support"))]
@@ -760,32 +765,33 @@ pub mod test_faults {
 
     static FAILING: parking_lot::Mutex<Vec<PathBuf>> = parking_lot::const_mutex(Vec::new());
 
-    /// The folders of [`FAILING`] go back to normal when their value goes.
+    /// The path of [`FAILING`] goes back to normal when its value goes.
     #[must_use]
-    pub struct FailingFolder(PathBuf);
+    pub struct FailingPath(PathBuf);
 
-    impl Drop for FailingFolder {
+    impl Drop for FailingPath {
         fn drop(&mut self) {
             let mut failing = FAILING.lock();
-            if let Some(at) = failing.iter().position(|dir| *dir == self.0) {
+            if let Some(at) = failing.iter().position(|path| *path == self.0) {
                 failing.remove(at);
             }
         }
     }
 
-    /// Makes each read of the names of the folder `dir` fail with a disk error (`EIO`),
-    /// until the value goes. The paths of the tests are temporary folders of their own,
-    /// so the tests that run at the same time do not see the fault.
-    pub fn fail_reads_of(dir: &Path) -> FailingFolder {
-        FAILING.lock().push(dir.to_owned());
-        FailingFolder(dir.to_owned())
+    /// Makes each read of `path` fail with a disk error (`EIO`), until the value goes: a
+    /// folder in [`super::read_folder`], a file in [`super::open_device_file`]. The paths of
+    /// the tests are temporary folders of their own, so the tests that run at the same time
+    /// do not see the fault.
+    pub fn fail_reads_of(path: &Path) -> FailingPath {
+        FAILING.lock().push(path.to_owned());
+        FailingPath(path.to_owned())
     }
 
-    pub(super) fn fault_of(dir: &Path) -> Option<io::Error> {
+    pub(super) fn fault_of(path: &Path) -> Option<io::Error> {
         FAILING
             .lock()
             .iter()
-            .any(|failing| failing == dir)
+            .any(|failing| failing == path)
             .then(disk_error)
     }
 
@@ -1296,8 +1302,9 @@ pub fn found_device_file(root: &Path, relative: &str) -> Result<PathBuf, DeviceE
 
 /// The key under which two paths of an e-reader look the same: FAT and APFS fold case, and
 /// APFS folds the two forms of an accented letter (`docs/storage.md`, "Names of files").
+/// It is the [`fat_form`] of the path.
 pub fn path_key(path: &str) -> String {
-    crate::nfc(path).to_lowercase()
+    fat_form(path)
 }
 
 /// `path`, or `<stem> (n)<extension>` with the smallest `n` from 2 that `taken` does not
@@ -1356,6 +1363,10 @@ pub const MAX_NAME_BYTES: usize = 255;
 /// path (` (12)`, [`numbered_path`]).
 pub const MAX_SENT_NAME_BYTES: usize = MAX_NAME_BYTES - 25;
 
+/// The characters that Windows and the FAT file systems refuse in a name, except the
+/// control characters.
+const REFUSED_IN_A_NAME: [char; 9] = ['<', '>', ':', '"', '/', '\\', '|', '?', '*'];
+
 /// Replaces characters that FAT file systems refuse. Unicode letters, for example Tamil,
 /// stay unchanged. The dots and the spaces at the start and at the end of the name go, so
 /// that the name is no hidden file (`...And Ladies of the Club`). A reserved name of
@@ -1377,7 +1388,7 @@ pub fn sanitize_component(text: &str) -> String {
     let replaced: String = text
         .chars()
         .map(|c| match c {
-            '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*' => '_',
+            c if REFUSED_IN_A_NAME.contains(&c) => '_',
             c if c.is_control() => '_',
             c => c,
         })
@@ -1430,8 +1441,17 @@ pub fn numbered_path(path: &str, n: u32) -> String {
 /// there. The lowercase of every letter, not only ASCII, can join two names that FAT
 /// keeps apart: a send then takes a numbered path that it did not need, and writes over
 /// no file.
+///
+/// The final sigma `ς` becomes `σ`: Windows compares the names by their capitals, and both
+/// letters have the capital `Σ`, so `ΦΩΣ` and `Φως` name one file there. The other letters
+/// that share a capital in Unicode, for example `ı` and `i`, stay apart: with one form for
+/// both, a lookup could find the file of another book.
 pub fn fat_form(path: &str) -> String {
-    nfc(path).chars().flat_map(char::to_lowercase).collect()
+    nfc(path)
+        .chars()
+        .flat_map(char::to_lowercase)
+        .map(|c| if c == 'ς' { 'σ' } else { c })
+        .collect()
 }
 
 /// The names of the entries of the folder `dir`, in the form of [`fat_form`]. A folder
@@ -1458,9 +1478,30 @@ pub fn fat_names_checked(dir: &Path) -> Result<HashSet<String>, DeviceError> {
     Ok(names)
 }
 
-/// `name` with `_` after its base if the base is a reserved name of Windows. The base is
-/// the part before the first `.`, without the spaces at its end.
+/// True if a file or a folder of Windows can have exactly the name `name`, one part of a
+/// path. Windows drops a dot or a space at the end of each part, opens a device for a
+/// reserved name (`NUL`), and refuses a control character and some others
+/// ([`REFUSED_IN_A_NAME`]). A file system of another system, for example the ext4 storage
+/// of an e-reader that connects over MTP, holds each of these names.
+pub fn windows_holds(name: &str) -> bool {
+    !name.is_empty()
+        && !name.ends_with(['.', ' '])
+        && !name.contains(|c: char| c < ' ' || REFUSED_IN_A_NAME.contains(&c))
+        && reserved_base(name).is_none()
+}
+
+/// `name` with `_` after its base if the base is a reserved name of Windows
+/// ([`reserved_base`]).
 fn unreserved(name: String) -> String {
+    match reserved_base(&name) {
+        Some(base) => format!("{base}_{}", &name[base.len()..]),
+        None => name,
+    }
+}
+
+/// The base of `name` if it is a reserved name of Windows. The base is the part before the
+/// first `.`, without the spaces at its end.
+fn reserved_base(name: &str) -> Option<&str> {
     let dot = name.find('.').unwrap_or(name.len());
     let base = name[..dot].trim_end_matches(' ');
     let upper = base.to_uppercase();
@@ -1474,11 +1515,7 @@ fn unreserved(name: String) -> String {
                 && matches!(last, Some('1'..='9' | '\u{b9}' | '\u{b2}' | '\u{b3}'))
         }
     };
-    if !reserved {
-        return name;
-    }
-    let end = base.len();
-    format!("{}_{}", &name[..end], &name[end..])
+    reserved.then_some(base)
 }
 
 #[cfg(test)]
@@ -1488,6 +1525,10 @@ mod tests;
 #[cfg(test)]
 #[path = "files_reserved_names_tests.rs"]
 mod files_reserved_names_tests;
+
+#[cfg(test)]
+#[path = "files_names_that_windows_holds_tests.rs"]
+mod files_names_that_windows_holds_tests;
 
 #[cfg(test)]
 #[path = "files_clean_text_tests.rs"]
@@ -1528,3 +1569,7 @@ mod files_sent_name_fits_a_copy_tests;
 #[cfg(test)]
 #[path = "files_folder_read_faults_tests.rs"]
 mod files_folder_read_faults_tests;
+
+#[cfg(test)]
+#[path = "files_final_sigma_tests.rs"]
+mod files_final_sigma_tests;

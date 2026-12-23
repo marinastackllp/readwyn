@@ -2,6 +2,8 @@
 //! another copy of the app leaves the import of a process that runs; it undoes only the
 //! import of a process that stopped (`docs/storage.md`, "An import that did not end").
 
+use ryn_host::library_file::write_library_file;
+
 use super::*;
 
 #[test]

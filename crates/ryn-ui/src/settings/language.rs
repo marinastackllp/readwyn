@@ -49,7 +49,7 @@ impl SettingsWindow {
                         ui::button("language-restart", Kind::Primary)
                             .label(ryn_text::text!("languages-restart").to_owned())
                             .build(t)
-                            .on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.restart())),
+                            .on_click(|_: &ClickEvent, _, cx| crate::restart(cx)),
                     )
             });
         rows.add(

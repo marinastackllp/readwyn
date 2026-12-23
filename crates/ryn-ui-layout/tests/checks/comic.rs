@@ -428,6 +428,18 @@ fn each_row_has_its_remove_button_at_all_times(cx: &mut TestAppContext) {
     assert!(list_open(&view, vcx), "the list stays open");
 }
 
+/// The next row takes the place of a removed one: the second click of a double click on
+/// its × does not remove that bookmark too, and it does not open it.
+#[gpui::test]
+fn a_double_click_on_the_remove_of_a_bookmark_removes_only_that_one(cx: &mut TestAppContext) {
+    let (view, vcx) = open_marked(cx, &[1, 4, 7], 4, ReadingDirection::LeftToRight);
+    click_on(vcx, "comic-bookmarks");
+    let at = bounds(vcx, "comic-bookmark-remove 0").center();
+    double_click_at(vcx, at);
+    assert_eq!(marked_pages(&view, vcx), [4, 7]);
+    assert!(list_open(&view, vcx), "the list stays open");
+}
+
 #[gpui::test]
 fn the_empty_list_says_how_to_mark_a_page(cx: &mut TestAppContext) {
     let (view, vcx, _) = open_comic(cx, comic(ReadingDirection::LeftToRight), 1280.);

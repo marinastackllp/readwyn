@@ -24,6 +24,7 @@ fn entry(lpath: &str, title: &str) -> CalibreEntry {
         uuid: None,
         application_id: None,
         title: title.into(),
+        authors: None,
     }
 }
 

@@ -107,6 +107,10 @@ impl AddHost for Core {
         Core::remove_unfinished_library(self, library);
     }
 
+    fn read_libraries_again(&self) -> ApiResult<()> {
+        Core::read_libraries_again(self)
+    }
+
     fn registered_libraries(&self) -> Vec<LibraryInfo> {
         self.registry.lock().libraries.clone()
     }

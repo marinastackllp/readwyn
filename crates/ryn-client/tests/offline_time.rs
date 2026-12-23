@@ -310,3 +310,46 @@ fn a_reader_that_read_from_its_copy_in_a_blip_goes_back_to_the_server() {
     b.client.close_reader(&library, book).unwrap();
     assert_eq!(time_read(&core, &library, book) - before, 60 + 190);
 }
+
+/// A program of Mac B (`readwyn-cli book text`) reads the text of the book that the reader of
+/// Mac B has open: the session on Mac A goes on. While A is away, the program reads the copy,
+/// and no close of the session waits for A.
+#[test]
+fn a_program_that_reads_the_text_beside_the_reader_ends_no_reading() {
+    let clock = StepClock::at(T0, 1);
+    let a = Mac::new("Mac A", clock.clone());
+    let b = Mac::new("Mac B", StepClock::at(T0, 1000));
+    let (library, book) = a.library_with_books();
+    b.pair_with(&a, Level::Reading);
+    b.client
+        .set_available_offline(&library, book, true)
+        .unwrap();
+    let core = a.server.core().clone();
+    let before = time_read(&core, &library, book);
+    let reader = b.client.open_reader(&library, book).unwrap();
+    let turn = |offset| {
+        clock.advance(60);
+        let position = ReadingPosition {
+            chapter: reader.chapters[0].clone(),
+            offset,
+        };
+        b.client
+            .set_reading_position(&library, book, &position)
+            .unwrap();
+    };
+    turn(1);
+    let read = b.client.reader_book(&library, book).unwrap();
+    assert_eq!(read.chapters, reader.chapters);
+    turn(5);
+    turn(7);
+    clock.advance(60);
+    b.client.close_reader(&library, book).unwrap();
+    assert_eq!(time_read(&core, &library, book) - before, 4 * 60);
+
+    a.server.release();
+    let copy = b.client.reader_book(&library, book).unwrap();
+    assert_eq!(copy.chapters, reader.chapters);
+    let text = b.client.reader_chapter(&library, book, 0).unwrap();
+    assert_eq!(text.path, reader.chapters[0]);
+    assert!(queued_kinds(&b).is_empty(), "{:?}", queued_kinds(&b));
+}

@@ -2744,7 +2744,7 @@ fn a_new_book_never_takes_the_id_of_a_compacted_book() {
     assert_eq!(store.compact().unwrap(), CompactReport::default());
     drop(store);
     fs::remove_file(&d.cache).unwrap();
-    let store = open(&d);
+    let mut store = open(&d);
     assert_eq!(store.next_book_id().unwrap(), BookId(3));
     assert_eq!(all_titles(&store), ["Dune"]);
 }

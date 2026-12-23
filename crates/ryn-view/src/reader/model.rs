@@ -18,7 +18,7 @@ use super::folio;
 use super::geometry::Geometry;
 use super::layout::{ChapterLayout, Paginator, Spacing};
 use super::lookup::LookupPopover;
-use super::source::{Notice, OutsideFile, Source};
+use super::source::{Notices, OutsideFile, Source};
 use super::turn::Direction;
 use crate::asks::Asks;
 
@@ -51,7 +51,7 @@ pub struct ReaderDoc {
     pub source: Source,
     /// The bar of a book file outside every library. The reader then reads privately.
     pub file: Option<OutsideFile>,
-    pub notice: Option<Notice>,
+    pub notices: Notices,
     /// The file that became a book of a library. Its copy goes when the reader closes: a
     /// chapter that the reader asked for before the add still reads from it.
     pub spent_file: Option<FileId>,
@@ -179,6 +179,13 @@ pub struct ReaderPlace {
     pub back_to: Option<(u32, u32)>,
     /// What moved the page away from `back_to`.
     pub kept_for: KeptFor,
+    /// The target of the search, the link, or the jump that `back_to` was kept for: a chapter
+    /// and an offset. `None` once another move of the page left it. In the view Scroll, the
+    /// target and the kept place can show together (`ReaderModel::settle_back`).
+    pub kept_jump: Option<(u32, u32)>,
+    /// True if the voice read `back_to`: it read on a page that showed when the page left the
+    /// place, or it read over the place later. A start of the voice at another place clears it.
+    pub kept_heard: bool,
     /// The time left in the chapter and in the book from the current spread, and the
     /// position that it is for. Private reading asks for none.
     pub time_left: Option<TimeLeft>,
@@ -242,6 +249,13 @@ pub struct ReaderMarks {
     /// of its first note is open: Cancel, Escape, and a press outside an editor without a
     /// text remove the highlight again.
     pub made_for_note: Option<String>,
+    /// The typed notes that no library stored yet. The front end gives each reader the list of
+    /// the app.
+    pub unsaved: super::unsaved::UnsavedNotes,
+    /// The text that the open note editor started with, if the stored note changed after the
+    /// store of a typed text failed: both texts (`ReaderModel::begin_note_edit`). Until the
+    /// user changes it, it is no typed text.
+    pub both_texts: Option<String>,
     /// The lookup popover. Only one popover is open at a time.
     pub lookup: Option<LookupPopover>,
     /// The speeches. A speech that ends after a newer one started, or after a stop, changes
@@ -310,12 +324,12 @@ impl ReaderModel {
         }
         let saved = book.position.clone();
         // A book that opens at the place of a sync of a device says so (`docs/reading/reader.md`).
-        let notice = super::source::device_place_notice(book.opened_from_device);
+        let notices = super::source::device_place_notice(book.opened_from_device).into();
         ReaderModel {
             doc: ReaderDoc {
                 source,
                 file: None,
-                notice,
+                notices,
                 spent_file: None,
                 book,
                 settings,
@@ -363,6 +377,8 @@ impl ReaderModel {
                 saved,
                 back_to: None,
                 kept_for: KeptFor::Look,
+                kept_jump: None,
+                kept_heard: false,
                 time_left: None,
                 time_left_for: None,
                 // A book that opens at a place (its reading position, a highlight of "Show
@@ -383,6 +399,8 @@ impl ReaderModel {
                 new_color: HighlightColor::Yellow,
                 popover: None,
                 made_for_note: None,
+                unsaved: super::unsaved::UnsavedNotes::default(),
+                both_texts: None,
                 lookup: None,
                 speeches_asked: Asks::default(),
                 bookmark_busy: false,

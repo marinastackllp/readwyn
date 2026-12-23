@@ -216,7 +216,7 @@ fn mut_a_book_stays_open_while_another_reader_has_it() {
     let spec = BookSpec::new("Piranesi", "Susanna Clarke");
     let book = m27_add_epub(&core, &library, dir.path(), "Piranesi", &spec);
     let mac = SessionOwner::Mac("mac-a".into());
-    core.open_reader_for(&mac, &library, book).unwrap();
+    core.open_reader_for(&mac, &library, book, false).unwrap();
     core.open_reader(&library, book).unwrap();
     core.close_reader(&library, book).unwrap();
     assert!(ryn_reading::reader::doors::reader_has_open(
@@ -240,7 +240,7 @@ fn mut_a_closed_book_is_released_while_another_book_of_the_library_is_open() {
     let second = BookSpec::new("The Ladies of Grace Adieu", "Susanna Clarke");
     let second = m27_add_epub(&core, &library, dir.path(), "Ladies", &second);
     let mac = SessionOwner::Mac("mac-a".into());
-    core.open_reader_for(&mac, &library, second).unwrap();
+    core.open_reader_for(&mac, &library, second, false).unwrap();
     core.open_reader(&library, first).unwrap();
     assert!(ryn_reading::reader::doors::reader_has_open(
         core.as_reading(),

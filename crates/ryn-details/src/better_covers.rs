@@ -75,6 +75,11 @@ impl Current {
         })
     }
 
+    /// True if the user chose the cover: no fetch replaces it.
+    fn is_chosen(&self) -> bool {
+        self.origin.as_ref().is_some_and(CoverOrigin::is_chosen)
+    }
+
     /// True if a fetch may give the book a cover of `height` pixels: the book has no
     /// cover, or the cover is not the user's choice and the fetched cover is taller. A
     /// cover that is no image or that is gone counts as no cover; a read error stops the
@@ -84,7 +89,7 @@ impl Current {
         if self.path.is_none() {
             return true;
         }
-        if self.origin.as_ref().is_some_and(CoverOrigin::is_chosen) {
+        if self.is_chosen() {
             return false;
         }
         self.size.is_none_or(|size| height > size.height)
@@ -168,7 +173,7 @@ pub(crate) fn keep_found(cache_root: &Path, bytes: &[u8], extension: &str) -> Ap
     crate::config::make_folders(&folder, 1)?;
     ryn_api::fs_temp::sweep(&folder);
     let path = folder.join(format!("{}.{extension}", ryn_hash::sha256_hex(bytes)));
-    if !path.is_file() {
+    if !ryn_api::fs_temp::holds(&path, bytes) {
         ryn_api::fs_temp::replace(&path, bytes).map_err(|e| io_error(&path, e))?;
     }
     Ok(path)
@@ -225,7 +230,7 @@ impl Context {
             (detail, current)
         };
         let title = detail.row.title.clone();
-        if current.origin.as_ref().is_some_and(CoverOrigin::is_chosen) {
+        if current.is_chosen() {
             return Err(Stay::Kept(title, CoverKept::Chosen));
         }
         let query = query_of(&detail, None);
@@ -618,6 +623,10 @@ impl dyn DetailsHost + '_ {
     /// tallest cover of every source, if it is taller than the current cover. Else, if
     /// every source answered, the record that settles the finding, and `None`. It is one
     /// fetch for one book, as "Fetch details", so it does not wait between requests.
+    ///
+    /// A cover that the user chose gives `None` without a request and without a record: the
+    /// Small cover check skips it, and `book cover ID --taller` stores what this call gives.
+    /// The cover is read again after the fetch, because the user can choose one meanwhile.
     pub fn fetch_taller_cover_of(
         &self,
         library: &LibraryId,
@@ -629,17 +638,24 @@ impl dyn DetailsHost + '_ {
             let query = query_of(&detail, None);
             Ok((query, current))
         })?;
+        if current.is_chosen() {
+            return Ok(None);
+        }
         let sources = self.metadata_sources();
         if sources.is_empty() {
             return Err(ApiError::not_found(text!("core-no-metadata-source")));
         }
         let (merged, errors) = ryn_metadata::fetch_each(sources, self.http().as_ref(), &query)
             .map_err(|e| crate::fetch_errors::metadata_error(&e))?;
+        let current = self.current_cover(library, book)?;
+        if current.is_chosen() {
+            return Ok(None);
+        }
         let failure = (!errors.is_empty())
             .then(|| crate::fetch_errors::fetch_error(sources, &merged, &errors));
         let cover = crate::details::lookup(merged, |id| self.source_name(id)).cover;
         if let Some(mut image) = cover
-            && current.size.is_none_or(|size| image.height > size.height)
+            && current.takes(image.height)
         {
             image.replaces = current.size;
             return Ok(Some(image));
@@ -658,3 +674,7 @@ impl dyn DetailsHost + '_ {
 #[cfg(test)]
 #[path = "better_covers_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "better_covers_damaged_found_cover_tests.rs"]
+mod damaged_found_cover_tests;

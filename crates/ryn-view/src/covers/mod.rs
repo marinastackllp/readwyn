@@ -8,8 +8,8 @@ pub mod actions;
 use std::collections::HashSet;
 
 use ryn_api::{
-    BookId, CoverChange, CoverKept, CoverSize, FoundCovers, Job, JobId, JobKind, JobState,
-    LibraryId,
+    ApiResult, BookId, CoverChange, CoverKept, CoverSize, FoundCovers, Job, JobId, JobKind,
+    JobState, LibraryId,
 };
 
 use crate::health::ReviewSaved;
@@ -49,14 +49,16 @@ pub struct ApplyCoversRequest {
 pub enum CoversJobEnd {
     /// The job is not the job of the run: nothing changes.
     Other,
-    /// The run failed: the run is over, and the toast holds the error. The front end shows
-    /// the toast.
-    Failed,
+    /// The run failed, and the toast holds the error. The front end shows the toast, and
+    /// then loads what the job found before the fault
+    /// ([`FindCovers::apply_found_of_failed`]).
+    Failed(JobId),
     /// The run ended: the front end loads what the job found.
     Ended(JobId),
 }
 
-/// What the front end does after [`FindCovers::apply_found`], in the order of the fields.
+/// What the front end does after [`FindCovers::apply_found`] or
+/// [`FindCovers::apply_found_of_failed`], in the order of the fields.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CoversFound {
     /// The run settled the Small cover findings that no source beats.
@@ -127,19 +129,18 @@ impl FindCovers {
         jobs.push(job);
     }
 
-    /// Applies the end of `job`. A run that failed ends here, and its error goes to
-    /// `notices`.
+    /// Applies the end of `job`. The error of a run that failed goes to `notices`. The run
+    /// stays: it keeps what it found before the fault, for the review.
     pub fn apply_finished_job(&mut self, job: Job, notices: &mut Notices) -> CoversJobEnd {
         if self.job != Some(job.id) {
             return CoversJobEnd::Other;
         }
         if job.state == JobState::Failed {
-            *self = FindCovers::default();
             notices.error(
                 job.message
                     .unwrap_or_else(|| text!("covers-search-error").into()),
             );
-            return CoversJobEnd::Failed;
+            return CoversJobEnd::Failed(job.id);
         }
         CoversJobEnd::Ended(job.id)
     }
@@ -164,6 +165,28 @@ impl FindCovers {
             };
         }
         self.found = Some(found);
+        CoversFound {
+            load_health: true,
+            toast: None,
+        }
+    }
+
+    /// [`Self::apply_found`] for a run that failed: its error shows already, and stays the
+    /// only message. If the run found no better cover before the fault, or if `reply` is an
+    /// error, for example of a server that started again and has no such run, the run is
+    /// over. A failed run settles findings too, so Library health loads again.
+    pub fn apply_found_of_failed(
+        &mut self,
+        job: JobId,
+        reply: ApiResult<FoundCovers>,
+    ) -> CoversFound {
+        if !self.waits_for(job) {
+            return CoversFound::default();
+        }
+        match reply {
+            Ok(found) if !found.changes.is_empty() => self.found = Some(found),
+            _ => *self = FindCovers::default(),
+        }
         CoversFound {
             load_health: true,
             toast: None,
@@ -390,3 +413,7 @@ mod tests;
 #[cfg(test)]
 #[path = "picture_tests.rs"]
 mod picture_tests;
+
+#[cfg(test)]
+#[path = "mod_failed_run_tests.rs"]
+mod failed_run_tests;
