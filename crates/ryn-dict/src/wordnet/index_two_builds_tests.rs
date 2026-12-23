@@ -1,8 +1,7 @@
 //! Two builds of the index at once (two copies of the app download Open English WordNet at
 //! the same time): each build writes its own temporary file, and each rename puts a whole index in
 //! place. A build never takes the file of the other build, and never says that a file is
-//! gone because the other build renamed it (`docs/reading/dictionaries.md`, "Two copies of the
-//! app").
+//! gone because the other build renamed it.
 
 use super::*;
 

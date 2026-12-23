@@ -1,7 +1,6 @@
 //! A removal of Open English WordNet while the app folder is gone: the folder of WordNet went away
 //! with the app folder and comes back with it, so the removal did not happen. The removal
-//! fails with the fault of a folder that is gone, never says that it worked
-//! (`docs/storage.md`, "A folder that is gone").
+//! fails with the fault of a folder that is gone, and never says that it worked.
 
 use super::*;
 

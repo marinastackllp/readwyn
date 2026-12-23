@@ -1,7 +1,7 @@
-//! The memory of one element of the WN-LMF file (`docs/security.md`, "The offline
-//! dictionary"): an element of a million forms, links, or relations takes the memory of
-//! the bounds of its lists, not the memory of a million built items. The test binary
-//! counts the bytes that it holds with its own allocator, so it has only this test.
+//! The memory of one element of the WN-LMF file: an element of a million forms, links, or
+//! relations takes the memory of the bounds of its lists, not the memory of a million
+//! built items. The test binary counts the bytes that it holds with its own allocator, so
+//! it has only this test.
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicUsize, Ordering};

@@ -1,6 +1,6 @@
 //! The removal of Open English WordNet: one durable rename of its folder, then the delete. A stop
 //! leaves Open English WordNet whole or gone, and a renamed folder that a stop left goes with the
-//! next removal or the next start (`docs/reading/dictionaries.md`, "Open English WordNet: the download").
+//! next removal or the next start.
 
 use super::*;
 

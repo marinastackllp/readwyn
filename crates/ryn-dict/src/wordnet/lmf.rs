@@ -1,6 +1,5 @@
 //! The file of Open English WordNet as the build of the index reads it: WN-LMF XML, plain
-//! or gzip, read as a stream with the bounds of `docs/security.md` ("The offline
-//! dictionary").
+//! or gzip, read as a stream with the bounds below.
 //!
 //! - [`read`] gives the lexical entries and the synsets of the English lexicons one by
 //!   one. It keeps no other part of the document in memory.
@@ -28,31 +27,31 @@ use ryn_api::fault::Fault;
 use ryn_text::text;
 
 /// The most bytes of one event of the XML that the reader takes: a tag with its
-/// attributes, or one piece of text (`docs/security.md`). The longest tag of the real file
-/// (2026 edition) is under 700 bytes, and the longest text 511 bytes.
+/// attributes, or one piece of text. The longest tag of the real file (2026 edition) is
+/// under 700 bytes, and the longest text 511 bytes.
 pub(super) const ELEMENT_BYTES: u64 = 64 << 10;
 
 /// The most bytes of the text of one element (a definition, an example, a pronunciation),
-/// with its entities (`docs/security.md`). The longest text of the real file is 511 bytes.
+/// with its entities. The longest text of the real file is 511 bytes.
 pub(super) const TEXT_BYTES: usize = 64 << 10;
 
-/// The deepest nesting of elements (`docs/security.md`). The real file nests 5 deep.
+/// The deepest nesting of elements. The real file nests 5 deep.
 pub(super) const DEPTH: usize = 32;
 
-/// The most attributes of one element (`docs/security.md`). An element of the real file
+/// The most attributes of one element. An element of the real file
 /// has at most 9. The reader unescapes each attribute, also one that it does not keep, so
 /// the bound also bounds the work of one start tag.
 pub(super) const ATTRIBUTES: usize = 64;
 
-/// The most bytes of the file after gzip (`docs/security.md`). The real file is 88 MB.
+/// The most bytes of the file after gzip. The real file is 88 MB.
 pub(super) const XML_BYTES: u64 = 1 << 30;
 
-/// The most bytes of XML that one byte of the download gives (`docs/security.md`). The real
-/// file inflates about 8 times with gzip; a file of zeros inflates a thousand times.
+/// The most bytes of XML that one byte of the download gives. The real file inflates
+/// about 8 times with gzip; a file of zeros inflates a thousand times.
 pub(super) const INFLATE_RATIO: u64 = 100;
 
 /// The bytes of XML that a download may give over [`INFLATE_RATIO`] times its bytes
-/// (16 MiB, `docs/security.md`). So a file of at most 16 MiB of XML never fails for its
+/// (16 MiB). So a file of at most 16 MiB of XML never fails for its
 /// inflation, and a small download gives at most 16 MiB of XML more than the ratio allows.
 /// The real file does not need the margin: at each point of the stream, its XML is at most
 /// about 10 times the bytes of the download that the reader took.
@@ -230,9 +229,8 @@ impl<R: BufRead> BufRead for Bounded<R> {
 }
 
 /// The message of a read error of the download: the message of the fault of the computer
-/// if the error is one (`docs/storage.md`, "Faults of the computer"), else
-/// `dict-wordnet-download-stopped`, and the words of the system go to the log. The download
-/// is a stream here, so it has no path.
+/// if the error is one, else `dict-wordnet-download-stopped`, and the words of the system
+/// go to the log. The download is a stream here, so it has no path.
 fn read_error(error: &io::Error) -> String {
     Fault::of_io(Path::new(""), error).map_or_else(
         || {

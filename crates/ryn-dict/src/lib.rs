@@ -11,8 +11,7 @@
 //! flat text into an entry. The macOS Dictionary is such a source.
 //!
 //! [`wordnet::WordNet`] (Open English WordNet) implements [`Dictionary`] directly: its data
-//! is structured, and the app downloads it ([`Offline`]). `docs/reading/dictionaries.md` gives its data source,
-//! its licence, and its index.
+//! is structured, and the app downloads it ([`Offline`]).
 //!
 //! [`Dictionaries`] holds the dictionaries of the app, in the order that the user sets.
 //! It chooses the dictionary that a lookup opens on. A new source needs no change to the

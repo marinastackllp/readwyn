@@ -6,7 +6,7 @@
 //!   in the order of the file. The senses of a part have numbers only if the part has more
 //!   than one sense.
 //! - The pronunciation of Open English WordNet has no slashes. My Words shows each
-//!   pronunciation between slashes (`docs/reading/my-words.md`).
+//!   pronunciation between slashes.
 //! - The entry has no origin, no labels, no phrases, and no parent entry.
 
 use std::collections::HashSet;
@@ -28,8 +28,8 @@ pub(crate) fn part_name(pos: &str) -> String {
     .to_owned()
 }
 
-/// The most senses of one part of speech that an entry shows. The others are left out
-/// (`docs/security.md`). The longest entry of the real file ("break", verb) has 59.
+/// The most senses of one part of speech that an entry shows. The others are left out.
+/// The longest entry of the real file ("break", verb) has 59.
 pub(crate) const MAX_SENSES: usize = 1000;
 
 /// A text of the file as the entry shows it: under the clean text rule

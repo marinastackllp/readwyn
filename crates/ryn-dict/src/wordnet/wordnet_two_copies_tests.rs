@@ -1,6 +1,6 @@
 //! Two copies of the app on one folder of the dictionaries: a copy finds the index that the
 //! other copy installed, and a start removes the temporary file of a build that a stopped
-//! process left (`docs/reading/dictionaries.md`, "Two copies of the app").
+//! process left.
 
 use super::*;
 
