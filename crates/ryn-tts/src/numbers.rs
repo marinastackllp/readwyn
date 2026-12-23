@@ -57,13 +57,30 @@ fn each_year(text: &str, words: impl Fn(u64) -> String) -> String {
         let part = joined(before, before_beyond) || joined(chars.get(i), chars.get(i + 1));
         let run: String = chars[start..i].iter().collect();
         match run.parse::<u64>() {
-            Ok(n) if run.len() == 4 && !part && (1100..2000).contains(&n) => {
+            Ok(n)
+                if run.len() == 4
+                    && !part
+                    && !is_amount(&chars, start, i)
+                    && (1100..2000).contains(&n) =>
+            {
                 out.push_str(&words(n));
             }
             _ => out.push_str(&run),
         }
     }
     out
+}
+
+/// True if the digits from `start` to `end` have a currency sign beside them ("$1500",
+/// "£ 1200", "1500€"). misaki speaks the currency only if the number after the sign is in
+/// digits.
+fn is_amount(chars: &[char], start: usize, end: usize) -> bool {
+    let sign = |c: Option<&char>| c.is_some_and(|c| matches!(c, '$' | '£' | '€'));
+    let before = match &chars[..start] {
+        [before @ .., space] if space.is_whitespace() => before,
+        before => before,
+    };
+    sign(before.last()) || sign(chars.get(end))
 }
 
 /// `text` with each number as words of the language of `tag` ("es-ES"). A digit after a
@@ -93,7 +110,14 @@ pub fn spell(text: &str, tag: &str) -> String {
         }
         let (number, grouped, end) = read_whole(&chars, i, lang);
         let mut spoken = match number {
-            Some(n) if !grouped && lang.reads_years() && (1100..2000).contains(&n) => year(n, lang),
+            Some(n)
+                if !grouped
+                    && lang.reads_years()
+                    && (1100..2000).contains(&n)
+                    && !is_amount(&chars, i, end) =>
+            {
+                year(n, lang)
+            }
             Some(n) => words_of(n, lang),
             // Too long for a number: each digit.
             None => digits(&chars[i..end], lang),

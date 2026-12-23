@@ -361,3 +361,23 @@ fn a_finnish_ordinal_in_digits_reads_as_an_ordinal() {
         "Hän tuli vuonna 1769. Sitten 4. Hän"
     );
 }
+
+#[test]
+fn an_amount_of_money_is_no_year() {
+    for (text, tag) in [
+        ("It cost $1500.", "en-US"),
+        ("He earned £1200 a year.", "en-GB"),
+        ("It cost €1800 or US$ 1450.", "en-GB"),
+        ("Es kostet 1500€.", "de-DE"),
+    ] {
+        assert_eq!(years(text, tag), text);
+    }
+    assert_eq!(
+        spell("It cost $1500.", "en-US"),
+        "It cost $one thousand five hundred."
+    );
+    assert_eq!(
+        years("In 1842 £500 was a fortune.", "en-GB"),
+        "In eighteen forty-two £500 was a fortune."
+    );
+}
