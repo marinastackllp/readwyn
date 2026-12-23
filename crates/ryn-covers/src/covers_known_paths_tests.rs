@@ -1,6 +1,3 @@
-//! The lookups of a long list in the index of the thumbnails, in parts at once
-//! (`known_paths`).
-
 use ryn_api::{BookId, Timestamp};
 
 use super::*;
@@ -28,9 +25,6 @@ fn row(id: u64, cover: Option<PathBuf>) -> BookRow {
     }
 }
 
-/// A list of more than `PARALLEL_LOOKUPS` rows gets, for each row in its place, the
-/// thumbnail that the index knows: a file, the cover, no picture, or none for a row
-/// without a cover.
 #[test]
 fn each_row_of_a_long_list_gets_the_thumbnail_that_the_index_knows() {
     let dir = tempfile::tempdir().unwrap();

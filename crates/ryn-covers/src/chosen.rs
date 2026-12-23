@@ -1,26 +1,9 @@
-//! The check of a cover or a spine image that the user chooses or pastes, or that a metadata
-//! source fetches, before the library keeps it.
-
 use ryn_api::{ApiError, ApiResult, CoverImage, CoverOrigin};
 use ryn_text::text;
 
-/// The bytes as a cover image, if they are an image that decodes
-/// (`ryn_formats::raster::decode_within`):
-///
-/// - A JPEG or a PNG of at most `crate::MAX_CHOSEN_COVER_PIXELS` keeps its bytes up to
-///   the end of its image (`ryn_formats::image_end`): bytes after it, for example a whole
-///   EPUB, never reach the library.
-/// - A PNG that the window cannot decode as it is (`ryn_formats::raster::window_decodes_as_is`:
-///   a colour profile, or many text chunks) becomes a PNG of its decode, without them.
-/// - A larger JPEG or PNG is scaled down while it decodes, and becomes a JPEG or a PNG of
-///   at most `crate::MAX_CHOSEN_COVER_PIXELS`: the window decodes a cover in full.
-/// - A GIF becomes a PNG of its first frame on its logical screen: a frame outside the
-///   screen and the bytes after the image go.
-/// - A TIFF, WebP, or BMP image (macOS often copies an image as TIFF) becomes a PNG.
-/// - An SVG image becomes a PNG of its drawing, without its scripts and without the files
-///   that it names (`ryn_formats::svg::svg_to_png`): the cover never holds the SVG.
-///
-/// The image counts as chosen by the user; the caller sets another origin.
+/// The bytes after the end of an image, for example a whole EPUB, never reach the library, and the
+/// cover never holds an SVG. The window decodes a cover in full, so a larger image or a PNG that it
+/// cannot decode as it is becomes a new image.
 pub fn checked_image(bytes: &[u8]) -> ApiResult<CoverImage> {
     let invalid = || ApiError::invalid(text!("core-cover-not-image"));
     let Some(format) = ryn_formats::raster::format_of(bytes) else {
@@ -38,8 +21,6 @@ pub fn checked_image(bytes: &[u8]) -> ApiResult<CoverImage> {
     let decoded = ryn_formats::raster::decode_within(bytes, crate::MAX_CHOSEN_COVER_PIXELS)
         .ok_or_else(invalid)?;
     let scaled = (decoded.width(), decoded.height()) != (header.width, header.height);
-    // The window decodes the stored image in full, as it is: a PNG with a colour profile
-    // or many text chunks becomes a PNG of its checked decode.
     let as_is = ryn_formats::raster::window_decodes_as_is(bytes);
     let (bytes, extension) = match format {
         image::ImageFormat::Jpeg | image::ImageFormat::Png if !scaled && as_is => {
@@ -72,8 +53,7 @@ pub fn checked_image(bytes: &[u8]) -> ApiResult<CoverImage> {
     })
 }
 
-/// The JPEG quality of a JPEG cover that [`checked_image`] scales down. At this quality,
-/// the re-encoding shows no visible change.
+/// At this quality, the re-encoding shows no visible change.
 const SCALED_JPEG_QUALITY: u8 = 92;
 
 #[cfg(test)]
