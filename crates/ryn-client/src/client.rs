@@ -2444,15 +2444,13 @@ impl DictionaryCalls for Client {
         if book.is_some() {
             self.restored()?;
         }
-        let tag = match (book, self.remote_wired()) {
-            (None, _) => None,
-            (Some(book), Some(wired)) => wired.speech_tag(book).ok().flatten(),
-            (Some(book), None) => match &*self.host.read() {
-                Host::InProcess(server) => server.core().book_speech_tag(book),
-                Host::Socket(wired) => wired.speech_tag(book).ok().flatten(),
-            },
+        let (language, voice) = match book {
+            Some(book) => self.book_language_and_voice(&book.library, book.book),
+            None => (Ok(None), Ok(BookVoice::default())),
         };
-        self.local.speak_tag(text, tag.as_deref());
+        let language = language.ok().flatten();
+        self.local
+            .speak_in_voice(text, language.as_deref(), &voice.unwrap_or_default());
         Ok(())
     }
 
@@ -2588,7 +2586,12 @@ impl Client {
         let language = self
             .lib(|b| b.book(library, book))
             .map(|d| d.row.languages.into_iter().next());
-        (language, self.lib(|b| b.book_voice(library, book)))
+        let voice = match &language {
+            // A second call would wait for the same time-out again.
+            Err(error) if error.kind == ErrorKind::Network => Err(error.clone()),
+            _ => self.lib(|b| b.book_voice(library, book)),
+        };
+        (language, voice)
     }
 }
 

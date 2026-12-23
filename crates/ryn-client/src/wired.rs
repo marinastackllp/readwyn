@@ -336,10 +336,6 @@ impl Wired {
         })
     }
 
-    pub fn speech_tag(&self, book: &WordBook) -> ApiResult<Option<String>> {
-        self.call(Call::SpeechTag { book: book.clone() })
-    }
-
     pub fn standing(&self) -> ApiResult<Standing> {
         self.call(Call::Standing)
     }

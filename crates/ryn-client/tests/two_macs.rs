@@ -2559,6 +2559,98 @@ fn a_stopped_audiobook_keeps_its_audio_while_the_other_mac_is_away() {
 }
 
 #[test]
+fn a_looked_up_term_of_a_book_of_another_mac_has_the_voice_of_listening() {
+    struct Beep;
+    impl ryn_tts::engine::Synth for Beep {
+        fn speak(&mut self, _text: &str) -> Result<Vec<f32>, ryn_tts::TtsError> {
+            Ok(vec![0.2; 4800])
+        }
+    }
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let library = a.client.create_library("British").unwrap().id;
+    let mut spec = ryn_fixtures::books::BookSpec::new("Mythos", "Ann Author");
+    let text = "\u{2018}The colour of the harbour,\u{2019} she said, \u{2018}is a favourite of my neighbour.\u{2019}";
+    spec.chapters = vec![vec![text.to_owned(); 10]];
+    let file = a.paths.home.join("Mythos.epub");
+    std::fs::write(&file, ryn_fixtures::books::epub(&spec)).unwrap();
+    let book = a.client.add_books(&library, &[file]).unwrap().added[0];
+    let edit = ryn_api::BookEdit {
+        voice: Some(Some("standard-joe".into())),
+        ..Default::default()
+    };
+    a.client.edit_details(&library, book, &edit).unwrap();
+    b.pair_with(&a, Level::Guest);
+    let folder = b.paths.voices_folder().join("natural");
+    std::fs::create_dir_all(&folder).unwrap();
+    let stamp = ryn_tts::catalog::pack("natural").unwrap().stamp();
+    std::fs::write(folder.join("ready"), stamp).unwrap();
+    let used = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let voices = used.clone();
+    b.client.local().set_listening_parts(
+        Arc::new(ryn_tts::output::Clock::new()),
+        Arc::new(move |_, spec| {
+            voices.lock().unwrap().push(spec.id.to_owned());
+            Ok(Box::new(Beep) as Box<dyn ryn_tts::engine::Synth>)
+        }),
+    );
+
+    let words = ryn_api::WordBook {
+        library: library.clone(),
+        book,
+    };
+    b.client.speak("colour", Some(&words)).unwrap();
+    let spoken = used.lock().unwrap().clone();
+    let AudiobookState::None {
+        voice: Some(voice), ..
+    } = b.client.audiobook(&library, book).unwrap()
+    else {
+        panic!("no voice for the book");
+    };
+    assert_eq!(spoken, [voice.id]);
+}
+
+#[test]
+fn a_looked_up_term_waits_only_once_for_a_mac_that_does_not_answer() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let (library, book) = a.library_with_books();
+    b.pair_with(&a, Level::Reading);
+    let address = a.address();
+    a.server.release();
+    // Each connection to the address of Mac A ends without an answer.
+    let listener = TcpListener::bind(&address).unwrap();
+    let asked = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let count = asked.clone();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            drop(stream);
+        }
+    });
+    let connections = |call: &dyn Fn()| {
+        let before = asked.load(std::sync::atomic::Ordering::SeqCst);
+        call();
+        asked.load(std::sync::atomic::Ordering::SeqCst) - before
+    };
+    let one_call = || {
+        let error = b.client.book_voice(&library, book).unwrap_err();
+        assert_eq!(error.kind, ErrorKind::Network);
+    };
+    // The first call can still have the connection to Mac A.
+    one_call();
+    let one = connections(&one_call);
+    assert!(one > 0);
+
+    let words = ryn_api::WordBook {
+        library: library.clone(),
+        book,
+    };
+    let speech = connections(&|| b.client.speak("colour", Some(&words)).unwrap());
+    assert_eq!(speech, one);
+}
+
+#[test]
 fn a_removal_on_the_other_mac_takes_the_audiobooks_of_this_mac() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
