@@ -1,5 +1,3 @@
-//! The macOS client: the AXUIElement API of ApplicationServices.
-
 use std::cell::RefCell;
 use std::ffi::c_void;
 use std::process::ExitCode;
@@ -35,7 +33,6 @@ unsafe extern "C" {
     ) -> i32;
 }
 
-/// A point of the screen in points, from the top left.
 #[repr(C)]
 #[derive(Clone, Copy)]
 struct CgPoint {
@@ -43,7 +40,6 @@ struct CgPoint {
     y: f64,
 }
 
-/// A range of characters of Core Foundation.
 #[repr(C)]
 #[derive(Clone, Copy)]
 struct CfRange {
@@ -78,7 +74,6 @@ unsafe extern "C" {
     fn CGEventKeyboardSetUnicodeString(event: CFTypeRef, length: usize, text: *const u16);
 }
 
-/// The virtual key code of a key name.
 fn key_code(name: &str) -> Option<u16> {
     Some(match name {
         "tab" => 48,
@@ -99,7 +94,6 @@ fn key_code(name: &str) -> Option<u16> {
         "-" => 27,
         "0" => 29,
         "[" => 33,
-        // The letters and the digits of the US layout of the guest.
         "a" => 0,
         "s" => 1,
         "d" => 2,
@@ -140,8 +134,7 @@ fn key_code(name: &str) -> Option<u16> {
     })
 }
 
-/// Posts a pointer event of `kind` (5 moved, 1 left down, 2 left up) at `x`, `y` to the
-/// system, as the mouse does.
+/// `kind`: 5 moved, 1 left down, 2 left up.
 fn post_mouse(kind: u32, x: f64, y: f64) {
     // SAFETY: a new event from a null source; it is posted and released.
     unsafe {
@@ -154,7 +147,6 @@ fn post_mouse(kind: u32, x: f64, y: f64) {
     }
 }
 
-/// Posts a key press to the app: `KEY` with modifiers, for example `cmd-shift-g`.
 fn post_key(pid: i32, spec: &str) -> bool {
     let mut flags = 0u64;
     let mut parts: Vec<&str> = spec.split('-').collect();
@@ -189,12 +181,8 @@ fn post_key(pid: i32, spec: &str) -> bool {
     true
 }
 
-/// Posts a key press to the system as the keyboard does: each modifier of `spec` is a key
-/// press of its own around the key, from the state of the HID system. VoiceOver takes its
-/// commands (`ctrl-alt-a`, read all) only from such events: it ignored the same key with the
-/// modifiers only as flags. The Commander of VoiceOver has no command for read all.
-/// `tools/readwyn-vm key ctrl-alt-a` (VNC) also starts it, but the VNC connection can stop
-/// the VM. "pause or resume speaking" of the Commander stops a read-all.
+/// VoiceOver takes its commands only from HID events in which each modifier is a key press of its
+/// own. It ignores modifiers that are only flags.
 fn post_system_key(spec: &str) -> bool {
     let mut parts: Vec<&str> = spec.split('-').collect();
     let Some(name) = parts.pop() else {
@@ -247,7 +235,6 @@ fn post_system_key(spec: &str) -> bool {
     true
 }
 
-/// An element of the tree, retained.
 struct Element(CFType);
 
 impl Element {
@@ -279,8 +266,6 @@ impl Element {
         Some(unsafe { CFType::wrap_under_create_rule(value) })
     }
 
-    /// The value of attribute `name`: `None` if the element has no such value, and the AX
-    /// error for any other failure (`kAXErrorCannotComplete` when the app does not answer).
     fn checked(&self, name: &str) -> Result<Option<CFType>, i32> {
         /// `kAXErrorAttributeUnsupported` and `kAXErrorNoValue`.
         const NO_VALUE: [i32; 2] = [-25205, -25212];
@@ -307,7 +292,6 @@ impl Element {
         Ok(Some(unsafe { CFType::wrap_under_create_rule(value) }))
     }
 
-    /// The elements of attribute `name`, as [`Element::checked`] reads it.
     fn checked_elements(&self, name: &str) -> Result<Vec<Element>, i32> {
         let Some(value) = self.checked(name)? else {
             return Ok(Vec::new());
@@ -369,7 +353,6 @@ impl Element {
         self.attribute(name).map(Element)
     }
 
-    /// The answer to the parameterized attribute `name` with the parameter `parameter`.
     fn parameterized(&self, name: &str, parameter: &CFType) -> Result<CFType, i32> {
         let name = CFString::new(name);
         let mut value: CFTypeRef = std::ptr::null();
@@ -390,8 +373,6 @@ impl Element {
         Ok(unsafe { CFType::wrap_under_create_rule(value) })
     }
 
-    /// The languages of the text of a text element, as a screen reader reads them: the
-    /// attribute `AXLanguage` of each run of its `AXAttributedStringForRange`.
     fn languages(&self) -> Vec<String> {
         let Some(count) = self
             .attribute("AXNumberOfCharacters")
@@ -408,9 +389,8 @@ impl Element {
         let attr = CFString::new("AXAttributedStringForRange");
         let name = CFString::new("AXLanguage");
         let mut languages: Vec<String> = Vec::new();
-        // SAFETY: the range is a CFRange (type 4); the value that the call copies is
-        // released by its wrapper, and the attribute that `GetAttribute` gives is owned
-        // by the string.
+        // SAFETY: the range is a CFRange (type 4). The wrapper releases the copied value, and the
+        // string owns the attribute that `GetAttribute` gives.
         unsafe {
             let parameter = AXValueCreate(4, (&raw const range).cast());
             if parameter.is_null() {
@@ -477,7 +457,6 @@ impl Element {
         }
     }
 
-    /// The names of the actions of the element (`AXPress`, `AXIncrement`, ...).
     fn actions(&self) -> Vec<String> {
         let mut names: CFTypeRef = std::ptr::null();
         // SAFETY: the element is valid; the call writes a new reference.
@@ -501,7 +480,6 @@ impl Element {
             .unwrap_or_default()
     }
 
-    /// Whether a client can set the attribute `name`, for example `AXFocused`.
     fn settable(&self, name: &str) -> bool {
         let name = CFString::new(name);
         let mut settable = 0u8;
@@ -520,8 +498,6 @@ impl Element {
         self.string("AXRole")
     }
 
-    /// The name that a screen reader speaks: the title, the description, or the value of
-    /// a static text.
     fn name(&self) -> String {
         let title = self.string("AXTitle");
         if !title.is_empty() {
@@ -569,7 +545,6 @@ impl Element {
     }
 }
 
-/// The roles of controls: each needs a name.
 const CONTROLS: [&str; 12] = [
     "AXButton",
     "AXCheckBox",
@@ -637,8 +612,6 @@ pub fn run(pid: i32, args: &[String]) -> ExitCode {
         }
         "search" => search(&app, args),
         "attr" => {
-            // `attr NAME`: the attribute NAME of the focused element, as Core Foundation
-            // describes it, and the parameterized attributes of the element.
             let Some(element) = app.element("AXFocusedUIElement") else {
                 println!("(none)");
                 return ExitCode::from(1);
@@ -696,8 +669,8 @@ pub fn run(pid: i32, args: &[String]) -> ExitCode {
             let mut count = 0;
             walk(&app, 0, 64, &mut |e, _| {
                 let role = e.role();
-                // The window buttons take their names from their subroles, and a separator
-                // of a menu is an item without a title that does nothing.
+                // The window buttons take their names from their subroles, and a separator of a
+                // menu is a disabled item without a title.
                 let subrole = e.string("AXSubrole");
                 let system = subrole.ends_with("Button") && subrole != "AXButton";
                 let separator = role == "AXMenuItem" && e.flag("AXEnabled") == Some(false);
@@ -722,8 +695,6 @@ pub fn run(pid: i32, args: &[String]) -> ExitCode {
             if let Some(code) = front_or_exit(&app) {
                 return code;
             }
-            // Tab until the focus comes back to the first stop, at most LIMIT times; print
-            // each stop, and exit with status 1 if a stop comes twice before the cycle ends.
             let limit = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(200usize);
             let mut seen: Vec<String> = Vec::new();
             for _ in 0..limit {
@@ -755,16 +726,9 @@ pub fn run(pid: i32, args: &[String]) -> ExitCode {
             if let Some(code) = front_or_exit(&app) {
                 return code;
             }
-            // As `walk`, with Tab as a key of the keyboard for the whole system: Full
-            // Keyboard Access hears it and moves its focus.
-            // Full Keyboard Access lets a press go by now and then (also in System
-            // Settings), and its focus on the window buttons leaves the focus of the app
-            // where it was: its focus can stay on one control for up to five Tabs before it
-            // goes on, in Safari as in Readwyn, so the same stop up to seven times in a row (the
-            // first and up to six repeats) is one stop.
-            // The element that has the focus before the first Tab need not be a stop (the
-            // page of the reader is not): the cycle starts at the first other element, and
-            // the start counts only if Tab comes back to it.
+            // Full Keyboard Access lets a press go by now and then, and its focus can stay on one
+            // control for up to five Tabs, also in Safari. So up to six repeats are one stop.
+            // The element with the focus before the first Tab need not be a stop.
             let limit = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(200usize);
             let start = app
                 .element("AXFocusedUIElement")
@@ -803,8 +767,6 @@ pub fn run(pid: i32, args: &[String]) -> ExitCode {
         }
         "actionless" => actionless(&app),
         "focusable" => {
-            // Each control of the windows, with `focusable` if a client can set its
-            // `AXFocused`, as Full Keyboard Access does to move its focus.
             let mut count = 0;
             for window in app.elements("AXWindows") {
                 walk(&window, 0, 64, &mut |e, _| {
@@ -821,14 +783,10 @@ pub fn run(pid: i32, args: &[String]) -> ExitCode {
         }
         "switch" => switch(&app, args),
         "key" => {
-            // The keys go to the app, not to VoiceOver: move the VoiceOver cursor with
-            // AppleScript (`tell vo cursor to move right`) and read `text under cursor of vo
-            // cursor`. `content of last phrase` gives the hint ("You are currently on a
-            // link…"), not the name.
+            // VoiceOver does not hear these keys: `syskey` sends keys that it hears.
             if let Some(code) = front_or_exit(&app) {
                 return code;
             }
-            // Each argument is one key press; after the keys, the focused element.
             for spec in &args[1..] {
                 if !post_key(pid, spec) {
                     eprintln!("unknown key {spec}");
@@ -843,11 +801,6 @@ pub fn run(pid: i32, args: &[String]) -> ExitCode {
             ExitCode::SUCCESS
         }
         "syskey" => {
-            // Keys of the keyboard for the system: VoiceOver hears them, as it does not hear
-            // the keys of `key`. The rotor of VoiceOver takes the arrow keys and Return of
-            // `syskey`: no VNC is needed. The rotor opens on the menu that was used last, and
-            // the first down arrow goes to the first item. VoiceOver says "On item NAME" for a
-            // menu with a current item, not the name of the menu.
             for spec in &args[1..] {
                 if !post_system_key(spec) {
                     eprintln!("unknown key {spec}");
@@ -858,9 +811,6 @@ pub fn run(pid: i32, args: &[String]) -> ExitCode {
             ExitCode::SUCCESS
         }
         "move" | "click" => {
-            // A pointer event of the system at a point of the screen, without VNC: a
-            // control that takes no AXPress (the target chooser of Accessibility
-            // Inspector).
             let (Some(x), Some(y)) = (
                 args.get(1).and_then(|s| s.parse::<f64>().ok()),
                 args.get(2).and_then(|s| s.parse::<f64>().ok()),
@@ -900,10 +850,8 @@ pub fn run(pid: i32, args: &[String]) -> ExitCode {
     }
 }
 
-/// `actionless`: each control of the windows of the app that Voice Control and Switch
-/// Control cannot use: a control without the action `AXPress` (a slider without
-/// `AXIncrement`; a text field is used by its focus). It prints each control with its
-/// actions, and exits with status 1 if one has none.
+/// Voice Control and Switch Control need `AXPress`, or `AXIncrement` for a slider. They use a text
+/// field by its focus.
 fn actionless(app: &Element) -> ExitCode {
     let mut checked = 0;
     let mut faults = 0;
@@ -937,9 +885,7 @@ fn actionless(app: &Element) -> ExitCode {
     }
 }
 
-/// `switch LABEL [on|off]`: the switch (a check box) in the row of the text LABEL, as in
-/// System Settings, where a switch has no name of its own. With `on` or `off` it presses
-/// the switch if its state differs. It prints the state.
+/// A switch of System Settings has no name of its own, so the text of its row finds it.
 fn switch(app: &Element, args: &[String]) -> ExitCode {
     let Some(label) = args.get(1) else {
         eprintln!("switch needs the text of its row");
@@ -988,7 +934,6 @@ fn switch(app: &Element, args: &[String]) -> ExitCode {
         && state(&element) != wanted
         && !element.press()
     {
-        // A switch that takes no AXPress takes a click of the system.
         for kind in [5, 1, 2] {
             post_mouse(kind, x + w / 2.0, y + h / 2.0);
             std::thread::sleep(Duration::from_millis(80));
@@ -999,12 +944,8 @@ fn switch(app: &Element, args: &[String]) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-/// The time that the system has to make the app the frontmost app.
 const FRONT_LIMIT: Duration = Duration::from_secs(3);
 
-/// Makes the app the frontmost app, so that its key window takes the keys, and waits until
-/// the app says `AXFrontmost`. An error if the call fails or the app does not come to the
-/// front in [`FRONT_LIMIT`].
 fn set_front(app: &Element) -> Result<(), String> {
     if app.flag("AXFrontmost") == Some(true) {
         return Ok(());
@@ -1034,7 +975,6 @@ fn set_front(app: &Element) -> Result<(), String> {
     ))
 }
 
-/// [`set_front`] for a command of the program: an error ends the command.
 fn front_or_exit(app: &Element) -> Option<ExitCode> {
     match set_front(app) {
         Ok(()) => None,
@@ -1045,9 +985,6 @@ fn front_or_exit(app: &Element) -> Option<ExitCode> {
     }
 }
 
-/// `search KEY [previous]`: ask the first window and the elements of its first two levels
-/// for `AXUIElementsForSearchPredicate` with the search key KEY (for example
-/// `AXHeadingSearchKey`), as the rotor of VoiceOver asks, and print the answer of each.
 fn search(app: &Element, args: &[String]) -> ExitCode {
     use core_foundation::dictionary::CFDictionary;
     use core_foundation::number::CFNumber;
@@ -1103,8 +1040,6 @@ fn search(app: &Element, args: &[String]) -> ExitCode {
                             // SAFETY: each item of the array is a valid CF object that the
                             // array retains.
                             .map(|item| Element(unsafe { CFType::wrap_under_get_rule(*item) }))
-                            // AppKit gives each result as a dictionary with the element
-                            // under `AXSearchResultElement`.
                             .map(|item| search_result_element(&item.0).unwrap_or(item))
                             .collect()
                     })
@@ -1113,7 +1048,6 @@ fn search(app: &Element, args: &[String]) -> ExitCode {
                 for e in &found {
                     let line = e.line();
                     if line.is_empty() {
-                        // Not an element that answers: its description tells what it is.
                         println!("  ? {:?}", e.0);
                     } else {
                         println!("  {line}");
@@ -1131,8 +1065,6 @@ fn search(app: &Element, args: &[String]) -> ExitCode {
     }
 }
 
-/// The element of a result of `AXUIElementsForSearchPredicate`: AppKit gives a dictionary
-/// with the element under `AXSearchResultElement`.
 fn search_result_element(item: &CFType) -> Option<Element> {
     use core_foundation::dictionary::CFDictionary;
     let dictionary = item.downcast::<CFDictionary>()?;
@@ -1142,20 +1074,15 @@ fn search_result_element(item: &CFType) -> Option<Element> {
     Some(Element(unsafe { CFType::wrap_under_get_rule(*value) }))
 }
 
-/// The deepest level of the tree that a snapshot reads.
 const MAX_DEPTH: usize = 64;
 
-/// The tree of one app through the AX API, for a program that drives the app: the journeys
-/// of `tools/journeys`.
 pub struct App {
     pid: i32,
     app: Element,
-    /// The elements of the last snapshot, by the id of their node.
     elements: RefCell<Vec<Element>>,
 }
 
 impl App {
-    /// The app of the process `pid`. An error without the Accessibility permission.
     pub fn connect(pid: u32) -> Result<App, String> {
         // SAFETY: a plain query of the process.
         if !unsafe { AXIsProcessTrusted() } {
@@ -1169,10 +1096,8 @@ impl App {
         })
     }
 
-    /// A snapshot of the tree: the application and its windows, without the menu bar. The
-    /// children of a document are not read ([`is_document`]). A read that fails (the app
-    /// does not answer in the messaging timeout, or it ended) makes the snapshot an error,
-    /// never a smaller tree: only an element that went away during the walk is left out.
+    /// A name, subrole, or value that gets no answer makes the snapshot an error, never an empty
+    /// text: with one, a wait until a control is gone would pass too early.
     pub fn snapshot(&self) -> Result<Node, String> {
         let mut elements = Vec::new();
         self.app
@@ -1201,7 +1126,6 @@ impl App {
             .ok_or_else(|| format!("no node {id} in the last snapshot"))
     }
 
-    /// Presses the node `id` of the last snapshot (`AXPress`).
     pub fn press(&self, id: usize) -> Result<(), String> {
         if self.element(id)?.press() {
             Ok(())
@@ -1210,7 +1134,6 @@ impl App {
         }
     }
 
-    /// Gives the keyboard focus to the node `id` of the last snapshot (`AXFocused`).
     pub fn focus(&self, id: usize) -> Result<(), String> {
         let element = self.element(id)?;
         let focused = CFString::new("AXFocused");
@@ -1229,8 +1152,6 @@ impl App {
         }
     }
 
-    /// Makes the app the frontmost app, then presses a key with its modifiers, for example
-    /// `cmd-q`, `shift-tab`, or `right`.
     pub fn key(&self, spec: &str) -> Result<(), String> {
         set_front(&self.app)?;
         if post_key(self.pid, spec) {
@@ -1240,8 +1161,6 @@ impl App {
         }
     }
 
-    /// Clicks the middle of the node `id` of the last snapshot with the pointer of the
-    /// system, after the app comes to the front.
     pub fn click(&self, id: usize) -> Result<(), String> {
         let element = self.element(id)?;
         let (x, y, w, h) = element
@@ -1254,14 +1173,11 @@ impl App {
         Ok(())
     }
 
-    /// The selected text of the node `id` of the last snapshot (`AXSelectedText`): empty
-    /// if nothing is selected.
     pub fn selected_text(&self, id: usize) -> Result<String, String> {
         Ok(self.element(id)?.string("AXSelectedText"))
     }
 
-    /// Presses a key as the keyboard does, to the window that has the focus of the system:
-    /// a panel of the system, such as the open dialog, takes no key that goes to the app.
+    /// A panel of the system, such as the open dialog, takes no key that goes to the app.
     pub fn system_key(&self, spec: &str) -> Result<(), String> {
         if post_system_key(spec) {
             Ok(())
@@ -1270,21 +1186,16 @@ impl App {
         }
     }
 
-    /// Types `text` as [`App::type_text`] does, to the window that has the focus of the
-    /// system.
     pub fn system_type(&self, text: &str) -> Result<(), String> {
         post_text(None, text)
     }
 
-    /// Makes the app the frontmost app, then types `text`, one character at a time, as an
-    /// input method does: each event carries its character, whatever the layout.
     pub fn type_text(&self, text: &str) -> Result<(), String> {
         set_front(&self.app)?;
         post_text(Some(self.pid), text)
     }
 }
 
-/// Posts `text` one character at a time: to the process `pid`, or to the system.
 fn post_text(pid: Option<i32>, text: &str) -> Result<(), String> {
     for c in text.chars() {
         let mut units = [0u16; 2];
@@ -1309,7 +1220,6 @@ fn post_text(pid: Option<i32>, text: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// One node of a snapshot, without its children.
 fn node_of(element: &Element, elements: &mut Vec<Element>) -> Node {
     let id = elements.len();
     elements.push(Element(element.0.clone()));
@@ -1338,11 +1248,8 @@ fn node_of(element: &Element, elements: &mut Vec<Element>) -> Node {
     }
 }
 
-/// The AX error of an element that went away (`kAXErrorInvalidUIElement`).
 const AX_ERROR_GONE: i32 = -25202;
 
-/// The node of `element` with its children, `None` if it went away during the walk, and an
-/// error for any other failed read.
 fn read_node(
     element: &Element,
     depth: usize,

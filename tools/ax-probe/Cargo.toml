@@ -17,11 +17,9 @@ path = "src/main.rs"
 core-foundation.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
-# AT-SPI on the accessibility bus.
 zbus.workspace = true
 serde.workspace = true
-# The window of the app comes to the front before a key, and the image of the screen. The
-# version of GPUI, so the lock file gains no crate.
+# The version of GPUI, so the lock file gains no crate.
 x11rb = { version = "0.13.1", default-features = false }
 
 [lints]

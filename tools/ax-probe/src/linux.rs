@@ -1,17 +1,4 @@
-//! The Linux client: AT-SPI on the accessibility bus of D-Bus, through `zbus`. The app
-//! (AccessKit, `accesskit_unix`) serves its tree on that bus while the property
-//! `org.a11y.Status.IsEnabled` of the session bus is true ([`enable`]). Keys go through the
-//! device event controller of the registry, which sends them with XTEST on X11: the keys of
-//! a user's keyboard.
-//!
-//! To read the tree with `gdbus`, without Orca and without this probe: turn on
-//! `org.gnome.desktop.interface toolkit-accessibility`, find the connection of the `readwyn`
-//! process on the bus of `org.a11y.Bus.GetAddress` (`GetConnectionUnixProcessID`), and call
-//! `org.a11y.atspi.Accessible.GetChildren` from `/org/a11y/atspi/accessible/root`.
-//! `Accessible.GetRole` works for the nodes of AccessKit, and the walk of this probe calls it;
-//! `GetRoleName` gives nothing.
-//! `gdbus` writes `objectpath` only before the first path of a list of children.
-//! `Text.GetAttributeRun OFFSET false` of the document gives the language of a passage.
+//! `GetRole` works for the nodes of AccessKit. `GetRoleName` gives nothing.
 
 use std::cell::RefCell;
 
@@ -34,43 +21,33 @@ const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 const CONTROLLER_PATH: &str = "/org/a11y/atspi/registry/deviceeventcontroller";
 const CONTROLLER: &str = "org.a11y.atspi.DeviceEventController";
 
-/// The bits of `GetState` (`AtspiStateType`): two words of 32 bits.
 const STATE_ACTIVE: u32 = 1;
 const STATE_ENABLED: u32 = 8;
 const STATE_FOCUSED: u32 = 12;
 
-/// The kinds of `GenerateKeyboardEvent` (`AtspiKeySynthType`).
 const KEY_PRESS: u32 = 0;
 const KEY_RELEASE: u32 = 1;
 const KEY_PRESSRELEASE: u32 = 2;
 const KEY_STRING: u32 = 4;
 
-/// The deepest level of the tree that a snapshot reads. The library window of the app is
-/// less than 30 levels deep.
 const MAX_DEPTH: usize = 64;
 
-/// The time that the window manager has to activate the window of the app before a key.
 const ACTIVATE_LIMIT: Duration = Duration::from_secs(3);
 
-/// The time that one call of D-Bus has for its answer. zbus waits for ever by default, and
-/// an app that hangs would hang the snapshot with it.
+/// zbus waits for ever by default.
 pub const CALL_LIMIT: Duration = Duration::from_secs(5);
 
-/// The D-Bus error of an object that went away, as AccessKit gives it for a node that the
-/// app removed during a walk.
 const UNKNOWN_OBJECT: &str = "org.freedesktop.DBus.Error.UnknownObject";
 
 type Result<T> = std::result::Result<T, String>;
 
-/// An object of the bus: the unique name of its connection and its path.
 type Handle = (String, OwnedObjectPath);
 
 fn error(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
 
-/// Turns on the accessibility of the session: AccessKit then serves the tree of each app
-/// on the accessibility bus. An app that starts later serves it from its start.
+/// AccessKit serves the tree of an app only while this property is true.
 pub fn enable() -> Result<()> {
     zbus::block_on(async {
         let session = session_bus().await?;
@@ -92,7 +69,6 @@ pub fn enable() -> Result<()> {
     })
 }
 
-/// The session bus, with [`CALL_LIMIT`] on each call.
 async fn session_bus() -> Result<Connection> {
     zbus::connection::Builder::session()
         .map_err(error)?
@@ -123,18 +99,14 @@ async fn accessibility_bus() -> Result<Connection> {
         .map_err(error)
 }
 
-/// The tree of one app on the accessibility bus.
 pub struct App {
     pid: u32,
     bus: Connection,
     root: Handle,
-    /// The objects of the last snapshot, by the id of their node.
     handles: RefCell<Vec<Handle>>,
 }
 
 impl App {
-    /// The app of the process `pid`. An error while the app has not yet served its tree:
-    /// the caller tries again.
     pub fn connect(pid: u32) -> Result<App> {
         zbus::block_on(async {
             let bus = accessibility_bus().await?;
@@ -166,10 +138,8 @@ impl App {
         })
     }
 
-    /// A snapshot of the tree: the application, its windows, and their nodes. The children
-    /// of a document are not read ([`is_document`]). A call that fails or gets no answer in
-    /// [`CALL_LIMIT`] makes the snapshot an error, never a smaller tree: only a node that
-    /// went away during the walk is left out.
+    /// A name or value that gets no answer makes the snapshot an error, never an empty text: with
+    /// one, a wait until a control is gone would pass too early.
     pub fn snapshot(&self) -> Result<Node> {
         let mut handles = Vec::new();
         let node = zbus::block_on(read_node(&self.bus, &self.root, 0, &mut handles))
@@ -186,8 +156,6 @@ impl App {
             .ok_or_else(|| format!("no node {id} in the last snapshot"))
     }
 
-    /// Presses the node `id` of the last snapshot: its first action, as a screen reader
-    /// presses a control.
     pub fn press(&self, id: usize) -> Result<()> {
         let (name, path) = self.handle(id)?;
         zbus::block_on(async {
@@ -208,7 +176,6 @@ impl App {
         })
     }
 
-    /// Gives the keyboard focus to the node `id` of the last snapshot.
     pub fn focus(&self, id: usize) -> Result<()> {
         let (name, path) = self.handle(id)?;
         zbus::block_on(async {
@@ -222,8 +189,6 @@ impl App {
         })
     }
 
-    /// Clicks the middle of the node `id` of the last snapshot with the pointer of the
-    /// system (XTEST), after its window comes to the front.
     pub fn click(&self, id: usize) -> Result<()> {
         let (name, path) = self.handle(id)?;
         self.activate()?;
@@ -254,8 +219,6 @@ impl App {
         })
     }
 
-    /// The selected text of the node `id` of the last snapshot: empty if nothing is
-    /// selected.
     pub fn selected_text(&self, id: usize) -> Result<String> {
         let (name, path) = self.handle(id)?;
         zbus::block_on(async {
@@ -286,9 +249,7 @@ impl App {
         })
     }
 
-    /// Brings the window of the app to the front, as a click on its entry in the task bar
-    /// does, and waits until the window manager made it active. A desktop does not give the
-    /// focus to the window of an app that a service started.
+    /// A desktop does not give the focus to the window of an app that a service started.
     pub fn activate(&self) -> Result<()> {
         let display = Display::open()?;
         let windows = display.windows_of(self.pid)?;
@@ -313,9 +274,6 @@ impl App {
         ))
     }
 
-    /// Presses a key with its modifiers, for example `ctrl-q`, `shift-tab`, or `right`, as
-    /// the keyboard does. The key goes to the window that has the focus of the system, so
-    /// the window of the app comes to the front first ([`App::activate`]).
     pub fn key(&self, spec: &str) -> Result<()> {
         let (modifiers, key) = parse_key(spec)?;
         self.activate()?;
@@ -331,7 +289,6 @@ impl App {
         })
     }
 
-    /// Types `text`, as an input method does: each character with the key of its symbol.
     pub fn type_text(&self, text: &str) -> Result<()> {
         self.activate()?;
         zbus::block_on(self.generate(0, text, KEY_STRING))
@@ -352,7 +309,6 @@ impl App {
     }
 }
 
-/// A failed call: its text, and whether the object went away.
 #[derive(Debug)]
 struct CallError {
     text: String,
@@ -419,7 +375,6 @@ async fn string_property(bus: &Connection, handle: &Handle, name: &str) -> Strin
         .unwrap_or_default()
 }
 
-/// The value of a node: the text of a text field, or the number of a slider.
 async fn value(bus: &Connection, handle: &Handle, role: &str) -> String {
     match role {
         "textfield" => call::<_, String>(
@@ -441,7 +396,7 @@ async fn value(bus: &Connection, handle: &Handle, role: &str) -> String {
     }
 }
 
-/// The names of the AT-SPI roles, by their number (`AtspiRole` of `atspi-constants.h`).
+/// The index is the number of the role (`AtspiRole` of `atspi-constants.h`).
 const ROLE_NAMES: &[&str] = &[
     "invalid",
     "accelerator label",
@@ -576,7 +531,6 @@ const ROLE_NAMES: &[&str] = &[
     "switch",
 ];
 
-/// The AT-SPI name of the role `number`, as `GetRoleName` gives it.
 pub fn role_name(number: u32) -> &'static str {
     usize::try_from(number)
         .ok()
@@ -660,7 +614,6 @@ fn read_node<'a>(
         for child in children {
             match read_node(bus, &child, depth + 1, handles).await {
                 Ok(child) => node.children.push(child),
-                // A node that went away during the walk is left out.
                 Err(e) if e.gone => {}
                 Err(e) => return Err(e),
             }
@@ -669,10 +622,9 @@ fn read_node<'a>(
     })
 }
 
-/// The X11 key codes of the US layout (evdev): the modifiers, then the key.
+/// The X11 key codes of the US layout (evdev).
 pub fn parse_key(spec: &str) -> Result<(Vec<i32>, i32)> {
     let mut parts: Vec<&str> = spec.split('-').collect();
-    // `ctrl--` is Ctrl with the minus key.
     if spec.ends_with("--") {
         parts.pop();
         parts.pop();
@@ -706,7 +658,6 @@ fn key_code(key: &str) -> Option<i32> {
             }
         }
         if let Some(digit) = c.to_digit(10) {
-            // 1 to 9 are 10 to 18, and 0 is 19.
             return Some(if digit == 0 {
                 19
             } else {
