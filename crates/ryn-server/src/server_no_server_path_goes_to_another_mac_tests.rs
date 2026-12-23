@@ -254,3 +254,142 @@ fn sec_a_mac_gets_no_file_by_a_name_that_leaves_its_root() {
         }
     }
 }
+
+fn found_cover(server: &Server) -> PathBuf {
+    let folder = ryn_core::better_covers::found_folder(&server.core.paths().cache_root);
+    fs::create_dir_all(&folder).unwrap();
+    let file = folder.join("aa.jpg");
+    fs::write(&file, b"the image").unwrap();
+    let change = ryn_api::CoverChange {
+        book: BookId(1),
+        title: "The House".into(),
+        authors: Vec::new(),
+        current: None,
+        current_size: None,
+        found: file,
+        found_size: ryn_api::CoverSize {
+            width: 600,
+            height: 900,
+        },
+        source: "google".into(),
+        source_name: "Google Books".into(),
+    };
+    let value = serde_json::value::to_raw_value(&change).unwrap();
+    let libraries = server.core.libraries().unwrap();
+    let wire = server.wire_names("mac-b", &libraries).value_to_wire(value);
+    let change: ryn_api::CoverChange = serde_json::from_str(wire.get()).unwrap();
+    assert!(change.found.is_relative(), "{}", change.found.display());
+    change.found
+}
+
+#[test]
+fn an_admin_mac_gets_a_found_cover_by_the_name_in_a_reply() {
+    let dir = tempfile::tempdir().unwrap();
+    let (server, _) = with_a_book(dir.path());
+    let mac = pair(&server, Level::Admin);
+    let get = Call::GetFile {
+        path: found_cover(&server),
+    };
+    let (reply, body) = server.answer(&mac, get, &mut std::io::empty(), 0);
+    assert!(matches!(reply, RawReply::Ok(_)), "{reply:?}");
+    let mut bytes = Vec::new();
+    body.unwrap().file.read_to_end(&mut bytes).unwrap();
+    assert_eq!(bytes, b"the image");
+}
+
+#[test]
+fn sec_a_mac_below_admin_gets_no_found_cover() {
+    let dir = tempfile::tempdir().unwrap();
+    let (server, _) = with_a_book(dir.path());
+    let mac = pair(&server, Level::Reading);
+    let get = Call::GetFile {
+        path: found_cover(&server),
+    };
+    match call(&server, &mac, get, &[]) {
+        Reply::Err(error) => assert_eq!(error.kind, ryn_api::ErrorKind::Forbidden),
+        other => panic!("a Mac of the level Read got a found cover: {other:?}"),
+    }
+}
+
+fn value<T: serde::de::DeserializeOwned>(reply: Reply) -> T {
+    match reply {
+        Reply::Ok(value) => serde_json::from_value(value).unwrap(),
+        Reply::Err(error) => panic!("{error:?}"),
+    }
+}
+
+#[test]
+fn a_path_in_the_text_of_a_book_and_of_its_reader_stays_as_it_is() {
+    let dir = tempfile::tempdir().unwrap();
+    let (server, library) = with_a_book(dir.path());
+    let temp = std::env::temp_dir().join("build").display().to_string();
+    let sentence = format!("Save it in {temp} now");
+    let mut spec = ryn_fixtures::books::BookSpec::new("Shell", "An Author");
+    spec.chapters = vec![vec![sentence.clone(), temp.clone()]];
+    spec.description = Some(sentence.clone());
+    let file = dir.path().join("Shell.epub");
+    fs::write(&file, ryn_fixtures::books::epub(&spec)).unwrap();
+    let book = server.core.add_books(&library, &[file]).unwrap().added[0];
+    let mac = pair(&server, Level::Reading);
+    let ask = |one: Call| call(&server, &mac, one, &[]);
+
+    ask(Call::OpenReader {
+        library: library.clone(),
+        book,
+        private: false,
+    });
+    let chapter: ryn_api::RenderChapter = value(ask(Call::ReaderChapter {
+        library: library.clone(),
+        book,
+        index: 0,
+    }));
+    assert_eq!(
+        chapter,
+        server.core.reader_chapter(&library, book, 0).unwrap()
+    );
+    assert!(
+        serde_json::to_string(&chapter)
+            .unwrap()
+            .contains(serde_json::to_string(&sentence).unwrap().trim_matches('"'))
+    );
+
+    let made: ryn_api::Annotation = value(ask(Call::CreateHighlight {
+        library: library.clone(),
+        book,
+        highlight: ryn_api::NewHighlight {
+            chapter: 0,
+            start: 0,
+            end: sentence.chars().count() as u32,
+            color: ryn_api::HighlightColor::Yellow,
+            note: Some(temp.clone()),
+        },
+    }));
+    ask(Call::SetReview {
+        library: library.clone(),
+        book,
+        review: Some(temp.clone()),
+    });
+    let book_of = || Call::Book {
+        library: library.clone(),
+        book,
+    };
+    let detail: ryn_api::BookDetail = value(ask(book_of()));
+    assert_eq!(detail.review.as_deref(), Some(temp.as_str()));
+    assert_eq!(detail.description.as_deref(), Some(sentence.as_str()));
+
+    ask(Call::DeleteHighlight {
+        library: library.clone(),
+        book,
+        id: made.id.clone(),
+    });
+    let restored = ask(Call::RestoreHighlight {
+        library: library.clone(),
+        book,
+        annotation: detail.annotations[0].clone(),
+    });
+    assert!(matches!(restored, Reply::Ok(_)), "{restored:?}");
+    let stored = server.core.book(&library, book).unwrap().annotations;
+    assert_eq!(stored.len(), 1);
+    assert_eq!(stored[0].text, sentence);
+    assert_eq!(stored[0].note.as_deref(), Some(temp.as_str()));
+}

@@ -849,3 +849,146 @@ fn a_bar_with_a_wrong_form_pairs_by_its_place() {
         "open paren x vertical bar y close paren"
     );
 }
+
+#[test]
+fn a_negative_item_keeps_its_parentheses() {
+    let negative = |item: &str| format!("<mrow><mo>&#x2212;</mo>{item}</mrow>");
+    let three = negative("<mn>3</mn>");
+    let x = negative("<mi>x</mi>");
+    check(
+        &format!("<mn>2</mn><mfenced>{three}</mfenced>"),
+        "2 open paren minus 3 close paren",
+    );
+    check(
+        &format!("<mn>2</mn><mo>(</mo>{three}<mo>)</mo>"),
+        "2 open paren minus 3 close paren",
+    );
+    check(
+        "<mn>2</mn><mo>(</mo><mn>-3</mn><mo>)</mo>",
+        "2 open paren -3 close paren",
+    );
+    check(
+        &format!("<msup><mfenced>{x}</mfenced><mn>2</mn></msup>"),
+        "open paren minus x close paren squared",
+    );
+    check(
+        &format!("<msup><mfenced>{three}</mfenced><mi>n</mi></msup>"),
+        "open paren minus 3 close paren to the n",
+    );
+    check(
+        &format!("<mi>a</mi><mfenced>{x}</mfenced>"),
+        "a open paren minus x close paren",
+    );
+    check(
+        &format!("<mi>f</mi><mo>(</mo>{x}<mo>)</mo>"),
+        "f of minus x",
+    );
+    check(
+        &format!("<mi>sin</mi><mfenced>{x}</mfenced>"),
+        "sine of minus x",
+    );
+}
+
+#[test]
+fn a_letter_of_a_mathematical_alphabet_says_its_plain_letter() {
+    check(
+        "<mi>\u{1D400}</mi><mi>\u{1D431}</mi><mo>=</mo><mi>\u{1D41B}</mi>",
+        "capital A x equals b",
+    );
+    for (letter, words) in [
+        ("\u{1D538}", "double-struck capital A"),
+        ("\u{1D53C}", "double-struck capital E"),
+        ("\u{211D}", "double-struck capital R"),
+        ("\u{2145}", "double-struck capital D"),
+        ("\u{1D55C}", "k"),
+        ("\u{2146}", "d"),
+        ("\u{1D44D}", "capital Z"),
+        ("\u{210E}", "h"),
+        ("\u{2112}", "capital L"),
+        ("\u{212F}", "e"),
+        ("\u{211C}", "capital R"),
+        ("\u{1D6A3}", "z"),
+        ("\u{1D6A4}", "i"),
+        ("\u{1D6A5}", "j"),
+        ("\u{1D6C2}", "alpha"),
+        ("\u{1D6B9}", "capital theta"),
+        ("\u{1D6C0}", "capital omega"),
+        ("\u{1D6C1}", "del"),
+        ("\u{1D6DB}", "partial"),
+        ("\u{1D7C9}", "pi"),
+    ] {
+        check(&format!("<mi>{letter}</mi>"), words);
+    }
+    check("<mo>\u{1D6C1}</mo><mi>f</mi>", "del f");
+    check("<mi>\u{1D400}\u{1D401}</mi>", "AB");
+    check("<mtext>\u{1D42F}</mtext>", "v");
+    check("<mtext>\u{211D}</mtext>", "double-struck capital R");
+    check("<mo>\u{1D53C}</mo>", "double-struck capital E");
+    check("<mi>\u{1D53C}\u{1D54F}</mi>", "EX");
+    check("<mtext>x in \u{211D}</mtext>", "x in R");
+    check("<mn>\u{1D7CF}\u{1D7CE}</mn>", "10");
+    check("<msup><mi>x</mi><mn>\u{1D7DA}</mn></msup>", "x squared");
+    check(
+        "<mi>\u{1D41F}</mi><mo>(</mo><mi>\u{1D431}</mi><mo>)</mo>",
+        "f of x",
+    );
+}
+
+#[test]
+fn an_empty_cell_of_a_matrix_says_blank() {
+    let row = |cells: [&str; 3]| {
+        let cells = cells.map(|cell| format!("<mtd>{cell}</mtd>")).concat();
+        format!("<mtr>{cells}</mtr>")
+    };
+    let (a, b) = ("<mi>a</mi>", "<mi>b</mi>");
+    let hidden = "<mphantom><mn>0</mn></mphantom>";
+    let table = format!(
+        "<mtable>{}{}</mtable>",
+        row([a, "", b]),
+        row(["", hidden, b])
+    );
+    check(
+        &format!("<mo>(</mo>{table}<mo>)</mo>"),
+        "the 2 by 3 matrix; row 1: a, blank, b; row 2: blank, blank, b; end matrix",
+    );
+    check(
+        &format!("<mo>|</mo>{table}<mo>|</mo>"),
+        "the 2 by 3 determinant; row 1: a, blank, b; row 2: blank, blank, b; end determinant",
+    );
+    check(&table, "the 2 by 3 table; row 1: a, b; row 2: b; end table");
+    check(
+        &format!("<mo>(</mo><mtable><mtr><mtd>{table}</mtd></mtr></mtable><mo>)</mo>"),
+        "the 1 by 1 matrix; row 1: the 2 by 3 table; row 1: a, b; row 2: b; end table; end matrix",
+    );
+    for space in [
+        "<mtext>&#xA0;</mtext>",
+        "<mi>&#x2003;</mi>",
+        "<mo>&#x200B;</mo>",
+        "&#xA0;",
+    ] {
+        check(
+            &format!(
+                "<mo>(</mo><mtable>{}</mtable><mo>)</mo>",
+                row([space, a, b])
+            ),
+            "the 1 by 3 matrix; row 1: blank, a, b; end matrix",
+        );
+    }
+}
+
+#[test]
+fn an_intent_can_repeat_an_argument_and_nest() {
+    check(
+        "<msup intent=\"times($x,$x)\"><mi arg=\"x\">x</mi><mn>2</mn></msup>",
+        "times of x, x",
+    );
+    let levels = 20;
+    check(
+        &format!(
+            "{}<mi arg=\"a\">x</mi>{}",
+            "<mrow arg=\"a\" intent=\"f($a)\">".repeat(levels),
+            "</mrow>".repeat(levels)
+        ),
+        &format!("{}x", "f of ".repeat(levels)),
+    );
+}

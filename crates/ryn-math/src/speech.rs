@@ -97,6 +97,7 @@ impl Out {
 pub(crate) struct Ctx {
     depth: usize,
     in_fraction: bool,
+    in_matrix: bool,
 }
 
 impl Ctx {
@@ -112,9 +113,13 @@ impl Ctx {
     }
 }
 
-pub(crate) fn node_text(node: &Node) -> String {
+pub(crate) fn row_text(row: &Node, in_matrix: bool) -> String {
     let mut out = Out::new(ryn_text::texts());
-    node_words(node, Ctx::default(), &mut out);
+    let ctx = Ctx {
+        in_matrix,
+        ..Ctx::default()
+    };
+    node_words(row, ctx, &mut out);
     out.render()
 }
 
@@ -491,8 +496,9 @@ fn only(nodes: &[Node]) -> Option<&Node> {
 }
 
 fn digits(node: &Node) -> Option<u32> {
-    (node.kind == Kind::Number && node.text.bytes().all(|b| b.is_ascii_digit()))
-        .then(|| node.text.parse().ok())
+    let text = symbols::plain_text(&node.text);
+    (node.kind == Kind::Number && text.bytes().all(|b| b.is_ascii_digit()))
+        .then(|| text.parse().ok())
         .flatten()
 }
 
@@ -533,6 +539,15 @@ pub(crate) fn is_simple(node: &Node) -> bool {
     }
 }
 
+fn is_negative(node: &Node) -> bool {
+    let item = unwrap(node);
+    match item.kind {
+        Kind::Row => is_simple(item),
+        Kind::Number => item.text.starts_with(['-', '\u{2212}']),
+        _ => false,
+    }
+}
+
 fn is_simple_content(nodes: &[Node]) -> bool {
     only(nodes).is_some_and(is_simple)
 }
@@ -549,6 +564,12 @@ fn node_words(node: &Node, ctx: Ctx, out: &mut Out) {
     }
     if let Some(large) = large(node) {
         large_words(&large, ctx, out);
+        return;
+    }
+    if !ignorable(node)
+        && let Some(letter) = symbols::single(&node.text).and_then(symbols::double_struck)
+    {
+        double_struck_words(letter, out);
         return;
     }
     match node.kind {
@@ -572,7 +593,9 @@ fn node_words(node: &Node, ctx: Ctx, out: &mut Out) {
         | Kind::NoScript
         | Kind::PreScripts => {}
         Kind::Identifier => identifier_words(node, out),
-        Kind::Number | Kind::Text | Kind::StringLiteral => out.text(&node.text),
+        Kind::Number | Kind::Text | Kind::StringLiteral => {
+            out.text(&symbols::plain_text(&node.text));
+        }
         Kind::Operator => operator_words(&node.text, out),
         Kind::Fraction if is_stack(node) => stack_words(node, Word::OnTopOf, ctx, out),
         Kind::Fraction => fraction_words(node, ctx, out),
@@ -592,10 +615,23 @@ fn node_words(node: &Node, ctx: Ctx, out: &mut Out) {
                 if index > 0 {
                     out.pause(Pause::Comma);
                 }
-                node_words(cell, ctx, out);
+                cell_words(cell, ctx, out);
             }
         }
         Kind::Enclose => enclose_words(node, ctx, out),
+    }
+}
+
+fn cell_words(cell: &Node, ctx: Ctx, out: &mut Out) {
+    let start = out.pieces.len();
+    node_words(cell, ctx, out);
+    let is_blank = out.pieces[start..].iter().all(|piece| match piece {
+        Piece::Text(text) => symbols::is_blank(text),
+        Piece::Pause(_) => true,
+    });
+    if ctx.in_matrix && is_blank {
+        out.pieces.truncate(start);
+        out.word(Word::Blank);
     }
 }
 
@@ -636,6 +672,18 @@ fn is_simple_list(items: &[Item<'_>]) -> bool {
             }
             Item::Fence(_) | Item::Fenced(_) => false,
         })
+}
+
+fn only_fenced(node: &Node) -> Option<Fenced<'_>> {
+    let row = unwrap(node);
+    if row.kind != Kind::Row {
+        return None;
+    }
+    let mut items = group(&row.children);
+    match items.pop() {
+        Some(Item::Fenced(fenced)) if items.is_empty() => Some(fenced),
+        _ => None,
+    }
 }
 
 fn function_name(node: &Node) -> Option<&Node> {
@@ -685,11 +733,19 @@ fn items_words(items: &[Item<'_>], ctx: Ctx, out: &mut Out) {
             }
             if let Some(argument) = rest.get(next).filter(|item| is_operand(item)) {
                 out.word(Word::Of);
-                match argument {
-                    Item::Fenced(fenced) if fenced.is_parens() && is_simple_list(&fenced.inner) => {
-                        items_words(&fenced.inner, ctx, out);
+                let nested = match argument {
+                    Item::Node(node) if unwrap(node).attr(names::INTENT).is_none() => {
+                        only_fenced(node)
                     }
-                    _ => item_words(argument, ctx, out),
+                    _ => None,
+                };
+                let fenced = match argument {
+                    Item::Fenced(fenced) => Some(fenced),
+                    Item::Node(_) | Item::Fence(_) => nested.as_ref(),
+                };
+                match fenced.filter(|f| f.is_parens() && is_simple_list(&f.inner)) {
+                    Some(fenced) => items_words(&fenced.inner, ctx, out),
+                    None => item_words(argument, ctx, out),
                 }
                 next += 1;
             }
@@ -732,7 +788,8 @@ fn fenced_words(fenced: &Fenced<'_>, ctx: Ctx, out: &mut Out) {
         }
         return;
     }
-    if simple && fenced.is_parens() {
+    let negative = matches!(fenced.inner.as_slice(), [Item::Node(node)] if is_negative(node));
+    if simple && !negative && fenced.is_parens() {
         items_words(&fenced.inner, ctx, out);
         return;
     }
@@ -748,8 +805,15 @@ fn fence_words(node: &Node, out: &mut Out) {
     }
 }
 
+fn double_struck_words(capital: char, out: &mut Out) {
+    let letter = capital.to_string();
+    let letter = Word::Capital.fill_of(out.texts, &[(words::LETTER, &letter)]);
+    out.fill(Word::DoubleStruck, &[(words::LETTER, &letter)]);
+}
+
 fn identifier_words(node: &Node, out: &mut Out) {
-    let text = node.text.as_str();
+    let text = symbols::plain_text(&node.text);
+    let text = text.as_str();
     if let Some(word) = names::function(text) {
         out.word(word);
         return;
@@ -759,20 +823,15 @@ fn identifier_words(node: &Node, out: &mut Out) {
         return;
     };
     let texts = out.texts;
-    let capital = |letter: &str| Word::Capital.fill_of(texts, &[(words::LETTER, letter)]);
     if let Some((word, is_capital)) = symbols::greek(c) {
         if is_capital {
             out.fill(Word::Capital, &[(words::LETTER, word.text_of(texts))]);
         } else {
             out.word(word);
         }
-    } else if let Some(letter) = symbols::double_struck(c) {
-        let letter = capital(letter.encode_utf8(&mut [0; 4]));
-        out.fill(Word::DoubleStruck, &[(words::LETTER, &letter)]);
     } else if c.is_ascii_uppercase() {
-        let letter = capital(text);
         if node.attr(names::MATHVARIANT) == Some(names::DOUBLE_STRUCK) {
-            out.fill(Word::DoubleStruck, &[(words::LETTER, &letter)]);
+            double_struck_words(c, out);
         } else {
             out.fill(Word::Capital, &[(words::LETTER, text)]);
         }
@@ -784,6 +843,8 @@ fn identifier_words(node: &Node, out: &mut Out) {
 }
 
 fn operator_words(text: &str, out: &mut Out) {
+    let text = symbols::plain_text(text);
+    let text = text.as_str();
     if let Some(c) = symbols::single(text) {
         match symbols::operator(c) {
             Some(Operator::Word(word)) => out.word(word),
@@ -835,8 +896,7 @@ fn fraction_words(node: &Node, ctx: Ctx, out: &mut Out) {
 
 fn stack_words(stack: &Node, between: Word, ctx: Ctx, out: &mut Out) {
     let part = |node: Option<&Node>, out: &mut Out| {
-        let negative = node.is_some_and(|node| is_simple(node) && unwrap(node).kind == Kind::Row);
-        if let Some(node) = node.filter(|_| negative) {
+        if let Some(node) = node.filter(|node| is_negative(node)) {
             quantity_words(node, ctx, out);
         } else {
             base_words(node, ctx, out);
@@ -907,8 +967,7 @@ fn is_bounded(node: &Node) -> bool {
         }
         Kind::SquareRoot | Kind::Root | Kind::Table | Kind::Enclose => true,
         Kind::Fraction => !is_stack(node),
-        Kind::Row => matches!(group(&node.children).as_slice(),
-            [Item::Fenced(fenced)] if fenced.binomial().is_none()),
+        Kind::Row => only_fenced(node).is_some_and(|fenced| fenced.binomial().is_none()),
         Kind::Operator => true,
         _ => false,
     }
@@ -1215,6 +1274,10 @@ fn table_words(table: &Node, kind: TableKind, ctx: Ctx, out: &mut Out) {
         ],
     );
     out.pause(Pause::Semicolon);
+    let ctx = Ctx {
+        in_matrix: kind != TableKind::Table,
+        ..ctx
+    };
     for (index, row) in rows.iter().enumerate() {
         out.fill(Word::Row, &[(words::NUMBER, &(index + 1).to_string())]);
         out.pause(Pause::Colon);
@@ -1270,7 +1333,7 @@ fn intent_part_words(node: &Node, intent: &Intent, ctx: Ctx, out: &mut Out) -> b
             }
             true
         }
-        Intent::Reference(name) => match find_argument(node, name) {
+        Intent::Reference(name) => match intent::find_argument(node, name).0 {
             Some(argument) => {
                 node_words(argument, ctx.deeper(), out);
                 true
@@ -1296,15 +1359,4 @@ fn intent_part_words(node: &Node, intent: &Intent, ctx: Ctx, out: &mut Out) -> b
             true
         }
     }
-}
-
-fn find_argument<'a>(node: &'a Node, name: &str) -> Option<&'a Node> {
-    let mut stack: Vec<&Node> = node.children.iter().rev().collect();
-    while let Some(next) = stack.pop() {
-        if next.attr(names::ARG) == Some(name) {
-            return Some(next);
-        }
-        stack.extend(next.children.iter().rev());
-    }
-    None
 }

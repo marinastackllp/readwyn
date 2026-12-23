@@ -178,7 +178,7 @@ fn a_paired_mac_gets_only_the_files_that_the_answers_name() {
     ];
     for path in &allowed {
         assert_eq!(
-            server.read_file(path, Some("b")).unwrap(),
+            server.read_file(path, Some(("b", Level::Reading))).unwrap(),
             b"x",
             "{}",
             path.display()
@@ -186,7 +186,10 @@ fn a_paired_mac_gets_only_the_files_that_the_answers_name() {
     }
     for path in &refused {
         assert_eq!(
-            server.read_file(path, Some("b")).unwrap_err().kind,
+            server
+                .read_file(path, Some(("b", Level::Reading)))
+                .unwrap_err()
+                .kind,
             ErrorKind::Forbidden,
             "{}",
             path.display()

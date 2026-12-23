@@ -175,14 +175,14 @@ fn a_body_that_ends_early_leaves_no_file() {
     let mut body = Body::new(&b"PK"[..], 5);
     assert!(
         server
-            .put_file(&root, "a.epub", Some("d"), &mut body)
+            .put_file(&root, "a.epub", Some("d"), None, &mut body)
             .is_err()
     );
     assert!(!root.join("d").join("a.epub").exists());
     assert!(body.drain().is_err());
     let mut body = Body::new(&b"PKzip"[..], 5);
     let path = server
-        .put_file(&root, "a.epub", Some("d"), &mut body)
+        .put_file(&root, "a.epub", Some("d"), None, &mut body)
         .unwrap();
     assert_eq!(fs::read(path).unwrap(), b"PKzip");
     assert!(body.drain().is_ok());

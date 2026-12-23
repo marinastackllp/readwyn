@@ -494,7 +494,7 @@ impl dyn ReadingHost + '_ {
         }
         crate::reader::reader_step(|| {
             doc.chapter(index as usize)
-                .map_err(|error| ApiError::other(error.to_string()))
+                .map_err(|e| crate::reader::format_error(doc.file(), e))
         })
     }
 

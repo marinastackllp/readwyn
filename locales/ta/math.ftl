@@ -145,6 +145,7 @@ math-end-determinant = அணிக்கோவை முடிவு
 math-table = { $rows }-க்கு { $columns } அட்டவணை
 math-end-table = அட்டவணை முடிவு
 math-row = நிரை { $number }
+math-blank = காலி
 
 math-plus = கூட்டல்
 math-minus = கழித்தல்

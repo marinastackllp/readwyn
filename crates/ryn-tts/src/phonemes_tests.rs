@@ -880,3 +880,11 @@ fn kokoro_speaks_the_currency_of_an_amount_that_looks_like_a_year() {
         assert!(s.contains("dˈɑləɹz"), "{text}: {s}");
     }
 }
+
+#[test]
+fn the_voices_get_decomposed_letters_as_one_letter() {
+    assert_eq!(
+        book_text("un e\u{301}te\u{301} a\u{300} Paris", "fr-FR"),
+        "un été à Paris"
+    );
+}

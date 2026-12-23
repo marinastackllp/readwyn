@@ -145,6 +145,7 @@ math-end-determinant = fine determinante
 math-table = la tabella { $rows } per { $columns }
 math-end-table = fine tabella
 math-row = riga { $number }
+math-blank = vuoto
 
 math-plus = più
 math-minus = meno

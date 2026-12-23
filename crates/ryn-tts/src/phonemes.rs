@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use misaki_rs::fallback::FallbackError;
 use misaki_rs::{Fallback, G2P, Language};
 use piper_plus_g2p::Phonemizer as PlusPhonemizer;
+use unicode_normalization::UnicodeNormalization;
 
 use crate::TtsError;
 use crate::espeak::Espeak;
@@ -189,6 +190,7 @@ fn nasal(c: char) -> Option<char> {
 }
 
 pub fn book_text(text: &str, tag: &str) -> String {
+    let text: &str = &text.nfc().collect::<String>();
     let lang = crate::catalog::primary(tag);
     // The words of one language first: "D. Alonso" is "don Alonso" before "D" can be a numeral.
     let text = match lang.as_str() {

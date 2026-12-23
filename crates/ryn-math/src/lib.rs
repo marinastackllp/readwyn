@@ -61,8 +61,9 @@ pub struct Formula {
 }
 
 pub fn parse(source: &str) -> Result<Formula, MathError> {
-    let root = parse::math_element(source)?;
+    let mut root = parse::math_element(source)?;
     let description = description(&root);
+    intent::remove_costly(&mut root);
     Ok(Formula { root, description })
 }
 

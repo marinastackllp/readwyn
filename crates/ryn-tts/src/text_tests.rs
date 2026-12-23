@@ -1251,3 +1251,16 @@ fn a_hesitation_has_no_number() {
         }
     }
 }
+
+#[test]
+fn a_voice_gets_no_invisible_character_of_a_word() {
+    let ch = chapter(vec![block(
+        BlockRole::Paragraph,
+        vec![run("Das ist wun\u{AD}der\u{2060}bar\u{FEFF}.", 10)],
+    )]);
+    let sentences = chapter_sentences(&ch);
+    assert_eq!(texts(&sentences), ["Das ist wunderbar."]);
+    assert_eq!(sentences[0].offsets[11], 10 + 12);
+    assert_eq!(sentences[0].offsets[14], 10 + 16);
+    assert_eq!(sentences[0].end, 10 + 21);
+}

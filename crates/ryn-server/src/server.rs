@@ -1302,6 +1302,26 @@ fn hash_file(path: &Path) -> std::io::Result<String> {
     ryn_hash::sha256_hex_of(File::open(path)?)
 }
 
+fn name_on_disk(name: &str, windows: bool) -> String {
+    let held =
+        name.len() <= MAX_UPLOAD_NAME_PART && (!windows || ryn_device::files::windows_holds(name));
+    if held || matches!(name, "" | "." | "..") || name.contains(['/', '\0']) {
+        return name.to_owned();
+    }
+    let clean = |part: &str| {
+        // A book without a title gets its title from the name of the file.
+        ryn_device::files::sanitize_component(&ryn_api::file_name::of_title(part, ' '))
+    };
+    match name.rsplit_once('.') {
+        Some((stem, extension))
+            if matches!(extension.len(), 1..=16) && !extension.contains(' ') =>
+        {
+            format!("{}.{}", clean(stem), clean(extension))
+        }
+        _ => clean(name),
+    }
+}
+
 fn upload_path(root: &Path, name: &str, dir: Option<&str>) -> ApiResult<PathBuf> {
     if name.contains('\0') || name.len() > MAX_UPLOAD_NAME {
         return Err(ApiError::invalid(text!(
@@ -1309,8 +1329,14 @@ fn upload_path(root: &Path, name: &str, dir: Option<&str>) -> ApiResult<PathBuf>
             name = shown_upload_name(name)
         )));
     }
+    // The names in a folder stay exact: the databases of calibre and the e-readers find the files
+    // by them.
+    let name = match dir {
+        Some(_) => name.to_owned(),
+        None => name_on_disk(name, cfg!(windows)),
+    };
     let mut relative = PathBuf::new();
-    for component in Path::new(name).components() {
+    for component in Path::new(&name).components() {
         match component {
             std::path::Component::Normal(part) if part.len() <= MAX_UPLOAD_NAME_PART => {
                 relative.push(part)
@@ -1318,7 +1344,7 @@ fn upload_path(root: &Path, name: &str, dir: Option<&str>) -> ApiResult<PathBuf>
             _ => {
                 return Err(ApiError::invalid(text!(
                     "server-not-a-plain-file-name",
-                    name = shown_upload_name(name)
+                    name = shown_upload_name(&name)
                 )));
             }
         }
@@ -1427,3 +1453,7 @@ mod server_write_back_from_a_removed_copy_tests;
 #[cfg(test)]
 #[path = "server_no_server_path_goes_to_another_mac_tests.rs"]
 mod server_no_server_path_goes_to_another_mac_tests;
+
+#[cfg(test)]
+#[path = "server_upload_names_tests.rs"]
+mod server_upload_names_tests;

@@ -195,3 +195,38 @@ fn sec_the_widest_and_deepest_formula_speaks_in_time() {
         },
     );
 }
+
+#[test]
+fn sec_nested_intents_that_repeat_a_reference_speak_in_time() {
+    ryn_test_rules::cpu::within(
+        Duration::from_millis(1500),
+        "the words of nested intents",
+        || {
+            let nested = |levels: usize, intent: &str, inner: &str| {
+                format!(
+                    "<math>{}{inner}{}</math>",
+                    format!("<mrow arg=\"a\" intent=\"{intent}\">").repeat(levels),
+                    "</mrow>".repeat(levels)
+                )
+            };
+            let sixteen = format!("f({})", ["$a"; 16].join(","));
+            let x = "<mi arg=\"a\">x</mi>";
+            let hidden = format!("<mrow intent=\"x\">{}</mrow>", "<mi/>".repeat(9_800));
+            let missing = format!("<mrow arg=\"a\" intent=\"f($missing)\">{hidden}</mrow>");
+            let base = format!("<msup arg=\"a\">{hidden}<mn>2</mn></msup><mi>x</mi>");
+            for (levels, intent, inner) in [
+                (5, sixteen.as_str(), x),
+                (60, &sixteen, x),
+                (60, "f($a,$a)", x),
+                (60, "f($a,$missing)", x),
+                (3, &sixteen, &missing),
+                (3, &sixteen, &base),
+            ] {
+                let formula = parse(&nested(levels, intent, inner)).expect("a formula");
+                let length = formula.words().len();
+                assert!(length < 100_000, "{levels} {intent}: {length} bytes");
+                assert!(formula.parts().words.len() < 100_000, "{levels} {intent}");
+            }
+        },
+    );
+}

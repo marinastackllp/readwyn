@@ -33,9 +33,9 @@ fn sec_two_uploads_at_once_cannot_fill_the_reserve_together() {
                 .into_reply()
         })
     };
-    let in_flight = server.uploads_of(MAC).join("first").join("a.epub");
+    let folder = server.uploads_of(MAC).join("first");
     assert!(
-        wait_for(|| in_flight.exists()),
+        wait_for(|| folder.exists()),
         "the first upload did not start"
     );
 
@@ -58,7 +58,7 @@ fn sec_two_uploads_at_once_cannot_fill_the_reserve_together() {
     sender.write_all(&[1u8; LEN]).unwrap();
     let first = first.join().unwrap();
     assert!(matches!(first, Reply::Ok(_)), "{first:?}");
-    assert_eq!(fs::read(&in_flight).unwrap().len(), LEN);
+    assert_eq!(fs::read(folder.join("a.epub")).unwrap().len(), LEN);
 
     let third = call(
         &server,
@@ -115,4 +115,98 @@ fn sec_an_upload_that_fails_no_longer_counts_as_in_flight() {
         );
         assert!(matches!(answer, Reply::Ok(_)), "{answer:?}");
     }
+}
+
+fn put_in_lib(
+    server: &Arc<Server>,
+    session: &Session,
+    len: usize,
+) -> (UnixStream, std::thread::JoinHandle<Reply>) {
+    let (sender, receiver) = UnixStream::pair().unwrap();
+    let (server, session) = (server.clone(), session.clone());
+    let answer = std::thread::spawn(move || {
+        let mut body = Body::new(receiver, len as u64);
+        let call = Call::PutFile {
+            name: "a.epub".into(),
+            dir: Some("lib".into()),
+            modified: Some(1_700_000_000_000),
+            folder: false,
+        };
+        server
+            .answer(&session, call, &mut body, len as u64)
+            .0
+            .into_reply()
+    });
+    (sender, answer)
+}
+
+#[test]
+fn an_upload_that_is_cut_off_keeps_the_file_that_its_repeat_stored() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = server(&dir.path().join("home"));
+    let session = pair(&server, Level::Reading);
+    let folder = server.uploads_of(MAC).join("lib");
+    let (mut cut_off, first) = put_in_lib(&server, &session, 5);
+    cut_off.write_all(b"PK").unwrap();
+    assert!(
+        wait_for(|| folder.exists()),
+        "the first upload did not start"
+    );
+
+    let (mut repeat, second) = put_in_lib(&server, &session, 5);
+    repeat.write_all(b"PKzip").unwrap();
+    let second = second.join().unwrap();
+    assert!(matches!(second, Reply::Ok(_)), "{second:?}");
+    drop(cut_off);
+    let first = first.join().unwrap();
+    assert!(matches!(first, Reply::Err(_)), "{first:?}");
+
+    assert_eq!(
+        fs::read(folder.join("a.epub")).ok().as_deref(),
+        Some(&b"PKzip"[..])
+    );
+    let modified = fs::metadata(folder.join("a.epub"))
+        .and_then(|meta| meta.modified())
+        .unwrap();
+    assert_eq!(
+        modified.duration_since(std::time::UNIX_EPOCH).unwrap(),
+        std::time::Duration::from_secs(1_700_000_000)
+    );
+}
+
+#[test]
+fn an_upload_that_is_cut_off_keeps_the_file_that_its_repeat_still_writes() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = server(&dir.path().join("home"));
+    let session = pair(&server, Level::Reading);
+    let folder = server.uploads_of(MAC).join("lib");
+    let (mut cut_off, first) = put_in_lib(&server, &session, 5);
+    cut_off.write_all(b"PK").unwrap();
+    assert!(
+        wait_for(|| folder.exists()),
+        "the first upload did not start"
+    );
+
+    let (mut repeat, second) = put_in_lib(&server, &session, 5);
+    repeat.write_all(b"PKz").unwrap();
+    assert!(
+        wait_for(|| *server.uploads_in_flight.lock() == 10),
+        "the repeat did not start"
+    );
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    drop(cut_off);
+    let first = first.join().unwrap();
+    assert!(matches!(first, Reply::Err(_)), "{first:?}");
+    assert!(
+        !folder.join("a.epub").exists(),
+        "an import can read a part of the file"
+    );
+    repeat.write_all(b"ip").unwrap();
+    let second = second.join().unwrap();
+    assert!(matches!(second, Reply::Ok(_)), "{second:?}");
+
+    assert_eq!(
+        fs::read(folder.join("a.epub")).ok().as_deref(),
+        Some(&b"PKzip"[..])
+    );
 }

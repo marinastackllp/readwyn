@@ -145,6 +145,7 @@ math-end-determinant = 행렬식 끝
 math-table = { $rows }행 { $columns }열 표
 math-end-table = 표 끝
 math-row = { $number }행
+math-blank = 빈칸
 
 math-plus = 더하기
 math-minus = 빼기

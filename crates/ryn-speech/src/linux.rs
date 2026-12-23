@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
 
-use crate::{Speaker, Voice, has_region, normalize_tag, same_language};
+use crate::{Speaker, Voice, normalize_tag, voice_of_language};
 
 const REPLY_LIMIT: Duration = Duration::from_secs(3);
 const SPAWN_LIMIT: Duration = Duration::from_secs(5);
@@ -457,18 +457,7 @@ impl Speaker for SpeechDispatcher {
     }
 
     fn voice_for(&self, language: &str) -> Option<Voice> {
-        let voices = self.voices();
-        let tag = normalize_tag(language);
-        voices
-            .iter()
-            .find(|v| v.language == tag)
-            .or_else(|| {
-                voices
-                    .iter()
-                    .find(|v| !has_region(&v.language) && same_language(&v.language, &tag))
-            })
-            .or_else(|| voices.iter().find(|v| same_language(&v.language, &tag)))
-            .cloned()
+        voice_of_language(&self.voices(), language)
     }
 
     fn default_language(&self) -> Option<String> {

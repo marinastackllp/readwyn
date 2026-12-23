@@ -525,3 +525,29 @@ fn every_colon_is_a_comma() {
         "Mit acht Bildern ,"
     );
 }
+
+#[test]
+fn a_quotation_in_a_quotation_loses_its_single_guillemets() {
+    for (text, spoken) in [
+        ("»Er sagte: ›Nein.‹«", "Er sagte, Nein."),
+        ("»Er sagte: ›Nein‹, und ging«", "Er sagte, Nein, und ging."),
+        ("‹Ja›, sagte sie.", "Ja, sagte sie."),
+    ] {
+        assert_eq!(
+            prepared(&spell_numbers(text, &german()), &german()).0,
+            spoken
+        );
+    }
+}
+
+#[test]
+fn decomposed_umlauts_reach_the_tokenizer_as_one_letter() {
+    assert_eq!(
+        prepared(
+            &spell_numbers("u\u{308}ber die Bru\u{308}cke", &german()),
+            &german()
+        )
+        .0,
+        "Über die Brücke."
+    );
+}

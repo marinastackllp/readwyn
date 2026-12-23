@@ -6,6 +6,42 @@ use std::path::Component;
 
 const UPLOADS: &str = "uploads";
 
+/// A new field that holds a path must be here. The other fields can hold the text of a book or of
+/// its reader, which can name a path too. The empty name is a reply that is only a path.
+const PATH_FIELDS: [&str; 17] = [
+    "",
+    "added_to",
+    "backup",
+    "connected",
+    "cover",
+    "cover_path",
+    "current",
+    "data_folder",
+    "duplicates",
+    "file",
+    "found",
+    "mount",
+    "mount_point",
+    "path",
+    "source",
+    "thumb",
+    "thumb_path",
+];
+/// Only texts that the app writes: here, a path is replaced anywhere in the text.
+const MESSAGE_FIELDS: [&str; 11] = [
+    "detail",
+    "errors",
+    "failed",
+    "fault",
+    "listen_error",
+    "message",
+    "notes",
+    "notice",
+    "reason",
+    "skipped",
+    "warnings",
+];
+
 pub(super) struct WireNames {
     /// The longest form first, so that a file gets the name of the nearest root.
     forms: Vec<Form>,
@@ -30,6 +66,8 @@ impl Server {
             }
             roots.push((paths.cache_root.join(id), format!("cache/{id}"), true));
         }
+        let found_covers = ryn_core::better_covers::found_folder(&paths.cache_root);
+        roots.push((found_covers, "found-covers".to_owned(), true));
         // A reply names no file under these roots that a Mac gets, but an error can name one.
         roots.extend([
             (self.uploads.clone(), "server-uploads".to_owned(), false),
@@ -140,10 +178,55 @@ impl WireNames {
         &self,
         value: Box<serde_json::value::RawValue>,
     ) -> Box<serde_json::value::RawValue> {
-        match self.replaced(value.get(), |form| &form.json) {
-            Some(text) => serde_json::value::RawValue::from_string(text).unwrap_or(value),
-            None => value,
+        let json = value.get();
+        if !self.forms.iter().any(|form| json.contains(&form.json)) {
+            return value;
         }
+        serde_json::value::RawValue::from_string(self.json_to_wire(json)).unwrap_or(value)
+    }
+
+    fn json_to_wire(&self, json: &str) -> String {
+        let bytes = json.as_bytes();
+        let mut out = String::with_capacity(json.len());
+        let (mut copied, mut at) = (0, 0);
+        let mut field = "";
+        let mut outer = Vec::new();
+        while at < bytes.len() {
+            match bytes[at] {
+                b'{' | b'[' => outer.push(field),
+                b'}' | b']' => field = outer.pop().unwrap_or_default(),
+                b'"' => {
+                    let start = at + 1;
+                    at = end_of_string(bytes, start);
+                    let text = &json[start..at];
+                    if bytes.get(at + 1) == Some(&b':') {
+                        field = text;
+                    } else if let Some(wire) = self.text_to_wire(field, text) {
+                        out.push_str(&json[copied..start]);
+                        out.push_str(&wire);
+                        copied = at;
+                    }
+                }
+                _ => {}
+            }
+            at += 1;
+        }
+        out.push_str(&json[copied..]);
+        out
+    }
+
+    fn text_to_wire(&self, field: &str, text: &str) -> Option<String> {
+        if MESSAGE_FIELDS.contains(&field) {
+            return self.replaced(text, |form| &form.json);
+        }
+        if !PATH_FIELDS.contains(&field) {
+            return None;
+        }
+        self.forms.iter().find_map(|form| {
+            let rest = text.strip_prefix(form.json.as_str())?;
+            (rest.is_empty() || rest.starts_with(std::path::is_separator))
+                .then(|| format!("{}{rest}", form.name))
+        })
     }
 
     pub(super) fn error_to_wire(&self, mut error: ApiError) -> ApiError {
@@ -167,6 +250,14 @@ impl WireNames {
         }
         changed
     }
+}
+
+fn end_of_string(json: &[u8], start: usize) -> usize {
+    let mut at = start;
+    while at < json.len() && json[at] != b'"' {
+        at += if json[at] == b'\\' { 2 } else { 1 };
+    }
+    at.min(json.len())
 }
 
 fn replace_whole(text: &str, root: &str, name: &str) -> Option<String> {

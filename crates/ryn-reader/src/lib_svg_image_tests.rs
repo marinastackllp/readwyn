@@ -122,6 +122,7 @@ fn an_svg_image_has_its_size_and_a_formula_too_large_shows_as_a_smaller_copy() {
     let budget = Cell::new(MAX_CHAPTER_IMAGE_BYTES);
     let info = doc.image("c0.xhtml", "fig.svg", &budget).unwrap();
     assert_eq!((info.width, info.height), (Some(400), Some(300)));
+    assert_eq!(info.path.extension().unwrap(), "svg");
 
     let formula = b"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"15000px\" \
                     height=\"3000px\" viewBox=\"0 -750 15000 3000\">\

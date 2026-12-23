@@ -357,11 +357,10 @@ impl dyn ReadingHost + '_ {
                 "the book has no chapter {index}"
             )));
         }
-        let images = self.paths().reader_images(library, &hash);
         let (chapter, moved) = reader_step(|| {
             let mut chapter = doc
                 .chapter(index as usize)
-                .map_err(|e| format_error(&images, e))?;
+                .map_err(|e| format_error(doc.file(), e))?;
             let placed = doc.place_and_find_moved(index as usize, &group, &hash, &annotations);
             chapter.highlights = placed.highlights;
             Ok((chapter, placed.moved))

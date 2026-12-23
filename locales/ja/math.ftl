@@ -145,6 +145,7 @@ math-end-determinant = 行列式終わり
 math-table = { $rows }行{ $columns }列の表
 math-end-table = 表終わり
 math-row = { $number }行目
+math-blank = 空欄
 
 math-plus = プラス
 math-minus = マイナス

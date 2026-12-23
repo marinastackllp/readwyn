@@ -2993,16 +2993,12 @@ fn a_kept_book_gets_the_new_epub_of_the_other_mac() {
     assert_eq!(b.client.offline_books(&library).unwrap(), [book]);
 }
 
-fn image_in(chapter: &ryn_api::RenderChapter, name: &str) -> PathBuf {
-    fn find(value: &serde_json::Value, name: &str) -> Option<String> {
-        match value {
-            serde_json::Value::String(s) if s.ends_with(name) => Some(s.clone()),
-            serde_json::Value::Array(items) => items.iter().find_map(|v| find(v, name)),
-            serde_json::Value::Object(map) => map.values().find_map(|v| find(v, name)),
-            _ => None,
-        }
-    }
-    PathBuf::from(find(&serde_json::to_value(chapter).unwrap(), name).expect("the image"))
+fn image_in(chapter: &ryn_api::RenderChapter) -> PathBuf {
+    let image = chapter.blocks.iter().find_map(|block| match block {
+        ryn_api::RenderBlock::Image(image) => Some(image.path.clone()),
+        _ => None,
+    });
+    image.expect("the image")
 }
 
 #[test]
@@ -3045,7 +3041,7 @@ fn a_new_epub_of_a_kept_book_shows_its_own_images() {
         .set_available_offline(&library, book, true)
         .unwrap();
     let chapter = b.client.reader_chapter(&library, book, 0).unwrap();
-    assert!(image_in(&chapter, "hall.jpg").is_file());
+    assert!(image_in(&chapter).is_file());
     b.client.close_reader(&library, book).unwrap();
 
     _again.release();
@@ -3053,7 +3049,7 @@ fn a_new_epub_of_a_kept_book_shows_its_own_images() {
     let chapter = b.client.reader_chapter(&library, book, 0).unwrap();
     let new = ryn_fixtures::books::showcase("Showcase", "Ann Author");
     assert!(
-        std::fs::read(image_in(&chapter, "hall.jpg")).unwrap() == new.images[0].1,
+        std::fs::read(image_in(&chapter)).unwrap() == new.images[0].1,
         "the new copy shows the image of the old EPUB"
     );
 }

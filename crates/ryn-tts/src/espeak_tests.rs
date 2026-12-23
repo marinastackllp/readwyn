@@ -169,3 +169,80 @@ fn a_clause_larger_than_the_pipe_buffer_completes() {
     let ipa = espeak.run(&clause).expect("phonemes");
     assert_eq!(ipa, clause.trim_end());
 }
+
+#[test]
+fn espeak_ng_reads_the_text_after_double_brackets_as_words() {
+    let Some(espeak) = Espeak::new("en-us", None) else {
+        ryn_test_rules::skip("espeak-ng is not found: the test does not run");
+        return;
+    };
+    let ipa = |text: &str| espeak.phonemes(text).expect("phonemes");
+    for (marked, plain) in [
+        (
+            "[[Then each of them went home.",
+            "Then each of them went home.",
+        ),
+        (
+            "[[[Then each of them went home.]]]",
+            "Then each of them went home.",
+        ),
+        (
+            "Then each [[of them]] went home.",
+            "Then each [of them] went home.",
+        ),
+    ] {
+        assert_eq!(ipa(marked), ipa(plain), "{marked}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_to_the_command_line_finds_the_espeak_ng_of_the_app() {
+    let dir = tempfile::tempdir().expect("dir");
+    let contents = dir.path().join("Readwyn.app/Contents");
+    let bin = dir.path().join("bin");
+    for folder in [&contents.join("MacOS"), &contents.join("Helpers"), &bin] {
+        std::fs::create_dir_all(folder).expect("folder");
+    }
+    let app = contents.join("MacOS/readwyn");
+    let command = contents.join("Helpers/readwyn-cli");
+    let espeak = contents.join("Helpers/espeak-ng");
+    std::fs::write(&app, "").expect("app");
+    std::fs::write(&espeak, "").expect("espeak-ng");
+    std::os::unix::fs::symlink("../MacOS/readwyn", &command).expect("link");
+    let link = bin.join("readwyn-cli");
+    std::os::unix::fs::symlink(&command, &link).expect("link");
+
+    let espeak = espeak.canonicalize().expect("espeak-ng");
+    for program in [&app, &command, &link] {
+        let found = helper_of(program).and_then(|p| p.canonicalize().ok());
+        assert_eq!(found.as_ref(), Some(&espeak), "{}", program.display());
+    }
+}
+
+/// The script loses letters of its arguments, as espeak-ng.exe does on Windows.
+#[cfg(unix)]
+#[test]
+fn a_voice_in_a_folder_with_any_name_speaks() {
+    let dir = tempfile::tempdir().expect("dir");
+    let program = dir.path().join("espeak-ng");
+    ryn_test_rules::script::write(
+        &program,
+        "#!/bin/sh\n\
+         for word in \"$@\"; do\n\
+         case $word in --path=*) data=${word#--path=};; esac\n\
+         done\n\
+         data=$(printf %s \"$data\" | LC_ALL=C tr -c ' -~' '?')\n\
+         exec cat \"$data/espeak-ng-data/ipa\"\n",
+    );
+    let pack = dir.path().join("Иван王");
+    std::fs::create_dir_all(pack.join("espeak-ng-data")).expect("data");
+    std::fs::write(pack.join("espeak-ng-data/ipa"), "həlˈoʊ").expect("ipa");
+    let espeak = Espeak {
+        program,
+        data: Some(pack),
+        voice: "en-us".to_owned(),
+        pinyin: false,
+    };
+    assert_eq!(espeak.phonemes("Hello.").expect("phonemes"), "həlˈoʊ.");
+}

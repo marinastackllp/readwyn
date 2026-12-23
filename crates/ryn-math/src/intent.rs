@@ -1,9 +1,17 @@
+use std::collections::HashMap;
+
+use crate::names;
+use crate::tree::Node;
+
 /// A longer intent is ignored.
 const MAX_INTENT: usize = 512;
 /// The deepest nesting of arguments; a deeper intent is ignored.
 const MAX_INTENT_DEPTH: usize = 8;
 /// The most arguments of one application.
 const MAX_ARGUMENTS: usize = 16;
+/// In elements and bytes of text that the words of all parts read again. An argument can repeat at
+/// each level, so without this limit a small formula has words without end.
+const MAX_REPEATED: usize = 200_000;
 
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Intent {
@@ -38,6 +46,99 @@ pub(crate) fn literal(text: &str) -> Option<String> {
     match parse(text)? {
         Intent::Name(name) => Some(name),
         _ => None,
+    }
+}
+
+pub(crate) fn find_argument<'a>(node: &'a Node, name: &str) -> (Option<&'a Node>, usize) {
+    let mut searched = 0;
+    let mut stack: Vec<&Node> = node.children.iter().rev().collect();
+    while let Some(next) = stack.pop() {
+        searched += 1;
+        if next.attr(names::ARG) == Some(name) {
+            return (Some(next), searched);
+        }
+        stack.extend(next.children.iter().rev());
+    }
+    (None, searched)
+}
+
+pub(crate) fn remove_costly(root: &mut Node) {
+    if Speech::default().work(root).is_none() {
+        remove(root);
+    }
+}
+
+fn remove(node: &mut Node) {
+    node.attrs.retain(|(name, _)| name != names::INTENT);
+    node.children.iter_mut().for_each(remove);
+}
+
+struct Work {
+    once: usize,
+    spoken: usize,
+}
+
+#[derive(Default)]
+struct Speech {
+    arguments: HashMap<*const Node, usize>,
+    repeated: usize,
+}
+
+impl Speech {
+    fn work(&mut self, node: &Node) -> Option<Work> {
+        let intent = node.attr(names::INTENT).unwrap_or_default();
+        let own = 1 + node.text.len() + intent.len();
+        let mut work = Work {
+            once: own,
+            spoken: own,
+        };
+        for child in &node.children {
+            let child = self.work(child)?;
+            work.once += child.once;
+            work.spoken += child.spoken;
+        }
+        if let Some(intent) = parse(intent) {
+            let mut arguments = 0;
+            // The speech finds a missing argument only after it said the arguments before it, and
+            // then says the element without the intent.
+            if self.has_arguments(node, &intent, &mut arguments) {
+                // The elements behind the intent say nothing, but the words around it depend on
+                // them, so the speech reads them each time.
+                work.spoken = work.once;
+            }
+            work.spoken += arguments;
+        }
+        self.repeated += work.spoken - work.once;
+        if self.repeated > MAX_REPEATED {
+            return None;
+        }
+        if node.attr(names::ARG).is_some() {
+            self.arguments.insert(node, work.spoken);
+        }
+        Some(work)
+    }
+
+    fn has_arguments(&self, node: &Node, intent: &Intent, work: &mut usize) -> bool {
+        match intent {
+            Intent::Properties => false,
+            Intent::Name(_) | Intent::Number(_) => true,
+            Intent::Reference(name) => {
+                let (argument, searched) = find_argument(node, name);
+                *work += searched;
+                let Some(argument) = argument else {
+                    return false;
+                };
+                let argument: *const Node = argument;
+                *work += self.arguments.get(&argument).copied().unwrap_or(0);
+                true
+            }
+            Intent::Apply(head, arguments) => {
+                self.has_arguments(node, head, work)
+                    && arguments
+                        .iter()
+                        .all(|argument| self.has_arguments(node, argument, work))
+            }
+        }
     }
 }
 

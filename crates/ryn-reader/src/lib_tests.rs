@@ -205,16 +205,24 @@ fn a_failed_read_takes_the_most_that_a_read_can_decompress() {
     let doc = ReaderDoc::open(&book, &dir.path().join("img")).unwrap();
 
     let budget = Cell::new(10 * FAILED_READ_COST);
-    assert_eq!(doc.read_charged("bad.css", u64::MAX, &budget), None);
+    assert_eq!(
+        doc.read_charged("bad.css", u64::MAX, &budget).unwrap(),
+        None
+    );
     assert_eq!(budget.get(), 9 * FAILED_READ_COST);
-    assert_eq!(doc.read_charged("missing.css", u64::MAX, &budget), None);
+    assert_eq!(
+        doc.read_charged("missing.css", u64::MAX, &budget).unwrap(),
+        None
+    );
     assert_eq!(
         budget.get(),
         9 * FAILED_READ_COST,
         "a missing entry costs nothing"
     );
     assert_eq!(
-        doc.read_charged("good.png", u64::MAX, &budget).as_deref(),
+        doc.read_charged("good.png", u64::MAX, &budget)
+            .unwrap()
+            .as_deref(),
         Some(&b"\x89PNG\r\n\x1a\nGOOD-IMG"[..])
     );
     assert_eq!(budget.get(), 9 * FAILED_READ_COST - 16);
@@ -247,7 +255,7 @@ fn a_full_image_folder_takes_no_new_image() {
     doc.write_room.set(Some(10));
     let budget = Cell::new(MAX_CHAPTER_IMAGE_BYTES);
     assert_eq!(doc.image("a.xhtml", "good.png", &budget), None);
-    assert!(!images.join("good.png").exists());
+    assert_eq!(folder_files(&images), 0);
     assert_eq!(doc.write_room.get(), Some(10));
 
     let other = ReaderDoc::open(&book, &images).unwrap();

@@ -142,3 +142,37 @@ fn a_picture_that_the_disk_refused_shows_after_the_fault() {
     let info = doc.image("c0.xhtml", "a.png", &budget).unwrap();
     assert_eq!(fs::read(info.path).unwrap(), png("a.png"));
 }
+
+#[test]
+fn two_images_with_names_that_are_almost_equal_are_two_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let names = [
+        "images/fig-1.png",
+        "images/fig_1.png",
+        "images/a.png",
+        "images_a.png",
+        "images/A.png",
+    ];
+    let path = book(dir.path(), &names);
+    let doc = ReaderDoc::open(&path, &dir.path().join("img")).unwrap();
+    let budget = Cell::new(MAX_CHAPTER_IMAGE_BYTES);
+    let mut files = HashSet::new();
+    for name in names {
+        let info = doc.image("c0.xhtml", name, &budget).unwrap();
+        assert_eq!(fs::read(&info.path).unwrap(), png(name), "{name}");
+        assert_eq!(info.path.extension().unwrap(), "png");
+        let file = info.path.file_name().unwrap().to_string_lossy();
+        assert!(files.insert(file.to_lowercase()), "{name}: {file}");
+    }
+}
+
+#[test]
+fn an_image_with_a_path_longer_than_a_file_name_shows() {
+    let dir = tempfile::tempdir().unwrap();
+    let name = format!("{0}/{0}/{0}.png", "a".repeat(100));
+    let path = book(dir.path(), &[&name]);
+    let doc = ReaderDoc::open(&path, &dir.path().join("img")).unwrap();
+    let budget = Cell::new(MAX_CHAPTER_IMAGE_BYTES);
+    let info = doc.image("c0.xhtml", &name, &budget).unwrap();
+    assert_eq!(fs::read(info.path).unwrap(), png(&name));
+}

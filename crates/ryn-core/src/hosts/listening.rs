@@ -2,9 +2,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use parking_lot::Mutex;
-use ryn_api::{
-    ApiError, ApiResult, BookId, BookVoice, LibraryId, ListenRequest, ListenSource, ListenStart,
-};
+use ryn_api::{ApiResult, BookId, BookVoice, LibraryId, ListenRequest, ListenSource, ListenStart};
 use ryn_tts::output::Output;
 
 use crate::Core;
@@ -18,7 +16,7 @@ fn doc_fetch(doc: Arc<Mutex<ryn_reader::ReaderDoc>>) -> Fetch {
         }
         doc.chapter(index as usize)
             .map(Some)
-            .map_err(|e| ApiError::other(e.to_string()))
+            .map_err(|e| crate::book_file_error(doc.file(), e))
     })
 }
 

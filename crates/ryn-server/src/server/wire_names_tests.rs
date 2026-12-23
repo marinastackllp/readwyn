@@ -19,12 +19,25 @@ fn names() -> WireNames {
 #[test]
 fn a_path_under_a_root_gets_the_name_of_the_nearest_root() {
     let value = serde_json::value::RawValue::from_string(
-        r#"{"cover":"/srv/a/Libraries/Home/blobs/c.jpg","log":"/srv/a/log.txt"}"#.to_owned(),
+        r#"{"cover":"/srv/a/Libraries/Home/blobs/c.jpg","backup":"/srv/a/log.txt"}"#.to_owned(),
     )
     .unwrap();
     assert_eq!(
         names().value_to_wire(value).get(),
-        r#"{"cover":"library/h/blobs/c.jpg","log":"app/log.txt"}"#
+        r#"{"cover":"library/h/blobs/c.jpg","backup":"app/log.txt"}"#
+    );
+}
+
+#[test]
+fn a_path_in_the_text_of_a_message_gets_its_wire_name_and_other_text_stays() {
+    let value = serde_json::value::RawValue::from_string(
+        r#"{"note":"/srv/a/x","runs":[{"text":"a \"b\" /srv/a/x"},"/srv/a"],"failed":[["/srv/a/b.epub","/srv/a/b.epub: no access"]],"path":"/srv/a.b/x","warnings":["in /srv/a/x"],"text":"/srv/a"}"#
+            .to_owned(),
+    )
+    .unwrap();
+    assert_eq!(
+        names().value_to_wire(value).get(),
+        r#"{"note":"/srv/a/x","runs":[{"text":"a \"b\" /srv/a/x"},"/srv/a"],"failed":[["app/b.epub","app/b.epub: no access"]],"path":"/srv/a.b/x","warnings":["in app/x"],"text":"/srv/a"}"#
     );
 }
 
