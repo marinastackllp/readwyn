@@ -1,16 +1,14 @@
-//! The build of ONNX Runtime with only the operators of the voices: the
-//! operators of the models, read from their protobuf, as the configuration of a reduced build.
+//! The build of ONNX Runtime with only the operators of the voices: the operators of the models,
+//! read from their protobuf, as the configuration of a reduced build.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-/// The version of ONNX Runtime: the version that `ort` 2.0.0-rc.15 links.
+/// The version that `ort` 2.0.0-rc.15 links.
 pub const VERSION: &str = "1.31.0";
 
-/// The source archive of [`VERSION`] and its SHA-256.
 pub const SOURCE_URL: &str =
     "https://github.com/microsoft/onnxruntime/archive/refs/tags/v1.31.0.tar.gz";
 
-/// One field of a protobuf message: its number and its value.
 enum Field<'a> {
     Varint(u64),
     Bytes(&'a [u8]),
@@ -30,7 +28,6 @@ fn varint(data: &[u8], at: &mut usize) -> Result<u64, String> {
     Err("a varint of more than 10 bytes".to_owned())
 }
 
-/// The fields of the message `data`, in their order.
 fn fields(data: &[u8]) -> Result<Vec<(u64, Field<'_>)>, String> {
     let mut out = Vec::new();
     let mut at = 0;
@@ -68,20 +65,16 @@ fn text(bytes: &[u8]) -> Result<String, String> {
     String::from_utf8(bytes.to_vec()).map_err(|e| e.to_string())
 }
 
-/// The operators of a graph and of its subgraphs, as (domain, operator).
 fn graph_ops(graph: &[u8], out: &mut BTreeSet<(String, String)>) -> Result<(), String> {
-    // GraphProto: 1 node.
     for (number, field) in fields(graph)? {
         let (1, Field::Bytes(node)) = (number, field) else {
             continue;
         };
-        // NodeProto: 4 op_type, 7 domain, 5 attribute.
         let (mut op, mut domain) = (String::new(), String::new());
         for (number, field) in fields(node)? {
             match (number, field) {
                 (4, Field::Bytes(b)) => op = text(b)?,
                 (7, Field::Bytes(b)) => domain = text(b)?,
-                // AttributeProto: 6 g, 11 graphs.
                 (5, Field::Bytes(attribute)) => {
                     for (number, field) in fields(attribute)? {
                         if let (6 | 11, Field::Bytes(sub)) = (number, field) {
@@ -97,8 +90,6 @@ fn graph_ops(graph: &[u8], out: &mut BTreeSet<(String, String)>) -> Result<(), S
     Ok(())
 }
 
-/// The C++ name that ONNX Runtime gives the ONNX element type `elem` in a reduced build
-/// (`!globally_allowed_types`). 0 is no type.
 fn type_name(elem: u64) -> Result<Option<&'static str>, String> {
     Ok(Some(match elem {
         0 => return Ok(None),
@@ -131,8 +122,7 @@ fn add_type(elem: u64, out: &mut BTreeSet<&'static str>) -> Result<(), String> {
     Ok(())
 }
 
-/// The element types of a TypeProto: 1 tensor, 4 sequence, 5 map, 8 sparse tensor,
-/// 9 optional.
+/// TypeProto: 1 tensor, 4 sequence, 5 map, 8 sparse tensor, 9 optional.
 fn type_proto_types(proto: &[u8], out: &mut BTreeSet<&'static str>) -> Result<(), String> {
     for (number, field) in fields(proto)? {
         let (1 | 4 | 5 | 8 | 9, Field::Bytes(inner)) = (number, field) else {
@@ -140,9 +130,7 @@ fn type_proto_types(proto: &[u8], out: &mut BTreeSet<&'static str>) -> Result<()
         };
         for (inner_number, inner_field) in fields(inner)? {
             match (number, inner_number, inner_field) {
-                // Tensor and SparseTensor: 1 elem_type. Map: 1 key_type.
                 (1 | 8 | 5, 1, Field::Varint(elem)) => add_type(elem, out)?,
-                // Sequence and Optional: 1 elem_type. Map: 2 value_type.
                 (4 | 9, 1, Field::Bytes(sub)) | (5, 2, Field::Bytes(sub)) => {
                     type_proto_types(sub, out)?;
                 }
@@ -153,8 +141,6 @@ fn type_proto_types(proto: &[u8], out: &mut BTreeSet<&'static str>) -> Result<()
     Ok(())
 }
 
-/// The element type of a TensorProto (2 data_type), or of a SparseTensorProto (1 values,
-/// 2 indices).
 fn tensor_types(
     tensor: &[u8],
     sparse: bool,
@@ -170,17 +156,13 @@ fn tensor_types(
     Ok(())
 }
 
-/// The element types of a graph and of its subgraphs: its initializers, inputs, outputs,
-/// and values, the tensors of the attributes, and the types that `to` and `dtype` name.
 fn graph_types(graph: &[u8], out: &mut BTreeSet<&'static str>) -> Result<(), String> {
-    // GraphProto: 1 node, 5 initializer, 11 input, 12 output, 13 value_info,
-    // 15 sparse_initializer.
+    // GraphProto: 1 node, 5 initializer, 11 input, 12 output, 13 value_info, 15 sparse_initializer.
     for (number, field) in fields(graph)? {
         match (number, field) {
             (5, Field::Bytes(tensor)) => tensor_types(tensor, false, out)?,
             (15, Field::Bytes(tensor)) => tensor_types(tensor, true, out)?,
             (11..=13, Field::Bytes(value)) => {
-                // ValueInfoProto: 2 type.
                 for (number, field) in fields(value)? {
                     if let (2, Field::Bytes(proto)) = (number, field) {
                         type_proto_types(proto, out)?;
@@ -200,8 +182,8 @@ fn graph_types(graph: &[u8], out: &mut BTreeSet<&'static str>) -> Result<(), Str
     Ok(())
 }
 
-/// AttributeProto: 1 name, 3 i, 5 t, 6 g, 10 tensors, 11 graphs, 14 tp, 15 type_protos,
-/// 22 sparse_tensor, 23 sparse_tensors.
+/// AttributeProto: 1 name, 3 i, 5 t, 6 g, 10 tensors, 11 graphs, 14 tp, 15 type_protos, 22
+/// sparse_tensor, 23 sparse_tensors.
 fn attribute_types(attribute: &[u8], out: &mut BTreeSet<&'static str>) -> Result<(), String> {
     let fields = fields(attribute)?;
     let names_a_type = fields
@@ -220,7 +202,6 @@ fn attribute_types(attribute: &[u8], out: &mut BTreeSet<&'static str>) -> Result
     Ok(())
 }
 
-/// The C++ names of the element types that a model uses.
 pub fn model_types(model: &[u8]) -> Result<BTreeSet<&'static str>, String> {
     let mut out = BTreeSet::new();
     for (number, field) in fields(model)? {
@@ -231,10 +212,6 @@ pub fn model_types(model: &[u8]) -> Result<BTreeSet<&'static str>, String> {
     Ok(out)
 }
 
-/// The options of `build.py` besides the fixed ones of `tools/ort-build build`: the kernels
-/// keep only the types of the models (the line `!globally_allowed_types` of the list), the
-/// data types that no model uses are out, and the library has no RTTI. None of them changes
-/// a kernel or the optimizer: the speed stays.
 pub const BUILD_OPTIONS: &[&str] = &[
     "--enable_reduced_operator_type_support",
     "--disable_types",
@@ -246,8 +223,6 @@ pub const BUILD_OPTIONS: &[&str] = &[
     "--disable_rtti",
 ];
 
-/// The folder of the build of the list `config` with the options `options`: a new list or new
-/// options build into a new folder.
 pub fn build_folder(config: &[u8], options: &[&str]) -> String {
     use sha2::{Digest, Sha256};
     let mut hash = Sha256::new();
@@ -259,9 +234,6 @@ pub fn build_folder(config: &[u8], options: &[&str]) -> String {
     format!("build-{VERSION}-{}", &hex::encode(hash.finalize())[..12])
 }
 
-/// The CMake defines that take the source of each dependency from the folder `deps` (the
-/// `_deps` of an earlier build of the same version): a new build then downloads nothing.
-/// Empty if `deps` does not exist.
 pub fn dependency_sources(deps: &std::path::Path) -> Vec<String> {
     let Ok(entries) = std::fs::read_dir(deps) else {
         return Vec::new();
@@ -282,19 +254,15 @@ pub fn dependency_sources(deps: &std::path::Path) -> Vec<String> {
     out
 }
 
-/// The opset of each domain of a model, and its operators as (domain, operator).
 pub type ModelOps = (BTreeMap<String, u64>, BTreeSet<(String, String)>);
 
-/// The opset of each domain of a model, and its operators.
 pub fn model_ops(model: &[u8]) -> Result<ModelOps, String> {
     let mut opsets = BTreeMap::new();
     let mut ops = BTreeSet::new();
-    // ModelProto: 7 graph, 8 opset_import.
     for (number, field) in fields(model)? {
         match (number, field) {
             (7, Field::Bytes(graph)) => graph_ops(graph, &mut ops)?,
             (8, Field::Bytes(opset)) => {
-                // OperatorSetIdProto: 1 domain, 2 version.
                 let (mut domain, mut version) = (String::new(), 0);
                 for (number, field) in fields(opset)? {
                     match (number, field) {
@@ -311,9 +279,6 @@ pub fn model_ops(model: &[u8]) -> Result<ModelOps, String> {
     Ok((opsets, ops))
 }
 
-/// The configuration of a reduced build (`--include_ops_by_config`) of `models`: one line
-/// `domain;opset;op,op` for each domain and opset, with the domain "" as `ai.onnx`, and the
-/// line `!globally_allowed_types` with the element types of the models.
 pub fn ops_config(models: &[Vec<u8>]) -> Result<String, String> {
     let mut lines: BTreeMap<(String, u64), BTreeSet<String>> = BTreeMap::new();
     let mut types = BTreeSet::new();
