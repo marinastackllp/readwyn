@@ -614,6 +614,7 @@ _readwyn_cli() {
     done
     compadd -U -l -d descriptions -a values
 }
+(( $+functions[compdef] )) || { autoload -Uz compinit && compinit -i; }
 compdef _readwyn_cli PROGRAM
 "#
         }

@@ -64,6 +64,34 @@ fn each_shell_has_a_script_that_runs_the_hidden_command() {
 }
 
 #[test]
+fn the_script_of_zsh_loads_the_completion_system_before_it_uses_it() {
+    let text = script("zsh").unwrap();
+    let load = text.find("compinit").expect("the script loads compinit");
+    assert!(load < text.find("\ncompdef ").unwrap(), "{text}");
+}
+
+#[test]
+#[cfg_attr(
+    not(target_os = "macos"),
+    ignore = "a macOS test group: only macOS always has zsh"
+)]
+fn the_script_of_zsh_registers_the_completion_in_a_shell_without_a_configuration() {
+    let home = tempfile::tempdir().unwrap();
+    let output = std::process::Command::new("/bin/zsh")
+        .args(["-f", "-c", r#"eval "$1"; print -r -- $_comps[$2]"#, "zsh"])
+        .args([script("zsh").unwrap().as_str(), PROGRAM])
+        .env("HOME", home.path())
+        .env("ZDOTDIR", home.path())
+        .output()
+        .unwrap();
+    assert_eq!(String::from_utf8_lossy(&output.stderr), "");
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout).trim(),
+        "_readwyn_cli"
+    );
+}
+
+#[test]
 fn a_line_of_the_answer_holds_the_value_and_its_description() {
     assert_eq!(
         Candidate::described("12", "Moby-Dick;\nor, The Whale").line(),
