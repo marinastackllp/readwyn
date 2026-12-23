@@ -37,6 +37,7 @@ fn main() {
         let Some(home) = std::env::home_dir() else {
             std::process::exit(1);
         };
+        choose_language(&ryn_core::config::Paths::for_home(&home));
         std::process::exit(ryn_cli::host::run(&home));
     }
     if ryn_cli::wanted(&args) {
@@ -98,7 +99,8 @@ fn main() {
     ryn_ui::run(Arc::new(client), start_failure::fail);
 }
 
-/// Chooses the language of the app and of the background server before their first text.
+/// Chooses the language of the app, the background server, and the command host before
+/// their first text.
 /// A language whose script has neither a Readwyn font nor a font of the system gives
 /// English. The background server takes the language at its own start: after "Restart now",
 /// the app starts in the new language at once, and the background server at its next start

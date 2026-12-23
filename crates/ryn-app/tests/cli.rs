@@ -84,6 +84,7 @@ impl Home {
             .env_remove("XDG_CACHE_HOME")
             .env_remove("XDG_CONFIG_HOME")
             .env_remove("READWYN_LIBRARY")
+            .env_remove(ryn_knobs::LANGUAGE.name())
             .envs(library.map(|name| ("READWYN_LIBRARY", name)))
             .env(ryn_knobs::HOST_IDLE.name(), self.idle)
             .env(
@@ -219,6 +220,27 @@ fn a_command_starts_the_command_host_without_a_secret_service() {
     assert_eq!(stopped["stopped"], pid, "{stopped}");
     assert!(ends_within(pid, Duration::from_secs(10)));
     assert_eq!(home.json(&["host", "stop"])["stopped"], Value::Null);
+}
+
+/// The first library and the messages of a command are in the language of the app, also if
+/// the first command runs before the first start of the app.
+#[test]
+fn the_command_host_uses_the_language_of_the_app() {
+    let home = Home::new();
+    let paths = home.paths();
+    std::fs::create_dir_all(&paths.app_support).unwrap();
+    ryn_core::config::Settings::update(&paths, |settings| {
+        settings.language = Some("de".to_owned());
+        Ok(())
+    })
+    .unwrap();
+    let libraries = home.json(&["libraries"]);
+    home.host_pid();
+    let id = libraries[0]["id"].as_str().unwrap();
+    let refused = home.cli(&["library", "delete", id, "--yes"]);
+    let message = String::from_utf8_lossy(&refused.stderr).into_owned();
+    assert_eq!(libraries[0]["name"], "Meine Bibliothek", "{message}");
+    assert!(message.contains("Die einzige Bibliothek"), "{message}");
 }
 
 /// The same behaviour with the app closed: a job of a command goes on after the command
