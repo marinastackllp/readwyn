@@ -1,8 +1,3 @@
-//! A highlight over text that the markup hides (an element with the attribute `hidden`, the
-//! readings of ruby)
-//! stores its shown text, and the placement rules find it again: rule 1 in the same EPUB,
-//! rule 2 in another edition.
-
 use super::*;
 
 fn chapter() -> ChapterText {
@@ -15,7 +10,6 @@ fn chapter() -> ChapterText {
     )
 }
 
-/// The canonical range from the first character of `from` to the end of `to`.
 fn range_of(chapter: &ChapterText, from: &str, to: &str) -> Range<usize> {
     let text = chapter.text();
     let chars = |byte: usize| text[..byte].chars().count();
@@ -82,7 +76,6 @@ fn the_context_of_an_anchor_leaves_out_the_hidden_text() {
 fn a_highlight_of_an_older_version_with_the_hidden_text_still_places() {
     let chapter = chapter();
     let range = range_of(&chapter, "climbed", "watched");
-    // The text and the context as the canonical text has them.
     let text = chapter.slice(range.clone());
     let mut anchor = make_anchor("c.xhtml", &chapter, range.clone(), "first");
     anchor.after = chapter.slice(range.end..range.end + ANCHOR_CONTEXT);

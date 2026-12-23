@@ -41,8 +41,6 @@ fn falls_back_to_the_extension() {
     assert_eq!(detect_format(&p3), None);
 }
 
-/// A file of zeros, of text, or of an image is no book whatever its extension; a book of each
-/// format has its signature.
 #[test]
 fn only_the_signature_of_a_book_format_makes_a_book() {
     let spec = BookSpec::new("T", "A");
@@ -60,8 +58,6 @@ fn only_the_signature_of_a_book_format_makes_a_book() {
     assert!(!ryn_formats::has_book_signature(&p6).unwrap());
 }
 
-/// A file that does not read gives the error of the read, never "no book": the caller
-/// tells a fault of the computer from a damaged file.
 #[test]
 fn a_file_that_does_not_read_gives_its_error_not_no_book() {
     let (dir, path) = write_temp("book.epub", b"");
@@ -70,7 +66,6 @@ fn a_file_that_does_not_read_gives_its_error_not_no_book() {
         missing.map_err(|e| e.kind()),
         Err(std::io::ErrorKind::NotFound)
     );
-    // A folder opens on Unix and its read fails; on Windows its open fails.
     let folder = dir.path().join("folder.epub");
     std::fs::create_dir(&folder).unwrap();
     assert!(ryn_formats::has_book_signature(&folder).is_err());
@@ -95,7 +90,6 @@ fn an_oeb_package_is_detected_by_its_package_file_and_reads_its_metadata() {
     ];
     let (_d, path) = write_temp("book.zip", &oeb(&spec));
     assert_eq!(detect_format(&path), Some(Format::Oeb));
-    // The extension does not matter.
     let (_d2, path2) = write_temp("book.epub", &oeb(&spec));
     assert_eq!(detect_format(&path2), Some(Format::Oeb));
     let metadata = ryn_formats::read_metadata(&path, Format::Oeb).unwrap();
@@ -105,7 +99,6 @@ fn an_oeb_package_is_detected_by_its_package_file_and_reads_its_metadata() {
         ryn_formats::extract_text(&path, Format::Oeb).unwrap(),
         "The first page.\nThe second page."
     );
-    // A PalmDOC file is a MOBI container by its extension too.
     assert_eq!(Format::from_extension("pdb"), Some(Format::Mobi));
 }
 
@@ -149,16 +142,13 @@ fn a_zip_of_page_images_is_a_cbz() {
         let (_d, path) = write_temp(name, &pages);
         assert_eq!(detect_format(&path), Some(Format::Cbz), "{name}");
     }
-    // A ZIP with the extension `.cbz` is a CBZ without a page image too.
     let text = zip_of(&[("readme.txt", b"no pages")]);
     let (_d1, p1) = write_temp("comic.cbz", &text);
     assert_eq!(detect_format(&p1), Some(Format::Cbz));
-    // Without a page image, the extension decides: `.zip` stays an OEB package.
     let (_d2, p2) = write_temp("archive.zip", &text);
     assert_eq!(detect_format(&p2), Some(Format::Oeb));
     let (_d3, p3) = write_temp("archive.bin", &text);
     assert_eq!(detect_format(&p3), None);
-    // Images in junk folders are no pages.
     let junk = zip_of(&[("__MACOSX/._p1.jpg", b"x"), (".hidden/p1.jpg", b"y")]);
     let (_d4, p4) = write_temp("archive.bin", &junk);
     assert_eq!(detect_format(&p4), None);
@@ -180,8 +170,6 @@ fn the_epub_and_oeb_rules_come_before_the_comic_rules() {
     assert_eq!(detect_format(&p3), Some(Format::Epub));
 }
 
-/// A valid PDF whose first comment puts `BOOKMOBI` at offset 60, where a Palm database
-/// has its type.
 fn pdf_with_palm_type(spec: &BookSpec) -> Vec<u8> {
     let body = pdf(spec);
     assert!(body.starts_with(b"%PDF-1.4\n"));
@@ -198,15 +186,12 @@ fn sec_a_pdf_with_a_palm_type_in_its_first_comment_is_a_pdf() {
     assert_eq!(detect_format(&path), Some(Format::Pdf));
     let metadata = ryn_formats::read_metadata(&path, Format::Pdf).unwrap();
     assert_eq!(metadata.title.as_deref(), Some("Zoo Book"));
-    // A Palm book whose name starts with the PDF header stays a Palm book.
     let mut book = mobi(&spec, MobiCompression::PalmDoc);
     book[..12].copy_from_slice(b"%PDF-1.4 zoo");
     let (_d2, path2) = write_temp("Zoo Book.pdf", &book);
     assert_eq!(detect_format(&path2), Some(Format::Mobi));
 }
 
-/// A file named `.pdf` without the PDF header in its first 1,024 bytes is no PDF that the
-/// reader reads.
 #[test]
 fn the_pdf_header_is_in_the_first_kilobyte_or_the_file_has_none() {
     let mut late = vec![b' '; 1024];

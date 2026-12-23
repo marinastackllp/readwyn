@@ -1,17 +1,9 @@
-//! Each `Tf` (and `Do`) operator of a PDF content stream looks its name up in a resource
-//! dictionary of the page. A large dictionary has a map of its keys, made once in the
-//! document, and a name that the page does not have shares one default font, so a page
-//! with a long `Font` dictionary and many `Tf` operators reads in linear time.
-
 use std::fmt::Write as _;
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::thread;
 use std::time::Duration;
 
-/// The entries of the `Font` dictionary of the page (about 1.5 MB).
 const FONTS: usize = 100_000;
-/// The `Tf` operators of the content stream (about 4.2 MB), each with a name that the
-/// dictionary does not have, of the same length as its keys.
 const TF_COUNT: usize = 300_000;
 
 fn object(out: &mut Vec<u8>, id: u32, body: &[u8]) {

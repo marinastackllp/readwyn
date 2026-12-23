@@ -1,5 +1,3 @@
-//! A series index at the edges of an `f64` is no index.
-
 mod common;
 
 use common::write_temp;

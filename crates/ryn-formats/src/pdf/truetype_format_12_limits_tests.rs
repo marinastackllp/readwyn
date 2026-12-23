@@ -1,7 +1,5 @@
 use super::*;
 
-/// A `cmap` format 12 subtable with `groups` groups. Group i covers the 65,536 codes
-/// from `first + i * 0x10000`, all mapped from glyph 1 upwards.
 fn format12(groups: u32, first: u32) -> Vec<u8> {
     let mut sub = Vec::new();
     sub.extend_from_slice(&12u16.to_be_bytes());
@@ -18,10 +16,6 @@ fn format12(groups: u32, first: u32) -> Vec<u8> {
     sub
 }
 
-/// A format 12 subtable of 64 groups (768 bytes of data) must not grow the map past
-/// the Unicode range. The codes of this table are all above U+10FFFF, so text
-/// extraction cannot use any of them. Without a limit, the 65,536 groups that the reader
-/// reads make a map of 2^32 entries, and the process runs out of memory.
 #[core::prelude::v1::test]
 fn sec_cmap_format12_map_stays_bounded() {
     let sub = format12(64, 0x0100_0000);
@@ -58,7 +52,6 @@ fn sec_cmap_format12_overlapping_groups_stop_at_the_budget() {
     let mut budget = MAX_CMAP_CODES;
     let map = subtable(&sub, 0, &mut budget);
     assert_eq!(budget, 0);
-    // The glyph of code 0xFFFF is 0x10000, which is past a glyph index: it has no entry.
     assert_eq!(map.len(), 0xFFFF);
     assert_eq!(map.get(&0x41), Some(&0x42));
 }

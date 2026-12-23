@@ -1,8 +1,5 @@
-//! Runs the content streams of a page and records what they draw: text spans with
-//! their positions, images, and thin lines (rules).
-//!
-//! Coordinates are in points in the viewing space of the page: the origin is the top
-//! left corner of the visible area after the page rotation, and y grows downward.
+//! Coordinates are in points: the origin is the top left corner of the visible area after the page
+//! rotation, and y grows downward.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -14,80 +11,50 @@ use super::document::{Document, Page};
 use super::font::{Font, FontFace, FontStreams};
 use super::object::{Dict, Lexer, Object, Stream, Token, is_regular, is_whitespace};
 
-/// The deepest nesting of form XObjects that the page interpreter runs: a form that a
-/// form draws, and so on. A form below this depth does not run. The interpreter runs a
-/// form by recursion, and a recursion stays under a depth limit
-/// (`docs/information/security.md`, "A parser: limits, memory, and time").
+/// The deepest nesting of form XObjects that runs: each level is a recursion.
 const MAX_FORM_DEPTH: usize = 12;
-/// The form XObjects that one page runs. A form after this limit does not run. Each run
-/// of a form lexes all of its data again. [`MAX_DOCUMENT_FORM_RUNS`] bounds the runs of
-/// all pages of a document.
+/// The form XObjects that one page runs. Each run of a form lexes all of its data again.
 const MAX_FORM_RUNS: usize = 2000;
-/// The most rules (thin lines and thin rectangles, [`RULE_THICKNESS`]) that one page
-/// keeps. A rule after this limit is left out.
+/// The most rules (thin lines and thin rectangles) that one page keeps.
 const MAX_RULES: usize = 4000;
-/// The largest joined content of one page (all streams of its `/Contents`), in bytes:
-/// the size of the largest decoded stream. A real page has at most some megabytes of
-/// content; a page that names one stream many times must not multiply it without a
-/// limit.
+/// The most bytes of the joined `/Contents` of one page: a page can name one stream many times.
 pub(super) const MAX_PAGE_CONTENT: usize = super::document::MAX_STREAM_SIZE as usize;
-/// The decoded bytes of the form XObjects that one page runs, counted again at each run,
-/// as for the page content. Each run of a form lexes all of its data again, so this
-/// bounds the work of a page that runs one large form many times. A real page runs some
-/// kilobytes of forms.
+/// The decoded bytes of the form XObjects that one page runs, counted again at each run.
 pub(super) const MAX_FORM_BYTES: usize = 256 * 1024 * 1024;
-/// The maximum number of images that one page places. A real page places a few images;
-/// a scan cut into strips places some hundred.
+/// The most images that one page places. A scan cut into strips places some hundred.
 const MAX_IMAGES: usize = 10_000;
-/// The bytes of inline image data that one page holds. The PDF reference advises inline
-/// images of at most 4 KB; an uncompressed full-page scan in colour is about 25 MB.
+/// The bytes of inline image data of one page. An uncompressed full-page scan in colour has about
+/// 25 MB.
 const MAX_INLINE_IMAGE_BYTES: usize = 64 * 1024 * 1024;
-/// The maximum number of text spans of one page. A dense real page (a dictionary in
-/// small type) has some thousand.
+/// The most text spans of one page. A dense real page has some thousand.
 const MAX_SPANS: usize = 100_000;
-/// The bytes of text of one page. A dense real page has some ten kilobytes of text.
+/// The bytes of text of one page. A dense real page has some ten kilobytes.
 pub(super) const MAX_PAGE_TEXT: usize = 16 * 1024 * 1024;
-/// The points of the unpainted paths that one page holds at one time, over all form
-/// levels. A path with more points is not a rule.
+/// The points of the unpainted paths that one page holds at one time, over all form levels.
 const MAX_PATH_POINTS: usize = 500_000;
-/// How far outside its page a glyph may start and still be text of the page: 14,400
-/// units, the largest side of a page in ISO 32000. A glyph farther out shows on no
-/// screen and no print. A line of a million glyphs that runs off the page would else
-/// make one word of a million characters, and the layout of the reader would take
-/// minutes for it.
+/// How far outside its page a glyph can start: the largest side of a page in ISO 32000. A line of a
+/// million glyphs that runs off the page would make the layout of the reader take minutes.
 const MAX_OFF_PAGE: f64 = 14_400.0;
-/// The bytes that the pages of one document hold in their [`PageContent`] (spans with
-/// their text, placed images, inline images, and rules), over all its pages. The limits
-/// above bound one page, but many page objects can name one small content stream, and
-/// each page would hold its records again. The largest corpus PDF (a dictionary of 2,164
-/// dense pages, 17 MB) holds some million spans of about 100 bytes each, far below this
-/// limit.
+/// The bytes that the [`PageContent`] of all pages of one document hold: many page objects can name
+/// one content stream.
 const MAX_DOCUMENT_HELD: u64 = 2 * 1024 * 1024 * 1024;
-/// The decoded content bytes (the joined page content and the form runs) that the pages
-/// of one document run. A page after this limit runs nothing, and a form after it does
-/// not run. Many page objects can name one content stream that inflates to
-/// [`MAX_PAGE_CONTENT`] bytes, and each page would decode and run it again. The largest
-/// corpus PDF (17 MB) decodes to less than some hundred megabytes of content.
+/// The decoded content bytes that all pages of one document run: many page objects can name one
+/// content stream.
 pub(super) const MAX_DOCUMENT_CONTENT: u64 = 4 * 1024 * 1024 * 1024;
-/// The form XObjects that the pages of one document run, over all pages. A form after
-/// this limit does not run. `MAX_FORM_RUNS` bounds one page only, and many pages can name
-/// one content stream whose forms draw each other: 30,000 pages ran 60 million small
-/// forms, which [`MAX_DOCUMENT_CONTENT`] counts only by their few bytes. A real page runs
-/// some forms, so a book of 2,000 pages runs some ten thousand.
+/// The form XObjects that all pages of one document run. [`MAX_DOCUMENT_CONTENT`] counts small
+/// forms only by their few bytes; a book of 2,000 pages runs some ten thousand.
 pub(super) const MAX_DOCUMENT_FORM_RUNS: usize = 200_000;
-/// A line or a rectangle at most this thick (in points) is a rule.
 const RULE_THICKNESS: f64 = 3.0;
-/// A gap between two glyphs of at least this share of the font size is a word space.
+/// As a share of the font size.
 pub const WORD_GAP: f64 = 0.15;
 
-/// An affine matrix `[a b c d e f]` as PDF writes it (row vectors).
+/// `[a b c d e f]` as PDF writes it, for row vectors.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Matrix(pub [f64; 6]);
 
 impl Matrix {
     pub const IDENTITY: Matrix = Matrix([1.0, 0.0, 0.0, 1.0, 0.0, 0.0]);
 
-    /// `self` then `other`.
     pub fn then(&self, other: &Matrix) -> Matrix {
         let [a, b, c, d, e, f] = self.0;
         let [p, q, r, s, t, u] = other.0;
@@ -113,32 +80,24 @@ impl Matrix {
     }
 }
 
-/// A run of text in one font and size on one baseline.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TextSpan {
     pub text: String,
-    /// The start and the end of the run along its baseline, and the baseline, in the
-    /// frame where the text is upright (see [`TextSpan::rotation`]).
+    /// In the frame where the text is upright ([`TextSpan::rotation`]).
     pub x0: f64,
     pub x1: f64,
     pub baseline: f64,
-    /// The font size in points.
     pub size: f64,
     pub face: Arc<FontFace>,
-    /// Text render mode 3: the text is not painted (for example the text layer of a
-    /// scan).
     pub invisible: bool,
-    /// The direction of the text, clockwise in degrees: 0, 90, 180, or 270. Another
-    /// angle is 1. For 90, the frame x is the page y and the frame y is the page width
-    /// minus the page x; the other rotations follow the same pattern.
+    /// Clockwise in degrees: 0, 90, 180, or 270. Another angle is 1.
     pub rotation: u16,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum ImageSource {
-    /// An image XObject, by object number.
+    /// The object number.
     XObject(u32),
-    /// The inline image of this page with this index in [`PageContent::inline_images`].
     Inline(usize),
 }
 
@@ -151,7 +110,6 @@ pub struct PlacedImage {
     pub y1: f64,
 }
 
-/// A thin line or rectangle that the page draws.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Rule {
     pub x0: f64,
@@ -166,39 +124,23 @@ pub struct PageContent {
     pub height: f64,
     pub spans: Vec<TextSpan>,
     pub images: Vec<PlacedImage>,
-    /// The dictionary and the raw data of each inline image.
     pub inline_images: Vec<(Dict, Vec<u8>)>,
     pub rules: Vec<Rule>,
 }
 
-/// The fonts that the pages of one document use: by object number, and a font that the
-/// resources give as a direct dictionary by the address of that dictionary in the
-/// document. One cache serves one document, and the document does not change while the
-/// cache lives, so an address names one dictionary.
-///
-/// The cache also counts the budgets of the document: the bytes that its pages hold
-/// ([`MAX_DOCUMENT_HELD`]) and the content bytes that they ran
-/// ([`MAX_DOCUMENT_CONTENT`]), over all pages and all reads of the pages. If the pages
-/// are read on several threads, the pages that a spent budget cuts depend on the order of
-/// the threads; only a hostile file reaches these budgets.
+/// One cache serves one document, which does not change while the cache lives: `direct` has the
+/// address of a font dictionary as its key.
 #[derive(Default)]
 pub struct FontCache {
     fonts: Mutex<HashMap<u32, Arc<Font>>>,
     direct: Mutex<HashMap<usize, Arc<Font>>>,
-    /// What the fonts read from their streams: many fonts can name one stream, and each
-    /// stream decodes once.
     streams: FontStreams,
-    /// The bytes that the pages of the document hold.
     held: AtomicU64,
-    /// The decoded content bytes that the pages of the document ran.
     decoded: AtomicU64,
-    /// The form XObjects that the pages of the document ran.
     form_runs: AtomicUsize,
 }
 
 impl FontCache {
-    /// Takes `bytes` from the held budget of the document. Returns false, and takes
-    /// nothing, if they do not fit in [`MAX_DOCUMENT_HELD`].
     fn hold(&self, bytes: usize) -> bool {
         self.held
             .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |held| {
@@ -208,13 +150,10 @@ impl FontCache {
             .is_ok()
     }
 
-    /// True if the pages of the document ran [`MAX_DOCUMENT_CONTENT`] bytes of content.
     fn content_spent(&self) -> bool {
         self.decoded.load(Ordering::Relaxed) >= MAX_DOCUMENT_CONTENT
     }
 
-    /// Takes one form run from the budget of the document. Returns false, and takes
-    /// nothing, if the pages ran [`MAX_DOCUMENT_FORM_RUNS`] forms.
     fn take_form_run(&self) -> bool {
         self.form_runs
             .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |runs| {
@@ -232,8 +171,6 @@ impl FontCache {
             });
     }
 
-    /// The font of `reference`, an object of `doc`. Each font loads once, also a font
-    /// that the resources give as a direct dictionary: a load can decode large streams.
     fn get(&self, doc: &Document, reference: &Object) -> Arc<Font> {
         if let Object::Ref(id, _) = reference {
             if let Some(font) = self.fonts.lock().get(id) {
@@ -245,8 +182,6 @@ impl FontCache {
                     .map(|dict| Font::load_with(doc, dict, &self.streams))
                     .unwrap_or_default(),
             );
-            // Another thread can load the same font at the same time: the first copy
-            // stays, so every page gets the same font.
             return self.fonts.lock().entry(*id).or_insert(font).clone();
         }
         let Some(dict) = doc.resolve(reference).as_dict() else {
@@ -278,40 +213,28 @@ struct GraphicsState {
 struct Interpreter<'d> {
     doc: &'d Document,
     cache: &'d FontCache,
-    /// The fonts that this page already took from the cache, so that a change of font
-    /// does not lock the cache.
+    /// A copy of the cache, so that a change of font does not lock it.
     fonts: HashMap<u32, Arc<Font>>,
-    /// The same for the fonts that the resources give as a direct object, by the address
-    /// of that object in the document.
     direct_fonts: HashMap<usize, Arc<Font>>,
     faces: HashMap<*const Font, Arc<FontFace>>,
     out: PageContent,
     form_stack: Vec<*const Stream>,
     form_runs: usize,
-    /// The decoded bytes of the form runs of this page so far.
     form_bytes: usize,
-    /// The forms that do not decode, so that a page does not decode them again.
     failed_forms: HashSet<*const Stream>,
-    /// The bytes of the inline images in `out`.
     inline_bytes: usize,
-    /// The bytes of the text in `out` and in the current span.
     text_bytes: usize,
-    /// The points of the unpainted paths of all runs that run now.
     path_points: usize,
     current: Option<TextSpan>,
-    /// The word spaces that the gaps of the current span gave: the byte position of
-    /// each in the span text, and the gap in ems.
+    /// The byte position in the span text and the size in ems of each gap that gave a word space.
     gaps: Vec<(usize, f64)>,
-    /// The last letter of the current span: its rotation, start, end, and baseline.
     last_glyph: Option<(u16, f64, f64, f64)>,
-    /// A spacing accent that waits for the letter it is drawn over.
     pending_accent: Option<PendingAccent>,
-    /// The end of the last glyph of the current span, in its frame.
     width: f64,
     height: f64,
 }
 
-/// A spacing accent glyph, drawn before the letter that it goes over (as TeX does).
+/// TeX draws a spacing accent before the letter that it goes over.
 #[derive(Clone)]
 struct PendingAccent {
     text: String,
@@ -325,11 +248,7 @@ struct PendingAccent {
     size: f64,
 }
 
-/// Joins letter-spaced words (for example German emphasis, "d e m" for "dem"): a run of
-/// three or more single letters that word gaps separate. Inside a run, the gaps close
-/// to the smallest gap of the run are letter spacing; a clearly larger gap stays a
-/// word space. `gaps` holds the byte position of each space that a gap gave, and the
-/// gap in ems.
+/// Joins letter-spaced words, for example German emphasis: "d e m" for "dem".
 fn join_letter_spacing(text: &str, gaps: &[(usize, f64)]) -> String {
     let mut tokens: Vec<&str> = Vec::with_capacity(gaps.len() + 1);
     let mut start = 0;
@@ -347,7 +266,6 @@ fn join_letter_spacing(text: &str, gaps: &[(usize, f64)]) -> String {
         matches!((chars.next(), chars.next()), (Some(c), None) if c.is_alphabetic())
             && !t.contains(' ')
     };
-    // Whether the space after token i goes.
     let mut join = vec![false; gaps.len()];
     let mut i = 0;
     while i < tokens.len() {
@@ -378,7 +296,6 @@ fn join_letter_spacing(text: &str, gaps: &[(usize, f64)]) -> String {
     out
 }
 
-/// The combining mark of a spacing accent character.
 fn combining_mark(text: &str) -> Option<char> {
     let mut chars = text.chars();
     let c = chars.next()?;
@@ -403,8 +320,6 @@ fn combining_mark(text: &str) -> Option<char> {
     })
 }
 
-/// A letter with an accent, in composed form if Unicode has one. A dotless i or j under
-/// an accent above becomes a plain i or j.
 fn compose(letter: char, mark: char) -> String {
     use unicode_normalization::UnicodeNormalization;
     let above = !matches!(mark, '\u{327}' | '\u{328}');
@@ -416,7 +331,6 @@ fn compose(letter: char, mark: char) -> String {
     [base, mark].iter().collect::<String>().nfc().collect()
 }
 
-/// The view matrix of a page: from user space to viewing space.
 fn view_matrix(area: [f64; 4], rotate: i64) -> (Matrix, f64, f64) {
     let [x0, y0, x1, y1] = area;
     match rotate {
@@ -427,10 +341,6 @@ fn view_matrix(area: [f64; 4], rotate: i64) -> (Matrix, f64, f64) {
     }
 }
 
-/// The content streams of a page dictionary, decoded and joined with a newline after
-/// each. A stream with an unsupported filter is skipped. A stream that the array names
-/// again decodes once. The joined content stops at [`MAX_PAGE_CONTENT`] bytes: the last
-/// stream is cut there, and the later streams are skipped.
 pub(super) fn joined_contents(doc: &Document, page: &Dict) -> Vec<u8> {
     let streams: Vec<&Object> = match doc.get(page, b"Contents") {
         Some(Object::Array(items)) => items.iter().map(|i| doc.resolve(i)).collect(),
@@ -438,8 +348,6 @@ pub(super) fn joined_contents(doc: &Document, page: &Dict) -> Vec<u8> {
         None => Vec::new(),
     };
     let mut content = Vec::new();
-    // The place in `content` of the first copy of each stream; `None` for a stream that
-    // does not decode.
     let mut seen: HashMap<*const Stream, Option<(usize, usize)>> = HashMap::new();
     for stream in streams {
         let Object::Stream(stream) = stream else {
@@ -476,7 +384,6 @@ pub(super) fn joined_contents(doc: &Document, page: &Dict) -> Vec<u8> {
 pub fn page_content(doc: &Document, cache: &FontCache, page: &Page<'_>) -> PageContent {
     let area = page.area.unwrap_or([0.0, 0.0, 612.0, 792.0]);
     let (view, width, height) = view_matrix(area, page.rotate);
-    // After the content budget of the document, a page runs nothing.
     if cache.content_spent() {
         return PageContent {
             width,
@@ -542,7 +449,7 @@ impl<'d> Interpreter<'d> {
         name: &[u8],
     ) -> Option<&'d Object> {
         let category = self.doc.get(resources?, category)?.as_dict()?;
-        // An index of a large category: each `Tf` and `Do` must not search every name.
+        // `entry` has an index of a large category: each `Tf` and `Do` must not search every name.
         self.doc.entry(category, name)
     }
 
@@ -574,9 +481,6 @@ impl<'d> Interpreter<'d> {
         }
     }
 
-    /// True if a glyph that starts at the view point `(x, y)` is text of the page: it
-    /// starts at most [`MAX_OFF_PAGE`] units outside the page. A page of no finite size
-    /// keeps each glyph.
     fn near_page(&self, (x, y): (f64, f64)) -> bool {
         let near = |at: f64, side: f64| {
             !side.is_finite()
@@ -585,7 +489,6 @@ impl<'d> Interpreter<'d> {
         near(x, self.width) && near(y, self.height)
     }
 
-    /// The frame coordinates of a view point for a text rotation.
     fn frame(&self, rotation: u16, x: f64, y: f64) -> (f64, f64) {
         match rotation {
             90 => (y, self.width - x),
@@ -595,8 +498,6 @@ impl<'d> Interpreter<'d> {
         }
     }
 
-    /// Adds one glyph: its text, its origin and the origin of the next glyph (view
-    /// space), and the text rendering matrix.
     fn glyph(
         &mut self,
         state: &GraphicsState,
@@ -614,7 +515,6 @@ impl<'d> Interpreter<'d> {
         if !self.near_page(start) {
             return;
         }
-        // The baseline direction, in view space (y down).
         let angle = if b == 0.0 && a > 0.0 {
             0.0
         } else if advance_len > 1e-9 {
@@ -633,7 +533,6 @@ impl<'d> Interpreter<'d> {
         let mut text = std::borrow::Cow::Borrowed(text);
         if let Some(mark) = combining_mark(&text) {
             let center = (x0 + x1) / 2.0;
-            // An accent drawn after its letter, over it.
             if let (Some((r, gx0, gx1, gb)), Some(span)) = (self.last_glyph, &mut self.current)
                 && r == rotation
                 && center >= gx0 - 0.05 * size
@@ -720,15 +619,12 @@ impl<'d> Interpreter<'d> {
         self.last_glyph = Some((rotation, x0, x1, y0));
     }
 
-    /// Adds a waiting accent as a character of its own.
     fn flush_accent(&mut self, state: &GraphicsState) {
         if let Some(accent) = self.pending_accent.take() {
-            // The accent is text like any other glyph; it bypasses the accent check.
             self.glyph_plain(state, &accent);
         }
     }
 
-    /// Adds a waiting accent glyph without the accent check.
     fn glyph_plain(&mut self, state: &GraphicsState, accent: &PendingAccent) {
         let (text, start, end, size, rotation) = (
             accent.text.as_str(),
@@ -849,10 +745,8 @@ impl<'d> Interpreter<'d> {
         let mut stack: Vec<GraphicsState> = Vec::new();
         let mut tm = Matrix::IDENTITY;
         let mut line = Matrix::IDENTITY;
-        // The subpaths of the current path, in view space.
         let mut path: Vec<Vec<(f64, f64)>> = Vec::new();
         let mut rects: Vec<Vec<(f64, f64)>> = Vec::new();
-        // The points of `path` and `rects`, also counted in `self.path_points`.
         let mut points = 0usize;
         while let Some(token) = lexer.next_token() {
             let Ok(token) = token else {
@@ -917,9 +811,6 @@ impl<'d> Interpreter<'d> {
                                 .entry(*id)
                                 .or_insert_with(|| self.cache.get(self.doc, reference))
                                 .clone(),
-                            // A direct font, by the address of the object in the document,
-                            // which stays while the page runs: each `Tf` must not load it
-                            // again.
                             _ => self
                                 .direct_fonts
                                 .entry(std::ptr::from_ref(reference) as usize)
@@ -1045,8 +936,6 @@ impl<'d> Interpreter<'d> {
                     }
                 }
                 b"BI" => {
-                    // The data is copied only while the page and the document have room
-                    // for it; the lexer skips it in any case.
                     if let Some((dict, data)) = inline_image(&mut lexer)
                         && self.out.images.len() < MAX_IMAGES
                         && self.inline_bytes.saturating_add(data.len()) <= MAX_INLINE_IMAGE_BYTES
@@ -1076,13 +965,12 @@ impl<'d> Interpreter<'d> {
                             points += 1;
                             self.path_points += 1;
                         } else if let Some(last) = sub.last_mut() {
-                            // A path with more points than the limit is not a rule.
                             *last = (f64::NAN, f64::NAN);
                         }
                     }
                 }
                 b"c" | b"v" | b"y" => {
-                    // A curve is not a rule: the subpath gets a point far off.
+                    // NaN: a curve is not a rule.
                     if let Some(sub) = path.last_mut() {
                         if self.path_points + 2 <= MAX_PATH_POINTS {
                             let n = operands.len();
@@ -1165,7 +1053,6 @@ impl<'d> Interpreter<'d> {
     }
 }
 
-/// The bytes that `object` holds in memory, with the objects in it.
 fn object_size(object: &Object) -> usize {
     std::mem::size_of::<Object>()
         + match object {
@@ -1184,8 +1071,6 @@ fn dict_size(dict: &Dict) -> usize {
         .sum()
 }
 
-/// Reads an inline image after its `BI` operator: the dictionary up to `ID`, then the
-/// data up to `EI`.
 fn inline_image<'a>(lexer: &mut Lexer<'a>) -> Option<(Dict, &'a [u8])> {
     let mut dict = Dict::default();
     loop {

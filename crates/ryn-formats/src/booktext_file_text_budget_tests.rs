@@ -1,7 +1,3 @@
-// Tests of `crates/ryn-formats/src/booktext.rs`: an open that keeps
-// the text as the file has it reads at most `MAX_FILE_TEXT_BYTES` of documents, so its
-// memory stays bounded.
-
 use std::io::Write;
 
 use super::*;
@@ -28,8 +24,6 @@ fn epub_of(document: &[u8]) -> tempfile::NamedTempFile {
     file
 }
 
-/// A chapter of more than `MAX_FILE_TEXT_BYTES` letters without a space, as in the KEPUB of
-/// an e-reader: about 16 bytes of memory for each letter with the text as the file has it.
 #[test]
 fn fix_a_book_over_the_file_text_budget_does_not_open_with_its_file_text() {
     let mut document = Vec::with_capacity(MAX_FILE_TEXT_BYTES + 64);

@@ -1,6 +1,3 @@
-//! The package head of an EPUB ([`package_head`]): the entries that the metadata needs,
-//! and nothing of the text.
-
 use std::io::{Cursor, Write};
 
 use super::*;
@@ -12,8 +9,6 @@ const OPF: &str = r#"<package version="3.0" xmlns="http://www.idpf.org/2007/opf"
 </metadata><manifest><item id="c1" href="c1.xhtml" media-type="application/xhtml+xml"/>
 </manifest><spine><itemref idref="c1"/></spine></package>"#;
 
-/// An EPUB with `mimetype`, the container (named `container`), the package, a chapter of
-/// `text_len` bytes, and a picture.
 fn book(container: &str, text_len: usize) -> Vec<u8> {
     let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
     let stored =

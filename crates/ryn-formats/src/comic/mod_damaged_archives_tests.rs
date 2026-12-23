@@ -1,13 +1,9 @@
-//! Archives that are damaged or crafted: the reader keeps each page that reads, leaves
-//! out a damaged page, and bounds what a header makes it read.
-
 use super::archive::MAX_TAR_NAME_BYTES;
 use super::*;
 use std::io::Cursor;
 
 fn page(width: u16, height: u16, len: usize) -> Vec<u8> {
     let mut bytes = image::tests::jpeg_header(width, height, 0xC0, 0);
-    // Bytes that do not compress, so that each page fills its own part of the archive.
     let mut state = u32::from(width) * 7919 + u32::from(height);
     while bytes.len() < len {
         state = state.wrapping_mul(1_103_515_245).wrapping_add(12_345);
@@ -26,13 +22,11 @@ fn names(scan: &ComicScan) -> Vec<&str> {
     scan.pages.iter().map(|p| p.name.as_str()).collect()
 }
 
-/// The entry names of the CBZ at `path`, in archive order.
 fn copy_names(path: &Path) -> Vec<String> {
     let copy = zip::ZipArchive::new(File::open(path).unwrap()).unwrap();
     copy.file_names().map(str::to_owned).collect()
 }
 
-/// A ZIP archive of `entries` (raw name, bytes), each stored, without the UTF-8 flag.
 fn raw_zip(entries: &[(&[u8], &[u8])]) -> Vec<u8> {
     let mut out = Vec::new();
     let mut central = Vec::new();
@@ -78,7 +72,6 @@ fn raw_zip(entries: &[(&[u8], &[u8])]) -> Vec<u8> {
     out
 }
 
-/// A TAR archive of `entries` (name, bytes).
 fn tar_of(entries: &[(&str, Vec<u8>)]) -> Vec<u8> {
     let mut builder = tar::Builder::new(Vec::new());
     for (name, data) in entries {
@@ -93,7 +86,6 @@ fn tar_of(entries: &[(&str, Vec<u8>)]) -> Vec<u8> {
     builder.into_inner().unwrap()
 }
 
-/// A GNU long-name header for the next entry, with `len` bytes of data.
 fn long_name_header(len: u64) -> Vec<u8> {
     let mut header = tar::Header::new_gnu();
     header.set_path("././@LongLink").unwrap();
@@ -104,7 +96,6 @@ fn long_name_header(len: u64) -> Vec<u8> {
     header.as_bytes().to_vec()
 }
 
-/// `data` padded with zeros to a whole block of 512 bytes.
 fn blocks(mut data: Vec<u8>) -> Vec<u8> {
     data.resize(data.len().div_ceil(512) * 512, 0);
     data
@@ -146,7 +137,6 @@ fn a_tar_header_whose_data_runs_past_the_end_ends_the_archive() {
         ("002.jpg", page(30, 40, 100)),
         ("003.jpg", page(50, 60, 100)),
     ]);
-    // The header of 002.jpg is the third block: 001.jpg has one header and one block.
     let header = &mut bytes[1024..1536];
     header[124..136].copy_from_slice(b"77777777777\0");
     header[148..156].copy_from_slice(b"        ");
@@ -156,7 +146,6 @@ fn a_tar_header_whose_data_runs_past_the_end_ends_the_archive() {
     let scan = scan(&path, Format::Cbt).unwrap();
     assert_eq!(names(&scan), ["001.jpg"]);
 
-    // A cut archive keeps the pages before the cut page.
     let whole = tar_of(&[
         ("001.jpg", page(10, 20, 100)),
         ("002.jpg", page(30, 40, 5_000)),
@@ -184,8 +173,6 @@ fn a_damaged_zip_page_is_left_out_of_the_copy() {
         zip.write_all(&bytes).unwrap();
     }
     let mut bytes = zip.finish().unwrap().into_inner();
-    // Damage the middle of the data of 002.jpg. Its name first comes in its local header,
-    // 30 bytes after the start of the header.
     let header = bytes.windows(7).position(|w| w == b"002.jpg").unwrap() - 30;
     let extra = usize::from(u16::from_le_bytes([bytes[header + 28], bytes[header + 29]]));
     let data = header + 30 + 7 + extra;
@@ -216,8 +203,6 @@ fn a_damaged_block_of_a_cb7_costs_only_its_own_page() {
         std::fs::write(src.join(name), bytes).unwrap();
     }
     let out = dir.path().join("made.cb7");
-    // Stored entries, one block for each file: the data of page 2 starts after the
-    // start header (32 bytes) and page 1.
     let status = std::process::Command::new("7zz")
         .current_dir(&src)
         .args(["a", "-bso0", "-t7z", "-mx=0", "-ms=off"])
@@ -262,7 +247,6 @@ fn shift_jis_names_keep_their_pages() {
     let path = write(dir.path(), "manga.cbz", &bytes);
     let scan = scan(&path, Format::Cbz).unwrap();
     assert_eq!(scan.pages.len(), 3, "{:?}", names(&scan));
-    // No page sits in a false folder: only the third page has a folder.
     let folders: Vec<bool> = scan.pages.iter().map(|p| p.name.contains('/')).collect();
     assert_eq!(
         folders.iter().filter(|&&f| f).count(),

@@ -4,8 +4,6 @@ use std::time::Duration;
 
 use super::*;
 
-/// A PDF with one stream object, number 1, that has `entries` in its dictionary and
-/// `body` as its data.
 fn pdf_with_stream(entries: &str, body: &[u8]) -> Vec<u8> {
     let mut pdf = format!(
         "%PDF-1.5\n1 0 obj\n<< {entries} /Length {} >>\nstream\n",
@@ -24,8 +22,6 @@ fn stream_of(doc: &Document, id: u32) -> &Stream {
     }
 }
 
-/// Packs LZW codes most significant bit first, with the code width that the decoder of
-/// PDF (with `EarlyChange` 1) expects before each code.
 fn lzw_bits(codes: &[u16]) -> Vec<u8> {
     let mut out = Vec::new();
     let mut acc: u64 = 0;
@@ -64,10 +60,6 @@ fn lzw_bits(codes: &[u16]) -> Vec<u8> {
 
 #[test]
 fn fuzz_lzw_stream_output_is_capped() {
-    // The codes 258 to 4095 each repeat the entry before them with one more byte, so
-    // the table ends with an entry of 3,839 bytes. Each later 12-bit code 4095 then
-    // gives 3,839 bytes: about 110 KB of data decode to about 288 MB, more than
-    // MAX_STREAM_SIZE.
     let mut codes: Vec<u16> = vec![u16::from(b'A')];
     codes.extend(258..=4095u16);
     codes.extend(std::iter::repeat_n(4095u16, 75_000));
@@ -87,8 +79,6 @@ fn fuzz_lzw_stream_output_is_capped() {
 
 #[test]
 fn fuzz_png_predictor_row_is_capped() {
-    // 32 colours of 8 bits and 2^24 columns make a row of 512 MiB. One byte of data
-    // (the predictor byte of one row) then decodes to a whole row.
     let (sender, receiver) = mpsc::channel();
     thread::spawn(move || {
         let result = unpredict(12, 32, 8, 1 << 24, vec![0]).map(|data| data.len());
@@ -106,7 +96,6 @@ fn fuzz_png_predictor_row_is_capped() {
 
 #[test]
 fn fuzz_object_stream_entries_do_not_copy_one_object_many_times() {
-    // 2,000 entries all point at one string of 50,000 bytes at offset 0.
     let count = 2_000u32;
     let mut header = String::new();
     for id in 0..count {

@@ -4,18 +4,12 @@ use flate2::Compression;
 use flate2::write::ZlibEncoder;
 use ryn_formats::pdf::PdfDocument;
 
-/// The cap of one decoded PDF stream (`MAX_STREAM_SIZE` of `pdf/document.rs`). The
-/// inline images that one page holds must not take more than one stream may hold.
 const PAGE_INLINE_BUDGET: usize = 256 * 1024 * 1024;
 
 const IMAGE_BYTES: usize = 200 * 1024;
 
-/// The number of times that the page runs the form (`MAX_FORM_RUNS` of
-/// `pdf/content.rs`).
 const RUNS: usize = 2000;
 
-/// A PDF of numbered objects: each `(id, dictionary, stream data)` becomes an indirect
-/// object. The trailer names object 1 as the catalog.
 fn pdf(objects: &[(u32, String, Option<Vec<u8>>)]) -> Vec<u8> {
     let mut out = b"%PDF-1.4\n".to_vec();
     for (id, dict, data) in objects {
@@ -42,8 +36,6 @@ fn deflate(data: &[u8]) -> Vec<u8> {
 
 #[test]
 fn sec_form_runs_do_not_multiply_inline_image_data() {
-    // The form: one inline image of 200 KiB of zero bytes. Flate makes it a few
-    // hundred bytes in the file.
     let mut form = b"BI /W 1 /H 1 /BPC 8 /CS /G ID ".to_vec();
     form.extend(std::iter::repeat_n(0u8, IMAGE_BYTES));
     form.extend_from_slice(b" EI\n");

@@ -30,8 +30,6 @@ fn the_pages_of_a_document_share_their_fonts() {
         );
         assert_eq!(text.trim(), "ab");
     }
-    // Two fonts (one direct, one by reference) and one ToUnicode stream, over both
-    // pages.
     assert_eq!(fonts.fonts.len(), 2);
     assert_eq!(fonts.cmaps.len(), 1);
 }
@@ -47,8 +45,6 @@ fn a_form_that_draws_itself_terminates() {
              /Resources << /XObject << /X 1 0 R >> >> >>\nstream\n{draws}\nendstream endobj\n\
              3 0 obj << /XObject << /X 1 0 R >> >> endobj"
     );
-    // The CPU time (`ryn_test_rules::cpu`): the work took 1 ms under nextest on
-    // 2026-12-18. The budget of 1 s catches a form that draws itself without an end.
     let text = ryn_test_rules::cpu::within(
         std::time::Duration::from_secs(1),
         "the text of a form that draws itself",

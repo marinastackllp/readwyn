@@ -1,7 +1,3 @@
-//! A UTF-16 book read as Windows-1252: a MOBI header with the
-//! encoding field 1200 (UTF-16) and UTF-16LE values. Read as Windows-1252, each second
-//! character is U+0000 and a byte order mark becomes "ÿþ".
-
 use super::*;
 
 fn header(encoding: u32) -> Header {
@@ -22,7 +18,6 @@ fn utf16le(text: &str) -> Vec<u8> {
 fn sec_a_utf16_value_reads_as_utf16() {
     let header = header(ENCODING_UTF16LE);
     assert_eq!(header.decode(&utf16le("Zoo Book")), "Zoo Book");
-    // A byte order mark gives the order, and it is no character of the value.
     let mut author = vec![0xFF, 0xFE];
     author.extend(utf16le("Zoo Author"));
     assert_eq!(header.decode(&author), "Zoo Author");

@@ -1,11 +1,5 @@
-//! Hostile SVG images: the check refuses each hostile image without a recursion, and
-//! [`svg_to_png`] draws a cover without its script.
-
 use super::*;
 
-/// Deep nesting: 100,000 nested groups. usvg and
-/// resvg recurse into nested elements, so the check must refuse the image before usvg
-/// converts it, without a recursion of its own.
 #[test]
 fn sec_svg_100000_nested_groups_are_refused_without_a_stack_overflow() {
     let depth = 100_000;
@@ -22,8 +16,6 @@ fn sec_svg_100000_nested_groups_are_refused_without_a_stack_overflow() {
     assert_eq!(svg_to_png(svg.as_bytes()), Err(SvgRefusal::TooComplex));
 }
 
-/// A filter whose noise has 10^9
-/// octaves over a region of 8192 x 8192 pixels.
 #[test]
 fn sec_svg_noise_of_a_billion_octaves_is_too_complex() {
     let svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"4096\" height=\"4096\" \
@@ -38,8 +30,6 @@ fn sec_svg_noise_of_a_billion_octaves_is_too_complex() {
     );
 }
 
-/// Images that name files
-/// of this computer and `/dev/zero`, which never ends.
 #[test]
 fn sec_svg_images_that_name_local_files_are_refused_and_not_drawn() {
     let svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" \
@@ -54,8 +44,6 @@ fn sec_svg_images_that_name_local_files_are_refused_and_not_drawn() {
     assert_eq!(svg_to_png(svg.as_bytes()), Err(SvgRefusal::NamesFiles));
 }
 
-/// An SVG image named as a JPEG in a chapter: 8000 x 8000 units, a
-/// drawing of 16000 x 16000 pixels at the scale of the window.
 #[test]
 fn sec_svg_of_8000_units_is_too_large_for_an_image_of_a_book() {
     let svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"8000\" height=\"8000\" \
@@ -69,8 +57,6 @@ fn sec_svg_of_8000_units_is_too_large_for_an_image_of_a_book() {
     );
 }
 
-/// A chosen cover that is an SVG image: the cover becomes a PNG of the
-/// drawing, without the script and the event attribute.
 #[test]
 fn sec_svg_cover_with_a_script_is_drawn_to_a_png_without_it() {
     let svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"600\" height=\"900\" \
@@ -96,7 +82,6 @@ fn a_large_svg_cover_is_drawn_smaller_within_the_pixels_of_a_cover() {
     let pixels = u64::from(picture.width) * u64::from(picture.height);
     assert!(pixels <= MAX_SVG_COVER_PIXELS, "{pixels} pixels");
     assert!(picture.width >= 1600, "{} wide", picture.width);
-    // The shape of the drawing stays: 2 x 3.
     let ratio = f64::from(picture.height) / f64::from(picture.width);
     assert!((ratio - 1.5).abs() < 0.01, "{ratio}");
 }

@@ -3,8 +3,6 @@ use super::*;
 const LEXEND: &[u8] = include_bytes!("../../ryn-ui/assets/fonts/Lexend-Regular.ttf");
 const BOLD: &[u8] = include_bytes!("../../ryn-ui/assets/fonts/Lexend-Bold.ttf");
 
-/// A collection of `fonts`: the header, the offsets, and each font with its table
-/// offsets moved to the place of the font in the collection.
 pub(crate) fn collection(fonts: &[&[u8]]) -> Vec<u8> {
     let mut out = b"ttcf\0\x01\0\0".to_vec();
     out.extend_from_slice(&(fonts.len() as u32).to_be_bytes());
@@ -29,7 +27,6 @@ pub(crate) fn collection(fonts: &[&[u8]]) -> Vec<u8> {
     out
 }
 
-/// The font without a cmap subtable: the table stays, its records do not.
 fn without_letters() -> Vec<u8> {
     let original = FontRef::new(LEXEND).unwrap();
     let cmap = original.table_data(tag(b"cmap")).unwrap();
@@ -39,8 +36,6 @@ fn without_letters() -> Vec<u8> {
     font
 }
 
-/// The font of the app keeps the outlines and the character map of the file, and reads
-/// again as itself.
 #[test]
 fn a_font_gives_its_family_and_the_font_of_the_app() {
     let faces = read_faces(LEXEND).unwrap();
@@ -140,8 +135,6 @@ fn a_font_without_names_has_no_name() {
     assert_eq!(read_faces(&font), Err(FontError::NoName));
 }
 
-/// A name gets the clean text rule (`ryn_parse::clean`): a break becomes a
-/// space, and a control character goes.
 #[test]
 fn a_name_that_the_ui_cannot_show_is_cleaned_or_no_name() {
     assert_eq!(usable_name(" Bookerly "), Some("Bookerly".to_owned()));
@@ -160,8 +153,6 @@ fn a_file_over_the_limit_is_refused_before_it_is_read() {
     assert_eq!(read_faces(&bytes), Err(FontError::TooLarge));
 }
 
-/// The reader reads `MAX_FACES` directories: a face after them stays out. Faces that give
-/// the same font are one face.
 #[test]
 fn a_collection_stops_at_the_limit_of_faces() {
     let mut fonts = vec![LEXEND; MAX_FACES];
@@ -173,8 +164,7 @@ fn a_collection_stops_at_the_limit_of_faces() {
     assert_eq!(faces.len(), 2);
 }
 
-/// The PostScript name of a family without ASCII letters is stored in the rebuilt face:
-/// its hash is the 64-bit FNV-1a of the family.
+/// The rebuilt face stores this name, so the hash must stay.
 #[test]
 fn the_postscript_name_of_a_family_without_ascii_letters_is_its_fnv1a() {
     assert_eq!(postscript_name("日本", ""), "Font121d7e35a6d3ce91");

@@ -60,7 +60,6 @@ fn records_spans_with_positions() {
     assert!((first.x0 - 72.0).abs() < 1e-6);
     assert!((first.baseline - 100.0).abs() < 1e-6);
     assert!((first.size - 10.0).abs() < 1e-6);
-    // "Hello world" in Times-Roman: 722+444+278+278+500+250+722+500+333+278+500.
     assert!((first.x1 - (72.0 + 4.805 * 10.0)).abs() < 1e-6);
     assert!((page.spans[1].baseline - 112.0).abs() < 1e-6);
 }
@@ -104,7 +103,6 @@ fn joins_letter_spaced_words() {
         .zip([0.33, 0.25, 0.25, 0.6, 0.25, 0.25, 0.33])
         .collect();
     assert_eq!(join_letter_spacing(text, &gaps), "Bei dem Fuß und");
-    // Two single letters are not a run.
     let text = "i w domu";
     let gaps: Vec<(usize, f64)> = text.match_indices(' ').map(|(i, _)| (i, 0.3)).collect();
     assert_eq!(join_letter_spacing(text, &gaps), "i w domu");
@@ -122,8 +120,6 @@ fn composes_accents_drawn_over_letters() {
             ),
         )
         .replace("/F2 10 0 R", "/F2 10 0 R /F3 12 0 R");
-    // TeX: the accent, a kern back, the letter; then an accent after its letter; then
-    // another accent before its letter; then an accent over nothing.
     let page = run(
         &doc,
         "BT /F3 10 Tf 72 700 Td [(d\\264) 500 (ea) 500 (\\250) (\\210) 500 (o) -2000 (\\250)] TJ ET",

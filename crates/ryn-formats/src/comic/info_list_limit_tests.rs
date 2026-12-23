@@ -1,5 +1,3 @@
-//! A list of `ComicInfo.xml` keeps at most `MAX_METADATA_LIST` items.
-
 use super::*;
 
 #[test]

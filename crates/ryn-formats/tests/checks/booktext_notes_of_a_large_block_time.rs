@@ -4,10 +4,6 @@ use std::time::Duration;
 
 use ryn_formats::ChapterText;
 
-/// A chapter with a note block of 40,000 characters that holds 4,000 references to
-/// itself (about 200 KB). The reader resolves every reference. If each call renders the
-/// whole target and searches every link for each character, a call takes about 1.8e8 link
-/// checks, and all calls take about 7e11.
 #[test]
 fn sec_notes_of_many_noterefs_into_a_large_block_finish_in_time() {
     let count = 4_000;

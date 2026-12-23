@@ -1,7 +1,3 @@
-//! The nesting of an SVG document before the XML parser of usvg sees it: the parser
-//! recurses into each element, so a document of 100,000 nested groups overflows the stack
-//! of a thread before any check of the parsed tree runs.
-
 use super::*;
 
 #[test]

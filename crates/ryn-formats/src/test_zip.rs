@@ -1,14 +1,8 @@
-//! Archives for the tests of the EPUB readers: stored entries, an entry whose checksum is
-//! wrong, and an entry whose headers give a false size.
-
 use std::io::Write;
 
-/// The container of each book of these tests: the package file is `OPS/content.opf`.
 pub const CONTAINER: &[u8] = b"<container><rootfiles><rootfile full-path=\"OPS/content.opf\" \
       media-type=\"application/oebps-package+xml\"/></rootfiles></container>";
 
-/// The bytes of a ZIP archive of `entries`, each stored without compression, after
-/// `META-INF/container.xml`.
 pub fn stored_zip(entries: &[(String, Vec<u8>)]) -> Vec<u8> {
     let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     let stored =
@@ -22,7 +16,6 @@ pub fn stored_zip(entries: &[(String, Vec<u8>)]) -> Vec<u8> {
     zip.finish().unwrap().into_inner()
 }
 
-/// Writes `bytes` to a new temporary file.
 pub fn file_of(bytes: &[u8]) -> tempfile::NamedTempFile {
     let mut file = tempfile::NamedTempFile::new().unwrap();
     file.write_all(bytes).unwrap();
@@ -30,8 +23,6 @@ pub fn file_of(bytes: &[u8]) -> tempfile::NamedTempFile {
     file
 }
 
-/// Changes the last byte of each place of `marker` in a stored archive, after the
-/// checksums were written, so that a read of each entry that holds it fails.
 pub fn break_checksums(bytes: &mut [u8], marker: &[u8]) {
     let mut from = 0;
     while let Some(at) = bytes[from..]
@@ -44,8 +35,6 @@ pub fn break_checksums(bytes: &mut [u8], marker: &[u8]) {
     }
 }
 
-/// Sets the uncompressed size that the local header and the central directory give for
-/// the entry `name`. The data of the entry stays as it is.
 pub fn set_declared_size(bytes: &mut [u8], name: &str, size: u32) {
     let name = name.as_bytes();
     let u16_at =

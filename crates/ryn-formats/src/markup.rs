@@ -1,14 +1,10 @@
-//! A lenient tokenizer for XML and HTML, and a small element tree for XML documents.
-//!
-//! The tokenizer never fails. Malformed markup gives text or is skipped. It does not
-//! check well-formedness, because book files often break the XML rules (for example
-//! with HTML entities such as `&nbsp;` in XHTML).
+//! Never fails on malformed markup: book files often break the XML rules, for example with `&nbsp;`
+//! in XHTML.
 
 use ryn_parse::entities;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Token<'a> {
-    /// A start tag. `name` is as written, for example `dc:title`.
     Start {
         name: &'a str,
         attrs: Vec<(&'a str, String)>,
@@ -17,23 +13,18 @@ pub enum Token<'a> {
     End {
         name: &'a str,
     },
-    /// Text with entities decoded.
     Text(String),
-    /// The raw content of a `<script>` or `<style>` element.
     Raw(&'a str),
 }
 
-/// The most attributes that a start tag keeps. Later attributes of the tag are skipped.
-/// A real tag has a few attributes; the limit keeps a crafted tag with millions of
-/// attributes from taking many times its size in memory.
+/// Later attributes are skipped, so that a crafted tag with millions of them does not take many
+/// times its size in memory.
 pub const MAX_TAG_ATTRIBUTES: usize = 1_024;
 
 pub struct Tokenizer<'a> {
     src: &'a str,
     pos: usize,
-    /// The end-tag name of a raw text element (`script` or `style`) that starts here.
     raw_until: Option<&'static str>,
-    /// The byte offset where the last returned token starts.
     token_start: usize,
 }
 
@@ -47,7 +38,6 @@ impl<'a> Tokenizer<'a> {
         }
     }
 
-    /// The byte range in the source of the token that [`Iterator::next`] returned last.
     pub fn token_range(&self) -> std::ops::Range<usize> {
         self.token_start..self.pos
     }
@@ -56,8 +46,6 @@ impl<'a> Tokenizer<'a> {
         &self.src[self.pos..]
     }
 
-    /// Moves to the end of the first `needle` after `from` bytes, or to the end of the
-    /// source. Returns the text before `needle`.
     fn skip_past(&mut self, from: usize, needle: &str) -> &'a str {
         let start = self.pos + from;
         match self.src[start..].find(needle) {
@@ -81,7 +69,6 @@ impl<'a> Tokenizer<'a> {
     }
 
     fn declaration(&mut self) {
-        // `<!DOCTYPE ...>`, possibly with an internal subset in brackets.
         let (end, _) = declaration_parts(self.rest());
         self.pos += end;
     }
@@ -96,7 +83,6 @@ impl<'a> Tokenizer<'a> {
         (!name.is_empty()).then_some(Token::End { name })
     }
 
-    /// Parses a start tag. Returns `None` and moves to the end if the tag does not end.
     fn start_tag(&mut self) -> Option<Token<'a>> {
         let src = self.src;
         let bytes = src.as_bytes();
@@ -182,13 +168,7 @@ impl<'a> Tokenizer<'a> {
     }
 }
 
-/// The parts of a declaration `<!...>` at the start of `src` (for example a `DOCTYPE`):
-/// the length of the declaration, with its `>`, and the offset of the `[` that starts its
-/// internal subset, if it has one. A `[`, a `]`, or a `>` inside a quoted literal, and
-/// inside a comment or a processing instruction of the subset, is part of that literal,
-/// comment, or instruction, as the XML specification reads it. A quote without its
-/// closing quote is an ordinary character. A declaration without its end runs to the end
-/// of `src`.
+/// Returns the length with the `>`, and the offset of the `[` of the internal subset.
 pub(crate) fn declaration_parts(src: &str) -> (usize, Option<usize>) {
     let bytes = src.as_bytes();
     let after = |from: usize, needle: &[u8]| {
@@ -199,7 +179,6 @@ pub(crate) fn declaration_parts(src: &str) -> (usize, Option<usize>) {
     };
     let mut depth = 0usize;
     let mut subset = None;
-    // Past `<!`, so that the start of a comment is not a comment of the subset.
     let mut i = 2.min(bytes.len());
     while i < bytes.len() {
         match bytes[i] {
@@ -288,7 +267,6 @@ impl<'a> Iterator for Tokenizer<'a> {
                     return Some(token);
                 }
             } else {
-                // A `<` that does not start markup is text.
                 let len = rest[1..].find('<').map_or(rest.len(), |i| i + 1);
                 self.pos += len;
                 return Some(Token::Text(entities::decode(&rest[..len])));
@@ -298,12 +276,11 @@ impl<'a> Iterator for Tokenizer<'a> {
     }
 }
 
-/// Returns the part of a name after the namespace prefix, in ASCII lowercase.
 pub fn local_name(name: &str) -> String {
     name.rsplit(':').next().unwrap_or(name).to_ascii_lowercase()
 }
 
-/// An element of an XML document. Names are local names in ASCII lowercase.
+/// The names are local names in ASCII lowercase.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Element {
     pub name: String,
@@ -317,25 +294,15 @@ pub enum Node {
     Text(String),
 }
 
-/// The most nodes (elements and text nodes) that [`parse_document`] keeps. A node takes
-/// about 72 bytes, also for the 4 bytes of `<a/>`, so a document without a limit takes
-/// about 20 times its size in memory. The largest package file of `corpus/` has about
-/// 2,100 nodes, and a package file of a book with 50,000 chapters has about 200,000.
-/// With this limit, a tree takes at most about 20 MB.
+/// A node takes about 72 bytes, so a tree takes at most about 20 MB. A package file of a book with
+/// 50,000 chapters has about 200,000 nodes.
 pub const MAX_NODES: usize = 250_000;
 
-/// The most attributes that [`parse_document`] keeps in the whole tree. An attribute
-/// takes about 48 bytes and its two strings. The largest package file of `corpus/` has
-/// about 2,500 attributes.
+/// For the whole tree. The largest package file of `corpus/` has about 2,500 attributes.
 pub const MAX_ATTRIBUTES: usize = 1_000_000;
 
-/// Parses a document into a tree. The root is an element named `#document`.
-///
-/// The tree keeps at most [`MAX_NODES`] nodes and [`MAX_ATTRIBUTES`] attributes. If the
-/// document has more nodes, the parse stops there and gives the tree of the part before.
-/// If it has more attributes, the later elements have no attributes.
 pub fn parse_document(src: &str) -> Element {
-    /// The maximum element depth. Deeper elements are flattened into their ancestor.
+    /// Deeper elements are flattened into their ancestor.
     const MAX_DEPTH: usize = 256;
 
     fn close(stack: &mut Vec<Element>) {
@@ -404,7 +371,6 @@ pub fn parse_document(src: &str) -> Element {
 }
 
 impl Element {
-    /// Returns the value of an attribute by local name.
     pub fn attr(&self, name: &str) -> Option<&str> {
         self.attrs
             .iter()
@@ -412,7 +378,6 @@ impl Element {
             .map(|(_, v)| v.as_str())
     }
 
-    /// Returns the text of the element and all its descendants, trimmed.
     pub fn text(&self) -> String {
         let mut out = String::new();
         self.collect_text(&mut out);
@@ -428,7 +393,6 @@ impl Element {
         }
     }
 
-    /// Returns all descendant elements in document order.
     pub fn descendants(&self) -> Vec<&Element> {
         let mut out = Vec::new();
         self.collect_descendants(&mut out);
@@ -444,7 +408,6 @@ impl Element {
         }
     }
 
-    /// Returns the first descendant element with the local name `name`.
     pub fn find(&self, name: &str) -> Option<&Element> {
         self.descendants().into_iter().find(|e| e.name == name)
     }

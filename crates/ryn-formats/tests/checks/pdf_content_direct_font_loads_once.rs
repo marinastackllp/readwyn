@@ -12,12 +12,7 @@ fn stream_object(id: u32, dict: &str, data: &[u8]) -> Vec<u8> {
     out
 }
 
-/// A PDF of one page. The page resources hold the font `/F` as a direct dictionary,
-/// with a ToUnicode CMap that inflates to about 4 MB. The page content selects that
-/// font `tf_count` times.
 fn crafted_pdf(tf_count: usize) -> Vec<u8> {
-    // The CMap: a codespace range, then about 4 MB of number tokens that the parser
-    // must read.
     let mut cmap = b"1 begincodespacerange <00> <FF> endcodespacerange\n".to_vec();
     cmap.extend(std::iter::repeat_n(b"0 ".as_slice(), 2 * 1024 * 1024).flatten());
     cmap.extend_from_slice(b"\n1 beginbfchar <41> <0041> endbfchar\n");
@@ -47,10 +42,6 @@ fn crafted_pdf(tf_count: usize) -> Vec<u8> {
     out
 }
 
-/// One load of the font is cheap enough. 4,000 loads of it (one for each `Tf`) take
-/// many minutes: each inflates 4 MB and parses 2 million tokens. The page must load the
-/// font once. A run under nextest took 1.4 s of CPU time (2026-12-18), so the budget is
-/// about ten times that.
 #[test]
 fn sec_direct_font_dictionary_loads_once_per_page() {
     let bytes = crafted_pdf(4_000);

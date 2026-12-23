@@ -1,63 +1,44 @@
-//! Decodes the images of a PDF: a JPEG (`DCTDecode`) stays as it is; other images
-//! become 8-bit pixels (gray or RGB, with alpha from a soft mask or a stencil mask).
-
 use super::document::{Decoded, Document};
 use super::object::{Dict, Object, Stream};
 use crate::FormatError;
 
-/// The largest image, in pixels, that the decoder accepts. The CCITT decoder applies
-/// it to the `Columns` and `Rows` of its parameters too.
+/// The largest image that the decoder accepts.
 pub(super) const MAX_PIXELS: u64 = 64 * 1024 * 1024;
 
-/// The most components that a colour space can have: ISO 32000 allows at most 32
-/// colorants in a `DeviceN` space.
+/// ISO 32000 allows at most 32 colorants in a `DeviceN` space.
 const MAX_COMPONENTS: usize = 32;
 
-/// The most 8-bit samples that the decoder unpacks for one image: the samples of the
-/// largest CMYK image (`MAX_PIXELS` × 4). A `DeviceN` image of more colorants must be
-/// smaller, so that a hostile file cannot make the decoder fill gigabytes.
+/// The 8-bit samples of the largest CMYK image. A `DeviceN` image of more colorants must be
+/// smaller.
 const MAX_SAMPLES: u64 = MAX_PIXELS * 4;
 
-/// The share of its declared data that a pixel image must hold: at least one
-/// `MIN_DATA_SHARE`th. A shorter image is an error and is not padded to its declared
-/// size. Each image without a JPEG, JPEG 2000, or CCITT filter of `corpus/` holds all of
-/// its data; padding an empty stream to 64 million pixels costs a hostile file nothing
-/// and the decoder hundreds of megabytes.
+/// A large image must hold at least one `MIN_DATA_SHARE`th of its declared data: padding an empty
+/// stream costs a hostile file nothing and the decoder hundreds of megabytes.
 const MIN_DATA_SHARE: u64 = 16;
 
-/// The declared data, in bytes, up to which a short image is still padded: a small
-/// image with a few missing bytes stays an image.
+/// The declared bytes up to which a short image is still padded: a small image with a few missing
+/// bytes stays an image.
 const MAX_PADDED_IMAGE: u64 = 64 * 1024;
 
-/// The bytes that the filters of the lookup stream of an `Indexed` colour space may give
-/// together: 64 KiB. The table holds at most 256 colours of at most `MAX_COMPONENTS`
-/// components, 8 KiB. A lookup stream that decodes to more gives no table. Many images
-/// can share one lookup stream, and each image decodes it again: 1,000 images of one
-/// pixel that shared a stream of 250 MiB inflated 250 GB.
+/// The decoded bytes of one lookup stream. A table needs at most 8 KiB, and many images can share
+/// one stream that each decodes again.
 const MAX_LOOKUP_BYTES: u64 = 64 * 1024;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum PdfImage {
-    /// The JPEG data of a `DCTDecode` image, byte for byte. `soft_mask` holds the alpha
-    /// channel of a soft mask, if the image has one.
     Jpeg {
         data: Vec<u8>,
         width: u32,
         height: u32,
-        /// The JPEG holds CMYK data (Adobe JPEGs are often inverted).
         cmyk: bool,
     },
-    /// 8-bit pixels, row by row: 1 (gray), 2 (gray and alpha), 3 (RGB), or 4 (RGB and
-    /// alpha) bytes each.
     Pixels {
         width: u32,
         height: u32,
         channels: u8,
         data: Vec<u8>,
     },
-    /// Palette indices, packed as the PDF stores them: `bits` bits a pixel (1, 2, 4, or
-    /// 8), each row starting on a new byte. `palette` holds the color of every possible
-    /// index, `channels` bytes each (1 for gray, 3 for RGB).
+    /// Each row of `data` starts on a new byte. `palette` holds a color for every possible index.
     Indexed {
         width: u32,
         height: u32,
@@ -69,7 +50,6 @@ pub enum PdfImage {
 }
 
 impl PdfImage {
-    /// The image as 8-bit pixels: an indexed image becomes the colors of its indices.
     pub fn into_pixels(self) -> PdfImage {
         let PdfImage::Indexed {
             width,
@@ -107,17 +87,13 @@ impl PdfImage {
     }
 }
 
-/// A color space, reduced to how its components become RGB or gray.
 #[derive(Debug, Clone)]
 enum ColorSpace {
     Gray,
     Rgb,
     Cmyk,
     Lab,
-    /// A base space and a lookup table of base components.
     Indexed(Box<ColorSpace>, Vec<u8>, usize),
-    /// A space with `n` components that is shown with its alternate space; without an
-    /// alternate, as gray from the first component (inverted: ink).
     Other(usize, Option<Box<ColorSpace>>),
 }
 
@@ -132,9 +108,6 @@ impl ColorSpace {
         }
     }
 
-    /// The space and every space under it have between 1 and `MAX_COMPONENTS`
-    /// components. A `DeviceN` space without colorants has no first component to show,
-    /// and one with too many colorants makes the samples of an image too large.
     fn is_valid(&self) -> bool {
         match self {
             ColorSpace::Gray | ColorSpace::Rgb | ColorSpace::Cmyk | ColorSpace::Lab => true,
@@ -155,7 +128,6 @@ impl ColorSpace {
         }
     }
 
-    /// Writes the color of 8-bit components `c` as gray (1 byte) or RGB (3 bytes).
     fn write(&self, c: &[u8], out: &mut Vec<u8>) {
         match self {
             ColorSpace::Gray => out.push(c[0]),
@@ -167,7 +139,6 @@ impl ColorSpace {
                 }
             }
             ColorSpace::Lab => {
-                // A rough L*a*b* to sRGB conversion (D65 white point).
                 let l = f64::from(c[0]) * 100.0 / 255.0;
                 let a = f64::from(c[1]) - 128.0;
                 let b = f64::from(c[2]) - 128.0;
@@ -206,7 +177,6 @@ impl ColorSpace {
             }
             ColorSpace::Other(n, Some(alt)) if alt.components() == *n => alt.write(c, out),
             ColorSpace::Other(_, Some(alt)) => {
-                // A tint: the first component as ink in the alternate space.
                 let ink = 255 - c[0];
                 match alt.components() {
                     1 => alt.write(&[ink], out),
@@ -259,8 +229,6 @@ fn color_space(doc: &Document, object: Option<&Object>, depth: usize) -> ColorSp
                     let base = color_space(doc, items.get(1), depth + 1);
                     let table = match items.get(3).map(|o| doc.resolve(o)) {
                         Some(Object::String(s)) => s.clone(),
-                        // Only the bytes of the table: a lookup stream that decodes to
-                        // more is no table, and each image that uses it decodes it again.
                         Some(Object::Stream(s)) => doc
                             .decode_stream_within(s, MAX_LOOKUP_BYTES)
                             .unwrap_or_default(),
@@ -289,13 +257,12 @@ fn color_space(doc: &Document, object: Option<&Object>, depth: usize) -> ColorSp
     }
 }
 
-/// Reads `bits`-wide samples from `row` and scales them to 8 bits.
 fn samples(row: &[u8], bits: usize, count: usize, out: &mut Vec<u8>, raw: bool) {
     match bits {
         8 => out.extend_from_slice(&row[..count.min(row.len())]),
         16 => out.extend(row.chunks(2).take(count).map(|p| p[0])),
         1 => {
-            // Eight samples a byte, without a division for each.
+            // Without a division for each sample.
             let one = if raw { 1 } else { 255 };
             let full = count / 8;
             for b in 0..full {
@@ -319,7 +286,6 @@ fn samples(row: &[u8], bits: usize, count: usize, out: &mut Vec<u8>, raw: bool) 
                 let bit = i * bits;
                 let byte = row.get(bit / 8).copied().unwrap_or(0);
                 let value = u16::from(byte >> (8 - bits - bit % 8)) & max;
-                // An index (raw) keeps its value; a color scales to 0..255.
                 out.push(if raw {
                     value as u8
                 } else {
@@ -331,12 +297,10 @@ fn samples(row: &[u8], bits: usize, count: usize, out: &mut Vec<u8>, raw: bool) 
     }
 }
 
-/// An image dictionary key, also in the abbreviated form of inline images.
 fn key<'d>(doc: &'d Document, dict: &'d Dict, long: &[u8], short: &[u8]) -> Option<&'d Object> {
     doc.get(dict, long).or_else(|| doc.get(dict, short))
 }
 
-/// The unpacked samples of an image: one 8-bit value per component.
 struct Samples {
     data: Vec<u8>,
 }
@@ -369,7 +333,6 @@ fn unpack(
     Samples { data: out }
 }
 
-/// Applies a `Decode` array to 8-bit samples (only an inverted range matters here).
 fn apply_decode(doc: &Document, dict: &Dict, samples: &mut Samples, components: usize) {
     let Some(decode) = key(doc, dict, b"Decode", b"D").and_then(Object::as_array) else {
         return;
@@ -394,8 +357,6 @@ impl Document {
         self.decode_image(&stream.dict, stream, true)
     }
 
-    /// Decodes an inline image: its dictionary (abbreviated keys allowed) and its raw
-    /// data.
     pub fn inline_image(&self, dict: &Dict, data: &[u8]) -> Result<PdfImage, FormatError> {
         let mut expanded = Dict::default();
         for (k, v) in &dict.0 {
@@ -443,7 +404,6 @@ impl Document {
             // Not UI text: an error of the reader of the file format, for developers.
             .ok_or_else(|| FormatError::Malformed("an image has no height".into()))?
             as usize;
-        // An overflow of the product is larger than the limit too.
         if (width as u64)
             .checked_mul(height as u64)
             .is_none_or(|pixels| pixels > MAX_PIXELS)
@@ -526,15 +486,12 @@ impl Document {
             ));
         }
         let components = space.components();
-        // `MAX_PIXELS` and `MAX_COMPONENTS` keep the product far below `u64::MAX`.
         if (width as u64) * (height as u64) * (components as u64) > MAX_SAMPLES {
             return Err(FormatError::Unsupported(
                 // Not UI text: an error of the reader of the file format, for developers.
                 "an image with more samples than the limit".into(),
             ));
         }
-        // The declared data: whole rows of `bits` bits a sample. `MAX_SAMPLES` and the
-        // limit of 16 bits keep the product far below `u64::MAX`.
         let declared = (width as u64 * components as u64 * bits as u64).div_ceil(8) * height as u64;
         if declared > MAX_PADDED_IMAGE
             && (data.len() as u64).saturating_mul(MIN_DATA_SHARE) < declared
@@ -546,8 +503,6 @@ impl Document {
             )));
         }
         let raw = matches!(space, ColorSpace::Indexed(..));
-        // An indexed image without a soft mask stays packed: a scanned page of two
-        // colors takes one bit a pixel, not three bytes.
         let soft_mask = allow_mask && matches!(self.get(dict, b"SMask"), Some(Object::Stream(_)));
         if raw && !stencil && !soft_mask && matches!(bits, 1 | 2 | 4 | 8) {
             let mut palette = Vec::with_capacity(3 << bits);
@@ -566,11 +521,10 @@ impl Document {
             });
         }
         let mut samples = unpack(&data, width, height, components, bits, raw);
-        // The decoded data is not needed after the unpack: an image at the pixel limit
-        // must not hold its data, its samples, and its pixels at one time.
+        // An image at the pixel limit must not hold its data, its samples, and its pixels at one
+        // time.
         drop(data);
         if stencil {
-            // A stencil mask: sample 0 paints (black) unless Decode is [1 0].
             let inverted = key(self, dict, b"Decode", b"D")
                 .and_then(Object::as_array)
                 .and_then(|d| d.first())
@@ -627,8 +581,6 @@ impl Document {
             }
         };
         let mut channels: u8 = if gray { 1 } else { 3 };
-        // A soft mask of the same size becomes the alpha channel. A mask of another
-        // declared size is not decoded: many small images can share one large mask.
         if allow_mask
             && let Some(Object::Stream(mask)) = self.get(dict, b"SMask")
             && self.declared_size(&mask.dict) == Some((width, height))
@@ -660,8 +612,6 @@ impl Document {
         })
     }
 
-    /// The declared width and height of an image dictionary (abbreviated keys allowed),
-    /// if both are positive.
     fn declared_size(&self, dict: &Dict) -> Option<(usize, usize)> {
         let side = |long: &[u8], short: &[u8]| {
             key(self, dict, long, short)
@@ -672,11 +622,6 @@ impl Document {
         Some((side(b"Width", b"W")?, side(b"Height", b"H")?))
     }
 
-    /// The pixels that the decode of an image of this dictionary makes at most, from its
-    /// declared size: the pixels of the image, and of its soft mask if the mask has the
-    /// same size. The decode itself refuses an image over [`MAX_PIXELS`]: such an image
-    /// counts as [`MAX_PIXELS`]. A caller that decodes many images at one time keeps
-    /// their memory within a limit with this count.
     pub(super) fn declared_pixels(&self, dict: &Dict) -> u64 {
         let Some((width, height)) = self.declared_size(dict) else {
             return 0;

@@ -1,6 +1,3 @@
-//! A font keeps at most `MAX_FONT_NAME` bytes of its name, and reads at most
-//! `MAX_DIFFERENCES` entries of its `Differences` array.
-
 use super::*;
 
 fn font(source: &str) -> Font {
@@ -11,8 +8,6 @@ fn font(source: &str) -> Font {
 
 #[test]
 fn sec_long_font_name_is_cut() {
-    // The text of a page compares the faces of two glyphs by their names. (A hostile
-    // file has two names of 4 MiB that differ in their last byte.)
     let name = "N".repeat(100_000);
     let f = font(&format!(
         "%PDF-1.4\n1 0 obj << /Type /Font /Subtype /Type1 /BaseFont /{name} >> endobj"
@@ -22,8 +17,6 @@ fn sec_long_font_name_is_cut() {
 
 #[test]
 fn sec_differences_after_the_limit_are_not_read() {
-    // Code 66 gets /A only after `MAX_DIFFERENCES` other entries: the font does not read
-    // that far, and code 66 keeps the text of the standard encoding.
     let filler = "0 ".repeat(MAX_DIFFERENCES);
     let f = font(&format!(
         "%PDF-1.4\n1 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica \

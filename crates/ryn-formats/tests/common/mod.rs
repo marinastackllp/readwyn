@@ -6,8 +6,6 @@ use std::path::PathBuf;
 
 use ryn_fixtures::books::{BookSpec, cover_jpeg, paragraphs};
 
-/// Writes `bytes` to `name` in a new temporary directory. Keep the directory alive
-/// while the file is in use.
 pub fn write_temp(name: &str, bytes: &[u8]) -> (tempfile::TempDir, PathBuf) {
     let dir = tempfile::tempdir().expect("a temporary directory");
     let path = dir.path().join(name);
@@ -15,7 +13,6 @@ pub fn write_temp(name: &str, bytes: &[u8]) -> (tempfile::TempDir, PathBuf) {
     (dir, path)
 }
 
-/// An English book with all metadata fields and a cover.
 pub fn full_spec() -> BookSpec {
     let mut spec = BookSpec::new("The Left Hand of Darkness", "Ursula K. Le Guin");
     spec.authors.push("Second Author".to_owned());
@@ -49,8 +46,6 @@ pub fn tamil_spec() -> BookSpec {
     spec
 }
 
-/// A book with several chapters and several thousand words, so that a MOBI file spans
-/// several 4096-byte text records.
 pub fn long_spec() -> BookSpec {
     let mut spec = BookSpec::new("A Long Book", "Some Author");
     spec.chapters = (0..6)

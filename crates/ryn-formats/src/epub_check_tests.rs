@@ -119,8 +119,6 @@ fn many_problems_keep_their_limit_and_a_count_of_the_rest() {
 
 #[test]
 fn many_missing_targets_of_the_contents_take_linear_time() {
-    // 60,000 links of the NCX to files that the archive does not have, each twice. A
-    // search of the list for each repeat compares about 3.6 x 10^9 paths.
     let mut ncx = String::from("<ncx><navMap>");
     for round in 0..2 {
         for i in 0..60_000 {
@@ -166,7 +164,6 @@ fn the_check_reads_at_most_16_mib_of_an_entry() {
             ("OEBPS/c.xhtml", "<html/>"),
         ])
     };
-    // A method within the first 16 MiB counts; a method after them is never read.
     assert!(check(files(&encrypted(1024 * 1024)).path()).unwrap().drm);
     let past = 16 * 1024 * 1024;
     assert!(!check(files(&encrypted(past)).path()).unwrap().drm);

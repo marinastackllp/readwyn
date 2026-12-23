@@ -1,7 +1,3 @@
-//! A glyph that starts more than `MAX_OFF_PAGE` units outside its page is no text of the
-//! page (a line of a million glyphs that runs off the page made one word of a million
-//! characters).
-
 use super::*;
 
 const DOC: &str = "%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n\
@@ -46,7 +42,6 @@ fn sec_a_glyph_far_outside_the_page_is_no_text_of_the_page() {
 
 #[test]
 fn sec_a_line_that_runs_off_the_page_ends_near_the_page() {
-    // 200,000 glyphs of about 4.4 units each: a line of almost 900,000 units.
     let content = format!("BT /F1 10 Tf 72 700 Td {} ET", "(a) Tj ".repeat(200_000));
     let texts = spans(&content);
     let letters: usize = texts.iter().map(|t| t.len()).sum();

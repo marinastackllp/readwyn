@@ -1,6 +1,3 @@
-//! The encodings of a text file: UTF-16 without a byte order mark, a declared
-//! Windows-1251, invalid bytes beside valid UTF-8, and the byte order mark of UTF-32.
-
 use super::*;
 
 fn utf16le(text: &str) -> Vec<u8> {
@@ -40,9 +37,7 @@ fn the_byte_order_mark_of_utf32_is_not_the_mark_of_utf16() {
     let mut big = b"\0\0\xFE\xFF".to_vec();
     big.extend(utf32(text, true));
     assert_eq!(decode_text_file(&big), text);
-    // Without a mark, the `<?` of the declaration gives the form.
     assert_eq!(decode_text_file(&utf32(text, false)), text);
-    // UTF-16 with its mark stays UTF-16.
     let mut sixteen = b"\xFF\xFE".to_vec();
     sixteen.extend(utf16le("ab"));
     assert_eq!(decode_text_file(&sixteen), "ab");
@@ -54,7 +49,6 @@ fn a_declared_encoding_is_followed() {
     chapter.extend_from_slice(b"\xCF\xF0\xE8\xE2\xE5\xF2 \xEC\xE8\xF0");
     chapter.extend_from_slice(b"</p></body></html>");
     assert!(decode_text_file(&chapter).contains("<p>Привет мир</p>"));
-    // A charset of a `meta` element, without an XML declaration.
     let mut html = b"<html><head><meta charset='koi8-r'></head><body>".to_vec();
     html.extend_from_slice(b"\xF0\xD2\xC9\xD7\xC5\xD4");
     assert!(decode_text_file(&html).ends_with("<body>Привет"));
@@ -71,7 +65,6 @@ fn invalid_bytes_beside_valid_utf8_become_replacement_characters_only() {
         "{text}"
     );
     assert!(text.contains("Café \u{FFFD}"), "{text}");
-    // Without a declaration too.
     let mut bare = "Zoë ".as_bytes().to_vec();
     bare.push(0x80);
     assert_eq!(decode_text_file(&bare), "Zoë \u{FFFD}");

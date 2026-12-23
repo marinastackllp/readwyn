@@ -75,7 +75,6 @@ fn fonts_of_one_document_share_their_streams() {
         Font::load_with(&doc, dict, &streams)
     };
     let (a, b) = (load(1), load(2));
-    // The one ToUnicode stream decodes and parses once: both fonts hold its CMap.
     assert!(Arc::ptr_eq(
         a.to_unicode.as_ref().unwrap(),
         b.to_unicode.as_ref().unwrap()

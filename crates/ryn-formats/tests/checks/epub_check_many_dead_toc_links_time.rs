@@ -1,7 +1,3 @@
-//! The file checks of Library health report each missing target of a table of contents
-//! once, with a set of the targets, so an EPUB whose NCX has very many dead links checks
-//! in linear time.
-
 use std::fmt::Write as _;
 use std::io::{Cursor, Write};
 use std::time::Duration;
@@ -9,8 +5,6 @@ use std::time::Duration;
 use ryn_formats::epub_check::check;
 use zip::write::SimpleFileOptions;
 
-/// The links of the NCX, each to its own missing file. The NCX has about 13 MB, under
-/// `MAX_READ` (16 MiB), and fewer nodes than `MAX_NODES` (250,000).
 const LINKS: usize = 140_000;
 
 fn epub(files: &[(&str, &str)]) -> tempfile::NamedTempFile {
@@ -29,7 +23,6 @@ fn epub(files: &[(&str, &str)]) -> tempfile::NamedTempFile {
 fn sec_an_ncx_with_many_dead_links_checks_in_time() {
     let container = r#"<container><rootfiles><rootfile full-path="OEBPS/content.opf"/></rootfiles></container>"#;
     let opf = r#"<package version="2.0"><manifest><item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/></manifest><spine toc="ncx"/></package>"#;
-    // Paths of one length with a long shared folder, as a book with deep folders has.
     let folder = "chapters/".repeat(7);
     let mut ncx = String::from("<ncx><navMap>");
     for i in 0..LINKS {
@@ -45,17 +38,11 @@ fn sec_an_ncx_with_many_dead_links_checks_in_time() {
     ]);
     let path = file.path().to_owned();
 
-    // The CPU time (`ryn_test_rules::cpu`): the work took 2.8 s under nextest on
-    // 2026-12-18, so the budget is about ten times that.
-    // A check in which each link searches every earlier missing target
-    // takes quadratic time.
     let broken = ryn_test_rules::cpu::within(
         Duration::from_secs(30),
         &format!("the file check of an EPUB whose NCX has {LINKS} links to missing files"),
         move || check(&path).map(|health| health.broken.len()).ok(),
     );
-    // The check keeps the first 100 problems and one line with the count of the rest
-    // (`MAX_PROBLEMS`).
     assert_eq!(
         broken,
         Some(101),

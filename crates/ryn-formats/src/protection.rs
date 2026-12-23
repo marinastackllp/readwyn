@@ -1,6 +1,3 @@
-//! The copy protection of a book file: only whether the file has it. Readwyn never opens
-//! or removes it, so a book with it does not come into a library.
-
 use std::fs::File;
 use std::io::{BufReader, Read};
 use std::path::Path;
@@ -14,24 +11,10 @@ use crate::meta::decode_text_file;
 use crate::palm::{self, Header};
 use crate::{FormatError, pdf};
 
-/// The files that only an EPUB with copy protection has, by their lowercase names:
-/// `rights.xml` of a book of the Kobo store, and the license of Readium LCP.
 const PROTECTION_FILES: [&str; 2] = ["rights.xml", "meta-inf/license.lcpl"];
 
-/// The name of the file of an EPUB that lists its encrypted files, in lowercase.
 const ENCRYPTION: &str = "meta-inf/encryption.xml";
 
-/// True if the book file at `path` has copy protection:
-///
-/// - EPUB, KEPUB, OEB: it has one of [`PROTECTION_FILES`], or its
-///   `META-INF/encryption.xml` names an algorithm that is not font obfuscation.
-/// - MOBI, AZW, AZW3: record 0 gives an encryption or a list of DRM vouchers.
-/// - PDF: its trailer has `Encrypt`. The app does not read such a PDF, also if it opens
-///   without a password elsewhere.
-/// - A comic has none.
-///
-/// It reads the list of the entries of a ZIP file and at most one entry, and the head of a
-/// MOBI. A file that is no whole book gives an error.
 pub fn is_protected(path: &Path, format: Format) -> Result<bool, FormatError> {
     match format {
         Format::Epub | Format::Oeb => epub(path),
@@ -86,7 +69,6 @@ fn mobi(path: &Path) -> Result<bool, FormatError> {
     Ok(header.is_protected())
 }
 
-/// Reads `file` on, until `bytes` holds `end` bytes or the file ends.
 fn read_to(file: &mut File, bytes: &mut Vec<u8>, end: u64) -> std::io::Result<()> {
     let more = end.saturating_sub(bytes.len() as u64);
     file.take(more).read_to_end(bytes).map(|_| ())

@@ -1,13 +1,7 @@
-//! The expansion of the `bfrange` entries of a ToUnicode CMap must take time in proportion
-//! to the number of codes, not to the number of codes times the number of ranges.
-
 use std::time::Duration;
 
 use crate::pdf::cmap::CMap;
 
-/// A ToUnicode CMap with 4 `bfrange` sections of 32,768 ranges each. Each range holds
-/// one 3-byte code, and each code maps to "A". The ranges expand to 131,072 codes, the
-/// limit of the expansion. The code of range N is found only after N earlier ranges.
 fn many_single_code_ranges() -> Vec<u8> {
     let mut data = String::from("1 begincodespacerange <000000> <FFFFFF> endcodespacerange\n");
     let mut code = 0u32;

@@ -1,6 +1,3 @@
-//! The spine image of a book file: an image item of the EPUB manifest whose file name or
-//! id holds the word "spine".
-
 mod common;
 
 use std::path::{Path, PathBuf};
@@ -10,13 +7,10 @@ use common::write_temp;
 use ryn_api::Format;
 use ryn_formats::read_spine;
 
-/// The folder `corpus` of the private files (`ryn_test_rules::private`), or `None` after a
-/// skip if the private files are absent. The caller returns.
 fn corpus() -> Option<PathBuf> {
     ryn_test_rules::private::file("corpus")
 }
 
-/// Every EPUB file of the folder `corpus`, in a stable order.
 fn corpus_epubs(corpus: &Path) -> Vec<PathBuf> {
     let mut out = Vec::new();
     let mut folders = vec![corpus.to_owned()];
@@ -44,8 +38,6 @@ fn png(width: u32, height: u32) -> Vec<u8> {
     bytes.into_inner()
 }
 
-/// An EPUB with the manifest `items` (inside `<manifest>`), the metadata `metadata`, and
-/// the other `entries` under `OPS/`.
 fn epub(metadata: &str, items: &str, entries: &[(&str, Vec<u8>)]) -> Vec<u8> {
     let opf = format!(
         r#"<?xml version="1.0"?>
@@ -158,7 +150,6 @@ fn a_spine_must_be_three_times_as_high_as_wide() {
 #[test]
 fn the_cover_is_never_the_spine() {
     let tall = png(20, 100);
-    // The cover named by the metadata, and the cover-image item.
     let items = r#"<item id="spine" href="spine.png" media-type="image/png"/>"#;
     let meta = r#"<meta name="cover" content="spine"/>"#;
     assert_eq!(
@@ -171,7 +162,6 @@ fn the_cover_is_never_the_spine() {
         spine_of(&epub("", items, &[("spine.png", tall.clone())])),
         None
     );
-    // An image named for the cover and the spine.
     let items = r#"<item id="s" href="cover-spine.png" media-type="image/png"/>"#;
     assert_eq!(
         spine_of(&epub("", items, &[("cover-spine.png", tall)])),

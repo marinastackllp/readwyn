@@ -3,8 +3,6 @@ use std::time::Duration;
 
 use ryn_formats::pdf::{PdfDocument, extract_text};
 
-/// A PDF of numbered objects: each `(id, body)` becomes `id 0 obj body endobj`. The
-/// trailer names object 1 as the catalog.
 fn pdf(objects: &[(u32, String)]) -> Vec<u8> {
     let mut out = b"%PDF-1.4\n".to_vec();
     for (id, body) in objects {
@@ -21,26 +19,18 @@ fn stream(dict: &str, data: &str) -> String {
     )
 }
 
-/// Writes `bytes` to a file in the temporary folder. The file stays; a later run
-/// overwrites it.
 fn temp_file(name: &str, bytes: &[u8]) -> PathBuf {
     let path = std::env::temp_dir().join(format!("ryn-hardening-{}-{name}", std::process::id()));
     std::fs::write(&path, bytes).expect("the file writes");
     path
 }
 
-/// Runs `work` within the budget of CPU time of these tests (`ryn_test_rules::cpu`). The
-/// works took 1 ms to 0.91 s under nextest on 2026-12-18, so the budget is about ten times
-/// the most.
 fn finishes<T: Send + 'static>(what: &str, work: impl FnOnce() -> T + Send + 'static) -> T {
     ryn_test_rules::cpu::within(Duration::from_secs(10), what, work)
 }
 
 #[test]
 fn fuzz_extract_text_ends_for_a_composite_font_whose_cmap_has_an_empty_code() {
-    // A ToUnicode CMap without codespace ranges and with a bfrange of empty codes:
-    // the code length of every string is 0, so the decoder of `pdf/text.rs` must
-    // still move forward.
     let bytes = pdf(&[
         (1, "<< /Type /Catalog /Pages 2 0 R >>".into()),
         (
@@ -68,9 +58,6 @@ fn fuzz_extract_text_ends_for_a_composite_font_whose_cmap_has_an_empty_code() {
 
 #[test]
 fn fuzz_page_links_with_page_number_destinations_finish_in_bounded_time() {
-    // 2,000 pages share one Annots array of 3,000 links. Each link names a page by a
-    // number that no page has. A link must not search all pages: 2,000 × 3,000 ×
-    // 2,000 steps do not finish.
     const PAGES: u32 = 2000;
     const LINKS: usize = 3000;
     let kids: Vec<String> = (0..PAGES).map(|i| format!("{} 0 R", 10 + i)).collect();
@@ -102,9 +89,6 @@ fn fuzz_page_links_with_page_number_destinations_finish_in_bounded_time() {
 
 #[test]
 fn fuzz_repeated_form_xobjects_do_not_multiply_placed_images_without_a_limit() {
-    // A form places one image 200 times; the page runs the form 2,000 times. The page
-    // must not record 400,000 images: with a form that a flate stream inflates to
-    // megabytes, the same file asks for gigabytes.
     let bytes = pdf(&[
         (1, "<< /Type /Catalog /Pages 2 0 R >>".into()),
         (
@@ -142,9 +126,6 @@ fn fuzz_repeated_form_xobjects_do_not_multiply_placed_images_without_a_limit() {
 
 #[test]
 fn fuzz_repeated_contents_references_do_not_multiply_the_page_content_without_a_limit() {
-    // The Contents array of the page names the same stream 2,000 times. The page
-    // must not run it 2,000 times into 400,000 placed images: with a stream that a
-    // flate filter inflates to 256 MB, the same file asks for terabytes.
     let contents = vec!["6 0 R"; 2000].join(" ");
     let bytes = pdf(&[
         (1, "<< /Type /Catalog /Pages 2 0 R >>".into()),

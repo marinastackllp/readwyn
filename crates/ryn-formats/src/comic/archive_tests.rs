@@ -1,13 +1,9 @@
 use super::*;
 
-/// The comic `name` of `corpus/comics` of the private files (`ryn_test_rules::private`), or
-/// `None` after a skip if the private files are absent. The caller returns.
 fn corpus(name: &str) -> Option<std::path::PathBuf> {
     ryn_test_rules::private::file(&format!("corpus/comics/{name}"))
 }
 
-/// Makes a CB7 with `7zz` in `dir` from `files` (name, bytes). `7zz` stores the
-/// entries in the byte order of their names. `None` if `7zz` is missing.
 pub(crate) fn make_cb7(dir: &Path, files: &[(&str, Vec<u8>)]) -> Option<std::path::PathBuf> {
     let src = dir.join("src");
     for (name, bytes) in files {
@@ -27,8 +23,6 @@ pub(crate) fn make_cb7(dir: &Path, files: &[(&str, Vec<u8>)]) -> Option<std::pat
     Some(out)
 }
 
-/// Five pages whose byte order is the reverse of their natural order, with the bytes
-/// of five corpus pages. `None` after a skip ([`corpus`]): the caller returns.
 pub(crate) fn reversed_pages() -> Option<Vec<(&'static str, Vec<u8>)>> {
     let mut lantern = ZipPages::open(&corpus("the-lantern-keeper-1.cbz")?).unwrap();
     let pages = ["9.jpg", "80.jpg", "700.jpg", "6000.jpg", "50000.jpg"]
@@ -81,7 +75,6 @@ fn a_7z_in_reverse_order_spills_the_waiting_pages_to_files() {
     };
     let (mut archive, listing) =
         Archive::open(&path, Format::Cb7, Probe::List, &Limits::DEFAULT).unwrap();
-    // The stored order is the reverse of the reading order.
     let stored: Vec<&str> = sevenz(&mut archive)
         .archive
         .files
@@ -143,13 +136,11 @@ fn the_first_error_of_a_7z_pass_stops_it() {
 
 #[test]
 fn an_error_of_the_system_stays_an_io_error_and_another_error_is_a_malformed_file() {
-    // A disk error (EIO is 5 on Linux and macOS) is a fault of the computer.
     let disk = std::io::Error::from_raw_os_error(5);
     assert!(matches!(
         read_failed("the page p1.jpg does not read", disk),
         FormatError::Io(e) if e.raw_os_error() == Some(5)
     ));
-    // An entry that ends too early is a fault of the file.
     let cut = std::io::Error::new(std::io::ErrorKind::UnexpectedEof, "the entry ends");
     assert!(matches!(
         read_failed("the page p1.jpg does not read", cut),

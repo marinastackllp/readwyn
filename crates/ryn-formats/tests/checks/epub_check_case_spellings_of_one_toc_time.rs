@@ -1,11 +1,3 @@
-//! The file check of Library health reads each table of contents once,
-//! also when the manifest names one file in many ASCII case spellings: the check finds a
-//! file in any ASCII case, so each spelling names the same archive entry.
-//!
-//! The book: one NCX of about 1.8 MB with 20,000 entries, and a manifest with 3,000 NCX
-//! items whose hrefs are 3,000 case spellings of the name of that one file. A check that
-//! reads the file once takes well under a second, also in a debug build.
-
 use std::io::{Cursor, Write};
 use std::sync::mpsc;
 use std::time::Duration;
@@ -13,16 +5,11 @@ use std::time::Duration;
 use ryn_formats::epub_check::check;
 use zip::write::SimpleFileOptions;
 
-/// The name of the NCX in the archive, in lowercase. It has 18 letters, so it has more
-/// than 3,000 case spellings.
 const NCX: &str = "tableofcontents.ncx";
-/// The manifest items that name the NCX, each in another case spelling.
 const SPELLINGS: usize = 3_000;
-/// The entries of the NCX.
 const ENTRIES: usize = 20_000;
 const TIME_LIMIT: Duration = Duration::from_secs(30);
 
-/// The `i`-th case spelling of `name`: letter `j` is upper case if bit `j` of `i` is set.
 fn spelling(name: &str, i: usize) -> String {
     let mut letter = 0;
     name.chars()
@@ -99,7 +86,6 @@ fn sec_case_spellings_of_one_table_of_contents_check_in_bounded_time() {
              the check reads, parses, and walks the same file once for each spelling"
         )
     });
-    // Every spelling names a file of the archive, and every entry names the chapter.
     assert_eq!(
         broken,
         Some(Vec::new()),

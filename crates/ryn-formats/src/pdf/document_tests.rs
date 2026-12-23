@@ -51,7 +51,6 @@ fn decodes_filters() {
         run_length_decode(b"\x02abc\xFEz\x80", MAX_STREAM_SIZE).unwrap(),
         b"abczzz"
     );
-    // "-----A---B" with 9-bit codes: the example of the PDF specification.
     assert_eq!(
         lzw_decode(
             &[0x80, 0x0B, 0x60, 0x50, 0x22, 0x0C, 0x0C, 0x85, 0x01],
@@ -65,10 +64,8 @@ fn decodes_filters() {
 
 #[test]
 fn undoes_predictors() {
-    // PNG: a row with Sub, a row with Up.
     let data = vec![1, 10, 5, 2, 1, 1];
     assert_eq!(unpredict(12, 1, 8, 2, data).unwrap(), [10, 15, 11, 16]);
-    // Paeth and Average.
     let data = vec![3, 8, 8, 4, 1, 1];
     assert_eq!(unpredict(15, 1, 8, 2, data).unwrap(), [8, 12, 9, 13]);
     assert_eq!(unpredict(2, 1, 8, 3, vec![5, 1, 1]).unwrap(), [5, 6, 7]);
@@ -76,8 +73,6 @@ fn undoes_predictors() {
 
 #[test]
 fn loads_an_object_whose_string_holds_an_object_header() {
-    // The first parse of object 1 ends at `2 0 obj` inside its string and fails;
-    // the second parse reads the whole object.
     let pdf = b"%PDF-1.4\n1 0 obj << /Title (see 2 0 obj and the trailer) >> endobj\n\
 trailer << /Root 1 0 R /Info 1 0 R >>\n%%EOF";
     let doc = Document::load(pdf).unwrap();
@@ -88,12 +83,7 @@ trailer << /Root 1 0 R /Info 1 0 R >>\n%%EOF";
     assert!(!doc.objects.contains_key(&2));
 }
 
-/// A string or a dictionary that never ends after each of 300,000 keywords. A load that
-/// searched the rest of the file for the end of each one would read about 4 × 10^11 bytes:
-/// the lexer reads byte by byte in a debug build, below 1 GB/s, so more than 400 s of a
-/// CPU. The three linear loads take 8.7 s of CPU time in a quiet run (2026-12-18). The
-/// budget of 90 s of CPU time (`ryn_test_rules::cpu`) is about 10 times that: a budget of
-/// 30 s failed under the load of the T3 server.
+/// The loads take 8.7 s of CPU time; a budget of 30 s failed under load.
 #[test]
 fn unterminated_strings_after_keywords_load_in_linear_time() {
     ryn_test_rules::cpu::within(
@@ -105,7 +95,6 @@ fn unterminated_strings_after_keywords_load_in_linear_time() {
                 for _ in 0..300_000 {
                     pdf.extend_from_slice(unit);
                 }
-                // No `)` or `>` follows, so no string of the units ends.
                 pdf.extend_from_slice(b"\n9 0 obj 42 endobj\n");
                 let doc = Document::load(&pdf).unwrap();
                 assert_eq!(doc.object(9), &Object::Int(42));
@@ -136,7 +125,6 @@ fn decoders_stop_at_the_stream_cap() {
         unpredict(12, 1, 8, 3, vec![0, 1, 2, 3, 2, 1]).unwrap(),
         [1, 2, 3, 2, 2, 3]
     );
-    // Run length: 128 bytes of input repeat one byte 128 times each.
     let runs: Vec<u8> = std::iter::repeat_n([0x81u8, b'x'], 64).flatten().collect();
     assert_eq!(
         run_length_decode(&runs, MAX_STREAM_SIZE).unwrap().len(),
@@ -146,8 +134,6 @@ fn decoders_stop_at_the_stream_cap() {
 
 #[test]
 fn a_huge_predictor_row_from_one_byte_stays_small() {
-    // 16 colours of 8 bits and 2^24 columns: one row of exactly 256 MiB, at the cap.
-    // One byte of input must not pad to a whole row.
     ryn_test_rules::cpu::within(
         std::time::Duration::from_secs(1),
         "two rows of 256 MiB from four bytes",
@@ -172,8 +158,6 @@ fn a_chain_of_filters_shares_one_output_limit() {
         encoder.finish().unwrap()
     };
     let flate = || Object::Name(b"FlateDecode".to_vec());
-    // The inner stream holds 600 bytes and is about 611 bytes itself: each of the two
-    // stages fits in 1,000 bytes, the two stages together do not.
     let inner = zlib(&[b'a'; 600]);
     let chain = Stream {
         dict: Dict(vec![(
@@ -192,8 +176,6 @@ fn a_chain_of_filters_shares_one_output_limit() {
     assert_eq!(doc.decode_chain(&single, 1000).unwrap().data, [b'a'; 600]);
     assert!(doc.decode_chain(&single, 599).is_err());
 
-    // Flate, then run length: 16 bytes inflate, then repeat to 1,024 bytes. The run
-    // length stage gets only the room that the Flate stage left.
     let runs: Vec<u8> = std::iter::repeat_n([0x81u8, b'x'], 8).flatten().collect();
     let name = |n: &[u8]| Object::Name(n.to_vec());
     let flate_runs = Stream {
@@ -209,7 +191,6 @@ fn a_chain_of_filters_shares_one_output_limit() {
         [b'x'; 1024]
     );
 
-    // Flate, then LZW: 9 bytes inflate, then decode to 10 bytes.
     let lzw = [0x80u8, 0x0B, 0x60, 0x50, 0x22, 0x0C, 0x0C, 0x85, 0x01];
     let flate_lzw = Stream {
         dict: Dict(vec![(
@@ -224,7 +205,6 @@ fn a_chain_of_filters_shares_one_output_limit() {
         b"-----A---B"
     );
 
-    // Each stage stops at its own limit, not only at the check after the stage.
     assert!(run_length_decode(&runs, 1023).is_err());
     assert_eq!(run_length_decode(&runs, 1024).unwrap().len(), 1024);
     assert!(run_length_decode(b"\x02abc", 2).is_err());

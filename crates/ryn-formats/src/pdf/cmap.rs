@@ -1,12 +1,8 @@
-//! CMaps: the ToUnicode CMap of a font, and the encoding CMap of a composite font that
-//! maps character codes to CIDs.
-
 use std::collections::{BTreeMap, HashMap};
 
 use super::encoding::glyph_text;
 use super::object::{Lexer, Object, Token};
 
-/// The destination of a `bfrange`: a first value, or one value per code.
 enum RangeTarget {
     First(Vec<u16>),
     Each(Vec<String>),
@@ -18,54 +14,36 @@ pub struct CMap {
     chars: HashMap<Vec<u8>, String>,
     ranges: Vec<(Vec<u8>, Vec<u8>, RangeTarget)>,
     cid_chars: HashMap<Vec<u8>, u32>,
-    /// `(first code, last code, first CID)` of each `cidrange` entry.
     cid_ranges: Vec<(Vec<u8>, Vec<u8>, u32)>,
-    /// The CMap uses (`usecmap`) a predefined Identity CMap.
     pub uses_identity: bool,
-    /// The `bfrange` entries as disjoint pieces, made once after parsing.
     range_index: RangeIndex,
-    /// The `cidrange` entries as disjoint pieces, made once after parsing.
     cid_index: RangeIndex,
-    /// The text of each code that a `bfrange` covers, made once after parsing, so that
-    /// a lookup does not compute it. `None` if the ranges are too large: a lookup then
-    /// uses `range_index`.
     range_texts: Option<HashMap<Vec<u8>, Option<String>>>,
 }
 
 /// The largest number of codes that the ranges of a CMap can expand to.
 const MAX_RANGE_CODES: u64 = 1 << 17;
 
-/// The most UTF-16 units of the text of one code: 256, the 512 bytes that ISO 32000
-/// allows for a destination string of a ToUnicode CMap. A `bfchar` or `bfrange`
-/// destination with more units maps no text. Each code of a range gets a copy of its
-/// destination, so one range of 65,536 codes with a destination of 262,145 units asked
-/// for 16 GiB.
+/// The most UTF-16 units of the text of one code: the 512 bytes that ISO 32000 allows for a
+/// destination string.
 const MAX_CODE_TEXT_UNITS: usize = 256;
 
-/// The most bytes of text that the expansion of the ranges of a CMap makes: 8 MiB. A
-/// CMap whose ranges would take more is not expanded, and a lookup computes the text
-/// of its code. A real ToUnicode CMap maps some thousand codes to a few characters each.
+/// The most bytes of text that the expansion of the ranges of a CMap makes. A larger CMap is not
+/// expanded.
 const MAX_RANGE_TEXT_BYTES: usize = 8 * 1024 * 1024;
 
-/// The largest number of codespace ranges that a CMap keeps. The CMap format allows 100
-/// entries in one `begincodespacerange` section, and real CMaps have a few. Each code of
-/// the text checks every codespace range, so a CMap with very many sections must not
-/// make each code slow.
+/// The most codespace ranges of a CMap. Each code of the text checks every one of them; real CMaps
+/// have a few.
 const MAX_CODESPACE_RANGES: usize = 1024;
 
-/// Disjoint pieces of codes, keyed by `(code length, first value)`, with the last value
-/// and the index of the range that holds them. Where ranges overlap, the first range
+/// `(code length, first value)` to `(last value, index of the range)`, disjoint. The first range
 /// that holds a code decides.
 type RangeIndex = BTreeMap<(usize, u32), (u32, usize)>;
 
-/// Indexes ranges `(first code, last code)` in time `n log n`, so that neither the
-/// expansion of the ranges nor a lookup scans every range for each code. A later
-/// range gets only the codes that no earlier range holds. A range with a code longer than
-/// 4 bytes, or with a first code after its last code, holds no code.
 fn index_ranges<'a>(ranges: impl Iterator<Item = (&'a [u8], &'a [u8])>) -> RangeIndex {
     let mut pieces = RangeIndex::new();
-    // The codes that earlier ranges hold, as intervals `(length, first) -> last` that
-    // neither overlap nor touch.
+    // The codes of the earlier ranges, `(length, first) -> last`, as intervals that neither overlap
+    // nor touch.
     let mut covered: BTreeMap<(usize, u32), u32> = BTreeMap::new();
     for (index, (lo_code, hi_code)) in ranges.enumerate() {
         let (Some(lo), Some(hi)) = (code_value(lo_code), code_value(hi_code)) else {
@@ -75,10 +53,8 @@ fn index_ranges<'a>(ranges: impl Iterator<Item = (&'a [u8], &'a [u8])>) -> Range
             continue;
         }
         let len = lo_code.len();
-        // The first code of the range that no earlier range holds, if it is at most `hi`.
         let mut next = u64::from(lo);
         let (mut merged_lo, mut merged_hi) = (lo, hi);
-        // The interval that starts at or before `lo`, if it holds or touches `lo`.
         let before = covered
             .range((len, 0)..=(len, lo))
             .next_back()
@@ -91,7 +67,6 @@ fn index_ranges<'a>(ranges: impl Iterator<Item = (&'a [u8], &'a [u8])>) -> Range
             merged_hi = merged_hi.max(end);
             next = next.max(u64::from(end) + 1);
         }
-        // The intervals that start inside the range, or just after its end.
         let later: Vec<(u32, u32)> = match lo.checked_add(1) {
             Some(from) => covered
                 .range((len, from)..=(len, hi.saturating_add(1)))
@@ -102,7 +77,6 @@ fn index_ranges<'a>(ranges: impl Iterator<Item = (&'a [u8], &'a [u8])>) -> Range
         for (start, end) in later {
             covered.remove(&(len, start));
             if u64::from(start) > next {
-                // `lo <= next < start <= hi + 1`, so the gap ends at most at `hi`.
                 pieces.insert((len, next as u32), (start - 1, index));
             }
             next = next.max(u64::from(end) + 1);
@@ -116,7 +90,6 @@ fn index_ranges<'a>(ranges: impl Iterator<Item = (&'a [u8], &'a [u8])>) -> Range
     pieces
 }
 
-/// The range of `index` that holds `code`, and the value of the code.
 fn find(index: &RangeIndex, code: &[u8]) -> Option<(usize, u32)> {
     let value = code_value(code)?;
     let (&(len, _), &(hi, range)) = index.range(..=(code.len(), value)).next_back()?;
@@ -266,9 +239,6 @@ impl CMap {
         cmap
     }
 
-    /// The text of each code of the ranges; the first range that holds a code decides.
-    /// The work is in proportion to the number of codes: each code is computed once,
-    /// from the piece of `range_index` that holds it.
     fn expand_ranges(&self) -> Option<HashMap<Vec<u8>, Option<String>>> {
         let total: u64 = self
             .range_index
@@ -279,8 +249,6 @@ impl CMap {
             return None;
         }
         let mut out = HashMap::with_capacity(total as usize);
-        // The bytes of the texts so far: past `MAX_RANGE_TEXT_BYTES`, the CMap is not
-        // expanded.
         let mut bytes = 0usize;
         for (&(len, lo), &(hi, range)) in &self.range_index {
             for value in lo..=hi {
@@ -296,8 +264,6 @@ impl CMap {
         Some(out)
     }
 
-    /// The CID of a code, for an encoding CMap. A code whose CID would be past `u32`
-    /// has no CID.
     pub fn cid(&self, code: &[u8]) -> Option<u32> {
         if let Some(&cid) = self.cid_chars.get(code) {
             return Some(cid);
@@ -311,8 +277,6 @@ impl CMap {
         self.uses_identity.then_some(value)
     }
 
-    /// Returns the length of the code at the start of `bytes`: the shortest codespace
-    /// range that matches. Without codespace ranges, the length of the mapped codes.
     pub fn code_length(&self, bytes: &[u8]) -> Option<usize> {
         let matching = self
             .codespace
@@ -336,7 +300,6 @@ impl CMap {
         self.lookup_ref(code).map(std::borrow::Cow::into_owned)
     }
 
-    /// The text of a code, borrowed from the CMap where possible.
     pub fn lookup_ref(&self, code: &[u8]) -> Option<std::borrow::Cow<'_, str>> {
         use std::borrow::Cow;
         if let Some(text) = self.chars.get(code) {
@@ -351,13 +314,11 @@ impl CMap {
         }
     }
 
-    /// The text of a code from the first range that holds it.
     fn lookup_ranges(&self, code: &[u8]) -> Option<String> {
         let (range, value) = find(&self.range_index, code)?;
         self.range_text(range, value)
     }
 
-    /// The text of the code `value` in the range at `range` of `ranges`.
     fn range_text(&self, range: usize, value: u32) -> Option<String> {
         let (lo, _, target) = self.ranges.get(range)?;
         let offset = value.checked_sub(code_value(lo)?)?;

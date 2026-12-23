@@ -1,7 +1,3 @@
-// This test uses 1,000 pages that share one array of 1,500 link annotations by reference.
-// Without a limit, the link lists hold 1,500,000 links. A document must not give more than
-// MAX_TOTAL_LINKS links in total.
-
 use std::fmt::Write as _;
 
 use ryn_formats::pdf::PdfDocument;

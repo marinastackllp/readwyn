@@ -1,13 +1,8 @@
 use crate::pdf::document::Document;
 use crate::pdf::object::{Dict, Object, Stream};
 
-/// The largest decoded stream that the reader accepts (`MAX_STREAM_SIZE` of
-/// `crates/ryn-formats/src/pdf/document.rs`).
 const LIMIT: u64 = 256 * 1024 * 1024;
 
-/// Writes LZW codes most significant bit first, as the PDF LZWDecode filter reads
-/// them, and keeps the code width in step with the table of the decoder
-/// (EarlyChange 1).
 struct LzwWriter {
     out: Vec<u8>,
     acc: u64,
@@ -63,9 +58,6 @@ impl LzwWriter {
 
 #[test]
 fn sec_lzw_decode_output_is_capped() {
-    // Code 0, then the codes 258..=4095, each one code past the end of the table
-    // (the KwKwK case): entry N is N - 256 zero bytes, so entry 4095 is 3,839 bytes.
-    // Then code 4095 again and again: each 12-bit code gives 3,839 bytes.
     let repeats = 82_000u32;
     let mut writer = LzwWriter::new();
     writer.emit(0);

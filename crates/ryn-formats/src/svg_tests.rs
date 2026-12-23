@@ -1,6 +1,3 @@
-//! The check of an SVG image: a plain page passes; filters, nested layers, and sizes
-//! over the limits are refused before a renderer draws them.
-
 use std::io::Write;
 
 use super::*;
@@ -35,7 +32,6 @@ fn turbulence_with_a_million_octaves_is_too_complex() {
          <rect width=\"800\" height=\"1200\" filter=\"url(#t)\"/>",
     );
     assert_eq!(check_svg(&svg, PAGE_PIXELS), Err(SvgRefusal::TooComplex));
-    // A few octaves are a real texture.
     let svg = page(
         "<filter id=\"t\" x=\"0\" y=\"0\" width=\"100%\" height=\"100%\">\
          <feTurbulence baseFrequency=\"0.9\" numOctaves=\"4\"/></filter>\
@@ -110,7 +106,6 @@ fn an_svgz_page_is_checked_after_its_decompression() {
     gz.write_all(&svg).unwrap();
     let bytes = gz.finish().unwrap();
     assert_eq!(check_svg(&bytes, PAGE_PIXELS), Ok((1600, 2400)));
-    // A gzip of zeros over the limit is refused without its whole decompression.
     let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
     gz.write_all(&vec![b' '; MAX_SVG_BYTES as usize + 10])
         .unwrap();
@@ -118,7 +113,6 @@ fn an_svgz_page_is_checked_after_its_decompression() {
     assert_eq!(check_svg(&bomb, PAGE_PIXELS), Err(SvgRefusal::TooComplex));
 }
 
-/// `depth` nested groups around a rectangle.
 fn nested(depth: usize) -> String {
     format!(
         "{}<rect width=\"10\" height=\"10\"/>{}",
@@ -134,7 +128,6 @@ fn deep_nesting_is_too_complex_also_inside_an_embedded_image() {
         check_svg(&page(&nested(MAX_SVG_DEPTH + 10)), PAGE_PIXELS),
         Err(SvgRefusal::TooComplex)
     );
-    // The same nesting in an SVG image inside the page, as a data URL.
     let inner = format!(
         "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"10\">{}</svg>",
         nested(MAX_SVG_DEPTH + 10)
@@ -148,8 +141,6 @@ fn deep_nesting_is_too_complex_also_inside_an_embedded_image() {
 
 #[test]
 fn a_formula_too_large_for_the_window_gets_a_smaller_copy_of_the_same_drawing() {
-    // MathJax draws a formula in units of 1000 to the em, and gives those units as
-    // pixels: 15,000 x 3,000 px is 180,000,000 pixels at the scale of the window.
     let formula = "<svg xmlns=\"http://www.w3.org/2000/svg\" style=\"vertical-align: -0.5ex\" \
                    width=\"15000px\" height=\"3000px\" viewBox=\"0 -750 15000 3000\">\
                    <path d=\"M0 0H15000V2250H0Z\"/></svg>";
@@ -161,20 +152,17 @@ fn a_formula_too_large_for_the_window_gets_a_smaller_copy_of_the_same_drawing() 
     let (copy, (width, height)) = shrink_svg(formula.as_bytes(), limit).unwrap();
     assert_eq!(check_svg(&copy, limit), Ok((width, height)));
     assert!(u64::from(width) * u64::from(height) <= limit);
-    // The proportions stay, and the drawing keeps its view box.
     assert_eq!(width / height, 5);
     let text = String::from_utf8(copy).unwrap();
     assert!(text.contains("viewBox=\"0 -750 15000 3000\""), "{text}");
     assert!(!text.contains("15000px"), "{text}");
 
-    // A drawing without a view box gets one of its old size.
     let plain = "<svg xmlns=\"http://www.w3.org/2000/svg\" height=\"3000\" width=\"15000\">\
                  <rect width=\"15000\" height=\"3000\"/></svg>";
     let text = String::from_utf8(shrink_svg(plain.as_bytes(), limit).unwrap().0).unwrap();
     assert!(text.contains("viewBox=\"0 0 15000 3000\""), "{text}");
     assert!(check_svg(text.as_bytes(), limit).is_ok());
 
-    // A drawing that fits stays as it is; a refusal of another kind stays.
     let small = page("<rect width=\"800\" height=\"1200\"/>");
     assert_eq!(shrink_svg(&small, limit), Ok((small.clone(), (1600, 2400))));
     assert_eq!(shrink_svg(b"not svg", limit), Err(SvgRefusal::NotSvg));

@@ -6,7 +6,6 @@ const ENTRY: &str = "OPS/text/aaaaaaaaaaaaaaaaaaaa.xhtml";
 
 const VARIANTS: usize = 64;
 
-/// The href of variant `i`: bit `k` of `i` puts letter `k` of the file name in upper case.
 fn variant(i: usize) -> String {
     let name: String = (0..20)
         .map(|k| if i >> k & 1 == 1 { 'A' } else { 'a' })
@@ -14,9 +13,6 @@ fn variant(i: usize) -> String {
     format!("text/{name}.xhtml")
 }
 
-/// An EPUB with one large document and a manifest of `VARIANTS` items whose hrefs differ
-/// from its name only in ASCII case. Returns the file and the total uncompressed size of
-/// its entries.
 fn crafted_book() -> (tempfile::NamedTempFile, usize) {
     let mut items = String::new();
     let mut spine = String::new();
@@ -53,10 +49,6 @@ fn crafted_book() -> (tempfile::NamedTempFile, usize) {
     (file, total)
 }
 
-/// One archive entry is parsed at most once, whatever the number of manifest hrefs that
-/// differ from its name only in ASCII case. The text of all chapters can then never be
-/// longer than the uncompressed archive. Without this, a book of a few hundred KB makes
-/// the reader decompress and keep one 256 MB entry once for each href.
 #[test]
 fn sec_case_variant_hrefs_do_not_reparse_one_entry() {
     let (file, archive_bytes) = crafted_book();

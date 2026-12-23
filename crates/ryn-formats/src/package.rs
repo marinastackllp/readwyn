@@ -1,12 +1,5 @@
-//! Writes the details of a book into the package document (OPF) of an EPUB: the copy of
-//! the book that "Send to device" gives a Kobo carries the details of the library.
-//!
-//! The rewrite changes only the `metadata` element. It replaces the titles, the creators,
-//! the publishers, the descriptions, the series (calibre's `meta` elements and the EPUB 3
-//! collection), and, if the details give a language, the languages, with every `meta`
-//! element that refines one of them. Every other part of the document stays byte for
-//! byte: the identifiers (an obfuscated font is keyed by the unique identifier), the
-//! manifest, the spine, and the guide.
+//! Changes only `metadata`, and keeps the identifiers: the unique identifier is the key of an
+//! obfuscated font.
 
 use std::collections::HashSet;
 
@@ -15,27 +8,20 @@ use ryn_parse::escape::xml;
 
 use crate::markup::{Token, Tokenizer, local_name};
 
-/// The details of a book that a send writes into its package document.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct PackageDetails {
     pub title: String,
-    /// The authors in order. An empty list writes no creator.
     pub authors: Vec<String>,
-    /// `None` writes no series.
     pub series: Option<SeriesRef>,
-    /// `None` writes no publisher.
     pub publisher: Option<String>,
-    /// A BCP 47 tag, for example `en`. `None` keeps the languages of the document.
+    /// A BCP 47 tag. `None` keeps the languages of the document.
     pub language: Option<String>,
-    /// Plain text. `None` writes no description.
     pub description: Option<String>,
 }
 
-/// The namespace of the Dublin Core elements.
 // Not UI text: a namespace of XML.
 const DC: &str = "http://purl.org/dc/elements/1.1/";
 
-/// The number of a book in its series as a package document writes it: `2`, `2.5`.
 pub fn series_number_text(index: f64) -> String {
     if index.is_finite() && index.fract() == 0.0 && index.abs() < 1e15 {
         format!("{}", index as i64)
@@ -44,7 +30,6 @@ pub fn series_number_text(index: f64) -> String {
     }
 }
 
-/// A child of `metadata` that the details replace, by its local name and attributes.
 fn replaced(name: &str, attrs: &[(&str, String)], details: &PackageDetails) -> bool {
     let attr = |key: &str| {
         attrs
@@ -66,7 +51,6 @@ fn replaced(name: &str, attrs: &[(&str, String)], details: &PackageDetails) -> b
     }
 }
 
-/// The ID that a `meta` element refines, without the `#`.
 fn refined<'a>(attrs: &'a [(&str, String)]) -> Option<&'a str> {
     attrs
         .iter()
@@ -74,22 +58,16 @@ fn refined<'a>(attrs: &'a [(&str, String)]) -> Option<&'a str> {
         .and_then(|(_, v)| v.trim().strip_prefix('#'))
 }
 
-/// The parts of the `metadata` element that the first walk finds.
 #[derive(Default)]
 struct Found {
-    /// The IDs of the replaced elements: a `meta` element that refines one goes too.
     ids: HashSet<String>,
-    /// The prefix of the `metadata` element (`opf` of `opf:metadata`), for the new `meta`
-    /// elements.
     prefix: Option<String>,
-    /// The major version of the package, from its `version` attribute.
     epub3: bool,
     has_metadata: bool,
 }
 
 fn find(opf: &str, details: &PackageDetails) -> Found {
     let mut found = Found::default();
-    // The depth of elements inside `metadata`: 0 is outside, 1 is the element itself.
     let mut depth = 0usize;
     for token in Tokenizer::new(opf) {
         match token {
@@ -125,7 +103,6 @@ fn find(opf: &str, details: &PackageDetails) -> Found {
             Token::End { name } if depth > 0 => {
                 depth -= 1;
                 if depth == 0 && local_name(name) != "metadata" {
-                    // An end tag that does not match: the walk keeps going outside.
                     break;
                 }
             }
@@ -135,7 +112,6 @@ fn find(opf: &str, details: &PackageDetails) -> Found {
     found
 }
 
-/// The new elements of the details, each on its own line, indented as `indent`.
 fn new_elements(details: &PackageDetails, found: &Found, dc_bound: bool, indent: &str) -> String {
     let dc = if dc_bound {
         String::new()
@@ -203,8 +179,6 @@ fn new_elements(details: &PackageDetails, found: &Found, dc_bound: bool, indent:
         .collect()
 }
 
-/// Removes the whitespace at the end of `out` back to the end of the last tag, so that a
-/// removed element leaves no empty line.
 fn trim_line(out: &mut String) {
     let kept = out.trim_end_matches([' ', '\t', '\r', '\n']).len();
     if out[..kept].ends_with('>') {
@@ -212,8 +186,6 @@ fn trim_line(out: &mut String) {
     }
 }
 
-/// The package document `opf` with `details` in its `metadata` element. `None` if the
-/// document has no `metadata` element with an end tag: the caller keeps the document.
 pub fn set_package_details(opf: &str, details: &PackageDetails) -> Option<String> {
     let found = find(opf, details);
     if !found.has_metadata {
@@ -223,11 +195,10 @@ pub fn set_package_details(opf: &str, details: &PackageDetails) -> Option<String
         opf.contains(&format!("xmlns:dc=\"{DC}\"")) || opf.contains(&format!("xmlns:dc='{DC}'"));
     let mut out = String::with_capacity(opf.len() + 1024);
     let mut tokens = Tokenizer::new(opf);
-    // The end of the source that `out` holds. Comments and declarations, which give no
-    // token, are copied with the text between the tokens.
+    // The end of the source that `out` holds. Comments and declarations give no token, so the text
+    // between the tokens is copied too.
     let mut copied = 0usize;
     let mut depth = 0usize;
-    // While a replaced element is skipped: the depth at which it ends.
     let mut skip_to: Option<usize> = None;
     let mut inserted = false;
     while let Some(token) = tokens.next() {
@@ -282,8 +253,6 @@ pub fn set_package_details(opf: &str, details: &PackageDetails) -> Option<String
                 }
                 if depth == 0 && !inserted {
                     inserted = true;
-                    // The new elements go before the end tag, indented as the line of
-                    // the end tag and one step more.
                     trim_line(&mut out);
                     let line_start = between.rfind('\n').map_or(between.len(), |i| i + 1);
                     let outer = &between[line_start..];

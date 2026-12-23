@@ -1,7 +1,3 @@
-//! Which images the window may decode as they are: the window decodes a picture in full
-//! with the `image` crate, which inflates the colour profile of a PNG, keeps each text
-//! chunk, and keeps each frame of an animation.
-
 use std::io::Write;
 
 use super::*;
@@ -10,7 +6,6 @@ fn chunk(out: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
     out.extend_from_slice(&(data.len() as u32).to_be_bytes());
     out.extend_from_slice(kind);
     out.extend_from_slice(data);
-    // The walk reads no checksum.
     out.extend_from_slice(&[0; 4]);
 }
 
@@ -20,8 +15,6 @@ fn zlib(data: &[u8]) -> Vec<u8> {
     encoder.finish().unwrap()
 }
 
-/// A grey PNG of 60 x 90 pixels with the chunks `extra` between its header and its image
-/// data, and the chunks `after` between its image data and its end.
 fn png_with(extra: &[(&[u8; 4], Vec<u8>)], after: &[(&[u8; 4], Vec<u8>)]) -> Vec<u8> {
     let (width, height) = (60u32, 90u32);
     let mut out = b"\x89PNG\r\n\x1a\n".to_vec();
@@ -62,7 +55,6 @@ fn a_png_with_a_colour_profile_does_not_show_as_it_is() {
     let mut profile = b"zoo profile\0\0".to_vec();
     profile.extend(zlib(&vec![0u8; 1 << 20]));
     assert!(!window_decodes_as_is(&png_with(&[(b"iCCP", profile)], &[])));
-    // Also a small profile: its size in the file does not bound its inflated size.
     let mut small = b"zoo profile\0\0".to_vec();
     small.extend(zlib(&[0u8; 16]));
     assert!(!window_decodes_as_is(&png_with(&[(b"iCCP", small)], &[])));
@@ -72,10 +64,8 @@ fn a_png_with_a_colour_profile_does_not_show_as_it_is() {
 fn a_png_with_many_text_chunks_does_not_show_as_it_is() {
     let many = vec![text("zoo"); MAX_KEPT_PNG_CHUNKS + 1];
     assert!(!window_decodes_as_is(&png_with(&many, &[])));
-    // The text chunks after the image data count too: the window reads them.
     let before = vec![text("zoo"); MAX_KEPT_PNG_CHUNKS];
     assert!(!window_decodes_as_is(&png_with(&before, &[text("zoo")])));
-    // The compressed text chunks count as the plain ones.
     let mut compressed = b"Comment\0\0".to_vec();
     compressed.extend(zlib(b"zoo"));
     let many = vec![(b"zTXt", compressed); MAX_KEPT_PNG_CHUNKS + 1];
@@ -146,7 +136,6 @@ fn a_png_for_the_window_leaves_out_the_profile_and_the_text_chunks() {
     for kind in [b"iCCP", b"tEXt"] {
         assert!(!holds(&clean, kind));
     }
-    // The other chunks keep their bytes: the header, the image data, and the end.
     assert_eq!(clean, png_with(&[], &[]));
     assert_eq!(header(&clean), header(&png));
 }

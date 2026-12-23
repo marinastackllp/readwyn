@@ -1,12 +1,3 @@
-//! The reader of the media overlays finds the manifest item of each spine document with a
-//! map (`Book::overlay_files`), so a package file with a long manifest and a long spine
-//! reads in linear time.
-//!
-//! The book: a manifest of 25,000 documents with paths of about 200 bytes, and a spine of
-//! 250,000 references to the last of them. The package file has about 13 MB, under the
-//! limit of 16 MB (`MAX_PACKAGE_SIZE`). The book has no media overlays, so a linear reader
-//! answers "no clips" at once.
-
 use std::fs;
 use std::io::Write;
 use std::path::Path;
@@ -14,8 +5,6 @@ use std::time::Duration;
 
 const ITEMS: usize = 25_000;
 const SPINE: usize = 250_000;
-/// The budget of CPU time of the read (`ryn_test_rules::cpu`). The read took 1.6 s under
-/// nextest on 2026-12-18, so the budget is about ten times that.
 const BUDGET: Duration = Duration::from_secs(16);
 
 fn write_book(path: &Path) {
@@ -47,7 +36,6 @@ fn write_book(path: &Path) {
     let mut zip = zip::ZipWriter::new(fs::File::create(path).unwrap());
     let stored =
         zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
-    // The document that the spine names, so that the reader opens the book and shows it.
     let chapter = format!("{prefix}{last:05}.xhtml");
     let entries: [(&str, &[u8]); 4] = [
         ("mimetype", b"application/epub+zip"),
@@ -74,8 +62,6 @@ fn sec_the_media_overlays_of_a_long_manifest_and_spine_read_in_bounded_time() {
     let path = dir.path().join("long-manifest.epub");
     write_book(&path);
 
-    // A read in which each spine document searches the whole manifest
-    // (Book::overlay_files) takes many times the budget.
     let clips = ryn_test_rules::cpu::within(
         BUDGET,
         &format!(

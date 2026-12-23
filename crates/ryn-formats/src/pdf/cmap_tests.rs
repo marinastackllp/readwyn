@@ -56,7 +56,6 @@ fn the_first_range_that_holds_a_code_decides() {
     assert_eq!(cmap.lookup(b"\x00\x05").as_deref(), Some("f"));
     assert_eq!(cmap.lookup(b"\x00\x11").as_deref(), Some("B"));
     assert_eq!(cmap.lookup(b"\x00\x13").as_deref(), Some("t"));
-    // The third range holds 0x21 to 0x30 and has one text, for 0x11.
     assert_eq!(cmap.lookup(b"\x00\x21"), None);
     assert_eq!(cmap.lookup(b"\x11"), None);
     assert_eq!(cmap.cid(b"\x00\x11"), Some(101));

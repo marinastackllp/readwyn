@@ -4,9 +4,7 @@ use std::time::Duration;
 use flate2::Compression;
 use flate2::write::ZlibEncoder;
 
-/// The number of `Tf` operators in the content stream (about 160 KB).
 const TF_COUNT: usize = 20_000;
-/// The number of filler tokens `1 ` in the ToUnicode CMap (8 MB inflated).
 const FILLER_TOKENS: usize = 4_000_000;
 
 fn object(out: &mut Vec<u8>, id: u32, body: &[u8]) {
@@ -67,9 +65,7 @@ fn sec_inline_font_is_loaded_once_per_page() {
     let path = dir.join("inline-font.pdf");
     std::fs::write(&path, build_pdf()).unwrap();
 
-    // A work over the budget is `Extractor::font` that reloads the inline font and its
-    // ToUnicode stream at every `Tf`. A run under nextest took 2.7 s to 3.0 s of CPU time
-    // (2026-12-18), and 10.7 s under load, so the budget is about ten times a run.
+    // A run takes 3.0 s of CPU time, and 10.7 s under load.
     let text = ryn_test_rules::cpu::within(
         Duration::from_secs(30),
         &format!("extract_text of {TF_COUNT} `Tf` operators on an inline font"),

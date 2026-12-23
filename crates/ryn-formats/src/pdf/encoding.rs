@@ -1,13 +1,6 @@
-//! PDF text encodings: text strings, the simple-font base encodings, and glyph names.
-
 use crate::meta::decode_cp1252;
 use ryn_parse::entities;
 
-/// Decodes a PDF text string (for example an Info dictionary value). A UTF-16BE,
-/// UTF-16LE, or UTF-8 byte order mark selects that encoding. Without a mark, the
-/// string is PDFDocEncoding. A language escape of a UTF-16 or UTF-8 string (ISO 32000,
-/// 7.9.2.2: an escape character, a language code, an optional country code, and an
-/// escape character) is not a part of the text: the decoder removes it.
 pub fn decode_text_string(bytes: &[u8]) -> String {
     let utf16 = |rest: &[u8], big_endian: bool| -> String {
         let units: Vec<u16> = rest
@@ -37,9 +30,6 @@ pub fn decode_text_string(bytes: &[u8]) -> String {
     text.replace('\0', "")
 }
 
-/// The units of a text string without its language escapes. An escape is `escape`, a
-/// language code of `code` units, an optional country code of `code` units, and
-/// `escape`. An escape character that does not start such an escape stays.
 fn without_language_escapes<T: Copy + PartialEq>(units: &[T], escape: T, code: usize) -> Vec<T> {
     let mut out = Vec::with_capacity(units.len());
     let mut i = 0;
@@ -62,7 +52,6 @@ fn without_language_escapes<T: Copy + PartialEq>(units: &[T], escape: T, code: u
     out
 }
 
-/// Maps a PDFDocEncoding byte to a character. Returns `None` for undefined bytes.
 pub fn pdfdoc_char(b: u8) -> Option<char> {
     const LOW: [char; 8] = [
         '\u{2D8}', '\u{2C7}', '\u{2C6}', '\u{2D9}', '\u{2DD}', '\u{2DB}', '\u{2DA}', '\u{2DC}',
@@ -83,7 +72,6 @@ pub fn pdfdoc_char(b: u8) -> Option<char> {
     }
 }
 
-/// Maps a WinAnsiEncoding (Windows-1252) byte to a character.
 pub fn winansi_char(b: u8) -> char {
     decode_cp1252(&[b]).chars().next().unwrap_or('\u{FFFD}')
 }
@@ -100,8 +88,6 @@ pub fn macroman_char(b: u8) -> char {
     }
 }
 
-/// The glyph names of StandardEncoding at codes 0xA1 to 0xFF (PDF specification, Annex
-/// D). An empty name is an undefined code.
 // Not UI text: the names of glyphs of PDF fonts, data of the file format.
 const STANDARD_HIGH: [&str; 95] = [
     "exclamdown",
@@ -213,7 +199,6 @@ pub fn standard_text(b: u8) -> String {
     }
 }
 
-/// Glyph names that are not HTML entity names.
 fn glyph_name_text(name: &str) -> Option<&'static str> {
     Some(match name {
         "germandbls" => "ß",
@@ -296,7 +281,6 @@ fn glyph_name_text(name: &str) -> Option<&'static str> {
     })
 }
 
-/// The combining marks of the accent names of glyph names such as `udieresis`.
 // Not UI text: the names of glyphs of PDF fonts, data of the file format.
 const ACCENTS: [(&str, char); 15] = [
     ("dieresis", '\u{308}'),
@@ -316,7 +300,6 @@ const ACCENTS: [(&str, char); 15] = [
     ("dotbelow", '\u{323}'),
 ];
 
-/// A letter with an accent, from a glyph name such as `udieresis` or `Scaron`.
 fn accented(name: &str) -> Option<String> {
     use unicode_normalization::UnicodeNormalization;
     let (accent, mark) = ACCENTS.iter().find(|(a, _)| name.ends_with(a))?;
@@ -334,7 +317,6 @@ fn accented(name: &str) -> Option<String> {
     Some([letter, *mark].iter().collect::<String>().nfc().collect())
 }
 
-/// Greek letter glyph names, in the order of the Unicode Greek block.
 // Not UI text: the names of glyphs of PDF fonts, data of the file format.
 const GREEK: [(&str, char); 49] = [
     ("Alpha", 'Α'),
@@ -388,10 +370,8 @@ const GREEK: [(&str, char); 49] = [
     ("omega", 'ω'),
 ];
 
-/// Maps a glyph name (from a `/Differences` array) to its text.
 pub fn glyph_text(name: &[u8]) -> Option<String> {
     let name = std::str::from_utf8(name).ok()?;
-    // A suffix such as `.sc` or `_alt` does not change the character.
     let base = name.split(['.', '_']).next().unwrap_or(name);
     if base.len() == 1 && base.as_bytes()[0].is_ascii_alphabetic() {
         return Some(base.to_owned());
@@ -409,8 +389,7 @@ pub fn glyph_text(name: &[u8]) -> Option<String> {
             .collect::<Result<String, _>>()
             .ok();
     }
-    // Windows PostScript drivers name glyphs `G` and the hex Windows-1252 code, for
-    // example `G41` for "A" and `G92` for "’".
+    // Windows PostScript drivers name glyphs `G` and the hex Windows-1252 code: `G41` is "A".
     if let Some(hex) = base.strip_prefix('G')
         && hex.len() == 2
         && let Ok(code) = u8::from_str_radix(hex, 16)
@@ -494,7 +473,6 @@ pub fn glyph_text(name: &[u8]) -> Option<String> {
             if let Some((_, c)) = GREEK.iter().find(|(n, _)| *n == base) {
                 return Some(c.to_string());
             }
-            // Greek letters with tonos or dieresis, for example `alphatonos`.
             for (suffix, marks) in [
                 ("dieresistonos", "\u{308}\u{301}"),
                 ("tonos", "\u{301}"),

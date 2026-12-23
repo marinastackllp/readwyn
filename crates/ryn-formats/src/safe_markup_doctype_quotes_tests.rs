@@ -1,6 +1,3 @@
-//! A written document loses the whole internal subset of its `DOCTYPE`, also a subset
-//! whose quotes and comments hold `]>`.
-
 use super::*;
 
 #[test]

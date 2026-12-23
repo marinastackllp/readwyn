@@ -1,6 +1,3 @@
-//! Fonts for layout: the text and the advance width of each character code, and the
-//! style of the font (bold, italic, monospace).
-
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -11,30 +8,23 @@ use super::document::Document;
 use super::encoding::{glyph_text, macroman_char, standard_text, winansi_char};
 use super::object::{Dict, Lexer, Object, Stream, Token};
 
-/// The largest CID (the limit that the PDF reference gives for a CID, as for the codes
-/// of a two-byte `Identity-H` encoding). The `W` array of a CIDFont gives no width for a
-/// larger CID, so the width table of a font has at most 65,536 entries.
+/// The largest CID that the PDF reference allows. The `W` array gives no width for a larger one.
 const MAX_CID: i64 = 65_535;
 
-/// The number of CIDs that the `W` array of one CIDFont can name, counted with repeats.
-/// A real font names each of its CIDs once, at most 65,536; this is 16 times that. The
-/// rest of a longer array is ignored, and its CIDs get the default width.
+/// The CIDs that the `W` array of one CIDFont can name, counted with repeats: 16 times the 65,536
+/// of a real font.
 const MAX_CID_WIDTH_ASSIGNMENTS: usize = 16 * 65_536;
 
-/// The most bytes of a `BaseFont` name that a font keeps: 256. ISO 32000 limits a name
-/// to 127 bytes. The text of a page compares the faces of the fonts of two glyphs, so a
-/// name of some megabytes made each glyph compare them.
+/// The most bytes of a `BaseFont` name: ISO 32000 allows 127. Each glyph compares the names of two
+/// fonts.
 const MAX_FONT_NAME: usize = 256;
 
-/// The most entries of a `Differences` array that a simple font reads: 1,024. A real
-/// array has at most 256 names and some codes. Many fonts can share one encoding
-/// dictionary, and each font reads its array: 20,000 fonts that shared an array of
-/// 4,000,000 entries took 8 x 10^10 steps.
+/// The most entries of a `Differences` array: a real one has at most 256 names and some codes. Many
+/// fonts can share one array, and each font reads it.
 pub(super) const MAX_DIFFERENCES: usize = 1024;
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct FontFace {
-    /// The base font name without a subset prefix (`ABCDEF+`).
     pub name: String,
     pub bold: bool,
     pub italic: bool,
@@ -44,7 +34,7 @@ pub struct FontFace {
 #[derive(Debug, Clone, PartialEq)]
 pub struct CodeChar<'a> {
     pub text: std::borrow::Cow<'a, str>,
-    /// The advance width in text space, for a font size of 1.
+    /// In text space, for a font size of 1.
     pub width: f64,
     /// A one-byte code 32: word spacing (`Tw`) applies to it.
     pub word_space: bool,
@@ -53,12 +43,10 @@ pub struct CodeChar<'a> {
 enum Kind {
     Simple {
         text: Vec<String>,
-        /// The width of each code in glyph space.
         widths: Vec<f64>,
     },
     Composite {
         encoding: Option<Arc<CMap>>,
-        /// Widths in glyph space by CID.
         widths: HashMap<u32, f64>,
         default_width: f64,
     },
@@ -68,11 +56,8 @@ pub struct Font {
     pub face: FontFace,
     kind: Kind,
     to_unicode: Option<Arc<CMap>>,
-    /// Glyph space to text space, horizontally: 1/1000, or the `FontMatrix` of a Type3
-    /// font.
+    /// Glyph space to text space: 1/1000, or the `FontMatrix` of a Type3 font.
     width_scale: f64,
-    /// The height of the font's em in text space, for a font size of 1. It is 1, except
-    /// for a Type3 font with an unusual `FontMatrix`.
     pub size_scale: f64,
 }
 
@@ -99,7 +84,6 @@ fn simple(c: char) -> String {
     }
 }
 
-/// Removes a subset prefix: six capital letters and `+`.
 fn strip_subset(name: &str) -> &str {
     match name.split_once('+') {
         Some((prefix, rest))
@@ -111,8 +95,6 @@ fn strip_subset(name: &str) -> &str {
     }
 }
 
-/// The style of a font from its name. TeX font names (`cmbx10`, `cmti10`) have their
-/// own conventions.
 fn style_from_name(name: &str) -> (bool, bool, bool) {
     let lower = name.to_ascii_lowercase();
     let tex = |prefixes: &[&str]| prefixes.iter().any(|p| lower.starts_with(p));
@@ -133,7 +115,6 @@ fn style_from_name(name: &str) -> (bool, bool, bool) {
             "ecsx",
             "lmroman10-bold",
         ]);
-    // The style suffix after the last hyphen, for example `BoldIt` of `MinionPro-BoldIt`.
     let suffix = lower
         .rsplit_once(['-', ','])
         .map(|(_, s)| s)
@@ -152,8 +133,7 @@ fn style_from_name(name: &str) -> (bool, bool, bool) {
     (bold, italic, monospace)
 }
 
-/// Approximate widths (in thousandths of an em) of the ASCII characters of the
-/// standard fonts without embedded metrics: a serif font and a sans-serif font.
+/// Approximate, in thousandths of an em.
 fn standard_width(name: &str, c: char) -> f64 {
     let lower = name.to_ascii_lowercase();
     if lower.contains("courier") || lower.contains("mono") {
@@ -205,9 +185,6 @@ fn standard_width(name: &str, c: char) -> f64 {
     }
 }
 
-/// Reads the built-in encoding of an embedded Type1 font program (`FontFile`): the
-/// `dup <code> /<name> put` entries of its clear-text part. Returns `None` if the program
-/// uses StandardEncoding or has no encoding.
 fn type1_builtin_encoding(program: &[u8]) -> Option<Vec<Option<Vec<u8>>>> {
     let end = find(program, b"eexec").unwrap_or(program.len());
     let start = find(&program[..end], b"/Encoding")?;
@@ -248,20 +225,12 @@ fn find(data: &[u8], needle: &[u8]) -> Option<usize> {
     data.windows(needle.len()).position(|w| w == needle)
 }
 
-/// The built-in encoding of a Type1 font program: the glyph name of each code.
 type BuiltinEncoding = Vec<Option<Vec<u8>>>;
 
-/// The text of each one-byte code that the `cmap` of a TrueType program gives.
 type CodeTexts = Vec<Option<String>>;
 
-/// What the fonts of one document read from their streams, by the address of the stream
-/// in the document: the CMaps (`ToUnicode` and the encoding of a composite font), the
-/// built-in encoding of a Type1 program (`FontFile`), and the text of each code of a
-/// symbolic TrueType program (`FontFile2`). Many font dictionaries can name one stream,
-/// and a stream can decode to hundreds of megabytes, so each stream decodes and parses
-/// once in the document, also when it fails. One value serves one
-/// document, and the document does not change while the value lives, so an address
-/// names one stream.
+/// By the address of the stream: one value serves one document, which does not change while the
+/// value lives.
 #[derive(Default)]
 pub(super) struct FontStreams {
     cmaps: Mutex<HashMap<usize, Option<Arc<CMap>>>>,
@@ -270,8 +239,6 @@ pub(super) struct FontStreams {
 }
 
 impl FontStreams {
-    /// The value of `stream` in `map`, made by `make` if the map has none. Another
-    /// thread can make the same value at the same time: the first copy stays.
     fn cached<T: Clone>(
         map: &Mutex<HashMap<usize, T>>,
         stream: &Stream,
@@ -285,7 +252,6 @@ impl FontStreams {
         map.lock().entry(key).or_insert(value).clone()
     }
 
-    /// The CMap of a `ToUnicode` or an `Encoding` stream.
     fn cmap(&self, doc: &Document, stream: &Stream) -> Option<Arc<CMap>> {
         Self::cached(&self.cmaps, stream, || {
             doc.decode_stream(stream)
@@ -303,7 +269,6 @@ impl FontStreams {
         })
     }
 
-    /// The text of each one-byte code of a TrueType program, through its `cmap`.
     fn truetype_texts(&self, doc: &Document, stream: &Stream) -> Option<Arc<CodeTexts>> {
         Self::cached(&self.truetype, stream, || {
             let data = doc.decode_stream(stream).ok()?;
@@ -314,14 +279,10 @@ impl FontStreams {
 }
 
 impl Font {
-    /// Loads a font. Each load reads the streams of the font again: the fonts of a
-    /// document use `Font::load_with` with one `FontStreams`.
     pub fn load(doc: &Document, dict: &Dict) -> Font {
         Font::load_with(doc, dict, &FontStreams::default())
     }
 
-    /// Loads a font, with the streams that the other fonts of the document read so far
-    /// in `streams`.
     pub(super) fn load_with(doc: &Document, dict: &Dict, streams: &FontStreams) -> Font {
         let subtype = dict
             .get(b"Subtype")
@@ -388,9 +349,6 @@ impl Font {
                 .get(cid_font, b"W")
                 .and_then(Object::as_array)
                 .unwrap_or_default();
-            // Each CID that the `W` array names costs one unit of this budget, also a CID
-            // that an earlier entry already named. A file can repeat one range, or one
-            // reference to a long list, many times.
             let mut budget = MAX_CID_WIDTH_ASSIGNMENTS;
             let mut i = 0;
             while i < items.len() && budget > 0 {
@@ -400,8 +358,6 @@ impl Font {
                 match items.get(i + 1).map(|o| doc.resolve(o)) {
                     Some(Object::Array(list)) => {
                         for (k, w) in list.iter().enumerate() {
-                            // A CID past the largest CID ends the list: the later CIDs
-                            // are larger still.
                             let Some(cid) = i64::try_from(k)
                                 .ok()
                                 .and_then(|k| first.checked_add(k))
@@ -428,7 +384,6 @@ impl Font {
                         ) else {
                             break;
                         };
-                        // Only the CIDs from 0 to `MAX_CID` of the range: at most 65,536.
                         for cid in first.max(0)..=last.min(MAX_CID) {
                             if budget == 0 {
                                 break;
@@ -479,9 +434,8 @@ impl Font {
             ),
             _ => (None, None),
         };
-        // A named base encoding wins over the built-in encoding of the font program, so
-        // the program is decoded only when no such name is given. A program can inflate
-        // to hundreds of megabytes.
+        // A named base encoding wins over the encoding of the font program, so the program is not
+        // decoded: it can inflate to hundreds of megabytes.
         let named = matches!(
             encoding_name,
             Some(b"WinAnsiEncoding" | b"MacRomanEncoding" | b"StandardEncoding")
@@ -506,8 +460,7 @@ impl Font {
             _ if subtype == b"TrueType" => (0..=255u8).map(|b| simple(winansi_char(b))).collect(),
             _ => (0..=255u8).map(standard_text).collect(),
         };
-        // A symbolic TrueType font without an encoding maps its codes through its own
-        // `cmap`: the glyph names (or a Unicode `cmap`) of the program give the text.
+        // A symbolic TrueType font without an encoding maps its codes through its own `cmap`.
         let flags = descriptor
             .and_then(|d| doc.get(d, b"Flags"))
             .and_then(Object::as_int)
@@ -549,7 +502,6 @@ impl Font {
         match doc.get(dict, b"Widths").and_then(Object::as_array) {
             Some(list) => {
                 for (k, w) in list.iter().enumerate() {
-                    // A code past 255 ends the list: the later codes are larger still.
                     let Some(code) = i64::try_from(k)
                         .ok()
                         .and_then(|k| first.checked_add(k))
@@ -572,10 +524,8 @@ impl Font {
             }
             None => {}
         }
-        // The text of each code, with the `ToUnicode` CMap applied once here.
         if let Some(map) = &to_unicode {
             for (code, t) in text.iter_mut().enumerate() {
-                // `text` has one entry for each of the 256 one-byte codes.
                 if let Some(mapped) = map.lookup(&[code as u8]) {
                     *t = mapped;
                 }

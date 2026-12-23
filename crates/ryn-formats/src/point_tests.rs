@@ -7,28 +7,22 @@ const CHAPTER: &str = "<?xml version=\"1.0\"?><html xmlns=\"http://www.w3.org/19
 fn a_point_goes_down_elements_and_text_chunks() {
     let text = ChapterText::parse(CHAPTER).text();
     let at = |s: &str| text[..text.find(s).unwrap()].chars().count();
-    // "The" is the first text of h1, the first child of body (the second child of
-    // html).
     assert_eq!(
         point_for(CHAPTER, at("The Title"), false).as_deref(),
         Some("/1/4/2/1:0")
     );
-    // "stress" is inside em, the first child of the first p.
     assert_eq!(
         point_for(CHAPTER, at("stress"), false).as_deref(),
         Some("/1/4/4/2/1:0")
     );
-    // "and" follows em: the third chunk of p, after the space.
     assert_eq!(
         point_for(CHAPTER, at("and"), false).as_deref(),
         Some("/1/4/4/3:1")
     );
-    // The end of "more." counts the decoded "&" as one unit.
     assert_eq!(
         point_for(CHAPTER, at("more.") + 5, true).as_deref(),
         Some("/1/4/4/3:12")
     );
-    // UTF-16 units: the emoji counts two.
     assert_eq!(
         point_for(CHAPTER, at("end."), false).as_deref(),
         Some("/1/4/6/1:26")

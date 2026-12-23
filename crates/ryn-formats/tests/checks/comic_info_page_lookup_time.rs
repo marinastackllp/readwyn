@@ -5,8 +5,6 @@ use ryn_api::Format;
 use ryn_formats::comic;
 
 const PAGES: usize = 30_000;
-/// The number of `<Page Image="-1"/>` entries of `ComicInfo.xml` (about 9 MB of XML, under
-/// the 16 MB that the reader reads).
 const INFO_PAGES: usize = 500_000;
 
 fn write_crafted_cbz(path: &std::path::Path) {
@@ -43,9 +41,6 @@ fn sec_comic_info_page_lookup_is_not_quadratic() {
     write_crafted_cbz(&path);
 
     let scan_path = path.clone();
-    // Over the budget of CPU time (`ryn_test_rules::cpu`), the page lookup is quadratic.
-    // A run under nextest took 1.5 s to 1.6 s of CPU time (2026-12-18), so the budget is
-    // about ten times that.
     let result = ryn_test_rules::cpu::within(
         Duration::from_secs(20),
         "the scan of a CBZ with many ComicInfo page entries",

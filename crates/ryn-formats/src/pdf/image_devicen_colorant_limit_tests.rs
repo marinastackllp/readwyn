@@ -1,10 +1,7 @@
 use super::*;
 
-/// The colorants of the test image: far more than the 32 of the PDF specification.
 const COLORANTS: usize = 1100;
 
-/// The side of the test image, in pixels. 512 x 512 x 1100 is 288,358,400 samples:
-/// more than the samples of the largest CMYK image (`MAX_PIXELS` x 4).
 const SIDE: usize = 512;
 
 #[test]

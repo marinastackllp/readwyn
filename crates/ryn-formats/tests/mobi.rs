@@ -158,7 +158,6 @@ fn a_file_that_is_not_mobi_is_malformed() {
     ));
 }
 
-/// The bytes of a Palm database of type `kind` with `records`, without a padding.
 fn palm(kind: &[u8; 8], records: &[&[u8]]) -> Vec<u8> {
     let mut out = vec![0u8; 78];
     out[..4].copy_from_slice(b"Palm");
@@ -184,7 +183,6 @@ fn error_of(bytes: &[u8]) -> String {
 #[test]
 fn a_broken_palm_database_is_refused_with_its_reason() {
     assert!(error_of(&[0; 77]).contains("the file is shorter than a PalmDB header"));
-    // The type comes before the record list.
     let mut bytes = palm(b"OTHERXXX", &[]);
     assert!(error_of(&bytes).contains("no BOOKMOBI or TEXtREAd type"));
     bytes[60..68].copy_from_slice(b"BOOKMOBI");
