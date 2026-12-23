@@ -191,18 +191,18 @@ fn a_note_edit_takes_the_id_and_only_the_note_and_an_empty_text_removes_the_note
 
 #[test]
 fn copy_all_takes_the_title_the_authors_and_each_annotation() {
-    let mut book = BookState::default();
-    assert_eq!(book.highlights_copy_text(), None);
+    let mut state = ViewState::default();
+    assert_eq!(state.highlights_copy_text(), None);
     let annotations = vec![
         highlight("h1", HighlightColor::Yellow),
         highlight("h2", HighlightColor::Pink),
     ];
-    book.highlights = Some(HighlightsDialog::of(&detail_of(
+    state.book.highlights = Some(HighlightsDialog::of(&detail_of(
         BookId(1),
         annotations.clone(),
     )));
     assert_eq!(
-        book.highlights_copy_text(),
+        state.highlights_copy_text(),
         Some(ryn_api::notebook::annotations_copy_text(
             "Middlemarch",
             &["George Eliot".to_owned()],

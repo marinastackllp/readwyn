@@ -490,6 +490,25 @@ fn the_selection_popover_looks_up_a_selection_of_one_to_four_words() {
 }
 
 #[test]
+fn a_word_after_the_first_line_break_of_a_chapter_is_looked_up() {
+    use ryn_api::{Inline, RenderBlock};
+    let mut block = crate::reader::layout::tests::paragraph("Second verse", 0);
+    block.inlines.insert(0, Inline::LineBreak);
+    let mut model = model();
+    model.pages.chapters.insert(
+        0,
+        Arc::new(RenderChapter {
+            blocks: vec![RenderBlock::Text(block)],
+            length: 12,
+            ..Default::default()
+        }),
+    );
+    let context = model.lookup_context(0, 0).unwrap();
+    let shown = context.paragraph.chars().nth(context.position as usize);
+    assert_eq!(shown, Some('S'));
+}
+
+#[test]
 fn a_right_click_acts_on_the_kept_selection_the_highlight_or_the_word() {
     let mut model = model();
     model.pages.chapters.insert(

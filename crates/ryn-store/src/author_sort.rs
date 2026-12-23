@@ -3,12 +3,7 @@ use unicode_normalization::UnicodeNormalization;
 /// Sorts before each letter and before a space, so "Le" comes before "Le Guin".
 const SEPARATOR: char = '\u{1}';
 
-const PARTICLES: [&str; 25] = [
-    "al", "bin", "da", "das", "de", "del", "della", "den", "der", "di", "do", "dos", "du", "el",
-    "ibn", "la", "le", "les", "lo", "ten", "ter", "van", "vom", "von", "zu",
-];
-
-const ORGANIZATION_WORDS: [&str; 34] = [
+const ORGANIZATION_WORDS: [&str; 37] = [
     "academy",
     "association",
     "books",
@@ -27,14 +22,17 @@ const ORGANIZATION_WORDS: [&str; 34] = [
     "gmbh",
     "group",
     "inc",
+    "incorporated",
     "institute",
     "library",
+    "limited",
     "llc",
     "llp",
     "ltd",
     "magazine",
     "ministry",
     "museum",
+    "plc",
     "press",
     "publications",
     "publishers",
@@ -78,10 +76,11 @@ fn split_name(name: &str) -> (String, String) {
         .map(str::trim)
         .filter(|p| !p.is_empty())
         .collect();
-    while parts.len() > 1
-        && parts
-            .last()
-            .is_some_and(|p| ryn_parse::names::is_name_suffix(p))
+    if parts.len() > 1 && ryn_parse::names::is_name_ending(parts[0], &parts[1..].join(" ")) {
+        parts.truncate(1);
+    }
+    while let [.., before, after] = parts.as_slice()
+        && ryn_parse::names::is_whole_name(before, after)
     {
         parts.pop();
     }
@@ -113,8 +112,7 @@ fn without_suffixes(name: &str) -> Vec<&str> {
 }
 
 fn is_capital_particle(word: &str) -> bool {
-    word.chars().next().is_some_and(char::is_uppercase)
-        && PARTICLES.contains(&word.to_lowercase().as_str())
+    word.chars().next().is_some_and(char::is_uppercase) && ryn_parse::names::is_name_particle(word)
 }
 
 fn is_organization(name: &str) -> bool {

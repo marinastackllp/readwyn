@@ -250,18 +250,9 @@ pub(crate) fn decide(
     if !choices.is_empty() {
         let reviewed = api.add_reviewed(library, &choices)?;
         report.review.retain(|m| action(m) == AddAction::Skip);
-        merge(report, reviewed);
+        report.append(reviewed);
     }
     Ok(())
-}
-
-fn merge(report: &mut AddReport, more: AddReport) {
-    report.added.extend(more.added);
-    report.duplicates.extend(more.duplicates);
-    report.failed.extend(more.failed);
-    report.skipped.extend(more.skipped);
-    report.added_to.extend(more.added_to);
-    report.review.extend(more.review);
 }
 
 pub(crate) fn add_report(report: &AddReport) -> Value {

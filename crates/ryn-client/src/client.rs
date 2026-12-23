@@ -986,13 +986,16 @@ impl Client {
         self.lib(online)
     }
 
-    fn hand_over_to_agent(&self) -> ApiResult<()> {
+    fn hand_over_to_agent(
+        &self,
+        save_on: impl FnOnce(&Arc<Server>) -> ApiResult<()>,
+    ) -> ApiResult<()> {
         let _switching = self.taking_back.lock();
         let server = match &*self.host.read() {
             Host::InProcess(server) => server.clone(),
             Host::Socket(_) => return Ok(()),
         };
-        server.save_enabled(true)?;
+        save_on(&server)?;
         server.release();
         self.local.close_all();
         // Save the setting first: the server in the app reads it at its start.
@@ -1082,7 +1085,7 @@ impl Client {
             return Ok(false);
         }
         self.take_back_from_agent()?;
-        self.hand_over_to_agent()?;
+        self.hand_over_to_agent(|server| server.turn_on_again())?;
         Ok(true)
     }
 
@@ -2619,7 +2622,7 @@ impl ServerCalls for Client {
                 "client-choose-this-mac-for-server"
             )));
         }
-        self.hand_over_to_agent()
+        self.hand_over_to_agent(|server| server.save_enabled(true))
     }
 
     fn reset_damaged_file(&self, file: ryn_api::DamagedFile) -> ApiResult<()> {

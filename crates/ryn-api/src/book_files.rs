@@ -24,6 +24,15 @@ pub struct AddReport {
 }
 
 impl AddReport {
+    pub fn append(&mut self, other: AddReport) {
+        self.added.extend(other.added);
+        self.duplicates.extend(other.duplicates);
+        self.failed.extend(other.failed);
+        self.skipped.extend(other.skipped);
+        self.review.extend(other.review);
+        self.added_to.extend(other.added_to);
+    }
+
     pub fn dropped_books(&self) -> Vec<BookId> {
         let mut books: Vec<BookId> = Vec::new();
         let all = self

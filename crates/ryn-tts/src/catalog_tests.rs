@@ -86,7 +86,22 @@ fn the_voices_of_a_language_list_natural_first() {
             .all(|v| v.quality == Quality::Standard)
     );
     assert!(voices_for("ja").is_empty());
-    assert_eq!(primary("EN_us"), "en");
+}
+
+#[test]
+fn the_primary_language_has_two_letters() {
+    for (tag, language) in [
+        ("EN_us", "en"),
+        ("en-GB", "en"),
+        ("eng", "en"),
+        ("fra", "fr"),
+        ("pt_BR", "pt"),
+        ("ger", "de"),
+        ("grc", "grc"),
+        ("", ""),
+    ] {
+        assert_eq!(primary(tag), language);
+    }
 }
 
 #[test]

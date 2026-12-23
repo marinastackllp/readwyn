@@ -9,6 +9,10 @@ impl LibraryWindow {
         self.edit.as_mut().filter(|edit| !edit.saving)
     }
 
+    pub(super) fn edit_that_asked(&mut self, asked: &FocusHandle) -> Option<&mut EditSheet> {
+        self.edit_to_change().filter(|edit| edit.focus == *asked)
+    }
+
     pub(super) fn put_back_typing(&mut self, cx: &mut Context<Self>) {
         let Some(edit) = &self.edit else { return };
         for (_, input) in &edit.names {

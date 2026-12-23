@@ -173,10 +173,30 @@ fn white_space_pre_keeps_the_spaces_and_the_line_breaks() {
     assert_eq!(
         shown,
         vec![
-            "Line one|\u{a0}\u{a0}\u{a0}indented||after a blank".to_owned(),
-            "\u{a0}\u{a0}code".to_owned(),
+            "Line one|   indented||after a blank".to_owned(),
+            "  code".to_owned(),
             "one two|three".to_owned(),
         ]
+    );
+    let kept: Vec<&str> = texts(&blocks)
+        .iter()
+        .flat_map(|b| runs(b))
+        .filter(|r| r.style.keep_spaces)
+        .map(|r| r.text.as_str())
+        .collect();
+    assert_eq!(kept.concat(), " ".repeat(5));
+}
+
+#[test]
+fn the_text_of_a_code_block_has_the_spaces_of_the_book() {
+    let code = "def f(a,  b):\n    if a:\n\t\treturn\u{a0}b\t# b\n\n    return\t\t1";
+    let chapter = ryn_api::RenderChapter {
+        blocks: blocks("", &format!("<pre>{code}</pre>")),
+        ..Default::default()
+    };
+    assert_eq!(
+        ryn_api::reading_place::range_text(&chapter, 0..u32::MAX),
+        code
     );
 }
 

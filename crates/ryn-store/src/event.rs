@@ -73,6 +73,8 @@ pub enum Event {
     PageCountSet {
         book: BookId,
         pages: Option<u32>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        estimated: bool,
     },
     WordCountSet {
         book: BookId,

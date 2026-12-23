@@ -95,7 +95,7 @@ fn mut_download_cover_needs_riff_and_webp_for_webp() {
 #[test]
 fn mut_a_page_count_of_zero_is_no_page_count() {
     let http = Arc::new(FakeHttp::new());
-    let body = r#"{"items":[{"id":"ZERO","volumeInfo":{"pageCount":0}}]}"#;
+    let body = r#"{"items":[{"id":"ZERO","volumeInfo":{"title":"Dune","pageCount":0}}]}"#;
     http.on(Method::Get, VOLUMES_URL, Response::ok(body));
     let query = LookupQuery {
         title: "Dune".into(),

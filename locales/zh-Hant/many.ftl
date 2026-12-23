@@ -38,6 +38,14 @@ many-remove-go = { $subject }會連同檔案一起移除。
 many-remove-go-highlights = { $subject }會連同檔案和 { $highlights ->
    *[other] { $highlights } 個螢光標記
 }一起移除。
+many-remove-go-reviews = { $subject }會連同檔案和{ $reviews ->
+   *[other] 你的書評
+}一起移除。
+many-remove-go-highlights-reviews = { $subject }會連同檔案、{ $highlights ->
+   *[other] { $highlights } 個螢光標記
+}和{ $reviews ->
+   *[other] 你的書評
+}一起移除。
 many-remove-copies-stay = 你的 { $kind } 上的副本會保留。
 many-remove-cant-undo = 移除後出現的提示訊息會在幾秒內提供「還原」。之後你就無法將它們找回。釋放書庫的空間時，它們的資料會從磁碟上移除。
 many-remove-button = 移除 { $books }

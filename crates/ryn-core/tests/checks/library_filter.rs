@@ -197,6 +197,7 @@ fn large_library() -> Vec<Event> {
         events.push(Event::PageCountSet {
             book,
             pages: Some((i % 900) as u32),
+            estimated: false,
         });
         if i % 4 != 3 {
             events.push(Event::StatusSet {

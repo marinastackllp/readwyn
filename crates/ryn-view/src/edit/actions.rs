@@ -49,7 +49,11 @@ pub fn lookup_metadata(
     backend: &dyn Backend,
     request: &MetadataRequest,
 ) -> ApiResult<MetadataLookup> {
-    backend.lookup_metadata(&request.library, request.book, Some(&request.query))
+    backend.lookup_metadata(
+        &request.asked.library,
+        request.asked.book,
+        Some(&request.query),
+    )
 }
 
 pub fn save_edit_now(backend: &dyn Backend, request: &SaveRequest) -> ApiResult<EditReport> {

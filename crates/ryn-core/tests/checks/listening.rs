@@ -57,19 +57,23 @@ fn english(env: &Env) -> ryn_api::SpeakLanguage {
 }
 
 fn request(env: &Env, lib: &ryn_api::LibraryId) -> ListenRequest {
-    let book = env.core.open_reader(lib, PIRANESI).unwrap();
+    request_of(env, lib, PIRANESI)
+}
+
+fn request_of(env: &Env, lib: &ryn_api::LibraryId, book: BookId) -> ListenRequest {
+    let opened = env.core.open_reader(lib, book).unwrap();
     ListenRequest {
         source: ListenSource::Book {
             library: lib.clone(),
-            book: PIRANESI,
+            book,
         },
         from: ReadingPosition {
-            chapter: book.chapters[0].clone(),
+            chapter: opened.chapters[0].clone(),
             offset: 0,
         },
         word: false,
-        chapters: book.chapters,
-        language: book.language,
+        chapters: opened.chapters,
+        language: opened.language,
     }
 }
 
@@ -109,6 +113,23 @@ fn without_a_voice_the_row_and_the_reader_offer_the_natural_download() {
         }
         other => panic!("{other:?}"),
     }
+}
+
+#[test]
+fn a_book_whose_file_does_not_know_its_language_reads_aloud_as_a_book_without_one() {
+    let env = Env::new();
+    let lib = env.core.create_library("Main").unwrap().id;
+    fake_parts(&env.core, Arc::new(Manual::new(24_000)));
+    ready(&env, "natural");
+    let mut spec = ryn_fixtures::books::BookSpec::new("Harbour Sketches", "A. Writer");
+    spec.language = "und".to_owned();
+    let file = env.file("harbour.epub", &ryn_fixtures::books::epub(&spec));
+    let book = env.core.add_books(&lib, &[file]).unwrap().added[0];
+    let row = env.core.book(&lib, book).unwrap().row;
+    let started = env.core.listen(&request_of(&env, &lib, book)).unwrap();
+    env.core.listen_control(&ListenControl::Stop).unwrap();
+    assert!(matches!(started, ListenStart::Started(_)), "{started:?}");
+    assert_eq!(row.languages, Vec::<String>::new());
 }
 
 #[test]
@@ -1147,8 +1168,13 @@ impl Synth for Recording {
     }
 }
 
-#[test]
-fn a_passage_that_the_book_marks_as_french_reads_in_the_french_voice() {
+fn said(
+    packs: &[&str],
+    language: &str,
+    body: &str,
+    last: &str,
+    audiobook: bool,
+) -> Vec<(String, String)> {
     use ryn_api::{FileContent, FileOpening};
     let env = Env::new();
     let spoken = Arc::new(parking_lot::Mutex::new(Vec::new()));
@@ -1161,14 +1187,17 @@ fn a_passage_that_the_book_marks_as_french_reads_in_the_french_voice() {
             },
         ),
     );
-    ready(&env, "standard-pim");
-    ready(&env, "natural");
+    for pack in packs {
+        ready(&env, pack);
+    }
     let mut spec = ryn_fixtures::books::BookSpec::new("Eline Vere", "Louis Couperus");
-    spec.language = "nl".to_owned();
-    spec.markup = true;
-    spec.chapters = vec![vec![
-        "—Maar ik verveel je met mijn klachten, <span lang=\"fr\">parlons autre chose</span>! viel hij zichzelven met veranderde stem in de rede.".to_owned(),
-    ]];
+    spec.language = language.to_owned();
+    spec.chapters = vec![Vec::new()];
+    spec.blocks = vec![(0, 0, body.to_owned())];
+    spec.images = vec![(
+        "letter.jpg".to_owned(),
+        ryn_fixtures::books::cover_jpeg([0; 3], [255; 3]),
+    )];
     let path = env.file("eline-vere.epub", &ryn_fixtures::books::epub(&spec));
     let FileOpening::Outside(file) = env.core.open_file(&path, None).unwrap() else {
         panic!("not opened outside the libraries");
@@ -1176,39 +1205,177 @@ fn a_passage_that_the_book_marks_as_french_reads_in_the_french_voice() {
     let FileContent::Book(book) = &file.content else {
         panic!("not a book");
     };
-    let request = ListenRequest {
-        source: ListenSource::File(file.id),
-        from: ReadingPosition {
-            chapter: book.chapters[0].clone(),
-            offset: 0,
-        },
-        word: false,
-        chapters: book.chapters.clone(),
-        language: book.language.clone(),
-    };
-    assert!(matches!(
-        env.core.listen(&request).unwrap(),
-        ListenStart::Started(_)
-    ));
-    let said = wait("three parts", || {
+    let source = ListenSource::File(file.id);
+    if audiobook {
+        let fetch = env.core.local_fetch(&source).unwrap();
+        env.core
+            .create_audiobook_with(
+                &LibraryId("a-library".to_owned()),
+                PIRANESI,
+                fetch,
+                book.language.as_deref(),
+                None,
+            )
+            .unwrap();
+    } else {
+        let request = ListenRequest {
+            source,
+            from: ReadingPosition {
+                chapter: book.chapters[0].clone(),
+                offset: 0,
+            },
+            word: false,
+            chapters: book.chapters.clone(),
+            language: book.language.clone(),
+        };
+        assert!(matches!(
+            env.core.listen(&request).unwrap(),
+            ListenStart::Started(_)
+        ));
+    }
+    let said = wait(last, || {
         let said = spoken.lock().clone();
-        (said.len() >= 3).then_some(said)
+        said.iter()
+            .any(|(_, text): &(String, String)| text.ends_with(last))
+            .then_some(said)
     });
     env.core.listen_control(&ListenControl::Stop).unwrap();
-    let french: Vec<_> = said
-        .iter()
-        .filter(|(_, t)| t == "parlons autre chose!")
-        .collect();
-    assert_eq!(french.len(), 1, "{said:?}");
+    said
+}
+
+fn by_language(said: &[(String, String)]) -> Vec<(String, &str)> {
+    said.iter()
+        .map(|(voice, text)| {
+            let tag = ryn_tts::catalog::voice(voice).unwrap().tag;
+            (ryn_tts::catalog::primary(tag), text.as_str())
+        })
+        .collect()
+}
+
+#[test]
+fn a_passage_that_the_book_marks_as_french_reads_in_the_french_voice() {
+    let said = said(
+        &["standard-pim", "natural"],
+        "nl",
+        "<p>—Maar ik verveel je met mijn klachten, <span lang=\"fr\">parlons autre chose</span>! viel hij zichzelven met veranderde stem in de rede.</p>",
+        "in de rede.",
+        false,
+    );
     assert_eq!(
-        ryn_tts::catalog::voice(&french[0].0).map(|v| ryn_tts::catalog::primary(v.tag)),
-        Some("fr".to_owned()),
-        "{said:?}"
+        by_language(&said),
+        [
+            ("nl".to_owned(), "—Maar ik verveel je met mijn klachten,"),
+            ("fr".to_owned(), "parlons autre chose!"),
+            (
+                "nl".to_owned(),
+                "viel hij zichzelven met veranderde stem in de rede."
+            ),
+        ]
     );
-    assert!(
-        said.iter()
-            .filter(|(_, t)| t != "parlons autre chose!")
-            .all(|(voice, _)| voice == "standard-pim"),
-        "{said:?}"
+}
+
+#[test]
+fn the_natural_german_voice_gets_no_text_of_a_few_words() {
+    for audiobook in [false, true] {
+        let word = said(
+            &["natural", "natural-de"],
+            "en",
+            "<p>The <i lang=\"de\">Zeitgeist</i> of the age had changed. <i lang=\"de\">Das war der Geist der Zeit.</i> So he said.</p>",
+            "So he said.",
+            audiobook,
+        );
+        assert_eq!(
+            by_language(&word),
+            [
+                ("en".to_owned(), "The"),
+                ("en".to_owned(), "Zeitgeist"),
+                ("en".to_owned(), "of the age had changed."),
+                ("de".to_owned(), "Das war der Geist der Zeit."),
+                ("en".to_owned(), "So he said."),
+            ],
+            "audiobook: {audiobook}"
+        );
+        let german = said(
+            &["natural", "natural-de"],
+            "de",
+            "<p>Er kam an diesem Abend spät nach Hause. Das <i lang=\"en\">rocking chair by the window</i> stand still und leer im Zimmer. Die Band spielte <i lang=\"en\">rock music</i>.</p>",
+            "rock music.",
+            audiobook,
+        );
+        assert_eq!(
+            by_language(&german),
+            [
+                (
+                    "de".to_owned(),
+                    "Er kam an diesem Abend spät nach Hause, Das"
+                ),
+                ("en".to_owned(), "rocking chair by the window"),
+                (
+                    "de".to_owned(),
+                    "stand still und leer im Zimmer, Die Band spielte"
+                ),
+                ("en".to_owned(), "rock music."),
+            ],
+            "audiobook: {audiobook}"
+        );
+    }
+}
+
+#[test]
+fn a_picture_of_a_letter_in_a_paragraph_is_a_word_of_its_own() {
+    let letter = |alt: &str| format!("<img src=\"../images/letter.jpg\" alt=\"{alt}\"/>");
+    let (a, x, m) = (letter("A"), letter("X"), letter("M"));
+    let said = said(
+        &["natural"],
+        "en",
+        &format!(
+            "<p>Let {a} be the centre of the circle.</p>\
+             <p>We draw the line to {x}</p><p>Then we stop there.</p>\
+             <p>We draw it to {x} </p><p>So we go on.</p>\
+             <ul><li>the point {a}</li><li>the line and more</li></ul>\
+             <h2>Appendix {a}</h2><p>The tables follow here.</p>\
+             <p>{m}R. BENNET was among them.</p>"
+        ),
+        "among them.",
+        false,
     );
+    let texts: Vec<&str> = said.iter().map(|(_, text)| text.as_str()).collect();
+    assert_eq!(
+        texts,
+        [
+            "Let",
+            "A be the centre of the circle.",
+            "We draw the line to",
+            "Then we stop there.",
+            "We draw it to",
+            "So we go on.",
+            "the point",
+            "the line and more",
+            "Appendix",
+            "The tables follow here.",
+            "MR. BENNET was among them."
+        ]
+    );
+}
+
+#[test]
+fn an_abbreviation_that_starts_a_chapter_keeps_its_capitals() {
+    for (language, text) in [
+        ("en", "AI is changing the way we work."),
+        ("en", "UN troops arrived in the morning."),
+        ("fr", "Un homme entra dans la salle."),
+    ] {
+        let written = match language {
+            "fr" => text.replacen("Un", "UN", 1),
+            _ => text.to_owned(),
+        };
+        let said = said(
+            &["natural"],
+            language,
+            &format!("<h2>1865</h2><p>{written}</p>"),
+            ".",
+            false,
+        );
+        assert_eq!(said.last().unwrap().1, text);
+    }
 }

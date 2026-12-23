@@ -24,7 +24,7 @@ To put many books on a shelf in one step, select them: see [Select many books an
 
 1. In the library, click "Filter".
 2. Under "Shelf", click the pencil next to the shelf. If you do not see the shelf, click "Show all 9 shelves" (with the number of your shelves) first.
-3. In "Edit shelf", type the new name and click "Save". Every book of the shelf moves to the new name, and a ticked shelf stays ticked.
+3. In "Edit shelf", type the new name and click "Save". Every book of the shelf moves to the new name, a ticked shelf stays ticked, and the rules of your smart shelves take the new name.
 4. To delete the shelf, click "Delete shelf…", then "Delete shelf". Every book goes off the shelf and stays in your library, and a delete cannot be undone.
 
 "A shelf has this name. Choose another name." means that another shelf or a smart shelf has that name, or that the name is a status, for example "read". A shelf can keep its own name with other capitals.

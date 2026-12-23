@@ -55,10 +55,12 @@ core-audiobook-not-removed = オーディオブックは取り除かれません
 
 core-not-a-book-file = EPUB、MOBI、PDF、OEB、コミックのいずれのファイルでもありません
 core-file-does-not-read = ファイルが破損しているか、本の全体ではありません
+core-file-protected = ファイルにコピープロテクトがあるため、{ -brand-name }では開けません
 core-file-changed-while-added = 追加中にファイルが変更されました。ファイルをもう一度追加してください
 core-reader-failed = ファイルを読み込めません：このファイルの読み込み処理が失敗しました
 core-format-already = この本にはすでに{ $format }ファイルがあります。
 core-no-book-file = { $title }には本のファイルがありません
+core-no-text-to-count = この本には数えるテキストがありません。語数とページ数は元のままです。
 core-book-gone = この本はもうライブラリにありません。別の本を選択してください。
 core-page-too-large = ページが大きすぎて表示できません：{ $width }×{ $height }ピクセル。ページをめくって読み進めてください。
 core-page-damaged = このページは壊れているか、画像ではありません。ページをめくって読み進めてください。

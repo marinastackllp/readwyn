@@ -7,7 +7,14 @@ impl LibraryWindow {
         match self.state.edit_target() {
             Some(EditTarget::Many) => self.open_edit_many(cx),
             Some(EditTarget::One(detail)) => self.open_edit_of(&detail, window, cx),
-            None => {}
+            None => {
+                let detail = self
+                    .open_menu_book()
+                    .and_then(|book| self.state.held_menu_detail(book).cloned());
+                if let Some(detail) = detail {
+                    self.open_edit_of(&detail, window, cx);
+                }
+            }
         }
     }
 

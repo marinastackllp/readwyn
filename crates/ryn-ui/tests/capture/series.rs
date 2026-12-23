@@ -24,6 +24,7 @@ fn book(id: u64, title: &str, author: &str) -> BookRow {
         thumb_path: cover_of(title),
         highlights: 0,
         notes: 0,
+        reviewed: false,
         series_group: None,
     }
 }

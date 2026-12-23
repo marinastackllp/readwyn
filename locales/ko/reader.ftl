@@ -195,6 +195,9 @@ reader-highlights-none = 아직 하이라이트 없음
 reader-highlights-empty-line = 페이지에서 단어를 선택한 다음 색상을 선택하십시오.
 reader-highlights-empty-private = 비공개 읽기는 하이라이트를 만들지 않습니다.
 reader-highlights-none-spoken = 아직 하이라이트 없음. { $line }
+reader-highlights-not-loaded = 하이라이트를 불러오지 못했습니다
+reader-highlights-not-loaded-spoken = 하이라이트를 불러오지 못했습니다. { $reason }
+reader-highlights-try-again = 다시 시도
 reader-highlights-export = 내보내기
 reader-highlights-open-in-notebook = 노트에서 열기
 

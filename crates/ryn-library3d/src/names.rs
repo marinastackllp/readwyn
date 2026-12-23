@@ -24,7 +24,7 @@ pub fn surname(author: &str) -> String {
         let after_words: Vec<String> = after.split_whitespace().map(bare).collect();
         let only_suffix =
             !after_words.is_empty() && after_words.iter().all(|w| SUFFIXES.contains(&w.as_str()));
-        if only_suffix {
+        if only_suffix || ryn_api::author_name::is_whole_name(before, after) {
             name = before.trim();
         } else {
             return before.trim().to_owned();

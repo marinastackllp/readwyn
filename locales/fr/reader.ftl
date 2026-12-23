@@ -209,6 +209,9 @@ reader-highlights-none = Aucun surlignage pour l’instant
 reader-highlights-empty-line = Sélectionnez des mots sur la page, puis choisissez une couleur.
 reader-highlights-empty-private = La lecture privée ne crée aucun surlignage.
 reader-highlights-none-spoken = Aucun surlignage pour l’instant. { $line }
+reader-highlights-not-loaded = Impossible de charger les surlignages
+reader-highlights-not-loaded-spoken = Impossible de charger les surlignages. { $reason }
+reader-highlights-try-again = Réessayer
 reader-highlights-export = Exporter
 reader-highlights-open-in-notebook = Ouvrir dans le Carnet
 

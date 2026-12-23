@@ -581,6 +581,7 @@ impl ReaderModel {
         }
         let chapter = self.marks.with_pending(index, chapter);
         self.pages.chapters.insert(index, Arc::new(chapter));
+        self.place_awaited_highlight(index);
     }
 }
 

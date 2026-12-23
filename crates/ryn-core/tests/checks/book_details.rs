@@ -3,8 +3,8 @@ mod support;
 
 use ryn_api::calls::*;
 use ryn_api::{
-    BookEdit, BookId, BookOrigin, CoverSource, ExportFormat, FetchQuery, HighlightColor, LibraryId,
-    NewHighlight, ReadOutcome, ReadingStatus,
+    BookEdit, BookId, BookOrigin, CoverSource, ExportFormat, FetchQuery, Format, HighlightColor,
+    LibraryId, NewHighlight, ReadOutcome, ReadingStatus, Timestamp,
 };
 use ryn_fixtures::books::{self, BookSpec};
 use ryn_http::{Method, Response};
@@ -465,4 +465,44 @@ fn the_accessibility_of_a_book_comes_from_the_publishers_epub_file() {
         env.core.book_accessibility(&lib, converted).unwrap(),
         ryn_api::BookAccessibility::default()
     );
+}
+
+#[test]
+fn open_in_opens_the_file_that_it_names_for_a_comic_that_is_also_a_pdf() {
+    let mut env = Env::new();
+    let lib = env.core.create_library("Home").unwrap().id;
+    let data = data_folder(&env, &lib);
+    let at = Timestamp(support::START);
+    let book = BookId(1);
+    let mut events = vec![ryn_store::Event::BookAdded {
+        book,
+        title: "Night Tram".into(),
+        authors: vec!["Ines Okafor".into()],
+        added_at: at,
+    }];
+    std::fs::create_dir_all(data.join("blobs")).unwrap();
+    for (format, bytes) in [
+        (Format::Cbz, books::cbz("Night Tram", "Ines Okafor", 3)),
+        (
+            Format::Pdf,
+            books::pdf(&BookSpec::new("Night Tram", "Ines Okafor")),
+        ),
+    ] {
+        let name = format!("{}.{}", ryn_hash::sha256_hex(&bytes), format.extension());
+        std::fs::write(data.join("blobs").join(&name), &bytes).unwrap();
+        events.push(ryn_store::Event::FormatAdded {
+            book,
+            format,
+            blob: name.parse().unwrap(),
+            size: bytes.len() as u64,
+            original_name: None,
+        });
+    }
+    support::write_records(&data, at, &events);
+    env.restart();
+
+    let detail = env.core.book(&lib, book).unwrap();
+    assert_eq!(detail.files.len(), 2, "setup: neither file is converted");
+    let named = ryn_view::book::shown_file(&detail).unwrap();
+    assert_eq!(env.core.book_file(&lib, book).unwrap(), named.path);
 }

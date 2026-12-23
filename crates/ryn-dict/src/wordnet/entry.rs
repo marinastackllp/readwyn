@@ -87,13 +87,17 @@ pub(crate) fn entry(records: &[Record], source: &str) -> Option<Entry> {
             });
         }
     }
+    let mut pronunciations = records
+        .iter()
+        .filter_map(|r| r.ipa.as_deref())
+        .map(shown)
+        .filter(|p| !p.trim().is_empty());
+    let pronunciation = pronunciations
+        .next()
+        .filter(|first| pronunciations.all(|other| other == *first));
     Some(Entry {
         headword: shown(&first.word),
-        pronunciation: records
-            .iter()
-            .find_map(|r| r.ipa.as_deref())
-            .map(shown)
-            .filter(|p| !p.trim().is_empty()),
+        pronunciation,
         parts,
         parent: None,
         phrases: Vec::new(),

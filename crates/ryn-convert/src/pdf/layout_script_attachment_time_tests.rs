@@ -18,6 +18,7 @@ fn sec_script_attachment_is_not_quadratic_in_fragments() {
                 size: 10.0,
                 face: face.clone(),
                 invisible: false,
+                starts: Vec::new(),
                 rotation: 0,
             })
             .collect();

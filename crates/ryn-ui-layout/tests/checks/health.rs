@@ -535,6 +535,7 @@ fn the_merge_sheet_keeps_the_spacing_of_the_board() {
         reads: 1,
         highlights: 3,
         identifiers: vec!["goodreads".into()],
+        reading: Vec::new(),
     });
     let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, _, cx| v.go(Screen::Health, cx));
@@ -571,6 +572,7 @@ fn the_note_of_the_merge_sheet_wraps_and_combine_keeps_24_px_at_the_right() {
         reads: 1,
         highlights: 3,
         identifiers: vec!["goodreads".into()],
+        reading: Vec::new(),
     });
     let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, _, cx| v.go(Screen::Health, cx));
@@ -745,6 +747,7 @@ fn a_tall_merge_sheet_reaches_the_bottom_of_the_window() {
         reads: 1,
         highlights: 3,
         identifiers: vec!["goodreads".into()],
+        reading: Vec::new(),
     });
     let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, _, cx| v.go(Screen::Health, cx));
@@ -889,4 +892,193 @@ fn not_duplicates_offers_undo_in_its_toast() {
     settle(vcx);
     assert_eq!(*undone.lock().unwrap(), vec![vec![BookId(1), BookId(2)]]);
     view.read_with(vcx, |v, _| assert!(v.state.health.undo.is_none()));
+}
+
+#[test]
+fn a_new_book_of_the_review_empties_the_search_field() {
+    let mut cx = TestAppContext::single();
+    let fake = panel();
+    *fake.add_answer.lock().unwrap() = Some(Ok(AddReport {
+        added: vec![BookId(9)],
+        ..AddReport::default()
+    }));
+    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
+    update(&view, vcx, |v, _, cx| v.type_search("persuasion", cx));
+    let report = AddReport {
+        review: vec![AddMatch {
+            path: "/in/Persuasion.epub".into(),
+            title: "Persuasion".into(),
+            authors: vec!["Jane Austen".into()],
+            format: Format::Epub,
+            book: row(1, "Persuasion", &["Jane Austen"]),
+            strength: MatchStrength::OtherEdition,
+            can_add_to: false,
+        }],
+        ..AddReport::default()
+    };
+    update(&view, vcx, |v, _, cx| {
+        v.open_add_review(&report, cx);
+        v.choose_add_action(0, AddAction::NewBook, cx);
+    });
+    update(&view, vcx, |v, _, cx| v.apply_add_review(cx));
+    view.read_with(vcx, |v, cx| {
+        assert_eq!(v.state.library.query.filter.text, None);
+        assert_eq!(v.search_text(cx), "", "the field shows no ended search");
+    });
+}
+
+#[test]
+fn a_double_click_on_combine_merges_once() {
+    let mut cx = TestAppContext::single();
+    let fake = panel();
+    let (merges, fails) = (fake.health_merges.clone(), fake.saves_fail.clone());
+    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
+    update(&view, vcx, |v, _, cx| v.go(Screen::Health, cx));
+    update(&view, vcx, |v, _, cx| v.open_duplicate_merge(0, cx));
+    *fails.lock().unwrap() = true;
+    let double_click = |vcx: &mut gpui::VisualTestContext| {
+        update(&view, vcx, |v, _, cx| {
+            v.apply_merge(cx);
+            v.apply_merge(cx);
+        })
+    };
+    double_click(vcx);
+    assert_eq!(merges.lock().unwrap().len(), 1);
+    view.read_with(vcx, |v, _| {
+        assert!(v.state.notices.is_error);
+        assert!(v.state.health.sheet.is_some());
+    });
+    *fails.lock().unwrap() = false;
+    double_click(vcx);
+    assert_eq!(merges.lock().unwrap().len(), 2);
+    view.read_with(vcx, |v, _| {
+        assert!(!v.state.notices.is_error);
+        assert!(v.state.health.sheet.is_none());
+    });
+}
+
+#[test]
+fn a_double_click_on_save_of_a_fix_saves_once() {
+    let mut cx = TestAppContext::single();
+    let fake = panel();
+    let (fixes, fails) = (fake.health_fixes.clone(), fake.saves_fail.clone());
+    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
+    update(&view, vcx, |v, _, cx| v.go(Screen::Health, cx));
+    let preview = FixPreview {
+        changes: vec![FixChange {
+            book: BookId(3),
+            title: "MIDDLEMARCH".into(),
+            field: FixField::Title,
+            before: "MIDDLEMARCH".into(),
+            after: "Middlemarch".into(),
+            authors: Vec::new(),
+            series: None,
+        }],
+        ..FixPreview::default()
+    };
+    update(&view, vcx, |v, _, cx| {
+        v.open_fix(FixRequest::Case { book: None }, cx)
+    });
+    update(&view, vcx, |v, _, cx| {
+        if let Some(ryn_view::health::HealthSheet::Fix(sheet)) = &mut v.state.health.sheet {
+            sheet.preview = Some(preview);
+        }
+        cx.notify();
+    });
+    *fails.lock().unwrap() = true;
+    let double_click = |vcx: &mut gpui::VisualTestContext| {
+        update(&view, vcx, |v, _, cx| {
+            v.apply_fix(cx);
+            v.apply_fix(cx);
+        })
+    };
+    double_click(vcx);
+    assert_eq!(fixes.lock().unwrap().len(), 1);
+    *fails.lock().unwrap() = false;
+    double_click(vcx);
+    assert_eq!(fixes.lock().unwrap().len(), 2);
+    view.read_with(vcx, |v, _| {
+        assert!(!v.state.notices.is_error);
+        assert!(v.state.health.sheet.is_none());
+    });
+}
+
+fn assert_under(vcx: &mut gpui::VisualTestContext, above: &'static str, under: &'static str) {
+    let (above, under) = (bounds(vcx, above), bounds(vcx, under));
+    assert!(above.bottom() < under.top(), "{above:?} {under:?}");
+    assert!(
+        f((above.left() - under.left()).abs()) < 1.,
+        "{above:?} {under:?}"
+    );
+    assert!(
+        f((above.size.width - under.size.width).abs()) < 1.,
+        "{above:?} {under:?}"
+    );
+}
+
+#[test]
+fn each_copy_of_a_large_group_has_room_for_its_facts() {
+    const FACTS: [&str; 6] = [
+        "health-facts 0 0",
+        "health-facts 0 1",
+        "health-facts 0 2",
+        "health-facts 0 3",
+        "health-facts 0 4",
+        "health-facts 0 5",
+    ];
+    const KEEPS: [&str; 6] = [
+        "merge-keep 0",
+        "merge-keep 1",
+        "merge-keep 2",
+        "merge-keep 3",
+        "merge-keep 4",
+        "merge-keep 5",
+    ];
+    let facts_least = 78. + 8. + 70.;
+    for copies in [3, 4, 5, 6] {
+        let mut cx = TestAppContext::single();
+        let mut fake = panel();
+        let health = fake.health.as_mut().unwrap();
+        let book = health.duplicates[0].books[0].clone();
+        health.duplicates[0].books = (0..copies)
+            .map(|n| {
+                let mut book = book.clone();
+                book.row.id = BookId(n + 1);
+                book
+            })
+            .collect();
+        let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
+        update(&view, vcx, |v, _, cx| v.go(Screen::Health, cx));
+        let group = bounds(vcx, "health-group 0");
+        for name in &FACTS[..copies as usize] {
+            let facts = bounds(vcx, name);
+            assert!(
+                f(facts.size.width) >= facts_least,
+                "{copies} copies, {name}: {facts:?}"
+            );
+            assert!(
+                facts.right() <= group.right() && facts.bottom() <= group.bottom(),
+                "{copies} copies, {name}: {facts:?} in {group:?}"
+            );
+        }
+        for (above, under) in FACTS.iter().zip(&FACTS[3..copies as usize]) {
+            assert_under(vcx, above, under);
+        }
+        update(&view, vcx, |v, _, cx| v.open_duplicate_merge(0, cx));
+        let sheet = bounds(vcx, "health-sheet-sheet");
+        for (above, under) in KEEPS.iter().zip(&KEEPS[2..copies as usize]) {
+            assert_under(vcx, above, under);
+        }
+        for name in &KEEPS[..copies as usize] {
+            let card = bounds(vcx, name);
+            assert!(
+                f(card.size.width) >= 28. + 60. + 14. + facts_least,
+                "{copies} copies, {name}: {card:?}"
+            );
+            assert!(
+                card.left() >= sheet.left() && card.right() <= sheet.right(),
+                "{copies} copies, {name}: {card:?} in {sheet:?}"
+            );
+        }
+    }
 }

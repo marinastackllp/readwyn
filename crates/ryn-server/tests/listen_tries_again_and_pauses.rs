@@ -131,6 +131,25 @@ fn sharing_pauses_on_another_network_until_the_user_shares_there() {
 }
 
 #[test]
+fn a_start_on_a_network_that_is_not_shared_opens_no_port() {
+    let (_dir, server) = server(ServerConfig {
+        enabled: true,
+        listen: ListenAddress::Network("127.0.0.2".into()),
+        port: 0,
+        opds: true,
+        opds_port: 0,
+        shared_networks: vec!["home".to_owned()],
+        ..ServerConfig::default()
+    });
+    server.set_attached_networks(|| vec![Attached::new("127.0.0.2", "café")]);
+    server.start().unwrap();
+    assert_eq!(server.tcp_address(), None);
+    assert_eq!(server.opds_address(), None);
+    assert!(server.status().network_paused);
+    server.stop();
+}
+
+#[test]
 fn all_networks_pauses_on_a_new_network() {
     let (_dir, server) = server(ServerConfig {
         enabled: false,

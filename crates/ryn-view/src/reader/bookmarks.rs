@@ -4,8 +4,9 @@ use ryn_api::{
 
 use ryn_text::text;
 
-use super::flow::{self, Column, Place};
-use super::layout::{ChapterLayout, Page};
+use super::flow::{self, Column, Place, Strip};
+use super::geometry::Geometry;
+use super::layout::ChapterLayout;
 use super::model::ReaderModel;
 
 pub const RIBBON_WIDTH: f32 = 20.0;
@@ -97,23 +98,32 @@ pub fn column_ribbon_right(padding: f32) -> f32 {
         .max(0.0)
 }
 
-pub fn on_page<'a>(
-    marks: &'a [(u32, &'a Bookmark)],
+/// A page of a picture and the page after it can start at one offset: in one spread, a bookmark
+/// there belongs only to the first.
+pub fn on_page<'a, 'b>(
+    marks: &'a [(u32, &'b Bookmark)],
     layout: &ChapterLayout,
     chapter: u32,
     page: usize,
-) -> impl Iterator<Item = &'a Bookmark> + use<'a> {
+    per: usize,
+) -> impl Iterator<Item = &'b Bookmark> + use<'a, 'b> {
     let start = layout.pages.get(page).map(|p| p.start);
     let next = match page.checked_add(1).and_then(|p| layout.pages.get(p)) {
         Some(following) => Some(following.start),
         None if layout.complete => None,
         None => layout.pages.get(page).map(|p| p.end),
     };
+    let before = page
+        .checked_sub(1)
+        .filter(|_| !page.is_multiple_of(per.max(1)))
+        .and_then(|before| layout.pages.get(before))
+        .map(|p| p.start);
     marks
         .iter()
         .filter(move |(c, b)| {
             *c == chapter
                 && match (page, start) {
+                    (_, Some(start)) if start == b.position.offset => before != Some(start),
                     (0, Some(_)) => next.is_none_or(|end| b.position.offset < end),
                     (_, Some(start)) => {
                         b.position.offset >= start && next.is_none_or(|end| b.position.offset < end)
@@ -200,14 +210,36 @@ impl ReaderModel {
             .collect()
     }
 
-    pub fn ribbon_tops(&self, chapter: u32, number: usize, page: &Page) -> Vec<f32> {
-        let Some(layout) = self.pages.layouts.get(&chapter) else {
-            return Vec::new();
-        };
+    pub fn column_ribbons(&self, strips: &[Strip], height: f32) -> Vec<(&Bookmark, f32)> {
         let marks = self.placed_marks();
-        on_page(&marks, layout, chapter, number)
-            .map(|b| flow::top_of(page, b.position.offset))
-            .collect()
+        let mut ribbons: Vec<(&Bookmark, f32)> = Vec::new();
+        for strip in strips {
+            let Some(layout) = self.pages.layouts.get(&strip.chapter) else {
+                continue;
+            };
+            let Some(page) = layout.pages.get(strip.page) else {
+                continue;
+            };
+            for mark in marks.iter().filter(|(c, _)| *c == strip.chapter) {
+                let bookmark = mark.1;
+                if ribbons.iter().any(|(shown, _)| shown.id == bookmark.id) {
+                    continue;
+                }
+                let offset = bookmark.position.offset;
+                let one = std::slice::from_ref(mark);
+                let held = on_page(one, layout, strip.chapter, strip.page, 1)
+                    .map(|_| flow::top_of(page, offset));
+                let top = flow::items(page)
+                    .filter(|(start, _)| *start == offset)
+                    .map(|(_, top)| top)
+                    .chain(held)
+                    .map(|top| strip.text_top() + top)
+                    .filter(|top| *top > -RIBBON_HEIGHT && *top < height)
+                    .min_by(f32::total_cmp);
+                ribbons.extend(top.map(|top| (bookmark, top)));
+            }
+        }
+        ribbons
     }
 
     pub fn page_is_marked(&self, chapter: u32, number: usize) -> bool {
@@ -215,65 +247,70 @@ impl ReaderModel {
             return false;
         };
         let marks = self.placed_marks();
-        on_page(&marks, layout, chapter, number).next().is_some()
+        let per = self.pages.pages_per_spread();
+        on_page(&marks, layout, chapter, number, per)
+            .next()
+            .is_some()
     }
 
     pub fn shown_bookmarks(&self) -> Vec<String> {
         let Some(geometry) = self.pages.geometry else {
             return Vec::new();
         };
-        let marks = self.placed_marks();
-        let mut shown = Vec::new();
         if geometry.scroll {
-            for strip in column(self).shown(place(self), geometry.view_height, RIBBON_HEIGHT) {
-                let Some(layout) = self.pages.layouts.get(&strip.chapter) else {
-                    continue;
-                };
-                let Some(page) = layout.pages.get(strip.page) else {
-                    continue;
-                };
-                for bookmark in on_page(&marks, layout, strip.chapter, strip.page) {
-                    let top = strip.text_top() + flow::top_of(page, bookmark.position.offset);
-                    if top > -RIBBON_HEIGHT && top < geometry.view_height {
-                        shown.push(bookmark.id.clone());
-                    }
-                }
+            let strips = column(self).shown(place(self), geometry.view_height, RIBBON_HEIGHT);
+            let ribbons = self.column_ribbons(&strips, geometry.view_height);
+            if !ribbons.is_empty() {
+                return ribbons.into_iter().map(|(b, _)| b.id.clone()).collect();
             }
-        } else if let Some(layout) = self.pages.layouts.get(&self.place.spread.chapter) {
-            for index in 0..geometry.pages {
-                let page = self.place.spread.page.saturating_add(index);
-                shown.extend(
-                    on_page(&marks, layout, self.place.spread.chapter, page).map(|b| b.id.clone()),
-                );
-            }
+            // A picture higher than the view: its ribbon is above the view.
+            let here = self.mark_place();
+            let bookmarks = self.doc.book.bookmarks.iter();
+            return bookmarks
+                .filter(|b| Some(&b.position) == here.as_ref())
+                .map(|b| b.id.clone())
+                .collect();
         }
-        shown
+        let Some(layout) = self.pages.layouts.get(&self.place.spread.chapter) else {
+            return Vec::new();
+        };
+        let marks = self.placed_marks();
+        (0..geometry.pages)
+            .map(|index| self.place.spread.page.saturating_add(index))
+            .flat_map(|page| {
+                on_page(
+                    &marks,
+                    layout,
+                    self.place.spread.chapter,
+                    page,
+                    geometry.pages,
+                )
+            })
+            .map(|bookmark| bookmark.id.clone())
+            .collect()
     }
 
     fn mark_place(&self) -> Option<ReadingPosition> {
         if self.place.target.is_some() || self.place.turn.is_some() {
             return None;
         }
-        let offset = if self.doc.settings.view == ReadingView::Scroll {
-            self.place
-                .anchor
-                .or_else(|| column(self).offset(place(self)))?
+        let here = self.place.spread.chapter;
+        let (chapter, offset) = if self.doc.settings.view == ReadingView::Scroll {
+            let start = |g: Geometry| column(self).first_start(place(self), g.view_height);
+            match self.place.anchor {
+                Some(anchor) => (here, anchor),
+                None => match self.pages.geometry.and_then(start) {
+                    Some(start) => start,
+                    None => (here, column(self).offset(place(self))?),
+                },
+            }
         } else {
             let page = self.caret_page_index().unwrap_or(self.place.spread.page);
-            self.pages
-                .layouts
-                .get(&self.place.spread.chapter)?
-                .pages
-                .get(page)?
-                .start
+            let layout = self.pages.layouts.get(&here)?;
+            (here, layout.pages.get(page)?.start)
         };
         Some(ReadingPosition {
-            chapter: self
-                .doc
-                .book
-                .chapters
-                .get(self.place.spread.chapter as usize)?
-                .clone(),
+            chapter: self.doc.book.chapters.get(chapter as usize)?.clone(),
             offset,
         })
     }
@@ -428,6 +465,10 @@ impl ReaderModel {
 #[cfg(test)]
 #[path = "bookmarks_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "bookmarks_column_tests.rs"]
+mod column_tests;
 
 #[cfg(test)]
 #[path = "bookmarks_panic_tests.rs"]

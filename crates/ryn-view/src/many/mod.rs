@@ -2,7 +2,8 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use ryn_api::details::{parse_pubdate, pubdate_text};
-use ryn_api::{BookId, BooksDetails, BooksEdit, Genre, LibraryId, NamesChange, Shared};
+use ryn_api::edit_form::EditField;
+use ryn_api::{BookId, BooksDetails, BooksEdit, DeviceKind, Genre, LibraryId, NamesChange, Shared};
 
 use crate::edit::SectionItem;
 use crate::state::grouped;
@@ -51,10 +52,6 @@ impl Selection {
         self.books.contains(&book)
     }
 
-    pub fn shows_bar(&self) -> bool {
-        self.books.len() >= 2
-    }
-
     pub fn toggle(&mut self, book: BookId) {
         if !self.books.remove(&book) {
             self.books.insert(book);
@@ -63,15 +60,16 @@ impl Selection {
         self.end_hint_at_two();
     }
 
-    pub fn extend_to(&mut self, book: BookId, order: &[BookId]) {
-        let at = |id: BookId| order.iter().position(|b| *b == id);
+    pub fn extend_to(&mut self, book: BookId, rows: &[Vec<BookId>]) {
+        let at = |id: BookId| rows.iter().position(|row| row.contains(&id));
         match (self.anchor.and_then(at), at(book)) {
             (Some(from), Some(to)) => {
                 let (a, b) = if from <= to { (from, to) } else { (to, from) };
-                self.books.extend(&order[a..=b]);
+                self.books.extend(rows[a..=b].iter().flatten());
             }
-            _ => {
+            (_, to) => {
                 self.books.insert(book);
+                self.books.extend(to.iter().flat_map(|&to| &rows[to]));
                 self.anchor = Some(book);
             }
         }
@@ -154,6 +152,7 @@ pub fn remove_alert(
     titles: &[String],
     library: &str,
     highlights: u32,
+    reviews: usize,
     on_device: Option<&str>,
 ) -> (String, String, String) {
     let count = titles.len();
@@ -176,14 +175,24 @@ pub fn remove_alert(
             others = count - 3
         ),
     };
-    let mut text = if highlights > 0 {
-        text!(
+    let mut text = match (highlights, reviews) {
+        (0, 0) => text!("many-remove-go", subject = subject),
+        (_, 0) => text!(
             "many-remove-go-highlights",
             subject = subject,
             highlights = highlights
-        )
-    } else {
-        text!("many-remove-go", subject = subject)
+        ),
+        (0, _) => text!(
+            "many-remove-go-reviews",
+            subject = subject,
+            reviews = reviews
+        ),
+        _ => text!(
+            "many-remove-go-highlights-reviews",
+            subject = subject,
+            highlights = highlights,
+            reviews = reviews
+        ),
     };
     if let Some(kind) = on_device {
         text.push_str(ryn_text::sentence_separator());
@@ -239,6 +248,20 @@ impl ManyField {
         ManyField::Tags,
         ManyField::Section,
     ];
+
+    fn of_one(self) -> EditField {
+        match self {
+            ManyField::Authors => EditField::Authors,
+            ManyField::Series => EditField::Series,
+            ManyField::Number => EditField::Number,
+            ManyField::Publisher => EditField::Publisher,
+            ManyField::Published => EditField::Published,
+            ManyField::Language => EditField::Language,
+            ManyField::Genres => EditField::Genres,
+            ManyField::Tags => EditField::Tags,
+            ManyField::Section => EditField::Section,
+        }
+    }
 
     fn name(self) -> (&'static str, bool) {
         match self {
@@ -303,6 +326,7 @@ pub struct ManyForm {
     pub shared: BooksDetails,
     pub on_device: usize,
     pub device: Option<String>,
+    pub device_kind: DeviceKind,
     pub order: String,
     pub authors: Names,
     pub genres: Names,
@@ -390,6 +414,7 @@ impl ManyForm {
             section: None,
             on_device: 0,
             device: None,
+            device_kind: DeviceKind::default(),
             order,
             shared,
         }
@@ -697,6 +722,11 @@ impl ManyForm {
             .device
             .as_ref()
             .filter(|_| self.on_device > 0)
+            .filter(|_| {
+                ManyField::ALL
+                    .iter()
+                    .any(|f| f.of_one().goes_to(self.device_kind) && self.changed(*f))
+            })
             .map(|kind| {
                 text!(
                     "many-on-device",

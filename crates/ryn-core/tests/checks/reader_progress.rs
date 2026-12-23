@@ -156,6 +156,38 @@ fn after_set_a_return_to_the_stored_place_sticks() {
 }
 
 #[test]
+fn set_of_the_shown_percent_moves_the_place_from_the_start_of_the_book() {
+    let env = Env::new();
+    let lib = env.imported();
+    let book = env.core.open_reader(&lib, PIRANESI).unwrap();
+    let turn = |chapter: &String| {
+        let position = ReadingPosition {
+            chapter: chapter.clone(),
+            offset: 0,
+        };
+        env.core
+            .set_reading_position(&lib, PIRANESI, &position)
+            .unwrap();
+    };
+    turn(book.chapters.last().unwrap());
+    turn(&book.chapters[0]);
+    env.core.close_reader(&lib, PIRANESI).unwrap();
+    let shown = env.core.book(&lib, PIRANESI).unwrap().row.percent_read;
+    let shown = shown.expect("the book has a progress");
+    assert!((20.0..100.0).contains(&shown), "{shown}");
+
+    env.core.record_progress(&lib, PIRANESI, shown).unwrap();
+
+    let reopened = env.core.open_reader(&lib, PIRANESI).unwrap();
+    let opened_at = reopened.position.clone().expect("a place to open at");
+    let opened = percent_of(&reopened, &opened_at);
+    assert!(
+        opened.abs_diff(shown as u64) <= 1,
+        "the reader opens at {opened} %, not at the {shown} % of Set"
+    );
+}
+
+#[test]
 fn a_book_read_to_its_end_opens_at_its_start() {
     let env = Env::new();
     let lib = env.imported();

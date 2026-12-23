@@ -61,3 +61,24 @@ fn the_suffixes_are_known_without_case_and_full_stop() {
         assert!(!is_suffix(word), "{word}");
     }
 }
+
+#[test]
+fn two_full_names_with_a_comma_between_them_stay() {
+    for name in [
+        "Terry Pratchett, Neil Gaiman",
+        "Terry Pratchett, Neil Gaiman, PhD",
+    ] {
+        assert_eq!(first_name_first(name), name);
+    }
+}
+
+#[test]
+fn a_company_or_a_degree_after_the_comma_stays() {
+    for name in [
+        "Merriam-Webster, Inc.",
+        "Jane Doe, MBA",
+        "Jane Doe, MBA, PhD",
+    ] {
+        assert_eq!(first_name_first(name), name);
+    }
+}

@@ -42,6 +42,7 @@ impl SeriesPage {
                 row.percent_read = None;
                 row.last_read = None;
                 row.rating = None;
+                row.reviewed = false;
             }
         }
         self.next = self.places.iter().find_map(|place| match place {

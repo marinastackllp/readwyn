@@ -23,6 +23,7 @@ fn book(id: u64, index: f64) -> BookRow {
         thumb_path: None,
         highlights: 0,
         notes: 0,
+        reviewed: false,
         series_group: None,
     }
 }

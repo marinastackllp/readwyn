@@ -485,12 +485,19 @@ impl dyn ReadingHost + '_ {
             // than its own place.
             let at = changed.map_or(now, |changed| changed.min(now));
             let mut events = crate::reader::position_events(store, book, position, at)?;
+            let place_moves = !events.is_empty();
             events.extend(unsaved.iter().cloned());
             events.extend(time_read.clone());
             if let Some(percent) = percent {
                 let state = reading_state(store, book)?;
+                // The last-read date is the time of the progress, so a page turn inside the same
+                // percent moves it too.
                 events.extend(ryn_host::reading::progress_events(
-                    book, &state, percent, at,
+                    book,
+                    &state,
+                    percent,
+                    at,
+                    place_moves,
                 )?);
                 if starts_read
                     && matches!(

@@ -1,7 +1,9 @@
 use std::collections::BTreeMap;
 
-use crate::details::{parse_page_count, parse_pubdate, parse_series_index, stored_description};
-use crate::{BookEdit, FacetValue, Genre, MetadataLookup, SeriesRef};
+use crate::details::{
+    parse_estimate, parse_page_count, parse_pubdate, parse_series_index, stored_description,
+};
+use crate::{BookEdit, DeviceKind, FacetValue, Genre, MetadataLookup, SeriesRef};
 
 // Not UI text: the labels are names of services and of the ISBN, which a translation keeps.
 pub const IDENTIFIERS: [(&str, &str); 5] = [
@@ -72,6 +74,32 @@ pub enum EditField {
     Identifier(String),
 }
 
+impl EditField {
+    /// `ryn-device-sync` writes these fields: `package_details` for a Kobo and a Tolino, `mobi_of`
+    /// for a Kindle.
+    pub fn goes_to(&self, kind: DeviceKind) -> bool {
+        match self {
+            EditField::Title | EditField::Authors | EditField::Language => true,
+            EditField::Series
+            | EditField::Number
+            | EditField::Publisher
+            | EditField::Description => match kind {
+                DeviceKind::Kobo | DeviceKind::AndroidTolino => true,
+                DeviceKind::Kindle => false,
+            },
+            EditField::Published
+            | EditField::Pages
+            | EditField::Voice
+            | EditField::Genres
+            | EditField::Tags
+            | EditField::Section
+            | EditField::Cover
+            | EditField::Spine
+            | EditField::Identifier(_) => false,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct EditValues {
     pub title: String,
@@ -109,7 +137,11 @@ impl EditValues {
             EditField::Publisher => differs(&s.publisher, &v.publisher),
             EditField::Published => differs(&s.published, &v.published),
             EditField::Language => s.language != v.language,
-            EditField::Pages => differs(&s.pages, &v.pages),
+            EditField::Pages => {
+                let estimate = parse_estimate(&v.pages);
+                differs(&s.pages, &v.pages)
+                    && (estimate.is_none() || estimate != parse_estimate(&s.pages))
+            }
             EditField::Voice => s.voice != v.voice,
             EditField::Genres => s.genres != v.genres,
             EditField::Tags => s.tags != v.tags,
@@ -298,11 +330,11 @@ impl Fetched {
         names
     }
 
-    pub fn kept_sources(&self, changed: impl Fn(&EditField) -> bool) -> Vec<String> {
+    pub fn kept_sources(&self, keeps: impl Fn(&EditField) -> bool) -> Vec<String> {
         let kept: Vec<&str> = self
             .fields
             .iter()
-            .filter(|(field, _)| changed(field))
+            .filter(|(field, _)| keeps(field))
             .map(|(_, name)| name.as_str())
             .collect();
         if kept.is_empty() {

@@ -24,6 +24,7 @@ fn book(id: u64, number: f64) -> BookRow {
         thumb_path: None,
         highlights: 0,
         notes: 0,
+        reviewed: false,
         series_group: None,
     }
 }
@@ -216,10 +217,11 @@ fn the_page_names_one_or_two_authors_and_no_more() {
 
 #[test]
 fn a_guest_gets_the_page_without_reading_values() {
-    let rows = vec![
+    let mut rows = vec![
         with_status(book(1, 1.0), ReadingStatus::Read),
         with_status(book(2, 2.0), ReadingStatus::CurrentlyReading),
     ];
+    rows[0].reviewed = true;
     let guest = page("Barsetshire", rows).without_reading();
     assert_eq!(guest.read, None);
     let next = guest.next.as_ref().unwrap();
@@ -231,6 +233,7 @@ fn a_guest_gets_the_page_without_reading_values() {
         assert!(!finished);
         assert_eq!(row.status, None);
         assert_eq!(row.percent_read, None);
+        assert!(!row.reviewed);
     }
 }
 

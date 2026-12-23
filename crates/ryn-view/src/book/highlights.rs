@@ -10,6 +10,7 @@ use crate::notebook::NotebookState;
 use crate::notebook::state::{ExportRequest, HighlightSearch};
 use crate::reader::folio;
 use crate::reader::model::{CountedChapter, remembered};
+use crate::state::ViewState;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlacedHighlight {
@@ -78,16 +79,33 @@ pub fn export_file_name(detail: &BookDetail, format: ExportFormat) -> String {
     ryn_api::notebook::export_highlights(detail, format).file_name
 }
 
-pub fn export_request(
-    library: Option<LibraryId>,
-    book: BookId,
-    format: ExportFormat,
-) -> Option<ExportRequest> {
-    Some(ExportRequest {
-        library: library?,
-        book,
-        format,
-    })
+impl ViewState {
+    pub fn highlight_pages(&self, book: BookId) -> Option<ReaderLayoutPages> {
+        let target = self.page_starts_request(book)?;
+        book_layout_pages(&target.library, book, self.book.page_starts_of(&target))
+    }
+
+    /// Exports all the highlights, also while a colour chip narrows the list, as "Copy all" does.
+    pub fn export_request(&self, book: BookId, format: ExportFormat) -> Option<ExportRequest> {
+        Some(ExportRequest {
+            library: self.library.current.clone()?,
+            book,
+            format,
+            pages: self.highlight_pages(book),
+        })
+    }
+
+    pub fn highlights_copy_text(&self) -> Option<String> {
+        let dialog = self.book.highlights.as_ref()?;
+        Some(ryn_api::notebook::annotations_copy_text(
+            &dialog.title,
+            &dialog.authors,
+            &with_reader_pages(
+                &dialog.annotations,
+                self.highlight_pages(dialog.book).as_ref(),
+            ),
+        ))
+    }
 }
 
 pub fn highlight_sections<'a>(
@@ -238,6 +256,16 @@ pub fn with_reader_page<'a>(
         }
         _ => Cow::Borrowed(annotation),
     }
+}
+
+pub fn with_reader_pages(
+    annotations: &[Annotation],
+    pages: Option<&ReaderLayoutPages>,
+) -> Vec<Annotation> {
+    annotations
+        .iter()
+        .map(|annotation| with_reader_page(annotation, pages).into_owned())
+        .collect()
 }
 
 pub fn unplaced_label(source: &str) -> String {

@@ -51,6 +51,10 @@ const NOTICE_NAME: &str = "WordNet License";
 pub const NOTICE: &str = include_str!("WNDB_License.txt");
 const PARTIAL: &str = "download.part";
 
+/// A hostile file cannot fill the popover with readings. A word of the 2026 edition has at most 3
+/// ("axes").
+const BASES: usize = 8;
+
 const POSSESSIVES: &[&str] = &["my", "your", "his", "her", "its", "our", "their"];
 const REFLEXIVES: &[&str] = &[
     "myself",
@@ -185,22 +189,28 @@ fn own_entry(index: &Index, term: &str) -> Option<Entry> {
     entry::entry(&chosen(index, term), NAME)
 }
 
-fn base_entry(index: &Index, word: &str, except: Option<&str>) -> Option<Entry> {
+fn base_entries(index: &Index, word: &str) -> impl Iterator<Item = Entry> {
     bases(index, word)
-        .iter()
-        .filter_map(|base| own_entry(index, base))
-        .find(|entry| except.is_none_or(|except| word_key(&entry.headword) != word_key(except)))
+        .into_iter()
+        .filter_map(|base| own_entry(index, &base))
 }
 
 fn entry_of(index: &Index, term: &str) -> Option<Entry> {
-    own_entry(index, term).or_else(|| base_entry(index, term, None))
+    own_entry(index, term).or_else(|| base_entries(index, term).next())
 }
 
 fn base(index: &Index, word: &str) -> String {
-    bases(index, word)
+    let base = bases(index, word)
         .into_iter()
         .next()
-        .unwrap_or_else(|| word.to_lowercase())
+        .unwrap_or_else(|| word.to_lowercase());
+    let mut chars = base.chars();
+    match chars.next() {
+        Some(first) if word.starts_with(char::is_uppercase) => {
+            first.to_uppercase().chain(chars).collect()
+        }
+        _ => base,
+    }
 }
 
 fn phrase_forms(index: &Index, words: &[String]) -> Vec<String> {
@@ -222,9 +232,9 @@ fn phrase_forms(index: &Index, words: &[String]) -> Vec<String> {
     };
     let mut forms: Vec<String> = Vec::new();
     for form in [words.to_vec(), base.clone(), general(words), general(&base)] {
-        let key = word_key(&form.join(" "));
-        if !forms.contains(&key) {
-            forms.push(key);
+        let form = form.join(" ");
+        if !forms.iter().any(|f| word_key(f) == word_key(&form)) {
+            forms.push(form);
         }
     }
     forms
@@ -233,7 +243,7 @@ fn phrase_forms(index: &Index, words: &[String]) -> Vec<String> {
 fn phrase_entry(index: &Index, words: &[String]) -> Option<Entry> {
     phrase_forms(index, words)
         .into_iter()
-        .find(|form| index.has(form))
+        .find(|form| index.has(&word_key(form)))
         .and_then(|form| entry_of(index, &form))
 }
 
@@ -251,7 +261,7 @@ fn look_up(index: &Index, paragraph: &str, position: usize) -> Option<Lookup> {
     let word = words[at].clone();
     let written = text(&word);
     let own = own_entry(index, &written);
-    let based = base_entry(index, &written, own.as_ref().map(|e| e.headword.as_str()));
+    let based = base_entries(index, &written).take(BASES);
 
     let reading = |range: Range<usize>, entry: Option<Entry>| Reading {
         text: text(&range),
@@ -460,3 +470,11 @@ mod wordnet_folder_gone_tests;
 #[cfg(test)]
 #[path = "wordnet_two_copies_tests.rs"]
 mod wordnet_two_copies_tests;
+
+#[cfg(test)]
+#[path = "wordnet_phrase_case_tests.rs"]
+mod wordnet_phrase_case_tests;
+
+#[cfg(test)]
+#[path = "wordnet_two_bases_tests.rs"]
+mod wordnet_two_bases_tests;

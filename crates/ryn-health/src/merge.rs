@@ -4,13 +4,13 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
 
-use ryn_api::health::{BookMerge, MergeFile, MergeFormat, MergePlan};
+use ryn_api::health::{BookMerge, MergeFile, MergeFormat, MergePlan, ReadingData};
 use ryn_api::{
     ApiError, ApiResult, BookDetail, BookId, Bookmark, FileInfo, Format, ReadOutcome, ReadRecord,
-    Timestamp,
+    ReadingStatus, Timestamp,
 };
 use ryn_formats::{BookText, FormatError};
-use ryn_store::{Event, ReadingState, Store, StoredFormat};
+use ryn_store::{Event, ReadingState, StatsSession, Store, StoredFormat};
 
 use ryn_host::Host;
 use ryn_host::store::reading_state;
@@ -127,14 +127,38 @@ fn read_key(read: &ReadRecord) -> (Option<Timestamp>, Option<Timestamp>, ReadOut
 fn new_reads<'a>(kept: &Part, others: &'a [Part]) -> Vec<&'a ReadRecord> {
     let mut seen: HashSet<_> = kept.state.reads.iter().map(read_key).collect();
     let mut reads: Vec<&ReadRecord> = Vec::new();
+    let status = std::iter::once(kept)
+        .chain(others)
+        .find_map(|p| p.state.status);
+    let over = matches!(
+        status,
+        Some(ReadingStatus::Read | ReadingStatus::DidNotFinish)
+    );
+    let mut has_open = over || kept.state.reads.iter().any(in_progress);
     for other in others {
         for read in &other.state.reads {
+            if in_progress(read) && std::mem::replace(&mut has_open, true) {
+                continue;
+            }
             if seen.insert(read_key(read)) {
                 reads.push(read);
             }
         }
     }
     reads
+}
+
+fn in_progress(read: &ReadRecord) -> bool {
+    read.outcome == ReadOutcome::InProgress
+}
+
+fn open_read_start(kept: &Part, others: &[Part]) -> Option<Timestamp> {
+    std::iter::once(kept)
+        .chain(others)
+        .flat_map(|p| &p.state.reads)
+        .filter(|read| in_progress(read))
+        .filter_map(|read| read.started)
+        .min()
 }
 
 fn new_shelves(kept: &Part, others: &[Part]) -> Vec<String> {
@@ -286,10 +310,13 @@ fn new_details(kept: &Part, others: &[Part]) -> Vec<Event> {
     // An estimate comes only with the word count that gives it.
     if kept.page_count.is_none() || kept.page_count_estimated {
         let pages = first(&|d| d.page_count.is_some() && !d.page_count_estimated)
-            .or(words.filter(|_| kept.page_count.is_none()))
-            .and_then(|d| d.page_count);
-        if pages.is_some() {
-            events.push(Event::PageCountSet { book, pages });
+            .or(words.filter(|d| kept.page_count.is_none() && d.page_count.is_some()));
+        if let Some(d) = pages {
+            events.push(Event::PageCountSet {
+                book,
+                pages: d.page_count,
+                estimated: d.page_count_estimated,
+            });
         }
     }
     events
@@ -329,6 +356,65 @@ fn new_bookmarks<'a>(kept: &Part, others: &'a [Part]) -> Vec<(&'a Part, &'a Book
         }
     }
     out
+}
+
+fn first_with<'a>(
+    kept: &Part,
+    others: &'a [Part],
+    has: impl Fn(&ReadingState) -> bool,
+) -> Option<&'a Part> {
+    if has(&kept.state) {
+        return None;
+    }
+    others.iter().find(|p| has(&p.state))
+}
+
+type NewTime = (Option<(u64, Option<Timestamp>)>, Vec<StatsSession>);
+
+fn new_time(store: &Store, kept: &Part, others: &[Part]) -> ApiResult<NewTime> {
+    let sessions_of = |p: &Part| {
+        let sessions = store.cache().reading_time_of(p.detail.row.id);
+        sessions.map_err(store_error)
+    };
+    let device_time = |p: &Part, sessions: &[StatsSession]| {
+        let reader = sessions
+            .iter()
+            .fold(0u64, |sum, s| sum.saturating_add(s.seconds));
+        p.state.time_spent.unwrap_or(0).saturating_sub(reader)
+    };
+    let wants_device = device_time(kept, &sessions_of(kept)?) == 0;
+    let mut device = None;
+    let mut new = Vec::new();
+    for p in others {
+        let sessions = sessions_of(p)?;
+        let seconds = device_time(p, &sessions);
+        if wants_device && device.is_none() && seconds > 0 {
+            device = Some((seconds, p.state.time_spent_at));
+        }
+        new.extend(sessions);
+    }
+    Ok((device, new))
+}
+
+fn new_reading(store: &Store, kept: &Part, others: &[Part]) -> ApiResult<Vec<ReadingData>> {
+    let gets = |has: fn(&ReadingState) -> bool| first_with(kept, others, has).is_some();
+    let (device, sessions) = new_time(store, kept, others)?;
+    let kinds = [
+        (ReadingData::Status, gets(|s| s.status.is_some())),
+        (ReadingData::Progress, gets(|s| s.percent_read.is_some())),
+        (ReadingData::Rating, gets(|s| s.rating.is_some())),
+        (ReadingData::Review, gets(|s| s.review.is_some())),
+        (
+            ReadingData::Bookmarks,
+            !new_bookmarks(kept, others).is_empty(),
+        ),
+        (
+            ReadingData::TimeRead,
+            device.is_some() || !sessions.is_empty(),
+        ),
+    ];
+    let new = kinds.into_iter().filter(|(_, new)| *new);
+    Ok(new.map(|(kind, _)| kind).collect())
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -431,6 +517,7 @@ pub(crate) fn plan(
             .into_iter()
             .map(|(s, _)| s)
             .collect(),
+        reading: new_reading(store, &kept, &others)?,
     })
 }
 
@@ -573,10 +660,7 @@ pub(crate) fn events(
     for shelf in new_shelves(&kept, &others) {
         events.push(Event::ShelfAdded { book: keep, shelf });
     }
-    let first = |f: &dyn Fn(&ReadingState) -> bool| others.iter().find(|p| f(&p.state));
-    if kept.state.status.is_none()
-        && let Some(p) = first(&|s| s.status.is_some())
-    {
+    if let Some(p) = first_with(&kept, &others, |s| s.status.is_some()) {
         events.push(Event::StatusSet {
             book: keep,
             status: p.state.status,
@@ -655,11 +739,9 @@ pub(crate) fn events(
             }
         }
     }
-    // Without the place of the other book, its progress comes after the own place: the reader opens
-    // at the later of the two.
-    if kept.state.percent_read.is_none()
-        && let Some(p) = first(&|s| s.percent_read.is_some())
-    {
+    // The reader opens at the later of the place and the progress, so a progress without its place
+    // comes after the place of the kept book.
+    if let Some(p) = first_with(&kept, &others, |s| s.percent_read.is_some()) {
         let at = p.state.progress_at.unwrap_or(now);
         events.push(Event::ProgressRecorded {
             book: keep,
@@ -681,18 +763,14 @@ pub(crate) fn events(
             source: kept.state.progress_source.clone(),
         });
     }
-    if kept.state.rating.is_none()
-        && let Some(p) = first(&|s| s.rating.is_some())
-    {
+    if let Some(p) = first_with(&kept, &others, |s| s.rating.is_some()) {
         events.push(Event::RatingSet {
             book: keep,
             rating: p.state.rating,
             at: p.state.rating_at.unwrap_or(now),
         });
     }
-    if kept.state.review.is_none()
-        && let Some(p) = first(&|s| s.review.is_some())
-    {
+    if let Some(p) = first_with(&kept, &others, |s| s.review.is_some()) {
         events.push(Event::ReviewSet {
             book: keep,
             review: p.state.review.clone(),
@@ -706,6 +784,19 @@ pub(crate) fn events(
             });
         }
     }
+    let open_start = open_read_start(&kept, &others);
+    if let Some(open) = kept.state.reads.iter().rfind(|r| in_progress(r))
+        && open.started != open_start
+    {
+        events.push(Event::ReadSet {
+            book: keep,
+            read: open.number,
+            started: open_start,
+            finished: open.finished,
+            outcome: open.outcome,
+            rating: open.rating,
+        });
+    }
     let mut number = kept.state.reads.iter().map(|r| r.number).max().unwrap_or(0);
     for read in new_reads(&kept, &others) {
         number = number
@@ -715,55 +806,35 @@ pub(crate) fn events(
         events.push(Event::ReadSet {
             book: keep,
             read: number,
-            started: read.started,
+            started: if in_progress(read) {
+                open_start
+            } else {
+                read.started
+            },
             finished: read.finished,
             outcome: read.outcome,
             rating: read.rating,
         });
     }
-    let mut sessions = Vec::with_capacity(others.len());
-    for p in &others {
-        sessions.push(
-            store
-                .cache()
-                .reading_time_of(p.detail.row.id)
-                .map_err(store_error)?,
-        );
-    }
-    // `time_spent` includes the time in the reader: each `reading_time_recorded` record adds to it.
-    // `TimeSpentRecorded` replaces the time of the kept book, so it holds the time in the reader of
-    // that book too. The records below add the time of the other books.
-    let device_time = |time_spent: Option<u64>, sessions: &[ryn_store::StatsSession]| {
-        let reader = sessions
-            .iter()
-            .fold(0u64, |sum, s| sum.saturating_add(s.seconds));
-        time_spent.unwrap_or(0).saturating_sub(reader)
-    };
-    let kept_sessions = store.cache().reading_time_of(keep).map_err(store_error)?;
-    if device_time(kept.state.time_spent, &kept_sessions) == 0 {
-        let device = others.iter().zip(&sessions).find_map(|(p, sessions)| {
-            let seconds = device_time(p.state.time_spent, sessions);
-            (seconds > 0).then_some((seconds, p.state.time_spent_at))
+    // This record replaces the time read of the kept book, so it holds the time in the reader of
+    // the kept book too.
+    let (device, sessions) = new_time(store, &kept, &others)?;
+    if let Some((seconds, at)) = device {
+        events.push(Event::TimeSpentRecorded {
+            book: keep,
+            seconds: kept.state.time_spent.unwrap_or(0).saturating_add(seconds),
+            at: at.unwrap_or(now),
         });
-        if let Some((seconds, at)) = device {
-            events.push(Event::TimeSpentRecorded {
-                book: keep,
-                seconds: kept.state.time_spent.unwrap_or(0).saturating_add(seconds),
-                at: at.unwrap_or(now),
-            });
-        }
     }
-    for sessions in sessions {
-        for session in sessions {
-            events.push(Event::ReadingTimeRecorded {
-                book: keep,
-                started: session.started,
-                seconds: session.seconds,
-                sample_words: session.sample_words,
-                sample_seconds: session.sample_seconds,
-                sample_pages: session.sample_pages,
-            });
-        }
+    for session in sessions {
+        events.push(Event::ReadingTimeRecorded {
+            book: keep,
+            started: session.started,
+            seconds: session.seconds,
+            sample_words: session.sample_words,
+            sample_seconds: session.sample_seconds,
+            sample_pages: session.sample_pages,
+        });
     }
     for (from, a) in new_annotations(&kept, &others) {
         let position = store

@@ -90,6 +90,7 @@ pub struct OtherVoice {
     pub voice: String,
     pub revision: String,
     pub mark: Mark,
+    pub min_words: usize,
     pub loader: Loader,
 }
 

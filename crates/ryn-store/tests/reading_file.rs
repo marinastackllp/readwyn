@@ -1,6 +1,7 @@
 use std::path::Path;
 
-use ryn_api::{BookId, Format, Timestamp};
+use ryn_api::conversion::ConversionFailure;
+use ryn_api::{AnnotationKind, BookId, Format, HighlightColor, Timestamp};
 use ryn_store::StepClock;
 use ryn_store::{BlobRef, Event, Store};
 
@@ -69,6 +70,37 @@ fn add_mobi(store: &mut Store) -> BlobRef {
             blob: converted.clone(),
             size: 22,
             converter: 1,
+            notes: Vec::new(),
+        }])
+        .unwrap();
+    converted
+}
+
+fn add_pdf(store: &mut Store) -> BlobRef {
+    let pdf = store.put_blob_bytes(b"the pdf", "pdf").unwrap();
+    store
+        .append(vec![Event::FormatAdded {
+            book: BookId(1),
+            format: Format::Pdf,
+            blob: pdf.clone(),
+            size: 7,
+            original_name: None,
+        }])
+        .unwrap();
+    pdf
+}
+
+fn convert_pdf(store: &mut Store, pdf: BlobRef) -> BlobRef {
+    let converted = store
+        .put_blob_bytes(b"the epub 3 of the pdf", "epub")
+        .unwrap();
+    store
+        .append(vec![Event::ConversionAdded {
+            book: BookId(1),
+            source: pdf,
+            blob: converted.clone(),
+            size: 21,
+            converter: 2,
             notes: Vec::new(),
         }])
         .unwrap();
@@ -147,4 +179,79 @@ fn a_mobi_added_after_the_clock_went_back_does_not_change_the_reading_file() {
         epub.hash,
         "the clock that went back moved the reader to the conversion of the MOBI"
     );
+}
+
+#[test]
+fn a_conversion_that_ends_after_the_user_read_the_epub_3_does_not_change_the_reading_file() {
+    let position = Event::ReadingPositionSet {
+        book: BookId(1),
+        chapter: "text/3.xhtml".into(),
+        offset: 40,
+        at: Timestamp(2),
+    };
+    let bookmark = Event::BookmarkSet {
+        book: BookId(1),
+        id: "b1".into(),
+        chapter: "text/3.xhtml".into(),
+        offset: 40,
+        title: None,
+        text: "A beginning".into(),
+        created: Timestamp(2),
+    };
+    let highlight = Event::AnnotationSet {
+        book: BookId(1),
+        id: "h1".into(),
+        kind: AnnotationKind::Highlight,
+        text: "A beginning".into(),
+        note: None,
+        chapter_title: None,
+        chapter_index: Some(3),
+        chapter_progress: 0.,
+        position: String::new(),
+        created: Some(Timestamp(2)),
+        modified: None,
+        source: ryn_api::SOURCE_MAC.into(),
+        color: HighlightColor::Yellow,
+        context: None,
+        anchor: None,
+        location: None,
+    };
+    for (what, event) in [
+        ("place", position),
+        ("bookmark", bookmark),
+        ("highlight", highlight),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut store = open(dir.path());
+        added(&mut store);
+        let pdf = add_pdf(&mut store);
+        let epub = add_epub3(&mut store);
+        store
+            .append(vec![Event::ConversionFailed {
+                book: BookId(1),
+                source: pdf.clone(),
+                converter: 1,
+                reason: ConversionFailure::Drm,
+            }])
+            .unwrap();
+        assert_eq!(reading_file(&store), epub.hash);
+        store.append(vec![event]).unwrap();
+        convert_pdf(&mut store, pdf);
+        assert_eq!(
+            reading_file(&store),
+            epub.hash,
+            "the reader leaves the EPUB 3 that holds the {what} for the conversion of the PDF"
+        );
+    }
+}
+
+#[test]
+fn a_book_that_nobody_read_gets_the_conversion_of_its_first_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = open(dir.path());
+    added(&mut store);
+    let pdf = add_pdf(&mut store);
+    add_epub3(&mut store);
+    let converted = convert_pdf(&mut store, pdf);
+    assert_eq!(reading_file(&store), converted.hash);
 }

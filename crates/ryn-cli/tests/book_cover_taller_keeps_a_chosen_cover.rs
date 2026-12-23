@@ -26,7 +26,7 @@ impl Sources {
             Method::Get,
             SEARCH,
             Response::ok(format!(
-                r#"{{"totalItems":1,"items":[{{"id":"g1","volumeInfo":{{"title":"Any","imageLinks":{{"thumbnail":"{COVER}"}}}}}}]}}"#
+                r#"{{"totalItems":1,"items":[{{"id":"g1","volumeInfo":{{"title":"Moby-Dick","imageLinks":{{"thumbnail":"{COVER}"}}}}}}]}}"#
             )),
         );
         answers.on(Method::Get, COVER, Response::ok(jpeg(800, 1200)));

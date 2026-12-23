@@ -7,6 +7,7 @@ use std::collections::{HashMap, HashSet};
 
 use ryn_formats::safe_markup::{
     Action, UrlUse, clean_attribute, element_action, safe_declaration, safe_url,
+    split_declarations, without_comments,
 };
 use ryn_formats::{Token, Tokenizer, local_name};
 use ryn_parse::escape;
@@ -1728,7 +1729,7 @@ fn font_style(e: &Element, style: &mut Vec<String>) {
 
 pub fn clean_declarations(css: &str) -> String {
     let mut out: Vec<String> = Vec::new();
-    for declaration in split_declarations(css) {
+    for declaration in split_declarations(&without_comments(css)) {
         let Some((property, value)) = declaration.split_once(':') else {
             continue;
         };
@@ -1745,44 +1746,18 @@ pub fn clean_declarations(css: &str) -> String {
         if value.contains(['{', '}', '<', '>']) {
             continue;
         }
-        if !safe_declaration(&declaration, None) {
+        if !safe_declaration(declaration, None) {
             continue;
         }
         out.push(format!("{property}: {value}"));
     }
-    out.join("; ")
-}
-
-pub(crate) fn split_declarations(css: &str) -> Vec<String> {
-    let mut parts = Vec::new();
-    let mut current = String::new();
-    let mut depth = 0i32;
-    let mut quote: Option<char> = None;
-    for c in css.chars() {
-        match (quote, c) {
-            (Some(q), c) if c == q => {
-                quote = None;
-                current.push(c);
-            }
-            (Some(_), c) => current.push(c),
-            (None, '"' | '\'') => {
-                quote = Some(c);
-                current.push(c);
-            }
-            (None, '(') => {
-                depth += 1;
-                current.push(c);
-            }
-            (None, ')') => {
-                depth -= 1;
-                current.push(c);
-            }
-            (None, ';') if depth <= 0 => parts.push(std::mem::take(&mut current)),
-            (None, c) => current.push(c),
-        }
+    // A string that a line break ended can take in the next declaration.
+    let css = out.join("; ");
+    if safe_declaration(&css, None) {
+        css
+    } else {
+        String::new()
     }
-    parts.push(current);
-    parts
 }
 
 fn balanced(value: &str) -> bool {

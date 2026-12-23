@@ -1,5 +1,4 @@
 //! Fetches the system libraries that the Linux app links against, for x86_64 and arm64.
-//! They come from Ubuntu 22.04 LTS, the oldest system that the packages support.
 
 use std::collections::HashMap;
 use std::io::{Cursor, Read};
@@ -7,6 +6,10 @@ use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, UNIX_EPOCH};
 
 pub type Result<T> = std::result::Result<T, String>;
+
+/// For a later moment, take the hashes of [`indexes`] from the `InRelease` of each suite, after
+/// `gpgv` accepts its signature.
+pub const SNAPSHOT: &str = "https://snapshot.ubuntu.com/ubuntu/20261201T000000Z";
 
 /// In this order: a later suite replaces the package of an earlier one.
 pub const SUITES: [&str; 3] = ["jammy", "jammy-updates", "jammy-security"];
@@ -56,18 +59,39 @@ pub fn arch_name(arch: &str) -> &str {
     }
 }
 
-pub fn mirror(arch: &str) -> Option<(&'static str, &'static str)> {
+pub fn indexes(arch: &str) -> Option<(&'static str, [&'static str; 3])> {
     match arch {
-        "x86_64" => Some(("amd64", "http://archive.ubuntu.com/ubuntu")),
-        "aarch64" => Some(("arm64", "http://ports.ubuntu.com/ubuntu-ports")),
+        "x86_64" => Some((
+            "amd64",
+            [
+                "37cb57f1554cbfa71c5a29ee9ffee18a9a8c1782bb0568e0874b7ff4ce8f9c11",
+                "31077903abd806a233d2782d21dfdec33151e14d1f2898897ebc19e20a915981",
+                "ded6f10e7f80eb1eb190799858153eb58fa908fdb3d529edbdba1ff8289a5218",
+            ],
+        )),
+        "aarch64" => Some((
+            "arm64",
+            [
+                "b80d1f097198f4a2d80f84db0252263d902051a695040acbc085f033048bc9bb",
+                "f54224656571a0635bcd8178696d6fda6b04089fd5c2bb2cc3c51712c98299ee",
+                "f048294d4b8c5088eeabc6044e2060bd8c5f327068f882ac39686269064129d3",
+            ],
+        )),
         _ => None,
     }
 }
 
-pub fn index_text(text: &str, found: &mut HashMap<String, String>) {
+#[derive(Debug, PartialEq)]
+pub struct PackageFile {
+    pub path: String,
+    pub sha256: String,
+}
+
+pub fn index_text(text: &str, found: &mut HashMap<String, PackageFile>) {
     for stanza in text.split("\n\n") {
         let mut package = None;
         let mut filename = None;
+        let mut sha256 = None;
         for line in stanza.lines() {
             if line.starts_with(' ') {
                 continue;
@@ -76,12 +100,17 @@ pub fn index_text(text: &str, found: &mut HashMap<String, String>) {
                 match key {
                     "Package" => package = Some(value),
                     "Filename" => filename = Some(value),
+                    "SHA256" => sha256 = Some(value),
                     _ => {}
                 }
             }
         }
-        if let (Some(package), Some(filename)) = (package, filename) {
-            found.insert(package.to_string(), filename.to_string());
+        if let (Some(package), Some(path), Some(sha256)) = (package, filename, sha256) {
+            let file = PackageFile {
+                path: path.to_string(),
+                sha256: sha256.to_string(),
+            };
+            found.insert(package.to_string(), file);
         }
     }
 }
@@ -206,22 +235,32 @@ pub fn set_aside(target: &Path) -> Result<()> {
     std::fs::rename(target, &old).map_err(|e| format!("{}: {e}", target.display()))
 }
 
+pub fn check_sha256(url: &str, bytes: &[u8], sha256: &str) -> Result<()> {
+    let got = ryn_hash::sha256_hex(bytes);
+    if got == sha256 {
+        Ok(())
+    } else {
+        Err(format!("{url}: SHA-256 {got}, not {sha256}"))
+    }
+}
+
 pub fn fetch_with(
     arch: &str,
+    (deb_arch, index_sha256): (&str, [&str; 3]),
     root: &Path,
     packages: &[&str],
     mut get: impl FnMut(&str) -> Result<Vec<u8>>,
 ) -> Result<PathBuf> {
-    let (deb_arch, mirror) = mirror(arch).ok_or_else(|| format!("unknown architecture {arch}"))?;
     let target = root.join(arch);
     if target.exists() {
         set_aside(&target)?;
     }
     std::fs::create_dir_all(&target).map_err(|e| format!("{}: {e}", target.display()))?;
     let mut files = HashMap::new();
-    for suite in SUITES {
-        let url = format!("{mirror}/dists/{suite}/main/binary-{deb_arch}/Packages.xz");
+    for (suite, sha256) in SUITES.into_iter().zip(index_sha256) {
+        let url = format!("{SNAPSHOT}/dists/{suite}/main/binary-{deb_arch}/Packages.xz");
         let xz = get(&url)?;
+        check_sha256(&url, &xz, sha256)?;
         let mut text = String::new();
         lzma_rust2::XzReader::new(&xz[..], true)
             .read_to_string(&mut text)
@@ -232,9 +271,11 @@ pub fn fetch_with(
         let file = files
             .get(*package)
             .ok_or_else(|| format!("no package {package} for {deb_arch}"))?;
-        let url = format!("{mirror}/{file}");
+        let url = format!("{SNAPSHOT}/{}", file.path);
         eprintln!("{url}");
-        extract(&get(&url)?, &target).map_err(|e| format!("{url}: {e}"))?;
+        let deb = get(&url)?;
+        check_sha256(&url, &deb, &file.sha256)?;
+        extract(&deb, &target).map_err(|e| format!("{url}: {e}"))?;
     }
     Ok(target)
 }

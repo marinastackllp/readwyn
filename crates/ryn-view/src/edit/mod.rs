@@ -9,11 +9,12 @@ use std::path::PathBuf;
 
 use ryn_api::details::{description_text, pubdate_text, series_index_text};
 use ryn_api::{
-    BookDetail, BookEdit, BookId, BookVoice, CoverImage, CoverSource, EditReport, Family,
-    FetchQuery, Genre, LibraryId, MetadataLookup, SpeakLanguage, SpineInfo, SpineOrigin,
+    BookDetail, BookEdit, BookId, BookVoice, CoverImage, CoverSource, DeviceKind, EditReport,
+    Family, FetchQuery, Genre, LibraryId, MetadataLookup, SpeakLanguage, SpineInfo, SpineOrigin,
     SpinePreview, SpineSource, VoiceOption, VoiceSource,
 };
 
+use crate::asks::Asks;
 use crate::state::{ViewState, language_name};
 use ryn_text::text;
 
@@ -28,9 +29,9 @@ pub const AUTHOR_CHOICES: usize = 6;
 const NAME_START: char = '\u{E000}';
 const NAME_END: char = '\u{E001}';
 
-pub const LANGUAGES: [&str; 22] = [
-    "eng", "ara", "ben", "zho", "nld", "fra", "deu", "grc", "hin", "ita", "jpn", "kan", "kor",
-    "lat", "mal", "pol", "por", "rus", "spa", "swe", "tam", "tel",
+pub const LANGUAGES: [&str; 23] = [
+    "eng", "ara", "ben", "zho", "nld", "fra", "deu", "ell", "grc", "hin", "ita", "jpn", "kan",
+    "kor", "lat", "mal", "pol", "por", "rus", "spa", "swe", "tam", "tel",
 ];
 
 #[derive(Debug, Clone, PartialEq)]
@@ -46,6 +47,7 @@ pub struct EditForm {
     pub cover: Option<Option<CoverImage>>,
     pub pages_estimated: bool,
     pub device: Option<String>,
+    pub device_kind: DeviceKind,
     pub voice_auto: Option<String>,
     pub voice_source: Option<VoiceSource>,
     pub listen: Option<SpeakLanguage>,
@@ -59,6 +61,8 @@ pub struct EditForm {
     /// `Some(None)` removes the spine. `None` keeps the stored spine.
     pub spine: Option<Option<NewSpine>>,
     pub file_spine: bool,
+    covers_asked: Asks,
+    spines_asked: Asks,
     pub author_choice: usize,
     pub more_open: bool,
 }
@@ -82,6 +86,8 @@ pub struct NewSpine {
 pub struct EditBook {
     pub library: LibraryId,
     pub book: BookId,
+    pub cover_seq: u64,
+    pub spine_seq: u64,
 }
 
 #[derive(Debug, Clone)]
@@ -114,18 +120,8 @@ pub struct CoverRequest {
 
 #[derive(Debug, Clone)]
 pub struct MetadataRequest {
-    pub library: LibraryId,
-    pub book: BookId,
+    pub asked: EditBook,
     pub query: FetchQuery,
-}
-
-impl MetadataRequest {
-    pub fn edit_book(&self) -> EditBook {
-        EditBook {
-            library: self.library.clone(),
-            book: self.book,
-        }
-    }
 }
 
 #[derive(Debug, Clone)]
@@ -346,6 +342,7 @@ impl EditForm {
             cover: None,
             pages_estimated: detail.page_count_estimated,
             device,
+            device_kind: DeviceKind::default(),
             voice_auto: detail.voice.automatic.clone(),
             voice_source: detail.voice.source,
             listen: None,
@@ -358,6 +355,8 @@ impl EditForm {
             spine_stored: detail.spine.clone(),
             spine: None,
             file_spine: detail.file_spine,
+            covers_asked: Asks::default(),
+            spines_asked: Asks::default(),
             author_choice: 0,
             more_open: false,
         }
@@ -699,11 +698,15 @@ impl EditForm {
     pub fn undo(&mut self, field: &Field) -> Option<LanguageRequest> {
         match field {
             Field::Cover => {
+                self.covers_asked.end_all();
                 self.cover = None;
                 self.cover_from = None;
                 self.cover_with_metadata = false;
             }
-            Field::Spine => self.spine = None,
+            Field::Spine => {
+                self.spines_asked.end_all();
+                self.spine = None;
+            }
             Field::Language => {
                 let before = self.voice_language();
                 self.values.take_field(&self.stored, &Field::Language);
@@ -715,13 +718,19 @@ impl EditForm {
         None
     }
 
+    fn outdated_device(&self) -> Option<&str> {
+        self.device.as_deref().filter(|_| {
+            self.fields()
+                .iter()
+                .any(|f| f.goes_to(self.device_kind) && self.changed(f))
+        })
+    }
+
     pub fn summary(&self) -> String {
         let changes = self.changes();
-        match &self.device {
-            Some(kind) if changes > 0 => {
-                text!("edit-summary-device", count = changes, kind = kind.as_str())
-            }
-            _ => text!("edit-summary", count = changes),
+        match self.outdated_device() {
+            Some(kind) => text!("edit-summary-device", count = changes, kind = kind),
+            None => text!("edit-summary", count = changes),
         }
     }
 
@@ -730,15 +739,10 @@ impl EditForm {
     }
 
     pub fn summary_parts(&self) -> (String, Option<String>) {
-        let changes = self.changes();
-        let count = text!("edit-changes", count = changes);
-        if changes == 0 {
-            return (count, None);
-        }
+        let count = text!("edit-changes", count = self.changes());
         let note = self
-            .device
-            .as_ref()
-            .map(|kind| text!("edit-device-keeps", kind = kind.as_str()));
+            .outdated_device()
+            .map(|kind| text!("edit-device-keeps", kind = kind));
         (count, note)
     }
 
@@ -835,6 +839,7 @@ impl EditForm {
     }
 
     pub fn set_cover(&mut self, cover: Option<CoverImage>, from: Option<String>) {
+        self.covers_asked.end_all();
         self.cover_from = cover.as_ref().and(from);
         self.cover = Some(cover);
     }
@@ -882,6 +887,7 @@ impl EditForm {
     }
 
     pub fn set_spine(&mut self, spine: Option<NewSpine>) {
+        self.spines_asked.end_all();
         self.spine = match (spine, &self.spine_stored) {
             (None, None) => None,
             (spine, _) => Some(spine),
@@ -928,8 +934,22 @@ impl EditForm {
             .fields
             .iter()
             .find(|(f, _)| f == field)
-            .filter(|_| self.changed(field))
+            .filter(|_| self.keeps_fetched(field))
             .map(|(_, name)| name.as_str())
+    }
+
+    fn keeps_fetched(&self, field: &Field) -> bool {
+        let Some(last) = &self.last_fetch else {
+            return false;
+        };
+        self.changed(field)
+            && match field {
+                Field::Cover => self.cover == last.cover_after,
+                Field::Genres => self.values.genres.iter().any(|genre| {
+                    last.after.genres.contains(genre) && !last.before.genres.contains(genre)
+                }),
+                field => !self.values.differs(&last.after, field),
+            }
     }
 
     pub fn fetch_notice(&self) -> Option<(String, String)> {
@@ -995,7 +1015,7 @@ impl EditForm {
             .map(|spine| spine.as_ref().map(|s| s.source.clone()));
         if !edit.is_empty() {
             edit.fetched_from = self.fetched.as_ref().map_or_else(Vec::new, |fetched| {
-                fetched.kept_sources(|field| self.changed(field))
+                fetched.kept_sources(|field| self.keeps_fetched(field))
             });
         }
         Ok(edit)
@@ -1110,7 +1130,8 @@ impl EditForm {
         self.apply_language_voices(&language, reply.listen);
     }
 
-    pub fn cover_request(&self, library: LibraryId, source: CoverSource) -> CoverRequest {
+    pub fn cover_request(&mut self, library: LibraryId, source: CoverSource) -> CoverRequest {
+        self.covers_asked.ask();
         let (source, from) = match source {
             CoverSource::FetchFrom { source, .. } => {
                 let from = Some(identifier_label(&source));
@@ -1140,16 +1161,22 @@ impl EditForm {
 
     pub fn metadata_request(&self, library: LibraryId) -> MetadataRequest {
         MetadataRequest {
-            library,
-            book: self.book,
+            asked: EditBook {
+                library,
+                ..self.edit_book()
+            },
             query: self.fetch_query(),
         }
     }
 
+    /// For a new cover or a new spine, call it after [`EditForm::cover_request`] or
+    /// [`EditForm::spine_request`].
     pub fn edit_book(&self) -> EditBook {
         EditBook {
             library: self.library.clone(),
             book: self.book,
+            cover_seq: self.covers_asked.last(),
+            spine_seq: self.spines_asked.last(),
         }
     }
 
@@ -1163,7 +1190,8 @@ impl EditForm {
         from: Option<String>,
         asked: &EditBook,
     ) -> bool {
-        if !self.edits(&asked.library, asked.book) {
+        if !self.edits(&asked.library, asked.book) || !self.covers_asked.is_latest(asked.cover_seq)
+        {
             return false;
         }
         self.cover_with_metadata = false;
@@ -1171,7 +1199,8 @@ impl EditForm {
         true
     }
 
-    pub fn spine_request(&self, library: LibraryId, source: SpineSource) -> SpineRequest {
+    pub fn spine_request(&mut self, library: LibraryId, source: SpineSource) -> SpineRequest {
+        self.spines_asked.ask();
         SpineRequest {
             library,
             book: self.book,
@@ -1185,7 +1214,8 @@ impl EditForm {
         preview: SpinePreview,
         asked: &EditBook,
     ) -> bool {
-        if !self.edits(&asked.library, asked.book) {
+        if !self.edits(&asked.library, asked.book) || !self.spines_asked.is_latest(asked.spine_seq)
+        {
             return false;
         }
         self.set_spine(Some(NewSpine { source, preview }));
@@ -1197,11 +1227,20 @@ impl EditForm {
             return false;
         }
         let description = lookup.description.as_deref().map(description_text);
+        if !self.covers_asked.is_latest(asked.cover_seq) {
+            let lookup = MetadataLookup {
+                cover: None,
+                ..lookup.clone()
+            };
+            self.apply_lookup(&lookup, description);
+            return true;
+        }
         let chosen = self.has_chosen_cover();
         self.apply_lookup(lookup, description);
-        if !chosen && let Some(Some(cover)) = self.cover.clone() {
-            let from = self.source(&Field::Cover).map(str::to_owned);
-            self.set_cover(Some(cover), from);
+        // The sequence of the covers stays: a cover that the user asked for before this reply still
+        // replaces this one.
+        if !chosen && matches!(self.cover, Some(Some(_))) {
+            self.cover_from = self.source(&Field::Cover).map(str::to_owned);
         }
         true
     }
@@ -1278,22 +1317,25 @@ impl ViewState {
             return None;
         }
         let library = self.library.current.clone()?;
-        let device = self
-            .sync
-            .on_device(detail.row.id)
+        let device = (self.sync.on_device(detail.row.id) && detail.comic_file().is_none())
             .then(|| crate::state::device_label(self.sync.device()));
         let description = detail
             .description
             .as_deref()
             .map(description_text)
             .unwrap_or_default();
-        Some(EditForm::new(library, detail, &description, device))
+        let mut form = EditForm::new(library, detail, &description, device);
+        form.device_kind = self.sync.device().map(|d| d.kind).unwrap_or_default();
+        Some(form)
     }
 }
 
 #[cfg(test)]
 #[path = "mod_chosen_cover_tests.rs"]
 mod chosen_cover_tests;
+#[cfg(test)]
+#[path = "mod_device_note_tests.rs"]
+mod device_note_tests;
 #[cfg(test)]
 #[path = "mod_empty_title_tests.rs"]
 mod empty_title_tests;

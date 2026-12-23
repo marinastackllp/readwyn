@@ -6,12 +6,14 @@ use std::time::Duration;
 #[test]
 fn sec_nest_of_many_ncx_children_ends_in_time() {
     const COUNT: usize = 400_000;
-    let entry = |label: String| TocEntry {
-        label,
-        href: String::new(),
-        children: Vec::new(),
+    let entry = |label: String| {
+        Some(TocEntry {
+            label,
+            href: String::new(),
+            children: Vec::new(),
+        })
     };
-    let mut entries: Vec<(TocEntry, u64, Option<usize>)> = Vec::with_capacity(COUNT);
+    let mut entries: Vec<(Option<TocEntry>, u64, Option<usize>)> = Vec::with_capacity(COUNT);
     entries.push((entry("0".to_owned()), 0, None));
     for i in 1..COUNT {
         entries.push((entry(i.to_string()), 1, Some(0)));

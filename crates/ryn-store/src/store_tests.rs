@@ -258,6 +258,7 @@ fn the_3d_library_reads_every_book_with_its_lists_and_cover_colour() {
             Event::PageCountSet {
                 book: BookId(1),
                 pages: Some(412),
+                estimated: false,
             },
             Event::GenresSet {
                 book: BookId(1),
@@ -552,6 +553,29 @@ fn book_rows_give_the_rows_of_book_row_in_the_order_asked() {
     assert_eq!(want.len(), 2);
     let rows = store.cache().book_rows(&asked, store.blobs()).unwrap();
     assert_eq!(rows, want);
+}
+
+#[test]
+fn a_row_says_if_its_book_has_a_review_with_words() {
+    let d = dirs();
+    let mut store = open(&d);
+    store
+        .append(vec![added(1, "Dune", "Frank Herbert", 5)])
+        .unwrap();
+    let mut reviewed = |review: Option<&str>| {
+        store
+            .append(vec![Event::ReviewSet {
+                book: BookId(1),
+                review: review.map(str::to_owned),
+                at: ryn_api::Timestamp(9),
+            }])
+            .unwrap();
+        let row = store.cache().book_row(BookId(1), store.blobs()).unwrap();
+        row.unwrap().reviewed
+    };
+    assert!(reviewed(Some("Sand.")));
+    assert!(!reviewed(Some(" \n\u{a0}")));
+    assert!(!reviewed(None));
 }
 
 #[test]

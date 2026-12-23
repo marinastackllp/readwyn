@@ -191,5 +191,24 @@ fn a_style_sheet_with_safe_urls_keeps_its_bytes() {
         Cow::Borrowed(_)
     ));
     let out = clean_css("@font-face { src: url(file:///etc/passwd); }", "a.css");
-    assert_eq!(out, "@font-face { src: ; }");
+    assert_eq!(out, "@font-face { src: /**/; }");
+}
+
+#[test]
+fn a_tag_with_too_many_attributes_keeps_only_the_checked_ones() {
+    let many: String = (0..crate::markup::MAX_TAG_ATTRIBUTES)
+        .map(|i| format!(" a{i}=\"\""))
+        .collect();
+    let html = format!(
+        "<img{many} src=\"http://zoo.invalid/x.png\" onerror=\"x()\"/><meta{many} http-equiv=\"refresh\" content=\"0; url=http://zoo.invalid/\"/><p>Kept.</p>"
+    );
+    let package = format!("<item id=\"i\" href=\"a.png\"{many} onload=\"x()\"/>");
+    let out = clean(&html);
+    let package = clean_package(&package, "OEBPS/book.opf");
+    for gone in ["zoo.invalid", "onerror", "http-equiv"] {
+        assert!(!out.contains(gone), "the page keeps {gone}");
+    }
+    assert!(!package.contains("onload"), "the package keeps onload");
+    assert!(package.contains("href=\"a.png\""));
+    assert!(out.starts_with("<img a0=\"\" a1=\"\"") && out.ends_with("<p>Kept.</p>"));
 }

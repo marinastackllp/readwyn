@@ -450,6 +450,7 @@ impl dyn DetailsHost + '_ {
                 events.push(Event::PageCountSet {
                     book,
                     pages: merged.page_count,
+                    estimated: false,
                 });
                 // Not UI text: the key of a changed field; ryn-view gives its words (book::actions::field_words).
                 changed.push("page count".to_owned());

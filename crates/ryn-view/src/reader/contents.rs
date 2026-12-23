@@ -130,7 +130,7 @@ impl ReaderModel {
 #[derive(Debug, Clone, Default)]
 pub struct HighlightsTab {
     pub detail: Option<BookDetail>,
-    pub failed: bool,
+    failed: Option<String>,
     asked: Asks,
 }
 
@@ -158,6 +158,7 @@ pub fn load_highlights(
 impl HighlightsTab {
     pub fn request(&mut self, target: Option<BookTarget>) -> Option<HighlightsRequest> {
         let target = target?;
+        self.failed = None;
         Some(HighlightsRequest {
             target,
             seq: self.asked.ask(),
@@ -175,18 +176,21 @@ impl HighlightsTab {
         match reply {
             Ok(detail) => {
                 self.detail = Some(detail);
-                self.failed = false;
                 HighlightsApplied::Shown
             }
             Err(error) => {
-                self.failed = true;
+                self.failed = Some(error.message.clone());
                 HighlightsApplied::Failed(error.message)
             }
         }
     }
 
     pub fn waits(&self) -> bool {
-        self.detail.is_none() && !self.failed
+        self.detail.is_none() && self.failed.is_none()
+    }
+
+    pub fn not_loaded(&self) -> Option<&str> {
+        self.failed.as_deref().filter(|_| self.detail.is_none())
     }
 
     pub fn annotations(&self) -> &[Annotation] {
@@ -279,10 +283,11 @@ impl ReaderModel {
             return None;
         }
         match &annotation.anchor {
-            Some(anchor) => Some((
-                *self.doc.chapter_numbers.get(&anchor.chapter)?,
-                anchor.start,
-            )),
+            Some(anchor) => {
+                let chapter = *self.doc.chapter_numbers.get(&anchor.chapter)?;
+                let placed = self.pages.placed_highlight(chapter, &annotation.id);
+                Some((chapter, placed.map_or(anchor.start, |h| h.start)))
+            }
             None => {
                 let chapter = annotation.chapter_index?;
                 let length = *self.doc.book.chapter_lengths.get(chapter as usize)? as f32;
@@ -334,12 +339,18 @@ impl ReaderModel {
                     &annotation.text,
                     annotation.note.as_deref(),
                 );
-                let placed = annotation.anchor.as_ref().map(|anchor| PlacedHighlight {
-                    id: annotation.id.clone(),
-                    start: anchor.start,
-                    end: anchor.end,
-                    color: annotation.color,
-                    note: annotation.note.clone(),
+                let placed = annotation.anchor.as_ref().map(|anchor| {
+                    let end = self
+                        .pages
+                        .placed_highlight(chapter, &annotation.id)
+                        .map_or(anchor.end, |h| h.end);
+                    PlacedHighlight {
+                        id: annotation.id.clone(),
+                        start: offset,
+                        end,
+                        color: annotation.color,
+                        note: annotation.note.clone(),
+                    }
                 });
                 Some(HighlightRow {
                     id: annotation.id.clone(),

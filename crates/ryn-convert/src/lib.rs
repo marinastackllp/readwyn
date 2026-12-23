@@ -32,9 +32,9 @@ pub use split::split_combo;
 
 pub use epub_out::MODIFIED;
 
-/// Raise it when the output of the same file changes. A file without a converted EPUB 3 then
-/// converts again; a converted file keeps its output.
-pub const CONVERTER_VERSION: u32 = 4;
+/// Raise it when the output of the same file changes. Only a file without a converted EPUB 3 then
+/// converts again.
+pub const CONVERTER_VERSION: u32 = 5;
 
 /// Tag soup can nest unclosed elements very deep.
 const STACK: usize = 512 * 1024 * 1024;

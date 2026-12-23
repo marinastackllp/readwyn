@@ -51,3 +51,71 @@ fn an_unclosed_rule_and_stray_text_are_dropped() {
     assert_eq!(clean("& p { x: y }\nq { a: b"), "");
     assert_eq!(clean("} p { x: y }"), "p { x: y; }\n");
 }
+
+#[test]
+fn a_comment_in_a_rule_changes_no_declaration() {
+    for css in [
+        "p { color: red; /* .x { } */ }",
+        "p { /* background: url(gone.png) */ color: red }",
+        "p { /* a <b> */ color: red; /* margin: 0; */ }",
+        "p { color: /* blue; } */ red }",
+        "p { /* it's */ color: red /* \" */ }",
+    ] {
+        let css = format!("{css}\n.b {{ font-style: italic }}");
+        let out = clean_with(&css, &|_| false);
+        let words = out.split_whitespace().collect::<Vec<_>>().join(" ");
+        assert_eq!(
+            words, "p { color: red; } .b { font-style: italic; }",
+            "{css}"
+        );
+    }
+    assert_eq!(
+        clean("q { quotes: \"/*\" \"*/\"; background: url(a/*b*/c.png) }"),
+        "q { quotes: \"/*\" \"*/\"; background: url(a/*b*/c.png); }\n"
+    );
+}
+
+#[test]
+fn a_brace_in_a_string_starts_no_nested_block() {
+    assert_eq!(
+        clean("a::before { content: \"{\"; color: red }"),
+        "a::before { content: \"{\"; color: red; }\n"
+    );
+}
+
+#[test]
+fn a_string_without_its_last_quote_takes_only_its_declaration() {
+    let rest = ".b { font-style: italic }";
+    for (rule, kept) in [
+        ("p { font-family: \"Georgia;\n }", "p { }"),
+        (
+            "p { color: red; font-family: 'Georgia, serif\r\n }",
+            "p { color: red; }",
+        ),
+        (
+            "p { font-family: \"Georgia;\u{C}; color: red }",
+            "p { color: red; }",
+        ),
+        (
+            "p { content: \"\\\"\"; color: red }",
+            "p { content: \"\\\"\"; color: red; }",
+        ),
+        (
+            "p { content: \"\\201C\n}\" }",
+            "p { content: \"\\201C }\"; }",
+        ),
+        ("p { content: \"a\\\r\n}\" }", "p { content: \"a\\ }\"; }"),
+        (
+            "@media screen { p { font-family: \"Georgia;\n } }",
+            "@media screen { p { } }",
+        ),
+    ] {
+        let out = clean(&format!("{rule}\n{rest}"));
+        let words = out.split_whitespace().collect::<Vec<_>>().join(" ");
+        assert_eq!(
+            words,
+            format!("{kept} .b {{ font-style: italic; }}"),
+            "{rule}"
+        );
+    }
+}

@@ -9,8 +9,18 @@ fn span(text: &str, x0: f64, x1: f64, baseline: f64, size: f64) -> TextSpan {
         size,
         face: Arc::new(FontFace::default()),
         invisible: false,
+        starts: Vec::new(),
         rotation: 0,
     }
+}
+
+#[test]
+fn each_letter_of_a_ligature_starts_where_the_ligature_starts() {
+    let mut ligature = span("a\u{FB03}n", 10.0, 40.0, 100.0, 10.0);
+    ligature.starts = vec![10.0, 20.0, 30.0];
+    let piece = piece(&ligature);
+    assert_eq!(piece.text, "affin");
+    assert_eq!(piece.starts, [10.0, 20.0, 20.0, 20.0, 30.0]);
 }
 
 fn texts(lines: &[Line]) -> Vec<String> {

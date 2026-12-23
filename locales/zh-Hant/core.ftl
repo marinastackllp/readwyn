@@ -55,10 +55,12 @@ core-audiobook-not-removed = 有聲書未移除。請再試一次。
 
 core-not-a-book-file = 不是 EPUB、MOBI、PDF、OEB 或漫畫檔案
 core-file-does-not-read = 檔案已損毀，或不是完整的書籍
+core-file-protected = 檔案有防拷保護，{ -brand-name } 不會開啟它
 core-file-changed-while-added = 檔案在加入時已變更；請重新加入檔案
 core-reader-failed = 無法讀取檔案：讀取程式無法處理這個檔案
 core-format-already = 這本書已有 { $format } 檔案。
 core-no-book-file = 《{ $title }》沒有書籍檔案
+core-no-text-to-count = 這本書沒有可計算的文字。它的字數和頁數維持不變。
 core-book-gone = 這本書已不在書庫中。請選擇其他書籍。
 core-page-too-large = 頁面太大，無法顯示：{ $width } x { $height } 像素。請翻頁繼續閱讀。
 core-page-damaged = 此頁面已損毀，或不是影像。請翻頁繼續閱讀。

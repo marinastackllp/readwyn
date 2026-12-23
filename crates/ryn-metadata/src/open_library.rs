@@ -8,6 +8,7 @@ use ryn_http::{HttpClient, Request};
 use ryn_parse::percent;
 use serde_json::Value;
 
+use crate::title::normalize_title;
 use crate::{
     FetchedMetadata, LookupQuery, MAX_GENRES, MetadataError, MetadataSource, checked_isbn, network,
     non_empty_str, page_count, parse_json, service_id, status_error,
@@ -239,21 +240,6 @@ fn cover_id(covers: &Value) -> Option<i64> {
         .iter()
         .filter_map(Value::as_i64)
         .find(|&id| id > 0)
-}
-
-fn normalize_title(title: &str) -> String {
-    let mut title = title.trim();
-    if title.ends_with(')')
-        && let Some(open) = title.rfind('(')
-        && open > 0
-    {
-        title = title[..open].trim_end();
-    }
-    title
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-        .to_lowercase()
 }
 
 /// Open Library gives plain text, often with Markdown marks. A line of dashes starts the notes of

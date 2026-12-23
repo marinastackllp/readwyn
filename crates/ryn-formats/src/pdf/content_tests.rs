@@ -109,6 +109,66 @@ fn joins_letter_spaced_words() {
 }
 
 #[test]
+fn initials_and_single_letters_keep_the_word_spaces_of_the_line() {
+    let line = |shown: &str| {
+        let page = run(DOC, &format!("BT /F1 10 Tf 72 700 Td [{shown}] TJ ET"));
+        assert_eq!(page.spans.len(), 1);
+        page.spans[0].text.clone()
+    };
+    assert_eq!(
+        line("(by) -333 (J.) -333 (R.) -333 (R.) -333 (Tolkien)"),
+        "by J. R. R. Tolkien"
+    );
+    assert_eq!(
+        line("(by) -333 (J) -333 (R) -333 (R) -333 (Tolkien)"),
+        "by J R R Tolkien"
+    );
+    assert_eq!(
+        line("(vitamins) -333 (A,) -333 (C,) -333 (D) -333 (and) -333 (more)"),
+        "vitamins A, C, D and more"
+    );
+    assert_eq!(line("(J.) -333 (R.) -333 (R.)"), "J. R. R.");
+    assert_eq!(
+        line("(Bei) -333 (d) -250 (e) -250 (m,) -333 (der)"),
+        "Bei dem, der"
+    );
+    assert_eq!(
+        line("(in) -250 (S) -250 (e) -250 (i) -250 (n) -250 (Bild)"),
+        "in Sein Bild"
+    );
+    assert_eq!(
+        line("(v) -250 (o) -250 (m) -600 (1) -250 (9) -250 (1) -250 (4)"),
+        "vom 1 9 1 4"
+    );
+}
+
+#[test]
+fn spaced_japanese_and_chinese_characters_join_beside_a_number() {
+    for (text, joined) in [
+        ("日 本 語 12 月", "日本語 12 月"),
+        ("中 国 A 股 市 场 2024 年", "中国A股市场 2024 年"),
+    ] {
+        let gaps: Vec<(usize, f64)> = text.match_indices(' ').map(|(i, _)| (i, 0.2)).collect();
+        assert_eq!(join_letter_spacing(text, &gaps), joined);
+    }
+}
+
+#[test]
+fn a_letter_keeps_its_place_if_the_spaces_of_its_word_go() {
+    let page = run(
+        DOC,
+        "BT /F1 10 Tf 72 700 Td [(d) -250 (e) -250 (m) -700 (d)] TJ ET",
+    );
+    let span = &page.spans[0];
+    assert_eq!(span.text, "dem d");
+    let places = [72.0, 79.5, 86.44, 94.22, 101.22];
+    assert_eq!(span.starts.len(), places.len());
+    for (start, place) in span.starts.iter().zip(places) {
+        assert!((start - place).abs() < 0.01, "{:?}", span.starts);
+    }
+}
+
+#[test]
 fn composes_accents_drawn_over_letters() {
     let widths = vec!["500"; 256].join(" ");
     let doc = DOC
@@ -124,7 +184,9 @@ fn composes_accents_drawn_over_letters() {
         &doc,
         "BT /F3 10 Tf 72 700 Td [(d\\264) 500 (ea) 500 (\\250) (\\210) 500 (o) -2000 (\\250)] TJ ET",
     );
-    assert_eq!(page.spans[0].text, "déäô \u{a8}");
+    let span = &page.spans[0];
+    assert_eq!(span.text, "déäô \u{a8}");
+    assert_eq!(span.starts, [72.0, 77.0, 82.0, 87.0, 92.0, 112.0]);
     assert_eq!(compose('\u{131}', '\u{302}'), "î");
     assert_eq!(compose('c', '\u{327}'), "ç");
 }
@@ -144,6 +206,30 @@ fn records_images_and_rules() {
     assert!((page.rules[0].y0 - 300.0).abs() < 1e-6);
     assert_eq!(page.inline_images[0].1, b"\x7f");
     assert_eq!(page.images[1].source, ImageSource::Inline(0));
+}
+
+#[test]
+fn an_inline_image_ends_at_an_ei_directly_after_the_end_mark_of_its_ascii_data() {
+    for (filter, data) in [
+        ("/F /AHx", "7f>"),
+        ("/Filter [/ASCIIHexDecode]", "7f>"),
+        ("/F /A85", "J,~>"),
+        ("/F [/ASCII85Decode /Fl]", "J,~>"),
+    ] {
+        let page = run(
+            DOC,
+            &format!(
+                "BI /W 1 /H 1 /BPC 8 /CS /G {filter} ID {data}EI \
+                 BT /F1 10 Tf 72 700 Td (Hello) Tj ET"
+            ),
+        );
+        assert_eq!(page.spans.len(), 1, "{filter}");
+        assert_eq!(page.spans[0].text, "Hello");
+        assert_eq!(page.inline_images.len(), 1);
+        assert_eq!(page.inline_images[0].1, data.as_bytes());
+    }
+    let page = run(DOC, "BI /W 5 /H 1 /BPC 8 /CS /G ID a>EI b EI");
+    assert_eq!(page.inline_images[0].1, b"a>EI b");
 }
 
 #[test]

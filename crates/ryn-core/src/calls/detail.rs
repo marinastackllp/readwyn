@@ -30,13 +30,12 @@ impl DetailCalls for Core {
                 &mut events,
                 &mut report.changed_fields,
             )?;
-            if !events.is_empty() && !edit.fetched_from.is_empty() {
-                events.push(Event::MetadataFetched {
-                    book,
-                    sources: edit.fetched_from.clone(),
-                    at: store.now(),
-                });
-            }
+            events.extend(details::fetch_event(
+                book,
+                edit,
+                &report.changed_fields,
+                store.now(),
+            ));
             ryn_host::store::append(store, events)?;
             Ok(report)
         })?;

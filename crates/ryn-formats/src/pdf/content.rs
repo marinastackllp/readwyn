@@ -6,10 +6,11 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
 use parking_lot::Mutex;
+use ryn_text::line_break::breaks_between_characters;
 
 use super::document::{Document, Page};
 use super::font::{Font, FontFace, FontStreams};
-use super::object::{Dict, Lexer, Object, Stream, Token, is_regular, is_whitespace};
+use super::object::{Dict, Lexer, MAX_OPERANDS, Object, Stream, Token, is_regular, is_whitespace};
 
 /// The deepest nesting of form XObjects that runs: each level is a recursion.
 const MAX_FORM_DEPTH: usize = 12;
@@ -47,6 +48,8 @@ pub(super) const MAX_DOCUMENT_FORM_RUNS: usize = 200_000;
 const RULE_THICKNESS: f64 = 3.0;
 /// As a share of the font size.
 pub const WORD_GAP: f64 = 0.15;
+/// The widest letter spacing of a word, as a share of the median word space around it.
+const MAX_LETTER_SPACING: f64 = 0.9;
 
 /// `[a b c d e f]` as PDF writes it, for row vectors.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -83,6 +86,8 @@ impl Matrix {
 #[derive(Debug, Clone, PartialEq)]
 pub struct TextSpan {
     pub text: String,
+    /// One start for each character of `text`, in the frame of `x0`.
+    pub starts: Vec<f32>,
     /// In the frame where the text is upright ([`TextSpan::rotation`]).
     pub x0: f64,
     pub x1: f64,
@@ -92,6 +97,17 @@ pub struct TextSpan {
     pub invisible: bool,
     /// Clockwise in degrees: 0, 90, 180, or 270. Another angle is 1.
     pub rotation: u16,
+}
+
+impl TextSpan {
+    fn push(&mut self, text: &str, x: f64) {
+        self.text.push_str(text);
+        self.starts.extend(starts_at(text, x));
+    }
+}
+
+fn starts_at(text: &str, x: f64) -> impl Iterator<Item = f32> + use<> {
+    std::iter::repeat_n(x as f32, text.chars().count())
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -248,7 +264,6 @@ struct PendingAccent {
     size: f64,
 }
 
-/// Joins letter-spaced words, for example German emphasis: "d e m" for "dem".
 fn join_letter_spacing(text: &str, gaps: &[(usize, f64)]) -> String {
     let mut tokens: Vec<&str> = Vec::with_capacity(gaps.len() + 1);
     let mut start = 0;
@@ -266,6 +281,17 @@ fn join_letter_spacing(text: &str, gaps: &[(usize, f64)]) -> String {
         matches!((chars.next(), chars.next()), (Some(c), None) if c.is_alphabetic())
             && !t.contains(' ')
     };
+    let word = |t: &str| t.chars().filter(|c| c.is_alphanumeric()).nth(1).is_some();
+    let mut word_spaces: Vec<f64> = gaps
+        .iter()
+        .zip(tokens.windows(2))
+        .filter(|(_, pair)| pair.iter().any(|t| word(t)))
+        .map(|(gap, _)| gap.1)
+        .collect();
+    word_spaces.sort_by(f64::total_cmp);
+    let widest = word_spaces
+        .get(word_spaces.len() / 2)
+        .map_or(f64::MAX, |median| median * MAX_LETTER_SPACING);
     let mut join = vec![false; gaps.len()];
     let mut i = 0;
     while i < tokens.len() {
@@ -274,14 +300,31 @@ fn join_letter_spacing(text: &str, gaps: &[(usize, f64)]) -> String {
             continue;
         }
         let mut j = i;
-        while j + 1 < tokens.len() && letter(tokens[j + 1]) {
+        while j + 1 < tokens.len()
+            && !tokens[j].ends_with(['.', ',', ';', ':', '!', '?', ')'])
+            && letter(tokens[j + 1])
+        {
             j += 1;
         }
         if j - i + 1 >= 3 {
             let run = &gaps[i..j];
             let smallest = run.iter().map(|g| g.1).fold(f64::MAX, f64::min);
+            let writes_word_spaces = !tokens[i..=j]
+                .iter()
+                .any(|t| t.chars().any(breaks_between_characters));
+            // Loose letter spacing can be as wide as the word spaces of a tight line ("i h r e s"),
+            // and four lowercase words of one letter do not follow each other.
+            let one_word = j - i + 1 >= 4
+                && tokens[i + 1..=j]
+                    .iter()
+                    .all(|t| t.chars().any(char::is_lowercase));
+            let widest = if writes_word_spaces && !one_word {
+                widest
+            } else {
+                f64::MAX
+            };
             for (k, g) in run.iter().enumerate() {
-                join[i + k] = g.1 <= (smallest * 1.6).max(smallest + 0.12);
+                join[i + k] = g.1 <= (smallest * 1.6).max(smallest + 0.12).min(widest);
             }
         }
         i = j + 1;
@@ -465,16 +508,26 @@ impl<'d> Interpreter<'d> {
         let gaps = std::mem::take(&mut self.gaps);
         if let Some(mut span) = self.current.take() {
             if gaps.len() >= 2 {
-                span.text = join_letter_spacing(&span.text, &gaps);
+                let joined = join_letter_spacing(&span.text, &gaps);
+                let (mut old, mut kept) = (span.text.chars(), joined.chars().peekable());
+                span.starts
+                    .retain(|_| old.next().is_some_and(|c| kept.next_if_eq(&c).is_some()));
+                span.text = joined;
             }
             let trimmed = span.text.trim_end().len();
+            let spaces = span.text[trimmed..].chars().count();
             span.text.truncate(trimmed);
             span.text.shrink_to_fit();
+            span.starts
+                .truncate(span.starts.len().saturating_sub(spaces));
+            span.starts.shrink_to_fit();
             if !span.text.is_empty()
                 && self.out.spans.len() < MAX_SPANS
-                && self
-                    .cache
-                    .hold(std::mem::size_of::<TextSpan>() + span.text.capacity())
+                && self.cache.hold(
+                    std::mem::size_of::<TextSpan>()
+                        + span.text.capacity()
+                        + span.starts.capacity() * std::mem::size_of::<f32>(),
+                )
             {
                 self.out.spans.push(span);
             }
@@ -541,7 +594,8 @@ impl<'d> Interpreter<'d> {
                 && y0 >= gb - 1.2 * size
                 && let Some(letter) = span.text.pop()
             {
-                span.text.push_str(&compose(letter, mark));
+                let start = span.starts.pop().map_or(gx0, f64::from);
+                span.push(&compose(letter, mark), start);
                 return;
             }
             self.flush_accent(state);
@@ -588,9 +642,9 @@ impl<'d> Interpreter<'d> {
             if same_line && gap > -0.3 * size && gap < 2.5 * size {
                 if gap > WORD_GAP * size && !span.text.ends_with(' ') && !text.starts_with(' ') {
                     self.gaps.push((span.text.len(), gap / size));
-                    span.text.push(' ');
+                    span.push(" ", span.x1);
                 }
-                span.text.push_str(&text);
+                span.push(&text, x0);
                 // A space does not extend the span: the gap to the next span shows it.
                 if !text.trim().is_empty() {
                     span.x1 = span.x1.max(x1);
@@ -607,6 +661,7 @@ impl<'d> Interpreter<'d> {
             text = text.trim_start().to_owned().into();
         }
         self.current = Some(TextSpan {
+            starts: starts_at(&text, x0).collect(),
             text: text.into_owned(),
             x0,
             x1: x1.max(x0),
@@ -643,14 +698,15 @@ impl<'d> Interpreter<'d> {
             && x0 - span.x1 < 2.5 * size
         {
             if x0 - span.x1 > WORD_GAP * size && !span.text.ends_with(' ') {
-                span.text.push(' ');
+                span.push(" ", span.x1);
             }
-            span.text.push_str(text);
+            span.push(text, x0);
             span.x1 = span.x1.max(x1);
             return;
         }
         self.flush();
         self.current = Some(TextSpan {
+            starts: starts_at(text, x0).collect(),
             text: text.to_owned(),
             x0,
             x1: x1.max(x0),
@@ -748,31 +804,7 @@ impl<'d> Interpreter<'d> {
         let mut path: Vec<Vec<(f64, f64)>> = Vec::new();
         let mut rects: Vec<Vec<(f64, f64)>> = Vec::new();
         let mut points = 0usize;
-        while let Some(token) = lexer.next_token() {
-            let Ok(token) = token else {
-                break;
-            };
-            let operator = match token {
-                Token::Keyword(op) => op,
-                Token::Int(i) => {
-                    operands.push(Object::Int(i));
-                    continue;
-                }
-                Token::Real(r) => {
-                    operands.push(Object::Real(r));
-                    continue;
-                }
-                other => {
-                    match lexer.object_from(other, 1) {
-                        Ok(object) => operands.push(object),
-                        Err(_) => operands.clear(),
-                    }
-                    if operands.len() > 4096 {
-                        operands.clear();
-                    }
-                    continue;
-                }
-            };
+        while let Some(operator) = lexer.next_operator(&mut operands, MAX_OPERANDS) {
             let number = |i: usize| operands.get(i).and_then(Object::as_f64);
             match operator {
                 b"q" => {
@@ -873,7 +905,6 @@ impl<'d> Interpreter<'d> {
                 }
                 b"Do" => {
                     let Some(name) = operands.first().and_then(Object::as_name) else {
-                        operands.clear();
                         continue;
                     };
                     let reference = self.resource(resources, b"XObject", name);
@@ -883,7 +914,6 @@ impl<'d> Interpreter<'d> {
                     };
                     let Some(Object::Stream(stream)) = reference.map(|r| self.doc.resolve(r))
                     else {
-                        operands.clear();
                         continue;
                     };
                     match stream.dict.get(b"Subtype").and_then(Object::as_name) {
@@ -901,7 +931,6 @@ impl<'d> Interpreter<'d> {
                                 || self.cache.content_spent()
                                 || !self.cache.take_form_run()
                             {
-                                operands.clear();
                                 continue;
                             }
                             match self.doc.decode_stream(stream) {
@@ -1022,7 +1051,6 @@ impl<'d> Interpreter<'d> {
                 }
                 _ => {}
             }
-            operands.clear();
         }
         self.path_points = self.path_points.saturating_sub(points);
     }
@@ -1071,7 +1099,19 @@ fn dict_size(dict: &Dict) -> usize {
         .sum()
 }
 
-fn inline_image<'a>(lexer: &mut Lexer<'a>) -> Option<(Dict, &'a [u8])> {
+fn ascii_end_mark(dict: &Dict) -> Option<&'static [u8]> {
+    let filter = match dict.get(b"F").or_else(|| dict.get(b"Filter"))? {
+        Object::Array(filters) => filters.first()?,
+        filter => filter,
+    };
+    match filter.as_name()? {
+        b"AHx" | b"ASCIIHexDecode" => Some(b">"),
+        b"A85" | b"ASCII85Decode" => Some(b"~>"),
+        _ => None,
+    }
+}
+
+pub(super) fn inline_image<'a>(lexer: &mut Lexer<'a>) -> Option<(Dict, &'a [u8])> {
     let mut dict = Dict::default();
     loop {
         let token = lexer.next_token()?.ok()?;
@@ -1080,22 +1120,28 @@ fn inline_image<'a>(lexer: &mut Lexer<'a>) -> Option<(Dict, &'a [u8])> {
             Token::Name(key) => {
                 let value_token = lexer.next_token()?.ok()?;
                 let value = lexer.object_from(value_token, 1).ok()?;
-                dict.0.push((key, value));
+                lexer.keep_item(&mut dict.0, (key, value));
             }
             _ => return None,
         }
     }
+    let end_mark = ascii_end_mark(&dict);
     let data = lexer.data;
     let start = lexer.pos + 1;
     let mut i = start;
     while i + 2 <= data.len() {
-        if &data[i..i + 2] == b"EI"
-            && i > start
-            && is_whitespace(data[i - 1])
-            && data.get(i + 2).is_none_or(|&b| !is_regular(b))
-        {
-            lexer.pos = i + 2;
-            return Some((dict, &data[start..i - 1]));
+        if &data[i..i + 2] == b"EI" && data.get(i + 2).is_none_or(|&b| !is_regular(b)) {
+            let end = if is_whitespace(data[i - 1]) {
+                Some(start.max(i - 1))
+            } else {
+                end_mark
+                    .is_some_and(|mark| data[start..i].ends_with(mark))
+                    .then_some(i)
+            };
+            if let Some(end) = end {
+                lexer.pos = i + 2;
+                return Some((dict, &data[start..end]));
+            }
         }
         i += 1;
     }

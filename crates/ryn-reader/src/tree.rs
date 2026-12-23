@@ -7,8 +7,8 @@ use std::sync::Arc;
 
 use ryn_api::{
     BlockBorder, BlockPlace, BlockRole, Formula, ImageBlock, Inline, Length, LinkTarget, ListPlace,
-    MAX_LETTER_SPACE, MAX_RUBY_CHARS, RenderBlock, RunStyle, StyledRun, TableStyle, TextAlignment,
-    TextBlock, font_scale,
+    MAX_LETTER_SPACE, MAX_RUBY_CHARS, PictureEnd, RenderBlock, RunStyle, StyledRun, TableStyle,
+    TextAlignment, TextBlock, font_scale,
 };
 use ryn_formats::{WalkEvent, walk};
 use ryn_parse::escape;
@@ -398,6 +398,7 @@ struct Builder<'a> {
     formulas: Vec<Formula>,
     math: Option<MathBuild>,
     after_display: Option<usize>,
+    space_after_picture: bool,
     list_items: Vec<u32>,
     notes: u32,
     note_end: Option<usize>,
@@ -1436,6 +1437,9 @@ impl<'a> Builder<'a> {
                     {
                         self.after_display = Some(self.top().block_at);
                     }
+                    let after_text = (self.after_display == Some(self.top().block_at))
+                        .then_some(PictureEnd::Nothing);
+                    self.space_after_picture = false;
                     self.flush();
                     let around = self
                         .stack
@@ -1456,6 +1460,7 @@ impl<'a> Builder<'a> {
                             .find(|(n, _)| n.eq_ignore_ascii_case("alt"))
                             .map(|(_, v)| v.trim().to_owned()),
                         offset: position as u32,
+                        after_text,
                         space_before: Some(before).filter(|b| *b > 0.0),
                         margins,
                         ..sized
@@ -1504,6 +1509,7 @@ impl<'a> Builder<'a> {
                         block.runs.push(None);
                     }
                     _ => {
+                        self.space_after_picture = true;
                         self.pending_breaks = (self.pending_breaks + 1).min(MAX_EMPTY_LINES);
                         let block = self.top().block_at;
                         let after_block = self
@@ -1823,8 +1829,18 @@ impl<'a> Builder<'a> {
                     ordered: list.ordered,
                 })
                 .collect();
-            let goes_on = self.after_display.take() == Some(self.top().block_at)
-                || block_frame.out_at < self.out.len();
+            let after_display = self.after_display.take() == Some(self.top().block_at);
+            if after_display
+                && self.table.is_none()
+                && let Some(Out::Image(image)) = self.out.last_mut()
+                && image.after_text.is_some()
+            {
+                image.after_text = Some(match self.space_after_picture {
+                    true => PictureEnd::Space,
+                    false => PictureEnd::Letter,
+                });
+            }
+            let goes_on = after_display || block_frame.out_at < self.out.len();
             let note = block_frame.note;
             self.current = Some(BlockBuild {
                 block: TextBlock {
@@ -2005,6 +2021,7 @@ impl<'a> Builder<'a> {
         // and a hair space (before an ellipsis) stay.
         let collapses = matches!(c, ' ' | '\t' | '\n' | '\r' | '\u{c}');
         if collapses {
+            self.space_after_picture |= !has_text;
             let white_space = self.top().white_space;
             if white_space != WhiteSpace::Normal && c == '\n' {
                 if let Some(block) = &mut self.current
@@ -2014,17 +2031,15 @@ impl<'a> Builder<'a> {
                 }
                 self.pending_space = None;
             } else if white_space == WhiteSpace::Pre {
-                // A space at the start of a line or after another space is a no-break space, so the
-                // layout keeps its room.
                 if c != '\r' {
                     self.pending_space = None;
                     let after_word = self.current.as_ref().is_some_and(|b| {
                         matches!(b.runs.last(), Some(Some(run))
                             if run.text.ends_with(|last: char| !last.is_whitespace()))
                     });
-                    let shown = if after_word { ' ' } else { '\u{a0}' };
-                    let ink = self.ink();
-                    self.push_char(shown, position, ink, None);
+                    let mut ink = self.ink();
+                    ink.style.keep_spaces = !after_word;
+                    self.push_char(c, position, ink, None);
                 }
             } else if has_text && self.pending_space.is_none() {
                 self.pending_space = Some((position, self.ink()));
@@ -2111,7 +2126,7 @@ impl<'a> Builder<'a> {
                 .text
                 .chars()
                 .skip(head)
-                .take_while(|c| *c == ' ')
+                .take_while(|c| matches!(c, ' ' | '\t'))
                 .count();
             if head < run.chars {
                 break;
@@ -2126,7 +2141,7 @@ impl<'a> Builder<'a> {
             .char_indices()
             .nth(head)
             .map_or(run.text.len(), |(byte, _)| byte);
-        let between = start > open && run.text[..split].chars().all(|c| c == ' ');
+        let between = start > open && run.text[..split].chars().all(|c| matches!(c, ' ' | '\t'));
         if head > 0 && between {
             run.text.drain(..split);
             run.start += head;
@@ -2373,6 +2388,7 @@ pub fn build_chapter_with(html: &str, resolver: &Resolver, parsed: Option<&Parse
         formulas: Vec::new(),
         math: None,
         after_display: None,
+        space_after_picture: false,
         list_items: Vec::new(),
         notes: 0,
         note_end: None,

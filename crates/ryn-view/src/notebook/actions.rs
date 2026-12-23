@@ -4,6 +4,8 @@ use ryn_api::{
     HighlightHits, LibraryId, PlacedHighlight, ReaderBook, ReaderSettings,
 };
 
+use crate::book::highlights::with_reader_pages;
+
 use super::state::{
     ExportRequest, NotebookSelect, SpeechRequest, WordsReply, WordsRequest, dictionary_ready,
 };
@@ -52,7 +54,9 @@ pub fn export_notebook_book(
     backend: &dyn Backend,
     request: &ExportRequest,
 ) -> ApiResult<HighlightExport> {
-    backend.export_highlights(&request.library, request.book, request.format)
+    let mut detail = backend.book(&request.library, request.book)?;
+    detail.annotations = with_reader_pages(&detail.annotations, request.pages.as_ref());
+    Ok(ryn_api::export_highlights(&detail, request.format))
 }
 
 pub fn open_book_at(

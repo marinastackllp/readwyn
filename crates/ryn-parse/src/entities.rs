@@ -91,13 +91,11 @@ fn description_reference(after: &str) -> Option<(char, usize)> {
     let end = after.bytes().take(11).position(|b| b == b';')?;
     let name = &after[..end];
     let c = match name {
-        "amp" => '&',
-        "lt" => '<',
-        "gt" => '>',
-        "quot" => '"',
-        "apos" => '\'',
         "nbsp" => ' ',
-        _ => char::from_u32(number_value(name.strip_prefix('#')?)?)?,
+        _ => match name.strip_prefix('#') {
+            Some(digits) => char::from_u32(number_value(digits)?)?,
+            None => named(name)?,
+        },
     };
     Some((c, end + 1))
 }
@@ -123,13 +121,6 @@ fn listed_reference(after: &str, references: &[(&str, char)]) -> Option<(char, u
 
 pub fn decode_sheet(text: &str) -> String {
     decoded(text, |after| listed_reference(after, &SHEET_REFERENCES))
-}
-
-pub fn decode_comment(text: &str) -> String {
-    decoded(text, |after| {
-        listed_reference(after, &[("nbsp;", ' ')])
-            .or_else(|| listed_reference(after, &SHEET_REFERENCES))
-    })
 }
 
 const LATIN1_ENTITIES: [&str; 96] = [

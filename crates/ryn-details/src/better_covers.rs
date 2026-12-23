@@ -510,6 +510,7 @@ impl dyn DetailsHost + '_ {
         }
         self.with_store(&library, |store| {
             let mut events = Vec::new();
+            let mut count = 0;
             for (book, at_start, blob, source) in stored {
                 // The cover may have changed while the found covers were stored.
                 let Ok(detail) = self.detail(store, book) else {
@@ -521,10 +522,15 @@ impl dyn DetailsHost + '_ {
                 events.push(Event::CoverSet {
                     book,
                     cover: Some(blob),
-                    origin: Some(CoverOrigin::Fetched(source)),
+                    origin: Some(CoverOrigin::Fetched(source.clone())),
                 });
+                events.push(Event::MetadataFetched {
+                    book,
+                    sources: vec![source],
+                    at: store.now(),
+                });
+                count += 1;
             }
-            let count = events.len() as u32;
             if !events.is_empty() {
                 append(store, events)?;
             }

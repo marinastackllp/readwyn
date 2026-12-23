@@ -63,6 +63,8 @@ use mark::{Mark, mark_quads};
 mod clipboard;
 #[path = "input_composition.rs"]
 mod composition;
+#[path = "input_pointer.rs"]
+mod pointer;
 #[path = "input_undo.rs"]
 mod undo;
 
@@ -765,12 +767,12 @@ impl TextInput {
         self.menu = None;
         match event.click_count {
             2 => {
-                let at = self.char_index_for_mouse_position(event.position);
+                let (Ok(at) | Err(at)) = self.char_index_for_mouse_position(event.position);
                 self.select_range(word_range(&self.content, at), cx);
                 return;
             }
             n if n >= 3 => {
-                let at = self.char_index_for_mouse_position(event.position);
+                let (Ok(at) | Err(at)) = self.char_index_for_mouse_position(event.position);
                 self.select_range(line_range(&self.content, at, self.multiline), cx);
                 return;
             }
@@ -881,26 +883,6 @@ impl TextInput {
         self.goal_x = goal_x;
     }
 
-    fn on_right_mouse_down(
-        &mut self,
-        event: &MouseDownEvent,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        window.focus(&self.focus_handle);
-        self.claim_selection(cx);
-        let at = self.char_index_for_mouse_position(event.position);
-        let inside = !self.selected_range.is_empty()
-            && self.selected_range.start <= at
-            && at < self.selected_range.end;
-        if !inside && !self.content.is_empty() {
-            self.select_range(word_range(&self.content, at), cx);
-        }
-        self.menu = Some(event.position);
-        cx.stop_propagation();
-        cx.notify();
-    }
-
     fn close_menu(&mut self, _: &CloseMenu, _: &mut Window, cx: &mut Context<Self>) {
         if self.menu.take().is_some() {
             cx.notify();
@@ -962,46 +944,6 @@ impl TextInput {
         self.goal_x = None;
         self.is_selecting = false;
         cx.notify();
-    }
-
-    /// Not the nearest boundary: a double-click on the right half of the last letter of a word
-    /// picks that word.
-    fn char_index_for_mouse_position(&self, position: Point<Pixels>) -> usize {
-        let Some(bounds) = self.last_bounds.as_ref() else {
-            return 0;
-        };
-        if self.content.is_empty() {
-            return 0;
-        }
-        if self.multiline {
-            if self.last_lines.is_empty() {
-                return 0;
-            }
-            let local = position - bounds.origin;
-            let line_height = self.last_line_height;
-            let laid = self
-                .last_lines
-                .iter()
-                .rev()
-                .find(|l| local.y >= l.y)
-                .unwrap_or(&self.last_lines[0]);
-            let y = (local.y - laid.y)
-                .max(px(0.))
-                .min(laid.height(line_height) - px(1.));
-            let index = match laid
-                .line
-                .index_for_position(point(local.x.max(px(0.)), y), line_height)
-            {
-                Ok(index) | Err(index) => index,
-            };
-            return laid.start + index.min(laid.line.len());
-        }
-        let Some(line) = self.last_layout.as_ref() else {
-            return 0;
-        };
-        let x = position.x - bounds.left() + self.scroll_x;
-        line.index_for_x(x)
-            .unwrap_or_else(|| line.closest_index_for_x(x))
     }
 
     fn render_menu(

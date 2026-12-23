@@ -299,6 +299,7 @@ pub fn plan(keep: BookId) -> MergePlan {
         reads: 1,
         highlights: 3,
         identifiers: vec!["goodreads".into()],
+        reading: Vec::new(),
     }
 }
 

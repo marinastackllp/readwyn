@@ -195,6 +195,9 @@ reader-highlights-none = ハイライトはまだありません
 reader-highlights-empty-line = ページで単語を選択してから、色を選択してください。
 reader-highlights-empty-private = プライベート読書ではハイライトは作成されません。
 reader-highlights-none-spoken = ハイライトはまだありません。{ $line }
+reader-highlights-not-loaded = ハイライトを読み込めませんでした
+reader-highlights-not-loaded-spoken = ハイライトを読み込めませんでした。{ $reason }
+reader-highlights-try-again = 再試行
 reader-highlights-export = エクスポート
 reader-highlights-open-in-notebook = ノートで開く
 

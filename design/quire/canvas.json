@@ -2125,6 +2125,22 @@
    "title": "Clean up · duplicates · Not duplicates, the toast with Undo",
    "page": "librarytools"
   },
+  "HealthDuplicatesMany.dc.html": {
+   "x": 14960,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "Clean up · duplicates · a group of many copies",
+   "page": "librarytools"
+  },
+  "HealthMergeMany.dc.html": {
+   "x": 16320,
+   "y": 0,
+   "w": 1280,
+   "h": 1110,
+   "title": "Clean up · combine copies · many copies",
+   "page": "librarytools"
+  },
   "HealthEditDetails.dc.html": {
    "x": 0,
    "y": 6140,
@@ -3745,6 +3761,14 @@
    "title": "Reader · no highlights yet",
    "page": "reader"
   },
+  "ReaderHighlightsFailed.dc.html": {
+   "x": 3700,
+   "y": 11960,
+   "w": 1280,
+   "h": 800,
+   "title": "Reader · the highlights did not load",
+   "page": "reader"
+  },
   "StatsBookMenu.dc.html": {
    "x": 0,
    "y": 3820,
@@ -4665,6 +4689,8 @@
   "HealthChecksLarger150.dc.html",
   "HealthChecksIgnored.dc.html",
   "HealthNotDuplicatesUndo.dc.html",
+  "HealthDuplicatesMany.dc.html",
+  "HealthMergeMany.dc.html",
   "HealthEditDetails.dc.html",
   "HealthMissingFetch.dc.html",
   "HealthMissingRunning.dc.html",

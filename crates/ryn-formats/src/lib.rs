@@ -96,6 +96,7 @@ impl EmbeddedMetadata {
             languages: list(self.languages)
                 .into_iter()
                 .filter(|language| meta::is_language_code(language))
+                .filter(|language| !ryn_api::language_code::is_unknown(language))
                 .collect(),
             identifiers: self
                 .identifiers

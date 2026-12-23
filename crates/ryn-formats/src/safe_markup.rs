@@ -4,9 +4,10 @@
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 
-use ryn_parse::{entities, escape, percent};
+use ryn_parse::{bytes, entities, escape, percent};
 
-use crate::markup::{Token, Tokenizer, declaration_parts, local_name};
+use crate::markup::{MAX_TAG_ATTRIBUTES, Token, Tokenizer, declaration_parts, local_name};
+use crate::meta::{decode_text_file, is_binary_document};
 
 /// The void elements of the canonical-text rules (`booktext.rs`).
 const VOID: [&str; 13] = [
@@ -192,6 +193,24 @@ fn is_attribute_name(name: &str) -> bool {
         && chars.all(|c| c.is_alphanumeric() || matches!(c, '-' | '_' | '.' | ':'))
 }
 
+fn url_use(element: &str, name: &str) -> Option<UrlUse> {
+    match name {
+        "href" if matches!(element, "a" | "area") => Some(UrlUse::Link),
+        "cite" | "longdesc" => Some(UrlUse::Link),
+        "href" | "src" | "poster" | "background" | "data" | "codebase" | "classid" | "archive"
+        | "lowsrc" | "dynsrc" | "manifest" | "icon" | "profile" | "usemap" => {
+            Some(UrlUse::Resource)
+        }
+        _ => None,
+    }
+}
+
+fn is_read_by_a_rule(element: &str, name: &str) -> bool {
+    matches!(name, "style" | "attributename")
+        || URL_VALUES.contains(&name)
+        || url_use(element, name).is_some()
+}
+
 pub fn clean_attribute<'v>(
     element: &str,
     name: &str,
@@ -209,48 +228,81 @@ pub fn clean_attribute<'v>(
         return None;
     }
     if local == "style" {
-        let css = clean_declarations(value, folder);
+        let css = match one_line_css(value) {
+            Cow::Borrowed(css) => clean_declarations(css, folder),
+            Cow::Owned(css) => Cow::Owned(clean_declarations(&css, folder).into_owned()),
+        };
         return (!css.trim().is_empty()).then_some(css);
     }
-    let kind = match local.as_str() {
-        "href" if matches!(element, "a" | "area") => Some(UrlUse::Link),
-        "cite" | "longdesc" => Some(UrlUse::Link),
-        "href" | "src" | "poster" | "background" | "data" | "codebase" | "classid" | "archive"
-        | "lowsrc" | "dynsrc" | "manifest" | "icon" | "profile" | "usemap" => {
-            Some(UrlUse::Resource)
-        }
-        _ => None,
-    };
-    let safe = match kind {
+    if URL_VALUES.contains(&local.as_str()) {
+        let css = one_line_css(value);
+        let safe = |css: &str| matches!(clean_css_in(css, folder), Cow::Borrowed(_));
+        // SVG splits `values` at each `;`, also in a string.
+        let each_safe = local != "values" || css.split(';').all(safe);
+        return (!names_a_script(value) && each_safe && safe(&css)).then_some(css);
+    }
+    let safe = match url_use(element, &local) {
         Some(kind) => safe_url(value, folder, kind),
-        None if URL_VALUES.contains(&local.as_str()) => {
-            !names_a_script(value) && matches!(clean_css_in(value, folder), Cow::Borrowed(_))
-        }
         None => !names_a_script(value),
     };
     safe.then_some(Cow::Borrowed(value))
 }
 
-fn split_declarations(css: &str) -> Vec<&str> {
+/// An XML parser reads a line break in an attribute as a space. An HTML parser keeps it, and it
+/// ends a string. With spaces, both read the same.
+fn one_line_css(css: &str) -> Cow<'_, str> {
+    if css.contains(['\n', '\r']) && css.contains(['"', '\'', '\\']) {
+        Cow::Owned(css.replace("\r\n", " ").replace(['\n', '\r'], " "))
+    } else {
+        Cow::Borrowed(css)
+    }
+}
+
+pub fn without_comments(css: &str) -> String {
+    let mut out = String::with_capacity(css.len());
+    let mut end = 0;
+    while end < css.len() {
+        let start = end;
+        (_, end) = css_token(css, start);
+        let token = css.get(start..end).unwrap_or_default();
+        out.push_str(if token.starts_with("/*") { " " } else { token });
+    }
+    out
+}
+
+pub fn has_open_string(css: &str) -> bool {
+    let mut end = 0;
+    while end < css.len() {
+        let start = end;
+        let token;
+        (token, end) = css_token(css, start);
+        if matches!(token, CssToken::Text(_)) && !string_end(css, start).1 {
+            return true;
+        }
+    }
+    false
+}
+
+pub fn split_declarations(css: &str) -> Vec<&str> {
     let mut parts = Vec::new();
     let mut start = 0;
     let mut depth = 0usize;
-    let mut quote: Option<char> = None;
-    for (i, c) in css.char_indices() {
-        match (quote, c) {
-            (Some(q), c) if c == q => quote = None,
-            (Some(_), _) => {}
-            (None, '"' | '\'') => quote = Some(c),
-            (None, '(') => depth += 1,
-            (None, ')') => depth = depth.saturating_sub(1),
-            (None, ';') if depth == 0 => {
-                parts.push(&css[start..i]);
-                start = i + 1;
+    let mut end = 0;
+    while end < css.len() {
+        let at = end;
+        let token;
+        (token, end) = css_token(css, at);
+        match token {
+            CssToken::Function(_) | CssToken::Other(b'(') => depth += 1,
+            CssToken::Other(b')') => depth = depth.saturating_sub(1),
+            CssToken::Other(b';') if depth == 0 => {
+                parts.push(css.get(start..at).unwrap_or_default());
+                start = end;
             }
             _ => {}
         }
     }
-    parts.push(&css[start..]);
+    parts.push(css.get(start..).unwrap_or_default());
     parts
 }
 
@@ -273,236 +325,253 @@ pub fn clean_declarations<'a>(css: &'a str, folder: Option<&str>) -> Cow<'a, str
         .map(str::trim)
         .filter(|d| !d.is_empty())
         .collect();
-    Cow::Owned(kept.join("; "))
+    let kept = kept.join("; ");
+    let safe = matches!(clean_css_in(&kept, folder), Cow::Borrowed(_));
+    Cow::Owned(if safe { kept } else { String::new() })
 }
 
-fn is_ident_start(b: u8) -> bool {
-    b.is_ascii_alphabetic() || matches!(b, b'-' | b'_' | b'\\') || b >= 0x80
-}
-
-fn escape_at(
-    chars: &mut std::iter::Peekable<std::str::CharIndices<'_>>,
-    text_len: usize,
-) -> Option<(char, usize)> {
-    let mut hex = String::new();
-    let mut end = 0;
-    while hex.len() < 6 {
-        match chars.peek() {
-            Some(&(at, h)) if h.is_ascii_hexdigit() => {
-                hex.push(h);
-                end = at + 1;
-                chars.next();
-            }
-            _ => break,
-        }
-    }
+fn escape_at(text: &str, at: usize) -> (Option<char>, usize) {
+    let rest = text.get(at + 1..).unwrap_or_default();
+    let digits = rest
+        .bytes()
+        .take(6)
+        .take_while(u8::is_ascii_hexdigit)
+        .count();
+    let (hex, after) = rest.split_at(digits);
+    let next = after.chars().next();
+    let width = if after.starts_with("\r\n") {
+        2
+    } else {
+        next.map_or(0, char::len_utf8)
+    };
+    let end = at + 1 + digits;
     if hex.is_empty() {
-        let (at, c) = chars.next()?;
-        if c == '\n' {
-            return None;
-        }
-        return Some((c, at + c.len_utf8()));
+        let escaped = next.filter(|c| !matches!(c, '\n' | '\r' | '\u{C}'));
+        return (escaped, end + width);
     }
-    if let Some(&(at, w)) = chars.peek()
-        && w.is_ascii_whitespace()
-    {
-        end = at + 1;
-        chars.next();
-    }
-    let c = u32::from_str_radix(&hex, 16)
+    let decoded = u32::from_str_radix(hex, 16)
         .ok()
         .and_then(char::from_u32)
         .unwrap_or('\u{FFFD}');
-    Some((c, end.min(text_len)))
+    if next.is_some_and(|c| c.is_ascii_whitespace()) {
+        (Some(decoded), end + width)
+    } else {
+        (Some(decoded), end)
+    }
 }
 
+/// CSS reads a NUL as U+FFFD, a character of a name.
 fn ident(css: &str, start: usize) -> (String, usize) {
-    let text = css.get(start..).unwrap_or_default();
     let mut name = String::new();
-    let mut end = 0;
-    let mut chars = text.char_indices().peekable();
-    while let Some(&(at, c)) = chars.peek() {
+    let mut end = start;
+    while let Some(c) = css.get(end..).and_then(|rest| rest.chars().next()) {
         if c == '\\' {
-            chars.next();
-            match escape_at(&mut chars, text.len()) {
-                Some((decoded, after)) => {
-                    name.push(decoded);
-                    end = after;
-                }
-                None => break,
-            }
-        } else if c.is_ascii_alphanumeric() || matches!(c, '-' | '_') || !c.is_ascii() {
+            let (Some(decoded), after) = escape_at(css, end) else {
+                break;
+            };
+            name.push(decoded);
+            end = after;
+        } else if c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '\0') || !c.is_ascii() {
             name.push(c);
-            end = at + c.len_utf8();
-            chars.next();
+            end += c.len_utf8();
         } else {
             break;
         }
     }
-    (name, start + end)
+    (name, end)
 }
 
 fn unescaped(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
-    let mut chars = text.char_indices().peekable();
-    while let Some((_, c)) = chars.next() {
+    let mut at = 0;
+    while let Some(c) = text.get(at..).and_then(|rest| rest.chars().next()) {
         if c == '\\' {
-            if let Some((decoded, _)) = escape_at(&mut chars, text.len()) {
-                out.push(decoded);
-            }
+            let (decoded, after) = escape_at(text, at);
+            out.extend(decoded);
+            at = after;
         } else {
             out.push(c);
+            at += c.len_utf8();
         }
     }
     out
 }
 
-fn string_end(bytes: &[u8], open: usize) -> usize {
-    let quote = bytes[open];
+pub fn string_end(css: &str, open: usize) -> (usize, bool) {
+    let bytes = css.as_bytes();
     let mut i = open + 1;
     while i < bytes.len() {
         match bytes[i] {
-            b'\\' => i += 2,
-            b'\n' => return i,
-            b if b == quote => return i + 1,
+            b'\\' => i = escape_at(css, i).1,
+            b'\n' | b'\r' | b'\x0C' => return (i, false),
+            b if b == bytes[open] => return (i + 1, true),
             _ => i += 1,
         }
     }
-    bytes.len()
+    (bytes.len(), false)
 }
 
-fn string_value(css: &str, open: usize, end: usize) -> String {
+enum CssToken {
+    Gap,
+    Text(String),
+    Url(String),
+    Function(String),
+    Import,
+    Other(u8),
+}
+
+fn css_token(css: &str, at: usize) -> (CssToken, usize) {
     let bytes = css.as_bytes();
-    let inner_end = if end > open + 1 && bytes.get(end - 1) == Some(&bytes[open]) {
-        end - 1
-    } else {
-        end
-    };
-    unescaped(css.get(open + 1..inner_end).unwrap_or_default())
-}
-
-fn function_end(bytes: &[u8], open: usize) -> usize {
-    let mut depth = 0usize;
-    let mut i = open;
-    while i < bytes.len() {
-        match bytes[i] {
-            b'"' | b'\'' => {
-                i = string_end(bytes, i);
-                continue;
-            }
-            b'\\' => i += 1,
-            b'(' => depth += 1,
-            b')' => {
-                depth = depth.saturating_sub(1);
-                if depth == 0 {
-                    return i + 1;
-                }
-            }
-            _ => {}
+    let rest = css.get(at..).unwrap_or_default();
+    match bytes[at] {
+        b if b.is_ascii_whitespace() => (CssToken::Gap, at + 1),
+        b'/' if rest.starts_with("/*") => {
+            let end = rest.get(2..).and_then(|r| r.find("*/"));
+            (CssToken::Gap, end.map_or(css.len(), |e| at + 2 + e + 2))
         }
-        i += 1;
-    }
-    bytes.len()
-}
-
-fn url_value(css: &str, open: usize, close: usize) -> String {
-    let bytes = css.as_bytes();
-    let mut start = open + 1;
-    while start < close && bytes[start].is_ascii_whitespace() {
-        start += 1;
-    }
-    if matches!(bytes.get(start), Some(b'"' | b'\'')) {
-        let end = string_end(bytes, start).min(close);
-        return string_value(css, start, end);
-    }
-    let end = if bytes.get(close.wrapping_sub(1)) == Some(&b')') {
-        close - 1
-    } else {
-        close
-    };
-    unescaped(css.get(start..end).unwrap_or_default().trim_end())
-}
-
-fn strings_in(css: &str, from: usize, to: usize) -> Vec<String> {
-    let bytes = css.as_bytes();
-    let mut out = Vec::new();
-    let mut i = from;
-    while i < to {
-        if matches!(bytes[i], b'"' | b'\'') {
-            let end = string_end(bytes, i);
-            out.push(string_value(css, i, end));
-            i = end;
-        } else {
-            i += 1;
+        // One token: its `--` starts no name.
+        b'<' if rest.starts_with("<!--") => (CssToken::Other(b'<'), at + 4),
+        b'"' | b'\'' => {
+            let (end, closed) = string_end(css, at);
+            let text = css.get(at + 1..end - usize::from(closed));
+            (CssToken::Text(unescaped(text.unwrap_or_default())), end)
+        }
+        b'@' => match ident(css, at + 1) {
+            (name, end) if name.eq_ignore_ascii_case("import") => (CssToken::Import, end),
+            (_, end) => (CssToken::Other(b'@'), end),
+        },
+        b'#' => (CssToken::Other(b'#'), ident(css, at + 1).1),
+        first => {
+            // A number is read as a name too: `1url(` is a unit before a bracket, no URL.
+            let (name, end) = ident(css, at);
+            if end == at {
+                return (CssToken::Other(first), at + 1);
+            }
+            if bytes.get(end) != Some(&b'(') {
+                return (CssToken::Other(first), end);
+            }
+            let name = name.to_ascii_lowercase();
+            let inner = css.get(end + 1..).unwrap_or_default();
+            let quoted = inner
+                .trim_start_matches(|c: char| c.is_ascii_whitespace())
+                .starts_with(['"', '\'']);
+            if name == "url" && !quoted {
+                let (url, end) = bare_url(css, end + 1);
+                return (CssToken::Url(url), end);
+            }
+            (CssToken::Function(name), end + 1)
         }
     }
-    out
+}
+
+/// The first `)` without a `\` ends the URL, also after a quote, a `(`, or a comment.
+fn bare_url(css: &str, start: usize) -> (String, usize) {
+    let mut end = start;
+    while let Some(&b) = css.as_bytes().get(end) {
+        match b {
+            b')' => break,
+            b'\\' => end = escape_at(css, end).1,
+            _ => end += 1,
+        }
+    }
+    let url = css.get(start..end).unwrap_or_default().trim();
+    (unescaped(url), (end + 1).min(css.len()))
+}
+
+fn holds_urls(name: &str) -> bool {
+    matches!(name, "url" | "src" | "image")
+        || name.ends_with("image-set")
+        || name.ends_with("cross-fade")
+}
+
+/// The value comes from another place, and it can be the string of a URL.
+fn takes_a_value(name: &str) -> bool {
+    matches!(name, "var" | "attr" | "inherit") || name.starts_with("--")
+}
+
+struct UrlFunction {
+    start: usize,
+    imported: bool,
+    depth: usize,
+    unsafe_url: bool,
 }
 
 fn clean_css_in<'a>(css: &'a str, folder: Option<&str>) -> Cow<'a, str> {
-    let bytes = css.as_bytes();
     let unsafe_url = |url: &str| !safe_url(url, folder, UrlUse::Resource);
     let mut cuts: Vec<(usize, usize)> = Vec::new();
-    let mut i = 0;
-    while i < bytes.len() {
-        match bytes[i] {
-            b'/' if bytes.get(i + 1) == Some(&b'*') => {
-                i = css
-                    .get(i + 2..)
-                    .and_then(|rest| rest.find("*/"))
-                    .map_or(bytes.len(), |e| i + 2 + e + 2);
-            }
-            b'"' | b'\'' => i = string_end(bytes, i),
-            b'@' => {
-                let (name, end) = ident(css, i + 1);
-                let mut next = end;
-                while next < bytes.len() && bytes[next].is_ascii_whitespace() {
-                    next += 1;
-                }
-                if name.eq_ignore_ascii_case("import")
-                    && matches!(bytes.get(next), Some(b'"' | b'\''))
-                {
-                    let close = string_end(bytes, next);
-                    if unsafe_url(&string_value(css, next, close)) {
-                        cuts.push((i, close));
-                    }
-                    i = close;
-                } else {
-                    i = end.max(i + 1);
+    let mut open: Option<UrlFunction> = None;
+    // Only white space, comments, and cuts stand between an `@import` and the token.
+    let mut import = false;
+    // So that no text is read twice.
+    let mut word_end = 0;
+    let mut end = 0;
+    while end < css.len() {
+        let start = end;
+        let token;
+        (token, end) = css_token(css, start);
+        let imported = std::mem::take(&mut import);
+        match token {
+            CssToken::Gap => import = imported,
+            CssToken::Import => import = true,
+            CssToken::Url(url) => {
+                if unsafe_url(&url) {
+                    cuts.push((start, end));
+                    import = imported;
                 }
             }
-            b if is_ident_start(b) => {
-                let (name, end) = ident(css, i);
-                if end > i && bytes.get(end) == Some(&b'(') {
-                    let close = function_end(bytes, end);
-                    let lower = name.to_ascii_lowercase();
-                    let unsafe_call = if lower == "url" {
-                        Some(unsafe_url(&url_value(css, end, close)))
-                    } else if lower == "image"
-                        || lower.ends_with("image-set")
-                        || lower.ends_with("cross-fade")
-                    {
-                        Some(strings_in(css, end, close).iter().any(|s| unsafe_url(s)))
-                    } else {
-                        None
-                    };
-                    match unsafe_call {
-                        Some(true) => {
-                            cuts.push((i, close));
-                            i = close;
-                        }
-                        Some(false) if lower == "url" => i = close,
-                        _ => i = end + 1,
-                    }
-                } else {
-                    // A `\` before a line break or the end reads no identifier.
-                    i = end.max(i + 1);
-                    while i < bytes.len() && !css.is_char_boundary(i) {
-                        i += 1;
-                    }
+            CssToken::Text(url) => {
+                if let Some(function) = &mut open {
+                    function.unsafe_url |= unsafe_url(&url);
+                } else if imported && unsafe_url(&url) {
+                    cuts.push((start, end));
+                    import = true;
                 }
             }
-            _ => i += 1,
+            CssToken::Function(name) => {
+                if let Some(function) = &mut open {
+                    function.depth += 1;
+                    function.unsafe_url |= takes_a_value(&name);
+                } else if holds_urls(&name) {
+                    open = Some(UrlFunction {
+                        start,
+                        imported,
+                        depth: 1,
+                        unsafe_url: false,
+                    });
+                }
+            }
+            CssToken::Other(b'(') => {
+                if let Some(function) = &mut open {
+                    function.depth += 1;
+                }
+            }
+            CssToken::Other(b')') => {
+                if let Some(function) = &mut open {
+                    function.depth -= 1;
+                }
+            }
+            // A browser that looks for sheets to load early also takes a word without quotes.
+            CssToken::Other(_) if imported && start >= word_end => {
+                let rest = css.get(start..).unwrap_or_default();
+                let word = rest
+                    .split(|c: char| c == ';' || c.is_ascii_whitespace())
+                    .next()
+                    .unwrap_or_default();
+                word_end = start + word.len();
+                if unsafe_url(word) {
+                    end = word_end;
+                    cuts.push((start, end));
+                    import = true;
+                }
+            }
+            CssToken::Other(_) => {}
+        }
+        if let Some(function) = open.take_if(|f| f.depth == 0 || end == css.len())
+            && function.unsafe_url
+        {
+            while cuts.pop_if(|cut| cut.0 > function.start).is_some() {}
+            cuts.push((function.start, end));
+            import = function.imported;
         }
     }
     if cuts.is_empty() {
@@ -511,11 +580,11 @@ fn clean_css_in<'a>(css: &'a str, folder: Option<&str>) -> Cow<'a, str> {
     let mut out = String::with_capacity(css.len());
     let mut last = 0;
     for (from, to) in cuts {
-        let from = from.max(last);
-        if let Some(kept) = css.get(last..from) {
-            out.push_str(kept);
-        }
-        last = to.max(last);
+        out.push_str(css.get(last..from).unwrap_or_default());
+        last = to;
+        // Without it, the two sides of the cut can join to one token. An escape before the cut
+        // would take a space.
+        out.push_str("/**/");
     }
     out.push_str(css.get(last..).unwrap_or_default());
     Cow::Owned(out)
@@ -525,22 +594,116 @@ pub fn clean_css<'a>(css: &'a str, path: &str) -> Cow<'a, str> {
     clean_css_in(css, Some(folder_of(path)))
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FileRules {
+    pub css: bool,
+    pub markup: bool,
+}
+
+impl FileRules {
+    /// A file whose name and types disagree gets the rules of each, because a reading system can go
+    /// by either.
+    pub fn of<'t>(
+        media_types: impl IntoIterator<Item = &'t str>,
+        path: &str,
+        data: &[u8],
+    ) -> FileRules {
+        let lower = path.to_ascii_lowercase();
+        let in_meta_inf = lower.starts_with("meta-inf/");
+        let mut rules = FileRules {
+            css: lower.ends_with(".css"),
+            markup: [
+                ".xhtml", ".html", ".htm", ".xht", ".svg", ".ncx", ".smil", ".opf",
+            ]
+            .iter()
+            .any(|e| lower.ends_with(e))
+                || (lower.ends_with(".xml") && !in_meta_inf),
+        };
+        // The rules would damage an image, and an XML parser refuses its bytes. A reading system
+        // can read XHTML that does not parse as HTML, so XHTML has no exception.
+        let binary = is_binary_document(data);
+        let xml_can_parse = rules.markup || !binary;
+        for media_type in media_types {
+            let xml = media_type.contains("xml") && !media_type.contains("openxml");
+            rules.css |= media_type.contains("css");
+            rules.markup |= media_type.contains("html") || (xml && xml_can_parse);
+        }
+        // A chapter can load a style sheet or open a page that the manifest does not name, or names
+        // with another type.
+        if !rules.css && !rules.markup && !binary && !in_meta_inf {
+            rules.css = true;
+            let text = decode_text_file(data);
+            // An obfuscated font can start with `<` and hold no NUL byte in its head, but it holds
+            // control characters. A page holds none of them.
+            let control = |c: char| c < ' ' && !matches!(c, '\t' | '\n' | '\u{C}' | '\r');
+            rules.markup = bytes::text_without_boms(&text)
+                .trim_start()
+                .starts_with('<')
+                && !text.chars().take(1_024).any(control);
+        }
+        rules
+    }
+
+    pub fn clean(self, text: &str, path: &str) -> String {
+        match (self.css, self.markup) {
+            (false, false) => text.to_owned(),
+            (true, false) => clean_css(text, path).into_owned(),
+            (false, true) => clean_document(text, path),
+            (true, true) => clean_as_both(text, path),
+        }
+    }
+}
+
+/// The most passes of [`clean_as_both`]. Only a crafted file still changes after them.
+const MAX_PASSES: usize = 8;
+
+/// What one rule removes can end a comment or a string of the other language, so the passes go on
+/// until nothing changes.
+fn clean_as_both(text: &str, path: &str) -> String {
+    let mut text = text.to_owned();
+    for _ in 0..MAX_PASSES {
+        let cleaned = clean_document(&clean_css(&text, path), path);
+        if cleaned == text {
+            return text;
+        }
+        text = cleaned;
+    }
+    String::new()
+}
+
 struct Open {
     name: String,
     unwrapped: bool,
+}
+
+fn write_attribute(name: &str, value: &str, out: &mut String) {
+    out.push(' ');
+    out.push_str(name);
+    out.push_str("=\"");
+    escape::write_attr(value, out);
+    out.push('"');
+}
+
+fn quoted_attribute<'s>(source: &'s str, name: &str) -> Option<&'s str> {
+    let value = source.get(name.len()..)?.trim_ascii_start();
+    let value = value.strip_prefix('=')?.trim_ascii_start();
+    let quote = value.chars().next().filter(|c| matches!(c, '"' | '\''))?;
+    let after = value.get(1..)?.split_once(quote)?.1;
+    source.get(..source.len() - after.len())
 }
 
 fn start_tag(name: &str, attrs: &[(&str, Cow<'_, str>)], self_closing: bool, out: &mut String) {
     out.push('<');
     out.push_str(name);
     for (n, v) in attrs {
-        out.push(' ');
-        out.push_str(n);
-        out.push_str("=\"");
-        escape::write_attr(v, out);
-        out.push('"');
+        write_attribute(n, v, out);
     }
     out.push_str(if self_closing { "/>" } else { ">" });
+}
+
+/// An HTML parser that reads `raw` as text, or ends it early, can start or end an element there.
+fn holds_a_tag(raw: &str) -> bool {
+    raw.get(1..).is_some_and(|rest| rest.contains('<'))
 }
 
 /// An HTML parser ends a comment early at `<!-->` or `--!>`.
@@ -551,7 +714,7 @@ fn safe_comment(comment: &str) -> bool {
         .is_some_and(|body| !body.contains(['<', '>']) && !body.contains("--!"))
 }
 
-/// A `DOCTYPE` loses its internal subset: its entities could hold markup.
+/// The entities of the internal subset of a `DOCTYPE` could hold markup.
 fn clean_gap(gap: &str, out: &mut String) {
     let mut rest = gap;
     while !rest.is_empty() {
@@ -570,13 +733,13 @@ fn clean_gap(gap: &str, out: &mut String) {
             let doctype = declaration
                 .get(..9)
                 .is_some_and(|d| d.eq_ignore_ascii_case("<!doctype"));
-            if doctype {
-                match subset {
-                    Some(subset) => {
-                        out.push_str(declaration[..subset].trim_end());
-                        out.push('>');
-                    }
-                    None => out.push_str(declaration),
+            let head = declaration
+                .get(..subset.unwrap_or(end))
+                .unwrap_or(declaration);
+            if doctype && !holds_a_tag(head) {
+                out.push_str(head.trim_end());
+                if subset.is_some() {
+                    out.push('>');
                 }
             }
             end
@@ -589,7 +752,7 @@ fn clean_gap(gap: &str, out: &mut String) {
             let declaration = instruction.strip_prefix("<?xml").is_some_and(|after| {
                 after.starts_with(|c: char| c.is_ascii_whitespace() || c == '?')
             });
-            if declaration {
+            if declaration && !holds_a_tag(instruction) {
                 out.push_str(instruction);
             }
             end
@@ -604,8 +767,104 @@ fn clean_gap(gap: &str, out: &mut String) {
     }
 }
 
-/// An HTML parser ends a CDATA section at its first `>`, so a section that holds `<` becomes
-/// escaped text.
+/// An HTML parser ends a comment also at `--!>`, an XML parser does not.
+fn only_plain_comments(gap: &str) -> bool {
+    gap.split_inclusive("-->").all(|comment| {
+        comment
+            .strip_prefix("<!--")
+            .and_then(|rest| rest.strip_suffix("-->"))
+            .is_some_and(|body| !body.contains("--!>"))
+    })
+}
+
+/// An HTML parser knows more names than [`entities::decode`], and it needs no `;` (`&#114l(;`
+/// starts with an `r`).
+fn has_unknown_reference(raw: &str) -> bool {
+    raw.split('&').skip(1).any(|after| {
+        if !after.starts_with(|c: char| c == '#' || c.is_ascii_alphabetic()) {
+            return false;
+        }
+        let Some((name, _)) = after.split_once(';') else {
+            return true;
+        };
+        let malformed = name.strip_prefix('#').is_some_and(|number| !match number
+            .strip_prefix(['x', 'X'])
+        {
+            Some(hex) => !hex.is_empty() && hex.bytes().all(|b| b.is_ascii_hexdigit()),
+            None => number.bytes().all(|b| b.is_ascii_digit()),
+        });
+        let reference = format!("&{name};");
+        malformed || entities::decode(&reference) == reference
+    })
+}
+
+/// `None` if an HTML parser can find another text in an SVG image, where it decodes the content
+/// too.
+fn style_text(content: &str) -> Option<String> {
+    let mut text = String::new();
+    let mut tokens = Tokenizer::new(content);
+    let mut read = 0;
+    while let Some(token) = tokens.next() {
+        let range = tokens.token_range();
+        let gap = content.get(read..range.start)?;
+        read = range.end;
+        let raw = content.get(range)?;
+        let Token::Text(part) = token else {
+            return None;
+        };
+        let plain = if raw.starts_with("<![CDATA[") {
+            raw.ends_with("]]>")
+        } else {
+            !has_unknown_reference(raw)
+        };
+        if !plain || !only_plain_comments(gap) {
+            return None;
+        }
+        text.push_str(&part);
+    }
+    only_plain_comments(content.get(read..)?).then_some(text)
+}
+
+/// The content must be safe with its markup decoded (XML) and as it is (HTML).
+/// `prefixed`: an HTML parser reads the content as markup (`svg:style`).
+fn clean_style(content: &str, folder: &str, prefixed: bool, out: &mut String) {
+    // Some HTML parsers drop a NUL, others replace it.
+    let content = content.replace('\0', "");
+    let content = content.as_str();
+    let safe = |css: &str| matches!(clean_css_in(css, Some(folder)), Cow::Borrowed(_));
+    let text = style_text(content);
+    // An HTML parser ends a CDATA section at its first `>`, so a `<` in it can start a tag.
+    let markup_in_cdata =
+        |text: &str| prefixed && content.contains("<![CDATA[") && text.contains('<');
+    // In an element such as `title`, an HTML parser looks for the end tag in a comment too.
+    if let Some(text) = &text
+        && !content.contains("</")
+        && !markup_in_cdata(text)
+        && safe(content)
+        && safe(text)
+    {
+        out.push_str(content);
+        return;
+    }
+    // An old book has its rules in a comment, which an HTML parser reads as CSS.
+    let text = text
+        .filter(|text| !text.trim().is_empty())
+        .unwrap_or_else(|| entities::decode(content));
+    let mut written = String::new();
+    escape::write_style(&clean_css_in(&text, Some(folder)), &mut written);
+    // The escapes change what an HTML parser reads.
+    if safe(&written) {
+        out.push_str(&written);
+    }
+}
+
+struct PrefixedStyle {
+    at: usize,
+    out_tag: usize,
+    out_content: usize,
+    src_content: usize,
+}
+
 pub fn clean_document(src: &str, path: &str) -> String {
     let folder = folder_of(path);
     let mut out = String::with_capacity(src.len());
@@ -616,12 +875,14 @@ pub fn clean_document(src: &str, path: &str) -> String {
     // whole stack.
     let mut open: HashMap<String, usize> = HashMap::new();
     let mut removing: Option<usize> = None;
+    let mut style: Option<PrefixedStyle> = None;
     while let Some(token) = tokens.next() {
         let range = tokens.token_range();
         if removing.is_none() {
             clean_gap(src.get(copied..range.start).unwrap_or_default(), &mut out);
         }
         copied = range.end;
+        let start = range.start;
         let raw = src.get(range).unwrap_or_default();
         match token {
             Token::Start {
@@ -631,8 +892,11 @@ pub fn clean_document(src: &str, path: &str) -> String {
             } => {
                 let local = local_name(name);
                 let void = self_closing || VOID.contains(&local.as_str());
+                let prefixed_style = local == "style" && name.contains(':');
                 let action = if removing.is_some() {
                     Action::Remove
+                } else if (prefixed_style && style.is_some()) || name.contains('<') {
+                    Action::Unwrap
                 } else {
                     element_action(&local, attrs.iter().map(|(n, v)| (*n, v.as_str())))
                 };
@@ -646,29 +910,56 @@ pub fn clean_document(src: &str, path: &str) -> String {
                         unwrapped: action == Action::Unwrap,
                     });
                 }
-                if action != Action::Keep {
+                // After `<style/>`, an HTML parser reads the text of the page as CSS.
+                if action != Action::Keep || (self_closing && name.eq_ignore_ascii_case("style")) {
                     continue;
                 }
-                let mut changed = false;
-                let mut kept: Vec<(&str, Cow<'_, str>)> = Vec::with_capacity(attrs.len());
-                for (n, v) in &attrs {
-                    match clean_attribute(&local, n, v, Some(folder)) {
-                        Some(value) => {
-                            changed |= matches!(value, Cow::Owned(_));
-                            kept.push((*n, value));
-                        }
-                        None => changed = true,
+                // The tokenizer drops the later attributes, so nothing checked them.
+                let mut changed = attrs.len() >= MAX_TAG_ATTRIBUTES || holds_a_tag(raw);
+                let mut tag = format!("<{name}");
+                let mut has_href = false;
+                let offset = |i: usize| {
+                    attrs.get(i).map_or(raw.len(), |(n, _)| {
+                        n.as_ptr() as usize - raw.as_ptr() as usize
+                    })
+                };
+                for (i, (n, v)) in attrs.iter().enumerate() {
+                    let source = raw.get(offset(i)..offset(i + 1)).unwrap_or_default();
+                    let Some(value) = clean_attribute(&local, n, v, Some(folder)) else {
+                        changed = true;
+                        continue;
+                    };
+                    let attribute = local_name(n);
+                    has_href |= attribute == "href";
+                    if is_read_by_a_rule(&local, &attribute) {
+                        changed |= matches!(value, Cow::Owned(_)) || has_unknown_reference(source);
+                        write_attribute(n, &value, &mut tag);
+                    } else if let Some(source) = quoted_attribute(source, n) {
+                        // The source keeps the names of letters that the app does not know.
+                        tag.push(' ');
+                        tag.push_str(&source.replace('<', "&lt;"));
+                    } else {
+                        write_attribute(n, &value, &mut tag);
                     }
                 }
                 let had_href = attrs.iter().any(|(n, _)| local_name(n) == "href");
-                let has_href = kept.iter().any(|(n, _)| local_name(n) == "href");
                 if local == "link" && had_href && !has_href {
                     continue;
                 }
+                let out_tag = out.len();
                 if changed {
-                    start_tag(name, &kept, self_closing, &mut out);
+                    out.push_str(&tag);
+                    out.push_str(if self_closing { "/>" } else { ">" });
                 } else {
                     out.push_str(raw);
+                }
+                if prefixed_style && !void {
+                    style = Some(PrefixedStyle {
+                        at: stack.len() - 1,
+                        out_tag,
+                        out_content: out.len(),
+                        src_content: copied,
+                    });
                 }
             }
             Token::End { name } => {
@@ -698,6 +989,16 @@ pub fn clean_document(src: &str, path: &str) -> String {
                     }
                     None => {}
                 }
+                if let Some(style) = style.take_if(|s| at <= s.at) {
+                    if at == style.at {
+                        let content = src.get(style.src_content..start).unwrap_or_default();
+                        out.truncate(style.out_content);
+                        clean_style(content, folder, true, &mut out);
+                    } else {
+                        // Without its end tag, it holds the text of the book.
+                        out.replace_range(style.out_tag..style.out_content, "");
+                    }
+                }
                 if !unwrapped {
                     out.push_str(raw);
                 }
@@ -706,45 +1007,27 @@ pub fn clean_document(src: &str, path: &str) -> String {
                 if removing.is_some() {
                     continue;
                 }
-                let in_style = stack.last().is_some_and(|o| o.name == "style");
-                let cleaned = if in_style {
-                    clean_css_in(&text, Some(folder))
-                } else {
-                    Cow::Borrowed(text.as_str())
-                };
-                let cdata_with_markup = raw.starts_with("<![CDATA[") && text.contains('<');
-                if matches!(cleaned, Cow::Owned(_)) || cdata_with_markup {
-                    escape::write_text(&cleaned, &mut out);
+                if !raw.starts_with("<![CDATA[") {
+                    // The markup after a lone `<` can go, and the `<` must not join the text.
+                    out.push_str(&raw.replace('<', "&lt;"));
+                } else if text.contains('<') {
+                    escape::write_text(&text, &mut out);
                 } else {
                     out.push_str(raw);
                 }
             }
             Token::Raw(content) => {
-                if removing.is_some() {
-                    continue;
-                }
-                // An XML parser decodes the references of a `style` element, an HTML parser does
-                // not: both readings must be safe.
-                let decoded = entities::decode(content);
-                let raw_safe = matches!(clean_css_in(content, Some(folder)), Cow::Borrowed(_));
-                let decoded_safe = matches!(clean_css_in(&decoded, Some(folder)), Cow::Borrowed(_));
-                if raw_safe && decoded_safe {
-                    out.push_str(content);
-                } else {
-                    let cleaned = clean_css_in(&decoded, Some(folder));
-                    for c in cleaned.chars() {
-                        match c {
-                            '&' => out.push_str("&amp;"),
-                            '<' => out.push_str("&lt;"),
-                            c => out.push(c),
-                        }
-                    }
+                if removing.is_none() {
+                    clean_style(content, folder, false, &mut out);
                 }
             }
         }
     }
     if removing.is_none() {
         clean_gap(src.get(copied..).unwrap_or_default(), &mut out);
+    }
+    if let Some(style) = style {
+        out.replace_range(style.out_tag..style.out_content, "");
     }
     out
 }
@@ -855,3 +1138,15 @@ mod doctype_quotes_tests;
 #[cfg(test)]
 #[path = "safe_markup_package_tests.rs"]
 mod package_tests;
+
+#[cfg(test)]
+#[path = "safe_markup_css_syntax_tests.rs"]
+mod css_syntax_tests;
+
+#[cfg(test)]
+#[path = "safe_markup_style_text_tests.rs"]
+mod style_text_tests;
+
+#[cfg(test)]
+#[path = "safe_markup_html_text_tests.rs"]
+mod html_text_tests;

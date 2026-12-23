@@ -1,6 +1,8 @@
-//! espeak-ng and Kokoro English read numbers themselves. `piper-plus-g2p` reads no digits in
-//! Spanish, French, Portuguese, and Swedish, and the English rules of Piper run a number together
-//! ("42" as one word).
+//! espeak-ng and Kokoro English read numbers themselves. The MIT phonemizers and Pocket TTS get
+//! words: `piper-plus-g2p` reads no digits in Spanish, French, Portuguese, and Swedish, and its
+//! English rules run a number together ("42" as one word).
+
+use ryn_parse::roman::roman;
 
 /// espeak-ng reads a year as an amount ("one thousand eight hundred forty-two").
 pub fn years(text: &str, tag: &str) -> String {
@@ -37,13 +39,28 @@ fn each_year(text: &str, words: impl Fn(u64) -> String) -> String {
         let part = joined(before, before_beyond) || joined(chars.get(i), chars.get(i + 1));
         let run: String = chars[start..i].iter().collect();
         match run.parse::<u64>() {
-            Ok(n) if run.len() == 4 && !part && (1100..2000).contains(&n) => {
+            Ok(n)
+                if run.len() == 4
+                    && !part
+                    && !is_amount(&chars, start, i)
+                    && (1100..2000).contains(&n) =>
+            {
                 out.push_str(&words(n));
             }
             _ => out.push_str(&run),
         }
     }
     out
+}
+
+/// misaki speaks the currency only if the number after the sign is in digits.
+fn is_amount(chars: &[char], start: usize, end: usize) -> bool {
+    let sign = |c: Option<&char>| c.is_some_and(|c| matches!(c, '$' | '£' | '€'));
+    let before = match &chars[..start] {
+        [before @ .., space] if space.is_whitespace() => before,
+        before => before,
+    };
+    sign(before.last()) || sign(chars.get(end))
 }
 
 pub fn spell(text: &str, tag: &str) -> String {
@@ -70,7 +87,14 @@ pub fn spell(text: &str, tag: &str) -> String {
         }
         let (number, grouped, end) = read_whole(&chars, i, lang);
         let mut spoken = match number {
-            Some(n) if !grouped && lang.reads_years() && (1100..2000).contains(&n) => year(n, lang),
+            Some(n)
+                if !grouped
+                    && lang.reads_years()
+                    && (1100..2000).contains(&n)
+                    && !is_amount(&chars, i, end) =>
+            {
+                year(n, lang)
+            }
             Some(n) => words_of(n, lang),
             None => digits(&chars[i..end], lang),
         };
@@ -143,6 +167,7 @@ impl Lang {
         match self {
             Lang::En => &[','],
             Lang::Fr | Lang::Sv => &[' ', '\u{a0}', '\u{202f}'],
+            Lang::De => &['.', ' ', '\u{a0}', '\u{202f}', '\'', '’'],
             _ => &['.'],
         }
     }
@@ -169,9 +194,12 @@ fn read_whole(chars: &[char], start: usize, lang: Lang) -> (Option<u64>, bool, u
         i += 1;
     }
     let mut grouped = false;
-    if text.len() <= 3 {
-        while let Some(&sep) = chars.get(i)
-            && lang.thousands().contains(&sep)
+    if text.len() <= 3
+        && !text.starts_with('0')
+        && let Some(sep) = chars.get(i)
+        && lang.thousands().contains(sep)
+    {
+        while chars.get(i) == Some(sep)
             && (0..3).all(|k| chars.get(i + 1 + k).is_some_and(char::is_ascii_digit))
             && !chars.get(i + 4).is_some_and(char::is_ascii_digit)
         {
@@ -180,7 +208,9 @@ fn read_whole(chars: &[char], start: usize, lang: Lang) -> (Option<u64>, bool, u
             grouped = true;
         }
     }
-    let value = if text.len() <= 12 {
+    // Two digits with a zero are a part of a time or a date ("08:30", "03.05.").
+    let code = text.len() >= 3 && text.starts_with('0');
+    let value = if text.len() <= 12 && !code {
         text.parse().ok()
     } else {
         None
@@ -1030,64 +1060,6 @@ fn it(n: u64) -> String {
     parts.join(" ")
 }
 
-pub fn roman(word: &str) -> Option<u64> {
-    if word.is_empty() || word.len() > 15 {
-        return None;
-    }
-    let values: Vec<i64> = word
-        .chars()
-        .map(|c| match c {
-            'I' => 1,
-            'V' => 5,
-            'X' => 10,
-            'L' => 50,
-            'C' => 100,
-            'D' => 500,
-            'M' => 1000,
-            _ => 0,
-        })
-        .collect();
-    if values.contains(&0) {
-        return None;
-    }
-    let mut n = 0i64;
-    for (i, &v) in values.iter().enumerate() {
-        if values.get(i + 1).is_some_and(|&next| next > v) {
-            n -= v;
-        } else {
-            n += v;
-        }
-    }
-    let n = u64::try_from(n).ok().filter(|n| (1..4000).contains(n))?;
-    (to_roman(n) == word).then_some(n)
-}
-
-fn to_roman(mut n: u64) -> String {
-    const PARTS: [(u64, &str); 13] = [
-        (1000, "M"),
-        (900, "CM"),
-        (500, "D"),
-        (400, "CD"),
-        (100, "C"),
-        (90, "XC"),
-        (50, "L"),
-        (40, "XL"),
-        (10, "X"),
-        (9, "IX"),
-        (5, "V"),
-        (4, "IV"),
-        (1, "I"),
-    ];
-    let mut out = String::new();
-    for (value, letters) in PARTS {
-        while n >= value {
-            out.push_str(letters);
-            n -= value;
-        }
-    }
-    out
-}
-
 fn part_words(lang: &str) -> &'static [&'static str] {
     // Not UI text: the words of a book in its language, which the voice reads: data of that language.
     match lang {
@@ -1169,6 +1141,146 @@ fn part_words(lang: &str) -> &'static [&'static str] {
         "pl" => &["rozdział", "księga", "część", "tom", "akt", "scena"],
         _ => &[],
     }
+}
+
+/// Only after these words are "L", "C", "D", and "M" numbers: "Chapter L", but not "Part C". A
+/// novel in letters has "LETTER L." as a heading.
+fn counts_high(word: &str, heading: bool) -> bool {
+    // Not UI text: the words of a book in its language, which the voice reads: data of that language.
+    match word {
+        "chapter" | "chap" | "psalm" | "lecture" | "canto" | "chapitre" | "chant" | "capítulo"
+        | "capitulo" | "capitolo" | "kapitel" | "gesang" | "hoofdstuk" | "zang" | "luku"
+        | "глава" | "kapitola" | "rozdział" => true,
+        "letter" | "lettre" | "carta" | "lettera" | "brief" => heading,
+        _ => false,
+    }
+}
+
+fn counts_things(word: &str, lang: &str) -> bool {
+    // Not UI text: the words of a book in its language, which the voice reads: data of that language.
+    let words: &[&str] = match lang {
+        "en" => &[
+            "war", "type", "phase", "class", "stage", "grade", "level", "step", "category",
+            "group", "division", "series", "season", "episode", "round", "game", "bowl", "mark",
+            "model", "version", "edition", "title", "article", "schedule", "annex", "appendix",
+            "exhibit", "figure", "table", "plate", "map", "chart", "note", "rule", "case", "test",
+            "problem", "question", "theorem", "essay", "sermon", "sonnet", "poem", "ode", "hymn",
+            "elegy", "epistle", "satire", "eclogue", "fable", "tale", "dialogue", "symphony",
+            "dynasty", "unit", "legion", "corps", "factor", "vatican", "titan", "fantasy", "rocky",
+        ],
+        "de" => &[
+            "weltkrieg",
+            "typ",
+            "phase",
+            "klasse",
+            "stufe",
+            "gruppe",
+            "kategorie",
+            "serie",
+            "modell",
+            "artikel",
+            "anhang",
+            "anlage",
+            "tafel",
+            "tabelle",
+            "abbildung",
+            "legion",
+        ],
+        "nl" => &[
+            "wereldoorlog",
+            "type",
+            "fase",
+            "klasse",
+            "groep",
+            "categorie",
+            "artikel",
+            "bijlage",
+            "tabel",
+            "figuur",
+        ],
+        "es" | "pt" | "it" => &["tipo", "fase", "clase", "classe", "grupo", "gruppo"],
+        _ => &[],
+    };
+    matches!(word, "apollo" | "saturn" | "gemini" | "amendment") || words.contains(&word)
+}
+
+fn has_letter_as_name(word: &str, letter: &str) -> bool {
+    // Not UI text: the words of a book in its language, which the voice reads: data of that language.
+    const TITLES: &[&str] = &[
+        "mr",
+        "mrs",
+        "ms",
+        "miss",
+        "madam",
+        "madame",
+        "mister",
+        "doctor",
+        "dr",
+        "prof",
+        "agent",
+        "captain",
+        "colonel",
+        "major",
+        "count",
+        "countess",
+        "baron",
+        "lord",
+        "lady",
+        "judge",
+        "herr",
+        "frau",
+        "monsieur",
+        "señor",
+        "señora",
+        "senhor",
+        "senhora",
+        "signor",
+        "signora",
+        "meneer",
+        "mevrouw",
+        "pan",
+        "pani",
+        "doktor",
+        "docteur",
+        "dottor",
+        "fru",
+        "господин",
+        "госпожа",
+    ];
+    const THINGS: &[&str] = &[
+        "malcolm", "area", "planet", "project", "model", "brand", "weapon", "patient",
+    ];
+    TITLES.contains(&word)
+        || matches!(
+            word,
+            "professor" | "inspector" | "mademoiselle" | "fräulein"
+        )
+        || (letter == "X" && (THINGS.contains(&word) || word == "generation"))
+}
+
+fn pronoun_after_thing(chars: &[char], words: &[Word], k: usize) -> bool {
+    // Not UI text: the words of a book in its language, which the voice reads: data of that language.
+    const BEFORE_THING: &[&str] = &[
+        "the", "this", "that", "my", "your", "his", "her", "its", "our", "their", "every", "each",
+        "any", "no", "which", "what", "whose",
+    ];
+    let word = |j: usize| -> String {
+        chars[words[j].start..words[j].end]
+            .iter()
+            .collect::<String>()
+            .to_lowercase()
+    };
+    let number = match word(k - 1).as_str() {
+        "type" | "phase" => true,
+        "war" => k >= 2 && word(k - 2) == "world",
+        _ => false,
+    };
+    !number
+        || (1..k)
+            .rev()
+            .take(3)
+            .take_while(|&j| chars[words[j - 1].end..words[j].start] == [' '])
+            .any(|j| BEFORE_THING.contains(&word(j - 1).as_str()))
 }
 
 fn century_words(lang: &str) -> &'static [&'static str] {
@@ -1403,9 +1515,8 @@ fn is_name(word: &[char]) -> bool {
     word.len() >= 2 && word[0].is_uppercase() && word[1..].iter().all(|c| c.is_lowercase())
 }
 
-/// A Roman numeral counts only as a heading, as a list mark, or after a word of a part ("Chapter
-/// XIV") or of a century ("siglo XIX"). After a name ("Henry VIII") and with a French ending
-/// ("XIXe") it is an ordinal.
+/// Only where a numeral counts: a number in digits ("Chapter XIV", "XIV." alone, "siglo XIX",
+/// "World War II"), or an ordinal in words ("XIXe", "Henry VIII").
 pub fn roman_numerals(text: &str, tag: &str) -> String {
     let lang = crate::catalog::primary(tag);
     let chars: Vec<char> = text.chars().collect();
@@ -1435,6 +1546,94 @@ pub fn roman_numerals(text: &str, tag: &str) -> String {
     }
     out.extend(&chars[copied.min(chars.len())..]);
     out
+}
+
+pub(crate) fn is_word_in_capitals(letters: &str, lang: &str) -> bool {
+    // Not UI text: the words of a book in its language, which the voice reads: data of that language.
+    match letters {
+        "MIX" => true,
+        "DIX" => lang == "fr",
+        "DI" | "MI" => matches!(lang, "it" | "es" | "pt"),
+        _ => false,
+    }
+}
+
+fn first_word(text: &str) -> &str {
+    text.split(|c: char| !c.is_alphabetic())
+        .next()
+        .unwrap_or_default()
+}
+
+fn is_contraction(after: &str) -> bool {
+    // Not UI text: the words of a book in its language, which the voice reads: data of that language.
+    after.strip_prefix(['\'', '’']).is_some_and(|rest| {
+        matches!(
+            first_word(rest).to_lowercase().as_str(),
+            "m" | "d" | "ll" | "ve"
+        )
+    })
+}
+
+fn pronoun_after_part(word: &str, gap: &str, after: &str) -> bool {
+    if is_contraction(after) {
+        return true;
+    }
+    let no = word.eq_ignore_ascii_case("no");
+    let abbreviation = matches!(word, "vol" | "chap") && gap.starts_with('.');
+    let rest = if no {
+        after.trim_start_matches([' ', ',', '—', '–'])
+    } else if word.starts_with(char::is_lowercase) && !abbreviation {
+        after.strip_prefix(' ').unwrap_or_default()
+    } else {
+        return false;
+    };
+    let next = first_word(rest);
+    if no && (trails_off(after) || (rest.is_empty() && after.starts_with(['—', '–']))) {
+        return true;
+    }
+    let shouted =
+        next.chars().count() >= 2 && next.chars().all(char::is_uppercase) && roman(next).is_none();
+    let goes_on = next.starts_with(char::is_lowercase) || next == "I" || (no && shouted);
+    // Not UI text: the words of a book in its language, which the voice reads: data of that language.
+    let after_number = match next.to_lowercase().as_str() {
+        "of" | "is" | "has" | "the" => true,
+        "a" | "an" | "and" | "or" | "but" | "to" | "in" | "on" | "at" | "by" | "for" | "from"
+        | "with" | "as" | "that" | "which" | "where" | "when" | "are" | "we" | "he" | "she"
+        | "it" | "they" | "you" | "this" | "there" | "above" | "below" | "scene" | "chapter"
+        | "section" | "canto" => !no,
+        _ => false,
+    };
+    goes_on && !after_number
+}
+
+fn is_before_pronoun(word: &str) -> bool {
+    // Not UI text: the words of a book in its language, which the voice reads: data of that language.
+    const SHORT: &[&str] = &[
+        "am", "was", "were", "do", "did", "have", "had", "can", "could", "shall", "should", "will",
+        "would", "may", "might", "must", "need", "dare", "ought", "and", "but", "or", "nor", "if",
+        "so", "yet", "for", "because", "since", "as", "than", "that", "though", "although",
+        "while", "whilst", "unless", "whereas", "until", "till", "whether", "lest", "when",
+        "whenever", "where", "wherever", "what", "whatever", "who", "whom", "which", "why", "how",
+        "however", "not", "no", "yes", "never", "ever", "neither", "either", "then", "now", "here",
+        "there", "first", "thus", "hence", "still", "once", "again", "before", "after", "later",
+        "soon", "often", "always", "perhaps", "maybe", "indeed", "instead", "besides", "today",
+        "tonight", "tomorrow", "even", "just", "also", "too", "like", "except", "say", "said",
+        "says", "oh", "ah", "well", "all", "nothing", "it", "this", "these", "those", "better",
+        "rather", "quite", "such", "with", "without", "between", "of", "to", "from", "by", "at",
+        "in", "on",
+    ];
+    SHORT.contains(&word)
+        || matches!(
+            word,
+            "therefore" | "sometimes" | "otherwise" | "nevertheless" | "meanwhile" | "yesterday"
+        )
+}
+
+/// " ." is the start of a spaced ellipsis that the split of the sentences cut.
+fn trails_off(after: &str) -> bool {
+    let mut marks = after.chars().filter(|c| !c.is_whitespace());
+    marks.next() == Some('.')
+        && (after.starts_with(char::is_whitespace) || marks.next() == Some('.'))
 }
 
 const FRAME: [char; 8] = ['-', '–', '—', '(', ')', '[', ']', '.'];
@@ -1484,6 +1683,9 @@ fn read_numeral(
         }
     }
     let n = roman(letters)?;
+    if is_word_in_capitals(letters, lang) {
+        return None;
+    }
     let before: Option<String> = k.checked_sub(1).map(|j| {
         chars[words[j].start..words[j].end]
             .iter()
@@ -1495,10 +1697,21 @@ fn read_numeral(
     };
     let after: String = chars[word.end..].iter().collect();
     let lower = before.as_deref().map(str::to_lowercase);
+    let initial = matches!(letters, "L" | "C" | "D" | "M");
+    let heading = k == 1 && matches!(after.trim(), "" | ".");
     let part = lower
         .as_deref()
-        .is_some_and(|w| part_words(lang).contains(&w))
+        .is_some_and(|w| part_words(lang).contains(&w) && (!initial || counts_high(w, heading)))
         && matches!(gap.trim(), "" | ".");
+    if part
+        && lang == "en"
+        && letters == "I"
+        && before
+            .as_deref()
+            .is_some_and(|w| pronoun_after_part(w, &gap, &after))
+    {
+        return None;
+    }
     let century = lower
         .as_deref()
         .is_some_and(|w| century_words(lang).contains(&w))
@@ -1508,7 +1721,6 @@ fn read_numeral(
             .all(|c| c.is_whitespace() || FRAME.contains(&c))
     };
     let first = k == 0 && frame(&gap);
-    let initial = matches!(letters, "L" | "C" | "D" | "M");
     // One letter can start a sentence in capitals ("I AM"), and "I" and "V" are words of Italian,
     // Polish, Czech, and Swedish. In French, "I", "V", and "X" are no words.
     let one_letter = matches!(letters, "I" | "V" | "X") && lang == "fr";
@@ -1524,9 +1736,15 @@ fn read_numeral(
         let rest = rest.as_str();
         rest.starts_with(' ') || frame(rest.trim().trim_end_matches([',', ';']))
     };
-    let common_word = matches!(letters, "DI" | "MI" | "CI") && matches!(lang, "it" | "es" | "pt");
+    // "CI" alone is a word of Italian, Spanish, and Portuguese, but "CAPITOLO CI" is 101.
+    let common_word = letters == "CI" && matches!(lang, "it" | "es" | "pt");
+    let one = letters.chars().count() == 1;
+    let trails_off = one && trails_off(&after);
+    let breaks_off = one && !marked && after.starts_with(['—', '–', '-']);
     let alone = first
         && !common_word
+        && !trails_off
+        && !breaks_off
         && (frame(after.trim().trim_end_matches(['.', ':']))
             || (after.starts_with(". ") && !initial)
             || after.starts_with(") ")
@@ -1542,7 +1760,13 @@ fn read_numeral(
                 .chars()
                 .all(|c| c.is_whitespace() || FRAME.contains(&c) || matches!(c, ',' | ';'))
     };
-    let list = k.checked_sub(1).is_some_and(|j| listed(j, &gap))
+    let pronoun = lang == "en" && letters == "I" && {
+        let next = first_word(after.trim_start_matches([' ', ',', '—', '–']));
+        is_contraction(&after) || next == "I" || (!next.is_empty() && roman(next).is_none())
+    };
+    let list = k
+        .checked_sub(1)
+        .is_some_and(|j| !pronoun && listed(j, &gap))
         || words
             .get(k + 1)
             .is_some_and(|w| listed(k + 1, &chars[word.end..w.start].iter().collect::<String>()));
@@ -1559,22 +1783,49 @@ fn read_numeral(
     if part || century || alone || list || century_after {
         return Some((n.to_string(), word.end));
     }
+    let thing = lower.as_deref().is_some_and(|w| counts_things(w, lang));
+    let things = lang == "en"
+        && lower
+            .as_deref()
+            .and_then(|w| w.strip_suffix('s'))
+            .is_some_and(|w| {
+                (counts_things(w, lang) && w != "mark") || part_words(lang).contains(&w)
+            });
     let name = k.checked_sub(1).is_some_and(|j| {
         let before = &chars[words[j].start..words[j].end];
         let capitals = before.len() >= 3
             && before.iter().all(|c| c.is_uppercase())
-            && (letters.chars().count() >= 2 || matches!(letters, "V" | "X"));
+            && (letters.chars().count() >= 2 || matches!(letters, "V" | "X") || thing);
         (is_name(before) || capitals) && gap == " "
     });
-    // A regnal number is small: "Vitamin C" and "Block D" are no kings.
-    if !name || n >= 40 {
+    // "Vitamin C" and "Block D" are no kings, "Type C" has a letter, and "Super Bowl XLII" a
+    // number.
+    if !name || (n >= 40 && (one || !thing)) {
         return None;
     }
     // "I" is a word in English and in other languages ("I promessi sposi"). "V" is a preposition of
     // Czech, Slovak, and Polish.
     let word_letter = letters == "I" || (letters == "V" && matches!(lang, "cs" | "sk" | "pl"));
-    if word_letter && after.trim_start().starts_with(char::is_alphanumeric) {
+    let counted = thing && lang != "it" && !(lang == "en" && pronoun_after_thing(chars, words, k));
+    if word_letter && !counted && after.trim_start().starts_with(char::is_alphanumeric) {
         return None;
+    }
+    if lang == "en"
+        && ((letters == "I" && is_contraction(&after))
+            || (letters == "I" && lower.as_deref().is_some_and(|w| w.ends_with("ly")))
+            || (letters.len() == 1 && lower.as_deref().is_some_and(is_before_pronoun)))
+    {
+        return None;
+    }
+    if one
+        && lower
+            .as_deref()
+            .is_some_and(|w| has_letter_as_name(w, letters))
+    {
+        return None;
+    }
+    if thing || things {
+        return Some((n.to_string(), word.end));
     }
     let mut end = word.end;
     if lang == "de" && after.starts_with('.') && !after[1..].trim().is_empty() {

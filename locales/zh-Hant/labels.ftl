@@ -22,3 +22,4 @@ labels-czech = 捷克文
 labels-finnish = 芬蘭文
 labels-latin = 拉丁文
 labels-greek = 希臘文
+labels-ancient-greek = 古希臘文

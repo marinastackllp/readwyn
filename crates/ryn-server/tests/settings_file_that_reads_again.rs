@@ -3,6 +3,7 @@ use std::sync::Arc;
 use ryn_api::{ApiResult, ListenAddress};
 use ryn_core::config::Paths;
 use ryn_core::{Core, MemorySecrets, Services};
+use ryn_server::network_marks::Attached;
 use ryn_server::{LibraryLock, Server, ServerConfig};
 use ryn_store::StepClock;
 
@@ -138,5 +139,27 @@ fn the_server_listens_as_the_file_that_reads_again_says() {
     assert!(server.status().enabled);
     assert!(server.tcp_address().is_some(), "the port of the server");
     assert!(server.opds_address().is_some(), "the port of the catalogue");
+    server.release();
+}
+
+#[test]
+fn a_file_that_reads_again_opens_no_port_on_a_network_that_is_not_shared() {
+    let settings = ServerConfig {
+        enabled: true,
+        listen: ListenAddress::AllNetworks,
+        port: 0,
+        opds: true,
+        opds_port: 0,
+        shared_networks: vec!["home".to_owned()],
+        ..ServerConfig::default()
+    };
+    let (_dir, _paths, server) = server_before_the_file_reads(Fault::DoesNotRead, &settings, true);
+    server.set_attached_networks(|| vec![Attached::new("192.168.1.20", "café")]);
+
+    server.set_menu_bar_icon(false).unwrap();
+
+    assert_eq!(server.tcp_address(), None);
+    assert_eq!(server.opds_address(), None);
+    assert!(server.status().network_paused);
     server.release();
 }

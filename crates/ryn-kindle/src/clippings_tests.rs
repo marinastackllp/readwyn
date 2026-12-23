@@ -137,3 +137,11 @@ fn a_clipping_title_goes_to_the_book_with_the_longest_name_it_names() {
     assert_eq!(titles("documents/A Primer_CD46.azw").len(), 1);
     assert_eq!(found.values().map(Vec::len).sum::<usize>(), 4);
 }
+
+#[test]
+fn two_full_names_with_a_comma_between_them_stay() {
+    assert_eq!(
+        author_name("Terry Pratchett, Neil Gaiman"),
+        "Terry Pratchett, Neil Gaiman"
+    );
+}

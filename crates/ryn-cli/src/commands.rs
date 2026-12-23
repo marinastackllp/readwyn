@@ -493,7 +493,7 @@ pub static COMMANDS: &[Command] = &[
     Command {
         path: &["library", "convert"],
         args: "",
-        summary: "Converts each book of the library in an older format (MOBI, AZW3, OEB) to EPUB 3.",
+        summary: "Converts each book of the library in an older format (MOBI, AZW3, PDF, OEB, EPUB 2) to EPUB 3.",
         options: &[],
         run: extras::library_convert,
     },

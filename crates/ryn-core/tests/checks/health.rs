@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use ryn_api::calls::*;
 use ryn_api::health::{
-    AddAction, AddChoice, BookMerge, Check, FixField, FixRequest, MatchStrength,
+    AddAction, AddChoice, BookMerge, Check, FixField, FixRequest, MatchStrength, ReadingData,
 };
 use ryn_api::{
     BookEdit, BookId, BookQuery, ErrorKind, Format, HighlightColor, LibraryId, NewHighlight,
@@ -309,6 +309,70 @@ fn a_merge_gives_the_kept_book_the_shelves_the_reads_and_the_highlights_of_both(
         detail.row.title, "Middlemarch",
         "the details of the kept book stay"
     );
+}
+
+#[test]
+fn the_plan_of_a_merge_names_the_reading_data_that_the_kept_book_gets() {
+    let env = Env::new();
+    let lib = library(&env);
+    let kept = added(&env, &lib, "a.epub", &spec("Persuasion", "Jane Austen", 11));
+    let other = added(
+        &env,
+        &lib,
+        "b.epub",
+        &spec("Persuasion (1818)", "Anne Elliot", 12),
+    );
+    let plan = || env.core.merge_plan(&lib, kept, &[other]).unwrap().reading;
+    assert_eq!(plan(), Vec::new());
+
+    env.core.set_rating(&lib, other, Some(16)).unwrap();
+    env.core
+        .set_review(&lib, other, Some("A second chance.".into()))
+        .unwrap();
+    let reader = env.core.open_reader(&lib, other).unwrap();
+    let position = ryn_api::ReadingPosition {
+        chapter: reader.chapters[0].clone(),
+        offset: 0,
+    };
+    let mark = env.core.add_bookmark(&lib, other, &position).unwrap();
+    env.core.close_reader(&lib, other).unwrap();
+    assert_eq!(
+        plan(),
+        [
+            ReadingData::Rating,
+            ReadingData::Review,
+            ReadingData::Bookmarks
+        ]
+    );
+
+    env.core
+        .set_status(&lib, other, Some(ReadingStatus::ToRead))
+        .unwrap();
+    env.core.set_rating(&lib, kept, Some(12)).unwrap();
+    assert_eq!(
+        plan(),
+        [
+            ReadingData::Status,
+            ReadingData::Review,
+            ReadingData::Bookmarks
+        ]
+    );
+    env.core
+        .merge_duplicates(
+            &lib,
+            &BookMerge {
+                keep: kept,
+                others: vec![other],
+                files: Vec::new(),
+            },
+        )
+        .unwrap();
+    let detail = env.core.book(&lib, kept).unwrap();
+    assert_eq!(detail.row.status, Some(ReadingStatus::ToRead));
+    assert_eq!(detail.row.rating, Some(12));
+    assert_eq!(detail.review.as_deref(), Some("A second chance."));
+    assert_eq!(detail.bookmarks.len(), 1);
+    assert_eq!(detail.bookmarks[0].id, mark.id);
 }
 
 #[test]

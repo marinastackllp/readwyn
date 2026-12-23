@@ -201,6 +201,9 @@ reader-highlights-none = No highlights yet
 reader-highlights-empty-line = Select words on the page, then choose a colour.
 reader-highlights-empty-private = Private reading makes no highlight.
 reader-highlights-none-spoken = No highlights yet. { $line }
+reader-highlights-not-loaded = The highlights did not load
+reader-highlights-not-loaded-spoken = The highlights did not load. { $reason }
+reader-highlights-try-again = Try again
 reader-highlights-export = Export
 reader-highlights-open-in-notebook = Open in Notebook
 

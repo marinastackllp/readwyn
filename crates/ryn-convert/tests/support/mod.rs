@@ -375,11 +375,9 @@ pub fn compare_metadata(original: &Path, converted: &Path) -> Vec<String> {
         format!("{:?}", a.authors),
         format!("{:?}", b.authors),
     );
-    let languages_same =
-        a.languages == b.languages || (a.languages.is_empty() && b.languages == ["und"]);
     check(
         "languages",
-        languages_same,
+        a.languages == b.languages,
         format!("{:?}", a.languages),
         format!("{:?}", b.languages),
     );

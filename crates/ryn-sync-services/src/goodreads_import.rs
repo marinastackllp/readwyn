@@ -14,7 +14,8 @@ use ryn_text::text;
 
 use crate::sync::{self, Candidate};
 use ryn_host::zone::Zone;
-use ryn_match::duplicates::{self, Facts, MatchIndex};
+use ryn_match::duplicates::{self, Facts, Keys, MatchIndex};
+use ryn_match::names;
 
 pub(crate) fn read(export: &str) -> ApiResult<Vec<RemoteBook>> {
     goodreads_export::read_export(export).map_err(|error| {
@@ -59,16 +60,40 @@ impl ImportPlan {
     }
 }
 
+fn last_brackets(title: &str) -> Option<usize> {
+    if !title.ends_with([')', ']']) {
+        return None;
+    }
+    let mut open = 0;
+    title.char_indices().rev().find_map(|(at, c)| {
+        match c {
+            ')' | ']' => open += 1,
+            '(' | '[' => open -= 1,
+            _ => {}
+        }
+        (open == 0).then_some(at)
+    })
+}
+
 pub(crate) fn title_without_series(title: &str) -> &str {
     let title = title.trim();
-    if let Some(open) = title.rfind(" (")
-        && title.ends_with(')')
+    if let Some(open) = last_brackets(title)
+        && title[..open].ends_with(' ')
+        && title[open..].starts_with('(')
         && title[open..].contains('#')
-        && open > 0
     {
         return title[..open].trim_end();
     }
     title
+}
+
+fn subtitle(title: &str) -> Option<String> {
+    let mut title = title.trim_end();
+    while let Some(open) = last_brackets(title) {
+        title = title[..open].trim_end();
+    }
+    let (_, subtitle) = title.split_once(':')?;
+    Some(names::fold(subtitle)).filter(|s| !s.is_empty())
 }
 
 type Match = Result<(BookId, ImportFoundBy), ImportLeftReason>;
@@ -92,17 +117,11 @@ pub(crate) fn plan(
     export: Vec<RemoteBook>,
     scheme: &str,
 ) -> ImportPlan {
-    let index = MatchIndex::new(rows);
-    let mut by_id: HashMap<&str, Vec<BookId>> = HashMap::new();
-    for row in rows {
-        if let Some(id) = row.identifiers.get(scheme) {
-            by_id.entry(id.as_str()).or_default().push(row.id);
-        }
-    }
+    let books = Books::new(rows, scheme);
     let mut matches: Vec<(usize, Match)> = export
         .iter()
         .enumerate()
-        .map(|(i, book)| (i, find(&index, &by_id, book)))
+        .map(|(i, book)| (i, find(&books, book)))
         .collect();
     let rank = |m: &Match| match m {
         Ok((_, ImportFoundBy::GoodreadsId)) => 0,
@@ -152,12 +171,57 @@ pub(crate) fn plan(
     }
 }
 
-fn find(index: &MatchIndex, by_id: &HashMap<&str, Vec<BookId>>, book: &RemoteBook) -> Match {
+fn keys(title: &str, authors: &[String], language: Option<&str>, isbn: Option<&str>) -> Keys {
+    duplicates::keys(&Facts {
+        title,
+        authors,
+        language,
+        isbn,
+        edition: None,
+        work_id: None,
+        print: None,
+        series: None,
+        volume: None,
+        comic: false,
+    })
+}
+
+struct Books<'a> {
+    by_id: HashMap<&'a str, Vec<BookId>>,
+    index: MatchIndex,
+    subtitles: HashMap<BookId, String>,
+}
+
+impl<'a> Books<'a> {
+    fn new(rows: &'a [HealthRow], scheme: &str) -> Books<'a> {
+        let mut by_id: HashMap<&str, Vec<BookId>> = HashMap::new();
+        let mut index = MatchIndex::default();
+        for row in rows {
+            if let Some(id) = row.identifiers.get(scheme) {
+                by_id.entry(id.as_str()).or_default().push(row.id);
+            }
+            let isbn = row.identifiers.get("isbn").map(String::as_str);
+            for language in [row.languages.first().map(String::as_str), None] {
+                index.insert(row.id, &keys(&row.title, &row.authors, language, isbn));
+            }
+        }
+        Books {
+            by_id,
+            index,
+            subtitles: rows
+                .iter()
+                .filter_map(|row| Some((row.id, subtitle(&row.title)?)))
+                .collect(),
+        }
+    }
+}
+
+fn find(library: &Books<'_>, book: &RemoteBook) -> Match {
     let one = |books: &[BookId], by: ImportFoundBy| match books {
         [book] => Ok((*book, by)),
         _ => Err(ImportLeftReason::SeveralBooks(books.len() as u32)),
     };
-    if let Some(books) = by_id.get(book.remote_id.as_str()) {
+    if let Some(books) = library.by_id.get(book.remote_id.as_str()) {
         return one(books, ImportFoundBy::GoodreadsId);
     }
     let title = title_without_series(&book.title);
@@ -166,19 +230,8 @@ fn find(index: &MatchIndex, by_id: &HashMap<&str, Vec<BookId>>, book: &RemoteBoo
     let first: Vec<String> = book.authors.iter().take(1).cloned().collect();
     let mut found: Option<(Vec<BookId>, ImportFoundBy)> = None;
     for authors in [&first, &book.authors] {
-        let keys = duplicates::keys(&Facts {
-            title,
-            authors,
-            language: None,
-            isbn: book.isbn13.as_deref(),
-            edition: None,
-            work_id: None,
-            print: None,
-            series: None,
-            volume: None,
-            comic: false,
-        });
-        let Some((books, strength)) = index.find_every(&keys) else {
+        let keys = keys(title, authors, None, book.isbn13.as_deref());
+        let Some((books, strength)) = library.index.find_every(&keys) else {
             continue;
         };
         let by = match strength {
@@ -199,9 +252,14 @@ fn find(index: &MatchIndex, by_id: &HashMap<&str, Vec<BookId>>, book: &RemoteBoo
             _ => found = Some((books, by)),
         }
     }
+    if let Some((books, ImportFoundBy::TitleAndAuthor)) = &mut found
+        && let Some(subtitle) = subtitle(title)
+    {
+        books.retain(|book| library.subtitles.get(book).is_none_or(|s| *s == subtitle));
+    }
     match found {
-        Some((books, by)) => one(&books, by),
-        None => Err(ImportLeftReason::NotInLibrary),
+        Some((books, by)) if !books.is_empty() => one(&books, by),
+        _ => Err(ImportLeftReason::NotInLibrary),
     }
 }
 

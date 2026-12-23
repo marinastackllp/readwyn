@@ -160,7 +160,7 @@ impl Core {
             {
                 return Err(ApiError::invalid(text!("core-smart-shelf-exists")));
             }
-            let mut events = Vec::new();
+            let mut events = smart::rename_in_rules(store, shelf, &name)?;
             for book in Core::books_on_shelf(store, shelf)? {
                 let state = ryn_host::store::reading_state(store, book)?;
                 events.extend(reading::shelf_events(book, &state, &name, true)?);

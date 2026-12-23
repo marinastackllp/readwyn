@@ -3,6 +3,8 @@ mod common;
 use std::io::ErrorKind;
 
 use common::{Home, moby, path};
+use ryn_api::calls::{LibraryCalls, ReaderCalls};
+use ryn_api::{BookId, PageStarts};
 use serde_json::json;
 
 #[test]
@@ -215,6 +217,38 @@ fn the_highlights_of_a_book_export_as_markdown() {
     assert!(run.stdout.contains("Opening"), "{}", run.stdout);
     let plain = home.run(&["highlights", "export", &id, "--format", "plain"]);
     assert!(plain.stdout.contains("Call me Ishmael"));
+}
+
+#[test]
+fn an_export_gives_the_page_that_the_reader_kept_for_a_highlight() {
+    let home = Home::new();
+    let id = home.add(&moby());
+    let library = home.core.libraries().unwrap()[0].id.clone();
+    let made = home
+        .run(&["highlight", "add", &id.to_string(), "--text", "Carpet-Bag"])
+        .json();
+    let chapter = made["chapter_index"].as_u64().unwrap() as usize;
+    assert!(chapter > 0, "{made}");
+    let reader = home.core.reader_book(&library, BookId(id)).unwrap();
+    let chapters = (0..reader.chapter_lengths.len())
+        .map(|c| {
+            Some(if c < chapter {
+                (0..40).collect()
+            } else {
+                vec![0]
+            })
+        })
+        .collect();
+    let starts = PageStarts {
+        lengths: reader.chapter_lengths,
+        chapters,
+    };
+    home.core
+        .set_reader_page_starts(&library, BookId(id), &starts)
+        .unwrap();
+    let run = home.run(&["highlights", "export", &id.to_string()]);
+    let page = format!("~p. {}\n", chapter * 40 + 1);
+    assert!(run.stdout.contains(&page), "{page}{}", run.stdout);
 }
 
 #[test]

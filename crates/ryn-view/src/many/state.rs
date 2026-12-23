@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use ryn_api::{
-    BookId, BookRow, BooksDetails, BooksEdit, BooksEditReport, LibraryId, ReadingStatus,
+    BookId, BookRow, BooksDetails, BooksEdit, BooksEditReport, DeviceKind, LibraryId, ReadingStatus,
 };
 
 use super::{ManyForm, remove_alert, shelf_share};
@@ -24,6 +24,7 @@ pub struct ManyDraft {
     pub authors: Vec<String>,
     pub on_device: usize,
     pub device: Option<String>,
+    pub device_kind: DeviceKind,
     pub order: String,
 }
 
@@ -40,6 +41,7 @@ impl ManyDraft {
         );
         form.on_device = self.on_device;
         form.device = self.device;
+        form.device_kind = self.device_kind;
         form
     }
 }
@@ -111,6 +113,11 @@ impl ViewState {
             .collect()
     }
 
+    pub fn extend_selection_to(&mut self, book: BookId) {
+        let rows: Vec<Vec<BookId>> = self.visible_rows().iter().map(|r| r.book_ids()).collect();
+        self.selection.extend_to(book, &rows);
+    }
+
     pub fn selected_rows(&self) -> Vec<&BookRow> {
         ryn_api::book_rows(&self.library.rows)
             .filter(|r| self.selection.contains(r.id) && self.row_visible(r.id))
@@ -126,7 +133,7 @@ impl ViewState {
             return None;
         }
         let count = self.selected_books().len();
-        if self.selection.shows_bar() && count >= 2 {
+        if count >= 2 {
             return Some(count);
         }
         self.selection_shows_merge_hint().then_some(count)
@@ -194,13 +201,16 @@ impl ViewState {
             .collect();
         let mut authors: Vec<String> = Vec::new();
         for row in &rows {
-            for author in &row.authors {
+            for author in ryn_api::details::named_authors(&row.authors) {
                 if !authors.contains(author) {
                     authors.push(author.clone());
                 }
             }
         }
-        let on_device = rows.iter().filter(|r| self.sync.on_device(r.id)).count();
+        let on_device = rows
+            .iter()
+            .filter(|r| self.sync.on_device(r.id) && !r.formats.iter().any(|f| f.is_comic()))
+            .count();
         let device = (on_device > 0).then(|| device_label(self.sync.device()));
         let order = order_words(&self.library.query);
         let target = SelectionTarget {
@@ -217,6 +227,7 @@ impl ViewState {
                 authors,
                 on_device,
                 device,
+                device_kind: self.sync.device().map(|d| d.kind).unwrap_or_default(),
                 order,
             },
         ))
@@ -264,6 +275,7 @@ impl ViewState {
         let rows = self.selected_rows();
         let titles: Vec<String> = rows.iter().map(|r| r.title.clone()).collect();
         let highlights: u32 = rows.iter().map(|r| r.highlights).sum();
+        let reviews = rows.iter().filter(|r| r.reviewed).count();
         let library = self.library.current_library().map_or_else(
             || ryn_text::text!("many-the-library").to_owned(),
             |l| l.name.clone(),
@@ -272,7 +284,7 @@ impl ViewState {
             .iter()
             .any(|r| self.sync.on_device(r.id))
             .then(|| device_label(self.sync.device()));
-        remove_alert(&titles, &library, highlights, device.as_deref())
+        remove_alert(&titles, &library, highlights, reviews, device.as_deref())
     }
 
     pub fn apply_save_many(&mut self, report: BooksEditReport) {

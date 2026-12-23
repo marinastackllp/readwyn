@@ -97,6 +97,9 @@ pub struct ReaderPlace {
     pub settled_page: Option<(SpreadRef, bool)>,
     pub pressed_chapter: Option<u32>,
     pub target: Option<u32>,
+    /// Until the chapter loads, `target` is the place of the anchor, which can be of another file
+    /// of the book.
+    pub awaited_highlight: Option<(u32, String)>,
     pub turn: Option<Turn>,
     pub frozen_turn: Option<f32>,
     pub saved: Option<ReadingPosition>,
@@ -234,6 +237,7 @@ impl ReaderModel {
                 settled_page: None,
                 pressed_chapter: None,
                 target,
+                awaited_highlight: None,
                 turn: None,
                 frozen_turn: None,
                 saved,

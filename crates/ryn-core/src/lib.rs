@@ -13,11 +13,11 @@ use ryn_api::calls::*;
 use ryn_api::{
     AddReport, Annotation, ApiError, ApiResult, AuthStart, BookDetail, BookEdit, BookId, BookQuery,
     BookRow, CompactReport, CoverImage, CoverSource, DeviceContents, DeviceInfo, DeviceOptions,
-    EditReport, Facets, FetchReport, Filter, Format, HighlightChange, ImportReport, LibraryId,
-    LibraryInfo, MetadataLookup, NewHighlight, ReaderBook, ReaderSettings, ReadingPosition,
-    ReadingStatus, RenderChapter, SendReport, ServiceChange, ServiceInfo, ServiceKey,
-    ServiceProgressSent, ServiceSyncPreview, ServiceSyncReport, SyncChoices, SyncDirection,
-    SyncPreview, SyncReport, WordCountReport,
+    EditReport, Facets, FetchReport, Filter, HighlightChange, ImportReport, LibraryId, LibraryInfo,
+    MetadataLookup, NewHighlight, ReaderBook, ReaderSettings, ReadingPosition, ReadingStatus,
+    RenderChapter, SendReport, ServiceChange, ServiceInfo, ServiceKey, ServiceProgressSent,
+    ServiceSyncPreview, ServiceSyncReport, SyncChoices, SyncDirection, SyncPreview, SyncReport,
+    WordCountReport,
 };
 use ryn_covers::MAX_COVER_FILE;
 use ryn_store::{Clock, Event, Store};
@@ -52,7 +52,7 @@ pub mod crash {
 }
 mod details {
     pub(crate) use ryn_details::details::{
-        book_file_cover, edit_events, edit_events_with_cover, store_cover,
+        book_file_cover, edit_events, edit_events_with_cover, fetch_event, store_cover,
     };
 }
 use ryn_device_sync::{device_import, device_sync};
@@ -89,9 +89,9 @@ use ryn_reading::reader;
 pub mod reading {
     pub use ryn_host::reading::{MAX_REVIEW, MAX_SHELF_NAME};
     pub(crate) use ryn_host::reading::{
-        app_status_events, check_review, check_shelf_name, has_newer_place, page_number,
-        progress_events, rating_events, review_events, set_app_status, shelf_change, shelf_events,
-        shelf_events_with, spoiler_events,
+        app_status_events, check_review, check_shelf_name, page_number, rating_events,
+        review_events, set_app_status, set_progress, shelf_change, shelf_events, shelf_events_with,
+        spoiler_events,
     };
 }
 pub mod reading_time {
@@ -591,8 +591,6 @@ impl Core {
             .book(book, store.blobs())
             .map_err(store_error)?
             .ok_or_else(|| ApiError::not_found(text!("core-book-gone")))?;
-        detail.page_count_estimated = detail.page_count.is_some()
-            && detail.word_count.map(ryn_formats::estimate_pages) == detail.page_count;
         detail.section.automatic = ryn_library3d::automatic_genre(&detail.genres, &detail.tags);
         // An import gives a book another ID if the library had books or the calibre ID is out of
         // range, and keeps its calibre ID in an extra field.

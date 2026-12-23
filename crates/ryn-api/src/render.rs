@@ -101,6 +101,8 @@ pub struct RunStyle {
     /// In hundredths of an em of the run.
     #[serde(default, skip_serializing_if = "no_letter_space")]
     pub letter_space: u8,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub keep_spaces: bool,
 }
 
 /// 0.5 em. A larger space tears the words of a heading apart.
@@ -279,6 +281,14 @@ impl TextBlock {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum PictureEnd {
+    Letter,
+    Space,
+    Nothing,
+}
+
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct ImageBlock {
     pub path: PathBuf,
@@ -289,6 +299,9 @@ pub struct ImageBlock {
     pub alt: Option<String>,
     /// The canonical offset of the text after the image.
     pub offset: u32,
+    /// `None`: no text of the paragraph comes before the picture.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after_text: Option<PictureEnd>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub css_width: Option<Length>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

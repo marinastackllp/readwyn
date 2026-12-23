@@ -183,6 +183,7 @@ impl LibraryWindow {
                 },
             ),
             Self::drop_escape(window, cx),
+            Self::omnibus_focus_lost(window, cx),
             cx.subscribe(
                 &inputs.search,
                 |this, _, event: &InputEvent, cx| match event {
@@ -931,11 +932,7 @@ impl LibraryWindow {
                 this.enter_library_3d(window, cx)
             }))
         })
-        .on_action(cx.listener(|this, _: &ReadPrivately, _, cx| {
-            if this.state.can_read_privately() {
-                this.open_reader_as(true, cx);
-            }
-        }))
+        .on_action(cx.listener(|this, _: &ReadPrivately, _, cx| this.read_privately(cx)))
         .on_action(cx.listener(|this, _: &crate::ui::CloseMenu, _, cx| {
             if this.desk.menu.take().is_none() {
                 this.desk.sidebar_open = false;

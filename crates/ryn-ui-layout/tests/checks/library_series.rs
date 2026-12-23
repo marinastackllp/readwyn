@@ -393,6 +393,49 @@ fn cmd_click_on_a_series_selects_its_books_and_again_takes_them_out() {
 }
 
 #[test]
+fn shift_click_on_a_series_selects_all_its_books() {
+    let shift = gpui::Modifiers::shift();
+    let command = gpui::Modifiers::secondary_key();
+    for (start, selected) in [
+        (vec![], &[10, 11, 12][..]),
+        (vec!["tile 1"], &[1, 10, 11, 12]),
+        (vec!["tile 20"], &[10, 11, 12, 20]),
+    ] {
+        let mut cx = TestAppContext::single();
+        let mut fake = grouped_library(3);
+        let middle = fake.rows[1].series_group.as_ref().unwrap().rows[1].id;
+        fake.rows[1].id = middle;
+        fake.rows.push(row(20, "Persuasion", &["Jane Austen"]));
+        let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
+        for tile in &start {
+            click(vcx, tile, command);
+        }
+        click(vcx, "series-tile 11", shift);
+        update(&view, vcx, |v, _, _| {
+            let books = v.state.selected_books();
+            let want: Vec<BookId> = selected.iter().map(|&id| BookId(id)).collect();
+            assert_eq!(books, want, "from {start:?}");
+            assert!(v.state.row_selected(&v.state.library.rows[1]));
+        });
+    }
+}
+
+#[test]
+fn shift_click_from_a_series_selects_all_its_books() {
+    let mut cx = TestAppContext::single();
+    let mut fake = grouped_library(3);
+    fake.rows.push(row(20, "Persuasion", &["Jane Austen"]));
+    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
+    let command = gpui::Modifiers::secondary_key();
+    click(vcx, "series-tile 10", command);
+    click(vcx, "series-tile 10", command);
+    click(vcx, "tile 20", gpui::Modifiers::shift());
+    update(&view, vcx, |v, _, _| {
+        assert_eq!(v.state.selected_books(), [10, 11, 12, 20].map(BookId));
+    });
+}
+
+#[test]
 fn the_tile_of_a_series_keeps_its_width_in_the_column_of_the_grid() {
     let mut cx = TestAppContext::single();
     let mut fake = grouped_library(5);

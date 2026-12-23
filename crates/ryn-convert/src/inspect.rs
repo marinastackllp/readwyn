@@ -153,7 +153,7 @@ pub(crate) fn mobi_with(
     use crate::mobi6::{ANCHOR, filepos_targets, insert_anchors};
     let text = section.text()?;
     let mut targets = filepos_targets(&text);
-    targets.extend(ncx.iter().map(|e| e.offset));
+    targets.extend(ncx.iter().filter_map(|e| e.offset));
     let html = section.decode(&insert_anchors(&text, &targets));
     let chapter = mobi_document(&html);
     let chars: Vec<char> = chapter.text().chars().collect();
@@ -161,7 +161,7 @@ pub(crate) fn mobi_with(
     let toc = ncx
         .iter()
         .filter_map(|e| {
-            let position = chapter.element(&format!("{ANCHOR}{}", e.offset))?.start;
+            let position = chapter.element(&format!("{ANCHOR}{}", e.offset?))?.start;
             Some((e.label.clone(), normalize(&chars, position)))
         })
         .collect();
@@ -258,7 +258,7 @@ pub(crate) fn kf8(section: &crate::mobi::Section) -> Result<Inspection, ConvertE
     }
     let toc = ncx
         .iter()
-        .filter_map(|e| Some((e.label.clone(), find(&format!("{ANCHOR}{}", e.position))?)))
+        .filter_map(|e| Some((e.label.clone(), find(&format!("{ANCHOR}{}", e.position?))?)))
         .collect();
     let files = resource_files(section);
     let cover = [201, 202].into_iter().find_map(|kind| {

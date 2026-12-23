@@ -41,6 +41,17 @@ many-remove-go-highlights = { $subject } go, with their files and { $highlights 
     [one] 1 highlight
    *[other] { $highlights } highlights
 }.
+many-remove-go-reviews = { $subject } go, with their files and { $reviews ->
+    [one] your review
+   *[other] your reviews
+}.
+many-remove-go-highlights-reviews = { $subject } go, with their files, { $highlights ->
+    [one] 1 highlight
+   *[other] { $highlights } highlights
+} and { $reviews ->
+    [one] your review
+   *[other] your reviews
+}.
 many-remove-copies-stay = The copies on your { $kind } stay.
 many-remove-cant-undo = The toast after the removal offers Undo for a few seconds. Then you can’t bring them back. Their data leaves the disk when you free the space of the library.
 many-remove-button = Remove { $books }

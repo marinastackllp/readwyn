@@ -1261,9 +1261,33 @@ fn a_read_book_without_a_date_read_on_goodreads_gets_a_finish_without_a_day() {
     );
     assert_eq!(finishes_of_piranesi(&env, &lib), [None]);
     assert_eq!(
+        env.core.book(&lib, BookId(7)).unwrap().row.last_read,
+        None,
+        "no one knows the day of the read"
+    );
+    assert_eq!(
         picked_of_piranesi(&env, &lib, ServiceDirection::ToService),
         []
     );
+}
+
+#[test]
+fn an_import_of_a_read_book_without_a_date_read_leaves_its_last_read_empty() {
+    let env = Env::new();
+    let lib = env.imported();
+    env.core.set_status(&lib, BookId(7), None).unwrap();
+    let export = "Book Id,Title,Author,Additional Authors,ISBN,ISBN13,My Rating,Date Read,\
+                  Bookshelves,Exclusive Shelf,My Review,Spoiler\n\
+                  50202953,Piranesi,Susanna Clarke,,,,5.0,,,read,,\n";
+    let preview = env.core.preview_goodreads_import(&lib, export).unwrap();
+    let report = env
+        .core
+        .import_goodreads(&lib, export, &preview.changes)
+        .unwrap();
+    assert_eq!(report.pulled, [BookId(7)]);
+    let book = env.core.book(&lib, BookId(7)).unwrap();
+    assert_eq!(book.row.status, Some(ReadingStatus::Read));
+    assert_eq!(book.row.last_read, None);
 }
 
 #[test]

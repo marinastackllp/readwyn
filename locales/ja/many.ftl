@@ -38,6 +38,14 @@ many-remove-go = { $subject }は、ファイルとともに取り除かれます
 many-remove-go-highlights = { $subject }は、ファイルと{ $highlights ->
    *[other] { $highlights }件のハイライト
 }とともに取り除かれます。
+many-remove-go-reviews = { $subject }は、ファイルと{ $reviews ->
+   *[other] レビュー
+}とともに取り除かれます。
+many-remove-go-highlights-reviews = { $subject }は、ファイル、{ $highlights ->
+   *[other] { $highlights }件のハイライト
+}、{ $reviews ->
+   *[other] レビュー
+}とともに取り除かれます。
 many-remove-copies-stay = お使いの{ $kind }にあるコピーは残ります。
 many-remove-cant-undo = 取り除いた後に表示される通知から、数秒間は元に戻せます。その後は元に戻せません。ライブラリの容量を解放すると、本のデータはディスクから削除されます。
 many-remove-button = { $books }を取り除く

@@ -55,10 +55,12 @@ core-audiobook-not-removed = No se quitó el audiolibro. Vuelve a intentarlo.
 
 core-not-a-book-file = no es un archivo EPUB, MOBI, PDF, OEB ni de cómic
 core-file-does-not-read = el archivo está dañado o no es un libro completo
+core-file-protected = el archivo tiene protección contra copia, y { -brand-name } no lo abre
 core-file-changed-while-added = el archivo cambió mientras se agregaba; vuelve a agregarlo
 core-reader-failed = no se puede leer el archivo: falló la lectura de este archivo
 core-format-already = El libro ya tiene un archivo { $format }.
 core-no-book-file = { $title } no tiene archivo de libro
+core-no-text-to-count = El libro no tiene texto que contar. Su número de palabras y su número de páginas quedan como estaban.
 core-book-gone = El libro ya no está en la biblioteca. Elige otro libro.
 core-page-too-large = La página es demasiado grande para mostrarla: { $width } x { $height } píxeles. Pasa la página para seguir leyendo.
 core-page-damaged = La página está dañada o no es una imagen. Pasa la página para seguir leyendo.

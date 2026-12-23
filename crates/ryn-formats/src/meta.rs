@@ -92,13 +92,29 @@ fn days_in_month(year: u32, month: u32) -> u32 {
 pub fn normalize_isbn(text: &str) -> Option<String> {
     let lower = text.trim().to_ascii_lowercase();
     let rest = lower.strip_prefix("urn:").unwrap_or(&lower);
-    let rest = rest.strip_prefix("isbn").unwrap_or(rest);
+    let Some(rest) = rest.strip_prefix("isbn") else {
+        return isbn_characters(rest);
+    };
+    let label = rest.trim_start_matches(is_isbn_separator);
+    label
+        .strip_prefix("13")
+        .or_else(|| label.strip_prefix("10"))
+        .filter(|number| number.starts_with(|c: char| c == ':' || c.is_whitespace()))
+        .and_then(isbn_characters)
+        .or_else(|| isbn_characters(rest))
+}
+
+fn is_isbn_separator(c: char) -> bool {
+    matches!(c, '-' | ':' | '\u{2010}'..='\u{2015}') || c.is_whitespace()
+}
+
+fn isbn_characters(text: &str) -> Option<String> {
     let mut isbn = String::new();
-    for c in rest.chars() {
+    for c in text.chars() {
         match c {
             '0'..='9' => isbn.push(c),
             'x' => isbn.push('X'),
-            '-' | ' ' | ':' | '\u{2010}'..='\u{2015}' => {}
+            c if is_isbn_separator(c) => {}
             _ => return None,
         }
     }

@@ -21,7 +21,7 @@ fn plain(text: &str) -> bool {
     !text.is_empty() && text.len() <= MAX_NAME_CHARS && text.trim() == text && is_clean(text)
 }
 
-fn name(text: &str) -> Option<String> {
+pub fn name(text: &str) -> Option<String> {
     if plain(text) {
         return Some(text.to_owned());
     }

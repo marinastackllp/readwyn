@@ -1084,7 +1084,7 @@ impl Server {
         let value = self.write_config(&mut config, &set, change)?;
         drop(config);
         if ran_with_defaults && self.unix.lock().is_some() {
-            self.restart_tcp();
+            self.open_ports();
         }
         Ok(value)
     }
@@ -1109,6 +1109,14 @@ impl Server {
         }
         self.changed();
         Ok(())
+    }
+
+    /// This is no choice of the user, so the shared networks stay as they are.
+    pub fn turn_on_again(&self) -> ApiResult<()> {
+        let mut config = self.config.lock();
+        self.write_config(&mut config, &["/enabled".to_owned()], |config| {
+            config.enabled = true;
+        })
     }
 
     pub fn set_enabled(self: &Arc<Self>, on: bool) -> ApiResult<()> {

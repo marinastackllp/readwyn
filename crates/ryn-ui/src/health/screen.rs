@@ -20,16 +20,54 @@ pub(crate) fn checks_stacked(width: f32) -> bool {
     room < CHECKS_WIDTH + FINDINGS_MIN
 }
 const BODY_MAX: f32 = 1000.0;
+const BODY_PAD_X: f32 = 28.0;
 const GROUP_COVER: f32 = 76.0;
 const KEEP_COVER: f32 = 60.0;
 const GROUP_RADIUS: f32 = 14.0;
 const FACT_LABEL: f32 = 78.0;
+/// Fits the date "12 Mar 2019".
+const FACT_VALUE_MIN: f32 = 72.0;
+const GROUP_BESIDE: f32 = 40.0 + GROUP_COVER + 16.0 + 1.0;
+const KEEP_BESIDE: f32 = 28.0 + KEEP_COVER + 14.0 + 4.0;
+const MERGE_WIDTH: f32 = 720.0;
+const MERGE_PAD_X: f32 = 24.0;
+const KEEP_GAP: f32 = 12.0;
 const SHEET_TOP: f32 = 52.0;
 /// The merge sheet of the board is 743 px high and ends 5 px over the bottom of a window 800 px
 /// high.
 const SHEET_BOTTOM: f32 = 0.0;
 const CHECK_COLUMN: f32 = 28.0;
 const KIND_COLUMN: f32 = 120.0;
+
+fn copies_in_row(room: f32, gap: f32, beside: f32) -> usize {
+    let least = beside + FACT_LABEL + 8. + FACT_VALUE_MIN;
+    (((room + gap) / (least + gap)) as usize).max(1)
+}
+
+/// The cell has no padding: a flex item is never narrower than its own padding, so a copy beside an
+/// empty cell would be wider than the copies above it.
+fn copy_rows<E: IntoElement>(copies: Vec<E>, in_row: usize, gap: f32) -> Vec<Div> {
+    let in_row = in_row.min(copies.len()).max(1);
+    let mut rows = Vec::new();
+    let mut copies = copies.into_iter().peekable();
+    while copies.peek().is_some() {
+        let cell = || div().flex_1().min_w_0().flex();
+        let cells: Vec<Div> = copies
+            .by_ref()
+            .take(in_row)
+            .map(|copy| cell().child(copy))
+            .collect();
+        let empty = in_row - cells.len();
+        rows.push(
+            div()
+                .flex()
+                .gap(px(gap))
+                .children(cells)
+                .children((0..empty).map(|_| cell())),
+        );
+    }
+    rows
+}
 
 impl LibraryWindow {
     pub(crate) fn load_health(&mut self, cx: &mut Context<Self>) {
@@ -219,13 +257,16 @@ impl LibraryWindow {
             return;
         };
         let (library, title) = (request.library.clone(), request.title.clone());
-        self.call(
+        self.call_result(
             Some(ryn_text::text!("health-screen-merging")),
             cx,
             move |backend| ryn_view::health::actions::apply_merge(backend, &request),
-            move |view, (), cx| {
-                let then = view.state.apply_duplicates_merged(&library, &title);
-                view.health_changed(then, cx);
+            move |view, merged, cx| match merged {
+                Ok(()) => {
+                    let then = view.state.apply_duplicates_merged(&library, &title);
+                    view.health_changed(then, cx);
+                }
+                Err(error) => view.state.apply_change_failed(&library, error),
             },
         );
     }
@@ -301,13 +342,16 @@ impl LibraryWindow {
             return;
         };
         let (library, count) = (request.library.clone(), request.changes.len());
-        self.call(
+        self.call_result(
             Some(ryn_text::text!("health-screen-saving")),
             cx,
             move |backend| ryn_view::health::actions::apply_fix(backend, &request),
-            move |view, (), cx| {
-                let then = view.state.apply_fixed(&library, count);
-                view.health_changed(then, cx);
+            move |view, fixed, cx| match fixed {
+                Ok(()) => {
+                    let then = view.state.apply_fixed(&library, count);
+                    view.health_changed(then, cx);
+                }
+                Err(error) => view.state.apply_change_failed(&library, error),
             },
         );
     }
@@ -450,7 +494,13 @@ impl LibraryWindow {
             cx,
             move |backend| ryn_view::health::actions::apply_add_review(backend, &library, &choices),
             |view, report, cx| {
-                if view.state.apply_add_review(&report).refresh {
+                let applied = view.state.apply_add_review(&report);
+                if applied.clear_search {
+                    view.inputs
+                        .search
+                        .update(cx, |input, cx| input.set_text("", cx));
+                }
+                if applied.refresh {
                     view.refresh(cx);
                 }
             },
@@ -526,7 +576,7 @@ impl LibraryWindow {
             .w_full()
             .max_w(px(BODY_MAX))
             .pt(px(20.))
-            .px(px(28.))
+            .px(px(BODY_PAD_X))
             .pb(px(40.))
             .flex()
             .flex_col()
@@ -925,7 +975,7 @@ impl LibraryWindow {
         let (width, head, body, foot) = match &sheet {
             HealthSheet::Merge(merge) => {
                 let (head, body, foot) = self.merge_parts(t, window, merge, cx);
-                (720., head, body, foot)
+                (MERGE_WIDTH, head, body, foot)
             }
             HealthSheet::Fix(fix) => {
                 let (head, body, foot) = self.fix_parts(t, fix, cx);
@@ -952,21 +1002,28 @@ impl LibraryWindow {
         cx: &mut Context<Self>,
     ) -> (Div, Div, Div) {
         let head = sheet::head(t, sheet.title(), sheet.line());
-        let mut keeps = div().flex().gap(px(12.));
+        let mut keeps = Vec::new();
         for (index, book) in sheet.group.books.iter().enumerate() {
             let id = book.row.id;
-            keeps = keeps.child(
+            keeps.push(
                 keep_card(t, window, index, book, id == sheet.keep).on_click(
                     cx.listener(move |this, _: &ClickEvent, _, cx| this.merge_keep(id, cx)),
                 ),
             );
         }
+        let room = sheet::width(window, MERGE_WIDTH) - 2. * MERGE_PAD_X;
+        let in_row = copies_in_row(room, KEEP_GAP, KEEP_BESIDE);
+        let keeps = div()
+            .flex()
+            .flex_col()
+            .gap(px(KEEP_GAP))
+            .children(copy_rows(keeps, in_row, KEEP_GAP));
         let mut body = div()
             .flex()
             .flex_col()
             .gap(px(16.))
             .pt(px(20.))
-            .px(px(24.))
+            .px(px(MERGE_PAD_X))
             .pb(px(20.))
             .child(keeps);
         match &sheet.plan {
@@ -1085,7 +1142,7 @@ impl LibraryWindow {
                 body = body.child(gets);
             }
         }
-        let ready = sheet.plan.is_some();
+        let ready = sheet.plan.is_some() && !self.state.health.sending;
         // The empty box of 0 px gives the gap of 10 px of the `.grow`, so that the note wraps where
         // the board wraps it.
         let foot = sheet::foot(t)
@@ -1252,7 +1309,7 @@ impl LibraryWindow {
                 apply: "fix-apply",
                 summary: ryn_view::sync::ticked_summary(ticked, sheet.count()),
                 apply_label: view::save_label(ticked),
-                ticked,
+                ticked: if self.state.health.sending { 0 } else { ticked },
             },
             cx.listener(|this, _: &ClickEvent, _, cx| this.close_health_sheet(cx)),
             cx.listener(|this, _: &ClickEvent, _, cx| this.apply_fix(cx)),
@@ -1569,9 +1626,13 @@ fn duplicate_group(
                     })),
             );
     }
-    let mut cols = div().flex();
+    let viewport = f32::from(window.viewport_size().width);
+    let main = viewport - crate::window::sidebar_width(viewport) - 1.;
+    let room = main.min(BODY_MAX) - 2. * BODY_PAD_X - 2.;
+    let in_row = copies_in_row(room, 0., GROUP_BESIDE);
+    let mut cols = Vec::new();
     for (n, book) in group.books.iter().enumerate() {
-        cols = cols.child(
+        cols.push(
             div()
                 .flex_1()
                 .min_w_0()
@@ -1579,7 +1640,8 @@ fn duplicate_group(
                 .gap(px(16.))
                 .px(px(20.))
                 .py(px(18.))
-                .when(n > 0, |d| d.border_l_1().border_color(c(t.colors.line)))
+                .border_color(c(t.colors.line))
+                .when(!n.is_multiple_of(in_row), |d| d.border_l_1())
                 .child(ui::cover(
                     t,
                     book.row.thumb_path.as_ref(),
@@ -1615,7 +1677,12 @@ fn duplicate_group(
         .border_color(c(t.colors.line))
         .bg(c(t.colors.win))
         .child(head)
-        .child(cols)
+        .children(
+            copy_rows(cols, in_row, 0.)
+                .into_iter()
+                .enumerate()
+                .map(|(n, row)| row.when(n > 0, |d| d.border_t_1().border_color(c(t.colors.line)))),
+        )
 }
 
 fn keep_card(

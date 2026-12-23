@@ -26,6 +26,7 @@ fn events() -> Vec<Event> {
         events.push(Event::PageCountSet {
             book,
             pages: Some(200 + (i % 400) as u32),
+            estimated: false,
         });
         if i % 3 == 0 {
             events.push(Event::ReadSet {

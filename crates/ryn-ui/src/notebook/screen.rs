@@ -438,7 +438,7 @@ impl LibraryWindow {
 
     pub fn export_notebook_book(&mut self, format: ExportFormat, cx: &mut Context<Self>) {
         self.desk.menu = None;
-        let Some(request) = self.state.notebook.export_request(self.library(), format) else {
+        let Some(request) = self.state.notebook_export_request(format) else {
             return;
         };
         self.export_highlights_with(request, cx);

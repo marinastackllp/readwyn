@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
-use std::io::{BufReader, Read};
+use std::io::{BufReader, Cursor, Read, Seek};
 use std::path::Path;
 
 use ryn_api::SeriesRef;
@@ -155,8 +155,12 @@ impl Item {
     }
 }
 
+trait Source: Read + Seek + Send + Sync {}
+
+impl<T: Read + Seek + Send + Sync> Source for T {}
+
 pub struct Book {
-    archive: ZipArchive<FirstEntries<BufReader<File>>>,
+    archive: ZipArchive<FirstEntries<Box<dyn Source>>>,
     opf: Element,
     opf_path: String,
     items: Vec<Item>,
@@ -182,8 +186,11 @@ impl Book {
     /// Without the package file: its tree can take some hundred MB, so it is parsed once for a book
     /// and not in each thread that reads entries.
     pub(crate) fn open_entries(path: &Path) -> Result<Book, FormatError> {
-        let file = File::open(path)?;
-        let archive = open_zip(BufReader::new(file)).map_err(zip_error)?;
+        Book::entries_of(Box::new(BufReader::new(File::open(path)?)))
+    }
+
+    fn entries_of(source: Box<dyn Source>) -> Result<Book, FormatError> {
+        let archive = open_zip(source).map_err(zip_error)?;
         Ok(Book {
             archive,
             opf: Element::default(),
@@ -194,7 +201,15 @@ impl Book {
     }
 
     pub fn open(path: &Path) -> Result<Book, FormatError> {
-        let mut book = Book::open_entries(path)?;
+        Book::open_entries(path)?.with_package()
+    }
+
+    pub fn from_bytes(bytes: Vec<u8>) -> Result<Book, FormatError> {
+        Book::entries_of(Box::new(Cursor::new(bytes)))?.with_package()
+    }
+
+    fn with_package(mut self) -> Result<Book, FormatError> {
+        let book = &mut self;
         let opf_path = book.opf_path()?;
         let opf_bytes = book
             .read_entry_limited(&opf_path, MAX_PACKAGE_SIZE)?
@@ -233,7 +248,7 @@ impl Book {
                 })
                 .collect();
         }
-        Ok(book)
+        Ok(self)
     }
 
     fn opf_path(&mut self) -> Result<String, FormatError> {
@@ -388,6 +403,26 @@ impl Book {
             .filter(|item| item.is_document())
             .map(|item| item.href.clone())
             .collect()
+    }
+
+    /// An item whose path is longer than [`MAX_HREF_SIZE`] counts, too: another reading system can
+    /// show it.
+    pub fn media_types(&self, keep: impl Fn(&str) -> bool) -> HashMap<String, HashSet<String>> {
+        let mut types: HashMap<String, HashSet<String>> = HashMap::new();
+        let base = crate::refs::directory(&self.opf_path);
+        let items = self.opf.find("manifest").map(Element::descendants);
+        for item in items.into_iter().flatten().filter(|e| e.name == "item") {
+            let href = resolve_href(base, item.attr("href").unwrap_or_default());
+            let path = archive_path(&href).to_ascii_lowercase();
+            if keep(&path) {
+                let media_type = item.attr("media-type").unwrap_or_default();
+                types
+                    .entry(path)
+                    .or_default()
+                    .insert(media_type.to_ascii_lowercase());
+            }
+        }
+        types
     }
 
     pub fn nav_document(&self) -> Option<String> {

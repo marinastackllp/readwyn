@@ -410,8 +410,8 @@ impl LibraryWindow {
                 ryn_text::text!("import-keep-using"),
             ),
         };
-        // Orca reads the loose texts of a dialog as one run without a pause, so the list and the
-        // notice are one text in sentences.
+        // Orca reads the loose texts of a dialog as one run without a pause, so these texts are one
+        // label in sentences.
         let spoken = ryn_text::text!(
             "import-sheet-spoken",
             keeps = ryn_view::import::keeps_spoken(&list),

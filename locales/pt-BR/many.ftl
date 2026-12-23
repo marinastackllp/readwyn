@@ -44,6 +44,20 @@ many-remove-go-highlights = Isto remove { $subject }, com os respectivos arquivo
     [many] { $highlights } de destaques
    *[other] { $highlights } destaques
 }.
+many-remove-go-reviews = Isto remove { $subject }, com os respectivos arquivos e { $reviews ->
+    [one] sua resenha
+    [many] suas resenhas
+   *[other] suas resenhas
+}.
+many-remove-go-highlights-reviews = Isto remove { $subject }, com os respectivos arquivos, { $highlights ->
+    [one] { $highlights } destaque
+    [many] { $highlights } de destaques
+   *[other] { $highlights } destaques
+} e { $reviews ->
+    [one] sua resenha
+    [many] suas resenhas
+   *[other] suas resenhas
+}.
 many-remove-copies-stay = As cópias no seu { $kind } permanecem.
 many-remove-cant-undo = Após a remoção, o aviso oferece Desfazer por alguns segundos. Depois disso, não é possível recuperá-⁠los. Os dados deles saem do disco quando você libera o espaço da biblioteca.
 many-remove-button = Remover { $books }

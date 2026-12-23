@@ -41,6 +41,17 @@ many-remove-go-highlights = { $subject } verdwijnen, samen met hun bestanden en 
     [one] 1 markering
    *[other] { $highlights } markeringen
 }.
+many-remove-go-reviews = { $subject } verdwijnen, samen met hun bestanden en { $reviews ->
+    [one] je recensie
+   *[other] je recensies
+}.
+many-remove-go-highlights-reviews = { $subject } verdwijnen, samen met hun bestanden, { $highlights ->
+    [one] 1 markering
+   *[other] { $highlights } markeringen
+} en { $reviews ->
+    [one] je recensie
+   *[other] je recensies
+}.
 many-remove-copies-stay = De kopieën op je { $kind } blijven.
 many-remove-cant-undo = Na het weghalen biedt de melding een paar seconden ‘Herstel’ aan. Daarna kun je ze niet meer terughalen. Hun gegevens verdwijnen van de schijf als je de ruimte van de bibliotheek vrijmaakt.
 many-remove-button = Haal { $books } weg

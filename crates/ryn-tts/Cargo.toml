@@ -8,6 +8,7 @@ license.workspace = true
 [dependencies]
 ryn-hash.workspace = true
 ryn-knobs.workspace = true
+ryn-parse.workspace = true
 ryn-text.workspace = true
 parking_lot.workspace = true
 ryn-api.workspace = true

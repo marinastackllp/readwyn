@@ -24,6 +24,7 @@ pub mod edit_form;
 mod error;
 pub mod facts;
 pub mod fault;
+pub mod file_name;
 mod file_url;
 pub mod fs_open;
 pub mod fs_read_ahead;
@@ -169,8 +170,8 @@ pub use reading_time::TimeLeft;
 pub use render::{
     BlockBorder, BlockPlace, BlockRole, Formula, ImageBlock, Inline, Length, LinkTarget, ListPlace,
     MAX_FONT_SCALE, MAX_LETTER_SPACE, MAX_RUBY_CHARS, MAX_WEB_LINK_BYTES, MIN_FONT_SCALE,
-    NewHighlight, PlacedHighlight, RenderBlock, RenderChapter, RunStyle, StyledRun, TableStyle,
-    TextAlignment, TextBlock, TextTransform, font_scale, web_link_address,
+    NewHighlight, PictureEnd, PlacedHighlight, RenderBlock, RenderChapter, RunStyle, StyledRun,
+    TableStyle, TextAlignment, TextBlock, TextTransform, font_scale, web_link_address,
 };
 pub use ryn_math as math;
 pub use series::{STACK, SeriesGroup, SeriesNext, SeriesPage, SeriesPlace, SeriesRef, SeriesStep};

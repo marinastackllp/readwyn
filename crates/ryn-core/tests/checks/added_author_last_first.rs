@@ -46,3 +46,19 @@ fn an_author_last_first_of_a_book_file_is_stored_first_last() {
         ]
     );
 }
+
+#[test]
+fn two_authors_in_one_creator_do_not_become_one_name() {
+    let env = Env::new();
+    let file = env.file(
+        "omens.epub",
+        &books::epub(&BookSpec::new("Good Omens", "Terry Pratchett, Neil Gaiman")),
+    );
+    let lib = env.core.create_library("Home").unwrap().id;
+    let report = env.core.add_books(&lib, &[file]).unwrap();
+    assert_eq!(report.added.len(), 1, "{report:?}");
+    assert_eq!(
+        env.core.book(&lib, report.added[0]).unwrap().row.authors,
+        ["Terry Pratchett, Neil Gaiman"]
+    );
+}

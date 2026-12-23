@@ -34,3 +34,14 @@ fn a_date_joins_its_day_and_its_month_with_a_no_break_space() {
         "20\u{a0}Okt.\u{a0}2026"
     );
 }
+
+#[test]
+fn the_published_date_that_the_field_shows_reads_back() {
+    german();
+    let shown = ryn_api::details::pubdate_text("2003-10-29");
+    assert_eq!(shown, "29 Okt. 2003");
+    assert_eq!(
+        ryn_api::details::parse_pubdate(&shown.replace("29", "28")),
+        Ok(Some("2003-10-28".to_owned()))
+    );
+}

@@ -522,6 +522,15 @@ impl LibraryWindow {
         })
     }
 
+    pub(crate) fn room_below_or_over(window: &Window, gap: f32, measured: &Measured) -> f32 {
+        let height = f32::from(window.viewport_size().height);
+        let room = match measured.get() {
+            Some(button) => f32::from(button.top()).max(height - f32::from(button.bottom())) - gap,
+            None => height - 8.,
+        };
+        (room - 8.).max(0.)
+    }
+
     pub(crate) fn anchor_above(
         &self,
         button: impl IntoElement,

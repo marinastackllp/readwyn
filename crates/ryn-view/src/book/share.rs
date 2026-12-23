@@ -70,18 +70,7 @@ pub fn review_card(detail: &BookDetail) -> Option<ReviewCardText> {
 }
 
 pub fn review_image_name(title: &str) -> String {
-    let clean: String = title
-        .chars()
-        .map(|c| {
-            if c.is_control() || matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') {
-                ' '
-            } else {
-                c
-            }
-        })
-        .collect();
-    let clean = clean.split_whitespace().collect::<Vec<_>>().join(" ");
-    let clean = clean.trim_matches('.');
+    let clean = ryn_api::file_name::of_title(title, ' ');
     if clean.is_empty() {
         text!("book-share-image-name-untitled").to_owned()
     } else {

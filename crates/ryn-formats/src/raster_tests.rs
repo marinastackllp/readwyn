@@ -313,3 +313,22 @@ fn a_jpeg_that_only_the_full_decode_reads_decodes_over_the_pixel_limit_too() {
     assert_eq!((small.width(), small.height()), (44, 22));
     assert!(decode_within(&jpeg, 1_000, 100 * 50 * 3 - 1).is_none());
 }
+
+#[test]
+fn a_webp_whose_chunk_claims_more_bytes_than_the_file_has_no_turn() {
+    let exif = b"MM\0\x2a\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01\0\x06\0\0\0\0\0\0";
+    let mut webp = Vec::new();
+    let mut encoder = image::codecs::webp::WebPEncoder::new_lossless(&mut webp);
+    image::ImageEncoder::set_exif_metadata(&mut encoder, exif.to_vec()).unwrap();
+    noise(3, 2).write_with_encoder(encoder).unwrap();
+    assert_eq!(
+        orientation_and_size(&webp),
+        Some((Orientation::Rotate90, 2, 3))
+    );
+    let chunk = webp.windows(4).position(|kind| kind == b"EXIF").unwrap();
+    webp[chunk + 4..chunk + 8].copy_from_slice(&u32::MAX.to_le_bytes());
+    assert_eq!(
+        orientation_and_size(&webp),
+        Some((Orientation::NoTransforms, 3, 2))
+    );
+}

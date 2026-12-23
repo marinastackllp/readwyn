@@ -3,6 +3,8 @@ use ryn_api::{
     MetadataLookup,
 };
 use ryn_covers::checked_image;
+use ryn_formats::FormatError;
+use ryn_host::config;
 use ryn_parse::clean::clean_value;
 use ryn_store::{BlobRef, BlobStore, Event, Store};
 use ryn_text::text;
@@ -38,6 +40,28 @@ pub fn edit_events(
 ) -> ApiResult<(Vec<Event>, EditReport)> {
     let cover = store_cover(store.blobs(), edit.cover.as_ref())?;
     edit_events_with_cover(store.blobs(), book, current, edit, cover)
+}
+
+pub fn fetch_event(
+    book: BookId,
+    edit: &BookEdit,
+    changed: &[String],
+    at: ryn_api::Timestamp,
+) -> Option<Event> {
+    if changed.is_empty() {
+        return None;
+    }
+    let mut sources = edit.fetched_from.clone();
+    if let Some(Some(cover)) = &edit.cover
+        && let CoverOrigin::Fetched(id) = &cover.origin
+        && !id.is_empty()
+        && !sources.contains(id)
+        // Not UI text: the key of a changed field.
+        && changed.iter().any(|field| field == "cover")
+    {
+        sources.push(id.clone());
+    }
+    (!sources.is_empty()).then_some(Event::MetadataFetched { book, sources, at })
 }
 
 pub fn edit_events_with_cover(
@@ -152,9 +176,16 @@ pub fn edit_events_with_cover(
         );
     }
     if let Some(pages) = edit.page_count
-        && pages != current.page_count
+        && (pages != current.page_count || current.page_count_estimated)
     {
-        push(Event::PageCountSet { book, pages }, "pages");
+        push(
+            Event::PageCountSet {
+                book,
+                pages,
+                estimated: false,
+            },
+            "pages",
+        );
     }
     if let Some(genres) = &edit.genres {
         let genres = names(genres);
@@ -240,20 +271,28 @@ fn names(list: &[String]) -> Vec<String> {
 
 fn identifier(scheme: &str, value: &str) -> String {
     if scheme == "isbn" {
-        value
-            .chars()
-            .filter(|c| c.is_ascii_digit() || *c == 'X' || *c == 'x')
-            .map(|c| c.to_ascii_uppercase())
-            .collect()
+        ryn_formats::normalize_isbn(value).unwrap_or_else(|| {
+            value
+                .chars()
+                .filter(|c| c.is_ascii_digit() || *c == 'X' || *c == 'x')
+                .map(|c| c.to_ascii_uppercase())
+                .collect()
+        })
     } else {
         value.to_owned()
     }
 }
 
 pub fn book_file_cover(detail: &BookDetail) -> ApiResult<CoverImage> {
+    let mut fault = None;
     for file in &detail.files {
-        let Ok(metadata) = ryn_formats::read_metadata(&file.path, file.format) else {
-            continue;
+        let metadata = match ryn_formats::read_metadata(&file.path, file.format) {
+            Ok(metadata) => metadata,
+            Err(FormatError::Io(e)) => {
+                fault.get_or_insert_with(|| config::io_error(&file.path, e));
+                continue;
+            }
+            Err(_) => continue,
         };
         if let Some(cover) = metadata.cover
             && let Ok(mut image) = checked_image(&cover.bytes)
@@ -262,7 +301,7 @@ pub fn book_file_cover(detail: &BookDetail) -> ApiResult<CoverImage> {
             return Ok(image);
         }
     }
-    Err(ApiError::not_found(text!("core-file-has-no-cover")))
+    Err(fault.unwrap_or_else(|| ApiError::not_found(text!("core-file-has-no-cover"))))
 }
 
 pub fn lookup(merged: ryn_metadata::Merged, name: impl Fn(&str) -> String) -> MetadataLookup {

@@ -99,6 +99,46 @@ fn fuzz_overlapping_fdst_flows_do_not_copy_the_text_again_and_again() {
     }
 }
 
+fn resources_of_flows(flows: impl Iterator<Item = (usize, usize)>, text: &[u8]) -> Vec<Resource> {
+    let part = text.iter().position(|&b| b == b'\n').unwrap() + 1;
+    let ranges: Vec<(usize, usize)> = std::iter::once((0, part)).chain(flows).collect();
+    let mut fdst = b"FDST".to_vec();
+    fdst.extend_from_slice(&12u32.to_be_bytes());
+    fdst.extend_from_slice(&(ranges.len() as u32).to_be_bytes());
+    for (start, end) in ranges {
+        fdst.extend_from_slice(&(start as u32).to_be_bytes());
+        fdst.extend_from_slice(&(end as u32).to_be_bytes());
+    }
+    let skeletons = [("S", vec![(1, vec![0]), (6, vec![0, part as u64])])];
+    let data = book(text, &skeletons, &[], Some(fdst));
+    let pdb = Pdb::parse(&data).unwrap();
+    let section = Section::new(&pdb, 0, pdb.record_count()).unwrap();
+    convert(&section, &data).unwrap().resources
+}
+
+#[test]
+fn sec_empty_flows_become_no_files() {
+    let text = b"<p>Zoo</p>\np { margin: 0 }";
+    let flows = (0..100_000).map(|i| if i == 1 { (11, text.len()) } else { (0, 0) });
+    let paths: Vec<String> = resources_of_flows(flows, text)
+        .into_iter()
+        .map(|r| r.path)
+        .collect();
+    assert!(paths.len() < 10, "the book has {} files", paths.len());
+    assert!(
+        paths.contains(&"styles/flow0002.css".to_owned()),
+        "{paths:?}"
+    );
+}
+
+#[test]
+fn sec_many_flows_of_one_byte_become_a_bounded_count_of_files() {
+    let text = [&b"<p>Zoo</p>\n"[..], &[b' '; 100_000]].concat();
+    let flows = (11..text.len()).map(|at| (at, at + 1));
+    let count = resources_of_flows(flows, &text).len();
+    assert!(count <= 10_000, "the book has {count} files");
+}
+
 #[test]
 fn fuzz_overlapping_skeletons_do_not_copy_flow_0_again_and_again() {
     let text = vec![b'a'; 4096];

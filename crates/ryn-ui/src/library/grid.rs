@@ -1240,6 +1240,7 @@ fn book_a11y(
         selected: described,
         series: series.is_some(),
         list_at: list.then(ryn_api::Timestamp::now),
+        guest: !state.can_save(),
         kept: book.is_some_and(|id| state.book_kept(id)),
         only_on: book.and_then(|id| state.book_only_on(id)),
         audiobook: book

@@ -196,8 +196,6 @@ impl<'a> SpokenText<'a> {
         }
     }
 
-    /// The context of a match stays in its blocks: else the context at the start of a chapter
-    /// starts with the end of the table of contents.
     fn blocks_of(
         &self,
         canonical: std::ops::Range<usize>,
@@ -207,18 +205,9 @@ impl<'a> SpokenText<'a> {
         let Some(chapter) = self.chapter else {
             return (0, len);
         };
-        let no_note = |_: &ryn_formats::Link| -> Option<String> { None };
-        let context = chapter.context(canonical, &no_note);
-        let count = |text: &str| u32::try_from(text.chars().count()).unwrap_or(u32::MAX);
-        let floor = context.before.rfind('\n').map_or(0, |i| {
-            shown.start.saturating_sub(count(&context.before[i + 1..]))
-        });
-        let ceiling = context.after.find('\n').map_or(len, |i| {
-            shown
-                .end
-                .saturating_add(count(&context.after[..i]))
-                .min(len)
-        });
+        let blocks = chapter.shown_paragraphs(canonical);
+        let at = |p: usize| self.text.shown(u32::try_from(p).unwrap_or(u32::MAX));
+        let (floor, ceiling) = (at(blocks.start), at(blocks.end).min(len));
         (floor.min(shown.start), ceiling.max(shown.end.min(len)))
     }
 
@@ -342,13 +331,13 @@ pub(crate) fn contexts_in_doc(
     Ok(matches
         .iter()
         .map(|m| {
-            let end = m.end.min(m.start.saturating_add(MAX_MATCH_CHARS));
+            let canonical_end = m.end.min(m.start.saturating_add(MAX_MATCH_CHARS));
             let snippet = match texts.get_mut(m.chapter as usize) {
                 Some(slot) => {
                     let text = slot.get_or_insert_with(|| SpokenText::of(doc, m.chapter as usize));
-                    let (start, end) = (text.text.shown(m.start), text.text.shown(end));
+                    let (start, end) = (text.text.shown(m.start), text.text.shown(canonical_end));
                     let (floor, ceiling) =
-                        text.blocks_of(m.start as usize..end as usize, start..end);
+                        text.blocks_of(m.start as usize..canonical_end as usize, start..end);
                     text.snippet(start, end, floor, ceiling)
                 }
                 None => ryn_search::Snippet::default(),
@@ -373,3 +362,7 @@ pub(crate) fn contexts_in_doc(
 #[cfg(test)]
 #[path = "search_formulas_tests.rs"]
 mod search_formulas_tests;
+
+#[cfg(test)]
+#[path = "search_blocks_tests.rs"]
+mod search_blocks_tests;

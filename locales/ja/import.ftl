@@ -20,7 +20,7 @@ import-failed = { $name }を追加できませんでした：{ $reason }
 import-more-failed = ほかに{ $count }個のファイルを追加できませんでした。
 import-the-library = ライブラリ
 
-import-drop-accepted = { -brand-name }はEPUB、MOBI、AZW3、PDF、OEBのファイルと、CBZ、CB7、CBTのコミックを追加し、MOBIとAZW3をEPUB 3に変換します。
+import-drop-accepted = { -brand-name }はEPUB、MOBI、AZW3、PDF、OEBのファイルと、CBZ、CB7、CBTのコミックを追加し、MOBI、AZW3、PDF、OEBをEPUB 3に変換します。
 import-drop-unsaved = 先に変更を保存またはキャンセルしてください
 import-drop-no-library = 本を追加するにはライブラリを開いてください
 import-drop-no-library-note = 先にライブラリを作成するか、calibreからインポートしてください。
@@ -62,7 +62,7 @@ import-keep-ids = 本のIDと識別子
 import-keep-ratings = 評価とレビュー
 import-keep-kobo = Koboの読書データ
 import-keep-goodreads = Goodreadsの本棚と日付
-import-keep-converted = EPUB 3に変換したMOBIとAZW3
+import-keep-converted = EPUB 3に変換したMOBI、AZW3、PDF
 import-choose = 選択…
 import-choose-name = 別のcalibreライブラリを選択…
 import-choose-spoken = 現在のcalibreライブラリ：{ $folder }

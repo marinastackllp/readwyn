@@ -25,7 +25,8 @@ pub fn language_name(code: &str) -> &str {
         "ces" | "cze" | "cs" => ryn_text::text!("labels-czech"),
         "fin" | "fi" => ryn_text::text!("labels-finnish"),
         "lat" | "la" => ryn_text::text!("labels-latin"),
-        "grc" | "ell" | "gre" | "el" => ryn_text::text!("labels-greek"),
+        "ell" | "gre" | "el" => ryn_text::text!("labels-greek"),
+        "grc" => ryn_text::text!("labels-ancient-greek"),
         other => other,
     }
 }

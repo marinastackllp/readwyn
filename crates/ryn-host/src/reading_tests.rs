@@ -211,12 +211,17 @@ fn progress_is_written_only_if_it_changed() {
         ..ReadingState::default()
     };
     assert!(
-        progress_events(BOOK, &state, 42.0, at(1))
+        progress_events(BOOK, &state, 42.0, at(1), false)
             .unwrap()
             .is_empty()
     );
-    assert_eq!(progress_events(BOOK, &state, 43.0, at(1)).unwrap().len(), 1);
-    assert!(progress_events(BOOK, &state, 101.0, at(1)).is_err());
+    assert_eq!(
+        progress_events(BOOK, &state, 43.0, at(1), false)
+            .unwrap()
+            .len(),
+        1
+    );
+    assert!(progress_events(BOOK, &state, 101.0, at(1), false).is_err());
 }
 
 #[test]

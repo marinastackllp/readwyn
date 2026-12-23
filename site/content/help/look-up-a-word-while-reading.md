@@ -10,7 +10,7 @@ area = "notes"
 Look up a word when you do not know it. The entry opens over the page. On Windows and Linux, Look up needs Open English WordNet first: see [Get a dictionary for Look up](@/help/download-a-dictionary-for-look-up.md).
 
 1. In the reader, press the word and hold the mouse button still for a moment. The lookup opens over the word while you hold.
-2. Read the entry. If a phrase and its word both have an entry ("gave up" and "gave"), click the tab of the one that you want.
+2. Read the entry. If there is more than one entry, for a phrase and its word ("gave up" and "gave") or for a word of two headwords ("leaves" of "leaf" and of "leave"), click the tab of the one that you want.
 3. To close the lookup, press Esc or click outside it.
 
 ## Other ways to look up

@@ -142,11 +142,3 @@ fn a_stop_before_the_start_writes_no_marker() {
     assert!(matches!(end, End::Stopped));
     assert!(!dir.path().join(READY).exists());
 }
-
-#[test]
-fn the_language_of_a_book_is_its_two_letter_primary_tag() {
-    assert_eq!(primary_language("eng"), "en");
-    assert_eq!(primary_language("en-GB"), "en");
-    assert_eq!(primary_language("fra"), "fr");
-    assert_eq!(primary_language("pt_BR"), "pt");
-}

@@ -236,11 +236,11 @@ const CORE_AREAS_STILL_INSIDE: &[(&str, &str)] = &[];
 
 const CORE_AREAS_STILL_INSIDE_ENTRIES: usize = 0;
 
-const CORE_JOIN_LINES: usize = 1_605;
+const CORE_JOIN_LINES: usize = 1_604;
 
 const LONG_FUNCTION_LINES: usize = 12;
 
-const CALLS_LONG_BODIES: usize = 15;
+const CALLS_LONG_BODIES: usize = 13;
 const HOSTS_LONG_BODIES: usize = 3;
 const LIB_LONG_BODIES: usize = 13;
 

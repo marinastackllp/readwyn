@@ -36,9 +36,10 @@ h1, h2, h3, h4, h5, h6 { text-align: center; }
 ";
 const STYLE_PATH: &str = "styles/pdf.css";
 
-// A small hostile PDF can declare thousands of large empty images, or inflate a few bytes to
-// hundreds of megabytes of "JPEG" data. In `corpus/pdf/`, one book has at most 288 Mpx and 72 px
-// for each byte of the file, and a JPEG at most 0.7 bytes a pixel.
+// The budgets of the images: a small hostile PDF can declare thousands of large images with empty
+// streams, or a chain of filters that inflates a few bytes into hundreds of megabytes.
+// The PDFs of `corpus/pdf/` need at most 288 Mpx in one book, 72 px for each byte of the file, and
+// 0.7 bytes for each pixel of a JPEG.
 
 const IMAGE_RUN: usize = 16;
 /// The pixels of the largest image that the PDF reader decodes. 16 such images at one time need
@@ -53,11 +54,11 @@ const MIN_IMAGE_PIXELS: u64 = 1 << 30;
 const IMAGE_PIXELS_PER_BYTE: u64 = 2048;
 const MIN_IMAGE_BYTES: u64 = 1 << 30;
 const IMAGE_BYTES_PER_BYTE: u64 = 8;
-const MIN_JPEG_LIMIT: u64 = 8 << 20;
-const JPEG_BYTES_PER_PIXEL: u64 = 8;
+/// The bytes of a CMYK pixel. Data above that counts in the byte budget.
+const DATA_BYTES_PER_PIXEL: u64 = 4;
 
-/// The rectangle tests for the links of one page. A real index page needs some tens of thousands; a
-/// hostile page can hold 500,000 links at one height.
+/// The most rectangle tests of the link search of one page. A real index page needs some tens of
+/// thousands; a hostile page can hold 500,000 links at one height.
 const MAX_LINK_CHECKS: usize = 20_000_000;
 
 pub(crate) struct Converted {
@@ -248,14 +249,10 @@ fn convert_with(bytes: &[u8], uid: impl FnOnce() -> String) -> Result<Converted,
 
     let outline = document.outline();
     let block_index = BlockIndex::new(&blocks);
-    let mut toc_targets: Vec<(usize, String, usize)> = Vec::new();
-    flatten(
-        &outline,
-        0,
-        &mut toc_targets_builder(&block_index, &mut toc_targets),
-    );
-    for &(depth, ref title, block) in &toc_targets {
-        promote_heading(&mut blocks[block], title, depth);
+    let mut toc_targets: Vec<TocTarget> = Vec::new();
+    collect_toc_targets(&outline, 0, &block_index, &mut toc_targets);
+    for target in toc_targets.iter().filter(|t| !t.borrowed) {
+        promote_heading(&mut blocks[target.block], &target.title, target.depth);
     }
 
     let dictionary = flow::dictionary(&blocks);
@@ -268,8 +265,9 @@ fn convert_with(bytes: &[u8], uid: impl FnOnce() -> String) -> Result<Converted,
         .or_else(|| {
             blocks
                 .iter()
-                .find(|b| matches!(b.kind, Kind::Heading(_)))
-                .map(|b| b.lines.iter().map(Line::text).collect::<Vec<_>>().join(" "))
+                .filter(|b| matches!(b.kind, Kind::Heading(_)))
+                .map(|b| flow::block_text(b, &dictionary))
+                .find(|text| !flow::is_page_number(text))
         })
         // Not UI text: a text of the converted book file, not of the UI.
         .unwrap_or_else(|| "Untitled".to_owned());
@@ -277,8 +275,8 @@ fn convert_with(bytes: &[u8], uid: impl FnOnce() -> String) -> Result<Converted,
 
     let mut starts: HashSet<usize> = toc_targets
         .iter()
-        .filter(|t| t.0 == 0)
-        .map(|t| t.2)
+        .filter(|t| t.depth == 0)
+        .map(|t| t.block)
         .collect();
     if starts.is_empty() {
         let top = blocks
@@ -329,7 +327,7 @@ fn convert_with(bytes: &[u8], uid: impl FnOnce() -> String) -> Result<Converted,
             LinkTarget::Uri(_) => None,
         })
         .collect();
-    let mut anchored: HashSet<usize> = toc_targets.iter().map(|t| t.2).collect();
+    let mut anchored: HashSet<usize> = toc_targets.iter().map(|t| t.block).collect();
     anchored.extend(link_blocks.iter().flatten().copied());
     if toc_targets.is_empty() {
         anchored.extend(
@@ -448,21 +446,26 @@ fn convert_with(bytes: &[u8], uid: impl FnOnce() -> String) -> Result<Converted,
     let mut toc: Vec<TocEntry> = Vec::new();
     if !toc_targets.is_empty() {
         let mut stack: Vec<(usize, TocEntry)> = Vec::new();
-        for (depth, label, block) in &toc_targets {
+        for target in &toc_targets {
             let entry = TocEntry {
-                label: ryn_parse::clean::clean_value(label).unwrap_or_else(|| "—".to_owned()),
-                href: format!("{}#{}", chapter_path(chapter_of[*block]), anchor(*block)),
+                label: ryn_parse::clean::clean_value(&target.title)
+                    .unwrap_or_else(|| "—".to_owned()),
+                href: format!(
+                    "{}#{}",
+                    chapter_path(chapter_of[target.block]),
+                    anchor(target.block)
+                ),
                 children: Vec::new(),
             };
             while let Some((d, _)) = stack.last() {
-                if *d >= *depth {
+                if *d >= target.depth {
                     let (_, done) = stack.pop().expect("`stack.last()` just gave an entry");
                     attach(&mut stack, &mut toc, done);
                 } else {
                     break;
                 }
             }
-            stack.push((*depth, entry));
+            stack.push((target.depth, entry));
         }
         while let Some((_, done)) = stack.pop() {
             attach(&mut stack, &mut toc, done);
@@ -472,14 +475,8 @@ fn convert_with(bytes: &[u8], uid: impl FnOnce() -> String) -> Result<Converted,
             if let Kind::Heading(level) = block.kind
                 && level <= 2
             {
-                let label = block
-                    .lines
-                    .iter()
-                    .map(Line::text)
-                    .collect::<Vec<_>>()
-                    .join(" ");
                 toc.push(TocEntry {
-                    label,
+                    label: flow::block_text(block, &dictionary),
                     href: format!("{}#{}", chapter_path(chapter_of[i]), anchor(i)),
                     children: Vec::new(),
                 });
@@ -550,21 +547,15 @@ fn convert_with(bytes: &[u8], uid: impl FnOnce() -> String) -> Result<Converted,
 }
 
 fn link_pieces(lines: &mut [Line], links: &[PageLink], first: usize) -> bool {
-    if links.is_empty() {
-        return true;
+    let mut points: Vec<(f64, Vec<f32>, &mut Piece)> = Vec::new();
+    for piece in lines.iter_mut().flat_map(|line| line.pieces.iter_mut()) {
+        let starts = std::mem::take(&mut piece.starts);
+        let cy = piece.baseline - piece.size * 0.3;
+        if !links.is_empty() && !cy.is_nan() {
+            points.push((cy, starts, piece));
+        }
     }
-    let mut points: Vec<(f64, f64, &mut Piece)> = lines
-        .iter_mut()
-        .flat_map(|line| line.pieces.iter_mut())
-        .filter_map(|piece| {
-            let (cx, cy) = (
-                (piece.x0 + piece.x1) / 2.0,
-                piece.baseline - piece.size * 0.3,
-            );
-            (!cy.is_nan()).then_some((cx, cy, piece))
-        })
-        .collect();
-    points.sort_by(|a, b| a.1.total_cmp(&b.1));
+    points.sort_by(|a, b| a.0.total_cmp(&b.0));
     let usable: Vec<usize> = (0..links.len())
         .filter(|&k| {
             let l = &links[k];
@@ -578,7 +569,7 @@ fn link_pieces(lines: &mut [Line], links: &[PageLink], first: usize) -> bool {
     let mut active: BTreeSet<usize> = BTreeSet::new();
     let (mut next_start, mut next_end) = (0, 0);
     let mut checks = 0usize;
-    for (cx, cy, piece) in points {
+    for (cy, letters, piece) in points {
         while next_start < starts.len() && starts[next_start].0 <= cy {
             let k = starts[next_start].1;
             if cy <= links[k].y1 + 2.0 {
@@ -590,94 +581,111 @@ fn link_pieces(lines: &mut [Line], links: &[PageLink], first: usize) -> bool {
             active.remove(&ends[next_end].1);
             next_end += 1;
         }
-        let mut found = None;
-        for &k in &active {
-            checks += 1;
-            if checks > MAX_LINK_CHECKS {
-                return false;
+        if active.is_empty() {
+            continue;
+        }
+        let mut chars = piece.text.char_indices().zip(&letters).peekable();
+        while let Some(((start, c), &x0)) = chars.next() {
+            if c.is_whitespace() {
+                continue;
             }
-            let l = &links[k];
-            if cx >= l.x0 - 1.0 && cx <= l.x1 + 1.0 && cy >= l.y0 - 2.0 && cy <= l.y1 + 2.0 {
-                found = Some(first + k);
-                break;
+            let alone = stands_alone(c);
+            let mut end = start + c.len_utf8();
+            while !alone
+                && let Some(((at, c), _)) =
+                    chars.next_if(|((_, c), _)| !c.is_whitespace() && !stands_alone(*c))
+            {
+                end = at + c.len_utf8();
+            }
+            let x1 = chars.peek().map_or(piece.x1, |(_, x)| f64::from(**x));
+            let cx = (f64::from(x0) + x1) / 2.0;
+            // A rectangle often has a border of 1 point: with the margin, it would reach the middle
+            // of a comma beside it.
+            let margin = if alone { 0.0 } else { 1.0 };
+            let mut found = None;
+            for &k in &active {
+                checks += 1;
+                if checks > MAX_LINK_CHECKS {
+                    return false;
+                }
+                let l = &links[k];
+                if cx >= l.x0 - margin
+                    && cx <= l.x1 + margin
+                    && cy >= l.y0 - 2.0
+                    && cy <= l.y1 + 2.0
+                {
+                    found = Some(first + k);
+                    break;
+                }
+            }
+            let Some(link) = found else {
+                continue;
+            };
+            match piece.links.last_mut() {
+                Some((part, last))
+                    if *last == link && piece.text[part.end..start].trim().is_empty() =>
+                {
+                    part.end = end;
+                }
+                _ => piece.links.push((start..end, link)),
             }
         }
-        piece.link = found;
     }
     true
+}
+
+/// "[12,13]" can hold two links.
+fn stands_alone(c: char) -> bool {
+    c.is_ascii_punctuation()
+        || ('\u{2010}'..='\u{2027}').contains(&c)
+        || ryn_text::line_break::breaks_between_characters(c)
 }
 
 struct DecodedImage {
     file: Result<(Vec<u8>, &'static str), String>,
     pixels: u64,
-    jpeg_bytes: u64,
+    data_bytes: u64,
 }
 
 fn decode_image(document: &PdfDocument, page: &PdfPage, source: &ImageSource) -> DecodedImage {
-    let image = match document.image(page, source) {
-        Ok(image) => image,
-        Err(e) => {
-            return DecodedImage {
-                file: Err(e.to_string()),
-                pixels: 0,
-                jpeg_bytes: 0,
-            };
-        }
-    };
-    match image {
-        PdfImage::Jpeg {
-            data,
-            width,
-            height,
-            ..
-        } => {
-            let read = data.len() as u64;
-            let limit = MIN_JPEG_LIMIT
-                .max(JPEG_BYTES_PER_PIXEL.saturating_mul(u64::from(width) * u64::from(height)));
-            let file = if read > limit {
-                Err(format!(
-                    // Not UI text: a detail of the converter, for developers.
-                    "its JPEG data ({read} bytes) is too large for an image of \
-                     {width} x {height} pixels"
-                ))
-            } else {
-                Ok((data, "jpg"))
-            };
-            DecodedImage {
-                file,
-                pixels: 0,
-                jpeg_bytes: read,
-            }
-        }
-        PdfImage::Pixels {
+    let mut spent = 0;
+    let (file, pixels) = match document.image_counted(page, source, &mut spent) {
+        Err(e) => (Err(e.to_string()), 0),
+        Ok(PdfImage::Jpeg { data, .. }) => (Ok((data, "jpg")), 0),
+        Ok(PdfImage::Pixels {
             width,
             height,
             channels,
             data,
-        } => DecodedImage {
-            file: Ok((png::encode(width, height, channels, &data), "png")),
-            // An alpha channel comes from a mask, which the decoder made too.
-            pixels: u64::from(width) * u64::from(height) * if channels % 2 == 0 { 2 } else { 1 },
-            jpeg_bytes: 0,
-        },
-        PdfImage::Indexed {
+        }) => (
+            Ok((png::encode(width, height, channels, &data), "png")),
+            // An alpha channel came from a soft mask or a stencil mask, which the decoder made too.
+            u64::from(width) * u64::from(height) * if channels % 2 == 0 { 2 } else { 1 },
+        ),
+        Ok(PdfImage::Indexed {
             width,
             height,
             bits,
             channels,
             palette,
             data,
-        } => DecodedImage {
-            file: Ok((
+        }) => (
+            Ok((
                 png::encode_indexed(width, height, bits, channels, &palette, &data),
                 "png",
             )),
-            pixels: u64::from(width) * u64::from(height),
-            jpeg_bytes: 0,
-        },
+            u64::from(width) * u64::from(height),
+        ),
+    };
+    DecodedImage {
+        file,
+        pixels,
+        data_bytes: spent.saturating_sub(DATA_BYTES_PER_PIXEL * pixels),
     }
 }
 
+/// The budgets apply in the order of the images, so the result does not depend on the number of
+/// threads.
 fn decode_images(
     document: &PdfDocument,
     pages: &[PdfPage],
@@ -685,18 +693,32 @@ fn decode_images(
     file_size: usize,
 ) -> Vec<Result<(Vec<u8>, &'static str), String>> {
     let file_size = file_size as u64;
-    let pixel_budget = MIN_IMAGE_PIXELS.max(IMAGE_PIXELS_PER_BYTE.saturating_mul(file_size));
-    let byte_budget = MIN_IMAGE_BYTES.max(IMAGE_BYTES_PER_BYTE.saturating_mul(file_size));
+    decode_images_within(
+        document,
+        pages,
+        keys,
+        MIN_IMAGE_PIXELS.max(IMAGE_PIXELS_PER_BYTE.saturating_mul(file_size)),
+        MIN_IMAGE_BYTES.max(IMAGE_BYTES_PER_BYTE.saturating_mul(file_size)),
+    )
+}
+
+fn decode_images_within(
+    document: &PdfDocument,
+    pages: &[PdfPage],
+    keys: &[(usize, ImageSource)],
+    pixel_budget: u64,
+    byte_budget: u64,
+) -> Vec<Result<(Vec<u8>, &'static str), String>> {
     let over = || OVER_LIMIT.to_owned();
     let mut pixels = 0u64;
-    let mut jpeg_bytes = 0u64;
+    let mut data_bytes = 0u64;
     let mut kept = 0u64;
     let mut files = 0usize;
     let mut out = Vec::with_capacity(keys.len());
     for run in image_runs(keys, |(page, source)| {
         document.image_pixels(&pages[*page], source)
     }) {
-        if pixels >= pixel_budget || jpeg_bytes >= byte_budget || files >= MAX_IMAGE_FILES {
+        if pixels >= pixel_budget || data_bytes >= byte_budget || files >= MAX_IMAGE_FILES {
             out.extend(run.iter().map(|_| Err(over())));
             continue;
         }
@@ -705,7 +727,7 @@ fn decode_images(
         });
         for image in decoded {
             pixels = pixels.saturating_add(image.pixels);
-            jpeg_bytes = jpeg_bytes.saturating_add(image.jpeg_bytes);
+            data_bytes = data_bytes.saturating_add(image.data_bytes);
             out.push(match image.file {
                 Ok((bytes, extension)) => {
                     let size = bytes.len() as u64;
@@ -821,6 +843,16 @@ fn table_cells(block: &Block) -> Option<Vec<Block>> {
             return None;
         }
     }
+    let contents = flow::is_leader_line(&line.text());
+    for i in 1..cells.len() {
+        let mut next = cells[i].iter().flat_map(|p| p.text.chars());
+        let number = next
+            .find(|c| c.is_alphanumeric())
+            .is_some_and(char::is_numeric);
+        if number || (contents && i + 1 == cells.len()) {
+            flow::drop_end_leaders(&mut cells[i - 1]);
+        }
+    }
     Some(
         cells
             .into_iter()
@@ -884,7 +916,14 @@ impl BlockIndex {
     fn new(blocks: &[Block]) -> BlockIndex {
         let mut by_page: BTreeMap<usize, (Vec<usize>, Vec<f64>)> = BTreeMap::new();
         for (i, b) in blocks.iter().enumerate() {
-            let bottom = b.lines.last().map_or(b.top, |l| l.baseline);
+            // The later lines of a paragraph can be on the next page or in the next column.
+            let bottom = b
+                .lines
+                .iter()
+                .filter(|l| l.page == b.page)
+                .map(|l| l.baseline)
+                .reduce(f64::max)
+                .unwrap_or(b.top);
             let (indices, reach) = by_page.entry(b.page).or_default();
             let lowest = reach
                 .last()
@@ -938,24 +977,40 @@ impl BlockIndex {
     }
 }
 
-fn toc_targets_builder<'a>(
-    blocks: &'a BlockIndex,
-    out: &'a mut Vec<(usize, String, usize)>,
-) -> impl FnMut(usize, &OutlineItem) + 'a {
-    move |depth, item| {
-        if let Some(d) = &item.destination
-            && let Some(block) = blocks.block_at(d)
-        {
-            out.push((depth, item.title.clone(), block));
-        }
-    }
+struct TocTarget {
+    depth: usize,
+    title: String,
+    block: usize,
+    /// The entry has no block of its own: `block` is that of its first descendant with one.
+    borrowed: bool,
 }
 
-fn flatten(items: &[OutlineItem], depth: usize, visit: &mut dyn FnMut(usize, &OutlineItem)) {
+fn collect_toc_targets(
+    items: &[OutlineItem],
+    depth: usize,
+    blocks: &BlockIndex,
+    out: &mut Vec<TocTarget>,
+) -> Option<usize> {
+    let mut first = None;
     for item in items {
-        visit(depth, item);
-        flatten(&item.children, depth + 1, visit);
+        let own = item.destination.as_ref().and_then(|d| blocks.block_at(d));
+        let place = out.len();
+        let below = collect_toc_targets(&item.children, depth + 1, blocks, out);
+        let Some(block) = own.or(below) else {
+            continue;
+        };
+        out.insert(
+            place,
+            TocTarget {
+                depth,
+                title: item.title.clone(),
+                block,
+                borrowed: own.is_none(),
+            },
+        );
+        first = first.or(Some(block));
     }
+    first
 }
 
 fn promote_heading(block: &mut Block, title: &str, depth: usize) {

@@ -9,9 +9,9 @@ use std::collections::BTreeSet;
 use ryn_api::health::{
     AddAction, AddChoice, AddMatch, BookMerge, Check, CheckFix, CheckGroup, DetailField,
     DuplicateBook, DuplicateGroup, Findings, FixChange, FixPreview, FixRequest, LibraryHealth,
-    MergePlan,
+    MergePlan, ReadingData,
 };
-use ryn_api::{AddReport, BookId, CoverImage, CoverOrigin, Format, LibraryId};
+use ryn_api::{AddReport, ApiError, BookId, CoverImage, CoverOrigin, Format, LibraryId};
 
 use crate::asks::Asks;
 use crate::state::{Screen, ViewState, day_month_year};
@@ -30,6 +30,7 @@ pub struct HealthState {
     pub check: Option<Check>,
     pub findings: Option<Findings>,
     pub sheet: Option<HealthSheet>,
+    pub sending: bool,
     pub checking_files: bool,
     pub review: Option<AddReview>,
     pub waiting_reviews: Vec<AddReview>,
@@ -149,6 +150,7 @@ impl ReviewSaved {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AddReviewApplied {
+    pub clear_search: bool,
     pub refresh: bool,
 }
 
@@ -484,11 +486,15 @@ impl ViewState {
         })
     }
 
-    pub fn duplicate_merge_request(&self) -> Option<DuplicateMergeRequest> {
+    pub fn duplicate_merge_request(&mut self) -> Option<DuplicateMergeRequest> {
         let library = self.library.current.clone()?;
         let Some(HealthSheet::Merge(sheet)) = &self.health.sheet else {
             return None;
         };
+        if self.health.sending {
+            return None;
+        }
+        self.health.sending = true;
         Some(DuplicateMergeRequest {
             library,
             merge: sheet.merge(),
@@ -496,8 +502,16 @@ impl ViewState {
         })
     }
 
+    pub fn apply_change_failed(&mut self, asked: &LibraryId, error: ApiError) {
+        if self.shows_library(asked) {
+            self.health.sending = false;
+        }
+        self.notices.error(error.message);
+    }
+
     pub fn apply_duplicates_merged(&mut self, asked: &LibraryId, title: &str) -> HealthChanged {
         if self.shows_library(asked) {
+            self.health.sending = false;
             self.health.sheet = None;
         }
         self.notices
@@ -519,12 +533,16 @@ impl ViewState {
         })
     }
 
-    pub fn apply_fix_request(&self) -> Option<ApplyFixRequest> {
+    pub fn apply_fix_request(&mut self) -> Option<ApplyFixRequest> {
         let library = self.library.current.clone()?;
         let Some(HealthSheet::Fix(sheet)) = &self.health.sheet else {
             return None;
         };
         sheet.preview.as_ref()?;
+        if self.health.sending {
+            return None;
+        }
+        self.health.sending = true;
         Some(ApplyFixRequest {
             library,
             changes: sheet.ticked(),
@@ -533,6 +551,7 @@ impl ViewState {
 
     pub fn apply_fixed(&mut self, asked: &LibraryId, count: usize) -> HealthChanged {
         if self.shows_library(asked) {
+            self.health.sending = false;
             self.health.sheet = None;
         }
         self.notices
@@ -602,10 +621,12 @@ impl ViewState {
                 files = files
             )),
         };
+        let clear_search = !report.added.is_empty();
         if let Some(message) = message {
-            if report.added.is_empty() {
+            if !clear_search {
                 self.notices.info(message);
             } else {
+                self.library.extras.search_open = false;
                 self.show_added(report.added.clone(), message);
             }
         }
@@ -620,7 +641,10 @@ impl ViewState {
                 reason = reason.as_str()
             ));
         }
-        AddReviewApplied { refresh: true }
+        AddReviewApplied {
+            clear_search,
+            refresh: true,
+        }
     }
 }
 
@@ -948,7 +972,25 @@ pub fn plan_rows(plan: &MergePlan) -> Vec<(&'static str, String)> {
             ryn_text::join_list(&names),
         ));
     }
+    if !plan.reading.is_empty() {
+        let kinds = plan.reading.iter().copied().map(reading_data_label);
+        rows.push((
+            ryn_text::text!("health-rules-reading-data"),
+            ryn_text::join_list(kinds),
+        ));
+    }
     rows
+}
+
+fn reading_data_label(kind: ReadingData) -> &'static str {
+    match kind {
+        ReadingData::Status => ryn_text::text!("health-rules-data-status"),
+        ReadingData::Progress => ryn_text::text!("health-rules-data-progress"),
+        ReadingData::Rating => ryn_text::text!("health-rules-data-rating"),
+        ReadingData::Review => ryn_text::text!("health-rules-data-review"),
+        ReadingData::Bookmarks => ryn_text::text!("health-rules-data-bookmarks"),
+        ReadingData::TimeRead => ryn_text::text!("health-rules-data-time-read"),
+    }
 }
 
 fn identifier_name(scheme: &str) -> String {

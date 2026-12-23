@@ -218,6 +218,10 @@ fn primary(code: &str) -> String {
         .to_ascii_lowercase()
 }
 
+pub fn is_unknown(code: &str) -> bool {
+    primary(code) == "und"
+}
+
 pub fn three_letter(code: &str) -> String {
     let base = primary(code);
     CODES

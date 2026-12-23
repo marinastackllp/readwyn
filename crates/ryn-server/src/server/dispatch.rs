@@ -134,8 +134,16 @@ impl Server {
             && level < Level::Reading
         {
             let rows = self.core.list_books(library, query).map(|mut rows| {
-                for group in rows.iter_mut().filter_map(|r| r.series_group.as_mut()) {
-                    group.read = None;
+                for row in &mut rows {
+                    row.last_read = None;
+                    row.reviewed = false;
+                    if let Some(group) = row.series_group.as_mut() {
+                        group.read = None;
+                        for row in &mut group.rows {
+                            row.last_read = None;
+                            row.reviewed = false;
+                        }
+                    }
                 }
                 rows
             });

@@ -23,7 +23,7 @@ import-failed = { $name } failed: { $reason }
 import-more-failed = { $count } more failed.
 import-the-library = the library
 
-import-drop-accepted = { -brand-name } adds EPUB, MOBI, AZW3, PDF and OEB files and CBZ, CB7 and CBT comics, and converts MOBI and AZW3 to EPUB 3.
+import-drop-accepted = { -brand-name } adds EPUB, MOBI, AZW3, PDF and OEB files and CBZ, CB7 and CBT comics, and converts MOBI, AZW3, PDF and OEB to EPUB 3.
 import-drop-unsaved = Save or cancel your changes first
 import-drop-no-library = Open a library to add books
 import-drop-no-library-note = Create a library or import one from calibre first.
@@ -69,7 +69,7 @@ import-keep-ids = Book IDs and identifiers
 import-keep-ratings = Ratings and reviews
 import-keep-kobo = Kobo reading data
 import-keep-goodreads = Goodreads shelves and dates
-import-keep-converted = MOBI and AZW3 converted to EPUB 3
+import-keep-converted = MOBI, AZW3 and PDF converted to EPUB 3
 import-choose = Choose…
 import-choose-name = Choose another calibre library…
 import-choose-spoken = The calibre library now: { $folder }

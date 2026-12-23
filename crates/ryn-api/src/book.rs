@@ -86,8 +86,9 @@ pub enum Format {
 }
 
 impl Format {
+    /// An EPUB 2 converts too, but only the converter can tell that a file is an EPUB 2.
     pub fn converts_on_add(self) -> bool {
-        matches!(self, Format::Mobi | Format::Oeb)
+        matches!(self, Format::Mobi | Format::Pdf | Format::Oeb)
     }
 
     pub const ALL: [Format; 7] = [
@@ -166,6 +167,8 @@ pub struct BookRow {
     pub highlights: u32,
     #[serde(default)]
     pub notes: u32,
+    #[serde(default)]
+    pub reviewed: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub series_group: Option<Box<SeriesGroup>>,
 }
@@ -379,6 +382,7 @@ impl BookDetail {
         self.row.percent_read = None;
         self.row.last_read = None;
         self.row.rating = None;
+        self.row.reviewed = false;
         self.review = None;
         self.review_spoilers = false;
         self.service_reviews.clear();
@@ -395,6 +399,13 @@ impl BookDetail {
 
     pub fn is_comic(&self) -> bool {
         comic_direction(self).is_some()
+    }
+
+    pub fn reading_pages(&self) -> Option<u32> {
+        match &self.comic {
+            Some(comic) => Some(comic.pages),
+            None => self.page_count,
+        }
     }
 
     pub fn seconds_left(&self) -> Option<u64> {
@@ -424,6 +435,27 @@ impl BookDetail {
             })
             .min_by_key(|(added, _)| *added)
             .map(|(_, file)| file)
+    }
+
+    pub fn reader_file(&self) -> Option<&FileInfo> {
+        self.comic_file().or_else(|| self.reading_epub())
+    }
+
+    pub fn reader_original(&self) -> Option<&FileInfo> {
+        let file = self.reader_file()?;
+        match file.converted_from.as_deref() {
+            Some(from) => self
+                .files
+                .iter()
+                .find(|f| f.converted_from.is_none() && f.content_hash == from),
+            None => Some(file),
+        }
+    }
+
+    pub fn shown_file(&self) -> Option<&FileInfo> {
+        Format::ALL
+            .iter()
+            .find_map(|format| self.files.iter().find(|f| f.format == *format))
     }
 
     pub fn comic_file(&self) -> Option<&FileInfo> {

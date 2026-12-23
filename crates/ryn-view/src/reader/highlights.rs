@@ -204,6 +204,28 @@ impl ReaderModel {
         true
     }
 
+    pub fn await_highlight(&mut self, chapter: u32, id: String) {
+        if !self.pages.chapters.contains_key(&chapter) {
+            self.place.awaited_highlight = Some((chapter, id));
+        }
+    }
+
+    pub fn place_awaited_highlight(&mut self, index: u32) {
+        let Some((_, id)) = self
+            .place
+            .awaited_highlight
+            .take_if(|(chapter, _)| *chapter == index)
+        else {
+            return;
+        };
+        if self.place.spread.chapter == index
+            && self.place.target.is_some()
+            && let Some(placed) = self.pages.placed_highlight(index, &id)
+        {
+            self.place.target = Some(placed.start);
+        }
+    }
+
     pub fn chapter_of_highlight(&self, id: &str) -> Option<u32> {
         let here = self.place.text_chapter();
         std::iter::once(here)

@@ -44,7 +44,8 @@ pub fn own_language_name(code: &str) -> &str {
         "ces" | "cze" | "cs" => text!("format-language-own-ces"),
         "fin" | "fi" => text!("format-language-own-fin"),
         "lat" | "la" => text!("format-language-own-lat"),
-        "grc" | "ell" | "gre" | "el" => text!("format-language-own-ell"),
+        "ell" | "gre" | "el" => text!("format-language-own-ell"),
+        "grc" => text!("format-language-own-grc"),
         other => language_name(other),
     }
 }

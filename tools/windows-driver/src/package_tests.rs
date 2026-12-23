@@ -102,7 +102,7 @@ fn an_unpack_that_fails_ends_the_job() {
     let (status, calls) = run_job_with(
         r#"cargo() { :; }
 curl() { echo curl >> "$CALLS"; }
-sha256sum() { :; }
+sha256sum() { cat > /dev/null; }
 unzip() { echo unzip >> "$CALLS"; return 9; }"#,
     );
     assert_eq!(calls, "curl\nunzip\n");

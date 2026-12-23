@@ -34,6 +34,7 @@ format-language-own-ces = Čeština
 format-language-own-fin = Suomi
 format-language-own-lat = Latina
 format-language-own-ell = Ελληνικά
+format-language-own-grc = Αρχαία Ελληνικά
 
 format-time-read = Tempo de leitura: { $duration }
 format-time-left-hours = tempo restante: cerca de { $hours } h

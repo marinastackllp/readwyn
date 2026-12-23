@@ -201,6 +201,9 @@ reader-highlights-none = Noch keine Markierungen
 reader-highlights-empty-line = Wähle Wörter auf der Seite aus und wähle dann eine Farbe.
 reader-highlights-empty-private = Beim privaten Lesen entstehen keine Markierungen.
 reader-highlights-none-spoken = Noch keine Markierungen. { $line }
+reader-highlights-not-loaded = Die Markierungen konnten nicht geladen werden
+reader-highlights-not-loaded-spoken = Die Markierungen konnten nicht geladen werden. { $reason }
+reader-highlights-try-again = Erneut versuchen
 reader-highlights-export = Exportieren
 reader-highlights-open-in-notebook = Im Notizbuch öffnen
 

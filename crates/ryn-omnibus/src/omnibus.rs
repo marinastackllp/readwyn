@@ -85,7 +85,7 @@ fn stored(blobs: &BlobStore, made: Made) -> ApiResult<Stored> {
         .languages
         .iter()
         .map(|l| ryn_api::language_code::three_letter(l))
-        .filter(|l| !l.is_empty() && l != "und")
+        .filter(|l| !l.is_empty())
         .collect();
     languages.dedup();
     let cover = match made.cover.as_deref() {
@@ -181,6 +181,7 @@ fn add_events(book: BookId, stored: Stored, added_at: Timestamp) -> Vec<Event> {
         events.push(Event::PageCountSet {
             book,
             pages: Some(ryn_formats::estimate_pages(stored.words)),
+            estimated: true,
         });
     }
     events

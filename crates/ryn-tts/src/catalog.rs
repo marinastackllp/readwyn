@@ -125,9 +125,9 @@ impl Pack {
     /// Then its audio is made again without a download.
     pub fn audio_stamp(&self) -> String {
         let front_end = match self.engine {
-            Engine::Piper => "phonemes-espeak-2",
-            Engine::Kokoro => "phonemes-espeak-3",
-            Engine::Pocket => "text-2",
+            Engine::Piper => "phonemes-espeak-4",
+            Engine::Kokoro => "phonemes-espeak-5",
+            Engine::Pocket => "text-4",
         };
         match piper_scales(self.id) {
             Some([noise, length, noise_w]) => {
@@ -1215,11 +1215,13 @@ pub fn voice(id: &str) -> Option<&'static VoiceSpec> {
 }
 
 pub fn primary(tag: &str) -> String {
-    tag.trim()
-        .split(['-', '_'])
-        .next()
-        .unwrap_or_default()
-        .to_ascii_lowercase()
+    ryn_api::language_code::two_letter_of(tag).unwrap_or_else(|| {
+        tag.trim()
+            .split(['-', '_'])
+            .next()
+            .unwrap_or_default()
+            .to_ascii_lowercase()
+    })
 }
 
 pub fn voices_for(language: &str) -> Vec<&'static VoiceSpec> {

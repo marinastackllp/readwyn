@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, HashMap};
 
 use super::encoding::glyph_text;
-use super::object::{Lexer, Object, Token};
+use super::object::{Lexer, Object};
 
 enum RangeTarget {
     First(Vec<u16>),
@@ -125,20 +125,7 @@ impl CMap {
         let mut cmap = CMap::default();
         let mut lexer = Lexer::new(data, 0);
         let mut operands: Vec<Object> = Vec::new();
-        while let Some(Ok(token)) = lexer.next_token() {
-            let keyword = match token {
-                Token::Keyword(k) => k,
-                token => {
-                    match lexer.object_from(token, 1) {
-                        Ok(object) => operands.push(object),
-                        Err(_) => operands.clear(),
-                    }
-                    if operands.len() > 100_000 {
-                        operands.clear();
-                    }
-                    continue;
-                }
-            };
+        while let Some(keyword) = lexer.next_operator(&mut operands, 100_000) {
             match keyword {
                 b"endcodespacerange" => {
                     for pair in operands.chunks_exact(2) {
@@ -224,7 +211,6 @@ impl CMap {
                 }
                 _ => {}
             }
-            operands.clear();
         }
         cmap.range_index = index_ranges(
             cmap.ranges

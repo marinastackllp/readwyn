@@ -44,6 +44,20 @@ many-remove-go-highlights = { $subject } sont retirés, avec leurs fichiers et {
     [many] { $highlights } surlignages
    *[other] { $highlights } surlignages
 }.
+many-remove-go-reviews = { $subject } sont retirés, avec leurs fichiers et { $reviews ->
+    [one] votre avis
+    [many] vos avis
+   *[other] vos avis
+}.
+many-remove-go-highlights-reviews = { $subject } sont retirés, avec leurs fichiers, { $highlights ->
+    [one] { $highlights } surlignage
+    [many] { $highlights } surlignages
+   *[other] { $highlights } surlignages
+} et { $reviews ->
+    [one] votre avis
+    [many] vos avis
+   *[other] vos avis
+}.
 many-remove-copies-stay = Les copies sur votre { $kind } restent.
 many-remove-cant-undo = Après le retrait, la notification propose Annuler pendant quelques secondes. Ensuite, vous ne pourrez plus restaurer ces livres. Leurs données quittent le disque quand vous libérez l’espace de la bibliothèque.
 many-remove-button = Retirer { $books }

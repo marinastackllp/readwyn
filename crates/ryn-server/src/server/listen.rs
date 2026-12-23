@@ -3,9 +3,16 @@ use super::*;
 impl Server {
     pub fn start(self: &Arc<Self>) -> ApiResult<()> {
         self.start_unix()?;
-        self.restart_tcp();
+        self.open_ports();
         self.watch_networks();
         Ok(())
+    }
+
+    /// The networks come first, or a port is open for up to 5 s on a network that the user did not
+    /// share on.
+    pub(super) fn open_ports(self: &Arc<Self>) {
+        self.check_networks();
+        self.restart_tcp();
     }
 
     pub fn stop(&self) {

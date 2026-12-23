@@ -430,6 +430,7 @@ pub struct BookItem<'a> {
     pub selected: bool,
     pub series: bool,
     pub list_at: Option<ryn_api::Timestamp>,
+    pub guest: bool,
     pub kept: bool,
     pub only_on: Option<&'a str>,
     pub audiobook: Option<BookAudiobook>,
@@ -483,13 +484,14 @@ pub fn book_item_description(row: &BookRow, item: BookItem<'_>) -> String {
         None => {}
     }
     if let Some(now) = item.list_at {
-        parts.push(match row.last_read {
-            Some(_) => text!(
+        match row.last_read {
+            Some(_) => parts.push(text!(
                 "library-book-last-read",
                 date = crate::format::short_date(row.last_read, now)
-            ),
-            None => text!("library-book-not-read").to_owned(),
-        });
+            )),
+            None if item.guest => {}
+            None => parts.push(text!("library-book-not-read").to_owned()),
+        }
         parts.push(text!(
             "library-book-added",
             date = crate::format::short_date(Some(row.date_added), now)

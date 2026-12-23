@@ -20,6 +20,7 @@ fn span(text: &str, x0: f64, x1: f64, baseline: f64, size: f64) -> TextSpan {
         size,
         face: Arc::new(FontFace::default()),
         invisible: false,
+        starts: Vec::new(),
         rotation: 0,
     }
 }

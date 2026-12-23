@@ -1,9 +1,13 @@
+//! A search gives only the small covers (`thumbnail`, `smallThumbnail`). The request for one volume
+//! gives `extraLarge` and `large` for some volumes.
+
 use std::sync::Arc;
 
 use ryn_http::HttpClient;
 use ryn_parse::percent;
 use serde_json::Value;
 
+use crate::title::normalize_title;
 use crate::{
     FetchedMetadata, LookupQuery, MAX_GENRES, MetadataError, MetadataSource, checked_isbn,
     get_found, non_empty_str, page_count, parse_json,
@@ -51,11 +55,7 @@ impl GoogleBooksSource {
     }
 
     fn url(&self, query: &LookupQuery) -> Option<String> {
-        let isbn = query
-            .identifiers
-            .get("isbn")
-            .and_then(|isbn| checked_isbn(isbn));
-        let q = if let Some(isbn) = isbn {
+        let q = if let Some(isbn) = isbn_of(query) {
             // Not UI text: a query of Google Books.
             format!("isbn:{isbn}")
         } else {
@@ -104,7 +104,14 @@ impl MetadataSource for GoogleBooksSource {
             return Ok(None);
         };
         let json = parse_json(&response)?;
-        let Some(item) = json["items"].as_array().and_then(|items| items.first()) else {
+        let mut items = json["items"].as_array().into_iter().flatten();
+        let item = if isbn_of(query).is_some() {
+            items.next()
+        } else {
+            let wanted = normalize_title(&query.title);
+            items.find(|item| has_title(&item["volumeInfo"], &wanted))
+        };
+        let Some(item) = item else {
             return Ok(None);
         };
         let mut metadata = parse_volume(item);
@@ -126,6 +133,20 @@ impl MetadataSource for GoogleBooksSource {
         }
         Ok(Some(metadata))
     }
+}
+
+fn isbn_of(query: &LookupQuery) -> Option<String> {
+    checked_isbn(query.identifiers.get("isbn")?)
+}
+
+fn has_title(info: &Value, wanted: &str) -> bool {
+    let Some(title) = info["title"].as_str() else {
+        return false;
+    };
+    normalize_title(title) == wanted
+        || info["subtitle"]
+            .as_str()
+            .is_some_and(|subtitle| normalize_title(&format!("{title}: {subtitle}")) == wanted)
 }
 
 fn parse_volume(item: &Value) -> FetchedMetadata {

@@ -206,6 +206,7 @@ fn finished_book(id: u64) -> FinishedBook {
             thumb_path: None,
             highlights: 0,
             notes: 0,
+            reviewed: false,
             series_group: None,
         },
         finished: Day::new(2026, 3, 1),

@@ -501,7 +501,8 @@ impl ReaderModel {
     pub fn lookup_context(&self, chapter: u32, offset: u32) -> Option<LookupContext> {
         let chapter = self.pages.chapters.get(&chapter)?;
         let (paragraph, offsets) = paragraph_at(chapter, offset)?;
-        let position = offsets.iter().position(|o| *o == offset)? as u32;
+        // White space at the start of a chapter has the offset of the first word after it.
+        let position = offsets.iter().rposition(|o| *o == offset)? as u32;
         Some(LookupContext {
             paragraph,
             position,

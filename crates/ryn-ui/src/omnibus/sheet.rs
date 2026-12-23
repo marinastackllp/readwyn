@@ -22,6 +22,7 @@ pub(crate) struct MergeSheet {
     focus: FocusHandle,
     scroll: gpui::ScrollHandle,
     cover_button: crate::window::Measured,
+    cover_menu_scroll: gpui::ScrollHandle,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -48,6 +49,7 @@ pub(crate) struct OmnibusState {
     pub merge: Option<MergeSheet>,
     pub split: Option<SplitSheet>,
     focus_sheet: bool,
+    holds_focus: bool,
 }
 
 impl OmnibusState {
@@ -56,6 +58,7 @@ impl OmnibusState {
             merge: None,
             split: None,
             focus_sheet: false,
+            holds_focus: false,
         }
     }
 }
@@ -81,6 +84,24 @@ impl LibraryWindow {
 
     pub fn split_form(&self) -> Option<&SplitForm> {
         self.omnibus.split.as_ref().map(|s| &s.form)
+    }
+
+    pub(crate) fn omnibus_focus_lost(window: &mut Window, cx: &mut Context<Self>) -> Subscription {
+        cx.on_focus_lost(window, |this, window, cx| {
+            if !this.omnibus.holds_focus {
+                return;
+            }
+            // GPUI calls this inside the draw, where a new focus asks for no frame.
+            cx.defer_in(window, |this, window, cx| {
+                let merge = this.omnibus.merge.as_ref().map(|sheet| &sheet.focus);
+                let split = this.omnibus.split.as_ref().map(|sheet| &sheet.focus);
+                if let Some(focus) = merge.or(split)
+                    && !focus.contains_focused(window, cx)
+                {
+                    window.focus(focus);
+                }
+            });
+        })
     }
 
     pub(crate) fn close_omnibus(&mut self) {
@@ -133,17 +154,11 @@ impl LibraryWindow {
             texts.push((text, input));
         }
         let authors = text_input(text!("omnibus-add-author"), "", cx);
-        subscriptions.push(
-            cx.subscribe(&authors, |this, input, event: &InputEvent, cx| {
-                if let InputEvent::Submitted(typed) = event {
-                    if let Some(sheet) = &mut this.omnibus.merge {
-                        sheet.form.add_author(typed);
-                    }
-                    input.update(cx, |input, cx| input.set_text("", cx));
-                    cx.notify();
-                }
-            }),
-        );
+        subscriptions.push(cx.subscribe(&authors, |this, _, event: &InputEvent, cx| {
+            if let InputEvent::Submitted(_) = event {
+                this.add_typed_author(cx);
+            }
+        }));
         self.omnibus.merge = Some(MergeSheet {
             form,
             texts,
@@ -151,10 +166,21 @@ impl LibraryWindow {
             focus: cx.focus_handle(),
             scroll: gpui::ScrollHandle::new(),
             cover_button: Default::default(),
+            cover_menu_scroll: gpui::ScrollHandle::new(),
             _subscriptions: subscriptions,
         });
         self.omnibus.focus_sheet = true;
         self.desk.menu = None;
+        cx.notify();
+    }
+
+    fn add_typed_author(&mut self, cx: &mut Context<Self>) {
+        let Some(sheet) = &mut self.omnibus.merge else {
+            return;
+        };
+        let input = sheet.authors.clone();
+        sheet.form.add_author(&input.read(cx).text());
+        input.update(cx, |input, cx| input.set_text("", cx));
         cx.notify();
     }
 
@@ -183,6 +209,7 @@ impl LibraryWindow {
     }
 
     pub fn merge_now(&mut self, cx: &mut Context<Self>) {
+        self.add_typed_author(cx);
         let Some(sheet) = &self.omnibus.merge else {
             return;
         };
@@ -297,6 +324,16 @@ impl LibraryWindow {
             }
         }
         cx.notify();
+    }
+
+    fn check_split_label(&mut self, entry: usize, window: &mut Window, cx: &mut Context<Self>) {
+        self.toggle_split_entry(entry, cx);
+        if let Some(sheet) = &self.omnibus.split
+            && sheet.form.checked[entry]
+            && let Some(input) = sheet.titles.get(&entry)
+        {
+            window.focus(&input.focus_handle(cx));
+        }
     }
 
     fn close_split(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -469,6 +506,7 @@ impl LibraryWindow {
             window.focus(&sheet.focus);
         }
         let sheet = self.omnibus.merge.as_ref()?;
+        self.omnibus.holds_focus = sheet.focus.contains_focused(window, cx);
         let form = &sheet.form;
         let side = self.merge_side(t, sheet, window, cx);
         let fields = self.merge_fields(t, sheet, window, cx);
@@ -527,10 +565,10 @@ impl LibraryWindow {
             .full_width()
             .pressed(cover_open);
         let side_width = SIDE.max(change.one_line_width(window, t));
-        let change = change.build(t).on_click(
-            cx.listener(|this, _: &ClickEvent, _, cx| this.toggle_menu(Menu::MergeCover, cx)),
-        );
-        let cover_menu = cover_open.then(|| self.merge_cover_menu(t, cx));
+        let change = change
+            .build(t)
+            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.toggle_merge_cover_menu(cx)));
+        let cover_menu = cover_open.then(|| self.merge_cover_menu(t, window, cx));
         div()
             .w(px(side_width))
             .flex_none()
@@ -660,12 +698,20 @@ impl LibraryWindow {
             .cursor_text()
             .on_mouse_down(MouseButton::Left, move |_, window, _| {
                 window.focus(&authors_focus)
-            });
+            })
+            .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, _, cx| {
+                if sheet::is_tab_or_shift_tab(event) {
+                    this.add_typed_author(cx);
+                }
+            }));
         for (index, name) in form.authors.iter().enumerate() {
             let tip = text!("edit-remove-name", name = name.as_str());
             let remove = sheet::name_remove(t, format!("merge-remove-author-{index}"), Some(tip))
-                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                    this.merge_form_mut(cx, |form| form.remove_author(index))
+                .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                    this.merge_form_mut(cx, |form| form.remove_author(index));
+                    if let Some(sheet) = &this.omnibus.merge {
+                        window.focus(&sheet.authors.focus_handle(cx));
+                    }
                 }));
             authors = authors.child(ui::removable_tok(t, name).child(remove));
         }
@@ -791,17 +837,37 @@ impl LibraryWindow {
             )
     }
 
-    fn merge_cover_menu(&self, t: &Theme, cx: &mut Context<Self>) -> AnyElement {
-        let form = &self
+    fn toggle_merge_cover_menu(&mut self, cx: &mut Context<Self>) {
+        if let Some(sheet) = &self.omnibus.merge {
+            let books = &sheet.form.books;
+            let chosen = sheet.form.cover_book().map(|b| b.id);
+            let item = match books.iter().position(|b| Some(b.id) == chosen) {
+                Some(book) => book,
+                None => books.len() + 1,
+            };
+            sheet.cover_menu_scroll.scroll_to_item(item);
+        }
+        self.toggle_menu(Menu::MergeCover, cx);
+    }
+
+    fn merge_cover_menu(&self, t: &Theme, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+        let sheet = self
             .omnibus
             .merge
             .as_ref()
-            .expect("`render_merge` draws the menu only while its sheet is open")
-            .form;
+            .expect("`render_merge` draws the menu only while its sheet is open");
+        let form = &sheet.form;
         let chosen = form.cover_book().map(|b| b.id);
         let mut menu = ui::menu(t, "merge-cover-menu")
             .debug_selector(|| "merge-cover-menu".into())
-            .min_w(px(260.));
+            .min_w(px(260.))
+            .max_h(px(Self::room_below_or_over(
+                window,
+                6.,
+                &sheet.cover_button,
+            )))
+            .overflow_y_scroll()
+            .track_scroll(&sheet.cover_menu_scroll);
         for (index, book) in form.books.iter().enumerate() {
             let id = book.id;
             menu = menu.child(
@@ -844,6 +910,7 @@ impl LibraryWindow {
             window.focus(&sheet.focus);
         }
         let sheet = self.omnibus.split.as_ref()?;
+        self.omnibus.holds_focus = sheet.focus.contains_focused(window, cx);
         let form = &sheet.form;
         let colors = &t.colors;
         let mut toc = div()
@@ -935,8 +1002,8 @@ impl LibraryWindow {
                         SharedString::from(row.label.clone()),
                         1,
                     ))
-                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                        this.toggle_split_entry(entry, cx)
+                    .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                        this.check_split_label(entry, window, cx)
                     }))
                     .into_any_element(),
             };

@@ -3,6 +3,7 @@ use std::sync::Arc;
 use ryn_api::{ReaderBook, ReaderSettings};
 
 use super::super::geometry::geometry;
+use super::super::layout::Page;
 use super::super::model::SpreadRef;
 use super::super::source::Source;
 use super::*;

@@ -47,6 +47,23 @@ many-remove-go-highlights = { $subject } zostaną usunięte wraz z plikami i {
     [many] { $highlights } zakreśleniami
    *[other] { $highlights } zakreślenia
 }.
+many-remove-go-reviews = { $subject } zostaną usunięte wraz z plikami i { $reviews ->
+    [one] Twoją recenzją
+    [few] Twoimi recenzjami
+    [many] Twoimi recenzjami
+   *[other] Twoimi recenzjami
+}.
+many-remove-go-highlights-reviews = { $subject } zostaną usunięte wraz z plikami, { $highlights ->
+    [one] 1 zakreśleniem
+    [few] { $highlights } zakreśleniami
+    [many] { $highlights } zakreśleniami
+   *[other] { $highlights } zakreślenia
+} i { $reviews ->
+    [one] Twoją recenzją
+    [few] Twoimi recenzjami
+    [many] Twoimi recenzjami
+   *[other] Twoimi recenzjami
+}.
 many-remove-copies-stay = Kopie na Twoim urządzeniu ({ $kind }) zostają.
 many-remove-cant-undo = Po usunięciu powiadomienie przez kilka sekund pozwala cofnąć tę operację. Potem nie można już przywrócić książek. Ich dane znikną z dysku, gdy zwolnisz miejsce w bibliotece.
 many-remove-button = Usuń { $books }

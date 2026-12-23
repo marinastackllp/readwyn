@@ -14,4 +14,5 @@ pub mod mountinfo;
 pub mod names;
 pub mod path;
 pub mod percent;
+pub mod roman;
 pub mod wav;

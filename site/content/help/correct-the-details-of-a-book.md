@@ -38,7 +38,7 @@ Click "Cancel" or press Esc. If you changed fields, Readwyn asks "Discard 2 chan
 
 ## A book on your e-reader
 
-If the book is on your Kobo or Kindle, the foot of the sheet says that the e-reader keeps the old details until you [send the book again](@/help/send-a-book-to-your-kobo-or-kindle.md). When you send it again, a Kobo gets the title, the authors, the series and its number, the publisher, the language, and the description, and keeps your place and your highlights. A Kindle gets the title, the authors, and the language.
+When you [send a book again](@/help/send-a-book-to-your-kobo-or-kindle.md), a Kobo gets the title, the authors, the series and its number, the publisher, the language, and the description, and keeps your place and your highlights. A Kindle gets the title, the authors, and the language. If the book is on your connected e-reader and you change one of these details, the foot of the sheet says that the e-reader keeps the old details until you send the book again. A comic goes to the e-reader without its details.
 
 ## If you do not see "Edit details"
 

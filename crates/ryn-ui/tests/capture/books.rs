@@ -122,6 +122,7 @@ pub(crate) fn rows_for(screen: &str) -> Vec<BookRow> {
             thumb_path: cover_of(title),
             highlights: notebook_counts(title).0,
             notes: notebook_counts(title).1,
+            reviewed: false,
             series_group: None,
         })
         .collect::<Vec<_>>();

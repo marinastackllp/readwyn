@@ -17,5 +17,8 @@ ryn-store.workspace = true
 ryn-text.workspace = true
 parking_lot.workspace = true
 
+[dev-dependencies]
+ryn-host = { workspace = true, features = ["test-support"] }
+
 [lints]
 workspace = true

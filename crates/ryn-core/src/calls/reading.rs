@@ -79,7 +79,9 @@ impl ReadingCalls for Core {
     }
 
     fn record_progress(&self, library: &LibraryId, book: BookId, percent: f32) -> ApiResult<()> {
-        self.record_progress_at(library, book, percent, None)
+        self.with_store(library, |store| {
+            reading::set_progress(store, book, percent, None)
+        })
     }
 
     fn set_books_status(
@@ -107,28 +109,5 @@ impl ReadingCalls for Core {
 
     fn remove_shelf(&self, library: &LibraryId, shelf: &str) -> ApiResult<()> {
         self.remove_shelf_now(library, shelf)
-    }
-}
-
-impl Core {
-    pub(crate) fn record_progress_at(
-        &self,
-        library: &LibraryId,
-        book: BookId,
-        percent: f32,
-        changed: Option<ryn_api::Timestamp>,
-    ) -> ApiResult<()> {
-        self.with_store(library, |store| {
-            let state = ryn_host::store::reading_state(store, book)?;
-            let now = store.now();
-            if let Some(changed) = changed
-                && reading::has_newer_place(store, book, changed)?
-            {
-                return Ok(());
-            }
-            let at = changed.map_or(now, |changed| changed.min(now));
-            let events = reading::progress_events(book, &state, percent, at)?;
-            ryn_host::store::append(store, events)
-        })
     }
 }

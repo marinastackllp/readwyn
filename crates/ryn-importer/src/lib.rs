@@ -785,7 +785,7 @@ pub fn html_to_text(html: &str) -> String {
         rest = &rest[range.end..];
     }
     text.push_str(rest);
-    let decoded = ryn_parse::entities::decode_comment(&text);
+    let decoded = ryn_parse::entities::decode_description(&text);
     let mut out = String::with_capacity(decoded.len());
     for (index, line) in decoded.lines().enumerate() {
         if index > 0 {
@@ -813,6 +813,12 @@ fn clean_names(texts: &[String]) -> Vec<String> {
         .filter_map(clean_value)
         .filter(|name| seen.insert(name.clone()))
         .collect()
+}
+
+fn languages(codes: &[String]) -> Vec<String> {
+    let mut languages = clean_names(codes);
+    languages.retain(|code| !ryn_api::language_code::is_unknown(code));
+    languages
 }
 
 struct BookRow {
@@ -1303,7 +1309,7 @@ impl CalibreLibrary {
                     id: scanned.id,
                     title: row.title.clone(),
                     authors: self.authors(id),
-                    language: clean_names(of(&links.languages, id)).into_iter().next(),
+                    language: languages(of(&links.languages, id)).into_iter().next(),
                     identifiers,
                     series,
                     comic: !scanned.formats.is_empty()
@@ -1402,7 +1408,7 @@ impl CalibreLibrary {
                 }),
             });
         }
-        let languages = clean_names(of(&links.languages, id));
+        let languages = languages(of(&links.languages, id));
         if !languages.is_empty() {
             events.push(Event::LanguagesSet { book, languages });
         }
@@ -1779,6 +1785,7 @@ impl CalibreLibrary {
                         Some(pages) => Event::PageCountSet {
                             book,
                             pages: Some(pages),
+                            estimated: false,
                         },
                         None => extra(label, value),
                     })

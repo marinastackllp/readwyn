@@ -218,6 +218,32 @@ impl dyn LibraryListHost + '_ {
     }
 }
 
+pub fn rename_in_rules(store: &Store, shelf: &str, name: &str) -> ApiResult<Vec<Event>> {
+    let cache = store.cache();
+    let by_hand = cache.names("shelves").map_err(store_error)?;
+    if !by_hand.iter().any(|other| other.value == shelf) {
+        return Ok(Vec::new());
+    }
+    let mut events = Vec::new();
+    for mut smart in cache.smart_shelves().map_err(store_error)? {
+        let mut renamed = false;
+        for rule in &mut smart.rules.rules {
+            if rule.field == SmartField::Shelf && rule.value == shelf {
+                rule.value = name.to_owned();
+                renamed = true;
+            }
+        }
+        if renamed {
+            events.push(Event::SmartShelfSet {
+                id: smart.id,
+                name: smart.name,
+                rules: smart.rules,
+            });
+        }
+    }
+    Ok(events)
+}
+
 pub fn check_not_smart(store: &Store, shelf: &str) -> ApiResult<()> {
     let key = name_key(shelf);
     let shelves = store.cache().smart_shelves().map_err(store_error)?;

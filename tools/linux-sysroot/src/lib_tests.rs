@@ -26,6 +26,18 @@ fn ar(members: &[(&str, &[u8])]) -> Vec<u8> {
     out
 }
 
+fn stanza(filename: &str, deb: &[u8]) -> String {
+    let sha256 = ryn_hash::sha256_hex(deb);
+    format!("Package: libx\nFilename: {filename}\nSHA256: {sha256}\n")
+}
+
+fn index_xz(text: &str) -> Vec<u8> {
+    let mut xz =
+        lzma_rust2::XzWriter::new(Vec::new(), lzma_rust2::XzOptions::with_preset(1)).unwrap();
+    xz.write_all(text.as_bytes()).unwrap();
+    xz.finish().unwrap()
+}
+
 fn sample_tar() -> Vec<u8> {
     let mut builder = tar::Builder::new(Vec::new());
     let mut dir = tar::Header::new_gnu();
@@ -73,17 +85,29 @@ fn the_index_keeps_the_last_file_of_each_package() {
     let mut found = HashMap::new();
     index_text(
         "Package: libfoo1\nVersion: 1\nFilename: pool/main/f/foo/libfoo1_1_arm64.deb\n\
-         Description: foo\n with: a continuation line\n\n\
-         Package: libbar\nFilename: pool/main/b/bar/libbar_2_arm64.deb\n",
+         SHA256: 01\nDescription: foo\n with: a continuation line\n\n\
+         Package: libbar\nFilename: pool/main/b/bar/libbar_2_arm64.deb\nSHA256: 02\n",
         &mut found,
     );
     index_text(
-        "Package: libfoo1\nFilename: pool/main/f/foo/libfoo1_1.1_arm64.deb\n\n\
-         Package: nofile\nVersion: 3\n",
+        "Package: libfoo1\nFilename: pool/main/f/foo/libfoo1_1.1_arm64.deb\nSHA256: 03\n\n\
+         Package: nofile\nVersion: 3\nSHA256: 04\n\n\
+         Package: nohash\nFilename: pool/main/n/nohash_1_arm64.deb\n",
         &mut found,
     );
-    assert_eq!(found["libfoo1"], "pool/main/f/foo/libfoo1_1.1_arm64.deb");
-    assert_eq!(found["libbar"], "pool/main/b/bar/libbar_2_arm64.deb");
+    let file = |path: &str, sha256: &str| PackageFile {
+        path: path.into(),
+        sha256: sha256.into(),
+    };
+    assert_eq!(
+        found["libfoo1"],
+        file("pool/main/f/foo/libfoo1_1.1_arm64.deb", "03")
+    );
+    assert_eq!(
+        found["libbar"],
+        file("pool/main/b/bar/libbar_2_arm64.deb", "02")
+    );
+    assert!(!found.contains_key("nohash"));
     assert!(!found.contains_key("nofile"));
     assert!(!found.contains_key(" with"));
 }
@@ -194,19 +218,13 @@ fn the_directories_get_the_time_of_the_archive() {
 }
 
 #[test]
-fn the_architectures_have_their_debian_names_and_mirrors() {
+fn the_architectures_have_their_debian_names() {
     assert_eq!(arch_name("amd64"), "x86_64");
     assert_eq!(arch_name("arm64"), "aarch64");
     assert_eq!(arch_name("aarch64"), "aarch64");
-    assert_eq!(
-        mirror("x86_64"),
-        Some(("amd64", "http://archive.ubuntu.com/ubuntu"))
-    );
-    assert_eq!(
-        mirror("aarch64"),
-        Some(("arm64", "http://ports.ubuntu.com/ubuntu-ports"))
-    );
-    assert_eq!(mirror("riscv64"), None);
+    assert_eq!(indexes("x86_64").map(|i| i.0), Some("amd64"));
+    assert_eq!(indexes("aarch64").map(|i| i.0), Some("arm64"));
+    assert_eq!(indexes("riscv64"), None);
 }
 
 #[test]
@@ -235,29 +253,25 @@ fn an_old_sysroot_is_set_aside() {
 fn the_fetch_reads_the_three_suites_and_unpacks_every_package() {
     let dir = tempfile::tempdir().unwrap();
     let mut asked = Vec::new();
-    let tar = sample_tar();
-    let deb = ar(&[("data.tar", &tar)]);
-    let target = fetch_with("aarch64", dir.path(), &["libx"], |url| {
+    let deb = ar(&[("data.tar", &sample_tar())]);
+    let first = index_xz(&stanza("pool/main/x/libx_1_arm64.deb", &deb));
+    let second = index_xz(&stanza("pool/main/x/libx_2_arm64.deb", &deb));
+    let sha256 = [&first, &second, &first].map(|index| ryn_hash::sha256_hex(index));
+    let trusted = ("arm64", sha256.each_ref().map(String::as_str));
+    let target = fetch_with("aarch64", trusted, dir.path(), &["libx"], |url| {
         asked.push(url.to_string());
-        if url.ends_with("Packages.xz") {
-            let text = if url.contains("/jammy-updates/") {
-                "Package: libx\nFilename: pool/main/x/libx_2_arm64.deb\n"
-            } else {
-                "Package: libx\nFilename: pool/main/x/libx_1_arm64.deb\n"
-            };
-            let mut xz =
-                lzma_rust2::XzWriter::new(Vec::new(), lzma_rust2::XzOptions::with_preset(1))
-                    .unwrap();
-            xz.write_all(text.as_bytes()).unwrap();
-            Ok(xz.finish().unwrap())
+        Ok(if !url.ends_with("Packages.xz") {
+            deb.clone()
+        } else if url.contains("/jammy-updates/") {
+            second.clone()
         } else {
-            Ok(deb.clone())
-        }
+            first.clone()
+        })
     })
     .unwrap();
     assert_eq!(target, dir.path().join("aarch64"));
     check_sample(&target);
-    let base = "http://ports.ubuntu.com/ubuntu-ports";
+    let base = "https://snapshot.ubuntu.com/ubuntu/20261201T000000Z";
     assert_eq!(
         asked,
         [
@@ -272,15 +286,67 @@ fn the_fetch_reads_the_three_suites_and_unpacks_every_package() {
 #[test]
 fn a_missing_package_fails() {
     let dir = tempfile::tempdir().unwrap();
-    let error = fetch_with("x86_64", dir.path(), &["libnone"], |_| {
-        let mut xz =
-            lzma_rust2::XzWriter::new(Vec::new(), lzma_rust2::XzOptions::with_preset(1)).unwrap();
-        xz.write_all(b"Package: other\nFilename: pool/o.deb\n")
-            .unwrap();
-        Ok(xz.finish().unwrap())
+    let index = index_xz(&stanza("pool/main/x/libx_1_amd64.deb", b""));
+    let sha256 = ryn_hash::sha256_hex(&index);
+    let trusted = ("amd64", [sha256.as_str(); 3]);
+    let error = fetch_with("x86_64", trusted, dir.path(), &["libnone"], |_| {
+        Ok(index.clone())
     })
     .unwrap_err();
     assert_eq!(error, "no package libnone for amd64");
+}
+
+#[test]
+fn a_package_that_differs_from_its_index_is_not_unpacked() {
+    let dir = tempfile::tempdir().unwrap();
+    let served = ar(&[("data.tar", &sample_tar())]);
+    let index = index_xz(&stanza("pool/main/x/libx_1_amd64.deb", b"another package"));
+    let sha256 = ryn_hash::sha256_hex(&index);
+    let trusted = ("amd64", [sha256.as_str(); 3]);
+    let error = fetch_with("x86_64", trusted, dir.path(), &["libx"], |url| {
+        Ok(if url.ends_with("Packages.xz") {
+            index.clone()
+        } else {
+            served.clone()
+        })
+    })
+    .unwrap_err();
+    assert!(error.contains("libx_1_amd64.deb: SHA-256 "), "{error}");
+    assert!(!dir.path().join("x86_64/usr").exists());
+}
+
+#[test]
+fn an_index_that_differs_from_the_pinned_one_ends_the_fetch() {
+    let dir = tempfile::tempdir().unwrap();
+    let deb = ar(&[("data.tar", &sample_tar())]);
+    let index = index_xz(&stanza("pool/main/x/libx_1_amd64.deb", &deb));
+    let sha256 = ryn_hash::sha256_hex(&index);
+    let other = ryn_hash::sha256_hex(b"another index");
+    for changed in 0..3 {
+        let mut trusted = [sha256.as_str(); 3];
+        trusted[changed] = &other;
+        let mut packages = 0;
+        let error = fetch_with(
+            "x86_64",
+            ("amd64", trusted),
+            &dir.path().join(changed.to_string()),
+            &["libx"],
+            |url| {
+                Ok(if url.ends_with("Packages.xz") {
+                    index.clone()
+                } else {
+                    packages += 1;
+                    deb.clone()
+                })
+            },
+        )
+        .unwrap_err();
+        assert!(
+            error.contains(&format!("/{}/", SUITES[changed])) && error.contains("SHA-256 "),
+            "{error}"
+        );
+        assert_eq!(packages, 0);
+    }
 }
 
 fn onnxruntime_tgz(body: &[u8]) -> Vec<u8> {

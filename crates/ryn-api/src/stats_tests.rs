@@ -118,6 +118,7 @@ fn finished_book(pages: Option<u32>) -> FinishedBook {
             thumb_path: None,
             highlights: 0,
             notes: 0,
+            reviewed: false,
             series_group: None,
         },
         finished: Day::new(2025, 11, 30),

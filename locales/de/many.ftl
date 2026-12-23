@@ -41,6 +41,17 @@ many-remove-go-highlights = { $subject } werden mit ihren Dateien und { $highlig
     [one] 1 Markierung
    *[other] { $highlights } Markierungen
 } entfernt.
+many-remove-go-reviews = { $subject } werden mit ihren Dateien und { $reviews ->
+    [one] deiner Rezension
+   *[other] deinen Rezensionen
+} entfernt.
+many-remove-go-highlights-reviews = { $subject } werden mit ihren Dateien, { $highlights ->
+    [one] 1 Markierung
+   *[other] { $highlights } Markierungen
+} und { $reviews ->
+    [one] deiner Rezension
+   *[other] deinen Rezensionen
+} entfernt.
 many-remove-copies-stay = Die Kopien auf deinem Gerät ({ $kind }) bleiben erhalten.
 many-remove-cant-undo = Die Meldung nach dem Entfernen bietet einige Sekunden lang „Widerrufen“ an. Danach kannst du die Bücher nicht zurückholen. Ihre Daten werden vom Datenträger gelöscht, wenn du den Speicherplatz der Bibliothek freigibst.
 many-remove-button = { $books } entfernen

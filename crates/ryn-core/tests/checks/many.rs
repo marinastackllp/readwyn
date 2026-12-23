@@ -96,6 +96,45 @@ fn adding_a_tag_keeps_the_other_tags_of_each_book() {
     assert_eq!(record_count(&folder), records + 3);
 }
 
+fn library_with_two_books_without_author(env: &Env) -> (LibraryId, Vec<BookId>) {
+    let (lib, ids) = library(env, &titles(&["A", "B", "C"]));
+    let no_author = BooksEdit {
+        authors: Some(NamesChange::Replace(Vec::new())),
+        ..BooksEdit::default()
+    };
+    env.core.edit_books(&lib, &ids[..2], &no_author).unwrap();
+    assert_eq!(
+        env.core.book(&lib, ids[0]).unwrap().row.authors,
+        ["Unknown"]
+    );
+    (lib, ids)
+}
+
+#[test]
+fn books_without_an_author_share_no_author() {
+    let env = Env::new();
+    let (lib, ids) = library_with_two_books_without_author(&env);
+    let details = env.core.books_details(&lib, &ids[..2]).unwrap();
+    assert_eq!(details.authors, Shared::Same(Vec::new()));
+    let details = env.core.books_details(&lib, &ids).unwrap();
+    assert_eq!(details.authors, Shared::Mixed);
+}
+
+#[test]
+fn an_added_author_is_the_only_author_of_a_book_without_one() {
+    let env = Env::new();
+    let (lib, ids) = library_with_two_books_without_author(&env);
+    let edit = BooksEdit {
+        authors: Some(NamesChange::Add(vec!["Jane Austen".into()])),
+        ..BooksEdit::default()
+    };
+    env.core.edit_books(&lib, &ids, &edit).unwrap();
+    let authors = |id| env.core.book(&lib, id).unwrap().row.authors;
+    assert_eq!(authors(ids[0]), ["Jane Austen"]);
+    assert_eq!(authors(ids[1]), ["Jane Austen"]);
+    assert_eq!(authors(ids[2]), ["Anon", "Jane Austen"]);
+}
+
 #[test]
 fn number_in_order_numbers_a_series_in_title_order() {
     let env = Env::new();

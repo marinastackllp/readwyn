@@ -161,7 +161,7 @@ book-rating-three-quarters = 5점 중 { $stars }¾점
 book-rating-whole = 5점 중 { $stars }점
 book-rating-of-read = { $date }에 다 읽은 독서의 평점이기도 합니다.
 book-rating-of-last-read = 마지막 독서의 평점이기도 합니다.
-book-rating-of-next-read = 책을 다 읽으면 이번 독서에도 이 평점이 적용됩니다.
+book-rating-of-next-read = 다음에 다 읽는 독서에도 이 평점이 적용됩니다.
 
 book-read-privately = 비공개로 읽기
 book-available-offline = 오프라인으로 사용 가능

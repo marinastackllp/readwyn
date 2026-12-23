@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::ops::Range;
 use std::path::PathBuf;
@@ -490,6 +491,17 @@ fn run_fragments(text: &str, start: u32, size: f32, small_caps: bool) -> Vec<(St
     out
 }
 
+fn laid_text(run: &StyledRun) -> Cow<'_, str> {
+    const TABS: [char; 2] = ['\t', '\u{c}'];
+    if run.style.keep_spaces {
+        Cow::Owned(run.text.replace(char::is_whitespace, "\u{a0}"))
+    } else if run.text.contains(TABS) {
+        Cow::Owned(run.text.replace(TABS, " "))
+    } else {
+        Cow::Borrowed(&run.text)
+    }
+}
+
 /// The canonical text has one character for each shown one, so a letter without a single letter of
 /// that case stays.
 fn transformed(c: char, transform: TextTransform, word_start: bool) -> char {
@@ -842,8 +854,7 @@ fn tokens(
                 {
                     pieces.push(generated(text, part.start));
                 }
-                let shown: String = part
-                    .text
+                let shown: String = laid_text(part)
                     .chars()
                     .map(|c| {
                         let word_start = letter_before
@@ -930,7 +941,7 @@ fn tokens(
             }
             piece.clear();
         };
-        for (i, c) in run.text.chars().enumerate() {
+        for (i, c) in laid_text(run).chars().enumerate() {
             if c == ' ' {
                 flush(&mut piece, piece_start, &mut word);
                 if !word.is_empty() {
@@ -2441,11 +2452,11 @@ fn cell_text_widths(
             let size = base * font_scale(run.style.scale);
             let space = measure.width(" ", font, size);
             let text = match (&run.before, &run.after) {
-                (None, None) => std::borrow::Cow::Borrowed(run.text.as_str()),
-                (before, after) => std::borrow::Cow::Owned(format!(
+                (None, None) => laid_text(run),
+                (before, after) => Cow::Owned(format!(
                     "{}{}{}",
                     before.as_deref().unwrap_or(""),
-                    run.text,
+                    laid_text(run),
                     after.as_deref().unwrap_or("")
                 )),
             };

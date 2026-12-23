@@ -22,3 +22,4 @@ labels-czech = Tschechisch
 labels-finnish = Finnisch
 labels-latin = Latein
 labels-greek = Griechisch
+labels-ancient-greek = Altgriechisch

@@ -16,6 +16,7 @@ pub use ryn_http::NetFault;
 mod google;
 mod json;
 mod open_library;
+mod title;
 
 pub use google::GoogleBooksSource;
 pub use open_library::OpenLibrarySource;
@@ -334,32 +335,8 @@ pub const MAX_DECODE_BYTES: u64 = 64 << 20;
 
 const CAP_QUALITY: u8 = 88;
 
-fn orientation_and_size(bytes: &[u8]) -> Option<(image::metadata::Orientation, u32, u32)> {
-    use image::ImageDecoder;
-    use image::metadata::Orientation;
-    let mut decoder = image::ImageReader::new(std::io::Cursor::new(bytes))
-        .with_guessed_format()
-        .ok()?
-        .into_decoder()
-        .ok()?;
-    let (width, height) = decoder.dimensions();
-    let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
-    let turned = matches!(
-        orientation,
-        Orientation::Rotate90
-            | Orientation::Rotate270
-            | Orientation::Rotate90FlipH
-            | Orientation::Rotate270FlipH
-    );
-    Some(if turned {
-        (orientation, height, width)
-    } else {
-        (orientation, width, height)
-    })
-}
-
 pub fn upright_size(bytes: &[u8]) -> Option<(u32, u32)> {
-    orientation_and_size(bytes).map(|(_, width, height)| (width, height))
+    ryn_formats::raster::orientation_and_size(bytes).map(|(_, width, height)| (width, height))
 }
 
 /// A cover with an EXIF turn is stored upright: the app draws covers without the EXIF orientation.
@@ -370,7 +347,7 @@ pub fn cap_cover(cover: Cover) -> Result<Cover, MetadataError> {
     // Not UI text: an error of a metadata source, for developers.
     let undecodable = || MetadataError::Parse("the cover does not decode".into());
     let (orientation, width, height) =
-        orientation_and_size(&cover.bytes).ok_or_else(undecodable)?;
+        raster::orientation_and_size(&cover.bytes).ok_or_else(undecodable)?;
     if width.max(height) > MAX_SOURCE_SIDE {
         return Err(MetadataError::Parse(format!(
             // Not UI text: an error of a metadata source, for developers.

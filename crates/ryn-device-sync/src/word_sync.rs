@@ -5,7 +5,7 @@ use ryn_api::{BookId, LeftOutWord, LibraryId, SyncDirection, SyncItem, Timestamp
 use ryn_device::words::DeviceWord;
 use ryn_kobo::words::dict_suffix;
 use ryn_kobo::write::{NewWord, WordChange};
-use ryn_store::StoredWord;
+use ryn_store::{StoredWord, shown_name};
 
 pub(crate) struct SyncedBook {
     pub key: String,
@@ -52,13 +52,17 @@ pub(crate) struct WordPlan {
     pub left_out: Vec<LeftOutWord>,
 }
 
+fn term(word: &DeviceWord) -> String {
+    shown_name(&word.text).unwrap_or_default()
+}
+
 /// The table of the device can hold one word in two cases.
 fn earliest_by_key<'a>(
     words: impl Iterator<Item = &'a DeviceWord>,
 ) -> HashMap<String, &'a DeviceWord> {
     let mut map: HashMap<String, &DeviceWord> = HashMap::new();
     for word in words {
-        let entry = map.entry(word_key(&word.text)).or_insert(word);
+        let entry = map.entry(word_key(&term(word))).or_insert(word);
         let earlier = match (word.created, entry.created) {
             (Some(a), Some(b)) => a < b,
             (Some(_), None) => true,
@@ -87,14 +91,23 @@ pub(crate) fn plan_words(
             .flatten()
             .and_then(|b| by_book.get(&b).copied())
     };
+    let device: Vec<&DeviceWord> = device
+        .iter()
+        .filter(|w| shown_name(&w.text).is_some())
+        .collect();
     let mut plan = WordPlan::default();
     match direction {
         SyncDirection::FromDevice => {
             let app_by_key: HashMap<String, &StoredWord> =
                 app.iter().map(|w| (word_key(&w.term), w)).collect();
-            let device_keys: HashSet<String> = device.iter().map(|w| word_key(&w.text)).collect();
-            let earliest = earliest_by_key(device.iter().filter(|w| device_synced(w).is_some()));
-            for word in device {
+            let device_keys: HashSet<String> = device.iter().map(|w| word_key(&term(w))).collect();
+            let earliest = earliest_by_key(
+                device
+                    .iter()
+                    .copied()
+                    .filter(|w| device_synced(w).is_some()),
+            );
+            for &word in &device {
                 let Some(book) = device_synced(word) else {
                     plan.left_out.push(LeftOutWord {
                         word: word.text.clone(),
@@ -102,7 +115,8 @@ pub(crate) fn plan_words(
                     });
                     continue;
                 };
-                let key = word_key(&word.text);
+                let term = term(word);
+                let key = word_key(&term);
                 if !std::ptr::eq(earliest[&key], word) {
                     continue;
                 }
@@ -111,11 +125,9 @@ pub(crate) fn plan_words(
                     None => plan.rows.push(WordRow {
                         book: book.book,
                         title: book.title.clone(),
-                        item: SyncItem::AddWord {
-                            word: word.text.clone(),
-                        },
+                        item: SyncItem::AddWord { word: term.clone() },
                         action: WordAction::Save {
-                            term: word.text.clone(),
+                            term,
                             book: book.book,
                             saved_at,
                         },
@@ -128,12 +140,12 @@ pub(crate) fn plan_words(
                             book: book.book,
                             title: book.title.clone(),
                             item: SyncItem::UpdateWord {
-                                word: word.text.clone(),
+                                word: term.clone(),
                                 from: current.saved_at,
                                 to: saved_at,
                             },
                             action: WordAction::Save {
-                                term: word.text.clone(),
+                                term,
                                 book: book.book,
                                 saved_at,
                             },
@@ -161,7 +173,7 @@ pub(crate) fn plan_words(
             }
         }
         SyncDirection::ToDevice => {
-            let earliest = earliest_by_key(device.iter());
+            let earliest = earliest_by_key(device.iter().copied());
             let app_keys: HashSet<String> = app.iter().map(|w| word_key(&w.term)).collect();
             for word in app {
                 let Some(book) = app_synced(word) else {
@@ -210,11 +222,11 @@ pub(crate) fn plan_words(
                     Some(_) => {}
                 }
             }
-            for word in device {
+            for &word in &device {
                 let Some(book) = device_synced(word) else {
                     continue;
                 };
-                if !app_keys.contains(&word_key(&word.text)) {
+                if !app_keys.contains(&word_key(&term(word))) {
                     plan.rows.push(WordRow {
                         book: book.book,
                         title: book.title.clone(),
@@ -253,3 +265,7 @@ fn app_reason(scope: &WordScope, word: &StoredWord) -> String {
 #[cfg(test)]
 #[path = "word_sync_earliest_row_tests.rs"]
 mod word_sync_earliest_row_tests;
+
+#[cfg(test)]
+#[path = "word_sync_shown_term_tests.rs"]
+mod word_sync_shown_term_tests;

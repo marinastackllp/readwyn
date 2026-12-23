@@ -223,7 +223,7 @@ impl EditForm {
 
 impl ViewState {
     pub fn edit_target(&self) -> Option<EditTarget> {
-        if self.screen == Screen::Library && self.selection.shows_bar() {
+        if self.screen == Screen::Library && self.selected_books().len() >= 2 {
             return Some(EditTarget::Many);
         }
         if !self.is_admin() {

@@ -279,12 +279,7 @@ impl LibraryWindow {
             .w_full()
             .child(well)
             .on_key_down(cx.listener(move |this, event: &gpui::KeyDownEvent, _, cx| {
-                let keys = &event.keystroke;
-                if keys.key == "tab"
-                    && !keys.modifiers.secondary()
-                    && !keys.modifiers.control
-                    && !keys.modifiers.alt
-                {
+                if sheet::is_tab_or_shift_tab(event) {
                     this.add_typed_name(kind, cx);
                 }
             }));

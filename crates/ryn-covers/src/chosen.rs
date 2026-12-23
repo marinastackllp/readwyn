@@ -1,10 +1,12 @@
+use image::metadata::Orientation;
 use ryn_api::{ApiError, ApiResult, CoverImage, CoverOrigin};
 use ryn_text::text;
 
-/// The bytes after the end of an image, for example a whole EPUB, never reach the library, and the
-/// cover never holds an SVG. The window decodes a cover in full, so a larger image or a PNG that it
-/// cannot decode as it is becomes a new image.
 pub fn checked_image(bytes: &[u8]) -> ApiResult<CoverImage> {
+    checked_within(bytes, crate::MAX_CHOSEN_COVER_PIXELS)
+}
+
+fn checked_within(bytes: &[u8], max_pixels: u64) -> ApiResult<CoverImage> {
     let invalid = || ApiError::invalid(text!("core-cover-not-image"));
     let Some(format) = ryn_formats::raster::format_of(bytes) else {
         let picture = ryn_formats::svg::svg_to_png(bytes).map_err(|_| invalid())?;
@@ -18,16 +20,17 @@ pub fn checked_image(bytes: &[u8]) -> ApiResult<CoverImage> {
         });
     };
     let header = ryn_formats::raster::header(bytes).ok_or_else(invalid)?;
-    let decoded = ryn_formats::raster::decode_within(
-        bytes,
-        crate::MAX_CHOSEN_COVER_PIXELS,
-        ryn_formats::MAX_DECODED_IMAGE_BYTES,
-    )
-    .ok_or_else(invalid)?;
+    let mut decoded =
+        ryn_formats::raster::decode_within(bytes, max_pixels, ryn_formats::MAX_DECODED_IMAGE_BYTES)
+            .ok_or_else(invalid)?;
     let scaled = (decoded.width(), decoded.height()) != (header.width, header.height);
+    let orientation = ryn_formats::raster::orientation_and_size(bytes)
+        .map_or(Orientation::NoTransforms, |(orientation, ..)| orientation);
+    let upright = orientation == Orientation::NoTransforms;
+    decoded.apply_orientation(orientation);
     let as_is = ryn_formats::raster::window_decodes_as_is(bytes);
     let (bytes, extension) = match format {
-        image::ImageFormat::Jpeg | image::ImageFormat::Png if !scaled && as_is => {
+        image::ImageFormat::Jpeg | image::ImageFormat::Png if !scaled && upright && as_is => {
             let mut kept = bytes.to_vec();
             ryn_formats::image_end::cut_at_image_end(&mut kept);
             (kept, ryn_formats::raster::extension(format))
@@ -57,7 +60,6 @@ pub fn checked_image(bytes: &[u8]) -> ApiResult<CoverImage> {
     })
 }
 
-/// At this quality, the re-encoding shows no visible change.
 const SCALED_JPEG_QUALITY: u8 = 92;
 
 #[cfg(test)]

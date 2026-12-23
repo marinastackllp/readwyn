@@ -23,3 +23,14 @@ fn other_forms_of_a_name() {
     assert_eq!(surname("  "), "");
     assert_eq!(surname("Le Corbusier"), "Corbusier");
 }
+
+#[test]
+fn two_full_names_with_a_comma_between_them_give_the_surname_of_the_first() {
+    assert_eq!(surname("Terry Pratchett, Neil Gaiman"), "Pratchett");
+}
+
+#[test]
+fn a_degree_after_the_comma_is_not_the_first_name() {
+    assert_eq!(surname("Jane Doe, MBA"), "Doe");
+    assert_eq!(surname("Jane Doe, PhD, RN"), "Doe");
+}

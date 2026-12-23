@@ -22,11 +22,12 @@ mod shown;
 mod smart;
 pub use health::{HealthRow, NotDuplicateMarks, StoredConversion, StoredFormat, UncheckedFile};
 pub use reading_stats::{StatsBook, StatsHighlight, StatsRead, StatsSession};
-pub use shown::MAX_NAME_CHARS;
+pub use shown::{MAX_NAME_CHARS, name as shown_name};
 pub use smart::{BookScope, SmartSql, smart_sql};
 
-/// Increase this number when the schema or the projection changes: the app then rebuilds the cache.
-pub const SCHEMA_VERSION: i64 = 44;
+/// Increase this number when the schema or the projection changes: the app then rebuilds the cache
+/// from the log.
+pub const SCHEMA_VERSION: i64 = 48;
 
 /// A larger ID in a hostile record would leave no IDs for the new books of the library.
 pub const MAX_BOOK_ID: u64 = 1 << 40;
@@ -258,6 +259,7 @@ CREATE TABLE books (
     publisher TEXT,
     pubdate TEXT,
     page_count INTEGER,
+    page_count_estimated INTEGER NOT NULL DEFAULT 0,
     word_count INTEGER,
     word_count_at INTEGER,
     metadata_sources TEXT,
@@ -1936,16 +1938,18 @@ impl Cache {
                 });
             }
         }
-        let (spoilers, word_count_at, metadata_sources, metadata_at): (
+        let (spoilers, estimated, word_count_at, metadata_sources, metadata_at): (
+            i64,
             i64,
             Option<i64>,
             Option<String>,
             Option<i64>,
         ) = self.conn.query_row(
-            "SELECT review_spoilers, word_count_at, metadata_sources, metadata_at
+            "SELECT review_spoilers, page_count_estimated, word_count_at, metadata_sources,
+                    metadata_at
              FROM books WHERE id = ?1",
             [id],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
         )?;
         let metadata_fetched = match (metadata_sources, metadata_at) {
             (Some(sources), Some(at)) => Some(MetadataFetch {
@@ -1986,7 +1990,7 @@ impl Cache {
             genres: list("SELECT genre FROM genres WHERE book = ?1 ORDER BY pos")?,
             tags: list("SELECT tag FROM tags WHERE book = ?1 ORDER BY pos")?,
             page_count: page_count.map(clamp_u32),
-            page_count_estimated: false,
+            page_count_estimated: estimated != 0,
             word_count: word_count.map(clamp_u64),
             time_spent_seconds: time_spent.map(clamp_u64),
             rest_of_book_estimate_seconds: rest.map(clamp_u64),
@@ -2261,7 +2265,7 @@ pub(crate) fn remove_cache_files(path: &Path) -> Result<(), StoreError> {
 }
 
 const BOOK_COLUMNS: &str = "b.id, b.title, b.series, b.series_index, b.status, b.rating,
-    b.percent_read, b.last_read, b.added_at, b.cover";
+    b.percent_read, b.last_read, b.added_at, b.cover, b.review";
 
 fn list_sql(
     columns: &str,
@@ -2362,6 +2366,10 @@ fn book_row(r: &rusqlite::Row<'_>, blobs: &BlobStore) -> rusqlite::Result<BookRo
         thumb_path: None,
         highlights: 0,
         notes: 0,
+        reviewed: r
+            .get_ref(10)?
+            .as_str_or_null()?
+            .is_some_and(|review| !review.trim().is_empty()),
         series_group: None,
     })
 }
@@ -2834,6 +2842,26 @@ fn put_conversion(
     Ok(())
 }
 
+fn keep_reading_file(tx: &Transaction, book: i64, source: &BlobRef) -> rusqlite::Result<()> {
+    tx.execute(
+        "UPDATE formats AS f
+         SET added_at = (SELECT MIN(MAX(added_at), 9223372036854775806) + 1 FROM formats
+             WHERE book = ?1)
+         WHERE f.book = ?1 AND f.blob = ?2 AND f.format != 'epub'
+         AND NOT EXISTS (SELECT 1 FROM conversions c
+             WHERE c.book = ?1 AND c.source = f.blob AND c.blob IS NOT NULL)
+         AND EXISTS (SELECT 1 FROM formats o WHERE o.book = ?1 AND o.blob != f.blob
+             AND o.added_at >= f.added_at
+             AND (o.format = 'epub' OR EXISTS (SELECT 1 FROM conversions c
+                 WHERE c.book = ?1 AND c.source = o.blob AND c.blob IS NOT NULL)))
+         AND (EXISTS (SELECT 1 FROM reading_positions WHERE book = ?1)
+             OR EXISTS (SELECT 1 FROM bookmarks WHERE book = ?1)
+             OR EXISTS (SELECT 1 FROM annotations WHERE book = ?1))",
+        params![book, source.file_name()],
+    )?;
+    Ok(())
+}
+
 fn set_column(
     tx: &Transaction,
     column: &str,
@@ -3029,7 +3057,12 @@ fn apply_event(tx: &Transaction, event: &Event, ts: Timestamp) -> rusqlite::Resu
         Event::PubdateSet { pubdate, .. } => set_column(tx, "pubdate", book, pubdate)?,
         Event::GenresSet { genres, .. } => replace_list(tx, "genres", "genre", book, genres)?,
         Event::TagsSet { tags, .. } => replace_list(tx, "tags", "tag", book, tags)?,
-        Event::PageCountSet { pages, .. } => set_column(tx, "page_count", book, pages)?,
+        Event::PageCountSet {
+            pages, estimated, ..
+        } => {
+            set_column(tx, "page_count", book, pages)?;
+            set_column(tx, "page_count_estimated", book, estimated)?;
+        }
         Event::WordCountSet { words, .. } => {
             set_column(tx, "word_count", book, words.map(clamp_i64))?;
             set_column(tx, "word_count_at", book, words.map(|_| ts.0))?;
@@ -3106,6 +3139,7 @@ fn apply_event(tx: &Transaction, event: &Event, ts: Timestamp) -> rusqlite::Resu
             } else {
                 serde_json::to_string(notes).ok()
             };
+            keep_reading_file(tx, book, source)?;
             put_conversion(
                 tx,
                 book,

@@ -19,6 +19,9 @@ use encoding::decode_text_string;
 pub use font::FontFace;
 pub use image::PdfImage;
 pub use nav::{Destination, LinkTarget, OutlineItem, PageLink};
+use ryn_parse::names::{
+    ends_with_initials, first_last, is_last_name_of, is_name_ending, is_name_suffix,
+};
 
 use crate::epub::MAX_METADATA_LIST;
 use crate::{EmbeddedMetadata, FormatError};
@@ -240,9 +243,18 @@ impl PdfDocument {
     }
 
     pub fn image(&self, page: &PdfPage, source: &ImageSource) -> Result<PdfImage, FormatError> {
+        self.image_counted(page, source, &mut 0)
+    }
+
+    pub fn image_counted(
+        &self,
+        page: &PdfPage,
+        source: &ImageSource,
+        spent: &mut u64,
+    ) -> Result<PdfImage, FormatError> {
         match source {
             ImageSource::XObject(id) => match self.doc.object(*id) {
-                object::Object::Stream(stream) => self.doc.image(stream),
+                object::Object::Stream(stream) => self.doc.image(stream, spent),
                 // Not UI text: an error of the reader of the file format, for developers.
                 _ => Err(FormatError::Malformed("an image is not a stream".into())),
             },
@@ -253,7 +265,7 @@ impl PdfDocument {
                     .get(*index)
                     // Not UI text: an error of the reader of the file format, for developers.
                     .ok_or_else(|| FormatError::Malformed("no such inline image".into()))?;
-                self.doc.inline_image(dict, data)
+                self.doc.inline_image(dict, data, spent)
             }
         }
     }
@@ -289,30 +301,55 @@ impl PdfDocument {
     }
 }
 
+/// A longer name takes no further ending: each ending reads the name again, so a hostile field of
+/// many endings would take quadratic time.
+const MAX_JOINED_NAME: usize = 256;
+
 fn split_authors(field: &str) -> Vec<String> {
-    let field = without_dates(field);
-    if let Some(name) = last_first(field) {
-        return vec![name];
-    }
-    let mut names: Vec<&str> = Vec::new();
-    for part in field.split([',', '&', ';']) {
-        // ASCII lowercase keeps the byte offsets, so an offset in `lower` is valid in `part`.
-        let lower = part.to_ascii_lowercase();
-        let mut start = 0;
-        while let Some(i) = lower[start..].find(" and ") {
-            names.push(&part[start..start + i]);
-            start += i + 5;
+    let mut names: Vec<String> = Vec::new();
+    let has_semicolon = field.contains(';');
+    for part in field.split(';').map(without_dates) {
+        match last_first(part, has_semicolon) {
+            Some(name) => names.push(name),
+            None => split_names(part, &mut names),
         }
-        names.push(&part[start..]);
     }
     let mut seen = HashSet::new();
     names
         .into_iter()
-        .map(str::trim)
-        .filter(|name| !name.is_empty() && seen.insert(*name))
+        .filter(|name| !name.is_empty() && seen.insert(name.clone()))
         .take(MAX_METADATA_LIST)
-        .map(str::to_owned)
         .collect()
+}
+
+fn split_names(list: &str, names: &mut Vec<String>) {
+    for group in list.split('&') {
+        for (index, part) in group.split(',').enumerate() {
+            // ASCII lowercase keeps the byte offsets, so an offset in `lower` is valid in `part`.
+            let lower = part.to_ascii_lowercase();
+            let mut after_comma = index > 0;
+            let mut start = 0;
+            loop {
+                let and = lower[start..].find(" and ").map(|i| start + i);
+                let piece = part[start..and.unwrap_or(part.len())].trim();
+                match names.last_mut() {
+                    Some(name)
+                        if after_comma
+                            && !name.is_empty()
+                            && name.len() <= MAX_JOINED_NAME
+                            && is_name_ending(name, piece) =>
+                    {
+                        name.push_str(", ");
+                        name.push_str(piece);
+                    }
+                    _ => names.push(piece.to_owned()),
+                }
+                let Some(and) = and else { break };
+                after_comma = false;
+                start = and + " and ".len();
+            }
+        }
+    }
 }
 
 fn without_dates(field: &str) -> &str {
@@ -330,14 +367,36 @@ fn is_dates(part: &str) -> bool {
             .all(|c| c.is_ascii_digit() || matches!(c, '-' | '–' | '?' | '.' | ' '))
 }
 
-fn last_first(field: &str) -> Option<String> {
-    let (last, first) = field.split_once(',')?;
+fn last_first(field: &str, has_semicolon: bool) -> Option<String> {
+    let (last, rest) = field.split_once(',')?;
+    let (first, endings) = match rest.split_once(',') {
+        Some((first, endings)) => (first, Some(endings.trim())),
+        None => (rest, None),
+    };
     let (last, first) = (last.trim(), first.trim());
-    let one_word = !last.is_empty() && !last.contains(char::is_whitespace);
-    let other_separator = first.contains(',')
-        || field.contains(['&', ';'])
-        || field.to_ascii_lowercase().contains(" and ");
-    (one_word && !first.is_empty() && !other_separator).then(|| format!("{first} {last}"))
+    let only_endings = endings.is_none_or(|e| is_name_ending(last, &e.replace(',', " ")));
+    let one_name = is_last_name_of(last, first)
+        || (has_semicolon && first_last(&format!("{last}, {first}")).is_some());
+    if !only_endings
+        || is_name_ending(last, first)
+        || !one_name
+        || ends_with_initials(last)
+        || field.contains('&')
+        || field.to_ascii_lowercase().contains(" and ")
+    {
+        return None;
+    }
+    let words: Vec<&str> = first.split_whitespace().collect();
+    let first_names = words.iter().rposition(|word| !is_name_suffix(word))? + 1;
+    let (first_names, suffixes) = words.split_at(first_names);
+    let mut name = format!("{} {last}", first_names.join(" "));
+    for ending in [suffixes.join(" ").as_str(), endings.unwrap_or_default()] {
+        if !ending.is_empty() {
+            name.push_str(", ");
+            name.push_str(ending);
+        }
+    }
+    Some(name)
 }
 
 fn normalize_lines(text: &str) -> String {

@@ -559,21 +559,33 @@ impl dyn HealthHost + '_ {
                 .into_iter()
                 .map(|r| (r.id.0, r))
                 .collect();
-            report.review = reviews
-                .into_iter()
-                .filter_map(|(path, review): (PathBuf, Review)| {
-                    let book = rows.get(&review.book.0)?.clone();
-                    Some(AddMatch {
-                        can_add_to: !book.formats.contains(&review.format),
-                        path,
-                        title: review.title,
-                        authors: review.authors,
-                        format: review.format,
-                        book,
-                        strength: review.strength,
-                    })
-                })
-                .collect();
+            let mut again = Vec::new();
+            for (path, review) in reviews {
+                let Some(book) = rows.get(&review.book.0).cloned() else {
+                    again.push((path, AddMode::Check));
+                    continue;
+                };
+                report.review.push(AddMatch {
+                    can_add_to: !book.formats.contains(&review.format),
+                    path,
+                    title: review.title,
+                    authors: review.authors,
+                    format: review.format,
+                    book,
+                    strength: review.strength,
+                });
+            }
+            if !again.is_empty() {
+                match self.add_in_modes(library, &again) {
+                    Ok(later) => report.append(later),
+                    Err(error) => {
+                        let failed = again.into_iter().map(|(path, _)| path);
+                        report
+                            .failed
+                            .extend(failed.map(|path| (path, error.message.clone())));
+                    }
+                }
+            }
         }
         Ok(report)
     }
@@ -594,3 +606,7 @@ impl dyn HealthHost + '_ {
         self.add_in_modes(library, &files)
     }
 }
+
+#[cfg(test)]
+#[path = "lib_review_of_a_removed_book_tests.rs"]
+mod review_of_a_removed_book_tests;

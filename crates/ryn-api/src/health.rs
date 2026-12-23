@@ -417,6 +417,19 @@ pub struct MergePlan {
     pub reads: u32,
     pub highlights: u32,
     pub identifiers: Vec<String>,
+    #[serde(default)]
+    pub reading: Vec<ReadingData>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ReadingData {
+    Status,
+    Progress,
+    Rating,
+    Review,
+    Bookmarks,
+    TimeRead,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

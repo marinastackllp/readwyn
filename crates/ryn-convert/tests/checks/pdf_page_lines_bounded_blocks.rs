@@ -98,6 +98,7 @@ impl Input<'_> {
                 monospace: style & 4 != 0,
             }),
             invisible: style & 8 != 0,
+            starts: Vec::new(),
             rotation: [0, 90, 180, 270, 1][usize::from(style >> 4) % 5],
         }
     }

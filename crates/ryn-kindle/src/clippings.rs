@@ -343,12 +343,7 @@ pub fn by_book<'a>(
 }
 
 pub fn author_name(author: &str) -> String {
-    match author.split_once(", ") {
-        Some((last, first)) if !first.contains(',') && !first.contains(';') => {
-            format!("{first} {last}")
-        }
-        _ => author.to_owned(),
-    }
+    ryn_parse::names::first_last(author).unwrap_or_else(|| author.to_owned())
 }
 
 pub fn annotations(path: &str, clippings: &[&Clipping]) -> Vec<DeviceAnnotation> {

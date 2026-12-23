@@ -213,6 +213,7 @@ fn middlemarch() -> BookDetail {
             thumb_path: None,
             highlights: 3,
             notes: 0,
+            reviewed: false,
             series_group: None,
         },
         description: None,
@@ -408,4 +409,32 @@ fn plain_text_indents_each_line_of_a_note_and_the_later_lines_of_a_highlight() {
     for part in wanted {
         assert!(text.contains(part), "{part:?} is not in:\n{text}");
     }
+}
+
+#[test]
+fn the_file_name_of_an_export_holds_only_characters_that_every_system_allows() {
+    let mut book = middlemarch();
+    book.row.title = r#"What If? "A" <B> | C\D*"#.into();
+    let name = export_highlights(&book, ExportFormat::Markdown).file_name;
+    assert!(
+        !name.contains(['/', '\\', ':', '*', '?', '"', '<', '>', '|']),
+        "{name}"
+    );
+    assert!(name.starts_with("What If"), "{name}");
+}
+
+#[test]
+fn an_export_under_a_long_name_saves() {
+    let dir = tempfile::tempdir().unwrap();
+    let chosen = dir.path().join(format!("{}.md", "a".repeat(245)));
+    assert_eq!(save_export(&chosen, "# A\n"), Ok(()));
+    assert_eq!(std::fs::read_to_string(&chosen).unwrap(), "# A\n");
+
+    let mut book = middlemarch();
+    book.row.title = "あ".repeat(300);
+    let name = export_highlights(&book, ExportFormat::Markdown).file_name;
+    assert!(name.starts_with("あああ"), "{name}");
+    assert!(name.ends_with(" - Highlights.md"), "{name}");
+    assert_eq!(save_export(&dir.path().join(&name), "# B\n"), Ok(()));
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 2);
 }

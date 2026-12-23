@@ -165,6 +165,7 @@ pub(crate) fn row(
         thumb_path: None,
         highlights: 1,
         notes: 0,
+        reviewed: false,
         series_group: None,
     }
 }

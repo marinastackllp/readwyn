@@ -18,7 +18,7 @@ impl PartialBackend for OneBook {
         _book: BookId,
         review: Option<String>,
     ) -> ApiResult<()> {
-        self.0.lock().review = review;
+        self.0.lock().review = review.map(|text| text.trim().to_owned());
         Ok(())
     }
 }
@@ -99,4 +99,45 @@ fn a_reload_that_read_before_the_save_does_not_take_back_the_review() {
          old review back into the field (the field showed {field:?}), and the next save \
          wrote it over the words that the user typed"
     );
+}
+
+#[test]
+fn a_reload_after_the_save_keeps_the_space_or_the_line_break_at_the_end_of_the_review() {
+    for (typed, next, whole) in [
+        (
+            "Slow start. ",
+            "Then it grips.",
+            "Slow start. Then it grips.",
+        ),
+        (
+            "Slow start.\n",
+            "Then it grips.",
+            "Slow start.\nThen it grips.",
+        ),
+        ("\n", "Slow start.", "Slow start."),
+    ] {
+        let mut stored = super::tests::middlemarch();
+        stored.review = None;
+        let book = stored.row.id;
+        let backend = OneBook(Mutex::new(stored));
+        let mut state = ViewState::default();
+        state.library.current = Some(LibraryId("home".into()));
+        state.open_book(book);
+        let asked = state.detail_request(book).expect("a library is open");
+        let reply = actions::load_detail(&backend, &asked).expect("the fake answers");
+        let mut field = take_detail(&mut state, &asked, reply, "");
+
+        field.push_str(typed);
+        assert!(state.book.review.edited(&field));
+        save_review(&mut state, &backend, &field);
+        let reload = state.detail_request(book).expect("a library is open");
+        let reloaded = actions::load_detail(&backend, &reload).expect("the fake answers");
+        field = take_detail(&mut state, &reload, reloaded, &field);
+        assert_eq!(field, typed, "the field keeps what the user typed");
+
+        field.push_str(next);
+        assert!(state.book.review.edited(&field));
+        save_review(&mut state, &backend, &field);
+        assert_eq!(backend.0.lock().review.as_deref(), Some(whole));
+    }
 }

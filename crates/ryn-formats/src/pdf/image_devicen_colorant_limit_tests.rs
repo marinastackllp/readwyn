@@ -18,7 +18,7 @@ fn sec_devicen_colorant_count_is_bounded() {
         let Object::Stream(stream) = doc.resolve(&Object::Ref(1, 0)).clone() else {
             panic!("object 1 must load as a stream");
         };
-        let result = doc.image(&stream);
+        let result = doc.image(&stream, &mut 0);
         let _ = tx.send(result.map(|_| ()));
     });
     let result = rx

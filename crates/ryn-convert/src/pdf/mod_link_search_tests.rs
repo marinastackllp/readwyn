@@ -13,8 +13,13 @@ fn piece(x0: f64, x1: f64, baseline: f64, size: f64) -> Piece {
         face: Arc::new(FontFace::default()),
         script: Script::Normal,
         space_before: false,
-        link: None,
+        starts: vec![x0 as f32],
+        links: Vec::new(),
     }
+}
+
+fn linked(piece: &Piece) -> Option<usize> {
+    piece.links.first().map(|(_, link)| *link)
 }
 
 fn line(pieces: Vec<Piece>) -> Line {
@@ -101,16 +106,26 @@ fn each_piece_gets_the_first_link_that_covers_it() {
     let found: Vec<Option<usize>> = lines
         .iter()
         .flat_map(|l| l.pieces.iter())
-        .map(|p| p.link)
+        .map(linked)
         .collect();
     assert_eq!(found, expected);
+}
+
+#[test]
+fn a_link_in_a_text_without_spaces_covers_only_its_characters() {
+    let mut text = piece(10.0, 60.0, 100.0, 10.0);
+    text.text = "\u{898B}\u{3088}\u{7B2C}\u{4E00}\u{7AE0}".into();
+    text.starts = vec![10.0, 20.0, 30.0, 40.0, 50.0];
+    let mut lines = vec![line(vec![text])];
+    assert!(link_pieces(&mut lines, &[link(29.0, 90.0, 61.0, 101.0)], 0));
+    assert_eq!(lines[0].pieces[0].links, [(6..15, 0)]);
 }
 
 #[test]
 fn a_page_without_links_keeps_its_pieces() {
     let mut lines = vec![line(vec![piece(10.0, 20.0, 100.0, 10.0)])];
     assert!(link_pieces(&mut lines, &[], 0));
-    assert_eq!(lines[0].pieces[0].link, None);
+    assert_eq!(linked(&lines[0].pieces[0]), None);
 }
 
 #[test]
@@ -134,7 +149,7 @@ fn many_pieces_and_many_links_at_one_height_stay_bounded() {
         move || (link_pieces(&mut lines, &links, 0), lines),
     );
     assert!(!complete, "the page must go over the limit");
-    assert!(lines[0].pieces.iter().all(|p| p.link.is_none()));
+    assert!(lines[0].pieces.iter().all(|p| linked(p).is_none()));
 }
 
 #[test]
@@ -151,5 +166,5 @@ fn a_link_over_every_piece_ends_the_search_of_each_piece() {
     let mut links = vec![link(0.0, 0.0, 600.0, 800.0)];
     links.extend((0..COUNT).map(|_| link(0.0, 0.0, 600.0, 800.0)));
     assert!(link_pieces(&mut lines, &links, 3));
-    assert!(lines[0].pieces.iter().all(|p| p.link == Some(3)));
+    assert!(lines[0].pieces.iter().all(|p| linked(p) == Some(3)));
 }

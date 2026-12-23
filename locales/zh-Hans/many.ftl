@@ -38,6 +38,14 @@ many-remove-go = { $subject }及其文件将被移除。
 many-remove-go-highlights = { $subject }及其文件和 { $highlights ->
    *[other] { $highlights } 条高亮
 }将被移除。
+many-remove-go-reviews = { $subject }及其文件和{ $reviews ->
+   *[other] 你的书评
+}将被移除。
+many-remove-go-highlights-reviews = { $subject }及其文件、{ $highlights ->
+   *[other] { $highlights } 条高亮
+}和{ $reviews ->
+   *[other] 你的书评
+}将被移除。
 many-remove-copies-stay = 你的 { $kind } 上的副本会保留。
 many-remove-cant-undo = 移除后出现的提示会在几秒钟内提供“撤销”。之后你将无法恢复它们。释放书库的空间时，它们的数据会从磁盘上清除。
 many-remove-button = 移除 { $books }

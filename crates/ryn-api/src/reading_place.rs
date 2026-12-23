@@ -32,9 +32,14 @@ pub fn chapter_ticks(toc: &[TocEntry], lengths: &[u32]) -> Vec<f32> {
     if lengths.iter().all(|l| *l == 0) {
         return Vec::new();
     }
+    let mut shares: Vec<f32> = toc
+        .iter()
+        .filter(|e| e.depth == 0)
+        .map(|e| share_at(lengths, e.chapter, e.offset))
+        .collect();
+    shares.sort_by(f32::total_cmp);
     let mut ticks: Vec<f32> = Vec::new();
-    for entry in toc.iter().filter(|e| e.depth == 0) {
-        let share = share_at(lengths, entry.chapter, entry.offset);
+    for share in shares {
         let last = ticks.last().copied().unwrap_or(0.0);
         if share >= last + 0.005 && share < 1.0 {
             ticks.push((share * 10_000.0).round() / 10_000.0);
@@ -211,7 +216,13 @@ pub fn paragraph_at(chapter: &RenderChapter, offset: u32) -> Option<(String, Vec
                     }
                 }
                 Inline::LineBreak => {
-                    if let Some(at) = offsets.last().map_or(Some(0), |o| o.checked_add(1)) {
+                    // White space in a row is one space of the canonical text.
+                    let at = match offsets.last() {
+                        Some(last) if text.ends_with(char::is_whitespace) => Some(*last),
+                        Some(last) => last.checked_add(1),
+                        None => Some(0),
+                    };
+                    if let Some(at) = at {
                         text.push('\n');
                         offsets.push(at);
                     }

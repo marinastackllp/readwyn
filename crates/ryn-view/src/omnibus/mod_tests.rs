@@ -20,6 +20,7 @@ fn row(id: u64, title: &str, author: &str) -> BookRow {
         thumb_path: None,
         highlights: 0,
         notes: 0,
+        reviewed: false,
         series_group: None,
     }
 }

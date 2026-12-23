@@ -24,6 +24,11 @@ const MAX_PADDED_IMAGE: u64 = 64 * 1024;
 /// one stream that each decodes again.
 const MAX_LOOKUP_BYTES: u64 = 64 * 1024;
 
+const DATA_MARGIN: u64 = 1 << 20;
+
+const MIN_JPEG_LIMIT: u64 = 8 << 20;
+const JPEG_BYTES_PER_PIXEL: u64 = 8;
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum PdfImage {
     Jpeg {
@@ -189,7 +194,12 @@ impl ColorSpace {
     }
 }
 
-fn color_space(doc: &Document, object: Option<&Object>, depth: usize) -> ColorSpace {
+fn color_space(
+    doc: &Document,
+    object: Option<&Object>,
+    depth: usize,
+    spent: &mut u64,
+) -> ColorSpace {
     let Some(object) = object.map(|o| doc.resolve(o)) else {
         return ColorSpace::Gray;
     };
@@ -226,11 +236,11 @@ fn color_space(doc: &Document, object: Option<&Object>, depth: usize) -> ColorSp
                     }
                 }
                 Some(b"Indexed" | b"I") => {
-                    let base = color_space(doc, items.get(1), depth + 1);
+                    let base = color_space(doc, items.get(1), depth + 1, spent);
                     let table = match items.get(3).map(|o| doc.resolve(o)) {
                         Some(Object::String(s)) => s.clone(),
                         Some(Object::Stream(s)) => doc
-                            .decode_stream_within(s, MAX_LOOKUP_BYTES)
+                            .decode_stream_within(s, MAX_LOOKUP_BYTES, spent)
                             .unwrap_or_default(),
                         _ => Vec::new(),
                     };
@@ -238,16 +248,20 @@ fn color_space(doc: &Document, object: Option<&Object>, depth: usize) -> ColorSp
                     ColorSpace::Indexed(Box::new(base), table, n)
                 }
                 Some(b"Lab") => ColorSpace::Lab,
-                Some(b"Separation") => {
-                    ColorSpace::Other(1, Some(Box::new(color_space(doc, items.get(2), depth + 1))))
-                }
+                Some(b"Separation") => ColorSpace::Other(
+                    1,
+                    Some(Box::new(color_space(doc, items.get(2), depth + 1, spent))),
+                ),
                 Some(b"DeviceN") => {
                     let n = items
                         .get(1)
                         .map(|o| doc.resolve(o))
                         .and_then(Object::as_array)
                         .map_or(1, <[Object]>::len);
-                    ColorSpace::Other(n, Some(Box::new(color_space(doc, items.get(2), depth + 1))))
+                    ColorSpace::Other(
+                        n,
+                        Some(Box::new(color_space(doc, items.get(2), depth + 1, spent))),
+                    )
                 }
                 Some(name) => named(name).unwrap_or(ColorSpace::Gray),
                 None => ColorSpace::Gray,
@@ -353,11 +367,16 @@ fn apply_decode(doc: &Document, dict: &Dict, samples: &mut Samples, components: 
 }
 
 impl Document {
-    pub fn image(&self, stream: &Stream) -> Result<PdfImage, FormatError> {
-        self.decode_image(&stream.dict, stream, true)
+    pub fn image(&self, stream: &Stream, spent: &mut u64) -> Result<PdfImage, FormatError> {
+        self.decode_image(&stream.dict, stream, true, spent)
     }
 
-    pub fn inline_image(&self, dict: &Dict, data: &[u8]) -> Result<PdfImage, FormatError> {
+    pub fn inline_image(
+        &self,
+        dict: &Dict,
+        data: &[u8],
+        spent: &mut u64,
+    ) -> Result<PdfImage, FormatError> {
         let mut expanded = Dict::default();
         for (k, v) in &dict.0 {
             let long: &[u8] = match k.as_slice() {
@@ -384,7 +403,7 @@ impl Document {
             dict: expanded.clone(),
             data: data.to_vec(),
         };
-        self.decode_image(&expanded, &stream, false)
+        self.decode_image(&expanded, &stream, false, spent)
     }
 
     fn decode_image(
@@ -392,6 +411,7 @@ impl Document {
         dict: &Dict,
         stream: &Stream,
         allow_mask: bool,
+        spent: &mut u64,
     ) -> Result<PdfImage, FormatError> {
         let int = |long: &[u8], short: &[u8]| key(self, dict, long, short).and_then(Object::as_int);
         let width = int(b"Width", b"W")
@@ -417,15 +437,26 @@ impl Document {
             key(self, dict, b"ImageMask", b"IM"),
             Some(Object::Bool(true))
         );
-        let Decoded { data, image_filter } = self.decode_stream_parts(stream)?;
+        let pixels = width as u64 * height as u64;
         let space = if stencil {
             ColorSpace::Gray
         } else {
-            color_space(self, key(self, dict, b"ColorSpace", b"CS"), 0)
+            color_space(self, key(self, dict, b"ColorSpace", b"CS"), 0, spent)
         };
-        if let Some((filter, params)) = &image_filter {
-            match filter.as_slice() {
+        // Each limit applies while the filters run: a few bytes can inflate to hundreds of
+        // megabytes.
+        if let Some(filter) = self.image_filter(&stream.dict)? {
+            match filter {
                 b"DCTDecode" => {
+                    let limit = MIN_JPEG_LIMIT.max(JPEG_BYTES_PER_PIXEL * pixels);
+                    let data = self.decode_chain_adding(stream, limit, spent)?.data;
+                    if data.len() as u64 > limit {
+                        return Err(FormatError::Malformed(format!(
+                            // Not UI text: an error of the reader of the file format, for developers.
+                            "{} bytes of JPEG data for an image of {width} x {height} pixels",
+                            data.len()
+                        )));
+                    }
                     let cmyk = matches!(space, ColorSpace::Cmyk);
                     return Ok(PdfImage::Jpeg {
                         data,
@@ -435,8 +466,13 @@ impl Document {
                     });
                 }
                 b"CCITTFaxDecode" => {
+                    let Decoded { data, image_filter } =
+                        self.decode_chain_adding(stream, pixels + DATA_MARGIN, spent)?;
+                    let params = image_filter.and_then(|(_, params)| params);
                     let decoded =
                         super::ccitt::decode(self, &data, params.as_ref(), width, height)?;
+                    // `Columns` and `Rows` can be far larger than the declared size.
+                    *spent = spent.saturating_add(decoded.len() as u64);
                     let mut samples = unpack(&decoded, width, height, 1, 1, false);
                     if stencil {
                         let inverted = key(self, dict, b"Decode", b"D")
@@ -486,13 +522,18 @@ impl Document {
             ));
         }
         let components = space.components();
-        if (width as u64) * (height as u64) * (components as u64) > MAX_SAMPLES {
+        if pixels * (components as u64) > MAX_SAMPLES {
             return Err(FormatError::Unsupported(
                 // Not UI text: an error of the reader of the file format, for developers.
                 "an image with more samples than the limit".into(),
             ));
         }
         let declared = (width as u64 * components as u64 * bits as u64).div_ceil(8) * height as u64;
+        // LZW makes data without repeats up to 1.5 times larger, and an ASCII85 filter before it
+        // gives that data too.
+        let data = self
+            .decode_chain_adding(stream, 3 * declared + DATA_MARGIN, spent)?
+            .data;
         if declared > MAX_PADDED_IMAGE
             && (data.len() as u64).saturating_mul(MIN_DATA_SHARE) < declared
         {
@@ -589,7 +630,7 @@ impl Document {
                 height: mh,
                 channels: 1,
                 data: alpha,
-            }) = self.decode_image(&mask.dict, mask, false)
+            }) = self.decode_image(&mask.dict, mask, false, spent)
             && mw as usize == width
             && mh as usize == height
         {

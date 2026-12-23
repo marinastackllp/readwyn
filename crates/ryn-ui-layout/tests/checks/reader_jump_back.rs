@@ -42,7 +42,7 @@ const JUMPS: [(&str, Jump); 3] = [
     ("a highlight", |view, vcx| {
         update_reader(view, vcx, |r, _, cx| r.toggle_highlights(cx));
         settle(vcx);
-        update_reader(view, vcx, |r, _, cx| r.show_highlight(0, cx))
+        update_reader(view, vcx, |r, _, cx| r.show_highlight("far", cx))
     }),
 ];
 

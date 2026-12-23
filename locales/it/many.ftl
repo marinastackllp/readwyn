@@ -44,6 +44,20 @@ many-remove-go-highlights = L’operazione rimuove { $subject } con i loro file 
     [many] { $highlights } di evidenziazioni
    *[other] { $highlights } evidenziazioni
 }.
+many-remove-go-reviews = L’operazione rimuove { $subject } con i loro file e { $reviews ->
+    [one] la tua recensione
+    [many] le tue recensioni
+   *[other] le tue recensioni
+}.
+many-remove-go-highlights-reviews = L’operazione rimuove { $subject } con i loro file, { $highlights ->
+    [one] 1 evidenziazione
+    [many] { $highlights } di evidenziazioni
+   *[other] { $highlights } evidenziazioni
+} e { $reviews ->
+    [one] la tua recensione
+    [many] le tue recensioni
+   *[other] le tue recensioni
+}.
 many-remove-copies-stay = Le copie sul tuo { $kind } restano.
 many-remove-cant-undo = Dopo la rimozione, l’avviso offre Annulla modifica per qualche secondo. Poi non puoi più ripristinarli. I loro dati vengono eliminati dal disco quando liberi lo spazio della biblioteca.
 many-remove-button = Rimuovi { $books }

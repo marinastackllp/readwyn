@@ -20,7 +20,7 @@ import-failed = { $name } 실패: { $reason }
 import-more-failed = { $count }개가 더 실패했습니다.
 import-the-library = 서재
 
-import-drop-accepted = { -brand-name }은 EPUB, MOBI, AZW3, PDF 및 OEB 파일과 CBZ, CB7 및 CBT 만화를 추가하고, MOBI와 AZW3을 EPUB 3으로 변환합니다.
+import-drop-accepted = { -brand-name }은 EPUB, MOBI, AZW3, PDF 및 OEB 파일과 CBZ, CB7 및 CBT 만화를 추가하고, MOBI, AZW3, PDF 및 OEB를 EPUB 3으로 변환합니다.
 import-drop-unsaved = 먼저 변경 사항을 저장하거나 취소하십시오
 import-drop-no-library = 책을 추가하려면 서재를 여십시오
 import-drop-no-library-note = 먼저 서재를 생성하거나 calibre에서 서재를 가져오십시오.
@@ -62,7 +62,7 @@ import-keep-ids = 책 ID 및 식별자
 import-keep-ratings = 평점 및 리뷰
 import-keep-kobo = Kobo 독서 데이터
 import-keep-goodreads = Goodreads 책장 및 날짜
-import-keep-converted = EPUB 3으로 변환된 MOBI 및 AZW3
+import-keep-converted = EPUB 3으로 변환된 MOBI, AZW3 및 PDF
 import-choose = 선택…
 import-choose-name = 다른 calibre 서재 선택…
 import-choose-spoken = 현재 calibre 서재: { $folder }

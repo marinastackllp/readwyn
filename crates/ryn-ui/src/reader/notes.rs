@@ -84,6 +84,9 @@ impl ReaderView {
                 };
                 let colour = made.made.color;
                 let applied = view.model.apply_highlight_selection(made, pressing);
+                if view.panels.panel == Some(ReaderPanel::Contents) {
+                    view.load_highlights(cx);
+                }
                 if applied != NewHighlightApplied::Stale {
                     let words = view.model.spoken_acted_text(range.clone(), chapter);
                     view.model.say(highlights::spoken_new_highlight(

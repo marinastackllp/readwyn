@@ -46,20 +46,19 @@ fn the_export_menu_names_its_count_and_its_formats() {
     assert_eq!(export_heading(1), "Export 1 highlight");
     assert_eq!(export_item(ExportFormat::Markdown), "Markdown…");
     assert_eq!(export_item(ExportFormat::PlainText), "Plain text…");
+    let mut state = ViewState::default();
     assert_eq!(
-        export_request(None, BookId(1), ExportFormat::Markdown),
+        state.export_request(BookId(1), ExportFormat::Markdown),
         None
     );
+    state.library.current = Some(LibraryId("home".into()));
     assert_eq!(
-        export_request(
-            Some(LibraryId("home".into())),
-            BookId(1),
-            ExportFormat::PlainText
-        ),
+        state.export_request(BookId(1), ExportFormat::PlainText),
         Some(ExportRequest {
             library: LibraryId("home".into()),
             book: BookId(1),
             format: ExportFormat::PlainText,
+            pages: None,
         })
     );
 }

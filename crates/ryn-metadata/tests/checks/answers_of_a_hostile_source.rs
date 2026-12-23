@@ -241,6 +241,7 @@ fn sec_a_google_description_keeps_only_plain_formatting() {
         serde_json::json!({
             "id": "zooVOL1",
             "volumeInfo": {
+                "title": "Zoo Book",
                 "description": "<p onmouseover=\"x\">A quiet book.</p><script>alert(1)</script>\
                     <img src=\"https://tracker.zoo.invalid/p.gif\"><a href=\"javascript:alert(2)\">More</a>\
                     <form action=\"https://zoo.invalid/\"></form><a href=\"readwyn://x\">R</a>\
@@ -264,7 +265,7 @@ fn sec_the_large_covers_of_another_volume_are_left_out() {
     let http = google(
         serde_json::json!({
             "id": "zooVOL1",
-            "volumeInfo": { "imageLinks": { "thumbnail": "http://books.google.com/books/content?id=zooVOL1&zoom=1" } }
+            "volumeInfo": { "title": "Zoo Book", "imageLinks": { "thumbnail": "http://books.google.com/books/content?id=zooVOL1&zoom=1" } }
         }),
         Some(serde_json::json!({
             "id": "otherVOL9",
@@ -285,7 +286,7 @@ fn sec_the_large_covers_of_another_volume_are_left_out() {
 fn sec_genres_of_google_books_are_few_and_each_has_a_letter() {
     let categories: Vec<String> = (0..300_000).map(|i| format!("Topic {i}")).collect();
     let http = google(
-        serde_json::json!({ "id": "zooVOL1", "volumeInfo": { "categories": categories } }),
+        serde_json::json!({ "id": "zooVOL1", "volumeInfo": { "title": "Zoo Book", "categories": categories } }),
         None,
     );
     let sources: Vec<Arc<dyn MetadataSource>> =
@@ -298,7 +299,7 @@ fn sec_genres_of_google_books_are_few_and_each_has_a_letter() {
 
     let long = format!("Fiction {}", "and more fiction ".repeat(1000));
     let http = google(
-        serde_json::json!({ "id": "zooVOL1", "volumeInfo": { "categories": [long, "   \u{300}   ", "Fiction"] } }),
+        serde_json::json!({ "id": "zooVOL1", "volumeInfo": { "title": "Zoo Book", "categories": [long, "   \u{300}   ", "Fiction"] } }),
         None,
     );
     let sources: Vec<Arc<dyn MetadataSource>> =
@@ -337,7 +338,7 @@ fn sec_the_cover_is_the_tallest_cover_that_decodes() {
         Method::Get,
         VOLUMES_URL,
         Response::ok(
-            serde_json::json!({ "items": [{ "id": "zooVOL1", "volumeInfo": { "imageLinks": {
+            serde_json::json!({ "items": [{ "id": "zooVOL1", "volumeInfo": { "title": "Zoo Book", "imageLinks": {
                 "thumbnail": "http://books.google.com/books/content?id=zooVOL1&zoom=1" } } }] })
             .to_string(),
         ),
@@ -404,7 +405,7 @@ fn sec_a_description_of_megabytes_is_cut_to_the_bound_of_a_description() {
         .map(|i| format!("<p>Line {i} of a description that goes on.</p>"))
         .collect();
     let http = google(
-        serde_json::json!({ "id": "zooVOL1", "volumeInfo": { "description": html, "pageCount": 120 } }),
+        serde_json::json!({ "id": "zooVOL1", "volumeInfo": { "title": "Zoo Book", "description": html, "pageCount": 120 } }),
         None,
     );
     let metadata = GoogleBooksSource::new(http, None)

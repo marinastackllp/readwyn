@@ -19,8 +19,8 @@ pub(crate) const MAX_JSON_VALUES: usize = 20_000;
 /// A description is the longest value that a source reads; a longer string is cut.
 pub(crate) const MAX_JSON_STRING_BYTES: usize = ryn_parse::markup::MAX_DESCRIPTION_BYTES;
 
-/// The read skips each field that is not here: add the name of a new field.
-const WANTED: [&str; 30] = [
+/// The read skips a field of another name, so each field that a source reads is here.
+const WANTED: [&str; 31] = [
     "docs",
     "key",
     "title",
@@ -40,6 +40,7 @@ const WANTED: [&str; 30] = [
     "items",
     "id",
     "volumeInfo",
+    "subtitle",
     "pageCount",
     "industryIdentifiers",
     "identifier",

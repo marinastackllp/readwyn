@@ -3,6 +3,9 @@ use ryn_api::{
     Annotation, BookId, BookMatch, BookQuery, ExportFormat, HighlightChange, HighlightColor,
     LibraryId, NewHighlight, ReaderBook, ReadingPosition, WordBook,
 };
+use ryn_view::book::BookTarget;
+use ryn_view::book::highlights::ReaderLayoutPages;
+use ryn_view::notebook::state::ExportRequest;
 use serde_json::{Value, json};
 
 use crate::commands::Ctx;
@@ -255,7 +258,19 @@ pub(crate) fn export(ctx: &mut Ctx<'_>) -> CliResult<Output> {
             )));
         }
     };
-    let export = ctx.api()?.export_highlights(&library.id, book, format)?;
+    let api = ctx.api()?;
+    let target = BookTarget {
+        library: library.id,
+        book,
+    };
+    let kept = ryn_view::book::actions::load_page_starts(api, &target)?;
+    let request = ExportRequest {
+        library: target.library,
+        book,
+        format,
+        pages: kept.as_ref().map(ReaderLayoutPages::from_starts),
+    };
+    let export = ryn_view::notebook::actions::export_notebook_book(api, &request)?;
     if ctx.flag("--json") {
         return Ok(Output::Json(
             json!({ "book": book.0, "file_name": export.file_name, "text": export.text }),

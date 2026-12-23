@@ -148,6 +148,20 @@ fn match_index<'a, S: StoreAccess>(
         .expect("the index is set above if it was empty"))
 }
 
+fn live_match<S: StoreAccess>(
+    store: &mut S,
+    index: &mut Index,
+    find: impl Fn(&MatchIndex) -> Option<(BookId, ryn_api::health::MatchStrength)>,
+) -> ApiResult<Option<(BookId, ryn_api::health::MatchStrength)>> {
+    while let Some(found) = find(match_index(store, index)?) {
+        if store.with(|store| store.cache().book_exists(found.0).map_err(store_error))? {
+            return Ok(Some(found));
+        }
+        *index = None;
+    }
+    Ok(None)
+}
+
 /// Read, parse, and convert a file outside `with`: a slow file must not block the other callers of
 /// the library, and a parser that panics must not poison its lock.
 pub(crate) trait StoreAccess {
@@ -233,7 +247,7 @@ fn parse(path: &Path) -> ApiResult<Parsed> {
             Err(ryn_formats::FormatError::NoPages) => {
                 return Ok(Parsed::Skipped(ryn_api::SkipReason::NoPages));
             }
-            Err(e) => return Err(read_error(path, e, comic_reason)),
+            Err(e) => return Err(read_error(path, format, e, comic_reason)),
         };
         let metadata = Box::new(ryn_formats::comic::metadata(&scan));
         return Ok(Parsed::Comic {
@@ -243,7 +257,7 @@ fn parse(path: &Path) -> ApiResult<Parsed> {
         });
     }
     let metadata = ryn_formats::read_metadata(path, format).map_err(|e| {
-        read_error(path, e, |e| {
+        read_error(path, format, e, |e| {
             log::warn!("a book file does not read: {}: {e}", path.display());
             text!("core-file-does-not-read").to_owned()
         })
@@ -256,6 +270,7 @@ fn parse(path: &Path) -> ApiResult<Parsed> {
 
 fn read_error(
     path: &Path,
+    format: Format,
     error: ryn_formats::FormatError,
     reason: impl FnOnce(ryn_formats::FormatError) -> String,
 ) -> ApiError {
@@ -264,12 +279,10 @@ fn read_error(
     {
         return fault.error();
     }
+    if matches!(ryn_formats::is_protected(path, format), Ok(true)) {
+        return ApiError::invalid(text!("core-file-protected"));
+    }
     ApiError::invalid(reason(error))
-}
-
-/// An EPUB 2 also converts, but only the converter tells that: its step stays Reading.
-fn converts(format: Format) -> bool {
-    !format.is_comic() && format != Format::Epub
 }
 
 fn converting<T>(
@@ -277,7 +290,7 @@ fn converting<T>(
     format: Format,
     convert: impl FnOnce() -> T,
 ) -> T {
-    if !converts(format) {
+    if !format.converts_on_add() {
         return convert();
     }
     on_step(AddStep::Converting);
@@ -463,9 +476,9 @@ fn add_file<S: StoreAccess>(
         .map(|v| v.to_string());
     let mut keys = file_keys(&metadata, path, scan.is_some(), volume);
     if mode == AddMode::Check {
-        let index = match_index(store, matches)?;
         if scan.is_none() {
-            if let Some(found) = index.find_by_details(&keys) {
+            let found = live_match(store, matches, |index| index.find_by_details(&keys))?;
+            if let Some(found) = found {
                 return Ok(review(&metadata, path, format, found));
             }
             keys.print = contained(|| {
@@ -477,7 +490,7 @@ fn add_file<S: StoreAccess>(
             .map(|p| print::keys(&p))
             .unwrap_or_default();
         }
-        if let Some(found) = index.find(&keys) {
+        if let Some(found) = live_match(store, matches, |index| index.find(&keys))? {
             return Ok(review(&metadata, path, format, found));
         }
     }
@@ -715,6 +728,7 @@ fn book_events(
         events.push(Event::PageCountSet {
             book,
             pages: Some(ryn_formats::estimate_pages(words)),
+            estimated: true,
         });
     }
     events
@@ -816,6 +830,7 @@ fn comic_events(
     events.push(Event::PageCountSet {
         book,
         pages: Some(scan.pages.len() as u32),
+        estimated: false,
     });
     events.extend(direction_event(book, scan));
     let language = metadata.languages.first().map(|l| three_letter(l));
@@ -1000,6 +1015,9 @@ pub fn text_file(detail: &BookDetail) -> ApiResult<(Format, std::path::PathBuf)>
 pub(crate) fn count(format: Format, path: &Path) -> ApiResult<WordCountReport> {
     let words =
         ryn_formats::word_count(path, format).map_err(|e| ApiError::invalid(e.to_string()))?;
+    if words == 0 {
+        return Err(ApiError::invalid(text!("core-no-text-to-count")));
+    }
     Ok(WordCountReport {
         words,
         pages: ryn_formats::estimate_pages(words),
@@ -1025,6 +1043,7 @@ impl dyn AddHost + '_ {
                 events.push(Event::PageCountSet {
                     book,
                     pages: Some(report.pages),
+                    estimated: true,
                 });
             }
             ryn_host::store::append(store, events)?;
@@ -1048,6 +1067,10 @@ mod clean_text_tests;
 #[cfg(test)]
 #[path = "books_progress_tests.rs"]
 mod progress_tests;
+
+#[cfg(test)]
+#[path = "books_removed_meanwhile_tests.rs"]
+mod removed_meanwhile_tests;
 
 #[cfg(test)]
 #[path = "books_comic_tests.rs"]

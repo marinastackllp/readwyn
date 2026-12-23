@@ -241,7 +241,7 @@ fn line_breaks_preformatted_text_and_hidden_elements() {
     let chapter = doc.chapter(0).unwrap();
     let texts = text_blocks(&chapter.blocks);
     assert_eq!(block_text(texts[0]), "Roses are red,\nviolets are blue.");
-    assert_eq!(block_text(texts[1]), "line one\nline \u{a0}two");
+    assert_eq!(block_text(texts[1]), "line one\nline  two");
     assert!(runs(texts[1])[0].style.monospace);
     assert_eq!(texts.len(), 3);
     assert_eq!(block_text(texts[2]), "After a web link.");

@@ -298,6 +298,46 @@ fn a_search_without_the_same_title_is_no_book() {
 }
 
 #[test]
+fn a_title_search_takes_the_title_in_another_typographic_form() {
+    for (stored, listed) in [
+        ("The Handmaid\u{2019}s Tale", "The Handmaid's Tale"),
+        ("The \u{201C}Good\u{201D} War", "The \"Good\" War"),
+        ("Europe 1914\u{2013}1918", "Europe 1914-1918"),
+        ("Les Mise\u{301}rables", "Les Mis\u{e9}rables"),
+    ] {
+        let http = Arc::new(FakeHttp::new());
+        let search = serde_json::json!({ "docs": [
+            { "key": "/works/OL893415W", "title": listed, "cover_edition_key": "OL22597282M" }
+        ] });
+        http.on(Method::Get, SEARCH_URL, Response::ok(search.to_string()));
+        http.on(Method::Get, EDITION_URL, Response::ok(EDITION));
+
+        let metadata = source(&http).fetch(&query(stored, &[], &[])).unwrap();
+
+        let id = metadata.and_then(|m| m.identifiers.get("openlibrary").cloned());
+        assert_eq!(id.as_deref(), Some("OL22597282M"), "{stored}");
+    }
+}
+
+#[test]
+fn a_title_search_does_not_take_another_volume_in_full_width_parentheses() {
+    let http = Arc::new(FakeHttp::new());
+    let search = r#"{"docs":[
+        {"key":"/works/OL1W","title":"ノルウェイの森（上）","cover_edition_key":"OL1M"},
+        {"key":"/works/OL893415W","title":"ノルウェイの森（下）","cover_edition_key":"OL22597282M"}
+    ]}"#;
+    http.on(Method::Get, SEARCH_URL, Response::ok(search));
+    http.on(Method::Get, EDITION_URL, Response::ok(EDITION));
+
+    let metadata = source(&http)
+        .fetch(&query("ノルウェイの森（下）", &[], &[]))
+        .unwrap()
+        .unwrap();
+
+    assert_eq!(metadata.identifiers["openlibrary"], "OL22597282M");
+}
+
+#[test]
 fn no_isbn_and_no_title_sends_nothing() {
     let http = Arc::new(FakeHttp::new());
     assert_eq!(source(&http).fetch(&query(" ", &[], &[])).unwrap(), None);

@@ -1,5 +1,9 @@
+use super::super::tests::middlemarch;
 use super::*;
-use ryn_api::{AnnotationKind, HighlightColor, HighlightHits, PageNumber};
+use crate::notebook::actions::export_notebook_book;
+use ryn_api::{
+    AnnotationKind, ApiResult, HighlightColor, HighlightHits, PageNumber, PartialBackend,
+};
 
 fn highlight(id: &str, color: HighlightColor, chapter: Option<&str>) -> Annotation {
     Annotation {
@@ -298,4 +302,54 @@ fn the_first_highlight_of_the_tab_says_the_buttons_before_the_list() {
         book_row_description(&yellow, 2, 2),
         "Yellow highlight, page 3"
     );
+}
+
+struct OneBook(BookDetail);
+
+impl PartialBackend for OneBook {
+    fn book(&self, _: &LibraryId, _: BookId) -> ApiResult<BookDetail> {
+        Ok(self.0.clone())
+    }
+}
+
+#[test]
+fn the_export_and_copy_all_give_the_page_that_the_list_shows() {
+    let texts = |state: &ViewState, detail: &BookDetail| {
+        let request = state
+            .export_request(BookId(7), ExportFormat::PlainText)
+            .expect("a library shows");
+        let export = export_notebook_book(&OneBook(detail.clone()), &request);
+        [
+            export.expect("the export").text,
+            state.highlights_copy_text().expect("the list shows"),
+        ]
+    };
+    let mut detail = middlemarch();
+    detail.row.id = BookId(7);
+    detail.annotations = vec![
+        highlight_at(1, 650, PageNumber::Estimated { page: 2, of: 32 }),
+        highlight_at(1, 650, PageNumber::Print("12".into())),
+    ];
+    let mut state = ViewState::default();
+    state.library.current = Some(library());
+    state.book.selected = Some(BookId(7));
+    state.build_highlights(&detail);
+    for text in texts(&state, &detail) {
+        assert!(text.contains("(~p. 2)"), "no layout is known:\n{text}");
+    }
+
+    let kept = page_starts(&[100, 1000], &counted_layout(&[0, 1]));
+    let asked = state.page_starts_request(BookId(7)).expect("a library");
+    state.apply_page_starts(asked, Some(kept));
+    for text in texts(&state, &detail) {
+        assert!(text.contains("(~p. 4)"), "{text}");
+        assert!(text.contains("(p. 12)"), "a printed page stays:\n{text}");
+    }
+
+    let mut counted = counted_layout(&[0, 1]);
+    counted.entry(1).or_default().starts = vec![0, 500];
+    remembered::put(layout_key(&[100, 1000], 1.0), &counted);
+    for text in texts(&state, &detail) {
+        assert!(text.contains("(~p. 3)"), "{text}");
+    }
 }

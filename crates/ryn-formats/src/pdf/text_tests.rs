@@ -69,3 +69,12 @@ fn extracts_text_operators() {
     );
     assert_eq!(text, "One two\nthree four five\nsix\nseven eight");
 }
+
+#[test]
+fn the_text_goes_on_after_ascii_image_data_without_white_space_before_ei() {
+    let doc = Document::load(b"%PDF-1.4\n1 0 obj << >> endobj").unwrap();
+    for image in ["/F /AHx ID 7f>EI", "/F [/A85 /Fl] ID J,~>EI"] {
+        let content = format!("BI /W 1 /H 1 {image} Q BT (after) Tj ET");
+        assert_eq!(page_text(&doc, content.as_bytes(), None), "after");
+    }
+}

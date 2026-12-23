@@ -1,4 +1,4 @@
-//! The allocator counts the bytes of the whole binary, so the binary has only this test.
+//! The allocator of this binary counts the bytes that it holds, so the binary has only this test.
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -89,8 +89,34 @@ fn file(prefix: &str, item: &str, items: usize, suffix: &str) -> Vec<u8> {
     data
 }
 
+fn file_of_a_shared_synset(synsets: usize, definition: &str) -> Vec<u8> {
+    let synset = format!(r#"<Synset id="shared"><Definition>{definition}</Definition></Synset>"#);
+    let entry = format!(
+        r#"<LexicalEntry id="many"><Lemma writtenForm="many" partOfSpeech="n"/>{}</LexicalEntry>{}"#,
+        r#"<Sense id="many-1" synset="shared"/>"#.repeat(1000),
+        synset.repeat(synsets)
+    );
+    file(&entry, "", 0, "")
+}
+
+fn install_takes_little_memory(data: Vec<u8>) {
+    let file_bytes = data.len();
+    let dir = tempfile::tempdir().unwrap();
+    let dictionary = WordNet::new(dir.path());
+    let peak = peak_of_install(&dictionary, &data);
+    drop(data);
+    assert!(
+        peak < 32 << 20,
+        "the install of a file of {file_bytes} bytes held {peak} bytes"
+    );
+    let entry = dictionary.entry("zoo").expect("the good entry of zoo");
+    assert_eq!(entry.parts[0].senses[0].text, "a park of animals");
+}
+
 #[test]
-fn sec_an_element_of_a_million_items_takes_the_memory_of_its_bounds() {
+fn sec_a_hostile_file_takes_the_memory_of_the_bounds() {
+    install_takes_little_memory(file_of_a_shared_synset(2_000, "x"));
+    install_takes_little_memory(file_of_a_shared_synset(1, &"x".repeat(60 << 10)));
     // A list of a million kept texts takes some 56 MB, far over the bound of 32 MB below.
     const ITEMS: usize = 1_000_000;
     let cases = [
@@ -108,17 +134,6 @@ fn sec_an_element_of_a_million_items_takes_the_memory_of_its_bounds() {
         ("", "", ""),
     ];
     for (prefix, item, suffix) in cases {
-        let data = file(prefix, item, ITEMS, suffix);
-        let file_bytes = data.len();
-        let dir = tempfile::tempdir().unwrap();
-        let dictionary = WordNet::new(dir.path());
-        let peak = peak_of_install(&dictionary, &data);
-        drop(data);
-        assert!(
-            peak < 32 << 20,
-            "the install of a file of {file_bytes} bytes held {peak} bytes"
-        );
-        let entry = dictionary.entry("zoo").expect("the good entry of zoo");
-        assert_eq!(entry.parts[0].senses[0].text, "a park of animals");
+        install_takes_little_memory(file(prefix, item, ITEMS, suffix));
     }
 }

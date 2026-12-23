@@ -6,8 +6,10 @@ use ryn_api::{
     Accent, Appearance, BookId, LineSpacing, PageTurn, ReaderFont, ReaderSettings, ReadingPosition,
     RenderBlock, Scheme,
 };
+use ryn_fixtures::books::{BookSpec, cbz};
 use ryn_fixtures::kobo::{KoboBook, KoboHighlight, write_device};
-use support::{Env, record_count};
+use ryn_store::StepClock;
+use support::{Env, START, record_count};
 
 const PIRANESI: BookId = BookId(7);
 
@@ -396,4 +398,53 @@ fn an_unknown_key_of_the_reader_settings_changes_nothing() {
         (ReaderFont::Charter, Some(21.0))
     );
     assert_eq!(env.core.appearance().unwrap(), Appearance::default());
+}
+
+#[test]
+fn a_page_turn_inside_the_same_percent_moves_the_last_read_date() {
+    let clock = StepClock::at(START, 1);
+    let env = Env::with_clock(clock.clone());
+    let lib = env.imported();
+    let turn = |book, position: &ReadingPosition| {
+        env.core.set_reading_position(&lib, book, position).unwrap();
+        env.core.book(&lib, book).unwrap().row
+    };
+    let spec = BookSpec::with_chapter_words("A Long Novel", &[10_000]);
+    let novel = env.add_new_book(&lib, "novel.epub", &spec);
+    let chapters = env.core.open_reader(&lib, novel).unwrap().chapters;
+    let place = |offset| ReadingPosition {
+        chapter: chapters[0].clone(),
+        offset,
+    };
+    let file = env.file("comic.cbz", &cbz("Night Tram", "Ines Okafor", 110));
+    let comic = env.core.add_books(&lib, &[file]).unwrap().added[0];
+    let pages = env.core.open_comic(&lib, comic).unwrap();
+
+    let turns = [
+        (novel, place(20_000), place(20_001)),
+        (comic, pages.position_of(11), pages.position_of(12)),
+    ];
+    for (book, page, next_page) in turns {
+        let before = turn(book, &page);
+        env.core.record_progress(&lib, PIRANESI, 30.0).unwrap();
+        env.core.record_progress(&lib, PIRANESI, 31.0).unwrap();
+
+        clock.advance(86_400);
+        let after = turn(book, &next_page);
+
+        assert_eq!(after.percent_read, before.percent_read);
+        let day_later = before.last_read.unwrap().0 + 86_400_000;
+        assert!(
+            after.last_read.unwrap().0 >= day_later,
+            "the last-read date of {} stays {:?}",
+            after.title,
+            after.last_read
+        );
+        let query = ryn_api::BookQuery {
+            sort: ryn_api::SortKey::LastRead,
+            descending: true,
+            ..ryn_api::BookQuery::default()
+        };
+        assert_eq!(env.core.list_books(&lib, &query).unwrap()[0].id, book);
+    }
 }

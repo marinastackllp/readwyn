@@ -924,6 +924,18 @@ impl ChapterText {
             .unwrap_or(self.len())
     }
 
+    pub fn shown_paragraphs(&self, range: Range<usize>) -> Range<usize> {
+        let mut start = self.paragraph_start(range.start);
+        while let Some(hidden) = start.checked_sub(1).and_then(|b| self.hidden_at(b)) {
+            start = self.paragraph_start(hidden.start);
+        }
+        let mut end = self.paragraph_end(range.end);
+        while let Some(hidden) = self.hidden_at(end) {
+            end = self.paragraph_end(hidden.end);
+        }
+        start..end
+    }
+
     #[cfg(test)]
     fn render(&self, range: Range<usize>, skip: &dyn Fn(&Link) -> bool) -> String {
         let mut out = Rendered::new(usize::MAX, usize::MAX);
@@ -1078,9 +1090,13 @@ impl ChapterText {
         }
     }
 
-    fn in_hidden(&self, at: usize) -> bool {
+    fn hidden_at(&self, at: usize) -> Option<&Range<usize>> {
         let next = self.hidden.partition_point(|h| h.end <= at);
-        self.hidden.get(next).is_some_and(|h| h.start <= at)
+        self.hidden.get(next).filter(|h| h.start <= at)
+    }
+
+    fn in_hidden(&self, at: usize) -> bool {
+        self.hidden_at(at).is_some()
     }
 
     fn shown_space(&self, at: usize) -> bool {

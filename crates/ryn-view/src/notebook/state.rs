@@ -8,6 +8,7 @@ use ryn_api::{
 };
 
 use crate::asks::Asks;
+use crate::book::highlights::ReaderLayoutPages;
 use crate::format::short_date;
 use crate::state::{NotebookView, Screen, ViewState};
 
@@ -95,11 +96,12 @@ pub struct NotebookBooksRequest {
     pub seq: u64,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ExportRequest {
     pub library: LibraryId,
     pub book: BookId,
     pub format: ExportFormat,
+    pub pages: Option<ReaderLayoutPages>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -466,21 +468,13 @@ impl NotebookState {
     pub fn apply_detail(&mut self, detail: BookDetail) {
         self.detail = Some(detail);
     }
-
-    pub fn export_request(
-        &self,
-        library: Option<LibraryId>,
-        format: ExportFormat,
-    ) -> Option<ExportRequest> {
-        Some(ExportRequest {
-            library: library?,
-            book: self.book?,
-            format,
-        })
-    }
 }
 
 impl ViewState {
+    pub fn notebook_export_request(&self, format: ExportFormat) -> Option<ExportRequest> {
+        self.export_request(self.notebook.book?, format)
+    }
+
     pub fn notebook_detail_reply(&self, asked: &NotebookSelect) -> NotebookDetailReply {
         if !self.notebook.detail_is_current(asked) {
             return NotebookDetailReply::Stale;

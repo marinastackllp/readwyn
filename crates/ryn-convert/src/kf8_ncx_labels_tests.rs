@@ -36,7 +36,10 @@ fn sec_a_long_kf8_ncx_label_is_cut() {
         .map(|k| ("", vec![(1, vec![k]), (3, vec![offsets[0]])]))
         .collect();
     let ncx = ncx_of(&book(&entries, &[&cncx]));
-    let kept: Vec<(usize, usize)> = ncx.iter().map(|e| (e.position, e.label.len())).collect();
+    let kept: Vec<(usize, usize)> = ncx
+        .iter()
+        .filter_map(|e| Some((e.position?, e.label.len())))
+        .collect();
     assert_eq!(
         kept,
         vec![(0, MAX_TOC_LABEL), (1, MAX_TOC_LABEL), (2, MAX_TOC_LABEL)]
@@ -52,6 +55,9 @@ fn sec_repeats_of_one_kf8_ncx_entry_give_one_entry() {
         .map(|_| ("", vec![(1, vec![0]), (3, vec![offsets[0]])]))
         .collect();
     let ncx = ncx_of(&book(&entries, &[&cncx]));
-    let kept: Vec<(usize, usize)> = ncx.iter().map(|e| (e.position, e.label.len())).collect();
+    let kept: Vec<(usize, usize)> = ncx
+        .iter()
+        .filter_map(|e| Some((e.position?, e.label.len())))
+        .collect();
     assert_eq!(kept, vec![(0, MAX_TOC_LABEL)]);
 }

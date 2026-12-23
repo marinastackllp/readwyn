@@ -1,3 +1,6 @@
+use ryn_parse::names::first_last;
+pub use ryn_parse::names::is_whole_name;
+
 pub fn is_suffix(word: &str) -> bool {
     ryn_parse::names::is_name_suffix(word)
 }
@@ -7,13 +10,14 @@ pub fn first_name_first(name: &str) -> String {
     if parts.iter().any(|part| part.is_empty()) {
         return name.to_owned();
     }
-    match parts.as_slice() {
-        [last, first] if !is_suffix(first) => format!("{first} {last}"),
-        [last, first, suffix] if !is_suffix(first) && is_suffix(suffix) => {
-            format!("{first} {last}, {suffix}")
+    let shown = match parts.as_slice() {
+        [_, _] => first_last(name),
+        [last, first, suffix] if is_suffix(suffix) => {
+            first_last(&format!("{last}, {first}")).map(|shown| format!("{shown}, {suffix}"))
         }
-        _ => name.to_owned(),
-    }
+        _ => None,
+    };
+    shown.unwrap_or_else(|| name.to_owned())
 }
 
 #[cfg(test)]

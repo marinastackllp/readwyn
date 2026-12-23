@@ -47,6 +47,7 @@ pub fn row(id: u64, title: &str, authors: &[&str]) -> BookRow {
         thumb_path: None,
         highlights: 0,
         notes: 0,
+        reviewed: false,
         series_group: None,
     }
 }
@@ -232,6 +233,7 @@ pub struct Fake {
     pub deleted_highlights: Shared<String>,
     pub command_line_folders: Shared<PathBuf>,
     pub restore_fails: Arc<Mutex<bool>>,
+    pub book_fails: Arc<Mutex<bool>>,
     pub saves_fail: Arc<Mutex<bool>>,
     pub update_fails: Arc<Mutex<bool>>,
     pub page_failures: Arc<Mutex<HashMap<u32, u32>>>,
@@ -252,6 +254,8 @@ pub struct Fake {
     pub splits: Arc<Mutex<Vec<SplitRequest>>>,
     pub health: Option<ryn_api::health::LibraryHealth>,
     pub merge_plan: Option<ryn_api::health::MergePlan>,
+    pub health_merges: Shared<ryn_api::health::BookMerge>,
+    pub health_fixes: Shared<Vec<ryn_api::health::FixChange>>,
     pub findings: Vec<ryn_api::health::Findings>,
     pub ignored: Arc<Mutex<Vec<(BookId, ryn_api::health::Check)>>>,
     pub shown_again: Arc<Mutex<Vec<(BookId, ryn_api::health::Check)>>>,
@@ -273,6 +277,7 @@ pub struct Fake {
     pub timer_calls: Arc<Mutex<Vec<&'static str>>>,
     pub jobs: Shared<Job>,
     pub spine_preview: Option<SpinePreview>,
+    pub metadata: Option<MetadataLookup>,
     pub spine_sources: Arc<Mutex<Vec<SpineSource>>>,
     pub cover_sources: Arc<Mutex<Vec<CoverSource>>>,
     pub speak_languages: BTreeMap<String, SpeakLanguage>,
@@ -350,6 +355,7 @@ impl Fake {
             deleted_highlights: Arc::default(),
             command_line_folders: Arc::default(),
             restore_fails: Arc::default(),
+            book_fails: Arc::default(),
             saves_fail: Arc::default(),
             update_fails: Arc::default(),
             stats: None,
@@ -368,6 +374,8 @@ impl Fake {
             splits: Arc::default(),
             health: None,
             merge_plan: None,
+            health_merges: Arc::default(),
+            health_fixes: Arc::default(),
             findings: Vec::new(),
             taller_cover: None,
             taller_cover_asked: Arc::default(),
@@ -389,6 +397,7 @@ impl Fake {
             timer_calls: Arc::default(),
             jobs: Arc::default(),
             spine_preview: None,
+            metadata: None,
             spine_sources: Arc::default(),
             cover_sources: Arc::default(),
             speak_languages: BTreeMap::new(),
@@ -654,6 +663,16 @@ impl ryn_api::PartialBackend for Fake {
             replaces: None,
         })
     }
+    fn lookup_metadata(
+        &self,
+        _: &LibraryId,
+        _: BookId,
+        _: Option<&FetchQuery>,
+    ) -> ApiResult<MetadataLookup> {
+        self.metadata
+            .clone()
+            .ok_or_else(|| ApiError::other("no details"))
+    }
     fn speak_settings(&self, languages: &[String]) -> ApiResult<SpeakSettings> {
         Ok(SpeakSettings {
             languages: languages
@@ -745,6 +764,9 @@ impl ryn_api::PartialBackend for Fake {
         Ok(self.accessibility.clone())
     }
     fn book(&self, _: &LibraryId, book: BookId) -> ApiResult<BookDetail> {
+        if *self.book_fails.lock().unwrap() {
+            return Err(ApiError::other("The other computer is offline."));
+        }
         self.details
             .lock()
             .unwrap()
@@ -1104,7 +1126,7 @@ impl ryn_api::PartialBackend for Fake {
             color: new.color,
             note: new.note.clone(),
         });
-        let made = highlight("made", "c.xhtml");
+        let made = anchored("made", new.start, new.end, new.color);
         for detail in self.details.lock().unwrap().iter_mut() {
             if detail.row.id == book {
                 detail.annotations.push(made.clone());
@@ -1250,7 +1272,16 @@ impl ryn_api::PartialBackend for Fake {
                 reads: 0,
                 highlights: 0,
                 identifiers: Vec::new(),
+                reading: Vec::new(),
             }))
+    }
+    fn merge_duplicates(&self, _: &LibraryId, merge: &ryn_api::health::BookMerge) -> ApiResult<()> {
+        self.health_merges.lock().unwrap().push(merge.clone());
+        self.saves()
+    }
+    fn apply_fix(&self, _: &LibraryId, changes: &[ryn_api::health::FixChange]) -> ApiResult<()> {
+        self.health_fixes.lock().unwrap().push(changes.to_vec());
+        self.saves()
     }
     fn edit_details(&self, _: &LibraryId, book: BookId, edit: &BookEdit) -> ApiResult<EditReport> {
         self.saves()?;

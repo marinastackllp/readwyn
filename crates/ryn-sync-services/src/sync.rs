@@ -813,11 +813,17 @@ pub(crate) fn exchange(
             on_service.status = ryn_sync::status_of_new_book(sent);
         }
         // The service gives only the start of a long review. With the start in the base, the next
-        // sync would take the rest as a change of the library, and send the review again.
-        if !p.plan.to_service.contains(&ServiceField::Review)
-            && shown.same_on_service(&on_service, &ServiceField::Review)
+        // sync would send an unchanged review again.
+        let whole = if !p.plan.to_service.contains(&ServiceField::Review) {
+            Some(&shown)
+        } else if sent.contains(&ServiceField::Review) || from.contains(&ServiceField::Review) {
+            None
+        } else {
+            p.candidate.base.as_ref().map(|b| &b.state)
+        };
+        if let Some(whole) = whole.filter(|w| w.same_on_service(&on_service, &ServiceField::Review))
         {
-            on_service.take(&ServiceField::Review, &shown);
+            on_service.take(&ServiceField::Review, whole);
         }
         let mut to_library = p.plan.from_service;
         // A date read that the library cannot take yet comes when the book is read. In the base, it

@@ -38,6 +38,14 @@ many-remove-go = { $subject }이(가) 파일과 함께 제거됩니다.
 many-remove-go-highlights = { $subject }이(가) 파일 및 하이라이트 { $highlights ->
    *[other] { $highlights }개
 }와 함께 제거됩니다.
+many-remove-go-reviews = { $subject }이(가) 파일 및 { $reviews ->
+   *[other] 리뷰
+}와 함께 제거됩니다.
+many-remove-go-highlights-reviews = { $subject }이(가) 파일, 하이라이트 { $highlights ->
+   *[other] { $highlights }개
+} 및 { $reviews ->
+   *[other] 리뷰
+}와 함께 제거됩니다.
 many-remove-copies-stay = { $kind }에 있는 사본은 그대로 남습니다.
 many-remove-cant-undo = 제거한 후 표시되는 알림에서 몇 초 동안 실행 취소할 수 있습니다. 그 후에는 복원할 수 없습니다. 서재의 공간을 확보하면 책의 데이터가 디스크에서 삭제됩니다.
 many-remove-button = { $books } 제거

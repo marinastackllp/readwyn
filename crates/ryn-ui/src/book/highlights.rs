@@ -139,17 +139,7 @@ impl LibraryWindow {
                 );
         }
         list = list.child(chips);
-        let pages = self.state.library.current.as_ref().and_then(|library| {
-            let target = ryn_view::book::BookTarget {
-                library: library.clone(),
-                book,
-            };
-            ryn_view::book::highlights::book_layout_pages(
-                library,
-                book,
-                self.state.book.page_starts_of(&target),
-            )
-        });
+        let pages = self.state.highlight_pages(book);
         let total = sections.total();
         // The rows of each chapter are a list of their own: Orca counts the place of a row from the
         // nodes of its parent. With the chips and the titles in it, the only highlight is "34 of
@@ -725,9 +715,7 @@ impl LibraryWindow {
         cx: &mut Context<Self>,
     ) {
         self.desk.menu = None;
-        let Some(request) =
-            ryn_view::book::highlights::export_request(self.library(), book, format)
-        else {
+        let Some(request) = self.state.export_request(book, format) else {
             cx.notify();
             return;
         };

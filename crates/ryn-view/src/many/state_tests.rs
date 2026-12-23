@@ -20,6 +20,7 @@ fn row(id: u64) -> BookRow {
         thumb_path: None,
         highlights: 0,
         notes: 0,
+        reviewed: false,
         series_group: None,
     }
 }
@@ -163,6 +164,24 @@ fn the_first_shelf_of_the_menu_says_what_comes_after_the_shelves() {
 }
 
 #[test]
+fn the_heading_of_the_edit_names_no_author_of_books_without_one() {
+    let mut state = state_with_books();
+    for row in &mut state.library.rows[..2] {
+        row.authors = vec!["Unknown".into()];
+    }
+    state.library.rows[2].authors = vec!["Jane Austen".into()];
+    let heading = |state: &ViewState| {
+        let (_, draft) = state.open_edit_many_request().unwrap();
+        draft.apply_open_edit_many(shared()).heading
+    };
+    state.selection.toggle(BookId(1));
+    state.selection.toggle(BookId(2));
+    assert_eq!(heading(&state), "2 books");
+    state.selection.toggle(BookId(3));
+    assert_eq!(heading(&state), "3 books · Jane Austen");
+}
+
+#[test]
 fn the_remove_alert_names_the_selected_books() {
     let mut state = state_with_books();
     state.selection.toggle(BookId(1));
@@ -174,6 +193,30 @@ fn the_remove_alert_names_the_selected_books() {
         "“Book 1” and “Book 2” go, with their files. The toast after the removal offers Undo for a few seconds. Then you can’t bring them back. Their data leaves the disk when you free the space of the library."
     );
     assert_eq!(button, "Remove 2 books");
+}
+
+#[test]
+fn the_remove_alert_names_the_reviews_of_the_selected_books() {
+    let mut state = state_with_books();
+    let goes = |state: &ViewState| {
+        let (_, text, _) = state.remove_selection_alert();
+        text.split(" The toast").next().unwrap().to_owned()
+    };
+    state.library.rows[2].reviewed = true;
+    state.selection.toggle(BookId(1));
+    state.selection.toggle(BookId(2));
+    assert_eq!(goes(&state), "“Book 1” and “Book 2” go, with their files.");
+    state.library.rows[0].reviewed = true;
+    assert_eq!(
+        goes(&state),
+        "“Book 1” and “Book 2” go, with their files and your review."
+    );
+    state.library.rows[1].reviewed = true;
+    state.library.rows[1].highlights = 9;
+    assert_eq!(
+        goes(&state),
+        "“Book 1” and “Book 2” go, with their files, 9 highlights and your reviews."
+    );
 }
 
 #[test]
@@ -306,4 +349,54 @@ fn no_selection_left_the_list_without_a_bar_before() {
     state.set_rows(vec![row(3)], ryn_api::Facets::default());
     assert!(!state.selection_left_the_list(1));
     assert!(!state.selection_left_the_list(0));
+}
+
+#[test]
+fn the_footer_names_the_device_only_for_a_change_that_a_send_carries() {
+    use crate::many::ManyField;
+    let sheet = |kind: ryn_api::DeviceKind, formats: [Format; 2]| {
+        let mut state = state_with_books();
+        for (row, format) in state.library.rows.iter_mut().zip(formats) {
+            row.formats = vec![format];
+        }
+        state.sync.set_devices(vec![ryn_api::DeviceInfo {
+            name: "E-reader".into(),
+            model: Some(format!("{} Model", kind.maker())),
+            kind,
+            ..Default::default()
+        }]);
+        state.sync.device_contents = Some(ryn_api::DeviceContents {
+            in_library: vec![BookId(1), BookId(2)],
+            ..Default::default()
+        });
+        state.selection.toggle(BookId(1));
+        state.selection.toggle(BookId(2));
+        let (_, draft) = state.open_edit_many_request().unwrap();
+        draft.apply_open_edit_many(shared())
+    };
+    let books = [Format::Epub, Format::Epub];
+
+    let mut form = sheet(ryn_api::DeviceKind::Kobo, books);
+    form.set_mode(ManyField::Tags, crate::many::Mode::Add);
+    form.tags.names.push("To sort".into());
+    form.published = "1871".into();
+    assert_eq!(form.changes(), 2);
+    assert_eq!(form.summary_parts().1, None);
+    form.series = "Classics".into();
+    assert_eq!(
+        form.summary_parts().1.as_deref(),
+        Some(
+            "2 of these books are on your Kobo. They keep the old details until you send them again."
+        )
+    );
+
+    let mut form = sheet(ryn_api::DeviceKind::Kindle, books);
+    form.series = "Classics".into();
+    assert_eq!(form.summary_parts().1, None);
+    form.authors.names.push("George Eliot".into());
+    assert!(form.summary_parts().1.is_some());
+
+    let mut form = sheet(ryn_api::DeviceKind::Kobo, [Format::Cbz, Format::Cbz]);
+    form.series = "Classics".into();
+    assert_eq!(form.summary_parts().1, None);
 }

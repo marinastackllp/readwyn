@@ -5,11 +5,9 @@ use super::*;
 use std::sync::mpsc;
 use std::time::Duration;
 
-const CHARS: usize = 300_000;
-
-#[test]
-fn sentences_of_a_long_dotted_run_end_in_time() {
-    let text = "a.".repeat(CHARS / 2);
+fn sentences_in_time(text: String) -> Vec<Sentence> {
+    let start: String = text.chars().take(8).collect();
+    let chars = text.chars().count();
     let chapter = RenderChapter {
         index: 0,
         path: "c0.xhtml".to_owned(),
@@ -25,7 +23,7 @@ fn sentences_of_a_long_dotted_run_end_in_time() {
             ..TextBlock::default()
         })],
         highlights: Vec::new(),
-        length: CHARS as u32,
+        length: chars as u32,
         ..Default::default()
     };
 
@@ -33,16 +31,30 @@ fn sentences_of_a_long_dotted_run_end_in_time() {
     std::thread::Builder::new()
         .stack_size(64 * 1024 * 1024)
         .spawn(move || {
-            let _ = tx.send(chapter_sentences(&chapter).len());
+            let _ = tx.send(chapter_sentences(&chapter));
         })
         .expect("the thread starts");
-    let sentences = rx
-        .recv_timeout(Duration::from_secs(10))
+    rx.recv_timeout(Duration::from_secs(10))
         .unwrap_or_else(|_| {
             panic!(
-                "the sentences of a paragraph of {CHARS} characters (`a.` repeated, no space) \
-             did not end in 10 s"
+                "the sentences of a paragraph of {chars} characters (`{start}…`) did not end in 10 s"
             )
-        });
-    assert!(sentences > 0, "the paragraph gives sentences to speak");
+        })
+}
+
+#[test]
+fn sentences_of_a_long_dotted_run_end_in_time() {
+    let sentences = sentences_in_time("a.".repeat(150_000));
+    assert!(
+        !sentences.is_empty(),
+        "the paragraph gives sentences to speak"
+    );
+}
+
+#[test]
+fn sentences_of_a_paragraph_full_of_note_marks_end_in_time() {
+    let sentences = sentences_in_time("a[1][2]".repeat(200_000));
+    let letters: usize = sentences.iter().map(|s| s.text.len()).sum();
+    assert_eq!(letters, 200_000);
+    assert!(sentences.iter().all(|s| !s.text.contains('[')));
 }

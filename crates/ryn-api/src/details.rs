@@ -171,6 +171,13 @@ pub fn pubdate_help() -> &'static str {
 }
 
 pub fn parse_pubdate(text: &str) -> Result<Option<String>, String> {
+    parse_pubdate_with(text, month_name)
+}
+
+fn parse_pubdate_with(
+    text: &str,
+    month_name: impl Fn(usize) -> Option<&'static str>,
+) -> Result<Option<String>, String> {
     let text = text.trim();
     if text.is_empty() {
         return Ok(None);
@@ -182,7 +189,12 @@ pub fn parse_pubdate(text: &str) -> Result<Option<String>, String> {
             .flatten()
     };
     let month = |word: &str| -> Option<u32> {
-        let word = word.trim_end_matches('.').to_lowercase();
+        let plain = |name: &str| name.trim_end_matches('.').to_lowercase();
+        let word = plain(word);
+        let shown = (1..=12).find(|m| month_name(*m).is_some_and(|name| plain(name) == word));
+        if let Some(month) = shown {
+            return Some(month as u32);
+        }
         if word.len() < 3 {
             return None;
         }
@@ -402,9 +414,8 @@ fn pubdate_with(stored: &str, space: &str, month: fn(&'static str) -> &'static s
 
 pub fn parse_page_count(text: &str) -> Result<Option<u32>, String> {
     let text = text.trim();
-    let digits: String = text
-        .strip_prefix('~')
-        .unwrap_or_else(|| without_estimate_mark(text))
+    let digits: String = without_estimate_mark(text)
+        .unwrap_or(text)
         .trim()
         .chars()
         .filter(|c| *c != ',')
@@ -418,15 +429,21 @@ pub fn parse_page_count(text: &str) -> Result<Option<u32>, String> {
         .map_err(|_| ryn_text::text!("details-pages-help").to_owned())
 }
 
-fn without_estimate_mark(text: &str) -> &str {
+pub(crate) fn parse_estimate(text: &str) -> Option<u32> {
+    let text = text.trim();
+    without_estimate_mark(text)?;
+    parse_page_count(text).ok()?
+}
+
+fn without_estimate_mark(text: &str) -> Option<&str> {
+    if let Some(count) = text.strip_prefix('~') {
+        return Some(count);
+    }
     const COUNT: char = '\u{FFFC}';
     let form = ryn_text::text!("format-page-count-estimated", pages = COUNT.to_string());
-    let Some((before, after)) = form.split_once(COUNT) else {
-        return text;
-    };
+    let (before, after) = form.split_once(COUNT)?;
     text.strip_prefix(before.trim())
         .and_then(|rest| rest.strip_suffix(after.trim()))
-        .unwrap_or(text)
 }
 
 pub fn parse_series_index(text: &str) -> Result<Option<f64>, String> {

@@ -22,6 +22,7 @@ fn strip_of(status: Option<ReadingStatus>, percent: Option<f32>) -> CoverStrip {
         thumb_path: None,
         highlights: 0,
         notes: 0,
+        reviewed: false,
         series_group: None,
     }
     .cover_strip()

@@ -201,6 +201,9 @@ reader-highlights-none = Nog geen markeringen
 reader-highlights-empty-line = Selecteer woorden op de pagina en kies daarna een kleur.
 reader-highlights-empty-private = Bij privé lezen worden geen markeringen gemaakt.
 reader-highlights-none-spoken = Nog geen markeringen. { $line }
+reader-highlights-not-loaded = De markeringen konden niet worden geladen
+reader-highlights-not-loaded-spoken = De markeringen konden niet worden geladen. { $reason }
+reader-highlights-try-again = Probeer opnieuw
 reader-highlights-export = Exporteer
 reader-highlights-open-in-notebook = Open in Notitieboek
 

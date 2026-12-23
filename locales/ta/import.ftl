@@ -23,7 +23,7 @@ import-failed = { $name } தோல்வியடைந்தது: { $reason 
 import-more-failed = மேலும் தோல்வியடைந்தவை: { $count }.
 import-the-library = நூலகம்
 
-import-drop-accepted = { -brand-name } EPUB, MOBI, AZW3, PDF, OEB கோப்புகளையும் CBZ, CB7, CBT காமிக்ஸையும் சேர்க்கும், மேலும் MOBI, AZW3-ஐ EPUB 3 ஆக மாற்றும்.
+import-drop-accepted = { -brand-name } EPUB, MOBI, AZW3, PDF, OEB கோப்புகளையும் CBZ, CB7, CBT காமிக்ஸையும் சேர்க்கும், மேலும் MOBI, AZW3, PDF, OEB-ஐ EPUB 3 ஆக மாற்றும்.
 import-drop-unsaved = முதலில் உங்கள் மாற்றங்களைச் சேமிக்கவும் அல்லது ரத்துசெய்யவும்
 import-drop-no-library = புத்தகங்களைச் சேர்க்க ஒரு நூலகத்தைத் திறக்கவும்
 import-drop-no-library-note = முதலில் ஒரு நூலகத்தை உருவாக்கவும் அல்லது calibre-இலிருந்து ஒன்றை இறக்குமதிசெய்யவும்.
@@ -69,7 +69,7 @@ import-keep-ids = புத்தக ID-களும் அடையாளங்
 import-keep-ratings = மதிப்பீடுகளும் மதிப்புரைகளும்
 import-keep-kobo = Kobo வாசிப்புத் தரவு
 import-keep-goodreads = Goodreads அலமாரிகளும் தேதிகளும்
-import-keep-converted = EPUB 3 ஆக மாற்றப்பட்ட MOBI, AZW3
+import-keep-converted = EPUB 3 ஆக மாற்றப்பட்ட MOBI, AZW3, PDF
 import-choose = தேர்வுசெய்…
 import-choose-name = வேறொரு calibre நூலகத்தைத் தேர்வுசெய்…
 import-choose-spoken = இப்போதைய calibre நூலகம்: { $folder }
