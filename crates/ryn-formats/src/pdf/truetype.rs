@@ -420,7 +420,12 @@ impl TrueType {
         let mac = mac_at.map(|offset| subtable(cmap, offset as usize, &mut budget));
         let mut unicode = HashMap::new();
         for offset in unicode_at {
-            for (code, glyph) in subtable(cmap, offset as usize, &mut budget) {
+            let mut codes: Vec<(u32, u16)> = subtable(cmap, offset as usize, &mut budget)
+                .into_iter()
+                .collect();
+            // The converter removes U+00AD, which often has the glyph of the hyphen: the lower code wins.
+            codes.sort_unstable();
+            for (code, glyph) in codes {
                 if let Some(c) = char::from_u32(code) {
                     unicode.entry(glyph).or_insert(c);
                 }
@@ -508,3 +513,7 @@ mod truetype_format_4_time_tests;
 #[cfg(test)]
 #[path = "truetype_format_12_glyph_range_tests.rs"]
 mod truetype_format_12_glyph_range_tests;
+
+#[cfg(test)]
+#[path = "truetype_shared_glyph_tests.rs"]
+mod truetype_shared_glyph_tests;
