@@ -671,6 +671,44 @@ pub fn targets(
     out
 }
 
+/// The number of the flow that a `kindle:flow:` URI names.
+fn flow_number(uri: &str) -> Option<usize> {
+    let rest = uri.trim().strip_prefix("kindle:flow:")?;
+    let n: String = rest
+        .chars()
+        .take_while(|c| c.is_ascii_alphanumeric())
+        .collect();
+    base32(&n)
+}
+
+/// The most bytes of SVG flows that the converter puts into the chapters of one book
+/// (4 MiB). The SVG around a picture has some hundred bytes, and a crafted text can name
+/// one large flow at thousands of places.
+const MAX_INLINE_SVG: usize = 4 << 20;
+
+/// The `svg` element of the SVG flow `flow`, in place of the `img` that names the flow. A
+/// flow with text gives `None`, because its text is not part of the text of the chapter,
+/// and so does a flow with an `img`, which can name a flow again.
+fn inline_svg(flow: &str, img: &Element) -> Option<Element> {
+    let mut svg = html::parse(flow).into_iter().find_map(|node| match node {
+        Node::Element(e) if e.name == "svg" => Some(e),
+        _ => None,
+    })?;
+    let mut has_img = false;
+    html::for_each_element(&mut svg.children, &mut |e| has_img |= e.name == "img");
+    // `take_head` removes a `title`, which is no text of the chapter.
+    let (shown, _) = html::take_head(vec![Node::Element(svg.clone())]);
+    if has_img || html::has_text(&shown) {
+        return None;
+    }
+    for (from, to) in [("id", "id"), ("alt", "aria-label")] {
+        if let Some(value) = img.attr(from).filter(|v| !v.trim().is_empty()) {
+            svg.set_attr(to, value);
+        }
+    }
+    Some(svg)
+}
+
 /// Rewrites `kindle:` URIs: positions become anchors, resources and flows become paths
 /// relative to `from` (a folder relative to [`DIR`]).
 pub fn rewrite_uri(
@@ -698,12 +736,8 @@ pub fn rewrite_uri(
         let path = resources.get(&base32(&n)?)?;
         return Some(relative(from, &format!("{DIR}{path}")));
     }
-    if let Some(rest) = uri.strip_prefix("kindle:flow:") {
-        let n: String = rest
-            .chars()
-            .take_while(|c| c.is_ascii_alphanumeric())
-            .collect();
-        let path = flows.get(&base32(&n)?)?;
+    if let Some(n) = flow_number(uri) {
+        let path = flows.get(&n)?;
         return Some(relative(from, &format!("{DIR}{path}")));
     }
     None
@@ -802,7 +836,7 @@ pub fn convert(section: &Section, file: &[u8]) -> Result<Book, ConvertError> {
             format!("{STYLES}flow{i:04}.css")
         };
         flow_paths.insert(i, path.clone());
-        flow_resources.push((path, is_svg, text.into_owned()));
+        flow_resources.push((i, path, is_svg, text.into_owned()));
     }
 
     let paths: std::collections::HashSet<String> = resource_paths
@@ -812,10 +846,31 @@ pub fn convert(section: &Section, file: &[u8]) -> Result<Book, ConvertError> {
         .collect();
     let known = paths.iter().map(|p| format!("{DIR}{p}")).collect();
     let text_dir = format!("{DIR}{TEXT}");
+    // An EPUB reader draws no SVG file that names another file, so the SVG around a picture
+    // of the book goes into the chapter.
+    let wrappers: HashMap<usize, &str> = flow_resources
+        .iter()
+        .filter(|(_, _, is_svg, text)| *is_svg && text.contains("kindle:embed:"))
+        .map(|(i, _, _, text)| (*i, text.as_str()))
+        .collect();
+    let mut inline_left = MAX_INLINE_SVG;
     let mut documents = Vec::new();
     for html in &marked {
         let source = section.decode(html);
-        let (mut nodes, head) = html::take_head(html::parse(&source));
+        let mut nodes = html::parse(&source);
+        html::for_each_element(&mut nodes, &mut |e| {
+            if e.name == "img"
+                && let Some(n) = e.attr("src").and_then(flow_number)
+                && let Some(flow) = wrappers.get(&n)
+                && let Some(left) = inline_left.checked_sub(flow.len())
+            {
+                inline_left = left;
+                if let Some(svg) = inline_svg(flow, e) {
+                    *e = svg;
+                }
+            }
+        });
+        let (mut nodes, head) = html::take_head(nodes);
         html::for_each_element(&mut nodes, &mut |e| {
             for attr in ["href", "src", "xlink:href", "data"] {
                 if let Some(v) = e.attr(attr).map(str::to_owned)
@@ -935,7 +990,7 @@ pub fn convert(section: &Section, file: &[u8]) -> Result<Book, ConvertError> {
     }
     let styles_dir = format!("{DIR}{STYLES}");
     let images_dir = format!("{DIR}{IMAGES}");
-    for (path, is_svg, text) in flow_resources {
+    for (_, path, is_svg, text) in flow_resources {
         let from = if is_svg { &images_dir } else { &styles_dir };
         let text = rewrite_css(&text, &assembled, from, &resource_paths, &flow_paths);
         let text = if is_svg {
@@ -1044,3 +1099,7 @@ mod kf8_lost_toc_entries_tests;
 #[cfg(test)]
 #[path = "kf8_many_parts_tests.rs"]
 mod kf8_many_parts_tests;
+
+#[cfg(test)]
+#[path = "kf8_svg_pictures_tests.rs"]
+mod kf8_svg_pictures_tests;
