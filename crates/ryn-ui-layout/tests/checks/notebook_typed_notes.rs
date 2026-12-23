@@ -379,3 +379,24 @@ fn a_note_that_opened_again_is_stored_by_the_next_leave_without_more_typing() {
         "the stored text opens no editor"
     );
 }
+
+/// The app quits, or the window closes, with the editor open: the library gets the note, once.
+#[test]
+fn a_typed_note_is_stored_when_the_app_quits_or_the_window_closes() {
+    for quit in [true, false] {
+        let mut cx = TestAppContext::single();
+        let notes = Notes::default();
+        let (view, vcx) = open_notes(&mut cx, &notes);
+        in_the_notebook(&view, vcx);
+        type_note(&view, vcx, NOTE);
+        if quit {
+            // The app context, not `vcx`: the quit frees the test context of the window.
+            cx.quit();
+        } else {
+            drop(view);
+            vcx.update(|window, _| window.remove_window());
+            vcx.run_until_parked();
+        }
+        notes.has_the_note();
+    }
+}

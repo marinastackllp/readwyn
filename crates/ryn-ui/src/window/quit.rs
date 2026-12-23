@@ -31,7 +31,8 @@ pub(crate) fn close_window(window: &mut Window, cx: &mut App) {
 
 impl LibraryWindow {
     /// Stores what the window still holds when it closes or the app quits: the text of the
-    /// note editor of the reader, and the changes of the held toasts. No call can wait for its
+    /// note editor of the reader, the reviews that wait for their save, the text of the note
+    /// editors of the highlights, and the changes of the held toasts. No call can wait for its
     /// reply then: each store runs at once.
     pub(super) fn store_at_end(&mut self, cx: &mut Context<Self>) {
         let release = cx.on_release(|this, cx| this.store_now(cx));
@@ -47,6 +48,8 @@ impl LibraryWindow {
         if let Some(reader) = &self.reader {
             reader.update(cx, |reader, cx| reader.store_note_at_end(cx));
         }
+        self.store_reviews_at_end(cx);
+        self.store_typed_notes_at_end(cx);
         self.run_held_now();
     }
 
