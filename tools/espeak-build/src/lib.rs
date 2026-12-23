@@ -1,17 +1,4 @@
 //! Builds espeak-ng and its data from the pinned source.
-//!
-//! Readwyn runs espeak-ng as a separate program and does not link it: espeak-ng is a project
-//! of its own, with its own licence, GPL-3.0 (`README.md`, "Licence";
-//! `docs/information/listening.md`, "Downloads, licences, and the clean room").
-//! The app carries only the program: `tools/make-app` puts it into
-//! `Contents/Helpers/espeak-ng`, and `tools/make-linux-packages` into
-//! `/usr/lib/readwyn/espeak-ng`. The data comes with each download of voices, from
-//! readwyn.com ([`publish`]).
-//!
-//! The steps: download the source of [`VERSION`] and check its SHA-256, unpack it,
-//! compile the program with `clang` (no CMake), then compile the intonations, the
-//! phonemes, and each dictionary with the new program. Audio output is off: Readwyn only
-//! asks for IPA (`-q --ipa`).
 
 use std::fs;
 use std::io::Read;
@@ -20,28 +7,21 @@ use std::process::Command;
 
 pub mod pronunciation;
 
-/// The version of espeak-ng.
 pub const VERSION: &str = "1.52.0";
-/// The source archive of [`VERSION`].
 pub const SOURCE_URL: &str =
     "https://github.com/espeak-ng/espeak-ng/archive/refs/tags/1.52.0.tar.gz";
-/// The SHA-256 of [`SOURCE_URL`].
 pub const SOURCE_SHA256: &str = "bb4338102ff3b49a81423da8a1a158b420124b055b60fa76cfb4b18677130a23";
-/// The public repository of the Corresponding Source of the program that Readwyn ships: a
-/// fork of espeak-ng. Its branch `readwyn` is the tag [`VERSION`] of espeak-ng, without
-/// changes, with the folder `readwyn/`: a copy of `tools/espeak-build/` and of
-/// `crates/ryn-hash/`, and manifests that build them outside the workspace.
-/// `/acknowledgements/` of readwyn.com links to [`SOURCE_TAG`].
+/// The Corresponding Source of the program that Readwyn ships. Its branch `readwyn` is the tag
+/// [`VERSION`] of espeak-ng, without changes, with a copy of `tools/espeak-build/` and of
+/// `crates/ryn-hash/` in the folder `readwyn/`.
 pub const SOURCE_REPOSITORY: &str = "https://github.com/marinastackllp/espeak-ng";
-/// The tag of [`SOURCE_REPOSITORY`] with the source of this build: `readwyn-<VERSION>-<n>`.
-/// A change of [`VERSION`], or a change of this tool that changes a program of a release,
-/// gets a new tag before the release: copy the two folders into `readwyn/` of the
-/// branch `readwyn`, commit, push the tag with the next `<n>`, and name it here. A tag never
-/// moves: a copy of the program names it ([`source_note`]).
+/// A change of [`VERSION`], or a change of this tool that changes a program of a release, gets a
+/// new tag before the release: `readwyn-<VERSION>-<n>`. Copy the two folders into the branch
+/// `readwyn`, and push the tag.
+/// A tag never moves: a copy of the program names it ([`source_note`]). `/acknowledgements/` of
+/// readwyn.com links to it.
 pub const SOURCE_TAG: &str = "readwyn-1.52.0-1";
 
-/// The sources of the library, of `src/libespeak-ng/` (the build list of [`VERSION`]
-/// without the parts for audio, MBROLA, and asynchronous speech).
 const LIBRARY: &[&str] = &[
     "common.c",
     "mnemonics.c",
@@ -73,7 +53,6 @@ const LIBRARY: &[&str] = &[
     "klatt.c",
 ];
 
-/// The sources of `src/ucd-tools/src/`.
 const UCD: &[&str] = &[
     "case.c",
     "categories.c",
@@ -83,14 +62,10 @@ const UCD: &[&str] = &[
     "tostring.c",
 ];
 
-/// The `config.h` of the build: no audio output, no MBROLA, no asynchronous speech,
-/// and Klatt as in the default build.
 pub fn config_h(version: &str) -> String {
     config_h_for(Target::Mac, version)
 }
 
-/// The `config.h` of the build of `target`. The C runtime of Windows has no `mkstemp`, and
-/// it warns of the POSIX names that espeak-ng uses.
 pub fn config_h_for(target: Target, version: &str) -> String {
     let windows = if target == Target::Windows {
         "#define _CRT_SECURE_NO_WARNINGS\n#define _CRT_NONSTDC_NO_DEPRECATE\n"
@@ -110,8 +85,6 @@ pub fn config_h_for(target: Target, version: &str) -> String {
     )
 }
 
-/// The dictionaries of `dictsource`: each name with a file `<name>_rules` and a file
-/// `<name>_list`, sorted.
 pub fn dictionaries(dictsource: &Path) -> Result<Vec<String>, String> {
     let mut out = Vec::new();
     for entry in fs::read_dir(dictsource).map_err(|e| format!("{}: {e}", dictsource.display()))? {
@@ -127,8 +100,6 @@ pub fn dictionaries(dictsource: &Path) -> Result<Vec<String>, String> {
     Ok(out)
 }
 
-/// The files that the dictionary `name` compiles from: its rules, its list, the extra
-/// list (`extra/<name>_listx`, else `<name>_listx`), and its emoji, where they exist.
 pub fn dictionary_files(dictsource: &Path, name: &str) -> Vec<PathBuf> {
     let mut files = vec![
         dictsource.join(format!("{name}_rules")),
@@ -148,7 +119,6 @@ pub fn dictionary_files(dictsource: &Path, name: &str) -> Vec<PathBuf> {
     files
 }
 
-/// The source archive in `downloads`, downloaded if it is missing or wrong.
 pub fn fetch(downloads: &Path) -> Result<PathBuf, String> {
     let path = downloads.join(format!("espeak-ng-{VERSION}.tar.gz"));
     if fs::read(&path).is_ok_and(|bytes| ryn_hash::sha256_hex(&bytes) == SOURCE_SHA256) {
@@ -171,7 +141,6 @@ pub fn fetch(downloads: &Path) -> Result<PathBuf, String> {
     Ok(path)
 }
 
-/// Unpacks the archive into `dest` and returns the source root.
 pub fn unpack(archive: &Path, dest: &Path) -> Result<PathBuf, String> {
     let root = dest.join(format!("espeak-ng-{VERSION}"));
     if root.join("src").is_dir() {
@@ -193,27 +162,17 @@ fn run(command: &mut Command) -> Result<(), String> {
     }
 }
 
-/// Where a build of the program runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Target {
-    /// The macOS app: arm64 (Apple silicon) only, from macOS 11.
     Mac,
-    /// The Linux packages of an architecture ("x86_64", "aarch64"), for the glibc of
-    /// the packages ([`GLIBC`]).
     Linux(&'static str),
-    /// The Windows app: x86_64, built in a Linux work container with `clang-cl` and the C
-    /// runtime and the SDK of `cargo-xwin`.
     Windows,
-    /// The tests in a Linux work container: built in the container with its `cc`, for the
-    /// container only.
     Container,
 }
 
 /// The glibc that the Linux packages need (`tools/make-linux-packages`).
 pub const GLIBC: &str = "2.35";
 
-/// The compiler of `target`: `clang` for the Mac, `zig cc` for Linux (the toolchain of
-/// `cargo zigbuild`).
 pub fn compiler(target: Target) -> &'static str {
     match target {
         Target::Mac => "clang",
@@ -223,8 +182,6 @@ pub fn compiler(target: Target) -> &'static str {
     }
 }
 
-/// The program of [`compiler`]: for Windows, `READWYN_CLANG_CL` if it is set (for example
-/// `clang-cl.exe` of the Build Tools on Windows), else the name on the `PATH`.
 pub fn compiler_path(target: Target) -> std::ffi::OsString {
     match (target, std::env::var_os("READWYN_CLANG_CL")) {
         (Target::Windows, Some(path)) => path,
@@ -232,13 +189,11 @@ pub fn compiler_path(target: Target) -> std::ffi::OsString {
     }
 }
 
-/// The arguments before the common flags: the subcommand and the target of `zig`, and
-/// the POSIX functions of glibc.
 pub fn compiler_args(target: Target) -> Vec<String> {
     match target {
         Target::Mac => Vec::new(),
-        // glibc declares `strdup` and the POSIX `strerror_r` only with the first, and
-        // `le16toh` only with the second.
+        // glibc declares `strdup` and the POSIX `strerror_r` only with the first, and `le16toh`
+        // only with the second.
         Target::Container => ["-D_POSIX_C_SOURCE=200809L", "-D_DEFAULT_SOURCE"]
             .map(str::to_owned)
             .to_vec(),
@@ -246,12 +201,10 @@ pub fn compiler_args(target: Target) -> Vec<String> {
             "cc".to_owned(),
             "-target".to_owned(),
             format!("{arch}-linux-gnu.{GLIBC}"),
-            // glibc declares `strdup` and the POSIX `strerror_r` only with the first, and
-            // `le16toh` only with the second.
             "-D_POSIX_C_SOURCE=200809L".to_owned(),
             "-D_DEFAULT_SOURCE".to_owned(),
         ],
-        // The C runtime goes into the program (`/MT`): it needs no Visual C++ runtime.
+        // `/MT`: the program needs no Visual C++ runtime.
         // `/FIio.h`: `espeak-ng.c` calls `_setmode` of `<io.h>` without the include.
         Target::Windows => [
             "/nologo",
@@ -269,7 +222,6 @@ pub fn compiler_args(target: Target) -> Vec<String> {
     }
 }
 
-/// The folder of `out` that holds the program of `target`.
 pub fn program_dir(target: Target) -> String {
     match target {
         Target::Mac => String::new(),
@@ -279,7 +231,6 @@ pub fn program_dir(target: Target) -> String {
     }
 }
 
-/// The file name of the program of `target`.
 pub fn program_name(target: Target) -> &'static str {
     match target {
         Target::Windows => "espeak-ng.exe",
@@ -287,9 +238,8 @@ pub fn program_name(target: Target) -> &'static str {
     }
 }
 
-/// The defines of the build. `N_PATH_HOME` is the room for the path of the data: 160
-/// bytes by default, and a longer path (the folder of a pack in the container of the
-/// sandboxed app) is cut, so that espeak-ng reads the wrong folder.
+/// `N_PATH_HOME` is the room for the path of the data: 160 bytes by default. espeak-ng cuts a
+/// longer path, such as the folder of a pack in the container of the sandboxed app.
 pub fn defines() -> Vec<&'static str> {
     vec![
         "-DLIBESPEAK_NG_EXPORT=1",
@@ -298,10 +248,8 @@ pub fn defines() -> Vec<&'static str> {
     ]
 }
 
-/// The arguments of the compiler of `target` that build `program` from the source root
-/// `root`, with `config.h` in `config`. clang-cl reads an argument that starts with `/` as
-/// an option, also a path of Linux (`/work/...` is the option `/w`): for Windows, the
-/// options come first, then `--`, then the sources.
+/// clang-cl reads an argument that starts with `/` as an option, also a path of Linux (`/work/...`
+/// is the option `/w`). For Windows, the options come first, then `--`, then the sources.
 pub fn compile_args(
     root: &Path,
     config: &Path,
@@ -340,7 +288,6 @@ pub fn compile_args(
         fe.push(program);
         args.push(fe);
         args.push("--".into());
-        // The C runtime of Windows has no `getopt`: espeak-ng brings its own.
         sources.push(src.join("compat").join("getopt.c"));
         args.extend(sources.into_iter().map(PathBuf::into_os_string));
     } else {
@@ -350,7 +297,6 @@ pub fn compile_args(
     args
 }
 
-/// Compiles the program `out/<program_dir>/espeak-ng` from the source root.
 pub fn compile(root: &Path, out: &Path, target: Target) -> Result<PathBuf, String> {
     let config = out.join("include");
     fs::create_dir_all(&config).map_err(|e| e.to_string())?;
@@ -371,8 +317,6 @@ pub fn compile(root: &Path, out: &Path, target: Target) -> Result<PathBuf, Strin
     Ok(program)
 }
 
-/// The flags of the target: the Mac program is for Apple silicon only, as the app is, from
-/// macOS 11.
 pub fn target_flags(target: Target) -> Vec<&'static str> {
     match target {
         Target::Mac => vec!["-arch", "arm64", "-mmacosx-version-min=11.0"],
@@ -380,8 +324,6 @@ pub fn target_flags(target: Target) -> Vec<&'static str> {
     }
 }
 
-/// True if the program of `target` loses its symbols after the link: the app runs it and
-/// needs none of them.
 pub fn strips(target: Target) -> bool {
     target == Target::Mac
 }
@@ -400,8 +342,6 @@ fn copy_dir(from: &Path, to: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Compiles the data into `out/espeak-ng-data` with `program`: the languages and the
-/// voices, the intonations, the phonemes, and every dictionary.
 pub fn data(root: &Path, program: &Path, out: &Path) -> Result<(), String> {
     let data = out.join("espeak-ng-data");
     copy_dir(&root.join("espeak-ng-data/lang"), &data.join("lang"))?;
@@ -435,18 +375,13 @@ pub fn data(root: &Path, program: &Path, out: &Path) -> Result<(), String> {
     licence(root, out)
 }
 
-/// Writes the licence (`COPYING`) and the note of the source (`SOURCE.txt`) into `out`:
-/// they go with each copy of the program.
 pub fn licence(root: &Path, out: &Path) -> Result<(), String> {
     fs::copy(root.join("COPYING"), out.join("COPYING")).map_err(|e| e.to_string())?;
     fs::write(out.join("SOURCE.txt"), source_note()).map_err(|e| e.to_string())?;
     Ok(())
 }
 
-/// The files of `espeak-ng-data` that every download of voices takes: the phonemes, the
-/// intonations, English (a word of English in a book of another language switches to
-/// it), and the licence with the place of the source. Checked on 2026-11-14: with them,
-/// each voice of [`LANGUAGES`] writes the same IPA as with the whole data.
+/// English is here because a word of English in a book of another language switches to it.
 pub const SHARED: &[&str] = &[
     "phondata",
     "phonindex",
@@ -460,8 +395,6 @@ pub const SHARED: &[&str] = &[
     "SOURCE.txt",
 ];
 
-/// The files of each language of Readwyn (a BCP 47 primary tag) besides [`SHARED`]: the
-/// language of espeak-ng and its dictionary. Chinese is the voice `cmn`.
 pub const LANGUAGES: &[(&str, &[&str])] = &[
     ("en", &[]),
     ("es", &["lang/roa/es", "es_dict"]),
@@ -476,8 +409,6 @@ pub const LANGUAGES: &[(&str, &[&str])] = &[
     ("ru", &["lang/zle/ru", "ru_dict"]),
 ];
 
-/// The files of `espeak-ng-data` for `languages`: [`SHARED`], then the files of each
-/// language, each file once. A language that is not in [`LANGUAGES`] adds nothing.
 pub fn files(languages: &[&str]) -> Vec<&'static str> {
     let mut out: Vec<&'static str> = SHARED.to_vec();
     for language in languages {
@@ -494,29 +425,22 @@ pub fn files(languages: &[&str]) -> Vec<&'static str> {
     out
 }
 
-/// A file of the data on readwyn.com.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {
-    /// The path in `espeak-ng-data`: "phondata", "lang/zlw/cs".
     pub path: String,
     pub size: u64,
     pub sha256: String,
 }
 
-/// The address of the data on readwyn.com, with the version: the folder
-/// `site/static/voices/espeak-ng/<VERSION>/espeak-ng-data/`.
 pub fn site_folder() -> String {
     format!("voices/espeak-ng/{VERSION}/espeak-ng-data")
 }
 
-/// Copies every file of [`SHARED`] and [`LANGUAGES`] from `out` (the build of [`data`])
-/// into `static/<site_folder>` and returns each file with its size and hash.
 pub fn publish(out: &Path, site_static: &Path) -> Result<Vec<Entry>, String> {
     let dest = site_static.join(site_folder());
     let all: Vec<&str> = files(&LANGUAGES.iter().map(|(tag, _)| *tag).collect::<Vec<_>>());
     let mut entries = Vec::new();
     for path in all {
-        // The licence and the note of the source are next to `espeak-ng-data`.
         let from = match path {
             "COPYING" | "SOURCE.txt" => out.join(path),
             _ => out.join("espeak-ng-data").join(path),
@@ -536,8 +460,6 @@ pub fn publish(out: &Path, site_static: &Path) -> Result<Vec<Entry>, String> {
     Ok(entries)
 }
 
-/// The Rust source of `crates/ryn-tts/src/espeak_data.rs`: the files on readwyn.com
-/// with their sizes and hashes, [`SHARED`], and [`LANGUAGES`].
 pub fn catalog_source(entries: &[Entry]) -> String {
     let base = format!("https://readwyn.com/{}/", site_folder());
     let mut s = format!(
@@ -565,9 +487,7 @@ pub fn catalog_source(entries: &[Entry]) -> String {
     for path in SHARED {
         s.push_str(&format!("    \"{path}\",\n"));
     }
-    s.push_str(
-        "];\n\npub(crate) const LANGUAGES: &[(&str, &[&str])] = &[\n",
-    );
+    s.push_str("];\n\npub(crate) const LANGUAGES: &[(&str, &[&str])] = &[\n");
     for (tag, own) in LANGUAGES {
         let list: Vec<String> = own.iter().map(|f| format!("\"{f}\"")).collect();
         s.push_str(&format!("    (\"{tag}\", &[{}]),\n", list.join(", ")));
@@ -576,10 +496,7 @@ pub fn catalog_source(entries: &[Entry]) -> String {
     s
 }
 
-/// Where the source of the program is, for the copy in the app: GPL-3.0 asks for the
-/// corresponding source with each copy of the program. The last line names the source with
-/// this tool ([`SOURCE_TAG`]). The note of a folder of the data on readwyn.com stays as its
-/// version published it: a published file never changes.
+/// GPL-3.0 asks for the corresponding source with each copy of the program.
 pub fn source_note() -> String {
     format!(
         "espeak-ng {VERSION}, under the GNU General Public License, version 3 (COPYING).\n\
