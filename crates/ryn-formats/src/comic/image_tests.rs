@@ -93,7 +93,7 @@ fn other_bytes_give_no_size() {
 }
 
 #[test]
-fn a_reader_skips_large_segments_up_to_the_limit() {
+fn a_reader_skips_large_segments() {
     let b = jpeg_header(10, 20, 0xC0, 60_000);
     let mut padded = b.clone();
     padded.extend(vec![0u8; 1_000_000]);
@@ -104,9 +104,16 @@ fn a_reader_skips_large_segments_up_to_the_limit() {
         big.extend(vec![0u8; 0xFFFD]);
     }
     big.extend(jpeg_header(10, 20, 0xC0, 0)[2..].to_vec());
-    assert_eq!(size_from_reader(&mut big.as_slice()), None);
+    assert_eq!(size_from_reader(&mut big.as_slice()), Some((10, 20)));
+    assert_eq!(size_from_reader(&mut &big[..200_000]), None);
     assert_eq!(size_from_reader(&mut &b[..b.len() - 15]), None);
     assert_eq!(size_from_reader(&mut &b""[..]), None);
+}
+
+#[test]
+fn a_jpeg_header_without_an_end_gives_no_size() {
+    let mut endless = (&[0xFF, 0xD8][..]).chain(std::io::repeat(0xFF));
+    assert_eq!(size_from_reader(&mut endless), None);
 }
 
 pub(crate) fn bmp_header(width: i32, height: i32, dib: u32) -> Vec<u8> {
