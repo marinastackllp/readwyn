@@ -515,3 +515,71 @@ fn a_running_header_that_differs_on_each_page_goes() {
     }
     assert_eq!(left_texts(pages), left);
 }
+
+/// The text of a book whose pages have these numbers in the left margin, or in the right
+/// one after a ">", one at every second line.
+fn text_beside_numbers(pages: &[&[&str]]) -> String {
+    let pages = pages
+        .iter()
+        .enumerate()
+        .map(|(p, numbers)| {
+            let mut page = text_page("the end");
+            for line in &mut page {
+                line.page = p;
+            }
+            for (line, number) in page.iter_mut().step_by(2).zip(*numbers) {
+                let mut piece = line.pieces[0].clone();
+                if let Some(number) = number.strip_prefix('>') {
+                    piece.text = number.into();
+                    piece.space_before = true;
+                    (piece.x0, piece.x1) = (360.0, 380.0);
+                    line.pieces.push(piece);
+                    line.x1 = 380.0;
+                } else {
+                    piece.text = (*number).into();
+                    (piece.x0, piece.x1) = (20.0, 40.0);
+                    line.pieces[0].space_before = true;
+                    line.pieces.insert(0, piece);
+                    line.x0 = 20.0;
+                }
+            }
+            page
+        })
+        .collect();
+    let blocks = blocks(pages, &[], &[], 10.0);
+    let texts = blocks.iter().flat_map(|b| b.lines.iter().map(Line::text));
+    texts.collect::<Vec<_>>().join(" ")
+}
+
+#[test]
+fn only_page_numbers_go_from_the_margin() {
+    let pages: [&[&[&str]]; 3] = [
+        &[&["[12]"], &[">[13]"], &[], &[], &["[14]", ">[15]"]],
+        &[&["12"], &[">13"], &["14"]],
+        &[&[">[xi]"], &[">[xii]"]],
+    ];
+    for pages in pages {
+        let text = text_beside_numbers(pages);
+        assert!(
+            !text.contains(|c: char| c == '[' || c.is_numeric()),
+            "{text}"
+        );
+    }
+    let lists: [&[&[&str]]; 5] = [
+        &[&["[1]", "[2]", "[3]"], &["[4]", "[5]"]],
+        &[&["[12]", "[13]"]],
+        &[&["1."], &["2."], &["3."]],
+        &[&["(1)", "(2)"], &["(3)"]],
+        &[
+            &["[1]", "[2]", "[3]", "[4]"],
+            &["[5]", "[6]", "[7]", "[8]"],
+            &["[9]"],
+        ],
+    ];
+    for pages in lists {
+        let text = text_beside_numbers(pages);
+        for number in pages.iter().copied().flatten() {
+            assert!(text.contains(&format!("{number} text")), "{number}: {text}");
+        }
+    }
+}

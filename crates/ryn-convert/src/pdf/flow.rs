@@ -545,24 +545,77 @@ fn ends_sentence(text: &str) -> bool {
     t.ends_with(['.', '!', '?', ':', '…', '。'])
 }
 
-/// Removes page numbers set in the margin beside the text (for example "[12]" at the
-/// end of the line where page 12 of a printed edition starts): a piece outside the
-/// edges of its column that is only a page number.
-fn strip_margin_numbers(lines: &mut Vec<Line>, edges: &HashMap<(usize, i64), (f64, f64)>) {
+/// The value of a piece outside the edges of its column that can be a page number set in
+/// the margin beside the text (for example "[12]" at the end of the line where page 12 of
+/// a printed edition starts), and whether it is right of the text. "1." and "(3)" are the
+/// numbers of a list or a note.
+fn margin_number(line: &Line, piece: &Piece, (left, right): (f64, f64)) -> Option<(i64, bool)> {
+    let is_right = piece.x0 > right + 0.3 * line.size;
+    let outside = is_right || piece.x1 < left - 0.3 * line.size;
+    let text = piece.text.trim();
+    let of_list = text.ends_with('.') || text.contains(['(', ')']);
+    let beside = line.pieces.len() > 1 || is_bracketed(text);
+    if !outside || of_list || !beside {
+        return None;
+    }
+    Some((page_number(text)?, is_right))
+}
+
+/// The page numbers in the margin of each page. The numbers of a list or a bibliography can
+/// stand there too, so a page number is one of at most three on its page, and the page
+/// before or after it with such numbers has one that goes on with the count. The numbers of
+/// a list stand only on the left, so one of the page numbers must be on the right.
+fn margin_page_numbers(numbers: &[Vec<(i64, bool)>]) -> Vec<Vec<i64>> {
+    let mut any_right = false;
+    let mut out = vec![Vec::new(); numbers.len()];
+    let sparse: Vec<usize> = (0..numbers.len())
+        .filter(|&p| (1..=3).contains(&numbers[p].len()))
+        .collect();
+    for pair in sparse.windows(2) {
+        let (p, q) = (pair[0], pair[1]);
+        let most = (q - p) as i64 + 2;
+        for &(a, a_right) in &numbers[p] {
+            for &(b, b_right) in &numbers[q] {
+                if (1..=most).contains(&(b - a)) {
+                    any_right |= a_right || b_right;
+                    out[p].push(a);
+                    out[q].push(b);
+                }
+            }
+        }
+    }
+    if !any_right {
+        out.iter_mut().for_each(Vec::clear);
+    }
+    out
+}
+
+/// Removes these page numbers from the margins of a page.
+fn strip_margin_numbers(
+    lines: &mut Vec<Line>,
+    edges: &HashMap<(usize, i64), (f64, f64)>,
+    page_numbers: &[i64],
+) {
+    if page_numbers.is_empty() {
+        return;
+    }
     for line in lines.iter_mut() {
-        let Some(&(left, right)) = edges.get(&(line.column, line.column_x0.round() as i64)) else {
+        let Some(&edge) = edges.get(&(line.column, line.column_x0.round() as i64)) else {
             continue;
         };
-        let size = line.size;
-        let before = line.pieces.len();
-        line.pieces.retain(|p| {
-            let outside = p.x0 > right + 0.3 * size || p.x1 < left - 0.3 * size;
-            !(outside && is_page_number(&p.text))
-        });
-        if line.pieces.len() != before && !line.pieces.is_empty() {
-            line.pieces[0].space_before = false;
-            line.x0 = line.pieces.iter().map(|p| p.x0).fold(f64::MAX, f64::min);
-            line.x1 = line.pieces.iter().map(|p| p.x1).fold(f64::MIN, f64::max);
+        let keep: Vec<bool> = line
+            .pieces
+            .iter()
+            .map(|p| margin_number(line, p, edge).is_none_or(|(n, _)| !page_numbers.contains(&n)))
+            .collect();
+        if keep.contains(&false) {
+            let mut keep = keep.into_iter();
+            line.pieces.retain(|_| keep.next() == Some(true));
+            if let Some(first) = line.pieces.first_mut() {
+                first.space_before = false;
+                line.x0 = line.pieces.iter().map(|p| p.x0).fold(f64::MAX, f64::min);
+                line.x1 = line.pieces.iter().map(|p| p.x1).fold(f64::MIN, f64::max);
+            }
         }
     }
     lines.retain(|l| !l.pieces.is_empty());
@@ -577,10 +630,27 @@ pub fn blocks(
 ) -> Vec<Block> {
     // The pages are independent until the lines join into blocks, so these steps run
     // on several threads.
+    let (edges, numbers): (Vec<_>, Vec<_>) = crate::parallel::parallel_map(&pages, |lines| {
+        let edges = column_edges(lines, body);
+        let numbers: Vec<(i64, bool)> = lines
+            .iter()
+            .filter_map(|line| {
+                let edge = *edges.get(&(line.column, line.column_x0.round() as i64))?;
+                Some((line, edge))
+            })
+            .flat_map(|(line, edge)| {
+                let pieces = line.pieces.iter();
+                pieces.filter_map(move |piece| margin_number(line, piece, edge))
+            })
+            .collect();
+        (edges, numbers)
+    })
+    .into_iter()
+    .unzip();
+    let page_numbers = margin_page_numbers(&numbers);
     let edges: Vec<HashMap<(usize, i64), (f64, f64)>> =
-        crate::parallel::parallel_map_mut(&mut pages, |_, lines| {
-            let edges = column_edges(lines, body);
-            strip_margin_numbers(lines, &edges);
+        crate::parallel::parallel_map_mut(&mut pages, |p, lines| {
+            strip_margin_numbers(lines, &edges[p], &page_numbers[p]);
             column_edges(lines, body)
         });
     let spacing = line_spacing(&pages, body);

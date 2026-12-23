@@ -469,3 +469,22 @@ fn a_book_with_one_sentence_on_each_page_keeps_its_text() {
         assert!(text.contains(sentence), "{sentence}: {text}");
     }
 }
+
+#[test]
+fn a_list_keeps_the_numbers_that_hang_left_of_its_text() {
+    let full = "aaaa bbbb cccc dddd eeee ffff gggg hhhh iiii jjjj kkkk llll";
+    for numbers in [["1.", "2.", "3.", "4."], ["[12]", "[13]", "[14]", "[15]"]] {
+        let mut page = String::new();
+        for (i, number) in (0u8..).zip(numbers) {
+            let top = 540.0 - 36.0 * f64::from(i);
+            page.push_str(&line("F2", 10.0, 36.0, top, number));
+            for k in 0..3u8 {
+                page.push_str(&line("F1", 10.0, 60.0, top - 12.0 * f64::from(k), full));
+            }
+        }
+        let text = converted_text(&[page]);
+        for number in numbers {
+            assert!(text.contains(&format!("{number} aaaa")), "{text}");
+        }
+    }
+}
