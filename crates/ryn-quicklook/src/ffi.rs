@@ -124,10 +124,9 @@ pub unsafe extern "C" fn ryn_preview_free(preview: *mut RynPreview) {
     }
 }
 
-/// Sets the language of the preview from the preferred languages of the extension
-/// (`docs/ui/text.md`, "The language of the app"): `tags` holds `count` C strings, the first
-/// first. The extension calls it once, before its first preview. macOS has a font for
-/// each script, so each language draws.
+/// Sets the language of the preview from the preferred languages of the extension:
+/// `tags` holds `count` C strings, the first first. The extension calls it once, before its
+/// first preview. macOS has a font for each script, so each language draws.
 ///
 /// # Safety
 ///

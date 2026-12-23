@@ -1,10 +1,10 @@
-//! Reads what the Quick Look extension shows of a book file (`docs/reading/reader.md`, "Quick
-//! Look"): its details, its cover, and its first lines. The extension (`macos/preview/`)
-//! draws them and links this crate as a static library, through `ffi`.
+//! Reads what the Quick Look extension shows of a book file: its details, its cover, and
+//! its first lines. The extension (`macos/preview/`) draws them and links this crate as a
+//! static library, through `ffi`.
 //!
 //! Every value comes from the file itself: the extension reads no library. The file comes
 //! from outside, so each read has a size limit and a time limit, and a panic of a parser
-//! fails the preview only (`docs/security.md`, "Files from outside").
+//! fails the preview only.
 //!
 //! Quick Look is a part of macOS, so only the C entry point (`ffi`) is for macOS. The read
 //! itself builds and runs on every system, so that its tests run it in Linux too. The extension decodes the cover with ImageIO
@@ -342,7 +342,7 @@ fn language(code: &str) -> Option<String> {
 /// [`MAX_LABEL`] characters. The file is not trusted to give anything shorter.
 fn clean(text: &str) -> String {
     // The clean text rule of the library: no character of the direction of the text and
-    // no hidden character, also in a title from the name of the file (`docs/security.md`).
+    // no hidden character, also in a title from the name of the file.
     let text = ryn_parse::clean::clean_text(text);
     let words: Vec<&str> = text.split_whitespace().collect();
     words

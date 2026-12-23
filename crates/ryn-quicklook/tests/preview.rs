@@ -1,5 +1,5 @@
 //! The entry point of the Quick Look extension over real files of `corpus/`, in the private
-//! files (`docs/reading/reader.md`, "Quick Look").
+//! files.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;

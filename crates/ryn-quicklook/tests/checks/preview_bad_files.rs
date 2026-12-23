@@ -1,5 +1,4 @@
-//! A damaged or hostile file gives an error or a plain preview, in time, without a panic
-//! (`docs/security.md`, "Files from outside").
+//! A damaged or hostile file gives an error or a plain preview, in time, without a panic.
 
 use std::fs;
 use std::path::{Path, PathBuf};
