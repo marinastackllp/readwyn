@@ -1,13 +1,11 @@
-//! Find in the open book (`docs/reading/search.md`), and the loose fold of the searches of
-//! the library ([`loose`]).
+//! Find in the open book, and the loose fold of the searches of the library ([`loose`]).
 //!
 //! # Matching rules
 //!
-//! `docs/reading/search.md`, "Matching rules", numbers these rules. [`fold`] is the one fold
-//! of them, and [`find`] is the one matcher. The search of the Notebook and the search of My
-//! Words (`ryn_api::notebook::matches_query`) use them too, with each rule but rule 5 (the
-//! chapter) and rule 6 (the shown text). So "wonderful" finds a highlight
-//! `won&shy;der&shy;ful` (rule 7).
+//! [`fold`] is the one fold of these rules, and [`find`] is the one matcher. The search of
+//! the Notebook and the search of My Words (`ryn_api::notebook::matches_query`) use the rules
+//! too, with each rule but rule 5 (the chapter) and rule 6 (the shown text). So "wonderful"
+//! finds a highlight `won&shy;der&shy;ful` (rule 7).
 //!
 //! - Rule 1: the fold of a character ([`fold`]) is its lowercase form if that is one character,
 //!   else the character itself. The final sigma "ς" folds to "σ". Folded text has the offsets
@@ -27,7 +25,8 @@
 //!   show it, and the user cannot type it. A match keeps the offsets of the text, from its
 //!   first character to its last.
 //!
-//! Rule 6 (the shown text of a chapter) is a rule of the caller: `docs/reading/search.md`.
+//! Rule 6 is a rule of the caller (`crates/ryn-reading/src/search.rs`): a query matches the
+//! shown text of a chapter, without the text that the markup hides.
 //!
 //! [`find`] reads the canonical text that the reader holds and folds each character as it
 //! reads it. [`snippet`] gives the context of one match.

@@ -12,7 +12,7 @@
 //! a smart shelf does not split: "Author contains frank herbert" asks for the whole text.
 //!
 //! Find in the book does not use this fold: its fold ([`crate::fold`]) keeps the accents
-//! (`docs/reading/search.md`, rule 3).
+//! (rule 3 of `crates/ryn-search/src/lib.rs`).
 
 use unicode_normalization::UnicodeNormalization;
 
