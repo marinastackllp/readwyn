@@ -53,8 +53,9 @@ pub(crate) use desk::{
 };
 pub use desk::{LibraryDesk, LibraryMenu, Menu, MenuSpot};
 
-/// How often the window asks again for the card of year in review. It asks also when it becomes
-/// active. So the card comes and goes with the day while the app stays open.
+/// How often the window asks again for the card of year in review, and looks if Stats shows the
+/// figures of another day. It does so also when it becomes active. So the card and Stats follow
+/// the day while the app stays open.
 pub const REVIEW_CARD_CHECK: Duration = Duration::from_secs(15 * 60);
 
 /// The pause in the typing of the search after which the status of the results speaks
@@ -294,7 +295,7 @@ impl LibraryWindow {
                 }
                 this.open_urls(cx);
                 // The day can change while the app is in the background.
-                this.load_review_card(cx);
+                this.follow_day(cx);
             }
         }));
         // "Match the Mac" follows macOS while the app runs.

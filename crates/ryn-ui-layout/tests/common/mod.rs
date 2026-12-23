@@ -278,6 +278,8 @@ pub struct Fake {
     pub stats: Option<ReadingStats>,
     /// Figures that replace `stats` once a test sets them: a new count.
     pub next_stats: Arc<Mutex<Option<ReadingStats>>>,
+    /// While true, each count of Stats fails, as with a server that sleeps.
+    pub stats_fail: Arc<Mutex<bool>>,
     pub review: Option<YearReview>,
     pub card: Arc<Mutex<Option<ReviewTeaser>>>,
     pub stats_queries: Arc<Mutex<Vec<StatsQuery>>>,
@@ -414,6 +416,7 @@ impl Fake {
             update_fails: Arc::default(),
             stats: None,
             next_stats: Arc::new(Mutex::new(None)),
+            stats_fail: Arc::new(Mutex::new(false)),
             review: None,
             card: Arc::new(Mutex::new(None)),
             stats_queries: Arc::new(Mutex::new(Vec::new())),
@@ -529,6 +532,9 @@ impl ryn_api::PartialBackend for Fake {
     }
     fn reading_stats(&self, query: &StatsQuery) -> ApiResult<ReadingStats> {
         self.stats_queries.lock().unwrap().push(query.clone());
+        if *self.stats_fail.lock().unwrap() {
+            return Err(ApiError::other("no answer"));
+        }
         let next = self.next_stats.lock().unwrap().clone();
         next.or_else(|| self.stats.clone())
             .ok_or_else(|| ApiError::other("no stats"))

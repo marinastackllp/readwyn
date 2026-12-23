@@ -209,6 +209,12 @@ fn big(t: &Theme) -> Div {
 
 impl LibraryWindow {
     pub(crate) fn load_stats(&mut self, cx: &mut Context<Self>) {
+        self.count_stats(true, cx);
+    }
+
+    /// Counts Stats. An error shows only if `says_error`: a count that the user did not ask
+    /// for says nothing, and the figures that show stay.
+    pub(super) fn count_stats(&mut self, says_error: bool, cx: &mut Context<Self>) {
         let Some(request) = self
             .state
             .stats
@@ -220,14 +226,18 @@ impl LibraryWindow {
             cx.notify();
         }
         let asked = request.clone();
-        self.call(
+        self.call_result(
             None,
             cx,
             move |backend| ryn_view::stats::actions::load_stats(backend, &request),
-            move |view, stats, cx| {
-                if view.state.stats.apply_stats(stats, asked) == StatsApplied::Shown {
-                    cx.notify();
+            move |view, result, cx| match result {
+                Ok(stats) => {
+                    if view.state.stats.apply_stats(stats, asked) == StatsApplied::Shown {
+                        cx.notify();
+                    }
                 }
+                Err(error) if says_error => view.state.notices.error(error.message),
+                Err(_) => {}
             },
         );
     }
