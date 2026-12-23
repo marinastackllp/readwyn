@@ -1199,3 +1199,23 @@ mod a_file_that_the_manifest_lists_twice {
         assert!(chapter_text(&merged, "book-2/OEBPS/ch1.xhtml").contains("through the night"));
     }
 }
+
+#[test]
+fn an_entry_with_a_million_hashes_opens_the_split_sheet_in_time() {
+    let lost = format!("missing{}", "#".repeat(1 << 20));
+    let page = chapter("", "Chapter One", "<p>Words.</p>");
+    let source = epub3(
+        "Hashes",
+        "<item id=\"ch1\" href=\"ch1.xhtml\" media-type=\"application/xhtml+xml\"/>",
+        "<itemref idref=\"ch1\"/>",
+        &[(&lost, "Lost"), ("ch1.xhtml", "Chapter One")],
+        &[("OEBPS/ch1.xhtml", page.as_bytes())],
+    );
+    let sheet = ryn_test_rules::cpu::within(
+        std::time::Duration::from_secs(5),
+        "the outline of an entry with a million `#`",
+        move || outline(&source).unwrap(),
+    );
+    let splittable: Vec<bool> = sheet.entries.iter().map(|e| e.splittable).collect();
+    assert_eq!(splittable, [false, true]);
+}

@@ -216,6 +216,37 @@ fn fuzz_nested_page_targets_end_in_time() {
 }
 
 #[test]
+fn a_reference_with_a_million_hashes_is_left_out_in_time() {
+    let opf = "<package version=\"2.0\"><manifest>\
+               <item id=\"c\" href=\"c.xhtml\" media-type=\"application/xhtml+xml\"/>\
+               <item id=\"ncx\" href=\"toc.ncx\" media-type=\"application/x-dtbncx+xml\"/>\
+               </manifest><spine toc=\"ncx\"><itemref idref=\"c\"/></spine></package>";
+    let lost = format!("missing{}", "#".repeat(1 << 20));
+    let point = |label: &str, src: &str| {
+        format!(
+            "<navPoint><navLabel><text>{label}</text></navLabel><content src=\"{src}\"/></navPoint>"
+        )
+    };
+    let ncx = format!(
+        "<ncx><navMap>{}{}</navMap></ncx>",
+        point("Lost", &lost),
+        point("Chapter", "c.xhtml")
+    );
+    let chapter = format!("<html><body><p><a href=\"{lost}\">Text</a></p></body></html>");
+    let zip = zip_of(&[
+        ("mimetype", b"application/epub+zip".as_slice()),
+        ("content.opf", opf.as_bytes()),
+        ("toc.ncx", ncx.as_bytes()),
+        ("c.xhtml", chapter.as_bytes()),
+    ]);
+    ends_in_time("convert of references with a million `#`", move || {
+        let package = convert(&zip, Kind::Epub2).expect("the package reads");
+        let labels: Vec<&str> = package.toc.iter().map(|e| e.label.as_str()).collect();
+        assert_eq!(labels, ["Chapter"]);
+    });
+}
+
+#[test]
 fn a_manifest_that_lists_its_package_document_gives_an_error() {
     let opf = "<package version=\"2.0\"><manifest>\
                <item id=\"c\" href=\"c.xhtml\" media-type=\"application/xhtml+xml\"/>\

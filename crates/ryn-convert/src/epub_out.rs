@@ -793,6 +793,11 @@ pub fn join(dir: &str, href: &str) -> String {
     parts.join("/")
 }
 
+/// The most `#` of a reference at which [`split_reference`] looks for a file: each look hashes
+/// the text before it, so a fragment of a million `#` would take hours. A real name has one
+/// or two.
+const MAX_PATH_HASHES: usize = 16;
+
 /// Splits a reference `path#fragment` that is not encoded. A file name can hold `#`
 /// (`C#.xhtml`): the path ends at the first `#` before which `is_file` knows a file, else
 /// at the first `#`.
@@ -801,6 +806,7 @@ pub(crate) fn split_reference(href: &str, is_file: impl Fn(&str) -> bool) -> (&s
         return (href, None);
     }
     href.match_indices('#')
+        .take(MAX_PATH_HASHES)
         .map(|(i, _)| i)
         .find(|&i| is_file(&href[..i]))
         .or_else(|| href.find('#'))
