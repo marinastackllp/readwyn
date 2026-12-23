@@ -65,7 +65,8 @@ fn flatten<'a>(entries: &'a [TocEntry], depth: u32, out: &mut Vec<(&'a TocEntry,
     }
 }
 
-/// The spine documents of a book: the spine item and the decoded text.
+/// The pages of the spine of a book ([`spine_pages`]): the spine item and the decoded text.
+/// The text of a page that is no document and no SVG file is empty.
 struct Documents<'a> {
     source: &'a Source,
     docs: Vec<(&'a SourceItem, bool, Option<String>, String)>,
@@ -74,13 +75,18 @@ struct Documents<'a> {
     positions: HashMap<String, usize>,
 }
 
-/// The documents of the reading order of `source`: each spine item that is a document,
-/// with `linear` and the properties of its spine entry.
-fn spine_documents(source: &Source) -> Vec<(&SourceItem, bool, Option<String>)> {
+/// The pages of the reading order of `source`, with `linear` and the properties of the spine
+/// entry of each: the documents, and each other file of the spine, for example an SVG
+/// drawing or an image with a fallback. Such a page has no cut and no text. The NCX is no
+/// page: a new book has its own.
+fn spine_pages(source: &Source) -> Vec<(&SourceItem, bool, Option<String>)> {
     source
         .spine_items()
         .into_iter()
-        .filter(|(_, item)| item.is_document())
+        .filter(|(_, item)| {
+            item.is_document()
+                || (source.ncx.as_ref() != Some(&item.full) && source.data(&item.full).is_some())
+        })
         .map(|(s, item)| (item, s.linear, s.properties.clone()))
         .collect()
 }
@@ -105,11 +111,12 @@ fn position_of(source: &Source, positions: &HashMap<String, usize>, path: &str) 
 
 impl<'a> Documents<'a> {
     fn new(source: &'a Source) -> Documents<'a> {
-        let docs: Vec<(&'a SourceItem, bool, Option<String>, String)> = spine_documents(source)
+        let docs: Vec<(&'a SourceItem, bool, Option<String>, String)> = spine_pages(source)
             .into_iter()
             .map(|(item, linear, properties)| {
                 let text = source
                     .data(&item.full)
+                    .filter(|_| item.is_document() || item.is_svg())
                     .map(|d| decode_text_file(d))
                     .unwrap_or_default();
                 (item, linear, properties, text)
@@ -138,7 +145,7 @@ impl<'a> Documents<'a> {
 /// 1 GiB (`docs/security.md`).
 pub fn outline(epub: &[u8]) -> Result<Outline, ConvertError> {
     let source = Source::read(epub)?;
-    let items = spine_documents(&source);
+    let items = spine_pages(&source);
     let positions = first_positions(items.iter().map(|(item, ..)| *item));
     let mut flat = Vec::new();
     flatten(&source.toc, 0, &mut flat);
@@ -164,6 +171,7 @@ pub fn outline(epub: &[u8]) -> Result<Outline, ConvertError> {
         let chapter = {
             let text = source
                 .data(&item.full)
+                .filter(|_| item.is_document())
                 .map(|d| decode_text_file(d))
                 .unwrap_or_default();
             ChapterText::parse_for_reading(&text)
@@ -391,6 +399,16 @@ fn document_properties(html: &str, original: &[String]) -> Vec<String> {
         .collect()
 }
 
+/// The manifest properties of a file of a new book that is not one of its documents: `nav`
+/// and `cover-image` go.
+fn file_properties(item: &SourceItem) -> Vec<String> {
+    let properties = item.properties.iter();
+    properties
+        .filter(|p| *p != "nav" && *p != "cover-image")
+        .cloned()
+        .collect()
+}
+
 /// Cuts the EPUB `epub` into one EPUB 3 book for each part, in the order of `parts`.
 /// The part of the book before the first part goes into no book. A part runs to the next
 /// part in the order of the book, or to the end.
@@ -402,6 +420,8 @@ fn document_properties(html: &str, original: &[String]) -> Vec<String> {
 /// - A cut at a block element keeps the canonical text: the text of the parts, joined
 ///   with a space, is the text of the source book from the first part. A cut at an inline
 ///   element puts a block boundary where the source had none.
+/// - A page of the reading order that is no document, for example an SVG drawing, goes whole
+///   into its part (`spine_pages`). A part can start at it.
 /// - Each new book holds its documents and the files that they use: images, CSS, fonts,
 ///   and the files that the CSS and SVG files use, with the fallback of each
 ///   (`write_part`).
@@ -438,7 +458,9 @@ pub fn split(epub: &[u8], options: &SplitOptions) -> Result<Vec<Vec<u8>>, Conver
                 entry = entry.label.as_str()
             ))
         })?;
-        if let Some(f) = fragment {
+        if let Some(f) = fragment
+            && docs.docs[doc].0.is_document()
+        {
             wanted.entry(doc).or_default().insert(f.to_owned());
         }
         places.push((doc, fragment.map(str::to_owned), entry.label.clone()));
@@ -490,8 +512,21 @@ pub fn split(epub: &[u8], options: &SplitOptions) -> Result<Vec<Vec<u8>>, Conver
             },
         );
         let mut pieces = Vec::new();
+        let mut whole: HashSet<&str> = HashSet::new();
         for d in *doc..end_doc {
-            let html = &docs.docs[d].3;
+            let (item, _, _, html) = &docs.docs[d];
+            if !item.is_document() {
+                // A spine can name one page twice, and a book holds one file of it.
+                if whole.insert(item.full.as_str()) {
+                    pieces.push(Piece {
+                        doc: d,
+                        starts_at_top: true,
+                        ids: HashSet::new(),
+                        html: html.clone(),
+                    });
+                }
+                continue;
+            }
             let from = if d == *doc { cut.as_ref() } else { None };
             let to = next
                 .filter(|(nd, _, _)| *nd == d)
@@ -525,7 +560,8 @@ pub fn split(epub: &[u8], options: &SplitOptions) -> Result<Vec<Vec<u8>>, Conver
 /// without a fragment is gone too if the start of the document is in another book. The ID
 /// of `body` belongs to the part at the start of the document. A fragment names the
 /// element with that `id` (or `xml:id`); a fragment that no element of the source document
-/// has keeps its `href`.
+/// has keeps its `href`. A link to a page that is no document stays: the page is a file of
+/// each book that uses it (`take_files`).
 fn resolve_in(
     source: &Source,
     in_book: &HashMap<&str, &Piece>,
@@ -600,7 +636,8 @@ fn write_part(
         .iter_mut()
         .map(|p| std::mem::take(&mut p.html))
         .collect();
-    let spine_docs: HashSet<&str> = docs.docs.iter().map(|(i, ..)| i.full.as_str()).collect();
+    let documents = docs.docs.iter().filter(|(i, ..)| i.is_document());
+    let spine_docs: HashSet<&str> = documents.map(|(i, ..)| i.full.as_str()).collect();
     let full_of = |p: &Piece| docs.docs[p.doc].0.full.as_str();
     let in_book: HashMap<&str, &Piece> = pieces.iter().map(|p| (full_of(p), p)).collect();
     let mut resolve = |path: &str, fragment: Option<&str>| {
@@ -631,7 +668,12 @@ fn write_part(
     let mut wanted: Vec<String> = Vec::new();
     let dir = directory(&source.opf).to_owned();
     for (p, html) in rewritten {
-        let (item, linear, properties, _) = &docs.docs[p.doc];
+        let (item, linear, properties, text) = &docs.docs[p.doc];
+        if !item.is_document()
+            && let Some(f) = item.fallback.as_ref().and_then(|f| source.item(f))
+        {
+            wanted.push(f.full.clone());
+        }
         wanted.extend(
             references(&html, &item.full, false)
                 .into_iter()
@@ -642,13 +684,21 @@ fn write_part(
             linear: *linear || !linked.contains(item.full.as_str()),
             properties: properties.clone(),
         });
+        // A page that is no document keeps its bytes, if no link of it changed.
+        let whole = source
+            .data(&item.full)
+            .filter(|_| !item.is_document() && html == *text);
         items.push(Item {
             id: item.id.clone(),
             href: relative(&dir, &item.full),
             media_type: item.media_type.clone(),
-            properties: document_properties(&html, &item.properties),
+            properties: if item.is_document() {
+                document_properties(&html, &item.properties)
+            } else {
+                file_properties(item)
+            },
             fallback: None,
-            data: html.into_bytes(),
+            data: whole.cloned().unwrap_or_else(|| html.into_bytes()),
         });
     }
     // The files that the documents use, and the files that those files use.
@@ -702,6 +752,16 @@ fn write_part(
         }
     }
     take_files(source, &spine_docs, wanted, &mut taken, &mut resources);
+    let kept_fallback = |item: &SourceItem| {
+        let in_book = |f: &String| source.item(f).is_some_and(|i| taken.contains(&i.full));
+        item.fallback.clone().filter(in_book)
+    };
+    for (item, p) in items.iter_mut().zip(&pieces) {
+        let page = docs.docs[p.doc].0;
+        if !page.is_document() {
+            item.fallback = kept_fallback(page);
+        }
+    }
     resources.sort_by_key(|i| source.position(&i.id));
     for item in resources {
         let Some(data) = source.data(&item.full) else {
@@ -711,23 +771,15 @@ fn write_part(
             id: item.id.clone(),
             href: relative(&dir, &item.full),
             media_type: item.media_type.clone(),
-            properties: item
-                .properties
-                .iter()
-                .filter(|p| *p != "nav" && *p != "cover-image")
-                .cloned()
-                .collect(),
-            fallback: item
-                .fallback
-                .clone()
-                .filter(|f| source.item(f).is_some_and(|i| taken.contains(&i.full))),
+            properties: file_properties(item),
+            fallback: kept_fallback(item),
             data: match cut.remove(item.full.as_str()) {
                 Some(kept) => kept.into_bytes(),
                 None => data.clone(),
             },
         });
     }
-    let toc = part_toc(&source.toc, &mut resolve, source, &dir, &spine_docs);
+    let toc = part_toc(&source.toc, &mut resolve, source, &dir, &in_book);
     let mut metadata = super::metadata(book, &source.languages);
     if !overlays.is_empty() {
         overlay::add_classes(&mut metadata, source);
@@ -758,16 +810,16 @@ fn part_toc(
     resolve: &mut dyn FnMut(&str, Option<&str>) -> Target,
     source: &Source,
     dir: &str,
-    spine_docs: &HashSet<&str>,
+    in_book: &HashMap<&str, &Piece>,
 ) -> Vec<TocEntry> {
     let mut out = Vec::new();
     for e in entries {
-        let children = part_toc(&e.children, resolve, source, dir, spine_docs);
+        let children = part_toc(&e.children, resolve, source, dir, in_book);
         let (path, fragment) = source.split_href(&e.href);
         let full = source
             .item_at(path)
             .map_or_else(|| path.to_owned(), |i| i.full.clone());
-        if spine_docs.contains(full.as_str()) && resolve(&full, fragment) == Target::Keep {
+        if in_book.contains_key(full.as_str()) && resolve(&full, fragment) == Target::Keep {
             // A fragment that the document does not have points to the document.
             let fragment = fragment.filter(|f| source.has_id(&full, f));
             let href = relative(dir, &full);

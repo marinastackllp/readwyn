@@ -83,3 +83,7 @@ fn format_index(index: f64) -> String {
 #[cfg(test)]
 #[path = "mod_omnibus_series_index_of_any_size_tests.rs"]
 mod omnibus_series_index_of_any_size_tests;
+
+#[cfg(test)]
+#[path = "mod_pages_of_the_reading_order_tests.rs"]
+mod pages_of_the_reading_order_tests;

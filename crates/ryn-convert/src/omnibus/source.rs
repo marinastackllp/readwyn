@@ -7,7 +7,10 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use ryn_formats::overlay::clock_value;
 use ryn_formats::refs::Renamed;
-use ryn_formats::{Token, Tokenizer, decode_text_file, local_name, resolve_href};
+use ryn_formats::{
+    Token, Tokenizer, decode_text_file, is_binary_document, is_html_document, local_name,
+    resolve_href,
+};
 use sha1::{Digest, Sha1};
 
 use super::refs::{rewrite_css, rewrite_markup};
@@ -22,6 +25,7 @@ pub(crate) struct SourceItem {
     pub id: String,
     /// The full path in the archive.
     pub full: String,
+    /// The media type of the file, not always the one of the manifest ([`item_media_type`]).
     pub media_type: String,
     pub properties: Vec<String>,
     pub fallback: Option<String>,
@@ -195,6 +199,24 @@ fn rename_toc(toc: &mut [TocEntry], renamed: &Renamed) {
     }
 }
 
+/// The media type of the manifest item `full`, in lowercase and without parameters. A
+/// document that the reader shows (`ryn_formats::is_html_document`) is XHTML, also if the
+/// manifest gives it another type (`application/xml`) or none; `text/html` stays. So a merge
+/// and a split know each chapter, and the new book names it with a type of EPUB 3. A file
+/// of binary bytes is no document.
+fn item_media_type(declared: Option<&str>, full: &str, data: Option<&Vec<u8>>) -> String {
+    let declared = declared.unwrap_or("application/octet-stream");
+    let essence = declared.split(';').next().unwrap_or_default();
+    let media_type = essence.trim().to_ascii_lowercase();
+    if media_type != "text/html"
+        && is_html_document(&media_type, full)
+        && !data.is_some_and(|data| is_binary_document(data))
+    {
+        return "application/xhtml+xml".to_owned();
+    }
+    media_type
+}
+
 fn join_fragment(path: String, fragment: Option<String>) -> String {
     match fragment {
         Some(f) => format!("{path}#{f}"),
@@ -233,15 +255,14 @@ impl Source {
                 let full = resolve_href(&base, href);
                 // One map of the folded paths: a manifest of many items that name no file
                 // of the archive costs one lookup for each item, not a search of all files.
-                let full = paths.get(&files, &full).map_or(full, |(k, _)| k.clone());
+                let (full, data) = match paths.get(&files, &full) {
+                    Some((name, data)) => (name.clone(), Some(data)),
+                    None => (full, None),
+                };
                 items.push(SourceItem {
                     id: id.trim().to_owned(),
+                    media_type: item_media_type(e.attr("media-type"), &full, data),
                     full,
-                    media_type: e
-                        .attr("media-type")
-                        .unwrap_or("application/octet-stream")
-                        .trim()
-                        .to_ascii_lowercase(),
                     properties: e
                         .attr("properties")
                         .unwrap_or("")
