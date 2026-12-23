@@ -421,8 +421,7 @@ impl DeviceSync<'_> {
         book: BookId,
         mount: &Path,
     ) -> ApiResult<()> {
-        let removed = self.remove_from_device_of(library, book, mount);
-        self.on_device(mount, self.after_device_write(mount, removed))
+        self.on_device(mount, self.remove_from_device_of(library, book, mount))
     }
 
     fn remove_from_device_of(
@@ -431,18 +430,16 @@ impl DeviceSync<'_> {
         book: BookId,
         mount: &Path,
     ) -> ApiResult<()> {
-        self.mtp_refresh(mount)?;
+        self.remove_from_mtp(mount, |key| {
+            ryn_host::with_store(self.host, library, |store| {
+                store.cache().device_path(book, key).map_err(store_error)
+            })
+        })?;
         let device = self.ereader_at(mount)?;
         let key = device
             .key_checked()?
             .ok_or_else(|| ApiError::not_found(text!("core-device-book-not-there")))?;
-        // A removal from a Kindle that stopped after its book went finishes first: the
-        // files beside the book go.
-        let backups = self.host.paths().app_support.join("kobo-backups");
-        let journal = matches!(device, Ereader::Kindle(_)).then_some(backups.as_path());
-        if journal.is_some() {
-            self.finish_stopped_writes(&device)?;
-        }
+        let journal = self.removal_journal(&device)?;
         ryn_host::with_store(self.host, library, |store| {
             let path = store
                 .cache()
@@ -451,7 +448,7 @@ impl DeviceSync<'_> {
                 .ok_or_else(|| ApiError::not_found(text!("core-device-book-not-there")))?;
             // A file that is gone already is the end of a removal that stopped before the
             // record of its path: the record goes now.
-            device.remove_book(&path, journal)?;
+            device.remove_book(&path, journal.as_deref())?;
             ryn_host::store::append(
                 store,
                 vec![Event::DevicePathSet {
@@ -461,6 +458,16 @@ impl DeviceSync<'_> {
                 }],
             )
         })
+    }
+
+    /// The folder of the journal of a removal from `device`: only a Kindle keeps one. A removal
+    /// that stopped after its book went finishes first: the files beside the book go.
+    pub(crate) fn removal_journal(&self, device: &Ereader) -> ApiResult<Option<PathBuf>> {
+        if !matches!(device, Ereader::Kindle(_)) {
+            return Ok(None);
+        }
+        self.finish_stopped_writes(device)?;
+        Ok(Some(self.host.paths().app_support.join("kobo-backups")))
     }
 
     /// Ejects the device at `mount` after a write to it ends. An Android Tolino adds the

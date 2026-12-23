@@ -257,6 +257,11 @@ impl Mirror {
         self.stale.is_some()
     }
 
+    /// The changes of the mirror since the last refresh never go to the device.
+    pub(crate) fn drop_changes(&mut self) {
+        self.stale.get_or_insert(MtpError::Busy);
+    }
+
     /// Lists the device and brings the mirror to its state. See the module.
     pub fn refresh(&mut self, responder: &mut dyn Responder) -> Result<(), MtpError> {
         let result = self.refresh_files(responder);

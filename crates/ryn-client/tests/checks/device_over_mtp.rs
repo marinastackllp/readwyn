@@ -196,3 +196,48 @@ fn an_apply_after_a_refresh_that_failed_changes_no_side() {
         assert_ne!(highlights(), before, "{name}");
     }
 }
+
+/// "Remove from device" of a book whose Kindle leaves, or is busy, before the file goes: the
+/// server keeps the record of the book, so a second removal finds it.
+#[test]
+fn a_removal_that_the_kindle_does_not_take_keeps_the_record_of_the_book() {
+    use ryn_mtp::MtpError;
+    for fault in [MtpError::Gone, MtpError::Busy] {
+        for (name, app) in apps() {
+            app.apply(&app.preview()).unwrap();
+            let files = || app.client.device_files(&app.library, DUNE).unwrap();
+            let remove = || {
+                app.client
+                    .remove_from_device(&app.library, DUNE, &app.mount)
+            };
+            assert_eq!(files().len(), 1, "{name}, {fault:?}");
+            let book = app.kindle.join(fixtures::DUNE_PATH);
+
+            let leaves = fault == MtpError::Gone;
+            if leaves {
+                app.bus.unplug_at_next_write(PLACE);
+            } else {
+                app.bus.fail_next_delete(PLACE, fault.clone());
+            }
+            let error = remove().unwrap_err();
+            assert_eq!(error.message, fault.message("Kindle"), "{name}");
+            assert!(book.is_file(), "{name}, {fault:?}");
+
+            let found = app.client.detect_devices().unwrap();
+            assert_eq!(found.is_empty(), leaves, "{name}, {fault:?}: {found:?}");
+            if leaves {
+                assert_eq!(app.connect(), app.mount, "{name}");
+            }
+            assert_eq!(files().len(), 1, "{name}, {fault:?}: the copy is gone");
+            remove().unwrap();
+            assert!(!book.exists(), "{name}, {fault:?}");
+            assert!(files().is_empty(), "{name}, {fault:?}");
+            let error = remove().unwrap_err();
+            assert_eq!(
+                error.kind,
+                ryn_api::ErrorKind::NotFound,
+                "{name}: {error:?}"
+            );
+        }
+    }
+}

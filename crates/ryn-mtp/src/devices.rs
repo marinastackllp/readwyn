@@ -125,7 +125,8 @@ impl Devices {
     /// The connected devices. A device that connected since the last check gets its slot,
     /// its session, and a first refresh of its mirror; the slot of a device that left goes.
     /// A device that another program holds, or that the system does not let this user
-    /// open, gets a new try. A busy device whose late call ended is ready again.
+    /// open, gets a new try. A busy device whose late call ended is ready again, after a
+    /// refresh if its mirror is stale ([`Mirror::stale`]).
     pub fn detect(&self) -> Vec<Connected> {
         let Some(bus) = self.bus.read().clone() else {
             return Vec::new();
@@ -181,6 +182,11 @@ impl Devices {
                 .inner
                 .try_lock()
                 .is_some_and(|inner| inner.responder.is_none());
+            let answers = || {
+                let inner = slot.inner.try_lock()?;
+                let ended = inner.responder.as_ref().is_some_and(|r| !r.busy());
+                ended.then(|| inner.mirror.stale())
+            };
             let retry = new.iter().any(|n| Arc::ptr_eq(n, &slot))
                 || matches!(state, State::HeldByAnotherProgram | State::NoPermission)
                 || (state == State::Busy && no_session);
@@ -188,10 +194,14 @@ impl Devices {
                 // A refresh that fails leaves its state on the slot.
                 let _ = self.refresh_slot(&slot, bus.as_ref());
             } else if state == State::Busy
-                && let Some(inner) = slot.inner.try_lock()
-                && inner.responder.as_ref().is_some_and(|r| !r.busy())
+                && let Some(stale) = answers()
             {
-                slot.set_state(State::Ready);
+                let fault = stale
+                    .then(|| self.refresh_slot(&slot, bus.as_ref()).err())
+                    .flatten();
+                if fault.as_ref().and_then(state_of).is_none() {
+                    slot.set_state(State::Ready);
+                }
             }
         }
         self.known()
@@ -238,6 +248,19 @@ impl Devices {
     pub fn stale(&self, mount: &Path) -> bool {
         self.slot(mount)
             .is_some_and(|slot| slot.inner.lock().mirror.stale())
+    }
+
+    /// After a call that the device at `mount` did not take: brings its mirror back to the
+    /// state of the device, now or, for a busy device, at the check that finds it ready
+    /// ([`Devices::detect`]).
+    pub fn undo(&self, mount: &Path) {
+        let Some(slot) = self.slot(mount) else {
+            return;
+        };
+        slot.inner.lock().mirror.drop_changes();
+        if slot.connected().state == State::Ready {
+            let _ = self.refresh(mount);
+        }
     }
 
     /// Opens the session `responder` if there is none.
