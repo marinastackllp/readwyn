@@ -12,11 +12,7 @@ static CHOSEN: Mutex<Option<Option<PathBuf>>> = Mutex::new(None);
 pub fn root() -> Option<PathBuf> {
     static FOUND: OnceLock<Option<PathBuf>> = OnceLock::new();
     if let Some(chosen) = CHOSEN.lock().clone() {
-        if let Some(p) = ryn_knobs::LIBRARY3D_ASSETS.var_os() {
-            let p = PathBuf::from(p);
-            return p.is_dir().then_some(p);
-        }
-        return chosen;
+        return knob_folder().unwrap_or(chosen);
     }
     FOUND
         .get_or_init(|| {
@@ -37,10 +33,16 @@ pub fn use_folder(folder: Option<PathBuf>) {
     *CHOSEN.lock() = Some(folder);
 }
 
+/// `Some(None)`: the knob names no folder. The paths of a [`crate::gltf::Model`] must be absolute.
+fn knob_folder() -> Option<Option<PathBuf>> {
+    let folder = PathBuf::from(ryn_knobs::LIBRARY3D_ASSETS.var_os()?);
+    let is_dir = folder.is_dir();
+    Some(is_dir.then(|| std::path::absolute(&folder).unwrap_or(folder)))
+}
+
 fn find_root() -> Option<PathBuf> {
-    if let Some(p) = ryn_knobs::LIBRARY3D_ASSETS.var_os() {
-        let p = PathBuf::from(p);
-        return p.is_dir().then_some(p);
+    if let Some(folder) = knob_folder() {
+        return folder;
     }
     let starts = [
         Some(PathBuf::from(env!("CARGO_MANIFEST_DIR"))),
