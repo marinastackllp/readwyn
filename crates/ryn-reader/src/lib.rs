@@ -735,7 +735,9 @@ fn ncx_toc(src: &str) -> Vec<(String, String, u32)> {
                         open.push((out.len() - 1, String::new(), None));
                     }
                 }
-                "text" if !open.is_empty() && skipped == 0 => in_text = true,
+                "text" if skipped == 0 => {
+                    in_text = open.last().is_some_and(|(_, title, _)| title.is_empty());
+                }
                 "content" if skipped == 0 => {
                     if let Some((_, _, source)) = open.last_mut()
                         && source.is_none()
@@ -758,10 +760,12 @@ fn ncx_toc(src: &str) -> Vec<(String, String, u32)> {
                 _ => {}
             },
             Token::Text(text) if in_text => {
-                if let Some((_, title, _)) = open.last_mut()
-                    && title.is_empty()
-                {
-                    title.push_str(&text);
+                if let Some((_, title, _)) = open.last_mut() {
+                    title.push_str(if title.is_empty() {
+                        text.trim_start()
+                    } else {
+                        &text
+                    });
                 }
             }
             _ => {}

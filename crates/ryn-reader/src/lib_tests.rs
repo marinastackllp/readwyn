@@ -105,6 +105,19 @@ fn the_ncx_toc_gives_titles_and_depths() {
 }
 
 #[test]
+fn a_label_of_the_ncx_toc_keeps_each_part_of_its_text() {
+    let ncx = "<ncx><navMap><navPoint><navLabel><text>\n<![CDATA[Chapter 1]]>\n</text></navLabel><content src=\"a.xhtml\"/></navPoint>\
+            <navPoint><navLabel><text>Tom <!-- x --> and Jerry</text></navLabel><navLabel><text>Tom et Jerry</text></navLabel><content src=\"b.xhtml\"/></navPoint></navMap></ncx>";
+    assert_eq!(
+        ncx_toc(ncx),
+        vec![
+            ("a.xhtml".into(), "Chapter 1".into(), 0),
+            ("b.xhtml".into(), "Tom and Jerry".into(), 0),
+        ]
+    );
+}
+
+#[test]
 fn a_contents_entry_and_a_note_reference_go_to_an_old_anchor() {
     use std::io::Write;
     let dir = tempfile::tempdir().unwrap();
