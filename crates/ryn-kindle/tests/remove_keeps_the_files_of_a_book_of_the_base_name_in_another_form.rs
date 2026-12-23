@@ -1,28 +1,12 @@
-//! "Remove from device" of a book that Readwyn sent (`Café - Anne Martin.mobi`, its name
-//! in NFC) keeps the last-read place and the highlights of another book of the same base
-//! name that the user copied (`Café - Anne Martin.azw`, its name in NFD), in the `.sdr`
-//! folder that the Kindle keeps for that other book.
-//!
-//! The `.sdr` folder is named after the base name, so a book file of the same base name
-//! with another extension (`.azw`, `.prc`) owns it as much as a book file of the same full
-//! name does.
-
 use std::fs;
 
 use ryn_fixtures::books::BookSpec;
 use ryn_fixtures::kindle::{KindleBook, write_kindle};
 use ryn_kindle::KindleDevice;
 
-/// The book that Readwyn sent: `documents/<title> - <first author>.mobi`, in NFC as the
-/// library records it.
 const SENT: &str = "documents/Caf\u{e9} - Anne Martin.mobi";
-/// Its `.sdr` folder in NFC. The Kindle has not opened the sent book yet, so it is not
-/// there.
 const SENT_SDR: &str = "documents/Caf\u{e9} - Anne Martin.sdr";
-/// A MOBI 7 book that the user copied from an archive made on a Mac: the same base name in
-/// NFD, with the extension `.azw`.
 const COPIED: &str = "documents/Cafe\u{301} - Anne Martin.azw";
-/// The `.sdr` folder that the Kindle keeps for the copied book, under its own name (NFD).
 const COPIED_SDR: &str = "documents/Cafe\u{301} - Anne Martin.sdr";
 
 fn book(path: &str, uid: u32) -> KindleBook {
@@ -40,8 +24,6 @@ fn removing_the_sent_book_keeps_the_sdr_files_of_a_copied_book_of_its_base_name_
         &[book(SENT, 0x0000_0A01), book(COPIED, 0x0000_0B02)],
     );
 
-    // The Kindle opened only the copied book: its `.sdr` folder in NFD, with the files of
-    // a MOBI 7 book (`.mbs`: the last-read place, `.mbp1`: the highlights and notes).
     let copied_sdr = mount.join(COPIED_SDR);
     fs::create_dir_all(&copied_sdr).unwrap();
     let copied_state = copied_sdr.join("Cafe\u{301} - Anne Martin.mbs");
@@ -53,9 +35,6 @@ fn removing_the_sent_book_keeps_the_sdr_files_of_a_copied_book_of_its_base_name_
     )
     .unwrap();
     if mount.join(SENT_SDR).exists() {
-        // APFS on a Mac finds a name in any Unicode form: there the two base names are one.
-        // FAT on Linux, NTFS, and the copy of the device on a server (ext4) keep them
-        // apart.
         ryn_test_rules::skip("the file system of the test keeps one name for both Unicode forms");
         return;
     }

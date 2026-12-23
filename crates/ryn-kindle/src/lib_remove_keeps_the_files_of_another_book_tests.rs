@@ -1,7 +1,3 @@
-//! "Remove from device" of one book deletes only the files that the Kindle keeps beside
-//! that book: a file with the same base name stays when another book file of that base
-//! name stays in the folder.
-
 use std::fs;
 
 use ryn_fixtures::books::BookSpec;
@@ -18,8 +14,6 @@ fn removing_a_pdf_keeps_the_mbp_of_the_mobi_of_the_same_name() {
     let root = tempfile::tempdir().unwrap();
     let mount = root.path().join("Kindle");
 
-    // A classic Kindle with the MOBI of Dune, opened, with a highlight in its `.mbp` file
-    // (`documents/Dune - Frank Herbert.mbp`).
     let mut spec = BookSpec::new("Dune", "Frank Herbert");
     spec.chapters = vec![
         vec!["The first paragraph.".into()],
@@ -42,8 +36,6 @@ fn removing_a_pdf_keeps_the_mbp_of_the_mobi_of_the_same_name() {
         }],
     ));
     write_kindle(&mount, &[book]);
-    // A second book of the same name: a PDF of Dune in the same folder, with its own
-    // file beside it in the full form.
     fs::write(mount.join(PDF), b"%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF\n").unwrap();
     fs::write(
         mount.join(format!("{PDF}.pdr")),
@@ -87,15 +79,9 @@ fn removing_a_pdf_keeps_the_mbp_of_the_mobi_of_the_same_name() {
     );
 }
 
-/// A PDF of Dune that the user copied, with the extension in capitals. Firmware 5 takes a
-/// book file in any letter case of its extension, and the FAT volume of the Kindle finds
-/// `Dune - Frank Herbert.pdf` at this name.
 const PDF_IN_CAPITALS: &str = "documents/Dune - Frank Herbert.PDF";
-/// The folder of the reading state that the books of the base name share.
 const SDR: &str = "documents/Dune - Frank Herbert.sdr";
 
-/// True if the file system of the test finds a name in any letter case (APFS on a Mac).
-/// The copy of a device on a Linux server keeps the names apart, as these tests need.
 fn finds_any_letter_case(mount: &std::path::Path) -> bool {
     mount.join("DOCUMENTS").exists()
 }
@@ -116,8 +102,6 @@ fn removing_a_mobi_keeps_the_sdr_files_of_a_pdf_whose_extension_is_in_capitals()
         b"%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF\n",
     )
     .unwrap();
-    // Firmware 5: one `.sdr` folder for the base name. The MOBI 7 book keeps `.mbs` and
-    // `.mbp1` there, the PDF keeps `.pdt` and `.pds`.
     let sdr = mount.join(SDR);
     fs::create_dir_all(&sdr).unwrap();
     fs::write(
@@ -181,8 +165,6 @@ fn removing_a_book_takes_its_sdr_folder_in_another_letter_case() {
 
 #[test]
 fn removing_a_book_whose_extension_is_in_capitals_takes_its_sdr_folder() {
-    // The only book of the base name: an extension that differs from its own only in
-    // letter case is the book itself, not a second book that shares the folder.
     let book = "documents/Dune - Frank Herbert.MOBI";
     let root = tempfile::tempdir().unwrap();
     let mount = root.path().join("Kindle");
@@ -199,17 +181,11 @@ fn removing_a_book_whose_extension_is_in_capitals_takes_its_sdr_folder() {
     );
 }
 
-/// The book that Readwyn sent: its name in composed form (NFC), as the library records it.
 const SENT: &str = "documents/Caf\u{e9} - Anne Martin.mobi";
 const SENT_SDR: &str = "documents/Caf\u{e9} - Anne Martin.sdr";
-/// A book that the user copied from an archive made on a Mac: the same name in
-/// decomposed form (NFD). FAT on Linux, NTFS, and the copy of a device on a server keep
-/// the two names apart, and the Kindle keeps one `.sdr` folder for each, named as its book.
 const COPIED: &str = "documents/Cafe\u{301} - Anne Martin.mobi";
 const COPIED_SDR: &str = "documents/Cafe\u{301} - Anne Martin.sdr";
 
-/// A Kindle with the sent book and the copied book. `None` if the file system of the test
-/// keeps one file for both Unicode forms (APFS on a Mac).
 fn two_books_of_one_name_in_two_forms(mount: &std::path::Path) -> Option<()> {
     let book = |path: &str, uid: u32| {
         let mut spec = BookSpec::new("Caf\u{e9}", "Anne Martin");
@@ -276,8 +252,6 @@ fn removing_a_book_without_a_sdr_folder_keeps_the_sdr_folder_of_its_name_in_anot
         ryn_test_rules::skip("the file system of the test keeps one file for both Unicode forms");
         return;
     }
-    // Only the copied book was opened on the Kindle: only it has a `.sdr` folder, and a
-    // classic `.mbp` file beside it.
     let copied_sdr = mount.join(COPIED_SDR);
     fs::create_dir_all(&copied_sdr).unwrap();
     let copied_state = copied_sdr.join("Cafe\u{301} - Anne Martin.mbs");
@@ -305,9 +279,6 @@ fn removing_a_book_without_a_sdr_folder_keeps_the_sdr_folder_of_its_name_in_anot
 #[test]
 fn removing_a_book_keeps_the_krds_files_of_its_format_in_a_folder_that_a_book_of_that_format_shares()
  {
-    // `Dune - Frank Herbert.mobi` and `Dune - Frank Herbert.azw` are both MOBI 7 books of
-    // one base name: they share one `.sdr` folder, and its `.mbs` and `.mbp1` files can be
-    // the files of either.
     let azw = "documents/Dune - Frank Herbert.azw";
     let root = tempfile::tempdir().unwrap();
     let mount = root.path().join("Kindle");

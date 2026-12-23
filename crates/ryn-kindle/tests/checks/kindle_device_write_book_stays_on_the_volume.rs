@@ -28,7 +28,6 @@ fn sec_write_book_does_not_follow_a_folder_symlink_out_of_the_volume() {
     let victim = outside.join("taxes.pdf");
     fs::write(&victim, b"%PDF-1.7 the taxes of the user").unwrap();
 
-    // The crafted volume: `documents/x` points out of the volume, relatively.
     std::os::unix::fs::symlink("../../Users", mount.join("documents/x")).unwrap();
     assert!(
         mount

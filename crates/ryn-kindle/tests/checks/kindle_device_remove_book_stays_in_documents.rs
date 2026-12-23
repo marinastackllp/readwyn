@@ -37,7 +37,6 @@ fn sec_remove_book_does_not_follow_symlinked_folder_out_of_documents() {
     let device = KindleDevice::at(&mount).expect("the volume is a Kindle");
     let listed: Vec<String> = device.list_books().into_iter().map(|b| b.path).collect();
 
-    // The key that the sync records for the listed file, and that the user removes.
     let key = "documents/u/Library/Dune.pdf";
     let _ = device.remove_book(key);
 

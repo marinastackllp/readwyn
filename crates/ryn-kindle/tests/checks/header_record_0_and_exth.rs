@@ -2,14 +2,12 @@ use std::path::PathBuf;
 
 use ryn_kindle::header::{parse_record0, read_header};
 
-/// The limit of the length of record 0 that `read_header` reads.
 const MIB: usize = 1 << 20;
 
 fn be32(value: u32) -> [u8; 4] {
     value.to_be_bytes()
 }
 
-/// One EXTH entry: its type, its size (8 + the value), and its value.
 fn entry(kind: u32, value: &[u8]) -> Vec<u8> {
     let mut out = be32(kind).to_vec();
     out.extend(be32(value.len() as u32 + 8));
@@ -17,8 +15,6 @@ fn entry(kind: u32, value: &[u8]) -> Vec<u8> {
     out
 }
 
-/// Record 0 with a UTF-8 MOBI header of 232 bytes, the EXTH flags `flags`, an EXTH block
-/// with the raw entries `entries` (of `count` entries), and the full name `full_name`.
 fn mobi_record0(full_name: &str, entries: &[u8], count: u32, flags: u32) -> Vec<u8> {
     let mut r = vec![0u8; 16 + 232];
     r[0..2].copy_from_slice(&1u16.to_be_bytes());
@@ -44,7 +40,6 @@ fn dune_record0() -> Vec<u8> {
     mobi_record0("Dune", &entry(100, b"Frank Herbert"), 1, 0x40)
 }
 
-/// The 78 bytes of a Palm database header: the name, the type, and the record count.
 fn palm_header(kind: &[u8; 8], name: &str, count: u16) -> Vec<u8> {
     let mut out = vec![0u8; 78];
     out[..name.len()].copy_from_slice(name.as_bytes());
@@ -53,7 +48,6 @@ fn palm_header(kind: &[u8; 8], name: &str, count: u16) -> Vec<u8> {
     out
 }
 
-/// A Palm database with these records, each at the offset of its entry in the list.
 fn palm_file(kind: &[u8; 8], name: &str, records: &[Vec<u8>]) -> Vec<u8> {
     let mut out = palm_header(kind, name, records.len() as u16);
     let mut at = 78 + 8 * records.len() + 2;
@@ -81,7 +75,6 @@ fn book_file(bytes: &[u8]) -> (tempfile::TempDir, PathBuf) {
 
 #[test]
 fn mut_a_database_without_records_is_no_book() {
-    // The count is 0, but a record list and a record 0 follow the header.
     let mut bytes = palm_header(b"BOOKMOBI", "Dune", 0);
     bytes.extend(be32(86));
     bytes.extend(be32(0));
@@ -102,7 +95,6 @@ fn mut_a_book_of_one_record_reads_record_0_to_the_end_of_the_file() {
 
 #[test]
 fn mut_record_0_ends_where_record_1_starts() {
-    // Record 1 is longer than the limit of record 0: record 0 must end at its start.
     let text = vec![b'x'; MIB + 16];
     let (_dir, path) = book_file(&palm_file(b"BOOKMOBI", "Dune", &[dune_record0(), text]));
     let header = read_header(&path).expect("a MOBI book");
@@ -113,7 +105,6 @@ fn mut_record_0_ends_where_record_1_starts() {
 
 #[test]
 fn mut_a_record_list_with_an_empty_record_0_is_no_book() {
-    // Record 0 and record 1 start at the same offset: record 0 is empty.
     let mut bytes = palm_header(b"BOOKMOBI", "Dune", 2);
     for id in 0..2 {
         bytes.extend(be32(94));
@@ -171,7 +162,6 @@ fn mut_an_exth_block_without_its_flag_is_not_read() {
 
 #[test]
 fn mut_an_exth_entry_of_eight_bytes_does_not_end_the_list() {
-    // An entry with an empty value is 8 bytes long; the entry after it still counts.
     let mut entries = entry(501, b"");
     entries.extend(entry(100, b"Frank Herbert"));
     let record0 = mobi_record0("Dune", &entries, 2, 0x40);
@@ -182,9 +172,8 @@ fn mut_an_exth_entry_of_eight_bytes_does_not_end_the_list() {
 
 #[test]
 fn mut_an_exth_entry_shorter_than_its_header_ends_the_list() {
-    // The first entry claims 4 bytes, less than its own 8 bytes of type and size. If the
-    // walk went on 4 bytes, it would read an entry of type 4 and size 16 there, and then
-    // the author entry after it.
+    // A walk that goes on by 4 bytes reads an entry of type 4 and size 16 there, and then the
+    // author entry.
     let mut entries = be32(999).to_vec();
     entries.extend(be32(4));
     entries.extend(be32(16));

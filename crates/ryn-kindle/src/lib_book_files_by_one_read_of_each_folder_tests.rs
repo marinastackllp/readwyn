@@ -1,16 +1,10 @@
-// Tests of `crates/ryn-kindle/src/lib.rs`: the list of the books and the read of their
-// highlights find the file of each book through one read of each folder.
-
 use std::time::Duration;
 
 use unicode_normalization::UnicodeNormalization;
 
 use super::*;
 
-/// 20,000 empty `.sdr` folders and 1,000 books whose names are in NFD, as a Mac writes
-/// them. The file system of Linux keeps the bytes of a name, so no book is at the joined
-/// path of its NFC key, and a read of `documents/` for each book reads 2 x 10^7 names in
-/// each step. APFS finds such a name at its joined path, so the test runs on Linux.
+/// APFS finds a name in NFD at its joined path, so the test runs on Linux.
 #[test]
 fn fix_the_books_of_names_in_nfd_are_found_by_one_read_of_their_folder() {
     let root = tempfile::tempdir().unwrap();

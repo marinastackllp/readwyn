@@ -1,6 +1,3 @@
-//! The books whose highlights are on the Kindle but do not read ([`Annotations::unread`]):
-//! a damaged or too large file is not a book without highlights.
-
 use super::*;
 use ryn_fixtures::books::BookSpec;
 use ryn_fixtures::kindle::{KindleBook, KrdsHighlight, kindle_mbp, krds_annotations, write_kindle};
@@ -8,7 +5,6 @@ use ryn_fixtures::kindle::{KindleBook, KrdsHighlight, kindle_mbp, krds_annotatio
 const DUNE: &str = "documents/Dune.mobi";
 const KFX: &str = "documents/Emma.kfx";
 
-/// A Kindle with a MOBI book and a KFX book, each without a file of highlights.
 fn device() -> (tempfile::TempDir, KindleDevice) {
     let root = tempfile::tempdir().unwrap();
     let mount = root.path().join("Kindle");
@@ -19,14 +15,12 @@ fn device() -> (tempfile::TempDir, KindleDevice) {
     (root, device)
 }
 
-/// Writes the file at `path` of the device, with its folder.
 fn write(device: &KindleDevice, path: &str, bytes: &[u8]) {
     let file = device.mount.join(path);
     fs::create_dir_all(file.parent().unwrap()).unwrap();
     fs::write(file, bytes).unwrap();
 }
 
-/// Makes the file at `path` of the device `length` bytes long.
 fn set_length(device: &KindleDevice, path: &str, length: u64) {
     let file = fs::OpenOptions::new()
         .write(true)
@@ -90,7 +84,6 @@ fn an_mbp_file_that_ends_early_or_is_no_mbp_file_or_is_too_large_is_unread() {
     assert_eq!(unread(&device), [DUNE]);
 }
 
-/// A KFX book takes its highlights from `My Clippings.txt`, not from its KRDS file.
 #[test]
 fn a_kfx_book_is_unread_if_the_clippings_are_too_large_and_not_for_its_krds_file() {
     let (_root, device) = device();

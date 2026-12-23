@@ -6,7 +6,6 @@ use std::time::Duration;
 use ryn_fixtures::books::BookSpec;
 use ryn_fixtures::kindle::{kindle_html, kindle_mobi};
 
-/// The number of paragraphs of the book: about 1 MB of HTML in one section (no page break).
 const PARAGRAPHS: usize = 20_000;
 const HIGHLIGHTS: usize = 3_000;
 
@@ -16,7 +15,6 @@ fn annotation(path: &str, start: u64, end: u64) -> DeviceAnnotation {
         book_path: path.to_owned(),
         on_card: false,
         kind: AnnotationKind::Highlight,
-        // A KRDS highlight never has its text: `place` reads it from the book.
         text: String::new(),
         note: None,
         chapter_title: None,

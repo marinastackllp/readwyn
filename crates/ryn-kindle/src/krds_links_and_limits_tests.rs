@@ -14,7 +14,6 @@ fn dune() -> KindleBook {
 
 #[test]
 fn a_file_of_more_values_than_the_limit_gives_nothing() {
-    // One object of Bool values: two bytes each in the file, some 56 bytes in memory.
     let bools = vec![vec![0x00, 0x01]; MAX_VALUES];
     assert_eq!(parse(&file(&[object("lpr", &bools)])), None);
     let fewer = vec![vec![0x00, 0x01]; 1_000];
@@ -29,7 +28,6 @@ fn highlights_of_one_range_are_one_highlight() {
     std::fs::write(&path, kindle_mobi(&book.spec, book.uid)).unwrap();
     let sdr = root.path().join("Dune.sdr");
     std::fs::create_dir_all(&sdr).unwrap();
-    // A start and an end at the same place: the text runs to the next space.
     let at = book.position_of("mind", 0).to_string();
     let same = vec![annotation("highlight", &at, &at, 1, None); 1_000];
     std::fs::write(sdr.join("Dune.azw3r"), file(&[cache(&[(1, same)])])).unwrap();

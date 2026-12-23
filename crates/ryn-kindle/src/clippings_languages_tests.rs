@@ -1,7 +1,3 @@
-//! The lines of `My Clippings.txt` in each language and firmware version that the words of
-//! `clippings_words.rs` cover. The lines follow the private note `kindle-clippings.md`. The
-//! sample dates are 2014-03-05 22:43:05 and 2014-12-01 09:05:07.
-
 use super::*;
 
 fn local(year: i16, month: i8, day: i8, hour: i8, minute: i8, second: i8) -> Option<Timestamp> {
@@ -12,7 +8,6 @@ fn local(year: i16, month: i8, day: i8, hour: i8, minute: i8, second: i8) -> Opt
     Some(Timestamp(zoned.timestamp().as_millisecond()))
 }
 
-/// The one clipping of an entry with this line of facts and this text.
 fn one(facts: &str, text: &str) -> Clipping {
     let clips = parse(&format!(
         "\u{feff}Book (Author)\r\n{facts}\r\n\r\n{text}\r\n==========\r\n"
@@ -98,7 +93,6 @@ fn an_en_dash_t_m_and_a_with_thousands_dots_join_a_range() {
 fn the_kind_comes_from_the_words_of_every_language_and_version() {
     use ClipKind::{Bookmark, Highlight, Note};
     let cases = [
-        // 1.2 and 4.1.x.
         ("- Highlight Loc. 1234-36 | Added on x", "Text", Highlight),
         ("- Note Loc. 1234-36 | Added on x", "Text", Note),
         ("- Bookmark Loc. 1234 | Added on x", "", Bookmark),
@@ -136,7 +130,6 @@ fn the_kind_comes_from_the_words_of_every_language_and_version() {
             "Text",
             Note,
         ),
-        // 5.0 to 5.3: a highlight shows only its start location.
         (
             "- Your Highlight Location 1234 | Added on x",
             "Text",
@@ -188,7 +181,6 @@ fn the_kind_comes_from_the_words_of_every_language_and_version() {
         ("- メモ 位置No. 1234 | 追加日： x", "テキスト", Note),
         ("- 我的标注 位置1234 | 已添加至 x", "文本", Highlight),
         ("- 我的笔记 位置1234 | 已添加至 x", "文本", Note),
-        // 5.4 to 5.19.x.
         (
             "- Ihre Markierung bei Position 1234 | Hinzugefügt am x",
             "Text",
@@ -307,8 +299,6 @@ fn the_kind_comes_from_the_words_of_every_language_and_version() {
 #[test]
 fn a_clipped_article_or_a_clipping_has_the_kind_of_its_place_and_text() {
     use ClipKind::{Bookmark, Highlight, Note};
-    // The label of a clipped article, which 5.20.x may write for every kind, does not
-    // say the kind: a range is a highlight, one location a note, no text a bookmark.
     let cases = [
         ("- Clipping Loc. 1234-36 | Added on x", "Text", Highlight),
         (
@@ -368,7 +358,6 @@ fn a_highlight_of_firmware_5_3_in_another_language_keeps_its_note() {
 
 #[test]
 fn a_page_word_of_any_language_gives_the_page() {
-    // Only a page: a PDF book.
     let pdf = [
         "- Highlight on Page 3 | Added on x",
         "- Markierung auf Seite 3 | Hinzugefügt am x",
@@ -394,7 +383,6 @@ fn a_page_word_of_any_language_gives_the_page() {
         let clip = one(facts, "Text");
         assert_eq!((clip.page, clip.location), (Some(3), None), "{facts}");
     }
-    // A page and a location.
     let both = [
         "- ハイライト ページ12 | 位置No. 1234 | 追加日： x",
         "- 我的标注 第12页 | 位置1234 | 已添加至 x",
@@ -446,7 +434,6 @@ fn the_date_forms_of_every_language_and_version_give_the_time() {
     let evening_minute = local(2014, 3, 5, 22, 43, 0);
     let morning = local(2014, 12, 1, 9, 5, 7);
     let cases = [
-        // 1.2.
         (
             "Added on Wednesday, March 05, 2014, 10:43 PM",
             evening_minute,
@@ -455,7 +442,6 @@ fn the_date_forms_of_every_language_and_version_give_the_time() {
             "Added on Monday, December 01, 2014, 09:05 AM",
             local(2014, 12, 1, 9, 5, 0),
         ),
-        // 4.1.x.
         ("Added on Wednesday, March 5, 2014 10:43:05 PM PST", evening),
         (
             "Added on Wednesday, 5 March 2014 22:43:05 Greenwich Mean Time",
@@ -481,7 +467,6 @@ fn the_date_forms_of_every_language_and_version_give_the_time() {
             "Data de adição: quarta-feira, 5 de março de 2014 22h43min05s BRT",
             evening,
         ),
-        // 5.0 to 5.3.
         (
             "Hinzugefügt am Mittwoch, 5. März 2014 um 22:43:05 Uhr",
             evening,
@@ -495,7 +480,6 @@ fn the_date_forms_of_every_language_and_version_give_the_time() {
         ),
         ("追加日： 2014年3月5日 (水曜日) 22:43:05", evening),
         ("已添加至 2014年3月5日 星期三 22:43:05", evening),
-        // 5.4 to 5.19.x, and the native writer.
         ("Added on Wednesday, March 5, 2014 10:43:05 PM", evening),
         ("Added on Monday, December 1, 2014 9:05:07 AM", morning),
         ("Added on Wednesday, 5 March 2014 22:43:05", evening),

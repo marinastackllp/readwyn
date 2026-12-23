@@ -3,9 +3,6 @@
 use std::fs;
 use std::path::PathBuf;
 
-/// A crafted Kindle volume has `documents/x`, a symbolic link to a folder on the Mac.
-/// "Remove from device" with the recorded path `documents/x/victim/Thesis.azw3` must not
-/// delete the file on the Mac, its `.sdr` folder, or the folder that holds them.
 #[test]
 fn sec_remove_book_does_not_follow_a_folder_link_off_the_device() {
     let root: PathBuf = std::env::temp_dir().join(format!(

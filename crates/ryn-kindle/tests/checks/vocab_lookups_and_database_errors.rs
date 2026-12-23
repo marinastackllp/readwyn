@@ -12,8 +12,6 @@ const SCHEMA: &str = "CREATE TABLE WORDS (id TEXT PRIMARY KEY, word TEXT, stem T
      CREATE TABLE BOOK_INFO (id TEXT PRIMARY KEY, asin TEXT, guid TEXT, lang TEXT,
          title TEXT, authors TEXT);";
 
-/// A Kindle of firmware 5 at `root/Kindle`, with an empty folder of the Vocabulary
-/// Builder.
 fn kindle(root: &Path) -> PathBuf {
     let mount = root.join("Kindle");
     fs::create_dir_all(mount.join("documents")).unwrap();
@@ -69,8 +67,6 @@ fn mut_a_lookup_at_time_zero_has_no_time() {
     assert_eq!(words[1].created, Some(Timestamp(100)));
 }
 
-/// A database in WAL mode is read with a connection that removes the `-wal` and `-shm`
-/// files when it closes: the folder holds only the database afterwards.
 #[test]
 fn mut_a_database_in_wal_mode_leaves_no_files() {
     let root = tempfile::tempdir().unwrap();

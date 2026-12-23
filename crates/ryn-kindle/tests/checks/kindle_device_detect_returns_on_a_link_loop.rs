@@ -6,9 +6,6 @@ use std::path::PathBuf;
 use std::sync::mpsc;
 use std::time::Duration;
 
-/// A volume with the shape of a Kindle whose `documents/` holds symbolic links to itself.
-/// Detection must not follow them without end: it must return within 10 s and find the
-/// Kindle.
 #[test]
 fn sec_detect_returns_on_symlink_loop_in_documents() {
     let base = std::env::temp_dir().join(format!(
@@ -38,7 +35,7 @@ fn sec_detect_returns_on_symlink_loop_in_documents() {
     });
     let result = rx.recv_timeout(Duration::from_secs(10));
 
-    // Break the loop, so that a walk that still runs ends and does not load the other tests.
+    // Break the loop before the assertion, so that a walk that still runs ends.
     for link in &links {
         let _ = fs::remove_file(link);
     }

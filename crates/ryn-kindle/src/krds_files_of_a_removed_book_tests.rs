@@ -1,7 +1,3 @@
-//! "Remove from device" of the AZW3 book `Dune.azw3` takes its KRDS files out of the
-//! folder `Dune.sdr` that it shares with the MOBI book `Dune.mobi`: the MOBI book, alone
-//! now, does not read them as its own.
-
 use std::fs;
 
 use ryn_fixtures::books::BookSpec;
@@ -10,7 +6,6 @@ use ryn_fixtures::kindle::{KindleBook, kindle_mobi};
 use super::tests::{annotation, cache, file};
 use crate::KindleDevice;
 
-/// A second file (`.mbp1` or `.azw3r`) with one highlight from `start` to `end`.
 fn one_highlight(start: u32, end: u32) -> Vec<u8> {
     let highlight = annotation(
         "highlight",
@@ -26,7 +21,6 @@ fn one_highlight(start: u32, end: u32) -> Vec<u8> {
 fn removing_the_azw3_book_does_not_give_its_highlights_to_the_mobi_book_of_the_same_name() {
     let mount = tempfile::tempdir().unwrap();
     let root = mount.path();
-    // A Kindle of firmware 5 and later.
     fs::create_dir_all(root.join("system")).unwrap();
     fs::write(
         root.join("system/version.txt"),
@@ -35,9 +29,6 @@ fn removing_the_azw3_book_does_not_give_its_highlights_to_the_mobi_book_of_the_s
     .unwrap();
     fs::create_dir_all(root.join("documents/Dune.sdr")).unwrap();
 
-    // Two books of one base name. The reader read and highlighted the AZW3 book; the
-    // Kindle never opened the MOBI book, so the folder `Dune.sdr` holds only the files of
-    // the AZW3 book (`.azw3r`).
     let mut mobi_spec = BookSpec::new("Dune", "Frank Herbert");
     mobi_spec.chapters = vec![
         vec!["Paul went to Arrakis.".into()],
@@ -74,8 +65,6 @@ fn removing_the_azw3_book_does_not_give_its_highlights_to_the_mobi_book_of_the_s
         "precondition: the MOBI book, which the Kindle never opened, has no highlight"
     );
 
-    // "Remove from device" of the AZW3 book. The folder `Dune.sdr` stays, because the
-    // MOBI book of the same base name stays.
     assert!(kindle.remove_book(&azw3.path).unwrap());
     assert!(root.join(&mobi.path).exists(), "the MOBI book stays");
 

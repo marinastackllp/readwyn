@@ -153,7 +153,6 @@ fn a_clipping_is_found_by_its_text_and_a_repeated_text_by_its_location() {
         position: format!("loc:{location}-{}", location + 1),
         ..annotation(String::new(), text)
     };
-    // Locations of about 4 characters each: chapter 2 starts near location 380.
     let across = clip("a", "The end of one paragraph.The start of the next.", 700);
     let late = clip("b", "Fear is the mind-killer.", 1150);
     let early = clip("c", "Fear is the mind-killer.", 100);

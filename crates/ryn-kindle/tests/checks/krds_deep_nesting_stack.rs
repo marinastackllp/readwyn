@@ -1,13 +1,10 @@
-//! The parse runs in a child process, so that the abort does not end the other
-//! tests of this binary.
+//! The parse runs in a child process, so that an abort does not end the other tests of this binary.
 
 use std::process::Command;
 use std::time::{Duration, Instant};
 
 const CHILD_ENV: &str = "RYN_KRDS_DEEP_NESTING_STACK_CHILD";
 
-/// A KRDS file: the signature, the version 1, one entry, and then `levels` objects with
-/// an empty name, each inside the one before it.
 fn nested_krds(levels: usize) -> Vec<u8> {
     let mut data = vec![0, 0, 0, 0, 0, 0x1A, 0xB1, 0x26];
     data.push(0x02);

@@ -1,7 +1,3 @@
-//! A Mac that copies a `.sdr` folder to a FAT volume writes a `._<name>` file beside each
-//! file with an extended attribute (AppleDouble). It has the extension of its file and
-//! sorts before it, and it is no KRDS file: the book reads its own files.
-
 use std::fs;
 use std::path::Path;
 
@@ -14,7 +10,6 @@ use crate::KindleDevice;
 
 const QUOTE: &str = "Fear is the mind-killer.";
 
-/// The start of an AppleDouble file: the magic number, the version 2, and the filler.
 const APPLE_DOUBLE: &[u8] = b"\x00\x05\x16\x07\x00\x02\x00\x00Mac OS X        ";
 
 fn book(path: &str, uid: u32) -> KindleBook {
@@ -23,8 +18,6 @@ fn book(path: &str, uid: u32) -> KindleBook {
     KindleBook::new(path, spec, uid)
 }
 
-/// Writes `Dune.azw3f` and `Dune.azw3r` into `sdr`, each with its `._` file. The highlight
-/// goes from `start` to `end`, and the last-read position is `start`.
 fn write_state(sdr: &Path, start: u32, end: u32) {
     fs::create_dir_all(sdr).unwrap();
     let time = 1_791_201_600_000;
@@ -61,7 +54,6 @@ fn a_book_reads_its_highlights_and_progress_beside_the_files_of_macos() {
     );
 }
 
-/// "Remove from device" takes the `._` files of the KRDS files with them.
 #[test]
 fn a_removed_book_leaves_no_file_of_macos_in_a_shared_folder() {
     let root = tempfile::tempdir().unwrap();

@@ -1,13 +1,3 @@
-//! A classic Kindle (firmware 1 to 4) keeps the reading state of each book format in its
-//! own file beside the book: `.mbp` for a MOBI or TXT book, `.han` for a KF8 book (firmware
-//! 4), `.pdr` for a PDF, `.tan` for a Topaz book. So `Dune - Frank Herbert.mbp` is the file of
-//! `Dune - Frank Herbert.mobi` alone, also when `Dune - Frank Herbert.azw3` or
-//! `Dune - Frank Herbert.pdf` is in the same folder.
-//!
-//! A book file of another kind than a file beside a book is never an owner of that file, so
-//! neither the reads nor the progress write of the AZW3 and of the PDF take the `.mbp` file
-//! of the MOBI book.
-
 use std::fs;
 
 use ryn_api::Timestamp;
@@ -17,19 +7,11 @@ use ryn_kindle::KindleDevice;
 use ryn_kindle::write::ProgressChange;
 
 const QUOTE: &str = "Fear is the mind-killer.";
-/// The MOBI book that Readwyn sent, opened on the Kindle: it has its `.mbp` file.
 const MOBI: &str = "documents/Dune - Frank Herbert.mobi";
-/// Its `.mbp` file, in the short form of the name: without the `.mobi` of the book file.
 const MBP: &str = "documents/Dune - Frank Herbert.mbp";
-/// A KF8 book of the same base name that the user copied. The Kindle keeps its state in a
-/// `.han` file, which is not there: the Kindle has not opened it.
 const AZW3: &str = "documents/Dune - Frank Herbert.azw3";
-/// A PDF of the same base name that the user copied. The Kindle keeps its state in a
-/// `.pdr` file.
 const PDF: &str = "documents/Dune - Frank Herbert.pdf";
 
-/// A classic Kindle with the MOBI book, read to half of its text, with one highlight. The
-/// last-read position of the MOBI book is returned.
 fn classic_kindle_with_the_mobi(mount: &std::path::Path, more: &[KindleBook]) -> u32 {
     let mut spec = BookSpec::new("Dune", "Frank Herbert");
     spec.chapters = vec![
@@ -64,7 +46,6 @@ fn kf8_book() -> KindleBook {
         vec!["The first paragraph of the KF8 edition.".into()],
         vec!["I must not fear. Fear is the mind-killer.".into()],
     ];
-    // No `.mbp`: the Kindle keeps the state of a KF8 book in a `.han` file.
     KindleBook::new(AZW3, spec, 0x0000_BEEF)
 }
 
@@ -82,11 +63,9 @@ fn the_progress_of_an_azw3_does_not_go_into_the_mbp_file_of_the_mobi_of_its_base
         "precondition: the MOBI book has its last-read place"
     );
 
-    // The AZW3 has no reading state on the Kindle: it must not show the place of the MOBI.
     let azw3_state = device.book_state(AZW3);
     let target = device.progress_target(AZW3);
 
-    // Readwyn -> Device: the library progress of the AZW3 book (10 %).
     let backups = root.path().join("backups");
     let _ = device.write_progress(
         &[ProgressChange {

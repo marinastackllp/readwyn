@@ -85,7 +85,6 @@ fn mut_the_kindle_range_finds_a_decomposed_text_with_an_exact_or_inclusive_end()
     let start = DECOMPOSED.rfind(word).unwrap();
     assert_eq!(text.section_of(start as u64), Some(1));
     let (chapter, range) = text.section(1).unwrap();
-    // The Kindle stored the highlight text in composed form.
     let quote = "caf\u{e9}";
     let exact = text.locate(
         chapter,
@@ -95,7 +94,6 @@ fn mut_the_kindle_range_finds_a_decomposed_text_with_an_exact_or_inclusive_end()
         quote,
     );
     assert_eq!(exact.map(|r| chapter.slice(r)), Some(word.to_owned()));
-    // An inclusive end: the first byte of the last character (the combining accent).
     let inclusive = text.locate(
         chapter,
         &range,
@@ -195,7 +193,6 @@ fn mut_a_clipping_at_location_0_gives_no_ratio_for_a_repeated_text() {
     let clip = |id: &str, text: &str, location: u32| {
         annotation(id, format!("loc:{location}-{}", location + 1), text)
     };
-    // Found once, but at location 0: it gives no ratio of a location to a place.
     let zero = clip("z", "The start of the next.", 0);
     let repeated = clip("b", QUOTE, 1150);
     let found = capture_by_text(&library, "e0e0", &[&zero, &repeated]);
