@@ -463,3 +463,62 @@ fn an_action_says_only_the_child_that_shows() {
         assert_eq!(toggle(outside), "a", "{outside}");
     }
 }
+
+#[test]
+fn a_binomial_coefficient_says_choose_and_no_fraction() {
+    let stack =
+        |upper: &str, lower: &str| format!("<mfrac linethickness=\"0\">{upper}{lower}</mfrac>");
+    let binomial = |upper: &str, lower: &str| {
+        format!("<mrow><mo>(</mo>{}<mo>)</mo></mrow>", stack(upper, lower))
+    };
+    let (n, k) = ("<mi>n</mi>", "<mi>k</mi>");
+    let more = |item: &str| format!("<mrow>{item}<mo>+</mo><mn>1</mn></mrow>");
+    let minus = format!("<mrow><mo>-</mo>{n}</mrow>");
+
+    check(&binomial("<mn>5</mn>", "<mn>2</mn>"), "5 choose 2");
+    check(&binomial(n, k), "n choose k");
+    check(
+        "<mfenced><mfrac linethickness=\"0.0pt\"><mi>n</mi><mi>k</mi></mfrac></mfenced>",
+        "n choose k",
+    );
+    check(
+        &binomial(&more(n), k),
+        "the quantity n plus 1, end quantity, choose k",
+    );
+    check(
+        &binomial(n, &more(k)),
+        "n choose the quantity k plus 1, end quantity",
+    );
+    check(&format!("<mo>-</mo>{}", binomial(n, k)), "minus n choose k");
+    check(
+        &binomial(&minus, k),
+        "the quantity minus n, end quantity, choose k",
+    );
+    check(
+        &format!("<msup>{}<mn>2</mn></msup>", binomial(n, k)),
+        "the quantity n choose k, end quantity, squared",
+    );
+    check(
+        &binomial(n, &format!("<msup>{k}<mn>2</mn></msup>")),
+        "n choose k squared",
+    );
+    check(
+        &binomial(&binomial(n, k), "<mn>2</mn>"),
+        "the quantity n choose k, end quantity, choose 2",
+    );
+
+    check(&stack("<mn>5</mn>", "<mn>2</mn>"), "5 on top of 2");
+    check(
+        &format!("<mo>{{</mo>{}<mo>}}</mo>", stack(n, k)),
+        "open brace n on top of k close brace",
+    );
+    check(
+        &format!("<munder><mo>&sum;</mo>{}</munder>{n}", stack(&more(n), k)),
+        "sum over the quantity n plus 1, end quantity, on top of k of n",
+    );
+
+    check(
+        "<mo>(</mo><mfrac linethickness=\"1px\"><mn>5</mn><mn>2</mn></mfrac><mo>)</mo>",
+        "five halves",
+    );
+}

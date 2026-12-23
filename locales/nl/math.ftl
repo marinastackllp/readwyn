@@ -1,6 +1,8 @@
 math-fraction = begin breuk
 math-over = over
 math-end-fraction = einde breuk
+math-choose = boven
+math-on-top-of = daaronder
 
 math-one = een
 math-two = twee

@@ -1,6 +1,8 @@
 math-fraction = 분수
 math-over = 나누기
 math-end-fraction = 분수 끝
+math-choose = 콤비네이션
+math-on-top-of = 아래에
 
 math-one = 1 나누기
 math-two = 2 나누기

@@ -1,6 +1,8 @@
 math-fraction = the fraction
 math-over = over
 math-end-fraction = end fraction
+math-choose = choose
+math-on-top-of = on top of
 
 math-one = one
 math-two = two

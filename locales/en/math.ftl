@@ -7,6 +7,10 @@ math-fraction = the fraction
 # end fraction".
 math-over = over
 math-end-fraction = end fraction
+# Between the numbers of a binomial coefficient: "5 choose 2".
+math-choose = choose
+# Between two items, one above the other without a line: "a on top of b".
+math-on-top-of = on top of
 
 # The numerators of common fractions.
 math-one = one

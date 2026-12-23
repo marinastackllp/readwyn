@@ -273,6 +273,16 @@ fn core(node: &Node) -> &Node {
     }
 }
 
+pub(crate) fn has_bar(fraction: &Node) -> bool {
+    !fraction.attr(names::LINETHICKNESS).is_some_and(|t| {
+        let t = t.trim();
+        let end = t
+            .find(|c: char| !(c.is_ascii_digit() || c == '.'))
+            .unwrap_or(t.len());
+        t[..end].parse::<f32>().is_ok_and(|n| n == 0.0)
+    })
+}
+
 fn class(node: &Node) -> Class {
     let node = core(node);
     match node.kind {
@@ -722,14 +732,7 @@ impl Layout<'_> {
             .child(1)
             .map_or_else(MathBox::default, |n| self.node(n, parts));
         let em = ctx.size;
-        let zero = node.attr(names::LINETHICKNESS).is_some_and(|t| {
-            let t = t.trim();
-            let end = t
-                .find(|c: char| !(c.is_ascii_digit() || c == '.'))
-                .unwrap_or(t.len());
-            t[..end].parse::<f32>().is_ok_and(|n| n == 0.0)
-        });
-        let thickness = if zero { 0.0 } else { ctx.rule() };
+        let thickness = if has_bar(node) { ctx.rule() } else { 0.0 };
         let axis = self.axis(em);
         let side = FRACTION_SIDE * em;
         let bar_width = numerator.width.max(denominator.width) + 2.0 * FRACTION_OVERHANG * em;

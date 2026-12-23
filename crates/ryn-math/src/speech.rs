@@ -4,6 +4,7 @@
 use std::slice;
 
 use crate::intent::{self, Intent};
+use crate::layout;
 use crate::names;
 use crate::symbols::{self, Fence, Operator, Pause};
 use crate::tree::{Kind, Node};
@@ -134,6 +135,14 @@ impl Fenced<'_> {
         self.chars() == ('(', ')')
     }
 
+    pub(crate) fn binomial(&self) -> Option<&Node> {
+        match self.inner.as_slice() {
+            [Item::Node(node)] if self.is_parens() => Some(unwrap(node))
+                .filter(|node| is_stack(node) && node.attr(names::INTENT).is_none()),
+            _ => None,
+        }
+    }
+
     pub(crate) fn table(&self) -> Option<&Node> {
         match self.inner.as_slice() {
             [Item::Node(node)] => Some(unwrap(node)).filter(|node| node.kind == Kind::Table),
@@ -246,8 +255,12 @@ fn digits(node: &Node) -> Option<u32> {
         .flatten()
 }
 
+pub(crate) fn is_stack(node: &Node) -> bool {
+    node.kind == Kind::Fraction && !layout::has_bar(node)
+}
+
 fn common_fraction(node: &Node) -> Option<(Word, Word)> {
-    if node.kind != Kind::Fraction {
+    if node.kind != Kind::Fraction || is_stack(node) {
         return None;
     }
     let numerator = digits(unwrap(node.child(0)?))?;
@@ -320,6 +333,7 @@ fn node_words(node: &Node, ctx: Ctx, out: &mut Out) {
         Kind::Identifier => identifier_words(node, out),
         Kind::Number | Kind::Text | Kind::StringLiteral => out.text(&node.text),
         Kind::Operator => operator_words(&node.text, out),
+        Kind::Fraction if is_stack(node) => stack_words(node, Word::OnTopOf, ctx, out),
         Kind::Fraction => fraction_words(node, ctx, out),
         Kind::SquareRoot => root_words(&node.children, None, ctx, out),
         Kind::Root => root_words(
@@ -458,6 +472,10 @@ fn fenced_words(fenced: &Fenced<'_>, ctx: Ctx, out: &mut Out) {
         table_words(table, kind, ctx, out);
         return;
     }
+    if let Some(stack) = fenced.binomial() {
+        stack_words(stack, Word::Choose, ctx, out);
+        return;
+    }
     let simple = matches!(fenced.inner.as_slice(), [Item::Node(node)] if is_simple(node));
     if let Some((start, end)) = symbols::named_pair(open, close) {
         if simple {
@@ -571,6 +589,20 @@ fn fraction_words(node: &Node, ctx: Ctx, out: &mut Out) {
     out.end(Word::EndFraction);
 }
 
+fn stack_words(stack: &Node, between: Word, ctx: Ctx, out: &mut Out) {
+    let part = |node: Option<&Node>, out: &mut Out| {
+        let negative = node.is_some_and(|node| is_simple(node) && unwrap(node).kind == Kind::Row);
+        if let Some(node) = node.filter(|_| negative) {
+            quantity_words(node, ctx, out);
+        } else {
+            base_words(node, ctx, out);
+        }
+    };
+    part(stack.child(0), out);
+    out.word(between);
+    part(stack.child(1), out);
+}
+
 fn root_words(radicand: &[Node], index: Option<&Node>, ctx: Ctx, out: &mut Out) {
     let simple = is_simple_content(radicand);
     let index = index.map(unwrap);
@@ -619,8 +651,9 @@ fn is_bounded(node: &Node) -> bool {
             node.child(0).is_some_and(is_bounded)
         }
         Kind::SquareRoot | Kind::Root | Kind::Table | Kind::Enclose => true,
-        Kind::Fraction => true,
-        Kind::Row => matches!(group(&node.children).as_slice(), [Item::Fenced(_)]),
+        Kind::Fraction => !is_stack(node),
+        Kind::Row => matches!(group(&node.children).as_slice(),
+            [Item::Fenced(fenced)] if fenced.binomial().is_none()),
         Kind::Operator => true,
         _ => false,
     }
@@ -635,10 +668,14 @@ fn base_words(base: Option<&Node>, ctx: Ctx, out: &mut Out) {
     if is_bounded(base) && !base_is_simple_fraction {
         node_words(base, ctx, out);
     } else {
-        out.word(Word::Quantity);
-        node_words(base, ctx, out);
-        out.end(Word::EndQuantity);
+        quantity_words(base, ctx, out);
     }
+}
+
+fn quantity_words(node: &Node, ctx: Ctx, out: &mut Out) {
+    out.word(Word::Quantity);
+    node_words(node, ctx, out);
+    out.end(Word::EndQuantity);
 }
 
 fn subscript_words(script: &Node, ctx: Ctx, out: &mut Out) {

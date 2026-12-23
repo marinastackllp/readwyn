@@ -1,6 +1,8 @@
 math-fraction = 分数
 math-over = わる
 math-end-fraction = 分数終わり
+math-choose = コンビネーション
+math-on-top-of = の下に
 
 math-one = 1わる
 math-two = 2わる

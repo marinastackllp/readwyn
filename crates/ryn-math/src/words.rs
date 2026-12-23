@@ -32,6 +32,8 @@ words! {
     TheFraction => text!("math-fraction"),
     Over => text!("math-over"),
     EndFraction => text!("math-end-fraction"),
+    Choose => text!("math-choose"),
+    OnTopOf => text!("math-on-top-of"),
     One => text!("math-one"),
     Two => text!("math-two"),
     Three => text!("math-three"),

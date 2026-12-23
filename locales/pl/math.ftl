@@ -1,6 +1,8 @@
 math-fraction = początek ułamka
 math-over = przez
 math-end-fraction = koniec ułamka
+math-choose = nad
+math-on-top-of = pod spodem
 
 math-one = jedna
 math-two = dwie

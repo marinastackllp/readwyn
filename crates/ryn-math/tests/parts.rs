@@ -132,3 +132,32 @@ fn each_role_has_a_name_from_the_table_of_words() {
     }
     assert_eq!(Role::Numerator.word().text(), "numerator");
 }
+
+#[test]
+fn a_binomial_coefficient_has_its_two_items_and_no_fraction() {
+    let stack =
+        "<mfrac linethickness=\"0\"><mi>n</mi><mrow><mi>k</mi><mo>+</mo><mn>1</mn></mrow></mfrac>";
+    let part = parts(&format!("<mo>(</mo>{stack}<mo>)</mo>"));
+    assert_eq!(
+        outline(&part),
+        [
+            "Math: n choose the quantity k plus 1, end quantity",
+            "  Fenced: n choose the quantity k plus 1, end quantity",
+            "    Row: n",
+            "    Row: k plus 1",
+            "      Identifier: k",
+            "      Operator: plus",
+            "      Number: 1",
+        ]
+    );
+    let part = parts(stack);
+    assert_eq!(
+        outline(&part)[..4],
+        [
+            "Math: n on top of the quantity k plus 1, end quantity",
+            "  Row: n on top of the quantity k plus 1, end quantity",
+            "    Row: n",
+            "    Row: k plus 1",
+        ]
+    );
+}

@@ -1,6 +1,8 @@
 math-fraction = 分数
 math-over = 除以
 math-end-fraction = 分数结束
+math-choose = 选
+math-on-top-of = 下方是
 
 math-one = 一除以
 math-two = 二除以

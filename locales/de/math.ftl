@@ -1,6 +1,8 @@
 math-fraction = Anfang Bruch
 math-over = durch
 math-end-fraction = Ende Bruch
+math-choose = über
+math-on-top-of = darunter
 
 math-one = ein
 math-two = zwei

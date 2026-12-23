@@ -1,6 +1,8 @@
 math-fraction = பின்னம்
 math-over = வகுத்தல்
 math-end-fraction = பின்னம் முடிவு
+math-choose = தேர்வு
+math-on-top-of = அதன் கீழ்
 
 math-one = ஒன்று
 math-two = இரண்டு

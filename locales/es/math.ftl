@@ -1,6 +1,8 @@
 math-fraction = la fracción
 math-over = sobre
 math-end-fraction = fin de la fracción
+math-choose = elige
+math-on-top-of = encima de
 
 math-one = una
 math-two = dos

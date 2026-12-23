@@ -140,6 +140,11 @@ fn item_part(item: &Item<'_>, depth: usize) -> Option<Part> {
     }
     match item {
         Item::Node(node) => Some(node_part(node, words, depth)),
+        Item::Fenced(fenced) if let Some(stack) = fenced.binomial() => Some(Part {
+            role: Role::Fenced,
+            words,
+            children: stack_parts(stack, depth),
+        }),
         Item::Fenced(fenced) => Some(match fenced.table() {
             Some(table) => Part {
                 role: Role::Table,
@@ -157,6 +162,13 @@ fn item_part(item: &Item<'_>, depth: usize) -> Option<Part> {
             },
         }),
     }
+}
+
+fn stack_parts(stack: &Node, depth: usize) -> Vec<Part> {
+    [stack.child(0), stack.child(1)]
+        .into_iter()
+        .filter_map(|node| child_slot(Role::Row, node, depth))
+        .collect()
 }
 
 fn leaf(role: Role, words: String) -> Part {
@@ -204,6 +216,11 @@ fn node_part(node: &Node, words: String, depth: usize) -> Part {
         Kind::Number => leaf(Role::Number, words),
         Kind::Operator => leaf(Role::Operator, words),
         Kind::Text | Kind::StringLiteral => leaf(Role::Text, words),
+        Kind::Fraction if speech::is_stack(node) => Part {
+            role: Role::Row,
+            words,
+            children: stack_parts(node, depth),
+        },
         Kind::Fraction => with(
             Role::Fraction,
             vec![
