@@ -484,6 +484,25 @@ fn an_undo_of_a_closed_reader_waits_under_the_toast_that_shows() {
 }
 
 #[test]
+fn a_reader_holds_only_an_undo_that_a_failure_touched() {
+    let (mut state, undo) = undo_of_a_note();
+    assert!(!state.book.hold_undo(), "nothing failed");
+    assert!(state.undo_offered(1), "the toast keeps its Undo");
+
+    state.notices.error("Offline.");
+    state.book.undo_toast_replaced(true);
+    state.notices.message = None;
+    let waiting = state.take_waiting_undo().expect("the Undo waited");
+    state.book.offer_undo_again(waiting.undo, waiting.error, 2);
+    assert!(state.book.hold_undo(), "an error covered it");
+    assert!(!state.undo_offered(2));
+    assert!(!state.book.hold_undo(), "it waits already");
+    state.notices.message = None;
+    let waiting = state.take_waiting_undo().expect("the Undo waited");
+    assert_eq!((waiting.undo, waiting.error), (undo, None));
+}
+
+#[test]
 fn a_later_message_ends_an_undo_unless_the_undo_failed_before() {
     let (mut state, undo) = undo_of_a_note();
     state.notices.info("Copied.");

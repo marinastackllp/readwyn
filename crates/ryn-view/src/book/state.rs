@@ -106,6 +106,9 @@ pub struct PendingUndo {
     /// toast took the place of its toast, and the Undo shows again after that toast
     /// ([`BookState::undo_toast_replaced`]).
     pub message: Option<u64>,
+    /// A failure touched this Undo: it failed itself, or the toast of an error covered it. Only
+    /// such an Undo outlasts the time of its toast under a reader ([`BookState::hold_undo`]).
+    pub after_failure: bool,
 }
 
 /// What the front end does after [`ViewState::apply_book_detail`].
@@ -445,7 +448,12 @@ impl BookState {
 
     /// The toast `message` offers the Undo of `undo`.
     pub fn offer_undo(&mut self, undo: UndoDelete, message: u64) {
-        self.offer_undo_again(undo, None, message);
+        self.pending_undos.push(PendingUndo {
+            undo,
+            error: None,
+            message: Some(message),
+            after_failure: false,
+        });
     }
 
     /// The toast `message` offers the Undo of `undo` again: after the Undo failed with
@@ -455,10 +463,11 @@ impl BookState {
             undo,
             error,
             message: Some(message),
+            after_failure: true,
         });
     }
 
-    /// An Undo of a reader that goes waits under the toast that shows, if one does. `error`
+    /// An Undo of a reader that goes, which a failure touched, waits under the toast that shows, if one does. `error`
     /// is the error of its last try.
     pub fn keep_undo(&mut self, undo: UndoDelete, error: Option<String>) {
         let shown = self.pending_undos.pop_if(|last| last.message.is_some());
@@ -466,6 +475,7 @@ impl BookState {
             undo,
             error,
             message: None,
+            after_failure: true,
         });
         self.pending_undos.extend(shown);
     }
@@ -489,11 +499,23 @@ impl BookState {
         self.undo_toast_ended();
     }
 
-    /// The Undo of the toast that shows waits from now on.
-    pub fn undo_waits(&mut self) {
+    fn undo_waits(&mut self) {
         if let Some(last) = self.pending_undos.last_mut() {
             last.message = None;
         }
+    }
+
+    /// A reader covers the toast that shows: its Undo waits if a failure touched it. Returns
+    /// false if it does not wait: its toast then ends by its time.
+    pub fn hold_undo(&mut self) -> bool {
+        let holds = self
+            .pending_undos
+            .last()
+            .is_some_and(|last| last.message.is_some() && last.after_failure);
+        if holds {
+            self.undo_waits();
+        }
+        holds
     }
 
     /// The toast that shows ended by its time, or the user closed it: its Undo ends too. An

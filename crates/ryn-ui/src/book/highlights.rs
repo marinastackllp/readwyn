@@ -1034,7 +1034,11 @@ impl LibraryWindow {
         if let Some(notice) = newest
             && let Some(undo) = notice.undo
         {
-            self.show_undo(undo.delete, notice.error.then_some(notice.text), cx);
+            if notice.error || notice.after_error {
+                self.show_undo(undo.delete, notice.error.then_some(notice.text), cx);
+            } else {
+                self.annotation_deleted(undo.delete.target, undo.delete.annotation, cx);
+            }
         }
     }
 

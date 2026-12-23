@@ -448,8 +448,9 @@ impl LibraryWindow {
         Some((target, annotation))
     }
 
-    /// The toast says the delete, with its Undo.
-    fn annotation_deleted(
+    /// The toast says the delete, with its Undo: of a delete of this window, or of the reader
+    /// that went while its own toast offered the Undo.
+    pub(crate) fn annotation_deleted(
         &mut self,
         restore: BookTarget,
         annotation: Annotation,

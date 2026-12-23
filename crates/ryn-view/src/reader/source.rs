@@ -169,6 +169,8 @@ pub struct Notice {
     pub error: bool,
     /// The highlight that Undo of the toast brings back (`ReaderHighlightDeleted.dc.html`).
     pub undo: Option<Box<UndoHighlight>>,
+    /// The toast of an error covered this toast before ([`Notices::show`]).
+    pub after_error: bool,
 }
 
 /// What Undo of the toast of the reader restores after a delete of a highlight.
@@ -186,6 +188,7 @@ impl Notice {
             text: message.into(),
             error: false,
             undo: None,
+            after_error: false,
         }
     }
 
@@ -215,6 +218,7 @@ impl Notice {
             text: message.into(),
             error: true,
             undo: None,
+            after_error: false,
         }
     }
 }
@@ -240,10 +244,11 @@ impl Notices {
     /// `notice` is an error, or if the Undo itself failed before. Else it ends with its toast.
     pub fn show(&mut self, notice: Notice) {
         let by_error = notice.error;
-        if let Some(covered) = self.shown.replace(notice)
+        if let Some(mut covered) = self.shown.replace(notice)
             && covered.undo.is_some()
             && (by_error || covered.error)
         {
+            covered.after_error |= by_error;
             self.waiting.push(covered);
         }
     }

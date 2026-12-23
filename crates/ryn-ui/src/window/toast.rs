@@ -430,11 +430,13 @@ impl LibraryWindow {
         }
     }
 
-    /// If a reader or a comic covers the window, the Undo of the toast waits until it closes:
-    /// else the time of the toast ends unseen.
+    /// If a reader or a comic covers the window, an Undo that a failure touched waits until it
+    /// closes: else the time of its toast ends unseen (`BookState::hold_undo`).
     pub(crate) fn hold_undo_under_reader(&mut self, cx: &mut Context<Self>) {
-        if self.under_reader() && self.state.undo_offered(self.desk.message_seq) {
-            self.state.book.undo_waits();
+        if self.under_reader()
+            && self.state.undo_offered(self.desk.message_seq)
+            && self.state.book.hold_undo()
+        {
             self.drop_message(cx);
         }
     }

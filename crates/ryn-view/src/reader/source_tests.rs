@@ -210,6 +210,14 @@ fn deleted(id: &str) -> Notice {
     Notice::highlight_deleted(Some(undo), 0)
 }
 
+/// `notice` after the toast of an error covered it.
+fn covered(notice: Notice) -> Notice {
+    Notice {
+        after_error: true,
+        ..notice
+    }
+}
+
 fn failed(id: &str) -> Notice {
     Notice::undo_failed("Offline.", deleted(id).undo.expect("the Undo"))
 }
@@ -223,7 +231,7 @@ fn an_undo_under_an_error_waits_for_the_end_of_the_error() {
     assert_eq!(notices.take_undo(), failed("older").undo);
     assert_eq!(notices.shown(), None, "the next one waits for the reply");
     assert!(notices.show_waiting());
-    assert_eq!(notices.shown(), Some(&deleted("newer")));
+    assert_eq!(notices.shown(), Some(&covered(deleted("newer"))));
     assert!(!notices.show_waiting(), "one shows already");
     notices.end();
     assert_eq!(notices, Notices::default(), "the user gave up the Undo");
@@ -253,11 +261,11 @@ fn the_close_takes_each_undo_oldest_first() {
     notices.show(deleted("c"));
     assert_eq!(
         notices.take_undos(),
-        [failed("a"), failed("b"), deleted("c")]
+        [covered(failed("a")), failed("b"), deleted("c")]
     );
     assert_eq!(notices, Notices::default());
 
     notices.show(deleted("a"));
     notices.show(Notice::failure("No voice."));
-    assert_eq!(notices.take_undos(), [deleted("a")]);
+    assert_eq!(notices.take_undos(), [covered(deleted("a"))]);
 }
