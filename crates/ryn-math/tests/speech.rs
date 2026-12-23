@@ -418,6 +418,21 @@ fn an_intent_gives_the_words_of_its_concept_and_arguments() {
 }
 
 #[test]
+fn a_negative_number_of_an_intent_keeps_its_minus_and_its_decimal_point() {
+    let power = |exponent: &str| {
+        format!(
+            "<msup intent=\"power($x,{exponent})\"><mi arg=\"x\">x</mi><mn>{exponent}</mn></msup>"
+        )
+    };
+    check(&power("-1"), "power of x, minus 1");
+    check(&power("-3.14"), "power of x, minus 3.14");
+    check(&power("2.5"), "power of x, 2.5");
+    check("<mrow intent=\"-5\"><mo>-</mo><mn>5</mn></mrow>", "minus 5");
+    let whole = parse("<math intent=\"-5\"><mo>-</mo><mn>5</mn></math>").expect("a formula");
+    assert_eq!(whole.words(), "minus 5");
+}
+
+#[test]
 fn entities_and_prefixed_names_read_as_their_characters() {
     let source = "<m:math xmlns:m=\"http://www.w3.org/1998/Math/MathML\"><m:mi>&alpha;</m:mi><m:mo>&#x2264;</m:mo><m:mn>1</m:mn></m:math>";
     assert_eq!(

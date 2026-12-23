@@ -927,8 +927,18 @@ fn intent_part_words(node: &Node, intent: &Intent, ctx: Ctx, out: &mut Out) -> b
     }
     match intent {
         Intent::Properties => false,
-        Intent::Name(name) | Intent::Number(name) => {
+        Intent::Name(name) => {
             out.text(name);
+            true
+        }
+        Intent::Number(number) => {
+            match number.strip_prefix('-') {
+                Some(positive) => {
+                    out.word(Word::Minus);
+                    out.text(positive);
+                }
+                None => out.text(number),
+            }
             true
         }
         Intent::Reference(name) => match find_argument(node, name) {

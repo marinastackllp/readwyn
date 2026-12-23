@@ -70,6 +70,14 @@ impl Parser<'_> {
         (self.at > start).then(|| &self.text[start..self.at])
     }
 
+    fn at_number(&self) -> bool {
+        let rest = &self.bytes[self.at..];
+        rest.strip_prefix(b"-")
+            .unwrap_or(rest)
+            .first()
+            .is_some_and(u8::is_ascii_digit)
+    }
+
     fn properties(&mut self) {
         while self.peek() == Some(b':') {
             self.at += 1;
@@ -96,7 +104,7 @@ impl Parser<'_> {
                 self.at += 1;
                 inner
             }
-            b if b.is_ascii_digit() => Intent::Number(self.name()?.to_owned()),
+            _ if self.at_number() => Intent::Number(self.name()?.to_owned()),
             b if is_name_byte(b) => Intent::Name(words_of_name(self.name()?)),
             _ => return None,
         };
