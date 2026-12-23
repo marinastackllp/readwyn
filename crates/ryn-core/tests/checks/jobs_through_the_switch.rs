@@ -178,7 +178,6 @@ fn a_compaction_through_the_switch_ends_in_the_server() {
     assert_eq!(books_of(&server, &lib), kept);
 }
 
-const GOOGLE_SEARCH: &str = "https://www.googleapis.com/books/v1/volumes?q=";
 const GOOGLE_COVER: &str = "https://books.google.com/books/content?id=g1";
 
 fn jpeg(width: u16, height: u16) -> Vec<u8> {
@@ -189,13 +188,7 @@ fn jpeg(width: u16, height: u16) -> Vec<u8> {
 fn library_with_covers(env: &Env) -> (LibraryId, Vec<BookId>) {
     let lib = env.imported();
     env.core.set_cover_pace(Duration::ZERO);
-    env.http.on(
-        Method::Get,
-        GOOGLE_SEARCH,
-        Response::ok(format!(
-            r#"{{"totalItems":1,"items":[{{"id":"g1","volumeInfo":{{"title":"Any","imageLinks":{{"thumbnail":"{GOOGLE_COVER}"}}}}}}]}}"#
-        )),
-    );
+    env.every_book_on_google(&lib, GOOGLE_COVER);
     env.http
         .on(Method::Get, GOOGLE_COVER, Response::ok(jpeg(400, 600)));
     let books = books_of(&env.core, &lib).into_iter().map(|b| b.0).collect();

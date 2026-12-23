@@ -1,7 +1,8 @@
 //! The Google Books metadata source.
 //!
 //! The source sends one request to the volumes API: `q=isbn:<isbn>` if the query has an
-//! ISBN, else `q=intitle:<title>+inauthor:<first author>`. It reads `items[0]`.
+//! ISBN, else `q=intitle:<title>+inauthor:<first author>`. It reads the first volume of an
+//! ISBN, and the first volume of a title search with the same title ([`has_title`]).
 //!
 //! A search gives only the small covers (`thumbnail`, `smallThumbnail`). The request for
 //! the one volume that the search found gives `extraLarge` and `large` for some volumes,
@@ -21,6 +22,7 @@ use ryn_http::HttpClient;
 use ryn_parse::percent;
 use serde_json::Value;
 
+use crate::title::normalize_title;
 use crate::{
     FetchedMetadata, LookupQuery, MAX_GENRES, MetadataError, MetadataSource, checked_isbn,
     get_found, non_empty_str, page_count, parse_json,
@@ -76,11 +78,7 @@ impl GoogleBooksSource {
 
     /// The volumes URL for `query`, or `None` if the query has no ISBN and no title.
     fn url(&self, query: &LookupQuery) -> Option<String> {
-        let isbn = query
-            .identifiers
-            .get("isbn")
-            .and_then(|isbn| checked_isbn(isbn));
-        let q = if let Some(isbn) = isbn {
+        let q = if let Some(isbn) = isbn_of(query) {
             // Not UI text: a query of Google Books.
             format!("isbn:{isbn}")
         } else {
@@ -129,7 +127,14 @@ impl MetadataSource for GoogleBooksSource {
             return Ok(None);
         };
         let json = parse_json(&response)?;
-        let Some(item) = json["items"].as_array().and_then(|items| items.first()) else {
+        let mut items = json["items"].as_array().into_iter().flatten();
+        let item = if isbn_of(query).is_some() {
+            items.next()
+        } else {
+            let wanted = normalize_title(&query.title);
+            items.find(|item| has_title(&item["volumeInfo"], &wanted))
+        };
+        let Some(item) = item else {
             return Ok(None);
         };
         let mut metadata = parse_volume(item);
@@ -152,6 +157,23 @@ impl MetadataSource for GoogleBooksSource {
         }
         Ok(Some(metadata))
     }
+}
+
+/// The valid ISBN of `query`: the search then uses no title.
+fn isbn_of(query: &LookupQuery) -> Option<String> {
+    checked_isbn(query.identifiers.get("isbn")?)
+}
+
+/// Whether the title of the volume `info`, alone or with its subtitle ("Title: Subtitle"),
+/// is `wanted`, a title of [`normalize_title`].
+fn has_title(info: &Value, wanted: &str) -> bool {
+    let Some(title) = info["title"].as_str() else {
+        return false;
+    };
+    normalize_title(title) == wanted
+        || info["subtitle"]
+            .as_str()
+            .is_some_and(|subtitle| normalize_title(&format!("{title}: {subtitle}")) == wanted)
 }
 
 fn parse_volume(item: &Value) -> FetchedMetadata {

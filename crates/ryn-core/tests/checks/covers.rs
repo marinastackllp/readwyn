@@ -53,14 +53,8 @@ fn dune_on_open_library(env: &Env, width: u16, height: u16) {
         .on(Method::Get, ORIGINAL, Response::ok(jpeg(width, height)));
 }
 
-fn every_book_on_google(env: &Env, width: u16, height: u16) {
-    env.http.on(
-        Method::Get,
-        GOOGLE_SEARCH,
-        Response::ok(format!(
-            r#"{{"totalItems":1,"items":[{{"id":"g1","volumeInfo":{{"title":"Any","imageLinks":{{"thumbnail":"{GOOGLE_COVER}"}}}}}}]}}"#
-        )),
-    );
+fn every_book_on_google(env: &Env, lib: &LibraryId, width: u16, height: u16) {
+    env.every_book_on_google(lib, GOOGLE_COVER);
     env.http
         .on(Method::Get, GOOGLE_COVER, Response::ok(jpeg(width, height)));
 }
@@ -320,7 +314,7 @@ fn finished(env: &Env, id: JobId) -> Job {
 fn library_with_covers(env: &Env) -> LibraryId {
     let lib = env.imported();
     env.core.set_cover_pace(Duration::ZERO);
-    every_book_on_google(env, 400, 600);
+    every_book_on_google(env, &lib, 400, 600);
     lib
 }
 
@@ -394,7 +388,7 @@ fn applying_the_review_replaces_only_the_ticked_covers() {
         emma_before
     );
     // The new cover is fetched, not chosen: a taller cover replaces it later.
-    every_book_on_google(&env, 600, 900);
+    every_book_on_google(&env, &lib, 600, 900);
     let lookup = env.core.lookup_metadata(&lib, DUNE, None).unwrap();
     assert_eq!(lookup.cover.map(|c| c.height), Some(900));
 }
@@ -456,7 +450,7 @@ fn a_book_without_a_taller_cover_or_unknown_to_the_sources_stays() {
     let lib = env.imported();
     env.core.set_cover_pace(Duration::ZERO);
     // Google Books has a cover of 120 x 180 for every book: not taller than Dune's 180.
-    every_book_on_google(&env, 120, 180);
+    every_book_on_google(&env, &lib, 120, 180);
 
     let job = env.core.start_find_covers(&lib, &[DUNE]).unwrap();
     finished(&env, job.id);
@@ -593,7 +587,7 @@ fn fetch_taller_cover_gives_the_tallest_cover_and_records_nothing() {
     let env = Env::new();
     let lib = env.imported();
     dune_on_open_library(&env, 300, 450);
-    every_book_on_google(&env, 400, 600);
+    every_book_on_google(&env, &lib, 400, 600);
     let records = support::record_count(&data_folder(&env, &lib));
 
     let image = env.core.fetch_taller_cover(&lib, DUNE).unwrap().unwrap();
@@ -617,7 +611,7 @@ fn no_taller_cover_settles_the_finding_until_the_cover_changes() {
     let lib = env.imported();
     // Google Books has 120 x 180, not taller than Dune's 180; Open Library does not know
     // the book.
-    every_book_on_google(&env, 120, 180);
+    every_book_on_google(&env, &lib, 120, 180);
     assert!(small(&env, &lib, DUNE));
 
     assert_eq!(env.core.fetch_taller_cover(&lib, DUNE).unwrap(), None);
@@ -669,7 +663,7 @@ fn find_better_covers_settles_a_small_cover_that_no_source_beats() {
     let env = Env::new();
     let lib = env.imported();
     env.core.set_cover_pace(Duration::ZERO);
-    every_book_on_google(&env, 120, 180);
+    every_book_on_google(&env, &lib, 120, 180);
     assert!(small(&env, &lib, DUNE));
 
     let job = env.core.start_find_covers(&lib, &[DUNE]).unwrap();

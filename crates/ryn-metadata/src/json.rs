@@ -37,7 +37,7 @@ pub(crate) const MAX_JSON_VALUES: usize = 20_000;
 pub(crate) const MAX_JSON_STRING_BYTES: usize = ryn_parse::markup::MAX_DESCRIPTION_BYTES;
 
 /// The names of the fields that the sources read. A field of another name is skipped.
-const WANTED: [&str; 30] = [
+const WANTED: [&str; 31] = [
     // Open Library.
     "docs",
     "key",
@@ -59,6 +59,7 @@ const WANTED: [&str; 30] = [
     "items",
     "id",
     "volumeInfo",
+    "subtitle",
     "pageCount",
     "industryIdentifiers",
     "identifier",

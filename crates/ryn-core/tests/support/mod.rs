@@ -262,6 +262,28 @@ impl Env {
             ryn_http::Response::ok(work.to_string()),
         );
     }
+
+    /// Google Books answers each search with a volume of each book of `library`, all with
+    /// the cover at `cover_url`.
+    pub fn every_book_on_google(&self, library: &LibraryId, cover_url: &str) {
+        let books = self
+            .core
+            .list_books(library, &ryn_api::BookQuery::default());
+        let volumes: Vec<serde_json::Value> = books
+            .unwrap()
+            .into_iter()
+            .map(|book| {
+                serde_json::json!({ "id": "g1", "volumeInfo": {
+                    "title": book.title, "imageLinks": { "thumbnail": cover_url }
+                } })
+            })
+            .collect();
+        self.http.on(
+            ryn_http::Method::Get,
+            "https://www.googleapis.com/books/v1/volumes?q=",
+            ryn_http::Response::ok(serde_json::json!({ "items": volumes }).to_string()),
+        );
+    }
 }
 
 pub const DUNE_ISBN: &str = "9780441013593";
