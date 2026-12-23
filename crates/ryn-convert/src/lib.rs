@@ -47,7 +47,7 @@ pub use epub_out::MODIFIED;
 /// that version 2 recorded as needing no conversion converts again. Version 4 keeps the
 /// attributes that hide text (`hidden`, `aria-hidden`) and the attribute `open` of a
 /// `details`.
-pub const CONVERTER_VERSION: u32 = 4;
+pub const CONVERTER_VERSION: u32 = 5;
 
 /// The stack of the conversion thread. Tag soup can nest unclosed elements very deep.
 const STACK: usize = 512 * 1024 * 1024;

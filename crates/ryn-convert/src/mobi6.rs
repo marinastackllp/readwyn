@@ -812,8 +812,7 @@ pub(crate) fn convert_html(
 
     let sheet = relative(&text_dir, &format!("{DIR}{CLEANER_SHEET}"));
     let mut parts = build_parts(nodes, &head, &title, lang.as_deref(), &[sheet]);
-    let known: HashSet<String> = image_paths.values().map(|p| format!("{DIR}{p}")).collect();
-    link_parts(&mut parts, &known);
+    link_parts(&mut parts, &image_paths.values().cloned().collect());
 
     let mut toc = Vec::new();
     if !ncx.is_empty() {
@@ -1011,3 +1010,7 @@ mod mobi6_ncx_labels_and_repeats_tests;
 #[cfg(test)]
 #[path = "mobi6_part_count_limit_tests.rs"]
 mod mobi6_part_count_limit_tests;
+
+#[cfg(test)]
+#[path = "mobi6_images_of_the_chapters_tests.rs"]
+mod mobi6_images_of_the_chapters_tests;
