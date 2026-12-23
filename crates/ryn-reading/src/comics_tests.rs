@@ -91,3 +91,37 @@ fn the_sweep_of_a_library_removes_the_temporary_files_of_a_stopped_process_only(
     });
     assert_eq!(names(&pages), ["1.jpg"]);
 }
+
+#[test]
+fn a_page_list_of_an_earlier_version_goes_with_its_reading_copy() {
+    use ryn_fixtures::comics::{Packing, cb7};
+    let dir = tempfile::tempdir().unwrap();
+    let comics = dir.path().join("comics");
+    std::fs::create_dir(&comics).unwrap();
+    let archive = dir.path().join("book.cb7");
+    let page = [
+        0xFF, 0xD8, 0xFF, 0xC0, 0, 0x11, 8, 0, 60, 0, 40, 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1,
+    ];
+    let entries: [(&str, Option<&[u8]>); 2] = [("01.jpg", Some(&page)), ("02.jpg", Some(&page))];
+    std::fs::write(&archive, cb7(&entries, Packing::Copy, None)).unwrap();
+    let scan = ryn_formats::comic::scan(&archive, Format::Cb7).unwrap();
+    let table = comics.join("abc.json");
+    let copy = comics.join("abc.cbz");
+    let earlier = ComicTable {
+        version: 2,
+        ..ComicTable::of(&scan)
+    };
+    std::fs::write(&table, serde_json::to_vec(&earlier).unwrap()).unwrap();
+    std::fs::write(&copy, b"the copy of the earlier version").unwrap();
+    assert_eq!(kept_table(&table), None);
+
+    keep_comic_in(&comics, "abc", &archive, &scan).unwrap();
+    assert_eq!(kept_table(&table), Some(ComicTable::of(&scan)));
+    let mut pages = ZipPages::open(&copy).unwrap();
+    assert_eq!(pages.read("02.jpg").unwrap(), page);
+
+    let before = std::fs::metadata(&copy).unwrap().modified().unwrap();
+    keep_comic_in(&comics, "abc", &archive, &scan).unwrap();
+    let after = std::fs::metadata(&copy).unwrap().modified().unwrap();
+    assert_eq!(after, before);
+}

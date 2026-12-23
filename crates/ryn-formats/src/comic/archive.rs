@@ -152,11 +152,15 @@ impl<R: Read> Read for Watched<R> {
     }
 }
 
-fn zip_entry_name<R: Read + Seek>(zip: &mut zip::ZipArchive<R>, index: usize) -> Option<String> {
+fn zip_entry_name<R: Read + Seek>(
+    zip: &mut zip::ZipArchive<R>,
+    index: usize,
+    has_slashes: bool,
+) -> Option<String> {
     let decoded = zip.name_for_index(index)?.to_owned();
     let name = if decoded.contains('\\') && !decoded.is_ascii() {
         match zip.by_index_raw(index) {
-            Ok(entry) => shift_jis_backslashes(entry.name_raw(), &decoded),
+            Ok(entry) => without_second_bytes(entry.name_raw(), &decoded, has_slashes),
             Err(_) => decoded,
         }
     } else {
@@ -165,12 +169,14 @@ fn zip_entry_name<R: Read + Seek>(zip: &mut zip::ZipArchive<R>, index: usize) ->
     normalize_entry_name(&name)
 }
 
+fn uses_slashes<R: Read + Seek>(zip: &zip::ZipArchive<R>) -> bool {
+    zip.file_names().any(|name| name.contains('/'))
+}
+
 const KEPT_BACKSLASH: char = '\u{FF3C}';
 
 /// The ZIP reader decodes a name without the UTF-8 flag as CP437, one character for each byte.
-/// Japanese tools write Shift-JIS there, and the second byte of a character such as 表 (95 5C) is
-/// the byte of a backslash.
-fn shift_jis_backslashes(raw: &[u8], decoded: &str) -> String {
+fn without_second_bytes(raw: &[u8], decoded: &str, has_slashes: bool) -> String {
     let mut chars: Vec<char> = decoded.chars().collect();
     if chars.len() != raw.len()
         || std::str::from_utf8(raw).is_ok()
@@ -178,20 +184,64 @@ fn shift_jis_backslashes(raw: &[u8], decoded: &str) -> String {
     {
         return decoded.to_owned();
     }
+    for at in backslash_second_bytes(raw, has_slashes) {
+        chars[at] = KEPT_BACKSLASH;
+    }
+    chars.into_iter().collect()
+}
+
+fn tar_entry_name(raw: &[u8]) -> Option<String> {
+    let mut name = Vec::with_capacity(raw.len());
+    let mut from = 0;
+    if std::str::from_utf8(raw).is_err() {
+        for at in backslash_second_bytes(raw, true) {
+            name.extend(&raw[from..at]);
+            name.extend(KEPT_BACKSLASH.to_string().as_bytes());
+            from = at + 1;
+        }
+    }
+    name.extend(&raw[from..]);
+    normalize_entry_name(&String::from_utf8_lossy(&name))
+}
+
+/// 5C is a backslash, and also the second byte of 表 (95 5C) in Shift-JIS and of 功 (A5 5C) in Big5.
+/// A lead byte of Big5 can be a whole letter of another encoding, so Big5 needs one more sign.
+fn backslash_second_bytes(raw: &[u8], has_slashes: bool) -> Vec<usize> {
+    let mut found = second_bytes(
+        raw,
+        |lead| matches!(lead, 0x81..=0x9F | 0xE0..=0xFC),
+        |trail| matches!(trail, 0x40..=0x7E | 0x80..=0xFC),
+    );
+    let big5 = second_bytes(
+        raw,
+        |lead| matches!(lead, 0x81..=0xFE),
+        |trail| matches!(trail, 0x40..=0x7E | 0xA1..=0xFE),
+    );
+    found.extend(
+        big5.into_iter().filter(|&at| {
+            has_slashes || matches!(raw.get(at + 1), None | Some(b'.' | b'/' | b'\\'))
+        }),
+    );
+    found.sort_unstable();
+    found.dedup();
+    found
+}
+
+fn second_bytes(raw: &[u8], lead: fn(u8) -> bool, trail: fn(u8) -> bool) -> Vec<usize> {
+    let mut found = Vec::new();
     let mut i = 0;
     while i < raw.len() {
-        let lead = matches!(raw[i], 0x81..=0x9F | 0xE0..=0xFC);
         match raw.get(i + 1) {
-            Some(&trail) if lead && matches!(trail, 0x40..=0x7E | 0x80..=0xFC) => {
-                if trail == b'\\' {
-                    chars[i + 1] = KEPT_BACKSLASH;
+            Some(&second) if lead(raw[i]) && trail(second) => {
+                if second == b'\\' {
+                    found.push(i + 1);
                 }
                 i += 2;
             }
             _ => i += 1,
         }
     }
-    chars.into_iter().collect()
+    found
 }
 
 struct Exact<R> {
@@ -372,6 +422,7 @@ fn open_zip(path: &Path, probe: Probe, limits: &Limits) -> Result<(Archive, List
     let mut zip = open_archive(path)?;
     let mut listing = Listing::default();
     let mut infos: Vec<(String, usize)> = Vec::new();
+    let has_slashes = uses_slashes(&zip);
     for index in 0..zip.len() {
         if zip
             .name_for_index(index)
@@ -379,7 +430,7 @@ fn open_zip(path: &Path, probe: Probe, limits: &Limits) -> Result<(Archive, List
         {
             continue;
         }
-        let Some(name) = zip_entry_name(&mut zip, index) else {
+        let Some(name) = zip_entry_name(&mut zip, index, has_slashes) else {
             continue;
         };
         if is_page_name(&name) {
@@ -476,8 +527,7 @@ fn open_tar(path: &Path, probe: Probe, limits: &Limits) -> Result<(Archive, List
             if !kind.is_file() {
                 continue;
             }
-            let raw = String::from_utf8_lossy(&path).into_owned();
-            let Some(name) = normalize_entry_name(&raw) else {
+            let Some(name) = tar_entry_name(&path) else {
                 continue;
             };
             if is_page_name(&name) {
@@ -929,9 +979,10 @@ pub struct ZipPages {
 impl ZipPages {
     pub fn open(path: &Path) -> Result<ZipPages, FormatError> {
         let mut zip = open_archive(path)?;
+        let has_slashes = uses_slashes(&zip);
         let mut names = HashMap::new();
         for index in 0..zip.len() {
-            if let Some(name) = zip_entry_name(&mut zip, index) {
+            if let Some(name) = zip_entry_name(&mut zip, index, has_slashes) {
                 names.entry(name).or_insert(index);
             }
         }

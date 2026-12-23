@@ -27,7 +27,7 @@ fn copy_names(path: &Path) -> Vec<String> {
     copy.file_names().map(str::to_owned).collect()
 }
 
-fn raw_zip(entries: &[(&[u8], &[u8])]) -> Vec<u8> {
+pub(crate) fn raw_zip(entries: &[(&[u8], &[u8])]) -> Vec<u8> {
     let mut out = Vec::new();
     let mut central = Vec::new();
     for (name, data) in entries {
@@ -72,7 +72,7 @@ fn raw_zip(entries: &[(&[u8], &[u8])]) -> Vec<u8> {
     out
 }
 
-fn tar_of(entries: &[(&str, Vec<u8>)]) -> Vec<u8> {
+pub(crate) fn tar_of(entries: &[(&str, Vec<u8>)]) -> Vec<u8> {
     let mut builder = tar::Builder::new(Vec::new());
     for (name, data) in entries {
         let mut header = tar::Header::new_ustar();
@@ -86,7 +86,7 @@ fn tar_of(entries: &[(&str, Vec<u8>)]) -> Vec<u8> {
     builder.into_inner().unwrap()
 }
 
-fn long_name_header(len: u64) -> Vec<u8> {
+pub(crate) fn long_name_header(len: u64) -> Vec<u8> {
     let mut header = tar::Header::new_gnu();
     header.set_path("././@LongLink").unwrap();
     header.set_size(len);
@@ -96,7 +96,7 @@ fn long_name_header(len: u64) -> Vec<u8> {
     header.as_bytes().to_vec()
 }
 
-fn blocks(mut data: Vec<u8>) -> Vec<u8> {
+pub(crate) fn blocks(mut data: Vec<u8>) -> Vec<u8> {
     data.resize(data.len().div_ceil(512) * 512, 0);
     data
 }
@@ -264,6 +264,69 @@ fn shift_jis_names_keep_their_pages() {
     let mut expected = vec![first, second, third];
     expected.sort();
     assert_eq!(read, expected);
+}
+
+#[test]
+fn big5_names_keep_their_pages() {
+    let dir = tempfile::tempdir().unwrap();
+    let first = page(10, 20, 100);
+    let second = page(30, 40, 100);
+    for (other, name) in [
+        (&b"01.jpg"[..], &b"\xA6\xA8\xA5\x5C.jpg"[..]),
+        (b"\xBB\xA1/01.jpg", b"\xBB\xA1/\xB3\x5C.jpg"),
+        (b"\xBB\xA1\\01.jpg", b"\xBB\xA1\\\xBB\x5C.jpg"),
+    ] {
+        let bytes = raw_zip(&[(other, &first), (name, &second)]);
+        let path = write(dir.path(), "manhua.cbz", &bytes);
+        let scan = scan(&path, Format::Cbz).unwrap();
+        assert_eq!(scan.pages.len(), 2, "{:?}", names(&scan));
+        let folders: Vec<usize> = names(&scan)
+            .iter()
+            .map(|name| name.matches('/').count())
+            .collect();
+        let expected = usize::from(other.len() > 6);
+        assert_eq!(folders, [expected; 2], "{:?}", names(&scan));
+        let mut zip = ZipPages::open(&path).unwrap();
+        let mut read: Vec<Vec<u8>> = names(&scan)
+            .iter()
+            .map(|name| zip.read(name).unwrap())
+            .collect();
+        read.sort();
+        assert_eq!(read, [first.clone(), second.clone()]);
+    }
+}
+
+#[test]
+fn a_backslash_after_a_letter_outside_ascii_is_a_folder_if_the_archive_has_no_slash() {
+    let dir = tempfile::tempdir().unwrap();
+    let bytes = raw_zip(&[
+        (b"\xA6\xA8\xA5\\01.jpg", &page(10, 20, 100)),
+        (b"\xA6\xA8\xA5\\02.jpg", &page(30, 40, 100)),
+    ]);
+    let path = write(dir.path(), "folder.cbz", &bytes);
+    let scan = scan(&path, Format::Cbz).unwrap();
+    assert!(
+        names(&scan)[0].ends_with("/01.jpg") && names(&scan)[1].ends_with("/02.jpg"),
+        "{:?}",
+        names(&scan)
+    );
+}
+
+#[test]
+fn a_tar_with_names_in_big5_or_shift_jis_keeps_its_pages() {
+    let dir = tempfile::tempdir().unwrap();
+    for name in [&b"\xA5\x5C.jpg"[..], b"\x95\x5C.jpg"] {
+        let mut bytes = tar_of(&[("01.jpg", page(10, 20, 100)), ("zzzzzz", page(30, 40, 100))]);
+        let header = &mut bytes[1024..1536];
+        header[..name.len()].copy_from_slice(name);
+        header[148..156].copy_from_slice(b"        ");
+        let sum: u32 = header.iter().map(|&b| u32::from(b)).sum();
+        header[148..156].copy_from_slice(format!("{sum:06o}\0 ").as_bytes());
+        let path = write(dir.path(), "manga.cbt", &bytes);
+        let scan = scan(&path, Format::Cbt).unwrap();
+        assert_eq!(scan.pages.len(), 2, "{:?}", names(&scan));
+        assert!(names(&scan).iter().all(|name| !name.contains('/')));
+    }
 }
 
 #[test]
