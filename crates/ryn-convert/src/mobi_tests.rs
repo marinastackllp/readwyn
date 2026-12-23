@@ -1,7 +1,6 @@
 use super::*;
 use crate::pdb::tests::pdb;
 
-/// Builds record 0 with a MOBI header of `length` bytes and these EXTH entries.
 pub fn record0(
     compression: u16,
     text_length: usize,
@@ -51,7 +50,6 @@ fn a_field_past_the_declared_header_or_with_all_bits_set_is_no_field() {
     r[16..20].copy_from_slice(b"MOBI");
     r[20..24].copy_from_slice(&232u32.to_be_bytes());
     r[0x20..0x24].copy_from_slice(&7u32.to_be_bytes());
-    // EXTH flags with all bits set: no EXTH block, in the rule of the converter.
     r[0x80..0x84].copy_from_slice(&u32::MAX.to_be_bytes());
     r.extend(b"EXTH");
     r.extend(21u32.to_be_bytes());
@@ -63,11 +61,9 @@ fn a_field_past_the_declared_header_or_with_all_bits_set_is_no_field() {
     assert!(header.exth.is_empty());
     assert_eq!(header.mobi.as_ref().unwrap().exth_flags, 0);
     assert_eq!(header.mobi.as_ref().unwrap().unique_id, 7);
-    // A header of 8 bytes declares no field after the version.
     r[20..24].copy_from_slice(&8u32.to_be_bytes());
     let header = Header::parse(&r).unwrap();
     assert_eq!(header.mobi.as_ref().unwrap().unique_id, NO_INDEX);
-    // A header longer than the record holds what the record holds.
     r[20..24].copy_from_slice(&u32::MAX.to_be_bytes());
     let header = Header::parse(&r).unwrap();
     assert_eq!(header.mobi.as_ref().unwrap().header_length, r.len() - 16);
@@ -107,7 +103,6 @@ fn reads_the_mobi_header_and_exth() {
 #[test]
 fn a_short_old_header_leaves_the_later_fields_unset() {
     let mut r0 = record0(1, 5, 1, &[(0x24, 3)], &[]);
-    // A version 3 header of 0x74 bytes: it ends after the HUFF record field.
     r0[20..24].copy_from_slice(&0x74u32.to_be_bytes());
     let header = Header::parse(&r0).unwrap();
     let mobi = header.mobi.unwrap();
@@ -129,7 +124,6 @@ fn reads_uncompressed_and_palmdoc_text() {
     let section = Section::new(&parsed, 0, parsed.record_count()).unwrap();
     assert_eq!(section.text().unwrap(), b"hello world");
 
-    // PalmDOC: 'a', 'b', then a back-reference of distance 2 and length 3.
     let r0 = record0(2, 5, 1, &[], &[]);
     let data = pdb("T", b"BOOKMOBI", &[r0, vec![b'a', b'b', 0x80, 0x10]]);
     let pdb = Pdb::parse(&data).unwrap();
@@ -156,9 +150,6 @@ fn a_book_without_its_first_text_record_is_corrupt() {
     assert!(matches!(section.text(), Err(ConvertError::Corrupt(_))));
 }
 
-/// A text count past the records: the header names 5 text
-/// records, and the file has one and the end-of-file record. The text that the file
-/// holds stays.
 #[test]
 fn sec_a_count_of_text_records_past_the_records_keeps_the_text() {
     let r0 = record0(1, 0, 5, &[], &[]);
@@ -167,16 +158,12 @@ fn sec_a_count_of_text_records_past_the_records_keeps_the_text() {
     let parsed = Pdb::parse(&data).unwrap();
     let section = Section::new(&parsed, 0, parsed.record_count()).unwrap();
     assert_eq!(section.text().unwrap(), b"hello");
-    // Without the end-of-file record, the last record ends the text.
     let data = pdb("T", b"BOOKMOBI", &[r0, b"hello".to_vec()]);
     let parsed = Pdb::parse(&data).unwrap();
     let section = Section::new(&parsed, 0, parsed.record_count()).unwrap();
     assert_eq!(section.text().unwrap(), b"hello");
 }
 
-/// A flood of PalmDOC back references: one PalmDOC record of back
-/// references asks for far more text than a record holds. The conversion refuses it
-/// before it holds the text.
 #[test]
 fn sec_a_palmdoc_record_of_back_references_is_corrupt() {
     let mut record = b"aaaaaaaaaa".to_vec();

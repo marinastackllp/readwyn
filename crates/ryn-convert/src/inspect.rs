@@ -1,15 +1,5 @@
-//! Reads what a book holds, for the checks of a conversion: the canonical text, the
-//! internal links and the table of contents as text positions, the images and fonts, and
-//! the cover.
-//!
-//! [`original`] reads the original file without the converter's chapter split, cleaning,
-//! or EPUB writer; [`epub`] reads an EPUB the way Readwyn reads books. A conversion is
-//! right if both give the same result.
-//!
-//! A text position is an offset in the canonical text of the whole book: the canonical
-//! texts of the documents with text, in reading order, joined by one space. A position
-//! that falls on a space (a block boundary or the end of a chapter) counts as the position
-//! of the next character.
+//! [`original`] must read the file without the chapter split, the cleaning, or the EPUB writer of
+//! the converter: the checks compare its result with [`epub`].
 
 use std::collections::HashMap;
 use std::io::Read;
@@ -23,21 +13,15 @@ use crate::html::xml_text;
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Inspection {
-    /// The canonical text of the whole book.
     pub text: String,
-    /// The canonical text of each document with text, by path (for formats whose
-    /// documents carry over one to one).
     pub chapters: Vec<(String, String)>,
-    /// Each internal link: the position of its text and the position of its target.
     pub links: Vec<(usize, usize)>,
-    /// Each table-of-contents entry, in order: its label and its position.
     pub toc: Vec<(String, usize)>,
     pub images: Vec<Vec<u8>>,
     pub fonts: Vec<Vec<u8>>,
     pub cover: Option<Vec<u8>>,
 }
 
-/// Moves a position on a space to the next character.
 pub fn normalize(text: &[char], position: usize) -> usize {
     if text.get(position) == Some(&' ') {
         position + 1
@@ -46,8 +30,6 @@ pub fn normalize(text: &[char], position: usize) -> usize {
     }
 }
 
-/// Rewrites start tags with `f`, which gets the local name and the attributes and returns
-/// new attributes if the tag changes.
 pub(crate) type TagRewrite<'f> =
     &'f mut dyn FnMut(&str, &[(&str, String)]) -> Option<Vec<(String, String)>>;
 
@@ -82,8 +64,6 @@ pub(crate) fn rewrite_tags(html: &str, f: TagRewrite<'_>) -> String {
     out
 }
 
-/// The canonical text of one HTML document with links and named targets: `filepos`
-/// becomes an `href` to the converter's anchor, and the `name` of an `a` becomes its ID.
 fn mobi_document(html: &str) -> ChapterText {
     let html = rewrite_tags(&xml_text(html), &mut |name, attrs| {
         let has = |n: &str| attrs.iter().any(|(a, _)| a.eq_ignore_ascii_case(n));
@@ -115,8 +95,6 @@ fn mobi_document(html: &str) -> ChapterText {
     ChapterText::parse(&html)
 }
 
-/// Positions of the links and the targets of one document whose links name IDs of the
-/// same document.
 fn links_in(chapter: &ChapterText, chars: &[char]) -> Vec<(usize, usize)> {
     chapter
         .links()
@@ -215,7 +193,6 @@ pub(crate) fn mobi_with(
     Ok(inspection)
 }
 
-/// Reads a KF8 book: the assembled parts, with `kindle:pos` links as links to anchors.
 pub(crate) fn kf8(section: &crate::mobi::Section) -> Result<Inspection, ConvertError> {
     use crate::kf8::{ANCHOR, ResourceFile, base32, parts_for_inspection, resource_files};
     let (assembled, ncx, marked) = parts_for_inspection(section)?;
@@ -314,7 +291,6 @@ pub(crate) fn kf8(section: &crate::mobi::Section) -> Result<Inspection, ConvertE
     })
 }
 
-/// Reads a PalmDOC book: the text as one paragraph, and the bookmarks.
 pub(crate) fn palmdoc(section: &crate::mobi::Section) -> Result<Inspection, ConvertError> {
     let decoded = crate::palmdoc::text(section)?;
     if crate::palmdoc::is_html(&decoded) {
@@ -355,16 +331,13 @@ pub(crate) fn palmdoc(section: &crate::mobi::Section) -> Result<Inspection, Conv
     })
 }
 
-/// A file of an EPUB, read by its full path.
 struct Archive {
-    /// The first entry of each name counts (`ryn_formats::open_zip`).
     zip: zip::ZipArchive<ryn_formats::FirstEntries<std::io::Cursor<Vec<u8>>>>,
 }
 
 impl Archive {
     fn read(&mut self, name: &str) -> Option<Vec<u8>> {
         let mut file = self.zip.by_name(name).ok()?;
-        // A symbolic link is no file of the book.
         if ryn_formats::is_link_entry(&file) {
             return None;
         }
@@ -392,19 +365,14 @@ fn attr<'a>(attrs: &'a [(&str, String)], name: &str) -> Option<&'a str> {
         .map(|(_, v)| v.as_str())
 }
 
-/// Reads an EPUB file the way Readwyn reads books.
 pub fn epub(path: &Path) -> Result<Inspection, ConvertError> {
     package(&std::fs::read(path)?, false)
 }
 
-/// The block structure of a book, as text positions of [`Inspection::text`].
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Structure {
     pub inspection: Inspection,
-    /// The positions where a new block (paragraph) starts: each start or end of a block
-    /// element, and each start of a document, except at the start of the text.
     pub breaks: Vec<usize>,
-    /// Each heading (`h1` to `h6`): its level and its text range.
     pub headings: Vec<(u8, std::ops::Range<usize>)>,
 }
 
@@ -468,8 +436,6 @@ fn heading_level(name: &str) -> Option<u8> {
     }
 }
 
-/// The documents with text of a package in reading order, each with the position of
-/// its first character in the text of the inspection.
 fn chapter_offsets(
     bytes: &[u8],
     inspection: &Inspection,
@@ -491,9 +457,6 @@ fn chapter_offsets(
     Ok(out)
 }
 
-/// Reads an EPUB or OEB package. For an original file (`original`), the characters that
-/// XML cannot hold are not text, and an OEB package without an NCX takes its table of
-/// contents from the page that its guide names.
 pub(crate) fn package(bytes: &[u8], original: bool) -> Result<Inspection, ConvertError> {
     let zip = ryn_formats::open_zip(std::io::Cursor::new(bytes.to_vec()))
         // Not UI text: a detail of the converter, for developers.
@@ -602,8 +565,8 @@ pub(crate) fn package(bytes: &[u8], original: bool) -> Result<Inspection, Conver
                 .find(|(k, _)| k.eq_ignore_ascii_case(path))
                 .map(|(_, v)| v)
         })?;
-        // A fragment that the document does not have goes to the start of the
-        // document, as in a reading system.
+        // A fragment that the document does not have goes to the start of the document, as in a
+        // reading system.
         let inner = fragment
             .and_then(|id| chapter.element(id))
             .map_or(0, |r| r.start);
@@ -645,8 +608,6 @@ pub(crate) fn package(bytes: &[u8], original: bool) -> Result<Inspection, Conver
         }
     }
 
-    // The table of contents: the navigation document, else the NCX, else (an OEB
-    // original) the links of the table-of-contents page.
     let mut toc = Vec::new();
     let nav = items
         .iter()
@@ -760,8 +721,6 @@ fn spaced(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// The `(label, href)` entries of the `toc` navigation of a navigation document, in
-/// order.
 pub(crate) fn nav_toc(src: &str) -> Vec<(String, String)> {
     let mut out = Vec::new();
     let mut depth = 0usize;
@@ -813,7 +772,6 @@ pub(crate) fn nav_toc(src: &str) -> Vec<(String, String)> {
     out
 }
 
-/// The `(label, src)` entries of the `navMap` of an NCX, in order.
 pub(crate) fn ncx_toc(src: &str) -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = Vec::new();
     let mut in_map = false;
@@ -860,7 +818,6 @@ pub(crate) fn ncx_toc(src: &str) -> Vec<(String, String)> {
     out.into_iter().map(|(l, s)| (spaced(&l), s)).collect()
 }
 
-/// The canonical text of plain text: whitespace runs as one space, trimmed.
 pub fn plain_text(text: &str) -> String {
     let mut html = String::from("<p>");
     escape::write_text(&xml_text(text), &mut html);

@@ -40,16 +40,10 @@ fn epub2_with_long_spine(items: usize, itemrefs: usize) -> Vec<u8> {
 
 #[test]
 fn sec_long_epub2_spine_over_a_large_manifest_converts_in_linear_time() {
-    // 10,000 manifest items and 500,000 itemrefs: about 12 MB of package document that
-    // deflates to a small file. With a linear search for each itemref, the conversion
-    // does about 10^10 string comparisons.
     let items = 10_000;
     let itemrefs = 500_000;
     let epub = epub2_with_long_spine(items, itemrefs);
-    // Over the budget, the spine lookups are quadratic (opf.rs, spine_docs and the spine
-    // loop). A conversion or a refusal within the budget is safe. The linear conversion
-    // took 6.2 s to 6.5 s of CPU time in a work container (2026-12-18), so the budget is
-    // about ten times that.
+    // The work takes 6.5 s of CPU time in a work container, and the budget is about ten times that.
     let _ = ryn_test_rules::cpu::within(
         Duration::from_secs(65),
         "the conversion of an EPUB 2 with a long spine over a large manifest",

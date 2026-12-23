@@ -1,16 +1,11 @@
-//! The converted book holds no file that a link entry names, and no file name that hides
-//! letters or breaks a line.
-
 use super::*;
 
 use std::io::{Cursor, Write};
 
 const CONTAINER: &[u8] = br#"<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"#;
 
-/// The name of an image with a direction override and a space of zero width.
 const DECEIVING: &str = "OEBPS/images/Payment\u{202E}gpj.exe\u{200B}.png";
 
-/// The name of an image with a line feed, a carriage return, and a tab.
 const BROKEN_LINES: &str = "OEBPS/images/line\nbreak\rtab\t.png";
 
 fn png() -> Vec<u8> {
@@ -35,7 +30,6 @@ fn chapter(body: &str) -> Vec<u8> {
     .into_bytes()
 }
 
-/// A ZIP archive of `files`, and of a symbolic link for each pair of `links`.
 fn archive(files: &[(&str, Vec<u8>)], links: &[(&str, &str)]) -> Vec<u8> {
     let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
     let stored =

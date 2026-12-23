@@ -1,16 +1,9 @@
-//! This test runs each candidate writer. A writer is accepted if it runs from the command
-//! line without the owner's input and writes the formats of `Writer::outputs`. The test
-//! prints the result.
-
 mod support;
 
 use support::writers::{Output, Writer};
 
-/// The candidates that are not accepted, and why.
 const REJECTED: [(&str, &str); 1] = [("Mobipocket mobigen.exe", "section 3.4 rule 6: not used")];
 
-/// The writers are macOS tools; on Linux and Windows the other tests read their outputs
-/// from the cache of the Mac.
 #[test]
 #[cfg_attr(
     not(target_os = "macos"),
@@ -39,8 +32,6 @@ fn every_candidate_writer_runs_from_the_command_line() {
         }
         let mut problems = Vec::new();
         for &output in writer.outputs() {
-            // Without the cache: the writer really runs. Its standard input is closed, so a
-            // writer that asks the owner anything fails.
             match writer.run(output, &input) {
                 Ok(bytes) => {
                     let kind = ryn_convert::classify(&bytes);

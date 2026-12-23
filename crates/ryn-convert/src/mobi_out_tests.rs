@@ -41,7 +41,6 @@ fn a_personal_document_changes_only_the_content_type_of_exth_501() {
         .position(|w| w == b"EBOK")
         .expect("the book has EBOK");
     assert_eq!(&document[at..at + 4], b"PDOC");
-    // The rest of the file stays: the same length, and no other byte changes.
     assert!(
         changed.iter().all(|&i| (at..at + 4).contains(&i)),
         "{changed:?}"
@@ -74,14 +73,12 @@ fn epub_file(bytes: &[u8]) -> (tempfile::TempDir, std::path::PathBuf) {
     (dir, path)
 }
 
-/// The uncompressed text stream of a MOBI book, as the converter's reader gives it.
 fn text_stream(bytes: &[u8]) -> Vec<u8> {
     let pdb = Pdb::parse(bytes).unwrap();
     let section = Section::new(&pdb, 0, pdb.record_count()).unwrap();
     section.text().unwrap()
 }
 
-/// The canonical text of each spine document: `(path, text)`.
 fn source_chapters(path: &Path) -> Vec<(String, String)> {
     let book = BookText::open(path).unwrap();
     book.spine()
@@ -95,8 +92,6 @@ fn source_chapters(path: &Path) -> Vec<(String, String)> {
         .collect()
 }
 
-/// The canonical texts of the chapters with text of the EPUB 3 that the converter
-/// makes from a MOBI book.
 fn converted_chapters(mobi: &[u8]) -> Vec<String> {
     let conversion = crate::convert(mobi).unwrap();
     let (_dir, path) = epub_file(&conversion.epub);
@@ -115,7 +110,6 @@ fn texts_with_content(chapters: &[(String, String)]) -> Vec<String> {
         .collect()
 }
 
-/// Checks that each section of the stream holds the canonical text of its chapter.
 fn assert_sections(path: &Path, output: &MobiOutput) {
     let stream = text_stream(&output.bytes);
     let chapters = source_chapters(path);
@@ -139,8 +133,6 @@ fn assert_sections(path: &Path, output: &MobiOutput) {
     }
 }
 
-/// A small EPUB 3 with the given documents (path, content) in the spine after the
-/// navigation document, and these other files.
 fn epub3(documents: &[(&str, &str)], nav: &str, files: &[(&str, &[u8], &str, &str)]) -> Vec<u8> {
     let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     let stored =
@@ -188,7 +180,6 @@ fn xhtml(body: &str) -> String {
     )
 }
 
-/// An EPUB 3 with markup that a converter can get wrong.
 fn tricky_epub3(cover: &[u8]) -> Vec<u8> {
     let one = xhtml(
         r##"<section epub:type="chapter"><h1 class="c">One &amp; <em>only</em></h1>
@@ -312,7 +303,6 @@ fn each_section_holds_the_text_of_its_chapter() {
         let text = std::str::from_utf8(&stream).unwrap();
         assert!(text.starts_with("<html><head><guide>"), "{}", &text[..60]);
         assert!(text.ends_with("</body></html>"));
-        // The sections follow each other, separated by page breaks.
         for pair in output.sections.windows(2) {
             assert_eq!(
                 &text[pair[0].end as usize..pair[1].start as usize],
@@ -328,7 +318,6 @@ fn markup_maps_to_the_mobi_subset() {
     let output = epub_to_mobi6(&path, &meta("Tricky")).unwrap();
     assert_sections(&path, &output);
     let stream = String::from_utf8(text_stream(&output.bytes)).unwrap();
-    // Characters stay characters; only `&`, `<`, and `>` are entities.
     assert!(stream.contains("&lt;angle&gt; brackets, a\u{a0}no-break space, ‘quotes’"));
     assert!(stream.contains("cdata &amp; &lt;text&gt;"));
     for gone in [
@@ -342,7 +331,6 @@ fn markup_maps_to_the_mobi_subset() {
     assert!(stream.contains("<h1 align=\"center\">"));
     assert!(stream.contains("<sup>sup</sup><sub>sub</sub>"));
     assert!(stream.contains("<a href=\"https://example.com/?a=1&amp;b=2\">"));
-    // The missing file loses its link but keeps its text.
     assert!(stream.contains("<a>a missing file</a>") || stream.contains("a missing file"));
     assert!(!stream.contains("missing.xhtml"));
 }
@@ -359,8 +347,6 @@ fn a_tamil_book_round_trips() {
         converted_chapters(&output.bytes),
         texts_with_content(&source_chapters(&path))
     );
-    // Characters cross record boundaries: the multibyte entries hold the bytes that
-    // complete them.
     let pdb = Pdb::parse(&output.bytes).unwrap();
     let header = Header::parse(pdb.record(0).unwrap()).unwrap();
     let flags = header.mobi.as_ref().unwrap().extra_flags;
@@ -384,7 +370,6 @@ fn a_tamil_book_round_trips() {
         );
         if !extra.is_empty() {
             crossings += 1;
-            // The record and its entry end on a character boundary.
             let end = start + text.len() + extra.len();
             assert!(end == stream.len() || (stream[end] & 0xC0) != 0x80);
         }
@@ -449,7 +434,6 @@ fn the_guide_names_the_table_of_contents_and_the_start() {
     };
     assert_eq!(filepos("toc"), start_of("nav.xhtml"));
     assert_eq!(filepos("text"), start_of("one.xhtml"));
-    // A book without a guide gets an empty guide, not a made-up one.
     let (_dir, path) = epub_file(&showcase_epub());
     let output = epub_to_mobi6(&path, &meta("No guide")).unwrap();
     let stream = String::from_utf8(text_stream(&output.bytes)).unwrap();
@@ -478,7 +462,6 @@ fn images_and_the_cover_become_records() {
                 .unwrap()
                 .starts_with(&[0xFF, 0xD8, 0xFF])
         );
-        // Each recindex names an image record.
         for (at, _) in stream.match_indices("recindex=\"") {
             let n: usize = stream[at + 10..at + 15].parse().unwrap();
             let record = pdb.record(first + n - 1).unwrap();
@@ -502,7 +485,6 @@ fn images_and_the_cover_become_records() {
 
 #[test]
 fn a_large_image_becomes_a_jpeg_that_fits() {
-    // Noise does not compress: the PNG is far larger than the limit.
     let mut seed = 7u32;
     let noise = image::RgbImage::from_fn(700, 700, |_, _| {
         seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12345);
@@ -544,7 +526,6 @@ fn a_large_image_becomes_a_jpeg_that_fits() {
     let small = pdb.record(first + 1).unwrap();
     assert!(small.starts_with(&[0xFF, 0xD8, 0xFF]));
     assert_eq!(image::load_from_memory(small).unwrap().width(), 20);
-    // The SVG image is dropped: two image records, and no cover.
     let stream = String::from_utf8(text_stream(&output.bytes)).unwrap();
     assert_eq!(stream.matches("<img ").count(), 2);
     assert!(stream.contains("svg  end.") || stream.contains("svg end."));
@@ -583,7 +564,6 @@ fn the_headers_describe_the_book() {
     assert_eq!(mobi.drm_count, 0);
     assert_eq!(mobi.ncx_index, crate::mobi::NO_INDEX);
     assert_eq!(mobi.extra_flags, 1);
-    // The padding record after the text, then the first image.
     let padding = header.text_records + 1;
     assert_eq!(pdb.record(padding), Some(&b"\0\0"[..]));
     assert_eq!(mobi.first_non_book as usize, padding);
@@ -614,7 +594,6 @@ fn the_headers_describe_the_book() {
     assert_eq!(exth(504), vec!["B000TEST01"]);
     let fcis = pdb.record(n - 2).unwrap();
     assert_eq!(be_u32(fcis, 20), Some(stream.len() as u32));
-    // The metadata reader of ryn-formats reads it back.
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("book.mobi");
     std::fs::write(&file, &output.bytes).unwrap();

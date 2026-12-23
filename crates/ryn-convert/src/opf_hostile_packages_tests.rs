@@ -1,9 +1,3 @@
-//! The conversion of hostile OEB packages: a
-//! file of the manifest that does not read, paths that leave the book, twins in case,
-//! escapes that are not UTF-8, documents that are binary, a package written by hand,
-//! names with controls, languages that are no language code, and the limits of the
-//! documents, the style sheets, and the table of contents.
-
 use super::*;
 
 use std::io::Write;
@@ -12,7 +6,6 @@ const OEB_HEAD: &str = "<?xml version=\"1.0\"?>\n<!DOCTYPE package PUBLIC \"+//I
 
 const DOCUMENT: &str = "text/x-oeb1-document";
 
-/// A content document with one paragraph of `text`.
 fn chapter(text: &str) -> Vec<u8> {
     format!(
         "<?xml version=\"1.0\"?>\n<HTML><HEAD><TITLE>Zoo</TITLE></HEAD>\n<BODY><P>{text}</P></BODY></HTML>\n"
@@ -20,8 +13,6 @@ fn chapter(text: &str) -> Vec<u8> {
     .into_bytes()
 }
 
-/// An OEB package file with the Dublin Core elements `metadata`, the manifest items
-/// `(id, href, media type)`, the spine of the IDs `spine`, and the markup `guide`.
 fn package(metadata: &str, items: &[(&str, &str, &str)], spine: &[&str], guide: &str) -> Vec<u8> {
     let mut out = format!(
         "{OEB_HEAD}<package unique-identifier=\"uid\"><metadata><dc-metadata xmlns:dc=\"http://purl.org/dc/elements/1.0/\"><dc:Identifier id=\"uid\">oeb-test-0001</dc:Identifier>{metadata}</dc-metadata></metadata><manifest>"
@@ -41,7 +32,6 @@ fn package(metadata: &str, items: &[(&str, &str, &str)], spine: &[&str], guide: 
     out.into_bytes()
 }
 
-/// A ZIP archive of the entries, stored without compression.
 fn zip_of(entries: &[(&str, &[u8])]) -> Vec<u8> {
     let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     let stored =
@@ -53,8 +43,6 @@ fn zip_of(entries: &[(&str, &[u8])]) -> Vec<u8> {
     zip.finish().unwrap().into_inner()
 }
 
-/// The book of two chapters, "Zoo chapter one." and "Zoo chapter two.", and `extra`
-/// entries that the manifest does not list.
 fn two_chapters(extra: &[(&str, &[u8])]) -> Vec<u8> {
     let opf = package(
         "<dc:Title>Zoo Book</dc:Title><dc:Language>en</dc:Language>",
@@ -76,8 +64,6 @@ fn two_chapters(extra: &[(&str, &[u8])]) -> Vec<u8> {
     zip_of(&entries)
 }
 
-/// Sets the size after decompression that the central directory gives for the entry
-/// `name`.
 fn set_central_size(zip: &mut [u8], name: &str, size: u32) {
     let mut at = 0;
     while let Some(found) = zip[at..].windows(4).position(|w| w == b"PK\x01\x02") {
@@ -92,7 +78,6 @@ fn set_central_size(zip: &mut [u8], name: &str, size: u32) {
     panic!("no central directory record of {name}");
 }
 
-/// The text of the spine documents of a converted book, in spine order.
 fn spine_text(package: &Package) -> String {
     let by_id: HashMap<&str, &Item> = package.items.iter().map(|i| (i.id.as_str(), i)).collect();
     package
@@ -104,7 +89,6 @@ fn spine_text(package: &Package) -> String {
         .join("\n")
 }
 
-/// The value of the first Dublin Core element `name`.
 fn dc<'a>(package: &'a Package, name: &str) -> Option<&'a str> {
     package
         .metadata
@@ -117,7 +101,6 @@ fn dc<'a>(package: &'a Package, name: &str) -> Option<&'a str> {
 #[test]
 fn a_chapter_whose_header_gives_a_size_over_the_entry_limit_is_left_out() {
     let mut bytes = two_chapters(&[]);
-    // About 4 GB: more than `MAX_ENTRY`, and more than `MAX_TOTAL`.
     set_central_size(&mut bytes, "chap01.htm", 0xF000_0000);
     let package = convert(&bytes, Kind::Oeb).unwrap();
     assert_eq!(package.spine.len(), 1);
@@ -134,7 +117,6 @@ fn a_chapter_with_a_wrong_checksum_is_left_out() {
         .windows(marker.len())
         .position(|w| w == marker)
         .unwrap();
-    // The stored bytes change after their checksum was written.
     bytes[at] = b'X';
     let package = convert(&bytes, Kind::Oeb).unwrap();
     let text = spine_text(&package);
@@ -345,7 +327,6 @@ fn the_names_of_the_book_keep_the_clean_text_rule() {
         "{:?}",
         creator.refines
     );
-    // The description is text of the book: it keeps its controls.
     assert!(dc(&package, "description").unwrap().contains('\u{202E}'));
 }
 
@@ -397,7 +378,6 @@ fn each_name_of_the_package_keeps_at_most_max_metadata_list_values() {
 
 #[test]
 fn a_document_over_the_node_limit_is_cut_and_the_next_chapter_stays() {
-    // Two tokens that make a node for each paragraph: twice the limit.
     let paragraphs: String = (0..MAX_DOCUMENT_NODES)
         .map(|i| format!("<P>p{i}</P>"))
         .collect();
@@ -432,7 +412,6 @@ fn a_document_over_the_node_limit_is_cut_and_the_next_chapter_stays() {
     assert!(spine_text(&package).contains("Paragraph 1 of chapter 2."));
 }
 
-/// An OEB book whose first chapter is `long` and whose second chapter is short.
 fn book_with_a_long_chapter(long: &[u8]) -> Vec<u8> {
     let opf = package(
         "<dc:Title>Zoo Book</dc:Title>",
@@ -450,9 +429,6 @@ fn book_with_a_long_chapter(long: &[u8]) -> Vec<u8> {
     ])
 }
 
-/// A cut of a document at its limit of nodes writes a note of the conversion that names
-/// the document: the core keeps the note, and Library health shows the book as converted
-/// in part.
 #[test]
 fn a_document_cut_at_the_node_limit_writes_a_note() {
     let paragraphs: String = (0..MAX_DOCUMENT_NODES)
@@ -471,7 +447,6 @@ fn a_document_cut_at_the_node_limit_writes_a_note() {
     );
 }
 
-/// A cut of a document at its limit of bytes writes a note that names the document.
 #[test]
 fn a_document_cut_at_the_byte_limit_writes_a_note() {
     let mut long = b"<HTML><BODY><P>Zoo.</P><!--".to_vec();
@@ -489,7 +464,6 @@ fn a_document_cut_at_the_byte_limit_writes_a_note() {
     );
 }
 
-/// A book whose documents keep their limits writes no note.
 #[test]
 fn a_book_under_the_limits_writes_no_note() {
     let conversion = crate::convert(&book_with_a_long_chapter(&chapter("Zoo."))).unwrap();
@@ -615,7 +589,6 @@ fn a_zip_file_with_bookmobi_at_offset_60_is_an_oeb_package() {
         &["c0"],
         "",
     );
-    // The local header has 30 bytes, so the name puts `BOOKMOBI` at offset 60.
     let name = format!("{}BOOKMOBI-notes.txt", "a".repeat(30));
     let bytes = zip_of(&[
         (name.as_str(), b"Notes.\n"),

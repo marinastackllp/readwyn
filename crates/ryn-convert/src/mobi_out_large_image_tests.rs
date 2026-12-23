@@ -1,9 +1,5 @@
-//! The MOBI writer decodes no image that takes more than
-//! `ryn_formats::MAX_DECODED_IMAGE_BYTES` when it decodes.
-
 use super::*;
 
-/// The CRC-32 of a PNG chunk.
 fn crc32(bytes: &[u8]) -> u32 {
     let mut crc = 0xFFFF_FFFFu32;
     for &byte in bytes {
@@ -16,8 +12,6 @@ fn crc32(bytes: &[u8]) -> u32 {
     !crc
 }
 
-/// A PNG of `width` x `height` pixels of RGBA with 16 bits for each channel. Its data is
-/// an empty zlib stream: only its header reads.
 fn png_header(width: u32, height: u32) -> Vec<u8> {
     let mut out = b"\x89PNG\r\n\x1a\n".to_vec();
     let mut chunk = |kind: &[u8], data: &[u8]| {
@@ -43,20 +37,17 @@ fn an_image_that_takes_too_much_memory_when_it_decodes_is_left_out() {
         prepare_image("images/large.png", &png_header(8000, 8000)),
         None
     );
-    // The control: a small PNG stays as it is.
     let small = png_header(100, 100);
     assert_eq!(prepare_image("images/small.png", &small), Some(small));
 }
 
 #[test]
 fn an_image_of_another_format_than_its_name_is_left_out() {
-    // A BMP named `.png`: it decodes only as the format that its name gives.
     let mut bmp = Vec::new();
     image::RgbImage::new(20, 30)
         .write_to(&mut std::io::Cursor::new(&mut bmp), image::ImageFormat::Bmp)
         .unwrap();
     assert_eq!(prepare_image("OEBPS/images/chart.png", &bmp), None);
-    // The control: under its own name, it becomes a JPEG.
     let jpeg = prepare_image("OEBPS/images/chart.bmp", &bmp).unwrap();
     assert_eq!(ryn_formats::image_extension(&jpeg), Some("jpg"));
 }

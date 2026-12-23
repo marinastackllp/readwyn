@@ -1,13 +1,8 @@
-//! An EPUB 2 converts to an EPUB 3 with each chapter and each image of its archive,
-//! also when a file is outside the folder of the package file, and when the package file
-//! forgot to list an image.
-
 use std::collections::BTreeMap;
 use std::io::{Cursor, Read, Write};
 
 use ryn_convert::inspect;
 
-/// A PNG of 1 × 1 pixel.
 const PNG: &[u8] = &[
     0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0x0D, b'I', b'H', b'D', b'R', 0, 0, 0,
     1, 0, 0, 0, 1, 8, 6, 0, 0, 0, 0x1F, 0x15, 0xC4, 0x89, 0, 0, 0, 0x0D, b'I', b'D', b'A', b'T',
@@ -21,8 +16,6 @@ fn xhtml(title: &str, body: &str) -> String {
     )
 }
 
-/// A valid EPUB 2: the package document in `OEBPS/`, the first chapter next to it, the
-/// second chapter in `Text/` and the image in `Images/`, both at the root of the archive.
 fn epub2_with_sibling_folders() -> Vec<u8> {
     let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     let stored =
@@ -99,7 +92,6 @@ fn epub2_with_sibling_folders() -> Vec<u8> {
 fn chapters_and_images_outside_the_folder_of_the_package_file_stay_in_the_converted_epub() {
     let source = epub2_with_sibling_folders();
     let original = inspect::original(&source).unwrap();
-    // The original, as Readwyn reads it, has both chapters and the image.
     assert!(original.text.contains("Alpha"), "{}", original.text);
     assert!(original.text.contains("Beta"), "{}", original.text);
     assert_eq!(original.images, vec![PNG.to_vec()]);
@@ -108,7 +100,6 @@ fn chapters_and_images_outside_the_folder_of_the_package_file_stay_in_the_conver
     let converted = inspect::epub_structure(&conversion.epub)
         .unwrap()
         .inspection;
-    // The chapter next to the package document converts.
     assert!(converted.text.contains("Alpha"), "{}", converted.text);
 
     let mut names: Vec<String> = Vec::new();
@@ -138,8 +129,6 @@ const CONTAINER: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 </container>
 "#;
 
-// The manifest of the second book lists the chapter and the NCX, not the image of the
-// chapter.
 const OPF: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 <package xmlns="http://www.idpf.org/2007/opf" version="2.0" unique-identifier="bookid">
 <metadata xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:opf="http://www.idpf.org/2007/opf">
@@ -247,17 +236,11 @@ fn an_image_that_the_manifest_does_not_list_stays_in_the_converted_epub() {
     );
 }
 
-/// An EPUB 2 with a front and a rear cover image, with the IDs that Sigil writes (the
-/// file names): the converted EPUB 3 marks the image that `<meta name="cover">` names,
-/// not another image whose path ends with that ID (`rear-cover.jpg` after `cover.jpg`).
-/// The Kobo (KEPUB of the converted EPUB 3) and the Kindle (MOBI 6 of the converted EPUB
-/// 3) show that cover.
 mod cover_of_two_cover_images {
     use std::io::Write;
 
     use ryn_api::Format;
 
-    // Two images that decode, as a cover must.
     fn front() -> Vec<u8> {
         ryn_fixtures::books::cover_jpeg([200, 40, 40], [120, 20, 20])
     }
@@ -273,8 +256,6 @@ mod cover_of_two_cover_images {
         zip.write_all(data).unwrap();
     }
 
-    /// An EPUB 2 as Sigil writes it: the manifest IDs are the file names, and
-    /// `<meta name="cover">` names the ID of the cover image.
     fn epub2() -> Vec<u8> {
         let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
         put(&mut zip, "mimetype", b"application/epub+zip");
@@ -331,7 +312,6 @@ mod cover_of_two_cover_images {
         let original = dir.path().join("two-covers.epub");
         std::fs::write(&original, &epub).unwrap();
 
-        // The library reads the front cover from the original EPUB 2.
         let library = ryn_formats::read_metadata(&original, Format::Epub).unwrap();
         assert_eq!(
             name(library.cover.as_ref().map(|c| c.bytes.as_slice())),
@@ -339,8 +319,6 @@ mod cover_of_two_cover_images {
             "precondition: the library takes the image that <meta name=\"cover\"> names"
         );
 
-        // "Add books" converts the EPUB 2 to EPUB 3; "Send to device" sends the converted
-        // EPUB 3 (as a KEPUB to a Kobo).
         let conversion = ryn_convert::convert(&epub).unwrap();
         assert!(matches!(conversion.kind, ryn_convert::SourceKind::Epub2(_)));
         let converted = dir.path().join("converted.epub");
@@ -353,7 +331,6 @@ mod cover_of_two_cover_images {
              ends with the cover's ID wins over the image with that ID"
         );
 
-        // "Send to device" for a Kindle writes MOBI 6 from the converted EPUB 3.
         let meta = ryn_convert::MobiMeta {
             title: "Two Covers".into(),
             authors: vec!["An Author".into()],
@@ -371,9 +348,6 @@ mod cover_of_two_cover_images {
     }
 }
 
-/// A chapter whose file name holds `#`: the package document of the EPUB 2 names the
-/// file `C%23.xhtml`, and the converted EPUB 3 must name it the same way, not with a bare
-/// `#`, which every reader reads as the start of a fragment.
 mod hash_in_a_file_name {
     use std::io::Write;
 
@@ -434,7 +408,6 @@ mod hash_in_a_file_name {
             ("OEBPS/C#.xhtml", csharp.as_bytes()),
         ]);
 
-        // The source EPUB 2 holds both chapters: Readwyn's reader finds both.
         let dir = tempfile::tempdir().expect("a temporary folder");
         let source = dir.path().join("source.epub");
         std::fs::write(&source, &epub2).expect("the source EPUB");
@@ -449,7 +422,6 @@ mod hash_in_a_file_name {
             "the source EPUB 2 must hold the chapter: {source_text:?}"
         );
 
-        // The converted EPUB 3, which the reader opens for an EPUB 2 book.
         let conversion = ryn_convert::convert(&epub2).expect("the EPUB 2 converts");
         let converted = dir.path().join("converted.epub");
         std::fs::write(&converted, &conversion.epub).expect("the converted EPUB");
@@ -472,8 +444,6 @@ mod hash_in_a_file_name {
     }
 }
 
-/// The CSS of a `style` element keeps its child selector (`>`) as it is, so the reader
-/// reads the rule as the source book has it, and not as a rule for every `p`.
 mod child_selector_in_a_style_element {
     use std::io::Write;
 
@@ -486,7 +456,6 @@ mod child_selector_in_a_style_element {
         zip.write_all(data).unwrap();
     }
 
-    /// An EPUB 2 whose chapter has its CSS in a `style` element, with a child selector.
     fn epub2() -> Vec<u8> {
         let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
         put(&mut zip, "mimetype", b"application/epub+zip");
@@ -550,7 +519,6 @@ div.answers > p { display: none; }
         let dir = tempfile::tempdir().unwrap();
         let conversion = ryn_convert::convert(&epub2()).unwrap();
         assert!(matches!(conversion.kind, ryn_convert::SourceKind::Epub2(_)));
-        // The reader opens the converted EPUB 3 of the file group.
         let converted = dir.path().join("converted.epub");
         std::fs::write(&converted, &conversion.epub).unwrap();
         let doc = ryn_reader::ReaderDoc::open(&converted, &dir.path().join("images")).unwrap();
@@ -571,20 +539,12 @@ div.answers > p { display: none; }
     }
 }
 
-/// An EPUB 2 whose picture has a `:` in its file name (`Plate 1: The Island.png`, named
-/// `Plate%201%3A%20The%20Island.png` in the package and the chapter) keeps the picture in
-/// the reader after the conversion to EPUB 3.
-///
-/// The converter writes each path with `percent::encode_file_path`, which encodes `:`. A
-/// reference `src="Plate%201:%20The%20Island.png"` would read as a URL with a scheme, and
-/// Readwyn's reader (`leaves_the_book`) would not look for the file in the book.
 mod colon_in_a_file_name {
 
     use std::io::Write;
 
     use ryn_api::RenderBlock;
 
-    /// A PNG of 1 × 1 pixel.
     const PNG: &[u8] = &[
         0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0x0D, b'I', b'H', b'D', b'R', 0,
         0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0, 0x1F, 0x15, 0xC4, 0x89, 0, 0, 0, 0x0D, b'I', b'D',
@@ -651,7 +611,6 @@ mod colon_in_a_file_name {
         out.finish().expect("a ZIP archive").into_inner()
     }
 
-    /// The number of pictures that Readwyn's reader shows in the chapter `ch1.xhtml`.
     fn pictures_in_reader(epub: &[u8]) -> usize {
         let dir = tempfile::tempdir().expect("a temporary folder");
         let path = dir.path().join("book.epub");
@@ -687,8 +646,6 @@ mod colon_in_a_file_name {
             "precondition: Readwyn's reader shows the picture of the source EPUB 2"
         );
 
-        // "Add books" converts the EPUB 2; the reader opens the converted EPUB 3
-        // (`BookDetail::reading_epub`).
         let conversion = ryn_convert::convert(&epub2).expect("the EPUB 2 converts");
         assert!(matches!(conversion.kind, ryn_convert::SourceKind::Epub2(_)));
         assert_eq!(

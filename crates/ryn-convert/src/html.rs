@@ -1,29 +1,7 @@
-//! Turns book HTML (MOBI tag soup, KF8 parts, OEB and EPUB 2 documents) into valid EPUB 3
-//! XHTML with the same canonical text.
-//!
-//! The canonical text (`ryn_formats::ChapterText`) depends only on the characters, on
-//! the whitespace, and on the places where a block element (`ryn_formats` `BLOCKS`) starts
-//! or ends. [`parse`] builds the tree with the same rules as the canonical text: an end
-//! tag closes the innermost open element of its name and every element inside it, an end
-//! tag without an open element is ignored, and `head` and `title` hold no text. Every
-//! later step keeps the characters and keeps a gap (a space) between two characters
-//! exactly where the original has one:
-//!
-//! - Splitting an inline element never adds a gap.
-//! - Splitting a block element around a block child adds a gap only where the child
-//!   already has one.
-//! - A boundary where the original has a gap anyway is *safe*: [`parse`] records for each
-//!   element whether its start and its end are safe. Only a safe element can become a
-//!   block element, and a chapter can only start at a safe place.
-//!
-//! The tree is at most [`MAX_DEPTH`] open elements deep. A start tag below that depth
-//! gives an empty element in place, with its attributes and its gaps, so that IDs, page
-//! breaks, and anchors stay. A bare one (an element that only holds text, without
-//! attributes) gives only its gaps and takes no node of the limit
-//! ([`MAX_BARE_PHANTOMS`]). Its content goes to the deepest open element, a block element
-//! leaves a space where it ends (the same canonical text), and its end tag still closes
-//! it. Only the wrapping of that content is lost. The later steps then cannot
-//! recurse without end.
+//! Each step keeps the canonical text (`ryn_formats::ChapterText`): the characters, and a gap (a
+//! space) between two characters exactly where the original has one.
+//! A boundary is safe if the original has a gap there. Only an element with safe boundaries can
+//! become a block element, and a chapter can start only at a safe place.
 
 use std::collections::{HashMap, HashSet};
 
@@ -33,7 +11,7 @@ use ryn_formats::safe_markup::{
 use ryn_formats::{Token, Tokenizer, local_name};
 use ryn_parse::escape;
 
-/// The block elements of the canonical-text rules (`ryn_formats` `booktext.rs`).
+/// The same list as `BLOCKS` of `ryn_formats` (`booktext.rs`).
 pub const BLOCKS: [&str; 33] = [
     "address",
     "article",
@@ -76,7 +54,6 @@ const VOID: [&str; 13] = [
     "wbr",
 ];
 
-/// The void elements of HTML, written as `<x/>`.
 const HTML_VOID: [&str; 14] = [
     "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source",
     "track", "wbr",
@@ -90,23 +67,17 @@ pub fn is_block(name: &str) -> bool {
 pub enum Node {
     Element(Element),
     Text(String),
-    /// The content of a `style` or `script` element.
     Raw(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Element {
-    /// The local name in ASCII lowercase, for example `pagebreak` for `mbp:pagebreak`.
     pub name: String,
-    /// The name as the file writes it. SVG and MathML keep it.
     pub raw_name: String,
     pub attrs: Vec<(String, String)>,
     pub children: Vec<Node>,
-    /// The original start is a safe place for a gap.
     pub start_safe: bool,
-    /// The original end is a safe place for a gap.
     pub end_safe: bool,
-    /// Inside SVG or MathML: the element keeps the name that the file writes.
     pub foreign: bool,
 }
 
@@ -146,7 +117,6 @@ impl Element {
         Some(self.attrs.remove(index).1)
     }
 
-    /// A copy without children and without an ID.
     fn shell(&self) -> Element {
         let mut shell = Element {
             name: self.name.clone(),
@@ -161,7 +131,6 @@ impl Element {
         shell
     }
 
-    /// The visible text, as the canonical text has it before whitespace folds.
     pub fn text(&self) -> String {
         let mut out = String::new();
         collect_text(&self.children, &mut out);
@@ -179,7 +148,6 @@ fn collect_text(nodes: &[Node], out: &mut String) {
     }
 }
 
-/// Whether the nodes hold a character that is not whitespace.
 pub fn has_text(nodes: &[Node]) -> bool {
     nodes.iter().any(|node| match node {
         Node::Text(t) => t.chars().any(|c| !c.is_whitespace()),
@@ -198,7 +166,6 @@ struct Pending {
     gaps: u64,
 }
 
-/// Tracks where the canonical text has gaps, to decide which boundaries are safe.
 #[derive(Default)]
 struct Gaps {
     safe: Vec<bool>,
@@ -248,40 +215,17 @@ struct Open {
     skipped: bool,
 }
 
-/// The deepest nesting of open elements that [`parse`] builds (1,024).
-///
-/// Real documents nest deep only through tag soup: old MOBI files write
-/// `<mbp:pagebreak>` without an end tag, so each chapter nests one level deeper than the
-/// one before it. The deepest documents of `corpus/` nest 50 levels
-/// (`corpus/mobi4/hard-times-mr37216.prc`, 43 nested page breaks), 41 levels
-/// (`corpus/mobi4/last-of-the-great-scouts-mr7118.prc`), and 33 levels
-/// (`corpus/mobi5/the-mystery-of-edwin-drood-mr90237.mobi`); the deepest EPUB nests 17
-/// levels. The limit is 20 times the deepest real file, and above the chapter count of
-/// very long books. Below the limit, a start tag gives an empty element in place (see
-/// the module documentation): its page break, its ID, and a filepos anchor stay, and only
-/// the wrapping of its content is lost.
-///
-/// The passes after [`parse`] and the drop of the tree recurse once for each level. The
-/// empty and void elements in the deepest open element add one level. The cleaner adds
-/// wrappers for each nested list or table level (a list around a nested `li`, a table and
-/// a row around a nested cell), so a cleaned tree can be a few times as deep as this
-/// limit: a few thousand levels. The passes run on the conversion thread (`STACK` of
-/// `lib.rs`, 512 MiB), and the documents are freed on a thread with the same stack
-/// (`Book::into_package`). A crafted document with a million unclosed tags must not
-/// become a tree of a million levels.
+/// The deepest nesting that [`parse`] builds. The deepest file of `corpus/` has 50 levels: old MOBI
+/// files do not close `<mbp:pagebreak>`.
+/// The later passes and the drop of the tree recurse once for each level, and the cleaner can make
+/// the tree a few times deeper, so `STACK` must hold a few thousand levels.
 pub(crate) const MAX_DEPTH: usize = 1024;
 
-/// The most phantoms (elements that start below [`MAX_DEPTH`]) that are open at one time
-/// and take no node of the limit of [`parse_within`]. A bare phantom (one of
-/// [`BARE_PHANTOMS`], without attributes) adds no element to the tree: only its place in
-/// the matching of end tags and its gaps stay. So a chapter of 200,000 nested `div`
-/// elements keeps its text. An open phantom takes about 50 bytes, so this many take about
-/// 50 MB; after them, each phantom takes a node again.
+/// The most open phantoms that take no node of the limit of [`parse_within`]. Each takes about 50
+/// bytes, so these take about 50 MB.
 const MAX_BARE_PHANTOMS: usize = 1_000_000;
 
-/// The elements that a bare phantom can be: elements that only hold text, whose empty form
-/// without attributes shows nothing. A page break of MOBI, a heading, a table, and the
-/// elements of SVG and MathML keep their element.
+/// Only elements whose empty form without attributes shows nothing.
 const BARE_PHANTOMS: [&str; 23] = [
     "a",
     "article",
@@ -308,24 +252,18 @@ const BARE_PHANTOMS: [&str; 23] = [
     "ul",
 ];
 
-/// An element that starts below [`MAX_DEPTH`]. [`parse`] puts an empty element in its
-/// place; the phantom keeps its place in the matching of end tags and the gap of its end.
 struct Phantom {
     name: String,
     block: bool,
     skipped: bool,
 }
 
-/// The elements that start below [`MAX_DEPTH`], innermost last.
 #[derive(Default)]
 struct Phantoms {
     open: Vec<Phantom>,
-    /// The count of open phantoms of `head` and `title`. Their content is dropped, as
-    /// [`take_head`] drops the content of `head` and `title`.
     skipped: usize,
 }
 
-/// An element whose boundaries are still slots of [`Gaps`].
 struct Built {
     element: Element,
     start_slot: usize,
@@ -338,17 +276,10 @@ enum Item {
     Raw(String),
 }
 
-/// Parses HTML with the rules of the canonical text. See the module documentation.
 pub fn parse(html: &str) -> Vec<Node> {
     parse_within(html, usize::MAX).nodes
 }
 
-/// [`parse`] that reads at most `max_nodes` tokens that make a node: start tags, texts,
-/// and the contents of `style` and `script`. End tags do not count. The document stops
-/// before the first token over the limit, and the elements that are still open close
-/// there, as at the end of a document: the tree holds the first part of the document,
-/// with its canonical text up to that place. It gives the tree, the count of the tokens
-/// that it read, and whether the limit cut the document.
 pub fn parse_within(html: &str, max_nodes: usize) -> Within {
     let mut nodes = 0usize;
     let mut cut = false;
@@ -357,8 +288,7 @@ pub fn parse_within(html: &str, max_nodes: usize) -> Within {
     let mut top: Vec<Item> = Vec::new();
     let mut skip = 0usize;
     let mut phantoms = Phantoms::default();
-    // The count of the open elements (with the phantoms) of each name, so that an end
-    // tag without an open element costs no search of the stack.
+    // With this count, an end tag without an open element costs no search of the stack.
     let mut open_names: HashMap<String, usize> = HashMap::new();
 
     fn current<'s>(
@@ -407,16 +337,12 @@ pub fn parse_within(html: &str, max_nodes: usize) -> Within {
         current(stack, top).push(Item::Built(built));
     }
 
-    /// Puts a space at the end of `items`, unless they already end with whitespace (the
-    /// same gap), so that many end tags do not make many blank nodes.
     fn push_space(items: &mut Vec<Item>) {
         if !matches!(items.last(), Some(Item::Text(t)) if t.ends_with(char::is_whitespace)) {
             items.push(Item::Text(" ".to_owned()));
         }
     }
 
-    /// Closes the innermost phantom, with the gap that the end of its element would
-    /// leave.
     fn close_phantom(
         phantoms: &mut Phantoms,
         stack: &mut [(Open, Vec<Item>)],
@@ -442,8 +368,6 @@ pub fn parse_within(html: &str, max_nodes: usize) -> Within {
     }
 
     for token in Tokenizer::new(html) {
-        // A bare phantom takes no node while fewer than `MAX_BARE_PHANTOMS` phantoms are
-        // open.
         let bare = match &token {
             Token::Start {
                 name,
@@ -476,9 +400,6 @@ pub fn parse_within(html: &str, max_nodes: usize) -> Within {
                 let void = self_closing || VOID.contains(&local.as_str());
                 let skipped = matches!(local.as_str(), "head" | "title");
                 if bare {
-                    // Below the limit, without attributes, and of an element that only
-                    // holds text: no element, only the gaps of a block and the matching of
-                    // its end tag. Its content goes to the deepest open element.
                     let block = is_block(&local);
                     if block {
                         gaps.gap();
@@ -499,8 +420,6 @@ pub fn parse_within(html: &str, max_nodes: usize) -> Within {
                     ..Element::default()
                 };
                 if phantoms.skipped > 0 && void {
-                    // A void element in the dropped content of a phantom `head` or
-                    // `title`: only its gaps stay.
                     if !skipped && is_block(&local) {
                         gaps.gap();
                         gaps.gap();
@@ -508,18 +427,11 @@ pub fn parse_within(html: &str, max_nodes: usize) -> Within {
                     continue;
                 }
                 if !void && stack.len() >= MAX_DEPTH {
-                    // Too deep for the tree: the element stays in place, empty, with its
-                    // attributes and the gaps of a void element, and its content goes to
-                    // the deepest open element. A phantom keeps its end tag and the gap
-                    // of its end. A `head` or a `title` gets no element: its content is
-                    // dropped, as `take_head` drops it.
                     let block = is_block(&local);
                     if skipped {
                         skip += 1;
                         phantoms.skipped += 1;
                     } else if phantoms.skipped > 0 {
-                        // In the dropped content of a phantom `head` or `title`: only
-                        // the gaps stay.
                         if block {
                             gaps.gap();
                         }
@@ -652,8 +564,6 @@ pub fn parse_within(html: &str, max_nodes: usize) -> Within {
                         .last()
                         .is_some_and(|p| p.name == built.element.name)
                 {
-                    // The content of a `style` or `script` element below the limit: the
-                    // empty element in its place, just before it, holds it.
                     built.element.children.push(Node::Raw(raw.to_owned()));
                 }
             }
@@ -684,20 +594,14 @@ pub fn parse_within(html: &str, max_nodes: usize) -> Within {
     }
 }
 
-/// What [`parse_within`] gives.
 #[derive(Debug)]
 pub struct Within {
-    /// The tree of the document, or of its first part.
     pub nodes: Vec<Node>,
-    /// The count of the tokens that make a node that the parse read.
     pub used: usize,
-    /// True if the limit cut the document: a token that makes a node came after it.
     pub cut: bool,
 }
 
 impl Item {
-    /// Children are kept as items until the slots are resolved; this stores them in a
-    /// temporary node that [`Item::into_node`] resolves.
     fn into_node_pending(self) -> Node {
         match self {
             Item::Text(t) => Node::Text(t),
@@ -719,7 +623,6 @@ impl Item {
     }
 }
 
-/// A temporary attribute that holds the gap slots of an element during parsing.
 // Not UI text: a declaration of CSS of the converted book.
 const SLOT_ATTR: &str = "\u{0}slots";
 
@@ -727,7 +630,6 @@ fn resolve_slots(node: Node, safe: &[bool]) -> Node {
     let Node::Element(mut root) = node else {
         return node;
     };
-    // Iterative, because unclosed inline elements can nest very deep.
     let mut work: Vec<&mut Element> = vec![&mut root];
     while let Some(element) = work.pop() {
         if let Some(slots) = element.remove_attr(SLOT_ATTR) {
@@ -748,22 +650,13 @@ fn resolve_slots(node: Node, safe: &[bool]) -> Node {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Head {
     pub title: Option<String>,
-    /// The content of each `style` element, in order.
     pub styles: Vec<String>,
-    /// The `href` of each style sheet `link`, in order.
     pub stylesheets: Vec<String>,
-    /// The `lang` or `xml:lang` of the `html` element.
     pub lang: Option<String>,
-    /// The attributes of the `body` element, if the body is unwrapped.
     pub body_attrs: Vec<(String, String)>,
-    /// The `reference` elements of a MOBI `guide`: the type, the title, and the
-    /// attributes.
     pub guide: Vec<Element>,
 }
 
-/// Removes `head` and `title` elements (their text is not canonical text), `script`
-/// elements, and the `html` wrapper, and returns what the head held. A `body` element is
-/// unwrapped if no text is outside it; another `body` element becomes a `div`.
 pub fn take_head(nodes: Vec<Node>) -> (Vec<Node>, Head) {
     let mut head = Head::default();
     let mut out = Vec::new();
@@ -828,7 +721,7 @@ fn strip(nodes: Vec<Node>, head: &mut Head, out: &mut Vec<Node>) {
             }
             Node::Element(e) if e.name == "guide" => {
                 collect_guide(&e, head);
-                // A guide holds no text, but keep any text that a broken file put in it.
+                // A broken file can have text in the guide: keep it.
                 strip(e.children, head, out);
             }
             Node::Element(e) if e.name == "html" => {
@@ -912,23 +805,17 @@ fn strip_head(children: Vec<Node>, head: &mut Head) {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Split {
     No,
-    /// The element marks the split and is removed; its children, if any, start the next
-    /// part.
     Marker,
-    /// The next part starts with the element.
     Before,
 }
 
-/// Splits the nodes at each element that `kind` names. Each element that holds a split
-/// point is closed before it and opened again after it; the copy after it has no ID. The
-/// caller must only name safe split points.
+/// The caller must name only safe split points.
 pub fn split(nodes: Vec<Node>, kind: &dyn Fn(&Element) -> Split) -> Vec<Vec<Node>> {
     let mut parts: Vec<Vec<Node>> = vec![Vec::new()];
     split_into(nodes, kind, &mut parts);
     parts
 }
 
-/// The last part: the part that gets the next nodes.
 fn last_part(parts: &mut [Vec<Node>]) -> &mut Vec<Node> {
     parts
         .last_mut()
@@ -952,8 +839,6 @@ fn split_into(nodes: Vec<Node>, kind: &dyn Fn(&Element) -> Split, parts: &mut Ve
                     last_part(parts).push(Node::Element(e));
                     continue;
                 }
-                // The children split once, in one walk of the subtree: an element whose
-                // children give one part stays whole.
                 let children = std::mem::take(&mut e.children);
                 let mut sub: Vec<Vec<Node>> = vec![Vec::new()];
                 split_into(children, kind, &mut sub);
@@ -979,15 +864,12 @@ fn split_into(nodes: Vec<Node>, kind: &dyn Fn(&Element) -> Split, parts: &mut Ve
 #[derive(Debug, Clone, Default)]
 pub struct Cleaned {
     pub nodes: Vec<Node>,
-    /// The IDs that the document has after cleaning.
     pub ids: HashSet<String>,
-    /// Old ID (or `name`) to new ID.
     pub id_map: HashMap<String, String>,
     pub has_svg: bool,
     pub has_mathml: bool,
 }
 
-/// Elements that HTML5 keeps.
 const HTML5: &[&str] = &[
     "a",
     "abbr",
@@ -1064,7 +946,6 @@ const HTML5: &[&str] = &[
     "wbr",
 ];
 
-/// Elements that HTML5 allows only where flow content is allowed.
 const FLOW_ONLY: &[&str] = &[
     "address",
     "article",
@@ -1114,7 +995,6 @@ fn flow_only(name: &str) -> bool {
     FLOW_ONLY.contains(&name)
 }
 
-/// The content model of an element: what its children may be.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Model {
     Flow,
@@ -1124,7 +1004,6 @@ enum Model {
     Table,
     Section,
     Row,
-    /// SVG or MathML: passed through.
     Foreign,
     Empty,
 }
@@ -1146,8 +1025,6 @@ fn model(name: &str) -> Model {
     }
 }
 
-/// Elements that are split around a block child and copied into it, so the formatting
-/// carries over.
 fn is_formatting(name: &str) -> bool {
     matches!(
         name,
@@ -1182,7 +1059,6 @@ pub struct Cleaner {
     id_map: HashMap<String, String>,
     has_svg: bool,
     has_mathml: bool,
-    /// Gives each new ID a unique number.
     counter: usize,
 }
 
@@ -1192,8 +1068,6 @@ impl Default for Cleaner {
     }
 }
 
-/// The CSS classes that the cleaner uses for what an old attribute or element did. The
-/// style sheet [`CLEANER_CSS`] defines them.
 pub const CLEANER_CSS: &str = "\
 .ryn-center { text-align: center; }
 .ryn-nobullet { list-style-type: none; }
@@ -1246,14 +1120,12 @@ impl Cleaner {
         out
     }
 
-    /// Makes `id` a valid and unique XML ID, and records the mapping.
     fn take_id(&mut self, old: &str) -> Option<String> {
         let old = old.trim();
         if old.is_empty() {
             return None;
         }
         if let Some(existing) = self.id_map.get(old) {
-            // A second element with the same ID: the first one keeps it.
             if self.ids.contains(existing) {
                 return None;
             }
@@ -1333,14 +1205,9 @@ impl Cleaner {
             _ => None,
         };
         let Some(target) = target else {
-            // Unknown or unwanted element: keep its children. It is not a block element
-            // (every block element of the rules is HTML5), so unwrapping adds no gap. A
-            // hidden element keeps its text hidden in a `span` with the attributes that
-            // hide it ([`hiding_attributes`]).
             let hiding = hiding_attributes(&e);
             let hides = !hiding.is_empty();
             if is_block(&name) {
-                // Never reached: blocks are HTML5. Keep a div to keep the gaps.
                 let mut div = Element::new("div");
                 for (attr, value) in &hiding {
                     div.set_attr(attr, *value);
@@ -1372,7 +1239,6 @@ impl Cleaner {
         let mut clean = Element::new(target);
         clean.start_safe = e.start_safe;
         clean.end_safe = e.end_safe;
-        // The ID, or the name of an old anchor.
         if let Some(new) = id.as_deref().and_then(|i| self.take_id(i)) {
             clean.set_attr("id", new);
             if let Some(name) = anchor_name.as_deref() {
@@ -1415,7 +1281,6 @@ impl Cleaner {
             }
         }
         if HTML_VOID.contains(&target) {
-            // A void element keeps no children; its children follow it.
             out.push(Node::Element(clean));
             out.extend(children);
             return;
@@ -1434,9 +1299,6 @@ impl Cleaner {
                 }
             }
         }
-        // Event handlers, scripts, forms, frames, plug-ins, and URLs that leave the book
-        // never pass (`ryn_formats::safe_markup`). The HTML inside a `foreignObject` is
-        // part of this tree, so the same rules hold for it.
         let name = e.name.clone();
         e.attrs = std::mem::take(&mut e.attrs)
             .into_iter()
@@ -1463,7 +1325,6 @@ impl Cleaner {
             }
         }
         e.children = kept;
-        // The root names its namespace.
         if e.name == root && !e.raw_name.contains(':') {
             let ns = if root == "svg" {
                 "http://www.w3.org/2000/svg"
@@ -1521,10 +1382,7 @@ impl Cleaner {
                     }
                 }
                 "aria-label" => to.set_attr(&attr, value.clone()),
-                // The attributes that hide text stay: the converted EPUB 3 hides what the
-                // original hides ([`hides_text`]). The reader hides an element with
-                // `hidden` (`ryn_formats::hidden_by_markup`); every value hides, so the
-                // value is the one that XHTML writes.
+                // Every value of `hidden` hides, so the value is the one that XHTML writes.
                 "hidden" => to.set_attr("hidden", "hidden"),
                 "aria-hidden" => {
                     let h = v.to_ascii_lowercase();
@@ -1532,7 +1390,6 @@ impl Cleaner {
                         to.set_attr("aria-hidden", h);
                     }
                 }
-                // A `details` without `open` hides all but its summary.
                 "open" if name == "details" => to.set_attr("open", "open"),
                 "align" => {
                     let a = v.to_ascii_lowercase();
@@ -1589,7 +1446,7 @@ impl Cleaner {
                     }
                 }
                 "border" if name == "table" => {
-                    // HTML5 allows only `border="1"`; any other width becomes it.
+                    // HTML5 allows only `border="1"`.
                     if v.is_empty() || (v.chars().all(|c| c.is_ascii_digit()) && v != "0") {
                         to.set_attr("border", "1");
                     }
@@ -1642,8 +1499,6 @@ impl Cleaner {
                         to.set_attr("datetime", v);
                     }
                 }
-                // A link to a script, a `data:` page, or a file of this computer, and an
-                // image from a server, never pass (`ryn_formats::safe_markup`).
                 "href" if matches!(name.as_str(), "a" | "area") => {
                     if !v.is_empty() && safe_url(v, None, UrlUse::Link) {
                         to.set_attr("href", v);
@@ -1687,15 +1542,10 @@ impl Cleaner {
     }
 }
 
-/// True if the element hides its text with the attribute `hidden`, whatever the value,
-/// as the reader reads it (`ryn_formats::hidden_by_markup`). The cleaner keeps the
-/// attribute, also when it unwraps or splits the element.
 fn hides_text(e: &Element) -> bool {
     e.attr("hidden").is_some()
 }
 
-/// The attributes, as the cleaner writes them, that hide the text of `e`: `hidden`
-/// ([`hides_text`]) and `aria-hidden="true"`, which hides it from a screen reader.
 fn hiding_attributes(e: &Element) -> Vec<(&'static str, &'static str)> {
     let mut out = Vec::new();
     if hides_text(e) {
@@ -1717,7 +1567,6 @@ fn uses_prefix(e: &Element, prefix: &str) -> bool {
         })
 }
 
-/// Valid ARIA roles.
 const ROLES: &[&str] = &[
     "doc-abstract",
     "doc-acknowledgments",
@@ -1784,8 +1633,6 @@ fn is_data_name(name: &str) -> bool {
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_')
 }
 
-/// Whether `v` has the form of a language tag (BCP 47): parts of 1 to 8 ASCII letters and
-/// digits, joined by `-`, at most 35 bytes.
 pub(crate) fn is_language_tag(v: &str) -> bool {
     !v.is_empty()
         && v.len() <= 35
@@ -1809,7 +1656,6 @@ fn is_url(v: &str) -> bool {
             .any(|c| c.is_whitespace() || c == '<' || c == '>' || c == '"')
 }
 
-/// A CSS length for an HTML length attribute: `12` is `12px`, `50%` stays.
 fn css_length(v: &str) -> Option<String> {
     let v = v.trim();
     if let Some(number) = v.strip_suffix('%') {
@@ -1880,7 +1726,6 @@ fn font_style(e: &Element, style: &mut Vec<String>) {
     }
 }
 
-/// Keeps the CSS declarations of a `style` attribute that are well formed.
 pub fn clean_declarations(css: &str) -> String {
     let mut out: Vec<String> = Vec::new();
     for declaration in split_declarations(css) {
@@ -1900,8 +1745,6 @@ pub fn clean_declarations(css: &str) -> String {
         if value.contains(['{', '}', '<', '>']) {
             continue;
         }
-        // A declaration that loads code, or a URL that is no file of the book
-        // (`ryn_formats::safe_markup`).
         if !safe_declaration(&declaration, None) {
             continue;
         }
@@ -1963,8 +1806,7 @@ fn balanced(value: &str) -> bool {
     depth == 0 && quote.is_none()
 }
 
-/// Removes the characters that XML cannot hold. Vertical tab and form feed are
-/// whitespace in the canonical text; they become spaces, so the gap stays.
+/// Vertical tab and form feed are whitespace in the canonical text, so they become spaces.
 pub fn xml_text(text: &str) -> String {
     if text.chars().all(escape::is_xml_char) {
         return text.to_owned();
@@ -1978,9 +1820,6 @@ pub fn xml_text(text: &str) -> String {
         .collect()
 }
 
-/// Fixes the children of a container whose content model is `model`. Children are fixed
-/// first. A phrasing element that holds a flow element is split around it (see the module
-/// documentation). Lists, tables, and definition lists get the wrappers that they need.
 fn fix(children: Vec<Node>, container: Model, copies: &mut Copies) -> Vec<Node> {
     let mut out: Vec<Node> = Vec::with_capacity(children.len());
     for node in children {
@@ -1998,7 +1837,7 @@ fn fix(children: Vec<Node>, container: Model, copies: &mut Copies) -> Vec<Node> 
                 {
                     let pieces = split_around_flow(e, copies);
                     if out.is_empty() {
-                        // The pieces of a first child become the list: no piece moves.
+                        // The pieces of a first child become the list, so that no piece moves.
                         out = pieces;
                     } else {
                         out.extend(pieces);
@@ -2013,8 +1852,6 @@ fn fix(children: Vec<Node>, container: Model, copies: &mut Copies) -> Vec<Node> 
     fit(out, container, copies)
 }
 
-/// Applies the rule of a container whose content model is `container` to its children,
-/// which are fixed: lists, tables, and definition lists get the wrappers that they need.
 fn fit(out: Vec<Node>, container: Model, copies: &mut Copies) -> Vec<Node> {
     match container {
         Model::List => wrap_runs(
@@ -2035,27 +1872,17 @@ fn fit(out: Vec<Node>, container: Model, copies: &mut Copies) -> Vec<Node> {
     }
 }
 
-/// The copies of the shell of a split inline element that one document can get, for
-/// each node of the document (2). [`split_around_flow`] puts each run of phrasing
-/// content into a copy of the element, and a formatting element puts a copy inside each
-/// flow child ([`push_inside`]). An element nested in many formatting elements gets a
-/// copy of each of them: 1,000 nested `b` elements around 100,000 paragraphs gave 10^8
-/// elements. After the copies, a split element leaves its children as they are: its
-/// formatting is lost, and its text stays.
+/// Without this limit, 1,000 nested `b` elements around 100,000 paragraphs gave 10^8 elements.
+/// After the copies, a split element loses its formatting and keeps its text.
 pub(crate) const COPIES_PER_NODE: usize = 2;
 
-/// The copies of the shell of a split inline element that a short document can get
-/// (4,096), whatever its count of nodes.
 pub(crate) const MIN_SHELL_COPIES: usize = 4096;
 
-/// The copies of shells that one document can still get.
 struct Copies {
     left: usize,
 }
 
 impl Copies {
-    /// The copies of a document with the tree `nodes`: [`COPIES_PER_NODE`] for each node,
-    /// at least [`MIN_SHELL_COPIES`].
     fn for_nodes(nodes: &[Node]) -> Copies {
         Copies {
             left: count_nodes(nodes)
@@ -2064,7 +1891,6 @@ impl Copies {
         }
     }
 
-    /// Takes one copy. `false` if none is left.
     fn take(&mut self) -> bool {
         if self.left == 0 {
             return false;
@@ -2074,7 +1900,6 @@ impl Copies {
     }
 }
 
-/// The count of the elements and the texts of a tree, without recursion.
 fn count_nodes(nodes: &[Node]) -> usize {
     let mut count = 0usize;
     let mut stack: Vec<&[Node]> = vec![nodes];
@@ -2089,19 +1914,14 @@ fn count_nodes(nodes: &[Node]) -> usize {
     count
 }
 
-/// An empty `span` with the ID `id`: the place where a split element started.
 fn id_span(id: &str) -> Node {
     let mut span = Element::new("span");
     span.set_attr("id", id);
     Node::Element(span)
 }
 
-/// Splits the phrasing element `e` around its flow children. Each copy of `e` takes one
-/// of `copies`. Without a copy, a run stays without the element.
 fn split_around_flow(mut e: Element, copies: &mut Copies) -> Vec<Node> {
     let id = e.attr("id").map(str::to_owned);
-    // A flow child that leaves a hidden element takes the attributes that hide it, so its
-    // text stays hidden. An attribute costs no copy.
     let hiding = hiding_attributes(&e);
     if !hiding.is_empty() {
         for child in &mut e.children {
@@ -2115,7 +1935,6 @@ fn split_around_flow(mut e: Element, copies: &mut Copies) -> Vec<Node> {
         }
     }
     if copies.left == 0 {
-        // No copy is left: the children stay as they are, and no piece moves.
         return match id {
             Some(id) => std::iter::once(id_span(&id)).chain(e.children).collect(),
             None => e.children,
@@ -2156,7 +1975,6 @@ fn split_around_flow(mut e: Element, copies: &mut Copies) -> Vec<Node> {
             Node::Element(c) if flow_only(&c.name) => {
                 flush(&mut run, &mut pieces, &mut first, copies);
                 if first && let Some(id) = &id {
-                    // The ID stays where the element started.
                     pieces.push(id_span(id));
                     first = false;
                 }
@@ -2177,8 +1995,6 @@ fn split_around_flow(mut e: Element, copies: &mut Copies) -> Vec<Node> {
     pieces
 }
 
-/// Wraps the phrasing content inside a flow element in a copy of `shell`, so the
-/// formatting of a split inline element carries over. Each copy takes one of `copies`.
 fn push_inside(mut e: Element, shell: &Element, copies: &mut Copies) -> Element {
     let m = model(&e.name);
     let children = std::mem::take(&mut e.children);
@@ -2224,8 +2040,6 @@ fn push_inside(mut e: Element, shell: &Element, copies: &mut Copies) -> Element 
     e
 }
 
-/// Wraps each run of children that are not one of `allowed` in a new `wrapper` element.
-/// Runs of whitespace stay as they are.
 fn wrap_runs(
     nodes: Vec<Node>,
     allowed: &[&str],
@@ -2245,8 +2059,7 @@ fn wrap_runs(
         }
         let mut w = Element::new(wrapper);
         decorate(&mut w);
-        // The nodes of the run are fixed: only the rule of the wrapper applies to them, so
-        // each node is fixed once.
+        // The nodes of the run are already fixed, so only the rule of the wrapper applies.
         w.children = fit(std::mem::take(run), model(wrapper), copies);
         out.push(Node::Element(w));
     };
@@ -2264,15 +2077,11 @@ fn wrap_runs(
     out
 }
 
-/// The children of `thead`, `tbody`, or `tfoot`: rows only.
 fn fix_rows(nodes: Vec<Node>, copies: &mut Copies) -> Vec<Node> {
     let cells = wrap_runs(nodes, &["tr", "td", "th"], "td", |_| {}, copies);
     wrap_runs(cells, &["tr"], "tr", |_| {}, copies)
 }
 
-/// The children of a table: an optional caption, column groups, an optional head, then
-/// bodies or rows, then an optional foot. Something out of order becomes a body or a
-/// row.
 fn fix_table(nodes: Vec<Node>, copies: &mut Copies) -> Vec<Node> {
     let nodes = wrap_runs(
         nodes,
@@ -2314,7 +2123,6 @@ fn fix_table(nodes: Vec<Node>, copies: &mut Copies) -> Vec<Node> {
                 out.push(Node::Element(e));
             }
             "caption" => {
-                // A late caption becomes a row with one cell; both are blocks.
                 e.name = "td".into();
                 e.raw_name = "td".into();
                 let mut tr = Element::new("tr");
@@ -2340,14 +2148,12 @@ fn fix_table(nodes: Vec<Node>, copies: &mut Copies) -> Vec<Node> {
                 out.push(Node::Element(e));
             }
             "tfoot" if stage <= 3 => {
-                // A foot must be last; a foot with more rows after it becomes a body.
                 flush_rows(&mut loose_rows, &mut out);
                 stage = 4;
                 out.push(Node::Element(e));
             }
             "thead" | "tfoot" | "tbody" => {
                 if stage == 4 {
-                    // Content after the foot: the foot was not last.
                     if let Some(Node::Element(last)) =
                         out.iter_mut().rev().find(|n| matches!(n, Node::Element(_)))
                         && last.name == "tfoot"
@@ -2378,8 +2184,6 @@ fn fix_table(nodes: Vec<Node>, copies: &mut Copies) -> Vec<Node> {
         }
     }
     flush_rows(&mut loose_rows, &mut out);
-    // Mixed rows and bodies: every loose row is in a body now if there was a body. If a
-    // foot was renamed, rows and bodies can mix again; put loose rows in bodies.
     let mixed = out
         .iter()
         .any(|n| matches!(n, Node::Element(e) if e.name == "tbody"))
@@ -2413,7 +2217,6 @@ fn push_row(tr: Element, has_body: bool, loose: &mut Vec<Node>, out: &mut Vec<No
     }
 }
 
-/// An element that [`wrap_orphans`] wraps, renames, or drops.
 fn is_orphan(name: &str) -> bool {
     matches!(
         name,
@@ -2433,13 +2236,8 @@ fn is_orphan(name: &str) -> bool {
     )
 }
 
-/// In a flow or phrasing container: list items outside a list go into a list, terms and
-/// definitions into a definition list, and rows and cells into a table. Captions and
-/// figure captions outside their parents become `div`s (all of these are blocks, so no
-/// gap changes).
 fn wrap_orphans(nodes: Vec<Node>, copies: &mut Copies) -> Vec<Node> {
-    // Nothing to change: the list stays, and no node moves. A split element can give a
-    // list of many blocks at each of many levels (`split_around_flow`).
+    // No node moves here: a split element can give a list of many blocks at each of many levels.
     if !nodes
         .iter()
         .any(|n| matches!(n, Node::Element(e) if is_orphan(&e.name)))
@@ -2463,7 +2261,6 @@ fn wrap_orphans(nodes: Vec<Node>, copies: &mut Copies) -> Vec<Node> {
                 out.append(group);
                 return;
             };
-            // Trailing whitespace stays outside.
             let kept = group
                 .iter()
                 .rposition(|n| !is_blank(n))
@@ -2514,8 +2311,6 @@ fn wrap_orphans(nodes: Vec<Node>, copies: &mut Copies) -> Vec<Node> {
     out
 }
 
-/// A link inside a link is not allowed: the outer link is split around the inner one.
-/// Splitting an inline element adds no gap.
 fn fix_links_in_links(nodes: Vec<Node>, in_link: bool) -> Vec<Node> {
     let mut out = Vec::with_capacity(nodes.len());
     for node in nodes {
@@ -2526,8 +2321,6 @@ fn fix_links_in_links(nodes: Vec<Node>, in_link: bool) -> Vec<Node> {
                     && e.attr("href").is_none()
                     && contains_a(&e.children) =>
             {
-                // An anchor without a link that holds a link becomes a `span`, so the
-                // link keeps its href.
                 e.name = "span".into();
                 e.raw_name = "span".into();
                 let kids = std::mem::take(&mut e.children);
@@ -2536,8 +2329,6 @@ fn fix_links_in_links(nodes: Vec<Node>, in_link: bool) -> Vec<Node> {
             }
             Node::Element(mut e) if e.name == "a" => {
                 if in_link {
-                    // No `a` may be inside an `a`: the inner one becomes a `span` (both
-                    // are inline, so no gap changes), and the outer link keeps its href.
                     e.remove_attr("href");
                     e.name = "span".into();
                     e.raw_name = "span".into();
@@ -2568,7 +2359,6 @@ fn contains_a(nodes: &[Node]) -> bool {
     })
 }
 
-/// `value` is allowed only on an item of an ordered list.
 fn fix_list_values(nodes: &mut [Node], in_ol: bool) {
     for node in nodes {
         if let Node::Element(e) = node {
@@ -2581,7 +2371,6 @@ fn fix_list_values(nodes: &mut [Node], in_ol: bool) {
     }
 }
 
-/// Calls `f` on each element, depth first, so it can rewrite `href` and `src`.
 pub fn for_each_element(nodes: &mut [Node], f: &mut dyn FnMut(&mut Element)) {
     let mut work: Vec<&mut Node> = nodes.iter_mut().rev().collect();
     while let Some(node) = work.pop() {
@@ -2603,12 +2392,10 @@ pub fn collect_ids(nodes: &[Node], out: &mut Vec<String>) {
     }
 }
 
-/// An XHTML document of EPUB 3.
 #[derive(Debug, Clone, Default)]
 pub struct Document {
     pub title: String,
     pub lang: Option<String>,
-    /// Relative hrefs of style sheets.
     pub stylesheets: Vec<String>,
     pub styles: Vec<String>,
     pub body_attrs: Vec<(String, String)>,
@@ -2664,7 +2451,6 @@ impl Document {
 }
 
 pub fn write_nodes(nodes: &[Node], out: &mut String, in_pre: bool) {
-    // Iterative, because cleaned trees can still nest deep.
     enum Step<'a> {
         Node(&'a Node, bool),
         Close(&'a Element, bool),

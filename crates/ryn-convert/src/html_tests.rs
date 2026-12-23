@@ -24,10 +24,8 @@ fn body(xhtml: &str) -> &str {
     xhtml[start..end].trim()
 }
 
-/// The cleaned document has the canonical text of the original.
 fn assert_same_text(html: &str) -> String {
     let out = clean_html(html);
-    // Control characters are not text: XML cannot hold them.
     assert_eq!(
         canonical(&out),
         canonical(&xml_text(html)),
@@ -174,7 +172,6 @@ fn splits_at_markers_and_reopens_the_elements_around_them() {
         })
         .collect();
     assert_eq!(texts, vec!["a", "b c"]);
-    // Only the first piece keeps the ID.
     let second = Document {
         nodes: parts[1].clone(),
         ..Document::default()

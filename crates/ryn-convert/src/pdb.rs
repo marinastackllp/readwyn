@@ -1,6 +1,3 @@
-//! The Palm database of a book, in the words of a conversion: the reader itself is
-//! `ryn_formats::palm`.
-
 use ryn_formats::palm::PalmError;
 pub use ryn_formats::palm::{BOUNDARY, Pdb};
 

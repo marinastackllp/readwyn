@@ -6,7 +6,6 @@ use super::*;
 
 #[test]
 fn sec_pos_targets_is_linear_without_off() {
-    // About 6 MB: some 420,000 matches of `kindle:pos:fid:`, and no `:off:` anywhere.
     let unit = b"kindle:pos:fid:";
     let mut html = Vec::with_capacity(unit.len() * 420_000 + 64);
     html.extend_from_slice(b"<html><body><a href=\"");

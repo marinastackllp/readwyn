@@ -1,17 +1,8 @@
-//! The as-is files of the corpus.
-//!
-//! For each row, a test finds the stated number of books (for a best-effort row, the
-//! number found, which `corpus/SEARCH.md` records) and checks every run: the canonical
-//! text, the links, the table of contents, the images and fonts, the cover, the
-//! metadata, `epubcheck`, the reader, and the KEPUB conversion.
-
 mod support;
 
 use ryn_convert::SourceKind;
 use support::{Entry, assert_runs, check_run, parallel, row};
 
-/// The books of each row: the target of `corpus/SEARCH.md`, "Counts", or for a
-/// best-effort row the number found.
 const COUNTS: [(u32, usize, &str); 14] = [
     (1, 10, "PalmDOC"),
     (2, 0, "MOBI 1, best effort: none found"),
@@ -29,7 +20,6 @@ const COUNTS: [(u32, usize, &str); 14] = [
     (14, 5, "EPUB 2.0.1"),
 ];
 
-/// A book has at least 100 pages: [`support::word_count`] gives at least 25,000 words.
 const MIN_WORDS: u64 = 25_000;
 
 fn expected_kind(row: u32, kind: &SourceKind) -> bool {
@@ -47,8 +37,6 @@ fn expected_kind(row: u32, kind: &SourceKind) -> bool {
     }
 }
 
-/// The corpus files of the row: the count, the class, the hash, the size of the book,
-/// and no DRM. `None` after a skip (`support::row`).
 fn find_row(number: u32) -> Option<Vec<Entry>> {
     let (_, count, what) = COUNTS.iter().find(|(r, _, _)| *r == number).unwrap();
     let entries = row(number)?;
@@ -164,8 +152,6 @@ fn row_14_epub_2_0_1() {
     as_is_row(14);
 }
 
-/// The EPUB 2.0 and 2.0.1 files of rows 13 and 14 both say `version="2.0"`,
-/// so the manifest records the other evidence of each.
 #[test]
 fn epub_2_versions_record_their_evidence() {
     for (number, needle) in [(13, "2009"), (14, "Ebookmaker")] {
@@ -183,7 +169,6 @@ fn epub_2_versions_record_their_evidence() {
     }
 }
 
-/// The corpus holds the 71 as-is files and the 10 source EPUBs, each of them once.
 #[test]
 fn the_corpus_holds_each_file_once() {
     let (Some(manifest), Some(sources)) = (support::manifest(), support::source_epubs()) else {

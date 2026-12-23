@@ -17,8 +17,6 @@ fn texts(lines: &[Line]) -> Vec<String> {
     lines.iter().map(Line::text).collect()
 }
 
-/// Two columns on a page 40,000 points wide: the histogram of the gutter search has
-/// bins wider than one point there, and it still finds the gutter.
 #[test]
 fn reads_two_columns_of_a_page_wider_than_the_bins() {
     let mut spans = vec![span("Title over both", 10_000.0, 30_000.0, 50.0, 14.0)];
@@ -54,8 +52,6 @@ fn reads_two_columns_of_a_page_wider_than_the_bins() {
     assert_eq!(lines[11].column, 1);
 }
 
-/// A span whose end is left of its start (a negative advance) covers no bin of the
-/// gutter search.
 #[test]
 fn a_fragment_that_ends_before_it_starts_does_not_panic() {
     let mut spans: Vec<TextSpan> = (0..8)
@@ -103,9 +99,6 @@ fn attaches_each_superscript_to_its_own_line_on_a_long_page() {
     }
 }
 
-/// A page of many one-letter spans beside one huge letter: the window of baselines
-/// covers the whole page, and the comparison limit keeps the layout short. Some of the
-/// small letters join the huge one as scripts before the limit; no letter is lost.
 #[test]
 fn a_huge_letter_beside_many_small_fragments_stays_bounded() {
     let mut spans: Vec<TextSpan> = (0..20_000)
@@ -130,7 +123,6 @@ fn a_huge_letter_beside_many_small_fragments_stays_bounded() {
     );
 }
 
-/// Ten rows of two columns of running text on a page 400 points wide.
 fn two_columns() -> Vec<TextSpan> {
     let mut spans = Vec::new();
     for i in 0..10 {
@@ -153,9 +145,6 @@ fn two_columns() -> Vec<TextSpan> {
     spans
 }
 
-/// The count of comparisons belongs to the page: a gutter search of a page that is
-/// already over the limit finds no gutter, and the recursive column search then reads
-/// the page as one column.
 #[test]
 fn a_page_over_the_comparison_limit_gets_no_gutter() {
     let spans = two_columns();
@@ -172,8 +161,6 @@ fn a_page_over_the_comparison_limit_gets_no_gutter() {
     assert!(out.iter().all(|l| l.column == 0));
 }
 
-/// The column search counts the comparisons of every band and depth in one count: the
-/// whole search costs more than its first gutter search alone.
 #[test]
 fn the_comparison_count_runs_through_every_band() {
     let spans = two_columns();
@@ -192,13 +179,9 @@ fn the_comparison_count_runs_through_every_band() {
     assert!(out[10].text().starts_with("right 0"));
 }
 
-/// The script attachment counts into the count of the page, and the column search
-/// reads the same count: after steps that used the whole limit, the page gets no
-/// gutter.
 #[test]
 fn the_script_step_spends_the_count_of_the_page() {
     let mut spans = two_columns();
-    // A superscript after the first line of the left column.
     spans.push(span("1", 190.5, 194.0, 96.0, 6.0));
     let refs: Vec<&TextSpan> = spans.iter().collect();
     let mut spent = 0usize;

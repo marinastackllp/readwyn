@@ -10,8 +10,6 @@ use crate::pdb::{Pdb, tests::pdb};
 
 const SKELETON_INDEX: u32 = 2;
 
-/// Builds a KF8 book: record 0, one uncompressed text record, the skeleton index, the
-/// fragment index (if `fragments` is not empty), and the FDST record (if given).
 fn book(
     text: &[u8],
     skeletons: &[TestEntry<'_>],
@@ -33,10 +31,6 @@ fn book(
     pdb("KF8", b"BOOKMOBI", &records)
 }
 
-/// A link `kindle:pos:fid:0000:off:FVVVVVVVVVVVV` names offset `usize::MAX` (13 base-32
-/// digits). The fragment starts at 12, so the position `12 + usize::MAX` overflows.
-/// A position past the end of the address space is
-/// no position.
 #[test]
 fn fuzz_a_link_offset_near_usize_max_has_no_position() {
     let skeleton = b"<html><body></body></html>";
@@ -58,14 +52,10 @@ fn fuzz_a_link_offset_near_usize_max_has_no_position() {
     assert_eq!(assembled.parts.len(), 1);
     assert_eq!(base32("FVVVVVVVVVVVV"), Some(usize::MAX));
     assert_eq!(assembled.position(0, usize::MAX), None);
-    // The whole path: the targets of the links, the anchors, and the conversion.
     let _ = parts_for_inspection(&section);
     let _ = convert(&section, &data);
 }
 
-/// The fragment index gives the insert position as the entry name, in decimal: the name
-/// `18446744073709551615` is `usize::MAX`. An NCX entry or a link with offset 1 in that
-/// fragment then overflows the position.
 #[test]
 fn fuzz_a_fragment_insert_of_usize_max_has_no_position_after_it() {
     let assembled = Assembled {
@@ -171,11 +161,11 @@ fn fuzz_a_font_size_field_does_not_reserve_gigabytes() {
     z.write_all(font).unwrap();
     let data = z.finish().unwrap();
     let mut record = b"FONT".to_vec();
-    record.extend_from_slice(&u32::MAX.to_be_bytes()); // the size of the font
-    record.extend_from_slice(&1u32.to_be_bytes()); // the flags: compressed
-    record.extend_from_slice(&24u32.to_be_bytes()); // the offset of the data
-    record.extend_from_slice(&0u32.to_be_bytes()); // the length of the key
-    record.extend_from_slice(&0u32.to_be_bytes()); // the offset of the key
+    record.extend_from_slice(&u32::MAX.to_be_bytes());
+    record.extend_from_slice(&1u32.to_be_bytes());
+    record.extend_from_slice(&24u32.to_be_bytes());
+    record.extend_from_slice(&0u32.to_be_bytes());
+    record.extend_from_slice(&0u32.to_be_bytes());
     record.extend_from_slice(&data);
     if let Some(decoded) = decode_font(&record) {
         assert!(
@@ -187,8 +177,6 @@ fn fuzz_a_font_size_field_does_not_reserve_gigabytes() {
     }
 }
 
-/// `len` bytes that start with the signature of an OpenType font (`OTTO`), so that the
-/// decoder takes them for a font.
 fn otto(len: usize) -> Vec<u8> {
     let mut font = b"OTTO".to_vec();
     font.resize(len, 7);
@@ -201,11 +189,11 @@ fn font_record(font: &[u8]) -> Vec<u8> {
     z.write_all(font).unwrap();
     let data = z.finish().unwrap();
     let mut record = b"FONT".to_vec();
-    record.extend_from_slice(&(font.len() as u32).to_be_bytes()); // the size of the font
-    record.extend_from_slice(&1u32.to_be_bytes()); // the flags: compressed
-    record.extend_from_slice(&24u32.to_be_bytes()); // the offset of the data
-    record.extend_from_slice(&0u32.to_be_bytes()); // the length of the key
-    record.extend_from_slice(&0u32.to_be_bytes()); // the offset of the key
+    record.extend_from_slice(&(font.len() as u32).to_be_bytes());
+    record.extend_from_slice(&1u32.to_be_bytes());
+    record.extend_from_slice(&24u32.to_be_bytes());
+    record.extend_from_slice(&0u32.to_be_bytes());
+    record.extend_from_slice(&0u32.to_be_bytes());
     record.extend_from_slice(&data);
     record
 }
@@ -220,7 +208,7 @@ fn fuzz_a_font_of_the_limit_is_kept_and_a_longer_one_is_refused() {
 
     let mut plain = b"FONT".to_vec();
     plain.extend_from_slice(&4u32.to_be_bytes());
-    plain.extend_from_slice(&0u32.to_be_bytes()); // the flags: none
+    plain.extend_from_slice(&0u32.to_be_bytes());
     plain.extend_from_slice(&24u32.to_be_bytes());
     plain.extend_from_slice(&0u32.to_be_bytes());
     plain.extend_from_slice(&0u32.to_be_bytes());
@@ -298,7 +286,6 @@ fn fuzz_skeletons_in_order_assemble_and_an_overlap_is_refused() {
         b"<html><body><p>b</p></body></html>".to_vec()
     );
 
-    // The second skeleton starts inside the fragment of the first.
     let overlap = book(
         &text,
         &[
@@ -313,8 +300,6 @@ fn fuzz_skeletons_in_order_assemble_and_an_overlap_is_refused() {
     assert!(assemble(&section).is_err());
 }
 
-/// A refused compressed font gives the bytes that the decoder inflated: one byte more
-/// than the limit. A refused plain font inflated nothing.
 #[test]
 fn fuzz_a_refused_font_gives_the_bytes_that_it_inflated() {
     let record = font_record(&otto(200));
@@ -322,7 +307,6 @@ fn fuzz_a_refused_font_gives_the_bytes_that_it_inflated() {
     assert_eq!(decode_font_within(b"NOTAFONT", 100), Err(0));
 }
 
-/// Builds a KF8 book whose resources, from record 2, are `resources`.
 fn book_with_resources(resources: &[Vec<u8>]) -> Vec<u8> {
     let text = b"<html><body></body></html>";
     let fields: Vec<(usize, u32)> = vec![(0x24, 8), (0x6C, 2)];
@@ -332,14 +316,9 @@ fn book_with_resources(resources: &[Vec<u8>]) -> Vec<u8> {
     pdb("KF8", b"BOOKMOBI", &records)
 }
 
-/// A `FONT` record that inflates past the limit is refused, and the bytes that the
-/// decoder inflated for it count against the total of the fonts of the book. Without
-/// this, 300 records of 64 KB that each inflate to 1 GB make about 19 GB of inflation
-/// work, because each one inflates up to the limit of one font and is then dropped.
 #[test]
 fn fuzz_a_refused_font_counts_against_the_total_of_the_fonts() {
     let small = otto(100);
-    // Alone, the small font fits the total.
     let data = book_with_resources(&[font_record(&small)]);
     let pdb = Pdb::parse(&data).unwrap();
     let section = Section::new(&pdb, 0, pdb.record_count()).unwrap();
@@ -347,8 +326,6 @@ fn fuzz_a_refused_font_counts_against_the_total_of_the_fonts() {
     assert_eq!(files.len(), 1);
     assert!(matches!(&files[0], (1, ResourceFile::Font(f)) if *f == small));
 
-    // A record that inflates to 3,000 bytes is refused after 2,501 bytes, which use up
-    // the total: the small font after it is dropped too.
     let data = book_with_resources(&[font_record(&otto(3000)), font_record(&small)]);
     let pdb = Pdb::parse(&data).unwrap();
     let section = Section::new(&pdb, 0, pdb.record_count()).unwrap();
@@ -360,8 +337,6 @@ fn fuzz_a_refused_font_counts_against_the_total_of_the_fonts() {
     );
 }
 
-/// The fragment insertion without the gap buffer: one splice into the part for each
-/// fragment.
 fn splice_reference(skeleton: &[u8], inserts: &[(usize, &[u8])]) -> Vec<u8> {
     let mut html = skeleton.to_vec();
     for &(at, bytes) in inserts {
@@ -377,8 +352,6 @@ fn splice_reference(skeleton: &[u8], inserts: &[(usize, &[u8])]) -> Vec<u8> {
     html
 }
 
-/// The gap buffer gives the part that one splice for each fragment gives, for fragments
-/// in order, out of order, inside a tag, inside a tag without an end, and past the end.
 #[test]
 fn fuzz_the_part_buffer_assembles_as_splicing_does() {
     let skeleton: &[u8] = b"<html><head></head><body><div id=\"a\"></div><p></p></body></html>";
@@ -409,8 +382,6 @@ fn fuzz_fragments_in_order_take_linear_work() {
     let mut buffer = PartBuffer::new(&skeleton);
     let mut work = 0;
     for i in 0..1000 {
-        // Each fragment goes in after the previous one: 2 bytes of fragment, 64 bytes of
-        // skeleton.
         work += buffer.insert(i * 66, b"<>");
     }
     assert!(
@@ -419,9 +390,6 @@ fn fuzz_fragments_in_order_take_linear_work() {
     );
 }
 
-/// A skeleton of 1 MB without a `<` and 2,000 empty fragments that all go into its
-/// middle. Each fragment scans back over half the part for a `<`: 1 GB of scanning. The
-/// work of the fragments of a book is bounded, so the book is refused.
 #[test]
 fn fuzz_many_empty_fragments_in_a_part_without_tags_are_refused() {
     let text = vec![b'x'; 1 << 20];
@@ -471,14 +439,11 @@ fn fuzz_anchors_in_a_long_run_of_page_breaks_do_not_stall() {
     let parts = rx
         .recv_timeout(Duration::from_secs(10))
         .expect("the anchors of a run of 65,536 page breaks took more than 10 s");
-    // Every anchor goes after the whole run, as `anchor_place` puts each one.
     assert_eq!(parts.len(), 1);
     assert!(parts[0][..length] == tag.repeat(65_536)[..]);
     assert!(parts[0][length..].starts_with(format!("<a id=\"{ANCHOR}0\"></a>").as_bytes()));
 }
 
-/// The places that `anchor_parts` shares give the same result as a place for each
-/// offset: offsets in and after runs of page breaks, inside tags, and inside characters.
 #[test]
 fn fuzz_shared_anchor_places_equal_a_place_for_each_offset() {
     let html = "<p>é</p><mbp:pagebreak/><MBP:PAGEBREAK />ü<b>x</b><mbp:pagebreak/>ä<i>"

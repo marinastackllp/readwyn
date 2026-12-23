@@ -41,7 +41,6 @@ fn link(x0: f64, y0: f64, x1: f64, y1: f64) -> PageLink {
     }
 }
 
-/// The reference of the test: a test of every link of the page, in order.
 fn every_link(lines: &[Line], links: &[PageLink], first: usize) -> Vec<Option<usize>> {
     lines
         .iter()
@@ -61,7 +60,6 @@ fn every_link(lines: &[Line], links: &[PageLink], first: usize) -> Vec<Option<us
         .collect()
 }
 
-/// A small generator of numbers, so that the test is the same in each run.
 struct Numbers(u64);
 
 impl Numbers {
@@ -88,10 +86,7 @@ fn each_piece_gets_the_first_link_that_covers_it() {
             .collect();
         lines.push(line(pieces));
     }
-    // A piece without a number for its height is in no link.
     lines.push(line(vec![piece(10.0, 20.0, f64::NAN, 10.0)]));
-    // Links that overlap, of many sizes, one over the whole page, and one with an edge
-    // that is not a number.
     let mut links: Vec<PageLink> = (0..300)
         .map(|_| {
             let (x0, y0) = (n.next(600.0), n.next(760.0));
@@ -118,9 +113,6 @@ fn a_page_without_links_keeps_its_pieces() {
     assert_eq!(lines[0].pieces[0].link, None);
 }
 
-/// 200,000 one-letter pieces on one baseline and 200,000 links at the same height that
-/// cover none of them. A test of every link for each piece makes 4e10 tests. The search
-/// stops at `MAX_LINK_CHECKS`, and the pieces after it get no link.
 #[test]
 fn many_pieces_and_many_links_at_one_height_stay_bounded() {
     const COUNT: usize = 200_000;
@@ -135,8 +127,7 @@ fn many_pieces_and_many_links_at_one_height_stay_bounded() {
     let links: Vec<PageLink> = (0..COUNT)
         .map(|_| link(900.0, 90.0, 950.0, 110.0))
         .collect();
-    // The CPU time (`ryn_test_rules::cpu`): the work took 1.7 s under nextest on
-    // 2026-12-18, so the budget is about ten times that.
+    // The work takes 1.7 s of CPU time under nextest, and the budget is about ten times that.
     let (complete, lines) = ryn_test_rules::cpu::within(
         Duration::from_secs(20),
         "a link search of 200,000 pieces and 200,000 links",
@@ -146,8 +137,6 @@ fn many_pieces_and_many_links_at_one_height_stay_bounded() {
     assert!(lines[0].pieces.iter().all(|p| p.link.is_none()));
 }
 
-/// Many links at one height, and the first of them covers every piece: each piece
-/// stops at its first test, so the page stays under the limit.
 #[test]
 fn a_link_over_every_piece_ends_the_search_of_each_piece() {
     const COUNT: usize = 100_000;

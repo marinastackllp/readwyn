@@ -1,11 +1,5 @@
-//! Converts books in older formats to EPUB 3: PalmDOC, MOBI 1 to 6, AZW3 (KF8), combo
-//! files, OEB 1.x packages, and EPUB 2. The original file stays as it is; the converter
-//! writes a new EPUB 3 with the same canonical text (`ryn_formats::CANONICAL_RULES`).
-//! It also converts PDF to EPUB 3: it reflows the text of the pages (see [`pdf`]); the
-//! guarantees of the other formats do not apply to PDF.
-//! It also writes MOBI 6 from an EPUB for Kindle e-readers ([`epub_to_mobi6`]), with the
-//! same canonical text in each section.
-//! This crate has no UI dependency and no storage dependency.
+//! Converts books in older formats to EPUB 3: PalmDOC, MOBI 1 to 6, AZW3 (KF8), combo files, OEB
+//! 1.x packages, and EPUB 2.
 
 #![cfg_attr(not(test), warn(clippy::unwrap_used))]
 
@@ -38,18 +32,11 @@ pub use split::split_combo;
 
 pub use epub_out::MODIFIED;
 
-/// The version of the converter. Each conversion record holds it, also the record of a
-/// failed conversion or of a file that needed no conversion; raise it when the output of
-/// the same file changes. A record of an older version without a converted EPUB 3 (the
-/// conversion failed, or that version needed no conversion) converts again
-/// (`ryn_store::Cache::files_to_convert`). A file with a converted EPUB 3 does not convert
-/// again: it keeps the output of the version that converted it. Version 3 adds PDF: a PDF
-/// that version 2 recorded as needing no conversion converts again. Version 4 keeps the
-/// attributes that hide text (`hidden`, `aria-hidden`) and the attribute `open` of a
-/// `details`.
+/// Raise it when the output of the same file changes. A file without a converted EPUB 3 then
+/// converts again; a converted file keeps its output.
 pub const CONVERTER_VERSION: u32 = 4;
 
-/// The stack of the conversion thread. Tag soup can nest unclosed elements very deep.
+/// Tag soup can nest unclosed elements very deep.
 const STACK: usize = 512 * 1024 * 1024;
 
 #[derive(Debug, thiserror::Error)]
@@ -73,15 +60,10 @@ impl ConvertError {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SourceKind {
     PalmDoc,
-    /// A Mobipocket book; the file-version field of the MOBI header (1 to 6).
     Mobi(u32),
-    /// A standalone KF8 book.
     Azw3,
-    /// A MOBI 6 book and a KF8 book in one file.
     Combo,
-    /// An OEB package; the version from the DOCTYPE of the package file.
     Oeb(String),
-    /// An EPUB 2 book; the version that the package file states.
     Epub2(String),
     Epub3,
     Pdf,
@@ -97,17 +79,12 @@ impl SourceKind {
 pub struct Conversion {
     pub kind: SourceKind,
     pub epub: Vec<u8>,
-    /// What the converter could not keep, for example the KF8 part of a combo file that
-    /// failed, so the MOBI 6 part was used, or the text of an EPUB 2 or OEB document after a
-    /// limit. The core keeps the notes with the converted EPUB 3, and Library health shows a
-    /// book with notes as converted in part.
     pub notes: Vec<ryn_api::conversion::ConversionNote>,
 }
 
 pub fn classify(bytes: &[u8]) -> Result<SourceKind, ConvertError> {
-    // A ZIP file with a package file is an EPUB or OEB package, also when the name of its
-    // first entry puts `BOOKMOBI` at offset 60, where a Palm database has its type.
-    // A Palm book whose header holds a ZIP header is no such package.
+    // Check for a ZIP file first: the name of its first entry can put `BOOKMOBI` at offset 60,
+    // where a Palm database has its type.
     if bytes.starts_with(b"PK\x03\x04")
         && let Some((kind, version)) = opf::classify(bytes)
     {
@@ -117,16 +94,11 @@ pub fn classify(bytes: &[u8]) -> Result<SourceKind, ConvertError> {
             opf::Kind::Epub2 => SourceKind::Epub2(version),
         });
     }
-    // A PDF whose first comment puts `BOOKMOBI` at offset 60 has no Palm record list: it
-    // is a PDF (`ryn_formats::pdf::has_false_palm_type`).
     if ryn_formats::palm::is_book(bytes)
         && !ryn_formats::pdf::has_false_palm_type(bytes, bytes.len() as u64)
     {
         let pdb = pdb::Pdb::parse(bytes)?;
         let section = mobi::Section::new(&pdb, 0, pdb.record_count())?;
-        // The file-version field alone does not make a KF8 book: a KF8 book has a skeleton
-        // index. A header that claims version 8 or more without one is read by what it
-        // holds, a Mobipocket book of the newest version, 6.
         return Ok(match section.header.mobi.as_ref() {
             None => SourceKind::PalmDoc,
             Some(_) if pdb.boundary().is_some() => SourceKind::Combo,
@@ -144,7 +116,6 @@ pub fn classify(bytes: &[u8]) -> Result<SourceKind, ConvertError> {
     ))
 }
 
-/// A text dump of the headers and indexes of a MOBI file, for debugging.
 pub fn dump(bytes: &[u8]) -> String {
     use std::fmt::Write;
     let mut out = String::new();
@@ -313,7 +284,6 @@ fn convert_here(bytes: &[u8]) -> Result<Conversion, ConvertError> {
 }
 
 // fuzz_api start
-/// The parsers that the fuzz targets of `fuzz/` call. Not an API.
 #[doc(hidden)]
 pub mod fuzz_api {
     pub use crate::css::clean as css_clean;

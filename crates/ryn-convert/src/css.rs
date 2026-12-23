@@ -1,35 +1,22 @@
-//! Makes a style sheet parse: removes the HTML comment and CDATA markers that old books
-//! put around the content of a `style` element (also in escaped form), keeps every rule
-//! whose braces balance, and drops text outside rules. The declarations stay as they
-//! are; the canonical text does not depend on CSS.
-
 pub fn clean(css: &str) -> String {
     clean_with(css, &|_| true)
 }
 
-/// The deepest nesting of blocks that the cleaner keeps. Real style sheets nest a few
-/// levels (a rule in `@supports` in `@media`). A block with nested blocks deeper than this
-/// is dropped, so that a crafted sheet cannot make the cleaner recurse once for each of
-/// thousands of levels and scan the sheet again at each level.
+/// The deepest nesting of blocks that stays. Without a limit, a crafted sheet recurses thousands of
+/// levels and scans the sheet again at each level.
 const MAX_DEPTH: usize = 32;
 
-/// Like [`clean`], and drops each declaration with a `url(...)` that `keep_url` rejects,
-/// for example a file that the book does not have.
 pub fn clean_with(css: &str, keep_url: &dyn Fn(&str) -> bool) -> String {
     let mut text = ryn_parse::entities::decode_sheet(css);
     for marker in ["<![CDATA[", "]]>", "<!--", "-->"] {
         text = text.replace(marker, " ");
     }
-    // One copy of the sheet as characters: a nested block is cleaned in place, as a
-    // range of this copy.
     let chars: Vec<char> = text.chars().collect();
     let mut out = String::with_capacity(text.len());
     clean_rules(&chars, keep_url, 0, &mut out);
     out
 }
 
-/// Cleans the rules of `chars` (a style sheet, or the inner text of a block nested
-/// `depth` levels deep) into `out`.
 fn clean_rules(chars: &[char], keep_url: &dyn Fn(&str) -> bool, depth: usize, out: &mut String) {
     let mut prelude = String::new();
     let mut i = 0;
@@ -43,7 +30,6 @@ fn clean_rules(chars: &[char], keep_url: &dyn Fn(&str) -> bool, depth: usize, ou
         match c {
             '{' => {
                 let Some(end) = block_end(chars, i) else {
-                    // An unclosed block: the rest is dropped.
                     break;
                 };
                 let selector = clean_prelude(&prelude);
@@ -54,7 +40,6 @@ fn clean_rules(chars: &[char], keep_url: &dyn Fn(&str) -> bool, depth: usize, ou
                 i = end + 1;
             }
             ';' if prelude.trim_start().starts_with('@') => {
-                // A statement such as `@import url(x);` or `@charset "utf-8";`.
                 let statement = clean_prelude(&prelude);
                 if !statement.is_empty() && !statement.starts_with("@charset") {
                     out.push_str(&statement);
@@ -64,7 +49,6 @@ fn clean_rules(chars: &[char], keep_url: &dyn Fn(&str) -> bool, depth: usize, ou
                 i += 1;
             }
             '}' | ';' => {
-                // A stray brace or semicolon outside a rule.
                 prelude.clear();
                 i += 1;
             }
@@ -81,8 +65,6 @@ fn find(chars: &[char], from: usize, needle: &str) -> Option<usize> {
     (from..chars.len().saturating_sub(n.len() - 1)).find(|&k| chars[k..k + n.len()] == n[..])
 }
 
-/// The index of the brace that closes the block opened at `open`, with strings and
-/// comments skipped.
 fn block_end(chars: &[char], open: usize) -> Option<usize> {
     let mut depth = 0usize;
     let mut i = open;
@@ -120,8 +102,6 @@ fn block_end(chars: &[char], open: usize) -> Option<usize> {
     None
 }
 
-/// A selector or at-rule prelude without the lines that are not CSS (for example the
-/// `//` of a script comment).
 fn clean_prelude(prelude: &str) -> String {
     let lines: Vec<&str> = prelude
         .lines()
@@ -140,10 +120,6 @@ fn clean_prelude(prelude: &str) -> String {
     }
 }
 
-/// A block with its selector, written to `out`: nested blocks (for `@media`) are cleaned
-/// like a style sheet; a declaration block keeps its declarations. `inner` is the text
-/// between the braces, and `depth` the nesting of the rules around the block. A block
-/// with nested blocks deeper than [`MAX_DEPTH`] is dropped.
 fn clean_block(
     selector: &str,
     inner: &[char],
@@ -179,7 +155,6 @@ fn clean_block(
     }
 }
 
-/// The URLs of `url(...)` in a declaration, without quotes.
 pub fn urls(declaration: &str) -> Vec<String> {
     let mut out = Vec::new();
     let lower = declaration.to_ascii_lowercase();

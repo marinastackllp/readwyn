@@ -1,8 +1,3 @@
-// A stack overflow aborts the whole test process. The tests of deep nesting therefore
-// run the deep call in a child process: the parent test starts this test binary again,
-// with a filter that selects only the child test and with `CHILD_ENV` set. The child
-// test does nothing without `CHILD_ENV`.
-
 use std::process::Command;
 use std::sync::mpsc;
 use std::thread;
@@ -12,12 +7,8 @@ use super::*;
 
 const CHILD_ENV: &str = "RYN_CSS_AND_XML_BAD_INPUT_CHILD";
 
-/// The stack of the thread that makes the deep call in a child process. Each level of
-/// nesting must not take stack, or the depth must have a limit: then any stack is enough.
 const CHILD_STACK: usize = 512 * 1024;
 
-/// Runs the test `name` of this binary in a child process and fails if the child does not
-/// end with success (for example if it aborts on a stack overflow).
 fn run_child(name: &str) {
     let exe = std::env::current_exe().expect("the path of the test binary");
     let output = Command::new(exe)
@@ -64,8 +55,6 @@ fn within_10_s(work: impl FnOnce() + Send + 'static) {
     );
 }
 
-/// `a{` nested `depth` times, then the closing braces. Each level is a rule with a
-/// selector, so `clean_block` cleans its inner text again as a style sheet.
 fn nested_rules(depth: usize) -> String {
     let mut css = "a{".repeat(depth);
     css.push_str(&"}".repeat(depth));
@@ -100,7 +89,6 @@ fn fuzz_xml_parse_survives_deeply_nested_elements() {
     run_child("fuzz_xml_parse_deep_nesting_child");
 }
 
-/// The tree is not dropped, so that only the time is checked.
 #[test]
 fn fuzz_xml_parse_unmatched_end_tags_end_in_time() {
     let mut src = "<a>".repeat(30_000);
@@ -143,8 +131,6 @@ fn fuzz_css_clean_odd_input_does_not_panic() {
     }
 }
 
-/// `urls` searches a lowercase copy and slices the original. Characters whose lowercase
-/// form has another length would break that; ASCII lowercase keeps every length.
 #[test]
 fn fuzz_css_urls_with_multibyte_text() {
     assert_eq!(urls("src: URL(é.ttf) url('İ.png')"), ["é.ttf", "İ.png"]);

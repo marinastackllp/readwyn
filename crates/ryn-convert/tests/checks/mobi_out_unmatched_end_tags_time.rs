@@ -46,9 +46,6 @@ fn epub_with_document(html: &str) -> Vec<u8> {
 
 #[test]
 fn sec_unmatched_end_tags_after_deep_nesting_convert_in_linear_time() {
-    // 150,000 open `span` elements, then 150,000 end tags of an element that is not
-    // open. If each `</q>` compares its name with every open element, the writer makes
-    // about 2.25e10 comparisons. A linear writer finishes in well under a second.
     const COUNT: usize = 150_000;
     let mut html = String::with_capacity(COUNT * 10 + 200);
     html.push_str(
@@ -65,8 +62,6 @@ fn sec_unmatched_end_tags_after_deep_nesting_convert_in_linear_time() {
     html.push_str("</p></body></html>");
     let epub = epub_with_document(&html);
 
-    // Over the budget, the writer searches the stack of open elements for each end tag
-    // (quadratic). The writer can convert the book or refuse it; both are safe.
     let _ = ryn_test_rules::cpu::within(
         Duration::from_secs(10),
         "the MOBI 6 writer on many open elements and end tags that match none",

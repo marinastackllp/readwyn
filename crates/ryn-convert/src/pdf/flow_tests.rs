@@ -44,7 +44,6 @@ fn finds_footnotes_at_the_bottom_of_a_page() {
     lines.push(line("It goes on.", 50.0, 120.0, 369.0, 8.0));
     let notes = footnote_lines(&lines, 10.0, 12.0);
     assert_eq!(notes, HashSet::from([20, 21]));
-    // A smaller line without a marker is not a note.
     lines[20] = line("A caption below a figure.", 50.0, 200.0, 360.0, 8.0);
     assert!(footnote_lines(&lines, 10.0, 12.0).is_empty());
 }
@@ -155,8 +154,6 @@ fn makes_furniture_keys() {
 
 #[test]
 fn ranks_many_heading_sizes_in_linear_time() {
-    // A crafted document can give each heading a size of its own. The rank of each
-    // heading must not scan the list of sizes: 100,000 headings took about 5e9 steps.
     const HEADINGS: usize = 100_000;
     let levels = ryn_test_rules::cpu::within(
         std::time::Duration::from_secs(10),
@@ -179,7 +176,6 @@ fn ranks_many_heading_sizes_in_linear_time() {
             blocks.into_iter().map(|b| b.kind).collect::<Vec<Kind>>()
         },
     );
-    // The largest size is level 1, the next level 2, and the rest stop at level 6.
     assert_eq!(levels[HEADINGS - 1], Kind::Heading(1));
     assert_eq!(levels[HEADINGS - 2], Kind::Heading(2));
     assert_eq!(levels[HEADINGS - 5], Kind::Heading(5));

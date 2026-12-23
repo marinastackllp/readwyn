@@ -1,7 +1,3 @@
-//! Shared code of the corpus tests: the manifest, the external tools, a cache keyed by
-//! content, and the checks of a conversion. The PDF corpus test of
-//! `ryn-pdf-eval` (`crates/ryn-pdf-eval/tests/pdf_corpus.rs`) uses it too.
-
 #![allow(dead_code)]
 
 pub mod writers;
@@ -17,13 +13,10 @@ pub fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-/// The folder `corpus` of the private files (`ryn_test_rules::private`), or `None` after a
-/// skip if the private files are absent. The caller returns.
 pub fn corpus() -> Option<PathBuf> {
     ryn_test_rules::private::file("corpus")
 }
 
-/// The folder of the external tools (`.tools`, not in git; `tools/fetch-tools` fills it).
 pub fn tools() -> PathBuf {
     root().join(".tools")
 }
@@ -34,8 +27,6 @@ pub fn cache() -> PathBuf {
     dir
 }
 
-/// Writes a file of the cache so that a reader never sees it half written: other tests
-/// can write the same file at the same time.
 pub fn write_atomic(path: &Path, bytes: &[u8]) {
     static COUNTER: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     let n = COUNTER.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
@@ -44,22 +35,17 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) {
     std::fs::rename(&temp, path).expect("the cache file");
 }
 
-/// The SHA-256 of bytes in hexadecimal: the name of a file of the cache of the tests.
 pub use ryn_hash::sha256_hex as sha256;
 
-/// One entry of `corpus/manifest.json`.
 #[derive(Debug, Clone)]
 pub struct Entry {
     pub file: String,
-    /// The row of the kind of the file (`COUNTS` of `corpus.rs`), or `None` for a source
-    /// EPUB of the round trips.
     pub row: Option<u32>,
     pub title: String,
     pub url: String,
     pub sha256: String,
     pub evidence: String,
     pub notes: String,
-    /// The path of the file in the private files.
     path: PathBuf,
 }
 
@@ -73,9 +59,6 @@ impl Entry {
     }
 }
 
-/// The entries of `corpus/manifest.json`, or `None` after a skip if the private files are
-/// absent. The caller returns. Each call without the private files gives the skip, so each
-/// test that needs the corpus reports it.
 pub fn manifest() -> Option<&'static [Entry]> {
     static MANIFEST: OnceLock<Vec<Entry>> = OnceLock::new();
     let corpus = corpus()?;
@@ -110,19 +93,16 @@ pub fn manifest() -> Option<&'static [Entry]> {
     Some(entries)
 }
 
-/// The entries of row `row` ([`Entry::row`]), or `None` after a skip ([`manifest`]).
 pub fn row(row: u32) -> Option<Vec<Entry>> {
     let entries = manifest()?.iter().filter(|e| e.row == Some(row));
     Some(entries.cloned().collect())
 }
 
-/// The source EPUBs of the round trips, or `None` after a skip ([`manifest`]).
 pub fn source_epubs() -> Option<Vec<Entry>> {
     let entries = manifest()?.iter().filter(|e| e.row.is_none());
     Some(entries.cloned().collect())
 }
 
-/// Limits the external processes that run at the same time.
 struct Gate {
     count: Mutex<usize>,
     free: Condvar,
@@ -187,17 +167,11 @@ pub fn epubcheck_jar() -> PathBuf {
     tools().join("epubcheck-5.4.0/epubcheck.jar")
 }
 
-/// The errors (and fatal errors) that `epubcheck` reports, cached by the bytes. In a Linux
-/// work container, these tests need Java (`default-jre-headless` of
-/// `tools/linux-driver/guest/setup-build.sh`; the owner approved it) and the copies of
-/// `.tools/epubcheck-5.4.0` and `target/ryn-convert-cache` from the Mac
-/// (`docs/information/vm-rules.md`, "Work containers and `incus`").
 pub fn epubcheck(epub: &Path) -> Vec<String> {
     let bytes = std::fs::read(epub).expect("the EPUB");
     let key = cache().join(format!("epubcheck-5.4.0-{}.txt", sha256(&bytes)));
-    // A system without epubcheck (a Windows VM) takes the results of this Mac. To find why an
-    // EPUB misses the cache there, `RYN_EPUBCHECK_COPIES=FOLDER` keeps a copy of each EPUB
-    // that this function checks, named by its SHA-256: compare the copies of two systems.
+    // To find why an EPUB misses the cache on a system without `epubcheck`, compare the copies of
+    // two systems.
     if let Some(folder) = std::env::var_os("RYN_EPUBCHECK_COPIES") {
         let folder = PathBuf::from(folder);
         let _ = std::fs::create_dir_all(&folder);
@@ -238,7 +212,6 @@ pub fn epubcheck(epub: &Path) -> Vec<String> {
         .filter(|l| l.starts_with("ERROR") || l.starts_with("FATAL"))
         .map(|l| l.chars().take(400).collect())
         .collect();
-    // The summary and the lines must agree.
     let counts: Vec<usize> = summary
         .split(|c: char| !c.is_ascii_digit())
         .filter_map(|n| n.parse().ok())
@@ -252,7 +225,6 @@ pub fn epubcheck(epub: &Path) -> Vec<String> {
     errors
 }
 
-/// Converts a file and writes the EPUB 3 to the cache, named by the original's hash.
 pub fn convert(bytes: &[u8]) -> Result<(PathBuf, ryn_convert::Conversion), String> {
     let conversion = ryn_convert::convert(bytes).map_err(|e| e.to_string())?;
     let path = cache().join(format!("out-{}.epub", sha256(bytes)));
@@ -260,7 +232,6 @@ pub fn convert(bytes: &[u8]) -> Result<(PathBuf, ryn_convert::Conversion), Strin
     Ok((path, conversion))
 }
 
-/// The labels of two tables of contents are the same if their words are.
 fn same_label(a: &str, b: &str) -> bool {
     let words = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
     let (a, b) = (words(a), words(b));
@@ -377,8 +348,6 @@ pub fn compare_inspections(
     failures
 }
 
-/// The metadata that Readwyn reads from the original is in the converted EPUB. A book
-/// without a language gets `und`; a book without an identifier gets a `urn:uuid:` one.
 pub fn compare_metadata(original: &Path, converted: &Path) -> Vec<String> {
     let format = ryn_formats::detect_format(original).unwrap_or(ryn_api::Format::Epub);
     let Ok(a) = ryn_formats::read_metadata(original, format) else {
@@ -463,7 +432,6 @@ pub fn compare_metadata(original: &Path, converted: &Path) -> Vec<String> {
     failures
 }
 
-/// The converted EPUB opens in the Readwyn reader: every chapter builds its render tree.
 pub fn opens_in_the_reader(epub: &Path) -> Vec<String> {
     let images = tempfile::tempdir().expect("a temporary folder");
     let doc = match ryn_reader::ReaderDoc::open(epub, images.path()) {
@@ -482,7 +450,6 @@ pub fn opens_in_the_reader(epub: &Path) -> Vec<String> {
     failures
 }
 
-/// The KEPUB conversion succeeds and keeps the canonical text.
 pub fn kepub_succeeds(epub: &Path, text: &str) -> Vec<String> {
     let kepub = match ryn_kobo::kepubify::convert(epub) {
         Ok(k) => k,
@@ -508,9 +475,6 @@ pub struct Run {
     pub converted: Option<Inspection>,
 }
 
-/// Checks one run, all but its readability (`docs/information/conversion.md`, "Check a
-/// converted book"): converts `bytes` and compares. `one_to_one` is true if the documents
-/// carry over one to one (KF8 parts, EPUB 2 and OEB documents).
 pub fn check_run(name: &str, original_path: &Path, bytes: &[u8]) -> Run {
     record_run(name, original_path);
     let mut failures = Vec::new();
@@ -589,8 +553,7 @@ pub fn check_run(name: &str, original_path: &Path, bytes: &[u8]) -> Run {
     }
 }
 
-/// Records the run and its file in `target/ryn-convert-cache/runs/`, for the
-/// readability check in the VM (`tools/readwyn-vm read-capture`).
+/// `tools/readwyn-vm read-capture` reads these files.
 fn record_run(name: &str, path: &Path) {
     let dir = cache().join("runs");
     std::fs::create_dir_all(&dir).expect("the runs folder");
@@ -626,7 +589,6 @@ pub fn assert_runs(runs: &[Run]) {
     );
 }
 
-/// The word count of the converted book, as the app counts it.
 pub fn word_count(epub: &Path) -> u64 {
     ryn_formats::word_count(epub, ryn_api::Format::Epub).unwrap_or(0)
 }

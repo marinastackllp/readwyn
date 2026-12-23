@@ -10,9 +10,6 @@ pub fn forward(mut value: u64) -> Vec<u8> {
     out
 }
 
-/// The records of an index with one control byte. Each entry gives its name and the
-/// values of each tag; every tag in `tags` must have values in every entry. A tag
-/// is `(tag, values per entry, mask)`.
 pub type TestEntry<'a> = (&'a str, Vec<(u8, Vec<u64>)>);
 
 pub fn index_records(
@@ -79,7 +76,6 @@ pub fn index_records(
     out
 }
 
-/// A CNCX record with these strings and the offset of each.
 pub fn cncx_record(strings: &[&str]) -> (Vec<u8>, Vec<u64>) {
     let mut record = Vec::new();
     let mut offsets = Vec::new();

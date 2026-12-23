@@ -1,6 +1,3 @@
-//! Compares the conversion of writer outputs with the source EPUB:
-//! `cargo run -p ryn-convert --example roundtrip -- SOURCE.epub OUTPUT...`.
-
 use ryn_convert::inspect;
 
 fn first_difference(a: &str, b: &str) -> Option<(usize, String, String)> {

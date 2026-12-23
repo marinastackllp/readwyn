@@ -3,10 +3,8 @@ use std::io::Write;
 use flate2::Compression;
 use flate2::write::ZlibEncoder;
 
-/// The size of the "JPEG" data of each image after the two Flate stages.
 const PAYLOAD: usize = 64 * 1024 * 1024;
 const IMAGES: usize = 3;
-/// A JPEG of 1 x 1 pixels is never near this size.
 const LIMIT: usize = 16 * 1024 * 1024;
 
 fn zlib(data: &[u8]) -> Vec<u8> {
@@ -15,8 +13,6 @@ fn zlib(data: &[u8]) -> Vec<u8> {
     encoder.finish().expect("compress")
 }
 
-/// The stream of one image: a JPEG start marker, zeros, and a JPEG end marker,
-/// compressed twice with zlib.
 fn bomb_stream() -> Vec<u8> {
     let mut payload = vec![0u8; PAYLOAD];
     payload[0] = 0xFF;
@@ -28,8 +24,6 @@ fn bomb_stream() -> Vec<u8> {
     zlib(&once)
 }
 
-/// A PDF of one page with a line of text and `IMAGES` image XObjects of 1 x 1 pixels,
-/// each with the filter chain `[/FlateDecode /FlateDecode /DCTDecode]`.
 fn bomb_pdf() -> Vec<u8> {
     let stream = bomb_stream();
     let widths = vec!["500"; 224].join(" ");
@@ -100,7 +94,6 @@ fn sec_pass_through_jpeg_of_a_filter_chain_bomb_is_not_kept() {
     );
     let converted = match super::convert(&pdf) {
         Ok(converted) => converted,
-        // A conversion that fails holds no image data: that is safe.
         Err(_) => return,
     };
     let images: Vec<(&str, usize)> = converted

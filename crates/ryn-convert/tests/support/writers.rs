@@ -1,6 +1,3 @@
-//! The writers: third-party tools that write MOBI 6, AZW3, or combo files from an EPUB
-//! (`docs/information/conversion.md`, "Add a tool that writes test files").
-
 #![allow(dead_code)]
 
 use std::path::{Path, PathBuf};
@@ -50,7 +47,6 @@ impl Writer {
         }
     }
 
-    /// The formats that the writer writes.
     pub fn outputs(self) -> &'static [Output] {
         match self {
             Writer::Calibre | Writer::Kindling => &[Output::Mobi6, Output::Azw3, Output::Combo],
@@ -58,10 +54,8 @@ impl Writer {
         }
     }
 
-    /// The version that the writer reports, for the cache key. The cache records it. A
-    /// system without the writer takes the version of the cache: the writers are macOS
-    /// tools, and on Linux the tests read their outputs from the cache of the Mac:
-    /// run `cargo test -p ryn-convert` on the Mac before the Linux run.
+    /// The writers are macOS tools. On Linux, the tests read the version and the outputs from the
+    /// cache of the Mac.
     pub fn version(self) -> String {
         let recorded = cache().join(format!("writer-version-{self:?}.txt"));
         let version = self.reported_version();
@@ -77,7 +71,6 @@ impl Writer {
     fn reported_version(self) -> String {
         let arg = match self {
             Writer::Calibre | Writer::Kindling => "--version",
-            // Without the program (Linux, Windows): no version, so the cache gives it.
             Writer::Leotaku => {
                 return std::fs::read(self.binary())
                     .map(|bytes| sha256(&bytes))
@@ -97,7 +90,6 @@ impl Writer {
             .unwrap_or_default()
     }
 
-    /// Runs the writer without the cache. Returns the bytes of the output.
     pub fn run(self, output: Output, input: &Path) -> Result<Vec<u8>, String> {
         let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
         let out = dir.path().join(format!("out.{}", output.extension()));
@@ -140,7 +132,6 @@ impl Writer {
                 .arg(&out)
                 .args(["--legacy-mobi", "--no-validate"]))?,
             (Writer::Kindling, Output::Mobi6) => {
-                // The MOBI 6 part of its combo file, cut by the split tool.
                 let combo = self.write(Output::Combo, input)?;
                 let (mobi6, _) = ryn_convert::split_combo(&std::fs::read(combo).unwrap())
                     .map_err(|e| e.to_string())?;
@@ -154,8 +145,6 @@ impl Writer {
         std::fs::read(&out).map_err(|e| format!("no output: {e}"))
     }
 
-    /// Runs the writer, or takes its output from the cache. The cache key holds the
-    /// input, the writer, its version, and the format.
     pub fn write(self, output: Output, input: &Path) -> Result<PathBuf, String> {
         let bytes = std::fs::read(input).map_err(|e| e.to_string())?;
         let key = sha256(

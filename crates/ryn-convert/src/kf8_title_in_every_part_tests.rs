@@ -1,7 +1,3 @@
-//! The title of a KF8 book in each of its parts: a skeleton index of 16,000 empty
-//! skeletons and one real part, and a title of 64 KiB. Each part became a chapter with a
-//! copy of the whole title: 1 GiB of titles for a file of a few hundred KB.
-
 use super::*;
 use crate::indx::tests::{TestEntry, index_records};
 use crate::mobi::tests::record0;
@@ -9,12 +5,8 @@ use crate::pdb::{Pdb, tests::pdb};
 
 const SKELETON_INDEX: u32 = 2;
 
-/// The bytes of head data that the chapters of a document repeat in all, as `mobi6`
-/// allows them (`MAX_HEAD_COPIES`).
 const HEAD_COPIES: usize = 16 << 20;
 
-/// Builds a KF8 book: record 0 with the title `title`, one uncompressed text record, and
-/// the skeleton index. The book has no fragment index and no FDST record.
 fn book(text: &[u8], skeletons: &[TestEntry<'_>], title: &[u8]) -> Vec<u8> {
     let fields: Vec<(usize, u32)> = vec![(0x24, 8), (0xFC, SKELETON_INDEX)];
     let mut records = vec![Vec::new(), text.to_vec()];
@@ -68,7 +60,6 @@ fn sec_the_chapters_of_many_parts_share_the_cap_of_the_title() {
         "{PARTS} chapters repeat {titles} bytes of a title of 64 KiB"
     );
 
-    // A short title stays whole.
     let converted = convert_book(&book(&text, &skeletons, b"Zoo Book"));
     assert!(converted.chapters.iter().all(|c| c.doc.title == "Zoo Book"));
 }

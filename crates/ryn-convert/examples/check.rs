@@ -1,6 +1,3 @@
-//! Converts files and compares the original with the result:
-//! `cargo run -p ryn-convert --example check -- FILE...`.
-
 use ryn_convert::inspect;
 
 fn first_difference(a: &str, b: &str) -> Option<(usize, String, String)> {

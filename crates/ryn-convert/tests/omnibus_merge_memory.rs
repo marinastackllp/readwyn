@@ -1,18 +1,9 @@
-//! The memory of a merge: the merge moves each file of a source book into the merged
-//! book, so it holds one copy of a large image, not two. A cover of 23 MB took more than
-//! 128 MiB in a merge that copied each file of the books.
-//!
-//! The test binary counts the bytes that it allocates (`Counting`), so it holds this one
-//! test only: another test that runs at the same time would count too.
-
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::io::{Read, Write};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use ryn_convert::omnibus::{MergeBook, MergeOptions, merge};
 
-/// The global allocator of this binary: the system allocator, and the bytes that are
-/// allocated now and at most.
 struct Counting;
 
 static LIVE: AtomicUsize = AtomicUsize::new(0);
@@ -64,11 +55,8 @@ unsafe impl GlobalAlloc for Counting {
 #[global_allocator]
 static ALLOCATOR: Counting = Counting;
 
-/// The size of the image of the first book: a PNG signature, then zeros.
 const IMAGE: usize = 24 << 20;
 
-/// An EPUB 2 with one document and, if `image` is given, one PNG image `big.png` that the
-/// document shows.
 fn epub(title: &str, image: Option<&[u8]>) -> Vec<u8> {
     let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     let stored =
@@ -134,7 +122,6 @@ fn a_merge_holds_one_copy_of_a_large_image() {
     let merged = merge(&books, &MergeOptions::default()).unwrap();
     let grown = PEAK.load(Ordering::SeqCst).saturating_sub(start);
 
-    // The merged book holds the image whole.
     let mut archive = zip::ZipArchive::new(std::io::Cursor::new(merged)).unwrap();
     let name = (0..archive.len())
         .map(|i| archive.by_index(i).unwrap().name().to_owned())
@@ -149,9 +136,8 @@ fn a_merge_holds_one_copy_of_a_large_image() {
     assert_eq!(bytes.len(), IMAGE);
     assert!(bytes.starts_with(b"\x89PNG\r\n\x1a\n"));
     assert!(bytes[8..].iter().all(|b| *b == 0));
-    // The memory: the decompressed image of the source, moved into the merged book, and the
-    // image in the merged archive (a PNG is stored). A third copy, in the merge or in the
-    // writer of the archive, adds another `IMAGE` bytes.
+    // Two copies are correct: the decompressed image, and the image in the merged archive (a PNG is
+    // stored).
     assert!(
         grown < 3 * IMAGE,
         "the merge took {grown} bytes for an image of {IMAGE} bytes"

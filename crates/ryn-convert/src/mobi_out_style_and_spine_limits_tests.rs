@@ -2,8 +2,6 @@ use std::io::Write;
 
 use super::*;
 
-/// An EPUB with the files `files` (path below `OPS/`, content) and a package document
-/// whose manifest and spine are `manifest` and `spine`.
 fn epub(files: &[(&str, &str)], manifest: &str, spine: &str) -> Vec<u8> {
     let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     let stored =
@@ -38,12 +36,10 @@ fn link(href: &str) -> String {
     format!(r#"<link rel="stylesheet" href="{href}"/>"#)
 }
 
-/// The text of one document `text.xhtml` with the style sheets `sheets`.
 fn written(sheets: &[(&str, &str)], head: &str, body: &str) -> (String, usize) {
     let document = xhtml(head, body);
     let mut files: Vec<(&str, &str)> = sheets.to_vec();
     files.push(("text.xhtml", document.as_str()));
-    // The writer reads only the files of the manifest, so each sheet is an item.
     let mut manifest =
         String::from(r#"<item id="t" href="text.xhtml" media-type="application/xhtml+xml"/>"#);
     for (index, (path, _)) in sheets.iter().enumerate() {
@@ -64,12 +60,10 @@ fn a_sheet_linked_again_keeps_the_cascade() {
         ("a.css", "p{font-weight:bold}"),
         ("b.css", "p{font-weight:normal}"),
     ];
-    // a, b, a: the last link of a comes after b, so the text is bold.
     let head = format!("{}{}{}", link("a.css"), link("b.css"), link("a.css"));
     let (out, rules) = written(&sheets, &head, "<p>x</p>");
     assert!(out.contains("<p><b>x</b></p>"), "{out}");
     assert_eq!(rules, 2, "each sheet counts once");
-    // a, b: b comes last, so the text is not bold.
     let head = format!("{}{}", link("a.css"), link("b.css"));
     let (out, _) = written(&sheets, &head, "<p>x</p>");
     assert!(out.contains("<p>x</p>"), "{out}");
@@ -78,7 +72,6 @@ fn a_sheet_linked_again_keeps_the_cascade() {
 #[test]
 fn a_style_element_between_two_links_keeps_its_place() {
     let sheets = [("a.css", "p{font-style:italic}")];
-    // a, style, a: the last a comes after the style element.
     let head = format!(
         "{}<style>p{{font-style:normal}}</style>{}",
         link("a.css"),
@@ -86,7 +79,6 @@ fn a_style_element_between_two_links_keeps_its_place() {
     );
     let (out, _) = written(&sheets, &head, "<p>x</p>");
     assert!(out.contains("<p><i>x</i></p>"), "{out}");
-    // a, style: the style element comes last.
     let head = format!("{}<style>p{{font-style:normal}}</style>", link("a.css"));
     let (out, _) = written(&sheets, &head, "<p>x</p>");
     assert!(out.contains("<p>x</p>"), "{out}");
@@ -118,8 +110,6 @@ fn case_variants_of_a_sheet_count_once() {
     assert_eq!(rules, 2, "one sheet, however its links write its path");
 }
 
-/// An EPUB with the style sheets `sheets` and one spine document `d<i>.xhtml` for each
-/// `head` of `heads`, each with the body `<p>x</p>`.
 fn book(sheets: &[(&str, &str)], heads: &[String]) -> Vec<u8> {
     let documents: Vec<String> = heads.iter().map(|head| xhtml(head, "<p>x</p>")).collect();
     let names: Vec<String> = (0..heads.len()).map(|i| format!("d{i}.xhtml")).collect();
@@ -132,7 +122,6 @@ fn book(sheets: &[(&str, &str)], heads: &[String]) -> Vec<u8> {
             format!(r#"<item id="d{i}" href="d{i}.xhtml" media-type="application/xhtml+xml"/>"#)
         })
         .collect();
-    // The writer reads only the files of the manifest, so each sheet is an item.
     for (index, (path, _)) in sheets.iter().enumerate() {
         manifest.push_str(&format!(
             r#"<item id="s{index}" href="{path}" media-type="text/css"/>"#
@@ -151,7 +140,6 @@ fn style_rules(epub: &[u8]) -> Result<usize, ConvertError> {
     Ok(writer.style_rules)
 }
 
-/// A rule block with `count` selectors `a`: one rule for each selector.
 fn selectors(count: usize) -> String {
     let mut css = "a,".repeat(count);
     css.pop();
@@ -161,8 +149,6 @@ fn selectors(count: usize) -> String {
 
 #[test]
 fn documents_with_the_same_sheets_count_their_rules_once() {
-    // One sheet of 1,001 rules, linked by MAX_STYLE_RULES / 1,000 documents: counted once
-    // for each document, the rules would pass the limit.
     let mut css = String::new();
     for i in 0..1_001 {
         css.push_str(&format!(".c{i}{{font-weight:bold}}"));
@@ -185,13 +171,11 @@ fn each_distinct_list_of_sources_counts() {
     let s = selectors(MAX_STYLE_RULES / 2);
     let t = "p{font-style:italic}";
     let sheets = [("s.css", s.as_str()), ("t.css", t)];
-    // s alone, then s with t: two lists of about half the limit each, and one more rule.
     let heads = vec![link("s.css"), format!("{}{}", link("s.css"), link("t.css"))];
     assert!(matches!(
         style_rules(&book(&sheets, &heads)),
         Err(ConvertError::Unsupported(_))
     ));
-    // Both documents link s alone: one list.
     let heads = vec![link("s.css"), link("s.css")];
     assert_eq!(
         style_rules(&book(&sheets, &heads)).unwrap(),
@@ -221,15 +205,12 @@ fn too_many_style_rules_in_one_style_element_refuse_the_book() {
 
 #[test]
 fn reading_rules_stops_at_the_limit() {
-    // One block with a long list of selectors stops at the limit, not after the whole
-    // list exists in memory.
     let mut rules = Vec::new();
     assert!(matches!(
         parse_rules(&selectors(1_000), &mut rules, 10),
         Err(ConvertError::Unsupported(_))
     ));
     assert_eq!(rules.len(), 10);
-    // Up to the limit, the rules read.
     let mut rules = Vec::new();
     parse_rules(&selectors(10), &mut rules, 10).unwrap();
     assert_eq!(rules.len(), 10);
@@ -239,7 +220,6 @@ fn reading_rules_stops_at_the_limit() {
 fn a_spine_lists_each_file_once() {
     let a = xhtml("", "<p>a</p>");
     let b = xhtml("", "<p>b</p>");
-    // `A.xhtml` names the file `a.xhtml` in other case.
     let epub = epub(
         &[("a.xhtml", a.as_str()), ("b.xhtml", b.as_str())],
         r#"<item id="a" href="a.xhtml" media-type="application/xhtml+xml"/><item id="A" href="A.xhtml" media-type="application/xhtml+xml"/><item id="b" href="b.xhtml" media-type="application/xhtml+xml"/>"#,

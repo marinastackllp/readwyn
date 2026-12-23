@@ -1,6 +1,3 @@
-//! The outline of a split offers one entry for each place: an entry that starts where an
-//! earlier one starts is not splittable (a table of contents nested 200,000 levels deep).
-
 use ryn_fixtures::books::{BookSpec, epub};
 
 use super::*;
@@ -20,7 +17,6 @@ fn an_entry_at_the_place_of_an_earlier_entry_is_not_splittable() {
         .map(|e| (e.label.as_str(), e.splittable))
         .collect();
     assert_eq!(splittable, [("One", true), ("Again", false), ("Two", true)]);
-    // The entries that the outline offers split the book.
     let parts = outline
         .entries
         .iter()

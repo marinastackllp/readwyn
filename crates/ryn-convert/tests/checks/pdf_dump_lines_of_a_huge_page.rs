@@ -1,5 +1,3 @@
-/// A PDF of one page with this media box and this content stream. The font F1 is
-/// Times-Roman with every code 500 thousandths wide.
 fn one_page_pdf(media_box: &str, content: &str) -> Vec<u8> {
     let widths = vec!["500"; 224].join(" ");
     let objects = [
@@ -35,15 +33,10 @@ fn one_page_pdf(media_box: &str, content: &str) -> Vec<u8> {
     out
 }
 
-/// A 1 followed by `zeros` zeros, as a PDF writes a large number (PDF has no exponent).
 fn big(zeros: usize) -> String {
     format!("1{}", "0".repeat(zeros))
 }
 
-/// A media box 10^30 points wide, ten lines of running text at the left, and one word
-/// at x = 10^25. If the column gutter search makes one bin for each point between the
-/// left and the right edge of the text, the count saturates `usize`, and the count plus 1
-/// overflows. (A width of 10^12 asks for terabytes instead.)
 #[test]
 fn fuzz_dump_lines_of_a_page_wider_than_the_range_of_usize_does_not_overflow() {
     let mut content = String::new();

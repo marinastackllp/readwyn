@@ -1,7 +1,3 @@
-//! The recorded narration of a book (EPUB 3 media overlays) in a merge and a split: the
-//! `par` elements of a SMIL file whose text a new book holds, and the length of the
-//! narration that stays.
-
 use std::ops::Range;
 
 use ryn_formats::refs::full_href;
@@ -11,33 +7,21 @@ use super::refs::start_tag;
 use super::source::Source;
 use crate::epub_out::{Dc, Metadata};
 
-/// A start tag of a SMIL file.
 struct Tag {
     range: Range<usize>,
     name: String,
     attrs: Vec<(String, String)>,
 }
 
-/// An open `body`, `seq`, or `par` of a SMIL file.
 struct Open {
     name: String,
     start: usize,
-    /// The edits before the element.
     edits: usize,
-    /// The start tag, if its `epub:textref` names a text that is not in the new book.
     tag: Option<Tag>,
-    /// The document of the first text of the element that the new book holds, as the SMIL
-    /// file writes it.
     document: Option<String>,
 }
 
-/// The SMIL file `smil` at the path `full` with only the narration of the texts that
-/// `keep` gives: it gets the full path and the decoded fragment of a text.
-///
-/// - A `par` without a text of the new book goes, and so does a `seq` without a `par`.
-/// - The `epub:textref` of a `seq` that stays, but whose text is not in the new book,
-///   names the document of the first text of the `seq`.
-/// - `None`: no narration stays. A file whose narration stays whole keeps its bytes.
+/// `None`: no narration stays. `keep` gets the full path and the decoded fragment of a text.
 pub(super) fn kept(
     smil: &str,
     full: &str,
@@ -138,9 +122,7 @@ pub(super) fn kept(
     Some(out)
 }
 
-/// The length of the narration of the SMIL file `smil` at the path `full` in
-/// milliseconds: the sum of its clips. A clip without an end adds nothing, because only its
-/// audio file has the end.
+/// In milliseconds. A clip without an end adds nothing, because only its audio file has the end.
 pub(super) fn length(smil: &str, full: &str) -> u64 {
     parse_smil(smil, full)
         .iter()
@@ -148,8 +130,7 @@ pub(super) fn length(smil: &str, full: &str) -> u64 {
         .fold(0, u64::saturating_add)
 }
 
-/// Gives `metadata` the names of the CSS classes of the active text of `source`. A package
-/// can have one name of each kind: a name that `metadata` has stays.
+/// A package can have one name of each kind.
 pub(super) fn add_classes(metadata: &mut Metadata, source: &Source) {
     for (property, class) in &source.overlay_classes {
         let known = metadata.properties.iter().any(|p| &p.name == property);

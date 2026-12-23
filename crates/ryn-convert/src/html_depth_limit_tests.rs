@@ -9,7 +9,6 @@ fn canonical(html: &str) -> String {
     ChapterText::parse(html).text()
 }
 
-/// The document of `html` after the steps of the converter, as XHTML.
 fn clean_html(html: &str) -> String {
     let (nodes, head) = take_head(parse(html));
     let cleaned = Cleaner::new().clean(nodes);
@@ -22,7 +21,6 @@ fn clean_html(html: &str) -> String {
     .to_xhtml()
 }
 
-/// The deepest nesting of elements in `nodes`, counted without recursion.
 fn depth(nodes: &[Node]) -> usize {
     let mut deepest = 0;
     let mut work: Vec<(&Node, usize)> = nodes.iter().map(|n| (n, 1)).collect();
@@ -42,8 +40,6 @@ fn first_element(nodes: &[Node]) -> Option<&Element> {
     })
 }
 
-/// The element at `level` (1 is the first element of `nodes`) of a chain of first
-/// elements.
 fn at_level(nodes: &[Node], level: usize) -> &Element {
     let mut current = first_element(nodes).expect("an element");
     for _ in 1..level {
@@ -52,8 +48,6 @@ fn at_level(nodes: &[Node], level: usize) -> &Element {
     current
 }
 
-/// Runs `work` on a thread with a large stack (the steps after `parse` recurse once for
-/// each level, with large frames in a debug build), and fails after 60 s.
 fn on_large_stack(work: impl FnOnce() + Send + 'static) {
     let (done, finished) = mpsc::channel();
     thread::Builder::new()
@@ -74,8 +68,6 @@ fn many_unclosed_tags_give_a_tree_of_at_most_max_depth() {
         let mut html = "<b>".repeat(100_000);
         html.push_str("deep");
         let nodes = parse(&html);
-        // MAX_DEPTH open elements. The `b` elements below them have no attributes: they
-        // add no element (`MAX_BARE_PHANTOMS`).
         assert_eq!(depth(&nodes), MAX_DEPTH);
         let text: String = nodes
             .iter()
@@ -189,7 +181,6 @@ fn an_end_tag_closes_the_phantoms_inside_its_element() {
         html.push_str(&"<span>".repeat(MAX_DEPTH + 50));
         html.push_str("a</div>b");
         let nodes = parse(&html);
-        // The `div` holds the chain; "b" follows it at the top.
         assert!(
             matches!(nodes.last(), Some(Node::Text(t)) if t == "b"),
             "{:?}",
@@ -219,7 +210,6 @@ fn the_text_inside_200000_nested_elements_stays() {
         html.push_str("<P>Zoo deep text.</P>");
         html.push_str(&"</DIV>".repeat(200_000));
         html.push_str("<p>After.</p></body></html>");
-        // The limit of nodes of a content document of the converter.
         let within = parse_within(&html, 200_000);
         let (nodes, used) = (within.nodes, within.used);
         assert!(used < 200_000, "{used} nodes");

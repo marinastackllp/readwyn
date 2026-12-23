@@ -2,9 +2,6 @@ use std::io::Write;
 
 use super::*;
 
-/// An EPUB 2 with the package `OPS/package.opf`, one spine document `OPS/text.xhtml`,
-/// the manifest items `(id, href, media-type)` (each with a file), and
-/// `<meta name="cover" content="{cover}">`.
 fn epub2(items: &[(&str, &str, &str)], cover: &str) -> Vec<u8> {
     let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     let stored =
@@ -45,7 +42,6 @@ fn cover_of(items: &[(&str, &str, &str)], cover: &str) -> Option<String> {
 
 #[test]
 fn the_path_fallback_matches_only_a_whole_file_name() {
-    // `back-cover.jpg` ends with `cover.jpg`, but it is another file.
     let both = [
         ("a", "images/back-cover.jpg", "image/jpeg"),
         ("b", "images/cover.jpg", "image/jpeg"),
@@ -59,7 +55,6 @@ fn the_path_fallback_matches_only_a_whole_file_name() {
         None,
         "no item has the file name cover.jpg"
     );
-    // A match at the start of the path is a match.
     assert_eq!(
         cover_of(&both, "OPS/images/cover.jpg").as_deref(),
         Some("OPS/images/cover.jpg")

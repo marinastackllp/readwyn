@@ -14,8 +14,6 @@ fn sec_unmatched_end_tags_parse_in_time() {
         .spawn(move || {
             let doc = parse(&src);
             let open = doc.descendants().len();
-            // The tree is 40,000 levels deep: do not drop it, so that only the time
-            // is checked.
             std::mem::forget(doc);
             let _ = tx.send(open);
         })

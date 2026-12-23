@@ -1,5 +1,3 @@
-//! The MOBI of a Kindle send holds no code of a script as text.
-
 use ryn_fixtures::books::{BookSpec, epub};
 
 use super::*;

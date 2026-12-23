@@ -21,9 +21,6 @@ fn mobi_database(records: &[Vec<u8>]) -> Vec<u8> {
     out
 }
 
-/// Record 0 of a MOBI 6 book: no compression, UTF-8, one text record of `text_length`
-/// bytes, no EXTH, no images, and the NCX index at record `ncx`. The MOBI header is 232
-/// bytes long, as in the MOBI 6 books of `corpus/mobi6/`.
 fn mobi6_record0(text_length: u32, ncx: u32) -> Vec<u8> {
     let length = 232usize;
     let mut r = vec![0u8; 16 + length];
@@ -43,10 +40,6 @@ fn mobi6_record0(text_length: u32, ncx: u32) -> Vec<u8> {
     r
 }
 
-/// The records of an NCX index with `per_record * data_records` entries. Each entry has
-/// an empty name and one control byte that sets two tags: the byte offset (tag 1) is 0
-/// and the parent (tag 21) is entry 0. An entry takes 4 bytes and 2 bytes of the IDXT
-/// table.
 fn ncx_index_one_parent(per_record: usize, data_records: usize) -> Vec<Vec<u8>> {
     let mut tagx = b"TAGX".to_vec();
     tagx.extend_from_slice(&(12u32 + 3 * 4).to_be_bytes());
@@ -70,7 +63,6 @@ fn ncx_index_one_parent(per_record: usize, data_records: usize) -> Vec<Vec<u8>> 
         record[20..24].copy_from_slice(&(idxt as u32).to_be_bytes());
         record[24..28].copy_from_slice(&(per_record as u32).to_be_bytes());
         for _ in 0..per_record {
-            // Name length 0, control byte 0x03, tag 1 = 0, tag 21 = 0.
             record.extend_from_slice(&[0x00, 0x03, 0x80, 0x80]);
         }
         record.extend_from_slice(b"IDXT");
@@ -82,10 +74,6 @@ fn ncx_index_one_parent(per_record: usize, data_records: usize) -> Vec<Vec<u8>> 
     out
 }
 
-/// A MOBI 6 book of about 1.8 MB whose NCX index has 300,000 entries, each a child of
-/// entry 0. If the converter puts each child at the front of the list of entry 0, the time
-/// grows with the square of the count. The conversion must end (with a book or an error)
-/// within 10 s.
 #[test]
 fn fuzz_a_large_flat_ncx_index_does_not_stall_the_mobi6_converter() {
     let text = b"<p>Hello</p><p>World</p>".to_vec();

@@ -48,10 +48,6 @@ fn epub(css: &str, xhtml: &str) -> Vec<u8> {
     out.finish().unwrap().into_inner()
 }
 
-/// 1,000 rules in one sheet, 1,000 links to that sheet, and 50,000 paragraphs: about
-/// 600 KB of EPUB text. The sheet holds 1,000 distinct rules, so a correct writer checks
-/// at most 1,000 rules for each paragraph. A writer that copies the rules of the sheet for
-/// each link keeps 1,000,000 rules and does 5e10 rule checks.
 #[test]
 fn sec_repeated_stylesheet_links_do_not_multiply_the_rules() {
     let mut css = String::new();

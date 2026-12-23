@@ -1,7 +1,3 @@
-//! The MOBI of a Kindle send reads only the files that the book names: an entry that the
-//! manifest does not list is not decompressed, and a broken entry of the manifest (a CRC or
-//! a size that lies) is left out.
-
 use std::io::Write;
 
 use super::*;
@@ -12,11 +8,8 @@ const OPF: &[u8] = br#"<?xml version="1.0" encoding="utf-8"?><package xmlns="htt
 
 const CHAPTER: &[u8] = br#"<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>One</title></head><body><p>ZOO-GOOD-CHAPTER</p></body></html>"#;
 
-/// The bytes of a broken entry: a byte of it changes after its checksum is written.
 const MARKER: &[u8] = b"BROKEN-ENTRY-MARKER-A";
 
-/// An EPUB 3 book of the chapter `c1.xhtml` and the entry `broken`, which holds `MARKER`
-/// and fails its read.
 fn book(broken: &str) -> Vec<u8> {
     let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     let stored =

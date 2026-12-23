@@ -1,11 +1,4 @@
-//! Converts a PalmDOC (`TEXtREAd`) book: plain text in Windows-1252, and optional
-//! bookmark records after the text records. A bookmark record is 20 bytes: a name of 16
-//! bytes (NUL-padded) and the offset of the bookmark in the text.
-//!
-//! The text becomes paragraphs: separated by blank lines if the text has them, else one
-//! paragraph for each line. A paragraph break replaces whitespace only, so the canonical
-//! text stays. Each bookmark becomes a table-of-contents entry, and a chapter starts at a
-//! bookmark that is at the start of a paragraph.
+//! A paragraph break replaces whitespace only, so the canonical text stays.
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
@@ -22,15 +15,11 @@ use crate::mobi6::{ANCHOR, MAX_TOC_ENTRIES, build_parts, href_of, link_parts};
 #[derive(Debug, Clone, PartialEq)]
 pub struct Bookmark {
     pub name: String,
-    /// The offset in the text, in characters (Windows-1252 has one byte per character).
+    /// In characters of the text.
     pub offset: usize,
 }
 
-/// The bookmarks of the book, in the order of their records. A bookmark with the name
-/// and the offset of an earlier one is left out: a crafted book can repeat one bookmark
-/// in each of 65,000 records, and each one would become an anchor and an entry of the
-/// table of contents at the same place. At most
-/// [`MAX_TOC_ENTRIES`] bookmarks.
+/// A crafted book can repeat one bookmark in each of 65,000 records, so a repeat is left out.
 pub fn bookmarks(section: &Section) -> Vec<Bookmark> {
     let mut out = Vec::new();
     let mut seen: HashSet<(String, usize)> = HashSet::new();
@@ -65,8 +54,6 @@ pub fn text(section: &Section) -> Result<String, ConvertError> {
     Ok(ryn_formats::decode_cp1252(&section.text()?))
 }
 
-/// The start of each paragraph: the first character that is not whitespace after a
-/// blank line, or, if the text has few blank lines, after each line break.
 fn paragraph_starts(chars: &[char]) -> Vec<usize> {
     let lines = chars.iter().filter(|&&c| c == '\n').count().max(1);
     let mut blank_lines = 0usize;
@@ -100,16 +87,10 @@ fn paragraph_starts(chars: &[char]) -> Vec<usize> {
     starts
 }
 
-/// For each paragraph start of `starts` (in order): the end of the last character before
-/// it that is not whitespace, or 0. The characters from `b` to a start `s` (with
-/// `b <= s`) are all whitespace if and only if `b` is at or after this end. The result
-/// has one entry for each start, not for each character, so that a long text costs no
-/// extra memory for each character.
 fn text_ends_before(chars: &[char], starts: &[usize]) -> Vec<usize> {
     let mut ends = Vec::with_capacity(starts.len());
     let mut end = 0;
     for (i, &c) in chars.iter().enumerate() {
-        // The starts are positions of `chars` in increasing order.
         if starts.get(ends.len()) == Some(&i) {
             ends.push(end);
         }
@@ -120,9 +101,7 @@ fn text_ends_before(chars: &[char], starts: &[usize]) -> Vec<usize> {
     ends
 }
 
-/// Whether the text of a PalmDOC book is an HTML document: Mobipocket Creator wrote such
-/// files, and Mobipocket Reader shows them as HTML. Such a book reads like a Mobipocket
-/// book, with its bookmarks as the table of contents.
+/// Mobipocket Creator wrote PalmDOC files that hold HTML, and Mobipocket Reader shows them as HTML.
 pub fn is_html(text: &str) -> bool {
     text.trim_start()
         .get(..5)
@@ -151,12 +130,9 @@ pub fn convert(section: &Section, file: &[u8]) -> Result<Book, ConvertError> {
     let starts = paragraph_starts(&chars);
     let start_set: BTreeSet<usize> = starts.iter().copied().collect();
 
-    // Where each bookmark anchor goes, and which paragraphs start a chapter. A bookmark
-    // with only whitespace before the next paragraph start goes to that start. A
-    // paragraph start is a character that is not whitespace, so the text from the
-    // previous start to the bookmark is all whitespace only if the bookmark is at that
-    // start, and then that start is also the next start. `text_ends` makes each test
-    // take the same time however much whitespace is before the bookmark.
+    // A bookmark with only whitespace before the next paragraph goes to the start of that
+    // paragraph.
+    // `text_ends` makes each test take the same time however much whitespace there is.
     let text_ends = text_ends_before(&chars, &starts);
     let mut anchors: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
     let mut chapter_starts: BTreeSet<usize> = BTreeSet::new();

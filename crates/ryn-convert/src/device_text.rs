@@ -1,31 +1,19 @@
-//! The text of a MOBI book as a Kindle counts it. A classic Kindle (firmware 1 to 4) gives
-//! the positions of its highlights and of the last reading in bytes of the uncompressed
-//! text of the MOBI 6 book. This module gives that text and the facts of the header that a
-//! device sync needs, without a conversion.
+//! A classic Kindle (firmware 1 to 4) gives the positions of its highlights in bytes of the
+//! uncompressed text of the MOBI 6 book.
 
 use crate::{ConvertError, mobi, pdb};
 
-/// The largest text of a book on an e-reader that [`mobi_text`] gives (64 MiB). The device
-/// code keeps several copies and maps of the text (its sections, its page breaks, the
-/// positions of its characters), about 5 bytes for each byte, and each step of a sync
-/// stays under 1 GiB. The largest book of `corpus/` has 2.4 MB of text. A longer text
-/// gives an error, and the book gets no placed highlights.
+/// The largest text of a device book. The device code needs about 5 bytes for each byte, and a step
+/// of a sync stays under 1 GiB.
 pub(crate) const MAX_DEVICE_TEXT: usize = 64 << 20;
 
-/// The text stream and the header facts of a MOBI 6 book (the MOBI 6 part of a combo
-/// file).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MobiText {
-    /// The uncompressed text of every text record, cut to the text length.
     pub text: Vec<u8>,
-    /// True if the text is UTF-8; else it is CP-1252.
     pub utf8: bool,
-    /// The text length of the PalmDOC header.
     pub text_length: u32,
     pub unique_id: Option<u32>,
-    /// The full name, else the Palm database name.
     pub title: Option<String>,
-    /// The authors of the EXTH header (type 100), in order.
     pub authors: Vec<String>,
 }
 
@@ -39,8 +27,6 @@ impl MobiText {
     }
 }
 
-/// Reads the text stream of the MOBI 6 book in `bytes`. A file with DRM gives
-/// [`ConvertError::Drm`]; a file that is not a MOBI or PalmDOC book gives an error.
 pub fn mobi_text(bytes: &[u8]) -> Result<MobiText, ConvertError> {
     let section = section(bytes)?;
     let pdb = section.0;
@@ -48,7 +34,6 @@ pub fn mobi_text(bytes: &[u8]) -> Result<MobiText, ConvertError> {
     let text = section.text_within(MAX_DEVICE_TEXT)?;
     Ok(MobiText {
         utf8: section.header.is_utf8(),
-        // The header reads this field from a `u32`.
         text_length: section.header.text_length as u32,
         unique_id: section.header.mobi.as_ref().map(|m| m.unique_id),
         title: section.full_name(),
@@ -62,7 +47,6 @@ pub fn mobi_text(bytes: &[u8]) -> Result<MobiText, ConvertError> {
     })
 }
 
-/// The header facts of a MOBI 6 book without its text: cheap for a list of books.
 pub fn mobi_facts(bytes: &[u8]) -> Result<MobiText, ConvertError> {
     let section = section(bytes)?;
     let pdb = section.0;
@@ -70,7 +54,6 @@ pub fn mobi_facts(bytes: &[u8]) -> Result<MobiText, ConvertError> {
     Ok(MobiText {
         text: Vec::new(),
         utf8: section.header.is_utf8(),
-        // The header reads this field from a `u32`.
         text_length: section.header.text_length as u32,
         unique_id: section.header.mobi.as_ref().map(|m| m.unique_id),
         title: section.full_name(),
@@ -83,8 +66,6 @@ pub fn mobi_facts(bytes: &[u8]) -> Result<MobiText, ConvertError> {
     })
 }
 
-/// The Palm database and the end of its first book: the `BOUNDARY` record of a combo
-/// file, else the end.
 fn section(bytes: &[u8]) -> Result<(pdb::Pdb<'_>, usize), ConvertError> {
     if !ryn_formats::palm::is_book(bytes) {
         return Err(ConvertError::Unsupported(

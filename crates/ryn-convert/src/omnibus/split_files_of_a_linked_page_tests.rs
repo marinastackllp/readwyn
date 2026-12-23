@@ -1,14 +1,7 @@
-//! A page that the reading order does not list goes into the new book of the chapter that
-//! links to it, with the files that the page uses, and its links follow the rule of the
-//! chapters (`resolve_in`).
-
 use super::super::pages_of_the_reading_order_tests::{XHTML, book, files_of, page, png, split_at};
 
-/// A drawing with a link to each chapter.
 const CHART: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><a href="ch1.xhtml"><text>One</text></a><a href="ch2.xhtml"><text>Two</text></a></svg>"#;
 
-/// The files of the first book of a split at two chapters. The first chapter links to a map
-/// outside the reading order, and `map` is the body of the map.
 fn book_with_the_map(map: &str) -> std::collections::BTreeMap<String, Vec<u8>> {
     let manifest = format!(
         r#"<item id="c1" href="ch1.xhtml" media-type="{XHTML}"/><item id="c2" href="ch2.xhtml" media-type="{XHTML}"/><item id="map" href="map.xhtml" media-type="{XHTML}"/><item id="key" href="key.xhtml" media-type="{XHTML}"/><item id="island" href="images/island.png" media-type="image/png"/><item id="sea" href="images/sea.png" media-type="image/png"/><item id="ship" href="images/ship.png" media-type="image/png"/><item id="chart" href="chart.svg" media-type="image/svg+xml"/><item id="css" href="map.css" media-type="text/css"/>"#
@@ -56,9 +49,7 @@ fn a_split_keeps_the_files_that_a_linked_page_uses() {
     let missing: Vec<&str> = [
         "OEBPS/images/island.png",
         "OEBPS/map.css",
-        // The style sheet of the map uses this image.
         "OEBPS/images/sea.png",
-        // The map links to this page, and the page shows the ship.
         "OEBPS/key.xhtml",
         "OEBPS/images/ship.png",
     ]
@@ -80,7 +71,6 @@ fn a_linked_page_loses_only_its_links_to_a_chapter_of_another_book() {
         map.contains(r#"<a href="ch1.xhtml#here">Back</a> <a>Next</a>"#),
         "{map}"
     );
-    // A drawing of the page follows the same rule.
     let chart = String::from_utf8(files["OEBPS/chart.svg"].clone()).unwrap();
     assert_eq!(chart, CHART.replace(r#" href="ch2.xhtml""#, ""));
 }

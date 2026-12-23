@@ -1,19 +1,3 @@
-//! The MOBI 6 writer on the 10 source EPUBs of the round trips. They hold footnotes,
-//! images, tables, poetry, deep tables of contents, and Tamil text, and two of them are
-//! larger than 2 MB.
-//!
-//! For each source EPUB:
-//!
-//! - Each section of the text stream has the canonical text of its spine document.
-//! - Readwyn's own converter reads the MOBI 6 file back to an EPUB 3 with the same
-//!   canonical text.
-//! - Each internal link of the EPUB reaches the same text position as a `filepos` link.
-//! - The cover is the cover, and each image is in the file byte for byte, or re-encoded
-//!   as a JPEG that a Kindle shows.
-//!
-//! `ebook_convert_reads_the_mobi6` runs calibre's `ebook-convert` as a black box. It is
-//! ignored by default; run it with `cargo test -p ryn-convert --test mobi_out -- --ignored`.
-
 mod support;
 
 use std::path::Path;
@@ -23,8 +7,6 @@ use ryn_convert::{MobiMeta, MobiOutput, epub_to_mobi6};
 use ryn_formats::{BookText, ChapterText};
 use support::{difference, parallel, source_epubs};
 
-/// The uncompressed text stream of a MOBI 6 file: the text records without their
-/// trailing entries, decompressed, cut to the text length.
 fn text_stream(bytes: &[u8]) -> Vec<u8> {
     let be16 = |at: usize| usize::from(ryn_parse::bytes::be_u16(bytes, at).unwrap());
     let be32 = |data: &[u8], at: usize| ryn_parse::bytes::be_u32(data, at).unwrap() as usize;
@@ -61,8 +43,6 @@ fn spine_texts(path: &Path) -> Vec<(String, String)> {
         .collect()
 }
 
-/// The canonical text of a book: the texts of its documents with text, joined by one
-/// space.
 fn book_text(chapters: &[(String, String)]) -> String {
     chapters
         .iter()
@@ -89,7 +69,6 @@ fn check(path: &Path) -> Vec<String> {
         output.bytes.len(),
         took.as_millis()
     );
-    // A 2 MB EPUB converts in well under a second in a release build.
     if !cfg!(debug_assertions) && size <= 3_000_000 && took > Duration::from_millis(500) {
         failures.push(format!("{name}: took {} ms", took.as_millis()));
     }
@@ -161,9 +140,7 @@ fn every_source_epub_converts_to_mobi6_with_the_same_text() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
-/// calibre's `ebook-convert` reads the MOBI 6 file as a black box: the EPUB that it
-/// writes has the canonical text of the source EPUB. calibre writes block boundaries
-/// in its own way, so the comparison ignores whitespace.
+/// calibre writes block boundaries in its own way, so the comparison ignores whitespace.
 #[test]
 #[ignore = "on request, the tools of the Mac: runs ebook-convert of calibre; run with --ignored"]
 fn ebook_convert_reads_the_mobi6() {
@@ -177,7 +154,6 @@ fn ebook_convert_reads_the_mobi6() {
         let path = entry.path();
         let (output, _) = write(&path);
         let dir = tempfile::tempdir().unwrap();
-        // The MOBI 6 file stays in the cache for a look with other tools.
         let mobi = support::cache().join(format!("mobi6-{}.mobi", support::sha256(&entry.bytes())));
         let epub = dir.path().join("book.epub");
         support::write_atomic(&mobi, &output.bytes);

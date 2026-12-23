@@ -1,15 +1,3 @@
-//! Converts a Mobipocket book (MOBI 1 to 6, and the MOBI 6 part of a combo file) and a
-//! PalmDOC book.
-//!
-//! The text of a Mobipocket book is one HTML document. Links name a byte offset in the
-//! decompressed text (`<a filepos="0000012345">`), images name their record
-//! (`<img recindex="00003">`), and `<mbp:pagebreak/>` starts a new page. The NCX index,
-//! if any, holds the table of contents as byte offsets and labels.
-//!
-//! The converter puts an empty anchor at each byte offset that a link or a table-of-
-//! contents entry names, parses the document, splits it into chapters at the page
-//! breaks, cleans each chapter, and points each link at the anchor.
-
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use crate::ConvertError;
@@ -22,19 +10,13 @@ use crate::html::{self, Cleaner, Document, Element, Node};
 use crate::indx::Index;
 use crate::mobi::{NO_INDEX, Section};
 
-/// The prefix of the IDs of the anchors that the converter adds.
 pub const ANCHOR: &str = "ryn-fp";
 
-/// A chapter that holds more text than this is split before a block element.
+/// A longer chapter is split before a block element.
 const MAX_CHAPTER_TEXT: usize = 120_000;
 
-/// The most chapters that [`build_parts`] makes of one document (10,000). Each page
-/// break starts a chapter, and each chapter is a file of the converted EPUB: a crafted
-/// text with a page break after each of 100,000 short paragraphs gives more files than
-/// an EPUB reader opens. With more parts, each chapter joins
-/// parts that follow one another, so the whole text stays. The books of `corpus/` have
-/// at most some hundred chapters; the largest text that a MOBI book holds
-/// ([`crate::mobi::MAX_TEXT`]) splits into about 2,200 chapters at [`MAX_CHAPTER_TEXT`].
+/// With more parts, a chapter joins parts that follow one another. A crafted text can ask for more
+/// files than a reader opens; the longest MOBI text splits into about 2,200 chapters.
 pub(crate) const MAX_PARTS: usize = 10_000;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -45,32 +27,21 @@ pub struct NcxEntry {
     pub parent: Option<usize>,
 }
 
-/// The longest label of a table-of-contents entry, in bytes of the file (1 KiB), while
-/// the labels of the book are within [`MAX_TOC_LABELS`]. A real label is a chapter title
-/// of some ten bytes. Many entries can name one CNCX string of megabytes, so a copy of
-/// the whole string for each entry fills the memory. A longer label is cut.
+/// In bytes. A longer label is cut: many entries can name one string of megabytes.
 pub(crate) const MAX_TOC_LABEL: usize = 1024;
 
-/// The bytes of the labels of one table of contents that are cut at [`MAX_TOC_LABEL`]
-/// (8 MiB). After them, each label is cut at [`MIN_TOC_LABEL`]. A Bible with an entry for
-/// each verse has about 31,000 labels of some ten bytes: about 1 MB.
+/// The bytes of the labels of a book before the cut goes to [`MIN_TOC_LABEL`]. A Bible with an
+/// entry for each verse has about 1 MB.
 pub(crate) const MAX_TOC_LABELS: usize = 8 << 20;
 
-/// The longest label of a table-of-contents entry after the labels of the book have
-/// used [`MAX_TOC_LABELS`] (64 bytes).
 pub(crate) const MIN_TOC_LABEL: usize = 64;
 
-/// The labels of one table of contents, within [`MAX_TOC_LABEL`] each and
-/// [`MAX_TOC_LABELS`] in all.
 #[derive(Debug, Default)]
 pub(crate) struct TocLabels {
     used: usize,
 }
 
 impl TocLabels {
-    /// The label of the bytes `bytes` of the file: decoded, cut at a character
-    /// boundary, and trimmed. The label does not count against the budget until
-    /// [`TocLabels::keep`] keeps it.
     pub(crate) fn label(&self, section: &Section, bytes: &[u8]) -> String {
         let cap = if self.used.saturating_add(MAX_TOC_LABEL) <= MAX_TOC_LABELS {
             MAX_TOC_LABEL
@@ -79,7 +50,6 @@ impl TocLabels {
         };
         let was_cut = bytes.len() > cap;
         let decoded = section.decode(bytes.get(..cap).unwrap_or(bytes));
-        // A cut inside a character of UTF-8 decodes to U+FFFD at the end.
         let decoded = if was_cut {
             decoded.trim_end_matches('\u{FFFD}')
         } else {
@@ -89,17 +59,11 @@ impl TocLabels {
         cut(decoded.trim(), cap).trim_end().to_owned()
     }
 
-    /// Counts `label`, a label of the table of contents, against the budget.
     pub(crate) fn keep(&mut self, label: &str) {
         self.used = self.used.saturating_add(label.len());
     }
 }
 
-/// Reads the NCX index: the byte offset (tag 1), the label (tag 3), the depth (tag 4),
-/// and the parent (tag 21) of each entry. At most [`MAX_TOC_ENTRIES`] entries, and
-/// labels within [`TocLabels`]. An entry with the offset and the label of an earlier
-/// entry is left out, and a child of it becomes a child of the earlier entry: a crafted
-/// index can repeat one entry 100,000 times.
 pub fn read_ncx(section: &Section) -> Result<Vec<NcxEntry>, ConvertError> {
     let Some(mobi) = &section.header.mobi else {
         return Ok(Vec::new());
@@ -113,15 +77,8 @@ pub fn read_ncx(section: &Section) -> Result<Vec<NcxEntry>, ConvertError> {
     }))
 }
 
-/// The entries of the NCX index `index` of a MOBI 6 or a KF8 book. `place` gives the
-/// offset of an entry in the text, or `None` for an entry without a place, which is left
-/// out. At most [`MAX_TOC_ENTRIES`] entries, and labels within [`TocLabels`].
-///
-/// An entry with the offset and the label of an earlier entry is left out, and a child of
-/// it becomes a child of the earlier entry. An entry that names the CNCX string of an
-/// earlier entry at the same offset repeats that entry before its label is cut: else the
-/// labels of the repeats use up [`MAX_TOC_LABELS`], and the later repeats get a shorter
-/// label that differs from the first one.
+/// Find a repeat by its CNCX string before the label is cut: else the repeats use up
+/// [`MAX_TOC_LABELS`], and a later one gets a shorter label that differs from the first.
 pub(crate) fn ncx_entries(
     section: &Section,
     index: &Index<'_>,
@@ -129,11 +86,7 @@ pub(crate) fn ncx_entries(
 ) -> Vec<NcxEntry> {
     let mut out: Vec<NcxEntry> = Vec::new();
     let mut labels = TocLabels::default();
-    // For each entry of the index: its place in `out`, or the place of the earlier entry
-    // that it repeats.
     let mut places: Vec<Option<usize>> = Vec::with_capacity(index.entries.len());
-    // The entry of `out` for each offset and CNCX string (tag 3), and for each offset and
-    // label.
     let mut seen_strings: HashMap<(usize, Option<u64>), usize> = HashMap::new();
     let mut seen: HashMap<(usize, String), usize> = HashMap::new();
     for entry in &index.entries {
@@ -210,9 +163,6 @@ fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
     haystack.windows(needle.len()).position(|w| w == needle)
 }
 
-/// Where an anchor for the byte offset `target` goes: at the start of the tag that holds
-/// the offset, after a page break that starts at the offset, and never inside a UTF-8
-/// sequence.
 pub(crate) fn anchor_place(text: &[u8], tags: &[(usize, usize)], target: usize) -> usize {
     let mut at = target.min(text.len());
     let i = tags.partition_point(|&(start, _)| start <= at);
@@ -222,7 +172,6 @@ pub(crate) fn anchor_place(text: &[u8], tags: &[(usize, usize)], target: usize) 
             at = start;
         }
     }
-    // A page break at the offset: after it, so the anchor starts the next chapter.
     loop {
         let rest = &text[at..];
         let lower: Vec<u8> = rest.iter().take(16).map(u8::to_ascii_lowercase).collect();
@@ -241,8 +190,6 @@ pub(crate) fn anchor_place(text: &[u8], tags: &[(usize, usize)], target: usize) 
     at
 }
 
-/// The byte ranges of the tags of the text: from `<` to after `>`, with quoted attribute
-/// values skipped.
 pub(crate) fn tag_ranges(text: &[u8]) -> Vec<(usize, usize)> {
     let mut out = Vec::new();
     let mut i = 0;
@@ -260,7 +207,6 @@ pub(crate) fn tag_ranges(text: &[u8]) -> Vec<(usize, usize)> {
                     }
                     (None, b'>') => break,
                     (None, b'<') => {
-                        // A `<` that starts another tag: this was not a tag.
                         i -= 1;
                         break;
                     }
@@ -275,13 +221,9 @@ pub(crate) fn tag_ranges(text: &[u8]) -> Vec<(usize, usize)> {
     out
 }
 
-/// The place of each offset of `offsets` ([`anchor_place`]): each place with its offsets
-/// in order.
-///
-/// `anchor_place` moves an offset forward only over a run of page breaks or over the rest
-/// of a character, and every offset from that offset up to its place has the same place.
-/// The offsets come in order, so an offset before the last place shares it. A place for
-/// each offset of a run of 65,000 page breaks would take quadratic time.
+/// `anchor_place` moves an offset forward only over page breaks or the rest of a character, so each
+/// offset before the last place shares it. A call for each offset of 65,000 page breaks takes
+/// quadratic time.
 pub(crate) fn anchor_places(text: &[u8], offsets: &BTreeSet<usize>) -> BTreeMap<usize, Vec<usize>> {
     let tags = tag_ranges(text);
     let mut places: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
@@ -297,7 +239,6 @@ pub(crate) fn anchor_places(text: &[u8], offsets: &BTreeSet<usize>) -> BTreeMap<
     places
 }
 
-/// Puts an empty anchor `<a id="ryn-fp<offset>"></a>` at each target offset.
 pub fn insert_anchors(text: &[u8], targets: &BTreeSet<usize>) -> Vec<u8> {
     let places = anchor_places(text, targets);
     let mut out = Vec::with_capacity(text.len() + targets.len() * 32);
@@ -313,7 +254,6 @@ pub fn insert_anchors(text: &[u8], targets: &BTreeSet<usize>) -> Vec<u8> {
     out
 }
 
-/// What a page break or a size limit does to the chapters.
 fn split_kind(e: &Element) -> html::Split {
     if e.name == "pagebreak" && e.start_safe {
         html::Split::Marker
@@ -327,8 +267,7 @@ fn split_kind(e: &Element) -> html::Split {
 // Not UI text: a detail of the converter, for developers.
 const SIZE_SPLIT: &str = "\u{0}size-split";
 
-/// Marks block elements where a chapter that is too long is split. A chapter starts
-/// before a block element, which has a gap at its start, so the split adds no gap.
+/// Split only before a block element: it has a gap at its start, so the split adds none.
 fn mark_size_splits(nodes: &mut [Node]) {
     let mut count = 0usize;
     fn walk(nodes: &mut [Node], count: &mut usize) {
@@ -352,47 +291,29 @@ fn mark_size_splits(nodes: &mut [Node]) {
     walk(nodes, &mut count);
 }
 
-/// The most bytes of head data that the chapters of one document repeat in all (16 MiB):
-/// the copies of the `style` elements, and the copies of the title, the language, and
-/// the `body` attributes. Each chapter repeats them, so a crafted book with a large
-/// value and many page breaks would make a copy of it for each chapter: a file of 2 MB
-/// could ask for many GB. No MOBI 6 book of `corpus/` has a `style`
-/// element, and its titles have fewer than 200 bytes.
+/// The bytes of styles, title, language, and `body` attributes that all chapters repeat. A crafted
+/// file of 2 MB could ask for many GB.
 const MAX_HEAD_COPIES: usize = 16 << 20;
 
-/// The shared style sheet of the `style` elements, relative to [`DIR`].
 pub(crate) const SHARED_STYLES: &str = "styles/book.css";
 
-/// The most bytes of one value (the title, the language, or a `body` attribute) that
-/// each chapter of a document repeats, if the chapters are few (4 KiB).
+/// The bytes of one title, language, or `body` attribute that each chapter repeats.
 const MAX_HEAD_VALUE: usize = 4096;
 
-/// The least cap of one value that each chapter repeats, if the chapters are many (64
-/// bytes). With a title of 200 bytes, the cap cuts the title only in a document of more
-/// than 80,000 chapters.
 const MIN_HEAD_VALUE: usize = 64;
 
-/// The longest language tag (the language, and the `lang`, `xml:lang`, and `dir` of the
-/// `body`) that each chapter repeats (64 bytes). BCP 47 (RFC 5646, 4.4.1) asks for room
-/// for tags of 35 characters; the tags of the books of `corpus/` have a few characters.
-/// A longer value is no tag that a reading system knows: the chapters leave it out. The
-/// metadata of the book keeps the language.
+/// A longer tag is left out of the chapters. BCP 47 (RFC 5646, 4.4.1) asks for room for 35
+/// characters.
 pub(crate) const MAX_LANG_TAG: usize = 64;
 
-/// The longest `class` of the `body` that each chapter repeats (256 bytes). A real
-/// `body` names a few classes. A longer class list is left out, not cut, so that no
-/// chapter gets a part of a class name.
+/// A longer class list is left out, not cut, so that no chapter gets a part of a class name.
 const MAX_BODY_CLASS: usize = 256;
 
-/// Whether the chapters of a document link one shared style sheet
-/// ([`shared_style_sheet`]) instead of a copy each of these `style` elements.
 pub(crate) fn shares_styles(styles: &[String], chapters: usize) -> bool {
     let bytes: usize = styles.iter().map(String::len).sum();
     bytes.saturating_mul(chapters) > MAX_HEAD_COPIES
 }
 
-/// The shared style sheet that holds these `style` elements, cleaned as the writer of a
-/// chapter cleans a `style` element.
 pub(crate) fn shared_style_sheet(styles: &[String]) -> Resource {
     let mut css = String::new();
     for style in styles {
@@ -410,9 +331,6 @@ fn shared_styles_link() -> String {
     relative(&format!("{DIR}{TEXT}"), &format!("{DIR}{SHARED_STYLES}"))
 }
 
-/// The shared style sheet of the `style` elements of `head`, if the chapters of `parts`
-/// link it. Each caller of [`build_parts`] adds it to the resources of the book. It
-/// follows from the links of the chapters, so the link and the file cannot disagree.
 pub(crate) fn shared_styles(parts: &Parts, head: &html::Head) -> Option<Resource> {
     let link = shared_styles_link();
     parts
@@ -422,14 +340,10 @@ pub(crate) fn shared_styles(parts: &Parts, head: &html::Head) -> Option<Resource
         .then(|| shared_style_sheet(&head.styles))
 }
 
-/// The cap of one value that each of `chapters` chapters repeats: [`MAX_HEAD_COPIES`]
-/// shared by the chapters, at least [`MIN_HEAD_VALUE`] and at most
-/// [`MAX_HEAD_VALUE`].
 pub(crate) fn head_cap(chapters: usize) -> usize {
     (MAX_HEAD_COPIES / chapters.max(1)).clamp(MIN_HEAD_VALUE, MAX_HEAD_VALUE)
 }
 
-/// At most `cap` bytes of `text`, cut at a character boundary.
 pub(crate) fn cut(text: &str, cap: usize) -> &str {
     if text.len() <= cap {
         return text;
@@ -441,20 +355,13 @@ pub(crate) fn cut(text: &str, cap: usize) -> &str {
     &text[..end]
 }
 
-/// The parts of a document after the split, with the chapter path of each.
 pub(crate) struct Parts {
     pub chapters: Vec<Chapter>,
-    /// Anchor or element ID before cleaning -> (chapter index, ID after cleaning).
+    /// ID before the cleaning -> (chapter index, ID after the cleaning).
     pub ids: HashMap<String, (usize, String)>,
 }
 
-/// Splits, cleans, and links the chapters of one document. `fix` rewrites the links and
-/// images of each element before the cleaning, and `link` turns an href that names an ID
-/// of the book (`#id`) into the ID.
-///
-/// If the `style` elements of `head` are too large to copy into each chapter, the
-/// chapters link one shared style sheet: the caller adds [`shared_styles`] to the
-/// resources of the book.
+/// The caller adds [`shared_styles`] to the resources of the book.
 pub(crate) fn build_parts(
     nodes: Vec<Node>,
     head: &html::Head,
@@ -465,8 +372,6 @@ pub(crate) fn build_parts(
     let mut nodes = nodes;
     mark_size_splits(&mut nodes);
     let pieces = html::split(nodes, &split_kind);
-    // Drop parts with no text, no image, and no ID; move IDs of a part without content
-    // into the next part.
     let mut kept: Vec<Vec<Node>> = Vec::new();
     let mut carry: Vec<Node> = Vec::new();
     for piece in pieces {
@@ -496,8 +401,6 @@ pub(crate) fn build_parts(
     if kept.is_empty() {
         kept.push(Vec::new());
     }
-    // Too many parts: each chapter joins the same count of parts that follow one another,
-    // so that the whole text stays (see `MAX_PARTS`).
     if kept.len() > MAX_PARTS {
         let group = kept.len().div_ceil(MAX_PARTS);
         let mut joined: Vec<Vec<Node>> = Vec::with_capacity(MAX_PARTS);
@@ -513,8 +416,6 @@ pub(crate) fn build_parts(
         }
         kept = joined;
     }
-    // Each chapter holds a copy of the `style` elements, unless the copies would be too
-    // large: then each chapter links one shared style sheet (see `shared_styles`).
     let shared = shares_styles(&head.styles, kept.len());
     let mut stylesheets = stylesheets.to_vec();
     let styles = if shared {
@@ -523,8 +424,6 @@ pub(crate) fn build_parts(
     } else {
         head.styles.clone()
     };
-    // Each chapter also repeats the title, the language, and the `body` attributes: each
-    // within a cap that shrinks as the chapters grow (see `MAX_HEAD_COPIES`).
     let cap = head_cap(kept.len());
     let title = cut(title, cap);
     let lang = lang.filter(|l| l.len() <= cap.min(MAX_LANG_TAG));
@@ -566,7 +465,6 @@ pub(crate) fn build_parts(
     Parts { chapters, ids }
 }
 
-/// The `body` attributes that EPUB 3 keeps.
 pub fn body_attributes(attrs: &[(String, String)]) -> Vec<(String, String)> {
     attrs
         .iter()
@@ -589,10 +487,6 @@ fn has_media(nodes: &[Node]) -> bool {
     })
 }
 
-/// Points each `#id` link of the chapters at the chapter that holds the ID. A link to an
-/// ID that no chapter has, or to a file that the book does not have, loses its href. An
-/// image whose file the book does not have (`resources` holds the paths relative to
-/// [`DIR`]) becomes an empty `span`.
 pub(crate) fn link_parts(parts: &mut Parts, resources: &HashSet<String>) {
     let ids = &parts.ids;
     let paths: Vec<String> = parts.chapters.iter().map(|c| c.path.clone()).collect();
@@ -643,7 +537,6 @@ pub(crate) fn link_parts(parts: &mut Parts, resources: &HashSet<String>) {
     }
 }
 
-/// A link to another site or a mail address.
 pub(crate) fn is_external(href: &str) -> bool {
     let lower = href.trim().to_ascii_lowercase();
     ["http:", "https:", "mailto:", "ftp:", "tel:"]
@@ -651,42 +544,28 @@ pub(crate) fn is_external(href: &str) -> bool {
         .any(|s| lower.starts_with(s))
 }
 
-/// The href (relative to [`DIR`]) of an ID before cleaning.
 pub(crate) fn href_of(parts: &Parts, id: &str) -> Option<String> {
     let (index, new) = parts.ids.get(id)?;
     Some(format!("{}#{new}", parts.chapters[*index].path))
 }
 
-/// The most table-of-contents entries that [`nest`] keeps (100,000). A long real table
-/// of contents, for example a Bible with an entry for each verse, has about 31,000
-/// entries; the books of `corpus/` have at most a few hundred. An NCX entry takes a few
-/// bytes of the file, so a crafted file of a few MB can name millions.
-/// The entries after this count are dropped.
+/// The entries after this count are dropped. A Bible with an entry for each verse has about 31,000.
 pub const MAX_TOC_ENTRIES: usize = 100_000;
 
-/// The deepest nesting of the table of contents that [`nest`] makes (64 levels). Real
-/// tables of contents nest a few levels. The writers of the NCX and of the navigation
-/// document, and the drop of the tree, recurse once for each level, so a crafted chain
-/// of entries could overflow the stack. An entry that would be
-/// deeper goes on the deepest level, after the entry before it.
+/// The writers and the drop of the tree recurse for each level, so a crafted chain of entries could
+/// overflow the stack.
 pub const MAX_TOC_DEPTH: usize = 64;
 
-/// Nests flat entries by their parent index, or else by their depth. The time is linear
-/// in the count of entries. At most [`MAX_TOC_ENTRIES`] entries and [`MAX_TOC_DEPTH`]
-/// levels.
 pub fn nest(entries: Vec<(TocEntry, u64, Option<usize>)>) -> Vec<TocEntry> {
     let mut entries = entries;
     entries.truncate(MAX_TOC_ENTRIES);
     let by_parent = entries.iter().any(|(_, _, p)| p.is_some());
     let count = entries.len();
-    // The parent of each entry: always an entry before it.
     let mut parents: Vec<Option<usize>> = Vec::with_capacity(count);
-    // The level of each entry: 0 for an entry at the top.
     let mut levels: Vec<usize> = Vec::with_capacity(count);
     if by_parent {
         for (i, (_, _, p)) in entries.iter().enumerate() {
             let mut parent = p.filter(|&p| p < i);
-            // Too deep: a child of the parent of the named parent, after it.
             if let Some(p) = parent
                 && levels[p] + 1 >= MAX_TOC_DEPTH
             {
@@ -696,13 +575,11 @@ pub fn nest(entries: Vec<(TocEntry, u64, Option<usize>)>) -> Vec<TocEntry> {
             parents.push(parent);
         }
     } else {
-        // The open path from the top: the index and the depth of each entry on it.
         let mut path: Vec<(usize, u64)> = Vec::new();
         for (i, (_, depth, _)) in entries.iter().enumerate() {
             while path.last().is_some_and(|&(_, d)| d >= *depth) {
                 path.pop();
             }
-            // Too deep: a sibling of the deepest entry of the path, after it.
             if path.len() >= MAX_TOC_DEPTH {
                 path.pop();
             }
@@ -718,7 +595,6 @@ pub fn nest(entries: Vec<(TocEntry, u64, Option<usize>)>) -> Vec<TocEntry> {
             children[p].push(i);
         }
     }
-    // Built from the end: each child comes after its parent, so it is complete first.
     let mut nodes: Vec<Option<TocEntry>> = entries.into_iter().map(|(e, _, _)| Some(e)).collect();
     for i in (0..count).rev() {
         if children[i].is_empty() {
@@ -753,7 +629,6 @@ pub(crate) fn convert_with(
     convert_html(section, file, &source, &ncx)
 }
 
-/// Converts the decoded HTML of a Mobipocket book, with the anchors in place.
 pub(crate) fn convert_html(
     section: &Section,
     file: &[u8],
@@ -901,7 +776,6 @@ pub(crate) fn convert_html(
     })
 }
 
-/// The cover image: the image that EXTH 201 names, else the thumbnail of EXTH 202.
 pub fn cover_path(section: &Section, image_paths: &HashMap<usize, String>) -> Option<String> {
     [201, 202].into_iter().find_map(|kind| {
         let offset = section.header.exth_u32(kind)?;
@@ -911,8 +785,6 @@ pub fn cover_path(section: &Section, image_paths: &HashMap<usize, String>) -> Op
     })
 }
 
-/// The links of the table-of-contents page that the guide names, as the table of
-/// contents.
 fn toc_page_links(parts: &Parts, reference: &Element) -> Vec<TocEntry> {
     let Some(pos) = reference
         .attr("filepos")
@@ -969,7 +841,6 @@ fn toc_page_links(parts: &Parts, reference: &Element) -> Vec<TocEntry> {
     out
 }
 
-/// Removes `x/../` segments from a path.
 fn normalize(path: &str) -> String {
     let mut parts: Vec<&str> = Vec::new();
     for p in path.split('/') {

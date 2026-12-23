@@ -4,8 +4,6 @@ use crate::mobi::tests::record0;
 use crate::mobi6::{MAX_TOC_LABEL, MAX_TOC_LABELS};
 use crate::pdb::{Pdb, tests::pdb};
 
-/// A KF8 book with one part of one skeleton and an NCX index with these entries: tag 1
-/// is the position, tag 3 the label in `cncx`.
 fn book(entries: &[TestEntry<'_>], cncx: &[&[u8]]) -> Vec<u8> {
     let text = b"<html><body><p>Zoo text.</p></body></html>".to_vec();
     let skeleton: TestEntry<'_> = ("S", vec![(1, vec![0]), (6, vec![0, text.len() as u64])]);
@@ -30,9 +28,6 @@ fn ncx_of(data: &[u8]) -> Vec<Kf8Entry> {
     read_ncx(&section, &assembled)
 }
 
-/// NCX labels that share one string, in a KF8 book: each entry
-/// names the same CNCX string of 1 MiB. A copy of the whole string for each entry fills
-/// the memory.
 #[test]
 fn sec_a_long_kf8_ncx_label_is_cut() {
     let long = "L".repeat(1 << 20);
@@ -48,7 +43,6 @@ fn sec_a_long_kf8_ncx_label_is_cut() {
     );
 }
 
-/// Repeats of one entry at one position give one entry of the table of contents.
 #[test]
 fn sec_repeats_of_one_kf8_ncx_entry_give_one_entry() {
     let repeats = MAX_TOC_LABELS / MAX_TOC_LABEL + 100;

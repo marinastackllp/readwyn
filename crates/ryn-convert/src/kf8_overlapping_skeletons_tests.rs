@@ -5,8 +5,6 @@ use crate::pdb::{Pdb, tests::pdb};
 
 const SKELETON_INDEX: u32 = 2;
 
-/// Builds a KF8 book: record 0, one uncompressed text record, and the skeleton index.
-/// The book has no fragment index and no FDST record, so flow 0 is the whole text.
 fn book_with_skeletons(text: &[u8], skeletons: &[TestEntry<'_>]) -> Vec<u8> {
     let fields: Vec<(usize, u32)> = vec![(0x24, 8), (0xFC, SKELETON_INDEX)];
     let mut records = vec![Vec::new(), text.to_vec()];
@@ -24,7 +22,6 @@ fn sec_overlapping_kf8_skeletons_stay_within_flow_0() {
     let data = book_with_skeletons(&text, &skeletons);
     let pdb = Pdb::parse(&data).unwrap();
     let section = Section::new(&pdb, 0, pdb.record_count()).unwrap();
-    // Every entry of the index must read as a skeleton, or the test proves nothing.
     let mobi = section.header.mobi.as_ref().unwrap();
     assert_eq!(
         Index::read(&section, mobi.skeleton_index)

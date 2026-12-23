@@ -1,18 +1,3 @@
-//! Converts a PDF to EPUB 3: reflows the text of the pages into paragraphs, headings,
-//! and images, with a table of contents from the outline and internal links from the
-//! link annotations.
-//!
-//! The steps:
-//!
-//! 1. `ryn_formats::pdf` runs the content streams of each page: positioned text spans,
-//!    images, and links.
-//! 2. [`layout`] groups the spans of each page into lines and puts them in reading
-//!    order, column by column.
-//! 3. [`flow`] removes running headers, running footers, and page numbers, joins lines
-//!    into paragraphs across pages, finds headings, and joins hyphenated words.
-//! 4. This module writes the chapters, the images, the table of contents, and the
-//!    metadata.
-
 pub(crate) mod flow;
 pub(crate) mod layout;
 pub(crate) mod png;
@@ -34,16 +19,11 @@ use crate::parallel::{parallel_map, threads};
 use flow::{Block, FlowImage, Kind, Run};
 use layout::{Line, Piece, Script};
 
-/// A cover image covers at least this share of the first page. If no image of page 1
-/// covers it, the book has no cover image.
 const COVER_SHARE: f64 = 0.8;
-/// A chapter file holds about this many characters at most.
+/// In bytes of UTF-8.
 const CHAPTER_SIZE: usize = 150_000;
-/// The most chapter starts that the outline or the headings give: 2,000. With more
-/// starts, only every nth start begins a chapter, so that the starts make at most this
-/// many chapters; the table of contents still points to each start. A PDF of 100,000
-/// pages that each start with a heading made 100,000 chapter files, past the limits of
-/// the reader. A real book has some dozen chapters, a long reference work some hundred.
+/// Without a limit, a PDF of 100,000 pages that each start with a heading makes 100,000 files, past
+/// the limits of the reader.
 const MAX_CHAPTERS: usize = 2_000;
 // Not UI text: a text of the converted book file, not of the UI.
 const STYLE: &str = "\
@@ -56,51 +36,28 @@ h1, h2, h3, h4, h5, h6 { text-align: center; }
 ";
 const STYLE_PATH: &str = "styles/pdf.css";
 
-// The budgets of the images of one conversion. A small hostile PDF
-// can declare thousands of large images with empty streams (the decoder pads each to
-// its declared size), or a chain of filters that inflates a few bytes into hundreds of
-// megabytes of "JPEG" data. In the PDFs of `corpus/pdf/`, the decoded images hold at
-// most 288 Mpx in one book and at most 72 px for each byte of the file, and a JPEG holds
-// at most 0.7 bytes a pixel. Each budget is far above that.
+// A small hostile PDF can declare thousands of large empty images, or inflate a few bytes to
+// hundreds of megabytes of "JPEG" data. In `corpus/pdf/`, one book has at most 288 Mpx and 72 px
+// for each byte of the file, and a JPEG at most 0.7 bytes a pixel.
 
-/// The images decode in parallel in runs of at most this many; the budgets apply after
-/// each run.
 const IMAGE_RUN: usize = 16;
-/// The declared pixels (with their soft masks) of the images of one run: 64 Mi, the
-/// pixels of the largest image that the PDF reader decodes. An image takes some bytes
-/// for each pixel while it decodes (its data, its samples, its pixels, and its PNG), so
-/// 16 images at that size, decoded at one time, needed some GiB. A run ends before an
-/// image that would take it over this count, and an image at the limit decodes alone. A
-/// real page image (a scan at 300 dpi) has some Mpx, so its runs stay full.
+/// The pixels of the largest image that the PDF reader decodes. 16 such images at one time need
+/// some GiB.
 const MAX_RUN_PIXELS: u64 = 64 << 20;
-/// The images of one conversion that get a file: 10,000. Each image is a file of the
-/// converted book and an element of a chapter; a PDF of 100,000 images of one pixel made
-/// a book that the reader could not open within its limits. A book of 2,000 scanned
-/// pages has 2,000 images.
+/// The reader cannot open a book of 100,000 images within its limits. A book of 2,000 scanned pages
+/// has 2,000.
 const MAX_IMAGE_FILES: usize = 10_000;
 // Not UI text: a detail of the converter, for developers.
 const OVER_LIMIT: &str = "the images of the PDF are over the limit of one conversion";
-/// One conversion decodes at most the larger of this many pixels...
 const MIN_IMAGE_PIXELS: u64 = 1 << 30;
-/// ...and this many pixels for each byte of the file.
 const IMAGE_PIXELS_PER_BYTE: u64 = 2048;
-/// One conversion reads and keeps at most the larger of this many bytes of image
-/// data...
 const MIN_IMAGE_BYTES: u64 = 1 << 30;
-/// ...and this many bytes for each byte of the file.
 const IMAGE_BYTES_PER_BYTE: u64 = 8;
-/// A JPEG that passes through holds at most the larger of this many bytes...
 const MIN_JPEG_LIMIT: u64 = 8 << 20;
-/// ...and this many bytes for each pixel of its declared size.
 const JPEG_BYTES_PER_PIXEL: u64 = 8;
 
-/// The most rectangle tests that the search for the links of the pieces of one page
-/// makes. A piece tests only the links at its height, in the order
-/// of the page, and stops at the first link that covers it. On a real page a few links
-/// share a height, so even an index page of thousands of pieces and links needs some
-/// tens of thousands of tests. A hostile page can hold up to 500,000 link annotations
-/// (the limit of the PDF reader) at one height that cover no piece, and spans without a
-/// limit; after this many tests the rest of the pieces of the page get no link.
+/// The rectangle tests for the links of one page. A real index page needs some tens of thousands; a
+/// hostile page can hold 500,000 links at one height.
 const MAX_LINK_CHECKS: usize = 20_000_000;
 
 pub(crate) struct Converted {
@@ -113,8 +70,6 @@ struct ImageFile {
     bytes: Vec<u8>,
 }
 
-/// A text dump of the lines of some pages in reading order, with their columns, for
-/// debugging the layout: `page column [x0-x1] baseline size | text`.
 pub fn dump_lines(bytes: &[u8], first: usize, last: usize) -> Result<String, ConvertError> {
     use std::fmt::Write;
     let document = PdfDocument::load(bytes).map_err(|e| ConvertError::corrupt(e.to_string()))?;
@@ -148,8 +103,6 @@ pub fn is_pdf(bytes: &[u8]) -> bool {
 
 pub(crate) fn convert(bytes: &[u8]) -> Result<Converted, ConvertError> {
     std::thread::scope(|scope| {
-        // The identifier hashes the whole file, beside the conversion. If the thread does
-        // not start, the conversion hashes the file when it needs the identifier.
         let uid = std::thread::Builder::new()
             .spawn_scoped(scope, || uuid_for(bytes))
             .ok();
@@ -201,7 +154,6 @@ fn convert_with(bytes: &[u8], uid: impl FnOnce() -> String) -> Result<Converted,
         lines.push(page_lines);
     }
 
-    // Images: each XObject once, each inline image of a page once, decoded in parallel.
     let mut keys: Vec<(usize, ImageSource)> = Vec::new();
     let mut key_index: HashMap<(usize, ImageSource), usize> = HashMap::new();
     let key_of = |page: usize, source: &ImageSource| match source {
@@ -220,8 +172,6 @@ fn convert_with(bytes: &[u8], uid: impl FnOnce() -> String) -> Result<Converted,
     let decoded = decode_images(&document, &pages, &keys, bytes.len());
     let mut files: Vec<ImageFile> = Vec::new();
     let mut file_of_key: Vec<Option<usize>> = Vec::with_capacity(keys.len());
-    // The images after a limit of the conversion get one note together: a file of many
-    // images must not make a note for each.
     let mut over_limit = 0usize;
     for ((page, _), result) in keys.iter().zip(decoded) {
         match result {
@@ -275,20 +225,15 @@ fn convert_with(bytes: &[u8], uid: impl FnOnce() -> String) -> Result<Converted,
         }
     }
 
-    // The page contents are large and are not needed any more: they are freed on
-    // another thread while the text flows. If the thread cannot start, they are freed here.
     let _ = std::thread::Builder::new().spawn(move || drop(pages));
     let markers = flow::remove_furniture(&mut lines);
     let body = flow::body_size(&lines);
     let mut blocks = flow::blocks(lines, &flow_images, &markers, body);
-    // An image drawn more than once on one page shows once there.
     let mut shown: HashSet<(usize, usize)> = HashSet::new();
     blocks.retain(|b| match b.kind {
         Kind::Image(i) => shown.insert((b.page, i)),
         _ => true,
     });
-    // A PDF without text, for example a scan, does not convert, also if its pages draw
-    // images (`docs/information/conversion.md`, "Change the PDF converter").
     let has_text = blocks.iter().any(|b| {
         !matches!(b.kind, Kind::Image(_))
             && b.lines
@@ -315,7 +260,6 @@ fn convert_with(bytes: &[u8], uid: impl FnOnce() -> String) -> Result<Converted,
 
     let dictionary = flow::dictionary(&blocks);
     let metadata = document.metadata().unwrap_or_default();
-    // The title gets the clean text rule.
     let title = metadata
         .title
         .as_deref()
@@ -331,7 +275,6 @@ fn convert_with(bytes: &[u8], uid: impl FnOnce() -> String) -> Result<Converted,
         .unwrap_or_else(|| "Untitled".to_owned());
     let lang = metadata.languages.first().cloned();
 
-    // Chapter starts: the targets of top-level outline entries, else the top headings.
     let mut starts: HashSet<usize> = toc_targets
         .iter()
         .filter(|t| t.0 == 0)
@@ -374,14 +317,11 @@ fn convert_with(bytes: &[u8], uid: impl FnOnce() -> String) -> Result<Converted,
         chapter_of[i] = chapter;
     }
     let chapter_path = |c: usize| format!("text/part{:04}.xhtml", c + 1);
-    // Each chapter repeats the title and the language, each within a cap that shrinks
-    // as the chapters grow, as for a MOBI 6 book: a title of 1 MiB
-    // in 300 chapters made 300 MiB. The metadata of the book keeps the whole title.
+    // Each chapter repeats the title: a title of 1 MiB in 300 chapters makes 300 MiB.
     let cap = head_cap(chapter + 1);
     let head_title = cut(&title, cap).to_owned();
     let head_lang = lang.clone().filter(|l| l.len() <= cap.min(MAX_LANG_TAG));
 
-    // Anchors: the blocks that a table-of-contents entry or a link points to.
     let link_blocks: Vec<Option<usize>> = links
         .iter()
         .map(|t| match t {
@@ -391,7 +331,6 @@ fn convert_with(bytes: &[u8], uid: impl FnOnce() -> String) -> Result<Converted,
         .collect();
     let mut anchored: HashSet<usize> = toc_targets.iter().map(|t| t.2).collect();
     anchored.extend(link_blocks.iter().flatten().copied());
-    // Without an outline, the table of contents points to the top headings.
     if toc_targets.is_empty() {
         anchored.extend(
             blocks
@@ -430,7 +369,6 @@ fn convert_with(bytes: &[u8], uid: impl FnOnce() -> String) -> Result<Converted,
             linear: true,
         });
     };
-    // The rows of the table that is open now.
     let mut table: Vec<Node> = Vec::new();
     let close_table = |table: &mut Vec<Node>, nodes: &mut Vec<Node>| {
         if !table.is_empty() {
@@ -442,14 +380,11 @@ fn convert_with(bytes: &[u8], uid: impl FnOnce() -> String) -> Result<Converted,
             nodes.push(Node::Element(t));
         }
     };
-    // The element of each block (a table row, a figure, a heading, or a paragraph), made
-    // on several threads: it depends only on the block and on its chapter.
     let indices: Vec<usize> = (0..blocks.len()).collect();
     let built = parallel_map(&indices, |&i| {
         let block = &blocks[i];
         let current = chapter_of[i];
         let link = |link: usize| link_href(link, &links, &link_blocks, current, &href);
-        // A paragraph of one line with cells is a table row: each cell a `td`.
         if let Some(cells) = table_cells(block) {
             let mut tr = Element::new("tr");
             for cell in &cells {
@@ -510,12 +445,10 @@ fn convert_with(bytes: &[u8], uid: impl FnOnce() -> String) -> Result<Converted,
     close_table(&mut table, &mut nodes);
     finish(nodes, current, &mut chapters);
 
-    // The table of contents: the outline, else the headings.
     let mut toc: Vec<TocEntry> = Vec::new();
     if !toc_targets.is_empty() {
         let mut stack: Vec<(usize, TocEntry)> = Vec::new();
         for (depth, label, block) in &toc_targets {
-            // The label of the outline gets the clean text rule.
             let entry = TocEntry {
                 label: ryn_parse::clean::clean_value(label).unwrap_or_else(|| "—".to_owned()),
                 href: format!("{}#{}", chapter_path(chapter_of[*block]), anchor(*block)),
@@ -612,26 +545,14 @@ fn convert_with(bytes: &[u8], uid: impl FnOnce() -> String) -> Result<Converted,
         page_list: Vec::new(),
         page_progression: None,
     };
-    // The blocks are large; they are freed on another thread while the
-    // book is written. If the thread cannot start, they are freed here.
     let _ = std::thread::Builder::new().spawn(move || drop(blocks));
     Ok(Converted { book, notes })
 }
 
-/// Finds the link annotation of each piece of the lines of a page: the first link of the
-/// page whose rectangle, made larger by 1 point on the left and right and 2 points on
-/// the top and bottom, covers the middle of the piece. `first` is the index of the first
-/// link of the page in the link list of the document.
-///
-/// The pieces go in the order of their height, and a sweep keeps the set of the links at
-/// that height, so that a piece does not test every link of the page. False if the page
-/// went over [`MAX_LINK_CHECKS`]: then the pieces after the limit get no link.
 fn link_pieces(lines: &mut [Line], links: &[PageLink], first: usize) -> bool {
     if links.is_empty() {
         return true;
     }
-    // The middle of each piece, by its height. A piece whose height is not a number is in
-    // no rectangle.
     let mut points: Vec<(f64, f64, &mut Piece)> = lines
         .iter_mut()
         .flat_map(|line| line.pieces.iter_mut())
@@ -644,8 +565,6 @@ fn link_pieces(lines: &mut [Line], links: &[PageLink], first: usize) -> bool {
         })
         .collect();
     points.sort_by(|a, b| a.1.total_cmp(&b.1));
-    // The lower and the upper edge of the larger rectangle of each link. A link with an
-    // edge that is not a number covers no piece.
     let usable: Vec<usize> = (0..links.len())
         .filter(|&k| {
             let l = &links[k];
@@ -656,7 +575,6 @@ fn link_pieces(lines: &mut [Line], links: &[PageLink], first: usize) -> bool {
     let mut ends: Vec<(f64, usize)> = usable.iter().map(|&k| (links[k].y1 + 2.0, k)).collect();
     starts.sort_by(|a, b| a.0.total_cmp(&b.0));
     ends.sort_by(|a, b| a.0.total_cmp(&b.0));
-    // The links at the height of the current piece, in the order of the page.
     let mut active: BTreeSet<usize> = BTreeSet::new();
     let (mut next_start, mut next_end) = (0, 0);
     let mut checks = 0usize;
@@ -689,20 +607,12 @@ fn link_pieces(lines: &mut [Line], links: &[PageLink], first: usize) -> bool {
     true
 }
 
-/// An image after its decoding: its file, or the reason that it has none, and the
-/// work that it cost.
 struct DecodedImage {
-    /// The bytes of the file and its extension.
     file: Result<(Vec<u8>, &'static str), String>,
-    /// The pixels that the decoder made (not counted for a JPEG).
     pixels: u64,
-    /// The bytes of JPEG data that the decoder read out of the filters.
     jpeg_bytes: u64,
 }
 
-/// Decodes one image and makes it a file: a JPEG stays as it is, another image becomes a
-/// PNG. A JPEG with far more data than its declared size can hold (the output of a
-/// chain of filters, not a real JPEG) gets no file.
 fn decode_image(document: &PdfDocument, page: &PdfPage, source: &ImageSource) -> DecodedImage {
     let image = match document.image(page, source) {
         Ok(image) => image,
@@ -746,8 +656,7 @@ fn decode_image(document: &PdfDocument, page: &PdfPage, source: &ImageSource) ->
             data,
         } => DecodedImage {
             file: Ok((png::encode(width, height, channels, &data), "png")),
-            // An alpha channel came from a soft mask or a stencil mask, which the decoder
-            // made too.
+            // An alpha channel comes from a mask, which the decoder made too.
             pixels: u64::from(width) * u64::from(height) * if channels % 2 == 0 { 2 } else { 1 },
             jpeg_bytes: 0,
         },
@@ -769,12 +678,6 @@ fn decode_image(document: &PdfDocument, page: &PdfPage, source: &ImageSource) ->
     }
 }
 
-/// Decodes the images of `keys` in parallel, in runs of `IMAGE_RUN`, within the
-/// budgets of one conversion of a file of `file_size` bytes. After a run, if the
-/// decoded pixels or the JPEG data that was read reach their budget, the images of the
-/// later runs get no file. An image whose file would take the kept bytes over their
-/// budget gets no file either. The budgets apply in the order of the images, so the
-/// result does not depend on the number of threads.
 fn decode_images(
     document: &PdfDocument,
     pages: &[PdfPage],
@@ -821,9 +724,6 @@ fn decode_images(
     out
 }
 
-/// The chapter starts that begin a chapter: all of `starts` if they are at most
-/// [`MAX_CHAPTERS`], else every nth of them in book order, so that at most
-/// [`MAX_CHAPTERS`] remain.
 fn thin_starts(starts: HashSet<usize>) -> HashSet<usize> {
     if starts.len() <= MAX_CHAPTERS {
         return starts;
@@ -834,9 +734,6 @@ fn thin_starts(starts: HashSet<usize>) -> HashSet<usize> {
     sorted.into_iter().step_by(step).collect()
 }
 
-/// Splits `keys` into runs of images that decode at one time: at most [`IMAGE_RUN`]
-/// images, whose declared pixels (`pixels` of each) take at most [`MAX_RUN_PIXELS`]
-/// together. Each run has at least one image, so an image over the limit decodes alone.
 fn image_runs<T>(keys: &[T], pixels: impl Fn(&T) -> u64) -> Vec<&[T]> {
     let mut runs = Vec::new();
     let mut start = 0;
@@ -864,7 +761,6 @@ fn attach(stack: &mut [(usize, TocEntry)], toc: &mut Vec<TocEntry>, entry: TocEn
     }
 }
 
-/// The href of a link, if it points to a block or to a web address.
 fn link_href(
     link: usize,
     links: &[LinkTarget],
@@ -885,8 +781,6 @@ fn link_href(
     }
 }
 
-/// The cells of a block that is a table row: a paragraph of one line whose pieces have
-/// gaps far wider than a word space between them. Each cell is a block of its own.
 fn table_cells(block: &Block) -> Option<Vec<Block>> {
     // Not UI text: a detail of the converter, for developers.
     const ONE_CELL: &str = "`cells` starts with one entry and only grows";
@@ -947,7 +841,6 @@ fn table_cells(block: &Block) -> Option<Vec<Block>> {
     )
 }
 
-/// Turns runs into nodes: `i`, `b`, `code`, `sup`, `sub`, and `a` elements.
 fn run_nodes(runs: Vec<Run>, link: &dyn Fn(usize) -> Option<String>) -> Vec<Node> {
     let mut out = Vec::with_capacity(runs.len());
     for run in runs {
@@ -982,15 +875,8 @@ fn run_nodes(runs: Vec<Run>, link: &dyn Fn(usize) -> Option<String>) -> Vec<Node
     out
 }
 
-/// The blocks of each page, made once, so that each link and each outline entry finds
-/// its block in time `log n`. A scan of every block for each link took 5 x 10^10 steps
-/// for 500,000 links (the limit of the PDF reader) in a book of 100,000 blocks.
 struct BlockIndex {
-    /// The pages that have blocks, in page order: the page, its blocks in book order,
-    /// and for each of them the lowest bottom of the blocks up to it.
     pages: Vec<(usize, Vec<usize>, Vec<f64>)>,
-    /// For each entry of `pages`, the first block (in book order) of that page or of a
-    /// later page.
     first_from: Vec<usize>,
 }
 
@@ -1000,7 +886,6 @@ impl BlockIndex {
         for (i, b) in blocks.iter().enumerate() {
             let bottom = b.lines.last().map_or(b.top, |l| l.baseline);
             let (indices, reach) = by_page.entry(b.page).or_default();
-            // `f64::max` keeps the other value if one is not a number.
             let lowest = reach
                 .last()
                 .copied()
@@ -1022,8 +907,6 @@ impl BlockIndex {
         BlockIndex { pages, first_from }
     }
 
-    /// The block at a destination: the first block on the page that reaches below the
-    /// top of the destination, else the first block after the page.
     fn block_at(&self, destination: &Destination) -> Option<usize> {
         let k = self
             .pages
@@ -1039,9 +922,6 @@ impl BlockIndex {
             .copied()
             .filter(|&i| i != usize::MAX);
         if let Some(top) = destination.top {
-            // The first block whose bottom is at least `top - 1`: the first place where
-            // the lowest bottom so far reaches it. A top that is not a number reaches no
-            // block.
             let threshold = top - 1.0;
             let below = on_page
                 .filter(|_| !threshold.is_nan())
@@ -1050,8 +930,6 @@ impl BlockIndex {
                         .get(reach.partition_point(|&r| r < threshold))
                         .copied()
                 });
-            // A destination below the last text of its page points to the text that
-            // follows: the next page.
             return below.or(next_page);
         }
         on_page
@@ -1060,7 +938,6 @@ impl BlockIndex {
     }
 }
 
-/// Collects the outline entries with a destination: `(depth, title, block)`.
 fn toc_targets_builder<'a>(
     blocks: &'a BlockIndex,
     out: &'a mut Vec<(usize, String, usize)>,
@@ -1081,11 +958,6 @@ fn flatten(items: &[OutlineItem], depth: usize, visit: &mut dyn FnMut(usize, &Ou
     }
 }
 
-/// Makes the block at an outline destination a heading if its text equals the outline
-/// title, or one starts with the other. The compare ignores case and every character that
-/// is not a letter or a digit. Only a paragraph of at most 3 lines can become such a
-/// heading. Its level is the depth of the entry plus 1 (a top-level entry has depth 0), at
-/// most 6.
 fn promote_heading(block: &mut Block, title: &str, depth: usize) {
     if block.kind != Kind::Paragraph || block.lines.len() > 3 {
         return;
@@ -1131,7 +1003,6 @@ mod dump_lines_panic_tests;
 #[path = "mod_conversion_limits_tests.rs"]
 mod conversion_limits_tests;
 
-/// The number of the page at `index`, from 1, as a note names it.
 fn page_number(index: usize) -> u32 {
     u32::try_from(index + 1).unwrap_or(u32::MAX)
 }
