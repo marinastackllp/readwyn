@@ -194,3 +194,28 @@ fn espeak_ng_reads_the_text_after_double_brackets_as_words() {
         assert_eq!(ipa(marked), ipa(plain), "{marked}");
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn a_link_to_the_command_line_finds_the_espeak_ng_of_the_app() {
+    let dir = tempfile::tempdir().expect("dir");
+    let contents = dir.path().join("Readwyn.app/Contents");
+    let bin = dir.path().join("bin");
+    for folder in [&contents.join("MacOS"), &contents.join("Helpers"), &bin] {
+        std::fs::create_dir_all(folder).expect("folder");
+    }
+    let app = contents.join("MacOS/readwyn");
+    let command = contents.join("Helpers/readwyn-cli");
+    let espeak = contents.join("Helpers/espeak-ng");
+    std::fs::write(&app, "").expect("app");
+    std::fs::write(&espeak, "").expect("espeak-ng");
+    std::os::unix::fs::symlink("../MacOS/readwyn", &command).expect("link");
+    let link = bin.join("readwyn-cli");
+    std::os::unix::fs::symlink(&command, &link).expect("link");
+
+    let espeak = espeak.canonicalize().expect("espeak-ng");
+    for program in [&app, &command, &link] {
+        let found = helper_of(program).and_then(|p| p.canonicalize().ok());
+        assert_eq!(found.as_ref(), Some(&espeak), "{}", program.display());
+    }
+}

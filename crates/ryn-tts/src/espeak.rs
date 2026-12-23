@@ -112,26 +112,26 @@ pub fn find() -> Option<(PathBuf, Option<PathBuf>)> {
         let data = ryn_knobs::ESPEAK_DATA.var_os().map(PathBuf::from);
         return Some((PathBuf::from(program), data));
     }
-    let exe = std::env::current_exe().ok();
-    let dir = exe.as_deref().and_then(Path::parent);
-    if let Some(dir) = dir {
-        let helpers: &[&str] = if cfg!(windows) {
-            &[PROGRAM]
-        } else {
-            &["../Helpers/espeak-ng", "../lib/readwyn/espeak-ng"]
-        };
-        for helper in helpers {
-            let helper = dir.join(helper);
-            if helper.is_file() {
-                return Some((helper, None));
-            }
-        }
+    if let Some(helper) = std::env::current_exe().ok().and_then(|exe| helper_of(&exe)) {
+        return Some((helper, None));
     }
     let path = std::env::var_os("PATH")?;
     std::env::split_paths(&path)
         .map(|d| d.join(PROGRAM))
         .find(|p| p.is_file())
         .map(|p| (p, None))
+}
+
+fn helper_of(app: &Path) -> Option<PathBuf> {
+    let helpers: &[&str] = if cfg!(windows) {
+        &[PROGRAM]
+    } else {
+        &["../Helpers/espeak-ng", "../lib/readwyn/espeak-ng"]
+    };
+    // On macOS, `current_exe` gives the link that started the program.
+    let real = app.canonicalize().ok().filter(|_| cfg!(unix));
+    let dir = real.as_deref().unwrap_or(app).parent()?;
+    helpers.iter().map(|h| dir.join(h)).find(|h| h.is_file())
 }
 
 #[derive(Debug, Clone)]
