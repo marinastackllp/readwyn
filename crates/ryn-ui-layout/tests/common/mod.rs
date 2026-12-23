@@ -668,6 +668,30 @@ impl ryn_api::PartialBackend for Fake {
             None => vec![false; books.len()],
         })
     }
+    /// The import of [`Fake::calibre`] into a library that is there runs, and
+    /// [`Fake::jobs`] has its job.
+    fn start_import(&self, _: Option<PathBuf>, into: &ImportInto, _: &[BookId]) -> ApiResult<Job> {
+        let (Some((scan, _)), ImportInto::Library(library)) = (&self.calibre, into) else {
+            return unsupported();
+        };
+        let job = Job {
+            id: JobId(1),
+            kind: JobKind::Import,
+            library: library.clone(),
+            state: JobState::Running,
+            done: 0,
+            total: scan.books,
+            percent: 0,
+            current: None,
+            step: None,
+            seconds_left: None,
+            message: None,
+            warnings: Vec::new(),
+            problem_books: 0,
+        };
+        self.jobs.lock().unwrap().push(job.clone());
+        Ok(job)
+    }
     fn library_stats(&self, _: &LibraryId) -> ApiResult<LibraryStats> {
         let books = if self.calibre.is_some() { 412 } else { 0 };
         Ok(LibraryStats {

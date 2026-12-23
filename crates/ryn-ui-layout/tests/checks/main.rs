@@ -26,6 +26,7 @@ mod first_run;
 mod health;
 mod import;
 mod import_into_library;
+mod import_over_a_sheet;
 mod job_notice;
 mod library;
 mod library3d;

@@ -306,6 +306,12 @@ impl LibraryWindow {
             |view, job: Job, cx| {
                 view.import = None;
                 view.focus.focus_window = true;
+                // The import sheet can open over a sheet of the library that shows (from the
+                // menu File, or from Settings). Over the library of the import, "Delete
+                // shelf" or "Save" of that sheet would act on the wrong library.
+                if view.library().as_ref() != Some(&job.library) {
+                    view.close_library_sheets(cx);
+                }
                 let mut switched = None;
                 view.nav(|s| switched = s.apply_import_started(job));
                 if let Some(words) = switched {
