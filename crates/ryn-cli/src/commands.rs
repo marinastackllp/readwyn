@@ -780,7 +780,11 @@ pub static COMMANDS: &[Command] = &[
                 "A new book that starts at ENTRY of the outline, with TITLE (by default, the label of the entry).",
             ),
             APPLY,
-            Opt::flag("--remove-book", "Removes the book after the split."),
+            Opt::flag(
+                "--remove-book",
+                "Removes the book after the split, with its highlights, progress, and reads. With --apply, it needs --yes.",
+            ),
+            YES,
         ],
         run: extras::book_split,
     },
