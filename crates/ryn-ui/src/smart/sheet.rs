@@ -1038,7 +1038,7 @@ impl LibraryWindow {
                 .debug_selector(|| "smart-sheet".into())
                 .a11y(
                     gpui::A11y::labeled(gpui::Role::Dialog, form.title())
-                        .description(ryn_text::text!("smart-sheet-line"))
+                        .description(form.sheet_line())
                         .modal(),
                 )
                 .tab_trap()

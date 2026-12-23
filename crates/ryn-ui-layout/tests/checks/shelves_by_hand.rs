@@ -44,6 +44,27 @@ fn a_shelf_by_hand_has_a_pencil_that_opens_its_sheet() {
 }
 
 #[test]
+fn the_sheet_of_a_shelf_describes_the_kind_of_that_shelf() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_with(&mut cx, library());
+    update(&view, vcx, |v, _, cx| v.edit_hand_shelf("Victorian", cx));
+    let (_, dialog) = dialog_of_sheet(&tree(vcx));
+    assert_eq!(dialog.label(), Some("Edit shelf"));
+    assert_eq!(
+        dialog.description(),
+        Some(ryn_text::text!("smart-sheet-line-hand"))
+    );
+    update(&view, vcx, |v, _, cx| {
+        v.open_smart_form(SmartForm::default(), cx)
+    });
+    let (_, dialog) = dialog_of_sheet(&tree(vcx));
+    assert_eq!(
+        dialog.description(),
+        Some(ryn_text::text!("smart-sheet-line"))
+    );
+}
+
+#[test]
 fn a_guest_sees_no_pencil_of_a_shelf_by_hand() {
     let mut cx = TestAppContext::single();
     let mut fake = library();
