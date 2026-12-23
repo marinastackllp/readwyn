@@ -452,10 +452,21 @@ impl BookDetail {
         }
     }
 
+    /// The file that another app opens and that the file manager shows: the EPUB original of
+    /// [`Self::reading_epub`], else that file, else the first file in the order of
+    /// [`Format::ALL`].
     pub fn shown_file(&self) -> Option<&FileInfo> {
-        Format::ALL
+        let reading = self.reading_epub();
+        let original = reading.and_then(|f| f.converted_from.as_deref());
+        self.files
             .iter()
-            .find_map(|format| self.files.iter().find(|f| f.format == *format))
+            .find(|f| f.format == Format::Epub && Some(f.content_hash.as_str()) == original)
+            .or(reading)
+            .or_else(|| {
+                Format::ALL
+                    .iter()
+                    .find_map(|format| self.files.iter().find(|f| f.format == *format))
+            })
     }
 
     pub fn comic_file(&self) -> Option<&FileInfo> {

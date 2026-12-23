@@ -2004,8 +2004,8 @@ impl Client {
                     let _ = std::thread::Builder::new()
                         .name(OFFLINE_COPY_THREAD.into())
                         .spawn(move || {
-                            if let (Ok(detail), Ok(file)) =
-                                (wired.book(&library, book), wired.book_file(&library, book))
+                            if let Ok(detail) = wired.book(&library, book)
+                                && let Ok(file) = reading_file(&wired, &library, &detail)
                                 && offline.keep_book(&library, &detail, &file, true).is_ok()
                                 // After the details: the reading can end meanwhile.
                                 && let Some(place) = wired
@@ -2941,6 +2941,13 @@ impl ServerCalls for Client {
     }
 }
 
+fn reading_file(wired: &Wired, library: &LibraryId, detail: &BookDetail) -> ApiResult<PathBuf> {
+    match detail.reading_epub() {
+        Some(file) => wired.fetch(&file.path),
+        None => wired.book_file(library, detail.row.id),
+    }
+}
+
 impl OfflineCalls for Client {
     ryn_api::area_calls!(OfflineCalls, client_calls);
 
@@ -2959,8 +2966,10 @@ impl OfflineCalls for Client {
                 text!("client-guest-needs-read", name = connection.name.as_str()),
             ));
         }
-        let detail = self.book(library, book)?;
-        let file = wired.book_file(library, book)?;
+        // Not `Client::book`: the last details while the server is away and an EPUB of the file
+        // cache would make a copy without the reading place.
+        let detail = self.lib(|b| b.book(library, book))?;
+        let file = reading_file(&wired, library, &detail)?;
         self.offline.keep_book(library, &detail, &file, false)?;
         self.follow_reading(&wired, library, &detail);
         Ok(())

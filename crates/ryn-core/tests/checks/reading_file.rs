@@ -180,3 +180,38 @@ fn adding_a_mobi_to_a_book_that_i_read_in_epub_3_keeps_my_place_and_my_highlight
          of the book"
     );
 }
+
+#[test]
+fn an_epub_that_joins_a_mobi_does_not_change_the_file_of_the_book() {
+    let env = Env::new();
+    let lib = env.core.create_library("Home").unwrap().id;
+    let mut spec = BookSpec::new("Dune", "Frank Herbert");
+    spec.isbn = Some(ISBN.to_owned());
+    spec.chapters = vec![paragraphs()];
+    let mobi = env.file("dune.mobi", &books::mobi(&spec, MobiCompression::PalmDoc));
+    let book = env.core.add_books(&lib, &[mobi]).unwrap().added[0];
+    let _ = env.core.convert_library(&lib).unwrap();
+    let read = env.core.open_reader(&lib, book).unwrap().chapters;
+    env.core.close_reader(&lib, book).unwrap();
+
+    let epub = env.file("dune.epub", &epub3(&paragraphs()));
+    let report = env.core.add_books(&lib, &[epub]).unwrap();
+    let choice = AddChoice {
+        path: report.review[0].path.clone(),
+        action: AddAction::AddTo { book },
+    };
+    env.core.add_reviewed(&lib, &[choice]).unwrap();
+    let _ = env.core.convert_library(&lib).unwrap();
+    let detail = env.core.book(&lib, book).unwrap();
+    assert!(detail.publisher_epub().is_some(), "setup: {detail:?}");
+
+    assert_eq!(env.core.open_reader(&lib, book).unwrap().chapters, read);
+    let file = env.core.book_file(&lib, book).unwrap();
+    let text = ryn_formats::BookText::open(&file).unwrap();
+    for chapter in &read {
+        assert!(
+            text.chapter(chapter).is_some(),
+            "{file:?} has no {chapter:?}"
+        );
+    }
+}

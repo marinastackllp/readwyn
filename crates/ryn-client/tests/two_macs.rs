@@ -2822,7 +2822,8 @@ fn a_kept_book_gets_the_new_epub_of_the_other_mac() {
     .unwrap();
 
     b.client.open_reader(&library, book).unwrap();
-    let server = std::fs::read(a.client.book_file(&library, book).unwrap()).unwrap();
+    let read = a.client.book(&library, book).unwrap();
+    let server = std::fs::read(&read.reading_epub().unwrap().path).unwrap();
     let start = std::time::Instant::now();
     while std::fs::read(kept.join("book.epub")).unwrap() != server {
         assert!(
