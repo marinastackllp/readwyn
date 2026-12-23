@@ -531,6 +531,8 @@ fn russian_words(text: &str) -> String {
         if has_latin
             && latin.chars().count() >= 2
             && let Some(value) = ryn_parse::roman::roman(&latin)
+            // "CD", "XL", and "DVI" are abbreviations; "LXX" and "MCMXVII" are not.
+            && (value < 40 || latin.len() > 3 || (latin.len() == 3 && value < 100))
         {
             out.push_str(&value.to_string());
             continue;

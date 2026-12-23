@@ -699,6 +699,21 @@ fn the_equals_sign_of_a_formula_stays() {
 }
 
 #[test]
+fn a_latin_abbreviation_of_numeral_letters_in_russian_stays() {
+    for text in [
+        "Он купил новый CD и CD-диск",
+        "Он читал DC Comics и отправил CV",
+        "размер XL и кабель DVI",
+    ] {
+        assert_eq!(book_text(text, "ru-RU"), text);
+    }
+    assert_eq!(
+        book_text("Москва, MCMXVII, на странице XLII и LXX", "ru-RU"),
+        "Москва, 1917, на странице 42 и 70"
+    );
+}
+
+#[test]
 fn russian_roman_numerals_money_and_abbreviations_are_read_as_words() {
     // Московия в представлении иностранцев XVI-XVII в., Project Gutenberg #30774: the
     // first "Х" of each numeral is a Cyrillic letter.
