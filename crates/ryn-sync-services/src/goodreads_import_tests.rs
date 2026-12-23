@@ -46,6 +46,7 @@ fn candidate(book: u64, state: &ReadingState) -> Candidate {
         base: None,
         progress_sent: None,
         status_stays: false,
+        last_read_has_no_day: false,
     }
 }
 
@@ -723,5 +724,27 @@ fn a_date_read_before_the_open_read_comes_in_as_a_read_of_its_own() {
             (opened, None, ReadOutcome::Finished),
             (None, Some(MARCH_7), ReadOutcome::Finished)
         ]
+    );
+}
+
+#[test]
+fn an_import_without_the_date_read_leaves_the_day_of_a_finished_read() {
+    let state = ReadingState {
+        status: Some(ReadingStatus::Read),
+        reads: vec![ReadRecord {
+            number: 1,
+            started: None,
+            finished: Some(MARCH_7),
+            outcome: ReadOutcome::Finished,
+            rating: None,
+        }],
+        ..ReadingState::default()
+    };
+    let found = found(&state, read_with(16, "Fine."));
+    let fields = [ServiceField::Rating];
+    let events = import_events(&found, &fields, &state, SCHEME, SCHEME, NOW, &Fixed(0)).unwrap();
+    assert_eq!(
+        read_sets(&events),
+        vec![(None, Some(MARCH_7), ReadOutcome::Finished)]
     );
 }

@@ -206,6 +206,7 @@ pub(crate) struct Candidate {
     pub base: Option<ServiceBase>,
     pub progress_sent: Option<ServiceProgressSent>,
     pub status_stays: bool,
+    pub last_read_has_no_day: bool,
 }
 
 impl Candidate {
@@ -218,6 +219,10 @@ impl Candidate {
         self.status_stays = self.local.status.is_some_and(|s| !copy.takes_status(s));
         self
     }
+}
+
+fn last_read_has_no_day(state: &ReadingState) -> bool {
+    reading::last_finished_read(state).is_some_and(|r| r.finished.is_none())
 }
 
 pub(crate) fn candidates(store: &Store, service: &dyn SyncService) -> ApiResult<Vec<Candidate>> {
@@ -248,6 +253,7 @@ pub(crate) fn candidates(store: &Store, service: &dyn SyncService) -> ApiResult<
                 .service_progress_sent(book, service.id())
                 .map_err(store_error)?,
             status_stays: false,
+            last_read_has_no_day: last_read_has_no_day(&state),
         });
     }
     Ok(out)
@@ -289,7 +295,11 @@ pub(crate) fn base_of_changed_book(
     state: &ReadingState,
     zone: &dyn Zone,
 ) -> ServiceBookState {
-    let now = service_state(state, zone).shown();
+    let mut now = service_state(state, zone).shown();
+    // `plan_books` hid the day of an earlier read: that day is no change of the user.
+    if compared.local.read_at.is_none() && last_read_has_no_day(state) {
+        now.read_at = None;
+    }
     let newer = state.changed_at >= compared.remote_updated;
     let mut base = compared.on_service.clone();
     for field in &compared.to_library {
@@ -478,7 +488,7 @@ pub(crate) fn plan_books<'a>(
     }
     let syncing = syncing_books(&found, &by_id);
     let mut planned = Vec::new();
-    for (candidate, id, new_identifier) in found {
+    for (mut candidate, id, new_identifier) in found {
         if !syncing.contains(&candidate.book) {
             if has_reading_data(&candidate.local) {
                 left_out.push(ServiceLeftOut {
@@ -490,6 +500,14 @@ pub(crate) fn plan_books<'a>(
             continue;
         }
         let remote_book = by_id.get(id.as_str()).copied();
+        // The day of an earlier read is no new date read for a service without one.
+        if candidate.last_read_has_no_day
+            && candidate.base.as_ref().is_some_and(|b| {
+                b.state.read_at.is_none() || remote_book.is_some_and(|r| r.state.read_at.is_none())
+            })
+        {
+            candidate.local.read_at = None;
+        }
         let removed = remote_book.is_none()
             && !new_identifier
             && candidate
@@ -1072,6 +1090,20 @@ pub(crate) fn pull_events(
         )?);
     }
     let date_read = pulled.shown().read_at;
+    if pulled.status == Some(ReadingStatus::Read)
+        && pulled.status == local.status
+        && date_read.is_none()
+        && let Some(read) = reading::last_finished_read(state).filter(|r| r.finished.is_some())
+    {
+        events.push(Event::ReadSet {
+            book,
+            read: read.number,
+            started: read.started,
+            finished: None,
+            outcome: read.outcome,
+            rating: read.rating,
+        });
+    }
     if pulled.status == Some(ReadingStatus::Read)
         && date_read.is_some()
         && date_read != local.read_at

@@ -395,10 +395,11 @@ pub(crate) fn import_events(
     pulled.review_spoilers = taken.review_spoilers;
     // Without the date read of the export, a read that the status finishes has no day: not the day
     // of the last finished read.
-    pulled.read_at = if fields.contains(&ServiceField::DateRead) {
-        taken.read_at
-    } else {
+    let finishes = fields.contains(&ServiceField::Status);
+    pulled.read_at = if finishes && !fields.contains(&ServiceField::DateRead) {
         None
+    } else {
+        taken.read_at
     };
     let mut events = sync::pull_events(book, state, &pulled, None, now, zone)?;
     if found.candidate.remote_id.is_none() {

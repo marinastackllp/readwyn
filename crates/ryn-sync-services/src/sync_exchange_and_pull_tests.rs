@@ -188,6 +188,7 @@ fn mut_exchange_looks_up_an_isbn_only_for_a_book_with_reading_data() {
         base: None,
         progress_sent: None,
         status_stays: false,
+        last_read_has_no_day: false,
     };
     let without_data = Candidate {
         book: BookId(2),
@@ -200,6 +201,7 @@ fn mut_exchange_looks_up_an_isbn_only_for_a_book_with_reading_data() {
         base: None,
         progress_sent: None,
         status_stays: false,
+        last_read_has_no_day: false,
     };
     let mut errors = Vec::new();
     let outcomes = exchange_all(
@@ -236,6 +238,7 @@ fn mut_exchange_does_not_add_back_a_book_that_left_the_remote_shelves() {
         base: None,
         progress_sent: None,
         status_stays: false,
+        last_read_has_no_day: false,
     };
     let mut left_out = Vec::new();
     let planned = plan_books(
@@ -291,6 +294,7 @@ pub(super) fn rated_on_both_sides(local_rating: u8, remote_rating: u8) -> (Candi
         base: None,
         progress_sent: None,
         status_stays: false,
+        last_read_has_no_day: false,
     };
     let remote = RemoteBook {
         remote_id: "42".to_owned(),
@@ -422,6 +426,7 @@ fn to_send(book: u64, id: &str) -> Candidate {
         base: None,
         progress_sent: None,
         status_stays: false,
+        last_read_has_no_day: false,
     }
 }
 
@@ -870,6 +875,34 @@ fn a_date_read_makes_the_read_of_a_read_book_that_has_none() {
     };
     let events = pull_events(BOOK, &state, &pulled, None, Timestamp(DAY), &Fixed(0)).unwrap();
     assert_eq!(read_sets(&events), [(1, None, Some(Timestamp(12 * DAY)))]);
+}
+
+#[test]
+fn a_cleared_date_read_clears_the_day_of_the_last_finished_read() {
+    let second = ReadRecord {
+        rating: Some(8),
+        ..record(2, Some(400 * DAY), Some(420 * DAY), ReadOutcome::Finished)
+    };
+    let state = ReadingState {
+        status: Some(ReadingStatus::Read),
+        rating: Some(8),
+        reads: vec![finished_on_day_10(), second.clone()],
+        ..ReadingState::default()
+    };
+    let pulled = BookState {
+        read_at: None,
+        ..service_state(&state, &Fixed(0))
+    };
+    let now = Timestamp(430 * DAY);
+    let events = pull_events(BOOK, &state, &pulled, Some(now), now, &Fixed(0)).unwrap();
+    let cleared = ReadRecord {
+        finished: None,
+        ..second
+    };
+    assert_eq!(
+        reading::with_reads(&state, &events).reads,
+        [finished_on_day_10(), cleared]
+    );
 }
 
 fn after_a_new_date_read(

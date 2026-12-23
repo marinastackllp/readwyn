@@ -53,6 +53,20 @@ fn a_custom_exclusive_shelf_is_no_status_and_no_shelf_of_the_library() {
 }
 
 #[test]
+fn a_date_read_that_does_not_read_is_not_a_missing_date() {
+    let read_at = |text: &str| {
+        let text = format!(
+            "<review><id>1</id><book><id>50</id><title>T</title></book><rating>0</rating>\
+             <read_at>{text}</read_at></review>"
+        );
+        parse_review(&xml::parse(&text).unwrap()).map(|book| book.state.read_at)
+    };
+    assert_eq!(read_at("").unwrap(), None);
+    let error = read_at("2024-01-03T20:00:00Z").unwrap_err();
+    assert!(matches!(error, SyncError::Parse(_)), "{error:?}");
+}
+
+#[test]
 fn the_dates_of_a_read_are_the_days_that_goodreads_writes() {
     let text = "<review><id>1</id><book><id>50</id><title>T</title></book><rating>0</rating>\
          <started_at>Mon Jan 01 23:30:00 -0800 2024</started_at>\
