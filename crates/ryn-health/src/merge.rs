@@ -71,6 +71,11 @@ fn reading_original(p: &Part) -> Option<&StoredFormat> {
     p.formats.iter().find(|f| f.blob.hash == hash)
 }
 
+/// The first time after `at`.
+fn just_after(at: Timestamp) -> Timestamp {
+    Timestamp(at.0.saturating_add(1))
+}
+
 /// What makes two reads the same read: their start, their finish, and their outcome.
 fn read_key(read: &ReadRecord) -> (Option<Timestamp>, Option<Timestamp>, ReadOutcome) {
     (read.started, read.finished, read.outcome)
@@ -506,42 +511,39 @@ pub(crate) fn events(host: &dyn Host, store: &Store, merge: &BookMerge) -> ApiRe
             status: p.state.status,
         });
     }
-    if kept.state.percent_read.is_none()
-        && let Some(p) = first(&|s| s.percent_read.is_some())
-    {
-        events.push(Event::ProgressRecorded {
-            book: keep,
-            percent: p.state.percent_read.unwrap_or_default(),
-            at: p.state.progress_at.unwrap_or(now),
-            source: p.state.progress_source.clone(),
-        });
-    }
     // The reading place: the place of the kept book. Without one, the place of the book
     // whose EPUB the kept book now reads, else of the first other book that has one, with
-    // the time of its record. The place belongs to the reading file of its book: the kept
-    // book takes it only if it gets the original of that file (the file moves to it, or the
-    // kept book has the same file). The kept book then reads that file, also if it has an
-    // older original: `books_merged` names the format of that original (`reads`). So the
-    // place, the bookmarks, and the highlights of the copy that the user read stay in the
-    // file that the kept book opens.
+    // the time of its record. A place without progress gives way to a place with progress,
+    // also the place of the kept book: it is the start of a book that the user only looked
+    // at, or a place in a book without text. The place belongs to the reading file of its
+    // book: the kept book takes it only if it gets the original of that file (the file moves
+    // to it, or the kept book has the same file). The kept book then reads that file, also if
+    // it has an older original: `books_merged` names the format of that original (`reads`).
+    // So the place, the bookmarks, and the highlights of the copy that the user read stay in
+    // the file that the kept book opens.
     let mut reads = None;
-    if store
+    let own_place = store
         .cache()
         .reading_position_at(keep)
         .map_err(store_error)?
-        .is_none()
-    {
+        .map(|(_, at)| at);
+    let mut taken = false;
+    if own_place.is_none() || kept.state.percent_read.is_none() {
         let epub_from = merge
             .files
             .iter()
             .find(|(format, _)| *format == Format::Epub)
             .map(|(_, book)| *book);
-        let mut from: Vec<BookId> = epub_from.into_iter().collect();
-        from.extend(others.iter().map(|p| p.detail.row.id));
-        for p in from
-            .into_iter()
-            .filter_map(|book| others.iter().find(|p| p.detail.row.id == book))
-        {
+        let mut from: Vec<&Part> = others.iter().collect();
+        from.sort_by_key(|p| {
+            let has_progress = p.state.percent_read.is_some();
+            (!has_progress, Some(p.detail.row.id) != epub_from)
+        });
+        for p in from {
+            // Without progress on both sides, the kept book keeps its place.
+            if own_place.is_some() && p.state.percent_read.is_none() {
+                break;
+            }
             let Some(original) = reading_original(p) else {
                 continue;
             };
@@ -564,9 +566,26 @@ pub(crate) fn events(host: &dyn Host, store: &Store, merge: &BookMerge) -> ApiRe
                     at,
                 });
                 reads = Some(original.format);
+                taken = true;
                 break;
             }
         }
+    }
+    // The progress. If the kept book gets the progress of another book but not its place, the
+    // progress comes after the place that the kept book has: the reader opens at the later of
+    // the two.
+    if kept.state.percent_read.is_none()
+        && let Some(p) = first(&|s| s.percent_read.is_some())
+    {
+        let at = p.state.progress_at.unwrap_or(now);
+        events.push(Event::ProgressRecorded {
+            book: keep,
+            percent: p.state.percent_read.unwrap_or_default(),
+            at: own_place
+                .filter(|_| !taken)
+                .map_or(at, |place| at.max(just_after(place))),
+            source: p.state.progress_source.clone(),
+        });
     }
     if kept.state.rating.is_none()
         && let Some(p) = first(&|s| s.rating.is_some())
