@@ -109,3 +109,20 @@ fn the_comment_lines_of_a_diff_keep_their_file() {
         }
     );
 }
+
+#[test]
+fn the_text_of_the_branch_and_of_a_reviewer_reaches_the_task_unchanged() {
+    let git = Git {
+        dir: "/checkout".into(),
+    };
+    let changes = Changes {
+        base: "main".into(),
+        id: "0123".into(),
+        files: vec!["docs/{list}.md".into()],
+        comments: vec![("a.rs".into(), "// {base} {earlier} {id}".into())],
+    };
+    let text = task(&git, "branch", &changes, &["write {parts} and {pass}"]);
+    assert!(text.contains("docs/{list}.md"), "{text}");
+    assert!(text.contains("// {base} {earlier} {id}"), "{text}");
+    assert!(text.contains("write {parts} and {pass}"), "{text}");
+}

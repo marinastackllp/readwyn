@@ -443,7 +443,11 @@ fn task(git: &Git, branch: &str, changes: &Changes, reasons: &[&str]) -> String 
     };
     let mut parts = String::new();
     if !changes.files.is_empty() {
-        parts.push_str(&DOCUMENTS.replace("{files}", &changes.files.join(" ")));
+        let files = changes.files.join(" ");
+        parts.push_str(&fill(
+            DOCUMENTS,
+            &[("base", &changes.base), ("files", &files)],
+        ));
     }
     if !changes.comments.is_empty() {
         let mut list = String::new();
@@ -455,16 +459,43 @@ fn task(git: &Git, branch: &str, changes: &Changes, reasons: &[&str]) -> String 
             }
             list.push_str(&format!("    {line}\n"));
         }
-        parts.push_str(&COMMENTS.replace("{list}", &list));
+        parts.push_str(&fill(COMMENTS, &[("base", &changes.base), ("list", &list)]));
     }
-    TASK.replace("{pass}", &(reasons.len() + 1).to_string())
-        .replace("{passes}", &PASSES.to_string())
-        .replace("{folder}", &git.dir.display().to_string())
-        .replace("{branch}", branch)
-        .replace("{id}", &changes.id)
-        // The text of the branch and of a reviewer goes in last, so that no hole in it is filled.
-        .replace("{parts}", &parts.replace("{base}", &changes.base))
-        .replace("{earlier}", &earlier)
+    fill(
+        TASK,
+        &[
+            ("pass", &(reasons.len() + 1).to_string()),
+            ("passes", &PASSES.to_string()),
+            ("folder", &git.dir.display().to_string()),
+            ("branch", branch),
+            ("id", &changes.id),
+            ("parts", &parts),
+            ("earlier", &earlier),
+        ],
+    )
+}
+
+/// One pass, so that a `{name}` in a value stays as it is.
+fn fill(template: &str, values: &[(&str, &str)]) -> String {
+    let mut text = String::new();
+    let mut rest = template;
+    while let Some((before, after)) = rest.split_once('{') {
+        text.push_str(before);
+        let value = after
+            .split_once('}')
+            .and_then(|(name, tail)| Some((values.iter().find(|(n, _)| *n == name)?.1, tail)));
+        match value {
+            Some((value, tail)) => {
+                text.push_str(value);
+                rest = tail;
+            }
+            None => {
+                text.push('{');
+                rest = after;
+            }
+        }
+    }
+    text + rest
 }
 
 const TASK: &str = "\
