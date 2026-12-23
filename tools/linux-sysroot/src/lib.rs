@@ -344,6 +344,16 @@ pub fn onnxruntime_files(tgz: &[u8], target: &Path) -> Result<()> {
     }
 }
 
+/// The agent of the downloads. Each download has its own connection: a mirror closes an idle
+/// connection after 1 s to 5 s, and the unpacking of an index takes about as long. A request
+/// that meets this close gets no answer ("Peer disconnected").
+pub fn agent() -> ureq::Agent {
+    ureq::Agent::config_builder()
+        .max_idle_connections(0)
+        .build()
+        .into()
+}
+
 pub fn download(agent: &ureq::Agent, url: &str) -> Result<Vec<u8>> {
     let mut bytes = Vec::new();
     agent
