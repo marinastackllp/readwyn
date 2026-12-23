@@ -1,8 +1,7 @@
 //! The read of an SQLite database of a device: the database of a Kobo
 //! (`KoboReader.sqlite`) and the Vocabulary Builder of a Kindle (`vocab.db`). A read writes
 //! nothing to the device: no checkpoint of the WAL, no rollback of a journal, no removal of
-//! a file, and no new file (`docs/devices/kobo.md`, "Reading the database";
-//! `docs/devices/kindle.md`, "My Words").
+//! a file, and no new file.
 //!
 //! - A database without changes in a `-wal` or `-journal` file opens read-only and
 //!   immutable (the URI parameters `mode=ro` and `immutable=1`): SQLite makes no `-wal` or

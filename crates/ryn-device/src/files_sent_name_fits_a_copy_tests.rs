@@ -1,7 +1,6 @@
 //! A send gives a book file a name that a copy of the device on a computer holds: at most
 //! 255 bytes of UTF-8 with its extension and a number, also in the decomposed form (NFD)
-//! in which macOS writes and reads a name of a FAT volume (`docs/devices/kobo.md`, "KEPUB
-//! conversion").
+//! in which macOS writes and reads a name of a FAT volume.
 
 use super::*;
 use unicode_normalization::UnicodeNormalization;

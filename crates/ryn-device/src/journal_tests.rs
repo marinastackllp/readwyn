@@ -247,7 +247,7 @@ fn the_tidy_removes_empty_backup_folders_and_keeps_backups() {
 }
 
 /// The temporary file of a write follows no symbolic link that a crafted volume put in
-/// its place: the link goes, and the file of the Mac stays (`docs/security.md`).
+/// its place: the link goes, and the file of the Mac stays.
 #[cfg(unix)]
 #[test]
 fn the_temporary_file_of_a_write_follows_no_link() {

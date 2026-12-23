@@ -1,5 +1,5 @@
 //! The name of a file that the app writes onto a device gets the clean text rule
-//! (`docs/security.md`, "Clean text").
+//! (`ryn_parse::clean`).
 
 use super::*;
 

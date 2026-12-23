@@ -1,6 +1,6 @@
 //! The Greek letters `ς` (at the end of a word) and `σ` have one capital, `Σ`. Windows
 //! compares the names on a FAT volume by their capitals, so the names `ΦΩΣ`, `Φως`, and
-//! `φωσ` name one file there (`docs/storage.md`, "Names of files").
+//! `φωσ` name one file there.
 
 use super::*;
 

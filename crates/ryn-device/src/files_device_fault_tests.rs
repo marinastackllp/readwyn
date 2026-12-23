@@ -1,6 +1,5 @@
 //! A read or a write that failed on an e-reader names the fault that a probe of the
-//! e-reader finds: an e-reader that is still there did not leave (`docs/storage.md`,
-//! "Faults of the computer").
+//! e-reader finds: an e-reader that is still there did not leave.
 
 use super::*;
 use ryn_api::fault::Fault;

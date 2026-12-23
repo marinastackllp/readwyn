@@ -11,7 +11,7 @@ use crate::{DeviceError, io_error, mac_error};
 /// The number of backups of each e-reader that stay in the backup folder: the newest 20 of
 /// each kind of e-reader and each device. A backup is only needed if a write went wrong,
 /// and a write that goes wrong shows at once. Without a limit, each sync with a device
-/// change would take the size of the database on the Mac for good (`docs/security.md`).
+/// change would take the size of the database on the Mac for good.
 /// The limit counts each device on its own, so the syncs of one e-reader never push out
 /// the backups of another.
 pub const KEEP_BACKUPS: usize = 20;
@@ -127,8 +127,7 @@ impl Drop for RestoreGuard {
 /// too. A folder that cannot be removed stays; the next write tries again.
 ///
 /// After a removal, `backup_root` is synced, so that a power loss does not bring a removed
-/// backup back (`docs/storage.md`, "Faults of the computer"). The answer is the error of
-/// that sync.
+/// backup back. The answer is the error of that sync.
 pub fn prune_backups(backup_root: &Path, suffix: &str, keep: &Path) -> io::Result<()> {
     let Ok(entries) = fs::read_dir(backup_root) else {
         return Ok(());
@@ -371,7 +370,7 @@ pub struct Restored {
 }
 
 /// The most bytes of one file that a restore puts back. The files of the backup of a
-/// Kindle are far smaller (`docs/security.md`).
+/// Kindle are far smaller.
 const MAX_RESTORE_FILE: u64 = 256 << 20;
 
 /// Puts the files of `backup` back on the e-reader at `mount` as one step of the journal

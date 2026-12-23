@@ -39,8 +39,8 @@ libc.workspace = true
 windows = { workspace = true, features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Ioctl"] }
 
 [dev-dependencies]
-# The skip of a test whose tool or resource is missing (docs/build-and-test.md, "Checks that ran nothing"),
-# and the CPU time of the tests with a time budget ("Tests with a time budget").
+# The skip of a test whose tool or resource is missing,
+# and the CPU time of the tests with a time budget.
 ryn-test-rules.workspace = true
 
 [lints]

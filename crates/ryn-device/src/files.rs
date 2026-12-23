@@ -1,6 +1,7 @@
 //! The files of a device: the checks of a device path, and the reads and writes that
 //! never leave the device. The device controls these files and names them, so the app
-//! trusts neither (`docs/security.md`).
+//! trusts neither (`docs/information/security.md`, "Files and folders of an e-reader or
+//! another program").
 //!
 //! A folder of an e-reader that does not read is a fault of the e-reader, never a folder
 //! without the name (the lookup of a name in any Unicode form and letter case). A folder that
@@ -27,7 +28,7 @@ use crate::{DeviceError, io_error, nfc};
 
 /// Reads a regular file of a device, at most `limit` bytes. A symbolic link, a folder, a
 /// pipe, a device file, or a larger file gives `None`: the device controls these files,
-/// and a pipe would block the read for ever (`docs/security.md`).
+/// and a pipe would block the read for ever.
 pub fn read_device_file(path: &Path, limit: u64) -> Option<Vec<u8>> {
     read_device_file_checked(path, limit).ok().flatten()
 }
@@ -37,8 +38,7 @@ pub fn read_device_file(path: &Path, limit: u64) -> Option<Vec<u8>> {
 /// the type is checked again on the open file. Another entry than a regular file (a link,
 /// a folder, a pipe, a device file) gives an error of the kind `InvalidInput` on each
 /// system: an open that fails on such an entry (a link on Unix, a folder on Windows) is
-/// checked with the type of the entry. Another error of the open stays as it is
-/// (`docs/security.md`).
+/// checked with the type of the entry. Another error of the open stays as it is.
 pub fn open_device_file(path: &Path) -> io::Result<fs::File> {
     #[cfg(any(test, feature = "test-support"))]
     if let Some(error) = test_faults::fault_of(path) {
@@ -76,10 +76,9 @@ pub fn read_whole_device_file(path: &Path) -> io::Result<Vec<u8>> {
 }
 
 /// As [`read_device_file`], but a fault of the disk is an error, not "no file": the
-/// e-reader left, or its disk cannot read the file (`docs/storage.md`, "Faults of the
-/// computer"). A missing file, a symbolic link, a folder, a pipe, a device file, and a
-/// larger file give `Ok(None)`. A read back after a write uses it: a read that fails must
-/// give the message of its fault.
+/// e-reader left, or its disk cannot read the file. A missing file, a symbolic link, a
+/// folder, a pipe, a device file, and a larger file give `Ok(None)`. A read back after a
+/// write uses it: a read that fails must give the message of its fault.
 pub fn read_device_file_checked(path: &Path, limit: u64) -> io::Result<Option<Vec<u8>>> {
     Ok(read_device_file_with_time_checked(path, limit)?.map(|(bytes, _)| bytes))
 }
@@ -111,7 +110,7 @@ pub fn read_device_file_with_time_checked(
 /// backslash as a separator and a colon as a drive (`C:`) or a stream of a file
 /// (`a.txt:b`), so `Path::join` leaves the root. FAT allows neither in a name, so no file
 /// of a device has one. A device path that another computer names is checked with this
-/// rule on every system (`docs/security.md`).
+/// rule on every system.
 pub fn has_backslash_or_colon(relative: &str) -> bool {
     relative.contains(['\\', ':'])
 }
@@ -161,7 +160,7 @@ pub fn no_links_below(root: &Path, relative: &str) -> bool {
 /// The file at the device path `relative` under the storage root `root`, for a write or
 /// a removal. The path must be a device path ([`is_device_path`]), and no part of it on
 /// the device may be a symbolic link: a link on a prepared volume can point at any file
-/// of the Mac (`docs/security.md`). The device paths come from the device database, from
+/// of the Mac. The device paths come from the device database, from
 /// calibre's files, and from the log, so the app never trusts them.
 pub fn device_file(root: &Path, relative: &str) -> Result<PathBuf, DeviceError> {
     if !is_device_path(relative) {
@@ -176,8 +175,7 @@ pub fn device_file(root: &Path, relative: &str) -> Result<PathBuf, DeviceError> 
 /// The file or folder at `relative` under the storage root `root`, also a hidden one such
 /// as the database of a Kobo (`ryn_kobo::files::DATABASE`), for a read, a write, or a removal. The path must stay
 /// inside the root ([`stays_inside`]), and no part of it on the device may be a symbolic
-/// link: a link on a prepared volume can point at any file or folder of the Mac
-/// (`docs/security.md`).
+/// link: a link on a prepared volume can point at any file or folder of the Mac.
 pub fn storage_path(root: &Path, relative: &str) -> Result<PathBuf, DeviceError> {
     if !stays_inside(relative) {
         return Err(DeviceError::Invalid(format!(
@@ -207,7 +205,7 @@ pub fn inside_root(root: &Path, relative: &str) -> Option<PathBuf> {
 /// link, the database must be a regular file, and its `-wal`, `-shm`, and `-journal`
 /// files must be regular files or missing: SQLite follows a link, and it writes and
 /// removes these files, so a link on a crafted volume could make it read or change a
-/// file of the computer (`docs/security.md`). The FAT volume of a real device has no
+/// file of the computer. The FAT volume of a real device has no
 /// links.
 pub fn database_file(root: &Path, relative: &str) -> Result<Option<PathBuf>, DeviceError> {
     if !stays_inside(relative) {
@@ -285,7 +283,7 @@ pub fn new_temp_file(path: &Path) -> Result<fs::File, DeviceError> {
 /// The temporary file of a write of `target` on the device: `.<name>.<pid>-<n>.tmp` beside
 /// it (`ryn_api::fs_temp::temporary_name`). The name holds the ID of the process that
 /// writes, so that [`sweep_temps`] tells the file of a stopped write from the file of a
-/// write that runs (`docs/storage.md`, "Faults of the computer").
+/// write that runs.
 pub fn temp_file_of(target: &Path) -> PathBuf {
     let name = target
         .file_name()
@@ -364,7 +362,7 @@ const SWEPT_HIDDEN_FOLDERS: [&str; 2] = [".readwyn", ".kobo"];
 
 /// The deepest folder under the root of an e-reader that [`sweep_device`] enters. Readwyn
 /// writes at most a few folders deep (`documents/<author>/`, a `.sdr` folder); the limit
-/// ends a walk of a damaged file system whose folders form a loop (`docs/security.md`).
+/// ends a walk of a damaged file system whose folders form a loop.
 const MAX_SWEEP_DEPTH: usize = 16;
 
 /// The most folders that [`sweep_device`] visits. A Kindle has about one `.sdr` folder for
@@ -375,8 +373,7 @@ const MAX_SWEEP_FOLDERS: usize = 200_000;
 /// process no longer runs ([`sweep_temps`]): in each folder that is not hidden, and in the
 /// hidden folders of [`SWEPT_HIDDEN_FOLDERS`]. The walk does not follow symbolic links. The
 /// start of the app calls it for each e-reader that it finds, so that a write that stopped
-/// leaves no temporary file on the e-reader (`docs/storage.md`, "Faults of the computer").
-/// Gives the number of files that it removed.
+/// leaves no temporary file on the e-reader. Gives the number of files that it removed.
 pub fn sweep_device(root: &Path) -> usize {
     let mut removed = 0;
     let mut visited = 0usize;
@@ -421,10 +418,10 @@ pub fn sweep_device(root: &Path) -> usize {
 /// Writes the file `target` on the device through the temporary file `temp`
 /// ([`new_temp_file`]): `write` fills it, then [`commit`] puts it in place. If a step
 /// fails, the temporary file goes, and `target` stays as it was: a full or failing disk
-/// keeps no partial file (`docs/storage.md`, "Faults of the computer"). If the removal
-/// fails too (a read-only e-reader), a name of [`temp_file_of`] lets the next write to the
-/// folder or the next start of the app remove the file. The write first removes the
-/// temporary files of stopped writes in the folder of `temp` ([`sweep_temps`]).
+/// keeps no partial file. If the removal fails too (a read-only e-reader), a name of
+/// [`temp_file_of`] lets the next write to the folder or the next start of the app remove
+/// the file. The write first removes the temporary files of stopped writes in the folder
+/// of `temp` ([`sweep_temps`]).
 pub fn write_through(
     temp: &Path,
     target: &Path,
@@ -447,8 +444,8 @@ pub fn write_through(
 /// Puts the written temporary file `temp` in the place of `target` on the device, so that
 /// a power loss or a pulled cable after the call keeps the new file whole: a sync of
 /// `temp`, the rename, and the sync of the new name ([`sync_renamed`]). A step that records
-/// the write (a log event) calls this first (`docs/storage.md`, "Faults of the computer").
-/// A rename replaces a link at the target itself; it never writes through it.
+/// the write (a log event) calls this first. A rename replaces a link at the target
+/// itself; it never writes through it.
 pub fn commit(temp: &Path, target: &Path) -> Result<(), DeviceError> {
     // The open of the sync never follows a link (`ryn_api::fs_open`).
     let mut options = ryn_api::fs_open::no_follow();
@@ -532,7 +529,7 @@ pub const SYNCED_FILES: [&str; 2] = [".kobo/KoboReader.sqlite", "system/collecti
 /// The fault of the e-reader at `mount` behind an error whose fault is `fault`
 /// (`ryn_api::fault::Fault::of_device_io`). The words of the system do not tell a read or a
 /// write that failed on an e-reader that is still there from an e-reader that left, so a
-/// probe of the e-reader finds the fault (`docs/storage.md`, "Faults of the computer"):
+/// probe of the e-reader finds the fault:
 ///
 /// - A mount that is gone, or that gives a disk error for a new file: the e-reader left
 ///   ([`Fault::DeviceGone`](ryn_api::fault::Fault::DeviceGone)).
@@ -585,7 +582,7 @@ pub fn device_fault(
 /// Every regular file under a storage root, as a sorted list of `/`-separated relative
 /// paths in NFC. The walk goes into a folder only if `enter` gives true for its relative
 /// path. Symbolic links are skipped: a link can point out of the device or back into it,
-/// which would list the files of the Mac or make the walk endless (`docs/security.md`).
+/// which would list the files of the Mac or make the walk endless.
 /// Each e-reader gives its own rule of the folders that its firmware scans.
 pub fn files_below(root: &Path, enter: &dyn Fn(&str) -> bool) -> Vec<String> {
     let relative_of = |path: &Path| -> Option<String> {
@@ -627,7 +624,7 @@ pub fn files_below(root: &Path, enter: &dyn Fn(&str) -> bool) -> Vec<String> {
 
 /// The device database gives `relative`, so it must stay inside `root` ([`stays_inside`]),
 /// and no part of it may be a symbolic link: else a `ContentID` with `..`, an absolute
-/// path, or a link on the device opens a file of the Mac (`docs/security.md`).
+/// path, or a link on the device opens a file of the Mac.
 ///
 /// The file is found as the FAT volume of a device finds it: in any Unicode form and in
 /// any letter case ([`fat_form`]). macOS writes a name to a FAT volume in NFD, the device
@@ -666,15 +663,14 @@ pub fn stored_file(root: &Path, relative: &str) -> Option<PathBuf> {
 /// not there as `relative` gives them. So a new file goes into the folder that the volume
 /// finds (`books/` for `Books/`), and a check whether a path is free reads the folder that
 /// a write would use. `None` if `relative` leaves `root` ([`stays_inside`]) or if a part
-/// that is there is a symbolic link (`docs/security.md`). A folder that does not read
+/// that is there is a symbolic link. A folder that does not read
 /// counts as a folder without the name: [`stored_path_checked`] tells it apart.
 pub fn stored_path(root: &Path, relative: &str) -> Option<PathBuf> {
     stored_parts(root, relative).map(|(path, _)| path)
 }
 
 /// [`stored_path`], and the fault of a folder of the path that does not read: a check
-/// whether a path is free, before a write, never takes such a folder as empty
-/// (`docs/storage.md`, "Faults of the computer").
+/// whether a path is free, before a write, never takes such a folder as empty.
 pub fn stored_path_checked(root: &Path, relative: &str) -> Result<Option<PathBuf>, DeviceError> {
     Ok(stored_parts_by(root, relative, &mut checked_entry)?.map(|(path, _)| path))
 }
@@ -738,8 +734,8 @@ pub fn stored_entry(dir: &Path, name: &str) -> Option<PathBuf> {
 }
 
 /// [`stored_entry`], and the error of a read of `dir` that failed: a fault of the device
-/// is never a name that is not there (`docs/storage.md`, "Faults of the computer").
-/// `Ok(None)` if no entry has the name, or if `dir` is not there or is no folder.
+/// is never a name that is not there. `Ok(None)` if no entry has the name, or if `dir` is
+/// not there or is no folder.
 pub fn stored_entry_checked(dir: &Path, name: &str) -> io::Result<Option<PathBuf>> {
     Ok(FolderNames::read(dir)?.and_then(|names| names.entry(name)))
 }
@@ -938,9 +934,9 @@ pub struct Beside {
 
 /// The folders of a device, each read at most once, for many lookups of a name as the FAT
 /// volume finds it ([`stored_entry`]), so that a read of every book stays linear in the
-/// number of files (`docs/security.md`, "Rules for every boundary"). A name that is there
-/// byte for byte reads no folder. A value does not see a later change of a folder: keep
-/// it for one read of the device, not across a write or a removal.
+/// number of files. A name that is there byte for byte reads no folder. A value does not
+/// see a later change of a folder: keep it for one read of the device, not across a write
+/// or a removal.
 #[derive(Default)]
 pub struct FatFolders {
     read: RefCell<HashMap<PathBuf, Option<Rc<FolderNames>>>>,
@@ -960,11 +956,11 @@ impl FatFolders {
 
     /// Every file, folder, or symbolic link beside the book file `book` at the name that
     /// `name_of` gives for a book file, as the FAT volume finds it (in any Unicode form and
-    /// letter case), with the book that owns it (`docs/devices/kindle.md`, "The files beside a
-    /// book"). The closest entry comes first ([`closeness`]): the same name byte for byte,
-    /// then in another Unicode form, then in another letter case. More than one entry has
-    /// the name only on a file system that compares names byte for byte (the copy of a
-    /// device on the server of another computer).
+    /// letter case), with the book that owns it. The closest entry comes first
+    /// ([`closeness`]): the same name byte for byte, then in another Unicode form, then
+    /// in another letter case. More than one entry has the name only on a file system
+    /// that compares names byte for byte (the copy of a device on the server of another
+    /// computer).
     ///
     /// `name_of` gives a name in the folder of the book file: the name with its last
     /// extension replaced (the short form, `Dune.sdr` for `Dune.mobi`), or with an
@@ -998,8 +994,7 @@ impl FatFolders {
 
     /// [`FatFolders::all_beside`], and the fault of the folder of `book` if it does not
     /// read. A removal of the book and a checked read of its reading state never take such
-    /// a folder as one without the files beside the book (`docs/devices/kindle.md`, "A sync that
-    /// stops").
+    /// a folder as one without the files beside the book.
     pub fn all_beside_checked(
         &self,
         book: &Path,
@@ -1147,12 +1142,11 @@ fn beside_entries(
 /// joined path (a missing file, or a name in another Unicode form or letter case, as a Mac
 /// writes it) is looked up by its [`fat_form`] in the names of each folder of its path,
 /// which the finder reads at its first lookup there ([`stored_entry`]). A list of many such
-/// books then reads each folder once, not once for each book (`docs/security.md`, "A
-/// lookup in a list of the data uses a map or an index"). Every loop over the books of a
-/// device that looks up their files takes one finder for the loop: the list of the device
-/// books, the copy of a device for another computer, the plan of a sync, the write of
-/// progress and of collections to a Kindle, the lookup of the files of the books of a send
-/// through another computer, and a send.
+/// books then reads each folder once, not once for each book. Every loop over the books
+/// of a device that looks up their files takes one finder for the loop: the list of the
+/// device books, the copy of a device for another computer, the plan of a sync, the write
+/// of progress and of collections to a Kindle, the lookup of the files of the books of a
+/// send through another computer, and a send.
 ///
 /// A finder is for one step: it does not see a file that another program adds after its
 /// lookup. A step that writes files tells the finder each file that it wrote
@@ -1177,8 +1171,7 @@ impl FileFinder {
     }
 
     /// [`FileFinder::find`], and the fault of a folder of the path that does not read: a
-    /// checked read of a book never takes the book as gone (`docs/storage.md`, "Faults of
-    /// the computer").
+    /// checked read of a book never takes the book as gone.
     pub fn find_checked(
         &mut self,
         root: &Path,
@@ -1294,14 +1287,13 @@ impl FileFinder {
 /// Each call that finds no file at the joined path reads the folders of the path: a lookup
 /// of many files reads each folder once through one [`FileFinder`] ([`FileFinder::found`]).
 /// A folder of the path that does not read is the error ([`DeviceError::Io`]): a write or
-/// a removal never takes such a folder as one without the file (`docs/storage.md`, "Faults
-/// of the computer").
+/// a removal never takes such a folder as one without the file.
 pub fn found_device_file(root: &Path, relative: &str) -> Result<PathBuf, DeviceError> {
     found_by(root, relative, &mut checked_entry)
 }
 
 /// The key under which two paths of an e-reader look the same: FAT and APFS fold case, and
-/// APFS folds the two forms of an accented letter (`docs/storage.md`, "Names of files").
+/// APFS folds the two forms of an accented letter.
 /// It is the [`fat_form`] of the path.
 pub fn path_key(path: &str) -> String {
     fat_form(path)
@@ -1354,7 +1346,7 @@ fn found_by(
 /// The longest name of one file or folder, in bytes of UTF-8, that the file systems of the
 /// computers hold: APFS, ext4, and others allow 255 bytes. FAT allows 255 UTF-16 units, up
 /// to 765 bytes, so a name on an e-reader can be longer than a copy of the device on a
-/// computer can hold (`docs/engine/server.md`).
+/// computer can hold.
 pub const MAX_NAME_BYTES: usize = 255;
 
 /// The longest name that a send gives a book file, before its extension, in bytes of
@@ -1375,13 +1367,13 @@ const REFUSED_IN_A_NAME: [char; 9] = ['<', '>', ':', '"', '/', '\\', '|', '?', '
 /// cannot open such a file on the device.
 ///
 /// A control character becomes `_`. Then the name gets the clean text rule
-/// (`ryn_parse::clean`, `docs/security.md`, "Clean text"): a character that sets the
+/// (`ryn_parse::clean`): a character that sets the
 /// direction of the text, an invisible character, a soft hyphen, and a noncharacter go,
 /// so the name on the device shows its real letters in their real order.
 ///
 /// The name has at most 200 UTF-16 units: FAT allows 255 for a name, and the rest holds
 /// the extension. It also has at most [`MAX_SENT_NAME_BYTES`] bytes of UTF-8 in decomposed
-/// form (NFD), so that a copy of the device on a computer holds it (`docs/engine/server.md`):
+/// form (NFD), so that a copy of the device on a computer holds it:
 /// macOS writes a name to a FAT volume in NFD and reads it back so, and a CJK title of 100
 /// characters has 300 bytes. An empty name becomes `Untitled`.
 pub fn sanitize_component(text: &str) -> String {
@@ -1462,8 +1454,8 @@ pub fn fat_names(dir: &Path) -> HashSet<String> {
 }
 
 /// [`fat_names`], and the fault of a folder that does not read: a check whether a path is
-/// free, before a write, never takes such a folder as empty (`docs/storage.md`, "Faults of
-/// the computer"). A folder that is not there, or a file in its place, has no names.
+/// free, before a write, never takes such a folder as empty. A folder that is not there,
+/// or a file in its place, has no names.
 pub fn fat_names_checked(dir: &Path) -> Result<HashSet<String>, DeviceError> {
     let entries = match read_folder(dir) {
         Ok(entries) => entries,

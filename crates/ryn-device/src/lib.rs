@@ -35,7 +35,7 @@ pub mod words;
 /// The most bytes that the app reads of one book of a device: all the entries of one EPUB
 /// after decompression, or the file of a Kindle book. The largest EPUB of `corpus/` has
 /// about 19 MB after decompression; the limit stops an archive of many entries just under
-/// the limit of one entry (`docs/security.md`).
+/// the limit of one entry.
 pub const MAX_BOOK_SIZE: u64 = 2 * 1024 * 1024 * 1024;
 
 /// The most bytes of the text or the note of one highlight that a sync takes from a
@@ -43,7 +43,7 @@ pub const MAX_BOOK_SIZE: u64 = 2 * 1024 * 1024 * 1024;
 /// of a long selection. Each highlight that a sync takes goes into the log, the cache, and
 /// the search index of the library, so a highlight of a crafted device file of many MB
 /// would fill the disk. A longer highlight stays on the device: the sync leaves it out
-/// with a note (`docs/security.md`).
+/// with a note.
 pub const MAX_ANNOTATION_TEXT: usize = 64 * 1024;
 
 impl DeviceAnnotation {
@@ -66,7 +66,7 @@ pub fn nfc(text: &str) -> String {
 }
 
 /// The text without whitespace, in composed form (NFC): the key that compares the text of
-/// two forms of one highlight, whose spaces can differ (`docs/devices/kindle.md`).
+/// two forms of one highlight, whose spaces can differ.
 pub fn squeeze(text: &str) -> String {
     text.nfc().filter(|c| !c.is_whitespace()).collect()
 }
@@ -84,7 +84,7 @@ pub enum DeviceError {
 
 impl DeviceError {
     /// The fault of the computer that gave this error, if one did: the e-reader left, its
-    /// disk became read-only or full (`docs/storage.md`, "Faults of the computer").
+    /// disk became read-only or full.
     pub fn fault(&self) -> Option<ryn_api::fault::Fault> {
         match self {
             DeviceError::Io { source, .. } => ryn_api::fault::Fault::of_device_io(source),

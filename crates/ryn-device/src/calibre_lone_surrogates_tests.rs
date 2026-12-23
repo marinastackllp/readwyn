@@ -1,5 +1,5 @@
 //! An escape of a lone surrogate in `metadata.calibre` reads as U+FFFD, and the other
-//! entries of the list stay (`docs/security.md`, "A connected Kobo or Kindle").
+//! entries of the list stay.
 
 use super::*;
 
