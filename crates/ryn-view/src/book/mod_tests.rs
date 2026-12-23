@@ -60,6 +60,31 @@ fn a_comic_counts_its_pages_exactly() {
 }
 
 #[test]
+fn the_page_of_a_comic_counts_the_pages_of_its_archive_and_not_a_typed_number() {
+    for typed in [None, Some(10)] {
+        let mut comic = lantern_keeper();
+        comic.page_count = typed;
+        let stats = stats(&comic);
+        assert_eq!(
+            (stats[1].value.as_str(), stats[1].label.as_str()),
+            ("p. 12", "of 24"),
+            "the field Pages holds {typed:?}"
+        );
+        assert_eq!(page_of_line(&comic).as_deref(), Some("p. 12 of 24"));
+        assert_eq!(
+            ryn_api::reading_time::comic_time_left(&comic, 2.0),
+            Some(390),
+            "13 of the 24 pages are left, at 2 pages a minute"
+        );
+        assert_eq!(
+            pages_line(&comic),
+            typed.map(|pages| (pages.to_string(), None)),
+            "a typed number does not come from the archive"
+        );
+    }
+}
+
+#[test]
 fn the_details_name_the_reading_direction_of_a_comic() {
     let mut comic = lantern_keeper();
     assert_eq!(direction_line(&comic), Some(("Left to right".into(), None)));

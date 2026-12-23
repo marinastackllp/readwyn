@@ -506,6 +506,15 @@ impl BookDetail {
         comic_direction(self).is_some()
     }
 
+    /// The pages that the reading place counts in: for a comic, the pages of its archive; for
+    /// an ebook, the page count of the book.
+    pub fn reading_pages(&self) -> Option<u32> {
+        match &self.comic {
+            Some(comic) => Some(comic.pages),
+            None => self.page_count,
+        }
+    }
+
     /// The time left in the book: the reading time left, or the estimate of the rest of
     /// the book. A finished book has no time left.
     pub fn seconds_left(&self) -> Option<u64> {

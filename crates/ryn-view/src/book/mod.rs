@@ -176,7 +176,7 @@ pub fn stats(detail: &BookDetail) -> Vec<Stat> {
         text!("book-stat-read").into(),
     )];
     if let Some(page) = reading_page(detail) {
-        let of = detail.page_count.unwrap_or_default();
+        let of = detail.reading_pages().unwrap_or_default();
         out.push(Stat {
             tip: (!is_comic(detail)).then(|| text!("book-page-estimated-tip")),
             ..stat(page, text!("book-stat-of", pages = grouped(u64::from(of))))
@@ -707,9 +707,12 @@ pub fn language_line(detail: &BookDetail) -> Option<NotedValue> {
 }
 
 pub fn pages_line(detail: &BookDetail) -> Option<NotedValue> {
-    let pages = grouped(u64::from(detail.page_count?));
+    let count = detail.page_count?;
+    let pages = grouped(u64::from(count));
     Some(if is_comic(detail) {
-        (pages, Some(text!("book-pages-from-archive").to_owned()))
+        let counted = detail.comic.as_ref().is_some_and(|c| c.pages == count);
+        let note = counted.then(|| text!("book-pages-from-archive").to_owned());
+        (pages, note)
     } else if detail.page_count_estimated {
         (
             crate::format::page_count_estimated(&pages),
@@ -1193,7 +1196,7 @@ pub fn page_of_line(detail: &BookDetail) -> Option<String> {
         text!(
             "book-page-of",
             page = page,
-            pages = grouped(u64::from(detail.page_count.unwrap_or_default()))
+            pages = grouped(u64::from(detail.reading_pages().unwrap_or_default()))
         )
     })
 }
