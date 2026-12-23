@@ -193,8 +193,7 @@ pub fn atspi_role(role: &str) -> String {
 }
 
 /// True for a role whose children a snapshot does not read: the page of the reader holds
-/// the text of a whole chapter, and a walk of it made Orca hang (`docs/ui/accessibility.md`,
-/// "The robots").
+/// the text of a whole chapter, and a walk of it made Orca hang.
 pub fn is_document(role: &str) -> bool {
     role == "document"
 }
