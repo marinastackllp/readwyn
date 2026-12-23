@@ -620,11 +620,13 @@ impl Book {
             .map(|c| c.trim().to_owned());
         if let Some(content) = cover_meta {
             let by_id = self.items.iter().find(|item| item.id == content);
-            let by_href = self
-                .items
-                .iter()
-                .find(|item| !content.is_empty() && item.href.ends_with(content.as_str()));
-            candidates.extend(by_id.or(by_href).map(|item| item.href.clone()));
+            let is_named = names_cover_path(&content, crate::refs::directory(&self.opf_path));
+            let by_href = || {
+                self.items
+                    .iter()
+                    .find(|item| item.media_type.starts_with("image/") && is_named(&item.href))
+            };
+            candidates.extend(by_id.or_else(by_href).map(|item| item.href.clone()));
         }
         for item in &self.items {
             if item
@@ -767,6 +769,16 @@ pub fn is_html_document(media_type: &str, path: &str) -> bool {
     [".xhtml", ".html", ".htm"]
         .iter()
         .any(|ext| href.ends_with(ext))
+}
+
+/// `<meta name="cover">` gives the ID of an item, but some books give a file name or a path there.
+pub fn names_cover_path(content: &str, package_folder: &str) -> impl Fn(&str) -> bool + use<> {
+    let content = content.trim().replace('\\', "/");
+    let resolved = archive_path(&resolve_href(package_folder, &content));
+    let after_slash = format!("/{content}");
+    move |path| {
+        !content.is_empty() && (path == content || path == resolved || path.ends_with(&after_slash))
+    }
 }
 
 /// The path never climbs out of the book. Escapes and fragments stay, because an entry name is not

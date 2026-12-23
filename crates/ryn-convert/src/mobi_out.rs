@@ -356,13 +356,10 @@ impl Package {
             .iter()
             .find(|item| item.id == content)
             .or_else(|| {
-                let content = content.replace('\\', "/");
-                let after_slash = format!("/{content}");
-                self.items.iter().find(|item| {
-                    !content.is_empty()
-                        && item.media_type.starts_with("image/")
-                        && (item.href == content || item.href.ends_with(&after_slash))
-                })
+                let is_named = ryn_formats::names_cover_path(&content, directory(&self.opf_path));
+                self.items
+                    .iter()
+                    .find(|item| item.media_type.starts_with("image/") && is_named(&item.href))
             })
             .map(|item| item.href.clone())
     }

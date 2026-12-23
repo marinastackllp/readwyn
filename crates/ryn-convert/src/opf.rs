@@ -8,7 +8,7 @@ use std::io::Read;
 use ryn_formats::refs::{Target, rewrite_css};
 use ryn_formats::{
     MAX_METADATA_LIST, Token, Tokenizer, clean_archive_path, decode_text_file, is_language_code,
-    local_name, publication_date, resolve_href, twin_path,
+    local_name, names_cover_path, publication_date, resolve_href, twin_path,
 };
 use ryn_parse::clean::{clean_text, clean_value};
 use ryn_parse::percent;
@@ -1358,14 +1358,10 @@ pub fn convert_noting(
         .map(|(_, c)| c.trim())
         .and_then(|cover| {
             ids.image.get(cover).cloned().or_else(|| {
+                let is_named = names_cover_path(cover, &dir);
                 items
                     .iter()
-                    .filter(|i| i.media_type.starts_with("image/"))
-                    .find(|i| {
-                        i.full == cover
-                            || i.full == href_path(&dir, cover)
-                            || i.full.ends_with(&format!("/{cover}"))
-                    })
+                    .find(|i| i.media_type.starts_with("image/") && is_named(&i.full))
                     .map(|i| i.id.clone())
             })
         });

@@ -342,3 +342,37 @@ fn a_date_of_modification_is_not_the_published_date() {
         Some("1935-01-01")
     );
 }
+
+#[test]
+fn a_cover_meta_with_a_file_name_does_not_name_a_file_whose_name_only_ends_with_it() {
+    let png = |side: u32| {
+        let mut bytes = std::io::Cursor::new(Vec::new());
+        image::RgbImage::new(side, side)
+            .write_to(&mut bytes, image::ImageFormat::Png)
+            .unwrap();
+        bytes.into_inner()
+    };
+    let (back, front) = (png(2), png(3));
+    let cover = |content: &str| {
+        let opf = format!(
+            r#"<package version="2.0"><metadata><meta name="cover" content="{content}"/></metadata><manifest>
+<item id="img1" href="Images/backcover.png" media-type="image/png"/>
+<item id="img2" href="Images/cover.png" media-type="image/png"/></manifest><spine/></package>"#
+        );
+        let images = [
+            ("OPS/Images/backcover.png", back.as_slice()),
+            ("OPS/Images/cover.png", front.as_slice()),
+        ];
+        let (_dir, path) = write_epub(&opf, &images);
+        read_metadata(&path).unwrap().cover.unwrap().bytes
+    };
+    for content in [
+        "cover.png",
+        "Images/cover.png",
+        "./Images/cover.png",
+        "OPS/Images/cover.png",
+    ] {
+        assert!(cover(content) == front, "{content}");
+    }
+    assert!(cover("Images/backcover.png") == back);
+}
