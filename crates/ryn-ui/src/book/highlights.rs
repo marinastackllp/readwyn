@@ -85,7 +85,6 @@ impl LibraryWindow {
             notebook.then_some((&self.state.notebook.search, book)),
             &self.state.notebook,
         );
-        let chosen = self.state.notebook.color;
         let mut chips = div()
             .debug_selector(|| "highlight-chips".into())
             .flex()
@@ -100,7 +99,7 @@ impl LibraryWindow {
                     ("colour", colour.map_or(9, |c| c as usize)),
                     &label,
                     colour.map(|c| t.colors.swatch(c)),
-                    chosen == colour,
+                    sections.color == colour,
                 )
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                     this.state.notebook.color = colour;

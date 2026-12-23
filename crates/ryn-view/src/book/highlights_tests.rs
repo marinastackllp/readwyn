@@ -80,6 +80,54 @@ fn the_colour_filter_narrows_the_list_but_not_the_chips() {
     assert!(sections.unplaced.is_empty());
 }
 
+/// A search or a delete can leave no highlight of the chosen colour, and then its chip is
+/// gone too: every highlight that is left shows, as with "All".
+#[test]
+fn a_colour_without_highlights_filters_nothing() {
+    let all = list();
+    let notebook = NotebookState {
+        color: Some(HighlightColor::Pink),
+        ..NotebookState::default()
+    };
+    let search = HighlightSearch {
+        hits: Some((
+            "query".into(),
+            vec![HighlightHits {
+                book: BookId(7),
+                title: "Middlemarch".into(),
+                authors: vec![],
+                annotations: vec![all[0].clone(), all[3].clone()],
+            }],
+        )),
+        asked: crate::asks::Asks::at(1),
+    };
+    let found = highlight_sections(&all, Some((&search, BookId(7))), &notebook);
+    assert_eq!(found.total(), 2);
+    assert_eq!(found.color, None);
+
+    let mut state = ViewState::default();
+    state.library.current = Some(LibraryId("home".into()));
+    let mut detail = middlemarch();
+    detail.annotations = all;
+    state.build_highlights(&detail);
+    state.notebook.color = Some(HighlightColor::Pink);
+    let shown = |state: &ViewState| {
+        let marks = state.book.loaded_annotations(detail.row.id);
+        let sections = highlight_sections(marks.unwrap_or_default(), None, &state.notebook);
+        (sections.total(), sections.color)
+    };
+    assert_eq!(shown(&state), (1, Some(HighlightColor::Pink)));
+    let asked = state
+        .annotations_request()
+        .expect("the dialog shows a book");
+    let mut after = detail.clone();
+    after
+        .annotations
+        .retain(|a| a.color != HighlightColor::Pink);
+    state.apply_reloaded_annotations(after, &asked);
+    assert_eq!(shown(&state), (4, None));
+}
+
 #[test]
 fn the_notebook_search_keeps_only_the_hits_of_the_book() {
     let all = list();

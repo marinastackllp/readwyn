@@ -30,6 +30,9 @@ pub struct PlacedHighlight {
 pub struct HighlightSections {
     /// The highlights that the search leaves. The colour chips count them.
     pub searched: Vec<Annotation>,
+    /// The colour that narrows the list: the chosen one, if `searched` has it. Its chip is
+    /// marked.
+    pub color: Option<HighlightColor>,
     /// The highlights that show, in this copy of the book, in their order.
     pub placed: Vec<PlacedHighlight>,
     /// The positions of the highlights that show and that this copy of the book does not
@@ -139,7 +142,8 @@ impl ViewState {
 
 /// The sections of the highlights `annotations` of one book. `search` is the search of
 /// the Notebook and the book of the list: `None` outside the Notebook, where every
-/// highlight shows. The colour filter of `notebook` then narrows the list.
+/// highlight shows. The colour filter of `notebook` then narrows the list, if a highlight that
+/// is left has its colour.
 pub fn highlight_sections<'a>(
     annotations: impl IntoIterator<Item = &'a Annotation>,
     search: Option<(&HighlightSearch, BookId)>,
@@ -152,11 +156,14 @@ pub fn highlight_sections<'a>(
         .collect();
     let mut sections = HighlightSections {
         searched: searched.iter().map(|(_, a)| (*a).clone()).collect(),
+        color: notebook
+            .color
+            .filter(|color| searched.iter().any(|(_, a)| a.color == *color)),
         ..HighlightSections::default()
     };
     let mut last_chapter: Option<String> = None;
     for (index, annotation) in searched {
-        if !notebook.notebook_shows(annotation) {
+        if sections.color.is_some() && !notebook.notebook_shows(annotation) {
             continue;
         }
         if annotation.is_unplaced() {
