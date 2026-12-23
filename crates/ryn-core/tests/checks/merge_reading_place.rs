@@ -202,3 +202,76 @@ fn a_look_at_the_first_page_does_not_hide_the_progress_of_the_other_copy() {
         "the book shows {shown} % and opens at {percent} %"
     );
 }
+
+/// Two editions of one text with the same chapter file names and other cuts: 10 chapters,
+/// and 40 chapters.
+fn two_cuts(env: &Env, lib: &LibraryId) -> (BookId, BookId) {
+    let body = prose(11, 8_000);
+    let mut long = BookSpec::new("Persuasion", "Jane Austen");
+    long.chapters = cut(&body, 8);
+    let mut short = BookSpec::new("Persuasion (1818)", "Anne Elliot");
+    short.chapters = cut(&body, 2);
+    let kept = added(env, lib, "a.epub", &long);
+    let other = added(env, lib, "b.epub", &short);
+    (kept, other)
+}
+
+/// The kept book was read to 90 % of 10 chapters, and gets the file of 40 chapters: the
+/// place of the file that goes is chapter 9 of 40 there.
+#[test]
+fn the_place_of_a_replaced_file_is_not_used_in_the_new_file() {
+    let env = Env::new();
+    let lib = env.core.create_library("Home").unwrap().id;
+    let (kept, other) = two_cuts(&env, &lib);
+    read_to(&env, &lib, kept, 8, 4_000);
+
+    merge(&env, &lib, kept, other, other);
+
+    let shown = env.core.book(&lib, kept).unwrap().row.percent_read.unwrap();
+    assert!(shown > 80.0, "setup: the kept book was read to {shown} %");
+    let (_, percent) = opened(&env, &lib, kept);
+    assert!(
+        (percent - shown).abs() <= 1.0,
+        "the book shows {shown} % and opens at {percent} %"
+    );
+}
+
+/// As above, but the user read both copies: a place of the other copy that is not at the
+/// progress of the kept book does not move the kept book back.
+#[test]
+fn the_kept_book_stays_at_its_progress_in_the_file_of_a_copy_that_was_read_less() {
+    let env = Env::new();
+    let lib = env.core.create_library("Home").unwrap().id;
+    let (kept, other) = two_cuts(&env, &lib);
+    read_to(&env, &lib, kept, 8, 4_000);
+    read_to(&env, &lib, other, 4, 100);
+
+    merge(&env, &lib, kept, other, other);
+
+    let shown = env.core.book(&lib, kept).unwrap().row.percent_read.unwrap();
+    assert!(shown > 80.0, "the kept book keeps its progress: {shown} %");
+    let (_, percent) = opened(&env, &lib, kept);
+    assert!(
+        (percent - shown).abs() <= 1.0,
+        "the book shows {shown} % and opens at {percent} %"
+    );
+}
+
+/// The user read both copies to the same percent: the kept book opens at the exact place
+/// of the copy whose file it gets.
+#[test]
+fn the_kept_book_takes_the_place_of_the_copy_whose_file_it_gets_at_the_same_progress() {
+    let env = Env::new();
+    let lib = env.core.create_library("Home").unwrap().id;
+    let (kept, other) = two_cuts(&env, &lib);
+    // The same word of the text in both files: chapter 9 of 10 starts where chapter 33 of
+    // 40 starts.
+    let place = read_to(&env, &lib, other, 32, 200);
+    read_to(&env, &lib, kept, 8, 200);
+    let progress = |book| env.core.book(&lib, book).unwrap().row.percent_read;
+    assert_eq!(progress(kept), progress(other), "setup: one progress");
+
+    merge(&env, &lib, kept, other, other);
+
+    assert_eq!(opened(&env, &lib, kept).0, Some(place));
+}

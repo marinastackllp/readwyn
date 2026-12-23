@@ -9,7 +9,7 @@ use std::collections::{BTreeSet, HashSet};
 
 use ryn_api::health::{BookMerge, MergeFile, MergeFormat, MergePlan};
 use ryn_api::{
-    ApiError, ApiResult, BookDetail, BookId, Format, ReadOutcome, ReadRecord, Timestamp,
+    ApiError, ApiResult, BookDetail, BookId, FileInfo, Format, ReadOutcome, ReadRecord, Timestamp,
 };
 use ryn_store::{Event, ReadingState, Store, StoredFormat};
 
@@ -69,6 +69,47 @@ fn reading_original(p: &Part) -> Option<&StoredFormat> {
         .as_deref()
         .unwrap_or(&reading.content_hash);
     p.formats.iter().find(|f| f.blob.hash == hash)
+}
+
+/// The kept book with the files that it has after the merge. `moved` names each format whose
+/// file it gets from another book. As in the cache, such a file joins the book after each
+/// file that is there.
+fn after_the_merge(kept: &Part, others: &[Part], moved: &[(Format, BookId)]) -> BookDetail {
+    let mut detail = kept.detail.clone();
+    for (format, from) in moved {
+        let stored = |p: &Part| {
+            let file = p.formats.iter().find(|f| f.format == *format)?;
+            Some(file.blob.hash.clone())
+        };
+        // The original with the content hash `hash`, or the file that it converted to.
+        let in_group = |f: &FileInfo, hash: &str| match &f.converted_from {
+            Some(original) => original == hash,
+            None => f.format == *format && f.content_hash == hash,
+        };
+        if let Some(replaced) = stored(kept) {
+            detail.files.retain(|f| !in_group(f, &replaced));
+        }
+        let latest = detail.files.iter().filter_map(|f| f.added).max();
+        let added = Some(latest.map_or(Timestamp(0), just_after));
+        let source = others.iter().find(|p| p.detail.row.id == *from);
+        if let Some((source, hash)) = source.and_then(|p| Some((p, stored(p)?))) {
+            let files = source.detail.files.iter().filter(|f| in_group(f, &hash));
+            detail.files.extend(files.cloned().map(|mut f| {
+                f.added = added;
+                f
+            }));
+        }
+    }
+    detail
+}
+
+/// The content hash of the EPUB that the reader opens for a book. `None` for a comic: its
+/// places name pages, and each archive of the comic has them.
+fn reading_hash(detail: &BookDetail) -> Option<&str> {
+    if detail.is_comic() {
+        return None;
+    }
+    detail.reading_epub().map(|f| f.content_hash.as_str())
 }
 
 /// The first time after `at`.
@@ -521,14 +562,24 @@ pub(crate) fn events(host: &dyn Host, store: &Store, merge: &BookMerge) -> ApiRe
     // it has an older original: `books_merged` names the format of that original (`reads`).
     // So the place, the bookmarks, and the highlights of the copy that the user read stay in
     // the file that the kept book opens.
+    // If the kept book reads another file after the merge, its place belongs to the file that
+    // goes. The kept book then takes the place of another book only at its own progress, and
+    // its progress comes after the place that it has: the reader opens at the progress if the
+    // place is not there.
     let mut reads = None;
     let own_place = store
         .cache()
         .reading_position_at(keep)
         .map_err(store_error)?
         .map(|(_, at)| at);
-    let mut taken = false;
-    if own_place.is_none() || kept.state.percent_read.is_none() {
+    let after = after_the_merge(&kept, &others, &moved);
+    let own_file_goes = reading_hash(&after) != reading_hash(&kept.detail);
+    let replaced = kept
+        .state
+        .percent_read
+        .filter(|_| own_place.is_some() && own_file_goes);
+    let mut taken = None;
+    if own_place.is_none() || kept.state.percent_read.is_none() || replaced.is_some() {
         let epub_from = merge
             .files
             .iter()
@@ -543,6 +594,11 @@ pub(crate) fn events(host: &dyn Host, store: &Store, merge: &BookMerge) -> ApiRe
             // Without progress on both sides, the kept book keeps its place.
             if own_place.is_some() && p.state.percent_read.is_none() {
                 break;
+            }
+            // The progress of a place is in whole percent (`open_place` of `ryn-api`).
+            if replaced.is_some_and(|own| p.state.percent_read.map(f32::floor) != Some(own.floor()))
+            {
+                continue;
             }
             let Some(original) = reading_original(p) else {
                 continue;
@@ -566,7 +622,7 @@ pub(crate) fn events(host: &dyn Host, store: &Store, merge: &BookMerge) -> ApiRe
                     at,
                 });
                 reads = Some(original.format);
-                taken = true;
+                taken = Some(at);
                 break;
             }
         }
@@ -582,9 +638,20 @@ pub(crate) fn events(host: &dyn Host, store: &Store, merge: &BookMerge) -> ApiRe
             book: keep,
             percent: p.state.percent_read.unwrap_or_default(),
             at: own_place
-                .filter(|_| !taken)
+                .filter(|_| taken.is_none())
                 .map_or(at, |place| at.max(just_after(place))),
             source: p.state.progress_source.clone(),
+        });
+    }
+    if let Some(percent) = replaced
+        && let Some(place) = taken.or(own_place)
+        && kept.state.progress_at <= Some(place)
+    {
+        events.push(Event::ProgressRecorded {
+            book: keep,
+            percent,
+            at: just_after(place),
+            source: kept.state.progress_source.clone(),
         });
     }
     if kept.state.rating.is_none()
