@@ -251,3 +251,73 @@ fn a_number_that_breaks_after_its_hyphen_gets_no_space() {
         assert_eq!(paragraph(&lines), joined);
     }
 }
+
+#[test]
+fn an_ellipsis_of_four_dots_stays_in_running_text() {
+    for text in [
+        "He went to the end. . . . Then he left.",
+        "I do not know.... Maybe.",
+        "I do not know....",
+        "That was the end. . . . I",
+        "Forse.... mi",
+    ] {
+        assert_eq!(paragraph(&[text]), text);
+    }
+    assert_eq!(
+        paragraph(&["She was here. . . . Then", "the line ran on"]),
+        "She was here. . . . Then the line ran on"
+    );
+    for (entry, text) in [
+        ("Laws. . . . . . 6", "Laws 6"),
+        ("Preface ........ xiii", "Preface xiii"),
+        ("First steps ........ 1-3", "First steps 1-3"),
+        ("Tables ........ A-12", "Tables A-12"),
+        ("Whales ........ 12, 15", "Whales 12, 15"),
+        ("Footnotes ........ 427 [289]", "Footnotes 427 [289]"),
+    ] {
+        assert_eq!(paragraph(&[entry]), text);
+    }
+    assert_eq!(
+        paragraph(&["Of the end. . . . And of", "the laws. . . . . . 6"]),
+        "Of the end. . . . And of the laws 6"
+    );
+}
+
+#[test]
+fn the_leader_dots_of_a_table_row_go() {
+    let row = |texts: &[&str]| -> Vec<String> {
+        let mut row = line(texts[0], 50.0, 150.0, 100.0, 10.0);
+        for (i, text) in (1u8..).zip(&texts[1..]) {
+            let mut cell = row.pieces[0].clone();
+            cell.text = (*text).into();
+            cell.x0 = 50.0 + 150.0 * f64::from(i);
+            cell.x1 = cell.x0 + 100.0;
+            row.pieces.push(cell);
+        }
+        let block = Block {
+            kind: Kind::Paragraph,
+            page: 0,
+            top: 0.0,
+            lines: vec![row],
+        };
+        crate::pdf::table_cells(&block)
+            .unwrap()
+            .iter()
+            .map(|cell| runs(cell, &dictionary(&[])).remove(0).text)
+            .collect()
+    };
+    assert_eq!(
+        row(&["Tea . . . . .", "$2.50 a cup", "4 cups"]),
+        ["Tea", "$2.50 a cup", "4 cups"]
+    );
+    assert_eq!(
+        row(&["I do not know....", "He left.", "Then...."]),
+        ["I do not know....", "He left.", "Then...."]
+    );
+    for number in ["xiii", "A-12"] {
+        assert_eq!(
+            row(&["Preface . . . . . . . .", number]),
+            ["Preface", number]
+        );
+    }
+}

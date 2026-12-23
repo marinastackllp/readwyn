@@ -927,6 +927,16 @@ fn table_cells(block: &Block) -> Option<Vec<Block>> {
             return None;
         }
     }
+    let contents = flow::is_leader_line(&line.text());
+    for i in 1..cells.len() {
+        let mut next = cells[i].iter().flat_map(|p| p.text.chars());
+        let number = next
+            .find(|c| c.is_alphanumeric())
+            .is_some_and(char::is_numeric);
+        if number || (contents && i + 1 == cells.len()) {
+            flow::drop_end_leaders(&mut cells[i - 1]);
+        }
+    }
     Some(
         cells
             .into_iter()

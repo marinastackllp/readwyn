@@ -5,7 +5,7 @@
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 
-use super::layout::{Line, Script};
+use super::layout::{Line, Piece, Script};
 
 #[derive(Debug, Clone)]
 pub struct Block {
@@ -929,15 +929,45 @@ fn leader_start(text: &str) -> Option<(usize, usize)> {
     None
 }
 
-/// A line of a table of contents: text, leader dots, and a page number.
-fn is_leader_line(text: &str) -> bool {
-    let Some((_, end)) = leader_start(text) else {
-        return false;
-    };
-    let rest = text[end..].trim();
-    !rest.is_empty()
-        && rest.len() <= 8
-        && (rest.chars().all(|c| c.is_ascii_digit()) || is_roman(rest))
+/// A line of a table of contents: text, leader dots, and a page number ("6", "xiii",
+/// "1-3", "A-12", "12, 15").
+pub fn is_leader_line(text: &str) -> bool {
+    // An ellipsis in the title can come before the leader dots.
+    let mut after = text;
+    let mut rest = "";
+    let mut dots = 0;
+    while let Some((start, end)) = leader_start(after) {
+        dots = after[start..end].matches('.').count();
+        after = &after[end..];
+        rest = after.trim();
+    }
+    // A page number in brackets of the printed book can follow the page number.
+    if rest.ends_with(']')
+        && let Some(bracket) = rest.rfind('[')
+    {
+        rest = rest[..bracket].trim_end();
+    }
+    let number = rest.ends_with(|c: char| c.is_ascii_digit())
+        && !(rest.contains(' ') && rest.contains(char::is_alphabetic));
+    // Words such as "I" and the Italian "mi" and "di" are Roman numerals too, and they can
+    // follow an ellipsis of four or five dots at a line end.
+    rest.len() <= 8 && (number || (dots > 5 && is_roman(rest)))
+}
+
+/// Removes the leader dots at the end of a cell of a table row.
+pub fn drop_end_leaders(cell: &mut [Piece]) {
+    let end = |c: &char| matches!(c, '.' | ' ');
+    let chars = cell.iter().rev().flat_map(|p| p.text.chars().rev());
+    if chars.take_while(end).filter(|c| *c == '.').count() < 4 {
+        return;
+    }
+    for piece in cell.iter_mut().rev() {
+        let kept = piece.text.trim_end_matches(['.', ' ']).len();
+        piece.text.truncate(kept);
+        if kept > 0 {
+            break;
+        }
+    }
 }
 
 /// Replaces each run of leader dots with a space.
@@ -1200,7 +1230,7 @@ fn part_words(blocks: &[Block]) -> HashSet<String> {
 /// The runs of a block: its lines joined with spaces, hyphenated words joined.
 pub fn runs(block: &Block, dictionary: &Dictionary) -> Vec<Run> {
     let mut out: Vec<Run> = Vec::new();
-    let push = |out: &mut Vec<Run>, text: &str, piece: &super::layout::Piece| match out.last_mut() {
+    let push = |out: &mut Vec<Run>, text: &str, piece: &Piece| match out.last_mut() {
         Some(last)
             if last.bold == piece.face.bold
                 && last.italic == piece.face.italic
@@ -1221,6 +1251,8 @@ pub fn runs(block: &Block, dictionary: &Dictionary) -> Vec<Run> {
     };
     for (i, line) in block.lines.iter().enumerate() {
         let next = block.lines.get(i + 1);
+        let last_run = out.len().saturating_sub(1);
+        let line_start = out.last().map_or(0, |run| run.text.len());
         for (k, piece) in line.pieces.iter().enumerate() {
             if piece.space_before && k > 0 {
                 push(&mut out, " ", piece);
@@ -1247,13 +1279,18 @@ pub fn runs(block: &Block, dictionary: &Dictionary) -> Vec<Run> {
             }
             push(&mut out, text, piece);
         }
+        if is_leader_line(&line.text()) {
+            for (k, run) in out.iter_mut().enumerate().skip(last_run) {
+                let start = if k == last_run { line_start } else { 0 };
+                let text = collapse_leaders(&run.text[start..]);
+                run.text.truncate(start);
+                run.text.push_str(&text);
+            }
+        }
     }
     for run in &mut out {
         if run.text.contains('\u{AD}') {
             run.text = run.text.replace('\u{AD}', "");
-        }
-        if leader_start(&run.text).is_some() {
-            run.text = collapse_leaders(&run.text);
         }
     }
     if let Some(first) = out.first_mut() {
