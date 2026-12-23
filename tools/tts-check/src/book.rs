@@ -21,7 +21,8 @@
 //! - The expected words ([`expected`]) and the words of Whisper go through the
 //!   normalisation of the pronunciation check ([`words::normalize`]).
 //!
-//! - `reuse` names the `units.json` of an earlier run of the same voice. A unit with the
+//! - `reuse` names the `units.json` of an earlier run of the same voice and the same
+//!   Whisper model; the check refuses the file of another run. A unit with the
 //!   same book, chapter, book text, and voice input as a unit of that run keeps the words
 //!   that Whisper wrote for it there: the voice does not read it again. A check after a
 //!   change of the text steps reads only the units that the change touched, with
@@ -309,10 +310,19 @@ type Key = (String, u32, String, String);
 /// their order, so each of them keeps its own heard words.
 type Earlier = std::collections::HashMap<Key, std::collections::VecDeque<(Vec<String>, f64)>>;
 
-fn earlier(path: &Path) -> Result<Earlier, String> {
+fn earlier(path: &Path, voice: &str, model: &str) -> Result<Earlier, String> {
     let json = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let value: serde_json::Value =
         serde_json::from_str(&json).map_err(|e| format!("{}: {e}", path.display()))?;
+    let field = |k: &str| value[k].as_str().unwrap_or_default();
+    if (field("voice"), field("whisper")) != (voice, model) {
+        return Err(format!(
+            "{}: a run of the voice “{}” with Whisper “{}”, not of “{voice}” with “{model}”",
+            path.display(),
+            field("voice"),
+            field("whisper"),
+        ));
+    }
     let mut out = Earlier::new();
     for unit in value["units"].as_array().into_iter().flatten() {
         if !unit["error"].is_null() {
@@ -344,6 +354,10 @@ pub fn run(opts: &Options) -> Result<(), String> {
     let voice = catalog::voice(&opts.voice).ok_or_else(|| format!("no voice “{}”", opts.voice))?;
     let pack = catalog::pack(voice.pack).ok_or_else(|| format!("no pack “{}”", voice.pack))?;
     let lang = catalog::primary(voice.tag);
+    let mut reused = match &opts.reuse {
+        Some(path) => earlier(path, voice.id, &opts.model_name)?,
+        None => Default::default(),
+    };
     std::fs::create_dir_all(opts.out.join("audio"))
         .map_err(|e| format!("{}: {e}", opts.out.display()))?;
     let images = tempfile::tempdir().map_err(|e| format!("the folder of the pictures: {e}"))?;
@@ -384,10 +398,6 @@ pub fn run(opts: &Options) -> Result<(), String> {
     let (tx, rx) = mpsc::sync_channel::<Spoken>(16);
     let folder = pack_folder(&opts.tools, voice);
     let texts: Vec<String> = units.iter().map(|u| u.text.clone()).collect();
-    let mut reused = match &opts.reuse {
-        Some(path) => earlier(path)?,
-        None => Default::default(),
-    };
     let keys: Vec<(String, u32)> = units.iter().map(|u| (u.book.clone(), u.chapter)).collect();
     let audio_dir = opts.out.join("audio");
     let mark = Mark {

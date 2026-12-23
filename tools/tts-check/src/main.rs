@@ -22,8 +22,8 @@
 //!   `--books`, it reads the books of the list in the language of the voice. The default
 //!   is 3400 words of each book, at most 600 after each heading (more if a book has too
 //!   few parts), windows of Whisper of 28 s, and the output folder `book-check/<voice>`.
-//!   `--reuse` names the `units.json` of an earlier run: a unit with the same voice
-//!   input keeps the words that Whisper heard there.
+//!   `--reuse` names the `units.json` of an earlier run of the same voice and the same
+//!   Whisper model: a unit with the same voice input keeps the words that Whisper heard there.
 //! - `rescore` scores the heard words of a `units.json` of `book` again, with the
 //!   expected words of today, and writes `report.md` and `units.json` into DIR: two runs
 //!   of `book` compare with the same expected words.

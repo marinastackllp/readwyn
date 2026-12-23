@@ -60,7 +60,7 @@ fn an_earlier_run_gives_the_heard_words_of_each_unit_without_an_error() {
     let dir = std::env::temp_dir().join(format!("tts-check-earlier-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("units.json");
-    let json = serde_json::json!({"units": [
+    let json = serde_json::json!({"voice": "natural-heart", "whisper": "small", "units": [
         {"book": "pg1", "chapter": 3, "text": "Chapter IV.", "input": "Chapter 4.",
          "heard": "chapter four", "seconds": 1.25, "error": null},
         {"book": "pg1", "chapter": 3, "text": "Gone.", "input": "Gone.",
@@ -72,7 +72,7 @@ fn an_earlier_run_gives_the_heard_words_of_each_unit_without_an_error() {
          "heard": "tuomas", "seconds": 0.75, "error": null},
     ]});
     std::fs::write(&path, json.to_string()).unwrap();
-    let out = earlier(&path).unwrap();
+    let out = earlier(&path, "natural-heart", "small").unwrap();
     std::fs::remove_dir_all(&dir).unwrap();
     let key = (
         "pg1".to_owned(),
@@ -182,4 +182,28 @@ fn a_folder_images_that_is_already_in_the_output_folder_stays() {
         std::fs::read(&picture).ok().as_deref(),
         Some(&b"a picture of the developer"[..])
     );
+}
+
+#[test]
+fn a_run_of_another_voice_or_of_another_whisper_model_is_not_reused() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("units.json");
+    let json = serde_json::json!({"voice": "natural-george", "whisper": "large-v3-turbo", "units": [
+        {"book": "pg1", "chapter": 1, "text": "Yes.", "input": "Yes.",
+         "heard": "yes", "seconds": 0.5, "error": null},
+    ]});
+    std::fs::write(&path, json.to_string()).unwrap();
+    let other_voice = earlier(&path, "natural-emma", "large-v3-turbo")
+        .expect_err("the heard words of another voice");
+    assert!(
+        other_voice.contains("natural-george") && other_voice.contains("natural-emma"),
+        "{other_voice}"
+    );
+    let other_model = earlier(&path, "natural-george", "small")
+        .expect_err("the heard words of another Whisper model");
+    assert!(
+        other_model.contains("large-v3-turbo") && other_model.contains("small"),
+        "{other_model}"
+    );
+    assert!(earlier(&path, "natural-george", "large-v3-turbo").is_ok());
 }
