@@ -160,6 +160,16 @@ pub fn store_error(error: StoreError) -> ApiError {
     ApiError::new(kind, error.to_string())
 }
 
+/// The error of a store that does not open: never `ErrorKind::Invalid`. Another computer takes
+/// that kind as the refusal of its queued change, and drops the change.
+pub fn open_error(error: StoreError) -> ApiError {
+    let mut error = store_error(error);
+    if error.kind == ErrorKind::Invalid {
+        error.kind = ErrorKind::Other;
+    }
+    error
+}
+
 /// Appends `events` to the log of `store`.
 pub fn append(store: &mut Store, events: Vec<Event>) -> ApiResult<()> {
     store.append(events).map(|_| ()).map_err(store_error)

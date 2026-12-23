@@ -19,6 +19,24 @@ impl fmt::Display for LibraryId {
     }
 }
 
+/// The name of the folder of a library or a server with the ID `id`: always one path
+/// component, also for an ID that another computer sent. ASCII letters, digits, and '-' stay,
+/// so the folder of a real ID has the ID as its name.
+pub fn id_folder_name(id: &str) -> String {
+    if id.is_empty() {
+        return "_".to_owned();
+    }
+    id.chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect()
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LibraryInfo {
     pub id: LibraryId,

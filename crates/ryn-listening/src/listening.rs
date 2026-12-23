@@ -723,7 +723,7 @@ impl Listening {
     fn audiobook_folder(&self, host: &dyn Host, library: &LibraryId, book: BookId) -> PathBuf {
         host.paths()
             .audiobooks_folder()
-            .join(&library.0)
+            .join(ryn_api::id_folder_name(&library.0))
             .join(book.0.to_string())
     }
 

@@ -119,7 +119,7 @@ fn a_reader_setting_over_settings_that_did_not_read_keeps_the_other_ones() {
     // As a press of a radio of "Page colour" does it.
     let sepia = |v: &mut SettingsWindow, cx: &mut Context<SettingsWindow>| {
         let next = ReaderSettings {
-            page_theme: ryn_api::PageTheme::Sepia,
+            page_theme: Some(ryn_api::PageTheme::Sepia),
             ..v.state.reader
         };
         v.set_reader(next, cx);
@@ -132,7 +132,7 @@ fn a_reader_setting_over_settings_that_did_not_read_keeps_the_other_ones() {
     assert_eq!(
         *backend.reader.lock().unwrap(),
         ReaderSettings {
-            page_theme: ryn_api::PageTheme::Sepia,
+            page_theme: Some(ryn_api::PageTheme::Sepia),
             ..reader_of_the_user()
         }
     );

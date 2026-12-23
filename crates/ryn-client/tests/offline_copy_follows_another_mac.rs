@@ -7,8 +7,9 @@
 //! `tests/offline_copy_opens_at_the_last_position.rs`: Mac A holds the library, and Mac B
 //! pairs with it over TCP on 127.0.0.1.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use ryn_api::calls::*;
 use ryn_api::{BookId, BookQuery, Level, LibraryId, LinkState, ReadingPosition};
@@ -309,4 +310,104 @@ fn a_kept_copy_shows_a_note_written_on_the_other_mac_after_the_keep() {
         Some("Second thoughts."),
         "the copy kept the note of the day of the keep"
     );
+}
+
+/// "Read again" opens a finished book at its start, also from the kept copy. The place of the
+/// new read then counts.
+#[test]
+fn a_kept_copy_of_a_finished_book_opens_at_its_start() {
+    let a = Mac::new("Sid's iMac");
+    let b = Mac::new("Sid's MacBook");
+    let (library, book) = a.library_with_books();
+    b.pair_with(&a, Level::Reading);
+    b.client
+        .set_available_offline(&library, book, true)
+        .unwrap();
+    let reader = b.client.open_reader(&library, book).unwrap();
+    let place = |chapter: &String| ReadingPosition {
+        chapter: chapter.clone(),
+        offset: 1,
+    };
+    let last = place(reader.chapters.last().unwrap());
+    b.client
+        .set_reading_position(&library, book, &last)
+        .unwrap();
+    b.client.close_reader(&library, book).unwrap();
+    b.client.record_progress(&library, book, 100.0).unwrap();
+    let detail = b.client.book(&library, book).unwrap();
+    assert_eq!(detail.row.percent_read, Some(100.0));
+
+    a.server.release();
+
+    let copy = b.client.open_reader(&library, book).unwrap();
+    assert_eq!(copy.position, None);
+    let first = place(&copy.chapters[0]);
+    b.client
+        .set_reading_position(&library, book, &first)
+        .unwrap();
+    b.client.close_reader(&library, book).unwrap();
+    let copy = b.client.open_reader(&library, book).unwrap();
+    assert_eq!(copy.position, Some(first));
+}
+
+/// The list can take the progress of the finished book while its reader is still open.
+#[test]
+fn a_kept_copy_opens_at_its_start_after_the_list_came_before_the_close() {
+    let a = Mac::new("Sid's iMac");
+    let b = Mac::new("Sid's MacBook");
+    let (library, book) = a.library_with_books();
+    let reader = a.client.open_reader(&library, book).unwrap();
+    let place = |chapter: &String| ReadingPosition {
+        chapter: chapter.clone(),
+        offset: 1,
+    };
+    let (first, last) = (&reader.chapters[0], reader.chapters.last().unwrap());
+    a.client
+        .set_reading_position(&library, book, &place(first))
+        .unwrap();
+    a.client.close_reader(&library, book).unwrap();
+
+    b.pair_with(&a, Level::Reading);
+    b.client.open_reader(&library, book).unwrap();
+    // The open makes the copy on a thread, and its last file is the place.
+    let deadline = Instant::now() + Duration::from_secs(60);
+    while !has_kept_place(&b.paths.app_support.join("Offline"), book) {
+        assert!(Instant::now() < deadline, "the open made no copy");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    b.client
+        .set_available_offline(&library, book, true)
+        .unwrap();
+    b.client
+        .set_reading_position(&library, book, &place(last))
+        .unwrap();
+    b.client.record_progress(&library, book, 100.0).unwrap();
+    let list = || {
+        b.client
+            .list_books(&library, &BookQuery::default())
+            .unwrap()
+    };
+    let row = list().into_iter().find(|row| row.id == book).unwrap();
+    assert_eq!(row.percent_read, Some(100.0));
+    b.client.close_reader(&library, book).unwrap();
+    list();
+
+    a.server.release();
+
+    let copy = b.client.open_reader(&library, book).unwrap();
+    assert_eq!(copy.position, None);
+}
+
+/// True if a copy of `book` in the folder `offline` has its place.
+fn has_kept_place(offline: &Path, book: BookId) -> bool {
+    let folders = |dir: &Path| -> Vec<PathBuf> {
+        std::fs::read_dir(dir)
+            .map(|entries| entries.flatten().map(|entry| entry.path()).collect())
+            .unwrap_or_default()
+    };
+    let place = format!("books/{}/position.json", book.0);
+    folders(offline)
+        .iter()
+        .flat_map(|server| folders(server))
+        .any(|library| library.join(&place).is_file())
 }

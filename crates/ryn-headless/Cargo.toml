@@ -18,6 +18,7 @@ ryn-server.workspace = true
 ryn-store.workspace = true
 
 [dev-dependencies]
+ryn-protocol.workspace = true
 tempfile.workspace = true
 
 # The packages of the headless server (`tools/make-linux-packages`). The tools write

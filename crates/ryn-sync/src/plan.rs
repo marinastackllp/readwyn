@@ -196,6 +196,22 @@ impl SyncPlan {
     }
 }
 
+/// The fields that make a new review on a service that does not have the book.
+const NEW_REVIEW: [ServiceField; 4] = [
+    ServiceField::Rating,
+    ServiceField::Review,
+    ServiceField::Spoilers,
+    ServiceField::DateRead,
+];
+
+/// The status that a push of `sent` without a status gives to a book that the service does not
+/// have: Goodreads puts a book with a new review on "read".
+pub fn status_of_new_book(sent: &[ServiceField]) -> Option<ReadingStatus> {
+    sent.iter()
+        .any(|f| NEW_REVIEW.contains(f))
+        .then_some(ReadingStatus::Read)
+}
+
 /// The changes of `plan` that tick together, by the facts of Goodreads. `on_service` is
 /// true if the book is on a shelf of the service.
 ///
@@ -232,12 +248,7 @@ pub fn links(plan: &SyncPlan, on_service: bool) -> Vec<ServiceLink> {
         join(ServiceField::Status, ServiceField::DateRead);
         join(ServiceField::Review, ServiceField::Spoilers);
         if direction == ServiceDirection::ToService && !on_service {
-            for field in [
-                ServiceField::Rating,
-                ServiceField::Review,
-                ServiceField::Spoilers,
-                ServiceField::DateRead,
-            ] {
+            for field in NEW_REVIEW {
                 join(ServiceField::Status, field);
             }
         }

@@ -161,7 +161,7 @@ pub mod updates {
 
 use config::{Paths, Registry, folder_name};
 use hosts::load_developer_keys;
-pub(crate) use ryn_host::store::{LibrarySlot, StoreLock, lock_store, store_error};
+pub(crate) use ryn_host::store::{LibrarySlot, StoreLock, lock_store, open_error, store_error};
 pub use ryn_host::store::{call_not_run, libraries_closed};
 pub use ryn_reading::open_file::MAX_OPENED_FILE;
 pub use secrets::{FileSecrets, MemorySecrets, SecretStore, system_secrets};
@@ -653,7 +653,7 @@ impl Core {
                     &self.owner,
                 )
             })
-            .map_err(|e| self.refine_store_error(id, &info.data_folder, store_error(e)))?;
+            .map_err(|e| self.refine_store_error(id, &info.data_folder, open_error(e)))?;
         // The open made the cache root if it was missing.
         self.cache_root_seen
             .store(true, std::sync::atomic::Ordering::Relaxed);

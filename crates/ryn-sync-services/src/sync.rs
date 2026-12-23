@@ -203,18 +203,22 @@ pub(crate) struct Candidate {
     pub base: Option<ServiceBase>,
     /// The last progress that the app sent to the service.
     pub progress_sent: Option<ServiceProgressSent>,
+    /// The account cannot keep the status of the book ([`RemoteCopy::takes_status`]): it never
+    /// goes there, and the status there replaces it only if the user ticks that change.
+    pub status_stays: bool,
 }
 
 impl Candidate {
-    /// The candidate for a sync with `account`. What the last sync kept of another account does
-    /// not count: the first sync with this one merges the book. The records stay, so the
-    /// other account goes on from them if the user connects it again before that sync.
-    pub(crate) fn for_account(mut self, account: &str) -> Candidate {
-        if self.base.as_ref().is_some_and(|b| !b.is_of(account)) {
+    /// The candidate for a sync with the account of `copy`. What the last sync kept of another
+    /// account does not count: the first sync with this one merges the book. The records stay,
+    /// so the other account goes on from them if the user connects it again before that sync.
+    pub(crate) fn for_account(mut self, copy: &RemoteCopy) -> Candidate {
+        if self.base.as_ref().is_some_and(|b| !b.is_of(&copy.account)) {
             self.base = None;
             self.last_synced = None;
             self.progress_sent = None;
         }
+        self.status_stays = self.local.status.is_some_and(|s| !copy.takes_status(s));
         self
     }
 }
@@ -246,6 +250,7 @@ pub(crate) fn candidates(store: &Store, service: &dyn SyncService) -> ApiResult<
             progress_sent: cache
                 .service_progress_sent(book, service.id())
                 .map_err(store_error)?,
+            status_stays: false,
         });
     }
     Ok(out)
@@ -555,18 +560,28 @@ pub(crate) fn plan_books<'a>(
         let remote_book = by_id.get(id.as_str()).copied();
         // A book that was on the service at its last sync and is on no shelf there now
         // left the service: the review offers to add it back or to clear it here, each
-        // without a tick.
+        // without a tick. A book with an empty base was not on the service.
         let removed = remote_book.is_none()
             && !new_identifier
-            && (candidate.last_synced.is_some() || candidate.base.is_some());
-        let plan = ryn_sync::plan(
+            && candidate
+                .base
+                .as_ref()
+                .map_or(candidate.last_synced.is_some(), |b| {
+                    b.state != ServiceBookState::default()
+                });
+        let mut plan = ryn_sync::plan(
             &candidate.local,
             candidate.changed_at,
             remote_book,
             candidate.last_synced,
             candidate.base.as_ref().map(|b| &b.state),
         );
-        let change = change_of(&candidate, &id, remote_book, &plan, removed);
+        if candidate.status_stays {
+            plan.to_service.retain(|f| *f != ServiceField::Status);
+        }
+        let review_cut = remote_book
+            .is_some_and(|r| r.review_cut && !has_whole_review(&candidate, &r.state.shown()));
+        let change = change_of(&candidate, &id, remote_book, &plan, removed, review_cut);
         planned.push(Planned {
             candidate,
             remote_id: id,
@@ -577,6 +592,21 @@ pub(crate) fn plan_books<'a>(
         });
     }
     planned
+}
+
+/// Whether the library or the last sync has the whole of the review of which `there`, the book
+/// on the service, gives the start. A review of the library that begins with the start that the
+/// last sync kept is no whole one: the user wrote on from that start.
+fn has_whole_review(candidate: &Candidate, there: &ServiceBookState) -> bool {
+    let same = |state: &ServiceBookState| state.same(there, &ServiceField::Review);
+    let longer = |state: &ServiceBookState| {
+        !same(state) && state.same_on_service(there, &ServiceField::Review)
+    };
+    match candidate.base.as_ref().map(|b| &b.state) {
+        Some(base) if same(base) => false,
+        Some(base) if longer(base) => true,
+        _ => longer(&candidate.local.shown()),
+    }
 }
 
 /// The state that a push of `fields` makes on the service: the state there, with the
@@ -596,7 +626,10 @@ fn pushed_state(
 /// takes, field by field, and the changes that tick together. Each field that the plan
 /// moves stands in both directions: the direction that the plan picked starts with a tick,
 /// the other one without. Each change of a book that left the service (`removed`) starts
-/// without a tick: it can go back to the service, or the library can clear it. The date read
+/// without a tick: it can go back to the service, or the library can clear it. A status of
+/// the service starts without a tick over a status that the account cannot keep
+/// ([`Candidate::status_stays`]), and so does a review over one of which the library does
+/// not have the whole (`review_cut`). The date read
 /// stands only in a direction that can take it ([`ryn_sync::date_read_goes`]): a status "read"
 /// of the service brings its date, also if the plan sends the status of the library.
 fn change_of(
@@ -605,6 +638,7 @@ fn change_of(
     remote_book: Option<&RemoteBook>,
     plan: &SyncPlan,
     removed: bool,
+    review_cut: bool,
 ) -> Option<ServiceChange> {
     if plan.is_empty() {
         return None;
@@ -617,10 +651,12 @@ fn change_of(
             moved.push(field.clone());
         }
     }
-    // A status goes to the service only if the library has one (`ryn_sync::plan`).
+    // A status goes to the service only if the library has one (`ryn_sync::plan`) and the
+    // account can keep it.
+    let status_goes = shown.status.is_some() && !candidate.status_stays;
     let to: Vec<ServiceField> = moved
         .iter()
-        .filter(|f| **f != ServiceField::Status || shown.status.is_some())
+        .filter(|f| **f != ServiceField::Status || status_goes)
         .filter(|f| {
             **f != ServiceField::DateRead
                 || ryn_sync::date_read_goes(&shown, shown.status, ServiceDirection::ToService)
@@ -677,12 +713,21 @@ fn change_of(
         (ServiceDirection::FromService, &from),
     ] {
         let picked = plan.fields(direction);
+        let starts_ticked = |f: &ServiceField| {
+            let waits = match direction {
+                ServiceDirection::ToService => review_cut && *f == ServiceField::Review,
+                ServiceDirection::FromService => {
+                    candidate.status_stays && *f == ServiceField::Status
+                }
+            };
+            picked.contains(f) && !waits
+        };
         for field in fields {
             let link = links
                 .iter()
                 .find(|l| l.direction == direction && l.fields.contains(field))
                 .map_or_else(|| vec![field.clone()], |l| l.fields.clone());
-            if removed || link.iter().any(|f| !picked.contains(f)) {
+            if removed || !link.iter().all(starts_ticked) {
                 unpicked.push((direction, field.clone()));
             }
         }
@@ -914,6 +959,11 @@ pub(crate) fn exchange(
         let mut on_service = remote_book.map(|r| r.state.shown()).unwrap_or_default();
         for field in sent {
             on_service.take(field, &shown);
+        }
+        // The user did not set the status that the service gives to a new book: with that status
+        // in the base, the next sync does not take it as a change there.
+        if remote_book.is_none() && on_service.status.is_none() {
+            on_service.status = ryn_sync::status_of_new_book(sent);
         }
         // The service gives only the start of a long review. If the review is no change, the
         // service has the whole review of the library. With the start in the base, the next

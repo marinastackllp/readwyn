@@ -181,6 +181,7 @@ fn book(id: &str, status: ReadingStatus, shelves: &[&str], at: i64) -> RemoteBoo
             shelves: shelves.iter().map(|s| (*s).to_owned()).collect(),
             ..BookState::default()
         },
+        review_cut: false,
         updated_at: Some(Timestamp(at)),
     }
 }

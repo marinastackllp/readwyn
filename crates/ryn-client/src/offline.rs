@@ -22,6 +22,7 @@
 //! append, and rewrite of `queue.jsonl`, and `flush.lock` for a whole flush.
 
 use ryn_text::text;
+use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::Write;
@@ -32,13 +33,13 @@ pub use ryn_api::Queued;
 use ryn_api::fault::Fault;
 use ryn_api::queue::{add_highlight, apply_change};
 use ryn_api::{
-    Annotation, AnnotationKind, ApiError, ApiResult, Backend, BookDetail, BookId, BookMatch,
-    BookQuery, BookRow, BookSearch, Bookmark, ErrorKind, HighlightChange, LibraryId, LibraryInfo,
-    MatchContext, NewHighlight, OfflineBooks, PendingChanges, ReaderBook, ReadingPosition,
-    ReadingStatus, RenderChapter, SOURCE_MAC, word_key,
+    Annotation, AnnotationKind, ApiError, ApiResult, Backend, BookDetail, BookId, BookKind,
+    BookMatch, BookQuery, BookRow, BookSearch, Bookmark, ErrorKind, Filter, HighlightChange,
+    LibraryId, LibraryInfo, MatchContext, NewHighlight, OfflineBooks, PendingChanges, ReaderBook,
+    ReadingPosition, ReadingStatus, RenderChapter, SOURCE_MAC, SortKey, Timestamp, word_key,
 };
 use ryn_reader::ReaderDoc;
-use ryn_store::cache::search_fold;
+use ryn_store::cache::{search_fold, sort_title};
 use serde::{Deserialize, Serialize};
 
 /// How many sent changes may wait in the queue file before the flush removes them.
@@ -207,18 +208,6 @@ fn read_json<T: for<'de> Deserialize<'de>>(path: &Path) -> Option<T> {
     serde_json::from_slice(&fs::read(path).ok()?).ok()
 }
 
-fn safe(id: &str) -> String {
-    id.chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || c == '-' {
-                c
-            } else {
-                '_'
-            }
-        })
-        .collect()
-}
-
 impl Offline {
     pub fn new(root: PathBuf) -> Offline {
         Offline {
@@ -242,7 +231,7 @@ impl Offline {
     /// (`ryn_api::fs_temp::sweep`): the folder of the server, each library folder, its
     /// `details`, and each book folder (`temp_folders`).
     pub fn set_server(&self, server: Option<&str>) {
-        let dir = server.map(|s| self.root.join(safe(s)));
+        let dir = server.map(|s| self.root.join(ryn_api::id_folder_name(s)));
         if let Some(dir) = &dir {
             for folder in temp_folders(dir) {
                 ryn_api::fs_temp::sweep(&folder);
@@ -314,7 +303,7 @@ impl Offline {
     }
 
     fn library_dir(&self, library: &LibraryId) -> Option<PathBuf> {
-        Some(self.dir()?.join(safe(&library.0)))
+        Some(self.dir()?.join(ryn_api::id_folder_name(&library.0)))
     }
 
     fn book_dir(&self, library: &LibraryId, book: BookId) -> Option<PathBuf> {
@@ -335,18 +324,24 @@ impl Offline {
         read_json(&self.dir()?.join("libraries.json"))
     }
 
-    /// Keeps the rows of the unfiltered list of a library.
+    /// Keeps the rows of the unfiltered list of a library: each book, also of a series that
+    /// the list shows as one row, in the order of the IDs, so another sort writes nothing.
     pub fn remember_rows(&self, library: &LibraryId, query: &BookQuery, rows: &[BookRow]) {
-        if *query != BookQuery::default() {
+        if query.filter != Filter::default() {
             return;
         }
         if let Some(dir) = self.library_dir(library) {
-            let _ = self.write_json(&dir.join("rows.json"), &rows);
+            let mut books: Vec<&BookRow> = ryn_api::book_rows(rows).collect();
+            books.sort_unstable_by_key(|row| row.id);
+            let _ = self.write_json(&dir.join("rows.json"), &books);
         }
     }
 
-    /// The last rows of a library. A filter or a search applies to the title, the
-    /// authors, and the series only, folded as the library search folds them
+    /// The last rows of a library in the order of `query`, with the highlights that wait in the
+    /// queue in their counts. The filters by status, genre, tag, and smart shelf do not apply:
+    /// the window shows no status tabs while the server cannot be reached, and a row does not
+    /// have the others. A search applies to the title, the authors, and the series, folded as
+    /// the library search folds them
     /// ([`ryn_store::cache::search_fold`]). Each word of the search must match, in any
     /// order ([`ryn_search::loose::has_words`]).
     pub fn rows(&self, library: &LibraryId, query: &BookQuery) -> Option<Vec<BookRow>> {
@@ -361,6 +356,8 @@ impl Offline {
                 .collect();
             (!rows.is_empty()).then_some(rows)
         })?;
+        self.count_queued_highlights(library, &mut rows);
+        rows.retain(|row| chosen(row, &query.filter));
         let words = ryn_search::loose::words(query.filter.text.as_deref().unwrap_or_default());
         if !words.is_empty() {
             rows.retain(|r| {
@@ -369,7 +366,30 @@ impl Offline {
                 ryn_search::loose::has_words(&text, &words)
             });
         }
-        Some(rows)
+        Some(sorted(rows, query))
+    }
+
+    fn count_queued_highlights(&self, library: &LibraryId, rows: &mut [BookRow]) {
+        let changed: HashSet<BookId> = self
+            .queued()
+            .iter()
+            .filter(|change| change.changes_highlights_or_bookmarks())
+            .map(Queued::book)
+            .filter_map(|(of, book)| (of == library).then_some(book))
+            .collect();
+        for row in rows.iter_mut().filter(|row| changed.contains(&row.id)) {
+            let Some(detail) = self.detail(library, row.id) else {
+                continue;
+            };
+            let count = |annotations: &[Annotation]| {
+                let notes = annotations.iter().filter(|a| a.note.is_some()).count();
+                (annotations.len() as u32, notes as u32)
+            };
+            let before = count(&detail.annotations);
+            let after = count(&self.with_queued(library, row.id, detail.annotations));
+            row.highlights = (row.highlights + after.0).saturating_sub(before.0);
+            row.notes = (row.notes + after.1).saturating_sub(before.1);
+        }
     }
 
     /// Keeps the details of a book that the server gave: for the book screen, and for the
@@ -1005,14 +1025,15 @@ impl Offline {
 
     /// Keeps the reading position that the server stored for a kept book (at "Available
     /// offline", and at an open of the book on the server), so the copy opens where the
-    /// reading stopped on any Mac. A page turn of this Mac that waits in the queue is
+    /// reading stopped on any Mac. Without a position (a finished book), the copy opens at the
+    /// start, as the server does. A page turn of this Mac that waits in the queue is
     /// newer: the copy keeps its place then. A queue that does not read can hold such a page
     /// turn, so the copy keeps its place then too.
     pub fn remember_server_position(
         &self,
         library: &LibraryId,
         book: BookId,
-        position: &ReadingPosition,
+        position: Option<&ReadingPosition>,
     ) {
         let Ok(queued) = self.read_queued() else {
             return;
@@ -1021,8 +1042,16 @@ impl Offline {
             matches!(change, Queued::Position { library: l, book: b, .. }
                 if l == library && *b == book)
         });
-        if !page_waits {
-            self.remember_position(library, book, position);
+        if page_waits {
+            return;
+        }
+        match position {
+            Some(position) => self.remember_position(library, book, position),
+            None => {
+                if let Some(dir) = self.book_dir(library, book) {
+                    let _ = fs::remove_file(dir.join("position.json"));
+                }
+            }
         }
     }
 
@@ -1172,8 +1201,26 @@ impl Offline {
         Ok(())
     }
 
-    /// Marks `position` in the copy of the book and keeps the bookmark in the queue. A comic
-    /// has no copy and no text: a page of the comic that reads from the server is its place.
+    /// A new bookmark of a page of a comic that the reader shows from the server: a comic has no
+    /// copy and no text. `None` for a book.
+    pub fn comic_bookmark(
+        &self,
+        library: &LibraryId,
+        book: BookId,
+        position: &ReadingPosition,
+    ) -> Option<Bookmark> {
+        let reading = self.reading.lock();
+        let comic = reading.get(&(library.clone(), book))?.comic;
+        comic.then(|| Bookmark {
+            id: uuid::Uuid::new_v4().hyphenated().to_string(),
+            position: position.clone(),
+            title: None,
+            text: String::new(),
+            created: ryn_api::Timestamp::now(),
+        })
+    }
+
+    /// Marks `position` in the copy of the book and keeps the bookmark in the queue.
     ///
     /// A bookmark of a book that reads from its copy is made on this Mac, with its ID and
     /// its time, from the text of the copy. A copy opens with the bookmarks of its kept
@@ -1187,20 +1234,7 @@ impl Offline {
         book: BookId,
         position: &ReadingPosition,
     ) -> ApiResult<Bookmark> {
-        let comic = self
-            .reading
-            .lock()
-            .get(&(library.clone(), book))
-            .is_some_and(|reading| reading.comic);
-        let bookmark = if comic {
-            Bookmark {
-                id: uuid::Uuid::new_v4().hyphenated().to_string(),
-                position: position.clone(),
-                title: None,
-                text: String::new(),
-                created: ryn_api::Timestamp::now(),
-            }
-        } else {
+        let bookmark = {
             let open = self.open.lock();
             let open = open
                 .as_ref()
@@ -1219,12 +1253,21 @@ impl Offline {
                     ApiError::invalid(format!("the book has no chapter {}", position.chapter))
                 })?
         };
+        self.queue_made_bookmark(library, book, &bookmark)?;
+        Ok(bookmark)
+    }
+
+    pub fn queue_made_bookmark(
+        &self,
+        library: &LibraryId,
+        book: BookId,
+        bookmark: &Bookmark,
+    ) -> ApiResult<()> {
         self.push(&Queued::Bookmark {
             library: library.clone(),
             book,
             bookmark: bookmark.clone(),
-        })?;
-        Ok(bookmark)
+        })
     }
 
     pub fn queue_bookmark_removal(
@@ -1556,6 +1599,77 @@ impl Offline {
         lines.retain(|line| !sent.contains(line));
         self.write_lines(file, &lines)
     }
+}
+
+/// True if `filter` chooses `row`, by the facets that a row has.
+fn chosen(row: &BookRow, filter: &Filter) -> bool {
+    let any_of = |chosen: Vec<&str>, values: &[String]| {
+        chosen.is_empty() || values.iter().any(|value| chosen.contains(&value.as_str()))
+    };
+    let series = row.series.as_ref().map(|series| &series.name);
+    (!filter.highlighted || row.highlights > 0 || row.notes > 0)
+        && (!filter.smart_shelves.is_empty() || any_of(filter.chosen_shelves(), &row.shelves))
+        && any_of(filter.chosen_authors(), &row.authors)
+        && any_of(
+            filter.language.as_deref().into_iter().collect(),
+            &row.languages,
+        )
+        && (filter.series.is_none() || filter.series.as_ref() == series)
+        && filter
+            .kind
+            .is_none_or(|kind| kind == BookKind::of(&row.formats))
+}
+
+/// The value of a row that a [`SortKey`] compares.
+#[derive(PartialEq, PartialOrd)]
+enum SortValue {
+    Time(Timestamp),
+    Number(f32),
+    Text(String),
+}
+
+/// `rows` in the order of `query`, as the library sorts its list (`list_sql` of
+/// `ryn_store::cache`).
+fn sorted(rows: Vec<BookRow>, query: &BookQuery) -> Vec<BookRow> {
+    let value = |row: &BookRow| match query.sort {
+        SortKey::DateAdded => Some(SortValue::Time(row.date_added)),
+        SortKey::Recent => Some(SortValue::Time(
+            row.last_read
+                .map_or(row.date_added, |read| read.max(row.date_added)),
+        )),
+        SortKey::LastRead => row.last_read.map(SortValue::Time),
+        SortKey::Rating => row.rating.map(|rating| SortValue::Number(rating.into())),
+        SortKey::PercentRead => row.percent_read.map(SortValue::Number),
+        SortKey::Title => Some(SortValue::Text(sort_title(&row.title))),
+        SortKey::Author => row
+            .authors
+            .first()
+            .and_then(|author| ryn_store::author_sort_key(author))
+            .map(SortValue::Text),
+    };
+    let reading_first = query.sort == SortKey::LastRead && query.descending;
+    let mut keyed: Vec<_> = rows
+        .into_iter()
+        .map(|row| {
+            let reading = row.status == Some(ReadingStatus::CurrentlyReading);
+            let value = value(&row);
+            let group = (reading_first && !reading, value.is_none());
+            (group, value, sort_title(&row.title), row)
+        })
+        .collect();
+    keyed.sort_by(|a, b| {
+        let by_value = a.1.partial_cmp(&b.1).unwrap_or(Ordering::Equal);
+        let by_value = if query.descending {
+            by_value.reverse()
+        } else {
+            by_value
+        };
+        a.0.cmp(&b.0)
+            .then(by_value)
+            .then_with(|| a.2.cmp(&b.2))
+            .then(a.3.id.cmp(&b.3.id))
+    });
+    keyed.into_iter().map(|(.., row)| row).collect()
 }
 
 /// The folder of the images of the kept EPUB of `detail` in the book folder `dir`: named

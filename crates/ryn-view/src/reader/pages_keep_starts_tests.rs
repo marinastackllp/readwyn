@@ -4,6 +4,7 @@
 //! tab of the next session gives an estimate.
 
 use super::*;
+use crate::book::highlights::session_page_starts;
 use crate::reader::layout::Spacing;
 use crate::reader::layout::tests::{FakeMeasure, paragraph};
 use ryn_api::{ReaderBook, ReaderSettings, RenderBlock, RenderChapter};
@@ -112,4 +113,54 @@ fn a_private_reading_keeps_no_page_starts() {
     count(&mut reader, CHAPTERS);
     assert!(!reader.counts_missing());
     assert_eq!(reader.page_starts_to_keep(), None);
+}
+
+fn session_starts() -> Option<ryn_api::PageStarts> {
+    session_page_starts(&LibraryId(SOURCE.into()), BookId(BOOK))
+}
+
+#[test]
+fn the_session_gives_no_page_starts_of_a_private_reading() {
+    let mut private = open(true);
+    private.use_layout_key(key(100.0));
+    count(&mut private, CHAPTERS);
+    assert!(!private.counts_missing());
+    assert_eq!(session_starts(), None);
+
+    // A normal reading that starts in the same layout did not count the book yet.
+    let mut normal = open(false);
+    normal.use_layout_key(key(100.0));
+    assert_eq!(session_starts(), None);
+    count(&mut normal, CHAPTERS);
+    assert!(session_starts().is_some());
+}
+
+#[test]
+fn a_private_reading_does_not_change_the_page_starts_of_a_normal_reading() {
+    let mut normal = open(false);
+    normal.use_layout_key(key(100.0));
+    count(&mut normal, CHAPTERS);
+    let kept = session_starts().expect("the starts of the normal reading");
+
+    // The private reading has the numbers of the normal reading at once.
+    let mut private = open(true);
+    private.use_layout_key(key(100.0));
+    assert_eq!(private.page_counts(), normal.page_counts());
+
+    private.use_layout_key(key(25.0));
+    count(&mut private, CHAPTERS);
+    assert!(private.page_counts() != normal.page_counts());
+    assert_eq!(session_starts(), Some(kept));
+}
+
+#[test]
+fn a_private_reading_does_not_complete_the_count_of_a_normal_reading() {
+    let mut normal = open(false);
+    normal.use_layout_key(key(100.0));
+    count(&mut normal, 1);
+
+    let mut private = open(true);
+    private.use_layout_key(key(100.0));
+    count(&mut private, CHAPTERS);
+    assert_eq!(session_starts(), None);
 }

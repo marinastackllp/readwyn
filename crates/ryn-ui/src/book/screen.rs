@@ -688,7 +688,7 @@ impl LibraryWindow {
             return;
         };
         let session = ryn_view::book::highlights::session_page_starts(&target.library, book);
-        if let Some(starts) = session.filter(|_| !self.state.book.private_reading) {
+        if let Some(starts) = session {
             if self.state.book.page_starts_of(&target) != Some(&starts) {
                 self.state
                     .apply_page_starts(target.clone(), Some(starts.clone()));

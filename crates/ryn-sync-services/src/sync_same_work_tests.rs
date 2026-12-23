@@ -122,6 +122,7 @@ fn edition_b_in_the_library() -> Candidate {
         last_synced: None,
         base: None,
         progress_sent: None,
+        status_stays: false,
     }
 }
 
@@ -138,6 +139,7 @@ fn on_a_shelf(remote_id: &str, work_id: Option<&str>) -> RemoteBook {
             status: Some(ReadingStatus::Read),
             ..BookState::default()
         },
+        review_cut: false,
         updated_at: Some(Timestamp(100)),
     }
 }

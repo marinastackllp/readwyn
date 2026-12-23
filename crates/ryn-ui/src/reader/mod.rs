@@ -806,7 +806,10 @@ impl Render for ReaderView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.start_frame(window, cx);
         self.take_focus(window, cx);
-        self.theme = reader_theme(self.model.doc.settings.page_theme, theme::active(cx));
+        self.theme = reader_theme(
+            crate::a11y::page_colour(&self.model.doc.settings, cx),
+            theme::active(cx),
+        );
         let t = self.theme;
         let palette = palette(t);
         let viewport = window.viewport_size();
@@ -939,7 +942,11 @@ impl ReaderView {
         self.model.doc.zoom = window.zoom();
         self.model.doc.less_motion = crate::a11y::less_motion(cx);
         let held = self.full_screen_holds(window, cx);
-        let dark = reader_theme(self.model.doc.settings.page_theme, theme::active(cx)).dark;
+        let dark = reader_theme(
+            crate::a11y::page_colour(&self.model.doc.settings, cx),
+            theme::active(cx),
+        )
+        .dark;
         match self
             .full_screen
             .frame(window, held, dark, cx, |view| &mut view.full_screen)

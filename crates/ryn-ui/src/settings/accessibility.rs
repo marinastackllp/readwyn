@@ -241,7 +241,7 @@ pub(crate) fn choices(cx: &App, easy: bool) -> Vec<(&'static str, Vec<Choice>)> 
 
 /// Turns the switch `id` over. Easy-to-read books changes the reader settings: `reader`
 /// gives the settings now, and the change returns the new ones. Larger text is no switch:
-/// [`larger_text_row`] chooses its size. "Stronger contrast" on chooses the page colour
+/// [`larger_text_row`] chooses its size. "Stronger contrast" on shows the page colour
 /// High contrast. "Stronger contrast" off gives back the page colour App if the page colour
 /// is High contrast. The user can choose another page colour after.
 pub(crate) fn toggle(id: &str, cx: &mut App, reader: ReaderSettings) -> Option<ReaderSettings> {
@@ -259,13 +259,12 @@ pub(crate) fn toggle(id: &str, cx: &mut App, reader: ReaderSettings) -> Option<R
         return Some(next);
     }
     crate::a11y::change(cx, flip);
-    // Stronger contrast chooses the page colour High contrast, and gives back the colour
-    // of the app when it goes off. The user can choose another colour after.
+    // Without a chosen page colour, the page follows Stronger contrast
+    // (`ReaderSettings::page_colour`).
     if id == "a11y-contrast" {
         let strong = crate::a11y::stronger_contrast(cx);
         let page = match (strong, reader.page_theme) {
-            (true, _) => PageTheme::HighContrast,
-            (false, PageTheme::HighContrast) => PageTheme::App,
+            (true, _) | (false, Some(PageTheme::HighContrast)) => None,
             (false, page) => page,
         };
         if page != reader.page_theme {

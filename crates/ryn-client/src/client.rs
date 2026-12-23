@@ -262,28 +262,6 @@ fn paired_as_asked(mac: Option<HybridKey>, asked: Option<Asked>) -> Option<Paire
     })
 }
 
-/// The name of the folder of a server in `<cache_root>/Remote`: one path component, with
-/// the same filter as the folders of `Offline/` (ASCII letters, digits, and '-'; every
-/// other character becomes '_'). A server ID is the device ID of the server's Mac (32 hex
-/// digits), so the folder of a real server keeps its name.
-fn cache_folder(server_id: &str) -> String {
-    let name: String = server_id
-        .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || c == '-' {
-                c
-            } else {
-                '_'
-            }
-        })
-        .collect();
-    if name.is_empty() {
-        "_".to_owned()
-    } else {
-        name
-    }
-}
-
 fn pending_secret_name(address: &str) -> String {
     // Not UI text: a key of the keychain.
     format!("pending-key:{address}")
@@ -599,15 +577,15 @@ impl Client {
 
     /// The file cache of the server `server_id`: always one folder inside
     /// `<cache_root>/Remote`. The server ID comes from the other Mac (and from
-    /// `connection.json`), so it goes through [`cache_folder`] first: an absolute ID or
-    /// an ID with `..` must not move the cache out of `Remote`.
+    /// `connection.json`), so it goes through [`ryn_api::id_folder_name`] first: an absolute
+    /// ID or an ID with `..` must not move the cache out of `Remote`.
     fn remote_cache(&self, server_id: &str) -> PathBuf {
         self.local
             .paths()
             .cache_root
             // Not UI text: the name of a folder.
             .join("Remote")
-            .join(cache_folder(server_id))
+            .join(ryn_api::id_folder_name(server_id))
             .join("files")
     }
 
@@ -1184,8 +1162,9 @@ impl Client {
 
     /// A change that has the form of a queued change, in its order with the changes that
     /// wait ([`Client::change`]): a page turn, a progress, the status of one book, a change
-    /// or a delete of a highlight, the removal of a bookmark, a saved word, and the close of
-    /// a reading. A new highlight, a new bookmark, and the status of several books go with
+    /// or a delete of a highlight, a bookmark of a comic, the removal of a bookmark, a saved
+    /// word, and the close of a reading. A new highlight, a new bookmark of a book, and the
+    /// status of several books go with
     /// their own calls. To another Mac, it goes as the flush sends a queued
     /// change: with a mark ([`OfflineCalls::send_queued`]). If its answer is lost, the
     /// server may have applied it: it waits in the queue with the same mark, so the server
@@ -1217,8 +1196,8 @@ impl Client {
     ///
     /// The last position of a copy is the place where the reader of the server opens the
     /// book now (the place of `open_reader`, without a reading session), or the last page
-    /// turn of this Mac. The copy takes that place at "Available offline", at each open of
-    /// the book on the server, and, while the server can be reached, each time the client
+    /// turn of this Mac. The copy takes that place at "Available offline", at each open and
+    /// close of the book on the server, and, while the server can be reached, each time the client
     /// sees that the book was read since the copy took its details: the book screen gets
     /// details with another progress, last reading, status, or time read than the details
     /// of the copy, or the list gets a row of a kept book with another progress, last
@@ -1231,9 +1210,9 @@ impl Client {
         if detail.is_comic() || self.offline.is_reading(library, book) {
             return;
         }
-        if let Ok(Some(position)) = wired.open_position(library, book) {
+        if let Ok(position) = wired.open_position(library, book) {
             self.offline
-                .remember_server_position(library, book, &position);
+                .remember_server_position(library, book, position.as_ref());
         }
     }
 
@@ -2394,10 +2373,14 @@ impl Client {
                             if let (Ok(detail), Ok(file)) =
                                 (wired.book(&library, book), wired.book_file(&library, book))
                                 && offline.keep_book(&library, &detail, &file, true).is_ok()
-                                && let Some(position) = position
+                                // Asked after the details: the reading can end meanwhile.
+                                && let Some(place) = wired
+                                    .open_position(&library, book)
+                                    .ok()
+                                    .or(position.map(Some))
                             {
                                 // The copy opens where the reading stopped on the server.
-                                offline.remember_server_position(&library, book, &position);
+                                offline.remember_server_position(&library, book, place.as_ref());
                             }
                         });
                 }
@@ -2450,6 +2433,22 @@ impl ReaderCalls for Client {
     ) -> ApiResult<ryn_api::Bookmark> {
         if self.offline.is_open(library, book) {
             return self.offline.queue_bookmark(library, book, position);
+        }
+        // The bookmark of a page is made here, so a send whose answer was lost and the change
+        // that waits in the queue are one bookmark.
+        if self.remote_wired().is_some()
+            && let Some(bookmark) = self.offline.comic_bookmark(library, book, position)
+        {
+            self.change_once(
+                Queued::Bookmark {
+                    library: library.clone(),
+                    book,
+                    bookmark: bookmark.clone(),
+                },
+                |b| b.put_bookmark(library, book, &bookmark),
+                || self.offline.queue_made_bookmark(library, book, &bookmark),
+            )?;
+            return Ok(bookmark);
         }
         self.change(
             |b| {
@@ -2577,14 +2576,27 @@ impl ReaderCalls for Client {
             let _ = self.queue_sent();
             return Ok(());
         }
-        match self.change_once(
+        let mut queued = false;
+        let result = self.change_once(
             Queued::Close {
                 library: library.clone(),
                 book,
             },
             |b| b.close_reader(library, book),
-            || self.offline.queue_close(library, book),
-        ) {
+            || {
+                queued = true;
+                self.offline.queue_close(library, book)
+            },
+        );
+        // Details that came while the book was open did not move the place of its copy.
+        if result.is_ok()
+            && !queued
+            && let Some(wired) = self.remote_wired()
+            && let Some(copy) = self.offline.copy_detail(library, book)
+        {
+            self.follow_reading(&wired, library, &copy);
+        }
+        match result {
             // The server of this Mac has no queue.
             Err(error) if error.kind == ErrorKind::Network => Ok(()),
             other => other,

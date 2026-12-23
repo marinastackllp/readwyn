@@ -25,6 +25,8 @@ Nothing goes to Goodreads before you click "Sync". If nothing differs, the sheet
 - The status, the shelves, the rating, the review with its spoiler flag, and the date read.
 - Not the progress. To send the progress of one book, see [Send your reading progress to Goodreads](@/help/send-your-reading-progress-to-goodreads.md). The review lists the books with the status "Reading" whose progress differs from the last progress sent, under "Progress · not part of the sync".
 - Only an exclusive Goodreads shelf sets the status, for example "read" or "currently-reading". A normal shelf with a name like a status, for example "next-up", is left out: the sync neither sets the status from it nor brings it in as a shelf, and it stays on Goodreads.
+- A status goes to Goodreads only if your account has an exclusive shelf with its name. Goodreads always has "to-read", "currently-reading", and "read". For "Next up" and "Did not finish", make the exclusive shelves "next-up" and "did-not-finish" on goodreads.com. Without them, the book keeps its status in Readwyn and its shelf on Goodreads.
+- Goodreads gives Readwyn only the first 300 characters of a review. If Readwyn does not have the whole of a long review on Goodreads, your change of that review starts without a tick: if you send it, it replaces the whole review on Goodreads.
 - The date read is a day, in the time zone of this computer. Readwyn keeps it only for a book with the status "Read": the date of a book on another Goodreads shelf stays on Goodreads, and comes in when the book goes onto "read" there. A read book without a date read on Goodreads comes in without a date.
 - Goodreads keeps whole stars. A rating of 3.5 stars goes there as 4 stars, and your 3.5 stars stay in Readwyn: the 4 stars never come back.
 
@@ -40,9 +42,9 @@ A change that you did not tick stays out, and the next review shows it again. If
 
 Goodreads changes some fields together, so one tick sends them together, with the note "Goodreads changes these together.":
 
-- The status and the date read. When a book goes onto "read", Goodreads sets the date read to today if the book has none.
+- The status and the date read. When a book goes onto "read", Goodreads sets the date read to today if the book has none. If the book has no date read in Readwyn, the sync removes that date again.
 - The review and its spoiler flag.
-- For a book that is not on Goodreads yet ("Not on Goodreads yet"): the status with the rating, the review, the spoiler flag, and the date read. Goodreads puts a book with a new review on "read".
+- For a book that is not on Goodreads yet ("Not on Goodreads yet"): the status with the rating, the review, the spoiler flag, and the date read. Goodreads puts a book with a new review on "read". A book without a status in Readwyn stays without one.
 
 ## When the sync stops
 

@@ -86,7 +86,7 @@ The crates of the workspace that each crate may depend on, and the others that o
 | `ryn-formats` | `ryn-api`, `ryn-hash`, `ryn-parse`, `ryn-text` | `ryn-fixtures`, `ryn-test-rules` |
 | `ryn-fuzz` | `ryn-test-rules` | – |
 | `ryn-hash` | – | – |
-| `ryn-headless` | `ryn-api`, `ryn-client`, `ryn-core`, `ryn-server`, `ryn-store`, `ryn-text` | – |
+| `ryn-headless` | `ryn-api`, `ryn-client`, `ryn-core`, `ryn-server`, `ryn-store`, `ryn-text` | `ryn-protocol` |
 | `ryn-health` | `ryn-api`, `ryn-covers`, `ryn-formats`, `ryn-host`, `ryn-importer`, `ryn-match`, `ryn-store`, `ryn-text` | – |
 | `ryn-host` | `ryn-api`, `ryn-convert`, `ryn-device`, `ryn-formats`, `ryn-http`, `ryn-parse`, `ryn-speech`, `ryn-store`, `ryn-test-rules`, `ryn-text` | `ryn-hash` |
 | `ryn-http` | `ryn-parse` | – |

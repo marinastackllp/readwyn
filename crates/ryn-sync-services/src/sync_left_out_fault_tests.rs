@@ -100,6 +100,7 @@ fn dune() -> Candidate {
         last_synced: None,
         base: None,
         progress_sent: None,
+        status_stays: false,
     }
 }
 
@@ -125,6 +126,7 @@ fn a_book_whose_isbn_search_loses_the_connection_is_left_out_with_the_message_of
         last_synced: None,
         base: None,
         progress_sent: None,
+        status_stays: false,
     };
     let credentials = Credentials {
         token: "token".to_owned(),

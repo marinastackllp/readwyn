@@ -36,6 +36,29 @@ fn each_library_and_light_has_its_own_folder() {
 }
 
 #[test]
+fn sec_the_folder_of_a_library_of_another_server_stays_under_the_root() {
+    let root = PathBuf::from("/c/3D light");
+    for id in [
+        "/home/user",
+        "..",
+        "../../user",
+        "",
+        "a/../../b",
+        "C:\\user",
+    ] {
+        let dir = folder(&root, id, Light::Day);
+        let below: Vec<_> = dir.strip_prefix(&root).unwrap().components().collect();
+        assert_eq!(below.len(), 2, "{id:?}: {dir:?}");
+        assert!(
+            below
+                .iter()
+                .all(|c| matches!(c, std::path::Component::Normal(_))),
+            "{id:?}: {dir:?}"
+        );
+    }
+}
+
+#[test]
 fn pruning_keeps_the_newest_cache_files_only() {
     let dir = temp("prune");
     let now = SystemTime::now();

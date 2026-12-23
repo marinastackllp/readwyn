@@ -192,6 +192,7 @@ fn mut_exchange_looks_up_an_isbn_only_for_a_book_with_reading_data() {
         last_synced: None,
         base: None,
         progress_sent: None,
+        status_stays: false,
     };
     let without_data = Candidate {
         book: BookId(2),
@@ -203,6 +204,7 @@ fn mut_exchange_looks_up_an_isbn_only_for_a_book_with_reading_data() {
         last_synced: None,
         base: None,
         progress_sent: None,
+        status_stays: false,
     };
     let mut errors = Vec::new();
     let outcomes = exchange_all(
@@ -242,6 +244,7 @@ fn mut_exchange_does_not_add_back_a_book_that_left_the_remote_shelves() {
         last_synced: Some(Timestamp(100)),
         base: None,
         progress_sent: None,
+        status_stays: false,
     };
     let mut left_out = Vec::new();
     let planned = plan_books(
@@ -298,6 +301,7 @@ pub(super) fn rated_on_both_sides(local_rating: u8, remote_rating: u8) -> (Candi
         last_synced: Some(Timestamp(100)),
         base: None,
         progress_sent: None,
+        status_stays: false,
     };
     let remote = RemoteBook {
         remote_id: "42".to_owned(),
@@ -311,6 +315,7 @@ pub(super) fn rated_on_both_sides(local_rating: u8, remote_rating: u8) -> (Candi
             rating: Some(remote_rating),
             ..BookState::default()
         },
+        review_cut: false,
         updated_at: Some(Timestamp(50)),
     };
     (candidate, remote)
@@ -430,6 +435,7 @@ fn to_send(book: u64, id: &str) -> Candidate {
         last_synced: None,
         base: None,
         progress_sent: None,
+        status_stays: false,
     }
 }
 
@@ -799,4 +805,68 @@ fn a_new_date_read_goes_to_the_read_that_ended_last_without_a_day() {
         after_a_new_date_read(vec![only.clone()], at(10)),
         (vec![only, read(2, None, day(10), Some(9))], Some(at(10)))
     );
+}
+
+/// A book that the user did not finish. The account has no exclusive shelf for that status.
+fn not_finished() -> Candidate {
+    let (mut candidate, _) = rated_on_both_sides(8, 8);
+    candidate.local.status = Some(ReadingStatus::DidNotFinish);
+    candidate.status_stays = true;
+    candidate
+}
+
+fn change_with(candidate: Candidate, remote: &[RemoteBook]) -> Option<ServiceChange> {
+    let mut planned = plan_books(
+        &FakeService::default(),
+        &credentials(),
+        vec![candidate],
+        remote,
+        &HashMap::new(),
+        &mut Vec::new(),
+    );
+    planned.remove(0).change
+}
+
+#[test]
+fn a_status_that_the_account_cannot_keep_changes_only_with_a_tick() {
+    // Last synced on "currently-reading". The book then went onto "read" on the service,
+    // after the change in the library.
+    let (_, mut remote) = rated_on_both_sides(8, 8);
+    remote.updated_at = Some(Timestamp(300));
+    let mut candidate = not_finished();
+    let mut base = remote.state.shown();
+    base.status = Some(ReadingStatus::CurrentlyReading);
+    candidate.base = Some(ServiceBase::new("", base));
+    let change = change_with(candidate, &[remote]).expect("a change");
+    assert_eq!(change.to_service, None);
+    assert_eq!(
+        change.fields(ServiceDirection::FromService),
+        [ServiceField::Status]
+    );
+    assert_eq!(change.picked(), None);
+}
+
+#[test]
+fn a_book_that_was_never_on_the_service_is_not_removed_from_it() {
+    // The last sync sent nothing: the account cannot keep the status.
+    let mut candidate = not_finished();
+    candidate.local.rating = None;
+    let fake = Arc::new(FakeService::default());
+    let service: Arc<dyn SyncService> = fake.clone();
+    let mut outcomes = exchange_all(
+        &service,
+        &credentials(),
+        vec![candidate],
+        &[],
+        &mut Vec::new(),
+    );
+    assert!(fake.pushed.lock().unwrap().is_empty());
+    let base = outcomes.remove(0).base.expect("a base");
+
+    // The user finishes the book after all.
+    let (mut candidate, _) = rated_on_both_sides(8, 8);
+    candidate.base = Some(ServiceBase::new("", base));
+    let change = change_with(candidate, &[]).expect("a change");
+    assert!(!change.removed);
+    assert!(change.is_picked(ServiceDirection::ToService, &ServiceField::Status));
 }

@@ -195,7 +195,10 @@ impl ReaderView {
         let measure = self.paint.measure.as_ref()?.3.clone();
         let counts = self.page_counts();
         let chapter = self.model.place.spread.chapter;
-        let theme = reader_theme(self.model.doc.settings.page_theme, theme::active(cx));
+        let theme = reader_theme(
+            crate::a11y::page_colour(&self.model.doc.settings, cx),
+            theme::active(cx),
+        );
         let art = |index: usize| -> Option<OwnedArt> {
             let page = layout.pages.get(index)?;
             let (head, number) = self.folio_of(chapter, index, page, &counts);

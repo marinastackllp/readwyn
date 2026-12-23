@@ -280,6 +280,7 @@ fn remember_reader_layout() {
             family: "Literata",
             hyphenate: false,
             fonts: 0,
+            private: false,
         },
         &counted,
     );
@@ -337,6 +338,46 @@ fn before_the_reader_showed_the_book_the_highlights_tab_says_the_estimate() {
              Open in Notebook, Export, and Copy all."
         )
     );
+}
+
+/// Reads the book of the page to the end of its page count, and closes the reader.
+fn read_and_close(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, private: bool) {
+    update(view, vcx, |v, _, cx| v.open_reader_as(private, cx));
+    rest(vcx);
+    assert!(
+        read_reader(view, vcx, |r| !r.model.counts_missing()),
+        "the reader counted the whole book"
+    );
+    update_reader(view, vcx, |r, _, cx| r.close_book(cx));
+    settle(vcx);
+}
+
+/// The page of a book gives the backend the pages of a normal reading only, also if the
+/// user read another book normally after the private reading.
+#[test]
+fn the_page_of_a_book_read_privately_keeps_no_pages_after_a_normal_reading_of_another_book() {
+    let mut cx = TestAppContext::single();
+    let read = BookId(3);
+    let other = BookId(4);
+    let mut fake = Fake::new(vec![
+        detail(row(3, "The Keeper's Almanac", &["Wren Ashdown"])),
+        detail(row(4, "The Lamp Room", &["Wren Ashdown"])),
+    ]);
+    let chapter = chapter(PROSE, 4, Vec::new());
+    fake.reader = Some((reader_book("The Keeper's Almanac", &chapter, 1), chapter));
+    let kept = fake.kept_page_starts.clone();
+    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
+
+    update(&view, vcx, |v, _, cx| v.select_book(read, cx));
+    read_and_close(&view, vcx, true);
+    update(&view, vcx, |v, _, cx| v.select_book(other, cx));
+    read_and_close(&view, vcx, false);
+    update(&view, vcx, |v, _, cx| v.select_book(read, cx));
+    settle(vcx);
+
+    let kept = kept.lock().unwrap().clone();
+    assert!(kept.contains(&other), "the normal reading keeps its pages");
+    assert!(!kept.contains(&read), "the private reading keeps none");
 }
 
 /// The page of a book (Book 3, The Keeper's Almanac) with the tree for screen readers, on

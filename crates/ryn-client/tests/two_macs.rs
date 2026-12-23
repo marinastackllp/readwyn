@@ -2,15 +2,17 @@
 //! TCP on 127.0.0.1. These tests check the pairing, the levels, and the offline rules
 //! through the Backend that the UI calls.
 
+use std::io::{Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use ryn_api::calls::*;
 use ryn_api::{
-    AudiobookState, BookId, BookQuery, Connection, ErrorKind, FileOpening, Filter, HighlightChange,
-    HighlightColor, ImportInto, Job, JobId, JobState, Level, LibraryId, LinkState, NewHighlight,
-    PendingChanges, ReadingPosition, ReadingStatus, StatusFilter, Target, UpdateKind,
+    AudiobookState, BookId, BookQuery, Connection, ErrorKind, FacetKind, FileOpening, Filter,
+    HighlightChange, HighlightColor, ImportInto, Job, JobId, JobState, Level, LibraryId, LinkState,
+    NewHighlight, PendingChanges, ReadingPosition, ReadingStatus, SortKey, StatusFilter, Target,
+    UpdateKind,
 };
 use ryn_client::{Client, Host, Identity, NoAgent};
 use ryn_core::config::Paths;
@@ -174,6 +176,8 @@ enum Road {
     Cut,
     /// Each connection waits at the relay, which tells the sender that it came.
     Held(std::sync::mpsc::Sender<()>),
+    /// Each call reaches Mac A, and the connection ends at the answer, also an open one.
+    AnswersLost,
 }
 
 /// The network between two Macs: a TCP relay in front of Mac A, whose road the test opens,
@@ -195,10 +199,11 @@ impl Relay {
             held: Arc::default(),
         };
         let (to, road, held) = (relay.to.clone(), relay.road.clone(), relay.held.clone());
+        let passes = road.clone();
         std::thread::spawn(move || {
             for stream in listener.incoming().map_while(Result::ok) {
                 match &*road.lock().unwrap() {
-                    Road::Open => forward(stream, &to),
+                    Road::Open | Road::AnswersLost => forward(stream, &to, &passes),
                     Road::Cut => drop(stream),
                     Road::Held(came) => {
                         held.lock().unwrap().push(stream);
@@ -217,6 +222,10 @@ impl Relay {
         comes
     }
 
+    fn lose_answers(&self) {
+        *self.road.lock().unwrap() = Road::AnswersLost;
+    }
+
     /// Ends the held connections, and each new one.
     fn cut(&self) {
         *self.road.lock().unwrap() = Road::Cut;
@@ -232,21 +241,30 @@ impl Relay {
     /// Lets the held connections through.
     fn release(&self) {
         for stream in self.held.lock().unwrap().drain(..) {
-            forward(stream, &self.to);
+            forward(stream, &self.to, &self.road);
         }
     }
 }
 
-/// Copies the bytes of `near` to a new connection to `to`, and back.
-fn forward(near: TcpStream, to: &str) {
+/// Copies the bytes of `near` to a new connection to `to`, and back while `road` loses no
+/// answers.
+fn forward(near: TcpStream, to: &str, road: &Arc<std::sync::Mutex<Road>>) {
     let Ok(far) = TcpStream::connect(to) else {
         return;
     };
     let (near_read, far_read) = (near.try_clone().unwrap(), far.try_clone().unwrap());
-    for (mut from, mut into) in [(near_read, far), (far_read, near)] {
+    for (mut from, mut into, answers) in [(near_read, far, false), (far_read, near, true)] {
+        let road = road.clone();
         std::thread::spawn(move || {
-            let _ = std::io::copy(&mut from, &mut into);
+            let mut bytes = [0; 8192];
+            while let Ok(read @ 1..) = from.read(&mut bytes) {
+                let lost = answers && matches!(*road.lock().unwrap(), Road::AnswersLost);
+                if lost || into.write_all(&bytes[..read]).is_err() {
+                    break;
+                }
+            }
             let _ = into.shutdown(Shutdown::Both);
+            let _ = from.shutdown(Shutdown::Both);
         });
     }
 }
@@ -2477,6 +2495,152 @@ fn a_comic_opens_at_its_page_turn_that_waits_behind_a_change_that_cannot_go() {
     assert_eq!(b.client.pending_changes().unwrap().books, 2);
     let comic = b.client.open_comic(&library, book).unwrap();
     assert_eq!(comic.position.as_ref(), Some(&turned));
+}
+
+/// Mac A stores the bookmark of a page, and its answer is lost: the bookmark that waits on
+/// Mac B is the same one.
+#[test]
+fn a_page_of_a_comic_has_one_bookmark_after_the_answer_of_the_other_mac_was_lost() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let library = a.client.create_library("Comics").unwrap().id;
+    let file = a.paths.home.join("Panels.cbz");
+    std::fs::write(&file, ryn_fixtures::books::cbz("Panels", "Ann Author", 4)).unwrap();
+    let book = a.client.add_books(&library, &[file]).unwrap().added[0];
+    let relay = Relay::before(&a);
+    let code = a.client.new_pairing_code(Level::Reading).unwrap();
+    b.client.connect_to(&relay.address).unwrap();
+    b.client.pair_with_code(&code.code).unwrap();
+    let comic = b.client.open_comic(&library, book).unwrap();
+
+    relay.lose_answers();
+    let made = b
+        .client
+        .add_bookmark(&library, book, &comic.position_of(2))
+        .unwrap();
+    let on_a = || a.client.book(&library, book).unwrap().bookmarks;
+    assert_eq!(on_a().len(), 1, "Mac A stored the bookmark");
+    assert_eq!(b.client.pending_changes().unwrap().bookmarks, 1);
+
+    relay.open();
+    b.client.check_connection().unwrap();
+    assert_eq!(b.client.pending_changes().unwrap().bookmarks, 0);
+    assert_eq!(on_a(), std::slice::from_ref(&made));
+    b.client.remove_bookmark(&library, book, &made.id).unwrap();
+    assert_eq!(on_a(), []);
+}
+
+/// The books of the list of `query`, and for the row of a series its books.
+fn listed(mac: &Mac, library: &LibraryId, query: &BookQuery) -> Vec<Vec<BookId>> {
+    let rows = mac.client.list_books(library, query).unwrap();
+    rows.iter().map(|row| row.book_ids()).collect()
+}
+
+#[test]
+fn the_last_list_of_the_window_shows_in_each_sort_while_the_other_mac_is_away() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let (library, _) = a.library_with_books();
+    b.pair_with(&a, Level::Reading);
+    let query = |sort, descending, group_series| BookQuery {
+        sort,
+        descending,
+        group_series,
+        ..BookQuery::default()
+    };
+    let mut lists = Vec::new();
+    for sort in SortKey::ALL {
+        for (descending, groups) in [(true, true), (true, false), (false, true), (false, false)] {
+            let query = query(sort, descending, groups);
+            lists.push((listed(&a, &library, &query), query));
+        }
+    }
+    // The window of Mac B shows only its first sort, with the series in groups.
+    listed(&b, &library, &query(SortKey::Recent, true, true));
+
+    a.server.release();
+
+    for (online, query) in lists {
+        assert_eq!(listed(&b, &library, &query), online, "{query:?}");
+    }
+}
+
+/// The Notebook of Mac B shows the books with a highlight or a note, the last read first, and
+/// a chosen facet narrows the list, as they do while Mac A is there.
+#[test]
+fn the_notebook_and_the_filters_choose_their_books_while_the_other_mac_is_away() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let (library, _) = a.library_with_books();
+    b.pair_with(&a, Level::Reading);
+    let rows = a.client.list_books(&library, &BookQuery::default());
+    let readable: Vec<BookId> = rows
+        .unwrap()
+        .into_iter()
+        .filter(|row| row.readable && row.highlights == 0 && row.notes == 0)
+        .map(|row| row.id)
+        .collect();
+    let [marked, read_later, kept, ..] = readable[..] else {
+        panic!("the library has too few books without highlights");
+    };
+    let highlight = |mac: &Mac, book| {
+        (0..64)
+            .find_map(|chapter| {
+                let new = NewHighlight {
+                    chapter,
+                    start: 0,
+                    end: 5,
+                    color: HighlightColor::Yellow,
+                    note: None,
+                };
+                mac.client.create_highlight(&library, book, &new).ok()
+            })
+            .expect("a chapter with text")
+    };
+    for book in [marked, read_later] {
+        highlight(&a, book);
+        a.client.record_progress(&library, book, 10.0).unwrap();
+    }
+    let facets = a.client.facets(&library).unwrap();
+    let mut queries = vec![BookQuery::highlighted()];
+    for (kind, values) in [
+        (FacetKind::Shelf, &facets.shelves),
+        (FacetKind::Author, &facets.authors),
+        (FacetKind::Series, &facets.series),
+        (FacetKind::Language, &facets.languages),
+    ] {
+        assert!(!values.is_empty(), "{kind:?}");
+        for value in values {
+            let mut query = BookQuery::default();
+            query.filter.toggle_facet(kind, &value.value);
+            queries.push(query);
+        }
+    }
+    for kind in ["ebook", "comic"] {
+        let mut query = BookQuery::default();
+        query.filter.toggle_facet(FacetKind::Format, kind);
+        queries.push(query);
+    }
+    let online: Vec<_> = queries.iter().map(|q| listed(&a, &library, q)).collect();
+    listed(&b, &library, &BookQuery::default());
+    b.client
+        .set_available_offline(&library, kept, true)
+        .unwrap();
+    b.client.book(&library, kept).unwrap();
+
+    a.server.release();
+
+    for (query, online) in queries.iter().zip(&online) {
+        assert_eq!(&listed(&b, &library, query), online, "{query:?}");
+    }
+    // A highlight made while Mac A is away brings its book into the Notebook.
+    b.client.open_reader(&library, kept).unwrap();
+    let made = highlight(&b, kept);
+    let notebook = b.client.list_books(&library, &BookQuery::highlighted());
+    let row = notebook.unwrap().into_iter().find(|row| row.id == kept);
+    assert_eq!(row.map(|row| (row.highlights, row.notes)), Some((1, 0)));
+    b.client.delete_highlight(&library, kept, &made.id).unwrap();
+    assert_eq!(listed(&b, &library, &queries[0]), online[0]);
 }
 
 /// The folder of `library` on the disk of `mac`.

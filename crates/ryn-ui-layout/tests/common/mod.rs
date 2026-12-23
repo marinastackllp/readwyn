@@ -243,6 +243,8 @@ pub struct Fake {
     /// draws its placeholder or nothing.
     pub comic: Option<ComicBook>,
     pub positions: Arc<Mutex<Vec<ReadingPosition>>>,
+    /// The book of each `set_reader_page_starts`.
+    pub kept_page_starts: Shared<BookId>,
     /// What the voice reads after Listen. `None`: the book has no voice, and Listen is not
     /// supported.
     pub listening: Arc<Mutex<Option<ListenState>>>,
@@ -401,6 +403,7 @@ impl Fake {
             page_failures: Arc::default(),
             page_calls: Arc::default(),
             positions: Arc::new(Mutex::new(Vec::new())),
+            kept_page_starts: Default::default(),
             listening: Arc::default(),
             time_left_asked: Arc::new(Mutex::new(Vec::new())),
             listens: Arc::default(),
@@ -995,12 +998,20 @@ impl ryn_api::PartialBackend for Fake {
     ) -> ApiResult<ServiceSyncReport> {
         unsupported()
     }
-    fn open_reader(&self, _: &LibraryId, _: BookId) -> ApiResult<ReaderBook> {
+    fn open_reader(&self, _: &LibraryId, book: BookId) -> ApiResult<ReaderBook> {
         *self.opens.lock().unwrap() += 1;
-        self.reader
+        let (reader, _) = self
+            .reader
             .as_ref()
-            .map(|(book, _)| book.clone())
-            .ok_or_else(|| ApiError::other("no reader book"))
+            .ok_or_else(|| ApiError::other("no reader book"))?;
+        Ok(ReaderBook {
+            book,
+            ..reader.clone()
+        })
+    }
+    fn set_reader_page_starts(&self, _: &LibraryId, book: BookId, _: &PageStarts) -> ApiResult<()> {
+        self.kept_page_starts.lock().unwrap().push(book);
+        Ok(())
     }
     fn open_comic(&self, _: &LibraryId, _: BookId) -> ApiResult<ComicBook> {
         self.comic

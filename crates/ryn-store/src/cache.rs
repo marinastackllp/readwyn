@@ -2849,7 +2849,8 @@ fn parse_outcome(text: &str) -> ReadOutcome {
     }
 }
 
-fn sort_title(title: &str) -> String {
+/// The value of `books.sort_title`: the place of a title in the sort by title.
+pub fn sort_title(title: &str) -> String {
     title.trim().to_lowercase()
 }
 

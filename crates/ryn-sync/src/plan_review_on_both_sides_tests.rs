@@ -33,6 +33,7 @@ fn plan_of(local: &str, on_service: &str, service_at: i64, base: Option<&str>) -
         title: "A book".to_owned(),
         authors: vec!["An author".to_owned()],
         state: reviewed(Some(on_service)),
+        review_cut: false,
         updated_at: ts(service_at),
     };
     plan(

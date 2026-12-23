@@ -7,6 +7,7 @@ use ryn_view::listen::actions as listen;
 use ryn_view::listen::model::{self, RowAction, credit_line, speak_rows};
 use ryn_view::listen::sample::Sample;
 
+use crate::background;
 use crate::listen::sample_button;
 
 use super::*;
@@ -341,9 +342,12 @@ impl SettingsWindow {
     }
 
     pub(super) fn load_speak(&mut self, cx: &mut Context<Self>) {
-        self.call(Some("speak"), cx, listen::load_speak, |view, speak, _| {
-            view.state.apply_speak(speak)
-        });
+        self.call(
+            Some(("speak", Self::load_speak)),
+            cx,
+            listen::load_speak,
+            |view, speak, _| view.state.apply_speak(speak),
+        );
     }
 
     /// "Change…" or "Voices…": the voice picker of `language`

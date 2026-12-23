@@ -46,6 +46,7 @@ fn candidate(book: u64, state: &ReadingState) -> Candidate {
         last_synced: None,
         base: None,
         progress_sent: None,
+        status_stays: false,
     }
 }
 
@@ -58,6 +59,7 @@ fn export_row(id: &str, title: &str, author: &str, state: BookState) -> RemoteBo
         title: title.into(),
         authors: vec![author.into()],
         state,
+        review_cut: false,
         updated_at: None,
     }
 }

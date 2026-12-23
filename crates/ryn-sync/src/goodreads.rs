@@ -128,6 +128,9 @@ pub const GOODREADS_ID: &str = "goodreads";
 /// The tests give the service a client without the pace.
 pub const GOODREADS_PACE: std::time::Duration = std::time::Duration::from_secs(1);
 const PAGE_SIZE: u32 = 200;
+/// A body of so many characters can be cut: the API gives at most 300 of a review. The margin
+/// is for white space, because a review that wrongly counts as cut costs the user only a tick.
+const CUT_REVIEW: usize = 290;
 /// A guard against a server that never reports the last page.
 const MAX_PAGES: u32 = 500;
 /// The most book ids of one request of `book.id_to_work_id` ([`SyncService::work_ids`]). The
@@ -739,6 +742,11 @@ fn parse_review(review: &Element) -> Result<RemoteBook, SyncError> {
             started_at: day("started_at"),
             read_at: day("read_at"),
         },
+        // The body as it came: `review_text` drops white space. The API counts no line break.
+        review_cut: review.at("body").is_some_and(|body| {
+            let text = body.text.replace("<br />", "").replace("<br/>", "");
+            text.chars().count() >= CUT_REVIEW
+        }),
         updated_at: review
             .text_at("date_updated")
             .and_then(|text| parse_goodreads_date(&text)),
@@ -981,7 +989,8 @@ impl SyncService for GoodreadsService {
     ///    the book from Goodreads.
     /// 2. The non-exclusive shelves: add the missing ones, then remove the extra ones.
     /// 3. The rating, the review, the spoiler flag of the review (`review[spoiler_flag]`,
-    ///    1 or 0), and the date read, if one of them differs. If the review
+    ///    1 or 0), and the date read, if one of them differs, and an empty date read if the
+    ///    push puts a book without one onto "read". If the review
     ///    id is known (from `remote` or from the add-to-shelf response), update only the
     ///    changed fields with PUT. Otherwise create a review with POST.
     ///
@@ -1046,7 +1055,12 @@ impl SyncService for GoodreadsService {
             !ryn_api::same_review(local.review.as_deref(), remote_state.review.as_deref());
         let spoilers_changed = local.review_spoilers != remote_state.review_spoilers;
         let flag = |on: bool| if on { "1" } else { "0" };
-        let read_at_changed = crate::dates_differ(local.read_at, remote_state.read_at);
+        // Goodreads sets the date read to today when a book without one goes onto "read".
+        let date_set_there = local.read_at.is_none()
+            && local.status == Some(ReadingStatus::Read)
+            && local.status != remote_state.status;
+        let read_at_changed =
+            date_set_there || crate::dates_differ(local.read_at, remote_state.read_at);
         let stars = rating::stars_number;
         let date = |t: Option<Timestamp>| t.map(Timestamp::date_string).unwrap_or_default();
         match review_id {
@@ -1084,22 +1098,23 @@ impl SyncService for GoodreadsService {
                 if local.review_spoilers {
                     later.push(field("review[spoiler_flag]", flag(true)));
                 }
-                if local.read_at.is_some() {
+                if fields.len() > 1
+                    || !later.is_empty()
+                    || local.read_at.is_some()
+                    || date_set_there
+                {
+                    // A new review puts the book on "read", so its date goes also if it is none.
                     later.push(field("review[read_at]", &date(local.read_at)));
-                }
-                if fields.len() > 1 || !later.is_empty() {
                     let response =
                         self.send_form(Method::Post, "/review.xml", &fields, credentials)?;
-                    if !later.is_empty() {
-                        let id = review_id_from_create_response(&response).ok_or_else(|| {
-                            SyncError::Parse(
-                                // Not UI text: an error of the protocol of Goodreads, for developers.
-                                "the answer of a new review has no review id".to_owned(),
-                            )
-                        })?;
-                        let path = format!("/review/{}.xml", percent::encode(&id));
-                        self.send_form(Method::Put, &path, &later, credentials)?;
-                    }
+                    let id = review_id_from_create_response(&response).ok_or_else(|| {
+                        SyncError::Parse(
+                            // Not UI text: an error of the protocol of Goodreads, for developers.
+                            "the answer of a new review has no review id".to_owned(),
+                        )
+                    })?;
+                    let path = format!("/review/{}.xml", percent::encode(&id));
+                    self.send_form(Method::Put, &path, &later, credentials)?;
                 }
             }
         }
