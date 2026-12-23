@@ -71,3 +71,14 @@ fn a_book_is_cut_at_an_old_anchor() {
         .collect();
     assert_eq!(targets, [Some("two"), Some("later")]);
 }
+
+#[test]
+fn a_repeated_anchor_name_in_deep_nesting_scans_in_linear_time() {
+    let anchors = r#"<a name="two"></a>"#.repeat(20_000);
+    let html = format!("<body>{}{anchors}</body>", "<div>".repeat(1000));
+    let start = ryn_test_rules::cpu::thread_cpu_time();
+    let scan = scan(&html, &HashSet::from(["two"]));
+    let took = ryn_test_rules::cpu::thread_cpu_time() - start;
+    assert_eq!(scan.ids.len(), 1);
+    assert!(took < std::time::Duration::from_secs(1), "{took:?}");
+}

@@ -208,6 +208,7 @@ fn scan(html: &str, wanted: &HashSet<&str>) -> Scan {
         ids: Vec::new(),
     };
     let mut names: Vec<(usize, String, Option<Cut>)> = Vec::new();
+    let mut seen_names: HashSet<String> = HashSet::new();
     let mut stack: Vec<(String, String)> = Vec::new();
     let mut in_body = false;
     let mut tokens = Tokenizer::new(html);
@@ -244,13 +245,18 @@ fn scan(html: &str, wanted: &HashSet<&str>) -> Scan {
                         reopen: stack.iter().map(|(_, t)| t.clone()).collect(),
                     })
                 };
-                if let Some(name) = anchor_name(name, &attrs) {
+                // A cut copies each open tag, and a book can repeat one name many times.
+                if let Some(name) = anchor_name(name, &attrs)
+                    && seen_names.insert(name.clone())
+                {
                     let cut = cut(&name);
                     names.push((range.start, name, cut));
                 }
                 if let Some(id) = id {
-                    if let Some(cut) = cut(&id) {
-                        out.cuts.entry(id.clone()).or_insert(cut);
+                    if !out.cuts.contains_key(&id)
+                        && let Some(cut) = cut(&id)
+                    {
+                        out.cuts.insert(id.clone(), cut);
                     }
                     out.ids.push((range.start, id));
                 }
