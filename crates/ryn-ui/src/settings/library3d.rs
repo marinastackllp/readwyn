@@ -223,8 +223,8 @@ impl SettingsWindow {
             } else {
                 tile(t.colors.well, t.colors.ink_2).child(ryn_view::state::initials(&library.name))
             };
-            let menu_key = SettingsMenu::Library3dTier(index as u16);
-            let open = self.menu == Some(menu_key);
+            let menu_key = SettingsMenu::Library3dTier(library.id.clone());
+            let open = self.menu.as_ref() == Some(&menu_key);
             let tier = state::tier_button(&stored, books);
             // The button says the library whose space it chooses.
             let spoken = ryn_text::text!(
@@ -233,7 +233,7 @@ impl SettingsWindow {
                 tier = tier.as_str()
             );
             let button = small_button(
-                SharedString::from(format!("library3d-tier-{index}")),
+                SharedString::from(format!("library3d-tier-{}", library.id.0)),
                 Kind::Normal,
                 &tier,
             )
@@ -242,9 +242,9 @@ impl SettingsWindow {
             .build(t);
             let button = menu_button(button, spoken, open)
                 .debug_selector(move || format!("library3d-tier-{index}"))
-                .on_click(
-                    cx.listener(move |this, _: &ClickEvent, _, cx| this.toggle_menu(menu_key, cx)),
-                );
+                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    this.toggle_menu(menu_key.clone(), cx)
+                }));
             let menu = open.then(|| {
                 let mut m = ui::menu(
                     t,

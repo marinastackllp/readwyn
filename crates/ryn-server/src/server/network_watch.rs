@@ -25,7 +25,7 @@
 //! - With "All networks", each network of the Mac counts. With one network, only the
 //!   network of its address counts.
 //! - On a network that is not shared, the server closes the TCP port and the OPDS
-//!   catalogue, and the signed-in connections of the paired devices end.
+//!   catalogue, and the connections of the other devices end.
 //!   `ServerStatus::network_paused` is true, and `ServerStatus::addresses` is empty. When
 //!   the Mac is on a shared network again, the listeners start again.
 //! - A `server.json` without marks (no network of the address was up when the user chose
@@ -123,7 +123,7 @@ impl Server {
             self.restart_tcp();
             if paused {
                 // No other device keeps a connection that came from the network before.
-                self.close_signed_in(None);
+                self.close_connections();
             }
             self.changed();
             return;

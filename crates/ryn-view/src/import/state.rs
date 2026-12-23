@@ -52,6 +52,8 @@ pub struct ImportForm {
     /// The list is then no text of the dialog for a screen reader: it was said when the sheet
     /// opened.
     pub left_for_chooser: bool,
+    /// The last name that the sheet put into the field of the new library.
+    pub proposed_name: String,
 }
 
 impl Default for ImportForm {
@@ -69,6 +71,7 @@ impl Default for ImportForm {
             sandboxed: false,
             default_source: PathBuf::new(),
             left_for_chooser: false,
+            proposed_name: String::new(),
         }
     }
 }
@@ -124,6 +127,28 @@ impl ImportForm {
     /// language.
     pub fn default_library_name() -> &'static str {
         ryn_text::text!("core-calibre-library-name")
+    }
+
+    /// The text of the name field for a new library with the name `name`, or with a free
+    /// name after it ([`free_library_name`]).
+    pub fn propose_name(&mut self, name: &str, libraries: &[LibraryInfo]) -> String {
+        self.proposed_name = free_library_name(name, libraries);
+        self.proposed_name.clone()
+    }
+
+    /// The new text of the name field after a scan that names the library `library_name`.
+    /// `None` if the text `field` stays: also a text that the user typed.
+    pub fn name_after_scan(
+        &mut self,
+        field: &str,
+        library_name: &str,
+        libraries: &[LibraryInfo],
+    ) -> Option<String> {
+        if field != self.proposed_name {
+            return None;
+        }
+        let name = self.propose_name(library_name, libraries);
+        (field != name).then_some(name)
     }
 
     pub fn new(sandboxed: bool) -> ImportForm {
@@ -470,6 +495,10 @@ pub struct JobsRequest {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct JobsFound {
     pub jobs: Option<Vec<Job>>,
+    /// The jobs in the process of the app (`LibraryCalls::app_jobs`).
+    pub app_jobs: Option<Vec<Job>>,
+    /// The libraries of this Mac, for the names of the libraries of `app_jobs`.
+    pub this_mac: Option<Vec<LibraryInfo>>,
     pub pending: Option<PendingChanges>,
     pub macs: Option<ConnectedMacs>,
 }
@@ -626,10 +655,19 @@ impl ViewState {
     pub fn apply_jobs_found(&mut self, found: JobsFound, refresh: bool) -> JobsApplied {
         let JobsFound {
             jobs,
+            app_jobs,
+            this_mac,
             pending,
             macs,
         } = found;
         let mut applied = JobsApplied::default();
+        if let Some(jobs) = app_jobs {
+            applied.changed = !self.quit.asked.is_empty() && self.quit.jobs != jobs;
+            self.quit.jobs = jobs;
+        }
+        if let Some(libraries) = this_mac {
+            self.quit.libraries = libraries;
+        }
         if let Some(jobs) = jobs {
             let extras = &mut self.library.extras;
             let current = self.library.current.clone();
@@ -648,7 +686,7 @@ impl ViewState {
                 .into_iter()
                 .cloned()
                 .collect();
-            applied.changed = extras.jobs != jobs;
+            applied.changed |= extras.jobs != jobs;
             extras.jobs = jobs;
             let done_now = library::running_import(&extras.jobs, current.as_ref()).map(|j| j.done);
             // The call of an import from an e-reader gives its end

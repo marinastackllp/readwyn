@@ -1370,7 +1370,7 @@ impl Server {
         self.macs.lock().close();
         self.reader_apps.lock().close();
         // A paired Mac can make no call now: its connections end.
-        self.close_signed_in(None);
+        self.close_connections();
         self.core.release_libraries();
         // A change of the settings that runs ends before the lock goes; a later one fails
         // (`Server::change_config`).
@@ -1436,7 +1436,7 @@ impl Server {
         }
         if !on {
             // Another Mac keeps no connection while Readwyn server is off.
-            self.close_signed_in(None);
+            self.close_connections();
         }
         self.changed();
         Ok(())
@@ -1455,7 +1455,7 @@ impl Server {
     }
 
     /// Stores a new "Network" and port, and restarts the listener. A change closes the
-    /// signed-in connections of every paired Mac: a paired Mac connects again through the
+    /// connections of every other device: a paired Mac connects again through the
     /// new listener, if the new address reaches it, so "This Mac only" also ends the
     /// connections that came from the Wi-Fi. The server adds the marks of the networks of
     /// now to the shared networks, also for the same address ("Share on this network").
@@ -1487,7 +1487,7 @@ impl Server {
             // A connection of the old listener can come from a network that the new
             // address no longer reaches: every paired Mac connects again, through the new
             // listener if it can.
-            self.close_signed_in(None);
+            self.close_connections();
         }
         self.changed();
         match self.listen_error.lock().clone() {
@@ -1565,6 +1565,13 @@ impl Server {
         }
         self.changed();
         result
+    }
+
+    /// Closes the TCP connections of every other device, also those in their handshake.
+    fn close_connections(&self) {
+        // The handshakes first: a connection signs in before it leaves their gate.
+        self.handshakes.close_all();
+        self.close_signed_in(None);
     }
 
     /// Closes the signed-in TCP connections of paired Mac `mac`, or of every paired Mac.

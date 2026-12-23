@@ -653,6 +653,15 @@ impl Client {
         self.remote.read().as_ref().map(|r| r.wired.clone())
     }
 
+    /// The jobs of the local `Core`, each with [`LOCAL_JOB`] in its ID.
+    fn local_jobs(&self) -> ApiResult<Vec<ryn_api::Job>> {
+        let mut jobs = self.local.jobs()?;
+        for job in &mut jobs {
+            job.id.0 |= LOCAL_JOB;
+        }
+        Ok(jobs)
+    }
+
     /// The business logic of the server that the app shows.
     fn libraries_backend(&self) -> Arc<dyn Backend> {
         match self.remote_wired() {
@@ -687,6 +696,12 @@ impl Client {
             return f(holder.as_ref());
         }
         result
+    }
+
+    /// Removes the audiobooks of this computer whose book or library `b` no longer has.
+    fn remove_gone_audiobooks(&self, b: &dyn Backend, library: &LibraryId) {
+        let listening = self.local.listening();
+        listening.remove_gone_audiobooks(&*self.local, b, library);
     }
 
     /// Runs a call of an e-reader of this Mac on the server of this Mac. If another process
@@ -1658,6 +1673,22 @@ macro_rules! client_path {
     (lib $client:ident $method:ident ($($arg:expr),*)) => {
         $client.lib(|b| b.$method($($arg),*))
     };
+    (removes $client:ident $method:ident ($library:expr $(, $arg:expr)*)) => {
+        $client.lib(|b| {
+            let answer = b.$method($library $(, $arg)*)?;
+            $client.remove_gone_audiobooks(b, $library);
+            Ok(answer)
+        })
+    };
+    // Before the call: the compaction holds the lock of the library. The version tells that
+    // the server has the library.
+    (frees $client:ident $method:ident ($library:expr)) => {
+        $client.lib(|b| {
+            b.version(Some($library))?;
+            $client.remove_gone_audiobooks(b, $library);
+            b.$method($library)
+        })
+    };
     (after_queue $client:ident $method:ident ($($arg:expr),*)) => {
         $client.change_after_queue(|b| b.$method($($arg),*))
     };
@@ -1770,16 +1801,18 @@ impl LibraryCalls for Client {
             for device in jobs.iter_mut().filter_map(|j| j.device.as_mut()) {
                 device.here = false;
             }
-            let local = self
-                .local
-                .jobs()?
-                .into_iter()
-                .filter(|j| j.device.is_some());
-            jobs.extend(local.map(|job| ryn_api::Job {
-                id: ryn_api::JobId(job.id.0 | LOCAL_JOB),
-                ..job
-            }));
+            let local = self.local_jobs()?.into_iter();
+            jobs.extend(local.filter(|j| j.device.is_some()));
         }
+        Ok(jobs)
+    }
+
+    /// If the background server holds the libraries, the local `Core` still lists the jobs that
+    /// it gave to that server: only an import from an e-reader then runs in the app.
+    fn app_jobs(&self) -> ApiResult<Vec<ryn_api::Job>> {
+        let in_app = self.in_process().is_some();
+        let mut jobs = self.local_jobs()?;
+        jobs.retain(|job| in_app || job.device.is_some());
         Ok(jobs)
     }
 
@@ -2906,9 +2939,14 @@ impl DictionaryCalls for Client {
         // The state of an audiobook of this computer shows also while the other Mac cannot
         // be reached.
         let (language, voice) = (language.ok().flatten(), voice.ok());
-        Ok(self
-            .local
-            .audiobook_state_with(library, book, language.as_deref(), voice.as_ref()))
+        let listening = self.local.listening();
+        Ok(listening.audiobook_state_with(
+            &*self.local,
+            library,
+            book,
+            language.as_deref(),
+            voice.as_ref(),
+        ))
     }
 
     fn create_audiobook(&self, library: &LibraryId, book: BookId) -> ApiResult<()> {

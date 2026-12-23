@@ -154,6 +154,9 @@ window-quit-importing-text = { $count ->
     [many] Import zatrzyma się po bieżącej książce. { $count } książek, które już dotarły, zostaje w bibliotece „{ $library }”.
    *[other] Import zatrzyma się po bieżącej książce. { $count } książki, które już dotarły, zostaje w bibliotece „{ $library }”.
 }
+# The same question while several imports run (QuitWhileImportsRun.dc.html).
+window-quit-imports-title = Zatrzymać importy i zakończyć?
+window-quit-imports-text = Każdy import zatrzyma się po swojej bieżącej książce. Książki, które już dotarły, zostają w swoich bibliotekach.
 window-quit-importing-keep = Kontynuuj import
 window-quit-importing-quit = Zatrzymaj i zakończ
 # The busy line while the app waits for the import to stop before it quits.

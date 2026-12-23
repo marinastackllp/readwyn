@@ -5,7 +5,7 @@ mod common;
 
 use std::io::ErrorKind;
 
-use common::{Home, moby};
+use common::{Home, moby, path};
 use serde_json::json;
 
 #[test]
@@ -380,4 +380,66 @@ fn a_deleted_highlight_is_not_lost_with_the_output_of_the_deletion() {
         let listed = home.run(&["highlights", "--book", &id]).json();
         assert_eq!(listed[0]["highlights"][0]["id"], hid);
     }
+}
+
+/// Adds an EPUB 3 whose first chapter holds codes of a terminal, and returns its ID. An older
+/// EPUB converts when it is added, and the conversion removes a part of these characters.
+fn add_book_with_terminal_codes(home: &Home) -> String {
+    let mut files = ryn_fixtures::structure::files();
+    let (_, chapter) = files
+        .iter_mut()
+        .find(|(name, _)| name.ends_with("chapter1.xhtml"))
+        .unwrap();
+    *chapter = b"<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><title>One</title></head>\
+        <body><p>A&#x1B;]0;x&#x07;B</p><p>C&#x9B;2J&#x7F;D</p></body></html>"
+        .to_vec();
+    let file = home.dir.path().join("codes.epub");
+    std::fs::write(&file, ryn_fixtures::structure::archive(files)).unwrap();
+    let added = home.run(&["book", "add", path(&file)]).json();
+    added["added"][0].to_string()
+}
+
+fn assert_no_control_characters(text: &str) {
+    let found = text
+        .chars()
+        .find(|&c| c.is_control() && c != '\n' && c != '\t');
+    assert_eq!(found, None, "{text:?}");
+}
+
+#[test]
+fn sec_the_text_of_a_book_sends_no_control_character_to_the_terminal() {
+    let home = Home::new();
+    let id = add_book_with_terminal_codes(&home);
+    for args in [
+        &["book", "text", &id, "--chapter", "0"][..],
+        &["book", "text", &id, "--chapter", "0", "--format", "plain"],
+    ] {
+        let run = home.run(args);
+        assert_eq!(run.code, 0, "{}", run.stderr);
+        assert_no_control_characters(&run.stdout);
+        assert_eq!(run.stdout, "A]0;xB\n\nC2JD\n");
+    }
+}
+
+#[test]
+fn sec_json_escapes_each_control_character_of_a_book() {
+    let home = Home::new();
+    let id = add_book_with_terminal_codes(&home);
+    let pretty = home.run(&["book", "text", &id, "--all", "--json", "--pretty"]);
+    assert_no_control_characters(&pretty.stdout);
+    assert_eq!(
+        pretty.json()["chapters"][0]["text"],
+        "A\u{1b}]0;x\u{7}B\n\nC\u{9b}2J\u{7f}D"
+    );
+
+    let text = "C\u{9b}2J\u{7f}D";
+    home.run(&["highlight", "add", &id, "--text", text]).json();
+    let lines = home.run(&["highlights", "--jsonl"]);
+    assert_no_control_characters(&lines.stdout);
+    assert_eq!(lines.json()["highlights"][0]["text"], text);
+
+    let missing = home.run(&["books", "--library", "\u{9b}2J"]);
+    assert_no_control_characters(&missing.stderr);
+    let message = missing.error()["error"]["message"].to_string();
+    assert!(message.contains("\u{9b}2J"), "{message:?}");
 }

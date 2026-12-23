@@ -134,7 +134,7 @@ impl LibraryWindow {
                 if let Some(library) = select {
                     self.select_library(library, cx);
                 }
-                self.nav(|s| s.apply_found_book(book));
+                self.nav(cx, |s| s.apply_found_book(book));
                 self.load_detail(book, cx);
                 self.open_reader_with(false, notice, cx);
             }

@@ -10,7 +10,7 @@ use gpui::accesskit::Role;
 use gpui::{Entity, TestAppContext, VisualTestContext};
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
-use ryn_ui::library3d::{Library3dView, ReturnPhase};
+use ryn_ui::library3d::{Library3dEvent, Library3dView, ReturnPhase};
 use ryn_view::library3d::state::Card;
 use ryn_view::state::Screen;
 
@@ -1084,4 +1084,94 @@ fn a_visit_whose_books_do_not_load_shows_the_alert() {
     // The state came with the books: "Opening your library…" never showed.
     assert!(vcx.debug_bounds("library3d-opening").is_none());
     assert!(vcx.debug_bounds("library3d-failed").is_some());
+}
+
+/// The page of a book of the 3D library shows, over `fake`.
+fn details_of_a_3d_book(
+    fake: Fake,
+) -> (
+    Entity<LibraryWindow>,
+    Entity<Library3dView>,
+    &'static mut VisualTestContext,
+) {
+    let (view, l3d, vcx) = enter(fake);
+    l3d.update(vcx, |_, cx| cx.emit(Library3dEvent::Details(BookId(1))));
+    settle(vcx);
+    assert_eq!(view.read_with(vcx, |v, _| v.state.screen), Screen::Book);
+    assert!(view.read_with(vcx, |v, _| v.library3d.is_some()));
+    (view, l3d, vcx)
+}
+
+/// The library of the view that "Enter the 3D library" shows now.
+fn library_of_the_next_visit(
+    view: &Entity<LibraryWindow>,
+    vcx: &mut VisualTestContext,
+) -> LibraryId {
+    update(view, vcx, |v, w, cx| v.enter_library_3d(w, cx));
+    settle(vcx);
+    assert_eq!(
+        view.read_with(vcx, |v, _| v.state.screen),
+        Screen::Library3d
+    );
+    view_3d(view, vcx).read_with(vcx, |l, _| l.screen.library_id.clone())
+}
+
+fn with_two_libraries() -> Fake {
+    let two = crate::import_over_a_sheet::two_libraries();
+    Fake {
+        libraries: two.libraries,
+        calibre: two.calibre,
+        ..fake()
+    }
+}
+
+#[test]
+fn a_drop_on_a_book_of_the_3d_library_leaves_the_3d_library() {
+    let (view, _, vcx) = details_of_a_3d_book(fake());
+    update(&view, vcx, |v, _, cx| {
+        v.drag_files(vec!["/Downloads/Persuasion.epub".into()], cx)
+    });
+    settle(vcx);
+    update(&view, vcx, |v, window, cx| v.drop_files(window, cx));
+    settle(vcx);
+    assert_eq!(view.read_with(vcx, |v, _| v.state.screen), Screen::Library);
+    assert!(view.read_with(vcx, |v, _| v.library3d.is_none()));
+}
+
+#[test]
+fn a_switch_of_the_library_leaves_the_3d_library_of_the_library_before() {
+    let (view, _, vcx) = details_of_a_3d_book(with_two_libraries());
+    let work = LibraryId("work".into());
+    update(&view, vcx, |v, _, cx| v.select_library(work.clone(), cx));
+    settle(vcx);
+    assert_eq!(view.read_with(vcx, |v, _| v.state.screen), Screen::Library);
+    assert_eq!(library_of_the_next_visit(&view, vcx), work);
+}
+
+#[test]
+fn an_import_into_another_library_leaves_the_3d_library_of_the_library_before() {
+    let (view, _, vcx) = details_of_a_3d_book(with_two_libraries());
+    crate::import_over_a_sheet::import_into(&view, vcx, 1);
+    assert_eq!(view.read_with(vcx, |v, _| v.state.screen), Screen::Library);
+    assert_eq!(
+        library_of_the_next_visit(&view, vcx),
+        LibraryId("work".into())
+    );
+}
+
+/// Only a new view reads the books again: "Back" keeps the view, and "Enter the 3D library"
+/// from the page of the book makes one.
+#[test]
+fn enter_from_the_page_of_a_3d_book_reads_the_books_again() {
+    let fake = fake();
+    fake.settings_3d.lock().unwrap().controls_shown = true;
+    let (view, l3d, vcx) = details_of_a_3d_book(fake);
+    library_of_the_next_visit(&view, vcx);
+    assert_ne!(view_3d(&view, vcx), l3d);
+    press(vcx, "escape");
+    assert_eq!(
+        view.read_with(vcx, |v, _| v.state.screen),
+        Screen::Library,
+        "the new view has the keyboard focus"
+    );
 }

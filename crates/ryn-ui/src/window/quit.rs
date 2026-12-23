@@ -227,19 +227,19 @@ impl LibraryWindow {
         )
     }
 
-    /// "Stop and Quit": the import stops as "Stop import" does, and the app quits, or starts
-    /// again, when it has ended (`ryn_view::import::quit::stop_import_for_quit`). The app also
-    /// quits if the stop fails: the import then did not end, as before the alert.
+    /// "Stop and Quit": the imports stop as "Stop import" does, and the app quits, or starts
+    /// again, when they have ended (`ryn_view::import::quit::stop_imports_for_quit`). The app
+    /// also quits if a stop fails: the import then did not end, as before the alert.
     fn confirm_quit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(job) = self.state.confirm_quit() else {
+        if !self.state.confirm_quit() {
             return;
-        };
+        }
         window.focus(&self.focus.main);
         let busy = text!("window-quit-stopping-import");
         self.call_result(
             Some(busy),
             cx,
-            move |backend| quit::stop_import_for_quit(backend, job, &std::thread::sleep),
+            move |backend| quit::stop_imports_for_quit(backend, &std::thread::sleep),
             |this, _, cx| {
                 if this.state.quit.restart {
                     // The system can refuse the restart, and then the app goes on: a later

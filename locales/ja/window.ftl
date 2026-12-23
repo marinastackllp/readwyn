@@ -133,6 +133,9 @@ window-quit-importing-device-title = { $device }からのインポートを停�
 window-quit-importing-text = { $count ->
    *[other] インポートは、処理中の本を取り込んだ後で停止します。届いた{ $count }冊の本は「{ $library }」に残ります。
 }
+# The same question while several imports run (QuitWhileImportsRun.dc.html).
+window-quit-imports-title = インポートをすべて停止して終了しますか？
+window-quit-imports-text = 各インポートは、処理中の本を取り込んだ後で停止します。届いた本はそれぞれのライブラリに残ります。
 window-quit-importing-keep = インポートを続ける
 window-quit-importing-quit = 停止して終了
 # The busy line while the app waits for the import to stop before it quits.

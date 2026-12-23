@@ -43,8 +43,8 @@ pub fn nuget_fetch() -> String {
         r#"fetch() {{
     local name=$1 version=$2 sum=$3 file="{CACHE}/$1.$2.nupkg"
     if [[ ! -f "$file" ]] || ! echo "$sum  $file" | sha256sum -c --quiet; then
-        curl -fsSL -o "$file" "https://api.nuget.org/v3-flatcontainer/$name/$version/$name.$version.nupkg"
-        echo "$sum  $file" | sha256sum -c --quiet
+        curl -fsSL -o "$file" "https://api.nuget.org/v3-flatcontainer/$name/$version/$name.$version.nupkg" || exit 1
+        echo "$sum  $file" | sha256sum -c --quiet || exit 1
     fi
 }}
 mkdir -p {CACHE}"#
@@ -125,10 +125,11 @@ pub fn build_command(listening: bool) -> String {
         true,
     ));
     steps.push(fetch_script());
-    // Each step in its own shell: a step that fails ends the job with its status.
+    // Each step in its own shell: a step that fails ends the job with its status. Not
+    // `( step ) || exit`: bash ignores the `set -e` of a step on the left of `||`.
     steps
         .iter()
-        .map(|step| format!("( {step}\n) || exit $?"))
+        .map(|step| format!("( {step}\n)\ncode=$?\n[[ $code == 0 ]] || exit $code"))
         .collect::<Vec<_>>()
         .join("\n")
 }

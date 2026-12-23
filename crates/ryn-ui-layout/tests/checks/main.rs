@@ -89,6 +89,7 @@ mod settings_libraries;
 mod settings_other_devices;
 mod settings_reading;
 mod settings_reading_services;
+mod settings_rows_that_move;
 mod settings_tabs;
 mod shelves_by_hand;
 mod shortcuts;

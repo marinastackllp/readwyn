@@ -878,7 +878,10 @@ impl SettingsWindow {
             Some(("libraries", Self::load_libraries)),
             cx,
             settings_actions::load_libraries,
-            |view, reply, _| view.state.apply_libraries(reply),
+            |view, reply, _| {
+                view.state.apply_libraries(reply);
+                view.close_menu_of_gone_row();
+            },
         );
     }
 

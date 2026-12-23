@@ -133,6 +133,9 @@ window-quit-importing-device-title = 要停止从 { $device } 导入并退出吗
 window-quit-importing-text = { $count ->
    *[other] 导入会在当前图书完成后停止。已导入的 { $count } 本书会保留在“{ $library }”中。
 }
+# The same question while several imports run (QuitWhileImportsRun.dc.html).
+window-quit-imports-title = 要停止所有导入并退出吗？
+window-quit-imports-text = 每项导入会在其当前图书完成后停止。已导入的书会保留在各自的书库中。
 window-quit-importing-keep = 继续导入
 window-quit-importing-quit = 停止并退出
 # The busy line while the app waits for the import to stop before it quits.

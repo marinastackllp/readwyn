@@ -54,6 +54,15 @@ struct AppsFile {
     apps: Vec<AppRecord>,
 }
 
+impl AppsFile {
+    fn position(&self, id: &str) -> ApiResult<usize> {
+        self.apps
+            .iter()
+            .position(|r| r.app.id == id)
+            .ok_or_else(|| ApiError::not_found(text!("server-reader-app-removed")))
+    }
+}
+
 #[derive(Debug)]
 pub struct ReaderAppStore {
     path: PathBuf,
@@ -97,12 +106,24 @@ impl ReaderAppStore {
         Ok(())
     }
 
-    fn save(&self) -> ApiResult<()> {
+    fn change_file(
+        &mut self,
+        change: impl FnOnce(&mut AppsFile) -> ApiResult<()>,
+    ) -> ApiResult<()> {
+        self.writable()?;
+        let mut file = self.file.clone();
+        change(&mut file)?;
+        self.write(&file)?;
+        self.file = file;
+        Ok(())
+    }
+
+    fn write(&self, file: &AppsFile) -> ApiResult<()> {
         self.writable()?;
         // The keys of a newer version stay, also in the entry of an app, which its ID names
         // (`ryn_core::kept_json`).
         let lists = ryn_core::kept_json::Lists { ids: &["id"] };
-        let json = ryn_core::kept_json::bytes_over(&self.path, &self.file, lists, &[])
+        let json = ryn_core::kept_json::bytes_over(&self.path, file, lists, &[])
             .map_err(|e| ApiError::other(format!("{}: {e}", self.path.display())))?;
         // One step, made durable: a reader sees the old file or the new one, and a temporary
         // file of a stopped process goes at the next start (`ryn_api::fs_temp`). The app
@@ -139,12 +160,15 @@ impl ReaderAppStore {
             last_connected: None,
             currently_reading,
         };
-        self.file.apps.push(AppRecord {
+        let record = AppRecord {
             app: app.clone(),
             hash: hash(&salt, &password),
             salt,
-        });
-        self.save()?;
+        };
+        self.change_file(|file| {
+            file.apps.push(record);
+            Ok(())
+        })?;
         Ok((app, password))
     }
 
@@ -161,26 +185,20 @@ impl ReaderAppStore {
     }
 
     pub fn set_currently_reading(&mut self, id: &str, on: bool) -> ApiResult<()> {
-        self.writable()?;
-        let record = self.record_mut(id)?;
-        record.app.currently_reading = on;
-        self.save()
+        self.change_file(|file| {
+            let at = file.position(id)?;
+            file.apps[at].app.currently_reading = on;
+            Ok(())
+        })
     }
 
     /// Removes reader app `id`. Its user name and password stop working at once.
     pub fn remove(&mut self, id: &str) -> ApiResult<()> {
-        self.writable()?;
-        self.record_mut(id)?;
-        self.file.apps.retain(|r| r.app.id != id);
-        self.save()
-    }
-
-    fn record_mut(&mut self, id: &str) -> ApiResult<&mut AppRecord> {
-        self.file
-            .apps
-            .iter_mut()
-            .find(|r| r.app.id == id)
-            .ok_or_else(|| ApiError::not_found(text!("server-reader-app-removed")))
+        self.change_file(|file| {
+            let at = file.position(id)?;
+            file.apps.remove(at);
+            Ok(())
+        })
     }
 
     /// The reader app with `user` and `password`, if they match one. It notes the time
@@ -201,7 +219,7 @@ impl ReaderAppStore {
         let app = record.app.clone();
         if now.0.saturating_sub(self.saved_at.0) >= SAVE_EVERY_MS {
             self.saved_at = now;
-            let _ = self.save();
+            let _ = self.write(&self.file);
         }
         Some(app)
     }

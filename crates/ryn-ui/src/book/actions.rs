@@ -650,7 +650,7 @@ impl LibraryWindow {
         open: impl FnOnce(&mut ViewState),
         cx: &mut Context<Self>,
     ) {
-        self.nav(open);
+        self.nav(cx, open);
         self.book.after_focus = None;
         self.book.edit_waiting = None;
         self.book.held = crate::book::held::Held::No;

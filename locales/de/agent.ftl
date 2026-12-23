@@ -27,6 +27,10 @@ agent-hidden-title = { $system ->
    *[other] Das Symbol im Systemabschnitt ist ausgeblendet
 }
 agent-hidden-body = Um es wieder anzuzeigen, öffne „Einstellungen › Andere Geräte“.
+# The notification after "Turn off Readwyn server" failed: the server runs on. `$reason` is
+# the error, in whole sentences (fault.ftl, core-file-unreadable).
+agent-not-off-title = Der { -brand-name }-Server wurde nicht deaktiviert
+agent-not-off-body = Er teilt deine Bibliotheken weiterhin. { $reason }
 # The buttons of the notification of a request.
 agent-allow = Erlauben
 agent-deny = Ablehnen

@@ -23,6 +23,8 @@
 //! | `PATH` | `Client` | Server route |
 //! |---|---|---|
 //! | `lib` | Calls the server that the app shows. | `Core` |
+//! | `removes` | As `lib`. The audiobooks of this computer whose book or library is gone go too. | `Core` |
+//! | `frees` | As `removes`, but the audiobooks go before the call. | `Core` |
 //! | `after_queue` | Sends the changes that wait first, else fails with the network error. | `Core` |
 //! | `or_default` | As `lib`. A network error gives the default value of the answer. | `Core` |
 //! | `host` | Calls the server of this Mac, also while the app shows another Mac. | `Server` |
@@ -133,10 +135,10 @@ LibraryCalls {
         /// [`ErrorKind::Invalid`].
         Admin lib RenameLibrary
         fn rename_library(&self, library: by_ref LibraryId, name: text) -> ApiResult<LibraryInfo>;
-        /// Deletes a library for good: its entry in the list, its data folder, and its caches.
-        /// The last library of the server, and a library that runs a job, are
-        /// [`ErrorKind::Invalid`].
-        Admin lib DeleteLibrary
+        /// Deletes a library for good: its entry in the list, its data folder, its
+        /// audiobooks, and its caches. The last library of the server, and a library that runs a
+        /// job, are [`ErrorKind::Invalid`].
+        Admin removes DeleteLibrary
         fn delete_library(&self, library: by_ref LibraryId) -> ApiResult<()>;
         /// Sets the order of the libraries, which every list of libraries follows. `libraries`
         /// are the IDs of [`LibraryCalls::libraries`] in the new order. An ID that no library
@@ -153,9 +155,9 @@ LibraryCalls {
         /// holds `libraries.json`), the change of the library and the commit file stay, and the
         /// next open of the library records the time. If the job of a compaction cannot remove the
         /// commit file, it ends with the error as a warning.
-        Admin lib Compact
+        Admin frees Compact
         fn compact(&self, library: by_ref LibraryId) -> ApiResult<CompactReport>;
-        Admin lib StartCompact
+        Admin frees StartCompact
         fn start_compact(&self, library: by_ref LibraryId) -> ApiResult<Job>;
         /// For each book of `books` (the books of [`CalibreScan::list`]), true if the library has
         /// it: a book with its calibre UUID, or a book that it matches at the strength "Same
@@ -177,6 +179,9 @@ LibraryCalls {
         /// jobs with their outcome. One library runs one job at a time. The client adds the imports from an
         /// e-reader of this computer into libraries of another process or computer.
         fn jobs(&self) -> ApiResult<Vec<Job>> = Ok(Vec::new());
+        /// The jobs that run in the process of the app, which a quit of the app ends, also while
+        /// the app shows the libraries of another Mac. [`LibraryCalls::stop_job`] takes their IDs.
+        fn app_jobs(&self) -> ApiResult<Vec<Job>> = self.jobs();
         /// Asks a running job to stop. An import stops after the current book, and the books that
         /// arrived stay; a compaction stops only before it changes the library.
         fn stop_job(&self, job: JobId) -> ApiResult<()> =
@@ -240,7 +245,7 @@ BookCalls {
         fn convert_library(&self, library: by_ref LibraryId) -> ApiResult<ConversionReport> =
             Ok(ConversionReport::default());
         /// Hides a book. [`LibraryCalls::compact`] deletes it for good.
-        Admin lib RemoveBook
+        Admin removes RemoveBook
         fn remove_book(&self, library: by_ref LibraryId, book: copy BookId) -> ApiResult<()>;
         /// The values that `books` share, for the edit details sheet in its form for many books. A
         /// field with different values is [`Shared::Mixed`].
@@ -270,7 +275,7 @@ BookCalls {
             edit: by_ref BooksEdit,
         ) -> ApiResult<BooksEditReport>;
         /// Removes `books`, in one write.
-        Admin lib RemoveBooks
+        Admin removes RemoveBooks
         fn remove_books(&self, library: by_ref LibraryId, books: list BookId) -> ApiResult<()> =
             books
                 .iter()
@@ -1432,7 +1437,7 @@ HealthCalls {
             others: list BookId,
         ) -> ApiResult<health::MergePlan>;
         /// Merges books into one book and removes the others.
-        Admin lib MergeDuplicates
+        Admin removes MergeDuplicates
         fn merge_duplicates(
             &self,
             library: by_ref LibraryId,
@@ -1474,7 +1479,7 @@ HealthCalls {
         /// A merge or a split has no record type of its own: its new books are the records of an
         /// added book (`book_added`, `format_added` with the new EPUB 3, and the details), and a
         /// removed source book is `book_removed`. A new book records no link to its source books.
-        Admin lib MergeBooks
+        Admin removes MergeBooks
         fn merge_books(
             &self,
             library: by_ref LibraryId,
@@ -1489,7 +1494,7 @@ HealthCalls {
         ) -> ApiResult<SplitOutline>;
         /// "Split into books…": adds a new book for each part of `request`, with the authors of
         /// the book. With `remove_book`, the book goes in the same write.
-        Admin lib SplitBook
+        Admin removes SplitBook
         fn split_book(
             &self,
             library: by_ref LibraryId,

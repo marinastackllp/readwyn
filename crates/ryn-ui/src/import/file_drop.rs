@@ -130,7 +130,7 @@ impl LibraryWindow {
             self.close_sync(window, cx);
         }
         let screen = add.go;
-        self.nav(|s| s.go(screen));
+        self.nav(cx, |s| s.go(screen));
         self.desk.pulse = None;
         window.focus(&self.focus.main);
         self.add_files_then(add.library, add.files, true, add.skipped, cx);

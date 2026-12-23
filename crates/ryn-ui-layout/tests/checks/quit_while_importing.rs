@@ -62,7 +62,7 @@ pub fn importing(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, jobs
 }
 
 pub fn alert_open(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> bool {
-    let open = view.read_with(vcx, |v, _| v.state.quit.asked.is_some());
+    let open = view.read_with(vcx, |v, _| !v.state.quit.asked.is_empty());
     // The bounds of a frame stay in `debug_bounds` after the element goes: only an open
     // alert can be checked by its bounds.
     if open {

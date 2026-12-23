@@ -66,6 +66,7 @@ impl LibraryCalls for Core {
             // The time is recorded: the commit file goes.
             let _ = self.with_store(library, |store| store.end_compaction().map_err(store_error));
         }
+        self.listening.remove_gone_audiobooks(self, self, library);
         Ok(report)
     }
 
@@ -91,11 +92,17 @@ impl LibraryCalls for Core {
     }
 
     fn start_compact(&self, library: &LibraryId) -> ApiResult<ryn_api::Job> {
+        self.library(library)?;
+        self.listening.remove_gone_audiobooks(self, self, library);
         self.begin_compact(library)
     }
 
     fn jobs(&self) -> ApiResult<Vec<ryn_api::Job>> {
         Ok(self.all_jobs())
+    }
+
+    fn app_jobs(&self) -> ApiResult<Vec<ryn_api::Job>> {
+        self.jobs()
     }
 
     fn stop_job(&self, job: ryn_api::JobId) -> ApiResult<()> {

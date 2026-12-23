@@ -68,7 +68,9 @@ use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
 use ryn_api::calls::*;
-use ryn_api::{AccessRequest, ConnectedMacs, ErrorKind, Level, PairRequest, Timestamp};
+use ryn_api::{
+    AccessRequest, ApiError, ApiResult, ConnectedMacs, ErrorKind, Level, PairRequest, Timestamp,
+};
 use ryn_client::Agent;
 use ryn_core::Core;
 use ryn_server::{LibraryLock, Server, ServerConfig};
@@ -173,10 +175,22 @@ fn turn_off() {
     let state = STATE
         .get()
         .expect("the menu shows only after `run` sets `STATE`");
-    let _ = state.server.save_enabled(false);
-    state.server.release();
+    if let Err(error) = stop_sharing(&state.server) {
+        let (title, body) = not_off_notification(&error);
+        platform::notify_text("not-off", title, &body);
+        // The notification can be off: the app shows the setting too.
+        return open_app(Some("readwyn://server"));
+    }
     let _ = LoginItem.unregister();
     std::process::exit(0);
+}
+
+/// Stores that Readwyn server is off, then gives the libraries up. If the setting is not
+/// stored, the server goes on: the next holder of the libraries would share them again.
+fn stop_sharing(server: &Arc<Server>) -> ApiResult<()> {
+    server.save_enabled(false)?;
+    server.release();
+    Ok(())
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -252,6 +266,14 @@ fn hidden_notification() -> (&'static str, &'static str) {
     (
         ryn_text::text!("agent-hidden-title"),
         ryn_text::text!("agent-hidden-body"),
+    )
+}
+
+/// The notification after a "Turn off Readwyn server" that failed with `error`.
+fn not_off_notification(error: &ApiError) -> (&'static str, String) {
+    (
+        ryn_text::text!("agent-not-off-title"),
+        ryn_text::text!("agent-not-off-body", reason = error.message.as_str()),
     )
 }
 
@@ -977,7 +999,7 @@ mod platform {
             let _: () = msg_send![target(), performSelector: sel!(refresh:) withObject: nil afterDelay: 0.0f64];
         }
         let (title, body) = super::hidden_notification();
-        notify("hidden", title, body, None);
+        notify_text("hidden", title, body);
         // The notification can be off: the app shows the setting too.
         super::open_app(Some("readwyn://server/menu-bar"));
     }
@@ -1078,6 +1100,10 @@ mod platform {
                 withCompletionHandler: std::ptr::null_mut::<c_void>()];
             let _: () = msg_send![content, release];
         }
+    }
+
+    pub fn notify_text(id: &str, title: &str, body: &str) {
+        notify(id, title, body, None);
     }
 
     /// The notification of the request `key` of Mac `id`, with Allow and Deny. A new

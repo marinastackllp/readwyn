@@ -1591,7 +1591,7 @@ fn a_note_and_a_bookmark_made_online_show_in_the_kept_copy() {
 }
 
 /// Waits until the job is no longer running, as the other Mac sees it.
-fn finished(client: &Client, id: JobId) -> Job {
+fn finished(client: &dyn ryn_api::Backend, id: JobId) -> Job {
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
     loop {
         let job = client
@@ -2701,6 +2701,44 @@ fn a_stopped_audiobook_keeps_its_audio_while_the_other_mac_is_away() {
     assert_eq!(result.unwrap_err().kind, ErrorKind::Network);
 }
 
+/// The audiobooks of a library of another Mac are on the Mac that made them: they go with
+/// the books and the library that this Mac deletes there.
+#[test]
+fn a_removal_on_the_other_mac_takes_the_audiobooks_of_this_mac() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let library = a.client.create_library("Kids").unwrap().id;
+    let other = a.client.create_library("Other").unwrap().id;
+    let files: Vec<PathBuf> = ["One", "Two", "Three", "Four"]
+        .map(|title| epub(&a.paths.home, title))
+        .into();
+    let books = a.client.add_books(&library, &files).unwrap().added;
+    b.pair_with(&a, Level::Admin);
+    let audiobooks = b.paths.audiobooks_folder();
+    let spoken = |library: &LibraryId, book: BookId| {
+        let folder = audiobooks.join(&library.0).join(book.0.to_string());
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("0.opus"), b"audio").unwrap();
+        folder
+    };
+    let of_books: Vec<PathBuf> = books.iter().map(|&book| spoken(&library, book)).collect();
+    let of_other = spoken(&other, BookId(1));
+
+    b.client.remove_book(&library, books[0]).unwrap();
+    assert!(!of_books[0].exists());
+    b.client.remove_books(&library, &books[1..2]).unwrap();
+    assert!(!of_books[1].exists());
+    // Mac A removes a book; "Free space" of Mac B takes its audiobook.
+    a.client.remove_book(&library, books[2]).unwrap();
+    let job = b.client.start_compact(&library).unwrap();
+    assert!(!of_books[2].exists());
+    assert!(of_books[3].join("0.opus").is_file());
+    finished(&a.client, job.id);
+    b.client.delete_library(&library).unwrap();
+    assert!(!audiobooks.join(&library.0).exists());
+    assert!(of_other.join("0.opus").is_file());
+}
+
 #[test]
 fn a_change_made_online_does_not_overtake_the_changes_that_wait() {
     let a = Mac::new("Mac A");
@@ -3078,6 +3116,36 @@ fn this_mac_shows_its_own_libraries_also_while_another_mac_shows() {
     let libraries = b.client.this_mac_libraries().unwrap();
     assert_eq!(libraries.len(), 2);
     assert!(libraries.iter().any(|l| l.id == own.id));
+}
+
+/// The import runs in the process of the app of Mac B, and a quit ends it, whatever Mac the
+/// app shows.
+#[test]
+fn an_import_of_this_mac_stays_a_job_of_the_app_while_another_mac_shows() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let start = |mac: &Mac| {
+        let root = mac.paths.home.join("Calibre Library");
+        ryn_fixtures::calibre::write_standard_library(&root);
+        mac.server.core().hold_jobs(true);
+        let into = ImportInto::NewLibrary("Books".into());
+        mac.client.start_import(None, &into, &[]).unwrap()
+    };
+    let (of_a, of_b) = (start(&a), start(&b));
+    b.pair_with(&a, Level::Admin);
+
+    let jobs = b.client.app_jobs().unwrap();
+    let libraries: Vec<&LibraryId> = jobs.iter().map(|job| &job.library).collect();
+    assert_eq!(libraries, [&of_b.library]);
+    b.client.stop_job(jobs[0].id).unwrap();
+    assert_eq!(
+        finished(b.client.local().as_ref(), of_b.id).state,
+        JobState::Stopped
+    );
+    let shown = b.client.jobs().unwrap();
+    let shown: Vec<_> = shown.iter().map(|job| (&job.library, job.state)).collect();
+    assert_eq!(shown, [(&of_a.library, JobState::Running)]);
+    a.server.core().hold_jobs(false);
 }
 
 #[test]

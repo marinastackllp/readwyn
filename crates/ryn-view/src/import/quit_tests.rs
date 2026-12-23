@@ -1,6 +1,6 @@
 use std::sync::Mutex;
 
-use ryn_api::{ApiError, Connection, LibraryId, LibraryInfo, PartialBackend, ServerStatus, Target};
+use ryn_api::{ApiError, Connection, JobState, PartialBackend, Target};
 
 use super::*;
 
@@ -23,16 +23,19 @@ fn import(id: u64, state: JobState) -> Job {
     }
 }
 
-/// The window of this Mac with the server in the app, and `jobs`.
+fn library(id: &str, name: &str) -> LibraryInfo {
+    LibraryInfo {
+        id: LibraryId(id.into()),
+        name: name.into(),
+        data_folder: "/l".into(),
+    }
+}
+
+/// The window of this Mac, and `jobs` in the process of the app.
 fn state_with(jobs: Vec<Job>) -> ViewState {
     let mut state = ViewState::default();
-    state.library.extras.jobs = jobs;
-    state.library.libraries = vec![LibraryInfo {
-        id: LibraryId("calibre".into()),
-        name: "Calibre Library".into(),
-        data_folder: "/l".into(),
-    }];
-    state.server.status = Some(ServerStatus::default());
+    state.quit.jobs = jobs;
+    state.library.libraries = vec![library("calibre", "Calibre Library")];
     state
 }
 
@@ -43,7 +46,7 @@ fn a_quit_asks_while_an_import_runs_in_the_app() {
         import(2, JobState::Running),
     ]);
     assert_eq!(state.ask_quit(), QuitStep::Ask);
-    assert_eq!(state.quit.asked, Some(JobId(2)));
+    assert_eq!(state.quit.asked, [JobId(2)]);
     let (title, text) = state.quit_alert().expect("the alert shows");
     assert_eq!(title, "Stop the import from calibre and quit?");
     assert_eq!(
@@ -55,12 +58,31 @@ fn a_quit_asks_while_an_import_runs_in_the_app() {
     // "Keep importing" closes the alert.
     state.cancel_quit();
     assert_eq!(state.quit_alert(), None);
+    assert!(!state.confirm_quit());
 
-    // "Stop and Quit" gives the import to stop, and a second quit waits for it.
+    // "Stop and Quit" stops the import, and a second quit waits for it.
     assert_eq!(state.ask_quit(), QuitStep::Ask);
-    assert_eq!(state.confirm_quit(), Some(JobId(2)));
+    assert!(state.confirm_quit());
     assert_eq!(state.quit_alert(), None);
     assert_eq!(state.ask_quit(), QuitStep::Wait);
+    assert!(!state.quit_needs_jobs());
+}
+
+#[test]
+fn a_quit_asks_about_each_import_that_runs_in_the_app() {
+    let mut state = state_with(vec![
+        import(1, JobState::Running),
+        import(2, JobState::Running),
+    ]);
+    assert_eq!(state.ask_quit(), QuitStep::Ask);
+    assert_eq!(state.quit.asked, [JobId(1), JobId(2)]);
+    let (title, text) = state.quit_alert().expect("the alert shows");
+    assert_eq!(title, "Stop the imports and quit?");
+    assert_eq!(
+        text,
+        "Each import stops after its current book. The books that arrived stay in their \
+         libraries."
+    );
 }
 
 /// A restart asks as a quit does. The last request decides what the app does after the stop.
@@ -68,7 +90,7 @@ fn a_quit_asks_while_an_import_runs_in_the_app() {
 fn a_restart_asks_while_an_import_runs_in_the_app() {
     let mut state = state_with(vec![import(2, JobState::Running)]);
     assert_eq!(state.ask_restart(), QuitStep::Ask);
-    assert_eq!(state.confirm_quit(), Some(JobId(2)));
+    assert!(state.confirm_quit());
     assert!(state.quit.restart);
 
     // A quit while the import stops: the app does not start again.
@@ -85,22 +107,10 @@ fn a_quit_without_an_import_of_the_app_quits_at_once() {
     let mut state = state_with(vec![import(1, JobState::Stopped)]);
     assert_eq!(state.ask_quit(), QuitStep::Now);
 
-    // The background server keeps its import when the app quits.
-    let mut state = state_with(vec![import(2, JobState::Running)]);
-    state.server.status = Some(ServerStatus {
-        background: true,
-        ..ServerStatus::default()
-    });
-    assert_eq!(state.ask_quit(), QuitStep::Now);
-
-    // The import of another Mac runs on that Mac.
-    let mut state = state_with(vec![import(2, JobState::Running)]);
-    state.server.connection = Connection {
-        target: Target::AnotherMac {
-            address: "imac.local:4242".into(),
-        },
-        ..Connection::this_mac("iMac")
-    };
+    // The import that the window shows runs on another Mac or in the background server: it
+    // goes on there.
+    let mut state = state_with(Vec::new());
+    state.library.extras.jobs = vec![import(2, JobState::Running)];
     assert_eq!(state.ask_quit(), QuitStep::Now);
 }
 
@@ -112,76 +122,136 @@ fn a_quit_reads_the_jobs_again() {
     assert!(state.quit_needs_jobs());
     assert_eq!(state.ask_quit(), QuitStep::Ask);
 
-    let ended = Stopping {
-        stopped: Mutex::new(Vec::new()),
-        looks: Mutex::new(1),
-    };
+    let ended = AppJobs::new(vec![import(2, JobState::Stopped)]);
     state.apply_jobs_found(jobs_for_quit(&ended), false);
     assert_eq!(state.ask_quit(), QuitStep::Now);
-    assert_eq!(state.quit.asked, None);
-
-    // "Stop and Quit" waits already, and the background server keeps its import.
-    state.quit.stopping = true;
-    assert!(!state.quit_needs_jobs());
-    state.quit.stopping = false;
-    state.server.status = Some(ServerStatus {
-        background: true,
-        ..ServerStatus::default()
-    });
-    assert!(!state.quit_needs_jobs());
+    assert_eq!(state.quit_alert(), None);
 }
 
-/// A backend whose import ends after the second look at the jobs.
-struct Stopping {
-    stopped: Mutex<Vec<JobId>>,
-    looks: Mutex<u32>,
+/// The app shows the libraries of another Mac, whose job has the ID of the import in the app.
+#[test]
+fn a_quit_asks_about_the_import_of_this_mac_while_another_mac_shows() {
+    let mut state = state_with(Vec::new());
+    state.server.connection = Connection {
+        target: Target::AnotherMac {
+            address: "imac.local:4242".into(),
+        },
+        ..Connection::this_mac("iMac")
+    };
+    state.library.libraries = vec![library("other", "Library of the iMac")];
+    let backend = AppJobs::new(vec![import(2, JobState::Running)]);
+    state.apply_jobs_found(jobs_for_quit(&backend), false);
+    assert_eq!(state.ask_quit(), QuitStep::Ask);
+    let (_, text) = state.quit_alert().expect("the alert shows");
+    assert!(text.ends_with("stay in “Calibre Library”."), "{text}");
 }
 
-impl PartialBackend for Stopping {
+/// A backend with jobs in the process of the app. The server that shows runs none.
+struct AppJobs {
+    jobs: Mutex<Vec<Job>>,
+    /// The import that starts at the first stop.
+    late: Mutex<Option<Job>>,
+    stops: Mutex<Vec<JobId>>,
+    refuses: Option<JobId>,
+}
+
+impl AppJobs {
+    fn new(jobs: Vec<Job>) -> AppJobs {
+        AppJobs {
+            jobs: Mutex::new(jobs),
+            late: Mutex::new(None),
+            stops: Mutex::new(Vec::new()),
+            refuses: None,
+        }
+    }
+
+    /// Ends the first import that got its stop.
+    fn end_one(&self) {
+        let stops = self.stops.lock().unwrap();
+        let mut jobs = self.jobs.lock().unwrap();
+        if let Some(job) = (jobs.iter_mut())
+            .filter(|job| self.refuses != Some(job.id))
+            .find(|job| job.state == JobState::Running && stops.contains(&job.id))
+        {
+            job.state = JobState::Stopped;
+        }
+    }
+
+    fn running(&self) -> usize {
+        running_imports(&self.jobs.lock().unwrap()).count()
+    }
+}
+
+impl PartialBackend for AppJobs {
+    fn jobs(&self) -> ApiResult<Vec<Job>> {
+        Ok(Vec::new())
+    }
+
+    fn app_jobs(&self) -> ApiResult<Vec<Job>> {
+        Ok(self.jobs.lock().unwrap().clone())
+    }
+
+    fn this_mac_libraries(&self) -> ApiResult<Vec<LibraryInfo>> {
+        Ok(vec![library("calibre", "Calibre Library")])
+    }
+
     fn stop_job(&self, job: JobId) -> ApiResult<()> {
-        self.stopped.lock().unwrap().push(job);
+        self.stops.lock().unwrap().push(job);
+        self.jobs
+            .lock()
+            .unwrap()
+            .extend(self.late.lock().unwrap().take());
+        if self.refuses == Some(job) {
+            return Err(ApiError::other("no stop"));
+        }
         Ok(())
     }
-
-    fn jobs(&self) -> ApiResult<Vec<Job>> {
-        let mut looks = self.looks.lock().unwrap();
-        *looks += 1;
-        let state = if *looks < 2 {
-            JobState::Running
-        } else {
-            JobState::Stopped
-        };
-        Ok(vec![import(2, state)])
-    }
 }
 
-#[test]
-fn stop_and_quit_stops_the_import_and_waits_for_its_end() {
-    let backend = Stopping {
-        stopped: Mutex::new(Vec::new()),
-        looks: Mutex::new(0),
-    };
-    let pauses = Mutex::new(0);
-    let pause = |wait: std::time::Duration| {
+/// Runs "Stop and Quit" on `backend`: one import ends in each wait. Gives the number of waits.
+fn stop_and_quit(backend: &AppJobs) -> (ApiResult<()>, u32) {
+    let waits = Mutex::new(0);
+    let pause = |wait: Duration| {
         assert_eq!(wait, STOP_POLL);
-        *pauses.lock().unwrap() += 1;
+        *waits.lock().unwrap() += 1;
+        backend.end_one();
     };
-    stop_import_for_quit(&backend, JobId(2), &pause).unwrap();
-    assert_eq!(*backend.stopped.lock().unwrap(), [JobId(2)]);
-    assert_eq!(*backend.looks.lock().unwrap(), 2);
-    assert_eq!(*pauses.lock().unwrap(), 1);
-}
-
-/// A backend that refuses the stop.
-struct Refusing;
-
-impl PartialBackend for Refusing {
-    fn stop_job(&self, _job: JobId) -> ApiResult<()> {
-        Err(ApiError::not_found("no such job"))
-    }
+    let result = stop_imports_for_quit(backend, &pause);
+    (result, waits.into_inner().unwrap())
 }
 
 #[test]
-fn a_stop_that_fails_is_the_error() {
-    assert!(stop_import_for_quit(&Refusing, JobId(2), &|_| {}).is_err());
+fn stop_and_quit_stops_each_import_and_waits_for_the_end_of_all() {
+    let backend = AppJobs::new(vec![
+        import(1, JobState::Running),
+        import(2, JobState::Running),
+    ]);
+    let (result, waits) = stop_and_quit(&backend);
+    result.unwrap();
+    assert_eq!(*backend.stops.lock().unwrap(), [JobId(1), JobId(2)]);
+    assert_eq!((backend.running(), waits), (0, 2));
+}
+
+#[test]
+fn stop_and_quit_stops_an_import_that_started_since_the_alert() {
+    let backend = AppJobs::new(vec![import(1, JobState::Running)]);
+    *backend.late.lock().unwrap() = Some(import(2, JobState::Running));
+    stop_and_quit(&backend).0.unwrap();
+    assert_eq!(*backend.stops.lock().unwrap(), [JobId(1), JobId(2)]);
+    assert_eq!(backend.running(), 0);
+}
+
+#[test]
+fn a_stop_that_fails_is_the_error_after_the_stop_of_the_others() {
+    let backend = AppJobs {
+        refuses: Some(JobId(1)),
+        ..AppJobs::new(vec![
+            import(1, JobState::Running),
+            import(2, JobState::Running),
+        ])
+    };
+    let (result, waits) = stop_and_quit(&backend);
+    assert!(result.is_err());
+    assert_eq!(*backend.stops.lock().unwrap(), [JobId(1), JobId(2)]);
+    assert_eq!((backend.running(), waits), (1, 1), "only the import 1 runs");
 }

@@ -7,7 +7,7 @@ heading = "Remove a book from your library"
 area = "book-page"
 +++
 
-Remove a book when you do not want it in your library any more. Its files, its highlights, and your review go with it.
+Remove a book when you do not want it in your library any more. Its files, its highlights, your review, and its audiobook go with it.
 
 1. Right-click the book in the library (on a Mac, also Control-click). Or [open the page of the book](@/help/open-the-page-of-a-book.md), and click the "…" button next to "Edit details".
 2. Choose "Remove from library…".

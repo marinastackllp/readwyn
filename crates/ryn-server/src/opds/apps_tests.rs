@@ -102,3 +102,59 @@ fn a_rewrite_of_reader_apps_json_keeps_the_keys_of_a_newer_version() {
     assert_eq!(file["apps"][0]["currently_reading"], true, "{file}");
     assert_eq!(file["apps"].as_array().unwrap().len(), 2, "{file}");
 }
+
+fn with_failed_writes<T>(folder: &Path, change: impl FnOnce() -> T) -> T {
+    let away = folder.with_extension("away");
+    fs::rename(folder, &away).unwrap();
+    let result = change();
+    fs::rename(&away, folder).unwrap();
+    result
+}
+
+fn store_in_a_folder() -> (tempfile::TempDir, PathBuf, ReaderAppStore) {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("app");
+    fs::create_dir(&folder).unwrap();
+    let store = ReaderAppStore::load(&folder.join("reader-apps.json")).unwrap();
+    (dir, folder, store)
+}
+
+#[test]
+fn sec_a_removal_that_was_not_saved_keeps_the_row_and_a_retry_saves_it() {
+    let (_dir, folder, mut store) = store_in_a_folder();
+    let (app, password) = store.add("Boox", false, Timestamp(1)).unwrap();
+    let removed = with_failed_writes(&folder, || store.remove(&app.id));
+    assert!(removed.is_err());
+    assert_eq!(store.list(), std::slice::from_ref(&app));
+
+    store.remove(&app.id).unwrap();
+    assert!(store.list().is_empty());
+    let mut again = ReaderAppStore::load(&folder.join("reader-apps.json")).unwrap();
+    assert!(again.list().is_empty());
+    assert!(again.sign_in(&app.user, &password, Timestamp(2)).is_none());
+}
+
+#[test]
+fn sec_a_change_of_currently_reading_that_was_not_saved_does_not_show() {
+    let (_dir, folder, mut store) = store_in_a_folder();
+    let (app, _) = store.add("Boox", true, Timestamp(1)).unwrap();
+    let changed = with_failed_writes(&folder, || store.set_currently_reading(&app.id, false));
+    assert!(changed.is_err());
+    assert!(store.list()[0].currently_reading);
+
+    store.set_currently_reading(&app.id, false).unwrap();
+    let again = ReaderAppStore::load(&folder.join("reader-apps.json")).unwrap();
+    assert!(!again.list()[0].currently_reading);
+}
+
+#[test]
+fn a_reader_app_that_was_not_saved_is_not_in_the_list() {
+    let (_dir, folder, mut store) = store_in_a_folder();
+    let added = with_failed_writes(&folder, || store.add("Boox", false, Timestamp(1)));
+    assert!(added.is_err());
+    assert_eq!(store.list(), []);
+
+    let (app, _) = store.add("Boox", false, Timestamp(2)).unwrap();
+    assert_eq!(app.user, "boox");
+    assert_eq!(store.list(), [app]);
+}

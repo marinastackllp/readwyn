@@ -124,8 +124,8 @@ fn sec_turning_readwyn_server_off_ends_the_idle_connections_of_paired_macs() {
 
 #[test]
 fn mut_a_call_of_a_paired_mac_while_readwyn_server_is_off_gets_a_network_error() {
-    // A connection that signs in while the owner turns Readwyn server off is not among
-    // those that the switch closes: its first call ends it.
+    // Calls that came before the switch closed the connection can still wait in its buffer:
+    // the first of them ends it.
     let dir = tempfile::tempdir().unwrap();
     let key = HybridKey::generate();
     let server = listening(&dir.path().join("home"), &key);

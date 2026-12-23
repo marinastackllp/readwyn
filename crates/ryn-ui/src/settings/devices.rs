@@ -19,6 +19,12 @@ fn menu_name(name: &str) -> String {
     ryn_text::text!("settings-devices-level-menu-spoken", name = name)
 }
 
+/// GPUI keeps the focus and a started click by element ID: an ID with the index of the row
+/// gives them to another device when the rows change places.
+fn row_id(name: &'static str, key: &str) -> ElementId {
+    (ElementId::from(name), key.to_owned()).into()
+}
+
 /// A text in sentences for a screen reader, in place of the drawn texts in it. The text is
 /// the value of the label: AT-SPI gives the value of a label as its name, and not its label
 /// (`label_comes_from_value` of AccessKit). A label with only a label is a text without
@@ -1035,10 +1041,10 @@ impl SettingsWindow {
                     .into_any_element(),
             );
         }
-        for (index, request) in macs.access_requests.iter().enumerate() {
+        for request in &macs.access_requests {
             let first = rows.is_empty();
             rows.push(
-                self.access_request_row(t, index, request, first, now, cx)
+                self.access_request_row(t, request, first, now, cx)
                     .into_any_element(),
             );
         }
@@ -1091,10 +1097,14 @@ impl SettingsWindow {
         now: ryn_api::Timestamp,
         cx: &mut Context<Self>,
     ) -> Div {
-        let menu = SettingsMenu::RequestLevel(index as u16);
+        let menu = SettingsMenu::RequestLevel {
+            id: request.id.clone(),
+            at: request.at,
+        };
+        let key = format!("{}-{}", request.id, request.at.0);
         let level = self.state.request_level(&request.id);
         let rid = request.id.clone();
-        let level_menu = (self.menu == Some(menu)).then(|| {
+        let level_menu = (self.menu.as_ref() == Some(&menu)).then(|| {
             self.level_menu(
                 t,
                 level,
@@ -1159,14 +1169,21 @@ impl SettingsWindow {
                     ),
             )
             .child(anchor(
-                self.level_button(t, ("request-level", index), level, &request.name, menu, cx),
+                self.level_button(
+                    t,
+                    row_id("request-level", &key),
+                    level,
+                    &request.name,
+                    menu,
+                    cx,
+                ),
                 level_menu,
                 34.,
             ))
             .child(
                 spoken_button(
                     small_button(
-                        ("deny", index),
+                        row_id("deny", &key),
                         Kind::Normal,
                         ryn_text::text!("settings-devices-deny"),
                     )
@@ -1185,7 +1202,7 @@ impl SettingsWindow {
                 // stop reaches the number.
                 spoken_button_described(
                     small_button(
-                        ("allow", index),
+                        row_id("allow", &key),
                         Kind::Primary,
                         ryn_text::text!("settings-devices-allow"),
                     )
@@ -1211,7 +1228,6 @@ impl SettingsWindow {
     fn access_request_row(
         &self,
         t: &Theme,
-        index: usize,
         request: &ryn_api::AccessRequest,
         first: bool,
         now: ryn_api::Timestamp,
@@ -1221,6 +1237,7 @@ impl SettingsWindow {
             actions::access_answer(request, true),
             actions::access_answer(request, false),
         );
+        let key = format!("{}-{}", request.id, request.at.0);
         let (allowed, denied) = (
             Answered::access(request, true),
             Answered::access(request, false),
@@ -1259,7 +1276,7 @@ impl SettingsWindow {
             .child(
                 spoken_button(
                     small_button(
-                        ("access-deny", index),
+                        row_id("access-deny", &key),
                         Kind::Normal,
                         ryn_text::text!("settings-devices-deny"),
                     )
@@ -1279,7 +1296,7 @@ impl SettingsWindow {
             .child(
                 spoken_button(
                     small_button(
-                        ("access-allow", index),
+                        row_id("access-allow", &key),
                         Kind::Primary,
                         ryn_text::text!("settings-devices-allow"),
                     )
@@ -1310,9 +1327,9 @@ impl SettingsWindow {
         now: ryn_api::Timestamp,
         cx: &mut Context<Self>,
     ) -> Div {
-        let menu = SettingsMenu::MacLevel(index as u16);
+        let menu = SettingsMenu::MacLevel(mac.id.clone());
         let id = mac.id.clone();
-        let level_menu = (self.menu == Some(menu)).then(|| {
+        let level_menu = (self.menu.as_ref() == Some(&menu)).then(|| {
             self.level_menu(
                 t,
                 mac.level,
@@ -1351,15 +1368,22 @@ impl SettingsWindow {
             )))
             .child(row_text().child(mac.name.clone()).child(seen))
             .child(anchor(
-                self.level_button(t, ("mac-level", index), mac.level, &mac.name, menu, cx)
-                    .when(focus, |b| b.track_focus(&self.answer_focus)),
+                self.level_button(
+                    t,
+                    row_id("mac-level", &mac.id),
+                    mac.level,
+                    &mac.name,
+                    menu,
+                    cx,
+                )
+                .when(focus, |b| b.track_focus(&self.answer_focus)),
                 level_menu,
                 34.,
             ))
             .child(
                 spoken_button(
                     small_button(
-                        ("remove-device", index),
+                        row_id("remove-device", &mac.id),
                         Kind::Ghost,
                         ryn_text::text!("settings-devices-remove"),
                     )
@@ -1389,7 +1413,7 @@ impl SettingsWindow {
         menu: SettingsMenu,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        let open = self.menu == Some(menu);
+        let open = self.menu.as_ref() == Some(&menu);
         let button = ui::button(id, Kind::Normal)
             .size(Size::Small)
             .label(level.label())
@@ -1402,8 +1426,9 @@ impl SettingsWindow {
             name = device,
             level = level.label()
         );
-        menu_button(button, spoken, open)
-            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.toggle_menu(menu, cx)))
+        menu_button(button, spoken, open).on_click(
+            cx.listener(move |this, _: &ClickEvent, _, cx| this.toggle_menu(menu.clone(), cx)),
+        )
     }
 
     /// The menu of the access levels. `name` is the name of the menu for a screen reader:

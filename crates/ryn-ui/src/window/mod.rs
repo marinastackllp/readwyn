@@ -527,10 +527,7 @@ impl LibraryWindow {
             return;
         };
         self.stop_word_speech(cx);
-        if !screen.keeps_library_3d() && self.library3d.is_some() {
-            self.leave_library_3d(cx);
-        }
-        self.nav(|s| s.go(screen));
+        self.nav(cx, |s| s.go(screen));
         if loads.highlights
             && let Some(detail) = self.state.notebook.detail.clone()
         {
@@ -570,9 +567,12 @@ impl LibraryWindow {
     }
 
     /// Runs a change of the view state that goes to a place, and closes the open menu, as
-    /// every change of place does.
-    pub(crate) fn nav(&mut self, change: impl FnOnce(&mut ViewState)) {
+    /// every change of place does. A place that does not keep the 3D library leaves it.
+    pub(crate) fn nav(&mut self, cx: &mut Context<Self>, change: impl FnOnce(&mut ViewState)) {
         change(&mut self.state);
+        if !self.state.screen.keeps_library_3d() && self.library3d.is_some() {
+            self.leave_library_3d(cx);
+        }
         self.desk.menu = None;
         // A tile or a row that leaves the screen gets no event when the pointer or the
         // focus goes: its send button shows again only under the next pointer.

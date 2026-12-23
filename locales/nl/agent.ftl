@@ -27,6 +27,10 @@ agent-hidden-title = { $system ->
    *[other] Het symbool in het systeemvak is verborgen
 }
 agent-hidden-body = Open Instellingen › Andere apparaten om het symbool weer te tonen.
+# The notification after "Turn off Readwyn server" failed: the server runs on. `$reason` is
+# the error, in whole sentences (fault.ftl, core-file-unreadable).
+agent-not-off-title = De { -brand-name }-server is niet uitgeschakeld
+agent-not-off-body = De server deelt je bibliotheken nog steeds. { $reason }
 # The buttons of the notification of a request.
 agent-allow = Sta toe
 agent-deny = Weiger

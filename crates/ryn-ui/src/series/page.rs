@@ -61,7 +61,7 @@ impl LibraryWindow {
 
     pub fn open_series(&mut self, name: &str, cx: &mut Context<Self>) {
         self.lists.series_list_key = None;
-        self.nav(|s| s.open_series_page(name));
+        self.nav(cx, |s| s.open_series_page(name));
         self.load_series(cx);
         cx.notify();
     }
