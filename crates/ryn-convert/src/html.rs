@@ -132,6 +132,27 @@ impl Element {
         shell
     }
 
+    /// A copy without children of a [`Element::shell`], whose names and attributes take their
+    /// bytes of `room`. If fewer are left, it has only the attributes that hide it, and an
+    /// unknown element becomes a `span`: its name can have any length.
+    fn copy_within(&self, room: &mut usize) -> Element {
+        let attrs: usize = self.attrs.iter().map(|(n, v)| n.len() + v.len()).sum();
+        if let Some(left) = room.checked_sub(self.name.len() + self.raw_name.len() + attrs) {
+            *room = left;
+            return self.clone();
+        }
+        let known = HTML5.contains(&self.name.as_str());
+        let mut bare = Element {
+            start_safe: self.start_safe,
+            end_safe: self.end_safe,
+            ..Element::new(if known { &self.name } else { "span" })
+        };
+        for (name, value) in hiding_attributes(self) {
+            bare.set_attr(name, value);
+        }
+        bare
+    }
+
     pub fn text(&self) -> String {
         let mut out = String::new();
         collect_text(&self.children, &mut out);
@@ -863,7 +884,8 @@ pub enum Split {
 /// The caller must name only safe split points.
 pub fn split(nodes: Vec<Node>, kind: &dyn Fn(&Element) -> Split) -> Vec<Vec<Node>> {
     let mut parts = vec![Part::default()];
-    split_into(nodes, kind, &mut parts);
+    let mut room = shell_bytes(count_nodes(&nodes));
+    split_into(nodes, kind, &mut parts, &mut room);
     parts.into_iter().map(|p| p.nodes).collect()
 }
 
@@ -934,12 +956,17 @@ fn number_pieces(pieces: &mut [Element]) {
     }
 }
 
-fn split_into(nodes: Vec<Node>, kind: &dyn Fn(&Element) -> Split, parts: &mut Vec<Part>) {
+fn split_into(
+    nodes: Vec<Node>,
+    kind: &dyn Fn(&Element) -> Split,
+    parts: &mut Vec<Part>,
+    room: &mut usize,
+) {
     for node in nodes {
         match node {
             Node::Element(e) if kind(&e) == Split::Marker => {
                 parts.push(Part::default());
-                split_into(e.children, kind, parts);
+                split_into(e.children, kind, parts, room);
             }
             Node::Element(mut e) => {
                 if kind(&e) == Split::Before
@@ -955,7 +982,7 @@ fn split_into(nodes: Vec<Node>, kind: &dyn Fn(&Element) -> Split, parts: &mut Ve
                 }
                 let children = std::mem::take(&mut e.children);
                 let mut sub = vec![Part::default()];
-                split_into(children, kind, &mut sub);
+                split_into(children, kind, &mut sub, room);
                 if sub.len() == 1 {
                     let part = sub.pop().unwrap_or_default();
                     e.children = part.nodes;
@@ -964,9 +991,14 @@ fn split_into(nodes: Vec<Node>, kind: &dyn Fn(&Element) -> Split, parts: &mut Ve
                 }
                 let marked = sub.iter().position(|p| p.shows).unwrap_or(0);
                 let shows: Vec<bool> = sub.iter().map(|p| media || p.shows).collect();
+                let shell = e.shell();
                 let mut pieces: Vec<Element> = Vec::with_capacity(sub.len());
                 for (i, part) in sub.into_iter().enumerate() {
-                    let mut piece = if i == 0 { e.clone() } else { e.shell() };
+                    let mut piece = if i == 0 {
+                        e.clone()
+                    } else {
+                        shell.copy_within(room)
+                    };
                     piece.children = part.nodes;
                     if e.name == "li" {
                         if i != marked {
@@ -2034,16 +2066,29 @@ pub(crate) const COPIES_PER_NODE: usize = 2;
 
 pub(crate) const MIN_SHELL_COPIES: usize = 4096;
 
+/// Without this limit, the copies of a `b` with a `title` of 1 MiB around 4,096 paragraphs took
+/// 4 GiB.
+const SHELL_BYTES_PER_NODE: usize = 256;
+
+const MIN_SHELL_BYTES: usize = 64 * 1024;
+
+fn shell_bytes(nodes: usize) -> usize {
+    nodes
+        .saturating_mul(SHELL_BYTES_PER_NODE)
+        .max(MIN_SHELL_BYTES)
+}
+
 struct Copies {
     left: usize,
+    bytes: usize,
 }
 
 impl Copies {
     fn for_nodes(nodes: &[Node]) -> Copies {
+        let count = count_nodes(nodes);
         Copies {
-            left: count_nodes(nodes)
-                .saturating_mul(COPIES_PER_NODE)
-                .max(MIN_SHELL_COPIES),
+            left: count.saturating_mul(COPIES_PER_NODE).max(MIN_SHELL_COPIES),
+            bytes: shell_bytes(count),
         }
     }
 
@@ -2149,7 +2194,7 @@ fn split_around_flow(mut e: Element, copies: &mut Copies) -> Vec<Node> {
                 pieces.append(run);
                 return;
             }
-            let mut piece = shell.clone();
+            let mut piece = shell.copy_within(&mut copies.bytes);
             if *first && let Some(id) = &id {
                 piece.set_attr("id", id.clone());
             }
@@ -2196,7 +2241,7 @@ fn push_inside(mut e: Element, shell: &Element, copies: &mut Copies) -> Element 
             out.append(run);
             return;
         }
-        let mut piece = shell.clone();
+        let mut piece = shell.copy_within(&mut copies.bytes);
         piece.children = std::mem::take(run);
         out.push(Node::Element(piece));
     };
