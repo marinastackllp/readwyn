@@ -90,12 +90,19 @@ pub(crate) fn stats(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     Ok(Output::Json(json::value(&stats)))
 }
 
+/// The year of `now` on this computer. `offset_at` is [`ryn_api::local_offset`].
+fn this_year(now: Timestamp, offset_at: impl Fn(i64) -> i64) -> i32 {
+    let utc = now.0.div_euclid(1000);
+    let local = Timestamp::from_seconds(utc + offset_at(utc));
+    local.to_datetime().year()
+}
+
 pub(crate) fn year_review(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let year = match ctx.opt_arg(0) {
         Some(text) => text
             .parse()
             .map_err(|_| CliError::usage(format!("{text} is not a year")))?,
-        None => Timestamp::now().to_datetime().year(),
+        None => this_year(Timestamp::now(), ryn_api::local_offset),
     };
     let query = StatsQuery {
         scope: scope(ctx)?,
@@ -323,3 +330,7 @@ pub(crate) fn server_code(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let code = ctx.api()?.new_pairing_code(level)?;
     Ok(Output::Json(json::value(&code)))
 }
+
+#[cfg(test)]
+#[path = "other_tests.rs"]
+mod tests;
