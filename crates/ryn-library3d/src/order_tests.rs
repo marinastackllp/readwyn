@@ -176,6 +176,31 @@ fn blocks_without_a_year_stand_after_the_blocks_with_a_year() {
 }
 
 #[test]
+fn books_without_an_author_stand_by_title_and_not_by_year() {
+    let unknown = |id, title: &str, y| {
+        let mut b = year(book(id, title, "Unknown", Genre::History), y);
+        b.surname = String::new();
+        b
+    };
+    let books = vec![
+        unknown(1, "Zebra", 1900),
+        unknown(2, "Middle", 1950),
+        unknown(3, "Apple", 2000),
+        series(unknown(4, "A Late Part", 1990), "Beacon", 2.0),
+        series(unknown(5, "The First Part", 1980), "Beacon", 1.0),
+    ];
+    assert_eq!(
+        titles(&books),
+        ["Apple", "The First Part", "A Late Part", "Middle", "Zebra"]
+    );
+    let signs: Vec<&str> = shelf_order(&books)
+        .iter()
+        .map(|s| sort_name(&books[s.book]))
+        .collect();
+    assert_eq!(signs, ["Apple", "Beacon", "Beacon", "Middle", "Zebra"]);
+}
+
+#[test]
 fn sections_group_the_order_by_genre_and_by_family() {
     let books = vec![
         book(1, "A", "A A", Genre::LiteraryFiction),

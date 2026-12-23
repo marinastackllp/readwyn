@@ -22,11 +22,10 @@ pub struct Section<K> {
 }
 
 pub fn sort_name(book: &Library3dBook) -> &str {
-    if book.surname.trim().is_empty() {
-        &book.title
-    } else {
-        &book.surname
+    if !book.surname.trim().is_empty() {
+        return &book.surname;
     }
+    book.series.as_ref().map_or(&book.title, |s| &s.name)
 }
 
 fn series_key(book: &Library3dBook) -> Option<(String, String)> {
@@ -125,7 +124,7 @@ pub fn shelf_order(books: &[Library3dBook]) -> Vec<Shelved> {
                     .first()
                     .map(|a| collation_key(a))
                     .unwrap_or_default(),
-                year,
+                year: year.filter(|_| !no_author),
                 block,
                 index,
                 title: collation_key(&book.title),
