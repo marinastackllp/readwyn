@@ -68,8 +68,8 @@ fn main() {
         fail("no home folder");
     };
     let args: Vec<String> = std::env::args().skip(1).collect();
-    // The language of the messages of the server, before its first text (`docs/ui/text.md`,
-    // "The language of the app"). The server draws nothing, so each language draws.
+    // The language of the messages of the server, before its first text. The server
+    // draws nothing, so each language draws.
     ryn_text::set_language(ryn_core::languages::decide(&Paths::for_home(&home), |_| {
         true
     }));
@@ -143,7 +143,7 @@ fn serve(home: &Path) -> ! {
     }
     // Another process can hold the libraries for a moment. The command host of
     // `readwyn-cli` holds them while commands come: the server asks it for them every 5 s,
-    // as the background server of the app does (`docs/engine/cli.md`, "The command host").
+    // as the background server of the app does.
     let identity = Identity {
         mac_id: core.device_id().to_owned(),
         mac_name: ryn_server::config::mac_name(),
