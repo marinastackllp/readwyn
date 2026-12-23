@@ -201,11 +201,12 @@ impl Zone for jiff::tz::TimeZone {
 pub fn zone(name: Option<&str>) -> Box<dyn Zone> {
     #[cfg(any(target_os = "macos", target_os = "linux", windows))]
     {
-        if let Some(named) = name.and_then(Named::new) {
-            return Box::new(named);
-        }
+        // The rule comes first: macOS takes "GMT-1" as a name, with the opposite sign.
         if let Some(rule) = name.and_then(|name| jiff::tz::TimeZone::posix(name).ok()) {
             return Box::new(rule);
+        }
+        if let Some(named) = name.and_then(Named::new) {
+            return Box::new(named);
         }
         Box::new(Named::system())
     }
