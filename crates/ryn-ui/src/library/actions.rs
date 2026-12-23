@@ -149,13 +149,13 @@ impl LibraryWindow {
             self.close_library_sheets(cx);
         }
         self.clear_many_books();
+        self.leave_highlights(cx);
         let loads = self.state.choose_library(id);
         crate::shared::publish(
             crate::shared::Change::CurrentLibrary(self.state.library.current.clone()),
             cx,
         );
         self.desk.menu = None;
-        self.annotations = None;
         self.run_library_loads(loads, cx);
         // The switch ended the search of the highlights and notes: the query of the field
         // searches the new library.
@@ -178,7 +178,7 @@ impl LibraryWindow {
         self.clear_many_books();
         self.edit = None;
         self.smart = None;
-        self.annotations = None;
+        self.leave_highlights(cx);
         self.stop_audiobook_sample(cx);
         if open {
             self.focus.focus_window = true;

@@ -252,6 +252,8 @@ pub(crate) struct BookScreen {
     /// details" once its detail is loaded (`LibraryWindow::open_held_edit`). Until then the
     /// library shows, and the book keeps the focus.
     pub(crate) edit_waiting: Option<BookId>,
+    /// The typed notes that the library did not store (`crate::book::typed_notes`).
+    pub(crate) unstored_notes: ryn_view::book::UnstoredNotes,
     /// The page holds a menu or a sheet for a book of the library ([`Held`]).
     pub(crate) held: Held,
     /// The books of the library take the focus at the next frame: Escape left the page of
@@ -359,6 +361,7 @@ impl BookScreen {
             focus_action: false,
             after_focus: None,
             edit_waiting: None,
+            unstored_notes: Default::default(),
             held: Held::No,
             focus_books: false,
             audiobook_poll: Task::ready(()),
@@ -399,6 +402,7 @@ impl LibraryWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        self.open_unstored_notes(window, cx);
         let focused = self.inputs.search.focus_handle(cx).is_focused(window);
         // "Library" alone is the name of the place of the sidebar too: a screen reader hears
         // what the button does, and its key.
@@ -1088,9 +1092,7 @@ impl LibraryWindow {
         cx: &mut Context<Self>,
     ) {
         self.state.hold_book_menu(book);
-        if self.state.book.drop_highlights_of_other(book) {
-            self.annotations = None;
-        }
+        self.leave_highlights_of_other(book, cx);
         self.book.in_place = Some((book, place));
         self.book.more_sub.close();
         self.book.after_focus = None;

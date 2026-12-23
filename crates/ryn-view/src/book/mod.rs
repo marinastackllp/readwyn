@@ -12,7 +12,9 @@ pub mod share;
 pub mod state;
 pub mod sync_first;
 
-pub use dialog::{AnnotationsReloaded, AnnotationsRequest, HighlightsDialog};
+pub use dialog::{
+    AnnotationsReloaded, AnnotationsRequest, HighlightsDialog, TypedNote, UnstoredNotes,
+};
 pub use highlights::{HighlightSections, PlacedHighlight, highlight_sections};
 pub use pending::{
     BookChange, BookField, FieldChangeApplied, FieldChangeRequest, UnconfirmedFields,

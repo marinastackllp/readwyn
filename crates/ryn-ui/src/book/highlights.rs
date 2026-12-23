@@ -558,7 +558,7 @@ impl LibraryWindow {
         row = match (&item.editing, &item.context) {
             (Some(editor), _) => row
                 .child(quote(t, item).debug_selector(move || format!("quote {index}")))
-                .child(self.note_editor(t, index, editor, cx)),
+                .child(self.note_editor(t, index, &editor.input, cx)),
             (None, Some(context)) => row.child(context_card(t, item, context)),
             (None, None) => row
                 .child(quote(t, item).debug_selector(move || format!("quote {index}")))
