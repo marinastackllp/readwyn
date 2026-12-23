@@ -822,6 +822,7 @@ fn book_events(
         events.push(Event::PageCountSet {
             book,
             pages: Some(ryn_formats::estimate_pages(words)),
+            estimated: true,
         });
     }
     events
@@ -927,6 +928,7 @@ fn comic_events(
     events.push(Event::PageCountSet {
         book,
         pages: Some(scan.pages.len() as u32),
+        estimated: false,
     });
     events.extend(direction_event(book, scan));
     let language = metadata.languages.first().map(|l| three_letter(l));
@@ -1171,6 +1173,7 @@ impl dyn AddHost + '_ {
                 events.push(Event::PageCountSet {
                     book,
                     pages: Some(report.pages),
+                    estimated: true,
                 });
             }
             ryn_host::store::append(store, events)?;

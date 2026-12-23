@@ -13,7 +13,8 @@ use std::io::{self, Read as _, Seek as _, Write as _};
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-/// The name of a new temporary file for the file `name`: `.<name>.<pid>-<n>.tmp`.
+/// The name of a new temporary file for the file `name`: `.<name>.<pid>-<n>.tmp`. It holds
+/// the whole name, because `ryn_mtp` reads the name of an old file back from it.
 pub fn temporary_name(name: &str) -> String {
     static COUNTER: AtomicU64 = AtomicU64::new(0);
     let n = COUNTER.fetch_add(1, Ordering::Relaxed);
@@ -22,6 +23,12 @@ pub fn temporary_name(name: &str) -> String {
         .map(|d| d.subsec_nanos())
         .unwrap_or(0);
     format!(".{name}.{}-{n}{nanos:x}.tmp", std::process::id())
+}
+
+/// [`temporary_name`] of the file `name`, which can itself have the 255 bytes that a file
+/// system allows: a long name is cut, so that the longer temporary name fits too.
+fn fitting_temporary_name(name: &std::ffi::OsStr) -> String {
+    temporary_name(&ryn_parse::cut::cut_text(&name.to_string_lossy(), 200))
 }
 
 /// The ID of the process that wrote a temporary file, from its name: `.<name>.<pid>-<x>.tmp`
@@ -146,7 +153,7 @@ pub fn replace(path: &Path, contents: &[u8]) -> io::Result<()> {
             "the path is not a file in a folder",
         ));
     };
-    let temp = parent.join(temporary_name(&name.to_string_lossy()));
+    let temp = parent.join(fitting_temporary_name(name));
     let written = (|| -> io::Result<()> {
         let mut file = fs::OpenOptions::new()
             .write(true)
@@ -271,7 +278,7 @@ fn write_new_with(
             "the path is not a file in a folder",
         ));
     };
-    let temp = parent.join(temporary_name(&name.to_string_lossy()));
+    let temp = parent.join(fitting_temporary_name(name));
     let written = (|| -> io::Result<()> {
         let mut file = create_temporary(&temp, permissions.as_ref())?;
         file.write_all(contents)?;

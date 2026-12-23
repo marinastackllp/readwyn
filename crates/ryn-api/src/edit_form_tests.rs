@@ -102,3 +102,22 @@ fn the_known_identifiers_show_first_and_the_uuid_does_not_show() {
         .collect();
     assert_eq!(shown, ["isbn", "amazon", "doi"]);
 }
+
+#[test]
+fn an_estimate_of_the_pages_changes_only_to_another_count_or_to_a_typed_one() {
+    let stored = EditValues {
+        pages: "~1200".into(),
+        ..EditValues::default()
+    };
+    for (typed, saved) in [
+        ("~ 1,200", None),
+        ("1200", Some(Some(1200))),
+        ("~1300", Some(Some(1300))),
+        ("", Some(None)),
+    ] {
+        let mut values = stored.clone();
+        values.pages = typed.into();
+        let edit = values.edit_over(&stored).unwrap();
+        assert_eq!(edit.page_count, saved, "{typed:?}");
+    }
+}

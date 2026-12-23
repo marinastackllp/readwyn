@@ -28,6 +28,18 @@ mod ticks {
     }
 
     #[test]
+    fn a_table_of_contents_out_of_reading_order_keeps_the_ticks_of_its_chapters() {
+        let lengths = [100, 300, 400, 200];
+        let toc = [
+            entry(0, 3, 100),
+            entry(0, 1, 0),
+            entry(0, 2, 0),
+            entry(0, 3, 0),
+        ];
+        assert_eq!(chapter_ticks(&toc, &lengths), vec![0.1, 0.4, 0.8, 0.9]);
+    }
+
+    #[test]
     fn a_share_of_the_book_is_a_place_in_a_chapter() {
         let lengths = [100, 300, 600];
         assert_eq!(place_at_share(0.0, &lengths), (0, 0));
@@ -294,5 +306,36 @@ mod paragraphs {
         let (text, offsets) = paragraph_at(&chapter(vec![RenderBlock::Text(block)]), 5).unwrap();
         assert_eq!(text, "one\ntwo");
         assert_eq!(offsets, [0, 1, 2, 3, 4, 5, 6]);
+    }
+
+    /// A run of white space is one space of the canonical text, whatever it holds.
+    #[test]
+    fn the_line_breaks_between_two_words_share_one_offset() {
+        let verse = |first: &str| TextBlock {
+            inlines: vec![
+                run(first, 0),
+                Inline::LineBreak,
+                Inline::LineBreak,
+                run("two", 4),
+            ],
+            ..TextBlock::default()
+        };
+        for first in ["one", "one "] {
+            let chapter = chapter(vec![RenderBlock::Text(verse(first))]);
+            let (text, offsets) = paragraph_at(&chapter, 4).unwrap();
+            let at = offsets.iter().position(|o| *o == 4).unwrap();
+            assert_eq!(text.chars().nth(at), Some('t'), "{text:?} {offsets:?}");
+        }
+    }
+
+    #[test]
+    fn a_paragraph_that_ends_with_line_breaks_does_not_hold_the_next_one() {
+        let mut first = paragraph("one", 0);
+        first.inlines.extend([Inline::LineBreak, Inline::LineBreak]);
+        let chapter = chapter(vec![
+            RenderBlock::Text(first),
+            RenderBlock::Text(paragraph("two", 4)),
+        ]);
+        assert_eq!(paragraph_at(&chapter, 4).unwrap().0, "two");
     }
 }

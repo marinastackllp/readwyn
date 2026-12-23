@@ -390,6 +390,7 @@ impl ReaderView {
             return;
         };
         let request = ryn_view::notebook::state::ExportRequest {
+            pages: ryn_view::book::highlights::reader_layout_pages(&target.library, target.book),
             library: target.library,
             book: target.book,
             format,

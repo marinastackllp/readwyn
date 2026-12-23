@@ -589,21 +589,21 @@ fn a_book_is_selected_only_with_a_library() {
 
 #[test]
 fn an_export_needs_a_library_and_a_book() {
-    let mut state = NotebookState::default();
+    let mut state = ViewState::default();
+    state.library.current = Some(library());
+    assert_eq!(state.notebook_export_request(ExportFormat::Markdown), None);
+    state.notebook.book = Some(BookId(1));
     assert_eq!(
-        state.export_request(Some(library()), ExportFormat::Markdown),
-        None
-    );
-    state.book = Some(BookId(1));
-    assert_eq!(state.export_request(None, ExportFormat::Markdown), None);
-    assert_eq!(
-        state.export_request(Some(library()), ExportFormat::Markdown),
+        state.notebook_export_request(ExportFormat::Markdown),
         Some(ExportRequest {
             library: library(),
             book: BookId(1),
             format: ExportFormat::Markdown,
+            pages: None,
         })
     );
+    state.library.current = None;
+    assert_eq!(state.notebook_export_request(ExportFormat::Markdown), None);
 }
 
 #[test]

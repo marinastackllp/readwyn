@@ -133,7 +133,7 @@ pub fn bookmark_entries(section: &Section) -> Vec<crate::mobi6::NcxEntry> {
     bookmarks(section)
         .into_iter()
         .map(|b| crate::mobi6::NcxEntry {
-            offset: b.offset,
+            offset: Some(b.offset),
             label: b.name,
             depth: 0,
             parent: None,

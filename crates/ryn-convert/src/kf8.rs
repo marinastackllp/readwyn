@@ -24,10 +24,10 @@ use crate::book::{
     mobi_metadata, title_of,
 };
 use crate::epub_out::{GuideRef, Landmark, TocEntry, font_extension, relative};
-use crate::html::{self, Cleaner, Document};
+use crate::html::{self, Cleaner, Document, Element, Head, Node};
 use crate::indx::Index;
 use crate::mobi::{NO_INDEX, Section};
-use crate::mobi6::{body_attributes, nest};
+use crate::mobi6::{TocLabels, body_attributes, nest};
 
 /// The prefix of the IDs of the anchors that the converter adds.
 pub const ANCHOR: &str = "ryn-pos";
@@ -88,6 +88,11 @@ impl Assembled {
     }
 }
 
+/// The most flows of a book that the converter reads (10,000). A real book has a flow for
+/// each style sheet and each SVG image. An entry of the `FDST` record takes 8 bytes, and
+/// each flow becomes a file of the converted EPUB.
+const MAX_FLOWS: usize = 10_000;
+
 fn read_fdst(section: &Section, text: &[u8]) -> Vec<Vec<u8>> {
     let whole = || vec![text.to_vec()];
     let Some(mobi) = &section.header.mobi else {
@@ -105,7 +110,7 @@ fn read_fdst(section: &Section, text: &[u8]) -> Vec<Vec<u8>> {
     // previous flow starts at that end instead, so the flows together never copy more
     // than the text.
     let mut previous_end = 0usize;
-    for i in 0..count {
+    for i in 0..count.min(MAX_FLOWS) {
         let (Some(start), Some(end)) = (be_u32(record, 12 + i * 8), be_u32(record, 16 + i * 8))
         else {
             break;
@@ -333,7 +338,7 @@ fn pos_targets(html: &[u8]) -> Vec<(usize, usize)> {
 
 #[derive(Debug, Clone)]
 pub struct Kf8Entry {
-    pub position: usize,
+    pub position: Option<usize>,
     pub label: String,
     pub depth: u64,
     pub parent: Option<usize>,
@@ -368,6 +373,10 @@ pub fn read_ncx(section: &Section, assembled: &Assembled) -> Vec<Kf8Entry> {
     .collect()
 }
 
+/// The most entries of a guide that the converter reads (1,000). A real guide has about
+/// ten. An entry takes 5 bytes of the file, and it can name a title of 1 MiB.
+const MAX_GUIDE_ENTRIES: usize = 1_000;
+
 /// The guide: `(type, title, position)` of each entry.
 fn read_guide(section: &Section, assembled: &Assembled) -> Vec<(String, String, usize)> {
     let Some(mobi) = &section.header.mobi else {
@@ -376,9 +385,10 @@ fn read_guide(section: &Section, assembled: &Assembled) -> Vec<(String, String, 
     if mobi.guide_index == NO_INDEX {
         return Vec::new();
     }
-    let Ok(index) = Index::read(section, mobi.guide_index) else {
+    let Ok(index) = Index::read_limited(section, mobi.guide_index, MAX_GUIDE_ENTRIES) else {
         return Vec::new();
     };
+    let mut titles = TocLabels::default();
     index
         .entries
         .iter()
@@ -390,8 +400,9 @@ fn read_guide(section: &Section, assembled: &Assembled) -> Vec<(String, String, 
             let title = e
                 .tag(1)
                 .and_then(|o| index.cncx(o))
-                .map(|b| section.decode(b))
+                .map(|b| titles.label(section, b))
                 .unwrap_or_default();
+            titles.keep(&title);
             Some((e.name_text(), title, position))
         })
         .collect()
@@ -648,7 +659,7 @@ pub fn targets(
     ncx: &[Kf8Entry],
     guide: &[(String, String, usize)],
 ) -> BTreeSet<usize> {
-    let mut out: BTreeSet<usize> = ncx.iter().map(|e| e.position).collect();
+    let mut out: BTreeSet<usize> = ncx.iter().filter_map(|e| e.position).collect();
     out.extend(guide.iter().map(|g| g.2));
     for part in &assembled.parts {
         for (fid, off) in pos_targets(&part.html) {
@@ -658,6 +669,44 @@ pub fn targets(
         }
     }
     out
+}
+
+/// The number of the flow that a `kindle:flow:` URI names.
+fn flow_number(uri: &str) -> Option<usize> {
+    let rest = uri.trim().strip_prefix("kindle:flow:")?;
+    let n: String = rest
+        .chars()
+        .take_while(|c| c.is_ascii_alphanumeric())
+        .collect();
+    base32(&n)
+}
+
+/// The most bytes of SVG flows that the converter puts into the chapters of one book
+/// (4 MiB). The SVG around a picture has some hundred bytes, and a crafted text can name
+/// one large flow at thousands of places.
+const MAX_INLINE_SVG: usize = 4 << 20;
+
+/// The `svg` element of the SVG flow `flow`, in place of the `img` that names the flow. A
+/// flow with text gives `None`, because its text is not part of the text of the chapter,
+/// and so does a flow with an `img`, which can name a flow again.
+fn inline_svg(flow: &str, img: &Element) -> Option<Element> {
+    let mut svg = html::parse(flow).into_iter().find_map(|node| match node {
+        Node::Element(e) if e.name == "svg" => Some(e),
+        _ => None,
+    })?;
+    let mut has_img = false;
+    html::for_each_element(&mut svg.children, &mut |e| has_img |= e.name == "img");
+    // `take_head` removes a `title`, which is no text of the chapter.
+    let (shown, _) = html::take_head(vec![Node::Element(svg.clone())]);
+    if has_img || html::has_text(&shown) {
+        return None;
+    }
+    for (from, to) in [("id", "id"), ("alt", "aria-label")] {
+        if let Some(value) = img.attr(from).filter(|v| !v.trim().is_empty()) {
+            svg.set_attr(to, value);
+        }
+    }
+    Some(svg)
 }
 
 /// Rewrites `kindle:` URIs: positions become anchors, resources and flows become paths
@@ -687,12 +736,8 @@ pub fn rewrite_uri(
         let path = resources.get(&base32(&n)?)?;
         return Some(relative(from, &format!("{DIR}{path}")));
     }
-    if let Some(rest) = uri.strip_prefix("kindle:flow:") {
-        let n: String = rest
-            .chars()
-            .take_while(|c| c.is_ascii_alphanumeric())
-            .collect();
-        let path = flows.get(&base32(&n)?)?;
+    if let Some(n) = flow_number(uri) {
+        let path = flows.get(&n)?;
         return Some(relative(from, &format!("{DIR}{path}")));
     }
     None
@@ -738,6 +783,22 @@ fn rewrite_css(
     out
 }
 
+/// Adds a document to the end of another one, in a `div` with the attributes of its `body`,
+/// so that the texts of the two documents do not run into one line.
+fn join_documents(to: &mut (Vec<Node>, Head), (nodes, head): (Vec<Node>, Head)) {
+    let mut div = Element::new("div");
+    div.attrs = body_attributes(&head.body_attrs);
+    div.children = nodes;
+    to.0.push(Node::Element(div));
+    // Most parts repeat the head of the part before.
+    if !to.1.stylesheets.ends_with(&head.stylesheets) {
+        to.1.stylesheets.extend(head.stylesheets);
+    }
+    if !to.1.styles.ends_with(&head.styles) {
+        to.1.styles.extend(head.styles);
+    }
+}
+
 pub fn convert(section: &Section, file: &[u8]) -> Result<Book, ConvertError> {
     let assembled = assemble(section)?;
     let ncx = read_ncx(section, &assembled);
@@ -748,7 +809,7 @@ pub fn convert(section: &Section, file: &[u8]) -> Result<Book, ConvertError> {
     // Each chapter repeats the title and the language of the book. As in a MOBI 6 book,
     // the copies share one cap (`MAX_HEAD_COPIES` of `mobi6`): a title of 64 KiB in each
     // of 16,000 parts would take 1 GiB.
-    let cap = crate::mobi6::head_cap(marked.len());
+    let cap = crate::mobi6::head_cap(marked.len().min(crate::mobi6::MAX_PARTS));
     let title = crate::mobi6::cut(&title_of(&metadata), cap).to_owned();
     let lang = metadata.lang.clone().filter(|l| l.len() <= cap);
 
@@ -760,6 +821,9 @@ pub fn convert(section: &Section, file: &[u8]) -> Result<Book, ConvertError> {
     let mut flow_paths: HashMap<usize, String> = HashMap::new();
     let mut flow_resources = Vec::new();
     for (i, flow) in assembled.flows.iter().enumerate().skip(1) {
+        if flow.is_empty() {
+            continue;
+        }
         let text = String::from_utf8_lossy(flow);
         let trimmed = text.trim_start();
         let is_svg =
@@ -772,7 +836,7 @@ pub fn convert(section: &Section, file: &[u8]) -> Result<Book, ConvertError> {
             format!("{STYLES}flow{i:04}.css")
         };
         flow_paths.insert(i, path.clone());
-        flow_resources.push((path, is_svg, text.into_owned()));
+        flow_resources.push((i, path, is_svg, text.into_owned()));
     }
 
     let paths: std::collections::HashSet<String> = resource_paths
@@ -782,10 +846,31 @@ pub fn convert(section: &Section, file: &[u8]) -> Result<Book, ConvertError> {
         .collect();
     let known = paths.iter().map(|p| format!("{DIR}{p}")).collect();
     let text_dir = format!("{DIR}{TEXT}");
+    // An EPUB reader draws no SVG file that names another file, so the SVG around a picture
+    // of the book goes into the chapter.
+    let wrappers: HashMap<usize, &str> = flow_resources
+        .iter()
+        .filter(|(_, _, is_svg, text)| *is_svg && text.contains("kindle:embed:"))
+        .map(|(i, _, _, text)| (*i, text.as_str()))
+        .collect();
+    let mut inline_left = MAX_INLINE_SVG;
     let mut documents = Vec::new();
     for html in &marked {
         let source = section.decode(html);
-        let (mut nodes, head) = html::take_head(html::parse(&source));
+        let mut nodes = html::parse(&source);
+        html::for_each_element(&mut nodes, &mut |e| {
+            if e.name == "img"
+                && let Some(n) = e.attr("src").and_then(flow_number)
+                && let Some(flow) = wrappers.get(&n)
+                && let Some(left) = inline_left.checked_sub(flow.len())
+            {
+                inline_left = left;
+                if let Some(svg) = inline_svg(flow, e) {
+                    *e = svg;
+                }
+            }
+        });
+        let (mut nodes, head) = html::take_head(nodes);
         html::for_each_element(&mut nodes, &mut |e| {
             for attr in ["href", "src", "xlink:href", "data"] {
                 if let Some(v) = e.attr(attr).map(str::to_owned)
@@ -802,6 +887,7 @@ pub fn convert(section: &Section, file: &[u8]) -> Result<Book, ConvertError> {
         });
         documents.push((nodes, head));
     }
+    let documents = crate::mobi6::join_parts(documents, join_documents);
 
     let sheet = relative(&text_dir, &format!("{DIR}{CLEANER_SHEET}"));
     let mut chapters = Vec::new();
@@ -852,7 +938,7 @@ pub fn convert(section: &Section, file: &[u8]) -> Result<Book, ConvertError> {
     let toc = nest(
         ncx.iter()
             .map(|e| {
-                let entry = href(e.position).map(|href| TocEntry {
+                let entry = e.position.and_then(href).map(|href| TocEntry {
                     label: e.label.clone(),
                     href,
                     children: Vec::new(),
@@ -904,7 +990,7 @@ pub fn convert(section: &Section, file: &[u8]) -> Result<Book, ConvertError> {
     }
     let styles_dir = format!("{DIR}{STYLES}");
     let images_dir = format!("{DIR}{IMAGES}");
-    for (path, is_svg, text) in flow_resources {
+    for (_, path, is_svg, text) in flow_resources {
         let from = if is_svg { &images_dir } else { &styles_dir };
         let text = rewrite_css(&text, &assembled, from, &resource_paths, &flow_paths);
         let text = if is_svg {
@@ -1001,3 +1087,19 @@ mod kf8_images_of_the_chapters_tests;
 #[cfg(test)]
 #[path = "kf8_toc_entries_without_a_place_tests.rs"]
 mod kf8_toc_entries_without_a_place_tests;
+
+#[cfg(test)]
+#[path = "kf8_guide_titles_tests.rs"]
+mod kf8_guide_titles_tests;
+
+#[cfg(test)]
+#[path = "kf8_lost_toc_entries_tests.rs"]
+mod kf8_lost_toc_entries_tests;
+
+#[cfg(test)]
+#[path = "kf8_many_parts_tests.rs"]
+mod kf8_many_parts_tests;
+
+#[cfg(test)]
+#[path = "kf8_svg_pictures_tests.rs"]
+mod kf8_svg_pictures_tests;

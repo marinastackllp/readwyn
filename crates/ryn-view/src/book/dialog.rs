@@ -111,11 +111,6 @@ impl HighlightsDialog {
         self.title.clone_from(&detail.row.title);
         self.authors.clone_from(&detail.row.authors);
     }
-
-    /// The text of "Copy all": the title, the authors, and each annotation.
-    pub fn copy_text(&self) -> String {
-        ryn_api::notebook::annotations_copy_text(&self.title, &self.authors, &self.annotations)
-    }
 }
 
 impl BookState {
@@ -165,11 +160,6 @@ impl BookState {
     pub fn note_edit(&self, index: usize, text: String) -> Option<NoteEdit> {
         let annotation = self.dialog_annotation(index)?;
         Some(NoteEdit::note(annotation.id.clone(), text))
-    }
-
-    /// The text of "Copy all", if the highlights dialog is open.
-    pub fn highlights_copy_text(&self) -> Option<String> {
-        self.highlights.as_ref().map(HighlightsDialog::copy_text)
     }
 }
 

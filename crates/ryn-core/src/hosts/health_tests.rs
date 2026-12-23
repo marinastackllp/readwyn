@@ -87,6 +87,7 @@ fn complete(book: u64, title: &str, author: &str, cover: &BlobRef) -> Vec<Event>
         Event::PageCountSet {
             book,
             pages: Some(320),
+            estimated: false,
         },
     ]
 }

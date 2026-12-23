@@ -43,6 +43,13 @@ fn plain() -> RunStyle {
     }
 }
 
+fn kept_spaces() -> RunStyle {
+    RunStyle {
+        keep_spaces: true,
+        ..plain()
+    }
+}
+
 /// The parentheses of a stage direction take their room on the line, around the text of the
 /// run, and they are not in the fragments of the text: a hit test and a selection do not
 /// reach them.
@@ -255,7 +262,7 @@ fn a_rule_takes_its_space() {
 }
 
 /// A blank line of `white-space: pre` (two line breaks) stays an empty line, and the spaces
-/// at the start of a line stay: the render tree gives them as no-break spaces.
+/// at the start of a line stay.
 #[test]
 fn a_blank_line_and_leading_spaces_of_preformatted_text_stay() {
     let block = TextBlock {
@@ -264,7 +271,8 @@ fn a_blank_line_and_leading_spaces_of_preformatted_text_stay() {
             styled("one", 0, plain()),
             Inline::LineBreak,
             Inline::LineBreak,
-            styled("\u{a0}\u{a0}\u{a0}two", 5, plain()),
+            styled("   ", 4, kept_spaces()),
+            styled("two", 5, plain()),
         ],
         ..TextBlock::default()
     };
@@ -276,8 +284,50 @@ fn a_blank_line_and_leading_spaces_of_preformatted_text_stay() {
     let lines = &layout.pages[0].lines;
     assert_eq!(lines.len(), 3);
     assert!(lines[1].fragments.is_empty());
-    let two = &lines[2].fragments[0];
-    assert_eq!((two.x, two.width), (0.0, 30.0), "three spaces before `two`");
+    let two = &lines[2].fragments[1];
+    assert_eq!(
+        (two.x, two.width),
+        (15.0, 15.0),
+        "three spaces before `two`"
+    );
+}
+
+/// A tab after a word of preformatted text is a space for the lines: the line breaks there.
+#[test]
+fn a_line_breaks_at_a_tab_after_a_word() {
+    let block = paragraph("twelve chars\tand ten more", 0);
+    assert_eq!(
+        cell_text_widths(std::slice::from_ref(&block), &config(), &FakeMeasure),
+        (30.0, 125.0)
+    );
+    let layout = paginate(
+        &chapter(vec![RenderBlock::Text(block)]),
+        &config(),
+        &FakeMeasure,
+    );
+    let lines: Vec<String> = layout.pages[0]
+        .lines
+        .iter()
+        .map(|l| {
+            let words: Vec<&str> = l.fragments.iter().map(|f| f.text.as_str()).collect();
+            words.join(" ")
+        })
+        .collect();
+    assert_eq!(lines, ["twelve chars and ten", "more"]);
+}
+
+/// The spaces of preformatted text take their room in a cell of a table.
+#[test]
+fn a_cell_is_as_wide_as_its_preformatted_text() {
+    let block = TextBlock {
+        scale: 1.0,
+        inlines: vec![styled("  ", 0, kept_spaces()), styled("two", 1, plain())],
+        ..TextBlock::default()
+    };
+    assert_eq!(
+        cell_text_widths(&[block], &config(), &FakeMeasure),
+        (25.0, 25.0)
+    );
 }
 
 fn cell(text: &str, start: u32) -> Vec<TextBlock> {

@@ -386,6 +386,7 @@ fn count_comic_pages(
         events.push(Event::PageCountSet {
             book,
             pages: Some(scan.pages.len() as u32),
+            estimated: false,
         });
     }
     if !events.is_empty() {

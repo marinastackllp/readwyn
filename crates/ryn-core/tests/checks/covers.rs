@@ -8,6 +8,7 @@ mod support;
 use std::time::{Duration, Instant};
 
 use ryn_api::calls::*;
+use ryn_api::fault::Fault;
 use ryn_api::{
     BookEdit, BookId, CoverKept, CoverOrigin, CoverSize, CoverSource, ErrorKind, Job, JobId,
     JobKind, JobState, LibraryId,
@@ -209,6 +210,29 @@ fn the_cover_of_the_book_file_is_not_chosen() {
             .cover
             .is_some()
     );
+}
+
+#[test]
+fn a_book_file_that_does_not_read_gives_the_fault_and_not_a_missing_cover() {
+    let env = Env::new();
+    let lib = env.core.create_library("Main").unwrap().id;
+    let mut spec = books::BookSpec::new("Middlemarch", "George Eliot");
+    spec.cover = Some(jpeg(600, 900));
+    let file = env.file("middlemarch.epub", &books::epub(&spec));
+    let book = env.core.add_books(&lib, &[file]).unwrap().added[0];
+    let cover = || env.core.cover_image(&lib, book, &CoverSource::BookFile);
+    assert_eq!(cover().unwrap().origin, CoverOrigin::BookFile);
+
+    let folder = data_folder(&env, &lib);
+    let away = folder.with_extension("away");
+    std::fs::rename(&folder, &away).unwrap();
+    assert_eq!(cover().unwrap_err().message, Fault::FolderGone.message());
+    std::fs::rename(&away, &folder).unwrap();
+
+    for file in env.core.book(&lib, book).unwrap().files {
+        std::fs::remove_file(file.path).unwrap();
+    }
+    assert_eq!(cover().unwrap_err().message, Fault::FileGone.message());
 }
 
 #[test]

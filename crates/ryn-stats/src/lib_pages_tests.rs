@@ -15,7 +15,11 @@ fn finished_book(id: u64, title: &str, pages: Option<u32>, finished: &str) -> Ve
             authors: vec!["Henry David Thoreau".into()],
             added_at: Timestamp(0),
         },
-        Event::PageCountSet { book, pages },
+        Event::PageCountSet {
+            book,
+            pages,
+            estimated: false,
+        },
         Event::ReadSet {
             book,
             read: 1,

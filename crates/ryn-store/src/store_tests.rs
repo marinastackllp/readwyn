@@ -265,6 +265,7 @@ fn the_3d_library_reads_every_book_with_its_lists_and_cover_colour() {
             Event::PageCountSet {
                 book: BookId(1),
                 pages: Some(412),
+                estimated: false,
             },
             Event::GenresSet {
                 book: BookId(1),

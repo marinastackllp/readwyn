@@ -40,7 +40,7 @@ use std::path::Path;
 use std::rc::Rc;
 
 use image::{DynamicImage, RgbImage, imageops::FilterType};
-use ryn_formats::safe_markup::{Action, element_action};
+use ryn_formats::safe_markup::{Action, element_action, without_comments};
 use ryn_formats::{Token, Tokenizer, decode_text_file, local_name, resolve_href};
 use ryn_parse::{escape, percent};
 use sha2::{Digest, Sha256};
@@ -700,20 +700,6 @@ impl Rule {
     }
 }
 
-fn without_comments(css: &str) -> String {
-    let mut out = String::with_capacity(css.len());
-    let mut rest = css;
-    while let Some(start) = rest.find("/*") {
-        out.push_str(&rest[..start]);
-        rest = match rest[start + 2..].find("*/") {
-            Some(end) => &rest[start + 2 + end + 2..],
-            None => "",
-        };
-    }
-    out.push_str(rest);
-    out
-}
-
 fn too_many_rules() -> ConvertError {
     ConvertError::Unsupported(text!("convert-styles-too-large-mobi").into())
 }
@@ -899,7 +885,7 @@ impl Styles {
         }
         let mut props = winners.props();
         if let Some(style) = attribute(attrs, "style") {
-            props.merge(Props::parse(style));
+            props.merge(Props::parse(&without_comments(style)));
         }
         props
     }

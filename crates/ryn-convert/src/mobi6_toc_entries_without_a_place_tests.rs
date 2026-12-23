@@ -9,7 +9,7 @@ fn contents(text: &str, entries: &[(&str, &str, Option<usize>)]) -> Vec<String> 
     let ncx = entries
         .iter()
         .map(|&(label, at, parent)| NcxEntry {
-            offset: text.find(at).expect("the place of the entry"),
+            offset: Some(text.find(at).expect("the place of the entry")),
             label: label.to_owned(),
             depth: u64::from(parent.is_some()),
             parent,
@@ -94,4 +94,31 @@ fn the_children_of_a_lost_entry_at_the_top_go_to_the_top() {
         ],
     );
     assert_eq!(toc, ["Part One", "Chapter 1", "Chapter 2"]);
+}
+
+#[test]
+fn a_book_whose_entries_have_no_position_takes_the_contents_from_its_contents_page() {
+    let page = |at: usize, chapter: usize| {
+        format!(
+            "<html><head><guide><reference type='toc' filepos='{at:010}'/></guide></head>\
+             <body><p>Contents</p><a filepos='{chapter:010}'>Chapter 1</a>\
+             <p>The text</p></body></html>"
+        )
+    };
+    let draft = page(0, 0);
+    let place = |text: &str| draft.find(text).expect("the text");
+    let text = page(place("<p>Contents"), place("<p>The text"));
+    let records = vec![record0(1, text.len(), 1, &[], &[]), text.into_bytes()];
+    let data = pdb("Zoo Book", b"BOOKMOBI", &records);
+    let pdb = Pdb::parse(&data).expect("a Palm database");
+    let section = Section::new(&pdb, 0, pdb.record_count()).expect("a book");
+    let lost = NcxEntry {
+        offset: None,
+        label: String::new(),
+        depth: 0,
+        parent: None,
+    };
+    let book = convert_with(&section, &data, vec![lost]).expect("a converted book");
+    let labels: Vec<&str> = book.toc.iter().map(|e| e.label.as_str()).collect();
+    assert_eq!(labels, ["Chapter 1"]);
 }

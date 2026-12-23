@@ -75,6 +75,7 @@ fn expected() -> Vec<Event> {
         Event::PageCountSet {
             book,
             pages: Some(300),
+            estimated: false,
         },
         Event::WordCountSet {
             book,

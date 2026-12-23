@@ -92,7 +92,7 @@ pub use smart::{BookScope, SmartSql, smart_sql};
 
 /// Increase this number when the schema or the projection changes. The app then
 /// rebuilds the cache from the log.
-pub const SCHEMA_VERSION: i64 = 44;
+pub const SCHEMA_VERSION: i64 = 45;
 
 /// The largest book ID: 2^40, far above any ID of calibre or of Readwyn. The cache skips a
 /// record of a larger book ID, and [`crate::Store::append`] refuses one. So a hostile record
@@ -364,6 +364,7 @@ CREATE TABLE books (
     publisher TEXT,
     pubdate TEXT,
     page_count INTEGER,
+    page_count_estimated INTEGER NOT NULL DEFAULT 0,
     word_count INTEGER,
     word_count_at INTEGER,
     metadata_sources TEXT,
@@ -2221,16 +2222,18 @@ impl Cache {
                 });
             }
         }
-        let (spoilers, word_count_at, metadata_sources, metadata_at): (
+        let (spoilers, estimated, word_count_at, metadata_sources, metadata_at): (
+            i64,
             i64,
             Option<i64>,
             Option<String>,
             Option<i64>,
         ) = self.conn.query_row(
-            "SELECT review_spoilers, word_count_at, metadata_sources, metadata_at
+            "SELECT review_spoilers, page_count_estimated, word_count_at, metadata_sources,
+                    metadata_at
              FROM books WHERE id = ?1",
             [id],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
         )?;
         let metadata_fetched = match (metadata_sources, metadata_at) {
             (Some(sources), Some(at)) => Some(MetadataFetch {
@@ -2271,7 +2274,7 @@ impl Cache {
             genres: list("SELECT genre FROM genres WHERE book = ?1 ORDER BY pos")?,
             tags: list("SELECT tag FROM tags WHERE book = ?1 ORDER BY pos")?,
             page_count: page_count.map(clamp_u32),
-            page_count_estimated: false,
+            page_count_estimated: estimated != 0,
             word_count: word_count.map(clamp_u64),
             time_spent_seconds: time_spent.map(clamp_u64),
             rest_of_book_estimate_seconds: rest.map(clamp_u64),
@@ -3420,7 +3423,12 @@ fn apply_event(tx: &Transaction, event: &Event, ts: Timestamp) -> rusqlite::Resu
         Event::PubdateSet { pubdate, .. } => set_column(tx, "pubdate", book, pubdate)?,
         Event::GenresSet { genres, .. } => replace_list(tx, "genres", "genre", book, genres)?,
         Event::TagsSet { tags, .. } => replace_list(tx, "tags", "tag", book, tags)?,
-        Event::PageCountSet { pages, .. } => set_column(tx, "page_count", book, pages)?,
+        Event::PageCountSet {
+            pages, estimated, ..
+        } => {
+            set_column(tx, "page_count", book, pages)?;
+            set_column(tx, "page_count_estimated", book, estimated)?;
+        }
         Event::WordCountSet { words, .. } => {
             set_column(tx, "word_count", book, words.map(clamp_i64))?;
             set_column(tx, "word_count_at", book, words.map(|_| ts.0))?;

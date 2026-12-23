@@ -2060,6 +2060,7 @@ impl CalibreLibrary {
                         Some(pages) => Event::PageCountSet {
                             book,
                             pages: Some(pages),
+                            estimated: false,
                         },
                         None => extra(label, value),
                     })

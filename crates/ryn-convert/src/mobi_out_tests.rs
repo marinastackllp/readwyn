@@ -195,7 +195,7 @@ fn tricky_epub3(cover: &[u8]) -> Vec<u8> {
 <p>Text with &lt;angle&gt; brackets, a&#160;no-break space, ‘quotes’ and “more”, and an <a href="two.xhtml#target">internal link</a>.</p>
 <p>Inline<span class="b">bold</span>text and a<br/>line break, <![CDATA[cdata & <text>]]> and <a href="https://example.com/?a=1&amp;b=2">an external link</a>.</p>
 <figure><img src="images/pic.png" alt="A picture"/><figcaption>A caption</figcaption></figure>
-<p>Big text <span style="font-style: italic">italic</span> and <sup>sup</sup><sub>sub</sub> and <a href="#here">here</a>.</p>
+<p>Big text <span style="/* new; */ font-style: italic">italic</span> and <sup>sup</sup><sub>sub</sub> and <a href="#here">here</a>.</p>
 <div><p id="here">Here is the target.</p><ul><li>One</li><li>Two</li></ul></div>
 <table><tr><td>Cell one</td><td>Cell two</td></tr></table>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><title>An SVG title</title><text>SVG text</text></svg>

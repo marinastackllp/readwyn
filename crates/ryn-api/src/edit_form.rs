@@ -3,7 +3,9 @@
 
 use std::collections::BTreeMap;
 
-use crate::details::{parse_page_count, parse_pubdate, parse_series_index, stored_description};
+use crate::details::{
+    parse_estimate, parse_page_count, parse_pubdate, parse_series_index, stored_description,
+};
 use crate::{BookEdit, FacetValue, Genre, MetadataLookup, SeriesRef};
 
 /// The identifiers that "Add identifier" offers, by scheme, with their labels.
@@ -134,7 +136,11 @@ impl EditValues {
             EditField::Publisher => differs(&s.publisher, &v.publisher),
             EditField::Published => differs(&s.published, &v.published),
             EditField::Language => s.language != v.language,
-            EditField::Pages => differs(&s.pages, &v.pages),
+            EditField::Pages => {
+                let estimate = parse_estimate(&v.pages);
+                differs(&s.pages, &v.pages)
+                    && (estimate.is_none() || estimate != parse_estimate(&s.pages))
+            }
             EditField::Voice => s.voice != v.voice,
             EditField::Genres => s.genres != v.genres,
             EditField::Tags => s.tags != v.tags,

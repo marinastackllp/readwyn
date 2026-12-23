@@ -318,6 +318,33 @@ fn one_line_css(css: &str) -> Cow<'_, str> {
     }
 }
 
+/// The CSS with a space in place of each comment.
+pub fn without_comments(css: &str) -> String {
+    let mut out = String::with_capacity(css.len());
+    let mut end = 0;
+    while end < css.len() {
+        let start = end;
+        (_, end) = css_token(css, start);
+        let token = css.get(start..end).unwrap_or_default();
+        out.push_str(if token.starts_with("/*") { " " } else { token });
+    }
+    out
+}
+
+/// Whether a CSS string has no closing quote on its line.
+pub fn has_open_string(css: &str) -> bool {
+    let mut end = 0;
+    while end < css.len() {
+        let start = end;
+        let token;
+        (token, end) = css_token(css, start);
+        if matches!(token, CssToken::Text(_)) && !string_end(css, start).1 {
+            return true;
+        }
+    }
+    false
+}
+
 /// Splits the declarations of a `style` attribute or a rule at each `;` outside brackets.
 pub fn split_declarations(css: &str) -> Vec<&str> {
     let mut parts = Vec::new();
@@ -445,30 +472,20 @@ fn unescaped(text: &str) -> String {
 }
 
 /// The byte offset after the CSS string that starts with the quote at `open`: after its
-/// closing quote, or at the line break or the end where it stops.
-fn string_end(css: &str, open: usize) -> usize {
+/// closing quote, or at the line break or the end where it stops. The `bool` says whether
+/// it has its closing quote.
+pub fn string_end(css: &str, open: usize) -> (usize, bool) {
     let bytes = css.as_bytes();
     let mut i = open + 1;
     while i < bytes.len() {
         match bytes[i] {
             b'\\' => i = escape_at(css, i).1,
-            b'\n' | b'\r' | b'\x0C' => return i,
-            b if b == bytes[open] => return i + 1,
+            b'\n' | b'\r' | b'\x0C' => return (i, false),
+            b if b == bytes[open] => return (i + 1, true),
             _ => i += 1,
         }
     }
-    bytes.len()
-}
-
-/// The decoded text of the string from `open` (its quote) to `end` ([`string_end`]).
-fn string_value(css: &str, open: usize, end: usize) -> String {
-    let bytes = css.as_bytes();
-    let inner_end = if end > open + 1 && bytes.get(end - 1) == Some(&bytes[open]) {
-        end - 1
-    } else {
-        end
-    };
-    unescaped(css.get(open + 1..inner_end).unwrap_or_default())
+    (bytes.len(), false)
 }
 
 /// A token of CSS (CSS Syntax Level 3), as far as the end of a token or a URL depends on it.
@@ -500,8 +517,9 @@ fn css_token(css: &str, at: usize) -> (CssToken, usize) {
         // One token: its `--` starts no name.
         b'<' if rest.starts_with("<!--") => (CssToken::Other(b'<'), at + 4),
         b'"' | b'\'' => {
-            let end = string_end(css, at);
-            (CssToken::Text(string_value(css, at, end)), end)
+            let (end, closed) = string_end(css, at);
+            let text = css.get(at + 1..end - usize::from(closed));
+            (CssToken::Text(unescaped(text.unwrap_or_default())), end)
         }
         b'@' => match ident(css, at + 1) {
             (name, end) if name.eq_ignore_ascii_case("import") => (CssToken::Import, end),

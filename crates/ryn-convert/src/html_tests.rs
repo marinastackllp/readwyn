@@ -204,6 +204,14 @@ fn declarations_keep_only_well_formed_css() {
 }
 
 #[test]
+fn a_comment_in_a_style_attribute_changes_no_declaration() {
+    assert_eq!(
+        clean_declarations("/* margin: 0; */ color: red; /* a (b */ content: \"/*x*/\""),
+        "color: red; content: \"/*x*/\""
+    );
+}
+
+#[test]
 fn declarations_split_as_css_does() {
     for css in [
         "quotes:'\\'; y:';background:url(http://zoo.invalid/x.png);z:'",

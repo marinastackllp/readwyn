@@ -69,6 +69,19 @@ fn normalizes_isbns() {
         normalize_isbn("ISBN: 0-8044-2957-x").as_deref(),
         Some("080442957X")
     );
+    assert_eq!(
+        normalize_isbn("ISBN-13: 978-0-306-40615-7").as_deref(),
+        Some("9780306406157")
+    );
+    assert_eq!(
+        normalize_isbn("ISBN 10 0-8044-2957-x").as_deref(),
+        Some("080442957X")
+    );
+    assert_eq!(
+        normalize_isbn("ISBN 1000000001").as_deref(),
+        Some("1000000001")
+    );
+    assert_eq!(normalize_isbn("13: 978-0-306-40615-7"), None);
     assert_eq!(normalize_isbn("12345"), None);
     assert_eq!(normalize_isbn("978-0-306-40615-7-1"), None);
 }

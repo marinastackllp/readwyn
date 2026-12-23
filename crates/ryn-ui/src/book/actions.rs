@@ -620,7 +620,7 @@ impl LibraryWindow {
         if self.annotations.is_none() {
             return;
         }
-        let Some(text) = self.state.book.highlights_copy_text() else {
+        let Some(text) = self.state.highlights_copy_text() else {
             return;
         };
         self.copy_text(text, cx);

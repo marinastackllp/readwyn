@@ -5,6 +5,7 @@
 //! page of a reading position, and turn a click into an offset. The text measurements
 //! come from a [`Measure`], so the layout can run without a window in tests.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::ops::Range;
 use std::path::PathBuf;
@@ -595,6 +596,19 @@ fn run_fragments(text: &str, start: u32, size: f32, small_caps: bool) -> Vec<(St
     out
 }
 
+/// The text of `run` as the lines take it: white space of `RunStyle::keep_spaces` is a
+/// no-break space, and another tab is a space, where a line can break.
+fn laid_text(run: &StyledRun) -> Cow<'_, str> {
+    const TABS: [char; 2] = ['\t', '\u{c}'];
+    if run.style.keep_spaces {
+        Cow::Owned(run.text.replace(char::is_whitespace, "\u{a0}"))
+    } else if run.text.contains(TABS) {
+        Cow::Owned(run.text.replace(TABS, " "))
+    } else {
+        Cow::Borrowed(&run.text)
+    }
+}
+
 /// The letter that `transform` shows for `c` (`text-transform`), if it has one letter of
 /// that case: the canonical text keeps one character for each shown one. `word_start` is
 /// true for the first letter of a word, which `Capitalize` shows in upper case.
@@ -1011,8 +1025,7 @@ fn tokens(
                 {
                     pieces.push(generated(text, part.start));
                 }
-                let shown: String = part
-                    .text
+                let shown: String = laid_text(part)
                     .chars()
                     .map(|c| {
                         let word_start = letter_before
@@ -1101,7 +1114,7 @@ fn tokens(
             }
             piece.clear();
         };
-        for (i, c) in run.text.chars().enumerate() {
+        for (i, c) in laid_text(run).chars().enumerate() {
             if c == ' ' {
                 flush(&mut piece, piece_start, &mut word);
                 if !word.is_empty() {
@@ -2797,11 +2810,11 @@ fn cell_text_widths(
             // spaces of a left margin of a `span`) is on the line of the run: a part of the
             // width of its first and its last word.
             let text = match (&run.before, &run.after) {
-                (None, None) => std::borrow::Cow::Borrowed(run.text.as_str()),
-                (before, after) => std::borrow::Cow::Owned(format!(
+                (None, None) => laid_text(run),
+                (before, after) => Cow::Owned(format!(
                     "{}{}{}",
                     before.as_deref().unwrap_or(""),
-                    run.text,
+                    laid_text(run),
                     after.as_deref().unwrap_or("")
                 )),
             };

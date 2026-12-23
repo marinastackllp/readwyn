@@ -148,6 +148,26 @@ fn a_typed_page_count_replaces_the_estimate() {
 }
 
 #[test]
+fn a_typed_page_count_that_equals_the_estimate_replaces_it() {
+    let env = Env::new();
+    let (lib, book) = library(&env);
+    assert!(env.core.book(&lib, book).unwrap().page_count_estimated);
+    let edit = BookEdit {
+        page_count: Some(Some(4)),
+        ..BookEdit::default()
+    };
+    let report = env.core.edit_details(&lib, book, &edit).unwrap();
+    assert_eq!(report.changed_fields, ["pages"]);
+    let after = env.core.book(&lib, book).unwrap();
+    assert_eq!(after.page_count, Some(4));
+    assert!(!after.page_count_estimated);
+    let again = env.core.edit_details(&lib, book, &edit).unwrap();
+    assert!(again.changed_fields.is_empty());
+    env.core.count_words(&lib, book).unwrap();
+    assert!(!env.core.book(&lib, book).unwrap().page_count_estimated);
+}
+
+#[test]
 fn the_language_becomes_the_first_and_the_others_stay() {
     let env = Env::new();
     let (lib, book) = library(&env);

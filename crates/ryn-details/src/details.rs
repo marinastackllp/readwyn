@@ -6,6 +6,8 @@ use ryn_api::{
     MetadataLookup,
 };
 use ryn_covers::checked_image;
+use ryn_formats::FormatError;
+use ryn_host::config;
 use ryn_parse::clean::clean_value;
 use ryn_store::{BlobRef, BlobStore, Event, Store};
 use ryn_text::text;
@@ -169,9 +171,16 @@ pub fn edit_events_with_cover(
         );
     }
     if let Some(pages) = edit.page_count
-        && pages != current.page_count
+        && (pages != current.page_count || current.page_count_estimated)
     {
-        push(Event::PageCountSet { book, pages }, "pages");
+        push(
+            Event::PageCountSet {
+                book,
+                pages,
+                estimated: false,
+            },
+            "pages",
+        );
     }
     if let Some(genres) = &edit.genres {
         let genres = names(genres);
@@ -263,11 +272,13 @@ fn names(list: &[String]) -> Vec<String> {
 /// An identifier as stored: an ISBN keeps its digits and a final `X` only.
 fn identifier(scheme: &str, value: &str) -> String {
     if scheme == "isbn" {
-        value
-            .chars()
-            .filter(|c| c.is_ascii_digit() || *c == 'X' || *c == 'x')
-            .map(|c| c.to_ascii_uppercase())
-            .collect()
+        ryn_formats::normalize_isbn(value).unwrap_or_else(|| {
+            value
+                .chars()
+                .filter(|c| c.is_ascii_digit() || *c == 'X' || *c == 'x')
+                .map(|c| c.to_ascii_uppercase())
+                .collect()
+        })
     } else {
         value.to_owned()
     }
@@ -275,9 +286,15 @@ fn identifier(scheme: &str, value: &str) -> String {
 
 /// The cover that a book file marks, from the first file that has one.
 pub fn book_file_cover(detail: &BookDetail) -> ApiResult<CoverImage> {
+    let mut fault = None;
     for file in &detail.files {
-        let Ok(metadata) = ryn_formats::read_metadata(&file.path, file.format) else {
-            continue;
+        let metadata = match ryn_formats::read_metadata(&file.path, file.format) {
+            Ok(metadata) => metadata,
+            Err(FormatError::Io(e)) => {
+                fault.get_or_insert_with(|| config::io_error(&file.path, e));
+                continue;
+            }
+            Err(_) => continue,
         };
         if let Some(cover) = metadata.cover
             && let Ok(mut image) = checked_image(&cover.bytes)
@@ -286,7 +303,7 @@ pub fn book_file_cover(detail: &BookDetail) -> ApiResult<CoverImage> {
             return Ok(image);
         }
     }
-    Err(ApiError::not_found(text!("core-file-has-no-cover")))
+    Err(fault.unwrap_or_else(|| ApiError::not_found(text!("core-file-has-no-cover"))))
 }
 
 /// The lookup of the merged metadata of the sources. `name` gives the name of a source

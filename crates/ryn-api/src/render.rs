@@ -125,6 +125,10 @@ pub struct RunStyle {
     /// to the letter space of the Text panel. 0 if the book gives none.
     #[serde(default, skip_serializing_if = "no_letter_space")]
     pub letter_space: u8,
+    /// White space of the book that does not collapse (`white-space: pre`), at the start of
+    /// a line or after another space: it keeps its room, and the line does not break there.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub keep_spaces: bool,
 }
 
 /// The largest letter space of a book (`RunStyle::letter_space`): 0.5 em. A larger

@@ -494,9 +494,8 @@ fn pubdate_with(stored: &str, space: &str, month: fn(&'static str) -> &'static s
 /// Empty text is no page count.
 pub fn parse_page_count(text: &str) -> Result<Option<u32>, String> {
     let text = text.trim();
-    let digits: String = text
-        .strip_prefix('~')
-        .unwrap_or_else(|| without_estimate_mark(text))
+    let digits: String = without_estimate_mark(text)
+        .unwrap_or(text)
         .trim()
         .chars()
         .filter(|c| *c != ',')
@@ -510,17 +509,24 @@ pub fn parse_page_count(text: &str) -> Result<Option<u32>, String> {
         .map_err(|_| ryn_text::text!("details-pages-help").to_owned())
 }
 
-/// `text` without the words of an estimate in the language of the app around its count
-/// (`format-page-count-estimated`): "880" of "約880". A text without them comes back as it is.
-fn without_estimate_mark(text: &str) -> &str {
+/// The count of a text with the mark of an estimate: 880 of "~ 880".
+pub(crate) fn parse_estimate(text: &str) -> Option<u32> {
+    let text = text.trim();
+    without_estimate_mark(text)?;
+    parse_page_count(text).ok()?
+}
+
+/// `text` without the mark of an estimate: "~", or the words of the language of the app around
+/// its count (`format-page-count-estimated`): "880" of "約880".
+fn without_estimate_mark(text: &str) -> Option<&str> {
+    if let Some(count) = text.strip_prefix('~') {
+        return Some(count);
+    }
     const COUNT: char = '\u{FFFC}';
     let form = ryn_text::text!("format-page-count-estimated", pages = COUNT.to_string());
-    let Some((before, after)) = form.split_once(COUNT) else {
-        return text;
-    };
+    let (before, after) = form.split_once(COUNT)?;
     text.strip_prefix(before.trim())
         .and_then(|rest| rest.strip_suffix(after.trim()))
-        .unwrap_or(text)
 }
 
 /// The number of a book in its series that the user typed: "2" or "2.5". Empty text is
