@@ -1,14 +1,14 @@
 //! Readwyn never writes this database: no device confirmed that the Kindle shows a row that another
 //! program adds, and the cloud sync can replace such a row.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use rusqlite::types::ValueRef;
 use rusqlite::{OpenFlags, OptionalExtension};
 use ryn_api::Timestamp;
 use ryn_device::database::{ReadConnection, ReadError};
-use ryn_device::titles::{shares_an_author, title_key};
+use ryn_device::titles::{NamedBook, TitleRule, by_title, shares_an_author, title_key};
 use ryn_device::words::{DeviceWord, MAX_FIELD_BYTES, MAX_WORD_BYTES, MAX_WORDS};
 
 use crate::header::BookHeader;
@@ -186,7 +186,8 @@ impl KindleDevice {
         // book (`None`).
         let mut by_uid: HashMap<u32, Option<String>> = HashMap::new();
         let mut by_asin: HashMap<String, String> = HashMap::new();
-        let mut by_title: HashMap<String, String> = HashMap::new();
+        let mut named: Vec<NamedBook> = Vec::new();
+        let mut seen: HashSet<(String, Vec<String>)> = HashSet::new();
         let mut headers: HashMap<String, BookHeader> = HashMap::new();
         let mut finder = ryn_device::files::FileFinder::new();
         for path in crate::book_paths(&self.mount) {
@@ -199,12 +200,36 @@ impl KindleDevice {
             if let Some(asin) = &found.asin {
                 by_asin.insert(asin.clone(), path.clone());
             }
-            if let Some(title) = &found.title {
-                by_title.insert(ryn_device::nfc(title), path.clone());
+            // `by_title` gives nothing to two books that it cannot tell apart, but two copies of
+            // one book are no such case.
+            if let Some(title) = &found.title
+                && (found.authors.is_empty()
+                    || seen.insert((title_key(title), found.authors.clone())))
+            {
+                named.push(NamedBook {
+                    path: path.clone(),
+                    names: vec![title.clone()],
+                    authors: found.authors.clone(),
+                });
             }
             headers.insert(path, found);
         }
-        let path_of = |info: &BookInfo| -> Option<&String> {
+        let rows: Vec<(&String, &BookInfo)> = books.iter().collect();
+        let titled = by_title(
+            &rows,
+            |(_, info)| {
+                let title = info.title.as_deref().unwrap_or_default();
+                (title, info.authors.as_deref())
+            },
+            &named,
+            TitleRule::Whole,
+        );
+        let of_title: HashMap<&String, &String> = titled
+            .found
+            .iter()
+            .flat_map(|(path, rows)| rows.iter().map(move |(key, _)| (*key, path)))
+            .collect();
+        let path_of = |key: &String, info: &BookInfo| -> Option<&String> {
             let uid = info
                 .guid
                 .as_deref()
@@ -214,13 +239,13 @@ impl KindleDevice {
             of_uid
                 .filter(|path| info.has_title_of(&headers[*path]))
                 .or_else(|| by_asin.get(info.asin.as_deref()?))
-                .or_else(|| by_title.get(&ryn_device::nfc(info.title.as_deref()?)))
+                .or_else(|| of_title.get(key).copied())
                 // A send with new details gives the book on the Kindle another title.
                 .or_else(|| of_uid.filter(|path| info.has_author_of(&headers[*path])))
         };
         let volumes: HashMap<&str, String> = books
             .iter()
-            .filter_map(|(key, info)| Some((key.as_str(), volume_id(path_of(info)?))))
+            .filter_map(|(key, info)| Some((key.as_str(), volume_id(path_of(key, info)?))))
             .collect();
         let mut stmt = conn.prepare(
             "SELECT w.word, l.book_key, MIN(COALESCE(l.timestamp, w.timestamp))
