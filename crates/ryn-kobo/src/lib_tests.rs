@@ -598,6 +598,8 @@ fn the_version_file_gives_the_model_and_the_firmware() {
     assert_eq!(version.firmware.as_deref(), Some("4.45.23792"));
     assert_eq!(model_name(390), Some("Kobo Libra Colour"));
     assert_eq!(model_name(380), Some("Kobo Forma"));
+    assert_eq!(model_name(377), Some("Kobo Forma"));
+    assert_eq!(drawing_product(377), 380);
     assert_eq!(model_name(999), None);
     fs::write(device.mount.join(".kobo/version"), "garbage").unwrap();
     assert_eq!(

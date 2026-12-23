@@ -199,7 +199,7 @@ pub struct DeviceVersion {
 /// 692 is a Tolino without a product name yet. 695 is taken as the Tolino of the Kobo 395: no
 /// device confirmed it.
 // Not UI text: the names of the models of Kobo: names of products.
-const MODELS: [(u32, &str); 33] = [
+const MODELS: [(u32, &str); 34] = [
     (310, "Kobo Touch A/B"),
     (320, "Kobo Touch C"),
     (330, "Kobo Glo"),
@@ -213,6 +213,7 @@ const MODELS: [(u32, &str); 33] = [
     (374, "Kobo Aura H2O Edition 2"),
     (375, "Kobo Aura Edition 2"),
     (376, "Kobo Clara HD"),
+    (377, "Kobo Forma"),
     (378, "Kobo Aura H2O Edition 2"),
     (379, "Kobo Aura Edition 2"),
     (380, "Kobo Forma"),
@@ -247,14 +248,18 @@ pub fn is_tolino(product_id: u32) -> bool {
 }
 
 /// A Tolino of firmware 5.x has the hardware of the Kobo of its ID minus 300. 395 is the second
-/// hardware revision of the Clara BW (391).
+/// hardware revision of the Clara BW (391). 377 and 380 are both the Forma.
 pub fn drawing_product(product_id: u32) -> u32 {
     let kobo = if is_tolino(product_id) {
         product_id - 300
     } else {
         product_id
     };
-    if kobo == 395 { 391 } else { kobo }
+    match kobo {
+        377 => 380,
+        395 => 391,
+        _ => kobo,
+    }
 }
 
 pub fn product_id(model: &str) -> Option<u32> {

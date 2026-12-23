@@ -26,7 +26,7 @@ fn art_of_model(key: &str, model: Option<&str>) -> Option<String> {
     if ryn_api::DeviceKind::of_key(key) == ryn_api::DeviceKind::Kindle {
         return Some("kindle".to_owned());
     }
-    ryn_kobo::product_id(model?).map(|id| format!("kobo-{id}"))
+    ryn_kobo::product_id(model?).map(|id| format!("kobo-{}", ryn_kobo::drawing_product(id)))
 }
 
 fn modified(path: &Path) -> Option<Timestamp> {
@@ -548,3 +548,7 @@ mod devices_clean_text_tests;
 #[cfg(test)]
 #[path = "devices_eject_runs_without_the_lock_tests.rs"]
 mod eject_runs_without_the_lock_tests;
+
+#[cfg(test)]
+#[path = "devices_drawing_tests.rs"]
+mod drawing_tests;
