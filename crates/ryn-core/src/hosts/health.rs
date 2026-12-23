@@ -47,6 +47,10 @@ impl HealthHost for Core {
     fn forget_comics(&self, library: &LibraryId, hashes: &[String]) {
         self.as_reading().forget_comics(library, hashes)
     }
+
+    fn detect_voice(&self, library: &LibraryId, book: BookId) -> ApiResult<()> {
+        self.ensure_voice(library, book, true).map(|_| ())
+    }
 }
 
 impl Core {

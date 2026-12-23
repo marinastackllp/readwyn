@@ -95,6 +95,7 @@ mod listening;
 mod listening_seek_holds_no_lock;
 mod many;
 mod merge_custom_columns;
+mod merge_details;
 mod merge_open_read;
 mod merge_reading_file;
 mod merge_reading_place;
