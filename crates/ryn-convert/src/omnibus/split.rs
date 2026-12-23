@@ -3,7 +3,9 @@
 use ryn_text::text;
 use std::collections::{HashMap, HashSet};
 
-use ryn_formats::{ChapterText, Token, Tokenizer, count_words, decode_text_file, local_name};
+use ryn_formats::{
+    ChapterText, Token, Tokenizer, count_words, decode_text_file, encode_text_file, local_name,
+};
 
 use super::refs::{Target, references, rewrite_markup, start_tag};
 use super::source::{Source, SourceItem, directory};
@@ -703,7 +705,7 @@ fn write_part(
                 file_properties(item)
             },
             fallback: None,
-            data: whole.cloned().unwrap_or_else(|| html.into_bytes()),
+            data: whole.cloned().unwrap_or_else(|| encode_text_file(html)),
         });
     }
     // The files that the documents use, and the files that those files use.
@@ -787,7 +789,7 @@ fn write_part(
             properties: file_properties(item),
             fallback: kept_fallback(item),
             data: match cut.remove(item.full.as_str()).or(rewritten) {
-                Some(kept) => kept.into_bytes(),
+                Some(kept) => encode_text_file(kept),
                 None => data.clone(),
             },
         });

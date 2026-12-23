@@ -14,7 +14,8 @@ use ryn_device::MAX_BOOK_SIZE;
 use ryn_formats::refs::{Renamed, rewrite_css, rewrite_markup};
 use ryn_formats::safe_markup::{FileRules, clean_package};
 use ryn_formats::{
-    PackageDetails, Token, Tokenizer, is_html_document, local_name, set_package_details,
+    PackageDetails, Token, Tokenizer, encode_text_file, is_html_document, local_name,
+    set_package_details,
 };
 use zip::write::SimpleFileOptions;
 
@@ -194,7 +195,7 @@ fn cleaned_entry(bytes: Vec<u8>, clean: impl FnOnce(&str) -> String) -> Vec<u8> 
     if cleaned == text {
         bytes
     } else {
-        cleaned.into_bytes()
+        encode_text_file(cleaned)
     }
 }
 
@@ -517,7 +518,7 @@ fn write_book<R: Read + Seek>(
                 .ok()
                 .and_then(|opf| set_package_details(opf, details))
         {
-            bytes = opf.into_bytes();
+            bytes = encode_text_file(opf);
         }
         if named || (package && !chapter) {
             bytes = cleaned_entry(bytes, |text| {
@@ -530,7 +531,7 @@ fn write_book<R: Read + Seek>(
             });
         } else if chapter {
             bytes = match String::from_utf8(bytes) {
-                Ok(html) if kepub => convert_chapter(&rules.clean(&html, &out)).into_bytes(),
+                Ok(html) if kepub => encode_text_file(convert_chapter(&rules.clean(&html, &out))),
                 Ok(html) => rules.clean(&html, &out).into_bytes(),
                 Err(e) => cleaned_entry(e.into_bytes(), |text| rules.clean(text, &out)),
             };

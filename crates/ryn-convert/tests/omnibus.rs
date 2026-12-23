@@ -1248,3 +1248,125 @@ fn a_chapter_that_links_to_the_package_document_goes_into_a_new_book() {
         "{opf}"
     );
 }
+
+/// `text` in UTF-16LE with its byte order mark.
+fn utf16(text: &str) -> Vec<u8> {
+    let units = text.encode_utf16().flat_map(u16::to_le_bytes);
+    b"\xFF\xFE".iter().copied().chain(units).collect()
+}
+
+/// `text`, whose characters are all below U+0100, in ISO-8859-1.
+fn latin1(text: &str) -> Vec<u8> {
+    text.chars().map(|c| u8::try_from(c).unwrap()).collect()
+}
+
+/// Two chapters, in ISO-8859-1 and in UTF-16, that say so, with an image of a name that is
+/// not clean and a style sheet in ISO-8859-1.
+fn book_in_other_encodings(title: &str, image: &str) -> Vec<u8> {
+    let page = |encoding: &str| {
+        format!(
+            "<?xml version=\"1.0\" encoding=\"{encoding}\"?>\n<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><meta http-equiv=\"Content-Type\" content=\"text/html; charset={encoding}\"/><link rel=\"stylesheet\" href=\"a.css\"/><title>Café</title></head><body><p>Café, charset=iso-8859-1</p><p><img src=\"{image}\" alt=\"\"/></p></body></html>"
+        )
+    };
+    let css = format!(
+        "@charset \"iso-8859-1\";\np::before {{ content: \"é\"; background: url({image}) }}\n"
+    );
+    epub3(
+        title,
+        &format!(
+            "<item id=\"ch1\" href=\"ch1.xhtml\" media-type=\"application/xhtml+xml\"/>\
+             <item id=\"ch2\" href=\"ch2.xhtml\" media-type=\"application/xhtml+xml\"/>\
+             <item id=\"css\" href=\"a.css\" media-type=\"text/css\"/>\
+             <item id=\"img\" href=\"{image}\" media-type=\"image/png\"/>"
+        ),
+        "<itemref idref=\"ch1\"/><itemref idref=\"ch2\"/>",
+        &[("ch1.xhtml", "One"), ("ch2.xhtml", "Two")],
+        &[
+            ("OEBPS/ch1.xhtml", &latin1(&page("iso-8859-1"))),
+            ("OEBPS/ch2.xhtml", &utf16(&page("UTF-16"))),
+            ("OEBPS/a.css", &latin1(&css)),
+            (&format!("OEBPS/{}", image.replace("%09", "\t")), PNG),
+        ],
+    )
+}
+
+/// Each chapter of the book `epub` is in UTF-8 and says so; its text stays.
+fn assert_chapters_in_utf8(epub: &[u8], chapters: &[&str]) {
+    let files = files(epub);
+    for name in chapters {
+        let html = text_of(&files, name);
+        assert!(
+            html.starts_with("<?xml version=\"1.0\" encoding=\"utf-8\"?>"),
+            "{name}: {html}"
+        );
+        assert!(
+            html.contains("content=\"text/html; charset=utf-8\""),
+            "{name}: {html}"
+        );
+        assert!(
+            html.contains("<p>Café, charset=iso-8859-1</p>"),
+            "{name}: {html}"
+        );
+    }
+}
+
+fn merge_two(first: Vec<u8>, second: Vec<u8>) -> Vec<u8> {
+    let books = [first, second].map(|epub| MergeBook {
+        epub,
+        title: "A Book".into(),
+        cover: None,
+    });
+    let options = MergeOptions {
+        book: new_book("Both", "urn:uuid:both"),
+        cover: None,
+        cover_pages: false,
+    };
+    merge(&books, &options).unwrap()
+}
+
+#[test]
+fn a_split_of_a_book_in_another_encoding_names_utf_8() {
+    let source = book_in_other_encodings("Old", "a.png");
+    let part = |entry| SplitPart {
+        entry,
+        book: new_book("Part", "urn:uuid:part"),
+    };
+    let parts = split(
+        &source,
+        &SplitOptions {
+            parts: vec![part(0), part(1)],
+        },
+    )
+    .unwrap();
+    assert_chapters_in_utf8(&parts[0], &["OEBPS/ch1.xhtml"]);
+    assert_chapters_in_utf8(&parts[1], &["OEBPS/ch2.xhtml"]);
+}
+
+#[test]
+fn a_merge_that_changes_a_document_in_another_encoding_names_utf_8() {
+    // The image of the second book is the one of the first, so its references change.
+    let merged = merge_two(
+        book_in_other_encodings("Old", "a.png"),
+        book_in_other_encodings("Older", "a.png"),
+    );
+    let second = ["book-2/OEBPS/ch1.xhtml", "book-2/OEBPS/ch2.xhtml"];
+    assert_chapters_in_utf8(&merged, &second);
+    let css = text_of(&files(&merged), "book-2/OEBPS/a.css");
+    assert!(css.starts_with("@charset \"utf-8\";"), "{css}");
+    assert!(css.contains("content: \"é\""), "{css}");
+    // A document that nothing changes keeps its bytes.
+    let first = files(&merged).remove("book-1/OEBPS/ch2.xhtml").unwrap();
+    assert!(first.starts_with(b"\xFF\xFE"));
+}
+
+#[test]
+fn a_merge_that_gives_a_file_a_clean_name_names_utf_8() {
+    let merged = merge_two(
+        book_in_other_encodings("Old", "a%09b.png"),
+        book("Second", "beta", b"GIF89a"),
+    );
+    assert_chapters_in_utf8(
+        &merged,
+        &["book-1/OEBPS/ch1.xhtml", "book-1/OEBPS/ch2.xhtml"],
+    );
+}

@@ -378,3 +378,38 @@ fn an_obfuscated_font_of_a_book_keeps_its_bytes() {
         assert!(book.read_entry(name).unwrap().unwrap() == font, "{name}");
     }
 }
+
+#[test]
+fn a_changed_file_in_another_encoding_names_utf_8() {
+    let page = b"<?xml version=\"1.0\" encoding=\"windows-1251\"?><html xmlns=\"http://www.w3.org/1999/xhtml\"><head><title>T</title></head><body onload=\"x()\"><p>\xCF\xF0\xE8\xE2\xE5\xF2</p></body></html>";
+    let package = package_of("ch0").replace(
+        "<?xml version=\"1.0\"?>",
+        "<?xml version=\"1.0\" encoding=\"iso-8859-1\"?>",
+    );
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("old.epub");
+    let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    for (name, data) in [
+        ("META-INF/container.xml", CONTAINER.as_bytes()),
+        ("OEBPS/package.xml", package.as_bytes()),
+        ("OEBPS/ch0", page),
+    ] {
+        zip.start_file(name, SimpleFileOptions::default()).unwrap();
+        zip.write_all(data).unwrap();
+    }
+    std::fs::write(&path, zip.finish().unwrap().into_inner()).unwrap();
+    let details = PackageDetails {
+        title: "Café".into(),
+        ..PackageDetails::default()
+    };
+    let kepub = device_book(&path, true, &details).unwrap();
+    let mut archive = zip::ZipArchive::new(Cursor::new(kepub)).unwrap();
+    for (name, text) in [("OEBPS/ch0", "Привет"), ("OEBPS/package.xml", "Café")] {
+        let file = entry(&mut archive, name);
+        assert!(file.contains(text), "{name}: {file}");
+        assert!(
+            file.starts_with("<?xml version=\"1.0\" encoding=\"utf-8\"?>"),
+            "{name}: {file}"
+        );
+    }
+}

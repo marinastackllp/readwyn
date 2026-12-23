@@ -1,8 +1,10 @@
 //! Normalization helpers that all format readers share.
 
+use std::ops::Range;
+
 use ryn_api::Timestamp;
 
-use crate::Cover;
+use crate::{Cover, Token, Tokenizer, local_name};
 
 /// Normalizes a date to `YYYY-MM-DD`. Accepts `YYYY`, `YYYY-MM`, `YYYY-MM-DD`, an ISO
 /// date-time, and the compact forms `YYYYMMDD...` (for example from a PDF date). A
@@ -337,8 +339,14 @@ fn declared_encoding(bytes: &[u8]) -> Option<&'static encoding_rs::Encoding> {
         None
     };
     let (at, length) = key.or_else(|| find_bytes(&lower, b"charset").map(|at| (at, 7)))?;
-    let rest = &head[at + length..];
-    let rest = rest
+    let label = &head[label_after(head, at + length)?];
+    encoding_rs::Encoding::for_label(label).map(|e| e.output_encoding())
+}
+
+/// The place of the name of an encoding in `head`, after `encoding` or `charset`, which ends
+/// at `at`.
+fn label_after(head: &[u8], at: usize) -> Option<Range<usize>> {
+    let rest = head[at..]
         .trim_ascii_start()
         .strip_prefix(b"=")?
         .trim_ascii_start();
@@ -350,7 +358,8 @@ fn declared_encoding(bytes: &[u8]) -> Option<&'static encoding_rs::Encoding> {
         .iter()
         .position(|b| !(b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b':')))
         .unwrap_or(rest.len());
-    encoding_rs::Encoding::for_label(&rest[..label_end]).map(|e| e.output_encoding())
+    let start = head.len() - rest.len();
+    Some(start..start + label_end)
 }
 
 /// The bytes at the start of a text file in which [`decode_text_file`] looks for the
@@ -422,6 +431,56 @@ pub fn decode_text_file(bytes: &[u8]) -> String {
         None if has_utf8_sequence(bytes) => String::from_utf8_lossy(bytes).into_owned(),
         None => decode_cp1252(bytes),
     }
+}
+
+/// The bytes in UTF-8 of a text that [`decode_text_file`] read. Each encoding that the text
+/// names for itself (its XML declaration, a `meta` element, or the `@charset` of a style sheet)
+/// becomes `utf-8`: an XML parser follows the declaration, not the bytes.
+pub fn encode_text_file(text: String) -> Vec<u8> {
+    const CHARSET: &str = "@charset \"";
+    let label = |part: Range<usize>, key: &str| {
+        let bytes = text.as_bytes().get(part.clone())?;
+        let at = find_bytes(&bytes.to_ascii_lowercase(), key.as_bytes())?;
+        let label = label_after(bytes, at + key.len())?;
+        Some(part.start + label.start..part.start + label.end)
+    };
+    let mut labels = Vec::new();
+    if let Some(rest) = text.strip_prefix(CHARSET) {
+        labels.extend(rest.find('"').map(|end| CHARSET.len()..CHARSET.len() + end));
+    } else {
+        let start = text.len() - text.trim_ascii_start().len();
+        if text[start..].starts_with("<?xml")
+            && let Some(end) = text[start..].find("?>")
+        {
+            labels.extend(label(start..start + end, "encoding"));
+        }
+        let mut tokens = Tokenizer::new(&text);
+        while let Some(token) = tokens.next() {
+            if let Token::Start { name, .. } = token {
+                match local_name(name).as_str() {
+                    "meta" => labels.extend(label(tokens.token_range(), "charset")),
+                    "html" | "head" | "title" | "link" | "style" | "script" | "base" => {}
+                    _ => break,
+                }
+            }
+        }
+    }
+    labels.retain(|label| {
+        let label = &text.as_bytes()[label.clone()];
+        encoding_rs::Encoding::for_label(label) != Some(encoding_rs::UTF_8)
+    });
+    if labels.is_empty() {
+        return text.into_bytes();
+    }
+    let mut out = Vec::with_capacity(text.len());
+    let mut copied = 0;
+    for label in labels {
+        out.extend_from_slice(&text.as_bytes()[copied..label.start]);
+        out.extend_from_slice(b"utf-8");
+        copied = label.end;
+    }
+    out.extend_from_slice(&text.as_bytes()[copied..]);
+    out
 }
 
 /// The bytes at the start of a file that [`is_binary_document`] reads.

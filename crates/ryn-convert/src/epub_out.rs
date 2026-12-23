@@ -5,6 +5,7 @@
 use std::collections::{HashMap, HashSet};
 use std::io::Write;
 
+use ryn_formats::encode_text_file;
 use ryn_formats::safe_markup::FileRules;
 use ryn_parse::{escape, percent};
 use zip::write::SimpleFileOptions;
@@ -252,7 +253,7 @@ fn clean_item(dir: &str, item: &mut Item) {
         .retain(|p| p != "scripted" && p != "remote-resources");
     let cleaned = rules.clean(&text, &path);
     if cleaned != text {
-        item.data = cleaned.into_bytes();
+        item.data = encode_text_file(cleaned);
     }
 }
 

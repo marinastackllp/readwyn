@@ -91,3 +91,17 @@ fn a_text_in_utf16_is_no_binary_document() {
     assert!(is_binary_document(b"BOOKMOBI\0\0\0\x01 and more"));
     assert!(!is_binary_document(b"<html><body>text</body></html>"));
 }
+
+#[test]
+fn many_named_encodings_take_linear_time() {
+    // The CPU time (`ryn_test_rules::cpu`): one move of the text for each `meta` took over 5 s.
+    let head = "<html><head>";
+    let text = format!("{head}{}", "<meta charset=koi8-r>".repeat(200_000));
+    let bytes = ryn_test_rules::cpu::within(
+        std::time::Duration::from_secs(5),
+        "the encoding of 200,000 `meta` elements",
+        move || encode_text_file(text),
+    );
+    let expected = format!("{head}{}", "<meta charset=utf-8>".repeat(200_000));
+    assert!(bytes == expected.as_bytes());
+}

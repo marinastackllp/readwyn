@@ -8,8 +8,8 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use ryn_formats::overlay::clock_value;
 use ryn_formats::refs::Renamed;
 use ryn_formats::{
-    Token, Tokenizer, decode_text_file, is_binary_document, is_html_document, local_name,
-    resolve_href,
+    Token, Tokenizer, decode_text_file, encode_text_file, is_binary_document, is_html_document,
+    local_name, resolve_href,
 };
 use sha1::{Digest, Sha1};
 
@@ -162,7 +162,7 @@ fn clean_names(
             rewrite_css(&text, &item.full, new, &mut resolve)
         };
         if changed != text {
-            *bytes = changed.into_bytes();
+            *bytes = encode_text_file(changed);
         }
     }
     for (old, new) in renamed.iter() {

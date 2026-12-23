@@ -146,3 +146,19 @@ fn an_obfuscated_font_of_a_written_book_keeps_its_bytes() {
     std::io::Read::read_to_end(&mut zip.by_name("OEBPS/a.ttf").unwrap(), &mut written).unwrap();
     assert!(written == font);
 }
+
+#[test]
+fn a_cleaned_document_in_another_encoding_names_utf_8() {
+    let mut page = item("c1", "c1.xhtml", "application/xhtml+xml", "");
+    page.data = b"<?xml version='1.0' encoding='windows-1251'?><html><body onload=\"x()\"><p>\xCF\xF0\xE8\xE2\xE5\xF2</p></body></html>".to_vec();
+    let package = Package {
+        opf_name: "content.opf".into(),
+        items: vec![page],
+        ..Package::default()
+    };
+    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(package.write().unwrap())).unwrap();
+    assert_eq!(
+        entry(&mut zip, "c1.xhtml"),
+        "<?xml version='1.0' encoding='utf-8'?><html><body><p>Привет</p></body></html>"
+    );
+}

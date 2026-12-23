@@ -3,7 +3,7 @@
 use ryn_text::text;
 use std::collections::{HashMap, HashSet};
 
-use ryn_formats::{ChapterText, Token, Tokenizer, decode_text_file, local_name};
+use ryn_formats::{ChapterText, Token, Tokenizer, decode_text_file, encode_text_file, local_name};
 use ryn_parse::{escape, percent};
 use sha2::{Digest, Sha256};
 
@@ -301,7 +301,7 @@ pub fn merge(books: &[MergeBook], options: &MergeOptions) -> Result<Vec<u8>, Con
                 };
                 (kept != text).then(|| {
                     lengths.insert(&item.full, overlay::length(&kept, new_full));
-                    kept.into_bytes()
+                    encode_text_file(kept)
                 })
             } else if rewrite && (item.is_document() || item.is_svg() || item.is_css()) {
                 let text = decode_text_file(source.data(&item.full).map_or(&[][..], |d| d));
@@ -310,7 +310,7 @@ pub fn merge(books: &[MergeBook], options: &MergeOptions) -> Result<Vec<u8>, Con
                 } else {
                     rewrite_markup(&text, new_full, new_full, &mut resolve)
                 };
-                (changed != text).then(|| changed.into_bytes())
+                (changed != text).then(|| encode_text_file(changed))
             } else {
                 None
             };
