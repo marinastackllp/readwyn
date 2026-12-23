@@ -128,7 +128,7 @@ impl ViewState {
     }
 
     pub fn highlights_copy_text(&self) -> Option<String> {
-        let dialog = self.book.highlights.as_ref()?;
+        let dialog = self.shown_highlights()?;
         Some(ryn_api::notebook::annotations_copy_text(
             &dialog.title,
             &dialog.authors,

@@ -260,11 +260,25 @@ impl LibraryWindow {
             return;
         };
         let asked = request.clone();
-        self.call(
+        self.call_result(
             None,
             cx,
             move |backend| actions::select_notebook_book(backend, &request),
-            move |view, detail: BookDetail, cx| {
+            move |view, result: ApiResult<BookDetail>, cx| {
+                let detail = match result {
+                    Ok(detail) => detail,
+                    Err(error) => {
+                        view.state.notices.error(error.message);
+                        let before = view.state.notebook.apply_select_failed(&asked).cloned();
+                        if view.state.screen == Screen::Notebook
+                            && let Some(before) = before
+                            && view.highlight_book() != Some(before.row.id)
+                        {
+                            view.build_highlights(&before, cx);
+                        }
+                        return;
+                    }
+                };
                 let NotebookDetailReply::Show { build_highlights } =
                     view.state.notebook_detail_reply(&asked)
                 else {

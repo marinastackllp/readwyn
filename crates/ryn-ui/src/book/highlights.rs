@@ -41,7 +41,7 @@ impl LibraryWindow {
         let notebook = self.state.screen == Screen::Notebook;
         // On the book screen, the tab starts 18 px under the tabs: the colour chips, or
         // the line of a tab without them (`BookHighlights.dc.html`).
-        let (Some(dialog), Some(shown)) = (&self.annotations, &self.state.book.highlights) else {
+        let (Some(dialog), Some(shown)) = (&self.annotations, self.state.shown_highlights()) else {
             return ui::sm(t)
                 .when(!notebook, |d| d.mt(px(18.)))
                 .child(ryn_text::text!("book-highlights-loading"))
@@ -284,14 +284,14 @@ impl LibraryWindow {
         let beside = order
             .get(at + 1)
             .or_else(|| at.checked_sub(1).and_then(|before| order.get(before)))?;
-        let shown = self.state.book.highlights.as_ref()?;
+        let shown = self.state.shown_highlights()?;
         Some(shown.annotations.get(*beside)?.id.clone())
     }
 
     /// The indexes of the highlights in the order of the list that shows: the placed
     /// highlights by chapter, then those that this copy does not have.
     pub(crate) fn highlight_order(&self) -> Vec<usize> {
-        let Some(shown) = self.state.book.highlights.as_ref() else {
+        let Some(shown) = self.state.shown_highlights() else {
             return Vec::new();
         };
         let notebook = self.state.screen == Screen::Notebook;

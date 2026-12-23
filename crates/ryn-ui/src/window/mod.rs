@@ -530,7 +530,7 @@ impl LibraryWindow {
         self.stop_word_speech(cx);
         self.nav(cx, |s| s.go(screen));
         if loads.highlights
-            && let Some(detail) = self.state.notebook.detail.clone()
+            && let Some(detail) = self.state.notebook.shown_detail().cloned()
         {
             self.build_highlights(&detail, cx);
         }

@@ -67,3 +67,38 @@ fn the_notebook_that_opens_shows_what_a_sync_changed_in_its_book() {
     });
     assert_eq!(note.as_deref(), Some("From the Kobo"));
 }
+
+#[test]
+fn a_book_that_does_not_load_shows_no_highlights_of_the_book_before_it() {
+    let mut cx = TestAppContext::single();
+    let fake = Fake::new(vec![
+        book(1, "Moby-Dick", vec![marked("a", "The whale")]),
+        book(2, "Walden", vec![marked("b", "The pond")]),
+    ]);
+    let details = fake.details.clone();
+    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
+    update(&view, vcx, |v, _, cx| v.go(Screen::Notebook, cx));
+    let walden = details.lock().unwrap().pop().expect("the second book");
+    update(&view, vcx, |v, _, cx| v.select_notebook_book(BookId(2), cx));
+
+    let (named, listed, error) = view.read_with(vcx, |v, _| {
+        let state = &v.state;
+        (
+            state.notebook.book,
+            state.book.highlights_book(),
+            state.notices.is_error,
+        )
+    });
+    assert!(error, "the toast says why");
+    assert_eq!(named, listed, "the header names the book of the highlights");
+    update(&view, vcx, |v, _, cx| v.copy_all_annotations(cx));
+    let copied = vcx
+        .read_from_clipboard()
+        .and_then(|item| item.text())
+        .expect("Copy all copies the shown book");
+    assert!(copied.contains("Moby-Dick"), "{copied}");
+
+    details.lock().unwrap().push(walden);
+    update(&view, vcx, |v, _, cx| v.select_notebook_book(BookId(2), cx));
+    assert_eq!(shown(&view, vcx), ["b"]);
+}

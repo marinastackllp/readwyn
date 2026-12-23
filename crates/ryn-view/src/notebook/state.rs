@@ -590,6 +590,28 @@ impl NotebookState {
         }
     }
 
+    /// The selection `asked` did not load. The Notebook goes back to the book whose detail it
+    /// has, if the list still has it, and gives that detail: the front end builds its
+    /// highlights. `None` if nothing changes.
+    pub fn apply_select_failed(&mut self, asked: &NotebookSelect) -> Option<&BookDetail> {
+        if !self.detail_is_current(asked) {
+            return None;
+        }
+        let books = &self.books;
+        let before = self.detail.as_ref().filter(|detail| {
+            detail.row.id != asked.book && books.iter().any(|row| row.id == detail.row.id)
+        })?;
+        self.book = Some(before.row.id);
+        Some(before)
+    }
+
+    /// The detail of the book that the Notebook shows, if it loaded.
+    pub fn shown_detail(&self) -> Option<&BookDetail> {
+        self.detail
+            .as_ref()
+            .filter(|detail| self.book == Some(detail.row.id))
+    }
+
     pub fn apply_detail(&mut self, detail: BookDetail) {
         self.detail = Some(detail);
     }

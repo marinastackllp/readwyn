@@ -5,7 +5,7 @@
 use ryn_api::{Annotation, BookDetail, BookId};
 
 use super::state::{BookState, BookTarget, NoteEdit};
-use crate::state::ViewState;
+use crate::state::{Screen, ViewState};
 
 /// The book of the highlights dialog, and its annotations in their order.
 #[derive(Debug, Clone, PartialEq)]
@@ -179,6 +179,14 @@ impl ViewState {
         self.show_highlights_of(shown, detail.row.id);
         self.book.highlights = Some(HighlightsDialog::of(detail));
         kept
+    }
+
+    /// The highlights that the screen shows. The Notebook shows no highlights of another book
+    /// than the one that its header names, for example while that book loads.
+    pub fn shown_highlights(&self) -> Option<&HighlightsDialog> {
+        let dialog = self.book.highlights.as_ref()?;
+        (self.screen != Screen::Notebook || self.notebook.book == Some(dialog.book))
+            .then_some(dialog)
     }
 
     /// The current library and the book of the highlights dialog: the target of the
