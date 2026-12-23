@@ -34,6 +34,8 @@ pub struct FindFromSelection {
 pub struct Find {
     pub query: String,
     pub matches: Vec<BookMatch>,
+    /// The serial of the search that gave `matches`: a later search can run already.
+    pub matches_serial: u64,
     pub contexts: HashMap<usize, MatchContext>,
     pub asked: HashSet<usize>,
     pub current: Option<usize>,
@@ -374,6 +376,7 @@ impl ReaderModel {
         if text.trim().is_empty() {
             find.query = String::new();
             find.matches.clear();
+            find.matches_serial = 0;
             find.contexts.clear();
             find.asked.clear();
             find.current = None;
@@ -402,6 +405,7 @@ impl ReaderModel {
         find.searching = false;
         find.query = reply.result.query;
         find.matches = reply.result.matches;
+        find.matches_serial = serial;
         find.contexts.clear();
         find.asked.clear();
         if let Some(chunk) = reply.chunk {
@@ -546,7 +550,6 @@ impl ReaderModel {
     }
 
     pub fn want_contexts(&mut self, rows: Range<usize>) -> Vec<ContextsRequest> {
-        let serial = self.finds_asked.last();
         let Some(find) = &mut self.find else {
             return Vec::new();
         };
@@ -560,7 +563,7 @@ impl ReaderModel {
                     book: self.doc.book.book,
                     matches: find.matches[rows.clone()].to_vec(),
                     rows,
-                    serial,
+                    serial: find.matches_serial,
                 });
             }
         }
@@ -568,10 +571,7 @@ impl ReaderModel {
     }
 
     pub fn apply_contexts(&mut self, rows: Range<usize>, contexts: Vec<MatchContext>, serial: u64) {
-        if !self.finds_asked.is_latest(serial) {
-            return;
-        }
-        if let Some(find) = &mut self.find {
+        if let Some(find) = self.find.as_mut().filter(|f| f.matches_serial == serial) {
             find.contexts.extend(rows.zip(contexts));
         }
     }
