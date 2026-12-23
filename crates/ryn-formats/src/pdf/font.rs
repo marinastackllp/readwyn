@@ -21,7 +21,7 @@ const MAX_FONT_NAME: usize = 256;
 
 /// The most entries of a `Differences` array: a real one has at most 256 names and some codes. Many
 /// fonts can share one array, and each font reads it.
-pub(super) const MAX_DIFFERENCES: usize = 1024;
+const MAX_DIFFERENCES: usize = 1024;
 
 /// The large signs of a TeX maths font are almost 4 em high. Some bitmap fonts have a `FontMatrix`
 /// of 1 and glyphs in pixels: a larger glyph shows such a font, and its size is about one em.
@@ -237,6 +237,38 @@ fn numbers<const N: usize>(doc: &Document, dict: &Dict, key: &[u8]) -> Option<[f
         .filter_map(|o| doc.resolve(o).as_f64())
         .collect();
     numbers.try_into().ok()
+}
+
+/// The bitmap fonts of TeX name a glyph by its code: `a65`.
+fn names_code(name: &[u8], code: usize) -> bool {
+    let letters = name.iter().take_while(|b| b.is_ascii_alphabetic()).count();
+    letters > 0
+        && std::str::from_utf8(&name[letters..])
+            .ok()
+            .and_then(|digits| digits.parse().ok())
+            == Some(code)
+}
+
+pub(super) fn apply_differences(doc: &Document, differences: &[Object], text: &mut [String]) {
+    let mut code: Option<usize> = None;
+    for item in differences.iter().take(MAX_DIFFERENCES) {
+        match doc.resolve(item) {
+            Object::Int(n) => code = usize::try_from(*n).ok(),
+            Object::Name(name) => {
+                if let Some(c) = code
+                    && let Some(slot) = text.get_mut(c)
+                {
+                    match glyph_text(name) {
+                        Some(text) => *slot = text,
+                        None if names_code(name, c) => {}
+                        None => slot.clear(),
+                    }
+                }
+                code = code.map(|c| c + 1);
+            }
+            _ => {}
+        }
+    }
 }
 
 type BuiltinEncoding = Vec<Option<Vec<u8>>>;
@@ -479,19 +511,7 @@ impl Font {
                 }
             }
         }
-        let mut code: Option<usize> = None;
-        for item in differences.unwrap_or_default().iter().take(MAX_DIFFERENCES) {
-            match doc.resolve(item) {
-                Object::Int(n) => code = usize::try_from(*n).ok(),
-                Object::Name(name) => {
-                    if let Some(c) = code.filter(|&c| c < 256) {
-                        text[c] = glyph_text(name).unwrap_or_default();
-                    }
-                    code = code.map(|c| c + 1);
-                }
-                _ => {}
-            }
-        }
+        apply_differences(doc, differences.unwrap_or_default(), &mut text);
         let first = doc
             .get(dict, b"FirstChar")
             .and_then(Object::as_int)

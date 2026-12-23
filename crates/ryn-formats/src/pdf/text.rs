@@ -6,8 +6,8 @@ use super::content::{
     MAX_DOCUMENT_CONTENT, MAX_DOCUMENT_FORM_RUNS, MAX_FORM_BYTES, MAX_PAGE_TEXT, inline_image,
 };
 use super::document::Document;
-use super::encoding::{glyph_text, macroman_char, winansi_char};
-use super::font::MAX_DIFFERENCES;
+use super::encoding::{macroman_char, winansi_char};
+use super::font::apply_differences;
 use super::object::{Dict, Lexer, MAX_OPERANDS, Object, Stream};
 
 /// The nesting of form XObjects, which run by recursion. The text of a deeper form is left out.
@@ -305,19 +305,7 @@ impl Font {
         if base == Some(b"MacRomanEncoding") {
             font.encoding = (0..=255u8).map(|b| simple_char(macroman_char(b))).collect();
         }
-        let mut code: Option<usize> = None;
-        for item in differences.unwrap_or_default().iter().take(MAX_DIFFERENCES) {
-            match doc.resolve(item) {
-                Object::Int(n) => code = usize::try_from(*n).ok(),
-                Object::Name(name) => {
-                    if let Some(c) = code.filter(|&c| c < 256) {
-                        font.encoding[c] = glyph_text(name).unwrap_or_default();
-                    }
-                    code = code.map(|c| c + 1);
-                }
-                _ => {}
-            }
-        }
+        apply_differences(doc, differences.unwrap_or_default(), &mut font.encoding);
         font
     }
 

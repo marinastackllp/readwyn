@@ -93,3 +93,15 @@ fn type3_widths_use_the_font_matrix() {
     assert!((chars[0].width - 0.5).abs() < 1e-9);
     assert!((f.size_scale - 1.0).abs() < 1e-9);
 }
+
+#[test]
+fn a_glyph_name_that_holds_its_code_keeps_the_text_of_the_code() {
+    let f = font(
+        "%PDF-1.4\n1 0 obj << /Type /Font /Subtype /Type3 /FontMatrix [0.012 0 0 0.012 0 0] \
+             /FirstChar 65 /Widths [70 70 70] \
+             /Encoding << /Differences [65 /a65 /a66 /a1] >> >> endobj",
+    );
+    let chars = f.decode(b"ABC");
+    let texts: Vec<&str> = chars.iter().map(|c| c.text.as_ref()).collect();
+    assert_eq!(texts, ["A", "B", ""]);
+}

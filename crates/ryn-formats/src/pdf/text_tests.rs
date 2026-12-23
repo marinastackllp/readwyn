@@ -11,6 +11,16 @@ fn decodes_simple_font_differences() {
 }
 
 #[test]
+fn a_glyph_name_that_holds_its_code_keeps_the_text_of_the_code() {
+    let doc_bytes = b"%PDF-1.4\n1 0 obj << /Type /Font /Subtype /Type3 \
+            /Encoding << /Differences [65 /a65 /a66 /a1] >> >> endobj";
+    let doc = Document::load(doc_bytes).unwrap();
+    let dict = doc.resolve(&Object::Ref(1, 0)).as_dict().unwrap();
+    let font = Font::load(&doc, dict, &mut HashMap::new());
+    assert_eq!(font.decode(b"ABC", usize::MAX), "AB");
+}
+
+#[test]
 fn the_pages_of_a_document_share_their_fonts() {
     let doc = Document::load(
         b"%PDF-1.4\n1 0 obj << /Font << /F << /Subtype /Type1 /ToUnicode 3 0 R >> \
