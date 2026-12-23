@@ -198,6 +198,30 @@ fn a_run_of_words_in_capitals_is_read_as_words() {
 }
 
 #[test]
+fn abbreviations_in_a_list_keep_their_capitals() {
+    for text in [
+        "Troops from the US, UK and France",
+        "the FBI, CIA and police",
+        "HIV/AIDS",
+        "the WHO (UN)",
+    ] {
+        assert_eq!(book_text(text, "en-US"), text);
+    }
+    assert_eq!(book_text("the US & UK", "en-US"), "the US and UK");
+    // A sentence or a quotation in capitals is no list.
+    assert_eq!(book_text("OH, GOD, HELP ME.", "en-US"), "Oh, God, Help Me.");
+    assert_eq!(
+        book_text("‘YES, SIR,’ he said to the FBI, CIA", "en-US"),
+        "‘Yes, Sir,’ he said to the FBI, CIA"
+    );
+    let p = for_kokoro("en-US").expect("phonemizer");
+    let s = p
+        .phonemes(&book_text("the US, UK and France", "en-US"))
+        .expect("phonemes");
+    assert!(s.contains("jˌuˈɛs"), "{s}");
+}
+
+#[test]
 fn a_word_in_capitals_with_an_apostrophe_is_one_word() {
     // A Child's History of England, Project Gutenberg #699: the title page.
     assert_eq!(

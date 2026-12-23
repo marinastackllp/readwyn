@@ -1517,8 +1517,25 @@ fn capitals(text: &str) -> String {
     let upper = |r: &std::ops::Range<usize>| {
         letters(r).count() >= 2 && letters(r).all(|c| c.is_uppercase()) && !numeral(r)
     };
-    // Two words in capitals in one sentence: no end of a sentence between them, except
-    // the full stop of a title ("MRS. BENNET").
+    // The text around `a` and `b`, up to a quotation mark, has no small letter ("“YES,
+    // SIR,” he said"): its commas are no marks of a list of abbreviations.
+    let quote = |i: usize| {
+        let letter = |i: Option<usize>| {
+            i.and_then(|i| chars.get(i))
+                .is_some_and(|c| c.is_alphabetic())
+        };
+        "\"“”„«»".contains(chars[i])
+            || ("'‘’".contains(chars[i]) && !(letter(i.checked_sub(1)) && letter(Some(i + 1))))
+    };
+    let all_capitals = |a: &std::ops::Range<usize>, b: &std::ops::Range<usize>| {
+        let start = (0..a.start).rev().find(|&i| quote(i)).unwrap_or(0);
+        let end = (b.end..chars.len())
+            .find(|&i| quote(i))
+            .unwrap_or(chars.len());
+        !chars[start..end].iter().any(|c| c.is_lowercase())
+    };
+    // Two words in capitals in one sentence: no end of a sentence and no mark of a list
+    // ("the US, UK") between them, except after a title ("MRS. BENNET").
     let title = |r: &std::ops::Range<usize>| {
         let word: String = chars[r.clone()].iter().collect::<String>().to_lowercase();
         matches!(word.as_str(), "mr" | "mrs" | "ms" | "dr" | "st")
@@ -1529,7 +1546,7 @@ fn capitals(text: &str) -> String {
             && (title(a)
                 || !chars[a.end..b.start]
                     .iter()
-                    .any(|c| matches!(c, '.' | '!' | '?')))
+                    .any(|c| ".!?/".contains(*c) || (",;&()–".contains(*c) && !all_capitals(a, b))))
     };
     let mut out = chars.clone();
     for (k, word) in words.iter().enumerate() {
