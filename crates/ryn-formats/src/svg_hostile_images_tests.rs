@@ -30,6 +30,77 @@ fn sec_svg_noise_of_a_billion_octaves_is_too_complex() {
     );
 }
 
+fn with_tile(tile: &str, drawing: &str) -> String {
+    format!(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"100\" height=\"100\">\
+         <pattern id=\"p\" patternUnits=\"userSpaceOnUse\" {tile}>\
+         <rect width=\"10\" height=\"10\"/></pattern>{drawing}</svg>"
+    )
+}
+
+#[test]
+fn sec_svg_pattern_with_a_tile_larger_than_the_memory_is_too_complex() {
+    let filled = "<rect width=\"100\" height=\"100\" fill=\"url(#p)\"/>";
+    let small = "width=\"20\" height=\"20\"";
+    let large = "width=\"100000000\" height=\"100000000\"";
+    let inner: String = with_tile(small, filled)
+        .replace(
+            "width=\"100\" height=\"100\">",
+            "width=\"0.01\" height=\"0.01\">",
+        )
+        .bytes()
+        .map(|b| format!("%{b:02X}"))
+        .collect();
+    for (case, svg) in [
+        ("fill", with_tile(large, filled)),
+        (
+            "stroke",
+            with_tile(large, &filled.replace("fill", "stroke")),
+        ),
+        (
+            "a tile that its transform makes large",
+            with_tile(
+                &format!("{small} patternTransform=\"scale(10000)\""),
+                filled,
+            ),
+        ),
+        (
+            "a tile in a tile",
+            with_tile(
+                large,
+                "<pattern id=\"q\" width=\"1\" height=\"1\">\
+                 <rect width=\"9\" height=\"9\" fill=\"url(#p)\"/></pattern>\
+                 <rect width=\"100\" height=\"100\" fill=\"url(#q)\"/>",
+            ),
+        ),
+        (
+            "a tile of a small image that is drawn large",
+            with_tile(
+                small,
+                &format!(
+                    "<image width=\"100\" height=\"100\" \
+                     href=\"data:image/svg+xml,{inner}\"/>"
+                ),
+            ),
+        ),
+        (
+            "a tile of 14 GB",
+            with_tile("width=\"30000\" height=\"30000\"", filled),
+        ),
+    ] {
+        assert_eq!(
+            check_svg(svg.as_bytes(), crate::MAX_COVER_PIXELS),
+            Err(SvgRefusal::TooComplex),
+            "{case}"
+        );
+    }
+    let svg = with_tile(small, filled);
+    assert_eq!(
+        check_svg(svg.as_bytes(), crate::MAX_COVER_PIXELS),
+        Ok((200, 200))
+    );
+}
+
 #[test]
 fn sec_svg_images_that_name_local_files_are_refused_and_not_drawn() {
     let svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" \
