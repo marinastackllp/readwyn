@@ -104,7 +104,8 @@ pub struct BookEdit {
     pub page_count: Option<Option<u32>>,
     pub genres: Option<Vec<String>>,
     pub tags: Option<Vec<String>>,
-    /// The description as plain text.
+    /// The description in its stored form: HTML, or text as [`stored_description`] gives it.
+    /// Text that a user typed goes through that function, so that a `<` of it stays text.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -371,6 +372,18 @@ pub fn description_text(text: &str) -> String {
         rest = &rest[tag.end..];
     }
     entities::decode_description(out.trim_end())
+}
+
+/// Plain text (typed by a user, or shown in a sheet) as the stored description that
+/// [`description_text`] reads back as this text, without the space around it. Text with a
+/// `<` or with a character reference gets `&amp;`, `&lt;`, and `&gt;`, so no part of it
+/// reads as a tag or decodes again. Any other text stays as it is.
+pub fn stored_description(text: &str) -> String {
+    let text = text.trim();
+    if !text.contains('<') && entities::decode_description(text) == text {
+        return text.to_owned();
+    }
+    ryn_parse::escape::text(text)
 }
 
 /// The elements whose content is code, not text: their content never shows

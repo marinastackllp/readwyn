@@ -111,7 +111,9 @@ pub fn decode_with_offsets(text: &str) -> (String, Vec<usize>) {
 }
 
 fn description_reference(after: &str) -> Option<(char, usize)> {
-    let end = after.find(';').filter(|&end| end <= 10)?;
+    // Only these bytes, not the rest of the text: text with many `&` and no `;` would cost
+    // the square of its length.
+    let end = after.bytes().take(11).position(|b| b == b';')?;
     let name = &after[..end];
     let c = match name {
         "amp" => '&',

@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::details::{parse_page_count, parse_pubdate, parse_series_index};
+use crate::details::{parse_page_count, parse_pubdate, parse_series_index, stored_description};
 use crate::{BookEdit, FacetValue, Genre, MetadataLookup, SeriesRef};
 
 /// The identifiers that "Add identifier" offers, by scheme, with their labels.
@@ -233,7 +233,7 @@ impl EditValues {
             edit.section = Some(v.section);
         }
         if changed(EditField::Description) {
-            edit.description = Some(text(&v.description));
+            edit.description = Some(text(&v.description).as_deref().map(stored_description));
         }
         for (scheme, _) in stored.identifiers.iter().chain(&v.identifiers) {
             if changed(EditField::Identifier(scheme.clone())) {
@@ -464,3 +464,7 @@ pub fn add_name(list: &mut Vec<String>, name: &str) -> bool {
 #[cfg(test)]
 #[path = "edit_form_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "edit_form_description_characters_tests.rs"]
+mod description_characters_tests;

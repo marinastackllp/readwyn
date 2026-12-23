@@ -166,13 +166,15 @@ fn series_number(index: f64) -> String {
 /// The description as HTML. A description with tags keeps only the tags of plain
 /// formatting (`p`, `br`, `i`, `b`, `em`, `strong`), without their attributes, and drops
 /// every other tag; the content of `script` and `style` goes too. Plain text gets a
-/// paragraph for each line.
+/// paragraph for each line, and its character references are decoded first, as the book
+/// page shows them (`ryn_api::details::description_text`).
 pub fn description_html(text: &str) -> String {
     let looks_like_html = text.contains('<') && text.contains('>');
     if looks_like_html {
         return clean_html(text);
     }
-    text.lines()
+    ryn_parse::entities::decode_description(text)
+        .lines()
         .map(str::trim)
         .filter(|l| !l.is_empty())
         .map(|l| format!("<p>{}</p>", escape::xml(l)))
@@ -890,3 +892,7 @@ mod catalogue_log_line_tests;
 #[cfg(test)]
 #[path = "catalogue_regular_files_tests.rs"]
 mod catalogue_regular_files_tests;
+
+#[cfg(test)]
+#[path = "catalogue_description_references_tests.rs"]
+mod catalogue_description_references_tests;
