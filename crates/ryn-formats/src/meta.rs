@@ -6,7 +6,7 @@ use crate::markup::instruction_end;
 use crate::{Cover, Token, Tokenizer, local_name};
 
 /// calibre writes the year 101 for an undefined date, and a published date as local midnight of its
-/// computer in UTC.
+/// computer in UTC. A date with another offset comes from another program, which wrote its own day.
 pub fn normalize_date(text: &str) -> Option<String> {
     normalize_date_at(text, ryn_api::local_offset)
 }
@@ -14,6 +14,10 @@ pub fn normalize_date(text: &str) -> Option<String> {
 fn normalize_date_at(text: &str, offset_at: impl Fn(i64) -> i64) -> Option<String> {
     let text = text.trim();
     if let Some(instant) = Timestamp::parse_rfc3339(text) {
+        let in_utc = ["Z", "z", "+00:00", "-00:00"];
+        if !in_utc.iter().any(|offset| text.ends_with(offset)) {
+            return text.get(..10).and_then(date_part);
+        }
         return date_part(&instant.entered_date(offset_at));
     }
     date_part(text)
