@@ -96,7 +96,6 @@ pub struct Outcome {
 }
 
 impl Outcome {
-    /// One line: the host prints only the last line of this text.
     pub fn summary(&self, id: &str, fault: Option<&str>) -> String {
         let id = match fault {
             Some(fault) => format!("{id} with fault {fault}"),
@@ -107,6 +106,7 @@ impl Outcome {
         match &self.failure {
             None => format!("{word} {id} in {seconds:.1} s"),
             Some((step, reason)) => {
+                let reason = crate::batch::one_line(reason);
                 format!("{word} {id} at step {step:?} in {seconds:.1} s: {reason}")
             }
         }

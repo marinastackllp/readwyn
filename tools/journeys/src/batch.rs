@@ -208,13 +208,17 @@ pub fn not_run_line(label: &str, id: &str, why: &str) -> String {
     format!("{label}: {}", not_run_summary(id, why))
 }
 
-pub fn not_run_summary(id: &str, why: &str) -> String {
-    let why: Vec<&str> = why
-        .lines()
+/// The host prints only the last line of an answer.
+pub fn one_line(text: &str) -> String {
+    text.lines()
         .map(str::trim)
         .filter(|l| !l.is_empty())
-        .collect();
-    format!("NOT RUN {id} ({})", why.join("; "))
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
+pub fn not_run_summary(id: &str, why: &str) -> String {
+    format!("NOT RUN {id} ({})", one_line(why))
 }
 
 const SIGNALLED: &str = "a signal stopped the run";

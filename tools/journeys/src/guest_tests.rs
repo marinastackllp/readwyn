@@ -1002,3 +1002,29 @@ fn a_run_that_saves_the_home_stops_the_command_host_and_writes_the_archive_and_t
         serde_json::json!({"title": "A", "progress": 12.5})
     );
 }
+
+#[test]
+fn a_reason_of_more_lines_keeps_the_verdict_the_journey_and_the_step_in_the_shown_line() {
+    let outcome = Outcome {
+        verdict: Verdict::Fail,
+        failure: Some((
+            "empty home and books".into(),
+            "tar: gzip: stdin: not in gzip format\ntar: Child returned status 1\n\
+             tar: Error is not recoverable: exiting now"
+                .into(),
+        )),
+        took: Duration::from_secs(1),
+    };
+    let summary = outcome.summary("old-data", None);
+    let shown = crate::host::Tally::shown("old-data-0.1.0-1", &summary);
+    let lines = ryn_land::journey::journey_lines(&shown);
+    assert_eq!(lines.len(), 1, "{shown}");
+    assert_eq!(lines[0].id, "old-data");
+    assert_eq!(lines[0].verdict, ryn_land::journey::Verdict::Fail);
+    assert_eq!(
+        summary,
+        "FAIL old-data at step \"empty home and books\" in 1.0 s: \
+         tar: gzip: stdin: not in gzip format; tar: Child returned status 1; \
+         tar: Error is not recoverable: exiting now"
+    );
+}

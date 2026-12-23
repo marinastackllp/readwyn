@@ -7,6 +7,7 @@ use ryn_api::child::{ChildError, run};
 use ryn_incus::{Drive, Incus};
 
 use super::{Image, Section, image};
+use crate::batch::one_line;
 use crate::journey::Result;
 
 pub const STAGE_LIMIT: Duration = Duration::from_secs(600);
@@ -184,15 +185,6 @@ fn mac_call(vm: &str, what: &str, script: &str, limit: Duration) -> Result<()> {
         }
         Err(e) => Err(format!("orchard: {e}")),
     }
-}
-
-/// The runner prints only the last line of a reason.
-pub fn one_line(text: &str) -> String {
-    text.lines()
-        .map(str::trim)
-        .filter(|l| !l.is_empty())
-        .collect::<Vec<_>>()
-        .join("; ")
 }
 
 #[cfg(test)]
