@@ -137,7 +137,7 @@ pub fn safe_url(url: &str, folder: Option<&str>, kind: UrlUse) -> bool {
         })
         .unwrap_or(url.len());
     let head = url[..head_end].to_ascii_lowercase();
-    if ["&#", "&colon", "&tab", "&newline"]
+    if ["&#", "&colon;", "&tab;", "&newline;"]
         .iter()
         .any(|r| head.contains(r))
     {
