@@ -199,7 +199,7 @@ fn a_family_after_thousands_of_records_is_found() {
         .filter(|record| record.name_id() == NameId::new(6))
         .map(|record| record.string(name.string_data()).unwrap().to_string())
         .collect();
-    assert_eq!(postscript, vec!["ZooHostileSans-Regular".to_owned()]);
+    assert_eq!(postscript, vec!["Fonta28d429b80af17c8".to_owned()]);
     assert!(name.name_record().len() < 10);
 }
 

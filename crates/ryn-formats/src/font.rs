@@ -28,8 +28,6 @@ const MAX_FAMILY: usize = 128;
 const MAX_NAME_RECORD: usize = 1024;
 /// The largest ascender, descender, and line gap of a face, in ems.
 const MAX_METRIC_EMS: i32 = 4;
-/// The longest PostScript name: the limit of the OpenType specification.
-const MAX_POSTSCRIPT_NAME: usize = 63;
 
 /// `name` must be in the list: `own_file` puts the table of the app in its place.
 const KEPT_TABLES: [&[u8; 4]; 37] = [
@@ -214,22 +212,11 @@ fn names(data: &[u8]) -> Result<Names, FontError> {
     })
 }
 
+/// The text systems of macOS and Windows find the font of a run by this name.
 fn postscript_name(family: &str, style: &str) -> String {
-    let part =
-        |text: &str| -> String { text.chars().filter(char::is_ascii_alphanumeric).collect() };
-    let mut base = part(family);
-    if base.is_empty() {
-        // Not UI text: a PostScript name of a font, which the UI never shows.
-        base = format!("Font{:016x}", ryn_hash::fnv1a_64(family.as_bytes()));
-    }
-    let style = part(style);
-    let mut name = if style.is_empty() {
-        base
-    } else {
-        format!("{base}-{style}")
-    };
-    name.truncate(MAX_POSTSCRIPT_NAME);
-    name
+    let key = format!("{family}\0{style}");
+    // Not UI text: a PostScript name of a font, which the UI never shows.
+    format!("Font{:016x}", ryn_hash::fnv1a_64(key.as_bytes()))
 }
 
 fn name_table(family: &str, style: &str) -> Vec<u8> {

@@ -164,8 +164,31 @@ fn a_collection_stops_at_the_limit_of_faces() {
     assert_eq!(faces.len(), 2);
 }
 
-/// The rebuilt face stores this name, so the hash must stay.
 #[test]
-fn the_postscript_name_of_a_family_without_ascii_letters_is_its_fnv1a() {
-    assert_eq!(postscript_name("日本", ""), "Font121d7e35a6d3ce91");
+fn each_family_and_style_has_its_own_postscript_name() {
+    let long = "Zoo".repeat(30);
+    let fonts = [
+        ("方正书宋_GBK", "Regular"),
+        ("方正楷体_GBK", "Regular"),
+        ("Literata 明朝", "Regular"),
+        ("日本", "標準"),
+        ("日本", "太字"),
+        ("Zoo-Sans", "Regular"),
+        ("Zoo Sans", "Regular"),
+        ("Zoo", "Sans Regular"),
+        (&long, "Regular"),
+        (&long, "Bold"),
+    ];
+    let names: HashSet<String> = fonts
+        .iter()
+        .map(|(family, style)| postscript_name(family, style))
+        .collect();
+    assert_eq!(names.len(), fonts.len(), "{names:?}");
+    assert!(!names.contains("Literata-Regular"), "{names:?}");
+    assert!(
+        names
+            .iter()
+            .all(|name| name.len() <= 63 && name.chars().all(|c| c.is_ascii_alphanumeric())),
+        "{names:?}"
+    );
 }
