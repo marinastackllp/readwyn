@@ -928,21 +928,18 @@ fn series_number(number: f64) -> String {
 /// newlines, tags are dropped, the content of `script` and `style` elements is dropped
 /// (`ryn_api::details::without_code_elements`), and common entities are decoded. The
 /// text is made in one pass: a text of many lines makes no list of its lines. calibre
-/// keeps a comment as it was given, so a comment that is not HTML
-/// (`ryn_api::details::is_html`) keeps every character: a "<" in it ("<3") is text, not a
-/// tag. The review of a book (the column `goodreads_review`) comes over through it.
+/// keeps a comment as it was given, so a `<` that opens no tag ("<3") is text, and the words
+/// after it stay (`ryn_parse::markup::next_tag`). The review of a book (the column
+/// `goodreads_review`) comes over through it.
 pub fn html_to_text(html: &str) -> String {
-    let markup = ryn_api::details::is_html(html);
     let html = ryn_api::details::without_code_elements(html);
     let mut text = String::new();
     let mut rest: &str = &html;
-    while markup && let Some(start) = rest.find('<') {
-        text.push_str(&rest[..start]);
-        let Some(end) = rest[start..].find('>') else {
-            rest = &rest[start..];
-            break;
-        };
-        let tag = rest[start + 1..start + end].trim().to_ascii_lowercase();
+    while let Some(range) = ryn_parse::markup::next_tag(rest) {
+        text.push_str(&rest[..range.start]);
+        let tag = rest[range.start + 1..range.end - 1]
+            .trim()
+            .to_ascii_lowercase();
         let name = tag
             .trim_start_matches('/')
             .split([' ', '/'])
@@ -951,7 +948,7 @@ pub fn html_to_text(html: &str) -> String {
         if matches!(name, "br" | "p" | "div" | "li") && !text.ends_with('\n') && !text.is_empty() {
             text.push('\n');
         }
-        rest = &rest[start + end + 1..];
+        rest = &rest[range.end..];
     }
     text.push_str(rest);
     let decoded = ryn_parse::entities::decode_comment(&text);
@@ -2264,3 +2261,7 @@ mod values_over_a_record_tests;
 #[cfg(test)]
 #[path = "lib_library_in_use_tests.rs"]
 mod library_in_use_tests;
+
+#[cfg(test)]
+#[path = "lib_bare_bracket_tests.rs"]
+mod bare_bracket_tests;
