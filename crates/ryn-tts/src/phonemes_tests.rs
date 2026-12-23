@@ -606,6 +606,21 @@ fn russian_roman_numerals_money_and_abbreviations_are_read_as_words() {
 }
 
 #[test]
+fn russian_money_takes_the_form_of_a_number_only_directly_after_it() {
+    for (text, read) in [
+        ("Дом стоил 21 тыс. руб.", "Дом стоил 21 тыс. рублей."),
+        ("Дом стоил 2 млн руб.", "Дом стоил 2 млн рублей."),
+        (
+            "в 1 главе он отдал несколько руб.",
+            "в 1 главе он отдал несколько рублей.",
+        ),
+        ("по 1 главе и коп.", "по 1 главе и копеек."),
+    ] {
+        assert_eq!(book_text(text, "ru-RU"), read);
+    }
+}
+
+#[test]
 fn rarer_old_dutch_words_with_y_are_read_with_ij() {
     assert_eq!(
         book_text(

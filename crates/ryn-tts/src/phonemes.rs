@@ -394,6 +394,10 @@ fn russian_words(text: &str) -> String {
             "коп" => Some((["копейка", "копейки", "копеек"], "копейке")),
             _ => None,
         };
+        if money.is_none() {
+            last_number = None;
+            after_po = false;
+        }
         if let Some((forms, dative)) = money
             && chars.get(i) == Some(&'.')
         {
