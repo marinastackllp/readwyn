@@ -9,14 +9,14 @@
 
 #![cfg_attr(not(test), warn(clippy::unwrap_used))]
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use parking_lot::Mutex;
 use ryn_api::ApiError;
 use ryn_host::Host;
 use ryn_secrets::SecretStore;
-use ryn_sync::{PendingAuth, SyncService};
+use ryn_sync::SyncService;
 
 pub mod calls;
 mod goodreads_import;
@@ -27,8 +27,9 @@ pub use services::{default_sync_services, load_developer_keys};
 
 /// The state of the accounts and of the developer keys. `Core` holds it as one field.
 pub struct SyncFields {
-    /// The connection of each service that waits for the browser, by the id of the service.
-    pub(crate) pending_auth: Mutex<HashMap<String, PendingAuth>>,
+    /// Held for each change of a connection that waits for the browser. The connection is in
+    /// the secret store (`sync::keep_started`).
+    pub(crate) pending_auth: Mutex<()>,
     /// The ids of the reading services whose saved developer key did not read: the key in use
     /// is not known (`read_saved_key`).
     pub(crate) unread_keys: Mutex<HashSet<&'static str>>,
@@ -37,11 +38,11 @@ pub struct SyncFields {
 }
 
 impl SyncFields {
-    /// The state before the first connection: no connection waits, and the developer keys of
-    /// `unread_keys` did not read (`load_developer_keys`).
+    /// The state at the start: the developer keys of `unread_keys` did not read
+    /// (`load_developer_keys`).
     pub fn new(unread_keys: HashSet<&'static str>) -> SyncFields {
         SyncFields {
-            pending_auth: Mutex::new(HashMap::new()),
+            pending_auth: Mutex::new(()),
             unread_keys: Mutex::new(unread_keys),
             config_fault: None,
         }

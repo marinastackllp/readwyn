@@ -137,6 +137,7 @@ mod search;
 mod search_match_contexts_limit;
 mod send_to_card;
 mod series;
+mod service_connect_next_holder;
 mod service_key_faults;
 mod service_key_read_holds_no_lock;
 mod service_sync_change_during_the_push;

@@ -74,13 +74,14 @@ pub(crate) fn sync_words(service: &str, error: &SyncError) -> String {
 /// `core-connect-account-first`. If the exchange or the write of the credentials fails, the
 /// start stays, and the user can finish again.
 pub(crate) fn finish_connect(
-    pending_auth: &Mutex<HashMap<String, PendingAuth>>,
+    pending_auth: &Mutex<()>,
     secrets: &dyn SecretStore,
     service: &dyn SyncService,
+    now: Timestamp,
 ) -> ApiResult<()> {
-    let mut pending_auth = pending_auth.lock();
+    let _turn = pending_auth.lock();
     let key = secret_key(service);
-    let Some(pending) = pending_auth.get(service.id()).cloned() else {
+    let Some(pending) = started(secrets, service, now)? else {
         return match secrets.get(&key).map_err(ApiError::other)? {
             Some(_) => Ok(()),
             None => Err(ApiError::invalid(text!(
@@ -95,8 +96,50 @@ pub(crate) fn finish_connect(
     let json = serde_json::to_string(&credentials).map_err(|e| ApiError::other(e.to_string()))?;
     // Tokens go to the Keychain, never to a library data folder.
     secrets.set(&key, &json).map_err(ApiError::other)?;
-    pending_auth.remove(service.id());
+    // The account is connected: a start that stays for its day is no fault of the finish.
+    let _ = secrets.delete(&started_key(service));
     Ok(())
+}
+
+/// How long a started connection waits for its finish, in milliseconds.
+const STARTED_LIFETIME: i64 = 86_400_000;
+
+/// The Keychain key that holds a connection that waits for the browser.
+pub(crate) fn started_key(service: &dyn SyncService) -> String {
+    format!("{}.started-connection", service.id())
+}
+
+/// Keeps the connection that `service` started at `now`, in place of an earlier start. The next
+/// process that holds the libraries can finish it.
+pub(crate) fn keep_started(
+    secrets: &dyn SecretStore,
+    service: &dyn SyncService,
+    pending: &PendingAuth,
+    now: Timestamp,
+) -> ApiResult<()> {
+    let json =
+        serde_json::to_string(&(now, pending)).map_err(|e| ApiError::other(e.to_string()))?;
+    secrets
+        .set(&started_key(service), &json)
+        .map_err(ApiError::other)
+}
+
+/// The connection that [`keep_started`] kept, for [`STARTED_LIFETIME`].
+fn started(
+    secrets: &dyn SecretStore,
+    service: &dyn SyncService,
+    now: Timestamp,
+) -> ApiResult<Option<PendingAuth>> {
+    let key = started_key(service);
+    let stored = secrets.get(&key).map_err(ApiError::other)?;
+    let kept = stored.and_then(|json| serde_json::from_str::<(Timestamp, PendingAuth)>(&json).ok());
+    match kept {
+        Some((at, _)) if now.0.saturating_sub(at.0) > STARTED_LIFETIME => {
+            secrets.delete(&key).map_err(ApiError::other)?;
+            Ok(None)
+        }
+        kept => Ok(kept.map(|(_, pending)| pending)),
+    }
 }
 
 /// The Keychain key that holds a service's credentials.
