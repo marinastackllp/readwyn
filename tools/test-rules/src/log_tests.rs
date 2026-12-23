@@ -43,7 +43,6 @@ fn a_log_that_passed_tests_passes() {
 fn a_log_with_a_failed_test_fails() {
     assert!(check_target(FAIL).is_err());
     assert!(check_binary(FAIL).is_err());
-    // A FAILED result line fails also after an exit line of 0.
     let lying = FAIL.replace("EXIT:101", "EXIT:0");
     assert!(check_binary(&lying).is_err());
 }
@@ -52,7 +51,6 @@ fn a_log_with_a_failed_test_fails() {
 fn a_target_that_passed_0_tests_fails() {
     let err = check_target(NONE_PASSED).unwrap_err();
     assert!(err.contains("0 tests passed"), "{err}");
-    // In a run of many binaries, one binary without tests is normal.
     assert_eq!(check_binary(NONE_PASSED), Ok(0));
 }
 
@@ -60,7 +58,6 @@ fn a_target_that_passed_0_tests_fails() {
 fn a_skip_line_fails() {
     let err = check_target(SKIP).unwrap_err();
     assert!(err.contains("skipped"), "{err}");
-    // A skip line beside passed tests fails too.
     let mixed = PASS.replace("EXIT:0", "skipped: 7zz is missing\nEXIT:0");
     assert!(check_binary(&mixed).is_err());
 }
@@ -236,9 +233,6 @@ test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
     );
 }
 
-/// The start of a run of `ryn_convert` in the form of the log of the group `convert` of
-/// 2026-12-22: a test starts a child test process with a filter, which writes to the same
-/// output.
 const CHILD_START: &str = "\
      Running unittests src/lib.rs (/Users/admin/t/target/repair-tests/debug/deps/ryn_convert-0123abcd)
 running 3 tests
@@ -249,7 +243,6 @@ running 1 test
 
 #[test]
 fn the_result_line_of_a_child_process_ends_no_run() {
-    // The child prints its result line, then the parent aborts (a stack overflow).
     let crashed = format!(
         "{CHILD_START}\
 test a::child ... ok
@@ -262,8 +255,6 @@ error: test failed, to rerun pass `-p ryn-convert --lib`
 "
     );
     assert!(ended_binaries(&crashed).is_empty());
-    // The parent ends after the child: also then the run gives no pass, because the second
-    // line `running` shows a child, whose parts can join the lines of the parent.
     let whole = format!(
         "{CHILD_START}\
 test a::child ... ok
@@ -279,7 +270,6 @@ test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
     assert!(ended_binaries(&whole).is_empty());
 }
 
-/// The start of a run of `ryn_convert` of 3 tests, without a child.
 const RUN_START: &str = "\
      Running unittests src/lib.rs (/Users/admin/t/target/repair-tests/debug/deps/ryn_convert-0123abcd)
 
@@ -287,7 +277,6 @@ running 3 tests
 test a::first ... ok
 ";
 
-/// The end of a run of 3 tests in which `a::q` failed.
 const FAILED_END: &str = "
 failures:
     a::q
@@ -295,10 +284,6 @@ failures:
 test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.10s
 ";
 
-/// The second review of the repair of the owner finding
-/// `owner-repair-finding-of-a-test-that-no-longer-runs-never-ends-any`: in each of these
-/// forms, a part of a child joins the line `FAILED` of the parent, `failed_tests` does not
-/// name `ryn_convert a::q`, and the run must give no pass.
 #[test]
 fn each_form_of_a_part_of_a_child_before_a_failed_line_ends_no_run() {
     let forms = [
@@ -353,8 +338,6 @@ fn each_form_of_a_part_of_a_child_before_a_failed_line_ends_no_run() {
     }
 }
 
-/// Runs that libtest calls good give a pass: an ignored test with a reason, a test that
-/// should panic, CRLF lines, a doc test, and no test.
 #[test]
 fn a_run_that_libtest_calls_good_ended() {
     let runs = [
@@ -380,17 +363,11 @@ fn a_run_that_libtest_calls_good_ended() {
         let ended = ended_binaries(log);
         assert_eq!(ended.len(), 1, "{ended:?}: {log}");
     }
-    // A run with a failed test gives no pass, also when each of its lines is whole.
     let failed = format!("{RUN_START}test a::q ... FAILED\ntest a::c ... ok\n{FAILED_END}");
     assert_eq!(failed_tests(&failed), ["ryn_convert a::q"]);
     assert!(ended_binaries(&failed).is_empty());
 }
 
-/// The third review of the repair of the owner finding
-/// `owner-repair-finding-of-a-test-that-no-longer-runs-never-ends-any`: in each of these
-/// forms, a part of another process hides or replaces the line `FAILED` of `a::q`, or a crash
-/// comes after a whole result line, and `failed_tests` does not name `ryn_convert a::q`. A
-/// run gives no pass, because libtest did not call it good, or because a line shows an abort.
 #[test]
 fn each_form_of_a_hidden_failure_or_a_crash_ends_no_run() {
     let panic_with = |message: &str| {
@@ -463,8 +440,6 @@ fn each_form_of_a_hidden_failure_or_a_crash_ends_no_run() {
 
 #[test]
 fn a_test_line_that_joins_the_line_of_a_child_ends_no_run() {
-    // The line of the child joins the line `FAILED` of the parent, so `failed_tests` cannot
-    // name the failed test.
     let glued = format!(
         "{CHILD_START}\
 test a::child ... test a::still_fails ... FAILED
@@ -483,7 +458,6 @@ test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; 
         ["ryn_convert a::child ... test a::still_fails"]
     );
     assert!(ended_binaries(&glued).is_empty());
-    // A test line that the child cut before its result.
     let cut = format!(
         "{CHILD_START}\
 test a::child ... 
@@ -503,7 +477,6 @@ test a::one ... ok
 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 41 filtered out
 ";
     assert!(ended_binaries(filtered).is_empty());
-    // A result line whose sums are not the number of the tests of the run.
     let short = "\
      Running unittests src/lib.rs (target/debug/deps/ryn_core-0123abcd)
 running 4 tests
