@@ -1,5 +1,4 @@
-//! The changes that a Mac queues while the server of another Mac cannot be reached
-//! (`docs/engine/server.md`, "When the server cannot be reached").
+//! The changes that a Mac queues while the server of another Mac cannot be reached.
 //!
 //! The client keeps them in its queue file, and the flush sends each one with
 //! [`crate::calls::OfflineCalls::send_queued`].
@@ -84,7 +83,7 @@ pub enum Queued {
     /// The close of the reading of a book on the server: before the first page that
     /// waits of a reading that went on without the server, and when that reading ends.
     /// The server writes the time read up to the drop of the connection, and the pages
-    /// that wait add none (`docs/reading/time.md`).
+    /// that wait add none (`docs/information/reader.md`, "Reading time").
     Close { library: LibraryId, book: BookId },
 }
 

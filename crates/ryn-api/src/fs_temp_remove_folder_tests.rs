@@ -1,5 +1,5 @@
 //! The removal of a folder in one durable step, and the sweep of a folder that a stopped
-//! removal renamed (`docs/storage.md`, "Faults of the computer").
+//! removal renamed.
 
 use super::*;
 

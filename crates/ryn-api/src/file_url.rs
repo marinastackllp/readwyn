@@ -1,5 +1,5 @@
 //! `file://` URLs: the form in which the system and a second start of the app name a
-//! book file (`docs/reading/reader.md`, "A book file from the desktop").
+//! book file.
 //!
 //! On Unix, a path is bytes, and each byte that is not plain becomes `%XX`. On Windows, a
 //! path is WTF-16: the URL holds its WTF-8 bytes, so a name with an unpaired surrogate

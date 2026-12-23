@@ -1,5 +1,4 @@
-//! What a screen reader hears of the server and of the levels (`docs/ui/accessibility.md`,
-//! "The robots").
+//! What a screen reader hears of the server and of the levels.
 
 use super::*;
 

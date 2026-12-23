@@ -1,7 +1,7 @@
-//! The system that the app runs on, and the words of its texts (`docs/platforms/linux.md`,
-//! "Words"). The texts are written for macOS: "this Mac". On every system other than
-//! macOS, the computer is "this computer", and a text that names a Mac names a computer:
-//! Readwyn cannot know that another computer is a Mac.
+//! The system that the app runs on, and the words of its texts. The texts are written for
+//! macOS: "this Mac". On every system other than macOS, the computer is "this computer",
+//! and a text that names a Mac names a computer: Readwyn cannot know that another computer
+//! is a Mac.
 //!
 //! [`text`], [`words`], and [`words_of`] change "Mac" to "computer" in an English text on
 //! every system other than macOS. A message chooses its words by `$system` instead
@@ -18,7 +18,7 @@ use parking_lot::Mutex;
 pub const MAC: bool = cfg!(target_os = "macos");
 
 /// The value of the argument `$system` of a message on this system: "mac", "windows", or
-/// "linux" (`docs/ui/text.md`, "Arguments").
+/// "linux".
 pub const NAME: &str = ryn_text::SYSTEM;
 
 /// `text` in the words of this system: as written on macOS, with "computer" in place of

@@ -87,8 +87,8 @@ pub enum AddStep {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum SkipReason {
-    /// A comic archive without a page image (`docs/reading/comics.md`). "Add books" puts it
-    /// in `AddReport::skipped`, not in `failed`, and the toast says `import-no-pages`:
+    /// A comic archive without a page image. "Add books" puts it in `AddReport::skipped`,
+    /// not in `failed`, and the toast says `import-no-pages`:
     /// "Skipped “NAME”: it has no page images."
     NoPages,
 }

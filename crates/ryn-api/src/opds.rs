@@ -1,6 +1,5 @@
 //! The OPDS catalogue of the server of this Mac: the reader apps that may open it, and
-//! the strings that Settings › Other devices › Reader apps shows. `docs/engine/server.md`,
-//! "Reader apps", gives the rules.
+//! the strings that Settings › Other devices › Reader apps shows.
 
 use serde::{Deserialize, Serialize};
 
@@ -47,7 +46,7 @@ pub struct ReaderApps {
     pub apps: Vec<ReaderApp>,
     /// The other names of this Mac that the catalogue answers, besides an IP address,
     /// `localhost`, a `.local` name, and a name without a dot: lower case, in the order
-    /// that the owner typed them (`docs/engine/server.md`, "Reader apps").
+    /// that the owner typed them.
     #[serde(default)]
     pub names: Vec<String>,
 }

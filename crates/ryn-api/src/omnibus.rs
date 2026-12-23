@@ -1,6 +1,5 @@
-//! EPUB merge and split (`docs/conversion/epub-merge-split.md`): the requests of the merge sheet
-//! and the split sheet, the table of contents that the split sheet shows, and the
-//! defaults of the merge sheet.
+//! EPUB merge and split: the requests of the merge sheet and the split sheet, the table of
+//! contents that the split sheet shows, and the defaults of the merge sheet.
 
 use serde::{Deserialize, Serialize};
 
@@ -71,7 +70,7 @@ pub struct SplitEntry {
 pub struct SplitOutline {
     pub entries: Vec<SplitEntry>,
     pub words: u64,
-    /// The words of one estimated page (`docs/features.md` row 6).
+    /// The words of one estimated page.
     pub words_per_page: u64,
 }
 

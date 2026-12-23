@@ -2,7 +2,6 @@
 //! is on them, the change counts of both directions, the record of each applied sync, the
 //! devices that synced with the libraries, the "Left out" rows of a review, and the book file
 //! on a device.
-//! `docs/features.md` rows 7, 8, and 10 tell what the user sees.
 
 use std::path::PathBuf;
 
@@ -16,9 +15,8 @@ pub enum DeviceConnection {
     /// The device is a USB drive: a Kobo in USB mode.
     #[default]
     Usb,
-    /// The device shows its files over MTP on USB: a Kindle of 2024 and later
-    /// (`docs/devices/kindle.md`, "Kindles that connect over MTP"). Readwyn works on a
-    /// mirror of the device in the app folder.
+    /// The device shows its files over MTP on USB: a Kindle of 2024 and later.
+    /// Readwyn works on a mirror of the device in the app folder.
     Mtp,
 }
 
@@ -66,8 +64,7 @@ pub enum DeviceKind {
     Kindle,
     /// A Tolino of the Android line (firmware 1.x to 16.x). The device keeps its reading
     /// data inside the device, where a computer cannot reach it. Readwyn sends books to it,
-    /// removes books from it, and reads the highlights and notes of its file `notes.txt`
-    /// (`docs/devices/kobo.md`, "The Android Tolinos").
+    /// removes books from it, and reads the highlights and notes of its file `notes.txt`.
     AndroidTolino,
 }
 
@@ -94,7 +91,7 @@ impl DeviceKind {
 }
 
 /// A part of e-reader support that a connected device can lack. The Sync screen lists
-/// each one that the device lacks, with the reason (`docs/devices/kindle.md`).
+/// each one that the device lacks, with the reason.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum DeviceFeature {
@@ -109,7 +106,7 @@ pub enum DeviceFeature {
     TimeSpent,
     ProgressToDevice,
     /// The reading status, the rating, and the time read from Readwyn to the device. A
-    /// Kobo whose database Readwyn does not know takes none of them (`docs/devices/kobo.md`).
+    /// Kobo whose database Readwyn does not know takes none of them.
     ReadingToDevice,
     /// Highlight colours: a device without them shows every highlight in one colour.
     HighlightColors,
@@ -254,7 +251,7 @@ pub struct KnownDevice {
 }
 
 /// A backup of the files of an e-reader on this Mac: the folder `kobo-backups/<name>` of
-/// the app folder (`docs/storage.md`, "kobo-backups/").
+/// the app folder.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DeviceBackup {
     /// The name of the folder of the backup: `2026-10-03T20-19-47Z-kindle.1a2b3c4d`.
@@ -387,7 +384,7 @@ pub enum DeviceFileFormat {
     /// A KEPUB (`.kepub.epub`).
     Kepub,
     Epub,
-    /// A comic (`.cbz`, `docs/reading/comics.md`).
+    /// A comic (`.cbz`).
     Cbz,
     /// A MOBI book for a Kindle (`.mobi`, `.azw`, `.azw3`, `.prc`).
     Mobi,
@@ -614,7 +611,7 @@ pub struct DeviceContents {
     #[serde(default)]
     pub registered: Option<RegisteredDevice>,
     /// The library books whose file is on the device and that the device has not added
-    /// to its database yet: a Kobo adds them after the eject (`docs/devices/kobo.md`).
+    /// to its database yet: a Kobo adds them after the eject.
     #[serde(default)]
     pub not_yet_added: u32,
 }
@@ -649,9 +646,8 @@ pub struct DeviceOptions {
     pub kindle_content_type: KindleContentType,
 }
 
-/// The content type of a MOBI that Readwyn sends to a Kindle: the value of EXTH 501
-/// (`docs/devices/kindle.md`, "Sending books"). The Kindle lists an `EBOK` under "Books"
-/// and a `PDOC` under "Documents".
+/// The content type of a MOBI that Readwyn sends to a Kindle: the value of EXTH 501.
+/// The Kindle lists an `EBOK` under "Books" and a `PDOC` under "Documents".
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum KindleContentType {

@@ -1,5 +1,5 @@
 //! The time left to read, at the reading speed of the user, and the time that an average
-//! reader takes for a book. `docs/reading/time.md` gives the model.
+//! reader takes for a book.
 
 use serde::{Deserialize, Serialize};
 
@@ -29,7 +29,7 @@ pub const DEFAULT_WORDS_PER_MINUTE: f64 = 250.0;
 /// The default speed counts as this many minutes of reading in the average, so a short
 /// history moves the speed a little and a long one decides it.
 pub const DEFAULT_WEIGHT_MINUTES: f64 = 10.0;
-/// The speed of a comic without a history, in pages per minute (`docs/reading/comics.md`).
+/// The speed of a comic without a history, in pages per minute.
 pub const DEFAULT_PAGES_PER_MINUTE: f64 = 2.0;
 /// The reading speed in words per minute: the measured words and time, averaged with the
 /// default speed weighted as [`DEFAULT_WEIGHT_MINUTES`] of reading.
@@ -80,9 +80,9 @@ pub fn average_reader_seconds(words: Option<u64>, pages: Option<u32>, comic: boo
 }
 
 /// The time to read the rest of a book, for the book screen: the word count of the book
-/// (`docs/features.md` row 6) times the share not read yet (`100 − percent read`), at
-/// `wpm`, the speed of the library. If the book has no word count, the estimate of the
-/// device ([`BookDetail::rest_of_book_estimate_seconds`]). `None` for a finished book.
+/// times the share not read yet (`100 − percent read`), at `wpm`, the speed of the library.
+/// If the book has no word count, the estimate of the device
+/// ([`BookDetail::rest_of_book_estimate_seconds`]). `None` for a finished book.
 pub fn book_time_left(detail: &BookDetail, wpm: f64) -> Option<u64> {
     let percent = detail.row.percent_read.unwrap_or(0.0);
     if detail.row.status == Some(ReadingStatus::Read) || percent >= 100.0 {

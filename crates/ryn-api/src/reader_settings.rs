@@ -1,5 +1,5 @@
 //! The reader settings: the fonts, the spacing, the margins, the styles of the Text panel,
-//! the page turn, the page theme, and the view (`docs/reading/reader.md`).
+//! the page turn, the page theme, and the view.
 
 use serde::{Deserialize, Serialize};
 
@@ -65,8 +65,8 @@ impl ReaderFont {
     }
 }
 
-/// A font that the reader added to the Text panel: all the files of one family
-/// (`docs/reading/reader.md`, "Added fonts"). Fonts belong to one Mac, as the reader settings do.
+/// A font that the reader added to the Text panel: all the files of one family.
+/// Fonts belong to one Mac, as the reader settings do.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AddedFont {
     /// The number of the family: [`ReaderFont::Added`] holds it.
@@ -319,7 +319,7 @@ pub enum PageTheme {
     Sepia,
     Dark,
     /// Pure black on pure white, or pure white on pure black, in the scheme of the app.
-    /// Stronger contrast chooses it (`docs/ui/accessibility.md`).
+    /// Stronger contrast chooses it.
     HighContrast,
 }
 
@@ -365,8 +365,8 @@ impl ReadingView {
 
 /// The reader settings. They apply to every book, and they belong to each Mac:
 /// `settings.json` holds them under `reader`. They include the style that the user chose
-/// last (`style`), also while the values differ from it (`docs/reading/reader.md`,
-/// "Styles"), and the view (`view`: `pages` or `scroll`, [`ReadingView`]).
+/// last (`style`), also while the values differ from it, and the view
+/// (`view`: `pages` or `scroll`, [`ReadingView`]).
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ReaderSettings {

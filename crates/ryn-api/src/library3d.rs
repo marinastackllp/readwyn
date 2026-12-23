@@ -1,5 +1,5 @@
 //! The 3D library: the genres of its sections, the section of a book, and the data of
-//! each book that the scene draws (`docs/library/3d.md`).
+//! each book that the scene draws.
 //!
 //! `ryn-library3d` holds the rules that choose the primary genre of a book. This module
 //! holds only the types that the backend and the UI share.
@@ -250,8 +250,7 @@ impl FromStr for Genre {
 /// genre that the owner chose in Edit details ("Section in the 3D library").
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BookSection {
-    /// The genre of the rules of `docs/library/3d.md`, "Genres", without the owner's
-    /// choice.
+    /// The genre of the rules of `ryn-library3d`, without the owner's choice.
     pub automatic: Genre,
     /// The genre that the owner chose. `None` means automatic.
     pub chosen: Option<Genre>,
@@ -335,7 +334,7 @@ pub struct Library3dBook {
     pub percent_read: Option<f32>,
     /// The first language of the book as stored (an ISO 639-2 code such as `eng`, or
     /// another code that the book file gave). The spine title takes its direction from
-    /// it (`docs/library/3d.md`, "Real covers and spines").
+    /// it.
     #[serde(default)]
     pub language: Option<String>,
     /// The width divided by the height of the printed spine image of the book (a spine
@@ -360,7 +359,7 @@ pub const SPINE_IMAGE_WIDTH: u32 = 64;
 /// pixels. Row 0 is the head of the spine.
 pub const SPINE_IMAGE_HEIGHT: u32 = 512;
 
-/// The kind of a spine image (`docs/library/3d.md`, "Real covers and spines").
+/// The kind of a spine image.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum SpineKind {
@@ -388,8 +387,7 @@ pub struct Library3dSpine {
     pub image: Vec<u8>,
 }
 
-/// Where the spine image of a book comes from. The record `spine_set` keeps it
-/// (`docs/storage.md`).
+/// Where the spine image of a book comes from. The record `spine_set` keeps it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum SpineOrigin {
@@ -449,9 +447,9 @@ pub struct Library3dSettings {
     /// The state of each library, by library ID.
     #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub libraries: std::collections::BTreeMap<String, Library3dState>,
-    /// True after the user said yes to the download of the materials (`docs/library/3d.md`,
-    /// "Assets"): a library that needs more files then downloads them without a question.
-    /// "Remove…" sets it back to false.
+    /// True after the user said yes to the download of the materials: a library
+    /// that needs more files then downloads them without a question. "Remove…" sets it back
+    /// to false.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub materials: bool,
 }
@@ -495,8 +493,8 @@ pub struct Library3dState {
     pub shown: Option<String>,
 }
 
-/// The materials of the 3D library on this computer (`docs/library/3d.md`, "Assets"): the
-/// textures and the models that the scenes use, downloaded for the tiers of the libraries.
+/// The materials of the 3D library on this computer: the textures and the models that
+/// the scenes use, downloaded for the tiers of the libraries.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Library3dMaterials {
     /// The folder of the downloaded files: the root of the assets of the scene.

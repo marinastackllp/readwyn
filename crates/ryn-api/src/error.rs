@@ -18,7 +18,7 @@ pub enum ErrorKind {
     /// The level of this Mac does not allow the change.
     Forbidden,
     /// Any other error. A kind of a newer version that this version does not know reads
-    /// as `Other`, so the reply still reads (`docs/engine/server.md`, "Versions").
+    /// as `Other`, so the reply still reads.
     #[serde(other)]
     Other,
 }
@@ -28,19 +28,17 @@ pub enum ErrorKind {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum ErrorMark {
-    /// The server refused the call before it ran: the call changed nothing
-    /// (`docs/engine/server.md`, "The drain").
+    /// The server refused the call before it ran: the call changed nothing.
     NotRun,
     /// The call ran until the process gave up the libraries: it may have done a part of its
     /// work.
     LibrariesClosed,
     /// The server does not know the call: the app is newer than the server. The call did
-    /// not run, and the connection goes on (`docs/engine/server.md`, "Versions").
+    /// not run, and the connection goes on.
     UnknownCall,
     /// A file of the app reads but does not parse: a newer version wrote it, or it is
     /// damaged (`ryn_core::config::unreadable_file_error`). The app keeps the file as it is,
-    /// and Settings can offer to reset it (`docs/storage.md`, "A reset of a file that does
-    /// not parse").
+    /// and Settings can offer to reset it.
     FileDoesNotParse,
     /// A mark of a newer version that this version does not know.
     #[serde(other)]

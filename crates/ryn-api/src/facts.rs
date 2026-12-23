@@ -1,6 +1,6 @@
 //! Where the details of a book come from: the origin of the book, the last metadata
 //! fetch, and the review on each reading service. The Details tab of the book screen
-//! shows them (`docs/features.md` row 15).
+//! shows them.
 
 use serde::{Deserialize, Serialize};
 

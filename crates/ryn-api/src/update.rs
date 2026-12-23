@@ -1,5 +1,5 @@
-//! The notice of a new version on Linux (`docs/platforms/linux.md`, "Updates"): the card in the
-//! sidebar that says that a new package of the app or of a Linux server is out.
+//! The notice of a new version on Linux: the card in the sidebar that says that a new
+//! package of the app or of a Linux server is out.
 
 use serde::{Deserialize, Serialize};
 

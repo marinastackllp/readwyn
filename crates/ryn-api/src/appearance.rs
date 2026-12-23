@@ -20,7 +20,7 @@ impl Scheme {
         match self {
             Scheme::Light => ryn_text::text!("appearance-light"),
             Scheme::Dark => ryn_text::text!("appearance-dark"),
-            // Linux: "Match the system" (`docs/platforms/linux.md`, "Words").
+            // Linux: "Match the system".
             Scheme::System => ryn_text::text!("appearance-system"),
         }
     }
@@ -72,8 +72,7 @@ impl Accent {
 
 /// The appearance of the app on this Mac: the colour scheme, the accent, and the
 /// options of the library, for example "Show covers larger" (`larger_covers`) and "Group
-/// series" (`group_series`, `docs/library/view.md`, "Group series"). `settings.json` holds
-/// them under `appearance`.
+/// series" (`group_series`). `settings.json` holds them under `appearance`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Appearance {
@@ -92,11 +91,9 @@ pub struct Appearance {
     pub group_series: bool,
     /// The accessibility choices.
     pub accessibility: Accessibility,
-    /// The user muted the music of year in review (`docs/reading/stats.md`, "The story
-    /// plays").
+    /// The user muted the music of year in review.
     pub story_muted: bool,
-    /// The last shape of the image of a review: Wide, else Portrait (`docs/features.md`,
-    /// "Share a review").
+    /// The last shape of the image of a review: Wide, else Portrait.
     pub review_image_wide: bool,
 }
 
@@ -158,8 +155,9 @@ fn changed<T: PartialEq>(stored: T, shown: T, chosen: T) -> T {
     if chosen == shown { stored } else { chosen }
 }
 
-/// The sizes of Larger text (`docs/ui/accessibility.md`, "Larger text"): the whole UI and
-/// the default text size of the reader grow by the zoom of the size.
+/// The sizes of Larger text: the whole UI and the default text size of the reader grow by
+/// the zoom of the size. No other control changes the size of the UI
+/// (`docs/information/accessibility.md`, "Decisions of the owner").
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, PartialOrd, Ord)]
 pub enum LargerText {
     #[default]
@@ -220,9 +218,8 @@ impl LargerText {
     }
 }
 
-/// The accessibility choices of this computer (`docs/ui/accessibility.md`). A choice of
-/// `None` follows the matching setting of the system. The settings file holds them in
-/// the form of [`StoredAccessibility`].
+/// The accessibility choices of this computer. A choice of `None` follows the matching
+/// setting of the system. The settings file holds them in the form of [`StoredAccessibility`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(from = "StoredAccessibility", into = "StoredAccessibility")]
 pub struct Accessibility {

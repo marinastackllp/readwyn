@@ -166,7 +166,7 @@ impl Level {
     }
 
     /// True if this level sees stats: stats are reading data, and a Guest device does
-    /// not see them (`docs/reading/stats.md`).
+    /// not see them.
     pub fn sees_stats(self) -> bool {
         self != Level::Guest
     }
@@ -302,20 +302,17 @@ pub struct ServerStatus {
     /// The server runs in a process of its own (the background server or the headless
     /// server), so it keeps running after the app quits. False for the server in the app.
     pub background: bool,
-    /// The process ID of the command host (`readwyn --cli-host`, `docs/engine/cli.md`, "The
-    /// command host"), if the command host holds the libraries. `None` for the app, the
-    /// background server, and the headless server.
+    /// The process ID of the command host (`readwyn --cli-host`), if the command host
+    /// holds the libraries. `None` for the app, the background server, and the headless server.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub command_host: Option<u32>,
     /// Sharing pauses: this Mac is on a network that the user did not share on. The
-    /// server does not listen on the network until the user shares on it
-    /// (`docs/engine/server.md`, "Sharing pauses on another network").
+    /// server does not listen on the network until the user shares on it.
     #[serde(default)]
     pub network_paused: bool,
     /// The file of this Mac whose message `listen_error` gives, if the file reads but does
-    /// not parse: Settings offers "Reset…" for it (`docs/storage.md`, "A reset of a file that
-    /// does not parse"). A file of a newer version that this version does not know reads
-    /// as `None`.
+    /// not parse: Settings offers "Reset…" for it. A file of a newer version
+    /// that this version does not know reads as `None`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[serde(deserialize_with = "crate::newer::known_or_none")]
     pub damaged: Option<DamagedFile>,
@@ -323,7 +320,7 @@ pub struct ServerStatus {
 
 /// A file of the app of this computer that reads but does not parse (a newer version wrote
 /// it, or it is damaged), and that a reset moves aside: the app then starts that part again
-/// with the defaults (`docs/storage.md`, "A reset of a file that does not parse").
+/// with the defaults.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum DamagedFile {
@@ -448,7 +445,7 @@ pub struct PairRequest {
     /// The network address that the request came from.
     pub address: String,
     /// The pairing number: 6 digits that the Mac that asks shows too. The owner allows
-    /// the request only if the two numbers match (`docs/engine/server.md`, "Pairing").
+    /// the request only if the two numbers match.
     pub number: String,
     pub at: Timestamp,
 }
@@ -531,7 +528,7 @@ impl PairRequest {
 }
 
 /// "Allow only if <name> shows the same number.": the check of a pairing number on the
-/// Mac that `name` does not name (`docs/engine/server.md`, "Ask to pair").
+/// Mac that `name` does not name.
 pub fn same_number(name: &str) -> String {
     ryn_text::text!("server-same-number", name = name)
 }
@@ -618,17 +615,17 @@ pub struct Connection {
     /// pairing code with `ryn-server code` (`PairHeadless.dc.html`).
     pub headless: bool,
     /// The pairing number of the request to pair that waits (state `Waiting`): 6 digits
-    /// that the other Mac shows with the request too (`docs/engine/server.md`, "Pairing").
+    /// that the other Mac shows with the request too.
     pub pairing_number: Option<String>,
     /// Set if this Mac closed the connection before it sent anything: the device at the
     /// address showed another key than the key that this Mac pinned, or than the key of
-    /// the server that took the request to pair (`docs/engine/server.md`, "The pinned server
-    /// key"). [`Connection::message_note`] says so under the message.
+    /// the server that took the request to pair. [`Connection::message_note`] says so under
+    /// the message.
     pub sent_nothing: bool,
     /// The server ID of the pinned key that refused the device at the address: set with
     /// [`Connection::sent_nothing`] if this Mac paired with that server. Settings then
     /// offers "Forget <name>…", which deletes that pin (`Backend::forget_server`,
-    /// `PairWrongServer.dc.html`, `docs/engine/server.md`, "The pinned server key").
+    /// `PairWrongServer.dc.html`).
     pub refused_pin: Option<String>,
 }
 
@@ -823,8 +820,7 @@ pub fn size_value_and_unit(label: &str) -> Option<(&str, &str)> {
 /// A book whose queued change the server of another Mac refused for good when the queue
 /// went: the book or the highlight is gone, the level of this Mac does not allow the
 /// change, or the change is not valid. The change left the queue, so the app loads the book
-/// again from the server and names it in one toast (`docs/features.md`, "Optimistic
-/// changes").
+/// again from the server and names it in one toast.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RefusedBook {
     pub library: crate::LibraryId,

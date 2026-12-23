@@ -1,5 +1,5 @@
 //! Comics: the page list of a comic archive, its reading direction, and the comic that
-//! the page reader opens (`docs/reading/comics.md`).
+//! the page reader opens.
 
 use serde::{Deserialize, Serialize};
 

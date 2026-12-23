@@ -1,7 +1,7 @@
 //! Why a file did not convert to EPUB 3, and what a conversion in part left out: codes with
-//! their values, which the library log stores (`docs/storage.md`, "Log"). The UI translates
-//! a code when it shows it ([`ConversionFailure::message`], [`ConversionNote::message`]). A
-//! code of a newer version reads as `Other`, which shows a general message.
+//! their values, which the library log stores. The UI translates a code when it shows it
+//! ([`ConversionFailure::message`], [`ConversionNote::message`]). A code of a newer version
+//! reads as `Other`, which shows a general message.
 
 use serde::{Deserialize, Serialize};
 

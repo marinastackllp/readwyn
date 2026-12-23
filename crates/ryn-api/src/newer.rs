@@ -1,7 +1,7 @@
 //! The reads of a value of a newer version on the wire: a field of a row, of a detail, or
 //! of a job that this version does not know does not make the whole reply unreadable
-//! (`docs/engine/server.md`, "Versions"). A strict read stays strict: only the fields that
-//! name these helpers fall back.
+//! (`docs/information/server.md`, "A change of the protocol"). A strict read stays strict:
+//! only the fields that name these helpers fall back.
 
 use serde::{Deserialize, Deserializer};
 

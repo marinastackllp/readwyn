@@ -1,5 +1,5 @@
 //! Library health: the duplicates of a library, the checks of its details and files, and
-//! the review of "Add books" (`docs/library/health.md`).
+//! the review of "Add books".
 
 use std::path::PathBuf;
 
@@ -286,8 +286,7 @@ impl DetailField {
     ];
 
     /// True if the metadata sources give the field, so a fetch can fill it. They give no
-    /// publisher, no published date, and no language (`docs/library/health.md`, "Bulk
-    /// fetches").
+    /// publisher, no published date, and no language.
     pub fn fetched(self) -> bool {
         !matches!(
             self,
@@ -370,8 +369,8 @@ pub const MAX_GROUPS: usize = 200;
 /// so.
 pub const MAX_FINDINGS: usize = 500;
 /// A cover lower than this, in pixels, is small ([`Check::SmallCover`]): the height of the
-/// book-screen thumbnail (`docs/storage.md`). The review of "Fetch missing details" warns
-/// of a found cover lower than this.
+/// book-screen thumbnail. The review of "Fetch missing details" warns of a found cover lower
+/// than this.
 pub const SMALL_COVER: u32 = 870;
 
 /// One finding of a check: a book and what is wrong with it.

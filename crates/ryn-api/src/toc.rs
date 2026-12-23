@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 /// The most levels of a table of contents. Real tables of contents nest a few levels. A
 /// deeper entry goes on the deepest level, so a view never indents an entry by a depth
-/// that a book or another server chose without a bound (`docs/security.md`). The reader
+/// that a book or another server chose without a bound. The reader
 /// applies it to the table of a book, and the client of another server to the table that
 /// the server sends.
 pub const MAX_TOC_DEPTH: u32 = 64;

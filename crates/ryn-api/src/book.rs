@@ -1,5 +1,5 @@
 //! A book of a library: its ID, its status, its formats, its row in a list, and its
-//! details. `docs/features.md` tells what the user sees.
+//! details.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -112,7 +112,7 @@ impl Format {
         Format::Cbt,
     ];
 
-    /// True for a comic archive: CBZ, CB7, or CBT (`docs/reading/comics.md`).
+    /// True for a comic archive: CBZ, CB7, or CBT.
     pub fn is_comic(self) -> bool {
         matches!(self, Format::Cbz | Format::Cb7 | Format::Cbt)
     }
@@ -250,8 +250,7 @@ impl BookRow {
     }
 
     /// True for a progress of 100 %: the book is read to its end. Its main button is "Read
-    /// again", and the reader opens it at its start (`docs/reading/reader.md`, "The pages and the
-    /// turn buttons").
+    /// again", and the reader opens it at its start.
     pub fn read_to_end(&self) -> bool {
         read_to_end(self.percent_read)
     }
@@ -388,7 +387,7 @@ pub struct FileInfo {
     /// file, or of the conversion that made the converted EPUB 3. An original always joins
     /// after the originals that the book has: if the clock of the computer went back, its
     /// time is 1 ms after the latest of them, and a merge can put the original whose place
-    /// the kept book reads 1 ms before the others (`docs/storage.md`, "File groups").
+    /// the kept book reads 1 ms before the others.
     #[serde(default)]
     pub added: Option<Timestamp>,
 }
@@ -437,7 +436,7 @@ pub struct BookDetail {
     #[serde(default)]
     pub service_reviews: Vec<ServiceReview>,
     /// The progress of the book on each reading service that has a sync of it: whether the
-    /// app can send it, and the last progress sent (`docs/library/sync-services.md`, "Progress").
+    /// app can send it, and the last progress sent.
     #[serde(default)]
     pub service_progress: Vec<crate::ServiceProgress>,
     #[serde(default)]
@@ -449,17 +448,15 @@ pub struct BookDetail {
     pub origin: BookOrigin,
     /// The time to read the rest of the book. An ebook counts its words
     /// ([`crate::reading_time::book_time_left`]). A comic counts its pages
-    /// ([`crate::reading_time::comic_time_left`], `docs/reading/comics.md`, "Reading
-    /// time"). `None` for a finished book.
+    /// ([`crate::reading_time::comic_time_left`]). `None` for a finished book.
     #[serde(default)]
     pub time_left_seconds: Option<u64>,
     /// The section of the book in the 3D library: the genre of the rules, and the genre
-    /// that the owner chose (`docs/library/3d.md`, "Genres").
+    /// that the owner chose.
     #[serde(default)]
     pub section: BookSection,
     /// The facts of a comic for the book screen: its pages, its reading direction, and the
-    /// page where the page reader opens (the page of the reading place). `None` for an ebook
-    /// (`docs/reading/comics.md`).
+    /// page where the page reader opens (the page of the reading place). `None` for an ebook.
     #[serde(default)]
     pub comic: Option<ComicFacts>,
     /// The spine image that the 3D library shows for the book: a chosen spine, else the
@@ -472,9 +469,9 @@ pub struct BookDetail {
     #[serde(default)]
     pub file_spine: bool,
     /// The reading file of the book ([`BookDetail::reading_epub`]) has a recorded narration that
-    /// plays (EPUB 3 media overlays, `docs/reading/listening.md`, "Listening in the reader").
-    /// Listen plays it, unless the user chose a voice for the book that is ready, and "Listen" of
-    /// the menu of the book says "Narration · From the book" (`BookMenu.dc.html`).
+    /// plays (EPUB 3 media overlays). Listen plays it, unless the user chose a voice for the book
+    /// that is ready, and "Listen" of the menu of the book says "Narration · From the book"
+    /// (`BookMenu.dc.html`).
     #[serde(default)]
     pub narrated: bool,
 }
@@ -482,7 +479,8 @@ pub struct BookDetail {
 impl BookDetail {
     /// The book as a Guest Mac gets it: without the reading values of the owner (the
     /// status, the progress, the last-read time, the rating, the review, the reads, the
-    /// time read, and the place in a comic). `docs/engine/server.md`, "Levels".
+    /// time read, and the place in a comic). The rule for each such type:
+    /// `docs/information/server.md`, "What a level can see and do".
     pub fn without_reading(mut self) -> BookDetail {
         self.row.status = None;
         self.row.percent_read = None;
@@ -503,7 +501,7 @@ impl BookDetail {
     }
 
     /// True if the book is a comic: it has a comic archive. A comic has no text: no
-    /// highlights, no word count, and no copy for offline reading (`docs/reading/comics.md`).
+    /// highlights, no word count, and no copy for offline reading.
     pub fn is_comic(&self) -> bool {
         comic_direction(self).is_some()
     }
@@ -519,11 +517,11 @@ impl BookDetail {
     }
 
     /// The EPUB that the reader opens and that "Send to device" sends: the reading file of
-    /// the original that joined the book first (`docs/storage.md`, "File groups"). The
-    /// reading file of an original is its converted EPUB 3, else the original itself if it
-    /// is an EPUB. A later format never moves the reader to another file, because the
-    /// reading place and the highlights belong to the chapters of the file that it reads.
-    /// Of two originals of one time, the first in the order of `files` wins.
+    /// the original that joined the book first. The reading file of an original is its
+    /// converted EPUB 3, else the original itself if it is an EPUB. A later format never
+    /// moves the reader to another file, because the reading place and the highlights belong
+    /// to the chapters of the file that it reads. Of two originals of one time, the first in
+    /// the order of `files` wins.
     pub fn reading_epub(&self) -> Option<&FileInfo> {
         self.files
             .iter()

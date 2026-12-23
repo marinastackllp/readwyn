@@ -6,12 +6,11 @@
 //! Do not join a word of another script to a Latin word with a word joiner ([`unbroken`] of
 //! "Middlemarch - ஹைலைட்டுகள்.md"). Give the text the room of its line instead: the Export
 //! menu of the highlights takes the width of its file names. On Linux, GPUI shapes the
-//! letters of the other script in a run of their own (`docs/ui/gpui.md`, "A word of two
-//! scripts on Linux"), so a no-break space that joins two words of two scripts
-//! ("Readwyn\u{a0}→\u{a0}சாதனம்") draws right. A mark of no script after a Latin word
-//! ("Kindle，", "43%。") is not a word of another script: in Japanese, Chinese, and Korean it
-//! takes the font of the language of the app (`vendor/gpui/READWYN.md`, "The fallbacks of a
-//! family").
+//! letters of the other script in a run of their own, so a no-break space that joins two
+//! words of two scripts ("Readwyn\u{a0}→\u{a0}சாதனம்") draws right. A mark of no script
+//! after a Latin word ("Kindle，", "43%。") is not a word of another script: in Japanese,
+//! Chinese, and Korean it takes the font of the language of the app
+//! (`vendor/gpui/READWYN.md`, "The fallbacks of a family").
 
 use ryn_parse::chars::WORD_JOINER;
 

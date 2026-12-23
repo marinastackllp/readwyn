@@ -141,7 +141,7 @@ pub const MIN_FONT_SCALE: f32 = 0.125;
 
 /// The largest font scale of a run or a block. The style of a book multiplies the font
 /// size of each nested element, so without a limit 100 nested elements of `font-size:
-/// 250%` give a scale that overflows `f32` (`docs/security.md`).
+/// 250%` give a scale that overflows `f32`.
 pub const MAX_FONT_SCALE: f32 = 8.0;
 
 /// `scale` inside [`MIN_FONT_SCALE`]..=[`MAX_FONT_SCALE`]: an infinite scale is the
@@ -164,8 +164,8 @@ pub struct LinkTarget {
     /// The text of the footnote, if the link is a footnote reference.
     pub footnote: Option<String>,
     /// The address of a link that leaves the book: an `http:`, `https:`, or `mailto:`
-    /// address, as the book gives it. The system opens it (`docs/reading/reader.md`, "Links
-    /// and footnotes"), and `chapter` and `offset` do not count.
+    /// address, as the book gives it. The system opens it, and `chapter` and
+    /// `offset` do not count.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub web: Option<String>,
 }
@@ -202,8 +202,7 @@ pub struct StyledRun {
     pub start: u32,
     pub style: RunStyle,
     /// The target of the link that the run is a part of. The runs of one link share it,
-    /// with the text of its footnote: a link of many runs holds one copy
-    /// (`docs/security.md`).
+    /// with the text of its footnote: a link of many runs holds one copy.
     pub link: Option<Arc<LinkTarget>>,
     /// The language of the run (`xml:lang`, else `lang`, of the nearest element that has
     /// one), if it is not the language of the chapter ([`RenderChapter::lang`]). The case of
@@ -230,7 +229,7 @@ pub struct StyledRun {
 }
 
 /// The most characters of the reading of one ruby base (`StyledRun::ruby`): a longer
-/// reading is cut (`docs/security.md`).
+/// reading is cut.
 pub const MAX_RUBY_CHARS: usize = 64;
 
 /// The place of a text block in one list: the block is a part of item `item` (from 1)
@@ -248,7 +247,7 @@ pub struct ListPlace {
 /// of its text name it ([`StyledRun::formula`]), so a run ends at the edges of a formula.
 /// The canonical text of the formula is the text of its elements, without its
 /// `annotation` and `annotation-xml`. The reader draws the formula in place of that text,
-/// and a screen reader and Listen speak its words (`docs/engine/maths.md`).
+/// and a screen reader and Listen speak its words.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Formula {
     /// The canonical-text range of the formula.
@@ -258,7 +257,7 @@ pub struct Formula {
     /// attribute names lose their namespace prefix.
     pub mathml: String,
     /// The description from the publisher: `aria-label`, else `alttext`, else the text of
-    /// an `annotation` with `encoding="text/plain"` (`docs/engine/maths.md`).
+    /// an `annotation` with `encoding="text/plain"`.
     pub description: Option<String>,
     /// True for a formula of its own (`display="block"`), false for one in a line.
     pub block: bool,

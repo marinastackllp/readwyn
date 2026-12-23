@@ -1,5 +1,5 @@
 //! The review of a device sync: the direction, the rows of the preview, what each row
-//! changes, and the report of the sync (`docs/features.md` row 7).
+//! changes, and the report of the sync.
 
 use std::path::PathBuf;
 
