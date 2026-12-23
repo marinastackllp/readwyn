@@ -49,3 +49,13 @@ fn decodes_group_3_lines() {
     let out = decode(&doc, &data, params, 8, 1).unwrap();
     assert_eq!(out, [0b1100_0111]);
 }
+
+#[test]
+fn a_long_fill_before_an_eol_does_not_end_the_picture() {
+    let doc = Document::load(b"%PDF-1.4\n1 0 obj << /K 0 >> endobj").unwrap();
+    let params = doc.resolve(&Object::Ref(1, 0)).as_dict();
+    let fill = "0".repeat(160);
+    let data = bytes(&format!("0111 10 1000 {fill} 000000000001 0111 10 1000"));
+    let out = decode(&doc, &data, params, 8, 2).unwrap();
+    assert_eq!(out, [0b1100_0111, 0b1100_0111]);
+}

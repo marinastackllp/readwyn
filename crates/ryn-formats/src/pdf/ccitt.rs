@@ -304,12 +304,10 @@ impl Bits<'_> {
         let mut skipped = false;
         loop {
             let start = self.position;
-            let mut zeros = 0;
-            while self.peek(1) == Some(0) && zeros < 64 {
+            while self.peek(1) == Some(0) {
                 self.position += 1;
-                zeros += 1;
             }
-            if zeros >= 11 && self.peek(1) == Some(1) {
+            if self.position - start >= 11 && self.peek(1) == Some(1) {
                 self.position += 1;
                 skipped = true;
             } else {
