@@ -754,12 +754,19 @@ impl ReaderModel {
         }
     }
 
+    /// The popover closes without an end by the user (`ReaderMarks::leave_popover`), because
+    /// the book closes or the app ends. It gives the text `typed` of an open note editor to
+    /// store.
+    pub fn leave_note(&mut self, typed: &str) -> Option<(BookTarget, NoteEdit)> {
+        let edit = self.marks.leave_popover(typed);
+        self.highlight_target().zip(edit)
+    }
+
     /// Closes the book: the highlight popover and the selection close, the pages count no
     /// more, and a turn that runs ends. It gives the position that the end of the turn
     /// stores, and then the request that ends the reading.
     pub fn begin_close(&mut self, typed: &str) -> BookClose {
-        let edit = self.marks.leave_popover(typed);
-        let note = self.highlight_target().zip(edit);
+        let note = self.leave_note(typed);
         self.marks.selection = None;
         self.pages.closed = true;
         let save = if self.finish_turn() {

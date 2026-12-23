@@ -174,6 +174,16 @@ impl ReaderView {
         cx.notify();
     }
 
+    /// The window closes or the app quits: the text of the open note editor is stored at once,
+    /// on this thread. The editor closes, so a second end stores nothing. No window is left to
+    /// show an error.
+    pub(crate) fn store_note_at_end(&mut self, cx: &App) {
+        let typed = self.note_text(cx);
+        if let Some((target, edit)) = self.model.leave_note(&typed) {
+            let _ = highlights::store_highlight(self.backend.as_ref(), &target, edit);
+        }
+    }
+
     /// Stores the note and the colour of a highlight, then loads its chapter again, and
     /// says `said` to a screen reader once the store answers.
     pub(super) fn store_highlight_saying(
