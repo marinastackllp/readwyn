@@ -119,6 +119,40 @@ fn an_empty_style_element_starts_no_style_sheet() {
 }
 
 #[test]
+fn a_tag_has_only_references_that_each_parser_decodes() {
+    for tag in [
+        "<a href=\"javascript&#58alert(1);\">T</a>",
+        "<img src=\"&#47/zoo.invalid/a;\"/>",
+        "<img src=\"&#x2F/zoo.invalid/images/a-long-name.png\"/>",
+        "<p style=\"background:u&#114l(https://zoo.invalid/images/a.png)\">T</p>",
+    ] {
+        let out = clean(tag);
+        assert!(!out.contains("&#"), "{out}");
+    }
+    let out = clean("<img src=\"&sol;/zoo.invalid/a.png\"/>");
+    assert!(!out.contains("&sol;"), "{out}");
+    let out = clean("<p style=\"--a:&#+34;;background:url(//zoo.invalid/a);--b:&#+34;\">T</p>");
+    assert!(!out.contains("&#"), "{out}");
+    let out = clean("<set attributeName=\"hre&#102\" to=\"a.png\"/>");
+    assert!(!out.contains("&#"), "{out}");
+    let out = clean(
+        "<animate attributeName=\"filter\" values=\"none&#x;url(http://zoo.invalid/a.svg#a)\"/>",
+    );
+    assert!(!out.contains("&#"), "{out}");
+    // A name that the app does not know stays in an attribute with text.
+    let text = "<img src=\"a.png\" alt=\"&alpha;\"/><mfenced open=\"&lang;\" close=\"&rang;\"><mi>x</mi></mfenced><a href=\"ch2.xhtml?a=1&amp;b=2\" title=\"&beta;\" aria-label=\"&gamma;\">T</a>";
+    assert_eq!(clean(text), text);
+    assert_eq!(
+        clean("<a onclick=\"x()\" title='&beta;' lang=en href=\"b.xhtml\">T</a>"),
+        "<a title='&beta;' lang=\"en\" href=\"b.xhtml\">T</a>"
+    );
+    assert_eq!(
+        clean("<a href=\"https://example.com/?a=1&b=2\" title=\"&#8217;\">T</a>"),
+        "<a href=\"https://example.com/?a=1&amp;b=2\" title=\"&#8217;\">T</a>"
+    );
+}
+
+#[test]
 fn an_escaped_style_sheet_is_safe_also_without_its_references_decoded() {
     assert_no_remote_url(&format!("<style>&lt;!--url(a')'{REMOTE}'</style>"));
 }

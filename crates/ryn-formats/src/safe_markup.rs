@@ -251,6 +251,28 @@ fn is_attribute_name(name: &str) -> bool {
         && chars.all(|c| c.is_alphanumeric() || matches!(c, '-' | '_' | '.' | ':'))
 }
 
+/// The use of the URL in the attribute `name` of the element `element` (local names), if the
+/// attribute holds a URL.
+fn url_use(element: &str, name: &str) -> Option<UrlUse> {
+    match name {
+        "href" if matches!(element, "a" | "area") => Some(UrlUse::Link),
+        "cite" | "longdesc" => Some(UrlUse::Link),
+        "href" | "src" | "poster" | "background" | "data" | "codebase" | "classid" | "archive"
+        | "lowsrc" | "dynsrc" | "manifest" | "icon" | "profile" | "usemap" => {
+            Some(UrlUse::Resource)
+        }
+        _ => None,
+    }
+}
+
+/// Whether a rule reads the attribute `name` of the element `element` (local names) as CSS, a
+/// URL, or the name of an attribute. The value of another attribute is text.
+fn is_read_by_a_rule(element: &str, name: &str) -> bool {
+    matches!(name, "style" | "attributename")
+        || URL_VALUES.contains(&name)
+        || url_use(element, name).is_some()
+}
+
 /// The value that the attribute `name` of the element `element` (a local name) keeps, or
 /// `None` if the attribute goes. `value` is decoded. `folder` is the folder of the
 /// document in the book, if the caller knows it.
@@ -293,16 +315,7 @@ pub fn clean_attribute<'v>(
         let each_safe = local != "values" || css.split(';').all(safe);
         return (!names_a_script(value) && each_safe && safe(&css)).then_some(css);
     }
-    let kind = match local.as_str() {
-        "href" if matches!(element, "a" | "area") => Some(UrlUse::Link),
-        "cite" | "longdesc" => Some(UrlUse::Link),
-        "href" | "src" | "poster" | "background" | "data" | "codebase" | "classid" | "archive"
-        | "lowsrc" | "dynsrc" | "manifest" | "icon" | "profile" | "usemap" => {
-            Some(UrlUse::Resource)
-        }
-        _ => None,
-    };
-    let safe = match kind {
+    let safe = match url_use(element, &local) {
         Some(kind) => safe_url(value, folder, kind),
         None => !names_a_script(value),
     };
@@ -767,16 +780,30 @@ struct Open {
     unwrapped: bool,
 }
 
+fn write_attribute(name: &str, value: &str, out: &mut String) {
+    out.push(' ');
+    out.push_str(name);
+    out.push_str("=\"");
+    escape::write_attr(value, out);
+    out.push('"');
+}
+
+/// The attribute at the start of `source`, up to its closing quote, or `None` if its value has
+/// no quotes.
+fn quoted_attribute<'s>(source: &'s str, name: &str) -> Option<&'s str> {
+    let value = source.get(name.len()..)?.trim_ascii_start();
+    let value = value.strip_prefix('=')?.trim_ascii_start();
+    let quote = value.chars().next().filter(|c| matches!(c, '"' | '\''))?;
+    let after = value.get(1..)?.split_once(quote)?.1;
+    source.get(..source.len() - after.len())
+}
+
 /// Writes a start tag with the attributes `attrs`.
 fn start_tag(name: &str, attrs: &[(&str, Cow<'_, str>)], self_closing: bool, out: &mut String) {
     out.push('<');
     out.push_str(name);
     for (n, v) in attrs {
-        out.push(' ');
-        out.push_str(n);
-        out.push_str("=\"");
-        escape::write_attr(v, out);
-        out.push('"');
+        write_attribute(n, v, out);
     }
     out.push_str(if self_closing { "/>" } else { ">" });
 }
@@ -872,7 +899,7 @@ fn has_unknown_reference(raw: &str) -> bool {
         let malformed = name.strip_prefix('#').is_some_and(|number| !match number
             .strip_prefix(['x', 'X'])
         {
-            Some(hex) => hex.bytes().all(|b| b.is_ascii_hexdigit()),
+            Some(hex) => !hex.is_empty() && hex.bytes().all(|b| b.is_ascii_hexdigit()),
             None => number.bytes().all(|b| b.is_ascii_digit()),
         });
         let reference = format!("&{name};");
@@ -1009,25 +1036,42 @@ pub fn clean_document(src: &str, path: &str) -> String {
                 }
                 // The tokenizer drops the later attributes, so nothing checked them.
                 let mut changed = attrs.len() >= MAX_TAG_ATTRIBUTES;
-                let mut kept: Vec<(&str, Cow<'_, str>)> = Vec::with_capacity(attrs.len());
-                for (n, v) in &attrs {
-                    match clean_attribute(&local, n, v, Some(folder)) {
-                        Some(value) => {
-                            changed |= matches!(value, Cow::Owned(_));
-                            kept.push((*n, value));
-                        }
-                        None => changed = true,
+                let mut tag = format!("<{name}");
+                let mut has_href = false;
+                // Each name of an attribute is a part of `raw`.
+                let offset = |i: usize| {
+                    attrs.get(i).map_or(raw.len(), |(n, _)| {
+                        n.as_ptr() as usize - raw.as_ptr() as usize
+                    })
+                };
+                for (i, (n, v)) in attrs.iter().enumerate() {
+                    let source = raw.get(offset(i)..offset(i + 1)).unwrap_or_default();
+                    let Some(value) = clean_attribute(&local, n, v, Some(folder)) else {
+                        changed = true;
+                        continue;
+                    };
+                    let attribute = local_name(n);
+                    has_href |= attribute == "href";
+                    if is_read_by_a_rule(&local, &attribute) {
+                        changed |= matches!(value, Cow::Owned(_)) || has_unknown_reference(source);
+                        write_attribute(n, &value, &mut tag);
+                    } else if let Some(source) = quoted_attribute(source, n) {
+                        // The source keeps the names of letters that the app does not know.
+                        tag.push(' ');
+                        tag.push_str(source);
+                    } else {
+                        write_attribute(n, &value, &mut tag);
                     }
                 }
                 let had_href = attrs.iter().any(|(n, _)| local_name(n) == "href");
-                let has_href = kept.iter().any(|(n, _)| local_name(n) == "href");
                 if local == "link" && had_href && !has_href {
                     // A `link` that lost its target goes. It is void, so nothing is open.
                     continue;
                 }
                 let out_tag = out.len();
                 if changed {
-                    start_tag(name, &kept, self_closing, &mut out);
+                    out.push_str(&tag);
+                    out.push_str(if self_closing { "/>" } else { ">" });
                 } else {
                     out.push_str(raw);
                 }
