@@ -1,5 +1,4 @@
-//! The duplicates of a library and the match of a new file (`docs/library/health.md`,
-//! "Duplicates").
+//! The duplicates of a library and the match of a new file.
 
 use ryn_text::text;
 use std::collections::HashMap;
