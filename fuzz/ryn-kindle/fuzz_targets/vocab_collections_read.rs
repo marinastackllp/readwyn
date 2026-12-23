@@ -3,9 +3,6 @@
 use libfuzzer_sys::fuzz_target;
 use ryn_kindle::collections;
 
-// Input: the bytes of `system/collections.json` of a classic Kindle (firmware 2.5 to 4).
-// The file comes from the connected device. The books are fixed: one that matches by the
-// SHA-1 of its path and one that matches by its ASIN (`#B00EMMA^EBOK`).
 fuzz_target!(|data: &[u8]| {
     let books = [
         ("documents/Dune - Frank Herbert.mobi".to_owned(), None),
